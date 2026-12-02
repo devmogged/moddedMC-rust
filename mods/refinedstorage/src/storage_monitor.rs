@@ -11,6 +11,11 @@ use crate::{
 };
 use fastnbt::Value;
 use moddedmc_api::{Player, Pos, content::World, interaction::UseBlock};
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+    time::{Duration, Instant},
+};
 
 const KEY: &str = "refinedstorage_storage_monitor";
 pub const WITHDRAW_STACK: u64 = 1800;
@@ -18,6 +23,57 @@ pub const WITHDRAW_ONE: u64 = 1801;
 pub const FUZZY: u64 = 1802;
 pub const REDSTONE: u64 = 1803;
 pub const RESOURCE_TYPE: u64 = 1804;
+const REPEAT_DELAY: Duration = Duration::from_millis(500);
+
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
+struct TrackKey {
+    dimension: &'static str,
+    site: Pos,
+    incarnation: u64,
+    player: String,
+}
+
+#[derive(Default)]
+struct InsertTracker {
+    entries: HashMap<TrackKey, (Instant, Stack)>,
+}
+
+impl InsertTracker {
+    fn expire(&mut self, now: Instant) {
+        self.entries
+            .retain(|_, (time, _)| now.saturating_duration_since(*time) <= REPEAT_DELAY);
+    }
+
+    fn record(&mut self, key: TrackKey, item: &Stack, now: Instant) {
+        self.expire(now);
+        self.entries.insert(key, (now, item.clone()));
+    }
+
+    fn recent(&mut self, key: &TrackKey, now: Instant) -> Option<Stack> {
+        self.expire(now);
+        self.entries.get(key).map(|(_, item)| item.clone())
+    }
+}
+
+static INSERTS: LazyLock<Mutex<InsertTracker>> =
+    LazyLock::new(|| Mutex::new(InsertTracker::default()));
+
+fn track_key(world: World<'_>, site: Pos, player: &Player<'_>) -> Option<TrackKey> {
+    Some(TrackKey {
+        dimension: world.dimension_id()?,
+        site,
+        incarnation: world.entity_snapshot(site)?.incarnation,
+        player: security_manager::player_uuid(player)?,
+    })
+}
+
+fn remember(ctx: &UseBlock<'_>, player: &Player<'_>, item: &Stack) {
+    if let Some(key) = track_key(ctx.world, ctx.position, player)
+        && let Ok(mut tracker) = INSERTS.lock()
+    {
+        tracker.record(key, item, Instant::now());
+    }
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct Monitor {
@@ -170,11 +226,29 @@ pub fn insert_fluid(
 ) -> Option<bool> {
     let config = load(ctx.world, ctx.position)?;
     let resource = config.fluid.as_ref()?;
-    Some(
-        config.enabled(ctx.world, ctx.position)
-            && fluid_storage::from_bucket(item).as_ref() == Some(resource)
-            && fluid_storage::deposit_held(api, ctx, player, item, None),
-    )
+    if !config.enabled(ctx.world, ctx.position)
+        || fluid_storage::from_bucket(item).as_ref() != Some(resource)
+        || !security_manager::allowed(api, ctx.world, ctx.position, player, Permission::Insert)
+    {
+        return Some(false);
+    }
+    let moved = (|| {
+        let entity = ctx.player?;
+        let slot = entity.player_selected_slot().filter(|slot| *slot < 9)?;
+        let net = graph(api, ctx.world, ctx.position).ok()?;
+        let targets = storage_policy::targets(api, ctx.world, &net, true)?;
+        Some(fluid_storage::deposit_bucket(
+            api, ctx.world, entity, slot, item, &targets,
+        ))
+    })()
+    .unwrap_or(false);
+    if moved {
+        remember(ctx, player, item);
+        ctx.action_bar("Stored 1000 mB in fluid storage");
+    } else {
+        ctx.action_bar("Fluid storage cannot accept a whole bucket");
+    }
+    Some(moved)
 }
 
 pub fn extract_fluid(
@@ -206,7 +280,70 @@ pub fn insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>, item: &Stac
     let Some(mut held) = player_storage::HeldDebit::new_consuming(ctx, item) else {
         return 0;
     };
-    network_insert_debit(api, ctx.world, &net, item, player.name(), &mut held).0
+    let moved = network_insert_debit(api, ctx.world, &net, item, player.name(), &mut held).0;
+    // The released item strategy returns a remainder even for a full network.
+    remember(ctx, player, item);
+    moved
+}
+
+/// v3.2.1 accepts a second empty-hand use within 500 ms of an insertion.
+/// Visit only exact matches of that player's last inserted resource. Each slot
+/// is its own transaction; an intervening inventory edit cannot debit another.
+pub fn repeat_insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>) -> Option<u32> {
+    let entity = ctx.player?;
+    let selected = entity.player_selected_slot().filter(|slot| *slot < 9)?;
+    if ctx.sneaking || entity.player_inventory_stack(selected).is_some() {
+        return None;
+    }
+    let key = track_key(ctx.world, ctx.position, player)?;
+    let last = INSERTS.lock().ok()?.recent(&key, Instant::now())?;
+    let config = load(ctx.world, ctx.position)?;
+    let fluid = config
+        .fluid
+        .as_ref()
+        .is_some_and(|resource| fluid_storage::from_bucket(&last).as_ref() == Some(resource));
+    if !fluid && !config.accepts(&last) {
+        return None;
+    }
+    if !config.enabled(ctx.world, ctx.position)
+        || !security_manager::allowed(api, ctx.world, ctx.position, player, Permission::Insert)
+    {
+        return Some(0);
+    }
+    let Ok(net) = graph(api, ctx.world, ctx.position) else {
+        return Some(0);
+    };
+    let targets = storage_policy::targets(api, ctx.world, &net, true)?;
+    let mut moved = 0u32;
+    for slot in 0..41 {
+        let Some(item) = entity
+            .player_inventory_stack(slot)
+            .and_then(|raw| Stack::parse(&raw))
+            .filter(|item| item.same_item(&last))
+        else {
+            continue;
+        };
+        if fluid {
+            if fluid_storage::deposit_bucket(api, ctx.world, entity, slot, &item, &targets) {
+                moved += 1;
+            }
+        } else if let Some(mut debit) =
+            player_storage::HeldDebit::from_inventory_slot(entity, ctx.world, slot, &item)
+        {
+            moved += network_insert_debit(api, ctx.world, &net, &item, player.name(), &mut debit).0;
+        }
+    }
+    if moved > 0 {
+        if fluid {
+            ctx.action_bar(&format!(
+                "Stored {} mB in fluid storage",
+                u64::from(moved) * fluid_storage::BUCKET
+            ));
+        } else {
+            ctx.action_bar(&format!("Inserted {moved} items"));
+        }
+    }
+    Some(moved)
 }
 
 pub fn extract(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, full: bool) -> u32 {
@@ -314,5 +451,63 @@ mod tests {
         assert!(saved.fluid_edit);
         assert!(saved.set_filter(None));
         assert!(saved.fluid.is_none());
+    }
+
+    #[test]
+    fn repeat_window_is_player_monitor_and_incarnation_specific() {
+        let mut tracker = InsertTracker::default();
+        let key = TrackKey {
+            dimension: "minecraft:overworld",
+            site: Pos { x: 1, y: 2, z: 3 },
+            incarnation: 4,
+            player: "alice".into(),
+        };
+        let now = Instant::now();
+        let item = Stack::of("minecraft:iron_ingot").unwrap();
+        tracker.record(key.clone(), &item, now);
+        assert!(
+            tracker
+                .recent(&key, now + REPEAT_DELAY)
+                .unwrap()
+                .same_item(&item)
+        );
+        assert!(
+            tracker
+                .recent(
+                    &TrackKey {
+                        player: "bob".into(),
+                        ..key.clone()
+                    },
+                    now
+                )
+                .is_none()
+        );
+        assert!(
+            tracker
+                .recent(
+                    &TrackKey {
+                        incarnation: 5,
+                        ..key.clone()
+                    },
+                    now
+                )
+                .is_none()
+        );
+        assert!(
+            tracker
+                .recent(
+                    &TrackKey {
+                        dimension: "minecraft:the_nether",
+                        ..key.clone()
+                    },
+                    now
+                )
+                .is_none()
+        );
+        assert!(
+            tracker
+                .recent(&key, now + REPEAT_DELAY + Duration::from_millis(1))
+                .is_none()
+        );
     }
 }

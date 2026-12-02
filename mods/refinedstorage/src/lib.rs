@@ -2654,6 +2654,9 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 }
                 return BlockUseResult::Success;
             }
+            if storage_monitor::repeat_insert(api, ctx, &player).is_some() {
+                return BlockUseResult::Success;
+            }
             let _ = show(&player, ctx.world, ctx.position, 0, Opened::AtBlock);
             BlockUseResult::Success
         }

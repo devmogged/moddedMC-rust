@@ -1,0 +1,112 @@
+# Source repeat insertion: second empty-hand use within 500 ms inserts exact
+# matches from the inventory, but not different components or later clicks.
+mods target/mods/refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await Changed the block
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:storage_monitor[facing=east]
+await Changed the block
+cmd item replace entity tester hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={Marker:1}] 3
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:iron_ingot[minecraft:custom_data={Marker:1}] 7
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.3 with minecraft:iron_ingot[minecraft:custom_data={Marker:2}] 5
+await Replaced a slot on tester
+cmd item replace entity tester weapon.offhand with minecraft:iron_ingot[minecraft:custom_data={Marker:1}] 2
+await Replaced a slot on tester
+bot hotbar 8
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 0 left
+wait 0.3
+bot expect cursor minecraft:iron_ingot 3
+bot inventory-click 82 left
+wait 0.3
+bot inventory-close
+bot hotbar 1
+bot use 1026 100 1025
+wait 0.1
+bot use 1026 100 1025
+wait 0.5
+expect Inserted 3 items
+expect Inserted 9 items
+bot expect slot 37 minecraft:air 0
+bot expect slot 38 minecraft:air 0
+bot expect slot 39 minecraft:iron_ingot 5
+bot expect slot 45 minecraft:air 0
+await-cmd 5 following block data: 12L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+cmd item replace entity tester hotbar.2 with minecraft:iron_ingot[minecraft:custom_data={Marker:1}] 4
+await Replaced a slot on tester
+wait 0.6
+bot use 1026 100 1025
+wait 0.5
+bot expect slot 0 minecraft:iron_ingot 1
+bot inventory-close
+bot expect slot 38 minecraft:iron_ingot 4
+await-cmd 5 following block data: 12L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+bot hotbar 1
+bot use 1026 100 1025
+wait 0.5
+bot expect slot 0 minecraft:iron_ingot 1
+bot inventory-close
+bot expect slot 38 minecraft:iron_ingot 4
+bot expect slot 39 minecraft:iron_ingot 5
+await-cmd 5 following block data: 12L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+# The tracker remembers the filled container identity, not the returned bucket.
+cmd setblock 1025 100 1026 refinedstorage:64b_fluid_storage_block
+await Changed the block
+cmd item replace entity tester hotbar.1 with minecraft:water_bucket
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.4 with minecraft:water_bucket
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.5 with minecraft:lava_bucket
+await Replaced a slot on tester
+bot hotbar 8
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 47 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 0 left
+wait 0.3
+bot expect cursor minecraft:water_bucket 1
+bot inventory-click 82 left
+wait 0.3
+bot inventory-close
+bot hotbar 1
+bot use 1026 100 1025
+wait 0.1
+bot hotbar 6
+bot use 1026 100 1025
+wait 0.5
+bot expect slot 37 minecraft:bucket 1
+bot expect slot 40 minecraft:bucket 1
+bot expect slot 41 minecraft:lava_bucket 1
+await-cmd 5 following block data: 2000L$ && data get block 1025 100 1026 refinedstorage_storage_block.fluids[0].amount
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

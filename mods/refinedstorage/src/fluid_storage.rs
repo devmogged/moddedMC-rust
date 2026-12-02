@@ -238,16 +238,18 @@ fn swap_bucket(
         replacement,
     };
     if live.count == 1 {
-        return api.player_transactions.compare(
-            world,
-            player,
-            &[SlotEdit {
-                slot,
-                expected: &raw,
-                replacement: &result.raw,
-            }],
-            Some(edit),
-        );
+        let slots = [SlotEdit {
+            slot,
+            expected: &raw,
+            replacement: &result.raw,
+        }];
+        return if slot >= 36 {
+            api.player_transactions
+                .compare_equipped(world, player, &slots, Some(edit))
+        } else {
+            api.player_transactions
+                .compare(world, player, &slots, Some(edit))
+        };
     }
     let Some(remaining) = live.with_count(live.count - 1) else {
         return false;
@@ -281,9 +283,9 @@ pub fn deposit_held(
     item: &Stack,
     direct_tier: Option<Tier>,
 ) -> bool {
-    let Some(resource) = from_bucket(item) else {
+    if from_bucket(item).is_none() {
         return false;
-    };
+    }
     let targets = if let Some(tier) = direct_tier {
         storage_policy::Target::at(ctx.world, ctx.position, Some(tier)).map(|target| vec![target])
     } else {
@@ -311,18 +313,38 @@ pub fn deposit_held(
     let Some(slot) = entity.player_selected_slot().filter(|slot| *slot < 9) else {
         return true;
     };
+    if deposit_bucket(api, ctx.world, entity, slot, item, &targets) {
+        ctx.action_bar("Stored 1000 mB in fluid storage");
+    } else {
+        ctx.action_bar("Fluid storage cannot accept a whole bucket");
+    }
+    true
+}
+
+/// Insert one supported whole bucket from an authoritative inventory slot.
+/// Callers must check the network's insertion permission before invoking it.
+pub(crate) fn deposit_bucket(
+    api: Runtime,
+    world: World<'_>,
+    entity: Entity<'_>,
+    slot: u32,
+    item: &Stack,
+    targets: &[storage_policy::Target],
+) -> bool {
+    let Some(resource) = from_bucket(item) else {
+        return false;
+    };
     let Some(empty) = Stack::of("minecraft:bucket") else {
-        return true;
+        return false;
     };
     for target in targets {
-        let Some((before, replacement, ())) =
-            target.prepare_fluid(ctx.world, &resource, BUCKET, true)
+        let Some((before, replacement, ())) = target.prepare_fluid(world, &resource, BUCKET, true)
         else {
             continue;
         };
         if swap_bucket(
             api,
-            ctx.world,
+            world,
             entity,
             slot,
             item,
@@ -331,12 +353,10 @@ pub fn deposit_held(
             &before,
             &replacement,
         ) {
-            ctx.action_bar("Stored 1000 mB in fluid storage");
             return true;
         }
     }
-    ctx.action_bar("Fluid storage cannot accept a whole bucket");
-    true
+    false
 }
 
 #[derive(Clone)]

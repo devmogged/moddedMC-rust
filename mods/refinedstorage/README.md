@@ -333,10 +333,14 @@ typed fluid filter uses the existing exact whole-bucket player/digital
 storage transaction, and both extraction buttons withdraw one bucket.
 Network-provided empty buckets, overflow drops, arbitrary fluid containers,
 cross-block partial fluid moves, and the real front-face attack gesture
-(#332) remain pending. Timed empty-hand repeat insertion, external
-storage transfers and autocrafting fallback are also pending. The
+(#332) remain pending. A second empty-hand use within the released 500 ms
+window visits exact matches of the last inserted item or filled bucket,
+including equipment slots when the host supports their transactions. The
+tracker is player-, dimension- and block-incarnation-specific and is not
+saved. Every accepted slot is committed with the destination preimage.
+External storage transfers and autocrafting fallback are also pending. The
 stock menu is a provisional alternative; fluid runtime verification
-is tracked by the dedicated monitor-fluid scenario.
+and repeat-insertion verification are tracked by the dedicated scenarios.
 
 The host has no multi-stack container transaction, so an iteration is simulated one stack at a
 time. Chained Autocrafters route processing to their shared machine and its
