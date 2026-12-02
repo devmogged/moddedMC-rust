@@ -90,6 +90,7 @@ impl Attack {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
+    sit: SitTransition,
     phase_two: bool,
     wild_phase_target: Option<i32>,
     ultimate_used: bool,
@@ -150,6 +151,70 @@ struct State {
     breath_lost_ticks: i32,
     breath_alignment_ticks: i32,
     breath_blocked_ticks: i32,
+}
+#[derive(Default, Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
+#[serde(default)]
+struct SitTransition {
+    progress: u8,
+    remaining: u8,
+    standing: bool,
+}
+
+impl SitTransition {
+    fn tick(&mut self, ordered: bool, mounted: bool) -> bool {
+        let previous = *self;
+        self.remaining = self.remaining.saturating_sub(1);
+        if ordered {
+            if (self.progress == 0 || self.standing) && (self.remaining == 0 || self.standing) {
+                self.remaining = 38;
+                self.standing = false;
+            }
+            self.progress = (self.progress + 1).min(38);
+        } else if mounted {
+            *self = Self::default();
+        } else if self.progress > 0 {
+            if !self.standing {
+                self.remaining = 38;
+                self.standing = true;
+            }
+            self.progress -= 1;
+        }
+        *self != previous
+    }
+
+    fn clip(self) -> Option<&'static str> {
+        if self.remaining > 0 {
+            Some(if self.standing { "sit_up" } else { "sit_down" })
+        } else if self.progress == 38 {
+            Some("sit")
+        } else {
+            None
+        }
+    }
+}
+
+#[test]
+fn ignivorus_sit_transitions_last_38_ticks_and_mount_cancels() {
+    let mut sit = SitTransition::default();
+    for _ in 0..38 {
+        sit.tick(true, false);
+        assert_eq!(sit.clip(), Some("sit_down"));
+    }
+    sit.tick(true, false);
+    assert_eq!(sit.clip(), Some("sit"));
+    for _ in 0..38 {
+        sit.tick(false, false);
+        assert_eq!(sit.clip(), Some("sit_up"));
+    }
+    sit.tick(false, false);
+    assert_eq!(sit.clip(), None);
+    sit.tick(true, false);
+    sit.tick(false, true);
+    assert_eq!(sit.clip(), None);
+}
+
+pub(crate) fn sit_clip(mob: Entity<'_>) -> Option<&'static str> {
+    State::load(mob).sit.clip()
 }
 #[derive(Serialize, Deserialize)]
 struct BulldozeHit {
@@ -1596,17 +1661,25 @@ pub(crate) fn collision_clips(
     (
         base,
         action
-            .or_else(|| {
-                matches!(
-                    selected,
-                    "sit_down" | "sit_up" | "takeoff" | "rider_takeoff"
-                )
-                .then_some(selected)
-            })
+            .or_else(|| movement_trigger(selected))
             .filter(|_| !matches!(base, "stunned" | "die")),
         s.phase_two,
     )
 }
+fn movement_trigger(selected: &'static str) -> Option<&'static str> {
+    matches!(
+        selected,
+        "sit_down" | "sit_up" | "takeoff" | "rider_takeoff" | "drinking"
+    )
+    .then_some(selected)
+}
+
+#[test]
+fn drinking_triggers_and_releases_collision_animation() {
+    assert_eq!(movement_trigger("drinking"), Some("drinking"));
+    assert_eq!(movement_trigger("idle"), None);
+}
+
 pub(crate) fn fire_immune(damage_type: &str) -> bool {
     matches!(
         damage_type,
@@ -3065,20 +3138,38 @@ fn bulldoze_damage(world: World<'_>, mob: Entity<'_>, s: &mut State, f: [f64; 3]
 /// Ignivorus.clearBulldozeTunnel: head samples followed by the swept body,
 /// sharing the released 60-block budget and preserving the floor.
 fn bulldoze_tunnel(world: World<'_>, mob: Entity<'_>, f: [f64; 3]) {
-    if !crate::config::gameplay("dragonGriefingEnabled")
-        || !MOBS
-            .get()
-            .is_some_and(|m| m.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true))
-    {
+    if !terrain_griefing(world) {
         return;
     }
-    let (Some(body), Some(content)) = (mob.body(), crate::CONTENT.get()) else {
+    let Some(body) = mob.body() else {
+        return;
+    };
+    clear_terrain_cells(
+        world,
+        bulldoze_cells(
+            body,
+            f,
+            crate::multipart::bone_origin(world, mob, "headController"),
+        ),
+        60,
+    );
+}
+
+fn terrain_griefing(world: World<'_>) -> bool {
+    crate::config::gameplay("dragonGriefingEnabled")
+        && MOBS
+            .get()
+            .is_some_and(|m| m.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true))
+}
+
+fn clear_terrain_cells(world: World<'_>, cells: Vec<moddedmc_api::Pos>, limit: usize) {
+    let Some(content) = crate::CONTENT.get() else {
         return;
     };
     let mut visited = HashSet::new();
     let mut broken = 0;
-    for pos in bulldoze_cells(body, f) {
-        if broken >= 60 {
+    for pos in cells {
+        if broken >= limit {
             break;
         }
         if !visited.insert(pos) {
@@ -3101,39 +3192,88 @@ fn bulldoze_tunnel(world: World<'_>, mob: Entity<'_>, f: [f64; 3]) {
         {
             continue;
         }
-        if world.destroy(pos, true) {
-            broken += 1;
-        }
+        world.destroy(pos, true);
+        broken += 1;
     }
 }
 
-fn bulldoze_cells(body: moddedmc_api::abi::EntityBody, f: [f64; 3]) -> Vec<moddedmc_api::Pos> {
+fn terrain_clearance(
+    body: moddedmc_api::abi::EntityBody,
+    motion: [f64; 3],
+    mounted: bool,
+    tick: u64,
+) -> Option<(Vec<moddedmc_api::Pos>, usize)> {
+    let planar = [motion[0], 0.0, motion[2]];
+    let speed_squared = planar[0].powi(2) + planar[2].powi(2);
+    // The host does not expose horizontalCollision/isInWall for the stationary AI exception.
+    if !mounted && (speed_squared < 0.01 || !tick.is_multiple_of(3)) {
+        return None;
+    }
+    let probe = if mounted && speed_squared > 0.0004 {
+        scale(unit(planar), 1.1)
+    } else {
+        [0.0; 3]
+    };
+    let low = |axis: usize| (body.min[axis] - 0.1 + probe[axis].min(0.0)).floor() as i32;
+    let high = |axis: usize| (body.max[axis] + 0.1 + probe[axis].max(0.0)).floor() as i32;
+    let floor = body.min[1].floor() as i32 + 1;
+    let mut cells = Vec::new();
+    for x in low(0)..=high(0) {
+        for y in floor..=high(1) {
+            for z in low(2)..=high(2) {
+                cells.push(moddedmc_api::Pos { x, y, z });
+            }
+        }
+    }
+    Some((cells, if mounted { 24 } else { 8 }))
+}
+
+#[test]
+fn ordinary_terrain_clearance_respects_cadence_budget_and_floor() {
+    let body = moddedmc_api::abi::EntityBody {
+        min: [-2.0, 64.0, -2.0],
+        max: [2.0, 70.0, 2.0],
+        ..Default::default()
+    };
+    assert!(terrain_clearance(body, [0.0; 3], false, 3).is_none());
+    assert!(terrain_clearance(body, [0.2, 0.0, 0.0], false, 2).is_none());
+    let (wild, budget) = terrain_clearance(body, [0.2, 0.0, 0.0], false, 3).unwrap();
+    assert_eq!(budget, 8);
+    let (ridden, budget) = terrain_clearance(body, [0.2, 0.0, 0.0], true, 2).unwrap();
+    assert_eq!(budget, 24);
+    assert!(ridden.iter().all(|p| p.y >= 65));
+    assert!(ridden.iter().any(|p| p.x == 3));
+    assert!(!wild.iter().any(|p| p.x == 3));
+}
+
+fn bulldoze_cells(
+    body: moddedmc_api::abi::EntityBody,
+    f: [f64; 3],
+    head: Option<[f64; 3]>,
+) -> Vec<moddedmc_api::Pos> {
     let center: [f64; 3] = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
     let right = [-f[2], 0.0, f[0]];
-    // shortcut: use the released fallback origin until animated head bones are exposed.
     let origin = add(
-        center,
-        scale(
-            f,
-            (body.max[0] - body.min[0]) * 0.5 + BULLDOZE_HEAD_FORWARD_FALLBACK,
-        ),
+        head.unwrap_or_else(|| {
+            add(
+                center,
+                scale(
+                    f,
+                    (body.max[0] - body.min[0]) * BULLDOZE_HEAD_FORWARD_FALLBACK,
+                ),
+            )
+        }),
+        scale(f, 0.35),
     );
     let floor = body.min[1].floor() as i32 + 1;
     let min_y = floor.max((origin[1] - f64::from(BULLDOZE_TUNNEL_HEIGHT) * 0.45).floor() as i32);
     let mut cells = Vec::new();
-    for step in 0..=3 {
-        let p = add(
-            origin,
-            scale(f, (0.5 + f64::from(step) * 0.75).min(BULLDOZE_TUNNEL_REACH)),
-        );
-        for side in 0..=19 {
+    for step in 0..=((BULLDOZE_TUNNEL_REACH - 0.5) / 0.75).floor() as i32 {
+        let p = add(origin, scale(f, 0.5 + f64::from(step) * 0.75));
+        for side in 0..=((2.0 * BULLDOZE_TUNNEL_HALF_WIDTH) / 0.75).floor() as i32 {
             let sample = add(
                 p,
-                scale(
-                    right,
-                    (-BULLDOZE_TUNNEL_HALF_WIDTH + f64::from(side) * 0.75)
-                        .min(BULLDOZE_TUNNEL_HALF_WIDTH),
-                ),
+                scale(right, -BULLDOZE_TUNNEL_HALF_WIDTH + f64::from(side) * 0.75),
             );
             for y in min_y..min_y + BULLDOZE_TUNNEL_HEIGHT {
                 cells.push(moddedmc_api::Pos {
@@ -3166,12 +3306,26 @@ fn bulldoze_sweep_preserves_floor_and_reaches_eight_blocks_ahead() {
         max: [2.0, 70.0, 2.0],
         ..Default::default()
     };
-    let cells = bulldoze_cells(body, [0.0, 0.0, 1.0]);
+    let cells = bulldoze_cells(body, [0.0, 0.0, 1.0], None);
     assert!(cells.iter().all(|p| p.y >= 65));
     assert!(cells.contains(&moddedmc_api::Pos { x: 0, y: 65, z: 10 }));
-    assert!(cells.contains(&moddedmc_api::Pos { x: 7, y: 71, z: 5 }));
-    assert!(cells.contains(&moddedmc_api::Pos { x: -7, y: 71, z: 5 }));
+    assert!(cells.contains(&moddedmc_api::Pos { x: 7, y: 71, z: 4 }));
+    assert!(cells.contains(&moddedmc_api::Pos { x: -7, y: 71, z: 4 }));
+    assert!(!cells.iter().any(|p| p.y == 71 && p.z >= 5));
     assert!(!cells.iter().any(|p| p.z > 10));
+}
+
+#[test]
+fn bulldoze_uses_animated_head_and_unclamped_java_samples() {
+    let body = moddedmc_api::abi::EntityBody {
+        min: [-2.0, 64.0, -2.0],
+        max: [2.0, 70.0, 2.0],
+        ..Default::default()
+    };
+    let cells = bulldoze_cells(body, [0.0, 0.0, 1.0], Some([0.0, 73.0, 10.0]));
+    assert!(cells.contains(&moddedmc_api::Pos { x: 7, y: 75, z: 12 }));
+    assert!(!cells.iter().any(|p| p.y == 75 && p.z >= 13));
+    assert!(!cells.iter().any(|p| p.y == 75 && p.x < -7));
 }
 
 pub(crate) fn rescue_blocked(mob: Entity<'_>) -> bool {
@@ -3245,12 +3399,30 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
     learning::expire(mob);
     let mut s = State::load(mob);
     let phase_changed = tick_wild_phase(world, mob, &mut s);
-    if tick_rider(world, mob, &mut s) || phase_changed {
-        s.save(mob);
-    }
+    let rider_changed = tick_rider(world, mob, &mut s);
     let mounted = MOBS
         .get()
         .is_some_and(|mobs| !mobs.passengers(mob).is_empty());
+    let sit_changed = s.sit.tick(
+        !mounted && taming::order_name(mob) == "stay" && mob.view().is_some_and(|v| v.on_ground),
+        mounted,
+    );
+    if rider_changed || phase_changed || sit_changed {
+        s.save(mob);
+    }
+    if !crate::eggs::is_juvenile(mob)
+        && !(mounted && s.bulldoze)
+        && terrain_griefing(world)
+        && let (Some(body), Some(view)) = (mob.body(), mob.view())
+        && let Some((cells, limit)) = terrain_clearance(
+            body,
+            view.motion,
+            mounted,
+            crate::visuals::display_tick(world),
+        )
+    {
+        clear_terrain_cells(world, cells, limit);
+    }
     let step = s.step_height(mounted);
     if mob.step_height().is_some_and(|old| old != step) {
         mob.set_step_height(step);

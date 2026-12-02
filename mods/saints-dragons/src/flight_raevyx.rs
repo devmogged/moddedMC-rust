@@ -578,8 +578,14 @@ fn land(world: World<'_>, mob: Entity<'_>, view: EntityView, anchor: [f64; 3]) {
     if let Some(mobs) = MOBS.get() {
         mobs.set_no_gravity(mob, true);
     }
-    let motion = local_touchdown(world, mob, view)
-        .unwrap_or_else(|| crate::landing::motion(world, mob, view, anchor, 0.0, 0.7));
+    let motion = if let Some(motion) = local_touchdown(world, mob, view) {
+        if !view.on_ground {
+            crate::landing::note_descent(mob);
+        }
+        motion
+    } else {
+        crate::landing::motion(world, mob, view, anchor, 0.0, 0.7)
+    };
     mob.reset_fall_distance();
     crate::combat::air::update_pitch(mob, view, motion, false);
     mob.change(&EntityChange {
