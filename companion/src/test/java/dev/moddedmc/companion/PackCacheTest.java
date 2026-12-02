@@ -9,6 +9,7 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.UUID;
 import java.util.zip.ZipFile;
 
 import org.junit.jupiter.api.Test;
@@ -54,6 +55,9 @@ class PackCacheTest {
         Path legacyZip = cache.resolve("pack-" + "2".repeat(64) + ".zip");
         Files.write(legacyZip, new byte[1024]);
         Files.setLastModifiedTime(legacyZip, java.nio.file.attribute.FileTime.fromMillis(1));
+        Path oldManifest = cache.resolve("manifest-" + "3".repeat(64) + ".json");
+        Files.write(oldManifest, new byte[1024]);
+        Files.setLastModifiedTime(oldManifest, java.nio.file.attribute.FileTime.fromMillis(1));
         byte[] manifest = manifest("assets/example/model.json");
         var fetch = (PackCache.Fetch) key -> new ByteArrayInputStream(key.startsWith("manifest-") ? manifest :
                 key.endsWith(hashUnchecked(META)) ? META : MODEL);
@@ -61,6 +65,7 @@ class PackCacheTest {
         Path first = PackCache.materialize(cache, downloads, hash(manifest), fetch, budget);
         assertFalse(Files.exists(oldBlob));
         assertFalse(Files.exists(legacyZip));
+        assertFalse(Files.exists(oldManifest));
         Path second = PackCache.materialize(cache, downloads, hash(manifest), key -> {
             throw new AssertionError(key);
         }, budget);
@@ -74,6 +79,35 @@ class PackCacheTest {
         assertTrue(Files.exists(second));
         PackCache.releaseDownload(second);
         assertFalse(Files.exists(second));
+    }
+
+    @Test
+    void cleansAbandonedDownloadsButRetainsActiveAndVanillaPacks() throws Exception {
+        Path root = Files.createDirectory(cache.resolve("downloads"));
+        Path oldDirectory = Files.createDirectory(root.resolve(UUID.randomUUID().toString()));
+        Path activeDirectory = Files.createDirectory(root.resolve(UUID.randomUUID().toString()));
+        Path abandoned = Files.write(oldDirectory.resolve("pack-" + "1".repeat(64) + "-"
+                + UUID.randomUUID() + ".zip"), new byte[1024]);
+        Path temporary = Files.write(oldDirectory.resolve("pack-123.tmp"), new byte[1024]);
+        Path vanilla = Files.write(oldDirectory.resolve("2".repeat(40)), new byte[1024]);
+        Path unrelated = Files.write(root.resolve("pack-123.tmp"), new byte[1024]);
+        byte[] manifest = manifest("assets/example/model.json");
+        Path active = PackCache.materialize(cache, activeDirectory, hash(manifest),
+                key -> new ByteArrayInputStream(key.startsWith("manifest-") ? manifest :
+                        key.endsWith(hashUnchecked(META)) ? META : MODEL));
+        try {
+            PackCache.cleanupDownloads(root);
+            assertFalse(Files.exists(abandoned));
+            assertFalse(Files.exists(temporary));
+            assertTrue(Files.exists(vanilla));
+            assertTrue(Files.exists(unrelated));
+            try (var pack = new ZipFile(active.toFile())) {
+                assertArrayEquals(MODEL, pack.getInputStream(pack.getEntry("assets/example/model.json")).readAllBytes());
+            }
+        } finally {
+            PackCache.releaseDownload(active);
+        }
+        assertFalse(Files.exists(active));
     }
 
     @Test
