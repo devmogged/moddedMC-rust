@@ -877,10 +877,17 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         return UseResult::Pass;
     }
     // Food clicks never cycle Ignivorus commands, including refused feeds.
-    if kind == "saintsdragons:ignivorus"
-        && TAGS
-            .get()
-            .is_some_and(|tags| tags.contains("item", "saintsdragons:foods/ignivorus", item))
+    if matches!(kind, "saintsdragons:ignivorus" | "saintsdragons:atroxiia")
+        && TAGS.get().is_some_and(|tags| {
+            tags.contains(
+                "item",
+                &format!(
+                    "saintsdragons:foods/{}",
+                    kind.trim_start_matches("saintsdragons:")
+                ),
+                item,
+            )
+        })
     {
         return UseResult::Pass;
     }
@@ -916,6 +923,12 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
             {
                 (Order::Wander, "wandering")
             }
+            Order::Follow
+                if kind == "saintsdragons:atroxiia"
+                    && mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0 =>
+            {
+                (Order::Sit, "staying")
+            }
             Order::Follow => (Order::Sit, "sitting"),
             Order::Sit => (Order::Wander, "wandering"),
             Order::Wander => (Order::Follow, "following"),
@@ -929,8 +942,11 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
         mobs.message(player, &format!("{name} is {label}."), true);
         return UseResult::Success;
     }
+    if kind == "saintsdragons:atroxiia" && !item.is_empty() {
+        return UseResult::Pass;
+    }
     if crate::eggs::is_juvenile(mob) {
-        return if kind == "saintsdragons:ignivorus" && owner {
+        return if matches!(kind, "saintsdragons:ignivorus" | "saintsdragons:atroxiia") && owner {
             UseResult::Consume
         } else {
             UseResult::Pass
