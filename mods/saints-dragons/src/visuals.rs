@@ -447,7 +447,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let Some(view) = mob.view() else { return };
     crate::particles::flight_dust(world, mob, view);
     let now = display_tick(world);
-    crate::audio::tick(world, mob.id(), view, tick_count());
+    crate::audio::tick(world, mob, view, tick_count());
     let attack = crate::combat::active_attack(mob);
     let landing = crate::flight::landing(mob.id());
     let (bank, tail_bank) = crate::combat::visual_bank(mob, view);

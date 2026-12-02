@@ -369,7 +369,14 @@ fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, final_damage
             mob.id(),
         ) {
             es.with_entity(world, e, |other| {
-                if m.kind(other) == Some("alexsmobs:bunfungus") && ai.target(other).is_none() {
+                if m.kind(other) == Some(super::bunfungus::KIND)
+                    && ai.target(other).is_none()
+                    && es
+                        .with_entity(world, id, |attacker| {
+                            super::bunfungus::defends(other, attacker)
+                        })
+                        .unwrap_or(false)
+                {
                     ai.set_target(world, other, Some(id));
                 }
             });

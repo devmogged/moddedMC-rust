@@ -471,6 +471,23 @@ type SessionKey = (usize, u64, usize);
 static SESSIONS: LazyLock<Mutex<HashMap<SessionKey, Session>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+fn retired_sessions(
+    sessions: &HashMap<SessionKey, Session>,
+    key: SessionKey,
+    owner_uuid: [u8; 16],
+) -> Option<Vec<SessionKey>> {
+    let mut retired = Vec::new();
+    for (other, session) in sessions {
+        if other.0 != key.0 && other.1 == key.1 && other.2 == key.2 {
+            if session.anchor.owner.uuid != owner_uuid {
+                return None;
+            }
+            retired.push(*other);
+        }
+    }
+    Some(retired)
+}
+
 impl Session {
     fn matches(&self, state: &Jukebox) -> bool {
         state.playback == Playback::Playing
@@ -572,15 +589,21 @@ pub(super) fn transport(
     {
         return false;
     }
-    // Saved data is shared across dimensions. The old world's tick must
-    // retire its session before the same upgrade can be started elsewhere.
-    if sessions
-        .keys()
-        .any(|other| other.0 != key.0 && other.1 == key.1 && other.2 == key.2)
-    {
+    // The old dimension may not be ticking. Retire its session only after
+    // a successful transition by the same verified carrier owner.
+    let Some(retired) = retired_sessions(&sessions, key, anchor.owner.uuid) else {
+        return false;
+    };
+    if !retired.is_empty() && matches!(control, Control::Next | Control::Previous) {
+        return true;
+    }
+    if !transition(world, anchor, store, control, now, key, &mut sessions) {
         return false;
     }
-    transition(world, anchor, store, control, now, key, &mut sessions)
+    for old in retired {
+        sessions.remove(&old);
+    }
+    true
 }
 
 fn transition(
@@ -605,6 +628,9 @@ fn transition(
         return false;
     };
     let live = current.as_ref().is_some_and(|s| s.matches(&state));
+    if !live && state.playback == Playback::Playing {
+        state.stop();
+    }
     let seed = RandomState::new().hash_one((key.1, now));
     let (new_song, stop) = match control {
         Control::Play if live => return true,
@@ -731,9 +757,9 @@ pub(super) fn tick(world: World<'_>, now: u64) {
     }
     let Some(mut store) = read(world) else { return };
     let keys: Vec<_> = sessions
-        .keys()
-        .filter(|k| k.0 == world.id())
-        .copied()
+        .iter()
+        .filter(|(k, session)| k.0 == world.id() && (now.is_multiple_of(5) || now >= session.until))
+        .map(|(key, _)| *key)
         .collect();
     for key in keys {
         let Some(session) = sessions.get(&key).cloned() else {
@@ -967,6 +993,17 @@ mod tests {
             until: 100,
         };
         assert!(session.matches(&state));
+        let key = (1, 7, 0);
+        let sessions = HashMap::from([(key, session.clone())]);
+        assert_eq!(
+            retired_sessions(&sessions, (2, 7, 0), [1; 16]),
+            Some(vec![key])
+        );
+        assert!(retired_sessions(&sessions, (2, 7, 0), [2; 16]).is_none());
+        assert_eq!(
+            retired_sessions(&sessions, (2, 8, 0), [2; 16]),
+            Some(vec![])
+        );
         let mut slots = state.discs.clone();
         slots[0] = marker("minecraft:music_disc_stal");
         assert!(state.replace_discs(&slots));

@@ -1,8 +1,8 @@
 name: CI
 
-# The root workspace only: the mod ABI and SDK (api/), the mods, the Fabric runtime and the host app.
-# The server (engine/pumpkin) needs Mojang's server jar, so engine changes are checked locally.
-# Same steps as the local merge gate, scripts/check.ps1. Standard runners are free on public repos.
+# Check the root workspace and the engine workspace on standard public-repository runners.
+# The engine downloads Mojang's server jar into the ignored cache at build time.
+# The root job runs the same gate as scripts/check.ps1.
 on:
   pull_request:
   push:
@@ -24,3 +24,41 @@ jobs:
       - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
       # rustup installs the pinned toolchain from rust-toolchain.toml on first use.
       - run: pwsh -NoProfile -File scripts/check.ps1
+
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: recursive
+      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+        with:
+          workspaces: engine
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: cache/mc-${{ env.MC_VERSION }}/server.jar
+          key: mojang-server-${{ env.MC_VERSION }}
+      - name: Fetch Minecraft server jar
+        shell: bash
+        run: |
+          jar="$GITHUB_WORKSPACE/cache/mc-$MC_VERSION/server.jar"
+          if [[ ! -f "$jar" ]]; then
+            mkdir -p "$(dirname "$jar")"
+            manifest=$(curl -fsSL --retry 3 https://piston-meta.mojang.com/mc/game/version_manifest_v2.json)
+            version_url=$(jq -er --arg version "$MC_VERSION" '.versions[] | select(.id == $version) | .url' <<< "$manifest")
+            metadata=$(curl -fsSL --retry 3 "$version_url")
+            server_url=$(jq -er '.downloads.server.url' <<< "$metadata")
+            server_sha1=$(jq -er '.downloads.server.sha1' <<< "$metadata")
+            curl -fsSL --retry 3 "$server_url" -o "$jar"
+            printf '%s  %s\n' "$server_sha1" "$jar" | sha1sum --check
+          fi
+          echo "PUMPKIN_MINECRAFT_SERVER_JAR=$jar" >> "$GITHUB_ENV"
+      - run: cargo fmt --all --check
+        working-directory: engine
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+        working-directory: engine
+      - run: cargo test --workspace
+        working-directory: engine

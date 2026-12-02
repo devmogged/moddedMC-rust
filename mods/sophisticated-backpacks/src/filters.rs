@@ -60,6 +60,11 @@ pub(super) struct Filter {
     pub feeding: super::player_upgrades::Feeding,
     #[serde(default, skip_serializing_if = "super::magnet::Pickup::is_default")]
     pub magnet: super::magnet::Pickup,
+    #[serde(
+        default,
+        skip_serializing_if = "super::tool_swapper::Settings::is_default"
+    )]
+    pub tool_swapper: super::tool_swapper::Settings,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -77,6 +82,7 @@ pub(super) enum Kind {
     Compacting,
     Void,
     Feeding,
+    ToolSwapper,
 }
 
 pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
@@ -93,11 +99,13 @@ pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
         "compacting_upgrade" => Kind::Compacting,
         "void_upgrade" => Kind::Void,
         "feeding_upgrade" => Kind::Feeding,
+        "tool_swapper_upgrade" if advanced => Kind::ToolSwapper,
         _ => return None,
     };
     let slots = match (kind, advanced) {
         (Kind::Refill, false) => 6,
         (Kind::Refill, true) => 12,
+        (Kind::ToolSwapper, true) => 8,
         (_, false) => 9,
         (_, true) => 16,
     };
@@ -135,6 +143,7 @@ impl Filter {
             void_in_gui: false,
             feeding: Default::default(),
             magnet: Default::default(),
+            tool_swapper: Default::default(),
         }
     }
     pub fn has_saved_settings(raw: &[u8]) -> bool {
@@ -168,6 +177,7 @@ impl Filter {
                 void_in_gui: false,
                 feeding: Default::default(),
                 magnet: Default::default(),
+                tool_swapper: Default::default(),
             },
         };
         if settings.templates.len() > slots
@@ -192,7 +202,10 @@ impl Filter {
             settings.targets.fill(0);
             settings.block_pick = false;
         }
-        if matches!(kind, Kind::Compacting | Kind::Void | Kind::Feeding) {
+        if matches!(
+            kind,
+            Kind::Compacting | Kind::Void | Kind::Feeding | Kind::ToolSwapper
+        ) {
             settings.storage = false;
         }
         Some(settings)
