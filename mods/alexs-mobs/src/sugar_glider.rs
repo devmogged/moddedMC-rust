@@ -34,6 +34,7 @@ struct State {
     forage: u16,
     cooldown: u16,
     climb: Option<[i32; 3]>,
+    climb_face: u8,
     leap: Option<[i32; 3]>,
     climb_time: u8,
     timeout: u8,
@@ -129,6 +130,23 @@ fn air(world: World<'_>, p: Pos) -> bool {
             "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
         )
     })
+}
+fn horizontal_face(at: [f64; 3], block: Pos) -> u8 {
+    let c = center(block);
+    let x = at[0] - c[0];
+    let z = at[2] - c[2];
+    if x.abs() > z.abs() {
+        if x > 0. { 5 } else { 4 }
+    } else if z > 0. {
+        3
+    } else {
+        2
+    }
+}
+fn climb_approach(climb: Pos, face: u8, y: f64) -> [f64; 3] {
+    let mut at = center(offset(climb, DIRECTIONS[face as usize]));
+    at[1] = y;
+    at
 }
 fn baby(m: mobs::Mobs, mob: Entity<'_>) -> bool {
     m.age(mob).is_some_and(|a| a < 0)
@@ -516,6 +534,16 @@ fn find_tree(
             if hit.y <= p.y || (p.y..hit.y).any(|y| air(world, Pos { y, ..hit })) {
                 continue;
             }
+            let face = horizontal_face(eye, hit);
+            let mut side = offset(hit, DIRECTIONS[face as usize]);
+            let mut clearance = 0;
+            while clearance < 4 && air(world, side) {
+                clearance += 1;
+                side.y -= 1;
+            }
+            if clearance < 4 || !world.face_sturdy(hit, face) {
+                continue;
+            }
         }
         return Some(coords(hit));
     }
@@ -669,6 +697,13 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 } else {
                     find_tree(world, mob, v.position, false, false)
                 };
+                if let Some(climb) = s.climb {
+                    s.climb_face = if s.attached != 0 {
+                        s.attached ^ 1
+                    } else {
+                        horizontal_face(v.position, block_pos(climb))
+                    };
+                }
                 s.climb.is_some()
             }
             goal_phase::CONTINUE => s.climb.is_some() && s.timeout < 30,
@@ -698,17 +733,33 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                         s.airtime = s.airtime.saturating_add(1);
                     }
                 } else if let Some(climb) = s.climb {
-                    let target = center(block_pos(climb));
+                    let block = block_pos(climb);
+                    let target = center(block);
                     if s.attached == 0 {
                         s.timeout += 1;
                         s.climb_time = 0;
-                        ai.walk_to(mob, target, 1.);
+                        let approach = climb_approach(block, s.climb_face, v.position[1]);
+                        if items::distance(v.position, approach) < 1.1 {
+                            ai.stop(mob);
+                            let toward = scaled_toward(
+                                v.position,
+                                [target[0], v.position[1], target[2]],
+                                0.15,
+                            );
+                            mob.change(&EntityChange {
+                                mask: entities::SET_MOTION,
+                                motion: [toward[0], 0.25, toward[2]],
+                                ..Default::default()
+                            });
+                        } else {
+                            ai.walk_to(mob, approach, 1.);
+                        }
                     } else {
                         s.timeout = 0;
                         s.climb_time = s.climb_time.saturating_add(1);
                         let mut motion = v.motion;
                         motion[1] = if v.position[1] < target[1] - 0.3 {
-                            0.2
+                            0.35
                         } else {
                             0.
                         };
