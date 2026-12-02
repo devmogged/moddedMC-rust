@@ -1109,7 +1109,7 @@ fn show(player: &Player<'_>, mut session: Session, address_editor: bool) {
                                 "rows":[{"label":"Save category name","action":reset,"typed":set,"close":true},
                                     {"label":"Reset category name","action":reset,"close":true},
                                     {"label":"Back","action":back,"close":true}]},
-                            "actions":{(set):true,(reset):false,(back):false},
+                            "actions":{(set.clone()):true,(reset):false,(back):false},
                             "free_text_actions":[set]
                         }).to_string(),
                     });
