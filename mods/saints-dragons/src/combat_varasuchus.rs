@@ -509,21 +509,34 @@ fn start_dash(world: World<'_>, mob: Entity<'_>, phase_two: bool, in_water: bool
         });
         s.dash_ready = now + cooldown;
     });
-    sound(
-        world,
-        mob,
-        if phase_two {
-            "saintsdragons:varasuchus_phase2_dash"
-        } else {
-            "saintsdragons:varasuchus_tail_swipe"
-        },
-        1.0,
-    );
+    if phase_two && cfg!(feature = "original-assets") {
+        if let Some(effects) = EFFECTS.get() {
+            effects.start_entity_audio(
+                world,
+                mob.id(),
+                "saintsdragons:varasuchus_phase2_dash",
+                SOUND_NEUTRAL,
+                1.0,
+                1.0,
+                duration as u32,
+                false,
+            );
+        }
+    } else {
+        sound(world, mob, "saintsdragons:varasuchus_tail_swipe", 1.0);
+    }
 }
 fn dash_parameters(phase_two: bool) -> (u64, u64, f64) {
     let (duration, cooldown) = if phase_two { (33, 38) } else { (47, 60) };
     let speed = 26.0 * (1.0 - 0.92) / (1.0 - 0.92_f64.powi(duration as i32));
     (duration, cooldown, speed)
+}
+fn dash_damage_profile(phase_two: bool) -> (&'static str, f32) {
+    if phase_two {
+        ("dash_claw", 16.0)
+    } else {
+        ("dash_tail_swipe", 14.0)
+    }
 }
 fn dash_hit(world: World<'_>, mob: Entity<'_>, phase_two: bool) {
     let (Some(ai), Some(entities), Some(view), Some(body)) =
@@ -542,15 +555,12 @@ fn dash_hit(world: World<'_>, mob: Entity<'_>, phase_two: bool) {
             if !enemy(world, mob, e) {
                 return;
             }
+            let (key, fallback) = dash_damage_profile(phase_two);
             ai.attack(
                 world,
                 mob,
                 id,
-                if phase_two {
-                    crate::dragon_config::damage("varasuchus", "dash_claw", 15.0)
-                } else {
-                    crate::dragon_config::damage("varasuchus", "dash_tail_swipe", 10.0)
-                },
+                crate::dragon_config::damage("varasuchus", key, fallback),
             );
             if !phase_two && let Some(other) = e.view() {
                 let d = flight::offset(other.position, view.position);
@@ -1697,6 +1707,15 @@ fn ridden_targets(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dash_damage_uses_released_entity_fallbacks() {
+        let (key, damage) = dash_damage_profile(false);
+        assert_eq!(key, "dash_tail_swipe");
+        assert!((damage - 14.0).abs() < 1e-6);
+        let (key, damage) = dash_damage_profile(true);
+        assert_eq!(key, "dash_claw");
+        assert!((damage - 16.0).abs() < 1e-6);
+    }
     #[test]
     fn rider_vertical_input_and_pitch_respect_water_and_locks() {
         let mut s = State::default();
