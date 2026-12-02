@@ -993,6 +993,106 @@ fn rend_bounds(
     )
 }
 
+fn dash_bounds(min: [f64; 3], max: [f64; 3], look: [f64; 3]) -> ([f64; 3], [f64; 3], [f64; 3]) {
+    let center =
+        std::array::from_fn(|i| (min[i] + max[i]) * 0.5 + look[i] * (max[0] - min[0]) * 0.75);
+    (
+        std::array::from_fn(|i| (min[i] - 1.5).min(center[i] - 2.0)),
+        std::array::from_fn(|i| (max[i] + 1.5).max(center[i] + 2.0)),
+        center,
+    )
+}
+
+fn dash_hit_ready(last_hit: Option<i32>, age: i32) -> bool {
+    last_hit.is_none_or(|last| age - last >= 5)
+}
+
+fn tick_dash_hits(world: World<'_>, mob: Entity<'_>, state: &mut State, view: EntityView) {
+    let (Some(entities), Some(body)) = (ENTITIES.get(), mob.body()) else {
+        return;
+    };
+    let (min, max, center) = dash_bounds(body.min, body.max, aim(view));
+    let hits = if state.rider.is_some() {
+        entities.entities_in(world, min, max, mob.id())
+    } else {
+        MOB_AI
+            .get()
+            .and_then(|ai| ai.target(mob))
+            .into_iter()
+            .collect()
+    };
+    // Old saved dashes only recorded IDs, without their hit ticks.
+    if state.hit_ids.len() != state.hit_ticks.len() {
+        state.hit_ids.clear();
+        state.hit_ticks.clear();
+    }
+    for hit in hits {
+        let previous = state.hit_ids.iter().position(|&old| old == hit);
+        if !dash_hit_ready(previous.map(|i| state.hit_ticks[i]), state.age) {
+            continue;
+        }
+        if entities.with_entity(world, hit, |target| {
+            if !enemy(world, mob, target) {
+                return false;
+            }
+            let Some(body) = target.body() else {
+                return false;
+            };
+            if !(0..3).all(|i| body.min[i] < max[i] && body.max[i] > min[i]) {
+                return false;
+            }
+            target.hurt_by(
+                mob.id(),
+                "minecraft:mob_attack",
+                crate::dragon_config::damage("raevyx", "dash", 10.0),
+            );
+            if let Some(view) = target.view() {
+                let outward = flight::offset(view.position, center);
+                if outward[0].hypot(outward[2]) > 0.0 {
+                    target.change(&EntityChange {
+                        mask: SET_MOTION,
+                        motion: knockback_motion(
+                            view.motion,
+                            outward,
+                            1.5,
+                            target
+                                .attribute_value("minecraft:knockback_resistance")
+                                .unwrap_or(0.0),
+                            view.on_ground,
+                        ),
+                        ..Default::default()
+                    });
+                }
+            }
+            true
+        }) == Some(true)
+        {
+            if let Some(index) = previous {
+                state.hit_ticks[index] = state.age;
+            } else {
+                state.hit_ids.push(hit);
+                state.hit_ticks.push(state.age);
+            }
+        }
+    }
+}
+
+#[test]
+fn dash_damage_box_and_repeat_interval_match_release() {
+    let (min, max, center) = dash_bounds([-2.0, 0.0, -2.0], [2.0, 2.0, 2.0], [0.0, 0.0, 1.0]);
+    for (actual, expected) in min
+        .into_iter()
+        .chain(max)
+        .chain(center)
+        .zip([-3.5, -1.5, -3.5, 3.5, 3.5, 5.0, 0.0, 1.0, 3.0])
+    {
+        assert!((actual - expected).abs() < 1e-9);
+    }
+    assert!(dash_hit_ready(None, 1));
+    assert!(!dash_hit_ready(Some(1), 5));
+    assert!(dash_hit_ready(Some(1), 6));
+}
+
 fn can_fight(mob: Entity<'_>) -> bool {
     !crate::eggs::is_juvenile(mob)
         && !crate::stun::raevyx_stunned(mob)
@@ -1824,12 +1924,7 @@ fn tick_attack(
                 dir,
                 Some([dir[0] * speed, view.motion[1], dir[2] * speed]),
             );
-            for (hit, _, _) in nearby(world, mob, view.position, 2.5) {
-                if !state.hit_ids.contains(&hit) {
-                    state.hit_ids.push(hit);
-                    melee(world, mob, hit, 10.0, [dir[0], 0.2, dir[2]]);
-                }
-            }
+            tick_dash_hits(world, mob, state, view);
         }
         _ => {}
     }
