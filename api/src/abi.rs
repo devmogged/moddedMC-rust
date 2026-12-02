@@ -277,6 +277,21 @@ pub struct WorldV1 {
     pub command_dimension: unsafe extern "C" fn(source: *const c_void) -> Str,
 }
 
+pub const LOADED_WORLDS: &str = "moddedmc:loaded_worlds";
+
+/// The world is borrowed only until the visitor returns. The visitor must not unwind.
+pub type LoadedWorldVisit = unsafe extern "C" fn(ctx: *mut c_void, world: WorldRef);
+
+#[repr(C)]
+pub struct LoadedWorldsV1 {
+    pub size: usize,
+    /// Visit a uniquely matched loaded world by its canonical namespaced ID.
+    /// Calls the visitor once inline on success and returns true. Returns false without
+    /// calling it for invalid IDs or unavailable worlds. The lookup never loads chunks.
+    pub with_world:
+        unsafe extern "C" fn(dimension: Str, ctx: *mut c_void, visit: LoadedWorldVisit) -> bool,
+}
+
 /// Called exactly once for every accepted request. May run before the submit call returns.
 pub type ChunkCompletion = unsafe extern "C" fn(ctx: *mut c_void, generated: bool);
 pub type ChunkRequest = unsafe extern "C" fn(
