@@ -71,5 +71,64 @@ cmd item replace entity tester hotbar.0 with minecraft:stone
 await-cmd 8 following entity data: 280(?:\.0)?d?$ && data get entity tester Pos[1]
 cmd data get entity tester Pos
 bot physics off
+# A direct click on the endpoint mounts its loop, instead of initiating
+# the obsolete two-endpoint wrench disconnection.
+cmd gamemode creative tester
+cmd tp tester 3090.5 282.075 3092.7 180 -24
+cmd item replace entity tester hotbar.0 with create:wrench
+wait 1
+bot use 3090 284 3090 south main 0.5 0.25 1
+cmd gamemode survival tester
+bot physics on
+await-cmd 8 Test passed && execute if entity @a[name=tester,x=3090.5,y=282,z=3091.5,distance=..0.85]
+cmd item replace entity tester hotbar.0 with minecraft:stone
+await-cmd 8 following entity data: 280(?:\.0)?d?$ && data get entity tester Pos[1]
+bot physics off
+# Air-click the exposed loop with a package while the conveyor is stopped.
+cmd gamemode creative tester
+cmd tp tester 3090.5 282.075 3092.7 180 -24
+cmd item replace entity tester hotbar.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Loop",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}]
+wait 1
+cmd gamemode survival tester
+bot look 180 -24
+bot use-item main
+await-cmd 8 block data:.*Loop.*minecraft:emerald && data get block 3090 284 3090 LoopingPackages
+cmd clear tester create:cardboard_package_12x12 0
+wait 0.5
+expect No items were found
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3090.5 282 3092.7
+await-cmd 12 block data:.*Loop.*minecraft:emerald && data get block 3090 284 3090 LoopingPackages
+# The Frogport uses the same exposed loop selection, rather than a block hit.
+cmd gamemode creative tester
+cmd tp tester 3090.5 282.075 3092.7 180 -24
+cmd item replace entity tester hotbar.0 with create:package_frogport
+wait 1
+bot look 180 -24
+bot use-item main
+wait 1
+cmd tp tester 3090.5 280 3093.5 180 45
+cmd gamemode survival tester
+wait 1
+bot use 3090 279 3092 up main 0.5 1 0.5
+await-cmd 12 block data:.*chain_pos: 0f.*relative_pos: \[I; 0, 4, -2\].*create:chain_conveyor && data get block 3090 280 3092 Target
+cmd setblock 3090 279 3092 minecraft:chest
+cmd data merge block 3090 280 3092 {AddressFilter:"Loop"}
+cmd kinetics 3090 283 3090 64
+await-cmd 30 block data:.*Loop.*count: 11, id: "minecraft:emerald" && data get block 3090 279 3092 Items
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3090.5 280 3093.5
+await-cmd 12 block data:.*chain_pos: 0f.*relative_pos: \[I; 0, 4, -2\].*create:chain_conveyor && data get block 3090 280 3092 Target
+await-cmd 12 block data:.*Loop.*count: 11, id: "minecraft:emerald" && data get block 3090 279 3092 Items
 reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
 stop

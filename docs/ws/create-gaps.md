@@ -215,10 +215,10 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   use release priority and expiry. The fresh/restart chain scenario verifies
   two conveyors at 64 RPM, a two-chain debit, a selected Frogport target,
   delivery of 17 diamonds in an addressed package, and link cleanup on break.
-  Wrench selection of both endpoints disconnects the link, splits the kinetic
-  network, refunds the chain cost in survival, and drops travelling packages
-  with their original components. The released mid-span wrench targeting
-  still needs the companion interaction.
+  Sneak-wrench selection of the exposed strand disconnects the link, splits
+  the kinetic network, refunds the chain cost in survival, and drops travelling
+  packages with their original components. Normal endpoint wrench clicks mount
+  the loop; the interim two-endpoint wrench disconnection was removed.
   Straight-chain Frogport targets can be selected via both connected endpoints.
   Packages addressed to the port transfer mid-span; reversing rotation moves the
   target to the opposite endpoint and preserves the target and delivered contents
@@ -280,9 +280,16 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `create-logistics-chain-riding.txt` passed fresh/restart on SHA-256
   `7B8F06DCD26E221DC2C413C53A3E9E87729572BE7E94471933FB11A687F159B7`:
   stationary catch-up, forward motion, reversal, sneak dismount, and remount
-  after restart followed by dismount on item replacement. Real-client skyhook
-  rendering, endpoint block-click and third-party rideable-item dispatch,
-  and branch selection live checks remain pending. Direct package removal,
+  after restart followed by dismount on item replacement. The extended scenario
+  and chain regression pass on SHA-256
+  `DD7C955EDA68D1DC5CD2B10E57E4883AAE5885BFFF2B35A8A4C58E5F91E0857E`:
+  endpoint wrench mounting, stopped exposed-loop package placement at 0 degrees,
+  exact package persistence, direct loop Frogport selection and delivery of
+  eleven emeralds after restarting the motor, with target and delivery preserved
+  after restart. The chain regression verifies strand removal, exact refund,
+  package drop, repeated removal, and reconnection. Real-client skyhook rendering,
+  third-party rideable-item dispatch and branch selection live checks remain
+  pending. Direct package removal (#622),
   general custom inventory interoperability and remaining physical package
   actor hooks (#418) are still missing. No crash-atomic claim is made.
 - Stock gameplay slice: 56 additional states (350/1,200 total), persisted

@@ -201,8 +201,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   graphical verification remain pending. Ride a straight strand with a wrench,
   stop and reverse the motor, sneak to dismount, then remount after restart
   and replace the wrench; the server-side bot scenario passes these checks.
-  Verify loop and branch selection, endpoint clicks, skyhook rendering and
-  sound, and third-party rideable items in the real client; these remain pending.
+  Direct endpoint wrench mounting, stopped-loop package placement, exposed-loop
+  Frogport selection and delivery also pass before/after restart. Verify branch
+  selection, skyhook rendering and sound, and third-party rideable items in the
+  real client; these remain pending.
   Select both connected endpoints with the Frogport item and place it under
   the straight segment. Send an addressed package from each direction after
   reversing the motor; confirm the target and delivered items survive restart.
@@ -213,10 +215,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   package should leave, and only while the conveyor runs. Replace the chest
   with a Packager and check its finished output is collected; compare the
   tongue and package animation with the release (graphical check pending).
-  Click both connected conveyors with a wrench to disconnect them; check the
-  survival chain refund, intact travelling package drops, and that a repeated
-  attempt cannot refund the same link. Also sneak-use a wrench on the strand
-  itself; the direct removal and two-chain refund are scenario-verified.
+  Sneak-use a wrench on the strand to disconnect it; check the survival chain
+  refund, intact travelling package drops, and that a repeated attempt cannot
+  refund the same link. The direct removal, two-chain refund, intact package
+  drop and repeated attempt are scenario-verified.
 - Attach Stock Links to Packagers from each mounting face, tune a second link
   and a Stock Ticker by right-clicking an existing link, and place the tuned
   blocks. Check facing, waterlogging, network retention and clearing a tuned

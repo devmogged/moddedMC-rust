@@ -402,8 +402,6 @@ struct Selection {
 }
 static SELECTIONS: LazyLock<Mutex<HashMap<(usize, i32), Selection>>> =
     LazyLock::new(Mutex::default);
-static DISCONNECT_SELECTIONS: LazyLock<Mutex<HashMap<(usize, i32), Selection>>> =
-    LazyLock::new(Mutex::default);
 #[derive(Clone, Copy)]
 struct PortSelection {
     first: Selection,
@@ -627,20 +625,36 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
         ctx.action_bar("Conveyor target selected; place Frogport nearby");
         return BlockUseResult::Success;
     }
-    let disconnect = item_id(&item) == Some(crate::WRENCH);
-    if item_id(&item) == Some(CHAIN) || disconnect {
+    if item_id(&item).is_some_and(riding::rideable) {
+        if ctx.sneaking {
+            return BlockUseResult::Pass;
+        }
+        let angle = targeting::loop_angle(f64::from(ctx.hit[0]) - 0.5, f64::from(ctx.hit[2]) - 0.5);
+        let mounted = crate::with_world(ctx.world, |kinetics| {
+            let Some(be) = kinetics
+                .get(ctx.position)
+                .filter(|be| be.conveyor.is_some())
+            else {
+                return false;
+            };
+            let reversed = be.get_speed() < 0.;
+            riding::embark(kinetics, player.id(), ctx.position, None, angle, reversed);
+            true
+        });
+        if mounted {
+            ctx.action_bar("Riding chain conveyor; sneak to dismount");
+            return BlockUseResult::Success;
+        }
+        return BlockUseResult::Fail;
+    }
+    if item_id(&item) == Some(CHAIN) {
         let now = moddedmc_api::tick_count();
         let key = (ctx.world.id(), player.id());
         let Some(current) = ctx.world.entity_snapshot(ctx.position) else {
             return BlockUseResult::Fail;
         };
         let old = {
-            let selections = if disconnect {
-                &DISCONNECT_SELECTIONS
-            } else {
-                &SELECTIONS
-            };
-            let mut selections = selections.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut selections = SELECTIONS.lock().unwrap_or_else(PoisonError::into_inner);
             selections.retain(|_, s| s.expires > now);
             if ctx.sneaking {
                 selections.remove(&key);
@@ -657,11 +671,7 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
                         expires: now.saturating_add(1200),
                     },
                 );
-                ctx.action_bar(if disconnect {
-                    "Select the other conveyor to disconnect"
-                } else {
-                    "Chain Conveyor selected"
-                });
+                ctx.action_bar("Chain Conveyor selected");
                 return BlockUseResult::Success;
             }
         };
@@ -675,45 +685,6 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
             return BlockUseResult::Fail;
         }
         let cost = chain_cost(step);
-        if disconnect {
-            let refund = fastnbt::to_bytes(&fastnbt::nbt!({"id": CHAIN, "count": cost as i32}));
-            let Ok(refund) = refund else {
-                return BlockUseResult::Fail;
-            };
-            let dropped = crate::with_world(ctx.world, |kinetics| {
-                let mut level = WorldLevel {
-                    world: ctx.world,
-                    states,
-                };
-                let dropped = kinetics.disconnect_conveyors(&mut level, old.pos, ctx.position)?;
-                crate::flush(ctx.world, kinetics);
-                Some(dropped)
-            });
-            let Some(dropped) = dropped else {
-                return BlockUseResult::Fail;
-            };
-            for (pos, package) in dropped {
-                drop_packages(ctx.world, pos, [package]);
-            }
-            if !ctx.creative
-                && !ctx.give(&refund)
-                && let Some(stacks) = STACKS.get()
-            {
-                let pos = ctx.position;
-                let _ = stacks.spawn(
-                    ctx.world,
-                    [
-                        f64::from(pos.x) + 0.5,
-                        f64::from(pos.y) + 0.5,
-                        f64::from(pos.z) + 0.5,
-                    ],
-                    [0.; 3],
-                    &refund,
-                );
-            }
-            ctx.action_bar("Chain Conveyors disconnected");
-            return BlockUseResult::Success;
-        }
         if !ctx.creative && ctx.stack.count() < cost {
             ctx.action_bar("Not enough chains in hand");
             return BlockUseResult::Fail;
@@ -741,30 +712,8 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
     if !package_valid(&item) {
         return BlockUseResult::Pass;
     }
-    let angle = wrap((ctx.hit[0] - 0.5).atan2(ctx.hit[2] - 0.5).to_degrees());
-    let inserted = crate::with_world(ctx.world, |kinetics| {
-        let Some(be) = kinetics.get_mut(ctx.position) else {
-            return false;
-        };
-        if be.get_speed() == 0. {
-            return false;
-        }
-        let Some(conveyor) = &mut be.conveyor else {
-            return false;
-        };
-        if !conveyor.can_accept() {
-            return false;
-        }
-        conveyor.add_loop(ChainPackage {
-            item,
-            position: angle,
-            just_flipped: false,
-            visual_id: 0,
-        });
-        be.dirty = true;
-        crate::flush(ctx.world, kinetics);
-        true
-    });
+    let angle = targeting::loop_angle(f64::from(ctx.hit[0]) - 0.5, f64::from(ctx.hit[2]) - 0.5);
+    let inserted = targeting::insert_loop(ctx.world, ctx.position, angle, item);
     if inserted {
         if !ctx.creative {
             ctx.stack.shrink(1);
