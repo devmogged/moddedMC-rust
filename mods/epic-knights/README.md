@@ -25,7 +25,13 @@ coordinator owns packaging and live scenario execution.
 - Registered weapon and shield variants for all eleven material tiers, special
   melee weapons, armor pieces, bows, crossbows, horse armor, and crafting
   materials. Melee damage, attack speed, reach, durability, repair tags and
-  enchantability follow source defaults. Armor uses per-slot source defense,
+  enchantability follow source defaults across all 228 melee weapons.
+  Netherite weapons retain fire resistance. Both ranged weapons have the
+  release durability, enchantability and lack of a repair ingredient.
+  Weapon lore records release weight, two-handed level, and reach, and labels
+  the currently informational piercing, silver bonus, block limit, laceration,
+  dismount and ranged draw/velocity properties as release values.
+  Armor uses per-slot source defense,
   toughness, knockback resistance and durability.
   All 70 humanoid armor pieces use the release defaults, including the
   singular gambeson repair tag. The release jar supplies only the plural

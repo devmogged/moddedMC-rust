@@ -24,6 +24,7 @@ const VELOCITY_MULTIPLIER: f32 = 1.35;
 const WATER_INERTIA: f64 = 1.0;
 const POISON_TICKS: i32 = 30 * 20;
 const BLINDNESS_TICKS: i32 = 5 * 20;
+const NEUTRALIZE_TICKS: i32 = 30 * 20;
 
 static AMMO: OnceLock<ArrowAmmo> = OnceLock::new();
 
@@ -107,8 +108,9 @@ fn tick(world: World<'_>, arrow: Entity<'_>, impacted: bool) {
     if let Some(visual) = visuals.get_mut(&key)
         && displays.update(world, visual.display, &frame)
     {
-        if impacted != visual.impacted {
-            displays.set_item(world, visual.display, &visual_stack(arrow.id(), impacted));
+        if impacted != visual.impacted
+            && displays.set_item(world, visual.display, &visual_stack(arrow.id(), impacted))
+        {
             visual.impacted = impacted;
         }
         visual.last_seen = now;
@@ -152,9 +154,30 @@ pub(crate) fn apply_venom(target: Entity<'_>) {
     if let Some(mobs) = MOBS.get() {
         mobs.reset_hurt_cooldown(target);
         if mobs.kind(target) == Some("saintsdragons:volitans") {
-            crate::combat_volitans::neutralize_venom(target);
+            crate::combat_volitans::neutralize_venom(target, NEUTRALIZE_TICKS);
         }
     }
     target.add_effect("minecraft:poison", POISON_TICKS, 1, false, true);
     target.add_effect("minecraft:blindness", BLINDNESS_TICKS, 0, false, true);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn venom_arrow_uses_distinct_flight_and_impact_clips() {
+        for (impacted, clip) in [(false, "idle"), (true, "impact")] {
+            let stack: HashMap<String, Value> =
+                fastnbt::from_bytes(&visual_stack(42, impacted)).unwrap();
+            let Value::Compound(components) = &stack["components"] else {
+                panic!("missing components")
+            };
+            let Value::Compound(data) = &components["minecraft:custom_data"] else {
+                panic!("missing custom data")
+            };
+            assert_eq!(data["moddedmc:rig_clip"], Value::String(clip.into()));
+            assert_eq!(data["moddedmc:rig_mount"], Value::Int(42));
+        }
+    }
 }
