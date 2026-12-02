@@ -77,7 +77,7 @@ pub(super) fn finish_ai(mob: Entity<'_>, s: &mut State) {
     if s.skyfall_transition {
         s.skyfall_transition = false;
         if s.skyfall_air {
-            s.skyfall_wait_landing = true;
+            s.queue_phase_landing(now());
         } else {
             s.skyfall_idle_until = Some(now() + 10);
             s.locked_until = now() + 11;

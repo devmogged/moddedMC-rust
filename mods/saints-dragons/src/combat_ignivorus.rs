@@ -133,12 +133,15 @@ struct State {
     skyfall_air: bool,
     skyfall_transition: bool,
     skyfall_wait_landing: bool,
+    ranged_flight_deferred_until: i64,
     skyfall_idle_until: Option<i64>,
     leap: leap::State,
     roar_cosmetic: bool,
     breath_opening_emitted: bool,
     breath_visual_direction: Option<[f64; 3]>,
     breath_visual_tick: i64,
+    fire_target: Option<[f64; 3]>,
+    fire_time: i32,
     breath_aim_target: Option<i32>,
     breath_ai_ticks: i32,
     breath_firing_ticks: i32,
@@ -215,6 +218,7 @@ impl State {
         self.phase_ready = 0;
         self.wild_phase_target = None;
         self.skyfall_wait_landing = false;
+        self.ranged_flight_deferred_until = 0;
         self.skyfall_idle_until = None;
         self.skyfall_transition = false;
     }
@@ -224,6 +228,7 @@ impl State {
         self.ultimate_used = false;
         self.wild_phase_target = None;
         self.skyfall_wait_landing = false;
+        self.ranged_flight_deferred_until = 0;
         self.skyfall_idle_until = None;
     }
 
@@ -236,9 +241,6 @@ impl State {
     }
 
     fn drain_breath(&mut self) -> bool {
-        if self.breath_depleted || self.breath_used >= 240.0 {
-            return false;
-        }
         self.breath_used = (self.breath_used
             + 240.0
                 * crate::dragon_config::extra(
@@ -248,11 +250,35 @@ impl State {
                 )
                 .max(0.0) as f32)
             .min(240.0);
-        self.breath_depleted = self.breath_used >= BREATH_DEPLETED_USED;
-        if self.breath_depleted {
+        // Starting requires >1% energy, but an active stream drains to 1e-5.
+        if self.breath_used >= BREATH_CAPACITY * (1.0 - 1.0e-5) {
+            self.breath_depleted = true;
             self.breath_used = 240.0;
+            return false;
         }
         true
+    }
+
+    fn binding_blocked(&self, tick: i64) -> bool {
+        self.attack.is_some() || tick < self.locked_until
+    }
+
+    fn ranged_flight_ready(&self, tick: i64) -> bool {
+        !self.skyfall_wait_landing
+            && tick >= self.ranged_flight_deferred_until
+            && self.ready[Attack::Breath.index()] <= tick
+            && self.can_start_ai_breath()
+    }
+
+    fn queue_phase_landing(&mut self, tick: i64) {
+        self.skyfall_wait_landing = true;
+        self.ranged_flight_deferred_until = tick + 200;
+    }
+
+    fn reset_fire_target(&mut self) {
+        self.fire_target = None;
+        self.fire_time = 0;
+        self.breath_visual_direction = None;
     }
 
     fn reset_breath_trial(&mut self) {
@@ -265,6 +291,8 @@ impl State {
         self.breath_blocked_ticks = 0;
         self.breath_visual_direction = None;
         self.breath_aim_target = None;
+        self.fire_target = None;
+        self.fire_time = 0;
         self.breath_opening_emitted = false;
     }
 
@@ -351,6 +379,34 @@ fn rider_aim(world: World<'_>, s: &State) -> Option<[f64; 3]> {
         rider.view().map(|v| look_direction(v.yaw, v.pitch))
     })?
 }
+
+fn blend_fire_direction(previous: Option<[f64; 3]>, desired: [f64; 3]) -> [f64; 3] {
+    previous.map_or(desired, |old| {
+        let mixed = add(old, scale(sub(desired, old), 0.35));
+        if length(mixed) > 0.001 {
+            unit(mixed)
+        } else {
+            desired
+        }
+    })
+}
+
+fn rotate_fire_offset(offset: [f64; 3], body_yaw: f32) -> [f64; 3] {
+    let (sin, cos) = f64::from(body_yaw).to_radians().sin_cos();
+    [
+        offset[0] * cos - offset[2] * sin,
+        offset[1],
+        offset[0] * sin + offset[2] * cos,
+    ]
+}
+
+fn sweep_fire_target(origin: [f64; 3], previous: [f64; 3], tick: i64, yaw: f32) -> [f64; 3] {
+    let offset = rotate_fire_offset([(tick as f32 * 0.1).sin() as f64 * 10.0, 0.0, 6.0], yaw);
+    add(
+        previous,
+        scale(sub(add(origin, offset), previous), f64::from(0.1_f32)),
+    )
+}
 pub(crate) fn collision_breath_aim(
     _world: World<'_>,
     mob: Entity<'_>,
@@ -373,7 +429,7 @@ pub(crate) fn collision_breath_aim(
 fn breath_direction(
     world: World<'_>,
     mob: Entity<'_>,
-    s: &State,
+    s: &mut State,
     origin: [f64; 3],
 ) -> Option<[f64; 3]> {
     let view = mob.view()?;
@@ -386,11 +442,39 @@ fn breath_direction(
             [0.0; 3]
         };
         unit(sub(add(target, offset), origin))
-    } else {
+    } else if s.breath_aim_target.is_some() {
+        // Lost sight of an AI target retains the last aim.
         return Some(
             s.breath_visual_direction
                 .unwrap_or_else(|| look_direction(view.head_yaw, view.pitch)),
         );
+    } else {
+        s.fire_time += 1;
+        let previous = *s.fire_target.get_or_insert_with(|| {
+            add(
+                origin,
+                rotate_fire_offset(
+                    [
+                        0.0,
+                        if crate::ai::random(2) == 0 {
+                            50.0
+                        } else {
+                            10.0
+                        },
+                        30.0,
+                    ],
+                    view.body_yaw,
+                ),
+            )
+        });
+        let target = sweep_fire_target(origin, previous, now(), view.body_yaw);
+        s.fire_target = Some(target);
+        let delta = sub(target, origin);
+        if length(delta) > 0.001 {
+            unit(delta)
+        } else {
+            look_direction(view.head_yaw, view.pitch)
+        }
     };
     let horizontal = desired[0].hypot(desired[2]);
     let yaw = if horizontal < 0.0001 {
@@ -399,13 +483,13 @@ fn breath_direction(
         (-desired[0]).atan2(desired[2]).to_degrees() as f32
     };
     let pitch = (-desired[1]).atan2(horizontal).to_degrees() as f32;
-    let (base_yaw, base_pitch) = if s.rider.is_some() {
+    let (base_yaw, base_pitch) = if s.rider.is_some() || s.breath_aim_target.is_none() {
         (view.head_yaw, view.pitch)
     } else {
         (view.body_yaw, 0.0)
     };
     let yaw_delta = (yaw - base_yaw + 180.0).rem_euclid(360.0) - 180.0;
-    let reachable = if s.rider.is_none() && !view.on_ground {
+    let reachable = if s.rider.is_none() && s.breath_aim_target.is_some() && !view.on_ground {
         desired
     } else {
         look_direction(
@@ -413,8 +497,8 @@ fn breath_direction(
             base_pitch + (pitch - base_pitch).clamp(-90.0, 90.0),
         )
     };
-    if s.rider.is_some() {
-        return Some(reachable);
+    if s.rider.is_some() || s.breath_aim_target.is_none() {
+        return Some(blend_fire_direction(s.breath_visual_direction, reachable));
     }
     let previous = s
         .breath_visual_direction
@@ -472,7 +556,7 @@ fn finish_ai_breath(world: World<'_>, mob: Entity<'_>, s: &mut State, outcome: l
     };
     s.ready[Attack::Breath.index()] = now() + cooldown;
     s.attack = None;
-    s.breath_visual_direction = None;
+    s.reset_fire_target();
     s.hit.clear();
     crate::multipart::breath_trigger(world, mob, "fire_breath_stop");
     if let Some(view) = mob.view() {
@@ -625,8 +709,10 @@ fn ai_breath_shot(
     }
     let origin = fire_origin(world, mob, s, view.position, view.yaw);
     let direction = if s.breath_visual_tick == now() {
-        s.breath_visual_direction
-            .or_else(|| breath_direction(world, mob, s, origin))?
+        match s.breath_visual_direction {
+            Some(direction) => direction,
+            None => breath_direction(world, mob, s, origin)?,
+        }
     } else {
         breath_direction(world, mob, s, origin)?
     };
@@ -651,6 +737,74 @@ fn ai_breath_shot(
 
 fn breath_shot_ready(world: World<'_>, mob: Entity<'_>, s: &mut State, id: i32) -> bool {
     ai_breath_shot(world, mob, s, id, true, 96.0 * 0.85).is_some_and(|shot| shot.0)
+}
+
+fn fireball_entry(
+    origin: [f64; 3],
+    min: [f64; 3],
+    max: [f64; 3],
+    yaw: f32,
+    pitch: f32,
+    range: f64,
+) -> Option<[f64; 3]> {
+    let center = std::array::from_fn(|i| (min[i] + max[i]) * 0.5);
+    let offset = sub(center, origin);
+    let distance = length(offset);
+    if distance < 0.001 || distance > range {
+        return None;
+    }
+    let horizontal = offset[0].hypot(offset[2]);
+    let desired_yaw = if horizontal / distance < 0.0001 {
+        yaw
+    } else {
+        (-offset[0]).atan2(offset[2]).to_degrees() as f32
+    };
+    let desired_pitch = (-offset[1]).atan2(horizontal).to_degrees() as f32;
+    let yaw_delta = (desired_yaw - yaw + 180.0).rem_euclid(360.0) - 180.0;
+    let direction = look_direction(
+        yaw + yaw_delta.clamp(-70.0, 70.0),
+        pitch + (desired_pitch - pitch).clamp(-55.0, 55.0),
+    );
+    let reach = range.min(distance + max[0] - min[0] + 1.0);
+    let mut near: f64 = 0.0;
+    let mut far = reach;
+    for i in 0..3 {
+        let lo = min[i] - 1.0 - origin[i];
+        let hi = max[i] + 1.0 - origin[i];
+        if direction[i].abs() < 1e-9 {
+            if lo > 0.0 || hi < 0.0 {
+                return None;
+            }
+        } else {
+            let a = lo / direction[i];
+            let b = hi / direction[i];
+            near = near.max(a.min(b));
+            far = far.min(a.max(b));
+            if near > far {
+                return None;
+            }
+        }
+    }
+    Some(add(origin, scale(direction, near)))
+}
+
+fn fireball_shot_ready(world: World<'_>, mob: Entity<'_>, s: &State, target: i32) -> bool {
+    let Some(view) = mob.view() else { return false };
+    let origin = fire_origin(world, mob, s, view.position, view.yaw);
+    ENTITIES.get().and_then(|entities| {
+        entities.with_entity(world, target, |e| {
+            e.body()
+                .and_then(|body| {
+                    fireball_entry(origin, body.min, body.max, view.head_yaw, view.pitch, 64.0)
+                })
+                .is_some_and(|entry| {
+                    length(sub(entry, origin)) < 1e-9
+                        || world
+                            .raycast(origin, entry, Some(mob.id()))
+                            .is_some_and(|(block, _)| block.is_none())
+                })
+        })
+    }) == Some(true)
 }
 
 fn fire_origin(world: World<'_>, mob: Entity<'_>, s: &State, at: [f64; 3], yaw: f32) -> [f64; 3] {
@@ -699,6 +853,23 @@ fn eligible(mob: Entity<'_>) -> bool {
         && !crate::stun::ignivorus_stunned(mob)
         && taming::order_name(mob) != "stay"
         && MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
+}
+
+pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
+    mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
+        && !State::load(mob).binding_blocked(now())
+}
+
+fn bite_only_prey(world: World<'_>, mob: Entity<'_>, target: i32) -> bool {
+    MOB_AI
+        .get()
+        .and_then(|ai| ai.last_hurt_by(mob))
+        .is_none_or(|(attacker, _)| attacker != target)
+        && ENTITIES.get().and_then(|entities| {
+            entities.with_entity(world, target, |e| {
+                crate::hunt::prey_type("ignivorus", e.type_id())
+            })
+        }) == Some(true)
 }
 
 /// Taming stun interrupts flight and active abilities and clears phase two.
@@ -839,7 +1010,7 @@ fn choose(
     speed: f64,
     facing: f64,
     time: i64,
-    breath_roll: bool,
+    shots: [bool; 2],
     weights: [f64; 2],
 ) -> Option<Attack> {
     let mut best = None;
@@ -901,7 +1072,7 @@ fn choose(
     consider(
         Attack::Fireball,
         54.0 + ((gap - 12.0) * 0.9).clamp(0.0, 24.0) + if speed < 0.22 { 10.0 } else { 0.0 },
-        s.phase_two && (8.0..=48.0).contains(&gap),
+        shots[1] && s.phase_two && (8.0..=48.0).contains(&gap),
     );
     consider(
         Attack::Leap,
@@ -915,7 +1086,7 @@ fn choose(
         } else {
             0.0
         } + if speed < 0.18 { 8.0 } else { 0.0 },
-        breath_roll && s.can_start_ai_breath() && (10.0..=24.0).contains(&gap),
+        shots[0] && s.can_start_ai_breath() && (10.0..=24.0).contains(&gap),
     );
     consider(
         Attack::Roar,
@@ -1611,6 +1782,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let Some((id, (at, width))) = target else {
                 return false;
             };
+            let prey = bite_only_prey(world, mob, id);
             let delta = sub(at, view.position);
             let own_width = mob.body().map_or(2.5, |b| b.max[0] - b.min[0]);
             let gap = (length(delta) - (own_width + width) * 0.5).max(0.0);
@@ -1622,11 +1794,15 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 body_yaw: yaw,
                 ..Default::default()
             });
-            let breath_ready = observation.is_some()
+            let breath_ready = !prey
+                && observation.is_some()
                 && s.can_start_ai_breath()
                 && s.ready[Attack::Breath.index()] <= now();
-            let fireball_ready =
-                observation.is_some() && s.phase_two && s.ready[Attack::Fireball.index()] <= now();
+            let fireball_ready = !prey
+                && observation.is_some()
+                && s.phase_two
+                && s.ready[Attack::Fireball.index()] <= now()
+                && fireball_shot_ready(world, mob, &s, id);
             let stop_gap = if breath_ready || fireball_ready {
                 22.0 + if breath_ready {
                     expectation.spacing() * 0.75
@@ -1659,10 +1835,13 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 .and_then(|e| e.with_entity(world, id, |t| t.view().map(|v| length(v.motion))))
                 .flatten()
                 .unwrap_or(0.0);
-            let ultimate = skyfall::wild_ready(mob, &s);
+            let ultimate = !prey && skyfall::wild_ready(mob, &s);
             let breath_shot = breath_ready && breath_shot_ready(world, mob, &mut s, id);
             if let Some(attack) = if ultimate {
                 Some(Attack::Skyfall)
+            } else if prey {
+                (observation.is_some() && gap <= 6.0 && s.ready[Attack::Bite.index()] <= now())
+                    .then_some(Attack::Bite)
             } else {
                 observation.and_then(|_| {
                     choose(
@@ -1671,9 +1850,12 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         speed,
                         1.0,
                         now(),
-                        breath_shot
-                            && gap >= 10.0 + expectation.spacing()
-                            && crate::ai::random(100) < 65,
+                        [
+                            breath_shot
+                                && gap >= 10.0 + expectation.spacing()
+                                && crate::ai::random(100) < 65,
+                            fireball_ready,
+                        ],
                         [
                             expectation.weight(),
                             learning::projectile_expectation(mob, !view.on_ground).weight(),
@@ -2424,7 +2606,7 @@ fn finish_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         s.ready[a.index()] = now() + rider_cooldown(a);
         if a == Attack::Breath {
             crate::multipart::breath_trigger(world, mob, "fire_breath_stop");
-            s.breath_visual_direction = None;
+            s.reset_fire_target();
         }
         if a == Attack::Breath
             && let Some(v) = mob.view()
@@ -3284,8 +3466,8 @@ mod tests {
     }
     #[test]
     fn released_entity_breath_thresholds_and_leap_clock() {
-        assert_eq!(BREATH_DEPLETED_USED, 237.6);
-        assert_eq!(BREATH_REARM_USED, 192.0);
+        assert!((BREATH_DEPLETED_USED - 237.6).abs() < 0.001);
+        assert!((BREATH_REARM_USED - 192.0).abs() < 0.001);
         let mut s = State {
             breath_used: 236.0,
             ..Default::default()
@@ -3293,10 +3475,96 @@ mod tests {
         assert!(s.drain_breath());
         assert!(!s.breath_depleted);
         assert!(s.drain_breath());
-        assert!(s.breath_depleted);
+        assert!(!s.breath_depleted);
+        assert!(s.drain_breath());
         assert!(!s.drain_breath());
+        assert!(s.breath_depleted);
+        assert!((s.breath_used - 240.0).abs() < 0.001);
         assert_eq!(Attack::Leap.duration(0), 48);
         assert_eq!(Attack::Leap.cooldown(), 140);
+    }
+    #[test]
+    fn binding_requires_idle_unlocked_dragon() {
+        let mut s = State::default();
+        assert!(!s.binding_blocked(10));
+        s.attack = Some(Attack::Breath);
+        assert!(s.binding_blocked(10));
+        s.attack = Some(Attack::Bite);
+        assert!(s.binding_blocked(10));
+        s.attack = None;
+        s.locked_until = 20;
+        assert!(s.binding_blocked(19));
+        assert!(!s.binding_blocked(20));
+    }
+    #[test]
+    fn queued_landing_defers_ranged_flight_for_two_hundred_ticks() {
+        let mut s = State::default();
+        assert!(s.ranged_flight_ready(10));
+        s.queue_phase_landing(10);
+        assert!(!s.ranged_flight_ready(210));
+        s.skyfall_wait_landing = false;
+        assert!(!s.ranged_flight_ready(209));
+        assert!(s.ranged_flight_ready(210));
+        s.breath_depleted = true;
+        assert!(!s.ranged_flight_ready(210));
+    }
+    #[test]
+    fn mounted_fire_aim_blends_thirty_five_percent() {
+        let old = [0.0, 0.0, 1.0];
+        let desired = [1.0, 0.0, 0.0];
+        let mixed = blend_fire_direction(Some(old), desired);
+        assert!((mixed[0] / mixed[2] - 0.35 / 0.65).abs() < 1e-9);
+        assert!((length(mixed) - 1.0).abs() < 1e-9);
+        assert!(length(sub(blend_fire_direction(None, desired), desired)) < 1e-9);
+    }
+    #[test]
+    fn untargeted_fire_sweeps_and_resets() {
+        let target = sweep_fire_target([0.0; 3], [0.0, 10.0, 30.0], 0, 90.0);
+        assert!(length(sub(target, [-0.6, 9.0, 27.0])) < 1e-6);
+        let mut s = State {
+            fire_target: Some(target),
+            fire_time: 2,
+            breath_visual_direction: Some([0.0, 0.0, 1.0]),
+            ..Default::default()
+        };
+        s.reset_fire_target();
+        assert!(s.fire_target.is_none() && s.breath_visual_direction.is_none());
+        assert_eq!(s.fire_time, 0);
+    }
+    #[test]
+    fn fireball_readiness_clamps_aim_and_inflates_target_box() {
+        let entry = fireball_entry(
+            [0.0; 3],
+            [-0.5, -0.5, 9.5],
+            [0.5, 0.5, 10.5],
+            0.0,
+            0.0,
+            64.0,
+        )
+        .unwrap();
+        assert!(length(sub(entry, [0.0, 0.0, 8.5])) < 1e-9);
+        assert!(
+            fireball_entry(
+                [0.0; 3],
+                [-0.5, -0.5, -10.5],
+                [0.5, 0.5, -9.5],
+                0.0,
+                0.0,
+                64.0
+            )
+            .is_none()
+        );
+        assert!(
+            fireball_entry(
+                [0.0; 3],
+                [-0.5, -0.5, 64.5],
+                [0.5, 0.5, 65.5],
+                0.0,
+                0.0,
+                64.0
+            )
+            .is_none()
+        );
     }
     #[test]
     fn ridden_ground_speed_requires_existing_motion_and_bulldoze_overrides_phase() {
@@ -3377,16 +3645,16 @@ mod tests {
     fn phase_gates_melee_and_charge() {
         let mut s = State::default();
         assert_eq!(
-            choose(&s, 1.0, 0.0, 1.0, 0, false, [1.0; 2]),
+            choose(&s, 1.0, 0.0, 1.0, 0, [false; 2], [1.0; 2]),
             Some(Attack::Slam)
         );
         assert_eq!(
-            choose(&s, 5.0, 0.0, 1.0, 0, false, [1.0; 2]),
+            choose(&s, 5.0, 0.0, 1.0, 0, [false; 2], [1.0; 2]),
             Some(Attack::Bite)
         );
         s.phase_two = true;
         assert_eq!(
-            choose(&s, 1.0, 0.0, 1.0, 0, false, [1.0; 2]),
+            choose(&s, 1.0, 0.0, 1.0, 0, [false; 2], [1.0; 2]),
             Some(Attack::Stomp)
         );
         assert_eq!(charge_multiplier(24), 1.0);
