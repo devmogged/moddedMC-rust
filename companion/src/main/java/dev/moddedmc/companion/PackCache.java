@@ -53,7 +53,7 @@ public final class PackCache {
         if (!validHash(id)) throw new IOException("Invalid manifest hash");
         Files.createDirectories(cache);
         Files.createDirectories(downloads);
-        boolean managed = !cache.equals(downloads);
+        boolean managed = !cache.toAbsolutePath().normalize().equals(downloads.toAbsolutePath().normalize());
         // The game's resource manager owns each download until its removal is complete.
         Path zip = downloads.resolve("pack-" + id + (managed ? "-" + UUID.randomUUID() : "") + ".zip");
         try {
@@ -67,7 +67,7 @@ public final class PackCache {
                 long size = Files.size(zip);
                 long used = downloaded.values().stream().mapToLong(Long::longValue).sum();
                 if (used + size > MAX_CACHE) throw new IOException("Too many active moddedMC resource packs");
-                downloaded.put(zip, size);
+                downloaded.put(zip.toAbsolutePath().normalize(), size);
             }
             return zip;
         } catch (IOException | RuntimeException error) {
@@ -81,7 +81,9 @@ public final class PackCache {
 
     /** Called only when Minecraft no longer references a downloaded pack. */
     public static void releaseDownload(Path path) {
-        if (path == null || !downloaded.containsKey(path)) return;
+        if (path == null) return;
+        path = path.toAbsolutePath().normalize();
+        if (!downloaded.containsKey(path)) return;
         retired.add(path);
         try {
             Files.deleteIfExists(path);
@@ -90,6 +92,33 @@ public final class PackCache {
         } catch (IOException ignored) {
             // Windows may still have a closing file handle. Retry on the next download.
         }
+    }
+
+    /** Remove abandoned companion downloads when Minecraft opens its download queue. */
+    public static synchronized void cleanupDownloads(Path root) throws IOException {
+        root = root.toAbsolutePath().normalize();
+        IOException failure = null;
+        try (var directories = Files.list(root)) {
+            for (Path directory : directories.toList()) {
+                if (!directory.getFileName().toString().matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+                        || !Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) continue;
+                try (var entries = Files.list(directory)) {
+                    for (Path path : entries.toList()) {
+                        String name = path.getFileName().toString();
+                        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || downloaded.containsKey(path)
+                                || !(name.matches("pack-[0-9a-f]{64}-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.zip")
+                                || name.matches("pack-[0-9]+\\.tmp"))) continue;
+                        try {
+                            Files.deleteIfExists(path);
+                        } catch (IOException error) {
+                            if (failure == null) failure = error;
+                            else failure.addSuppressed(error);
+                        }
+                    }
+                }
+            }
+        }
+        if (failure != null) throw failure;
     }
 
     private static Path assemble(Path cache, Path zip, String id, Fetch fetch) throws IOException {
