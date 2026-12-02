@@ -1,5 +1,5 @@
 //! Create stock frequencies, live inventory summaries and addressed requests.
-//! Links are loaded-world-local until the host offers cross-world container access.
+//! Links contribute from all loaded dimensions without forcing chunk loads.
 use crate::{
     CONTENT, DIRECTIONS, StateIds,
     belt_inventory::{count, with_count},
@@ -34,7 +34,7 @@ pub(crate) const TICKER: &str = "create:stock_ticker";
 pub(crate) const REQUESTER: &str = "create:redstone_requester";
 const BLOCKS: [&str; 3] = [LINK, TICKER, REQUESTER];
 const PREFIX: &str = "create:stock/";
-use network::Frequency;
+use network::{Frequency, Location};
 type Loaded = HashMap<usize, HashSet<Pos>>;
 static LOADED: Mutex<Option<Loaded>> = Mutex::new(None);
 static STATES: OnceLock<HashMap<u32, StockState>> = OnceLock::new();
@@ -336,11 +336,11 @@ type StockSample = Vec<(Value, i32)>;
 type MonitorCache = HashMap<(usize, Frequency), std::sync::Arc<StockSample>>;
 static MONITOR_SUMMARIES: LazyLock<Mutex<MonitorCache>> = LazyLock::new(Mutex::default);
 
-fn invalidate_summaries(world: World<'_>) {
+fn invalidate_summaries() {
     MONITOR_SUMMARIES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .retain(|(id, _), _| *id != world.id());
+        .clear();
 }
 struct Observation {
     items: StockSample,
@@ -376,7 +376,7 @@ pub(crate) fn sample_packager(world: World<'_>, pos: Pos) -> Option<StockSample>
             },
         );
     if old.as_ref().is_none_or(|o| o.items != items) {
-        invalidate_summaries(world);
+        invalidate_summaries();
     }
     if let Some(old) = old.filter(|o| o.items != items) {
         // Every adjacent packager sees the same underlying inventory. Credit
@@ -433,44 +433,73 @@ fn loaded_positions(world: World<'_>) -> Vec<Pos> {
         .unwrap_or_default()
 }
 pub(crate) fn unavailable_links(world: World<'_>, freq: Frequency) -> Option<usize> {
-    let loaded: Vec<_> = loaded_positions(world)
-        .into_iter()
-        .filter(|&pos| {
-            snapshot(world, pos)
-                .is_some_and(|(_, s, fields)| s.block == LINK && frequency(&fields) == Some(freq))
-        })
-        .collect();
-    network::unavailable_links(world, freq, &loaded)
+    Some(
+        network::links(world, freq)?
+            .into_iter()
+            .filter(|link| {
+                !link
+                    .visit(world, |world, pos| {
+                        snapshot(world, pos).is_some_and(|(_, s, fields)| {
+                            s.block == LINK && frequency(&fields) == Some(freq)
+                        })
+                    })
+                    .unwrap_or(false)
+            })
+            .count(),
+    )
 }
-pub(crate) fn sources(world: World<'_>, freq: Frequency) -> Vec<Pos> {
-    let positions = loaded_positions(world);
+pub(crate) fn sources(world: World<'_>, freq: Frequency) -> Vec<Location> {
+    // Include live local links before their first saved membership reconciliation.
+    let mut links: HashSet<_> = network::links(world, freq)
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    links.extend(
+        loaded_positions(world)
+            .into_iter()
+            .filter_map(|pos| Location::local(world, pos)),
+    );
     let mut candidates = Vec::new();
-    for pos in positions {
-        let Some((_, s, fields)) = snapshot(world, pos) else {
-            continue;
-        };
-        if s.block != LINK || frequency(&fields) != Some(freq) {
-            continue;
-        }
-        let power = power(world, pos, s);
-        if power < 15 {
-            candidates.push((power, shift(pos, s.outward() ^ 1)));
+    for link in links {
+        if let Some(Some((power, pos, identity))) = link.visit(world, |world, pos| {
+            let (_, s, fields) = snapshot(world, pos)?;
+            if s.block != LINK || frequency(&fields) != Some(freq) {
+                return None;
+            }
+            let power = power(world, pos, s);
+            let target = shift(pos, s.outward() ^ 1);
+            (power < 15).then_some((power, target, packager::stock_identity(world, target)?))
+        }) {
+            candidates.push((power, link.at(pos), identity));
         }
     }
-    candidates.sort_unstable_by_key(|(power, pos)| (*power, pos.x, pos.y, pos.z));
+    candidates.sort_unstable_by(|(power_a, a, _), (power_b, b, _)| {
+        (power_a, &a.dimension, a.pos.x, a.pos.y, a.pos.z).cmp(&(
+            power_b,
+            &b.dimension,
+            b.pos.x,
+            b.pos.y,
+            b.pos.z,
+        ))
+    });
     let mut targets = HashSet::new();
     candidates
         .into_iter()
-        .filter_map(|(_, pos)| {
-            let target = packager::stock_identity(world, pos)?;
-            targets.insert(target).then_some(pos)
+        .filter_map(|(_, source, identity)| {
+            targets
+                .insert((source.dimension.clone(), identity))
+                .then_some(source)
         })
         .collect()
 }
 pub(crate) fn summary(world: World<'_>, freq: Frequency) -> Vec<(Value, i32)> {
     let mut totals: Vec<(Value, i32)> = Vec::new();
-    for pos in sources(world, freq) {
-        for (item, n) in sample_packager(world, pos).unwrap_or_default() {
+    for source in sources(world, freq) {
+        for (item, n) in source
+            .visit(world, sample_packager)
+            .flatten()
+            .unwrap_or_default()
+        {
             accumulate(&mut totals, &item, n);
         }
     }
@@ -611,7 +640,8 @@ fn bool_field(fields: &Compound, key: &str) -> bool {
     matches!(fields.get(key), Some(Value::Byte(1)))
 }
 pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
-    invalidate_summaries(world);
+    packager::retry_stock_refunds(world);
+    invalidate_summaries();
     if !events.is_empty() {
         OBSERVATIONS
             .lock()

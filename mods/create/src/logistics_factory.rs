@@ -1035,11 +1035,14 @@ fn monitor(world: World<'_>, pos: Pos, panel: &mut Compound, restock: Option<Pos
         };
         let sources: Vec<_> = stock::sources(world, freq)
             .into_iter()
-            .filter(|&s| packager::stock_identity(world, s) != Some(target))
+            .filter(|s| {
+                world.dimension_id() != Some(s.dimension.as_str())
+                    || packager::stock_identity(world, s.pos) != Some(target)
+            })
             .collect();
         let available = sources
             .iter()
-            .filter_map(|&s| packager::stock_items(world, s))
+            .filter_map(|s| s.visit(world, packager::stock_items).flatten())
             .flatten()
             .filter(|s| same_item(s, &item, true))
             .map(|s| count(&s))
