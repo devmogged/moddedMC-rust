@@ -3065,24 +3065,38 @@ fn bulldoze_damage(world: World<'_>, mob: Entity<'_>, s: &mut State, f: [f64; 3]
 /// Ignivorus.clearBulldozeTunnel: head samples followed by the swept body,
 /// sharing the released 60-block budget and preserving the floor.
 fn bulldoze_tunnel(world: World<'_>, mob: Entity<'_>, f: [f64; 3]) {
-    if !crate::config::gameplay("dragonGriefingEnabled")
-        || !MOBS
-            .get()
-            .is_some_and(|m| m.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true))
-    {
+    if !terrain_griefing(world) {
         return;
     }
-    let (Some(body), Some(content)) = (mob.body(), crate::CONTENT.get()) else {
+    let Some(body) = mob.body() else {
+        return;
+    };
+    clear_terrain_cells(
+        world,
+        bulldoze_cells(
+            body,
+            f,
+            crate::multipart::bone_origin(world, mob, "headController"),
+        ),
+        60,
+    );
+}
+
+fn terrain_griefing(world: World<'_>) -> bool {
+    crate::config::gameplay("dragonGriefingEnabled")
+        && MOBS
+            .get()
+            .is_some_and(|m| m.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true))
+}
+
+fn clear_terrain_cells(world: World<'_>, cells: Vec<moddedmc_api::Pos>, limit: usize) {
+    let Some(content) = crate::CONTENT.get() else {
         return;
     };
     let mut visited = HashSet::new();
     let mut broken = 0;
-    for pos in bulldoze_cells(
-        body,
-        f,
-        crate::multipart::bone_origin(world, mob, "headController"),
-    ) {
-        if broken >= 60 {
+    for pos in cells {
+        if broken >= limit {
             break;
         }
         if !visited.insert(pos) {
@@ -3105,10 +3119,58 @@ fn bulldoze_tunnel(world: World<'_>, mob: Entity<'_>, f: [f64; 3]) {
         {
             continue;
         }
-        if world.destroy(pos, true) {
-            broken += 1;
+        world.destroy(pos, true);
+        broken += 1;
+    }
+}
+
+fn terrain_clearance(
+    body: moddedmc_api::abi::EntityBody,
+    motion: [f64; 3],
+    mounted: bool,
+    tick: u64,
+) -> Option<(Vec<moddedmc_api::Pos>, usize)> {
+    let planar = [motion[0], 0.0, motion[2]];
+    let speed_squared = planar[0].powi(2) + planar[2].powi(2);
+    // The host does not expose horizontalCollision/isInWall for the stationary AI exception.
+    if !mounted && (speed_squared < 0.01 || !tick.is_multiple_of(3)) {
+        return None;
+    }
+    let probe = if mounted && speed_squared > 0.0004 {
+        scale(unit(planar), 1.1)
+    } else {
+        [0.0; 3]
+    };
+    let low = |axis: usize| (body.min[axis] - 0.1 + probe[axis].min(0.0)).floor() as i32;
+    let high = |axis: usize| (body.max[axis] + 0.1 + probe[axis].max(0.0)).floor() as i32;
+    let floor = body.min[1].floor() as i32 + 1;
+    let mut cells = Vec::new();
+    for x in low(0)..=high(0) {
+        for y in floor..=high(1) {
+            for z in low(2)..=high(2) {
+                cells.push(moddedmc_api::Pos { x, y, z });
+            }
         }
     }
+    Some((cells, if mounted { 24 } else { 8 }))
+}
+
+#[test]
+fn ordinary_terrain_clearance_respects_cadence_budget_and_floor() {
+    let body = moddedmc_api::abi::EntityBody {
+        min: [-2.0, 64.0, -2.0],
+        max: [2.0, 70.0, 2.0],
+        ..Default::default()
+    };
+    assert!(terrain_clearance(body, [0.0; 3], false, 3).is_none());
+    assert!(terrain_clearance(body, [0.2, 0.0, 0.0], false, 2).is_none());
+    let (wild, budget) = terrain_clearance(body, [0.2, 0.0, 0.0], false, 3).unwrap();
+    assert_eq!(budget, 8);
+    let (ridden, budget) = terrain_clearance(body, [0.2, 0.0, 0.0], true, 2).unwrap();
+    assert_eq!(budget, 24);
+    assert!(ridden.iter().all(|p| p.y >= 65));
+    assert!(ridden.iter().any(|p| p.x == 3));
+    assert!(!wild.iter().any(|p| p.x == 3));
 }
 
 fn bulldoze_cells(
@@ -3270,6 +3332,19 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
     let mounted = MOBS
         .get()
         .is_some_and(|mobs| !mobs.passengers(mob).is_empty());
+    if !crate::eggs::is_juvenile(mob)
+        && !(mounted && s.bulldoze)
+        && terrain_griefing(world)
+        && let (Some(body), Some(view)) = (mob.body(), mob.view())
+        && let Some((cells, limit)) = terrain_clearance(
+            body,
+            view.motion,
+            mounted,
+            crate::visuals::display_tick(world),
+        )
+    {
+        clear_terrain_cells(world, cells, limit);
+    }
     let step = s.step_height(mounted);
     if mob.step_height().is_some_and(|old| old != step) {
         mob.set_step_height(step);
