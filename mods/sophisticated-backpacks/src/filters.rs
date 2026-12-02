@@ -65,6 +65,8 @@ pub(super) struct Filter {
         skip_serializing_if = "super::tool_swapper::Settings::is_default"
     )]
     pub tool_swapper: super::tool_swapper::Settings,
+    #[serde(default, skip_serializing_if = "super::alchemy::Settings::is_default")]
+    pub alchemy: super::alchemy::Settings,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -83,6 +85,7 @@ pub(super) enum Kind {
     Void,
     Feeding,
     ToolSwapper,
+    Alchemy,
 }
 
 pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
@@ -100,12 +103,13 @@ pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
         "void_upgrade" => Kind::Void,
         "feeding_upgrade" => Kind::Feeding,
         "tool_swapper_upgrade" if advanced => Kind::ToolSwapper,
+        "alchemy_upgrade" if advanced => Kind::Alchemy,
         _ => return None,
     };
     let slots = match (kind, advanced) {
         (Kind::Refill, false) => 6,
         (Kind::Refill, true) => 12,
-        (Kind::ToolSwapper, true) => 8,
+        (Kind::ToolSwapper | Kind::Alchemy, true) => 8,
         (_, false) => 9,
         (_, true) => 16,
     };
@@ -144,6 +148,7 @@ impl Filter {
             feeding: Default::default(),
             magnet: Default::default(),
             tool_swapper: Default::default(),
+            alchemy: Default::default(),
         }
     }
     pub fn has_saved_settings(raw: &[u8]) -> bool {
@@ -178,9 +183,11 @@ impl Filter {
                 feeding: Default::default(),
                 magnet: Default::default(),
                 tool_swapper: Default::default(),
+                alchemy: Default::default(),
             },
         };
         if settings.templates.len() > slots
+            || kind == Kind::Alchemy && !settings.alchemy.valid()
             || settings.targets.len() > slots
             || settings.targets.iter().any(|&t| t > 11)
             || settings

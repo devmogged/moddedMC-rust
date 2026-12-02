@@ -539,6 +539,29 @@ jukebox playback and ejection. Ship the referenced sound in the resource pack.
 
 ## Compostability and wandering trader pools
 
+The pre-world interface `moddedmc:block_light` v1 starts with its byte size and
+provides `set_emission(reg, state_selector, level)`. After staging a block,
+register native luminance for an exact state (0–15); duplicate overrides and
+unknown selectors are rejected. Omitted states retain their physical template's
+emission. The server lighting engine uses this value independently of the
+wire carrier. Require it via `block_light::require()`.
+
+The pre-world interface `moddedmc:block_fire` v1 starts with its byte size and
+provides `set(reg, block_id, spread_chance, burn_chance, ignited_by_lava,
+infinite_burn)`. The two unsigned 16-bit values are native fire odds (not
+percentages). Zero disables the corresponding behavior; lava ignition and
+infinite burning are independent. Registration applies to every state of a
+staged block; duplicate and unknown definitions are rejected. A true infinite
+burn flag keeps fire above the block burning in every dimension. Existing
+dimension-specific infiniburn tags continue to apply. Require it via
+`block_fire::require()`.
+
+For furnace fuel, use the native `minecraft:cooking_fuel` default component
+with its integer `burn_time` (ticks). Supply it through
+`items::require_defaults()` for standalone items or
+`items::require_block_defaults()` for block items; see Item defaults below.
+Do not use a combustible visual carrier to approximate the burn duration.
+
 The pre-world interface `moddedmc:compostability` v1 starts with its byte size
 and exposes `register(Reg, Str, f32) -> i32`. Register a custom item or block
 item after adding its definition in the same registration transaction. The
@@ -1818,6 +1841,24 @@ for numeric flaps or `PROGRESS_LAYOUT` for wide pixel flaps; without either
 flag it uses the alphabet layout. These flags are mutually exclusive and
 cannot be combined with `MULTI_LINE`. The context, world handle, source configuration
 and sink are valid only during the callback; providers must never retain them.
+
+### Create threshold observable providers
+
+`create:threshold_observables` v1 exposes the released
+`ThresholdSwitchObservable` scalar contract. Register one provider per owned
+block ID with synchronous read and format callbacks. Each callback receives
+the borrowed world, position, exact block state and live block entity
+incarnation. The owner must validate that identity and may return false when
+the target is unavailable. Read supplies signed integer minimum, current and
+maximum values; the maximum must exceed the minimum. Create clamps the
+current value to the range and samples observables before inventory or fluid
+handlers, independent of the item filter. Fill Level normalizes the complete
+range; the switch persists the released `CurrentMinAmount` NBT field.
+
+Format receives a scalar value and emits plain UTF-8 text at sink key zero
+(at most 128 bytes, no control characters). Create copies it synchronously
+and uses it in the threshold interaction readout. Providers must not retain
+the context, world, or sink, and must not unwind across the ABI.
 
 ### Create scroll value setting providers
 

@@ -15,6 +15,7 @@ pub mod create_heat;
 pub mod create_kinetics;
 pub mod create_mounted_energy;
 pub mod create_polishing;
+pub mod create_threshold_observables;
 pub mod create_transport;
 pub mod create_value_settings;
 pub mod create_wrench;

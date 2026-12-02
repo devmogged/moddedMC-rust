@@ -3058,6 +3058,24 @@ pub const ITEM_INPUT: &str = "moddedmc:item_input";
 
 pub const BLOCK_PHYSICS: &str = "moddedmc:block_physics";
 
+pub const BLOCK_LIGHT: &str = "moddedmc:block_light";
+
+#[repr(C)]
+pub struct BlockLightV1 {
+    pub size: usize,
+    /// Set native light emission (0..=15) for an exact staged state selector.
+    pub set_emission: unsafe extern "C" fn(Reg, Str, u8) -> i32,
+}
+
+pub const BLOCK_FIRE: &str = "moddedmc:block_fire";
+
+#[repr(C)]
+pub struct BlockFireV1 {
+    pub size: usize,
+    /// Set block-wide spread and burn odds, lava ignition, and infinite burning.
+    pub set: unsafe extern "C" fn(Reg, Str, u16, u16, bool, bool) -> i32,
+}
+
 #[repr(C)]
 pub struct BlockPhysicsV1 {
     pub size: usize,

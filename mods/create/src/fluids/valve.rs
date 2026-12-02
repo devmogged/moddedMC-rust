@@ -10,13 +10,17 @@ use serde::{Deserialize, Serialize};
 use crate::{
     DIRECTIONS,
     belt::horizontal_angle,
+    contraption::{PaletteEntry, StructureTransform},
     display_model::ModelDisplay,
-    face_axis, relay_orientation,
+    face_axis,
+    filtering::Compound,
+    relay_orientation,
     steam_engine::{compose, spin},
 };
 
 pub const ID: &str = "create:fluid_valve";
 const POINTER_MODEL: &str = "create:moddedmc/parts/fluid_valve/pointer";
+const SHAFT_MODEL: &str = "create:moddedmc/parts/fluid_valve/shaft";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ValveState {
@@ -46,6 +50,34 @@ impl ValveState {
 
     pub fn pipe_axis(self) -> u8 {
         3 - face_axis(self.facing) - self.shaft_axis()
+    }
+
+    fn from_entry(entry: &PaletteEntry) -> Option<Self> {
+        if entry.name != ID {
+            return None;
+        }
+        Some(Self {
+            facing: entry.facing()?,
+            along_first: entry.properties.get("axis_along_first")?.parse().ok()?,
+            enabled: entry.properties.get("enabled")?.parse().ok()?,
+            wet: entry.properties.get("waterlogged")?.parse().ok()?,
+        })
+    }
+
+    fn pointer_rotation(self, value: f32) -> [f32; 4] {
+        let yaw = f32::from(horizontal_angle(self.facing)).to_radians();
+        let pitch = match self.facing {
+            0 => std::f32::consts::PI,
+            1 => 0.0,
+            _ => std::f32::consts::FRAC_PI_2,
+        };
+        let offset = if self.pipe_axis() == 1 || self.shaft_axis() == 0 {
+            std::f32::consts::FRAC_PI_2
+        } else {
+            0.0
+        };
+        let angle = offset - value * std::f32::consts::FRAC_PI_2;
+        compose(compose(spin(1, yaw), spin(0, pitch)), spin(1, angle))
     }
 
     fn model_rotation(self) -> (i16, i16) {
@@ -177,24 +209,12 @@ impl PointerDisplay {
         if self.previous == Some(pose) && self.display.entity_id().is_some() {
             return;
         }
-        let yaw = f32::from(horizontal_angle(valve.facing)).to_radians();
-        let pitch = match valve.facing {
-            0 => std::f32::consts::PI,
-            1 => 0.0,
-            _ => std::f32::consts::FRAC_PI_2,
-        };
-        let offset = if valve.pipe_axis() == 1 || valve.shaft_axis() == 0 {
-            std::f32::consts::FRAC_PI_2
-        } else {
-            0.0
-        };
-        let angle = offset - pointer.value * std::f32::consts::FRAC_PI_2;
         self.display.show(
             world,
             POINTER_MODEL,
             &ItemDisplay {
                 position: [pos.x, pos.y, pos.z].map(|coordinate| f64::from(coordinate) + 0.5),
-                rotation: compose(compose(spin(1, yaw), spin(0, pitch)), spin(1, angle)),
+                rotation: valve.pointer_rotation(pointer.value),
                 scale: 1.0,
                 context: 0,
                 interpolation: 0,
@@ -205,5 +225,87 @@ impl PointerDisplay {
 
     pub(super) fn clear(mut self, world: World<'_>) {
         self.display.clear(world);
+    }
+}
+
+pub(crate) fn transform(
+    entry: &PaletteEntry,
+    transform: StructureTransform,
+) -> Option<PaletteEntry> {
+    let mut valve = ValveState::from_entry(entry)?;
+    valve.facing = transform.rotate_face(valve.facing);
+    if transform.quarter_turns() % 2 != 0
+        && (transform.axis == 1 || transform.axis == face_axis(valve.facing))
+    {
+        valve.along_first = !valve.along_first;
+    }
+    Some(PaletteEntry::parse(&format!(
+        "{ID}[{}]",
+        valve.properties()
+    )))
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Mounted {
+    local: [i32; 3],
+    pointer_rotation: [f32; 4],
+    shaft_rotation: [f32; 4],
+    pointer: ModelDisplay,
+    shaft: ModelDisplay,
+}
+
+impl Mounted {
+    pub(crate) fn capture(local: [i32; 3], entry: &PaletteEntry, nbt: &Compound) -> Option<Self> {
+        let valve = ValveState::from_entry(entry)?;
+        let value = nbt
+            .get("Pointer")
+            .and_then(|value| fastnbt::from_value::<Pointer>(value).ok())
+            .filter(|pointer| pointer.value.is_finite())
+            .map_or(0.0, |pointer| pointer.value);
+        let axis = usize::from(valve.shaft_axis());
+        let u = local[(axis + 1) % 3];
+        let v = local[(axis + 2) % 3];
+        let offset = if (u ^ v) & 1 == 0 {
+            22.5_f32.to_radians()
+        } else {
+            0.0
+        };
+        Some(Self {
+            local,
+            pointer_rotation: valve.pointer_rotation(value),
+            shaft_rotation: compose(spin(axis, offset), relay_orientation(axis as u8)),
+            pointer: ModelDisplay::default(),
+            shaft: ModelDisplay::default(),
+        })
+    }
+
+    pub(crate) fn show(
+        &mut self,
+        world: World<'_>,
+        transform: StructureTransform,
+        translation: [f32; 3],
+        interpolation: i32,
+    ) {
+        let pose = |rotation| {
+            transform.item_display(
+                ItemDisplay {
+                    position: self.local.map(|coordinate| f64::from(coordinate) + 0.5),
+                    rotation,
+                    scale: 1.0,
+                    context: 0,
+                    interpolation,
+                },
+                translation,
+            )
+        };
+        self.pointer
+            .show(world, POINTER_MODEL, &pose(self.pointer_rotation));
+        self.shaft
+            .show(world, SHAFT_MODEL, &pose(self.shaft_rotation));
+    }
+
+    pub(crate) fn clear(mut self, world: World<'_>) {
+        self.pointer.clear(world);
+        self.shaft.clear(world);
     }
 }
