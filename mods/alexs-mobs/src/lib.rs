@@ -18,6 +18,7 @@ mod enderiophage;
 mod enderiophage_rocket;
 mod equipment;
 mod feeder;
+mod flutter;
 mod food;
 mod frilled_shark;
 mod froststalker;
@@ -381,6 +382,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if cosmaw::owns(key) {
         return cosmaw::goal(phase, key, world, mob);
     }
+    if flutter::owns(key) {
+        return flutter::goal(phase, key, world, mob);
+    }
     if enderiophage::owns(key) {
         return enderiophage::goal(phase, key, world, mob);
     }
@@ -689,6 +693,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == cosmaw::KIND {
         return cosmaw::spawn_rule(world, check);
     }
+    if check.kind == flutter::KIND {
+        return flutter::spawn_rule(world, check);
+    }
     if check.kind == dropbear::KIND {
         return dropbear::spawn_rule(world, check);
     }
@@ -774,6 +781,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(toucan::KIND) => damage != "minecraft:fall",
         Some(cosmaw::KIND) => cosmaw::hurt_allowed(damage),
         Some(cosmic_cod::KIND) => cosmic_cod::hurt_allowed(damage),
+        Some(flutter::KIND) => flutter::hurt_allowed(damage),
         Some(void_worm::KIND) => void_worm::hurt_allowed(damage),
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
         Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
@@ -893,6 +901,7 @@ impl Mod for AlexsMobs {
         anteater::require()?;
         cosmaw::require()?;
         cosmic_cod::require()?;
+        flutter::require()?;
         frilled_shark::require()?;
         comb_jelly::require()?;
         void_worm::require()?;
@@ -994,6 +1003,7 @@ impl Mod for AlexsMobs {
         anteater::register(reg)?;
         cosmaw::register(reg)?;
         cosmic_cod::register(reg)?;
+        flutter::register(reg)?;
         frilled_shark::register(reg)?;
         comb_jelly::register(reg)?;
         void_worm::register(reg)?;
@@ -1261,6 +1271,11 @@ mod tests {
             cosmaw::ITEMS,
             cosmic_cod::IDLE,
             cosmic_cod::FOLLOW,
+            flutter::ATTACK,
+            flutter::SIT,
+            flutter::TEMPT,
+            flutter::FOLLOW,
+            flutter::WANDER,
             frilled_shark::WATER,
             frilled_shark::MELEE,
             frilled_shark::BOTTOM,
