@@ -79,6 +79,11 @@ coordinator owns packaging and live scenario execution.
   `overrideEquipment`, and `groups`. Each group specifies `mobs`,
   optional `dimensions`, optional `chance`, and six `slots` lists (main
   hand, feet, legs, chest, head, offhand). Restart to reload settings.
+- Imported banner pattern items use the native loom pattern carrier. The
+  startup registry snapshot resolves custom pattern tags, synchronizes them
+  to 26.3 Java clients and encodes banner layers using real registry IDs.
+  Banner registry/tag changes require a restart; licensed pattern textures
+  and live client verification remain pending.
 
 Live verification is delegated to the coordinator via
 `tests/scenarios/w1-epic-knights.txt` and
