@@ -1050,6 +1050,16 @@ pub(crate) fn raevyx_sit_tick(mob: Entity<'_>) -> Option<&'static str> {
     })
 }
 
+pub(crate) fn finish_raevyx_sleep(mob: Entity<'_>) {
+    let ordered = crate::taming::order_name(mob) == "stay";
+    with_combat(mob, |c| {
+        c.sitting = SitTransition {
+            ordered,
+            transition: None,
+        };
+    });
+}
+
 pub(crate) fn sitting_transition(mob: Entity<'_>) -> bool {
     with_combat(mob, |c| c.sitting.transition.is_some())
 }

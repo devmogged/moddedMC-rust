@@ -356,7 +356,7 @@ fn sleep_sit_durations(
     down: u64,
     up: u64,
 ) -> (u64, u64) {
-    if matches!(name, "varasuchus" | "cindervane") {
+    if matches!(name, "varasuchus" | "cindervane" | "raevyx") {
         (
             if ordered && fully_seated { 0 } else { down },
             if ordered { 0 } else { up },
@@ -530,7 +530,7 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 locked_rotation: [view.yaw, view.pitch],
             },
         );
-        if matches!(name, "volitans" | "varasuchus") {
+        if matches!(name, "volitans" | "varasuchus" | "raevyx") {
             ai.set_target(world, mob, None);
         }
     }
@@ -553,6 +553,9 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             }
             if let Some(snapshot) = state.command_snapshot {
                 taming::sleep_unlock_command(mob, name, snapshot);
+            }
+            if name == "raevyx" {
+                crate::combat::finish_raevyx_sleep(mob);
             }
             all.remove(&mob.id());
             pressure.command_snapshot = None;
@@ -1173,6 +1176,22 @@ mod tests {
         assert_eq!(
             sleep_sit_durations("cindervane", false, false, false, 33, 17),
             (33, 17)
+        );
+    }
+
+    #[test]
+    fn raevyx_waits_for_seating_and_only_stands_after_a_non_sit_command() {
+        assert_eq!(
+            sleep_sit_durations("raevyx", false, true, false, 29, 20),
+            (29, 0)
+        );
+        assert_eq!(
+            sleep_sit_durations("raevyx", false, true, true, 29, 20),
+            (0, 0)
+        );
+        assert_eq!(
+            sleep_sit_durations("raevyx", false, false, false, 29, 20),
+            (29, 20)
         );
     }
 
