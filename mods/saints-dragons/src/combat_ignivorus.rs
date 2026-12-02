@@ -3077,7 +3077,11 @@ fn bulldoze_tunnel(world: World<'_>, mob: Entity<'_>, f: [f64; 3]) {
     };
     let mut visited = HashSet::new();
     let mut broken = 0;
-    for pos in bulldoze_cells(body, f) {
+    for pos in bulldoze_cells(
+        body,
+        f,
+        crate::multipart::bone_origin(world, mob, "headController"),
+    ) {
         if broken >= 60 {
             break;
         }
@@ -3107,33 +3111,34 @@ fn bulldoze_tunnel(world: World<'_>, mob: Entity<'_>, f: [f64; 3]) {
     }
 }
 
-fn bulldoze_cells(body: moddedmc_api::abi::EntityBody, f: [f64; 3]) -> Vec<moddedmc_api::Pos> {
+fn bulldoze_cells(
+    body: moddedmc_api::abi::EntityBody,
+    f: [f64; 3],
+    head: Option<[f64; 3]>,
+) -> Vec<moddedmc_api::Pos> {
     let center: [f64; 3] = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
     let right = [-f[2], 0.0, f[0]];
-    // shortcut: use the released fallback origin until animated head bones are exposed.
     let origin = add(
-        center,
-        scale(
-            f,
-            (body.max[0] - body.min[0]) * 0.5 + BULLDOZE_HEAD_FORWARD_FALLBACK,
-        ),
+        head.unwrap_or_else(|| {
+            add(
+                center,
+                scale(
+                    f,
+                    (body.max[0] - body.min[0]) * BULLDOZE_HEAD_FORWARD_FALLBACK,
+                ),
+            )
+        }),
+        scale(f, 0.35),
     );
     let floor = body.min[1].floor() as i32 + 1;
     let min_y = floor.max((origin[1] - f64::from(BULLDOZE_TUNNEL_HEIGHT) * 0.45).floor() as i32);
     let mut cells = Vec::new();
-    for step in 0..=3 {
-        let p = add(
-            origin,
-            scale(f, (0.5 + f64::from(step) * 0.75).min(BULLDOZE_TUNNEL_REACH)),
-        );
-        for side in 0..=19 {
+    for step in 0..=((BULLDOZE_TUNNEL_REACH - 0.5) / 0.75).floor() as i32 {
+        let p = add(origin, scale(f, 0.5 + f64::from(step) * 0.75));
+        for side in 0..=((2.0 * BULLDOZE_TUNNEL_HALF_WIDTH) / 0.75).floor() as i32 {
             let sample = add(
                 p,
-                scale(
-                    right,
-                    (-BULLDOZE_TUNNEL_HALF_WIDTH + f64::from(side) * 0.75)
-                        .min(BULLDOZE_TUNNEL_HALF_WIDTH),
-                ),
+                scale(right, -BULLDOZE_TUNNEL_HALF_WIDTH + f64::from(side) * 0.75),
             );
             for y in min_y..min_y + BULLDOZE_TUNNEL_HEIGHT {
                 cells.push(moddedmc_api::Pos {
@@ -3166,12 +3171,26 @@ fn bulldoze_sweep_preserves_floor_and_reaches_eight_blocks_ahead() {
         max: [2.0, 70.0, 2.0],
         ..Default::default()
     };
-    let cells = bulldoze_cells(body, [0.0, 0.0, 1.0]);
+    let cells = bulldoze_cells(body, [0.0, 0.0, 1.0], None);
     assert!(cells.iter().all(|p| p.y >= 65));
     assert!(cells.contains(&moddedmc_api::Pos { x: 0, y: 65, z: 10 }));
-    assert!(cells.contains(&moddedmc_api::Pos { x: 7, y: 71, z: 5 }));
-    assert!(cells.contains(&moddedmc_api::Pos { x: -7, y: 71, z: 5 }));
+    assert!(cells.contains(&moddedmc_api::Pos { x: 7, y: 71, z: 4 }));
+    assert!(cells.contains(&moddedmc_api::Pos { x: -7, y: 71, z: 4 }));
+    assert!(!cells.iter().any(|p| p.y == 71 && p.z >= 5));
     assert!(!cells.iter().any(|p| p.z > 10));
+}
+
+#[test]
+fn bulldoze_uses_animated_head_and_unclamped_java_samples() {
+    let body = moddedmc_api::abi::EntityBody {
+        min: [-2.0, 64.0, -2.0],
+        max: [2.0, 70.0, 2.0],
+        ..Default::default()
+    };
+    let cells = bulldoze_cells(body, [0.0, 0.0, 1.0], Some([0.0, 73.0, 10.0]));
+    assert!(cells.contains(&moddedmc_api::Pos { x: 7, y: 75, z: 12 }));
+    assert!(!cells.iter().any(|p| p.y == 75 && p.z >= 13));
+    assert!(!cells.iter().any(|p| p.y == 75 && p.x < -7));
 }
 
 pub(crate) fn rescue_blocked(mob: Entity<'_>) -> bool {
