@@ -41,7 +41,10 @@ pub(super) fn begin(world: World<'_>, mob: Entity<'_>, s: &mut State, view: Enti
     s.skyfall_offset = offset(s.phase_two, s.skyfall_air);
     s.age = s.skyfall_offset;
     s.skyfall_transition = s.rider.is_none() && wild_ready(mob, s);
-    if s.skyfall_transition && s.skyfall_air {
+    if s.skyfall_transition {
+        s.wild_phase_target = Some(s.target);
+    }
+    if s.skyfall_transition {
         s.ultimate_used = true;
     }
     s.locked_until = now() + i64::from(DURATION - s.skyfall_offset);
@@ -77,6 +80,7 @@ pub(super) fn finish_ai(mob: Entity<'_>, s: &mut State) {
             s.skyfall_wait_landing = true;
         } else {
             s.skyfall_idle_until = Some(now() + 10);
+            s.locked_until = now() + 11;
         }
     }
 }
@@ -88,15 +92,27 @@ pub(super) fn advance_transition(
     view: EntityView,
 ) -> bool {
     if s.skyfall_wait_landing {
+        if taming::is_tamed(mob) || crate::stun::ignivorus_stunned(mob) || s.phase_two {
+            s.skyfall_wait_landing = false;
+            return false;
+        }
         if !view.on_ground {
             crate::combat::air::land(world, mob, view, view.position, 0.45);
             return true;
         }
+        if s.attack.is_some() || now() < s.locked_until || now() < s.leap.recovery_until {
+            return false;
+        }
         crate::combat::air::stop(mob);
         s.skyfall_wait_landing = false;
         s.skyfall_idle_until = Some(now() + 10);
+        s.locked_until = now() + 11;
     }
     if let Some(until) = s.skyfall_idle_until {
+        if taming::is_tamed(mob) || crate::stun::ignivorus_stunned(mob) || !view.on_ground {
+            s.skyfall_idle_until = None;
+            return false;
+        }
         if let Some(ai) = MOB_AI.get() {
             ai.stop(mob);
         }
@@ -105,6 +121,7 @@ pub(super) fn advance_transition(
             s.skyfall_idle_until = None;
             s.phase_two = true;
             s.ultimate_used = true;
+            s.phase_ready = 0;
             s.locked_until = now() + 17;
             s.phase_animation = Some(true);
             tracked_sound(world, mob, view.position, "phase2_enter", 1.0, 1.0, 47);

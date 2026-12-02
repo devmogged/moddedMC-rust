@@ -1160,6 +1160,7 @@ pub fn feed_particles(world: World<'_>, mob: Entity<'_>, happy: bool) {
 }
 
 pub fn death(world: World<'_>, mob: Entity<'_>) {
+    crate::combat_volitans::select_death_loot(mob);
     crate::rider_actions::clear_cinder_movement(mob);
     crate::combat_nulljaw::death(world, mob);
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:ignivorus") {
@@ -1414,6 +1415,11 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                     }),
             },
         ) {
+            if kind == "saintsdragons:ignivorus"
+                && crate::rider_flight::visual_clip(mob.id(), tick_count()) == Some("takeoff")
+            {
+                crate::combat_ignivorus::enforce_primary_melee_for_flight(mob);
+            }
             mob.change(&EntityChange {
                 mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW | SET_MOTION,
                 yaw,
