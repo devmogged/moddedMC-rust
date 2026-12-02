@@ -6,14 +6,10 @@ use moddedmc_api::{
     effects,
     entities::{self, Entity, EntityChange},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
-    mobs::{self, Mob, MobsExtension, ProjectileStep},
+    mobs::{self, Mob, MobsExtension},
     tags,
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::HashMap,
-    sync::{LazyLock, Mutex},
-};
 
 pub const KIND: &str = "alexsmobs:warped_mosco";
 pub const MELEE: u64 = 63061;
@@ -598,13 +594,13 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         MobsExtension::PetsSeats,
         MobsExtension::MovementCollision,
         MobsExtension::ControlledProjectiles,
-        MobsExtension::ControlledProjectileHit,
     ] {
         m.require_extension(extension)?;
     }
     mobs::require_loot()?.require_select_default()?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
+    super::hemolymph::require()?;
     Ok(())
 }
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -696,15 +692,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     Ok(())
 }
 
-struct Shot {
-    id: i32,
-    uuid: [u8; 16],
-    shooter: [u8; 16],
-    velocity: [f64; 3],
-    age: u16,
-}
-static SHOTS: LazyLock<Mutex<HashMap<usize, Vec<Shot>>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
 fn unit() -> f64 {
     (random(1 << 24) as f64 + 1.) / ((1 << 24) as f64 + 1.)
 }
@@ -714,7 +701,8 @@ fn gaussian() -> f64 {
 fn aim(from: [f64; 3], center: [f64; 3], target: [f64; 3]) -> [f64; 3] {
     let dx = target[0] - center[0];
     let dz = target[2] - center[2];
-    let delta = [dx, target[1] - from[1] + dx.hypot(dz) * 0.2, dz];
+    let lift = ((dx * dx + dz * dz) as f32).sqrt() * 0.2;
+    let delta = [dx, target[1] - from[1] + f64::from(lift), dz];
     let length = delta.iter().map(|x| x * x).sum::<f64>().sqrt();
     if length > 0. {
         delta.map(|x| x / length * 1.5)
@@ -741,33 +729,15 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32) {
     let offset = (WIDTH + 1.) * 0.35;
     let from = [
         v.position[0] - offset * yaw.sin(),
-        v.position[1] + mob.eye_height().unwrap_or(HEIGHT * 0.85) + 0.2,
+        v.position[1] + mob.eye_height().unwrap_or(HEIGHT * 0.85) + f64::from(0.2_f32),
         v.position[2] + offset * yaw.cos(),
     ];
     for _ in 0..(2 + random(2)) {
-        let velocity = aim(from, v.position, at).map(|x| x + gaussian() * 0.0075 * 5. * 1.5);
-        // shortcut: controlled snowball carrier for the minimum hemolymph actor;
-        // the full supporting-entity port will supply its own visuals and persistence.
-        let Some(id) =
-            m.spawn_controlled_projectile(world, "minecraft:snowball", mob.id(), from, velocity)
-        else {
+        let velocity =
+            aim(from, v.position, at).map(|x| x + gaussian() * f64::from(0.0075_f32) * 5. * 1.5);
+        if !super::hemolymph::spawn(world, shooter, from, velocity) {
             return;
-        };
-        let Some(uuid) = es.with_entity(world, id, |e| m.uuid(e)).flatten() else {
-            return;
-        };
-        SHOTS
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .entry(world.id())
-            .or_default()
-            .push(Shot {
-                id,
-                uuid,
-                shooter,
-                velocity,
-                age: 0,
-            });
+        }
         if let Ok(fx) = effects::require() {
             fx.emit_game_event(
                 world,
@@ -784,81 +754,6 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32) {
                 (1. + (unit() - unit()) * 0.2) as f32,
             );
         }
-    }
-}
-fn drag(v: [f64; 3]) -> [f64; 3] {
-    let mut v = v.map(|x| x * 0.99);
-    v[1] -= 0.02;
-    v
-}
-pub(super) fn tick_shots(world: World<'_>) {
-    let (Ok(m), Ok(es)) = (mobs::require(), entities::require()) else {
-        return;
-    };
-    let mut shots = SHOTS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&world.id())
-        .unwrap_or_default();
-    shots.retain_mut(|shot| {
-        es.with_entity(world, shot.id, |actor| {
-            if m.uuid(actor) != Some(shot.uuid) {
-                return false;
-            }
-            let Some(v) = actor.view() else { return false };
-            if shot.age >= 200
-                || world
-                    .fluid_id(pos(v.position))
-                    .is_some_and(|f| f == "minecraft:water")
-                || world.collision_shape(pos(v.position)).is_none()
-            {
-                actor.discard();
-                return false;
-            }
-            let shooter = m.by_uuid(world, &shot.shooter);
-            let step = m.step_controlled_projectile_hit(actor, shot.velocity, |e| {
-                Some(e.id()) != shooter && e.flags() & entities::ENTITY_ALIVE != 0
-            });
-            match step {
-                Some((ProjectileStep::Miss(_), _)) => {}
-                Some((ProjectileStep::Entity(at), Some((id, multiplier)))) => {
-                    if let Some(shooter) = shooter {
-                        es.with_entity(world, shooter, |source| {
-                            es.with_entity(world, id, |target| {
-                                m.hurt_from(
-                                    target,
-                                    actor,
-                                    source,
-                                    "minecraft:mob_projectile",
-                                    7. * multiplier,
-                                );
-                            });
-                        });
-                    }
-                    // The Java shot survives entity hits. Advance to the end of the segment.
-                    let end = std::array::from_fn(|i| v.position[i] + shot.velocity[i]);
-                    if dist2(at, end) > 0. {
-                        actor.set_position(end);
-                    }
-                }
-                _ => {
-                    actor.discard();
-                    return false;
-                }
-            }
-            shot.age += 1;
-            shot.velocity = drag(shot.velocity);
-            true
-        })
-        .unwrap_or(false)
-    });
-    if !shots.is_empty() {
-        SHOTS
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .entry(world.id())
-            .or_default()
-            .extend(shots);
     }
 }
 
@@ -1061,12 +956,9 @@ mod tests {
         assert!(ranged(24.99, 100.));
     }
     #[test]
-    fn projectile_arc_and_drag() {
+    fn projectile_arc() {
         let a = aim([0., 1., 0.], [0.; 3], [10., 1., 0.]);
         assert!((a[1] / a[0] - 0.2).abs() < 1e-6);
         assert!((a[0].hypot(a[1]) - 1.5).abs() < 1e-6);
-        let v = drag([1., 0., 0.]);
-        assert!((v[0] - 0.99).abs() < 1e-6);
-        assert!((v[1] + 0.02).abs() < 1e-6);
     }
 }
