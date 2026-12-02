@@ -6,8 +6,25 @@ use moddedmc_api::{
 };
 
 const PIGSHOES_LOOT: &str = "alexsmobs:gameplay/pigshoes";
+const LAVA_BOTTLE: &str = "alexsmobs:lava_bottle";
+
+fn lava_bottle_defaults() -> Result<Vec<u8>, RegistrationError> {
+    use fastnbt::Value;
+    fastnbt::to_bytes(&super::MobNbt::from([
+        ("id".into(), Value::String("minecraft:paper".into())),
+        (
+            "components".into(),
+            Value::Compound(super::MobNbt::from([(
+                "minecraft:max_stack_size".into(),
+                Value::Int(1),
+            )])),
+        ),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)
+}
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    items::require_defaults()?;
     container_loot::require()?.require_tables()
 }
 
@@ -170,6 +187,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     let defaults = super::straddlite::fireproof_defaults()?;
     let fireproof = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
+    // Filling glass bottles in source lava and lava-vision brewing require
+    // vanilla use-in-air/fluid raycast and custom brewing hooks.
+    fireproof.add_item(
+        reg,
+        &Item {
+            id: LAVA_BOTTLE,
+            display_name: "Lava Bottle",
+            carrier: "minecraft:paper",
+            model: "minecraft:item/honey_bottle",
+        },
+        &lava_bottle_defaults()?,
+    )?;
     for &(id, display_name, model) in FIREPROOF_INGREDIENTS {
         fireproof.add_item(
             reg,
@@ -190,6 +219,17 @@ mod tests {
     use super::*;
     use fastnbt::Value;
     use serde_json::Value as Json;
+
+    #[test]
+    fn lava_bottle_is_nonstackable_and_not_fireproof() {
+        let defaults: super::super::MobNbt =
+            fastnbt::from_bytes(&lava_bottle_defaults().unwrap()).unwrap();
+        let Value::Compound(components) = &defaults["components"] else {
+            panic!("missing components");
+        };
+        assert_eq!(components["minecraft:max_stack_size"], Value::Int(1));
+        assert!(!components.contains_key("minecraft:damage_resistant"));
+    }
 
     #[test]
     fn hogshoes_append_only_to_piglin_bartering() {
