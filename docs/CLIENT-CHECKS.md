@@ -678,9 +678,13 @@ All checks below are **pending owner real-client verification**. Native runtime 
 - Apply Copper Casing to a straight run, elbow and junction of Fluid Pipes. Expect a recessed port on each connected face and a flat copper panel on the other faces. Rotate the assembly across a horizontal bearing, restart while it moves, and land it. Expect the same panels to follow each connection. [Pipe scenario](../tests/scenarios/create-mounted-pipes.txt)
 - Trigger an ordinary sculk sensor, let it cool, and compare its tendrils and waterlogging with the official 26.3 server. Toggle a daylight detector between both modes and expect its model, signal and inversion to match.
 
-## Create Encased Fluid Pipe drains
+## Create Encased Fluid Pipe drains (`c4aa0126b`)
 
 - Attach a Fluid Tank to an open face of an Encased Fluid Pipe. Expect the drain and its connector to appear at the tank. Glue both blocks onto a bearing and restart while it turns. Expect one fitting on the same face. Stop at a quarter turn and check the fitting on the new face, then break the tank and expect the fitting to disappear. [Scenario](../tests/scenarios/create-encased-pipe-drain.txt)
+
+## Create Mechanical Pump drains
+
+- Put a Fluid Tank against each end of a Mechanical Pump in turn. Expect a drain and its connector at the tank. Move the tank to a side perpendicular to the pump axis and expect no fitting there. Glue the pump and a tank to a horizontal bearing, start it, then restart the server. Expect one fitting to follow the pump beside the tank. Stop the bearing at a quarter turn, then break the tank. Expect the fitting to appear on the rotated end after landing and disappear when the tank breaks. [Scenario](../tests/scenarios/create-mechanical-pump-drains.txt)
 
 ## Create straight fluid pipe fittings (`b7bdb47c`)
 
