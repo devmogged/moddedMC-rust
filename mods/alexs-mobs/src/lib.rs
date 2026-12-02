@@ -1,5 +1,6 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
 mod alligator_snapping_turtle;
+mod cachalot_whale;
 pub mod config;
 mod crocodile;
 mod crow;
@@ -575,6 +576,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == platypus::KIND {
         return platypus::spawn_rule(world, check);
     }
+    if check.kind == cachalot_whale::KIND {
+        return cachalot_whale::spawn_rule(world, check);
+    }
     if check.kind == stradpole::KIND {
         return stradpole::spawn_rule(world, check);
     }
@@ -726,6 +730,7 @@ impl Mod for AlexsMobs {
         straddler::require()?;
         stradpole::require()?;
         platypus::require()?;
+        cachalot_whale::require()?;
         straddlite::require()?;
         mungus::require()?;
         soul_vulture::require()?;
@@ -808,6 +813,7 @@ impl Mod for AlexsMobs {
         straddler::register(reg)?;
         stradpole::register(reg)?;
         platypus::register(reg)?;
+        cachalot_whale::register(reg)?;
         straddlite::register(reg)?;
         mungus::register(reg)?;
         soul_vulture::register(reg)?;
