@@ -232,6 +232,7 @@ impl Movement {
                     raw_forward: c.input[2],
                     raw_strafe: c.input[0],
                     wet,
+                    submerged: false,
                     key_pitch: c.key_pitch,
                     flight_speed: None,
                 },
@@ -390,6 +391,7 @@ mod tests {
             raw_forward: 1.0,
             raw_strafe: 0.0,
             wet: false,
+            submerged: false,
             key_pitch: true,
             flight_speed: None,
         };
