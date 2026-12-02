@@ -1014,6 +1014,9 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if crate::hunger::DRAGONS.contains(&name) {
         crate::dragon_config::apply(mob, name, &species.attributes());
+        if name == "raevyx" {
+            crate::baby::tick_raevyx_feeding(mob);
+        }
         if crate::breed::breeds(name) {
             crate::breed::tick_age(mob);
         }
