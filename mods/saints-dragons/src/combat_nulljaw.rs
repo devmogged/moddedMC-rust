@@ -81,6 +81,10 @@ struct Bite {
 }
 
 impl Brain {
+    fn binder_blocked(&self, now: u64) -> bool {
+        self.bite.is_some() || self.teleport_ready.saturating_sub(now) > TELEPORT_COOLDOWN
+    }
+
     fn begin_bite(&mut self, now: u64) -> bool {
         if self.bite.is_some() || now < self.ready {
             return false;
@@ -515,6 +519,11 @@ fn eligible(mob: Entity<'_>) -> bool {
         && mob.vehicle().is_none()
         && taming::order_name(mob) != "stay"
         && MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
+}
+
+pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
+    mob.flags() & ENTITY_ALIVE != 0
+        && !brain(mob.id(), |b| b.binder_blocked(tick_count()))
 }
 
 fn enemy(world: World<'_>, mob: Entity<'_>, other: Entity<'_>) -> bool {
@@ -1230,6 +1239,20 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn binder_rejects_active_bite_but_not_its_cooldown() {
+        let mut b = Brain::default();
+        assert!(!b.binder_blocked(100));
+        assert!(b.begin_bite(100));
+        assert!(b.binder_blocked(116));
+        b.advance_bite(117);
+        assert!(!b.binder_blocked(117));
+        // A teleport with an active section is distinct from its cooldown.
+        b.teleport_ready = 200 + TELEPORT_COOLDOWN + 2;
+        assert!(b.binder_blocked(200));
+        assert!(!b.binder_blocked(202));
+    }
+
     #[test]
     fn bite_target_is_selected_at_active_section_and_cooldown_survives_transition() {
         let mut brain = Brain::default();

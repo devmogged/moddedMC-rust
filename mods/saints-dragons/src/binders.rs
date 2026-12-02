@@ -278,6 +278,7 @@ pub fn capture(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     }
     Some(taming::with_attachment_lock(|| {
         if !binder.allows_age(crate::eggs::is_juvenile(mob))
+            || (binder.dragon == "saintsdragons:nulljaw" && !crate::combat_nulljaw::can_bind(mob))
             || (binder.dragon == "saintsdragons:volitans" && !crate::combat_volitans::can_bind(mob))
             || (binder.dragon == "saintsdragons:ignivorus"
                 && !crate::combat_ignivorus::can_bind(mob))
