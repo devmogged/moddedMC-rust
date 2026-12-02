@@ -159,39 +159,55 @@ fn hand_exchange(bag: &mut Bag, pump: &Pump, raw: &[u8]) -> Stack {
     if count != 1 {
         return None;
     }
+    let (fluid, result) = if pump.input {
+        (tank::fluid_for_bucket(&id)?.to_owned(), "minecraft:bucket")
+    } else {
+        if id != "minecraft:bucket" {
+            return None;
+        }
+        // The source offers the amount in each individual tank to the held
+        // container first. A vanilla bucket accepts only a complete bucket.
+        bag.upgrades
+            .iter()
+            .flatten()
+            .filter_map(|raw| tank::Tank::decode(raw))
+            .filter(|state| state.amount >= tank::BUCKET)
+            .filter_map(|state| {
+                let fluid = state.fluid?;
+                let bucket = tank::bucket_for_fluid(&fluid)?;
+                pump.matches(&fluid).then_some((fluid, bucket))
+            })
+            .next()?
+    };
+    if !pump.matches(&fluid) {
+        return None;
+    }
     let cap = tank::capacity(bag, &bag.upgrades);
-    for slot in &mut bag.upgrades {
+    let mut upgrades = bag.upgrades.clone();
+    let mut remaining = tank::BUCKET;
+    // The storage capability distributes the transfer across its tanks in
+    // upgrade order. Commit the trial only when the bucket is fully exchanged.
+    for slot in &mut upgrades {
         let Some(before) = slot.as_deref() else {
             continue;
         };
         let Some(mut state) = tank::Tank::decode(before) else {
             continue;
         };
-        let result = if pump.input {
-            let fluid = tank::fluid_for_bucket(&id)?;
-            if !pump.matches(fluid) || state.insert(fluid, 1000, cap) != 1000 {
-                continue;
-            }
-            "minecraft:bucket"
+        let moved = if pump.input {
+            state.insert(&fluid, remaining, cap)
         } else {
-            if id != "minecraft:bucket" {
-                return None;
-            }
-            let Some(fluid) = state.fluid.clone() else {
-                continue;
-            };
-            let Some(bucket) = tank::bucket_for_fluid(&fluid) else {
-                continue;
-            };
-            if !pump.matches(&fluid) || state.extract(&fluid, 1000) != 1000 {
-                continue;
-            }
-            bucket
+            state.extract(&fluid, remaining)
         };
-        let next = state.encode(before)?;
-        let replacement = tank::bucket(result, 1)?;
-        *slot = Some(next);
-        return Some(replacement);
+        if moved > 0 {
+            *slot = Some(state.encode(before)?);
+            remaining -= moved;
+        }
+        if remaining == 0 {
+            let replacement = tank::bucket(result, 1)?;
+            bag.upgrades = upgrades;
+            return Some(replacement);
+        }
     }
     None
 }
@@ -284,5 +300,28 @@ mod tests {
         );
         assert!(hand_exchange(&mut bag, &pump, &empty).is_none());
         assert_eq!(Pump::decode(&pump.encode(&raw).unwrap()), Some(pump));
+    }
+
+    #[test]
+    fn bucket_input_spans_tanks_and_rejects_incomplete_total_capacity() {
+        let pump = Pump::decode(&marker(ADVANCED).unwrap()).unwrap();
+        let mut bag = Bag::new(2);
+        let tank = marker(tank::ID).unwrap();
+        let capacity = tank::capacity(&bag, &bag.upgrades);
+        for slot in &mut bag.upgrades[..2] {
+            let mut state = tank::Tank::default();
+            state.insert("minecraft:water", capacity - 600, capacity);
+            *slot = state.encode(&tank);
+        }
+        let water = tank::bucket("minecraft:water_bucket", 1).unwrap();
+        assert!(hand_exchange(&mut bag, &pump, &water).is_some());
+        let amounts: Vec<_> = bag.upgrades[..2]
+            .iter()
+            .map(|raw| tank::Tank::decode(raw.as_deref().unwrap()).unwrap().amount)
+            .collect();
+        assert_eq!(amounts, [capacity, capacity - 200]);
+        let before = bag.upgrades.clone();
+        assert!(hand_exchange(&mut bag, &pump, &water).is_none());
+        assert_eq!(bag.upgrades, before);
     }
 }
