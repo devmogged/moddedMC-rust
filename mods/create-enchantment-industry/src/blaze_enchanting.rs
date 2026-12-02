@@ -1,4 +1,4 @@
-//! Ordinary direct enchanting and template processing using the released
+//! Direct enchanting and template processing using the released
 //! active-operation snapshot and completion-only XP debit.
 use crate::{enchanting, legacy_enchantments as legacy};
 use fastnbt::Value;
@@ -24,6 +24,7 @@ const TIME: &str = "ProcessingTime";
 const TEMPLATE: &str = "EnchantingTemplate";
 const LEVEL: &str = "EnchantingLevel";
 const NORMAL_TEMPLATE: &str = "create_enchantment_industry:enchanting_template";
+const SUPER_TEMPLATE: &str = "create_enchantment_industry:super_enchanting_template";
 const STORED: &str = "minecraft:stored_enchantments";
 const APPLIED: &str = "minecraft:enchantments";
 
@@ -52,8 +53,11 @@ fn has_enchants(stack: &Tag, key: &str) -> bool {
     compound(compound(stack.get("components")).and_then(|c| c.get(key)))
         .is_some_and(|c| !c.is_empty())
 }
-pub(super) fn level(data: &Tag) -> i32 {
-    int(data, LEVEL).unwrap_or(0).clamp(0, 30)
+fn max_level(special: bool) -> i32 {
+    if special { 60 } else { 30 }
+}
+fn level(data: &Tag) -> i32 {
+    int(data, LEVEL).unwrap_or(0).clamp(0, 60)
 }
 fn is_blank(stack: &Tag) -> bool {
     id(stack).is_some_and(legacy::enchantable)
@@ -63,9 +67,21 @@ fn is_blank(stack: &Tag) -> bool {
 fn template(data: &Tag) -> Option<&Tag> {
     compound(data.get(TEMPLATE)).filter(|s| id(s).is_some())
 }
-fn candidates(data: &Tag, item: &Tag) -> Option<(i32, Vec<enchanting::Candidate<'static>>)> {
+fn candidates(
+    data: &Tag,
+    item: &Tag,
+    special: bool,
+) -> Option<(i32, Vec<enchanting::Candidate<'static>>)> {
     let target = if let Some(template) = template(data) {
-        if id(item)? != NORMAL_TEMPLATE || has_enchants(item, STORED) || !is_blank(template) {
+        if id(item)?
+            != if special {
+                SUPER_TEMPLATE
+            } else {
+                NORMAL_TEMPLATE
+            }
+            || has_enchants(item, STORED)
+            || !is_blank(template)
+        {
             return None;
         }
         template
@@ -75,7 +91,7 @@ fn candidates(data: &Tag, item: &Tag) -> Option<(i32, Vec<enchanting::Candidate<
         }
         item
     };
-    let (adjusted, candidates) = legacy::available(id(target)?, level(data))?;
+    let (adjusted, candidates) = legacy::available_mode(id(target)?, level(data), special)?;
     let selection_level = if template(data).is_some() {
         level(data)
     } else {
@@ -86,20 +102,34 @@ fn candidates(data: &Tag, item: &Tag) -> Option<(i32, Vec<enchanting::Candidate<
 fn next_seed() -> i64 {
     RandomState::new().build_hasher().finish() as i64
 }
-fn result(data: &Tag, input: &Tag, seed: i64) -> Option<(i32, Tag)> {
-    let (selection_level, candidates) = candidates(data, input)?;
+fn result(data: &Tag, input: &Tag, seed: i64, special: bool) -> Option<(i32, Tag)> {
+    let (selection_level, candidates) = candidates(data, input, special)?;
     let mut rng = enchanting::LegacyRandom::new(seed);
     let mut selected = enchanting::select(
         &mut rng,
         selection_level,
         &candidates,
-        false,
+        special,
         legacy::compatible,
     );
     let book = id(input)? == "minecraft:book";
     let template = template(data).is_some();
     if book || template {
         enchanting::remove_book_choice(&mut rng, &mut selected);
+    }
+    // This path is only entered for proven blocked lightning. Exposed-sky
+    // strikes need the host capability requested in #883.
+    if special {
+        let target = self::template(data).unwrap_or(input);
+        enchanting::apply_penalty_curses(
+            &mut rng,
+            &mut selected,
+            &legacy::penalty_curses(id(target)?),
+            0.5,
+            1,
+            true,
+            legacy::compatible,
+        );
     }
     if selected.is_empty() {
         return None;
@@ -194,6 +224,7 @@ struct Session {
     incarnation: u64,
     state: u32,
     level: i32,
+    maximum: u32,
     template: Option<Value>,
     range: Option<u32>,
     expires: u64,
@@ -211,7 +242,7 @@ fn show(player: &Player<'_>, mut session: Session) {
     let buttons = match session.range {
         None => {
             let mut buttons = vec![button("Level 0".into(), "value", 0)];
-            buttons.extend((0..3).map(|r| {
+            buttons.extend((0..session.maximum / 10).map(|r| {
                 button(
                     format!("Levels {}-{}", r * 10 + 1, (r + 1) * 10),
                     "range",
@@ -254,7 +285,7 @@ pub(super) fn click(player: &Player<'_>, action: &str) {
             s.nonce == nonce
                 && s.expires > moddedmc_api::tick_count()
                 && match (op, s.range) {
-                    ("range", None) => value < 3,
+                    ("range", None) => value < s.maximum / 10,
                     ("value" | "clear", None) => value == 0,
                     ("value", Some(r)) => (r * 10 + 1..=r * 10 + 10).contains(&value),
                     _ => false,
@@ -310,7 +341,12 @@ pub(super) fn click(player: &Player<'_>, action: &str) {
     }
 }
 
-fn settings(ctx: &UseBlock<'_>, old: &EntitySnapshot, data: &mut Tag) -> Option<BlockUseResult> {
+fn settings(
+    ctx: &UseBlock<'_>,
+    old: &EntitySnapshot,
+    data: &mut Tag,
+    special: bool,
+) -> Option<BlockUseResult> {
     if ctx.sneaking || !plate_hit(ctx.face, ctx.hit) {
         return None;
     }
@@ -325,6 +361,7 @@ fn settings(ctx: &UseBlock<'_>, old: &EntitySnapshot, data: &mut Tag) -> Option<
                 incarnation: old.incarnation,
                 state: old.state,
                 level: level(data),
+                maximum: max_level(special) as u32,
                 template: data.get(TEMPLATE).cloned(),
                 range: None,
                 expires: moddedmc_api::tick_count().saturating_add(1200),
@@ -395,7 +432,7 @@ pub(super) fn interact(ctx: &mut UseBlock<'_>, heat: usize) -> BlockUseResult {
     let Ok(mut data) = fastnbt::from_bytes::<Tag>(&old.nbt) else {
         return BlockUseResult::Fail;
     };
-    if let Some(result) = settings(ctx, &old, &mut data) {
+    if let Some(result) = settings(ctx, &old, &mut data, heat == 3) {
         return result;
     }
     let Some(slot) = player.player_selected_slot() else {
@@ -433,8 +470,7 @@ pub(super) fn interact(ctx: &mut UseBlock<'_>, heat: usize) -> BlockUseResult {
             BlockUseResult::Fail
         };
     }
-    // Special processing requires the exact lightning and curse path.
-    if heat == 3 || data.contains_key(HELD) {
+    if data.contains_key(HELD) {
         return BlockUseResult::Pass;
     }
     let Ok(mut held) = fastnbt::from_bytes::<Tag>(&before) else {
@@ -444,7 +480,7 @@ pub(super) fn interact(ctx: &mut UseBlock<'_>, heat: usize) -> BlockUseResult {
         return BlockUseResult::Pass;
     };
     held.insert("count".into(), Value::Int(1));
-    if candidates(&data, &held).is_none() {
+    if candidates(&data, &held, heat == 3).is_none() {
         return BlockUseResult::Pass;
     }
     data.insert(HELD.into(), Value::Compound(held.clone()));
@@ -468,7 +504,13 @@ pub(super) fn interact(ctx: &mut UseBlock<'_>, heat: usize) -> BlockUseResult {
 }
 
 /// Mutate one preimage; the caller commits item, fuel and heat atomically.
-pub(super) fn tick(data: &mut Tag, amounts: &mut [u32; 2], heat: usize, creative: bool) -> bool {
+pub(super) fn tick(
+    data: &mut Tag,
+    amounts: &mut [u32; 2],
+    heat: usize,
+    creative: bool,
+    blocked: bool,
+) -> bool {
     let Some(input) = compound(data.get(HELD)).cloned() else {
         return false;
     };
@@ -477,9 +519,12 @@ pub(super) fn tick(data: &mut Tag, amounts: &mut [u32; 2], heat: usize, creative
             cancel(data);
             return true;
         }
-        if active.get("Special") != Some(&Value::Byte(0))
-            || active.get("StrikeLightning") != Some(&Value::Byte(0))
-        {
+        let tank = match active.get("Special") {
+            Some(Value::Byte(0)) => 0,
+            Some(Value::Byte(1)) => 1,
+            _ => return false,
+        };
+        if active.get("StrikeLightning") != Some(&Value::Byte(0)) {
             return false;
         }
         let Some(cost) = int(&active, "Cost")
@@ -489,8 +534,12 @@ pub(super) fn tick(data: &mut Tag, amounts: &mut [u32; 2], heat: usize, creative
             return false;
         };
         let unlimited = creative
-            && (heat == 2 || (heat == 3 && data.get("CreativeNormal") == Some(&Value::Byte(1))));
-        if !unlimited && amounts[0] < cost {
+            && if tank == 1 {
+                heat == 3
+            } else {
+                heat == 2 || (heat == 3 && data.get("CreativeNormal") == Some(&Value::Byte(1)))
+            };
+        if !unlimited && amounts[tank] < cost {
             return false;
         }
         let time = int(data, TIME).unwrap_or(-1);
@@ -501,7 +550,7 @@ pub(super) fn tick(data: &mut Tag, amounts: &mut [u32; 2], heat: usize, creative
                 return false;
             };
             if !unlimited {
-                amounts[0] -= cost;
+                amounts[tank] -= cost;
             }
             data.insert(HELD.into(), Value::Compound(output));
             data.insert("Seed".into(), Value::Long(next_seed()));
@@ -509,21 +558,22 @@ pub(super) fn tick(data: &mut Tag, amounts: &mut [u32; 2], heat: usize, creative
         }
         return true;
     }
-    if heat == 3 {
+    let special = heat == 3;
+    if special && !blocked {
         return false;
     }
     let seed = match data.get("Seed") {
         Some(Value::Long(seed)) => *seed,
         _ => next_seed(),
     };
-    let Some((cost, output)) = result(data, &input, seed) else {
+    let Some((cost, output)) = result(data, &input, seed, special) else {
         return false;
     };
-    if !(creative && heat == 2) && amounts[0] < cost as u32 {
+    if !(creative && (heat == 2 || special)) && amounts[usize::from(special)] < cost as u32 {
         return false;
     }
     data.insert("Seed".into(), Value::Long(seed));
-    data.insert(ACTIVE.into(),fastnbt::nbt!({"Input":Value::Compound(input),"Result":Value::Compound(output),"Cost":cost,"Special":0i8,"StrikeLightning":0i8}));
+    data.insert(ACTIVE.into(),fastnbt::nbt!({"Input":Value::Compound(input),"Result":Value::Compound(output),"Cost":cost,"Special":i8::from(special),"StrikeLightning":0i8}));
     data.insert(TIME.into(), Value::Int(200));
     true
 }
@@ -542,25 +592,56 @@ mod tests {
             ),
         ]);
         let mut amounts = [320, 0];
-        assert!(!tick(&mut data, &mut amounts, 1, false));
+        assert!(!tick(&mut data, &mut amounts, 1, false, false));
         amounts[0] = 321;
-        assert!(tick(&mut data, &mut amounts, 1, false));
+        assert!(tick(&mut data, &mut amounts, 1, false, false));
         assert_eq!(int(&data, TIME), Some(200));
         let active = data[ACTIVE].clone();
         amounts[0] = 320;
-        assert!(!tick(&mut data, &mut amounts, 1, false));
+        assert!(!tick(&mut data, &mut amounts, 1, false, false));
         assert_eq!(data[ACTIVE], active);
         amounts[0] = 321;
         for _ in 0..200 {
-            assert!(tick(&mut data, &mut amounts, 1, false));
+            assert!(tick(&mut data, &mut amounts, 1, false, false));
         }
         assert_eq!(amounts, [321, 0]);
-        assert!(tick(&mut data, &mut amounts, 1, false));
+        assert!(tick(&mut data, &mut amounts, 1, false, false));
         assert_eq!(amounts, [0, 0]);
         assert_eq!(
             id(compound(data.get(HELD)).unwrap()),
             Some("minecraft:enchanted_book")
         );
-        assert!(!tick(&mut data, &mut amounts, 0, false));
+        assert!(!tick(&mut data, &mut amounts, 0, false, false));
+    }
+
+    #[test]
+    fn blocked_super_enchanting_uses_extended_levels_and_special_tank() {
+        let mut data = Tag::from([
+            (LEVEL.into(), Value::Int(60)),
+            ("Seed".into(), Value::Long(7)),
+            (
+                HELD.into(),
+                fastnbt::nbt!({"id":"minecraft:diamond_pickaxe","count":1}),
+            ),
+        ]);
+        let mut amounts = [4000, 2156];
+        assert!(!tick(&mut data, &mut amounts, 3, false, true));
+        amounts[1] = 2157;
+        assert!(!tick(&mut data, &mut amounts, 3, false, false));
+        assert!(tick(&mut data, &mut amounts, 3, false, true));
+        let active = compound(data.get(ACTIVE)).unwrap();
+        assert_eq!(int(active, "Cost"), Some(2157));
+        let result = compound(active.get("Result")).unwrap();
+        let enchants = compound(compound(result.get("components")).unwrap().get(APPLIED)).unwrap();
+        assert_eq!(int(enchants, "minecraft:efficiency"), Some(6));
+        assert_eq!(int(enchants, "minecraft:vanishing_curse"), Some(1));
+        amounts[1] = 2156;
+        assert!(!tick(&mut data, &mut amounts, 3, false, true));
+        amounts[1] = 2157;
+        for _ in 0..201 {
+            assert!(tick(&mut data, &mut amounts, 3, false, false));
+        }
+        assert_eq!(amounts, [4000, 0]);
+        assert!(!data.contains_key(ACTIVE));
     }
 }

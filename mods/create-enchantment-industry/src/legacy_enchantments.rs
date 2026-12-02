@@ -108,18 +108,31 @@ pub fn enchantable(id: &str) -> bool {
         .and_then(|id| REGISTRY.1.get(id))
         .is_some_and(|i| i.enchantable)
 }
-pub fn available(id: &str, level: i32) -> Option<(i32, Vec<Candidate<'static>>)> {
+pub fn available_mode(
+    id: &str,
+    level: i32,
+    special: bool,
+) -> Option<(i32, Vec<Candidate<'static>>)> {
     let id = id.strip_prefix("minecraft:")?;
     let item = REGISTRY.1.get(id)?;
     let adjusted = adjusted_level(level, item.enchantability);
     let candidates = NORMAL
         .iter()
+        .chain(
+            ["frost_walker", "mending", "soul_speed", "swift_sneak"]
+                .iter()
+                .filter(|_| special),
+        )
         .filter_map(|&enchant| {
             if id != "book" && !item.supported.contains(&enchant) {
                 return None;
             }
             let e = REGISTRY.0.get(enchant)?;
-            let level = available_level(adjusted, e.min, e.max, 0, |l| e.costs[(l - 1) as usize])?;
+            // Released defaults extend every level by one except Infinity and Mending.
+            let extension = i32::from(special && !matches!(enchant, "infinity" | "mending"));
+            let level = available_level(adjusted, e.min, e.max, extension, |l| {
+                e.costs[(l - 1) as usize]
+            })?;
             Some(Candidate {
                 id: enchant,
                 level,
@@ -129,6 +142,29 @@ pub fn available(id: &str, level: i32) -> Option<(i32, Vec<Candidate<'static>>)>
         })
         .collect();
     Some((adjusted, candidates))
+}
+pub fn penalty_curses(id: &str) -> Vec<Candidate<'static>> {
+    let Some((id, item)) = id
+        .strip_prefix("minecraft:")
+        .and_then(|id| REGISTRY.1.get(id).map(|item| (id, item)))
+    else {
+        return Vec::new();
+    };
+    ["binding_curse", "vanishing_curse"]
+        .into_iter()
+        .filter_map(|enchant| {
+            if id != "book" && !item.supported.contains(&enchant) {
+                return None;
+            }
+            let e = REGISTRY.0.get(enchant)?;
+            Some(Candidate {
+                id: enchant,
+                level: 1,
+                weight: e.weight,
+                anvil_cost: e.anvil,
+            })
+        })
+        .collect()
 }
 pub fn compatible(a: &str, b: &str) -> bool {
     REGISTRY.0.get(a).is_some_and(|e| !e.conflicts.contains(&b))
@@ -152,7 +188,7 @@ mod tests {
         assert_eq!(REGISTRY.0.len(), 39);
         assert!(enchantable("minecraft:diamond_pickaxe"));
         assert!(!enchantable("minecraft:compass"));
-        let (level, candidates) = available("minecraft:diamond_pickaxe", 30).unwrap();
+        let (level, candidates) = available_mode("minecraft:diamond_pickaxe", 30, false).unwrap();
         assert_eq!(level, 38);
         assert!(
             candidates
