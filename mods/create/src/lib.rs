@@ -3103,6 +3103,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         return result;
     }
     if blaze_burner::is_burner(context.state) {
+        if let Some(result) = logistics_stock::use_blaze_keeper(context) {
+            return result;
+        }
         return with_world(context.world, |kinetics| {
             blaze_burner::use_item(&mut kinetics.blaze_burners, context)
                 .unwrap_or(BlockUseResult::TryEmptyHand)
