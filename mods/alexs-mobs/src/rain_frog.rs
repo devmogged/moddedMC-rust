@@ -198,29 +198,24 @@ fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     let st = stacks::require().ok()?;
     let es = entities::require().ok()?;
     let at = mob.view()?.position;
-    es.entities_matching(
-        world,
-        at.map(|v| v - 8.5),
-        at.map(|v| v + 9.5),
-        mob.id(),
-        entities::ENTITY_ITEM,
-    )
-    .into_iter()
-    .filter_map(|id| {
-        es.with_entity(world, id, |e| {
-            let p = e.view()?.position;
-            (e.age()? > 0
-                && e.flags() & entities::ENTITY_ALIVE != 0
-                && st
-                    .entity_stack(e)
-                    .and_then(|b| items::item(&b))
-                    .is_some_and(|id| insect(&id)))
-            .then_some((id, items::distance(at, p)))
+    es.entities_matching(world, at.map(|v| v - 8.5), at.map(|v| v + 9.5), mob.id(), 0)
+        .into_iter()
+        .filter_map(|id| {
+            es.with_entity(world, id, |e| {
+                let view = e.view()?;
+                (view.kind & entities::ENTITY_ITEM != 0
+                    && e.age()? > 0
+                    && e.flags() & entities::ENTITY_ALIVE != 0
+                    && st
+                        .entity_stack(e)
+                        .and_then(|b| items::item(&b))
+                        .is_some_and(|id| insect(&id)))
+                .then_some((id, items::distance(at, view.position)))
+            })
+            .flatten()
         })
-        .flatten()
-    })
-    .min_by(|a, b| a.1.total_cmp(&b.1))
-    .map(|(id, _)| id)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(id, _)| id)
 }
 fn snake(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     let m = mobs::require().ok()?;
@@ -500,7 +495,10 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> boo
                 entities::require()
                     .ok()
                     .and_then(|es| {
-                        es.with_entity(world, direct, |e| e.flags() & entities::ENTITY_LIVING != 0)
+                        es.with_entity(world, direct, |e| {
+                            e.view()
+                                .is_some_and(|v| v.kind & entities::ENTITY_LIVING != 0)
+                        })
                     })
                     .unwrap_or(false)
             })
