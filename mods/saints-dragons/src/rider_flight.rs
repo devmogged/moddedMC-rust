@@ -615,6 +615,15 @@ pub(crate) fn landing_locked(id: i32, now: u64) -> bool {
         .is_some_and(|s| now.saturating_sub(s.tick) <= 1 && now < s.landing_lock_until)
 }
 
+pub(crate) fn landed_this_tick(id: i32, now: u64) -> bool {
+    SESSIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|sessions| sessions.get(&id))
+        .is_some_and(|s| s.last_landing == Some(now) && now < s.landing_lock_until)
+}
+
 pub(crate) fn airborne(id: i32, now: u64) -> bool {
     SESSIONS
         .lock()
@@ -1088,6 +1097,7 @@ mod tests {
         assert_eq!(tick(31, false, false, false).unwrap()[1], 0.0);
         for now in 32..62 {
             assert_eq!(tick(now, true, true, true), Some([0.0; 3]));
+            assert_eq!(landed_this_tick(-101, now), now == 32);
         }
         assert!(tick(62, true, true, true).unwrap()[1] > 0.0);
         forget(-101);
@@ -1126,6 +1136,7 @@ mod tests {
         assert!(tick(2, false, false, false).is_some());
         assert!(tick(3, true, true, false).is_none());
         assert!(!landing_locked(-1902, 3));
+        assert!(!landed_this_tick(-1902, 3));
         assert!(tick(4, true, true, true).unwrap()[1] > 0.0);
         forget(-1902);
     }

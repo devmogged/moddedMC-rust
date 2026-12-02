@@ -1513,11 +1513,12 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         } else {
             f64::INFINITY
         };
+        let now = tick_count();
         if let Some(motion) = crate::rider_flight::motion(
             kind,
             mob.id(),
             rider.id(),
-            tick_count(),
+            now,
             view.motion,
             crate::rider_flight::Input {
                 strafe,
@@ -1581,10 +1582,14 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                     }),
             },
         ) {
-            if kind == "saintsdragons:ignivorus"
-                && crate::rider_flight::airborne(mob.id(), tick_count())
-            {
+            if kind == "saintsdragons:ignivorus" && crate::rider_flight::airborne(mob.id(), now) {
                 crate::combat_ignivorus::enforce_primary_melee_for_flight(mob);
+            }
+            if kind == "saintsdragons:raevyx" && crate::rider_flight::landed_this_tick(mob.id(), now) {
+                crate::roost::wake(mob, true, 60);
+                if cfg!(feature = "original-assets") {
+                    crate::audio::moving(world, mob, "saintsdragons:raevyx_landed", 1.0, 1.0);
+                }
             }
             mob.change(&EntityChange {
                 mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW | SET_MOTION,

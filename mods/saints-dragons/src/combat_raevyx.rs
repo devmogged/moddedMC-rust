@@ -3113,7 +3113,9 @@ pub(crate) fn ambient_blocks(mob: Entity<'_>) -> (bool, bool) {
             .storm_age
             .is_some_and(|age| age < storm_timing(state.storm_air).1);
     (
-        locked || crate::stun::raevyx_stunned(mob),
+        locked
+            || crate::stun::raevyx_stunned(mob)
+            || crate::rider_flight::landing_locked(mob.id(), moddedmc_api::tick_count()),
         state.active.is_some() || state.storm_age.is_some(),
     )
 }

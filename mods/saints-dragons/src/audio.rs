@@ -973,6 +973,7 @@ pub fn tick_clip(
     if let Some(landed) = transition {
         // shortcut: ground contact is the available flight transition signal for roster carriers.
         let params = match (name, landed) {
+            ("raevyx", true) if MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty()) => None,
             ("cindervane" | "raevyx", true) => Some((1.0, 1.0)),
             ("cindervane", false) if clip == "takeoff" => Some((1.2, 1.0)),
             ("raevyx", false) if view.motion[1] > 0.08 => Some((1.2, 0.94 + random_float() * 0.12)),
