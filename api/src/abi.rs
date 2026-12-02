@@ -1044,6 +1044,8 @@ pub struct ItemsV1 {
     pub add_item: unsafe extern "C" fn(reg: Reg, def: *const ContentItemDefinition) -> i32,
     /// Set the maximum damage on a registered standalone, single-stack item.
     pub item_durability: unsafe extern "C" fn(reg: Reg, item: Str, max_damage: u16) -> i32,
+    /// Set the crafting remainder of an already staged standalone item.
+    pub crafting_remainder: unsafe extern "C" fn(reg: Reg, item: Str, remainder: Str) -> i32,
 }
 
 pub const ITEMS_V1_BASE_SIZE: usize = std::mem::offset_of!(ItemsV1, item_durability);

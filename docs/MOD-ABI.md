@@ -492,6 +492,14 @@ rebuilt from the registration before each world opens.
 
 ## Item defaults (`moddedmc:item_defaults` v1)
 
+`moddedmc:items` v1 appends `crafting_remainder(Reg, Str, Str) -> i32`.
+Set the remainder of an already staged standalone item to a known non-air
+vanilla or registered custom item ID. Unknown items and duplicate declarations
+fail. Each consumed crafting ingredient returns one remainder using native
+crafting-grid handling. Omission leaves custom items without a remainder.
+Require `Items::require_crafting_remainder()` at startup. The original
+unversioned item-definition pointer layout is unchanged for existing packages.
+
 This pre-world interface starts with its byte size and exposes
 `add_item(Reg, *const ContentItemDefinition, Str) -> i32`. The last argument
 is named-root binary `ItemStack` NBT for one item of the declared vanilla

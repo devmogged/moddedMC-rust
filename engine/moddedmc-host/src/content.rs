@@ -99,6 +99,7 @@ pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
     add_item,
     item_durability,
+    crafting_remainder,
 };
 pub static ITEM_DEFAULTS: abi::ItemDefaultsV1Block = abi::ItemDefaultsV1Block {
     base: abi::ItemDefaultsV1 {
@@ -821,6 +822,7 @@ pub struct ItemRegistration {
     bucket_mob: Option<String>,
     egg_mob: Option<String>,
     arrow: Option<ArrowRegistration>,
+    crafting_remainder: Option<String>,
 }
 
 struct ArrowRegistration {
@@ -1512,6 +1514,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         bucket_mob: None,
         egg_mob: None,
         arrow: None,
+        crafting_remainder: None,
     });
     code::OK
 }
@@ -1540,6 +1543,25 @@ unsafe extern "C" fn item_durability(reg: Reg, item: Str, max_damage: u16) -> i3
         return code::DUPLICATE_ID;
     }
     definition.max_damage = Some(max_damage);
+    code::OK
+}
+
+unsafe extern "C" fn crafting_remainder(reg: Reg, item: Str, remainder: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registration and identifiers are borrowed for this call.
+    let (staging, item, remainder) = unsafe { (native::staging(reg), item.str(), remainder.str()) };
+    if !remainder.contains(':') || !known_item(staging, remainder) {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(definition) = staging.content_items.iter_mut().find(|i| i.id == item) else {
+        return code::INVALID_DEFINITION;
+    };
+    if definition.crafting_remainder.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    definition.crafting_remainder = Some(remainder.into());
     code::OK
 }
 
@@ -2053,6 +2075,7 @@ fn split_items(
                             )) as Box<dyn DataComponentImpl>,
                         )]
                     }),
+                    crafting_remainder: item.crafting_remainder,
                 },
                 content_pack::ItemAssets {
                     id: item.id,
