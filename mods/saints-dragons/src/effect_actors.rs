@@ -220,6 +220,30 @@ pub(crate) struct Fireball {
 static FIREBALL_DISPLAYS: LazyLock<Mutex<HashMap<[u8; 16], i32>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+fn fireball_trail_sample(
+    position: [f64; 3],
+    motion: [f64; 3],
+    index: usize,
+    random: [f64; 4],
+) -> (&'static str, [f64; 3], [f64; 3]) {
+    let along = (index as f64 + random[0]) / 7.0;
+    let offset: [f64; 3] = std::array::from_fn(|i| (random[i + 1] - 0.5) * 1.2);
+    let mut at = std::array::from_fn(|i| position[i] - motion[i] * along + offset[i]);
+    at[1] += 0.49;
+    let mut velocity = std::array::from_fn(|i| motion[i] * 0.12 + offset[i] * 0.10);
+    velocity[1] += 0.025;
+    // shortcut: vanilla particles stand in for the five custom trail sprites
+    // until the companion supports pack-defined moving particles.
+    let particle = match index {
+        0 => "minecraft:flame",
+        1 => "minecraft:crit",
+        5 => "minecraft:enchanted_hit",
+        6 => "minecraft:smoke",
+        _ => "minecraft:small_flame",
+    };
+    (particle, at, velocity)
+}
+
 pub fn fireball(world: World<'_>, mob: Entity<'_>, at: [f64; 3], motion: [f64; 3]) {
     let Some(owner) = MOBS.get().and_then(|m| m.uuid(mob)) else {
         return;
@@ -309,7 +333,8 @@ impl Fireball {
                     event.actor.entity.move_by(self.motion);
                     let moved = event.actor.entity.view().unwrap_or(view);
                     position = moved.position;
-                    self.after_move(moved.motion, moved.on_ground).then_some(position)
+                    self.after_move(moved.motion, moved.on_ground)
+                        .then_some(position)
                 }
                 Some(ProjectileStep::Block(at) | ProjectileStep::Entity(at)) => Some(at),
                 None => {
@@ -329,7 +354,14 @@ impl Fireball {
                 return false;
             }
             if let Some(effects) = EFFECTS.get() {
-                effects.particles(world, "minecraft:flame", position, [0.2; 3], 0.03, 4);
+                for index in 0..7 {
+                    let random = std::array::from_fn(|_| {
+                        crate::ai::random(1 << 24) as f64 / f64::from(1 << 24)
+                    });
+                    let (particle, at, velocity) =
+                        fireball_trail_sample(position, self.motion, index, random);
+                    effects.particles(world, particle, at, velocity, 1.0, 0);
+                }
             }
         }
         crate::vfx::projectile(
@@ -616,7 +648,8 @@ mod tests {
             age: 19,
             damage: 37.5,
         };
-        let restored: Fireball = serde_json::from_slice(&serde_json::to_vec(&shot).unwrap()).unwrap();
+        let restored: Fireball =
+            serde_json::from_slice(&serde_json::to_vec(&shot).unwrap()).unwrap();
         assert!((restored.damage - 37.5).abs() < 1e-6);
         assert_eq!(restored.age, 19);
         let mut old = serde_json::to_value(&shot).unwrap();
@@ -639,6 +672,34 @@ mod tests {
         assert!(shot.after_move([0.5, 0.0, 0.0], true));
         shot.age = 201;
         assert!(shot.after_move([0.5, -0.4, 0.0], false));
+    }
+
+    #[test]
+    fn fireball_trail_follows_seven_velocity_segments_with_jitter() {
+        let (kind, at, velocity) =
+            fireball_trail_sample([2.0, 4.0, 6.0], [0.7, -0.7, 0.0], 5, [0.5, 0.75, 0.25, 0.5]);
+        assert_eq!(kind, "minecraft:enchanted_hit");
+        for (actual, expected) in at.into_iter().zip([1.75, 4.74, 6.0]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+        for (actual, expected) in velocity.into_iter().zip([0.114, -0.089, 0.0]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+        let kinds: Vec<_> = (0..7)
+            .map(|i| fireball_trail_sample([0.0; 3], [0.0; 3], i, [0.5; 4]).0)
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "minecraft:flame",
+                "minecraft:crit",
+                "minecraft:small_flame",
+                "minecraft:small_flame",
+                "minecraft:small_flame",
+                "minecraft:enchanted_hit",
+                "minecraft:smoke"
+            ]
+        );
     }
 
     #[test]
