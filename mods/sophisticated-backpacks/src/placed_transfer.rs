@@ -9,6 +9,266 @@ use moddedmc_api::{
 
 const ENTITY_ID: &str = "sophisticatedbackpacks:placed_backpack";
 
+const SHAPE: &[content::ShapeBox] = &[content::ShapeBox {
+    min: [2, 0, 2],
+    max: [14, 13, 14],
+}];
+
+pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let invalid = |_| RegistrationError::InvalidDefinition;
+    let content = content::require().map_err(invalid)?;
+    moddedmc_api::block_output::require()
+        .map_err(invalid)?
+        .protect(reg, protected_break)?;
+    for (name, display, _, _) in TIERS {
+        let properties: Vec<_> = ["north", "east", "south", "west"]
+            .into_iter()
+            .flat_map(|f| [false, true].map(move |w| format!("facing={f},waterlogged={w}")))
+            .collect();
+        let states: Vec<_> = properties
+            .iter()
+            .map(|p| content::State {
+                properties: p,
+                physical: if p.ends_with("true") {
+                    "minecraft:oak_slab[type=bottom,waterlogged=true]"
+                } else {
+                    "minecraft:oak_slab[type=bottom,waterlogged=false]"
+                },
+                model: "minecraft:block/barrel",
+                rotating_model: "",
+                x: 0,
+                y: 0,
+                orientation: [0.0, 0.0, 0.0, 1.0],
+                shape: SHAPE,
+            })
+            .collect();
+        content.add_block(
+            reg,
+            &content::Block {
+                id: &format!("{NS}{name}_block"),
+                display_name: display,
+                entity: ENTITY_ID,
+                item_model: "minecraft:item/bundle",
+                states: &states,
+            },
+            None,
+        )?;
+    }
+    let interaction = interaction::require().map_err(invalid)?;
+    interaction.on_pre_use_on_block(reg, placement_click)?;
+    interaction.on_use_block(reg, block_click)
+}
+
+fn within_reach(player: Entity<'_>, pos: Pos) -> bool {
+    player.view().is_some_and(|v| {
+        let eye = [
+            v.position[0],
+            v.position[1] + player.eye_height().unwrap_or(1.62),
+            v.position[2],
+        ];
+        eye.into_iter()
+            .zip([pos.x, pos.y, pos.z])
+            .map(|(a, b)| (a - f64::from(b) - 0.5).powi(2))
+            .sum::<f64>()
+            <= 36.0
+    })
+}
+
+fn placement_click(event: &mut interaction::UseOnBlock<'_>) -> UseResult {
+    if tier(event.item).is_none() || !event.sneaking {
+        return UseResult::Pass;
+    }
+    let Some(player) = event.player else {
+        return UseResult::Fail;
+    };
+    let (Some(owner), Some(raw), Some(view)) =
+        (Owner::capture(player), event.stack.read(), player.view())
+    else {
+        return UseResult::Fail;
+    };
+    let Some(offset) = [
+        [0, -1, 0],
+        [0, 1, 0],
+        [0, 0, -1],
+        [0, 0, 1],
+        [-1, 0, 0],
+        [1, 0, 0],
+    ]
+    .get(usize::from(event.face)) else {
+        return UseResult::Fail;
+    };
+    let (Some(x), Some(y), Some(z)) = (
+        event.position.x.checked_add(offset[0]),
+        event.position.y.checked_add(offset[1]),
+        event.position.z.checked_add(offset[2]),
+    ) else {
+        return UseResult::Fail;
+    };
+    let position = Pos { x, y, z };
+    let Ok(content) = content::require() else {
+        return UseResult::Fail;
+    };
+    let mut state = [0];
+    if !event.world.read(&[position], &mut state)
+        || !within_reach(player, position)
+        || !player.may_build()
+    {
+        return UseResult::Fail;
+    }
+    let waterlogged = empty_state(content, true) == Some(state[0]);
+    if empty_state(content, waterlogged) != Some(state[0]) {
+        return UseResult::Fail;
+    }
+    let facing = match ((view.yaw / 90.0).round() as i32).rem_euclid(4) {
+        0 => HorizontalFacing::North,
+        1 => HorizontalFacing::East,
+        2 => HorizontalFacing::South,
+        _ => HorizontalFacing::West,
+    };
+    queue(
+        event.world,
+        owner,
+        OpenRequest::Place {
+            position,
+            raw,
+            facing,
+            waterlogged,
+        },
+    );
+    UseResult::Success
+}
+
+pub(super) fn place_held(
+    world: World<'_>,
+    player: Entity<'_>,
+    position: Pos,
+    raw: &[u8],
+    facing: HorizontalFacing,
+    waterlogged: bool,
+) -> bool {
+    if !within_reach(player, position) || !player.may_build() {
+        return false;
+    }
+    let Some(snapshot) = HOST.get().and_then(|h| h.transfers.snapshot(player)) else {
+        return false;
+    };
+    let selected = usize::from(snapshot.selected);
+    let matches = |slot: usize| {
+        snapshot
+            .slots
+            .get(slot)
+            .is_some_and(|s| same_stack(&Some(s.clone()), &Some(raw.to_vec())))
+    };
+    let slot = match (matches(selected), matches(40)) {
+        (true, false) => selected,
+        (false, true) => 40,
+        _ => return false,
+    };
+    place(world, player, position, slot, raw, facing, waterlogged) == Some(true)
+}
+
+fn block_click(event: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
+    use interaction::BlockUseResult;
+    let (Some(player), Some(observed)) =
+        (event.player, event.world.entity_snapshot(event.position))
+    else {
+        return BlockUseResult::Fail;
+    };
+    if !event.main_hand || !within_reach(player, event.position) {
+        return BlockUseResult::Fail;
+    }
+    let Some(owner) = Owner::capture(player) else {
+        return BlockUseResult::Fail;
+    };
+    if event.sneaking {
+        if !player.may_build() {
+            return BlockUseResult::Fail;
+        }
+        queue(
+            event.world,
+            owner,
+            OpenRequest::Pickup {
+                position: event.position,
+                state: observed.state,
+                incarnation: observed.incarnation,
+            },
+        );
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    }
+}
+
+pub(super) fn pickup_observed(
+    world: World<'_>,
+    player: Entity<'_>,
+    pos: Pos,
+    state: u32,
+    incarnation: u64,
+) -> bool {
+    if !within_reach(player, pos) || !player.may_build() {
+        return false;
+    }
+    let Some(observed) = world.entity_snapshot(pos) else {
+        return false;
+    };
+    if observed.state != state || observed.incarnation != incarnation {
+        return false;
+    }
+    let admin = HOST
+        .get()
+        .zip(player.as_player())
+        .is_some_and(|(h, p)| h.menus.gamemaster(&p));
+    take(world, player, pos, &observed, admin) == Some(true)
+}
+
+fn protected_break(world: World<'_>, pos: Pos, state: u32) -> bool {
+    (|| {
+        let _lock = STORE_LOCK.try_lock().ok()?;
+        let views = ACTIVE.try_lock().ok()?;
+        let host = HOST.get()?;
+        let key = *KEY.get()?;
+        let before = host.transfers.read(world, key)??;
+        let mut store = Store::decode(&before)?;
+        let observed = world.entity_snapshot(pos)?;
+        let (&id, placed) = store.placed.iter().find(|(_, p)| {
+            p.dimension == world.dimension_id().unwrap_or_default()
+                && p.position == [pos.x, pos.y, pos.z]
+        })?;
+        let placed = placed.clone();
+        let (_, tier) = single_bag(&placed.stack)?;
+        let content = content::require().ok()?;
+        if observed.state != state
+            || observed.incarnation == 0
+            || !matches_entity(&placed, &observed.nbt)
+            || content.state(&state_selector(tier, placed.facing, placed.waterlogged)?)? != state
+            || !available(&store, id, &views)
+        {
+            return None;
+        }
+        let stack = store.plan_break(&placed)?;
+        let replacement = serde_json::to_vec(&store).ok()?;
+        let output = moddedmc_api::block_output::require().ok()?;
+        Some(output.item(
+            world,
+            moddedmc_api::block_output::CellEdit {
+                position: pos,
+                state,
+                incarnation: observed.incarnation,
+                expected: Some(&observed.nbt),
+                replacement_state: empty_state(content, placed.waterlogged)?,
+                replacement: None,
+            },
+            Some(moddedmc_api::block_output::ArchiveEdit {
+                key,
+                expected: Some(&before),
+                replacement: &replacement,
+            }),
+            &stack,
+        ))
+    })() == Some(true)
+}
+
 impl HorizontalFacing {
     fn property(self) -> &'static str {
         match self {

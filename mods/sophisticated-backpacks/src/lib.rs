@@ -4,14 +4,9 @@ mod filters;
 mod jukebox;
 mod linked;
 mod loot;
+mod placed_transfer;
 pub mod player_upgrades;
 mod processing;
-// Kept offline until the engine intercepts every destructive block route.
-#[allow(
-    dead_code,
-    reason = "physical block registration requires native removal protection"
-)]
-mod placed_transfer;
 mod settings;
 mod stack_effects;
 mod transfers;
@@ -503,6 +498,21 @@ impl Store {
         self.placed.remove(&id);
         Some(replacement)
     }
+    fn plan_break(&mut self, expected: &PlacedCarrier) -> Option<Vec<u8>> {
+        let (id, tier) = single_bag(&expected.stack)?;
+        if self.placed.get(&id)? != expected
+            || self.nested(id)
+            || !self
+                .bags
+                .get(&id)
+                .is_some_and(|b| b.valid() && b.tier == tier)
+            || !self.bags.get(&self.canonical(id)).is_some_and(Bag::valid)
+        {
+            return None;
+        }
+        self.placed.remove(&id);
+        Some(expected.stack.clone())
+    }
     fn highest_observed_id(&self) -> u64 {
         let last = self.bags.last_key_value().map_or(0, |(&id, _)| id);
         let placed = self.placed.last_key_value().map_or(0, |(&id, _)| id);
@@ -956,6 +966,17 @@ enum Destination {
     RecipeChoice(usize),
 }
 enum OpenRequest {
+    Place {
+        position: moddedmc_api::Pos,
+        raw: Vec<u8>,
+        facing: HorizontalFacing,
+        waterlogged: bool,
+    },
+    Pickup {
+        position: moddedmc_api::Pos,
+        state: u32,
+        incarnation: u64,
+    },
     Root {
         bag: u64,
         tier: u8,
@@ -1579,7 +1600,9 @@ fn open(
     let (root_id, root_tier) = match request {
         OpenRequest::Root { bag, tier } => (bag, tier),
         OpenRequest::From { context, .. } => context.root(),
-        OpenRequest::Fresh { .. } => return false,
+        OpenRequest::Fresh { .. } | OpenRequest::Place { .. } | OpenRequest::Pickup { .. } => {
+            return false;
+        }
     };
     if let OpenRequest::From { context, .. } = request
         && context.owner != owner
@@ -1601,7 +1624,9 @@ fn open(
     };
     let selected = (|| match request {
         OpenRequest::Root { bag, tier } => Ok((bag, tier, 0, None, false)),
-        OpenRequest::Fresh { .. } => Err("Backpack carrier is not initialized."),
+        OpenRequest::Fresh { .. } | OpenRequest::Place { .. } | OpenRequest::Pickup { .. } => {
+            Err("Backpack carrier is not initialized.")
+        }
         OpenRequest::From {
             context,
             destination,
@@ -2937,6 +2962,12 @@ fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
                     return false;
                 }
                 let request = match request {
+                    OpenRequest::Place { position, raw, facing, waterlogged } => {
+                        return placed_transfer::place_held(world, e, position, &raw, facing, waterlogged);
+                    }
+                    OpenRequest::Pickup { position, state, incarnation } => {
+                        return placed_transfer::pickup_observed(world, e, position, state, incarnation);
+                    }
                     OpenRequest::Fresh { raw, tier } => {
                         let Some(bag) = transfers::initialize_held(world, e, &raw, tier) else {
                             if let Some(player) = e.as_player() {
@@ -3089,6 +3120,11 @@ struct Backpacks;
 impl Mod for Backpacks {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         content::require()?;
+        moddedmc_api::block_output::require()?.require_protection()?;
+        player_transactions::require_archive_cell_transfers()?;
+        interaction::require()?.require_extension(InteractionExtension::PreBlockUse)?;
+        content::require()?.require_extension(content::WorldExtension::ContentEntityTransaction)?;
+        content::require()?.require_extension(content::WorldExtension::Dimension)?;
         moddedmc_api::resources::require()?;
         moddedmc_api::container_loot::require()?.require_tables()?;
         let crafting = crafting::require()?;
@@ -3138,6 +3174,7 @@ impl Mod for Backpacks {
             .register_tables(reg, loot::tables)?;
         let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
         let _ = KEY.set(host.saved.register(reg, "backpacks")?);
+        placed_transfer::register(reg)?;
         let hooks = player_transactions::require_transfer_hooks()
             .map_err(|_| RegistrationError::InvalidDefinition)?;
         hooks.on_pickup(reg, transfers::pickup)?;
