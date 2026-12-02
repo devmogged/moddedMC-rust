@@ -6,17 +6,10 @@ use moddedmc_api::{
     effects,
     entities::{self, Entity, EntityChange},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
-    mobs::{
-        self, Mob, MobsExtension, ProjectileContact, Spawn, SpawnCategory, SpawnCheck,
-        SpawnLocation,
-    },
+    mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     tags,
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::HashMap,
-    sync::{LazyLock, Mutex},
-};
 
 pub const KIND: &str = "alexsmobs:straddler";
 pub const SHOOT: u64 = 63071;
@@ -290,51 +283,17 @@ fn aim(from: [f64; 3], target: [f64; 3]) -> [f64; 3] {
         [0.; 3]
     }
 }
-struct Shot {
-    id: i32,
-    uuid: [u8; 16],
-    parent: [u8; 16],
-    velocity: [f64; 3],
-    age: u8,
-    bounces: u8,
-    launched: bool,
-}
-static SHOTS: LazyLock<Mutex<HashMap<usize, Vec<Shot>>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
 fn fire(world: World<'_>, mob: Entity<'_>, target: i32) {
-    let (Ok(m), Ok(es), Some(from), Some(v)) =
-        (mobs::require(), entities::require(), eye(mob), mob.view())
-    else {
+    let (Ok(es), Some(from), Some(v)) = (entities::require(), eye(mob), mob.view()) else {
         return;
     };
-    let (Some(parent), Some(to)) = (m.uuid(mob), es.with_entity(world, target, eye).flatten())
-    else {
+    let Some(to) = es.with_entity(world, target, eye).flatten() else {
         return;
     };
     let velocity = aim(from, to);
-    // shortcut: launched stradpole uses a controlled carrier until the full living actor is ported.
-    let Some(id) =
-        m.spawn_controlled_projectile(world, "minecraft:snowball", mob.id(), from, velocity)
-    else {
+    if !super::stradpole::launch(world, mob, from, velocity) {
         return;
-    };
-    let Some(uuid) = es.with_entity(world, id, |e| m.uuid(e)).flatten() else {
-        return;
-    };
-    SHOTS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .entry(world.id())
-        .or_default()
-        .push(Shot {
-            id,
-            uuid,
-            parent,
-            velocity,
-            age: 0,
-            bounces: 0,
-            launched: true,
-        });
+    }
     sound(world, mob, "minecraft:item.crossbow.loading_end");
     if let Ok(fx) = effects::require() {
         fx.emit_game_event(
@@ -345,16 +304,7 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32) {
         );
     }
 }
-fn bounce_axis(at: [f64; 3], block: Pos) -> usize {
-    let base = [block.x as f64, block.y as f64, block.z as f64];
-    (0..3)
-        .min_by(|&a, &b| {
-            let edge = |i: usize| (at[i] - base[i]).abs().min((at[i] - base[i] - 1.).abs());
-            edge(a).total_cmp(&edge(b))
-        })
-        .unwrap_or(1)
-}
-fn knockback(target: Entity<'_>, from: [f64; 3]) {
+pub(super) fn knockback(target: Entity<'_>, from: [f64; 3]) {
     let Some(v) = target.view() else { return };
     let dx = v.position[0] - from[0];
     let dz = v.position[2] - from[2];
@@ -381,98 +331,7 @@ fn knockback(target: Entity<'_>, from: [f64; 3]) {
         });
     }
 }
-pub(super) fn tick_shots(world: World<'_>) {
-    let (Ok(m), Ok(es)) = (mobs::require(), entities::require()) else {
-        return;
-    };
-    let mut shots = SHOTS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&world.id())
-        .unwrap_or_default();
-    shots.retain_mut(|shot| {
-        es.with_entity(world, shot.id, |actor| {
-            if m.uuid(actor) != Some(shot.uuid) {
-                return false;
-            }
-            if shot.age >= 100 {
-                actor.discard();
-                return false;
-            }
-            let Some(v) = actor.view() else { return false };
-            let parent = m.by_uuid(world, &shot.parent);
-            let hit = m.step_controlled_projectile_contact(actor, shot.velocity, false, |e| {
-                shot.launched
-                    && Some(e.id()) != parent
-                    && m.kind(e) != Some(KIND)
-                    && m.kind(e) != Some("alexsmobs:stradpole")
-                    && e.flags() & entities::ENTITY_ALIVE != 0
-            });
-            match hit {
-                Some(ProjectileContact::Miss(_)) => {}
-                Some(ProjectileContact::Block {
-                    position,
-                    block: Some(block),
-                }) => {
-                    let axis = bounce_axis(position, block);
-                    shot.velocity[axis] = -shot.velocity[axis];
-                    shot.bounces += 1;
-                    if shot.bounces > 21 {
-                        shot.launched = false;
-                    }
-                    let mut p = position;
-                    p[axis] += shot.velocity[axis].signum() * 0.01;
-                    actor.set_position(p);
-                }
-                Some(ProjectileContact::Entity {
-                    target, multiplier, ..
-                }) => {
-                    if let Some(parent) = parent {
-                        es.with_entity(world, parent, |source| {
-                            es.with_entity(world, target, |e| {
-                                if m.hurt_from(
-                                    e,
-                                    actor,
-                                    source,
-                                    "minecraft:mob_projectile",
-                                    3. * multiplier,
-                                ) == Some(true)
-                                {
-                                    knockback(e, v.position);
-                                }
-                            });
-                        });
-                    }
-                    shot.launched = false;
-                }
-                _ => {
-                    actor.discard();
-                    return false;
-                }
-            }
-            let liquid = lava(world, pos(v.position))
-                || world
-                    .fluid_id(pos(v.position))
-                    .is_some_and(|f| f == "minecraft:water");
-            shot.velocity = shot.velocity.map(|x| x * if liquid { 0.9 } else { 0.98 });
-            shot.velocity[1] -= if liquid { 0.05 } else { 0.08 };
-            shot.age += 1;
-            true
-        })
-        .unwrap_or(false)
-    });
-    if !shots.is_empty() {
-        SHOTS
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .entry(world.id())
-            .or_default()
-            .extend(shots);
-    }
-}
 pub fn require() -> Result<(), InterfaceUnavailable> {
-    mobs::require()?.require_extension(MobsExtension::ControlledProjectiles)?;
-    mobs::require()?.require_extension(MobsExtension::ControlledProjectileContact)?;
     mobs::require_health()?.require_attributes()?;
     mobs::require_loot()?.require_select_default()?;
     effects::require()?.require_mob_sounds()?;
@@ -576,6 +435,5 @@ mod tests {
         assert!(ground && m[1].abs() < 1e-9);
         let (m, ground) = float_motion([1., -0.4, 2.], 1.5);
         assert!(!ground && (m[1] - 0.2).abs() < 1e-6);
-        assert_eq!(bounce_axis([1., 0.5, 0.5], Pos { x: 1, y: 0, z: 0 }), 0);
     }
 }

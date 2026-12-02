@@ -394,15 +394,50 @@ fn exchange_at(
         if tag.is_none() && ACTIVE.lock().ok()?.contains_key(&id) {
             return None;
         }
-        let bag = store.bags.get_mut(&id)?;
-        let pump = bag
-            .upgrades
-            .iter()
-            .enumerate()
-            .filter(|(slot, _)| only.is_none_or(|wanted| wanted == *slot))
-            .find_map(|(_, raw)| Pump::decode(raw.as_deref()?))?;
-        let delta = plan(bag, pump.requested(balance, tag), tag.is_none());
-        (delta != 0).then_some((before, store, delta))
+        let members = if placed.is_some() {
+            inception::members(&store, id)
+        } else {
+            let snapshot = host.transfers.snapshot(entity)?;
+            if !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+                || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
+            {
+                return None;
+            }
+            inception::held_members(&store, id, &snapshot)
+        };
+        for upgrade in inception::upgrade_bags(&members) {
+            if only.is_some() && upgrade != id {
+                continue;
+            }
+            let bag = store.bags.get(&upgrade)?;
+            let Some(pump) = bag
+                .upgrades
+                .iter()
+                .enumerate()
+                .filter(|(slot, _)| only.is_none_or(|wanted| wanted == *slot))
+                .find_map(|(_, raw)| Pump::decode(raw.as_deref()?))
+            else {
+                continue;
+            };
+            let requested = pump.requested(balance, tag);
+            let mut delta = 0;
+            for source in
+                inception::ordered(&store, upgrade, &members, inception::upgrades_enabled())
+            {
+                delta += plan(
+                    store.bags.get_mut(&source)?,
+                    requested - delta,
+                    tag.is_none(),
+                );
+                if delta == requested {
+                    break;
+                }
+            }
+            if delta != 0 {
+                return Some((before, store, delta));
+            }
+        }
+        None
     })() else {
         return false;
     };
@@ -514,16 +549,6 @@ fn mend(
     if !accessible(world, entity, &store, id, tier, placed) {
         return None;
     }
-    let bag = store.bags.get_mut(&id)?;
-    if !bag
-        .upgrades
-        .iter()
-        .flatten()
-        .filter_map(|raw| Pump::decode(raw))
-        .any(|p| p.mend_items)
-    {
-        return None;
-    }
     let snapshot = host.transfers.snapshot(entity)?;
     if placed.is_none()
         && (!unique_carrier(snapshot.slots.iter().cloned(), id, tier)
@@ -544,7 +569,41 @@ fn mend(
     let index =
         std::collections::hash_map::RandomState::new().hash_one(id) as usize % candidates.len();
     let (slot, damage) = candidates[index];
-    let repaired = mend_amount(bag, damage, config.max_xp_points_per_mending);
+    let members = if placed.is_some() {
+        inception::members(&store, id)
+    } else {
+        inception::held_members(&store, id, &snapshot)
+    };
+    let mut repaired = 0;
+    for upgrade in inception::upgrade_bags(&members) {
+        if !store
+            .bags
+            .get(&upgrade)?
+            .upgrades
+            .iter()
+            .flatten()
+            .filter_map(|raw| Pump::decode(raw))
+            .any(|p| p.mend_items)
+        {
+            continue;
+        }
+        for source in inception::ordered(&store, upgrade, &members, inception::upgrades_enabled()) {
+            let remaining = damage
+                .min(config.max_xp_points_per_mending * 2)
+                .saturating_sub(repaired);
+            if remaining == 0 {
+                break;
+            }
+            repaired += mend_amount(
+                store.bags.get_mut(&source)?,
+                remaining,
+                config.max_xp_points_per_mending,
+            );
+        }
+        if repaired > 0 {
+            break;
+        }
+    }
     if repaired == 0 {
         return None;
     }
@@ -582,11 +641,13 @@ pub(super) fn tick_placed(world: World<'_>) {
             let (_, tier) = single_bag(&p.stack)?;
             (p.dimension == dimension
                 && store.group_view(id, tier).is_none()
-                && store.bags.get(&id).is_some_and(|bag| {
-                    bag.upgrades
-                        .iter()
-                        .flatten()
-                        .any(|raw| Pump::decode(raw).is_some())
+                && inception::upgrade_bags(&inception::members(&store, id)).any(|member| {
+                    store.bags.get(&member).is_some_and(|bag| {
+                        bag.upgrades
+                            .iter()
+                            .flatten()
+                            .any(|raw| Pump::decode(raw).is_some())
+                    })
                 })
                 && pump::loaded_placement(world, p))
             .then_some((id, tier, p))
