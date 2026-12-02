@@ -1,11 +1,263 @@
-//! Basic alchemy: select a useful drinkable potion and return its empty bottle.
+//! Automatic alchemy: select a drinkable potion and return its empty bottle.
 use super::*;
+use filters::Native;
 use moddedmc_api::stacks::PotionEffect;
 use player_upgrades::{Condition, LivingState, PotionMatch};
 
 const ID: &str = "sophisticatedbackpacks:alchemy_upgrade";
+const ADVANCED: &str = "sophisticatedbackpacks:advanced_alchemy_upgrade";
+const CONDITION: u64 = 160;
+const LOWER_HEALTH: u64 = 168;
+const RAISE_HEALTH: u64 = 176;
+const MATCH_ALL: u64 = 184;
+const MATCH_DURATION: u64 = 185;
+const MATCH_AMPLIFIER: u64 = 186;
+const TARGET: u64 = 187;
+const FILTER_SLOTS: usize = 8;
 const DRINK_TICKS: u64 = 32;
 const CHECK_INTERVAL: u64 = 5;
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+struct Rule {
+    condition: Condition,
+    health_percent: u8,
+}
+
+impl Default for Rule {
+    fn default() -> Self {
+        Self {
+            condition: Condition::Never,
+            health_percent: 75,
+        }
+    }
+}
+
+impl Rule {
+    fn for_potion(effects: &[PotionEffect]) -> Self {
+        Self {
+            condition: effects
+                .first()
+                .map_or(Condition::Never, |effect| Condition::for_effect(&effect.id)),
+            ..Self::default()
+        }
+    }
+
+    fn matches(self, state: LivingState) -> bool {
+        self.condition
+            .matches(state, f32::from(self.health_percent) / 100.0)
+    }
+
+    fn cycle(&mut self) {
+        self.condition = match self.condition {
+            Condition::Never => Condition::Always,
+            Condition::Always => Condition::UnderWater,
+            Condition::UnderWater | Condition::OnFire => Condition::Falling,
+            Condition::Falling | Condition::Mining | Condition::Sprinting => Condition::Hurt,
+            Condition::Hurt => Condition::NegativeEffect,
+            Condition::NegativeEffect => Condition::Never,
+        };
+        self.health_percent = Self::default().health_percent;
+    }
+
+    fn label(self) -> String {
+        match self.condition {
+            Condition::Never => "Never",
+            Condition::Always => "Always",
+            Condition::UnderWater => "Underwater",
+            Condition::OnFire => "On fire (unavailable)",
+            Condition::Falling => "Falling more than 2 blocks",
+            Condition::Mining => "Mining (unavailable)",
+            Condition::Sprinting => "Sprinting (unavailable)",
+            Condition::Hurt => return format!("Health below {}%", self.health_percent),
+            Condition::NegativeEffect => "Has a harmful effect",
+        }
+        .into()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+enum Target {
+    Players,
+    Mobs,
+    #[default]
+    Both,
+}
+
+impl Target {
+    fn accepts(self, player: bool) -> bool {
+        match self {
+            Self::Players => player,
+            Self::Mobs => !player,
+            Self::Both => true,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Players => "Placed target: Players",
+            Self::Mobs => "Placed target: Mobs",
+            Self::Both => "Placed target: Players and mobs",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(super) struct Settings {
+    rules: [Rule; FILTER_SLOTS],
+    matching: PotionMatch,
+    target: Target,
+}
+
+impl Settings {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn valid(self) -> bool {
+        self.rules.iter().all(|rule| rule.health_percent <= 100)
+    }
+}
+
+pub(super) fn set_template(
+    filter: &mut filters::Filter,
+    slot: usize,
+    raw: &[u8],
+    inspect: impl FnOnce(&[u8]) -> Option<Vec<PotionEffect>>,
+) -> bool {
+    let Some(previous) = filter.templates.get(slot) else {
+        return false;
+    };
+    let rule = if raw.is_empty() {
+        Rule::default()
+    } else {
+        let Some(effects) = filters::ghost(raw)
+            .filter(|one| ordinary_potion(one))
+            .and_then(|one| inspect(&one))
+        else {
+            return false;
+        };
+        if previous.is_none() {
+            Rule::for_potion(&effects)
+        } else {
+            filter.alchemy.rules[slot]
+        }
+    };
+    if !filter.set_template(slot, (!raw.is_empty()).then_some(raw)) {
+        return false;
+    }
+    filter.alchemy.rules[slot] = rule;
+    true
+}
+
+pub(super) fn controls(
+    filter: &filters::Filter,
+    placed: bool,
+) -> Vec<(u8, u64, &'static str, String)> {
+    let settings = filter.alchemy;
+    let matching = settings.matching;
+    let mut controls = vec![
+        (
+            46,
+            MATCH_ALL,
+            "minecraft:comparator",
+            if matching.all {
+                "Require every filter effect; drink if any is missing"
+            } else {
+                "Match first filter effect; drink if all are missing"
+            }
+            .into(),
+        ),
+        (
+            47,
+            MATCH_DURATION,
+            "minecraft:clock",
+            if matching.duration {
+                "Match effect duration"
+            } else {
+                "Ignore effect duration"
+            }
+            .into(),
+        ),
+        (
+            48,
+            MATCH_AMPLIFIER,
+            "minecraft:blaze_powder",
+            if matching.amplifier {
+                "Match effect amplifier"
+            } else {
+                "Ignore effect amplifier"
+            }
+            .into(),
+        ),
+    ];
+    if placed {
+        controls.push((
+            49,
+            TARGET,
+            "minecraft:player_head",
+            settings.target.label().into(),
+        ));
+    }
+    for (i, rule) in settings.rules.into_iter().enumerate() {
+        if filter.templates[i].is_none() {
+            continue;
+        }
+        let slot = i as u8;
+        let tag = i as u64;
+        controls.push((
+            9 + slot,
+            CONDITION + tag,
+            "minecraft:redstone_torch",
+            rule.label(),
+        ));
+        if rule.condition == Condition::Hurt {
+            controls.push((
+                18 + slot,
+                LOWER_HEALTH + tag,
+                "minecraft:red_dye",
+                "Lower health threshold by 5%".into(),
+            ));
+            controls.push((
+                27 + slot,
+                RAISE_HEALTH + tag,
+                "minecraft:lime_dye",
+                "Raise health threshold by 5%".into(),
+            ));
+        }
+    }
+    controls
+}
+
+pub(super) fn edit(filter: &mut filters::Filter, tag: u64, placed: bool) -> bool {
+    let settings = &mut filter.alchemy;
+    match tag {
+        MATCH_ALL => settings.matching.all = !settings.matching.all,
+        MATCH_DURATION => settings.matching.duration = !settings.matching.duration,
+        MATCH_AMPLIFIER => settings.matching.amplifier = !settings.matching.amplifier,
+        TARGET if placed => {
+            settings.target = match settings.target {
+                Target::Players => Target::Both,
+                Target::Both => Target::Mobs,
+                Target::Mobs => Target::Players,
+            }
+        }
+        CONDITION..=183 => {
+            let slot = (tag - CONDITION) as usize % FILTER_SLOTS;
+            if filter.templates[slot].is_none() {
+                return false;
+            }
+            let rule = &mut settings.rules[slot];
+            match tag {
+                CONDITION..=167 => rule.cycle(),
+                _ if rule.condition != Condition::Hurt => return false,
+                LOWER_HEALTH..=175 => rule.health_percent = rule.health_percent.saturating_sub(5),
+                _ => rule.health_percent = (rule.health_percent + 5).min(100),
+            }
+        }
+        _ => return false,
+    }
+    true
+}
 
 #[derive(Clone, Copy)]
 enum Carrier {
@@ -23,26 +275,30 @@ struct Drink {
     slot: usize,
     original: Vec<u8>,
     effects: Vec<PotionEffect>,
+    upgrade: Vec<u8>,
 }
 
 enum Schedule {
     Drinking { due: u64, drink: Drink },
     Cooldown(u64),
 }
-type Schedules = HashMap<(usize, u64), Schedule>;
+type ScheduleKey = (usize, u64, usize);
+type Schedules = HashMap<ScheduleKey, Schedule>;
 static SCHEDULE: LazyLock<Mutex<Schedules>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn installed(bag: &Bag) -> bool {
-    bag.infinity() == 0
-        && bag
-            .upgrades
-            .iter()
-            .flatten()
-            .any(|raw| single_item_id(raw).as_deref() == Some(ID))
+fn installed(bag: &Bag) -> impl Iterator<Item = (usize, &[u8])> {
+    let finite = bag.infinity() == 0;
+    bag.upgrades
+        .iter()
+        .enumerate()
+        .filter_map(move |(slot, raw)| {
+            let raw = raw.as_deref()?;
+            (finite && matches!(single_item_id(raw).as_deref(), Some(ID | ADVANCED)))
+                .then_some((slot, raw))
+        })
 }
 
-// Without an alchemy filter editor, only automatically select beneficial
-// vanilla effects. In particular, never auto-drink poison or harming.
+// Basic alchemy retains its automatic selection of beneficial vanilla effects.
 fn beneficial(id: &str) -> bool {
     matches!(
         id,
@@ -141,63 +397,56 @@ fn exchange(bag: &Bag, slot: usize, native: &impl filters::Native) -> Option<Bag
     transfers::tool_swap_plan(bag, slot, &bottle, 64, native).map(|(trial, _)| trial)
 }
 
-fn select(
-    host: &Host,
-    entity: Entity<'_>,
-    bag: &Bag,
-    root: (u64, u8),
-    source: u64,
-    carrier: Carrier,
-) -> Option<Drink> {
-    if bag.infinity() != 0 {
-        return None;
-    }
-    let state = living_state(host, entity)?;
-    let inspect = moddedmc_api::stacks::require_inspection().ok()?;
-    let uuid = host.mobs.uuid(entity)?;
-    for (slot, raw) in bag
-        .items
-        .iter()
-        .enumerate()
-        .filter_map(|(slot, raw)| Some((slot, raw.as_ref()?)))
-    {
-        if !ordinary_potion(raw) {
-            continue;
-        }
-        let mut one = stack_fields(raw)?;
-        one.insert("count".into(), Value::Int(1));
-        let one = fastnbt::to_bytes(&one).ok()?;
-        let Some(effects) = inspect.potion_effects(&one) else {
-            continue;
-        };
-        // shortcut: needs host native instant effect application for undead
-        // and other entities with inverted healing; only heal players directly.
-        if entity.as_player().is_none()
-            && effects.iter().any(|e| e.id == "minecraft:instant_health")
-        {
-            continue;
-        }
-        let Some(active) = active_effects(host, entity, &effects) else {
-            continue;
-        };
-        if useful(state, &effects, &active) && exchange(bag, slot, &host.stacks).is_some() {
-            return Some(Drink {
-                carrier,
-                root: root.0,
-                tier: root.1,
-                source,
-                target: entity.id(),
-                uuid,
-                slot,
-                original: raw.clone(),
-                effects,
-            });
-        }
-    }
-    None
+fn candidate<'a>(
+    store: &'a Store,
+    sources: &[u64],
+    inspect: impl Fn(&[u8]) -> Option<Vec<PotionEffect>>,
+    native: &impl Native,
+    mut matches: impl FnMut(&[u8], &[PotionEffect]) -> bool,
+) -> Option<(u64, usize, &'a [u8], Vec<PotionEffect>)> {
+    sources.iter().find_map(|&source| {
+        let bag = store.bags.get(&source).filter(|bag| bag.infinity() == 0)?;
+        bag.items.iter().enumerate().find_map(|(slot, raw)| {
+            let raw = raw.as_deref()?;
+            if !ordinary_potion(raw) {
+                return None;
+            }
+            let one = filters::ghost(raw)?;
+            let effects = inspect(&one)?;
+            (matches(&one, &effects) && exchange(bag, slot, native).is_some())
+                .then_some((source, slot, raw, effects))
+        })
+    })
 }
 
-fn ready(key: (usize, u64), now: u64) -> bool {
+fn applies_to_target(effects: &[PotionEffect], player: bool) -> bool {
+    !effects.is_empty()
+        && effects.iter().all(|effect| {
+            (effect.duration > 0 || effect.duration == -1)
+                // shortcut: native instant application is needed for harming and
+                // for non-player targets with inverted healing.
+                && effect.id != "minecraft:instant_damage"
+                && (player || effect.id != "minecraft:instant_health")
+        })
+}
+
+fn matches_potion(
+    matching: PotionMatch,
+    native: &impl Native,
+    candidate: &[u8],
+    candidate_effects: &[PotionEffect],
+    template: &[u8],
+    template_effects: &[PotionEffect],
+) -> bool {
+    let exact = matching.all && matching.duration && matching.amplifier;
+    matching.matches(
+        candidate_effects,
+        template_effects,
+        exact && native.components(template, candidate, true, true) == Some(true),
+    )
+}
+
+fn ready(key: ScheduleKey, now: u64) -> bool {
     SCHEDULE.lock().is_ok_and(|mut entries| {
         if matches!(entries.get(&key), Some(Schedule::Cooldown(due)) if *due <= now) {
             entries.remove(&key);
@@ -206,7 +455,7 @@ fn ready(key: (usize, u64), now: u64) -> bool {
     })
 }
 
-fn schedule(key: (usize, u64), now: u64, drink: Option<Drink>) {
+fn schedule(key: ScheduleKey, now: u64, drink: Option<Drink>) {
     if let Ok(mut entries) = SCHEDULE.lock() {
         entries.insert(
             key,
@@ -228,16 +477,83 @@ fn select_route(
     root: (u64, u8),
     sources: &[u64],
     carrier: Carrier,
+    upgrade: &[u8],
 ) -> Option<Drink> {
-    sources.iter().find_map(|&source| {
-        select(
-            host,
-            entity,
-            store.bags.get(&source)?,
-            root,
-            source,
-            carrier,
-        )
+    let mut state = living_state(host, entity)?;
+    let player = entity.as_player().is_some();
+    let inspect = moddedmc_api::stacks::require_inspection().ok()?;
+    let (source, slot, raw, effects) = if single_item_id(upgrade).as_deref() == Some(ADVANCED) {
+        let filter = filters::Filter::read(upgrade)?;
+        let settings = filter.alchemy;
+        if matches!(carrier, Carrier::Placed(_)) && !settings.target.accepts(player) {
+            return None;
+        }
+        if settings
+            .rules
+            .iter()
+            .any(|rule| rule.condition == Condition::NegativeEffect)
+        {
+            state.negative_effect = host
+                .effects
+                .active_effects(entity)
+                .is_some_and(|effects| effects.iter().any(|(category, _)| *category == 1));
+        }
+        filter
+            .templates
+            .iter()
+            .zip(settings.rules)
+            .find_map(|(template, rule)| {
+                let template = template.as_deref()?;
+                if !rule.matches(state) || !ordinary_potion(template) {
+                    return None;
+                }
+                let wanted = inspect.potion_effects(template)?;
+                let active = active_effects(host, entity, &wanted)?;
+                if !settings.matching.should_apply(&wanted, &active) {
+                    return None;
+                }
+                candidate(
+                    store,
+                    sources,
+                    |raw| inspect.potion_effects(raw),
+                    &host.stacks,
+                    |candidate, effects| {
+                        applies_to_target(effects, player)
+                            && matches_potion(
+                                settings.matching,
+                                &host.stacks,
+                                candidate,
+                                effects,
+                                template,
+                                &wanted,
+                            )
+                    },
+                )
+            })?
+    } else {
+        candidate(
+            store,
+            sources,
+            |raw| inspect.potion_effects(raw),
+            &host.stacks,
+            |_, effects| {
+                applies_to_target(effects, player)
+                    && active_effects(host, entity, effects)
+                        .is_some_and(|active| useful(state, effects, &active))
+            },
+        )?
+    };
+    Some(Drink {
+        carrier,
+        root: root.0,
+        tier: root.1,
+        source,
+        target: entity.id(),
+        uuid: host.mobs.uuid(entity)?,
+        slot,
+        original: raw.to_vec(),
+        effects,
+        upgrade: upgrade.to_vec(),
     })
 }
 
@@ -268,25 +584,35 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
         return;
     }
     let members = inception::held_members(&store, id, &snapshot);
-    for upgrade in inception::upgrade_bags(&members) {
-        let key = (world.id(), upgrade);
-        if !ready(key, now) || !store.bags.get(&upgrade).is_some_and(installed) {
+    for upgrade_bag in inception::upgrade_bags(&members) {
+        let Some(bag) = store.bags.get(&upgrade_bag) else {
             continue;
-        }
-        let sources =
-            inception::ordered(&store, upgrade, &members, inception::inventories_enabled());
-        schedule(
-            key,
-            now,
-            select_route(
-                host,
-                entity,
+        };
+        for (slot, upgrade) in installed(bag) {
+            let key = (world.id(), upgrade_bag, slot);
+            if !ready(key, now) {
+                continue;
+            }
+            let sources = inception::ordered(
                 &store,
-                (id, tier),
-                &sources,
-                Carrier::Held(owner),
-            ),
-        );
+                upgrade_bag,
+                &members,
+                inception::inventories_enabled(),
+            );
+            schedule(
+                key,
+                now,
+                select_route(
+                    host,
+                    entity,
+                    &store,
+                    (id, tier),
+                    &sources,
+                    Carrier::Held(owner),
+                    upgrade,
+                ),
+            );
+        }
     }
 }
 
@@ -327,32 +653,42 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
         }
         let members = inception::members(&store, id);
         let (min, max) = bounds(placement.position);
-        for upgrade in inception::upgrade_bags(&members) {
-            let key = (world.id(), upgrade);
-            if !ready(key, now) || !store.bags.get(&upgrade).is_some_and(installed) {
+        for upgrade_bag in inception::upgrade_bags(&members) {
+            let Some(bag) = store.bags.get(&upgrade_bag) else {
                 continue;
+            };
+            for (slot, upgrade) in installed(bag) {
+                let key = (world.id(), upgrade_bag, slot);
+                if !ready(key, now) {
+                    continue;
+                }
+                let sources = inception::ordered(
+                    &store,
+                    upgrade_bag,
+                    &members,
+                    inception::inventories_enabled(),
+                );
+                let drink = host
+                    .entities
+                    .entities_matching(world, min, max, 0, 0)
+                    .into_iter()
+                    .find_map(|target| {
+                        host.entities
+                            .with_entity(world, target, |entity| {
+                                select_route(
+                                    host,
+                                    entity,
+                                    &store,
+                                    (id, tier),
+                                    &sources,
+                                    Carrier::Placed(placement.position),
+                                    upgrade,
+                                )
+                            })
+                            .flatten()
+                    });
+                schedule(key, now, drink);
             }
-            let sources =
-                inception::ordered(&store, upgrade, &members, inception::inventories_enabled());
-            let drink = host
-                .entities
-                .entities_matching(world, min, max, 0, 0)
-                .into_iter()
-                .find_map(|target| {
-                    host.entities
-                        .with_entity(world, target, |entity| {
-                            select_route(
-                                host,
-                                entity,
-                                &store,
-                                (id, tier),
-                                &sources,
-                                Carrier::Placed(placement.position),
-                            )
-                        })
-                        .flatten()
-                });
-            schedule(key, now, drink);
         }
     }
 }
@@ -386,7 +722,7 @@ fn unique_held(world: World<'_>, host: &Host, id: u64) -> bool {
     count == 1
 }
 
-fn finish(world: World<'_>, host: &Host, id: u64, drink: Drink) {
+fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Drink) {
     if matches!(drink.carrier, Carrier::Held(_)) && !unique_held(world, host, drink.root) {
         return;
     }
@@ -442,7 +778,11 @@ fn finish(world: World<'_>, host: &Host, id: u64, drink: Drink) {
             }
         };
         if !inception::upgrade_bags(&members).any(|upgrade| upgrade == id)
-            || !store.bags.get(&id).is_some_and(installed)
+            || !store.bags.get(&id).is_some_and(|bag| {
+                bag.infinity() == 0
+                    && bag.upgrades.get(upgrade_slot).and_then(Option::as_deref)
+                        == Some(drink.upgrade.as_slice())
+            })
             || !inception::ordered(&store, id, &members, inception::inventories_enabled())
                 .contains(&drink.source)
         {
@@ -500,7 +840,7 @@ pub(super) fn finish_due(world: World<'_>, now: u64) {
         let Ok(mut entries) = SCHEDULE.lock() else {
             return;
         };
-        let keys: Vec<_> = entries
+        let mut keys: Vec<_> = entries
             .iter()
             .filter_map(|(&key, state)| {
                 (key.0 == world.id()
@@ -508,7 +848,8 @@ pub(super) fn finish_due(world: World<'_>, now: u64) {
                 .then_some(key)
             })
             .collect();
-        entries.retain(|(w, _), state| {
+        keys.sort_unstable();
+        entries.retain(|(w, _, _), state| {
             *w != world.id() || !matches!(state, Schedule::Cooldown(due) if *due <= now)
         });
         keys.into_iter()
@@ -518,12 +859,12 @@ pub(super) fn finish_due(world: World<'_>, now: u64) {
                 else {
                     return None;
                 };
-                Some((key.1, drink))
+                Some((key, drink))
             })
             .collect::<Vec<_>>()
     };
-    for (id, drink) in due {
-        finish(world, host, id, drink);
+    for ((_, id, slot), drink) in due {
+        finish(world, host, id, slot, drink);
     }
 }
 
@@ -582,12 +923,15 @@ mod tests {
         }
     }
     #[test]
-    fn basic_only_and_bottle_remainder_is_lossless() {
-        let mut bag = Bag::new(0);
-        bag.upgrades[0] = marker("sophisticatedbackpacks:advanced_alchemy_upgrade");
-        assert!(!installed(&bag));
-        bag.upgrades[0] = marker(ID);
-        assert!(installed(&bag));
+    fn alchemy_upgrades_and_bottle_remainder_are_supported() {
+        let mut bag = Bag::new(3);
+        bag.upgrades[0] = marker(ADVANCED);
+        bag.upgrades[1] = marker(ID);
+        bag.upgrades[2] = marker(ADVANCED);
+        assert_eq!(
+            installed(&bag).map(|(slot, _)| slot).collect::<Vec<_>>(),
+            vec![0, 1, 2]
+        );
         bag.items.fill(marker("minecraft:stone"));
         bag.items[0] = marker("minecraft:potion");
         let trial = exchange(&bag, 0, &Exact).unwrap();
@@ -608,6 +952,142 @@ mod tests {
         );
         assert_eq!(stack_count(bag.items[0].as_deref().unwrap()), Some(2));
     }
+    fn potion(kind: &str, count: i32) -> Vec<u8> {
+        fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "minecraft:potion",
+            "count": (count),
+            "components": {
+                "minecraft:potion_contents": {"potion": (format!("minecraft:{kind}"))}
+            }
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn advanced_edits_persist_and_clearing_resets_the_rule() {
+        let raw = marker(ADVANCED).unwrap();
+        let mut filter = filters::Filter::read(&raw).unwrap();
+        assert_eq!(filter.templates.len(), FILTER_SLOTS);
+        assert!(!edit(&mut filter, CONDITION + 7, true));
+        let regen = potion("regeneration", 3);
+        assert!(set_template(&mut filter, 7, &regen, |_| Some(vec![
+            effect("regeneration", 0)
+        ])));
+        assert_eq!(
+            filter.alchemy.rules[7],
+            Rule::for_potion(&[effect("regeneration", 0)])
+        );
+        assert_eq!(
+            stack_count(filter.templates[7].as_deref().unwrap()),
+            Some(1)
+        );
+        assert!(!set_template(&mut filter, 0, &regen, |_| Some(vec![
+            effect("regeneration", 0)
+        ])));
+        assert!(!set_template(
+            &mut filter,
+            0,
+            &marker("minecraft:splash_potion").unwrap(),
+            |_| Some(vec![])
+        ));
+        assert!(edit(&mut filter, LOWER_HEALTH + 7, true));
+        assert!(edit(&mut filter, MATCH_DURATION, true));
+        assert!(!edit(&mut filter, TARGET, false));
+        assert!(
+            !controls(&filter, false)
+                .iter()
+                .any(|(_, tag, _, _)| *tag == TARGET)
+        );
+        assert!(
+            controls(&filter, true)
+                .iter()
+                .any(|(_, tag, _, _)| *tag == TARGET)
+        );
+        assert!(edit(&mut filter, TARGET, true));
+        let mut loaded = filters::Filter::read(&filter.write(&raw).unwrap()).unwrap();
+        assert_eq!(loaded, filter);
+        assert_eq!(loaded.alchemy.rules[7].health_percent, 70);
+        assert!(!loaded.alchemy.matching.duration);
+        assert!(!loaded.alchemy.target.accepts(true));
+        assert!(loaded.alchemy.target.accepts(false));
+
+        let strength = potion("strength", 1);
+        assert!(set_template(&mut loaded, 7, &strength, |_| Some(vec![
+            effect("strength", 0)
+        ])));
+        assert_eq!(loaded.alchemy.rules[7].condition, Condition::Hurt);
+        assert_eq!(loaded.alchemy.rules[7].health_percent, 70);
+        assert!(set_template(&mut loaded, 7, &[], |_| unreachable!()));
+        assert_eq!(loaded.alchemy.rules[7], Rule::default());
+        assert!(loaded.templates[7].is_none());
+    }
+
+    #[test]
+    fn advanced_rules_gate_at_the_configured_threshold_and_use_harmful_effect_state() {
+        let mut filter = filters::Filter::read(&marker(ADVANCED).unwrap()).unwrap();
+        assert!(set_template(&mut filter, 0, &potion("healing", 1), |_| {
+            Some(vec![effect("instant_health", 0)])
+        }));
+        assert!(edit(&mut filter, LOWER_HEALTH, true));
+        let mut state = LivingState {
+            health: 14.0,
+            max_health: 20.0,
+            ..Default::default()
+        };
+        assert!(!filter.alchemy.rules[0].matches(state));
+        state.health -= 0.01;
+        assert!(filter.alchemy.rules[0].matches(state));
+        assert!(edit(&mut filter, CONDITION, true));
+        assert!(!filter.alchemy.rules[0].matches(state));
+        state.negative_effect = true;
+        assert!(filter.alchemy.rules[0].matches(state));
+        assert!(edit(&mut filter, CONDITION, true));
+        assert!(!filter.alchemy.rules[0].matches(state));
+        for id in ["fire_resistance", "speed", "haste"] {
+            assert!(!Rule::for_potion(&[effect(id, 0)]).matches(state));
+        }
+    }
+
+    #[test]
+    fn advanced_selection_requires_a_matching_potion_and_bottle_space() {
+        let template = potion("strength", 1);
+        let template_effects = vec![effect("strength", 0)];
+        let mut long = effect("strength", 0);
+        long.duration += 100;
+        let mut store = Store::default();
+        let mut bag = Bag::new(0);
+        bag.items[0] = Some(potion("poison", 1));
+        bag.items[1] = Some(potion("long_strength", 1));
+        store.bags.insert(1, bag);
+        let inspect = |raw: &[u8]| {
+            if same_stack(&Some(raw.to_vec()), &Some(potion("long_strength", 1))) {
+                Some(vec![long.clone()])
+            } else if same_stack(&Some(raw.to_vec()), &Some(template.clone())) {
+                Some(template_effects.clone())
+            } else {
+                Some(vec![effect("poison", 0)])
+            }
+        };
+        let pick = |store: &Store, matching| {
+            candidate(store, &[1], inspect, &Exact, |raw, effects| {
+                matches_potion(matching, &Exact, raw, effects, &template, &template_effects)
+            })
+            .map(|(_, slot, _, _)| slot)
+        };
+        assert_eq!(pick(&store, PotionMatch::default()), None);
+        let matching = PotionMatch {
+            duration: false,
+            ..PotionMatch::default()
+        };
+        assert_eq!(pick(&store, matching), Some(1));
+        let bag = store.bags.get_mut(&1).unwrap();
+        bag.items.fill(marker("minecraft:stone"));
+        bag.items[1] = Some(potion("long_strength", 2));
+        assert_eq!(pick(&store, matching), None);
+        store.bags.get_mut(&1).unwrap().items[2] = Some(template.clone());
+        assert_eq!(pick(&store, PotionMatch::default()), Some(2));
+    }
+
     #[test]
     fn drinkable_only() {
         assert!(ordinary_potion(&marker("minecraft:potion").unwrap()));
