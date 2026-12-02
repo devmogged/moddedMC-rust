@@ -4929,30 +4929,34 @@ pub fn dispatch_bonemeal(
     let Some(runtime) = RUNTIME.get() else {
         return false;
     };
-    if content::state(state.as_u32()).is_some() {
+    if runtime.bonemeal.is_empty() || content::state(state.as_u32()).is_some() {
         return false;
     }
-    let actor = actor
-        .as_ref()
-        .map_or(ptr::null(), |actor| ptr::from_ref(actor).cast());
-    dispatch_bonemeal_callbacks(
-        runtime.bonemeal.values().copied(),
-        ptr::from_ref(world).cast(),
-        actor,
-        abi_pos(pos),
-        state.as_u32(),
-    )
+    dispatch_bonemeal_callbacks(runtime.bonemeal.values().copied(), world, actor, pos, state)
 }
 
 fn dispatch_bonemeal_callbacks(
     mut callbacks: impl Iterator<Item = abi::BonemealFn>,
-    world: abi::WorldRef,
-    actor: abi::EntityRef,
-    pos: Pos,
-    state: u32,
+    world: &World,
+    actor: Option<&dyn EntityBase>,
+    pos: BlockPos,
+    state: BlockStateId,
 ) -> bool {
+    let _hand = actor
+        .and_then(EntityBase::get_player)
+        .map(crate::interaction::BorrowedHandGuard::item_on_block);
+    let actor = actor
+        .as_ref()
+        .map_or(ptr::null(), |actor| ptr::from_ref(actor).cast());
     // SAFETY: world and optional actor are borrowed for the synchronous dispatch.
-    callbacks.any(|callback| unsafe { callback(world, actor, pos, state) })
+    callbacks.any(|callback| unsafe {
+        callback(
+            ptr::from_ref(world).cast(),
+            actor,
+            abi_pos(pos),
+            state.as_u32(),
+        )
+    })
 }
 
 #[cfg(test)]
@@ -4962,46 +4966,170 @@ mod tests {
 
     use super::{block_item, describe_state, state};
 
-    #[test]
-    fn player_bonemeal_dispatch_preserves_actor_and_stops_on_handled() {
+    #[tokio::test(flavor = "multi_thread")]
+    async fn bonemeal_player_and_dispenser_consume_only_when_handled_or_grown()
+    -> Result<(), Box<dyn std::error::Error>> {
         use moddedmc_api::abi::{BonemealFn, EntityRef, Pos, WorldRef};
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{
+            block::registry::BlockActionResult,
+            data::VanillaData,
+            entity::{EntityBase, player::Player},
+            item::{
+                ItemBehaviour,
+                items::bone_meal::{BoneMealItem, install_bonemeal_hook},
+            },
+            net::{ClientPlatform, GameProfile, PlayerConfig, SimulatedPlayerClient},
+            server::Server,
+            world::World,
+        };
+        use pumpkin_data::{BlockDirection, BlockStateId, item::Item, item_stack::ItemStack};
+        use pumpkin_util::{
+            GameMode,
+            math::{position::BlockPos, vector2::Vector2, vector3::Vector3},
+        };
+        use pumpkin_world::{chunk::ChunkData, world::BlockFlags};
+        use std::sync::Arc;
+
         unsafe extern "C" fn pass(_: WorldRef, _: EntityRef, _: Pos, _: u32) -> bool {
             false
         }
-        unsafe extern "C" fn handle(_: WorldRef, actor: EntityRef, pos: Pos, state: u32) -> bool {
-            !actor.is_null() && pos.x == 7 && state == 42
+        unsafe extern "C" fn handle(
+            world: WorldRef,
+            actor: EntityRef,
+            pos: Pos,
+            state: u32,
+        ) -> bool {
+            // SAFETY: the host borrows these live handles for this callback.
+            let (Some(world), actor) = (unsafe { super::world(world) }, unsafe {
+                super::entity(actor)
+            }) else {
+                return false;
+            };
+            if world.get_block_state_id(&super::block_pos(pos)).as_u32() != state {
+                return false;
+            }
+            match pos.x {
+                2 => {
+                    actor.and_then(EntityBase::get_player).is_some()
+                        && state == Block::STONE.default_state.id.as_u32()
+                }
+                3 => actor.is_none() && state == Block::STONE.default_state.id.as_u32(),
+                6 => actor.is_none() && state == Block::WHEAT.default_state.id.as_u32(),
+                _ => false,
+            }
         }
-        let callbacks: [BonemealFn; 2] = [pass, handle];
-        let actor = std::ptr::dangling::<u8>().cast();
-        assert!(super::dispatch_bonemeal_callbacks(
-            callbacks.into_iter(),
-            std::ptr::null(),
-            actor,
-            Pos { x: 7, y: 0, z: 0 },
-            42
-        ));
-    }
+        fn hook(
+            world: &World,
+            actor: Option<&dyn EntityBase>,
+            pos: BlockPos,
+            state: BlockStateId,
+        ) -> bool {
+            let callbacks: [BonemealFn; 2] = [pass, handle];
+            super::dispatch_bonemeal_callbacks(callbacks.into_iter(), world, actor, pos, state)
+        }
+        assert!(install_bonemeal_hook(hook));
 
-    #[test]
-    fn dispenser_bonemeal_dispatch_preserves_null_actor_and_pass() {
-        use moddedmc_api::abi::{BonemealFn, EntityRef, Pos, WorldRef};
-        unsafe extern "C" fn handle(_: WorldRef, actor: EntityRef, _: Pos, state: u32) -> bool {
-            actor.is_null() && state == 42
-        }
-        let callbacks: [BonemealFn; 1] = [handle];
-        let pos = Pos { x: 0, y: 0, z: 0 };
-        for (state, expected) in [(42, true), (43, false)] {
-            assert_eq!(
-                super::dispatch_bonemeal_callbacks(
-                    callbacks.into_iter(),
-                    std::ptr::null(),
-                    std::ptr::null(),
-                    pos,
-                    state
-                ),
-                expected
+        let root = std::env::temp_dir().join(format!("mmc-bonemeal-{}", uuid::Uuid::new_v4()));
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        world
+            .level
+            .loaded_chunks
+            .insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
+        let player = Player::new(
+            Arc::new(ClientPlatform::SimulatedPlayer(
+                SimulatedPlayerClient::default(),
+            )),
+            GameProfile {
+                id: uuid::Uuid::new_v4(),
+                name: "BonemealTest".into(),
+                properties: Arc::new(Vec::new()).into(),
+                profile_actions: None,
+            },
+            PlayerConfig::default(),
+            &world,
+            GameMode::Survival,
+        );
+        for x in [2, 3, 4] {
+            world.set_block_state(
+                &BlockPos::new(x, 64, 3),
+                Block::STONE.default_state.id,
+                BlockFlags::FORCE_STATE,
             );
         }
+        let player_target = BlockPos::new(2, 64, 3);
+        for (mode, expected) in [(GameMode::Survival, 1), (GameMode::Creative, 2)] {
+            player.gamemode.store(mode);
+            let mut stack = ItemStack::new(2, &Item::BONE_MEAL);
+            assert!(matches!(
+                BoneMealItem.use_on_block(
+                    &mut stack,
+                    &player,
+                    player_target,
+                    BlockDirection::Up,
+                    Vector3::new(0.5, 0.5, 0.5),
+                    &Block::STONE,
+                    &server
+                ),
+                BlockActionResult::SuccessServer
+            ));
+            assert_eq!(stack.item_count, expected);
+        }
+        // The dispenser calls this same native primitive with no actor.
+        let mut stack = ItemStack::new(2, &Item::BONE_MEAL);
+        assert!(BoneMealItem::grow_crop(
+            &mut stack,
+            &world,
+            &BlockPos::new(3, 64, 3),
+            None
+        ));
+        assert_eq!(stack.item_count, 1);
+        assert!(!BoneMealItem::grow_crop(
+            &mut stack,
+            &world,
+            &BlockPos::new(4, 64, 3),
+            None
+        ));
+        assert_eq!(stack.item_count, 1);
+        for x in [6, 7] {
+            world.set_block_state(
+                &BlockPos::new(x, 63, 3),
+                Block::FARMLAND.default_state.id,
+                BlockFlags::FORCE_STATE,
+            );
+            world.set_block_state(
+                &BlockPos::new(x, 64, 3),
+                Block::WHEAT.default_state.id,
+                BlockFlags::FORCE_STATE,
+            );
+        }
+        let mut stack = ItemStack::new(2, &Item::BONE_MEAL);
+        for (x, should_grow) in [(6, false), (7, true)] {
+            let pos = BlockPos::new(x, 64, 3);
+            assert!(BoneMealItem::grow_crop(&mut stack, &world, &pos, None));
+            assert_eq!(
+                world.get_block_state_id(&pos) != Block::WHEAT.default_state.id,
+                should_grow
+            );
+        }
+        assert_eq!(stack.item_count, 0);
+        drop(player);
+        server.shutdown().await;
+        std::fs::remove_dir_all(root)?;
+        Ok(())
     }
 
     #[test]
