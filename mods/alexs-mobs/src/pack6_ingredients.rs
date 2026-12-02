@@ -8,11 +8,6 @@ use moddedmc_api::{
 // until the original assets can be imported locally.
 const INGREDIENTS: &[(&str, &str, &str)] = &[
     (
-        "alexsmobs:straddlite",
-        "Straddlite",
-        "minecraft:item/nether_brick",
-    ),
-    (
         "alexsmobs:shark_tooth",
         "Shark Tooth",
         "minecraft:item/bone",
@@ -121,6 +116,24 @@ const INGREDIENTS: &[(&str, &str, &str)] = &[
     ),
 ];
 
+const FIREPROOF_INGREDIENTS: &[(&str, &str, &str)] = &[
+    (
+        "alexsmobs:straddlite",
+        "Straddlite",
+        "minecraft:item/nether_brick",
+    ),
+    (
+        "alexsmobs:straddle_helmet",
+        "Straddlite Tack",
+        "minecraft:item/netherite_helmet",
+    ),
+    (
+        "alexsmobs:straddle_saddle",
+        "Straddlite Saddle",
+        "minecraft:item/saddle",
+    ),
+];
+
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let items = items::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for &(id, display_name, model) in INGREDIENTS {
@@ -134,5 +147,83 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
+    let defaults = super::straddlite::fireproof_defaults()?;
+    let fireproof = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for &(id, display_name, model) in FIREPROOF_INGREDIENTS {
+        fireproof.add_item(
+            reg,
+            &Item {
+                id,
+                display_name,
+                carrier: "minecraft:paper",
+                model,
+            },
+            &defaults,
+        )?;
+    }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fastnbt::Value;
+    use serde_json::Value as Json;
+
+    #[test]
+    fn straddlite_gear_is_fire_resistant_and_craftable() {
+        let defaults: super::super::MobNbt =
+            fastnbt::from_bytes(&super::super::straddlite::fireproof_defaults().unwrap()).unwrap();
+        let Value::Compound(components) = &defaults["components"] else {
+            panic!("missing components")
+        };
+        let Value::Compound(resistance) = &components["minecraft:damage_resistant"] else {
+            panic!("missing resistance")
+        };
+        assert_eq!(
+            resistance["types"],
+            Value::String("#minecraft:is_fire".into())
+        );
+        let tag: Json = serde_json::from_str(include_str!(
+            "../resources/data/alexsmobs/tags/item/animal_dictionary_ingredient.json"
+        ))
+        .unwrap();
+        assert!(
+            tag["values"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|id| id == FIREPROOF_INGREDIENTS[0].0)
+        );
+        for (id, raw, count) in [
+            (
+                FIREPROOF_INGREDIENTS[1].0,
+                include_str!("../resources/data/alexsmobs/recipe/straddle_helmet.json"),
+                3,
+            ),
+            (
+                FIREPROOF_INGREDIENTS[2].0,
+                include_str!("../resources/data/alexsmobs/recipe/straddle_saddle.json"),
+                2,
+            ),
+            (
+                super::super::straddleboard::ITEM,
+                include_str!("../resources/data/alexsmobs/recipe/straddleboard.json"),
+                4,
+            ),
+        ] {
+            let recipe: Json = serde_json::from_str(raw).unwrap();
+            assert_eq!(recipe["result"]["id"], id);
+            assert_eq!(recipe["key"]["S"]["item"], FIREPROOF_INGREDIENTS[0].0);
+            assert_eq!(
+                recipe["pattern"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|row| row.as_str().unwrap().matches('S').count())
+                    .sum::<usize>(),
+                count
+            );
+        }
+    }
 }
