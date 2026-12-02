@@ -6,11 +6,18 @@ use moddedmc_api::{
     items::{self, Item},
 };
 
-const PATTERNS: &[(&str, &str, &str)] = &[(
-    "alexsmobs:banner_pattern_australia_0",
-    "Banner Pattern (Star Cross)",
-    "#alexsmobs:pattern_for_australia_0",
-)];
+const PATTERNS: &[(&str, &str, &str)] = &[
+    (
+        "alexsmobs:banner_pattern_australia_0",
+        "Banner Pattern (Star Cross)",
+        "#alexsmobs:pattern_for_australia_0",
+    ),
+    (
+        "alexsmobs:banner_pattern_australia_1",
+        "Banner Pattern (Union Jack Ensign)",
+        "#alexsmobs:pattern_for_australia_1",
+    ),
+];
 
 fn defaults(tag: &str) -> Result<Vec<u8>, RegistrationError> {
     fastnbt::to_bytes(&MobNbt::from([
@@ -53,15 +60,26 @@ mod tests {
 
     #[test]
     fn australian_pattern_items_match_release_data() {
-        let cases = [(
-            "alexsmobs:kangaroo_hide",
-            "alexsmobs:australia_0",
-            include_str!("../resources/data/alexsmobs/recipe/banner_pattern_australia_0.json"),
-            include_str!(
-                "../resources/data/alexsmobs/tags/banner_pattern/pattern_for_australia_0.json"
+        let cases = [
+            (
+                "alexsmobs:kangaroo_hide",
+                "alexsmobs:australia_0",
+                include_str!("../resources/data/alexsmobs/recipe/banner_pattern_australia_0.json"),
+                include_str!(
+                    "../resources/data/alexsmobs/tags/banner_pattern/pattern_for_australia_0.json"
+                ),
+                include_str!("../resources/data/alexsmobs/banner_pattern/australia_0.json"),
             ),
-            include_str!("../resources/data/alexsmobs/banner_pattern/australia_0.json"),
-        )];
+            (
+                "alexsmobs:emu_feather",
+                "alexsmobs:australia_1",
+                include_str!("../resources/data/alexsmobs/recipe/banner_pattern_australia_1.json"),
+                include_str!(
+                    "../resources/data/alexsmobs/tags/banner_pattern/pattern_for_australia_1.json"
+                ),
+                include_str!("../resources/data/alexsmobs/banner_pattern/australia_1.json"),
+            ),
+        ];
         assert_eq!(PATTERNS.len(), cases.len());
         for (&(id, _, tag), (ingredient, pattern, recipe, tag_data, definition)) in
             PATTERNS.iter().zip(cases)
@@ -85,6 +103,13 @@ mod tests {
             let tag_data: serde_json::Value = serde_json::from_str(tag_data).unwrap();
             assert_eq!(tag_data["replace"], false);
             assert_eq!(tag_data["values"], serde_json::json!([pattern]));
+            assert_eq!(
+                tag,
+                format!(
+                    "#alexsmobs:pattern_for_{}",
+                    pattern.split_once(':').unwrap().1
+                )
+            );
             let definition: serde_json::Value = serde_json::from_str(definition).unwrap();
             assert_eq!(definition["asset_id"], pattern);
             assert_eq!(
