@@ -114,7 +114,9 @@ pub(crate) fn add_states(content: Content, states: &mut StateIds) {
 
 pub(crate) fn place(args: &Placement<'_>, states: &StateIds) -> Option<u32> {
     SwitchState {
-        mount: Mount::preferred(args, |id| supports_stock(states, id)),
+        mount: Mount::preferred(args, |id| {
+            supports_stock(states, id) || crate::threshold_observables::provider(id).is_some()
+        }),
         level: 0,
         powered: false,
     }
@@ -269,7 +271,6 @@ impl Stock {
 
 pub(crate) fn supports_stock(states: &StateIds, id: u32) -> bool {
     fluid_target(id)
-        || crate::threshold_observables::provider(id).is_some()
         || states.vaults.contains_key(&id)
         || crate::toolbox::is_toolbox(id)
         || crate::creative_crate::is_crate(states, id)

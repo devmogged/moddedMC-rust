@@ -116,18 +116,18 @@ bot use 2050 100 2012 west main 0 0.5 0.5
 wait 0.5
 expect Filter: minecraft:water_bucket
 cmd gamemode creative tester
-wait 0.5
-bot use 2051 100 2012 up
+bot hotbar 0
+await-cmd 5 Tank\(empty 0/8000 mB\) && fluidpipe 2051 100 2012
 wait 1
-cmd data get block 2050 100 2012 CurrentAmount
-cmd data get block 2050 100 2012 CurrentMaxAmount
-cmd execute if block 2049 100 2012 minecraft:redstone_lamp[lit=true]
-wait 0.5
-expect-all block data: 1000$ && block data: 8000$ && Test passed
+bot use 2051 100 2012 east
+await-cmd 5 Tank\(minecraft:water 1000/8000 mB\) && fluidpipe 2051 100 2012
+await-cmd 5 following block data: 1000$ && data get block 2050 100 2012 CurrentAmount
+await-cmd 5 following block data: 8000$ && data get block 2050 100 2012 CurrentMaxAmount
+await-cmd 5 Test passed && execute if block 2049 100 2012 minecraft:redstone_lamp[lit=true]
 cmd item replace entity tester hotbar.0 with minecraft:bucket
 wait 0.5
 bot use 2051 100 2012 up
-wait 0.5
+await-cmd 5 Tank\(empty 0/8000 mB\) && fluidpipe 2051 100 2012
 cmd item replace entity tester hotbar.0 with minecraft:lava_bucket
 wait 0.5
 bot use 2051 100 2012 up
