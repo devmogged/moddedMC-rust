@@ -161,13 +161,13 @@ impl GroundChunk {
             return false;
         };
         let mut position = view.position;
-        if event.phase == Phase::Loaded && is_air(self.state) {
-            if let Some(dirt) = CONTENT
+        if event.phase == Phase::Loaded
+            && is_air(self.state)
+            && let Some(dirt) = CONTENT
                 .get()
                 .and_then(|content| content.state("minecraft:dirt"))
-            {
-                self.state = dirt;
-            }
+        {
+            self.state = dirt;
         }
         if event.phase == Phase::Tick {
             if is_air(self.state) {

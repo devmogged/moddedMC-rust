@@ -259,6 +259,10 @@ fn push(kind: Kind, origin: [f64; 3], target: [f64; 3], strength: f64) -> [f64; 
     [x * strength, kind.lift(), z * strength]
 }
 
+fn amethyst_particle([x, y, z]: [f64; 3], [rx, ry, rz]: [f64; 3]) -> [f64; 3] {
+    [x + (rx - 0.5) * 0.65, y + ry * 3.0, z + (rz - 0.5) * 0.65]
+}
+
 fn eligible(
     world: World<'_>,
     kind: Kind,
@@ -448,13 +452,17 @@ impl Pillar {
                 );
             }
             if matches!(self.kind, Kind::Amethyst) && crate::ai::random(100) < 35 {
+                let position = amethyst_particle(
+                    self.position,
+                    std::array::from_fn(|_| crate::ai::random(1 << 24) as f64 / (1 << 24) as f64),
+                );
                 effects.particles(
                     world,
                     "minecraft:end_rod",
-                    [x, y + 1.5, z],
-                    [0.325, 1.5, 0.325],
-                    0.02,
-                    1,
+                    position,
+                    [0.0, 0.02, 0.0],
+                    1.0,
+                    0,
                 );
             }
         }
@@ -517,6 +525,16 @@ mod tests {
         pillar.hits.insert([2; 16]);
         pillar.reset_loaded_hits();
         assert!(pillar.hits.contains(&[2; 16]));
+    }
+
+    #[test]
+    fn amethyst_particle_starts_inside_released_uniform_bounds() {
+        assert_eq!(amethyst_particle([0.0; 3], [0.0; 3]), [-0.325, 0.0, -0.325]);
+        assert_eq!(amethyst_particle([0.0; 3], [1.0; 3]), [0.325, 3.0, 0.325]);
+        assert_eq!(
+            amethyst_particle([1.0, 2.0, 3.0], [0.5; 3]),
+            [1.0, 3.5, 3.0]
+        );
     }
 
     #[test]
