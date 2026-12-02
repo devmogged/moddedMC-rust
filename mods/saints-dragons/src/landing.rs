@@ -395,7 +395,10 @@ mod tests {
     use super::*;
     #[test]
     fn cindervane_touchdown_is_recent_and_recovery_cannot_repeat() {
-        let mut state = Recovery { descent_at: 100, until: 0 };
+        let mut state = Recovery {
+            descent_at: 100,
+            until: 0,
+        };
         assert!(state.recent_descent(105));
         assert!(!state.recent_descent(106));
         assert!(state.start(105, 34));

@@ -1126,9 +1126,18 @@ mod tests {
 
     #[test]
     fn cindervane_waits_for_seating_and_keeps_the_sit_order_on_wake() {
-        assert_eq!(sleep_sit_durations("cindervane", false, true, false, 33, 17), (33, 0));
-        assert_eq!(sleep_sit_durations("cindervane", false, true, true, 33, 17), (0, 0));
-        assert_eq!(sleep_sit_durations("cindervane", false, false, false, 33, 17), (33, 17));
+        assert_eq!(
+            sleep_sit_durations("cindervane", false, true, false, 33, 17),
+            (33, 0)
+        );
+        assert_eq!(
+            sleep_sit_durations("cindervane", false, true, true, 33, 17),
+            (0, 0)
+        );
+        assert_eq!(
+            sleep_sit_durations("cindervane", false, false, false, 33, 17),
+            (33, 17)
+        );
     }
 
     #[test]
