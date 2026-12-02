@@ -14,29 +14,36 @@ use std::{
 };
 
 const ID: &str = "create_enchantment_industry:blaze_enchanter";
+const FORGER: &str = "create_enchantment_industry:blaze_forger";
 const XP: &str = "create_enchantment_industry:experience";
 const CAPACITY: u32 = 4000;
 const FACES: [&str; 4] = ["north", "east", "south", "west"];
 const HEATS: [&str; 4] = ["smouldering", "fading", "kindled", "seething"];
 type Tag = HashMap<String, Value>;
 static CONTENT: OnceLock<Content> = OnceLock::new();
-static STATES: OnceLock<HashMap<u32, (usize, usize)>> = OnceLock::new();
+static STATES: OnceLock<HashMap<u32, (bool, usize, usize)>> = OnceLock::new();
 static LOADED: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> = LazyLock::new(Mutex::default);
 
 fn properties(face: usize, heat: usize) -> String {
     format!("blaze={},facing={}", HEATS[heat], FACES[face])
 }
-fn state(face: usize, heat: usize) -> Option<u32> {
+fn state(forger: bool, face: usize, heat: usize) -> Option<u32> {
+    let id = if forger { FORGER } else { ID };
     CONTENT
         .get()?
-        .state(&format!("{ID}[{}]", properties(face, heat)))
+        .state(&format!("{id}[{}]", properties(face, heat)))
 }
-fn kind(id: u32) -> Option<(usize, usize)> {
+fn kind(id: u32) -> Option<(bool, usize, usize)> {
     STATES
         .get_or_init(|| {
-            (0..4)
-                .flat_map(|face| {
-                    (0..4).filter_map(move |heat| Some((state(face, heat)?, (face, heat))))
+            [false, true]
+                .into_iter()
+                .flat_map(|forger| {
+                    (0..4).flat_map(move |face| {
+                        (0..4).filter_map(move |heat| {
+                            Some((state(forger, face, heat)?, (forger, face, heat)))
+                        })
+                    })
                 })
                 .collect()
         })
@@ -46,12 +53,21 @@ fn kind(id: u32) -> Option<(usize, usize)> {
 pub fn is_state(id: u32) -> bool {
     kind(id).is_some()
 }
+pub fn is_forger(id: u32) -> bool {
+    kind(id).is_some_and(|(forger, _, _)| forger)
+}
 pub fn place(ctx: Placement<'_>) -> Option<u32> {
-    state(((ctx.yaw / 90.).round() as i32).rem_euclid(4) as usize, 0)
+    state(
+        is_forger(ctx.state),
+        ((ctx.yaw / 90.).round() as i32).rem_euclid(4) as usize,
+        0,
+    )
 }
 pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     c.require_extension(WorldExtension::ContentEntityReplacement)?;
     c.require_extension(WorldExtension::Surface)?;
+    moddedmc_api::stacks::require()?
+        .require_extension(moddedmc_api::stacks::StacksExtension::Component)?;
     moddedmc_api::player_transactions::require()?;
     let _ = CONTENT.set(c);
     Ok(())
@@ -77,26 +93,40 @@ pub fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationEr
             }],
         })
         .collect();
-    c.add_block(
-        reg,
-        &Block {
-            id: ID,
-            display_name: "Blaze Enchanter",
-            entity: ID,
-            item_model: "create_enchantment_industry:item/blaze_enchanter",
-            states: &states,
-        },
-        Some(crate::grindstone_machine::place),
-    )?;
-    c.set_block_material(
-        reg,
-        ID,
-        &BlockMaterial {
-            template: "minecraft:iron_block",
-            hardness: None,
-            map_color: None,
-        },
-    )
+    for (id, display_name, item_model) in [
+        (
+            ID,
+            "Blaze Enchanter",
+            "create_enchantment_industry:item/blaze_enchanter",
+        ),
+        (
+            FORGER,
+            "Blaze Forger",
+            "create_enchantment_industry:item/blaze_forger",
+        ),
+    ] {
+        c.add_block(
+            reg,
+            &Block {
+                id,
+                display_name,
+                entity: id,
+                item_model,
+                states: &states,
+            },
+            Some(crate::grindstone_machine::place),
+        )?;
+        c.set_block_material(
+            reg,
+            id,
+            &BlockMaterial {
+                template: "minecraft:iron_block",
+                hardness: None,
+                map_color: None,
+            },
+        )?;
+    }
+    Ok(())
 }
 
 fn compound(v: &Value) -> Option<&Tag> {
@@ -219,10 +249,10 @@ fn insert(amounts: &mut [u32; 2], index: usize, quantity: u32, partial: bool) ->
     true
 }
 fn commit(world: World<'_>, pos: Pos, old: &EntitySnapshot, data: &Tag, heat: usize) -> bool {
-    let Some((face, _)) = kind(old.state) else {
+    let Some((forger, face, _)) = kind(old.state) else {
         return false;
     };
-    let Some(target) = state(face, heat) else {
+    let Some(target) = state(forger, face, heat) else {
         return false;
     };
     let Ok(bytes) = fastnbt::to_bytes(data) else {
@@ -235,11 +265,15 @@ fn commit(world: World<'_>, pos: Pos, old: &EntitySnapshot, data: &Tag, heat: us
     }
 }
 pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
-    let Some((_, current)) = kind(ctx.state) else {
+    let Some((forger, _, current)) = kind(ctx.state) else {
         return BlockUseResult::Pass;
     };
     if ctx.stack.count() == 0 {
-        return crate::blaze_enchanting::interact(ctx, current);
+        return if forger {
+            crate::blaze_forger::interact(ctx)
+        } else {
+            crate::blaze_enchanting::interact(ctx, current)
+        };
     }
     let Some(stack) = ctx
         .stack
@@ -254,7 +288,11 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let creative_fuel = id == "create:creative_blaze_cake";
     let ordinary_fuel = fuel(id);
     if !creative_fuel && ordinary_fuel.is_none() {
-        return crate::blaze_enchanting::interact(ctx, current);
+        return if forger {
+            crate::blaze_forger::interact(ctx)
+        } else {
+            crate::blaze_enchanting::interact(ctx, current)
+        };
     }
     let Some(old) = ctx
         .world
@@ -314,7 +352,7 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                 loaded.insert(event.position);
                 if event.reason == content::LOADED
                     && let Some(old) = world.entity_snapshot(event.position)
-                    && let Some((_, heat)) = kind(old.state)
+                    && let Some((_, _, heat)) = kind(old.state)
                     && let Ok(mut data) = fastnbt::from_bytes::<Tag>(&old.nbt)
                     && creative(&data)
                     && let Some(mut amounts) = amounts(&data)
@@ -333,7 +371,7 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         let Some(old) = world.entity_snapshot(pos) else {
             return false;
         };
-        let Some((_, current)) = kind(old.state) else {
+        let Some((forger, _, current)) = kind(old.state) else {
             return false;
         };
         if let Ok(mut data) = fastnbt::from_bytes::<Tag>(&old.nbt)
@@ -343,8 +381,11 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             // Only the vanilla dimensions have known skylight/ceiling semantics.
             // Do not guess for custom dimensions or unavailable heightmaps.
             let blocked = current == 3
-                && data.contains_key("HeldItem")
-                && !data.contains_key("ActiveEnchanting")
+                && (if forger {
+                    crate::blaze_forger::needs_lightning_check(&data)
+                } else {
+                    data.contains_key("HeldItem") && !data.contains_key("ActiveEnchanting")
+                })
                 && match world.dimension_id() {
                     Some("minecraft:the_nether" | "minecraft:the_end") => true,
                     Some("minecraft:overworld") => world
@@ -352,13 +393,17 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                         .is_some_and(|top| top - 1 > pos.y),
                     _ => false,
                 };
-            let changed = crate::blaze_enchanting::tick(
-                &mut data,
-                &mut amounts,
-                current,
-                is_creative,
-                blocked,
-            );
+            let changed = if forger {
+                crate::blaze_forger::tick(&mut data, &mut amounts, current, is_creative, blocked)
+            } else {
+                crate::blaze_enchanting::tick(
+                    &mut data,
+                    &mut amounts,
+                    current,
+                    is_creative,
+                    blocked,
+                )
+            };
             let next = if is_creative { current } else { heat(amounts) };
             if (changed || next != current) && store(&mut data, amounts).is_some() {
                 commit(world, pos, &old, &data, next);
