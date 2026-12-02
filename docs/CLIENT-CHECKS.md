@@ -977,7 +977,7 @@ value-box appearance and feedback sounds remain client checks.
 
 - Place the enchanter facing each horizontal direction. Apply an ordinary XP block and a cake slice, expect 27 mB ordinary and 250 mB special in separate tanks, and restart. Compare cage shape, blaze hat, facing, fuel effects and tank goggles with the Fabric release. Headless fuel quantities, source heat states, partial fill/full refusal and creative cake cycling are verified; renderer, sound and enchanting behavior remain pending.
 
-- Connect a pump to the bottom of the enchanter, fill the ordinary tank and reverse the pump to empty both tanks. The special tank cannot accept piped XP but can be extracted as ordinary XP; water and top-face connection must not fill an ordinary machine. Fresh/restart scenario verifies the 4350 mB total and heat transitions. Check bottom pipe fitting, fluid appearance and goggles in the stock client. Creative tank lifetime and piping visuals remain unchecked.
+- Connect a pump to the bottom of the enchanter, fill the ordinary tank and reverse the pump to empty both tanks. The special tank cannot accept piped XP but can be extracted as ordinary XP; water and top-face connection must not fill an ordinary machine. Fresh/restart scenario verifies the 4350 mB total and heat transitions. Check bottom pipe fitting, fluid appearance and goggles in the stock client. Headless creative cycling and reload verify the live two-creative-handler behavior and finite normal tank after seething reload; compare tank goggles and piping visuals in the client.
 
 ## Generic food, block-item defaults and stuck movement (#266)
 
