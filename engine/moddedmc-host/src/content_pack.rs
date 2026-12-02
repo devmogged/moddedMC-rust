@@ -56,7 +56,6 @@ type CatalogFiles = (Vec<u8>, HashMap<String, Bytes>);
 pub struct BlockAssets {
     pub id: String,
     pub item_model: String,
-    pub beacon_color: Option<u32>,
     pub states: Vec<StateAssets>,
 }
 
@@ -79,6 +78,7 @@ pub struct StateAssets {
     pub trapdoor: bool,
     pub wall: Option<WallSelector>,
     pub pane: bool,
+    pub beacon_color: Option<u32>,
 }
 
 pub struct OverlayModel {
@@ -1547,10 +1547,11 @@ impl Pack {
     fn beacon_colors(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
         let mut colors = BTreeMap::new();
         for block in blocks {
-            if let Some(color) = block.beacon_color
-                && let Some(registered) = Block::from_name(&block.id)
-            {
-                for state in registered.states {
+            let Some(registered) = Block::from_name(&block.id) else {
+                continue;
+            };
+            for (state, assets) in registered.states.iter().zip(&block.states) {
+                if let Some(color) = assets.beacon_color {
                     colors.insert(state.id.vanilla_view().as_u16(), color);
                 }
             }

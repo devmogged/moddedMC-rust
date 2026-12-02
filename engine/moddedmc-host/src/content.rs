@@ -801,7 +801,6 @@ pub struct Registration {
     item_components: Option<DefaultComponents>,
     states: Vec<RegisteredState>,
     material: Option<BlockMaterial>,
-    beacon_color: Option<u32>,
     placement: Option<abi::ContentPlacement>,
     item_input: Option<abi::ItemInputFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
@@ -1149,6 +1148,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
                 trapdoor: false,
                 wall: None,
                 pane: false,
+                beacon_color: None,
             },
         });
     }
@@ -1161,7 +1161,6 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         item_components: None,
         states: registered,
         material: None,
-        beacon_color: None,
         placement: def.on_place,
         random_tick: None,
         item_input: None,
@@ -1470,18 +1469,39 @@ unsafe extern "C" fn set_block_material(
 }
 
 unsafe extern "C" fn set_beacon_color(reg: Reg, id: Str, rgb: u32) -> i32 {
-    if rgb > 0xFF_FFFF || RUNTIME.get().is_some() {
+    if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
     }
     // SAFETY: the host owns staging and the id is borrowed for this call.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    register_beacon_color(&mut staging.content, id, rgb)
+}
+
+fn register_beacon_color(blocks: &mut [Registration], id: &str, rgb: u32) -> i32 {
+    if rgb > 0xFF_FFFF {
+        return code::INVALID_DEFINITION;
+    }
+    let all = !id.contains('[');
+    let Some((name, props)) = selector(id) else {
         return code::INVALID_DEFINITION;
     };
-    if block.beacon_color.is_some() {
+    let Some(block) = blocks.iter_mut().find(|block| block.id == name) else {
+        return code::INVALID_DEFINITION;
+    };
+    let matches = |state: &RegisteredState| all || state.properties == props;
+    if !block.states.iter().any(matches) {
+        return code::INVALID_DEFINITION;
+    }
+    if block
+        .states
+        .iter()
+        .any(|state| matches(state) && state.visual.beacon_color.is_some())
+    {
         return code::DUPLICATE_ID;
     }
-    block.beacon_color = Some(rgb);
+    for state in block.states.iter_mut().filter(|state| matches(state)) {
+        state.visual.beacon_color = Some(rgb);
+    }
     code::OK
 }
 
@@ -2204,12 +2224,15 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let mut beacon_carriers = HashMap::new();
     let mut definitions = Vec::with_capacity(blocks.len());
     let mut order: Vec<_> = (0..blocks.len()).collect();
-    // Keep the assigned carriers for existing content. The roof cubes can supply
+    // Reserve distinct carriers for tinted states first. The roof cubes can supply
     // their carrier to a double slab with the same model.
     order.sort_by_key(|&index| {
         let block = &blocks[index].1;
         (
-            block.beacon_color.is_none(),
+            block
+                .states
+                .iter()
+                .all(|state| state.visual.beacon_color.is_none()),
             block.copper_stage.is_some(),
             block.copper_stage.is_some() && block.states.len() > 1,
         )
@@ -2276,7 +2299,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 visual.rotating_model.is_empty(),
                 visual.x.rem_euclid(360),
                 visual.y.rem_euclid(360),
-                block.beacon_color,
+                visual.beacon_color,
             );
             let (carrier, replacement) = if let Some(carrier) = ladder_carrier {
                 crate::content_ladders::allocate(state.physical.id, carrier)
@@ -2342,10 +2365,10 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                     }
                 }
             };
-            if block.beacon_color.is_some() && carrier == replacement {
+            if visual.beacon_color.is_some() && carrier == replacement {
                 return Err(io::Error::other("beacon color requires a reserved carrier"));
             }
-            check_beacon_carrier(&mut beacon_carriers, carrier, block.beacon_color)?;
+            check_beacon_carrier(&mut beacon_carriers, carrier, visual.beacon_color)?;
             states.push(StateDefinition {
                 properties: state.properties.clone(),
                 physical: state.physical,
@@ -2580,7 +2603,6 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         assets.push(content_pack::BlockAssets {
             id: block.id,
             item_model: block.item_model,
-            beacon_color: block.beacon_color,
             states: block.states.into_iter().map(|state| state.visual).collect(),
         });
     }
@@ -4902,6 +4924,134 @@ mod tests {
     use super::{block_item, describe_state, state};
 
     #[test]
+    fn beacon_registration_survives_registry_reopen() -> std::io::Result<()> {
+        use pumpkin_data::block_properties::{BlockProperties, OakFenceLikeProperties};
+        let make = |id: &str, template: &'static Block| super::Registration {
+            id: id.into(),
+            name: id.into(),
+            entity: id.into(),
+            default_entity: false,
+            item_model: String::new(),
+            item_components: None,
+            states: template
+                .states
+                .iter()
+                .map(|physical| super::RegisteredState {
+                    properties: if template == &Block::GLASS_PANE {
+                        OakFenceLikeProperties::from_state_id(physical.id)
+                            .to_props()
+                            .iter()
+                            .map(|prop| (prop.key_str().to_owned(), prop.value_str().to_owned()))
+                            .collect()
+                    } else {
+                        Default::default()
+                    },
+                    comparator_output: None,
+                    luminance: None,
+                    physical,
+                    shape: Vec::new(),
+                    visual: crate::content_pack::StateAssets {
+                        model: "test:block/glass".into(),
+                        rotating_model: String::new(),
+                        x: 0,
+                        y: 0,
+                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        bounded: false,
+                        uvlock: false,
+                        straight_stair_display: false,
+                        block_display_carrier: None,
+                        scaffolding: None,
+                        trapdoor: false,
+                        wall: None,
+                        pane: false,
+                        beacon_color: None,
+                    },
+                })
+                .collect(),
+            material: None,
+            placement: None,
+            item_input: None,
+            item_output: None,
+            random_tick: None,
+            physics: None,
+            fire: None,
+            copper_stage: None,
+            copper_ids: None,
+        };
+        let mut registrations = [
+            make("test:brown", &Block::GLASS),
+            make("test:clear", &Block::GLASS),
+            make("test:green", &Block::GLASS),
+            make("test:pane", &Block::GLASS_PANE),
+        ];
+        use moddedmc_api::abi::code;
+        assert_eq!(
+            super::register_beacon_color(&mut registrations, "test:brown[]", 0x3f_1f_00),
+            code::OK
+        );
+        assert_eq!(
+            super::register_beacon_color(&mut registrations, "test:green", 0x00_ff_00),
+            code::OK
+        );
+        assert_eq!(
+            super::register_beacon_color(&mut registrations, "test:pane", 0x3f_1f_00),
+            code::OK
+        );
+        assert_eq!(
+            super::register_beacon_color(&mut registrations, "test:brown", 0),
+            code::DUPLICATE_ID
+        );
+        assert_eq!(
+            super::register_beacon_color(&mut registrations, "test:clear", 0x100_0000),
+            code::INVALID_DEFINITION
+        );
+        assert!(
+            registrations[1]
+                .states
+                .iter()
+                .all(|state| state.visual.beacon_color.is_none())
+        );
+        assert!(
+            registrations[3]
+                .states
+                .iter()
+                .all(|state| state.visual.beacon_color == Some(0x3f_1f_00))
+        );
+        let mut blocks: Vec<_> = registrations.into_iter().map(|block| (0, block)).collect();
+        let definitions = super::block_definitions(&mut blocks)?;
+        let carriers: std::collections::HashSet<_> = definitions
+            .iter()
+            .map(|block| block.states[0].carrier)
+            .collect();
+        assert_eq!(carriers.len(), 4);
+        let root = std::env::temp_dir().join(format!("mmc-beacon-{}", uuid::Uuid::new_v4()));
+        let path = root.join("registry.dat");
+        let initial = pumpkin_data::content::Registry::open(&path, &definitions, &[])?;
+        let reopened = pumpkin_data::content::Registry::open(&path, &definitions, &[])?;
+        for definition in &definitions {
+            let a = initial
+                .block(&definition.name)
+                .ok_or_else(|| std::io::Error::other("missing registered block"))?;
+            let b = reopened
+                .block(&definition.name)
+                .ok_or_else(|| std::io::Error::other("missing reopened block"))?;
+            assert_eq!(a.id, b.id);
+            for (left, right) in a.states.iter().zip(b.states) {
+                assert_eq!(left.id, right.id);
+                let left = initial
+                    .state(left.id.as_u32())
+                    .ok_or_else(|| std::io::Error::other("missing registered state"))?;
+                let right = reopened
+                    .state(right.id.as_u32())
+                    .ok_or_else(|| std::io::Error::other("missing reopened state"))?;
+                assert_eq!(left.carrier, right.carrier);
+            }
+        }
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
     fn beacon_colors_do_not_alias_other_carriers() -> std::io::Result<()> {
         let cube = Block::NOTE_BLOCK.default_state.id;
         let pane = Block::WAXED_COPPER_BARS.default_state.id;
@@ -4988,6 +5138,7 @@ mod tests {
                         trapdoor: false,
                         wall: None,
                         pane: false,
+                        beacon_color: None,
                     },
                 };
                 let registration = super::Registration {
@@ -4999,7 +5150,6 @@ mod tests {
                     item_components: None,
                     states: vec![state],
                     material: None,
-                    beacon_color: None,
                     placement: None,
                     item_input: None,
                     item_output: None,

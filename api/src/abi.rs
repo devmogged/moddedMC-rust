@@ -1025,8 +1025,8 @@ pub struct ContentV1 {
     /// Trigger breeding criteria with two adult types and an optional juvenile type (empty for eggs).
     pub trigger_bred_animals:
         unsafe extern "C" fn(player: EntityRef, parent: Str, partner: Str, child: Str) -> bool,
-    /// Set the optional 0xRRGGBB beacon beam color of a staged native block.
-    pub set_beacon_color: unsafe extern "C" fn(reg: Reg, block: Str, rgb: u32) -> i32,
+    /// Set the 0xRRGGBB beacon color of a staged block or an exact state selector.
+    pub set_beacon_color: unsafe extern "C" fn(reg: Reg, selector: Str, rgb: u32) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);

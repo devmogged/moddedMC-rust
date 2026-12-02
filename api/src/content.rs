@@ -743,7 +743,8 @@ impl Content {
             })
     }
 
-    /// Give all states of a staged native block a beacon beam color (0xRRGGBB).
+    /// Give a staged native block or exact state selector a beacon beam color (0xRRGGBB).
+    /// A bare block id applies to every state.
     pub fn set_beacon_color(
         self,
         reg: &mut Registry<'_>,
