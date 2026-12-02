@@ -926,3 +926,10 @@ Log `run/ca-burner-visual-v1/scenario.log`. Full workspace gate passed before
 packaging. Real-client yaw, placement and texture fidelity, viewer-local
 head tracking, bobbing, flame/rod effects and the original OBJ cage remain
 unverified or incomplete. No added block states.
+Fresh/restart regressions on the same packages: goggles, ordinary burner,
+fluid pipes, mixer/boiler heat and configured 2,000 mB capacity all pass.
+The first heat run attempted the RPM command before the motor BE existed;
+the scenario now waits for it and confirms 64 RPM. The first capacity run
+omitted the required config fixture; the corrected run seeds it before
+startup. Logs `run/ca-visual-regression-*-v1/scenario.log` (goggles, burner,
+pipes) and `run/ca-visual-regression-*-v2/scenario.log` (heat, config).
