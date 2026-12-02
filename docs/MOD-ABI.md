@@ -1835,6 +1835,24 @@ flag it uses the alphabet layout. These flags are mutually exclusive and
 cannot be combined with `MULTI_LINE`. The context, world handle, source configuration
 and sink are valid only during the callback; providers must never retain them.
 
+### Create threshold observable providers
+
+`create:threshold_observables` v1 exposes the released
+`ThresholdSwitchObservable` scalar contract. Register one provider per owned
+block ID with synchronous read and format callbacks. Each callback receives
+the borrowed world, position, exact block state and live block entity
+incarnation. The owner must validate that identity and may return false when
+the target is unavailable. Read supplies signed integer minimum, current and
+maximum values; the maximum must exceed the minimum. Create clamps the
+current value to the range and samples observables before inventory or fluid
+handlers, independent of the item filter. Fill Level normalizes the complete
+range; the switch persists the released `CurrentMinAmount` NBT field.
+
+Format receives a scalar value and emits plain UTF-8 text at sink key zero
+(at most 128 bytes, no control characters). Create copies it synchronously
+and uses it in the threshold interaction readout. Providers must not retain
+the context, world, or sink, and must not unwind across the ABI.
+
 ### Create scroll value setting providers
 
 `create:value_settings` v1 lets an owner register one scroll setting per block
