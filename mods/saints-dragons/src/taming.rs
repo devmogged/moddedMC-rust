@@ -950,9 +950,21 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
             Order::Sit => (Order::Wander, "wandering"),
             Order::Wander => (Order::Follow, "following"),
         };
+        let was_sitting = state.order == Order::Sit;
         state.order = order;
         if !mobs.set_state(mob, &state.encode()) {
             return UseResult::Fail;
+        }
+        if kind == "saintsdragons:raevyx" && mobs.passengers(mob).is_empty() {
+            if state.order == Order::Sit
+                && mob.view().is_some_and(|view| !view.on_ground)
+                && crate::combat_raevyx::flying_for_sit(mob)
+            {
+                crate::flight::released(mob);
+                ai.set_target(click.world, mob, None);
+            } else if was_sitting && crate::flight::released_active(mob.id()) {
+                crate::combat_raevyx::clear_aerial_for_sit(mob);
+            }
         }
         ai.stop(mob);
         let name = crate::roster::display(kind.trim_start_matches("saintsdragons:"));
