@@ -1,8 +1,9 @@
-//! Basic mob catcher: store native entity snapshots in the backpack archive.
+//! Mob catchers: store native entity snapshots in the backpack archive.
 use super::*;
 use moddedmc_api::{Pos, interaction::UseOnBlock};
 
 const BASIC: &str = "sophisticatedbackpacks:mob_catcher_upgrade";
+const ADVANCED: &str = "sophisticatedbackpacks:advanced_mob_catcher_upgrade";
 const VILLAGER: &str = "minecraft:villager";
 static STORAGE: OnceLock<mobs::MobStorage> = OnceLock::new();
 static CONFIG: OnceLock<Config> = OnceLock::new();
@@ -11,7 +12,9 @@ static CONFIG: OnceLock<Config> = OnceLock::new();
 #[serde(default, rename_all = "camelCase")]
 struct Config {
     basic_max_slot_cost: usize,
+    advanced_max_slot_cost: usize,
     animal_multiplier: f64,
+    hostile_multiplier: f64,
     entity_block_list: Vec<String>,
     hostile_overrides: Vec<String>,
     passive_overrides: Vec<String>,
@@ -21,12 +24,34 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             basic_max_slot_cost: 18,
+            advanced_max_slot_cost: 72,
             animal_multiplier: 1.0,
+            hostile_multiplier: 2.0,
             entity_block_list: Vec::new(),
             hostile_overrides: Vec::new(),
             passive_overrides: Vec::new(),
             disallow_inventory_entities: false,
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Catcher {
+    Basic,
+    Advanced,
+}
+
+impl Catcher {
+    fn accepts(self, hostile: bool) -> bool {
+        self == Self::Advanced || !hostile
+    }
+
+    fn max_cost(self, config: &Config) -> usize {
+        match self {
+            Self::Basic => config.basic_max_slot_cost,
+            Self::Advanced => config.advanced_max_slot_cost,
+        }
+        .clamp(1, 120)
     }
 }
 pub(super) fn configure() -> Result<(), InterfaceUnavailable> {
@@ -50,6 +75,8 @@ pub(super) struct Captured {
     width: usize,
     height: usize,
     cost: usize,
+    #[serde(default)]
+    hostile: bool,
 }
 
 fn columns(size: usize) -> usize {
@@ -63,10 +90,40 @@ impl Captured {
 }
 
 pub(super) fn installed(upgrades: &[Stack]) -> bool {
-    upgrades
-        .iter()
-        .flatten()
-        .any(|raw| single_item_id(raw).as_deref() == Some(BASIC))
+    best_upgrade(upgrades).is_some()
+}
+
+fn best_upgrade(upgrades: &[Stack]) -> Option<Catcher> {
+    let mut best = None;
+    for raw in upgrades.iter().flatten() {
+        match single_item_id(raw).as_deref() {
+            Some(ADVANCED) => return Some(Catcher::Advanced),
+            Some(BASIC) => best = Some(Catcher::Basic),
+            _ => {}
+        }
+    }
+    best
+}
+
+pub(super) fn can_change_upgrades(bag: &Bag, upgrades: &[Stack]) -> bool {
+    if bag.captured_mobs.is_empty() {
+        return true;
+    }
+    match best_upgrade(upgrades) {
+        None => false,
+        Some(Catcher::Advanced) => true,
+        Some(Catcher::Basic) => {
+            if best_upgrade(&bag.upgrades) == Some(Catcher::Basic) {
+                return true;
+            }
+            let max = CONFIG
+                .get()
+                .map_or(18, |config| Catcher::Basic.max_cost(config));
+            bag.captured_mobs
+                .iter()
+                .all(|mob| !mob.hostile && mob.cost <= max)
+        }
+    }
 }
 pub(super) fn blocked(bag: &Bag, index: usize) -> bool {
     bag.captured_mobs
@@ -173,18 +230,101 @@ fn matches_entity(tags: moddedmc_api::tags::Tags, entries: &[String], kind: &str
     })
 }
 
+// Vanilla 26.3 Enemy or MONSTER category. For registered mobs the host does not
+// expose their logical category yet; use their native carrier and config overrides.
+fn native_hostile(kind: &str) -> bool {
+    matches!(
+        kind.strip_prefix("minecraft:").unwrap_or(kind),
+        "blaze"
+            | "bogged"
+            | "breeze"
+            | "camel_husk"
+            | "cave_spider"
+            | "creaking"
+            | "creeper"
+            | "drowned"
+            | "elder_guardian"
+            | "enderman"
+            | "endermite"
+            | "ender_dragon"
+            | "evoker"
+            | "ghast"
+            | "giant"
+            | "guardian"
+            | "hoglin"
+            | "husk"
+            | "illusioner"
+            | "magma_cube"
+            | "parched"
+            | "phantom"
+            | "piglin"
+            | "piglin_brute"
+            | "pillager"
+            | "ravager"
+            | "shulker"
+            | "silverfish"
+            | "skeleton"
+            | "slime"
+            | "spider"
+            | "stray"
+            | "sulfur_cube"
+            | "vex"
+            | "vindicator"
+            | "warden"
+            | "witch"
+            | "wither"
+            | "wither_skeleton"
+            | "zoglin"
+            | "zombie"
+            | "zombie_horse"
+            | "zombie_nautilus"
+            | "zombie_villager"
+            | "zombified_piglin"
+    )
+}
+
+fn hostile(passive_override: bool, hostile_override: bool, native_kind: &str) -> bool {
+    !passive_override && (hostile_override || native_hostile(native_kind))
+}
+
+fn capture_cost(
+    catcher: Catcher,
+    config: &Config,
+    hostile: bool,
+    health: f64,
+    maximum: f64,
+) -> Option<usize> {
+    let multiplier = if hostile {
+        config.hostile_multiplier
+    } else {
+        config.animal_multiplier
+    };
+    let cost = slot_cost(health, maximum, multiplier)?;
+    (catcher.accepts(hostile) && cost <= catcher.max_cost(config)).then_some(cost)
+}
+
 fn eligible(
     host: &Host,
     config: &Config,
     player: Entity<'_>,
     mob: Entity<'_>,
-) -> Option<&'static str> {
-    let kind = host.mobs.kind(mob).unwrap_or_else(|| mob.type_id());
+    catcher: Catcher,
+) -> Option<(&'static str, bool)> {
+    let native_kind = mob.type_id();
+    let registered = host.mobs.kind(mob);
+    let kind = registered.unwrap_or(native_kind);
     let kind = if kind == "villager" { VILLAGER } else { kind };
-    // shortcut: needs host mob category and general inventory/ownership capability.
-    // The host can save vanilla villagers and registered mobs; unknown
-    // categories must be explicitly designated passive by the operator.
-    ((kind == VILLAGER || matches_entity(host.tags, &config.passive_overrides, kind))
+    let passive_override = matches_entity(host.tags, &config.passive_overrides, kind);
+    let is_hostile = hostile(
+        passive_override,
+        matches_entity(host.tags, &config.hostile_overrides, kind),
+        native_kind,
+    );
+    // shortcut: host snapshot support is limited to villagers and registered mobs.
+    // Inventory exposure and logical mod mob categories need host capabilities.
+    ((kind == VILLAGER || registered.is_some())
+        && catcher.accepts(is_hostile)
+        && (catcher == Catcher::Advanced || kind == VILLAGER || passive_override)
         && !matches!(
             kind,
             "minecraft:player"
@@ -202,13 +342,11 @@ fn eligible(
         && !host
             .tags
             .contains("entity_type", "c:capturing_not_supported", kind)
-        && (!matches_entity(host.tags, &config.hostile_overrides, kind)
-            || matches_entity(host.tags, &config.passive_overrides, kind))
         && host
             .mobs
             .pet_owner(mob)
             .is_none_or(|owner| host.mobs.uuid(player) == Some(owner)))
-    .then_some(kind)
+    .then_some((kind, is_hostile))
 }
 
 fn available(store: &Store, id: u64, tier: u8) -> Option<u64> {
@@ -281,8 +419,11 @@ fn capture(world: World<'_>, player: Entity<'_>, mob: Entity<'_>, id: u64, tier:
     let Some(canonical) = available(&store, id, tier) else {
         return UseResult::Pass;
     };
-    let Some(kind) = eligible(host, config, player, mob) else {
-        requester.action_bar("This mob cannot be captured by the basic mob catcher.");
+    let Some(catcher) = best_upgrade(&store.bags[&canonical].upgrades) else {
+        return UseResult::Pass;
+    };
+    let Some((kind, hostile)) = eligible(host, config, player, mob, catcher) else {
+        requester.action_bar("This mob cannot be captured by this mob catcher.");
         return UseResult::Fail;
     };
     if ACTIVE.lock().map_or(true, |views| views.contains_key(&id)) {
@@ -297,13 +438,10 @@ fn capture(world: World<'_>, player: Entity<'_>, mob: Entity<'_>, id: u64, tier:
         .attribute_value("minecraft:max_health")
         .unwrap_or(0.0)
         .max(f64::from(max));
-    let Some(cost) = slot_cost(f64::from(health), maximum, config.animal_multiplier) else {
+    let Some(cost) = capture_cost(catcher, config, hostile, f64::from(health), maximum) else {
+        requester.action_bar("This mob exceeds the mob catcher slot cost.");
         return UseResult::Fail;
     };
-    if cost > config.basic_max_slot_cost.clamp(1, 120) {
-        requester.action_bar("This mob exceeds the basic mob catcher slot cost.");
-        return UseResult::Fail;
-    }
     if store
         .bags
         .values()
@@ -328,6 +466,7 @@ fn capture(world: World<'_>, player: Entity<'_>, mob: Entity<'_>, id: u64, tier:
         width,
         height,
         cost,
+        hostile,
     };
     let before = store.clone();
     store
@@ -351,7 +490,7 @@ fn capture(world: World<'_>, player: Entity<'_>, mob: Entity<'_>, id: u64, tier:
     UseResult::Consume
 }
 
-fn target(world: World<'_>, position: Pos, face: u8) -> Option<[f64; 3]> {
+fn adjacent(position: Pos, face: u8) -> Option<Pos> {
     let offset = match face {
         0 => [0, -1, 0],
         1 => [0, 1, 0],
@@ -361,11 +500,35 @@ fn target(world: World<'_>, position: Pos, face: u8) -> Option<[f64; 3]> {
         5 => [1, 0, 0],
         _ => return None,
     };
-    let pos = Pos {
+    Some(Pos {
         x: position.x.checked_add(offset[0])?,
         y: position.y.checked_add(offset[1])?,
         z: position.z.checked_add(offset[2])?,
+    })
+}
+
+fn without_ground(nbt: &[u8]) -> bool {
+    let Some(fields) = stack_fields(nbt) else {
+        return false;
     };
+    matches!(fields.get("NoGravity"), Some(Value::Byte(v)) if *v != 0)
+        || matches!(
+            fields.get("id"),
+            Some(Value::String(kind)) if matches!(
+                kind.strip_prefix("minecraft:").unwrap_or(kind),
+                "dolphin" | "nautilus" | "squid"
+            )
+        )
+}
+
+fn target(world: World<'_>, pos: Pos, groundless: bool) -> Option<[f64; 3]> {
+    if groundless {
+        return Some([
+            f64::from(pos.x) + 0.5,
+            f64::from(pos.y),
+            f64::from(pos.z) + 0.5,
+        ]);
+    }
     let below = Pos {
         y: pos.y.checked_sub(1)?,
         ..pos
@@ -380,6 +543,15 @@ fn target(world: World<'_>, position: Pos, face: u8) -> Option<[f64; 3]> {
         f64::from(below.y) + top,
         f64::from(pos.z) + 0.5,
     ])
+}
+
+fn ahead(position: [f64; 3], yaw: f32, distance: f64) -> Pos {
+    let yaw = f64::from(yaw).to_radians();
+    Pos {
+        x: (position[0] - yaw.sin() * distance).floor() as i32,
+        y: position[1].floor() as i32,
+        z: (position[2] + yaw.cos() * distance).floor() as i32,
+    }
 }
 
 // shortcut: needs host captured-mob menu control and targeted release; sneak-use
@@ -410,8 +582,20 @@ pub(super) fn release(event: &mut UseOnBlock<'_>) -> UseResult {
     if closed_root(host, player, id) != Some(true) {
         return UseResult::Fail;
     }
-    let Some(spawned) = [event.face, 1].into_iter().find_map(|face| {
-        let at = target(event.world, event.position, face)?;
+    let mut candidates = Vec::with_capacity(4);
+    candidates.extend(
+        [event.face, 1]
+            .into_iter()
+            .filter_map(|face| adjacent(event.position, face)),
+    );
+    if let Some(view) = player.view() {
+        candidates.extend([1.0, 2.0].map(|distance| ahead(view.position, view.yaw, distance)));
+    }
+    let groundless = without_ground(&saved.nbt);
+    // The host restores only if the saved UUID is absent and its loaded
+    // collision box is clear. Do not consume the archive on any failed spawn.
+    let Some(spawned) = candidates.into_iter().find_map(|pos| {
+        let at = target(event.world, pos, groundless)?;
         storage.restore(event.world, &saved.kind, &saved.nbt, at)
     }) else {
         return UseResult::Fail;
@@ -452,6 +636,71 @@ mod tests {
     }
 
     #[test]
+    fn advanced_prefers_its_own_limit_and_hostile_multiplier() {
+        let config = Config::default();
+        assert_eq!(
+            best_upgrade(&[marker(BASIC), marker(ADVANCED)]),
+            Some(Catcher::Advanced)
+        );
+        assert_eq!(
+            best_upgrade(&[marker(ADVANCED), marker(BASIC)]),
+            Some(Catcher::Advanced)
+        );
+        assert_eq!(best_upgrade(&[marker(BASIC)]), Some(Catcher::Basic));
+        assert_eq!(best_upgrade(&[None]), None);
+        assert_eq!(capture_cost(Catcher::Basic, &config, true, 5.0, 5.0), None);
+        assert_eq!(
+            capture_cost(Catcher::Advanced, &config, true, 20.0, 20.0),
+            Some(40)
+        );
+        assert_eq!(
+            capture_cost(Catcher::Advanced, &config, true, 36.0, 36.0),
+            Some(72)
+        );
+        assert_eq!(
+            capture_cost(Catcher::Advanced, &config, true, 36.1, 36.1),
+            None
+        );
+        assert_eq!(
+            capture_cost(Catcher::Advanced, &config, false, 20.0, 20.0),
+            Some(20)
+        );
+        let custom: Config =
+            serde_json::from_str(r#"{"advancedMaxSlotCost":30,"hostileMultiplier":1.5}"#).unwrap();
+        assert_eq!(
+            capture_cost(Catcher::Advanced, &custom, true, 20.0, 20.0),
+            Some(30)
+        );
+    }
+
+    #[test]
+    fn passive_override_takes_precedence_over_hostility() {
+        assert!(hostile(false, false, "minecraft:zombie"));
+        assert!(hostile(false, false, "zombie_horse"));
+        assert!(!hostile(false, false, VILLAGER));
+        assert!(hostile(false, true, VILLAGER));
+        assert!(!hostile(true, true, "minecraft:zombie"));
+    }
+
+    #[test]
+    fn release_ground_rule_uses_saved_state_and_water_category() {
+        let snapshot = |id: &str, gravity: i8| {
+            fastnbt::to_bytes(&HashMap::from([
+                ("id", Value::String(id.into())),
+                ("NoGravity", Value::Byte(gravity)),
+            ]))
+            .unwrap()
+        };
+        assert!(without_ground(&snapshot("minecraft:squid", 0)));
+        assert!(without_ground(&snapshot("minecraft:ghast", 1)));
+        assert!(!without_ground(&snapshot("minecraft:cod", 0)));
+        assert!(!without_ground(&snapshot(VILLAGER, 0)));
+        assert!(!without_ground(&[]));
+        let pos = ahead([10.5, 64.0, -3.5], 90.0, 2.0);
+        assert_eq!((pos.x, pos.y, pos.z), (8, 64, -4));
+    }
+
+    #[test]
     fn footprint_and_reservation_survive_archive_reload() {
         let mut bag = Bag::new(2);
         bag.upgrades[0] = marker(BASIC);
@@ -467,6 +716,7 @@ mod tests {
             width,
             height,
             cost: 10,
+            hostile: false,
         });
         assert!(valid(&bag));
         assert!(blocked(&bag, 0));
@@ -474,6 +724,24 @@ mod tests {
         let bytes = serde_json::to_vec(&bag).unwrap();
         let mut bag: Bag = serde_json::from_slice(&bytes).unwrap();
         assert!(valid(&bag));
+        bag.upgrades[0] = marker(ADVANCED);
+        assert!(valid(&bag));
+        assert!(blocked(&bag, 0));
+        let bytes = serde_json::to_vec(&bag).unwrap();
+        bag = serde_json::from_slice(&bytes).unwrap();
+        assert!(valid(&bag));
+        let mut basic = bag.upgrades.clone();
+        basic[0] = marker(BASIC);
+        assert!(can_change_upgrades(&bag, &basic));
+        bag.captured_mobs[0].hostile = true;
+        let bytes = serde_json::to_vec(&bag).unwrap();
+        bag = serde_json::from_slice(&bytes).unwrap();
+        assert!(!can_change_upgrades(&bag, &basic));
+        bag.captured_mobs[0].hostile = false;
+        bag.captured_mobs[0].cost = 19;
+        assert!(!can_change_upgrades(&bag, &basic));
+        assert!(can_change_upgrades(&bag, &bag.upgrades));
+        bag.captured_mobs[0].cost = 10;
         bag.items[0] = marker("minecraft:stone");
         assert!(!valid(&bag));
         bag.items[0] = None;
