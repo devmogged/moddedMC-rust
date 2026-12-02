@@ -12,6 +12,7 @@ struct Settings {
     spawn_rolls: BTreeMap<String, u32>,
     emu_target_skeletons: bool,
     soul_vulture_spawn_on_fossil: bool,
+    restrict_skelewag_spawns: bool,
     #[serde(deserialize_with = "probability")]
     emu_pants_dodge_chance: f64,
 }
@@ -23,6 +24,7 @@ impl Default for Settings {
             spawn_rolls: BTreeMap::new(),
             emu_target_skeletons: true,
             soul_vulture_spawn_on_fossil: true,
+            restrict_skelewag_spawns: true,
             emu_pants_dodge_chance: 0.45,
         }
     }
@@ -45,6 +47,10 @@ pub fn emu_target_skeletons() -> bool {
 
 pub fn soul_vulture_spawn_on_fossil() -> bool {
     with_settings(|s| s.soul_vulture_spawn_on_fossil)
+}
+
+pub fn restrict_skelewag_spawns() -> bool {
+    with_settings(|s| s.restrict_skelewag_spawns)
 }
 
 pub fn emu_pants_dodge_chance() -> f64 {

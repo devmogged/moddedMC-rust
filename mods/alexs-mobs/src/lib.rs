@@ -64,6 +64,7 @@ mod rocky_roller;
 mod sea_bear;
 mod seagull;
 mod shoebill;
+mod skelewag;
 mod snow_leopard;
 mod soul_vulture;
 mod spectre;
@@ -423,6 +424,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if sea_bear::owns(key) {
         return sea_bear::goal(phase, key, world, mob);
     }
+    if skelewag::owns(key) {
+        return skelewag::goal(phase, key, world, mob);
+    }
     if giant_squid::owns(key) {
         return giant_squid::goal(phase, key, world, mob);
     }
@@ -751,6 +755,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == rocky_roller::KIND {
         return rocky_roller::spawn_rule(world, check);
     }
+    if check.kind == skelewag::KIND {
+        return skelewag::spawn_rule(world, check);
+    }
     if check.kind == cachalot_whale::KIND {
         return cachalot_whale::spawn_rule(world, check);
     }
@@ -955,6 +962,7 @@ impl Mod for AlexsMobs {
         frilled_shark::require()?;
         giant_squid::require()?;
         sea_bear::require()?;
+        skelewag::require()?;
         comb_jelly::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
@@ -1064,6 +1072,7 @@ impl Mod for AlexsMobs {
         frilled_shark::register(reg)?;
         giant_squid::register(reg)?;
         sea_bear::register(reg)?;
+        skelewag::register(reg)?;
         comb_jelly::register(reg)?;
         void_worm::register(reg)?;
         eggs::register(reg)?;
@@ -1364,6 +1373,9 @@ mod tests {
             sea_bear::ATTACK,
             sea_bear::AVOID,
             sea_bear::BOTTOM,
+            skelewag::WATER,
+            skelewag::ATTACK,
+            skelewag::SWIM,
             void_worm::ATTACK,
             void_worm::IDLE,
             void_worm::TARGET,
