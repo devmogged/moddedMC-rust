@@ -6,6 +6,7 @@ use moddedmc_api::{
 };
 
 pub const GLOVE: &str = "alexsmobs:falconry_glove";
+pub const WORM: &str = "alexsmobs:mysterious_worm";
 
 fn defaults(components: impl IntoIterator<Item = (String, Value)>) -> Result<Vec<u8>, RegistrationError> {
     fastnbt::to_bytes(&super::MobNbt::from([
@@ -36,6 +37,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             model: "minecraft:item/leather",
         })?;
     }
+    // shortcut: summoning requires an item-entity tick hook before void removal.
+    items::require_defaults().map_err(missing)?.add_item(
+        reg,
+        &Item {
+            id: WORM,
+            display_name: "Mysterious Worm",
+            carrier: "minecraft:paper",
+            model: "minecraft:item/fermented_spider_eye",
+        },
+        &defaults([("minecraft:rarity".into(), Value::String("rare".into()))])?,
+    )?;
     Ok(())
 }
 
