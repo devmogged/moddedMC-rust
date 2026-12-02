@@ -1,7 +1,8 @@
 //! VerticalPlanksModule, using Zeta 1.1-41's VanillaWoods.ALL.
 use moddedmc_api::{
-    RegistrationError, Registry, block_fire, items,
+    RegistrationError, Registry, block_fire,
     content::{Block, BlockMaterial, Content, State},
+    items,
 };
 
 use crate::IDENTITY;
