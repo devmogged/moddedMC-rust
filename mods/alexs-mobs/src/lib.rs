@@ -73,6 +73,7 @@ mod raccoon;
 mod rain_frog;
 mod rhinoceros;
 mod rocky_roller;
+mod sculk_boomer;
 mod sea_bear;
 mod seagull;
 mod shoebill;
@@ -1109,6 +1110,7 @@ impl Mod for AlexsMobs {
         flying_fish::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
+        sculk_boomer::require()?;
         Ok(())
     }
 
@@ -1243,6 +1245,7 @@ impl Mod for AlexsMobs {
         pack6f_extras::register(reg)?;
         ghostly_pickaxe::register(reg)?;
         pack6f_blocks::register(reg)?;
+        sculk_boomer::register(reg)?;
         equipment::register(reg)?;
         ai.add_goal(
             reg,
