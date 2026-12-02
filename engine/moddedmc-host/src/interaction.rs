@@ -251,7 +251,9 @@ mod pre_action_tests {
         ) {
             // SAFETY: the test supplies live values as opaque handles.
             let calls = unsafe { &*world.cast::<AtomicUsize>() };
+            // SAFETY: the player handle points to the test's live u32.
             let player_id = unsafe { *player.cast::<u32>() };
+            // SAFETY: the target handle points to the test's live u32.
             let target_id = unsafe { *target.cast::<u32>() };
             if player_id == 12 && target_id == 34 {
                 calls.fetch_add(1, Ordering::Relaxed);
