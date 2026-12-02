@@ -15,7 +15,12 @@ pub const KIND: &str = "alexsmobs:caiman";
 pub const EGG: &str = "alexsmobs:caiman_egg";
 pub const MELEE: u64 = 659901;
 pub const BELLOW: u64 = 659902;
-pub const BEHAVIOUR: u64 = 659903;
+pub const SIT: u64 = 659903;
+pub const BREEDING: u64 = 659904;
+pub const FOLLOW: u64 = 659905;
+pub const TEMPT: u64 = 659906;
+pub const WATER: u64 = 659907;
+pub const SWIM: u64 = 659908;
 const BREED: &str = "alexsmobs:caiman_breedables";
 
 #[derive(Serialize, Deserialize)]
@@ -34,6 +39,7 @@ struct State {
     owner_attack: bool,
     owner_hurt: i64,
     owner_hit: i64,
+    destinations: [Option<[f64; 3]>; 2],
 }
 impl Default for State {
     fn default() -> Self {
@@ -51,6 +57,7 @@ impl Default for State {
             owner_attack: false,
             owner_hurt: -1,
             owner_hit: -1,
+            destinations: [None; 2],
         }
     }
 }
@@ -134,6 +141,78 @@ fn block(w: World<'_>, p: Pos) -> Option<String> {
 fn tagged(category: &str, tag: &str, id: &str) -> bool {
     tags::require().is_ok_and(|t| t.contains(category, tag, id))
 }
+fn air(w: World<'_>, p: Pos) -> bool {
+    block(w, p).is_some_and(|s| {
+        matches!(
+            s.as_str(),
+            "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+        )
+    })
+}
+fn offset(radius: u64) -> i32 {
+    super::random(radius * 2 + 1) as i32 - radius as i32
+}
+fn water_destination(w: World<'_>, p: Pos, leaving: bool) -> Option<[f64; 3]> {
+    if leaving {
+        // The host supplies block checks, rather than Java's LandRandomPos sampler.
+        return (0..8).find_map(|_| {
+            let q = Pos {
+                x: p.x + offset(23),
+                y: p.y + offset(7),
+                z: p.z + offset(23),
+            };
+            (air(w, q)
+                && !air(w, Pos { y: q.y - 1, ..q })
+                && !water(w, Pos { y: q.y - 1, ..q })
+                && (-2..=2).all(|dx| {
+                    (-2..=2).all(|dz| {
+                        (-1..=0).all(|dy| {
+                            !water(
+                                w,
+                                Pos {
+                                    x: q.x + dx,
+                                    y: q.y + dy,
+                                    z: q.z + dz,
+                                },
+                            )
+                        })
+                    })
+                }))
+            .then_some(center(q))
+        });
+    }
+    (0..15).fold(None, |last, _| {
+        let mut q = Pos {
+            x: p.x + super::random(12) as i32 - 6,
+            y: p.y + 3,
+            z: p.z + super::random(12) as i32 - 6,
+        };
+        while q.y > 1 && air(w, q) {
+            q.y -= 1;
+        }
+        if water(w, q) { Some(center(q)) } else { last }
+    })
+}
+fn swim_destination(w: World<'_>, p: Pos) -> Option<[f64; 3]> {
+    if super::random(10) < 3 {
+        let mut q = p;
+        while q.y < 320 && water(w, q) {
+            q.y += 1;
+        }
+        if q.y > p.y && air(w, q) && air(w, Pos { y: q.y + 1, ..q }) {
+            return Some(center(Pos { y: q.y - 1, ..q }));
+        }
+    }
+    (0..16).find_map(|i| {
+        let (r, h) = if i == 0 { (7, 3) } else { (10, 7) };
+        let q = Pos {
+            x: p.x + offset(r),
+            y: p.y + offset(h),
+            z: p.z + offset(r),
+        };
+        water(w, q).then_some(center(q))
+    })
+}
 fn habitat(w: World<'_>, p: Pos) -> bool {
     block(w, p).is_some_and(|s| s == "minecraft:air")
         && block(w, Pos { y: p.y - 1, ..p }).is_some_and(|s| {
@@ -203,7 +282,7 @@ fn bellow_motion(depth: f64) -> f64 {
 fn depth(w: World<'_>, at: [f64; 3]) -> f64 {
     let p = pos(at);
     if water(w, Pos { y: p.y + 1, ..p }) {
-        2. - at[1].fract()
+        f64::from(p.y + 2) - at[1]
     } else {
         f64::from(p.y + 1) - at[1]
     }
@@ -345,7 +424,10 @@ pub fn travel(e: Entity<'_>) -> Option<[f64; 3]> {
     State::load(e).sitting.then_some([0.; 3])
 }
 pub fn owns(key: u64) -> bool {
-    matches!(key, MELEE | BELLOW | BEHAVIOUR)
+    matches!(
+        key,
+        MELEE | BELLOW | SIT | BREEDING | FOLLOW | TEMPT | WATER | SWIM
+    )
 }
 pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
     let (Ok(m), Ok(ai), Ok(es), Some(v)) = (
@@ -366,6 +448,12 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
         }
         if key == BELLOW {
             s.stop_bellow(super::random(1000));
+        }
+        if key == BREEDING {
+            s.courtship = 0;
+        }
+        if matches!(key, WATER | SWIM) {
+            s.destinations[usize::from(key == SWIM)] = None;
         }
         ai.stop(e);
         s.save(e);
@@ -442,9 +530,24 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
         return false;
     }
     let mate = m.is_in_love(e) == Some(true) && !s.egg;
-    let follow = s.command == 1 && s.owner.is_some();
+    let follow = || {
+        (s.command == 1 && target.is_none())
+            .then_some(s.owner)
+            .flatten()
+            .and_then(|o| m.by_uuid(w, &o))
+            .and_then(|id| {
+                es.with_entity(w, id, |o| {
+                    (m.game_mode(o) != Some(3))
+                        .then(|| o.view())
+                        .flatten()
+                        .map(|t| t.position)
+                })
+                .flatten()
+            })
+    };
     let land_target = target.is_some_and(|id| es.with_entity(w, id, |o| !wet(o)).unwrap_or(false));
-    let seek = (in_water && s.leave(land_target)) || (!in_water && s.enter(land_target));
+    let seek =
+        (in_water && s.leave(land_target)) || (!in_water && v.on_ground && s.enter(land_target));
     let tempting = || {
         nearest(w, e, 10., |o| {
             o.type_id() == "minecraft:player"
@@ -458,15 +561,72 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                     })
         })
     };
+    if matches!(key, WATER | SWIM) {
+        let slot = usize::from(key == SWIM);
+        let eligible = !s.sitting
+            && if key == WATER {
+                seek
+            } else {
+                target.is_none() && (in_water || s.enter(land_target))
+            };
+        if phase == goal_phase::CAN_START {
+            if !eligible || (target.is_none() && super::random(30) != 0) {
+                return false;
+            }
+            let p = pos(v.position);
+            let candidate = if key == SWIM {
+                swim_destination(w, p)
+            } else {
+                water_destination(w, p, in_water)
+            };
+            s.destinations[slot] = candidate;
+            s.save(e);
+            return candidate.is_some();
+        }
+        if phase == goal_phase::CONTINUE {
+            return eligible && s.destinations[slot].is_some() && ai.navigating(e);
+        }
+        if matches!(phase, goal_phase::START | goal_phase::TICK)
+            && let Some(at) = s.destinations[slot]
+        {
+            ai.walk_to(e, at, 1.);
+        }
+        return false;
+    }
     if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
-        return s.sitting || s.egg || mate || follow || seek || tempting().is_some();
+        return match key {
+            SIT => s.sitting,
+            BREEDING => {
+                !s.sitting
+                    && (s.egg
+                        || mate
+                            && nearest(w, e, 8., |o| {
+                                m.kind(o) == Some(KIND)
+                                    && m.is_in_love(o) == Some(true)
+                                    && !State::load(o).egg
+                            })
+                            .is_some())
+            }
+            FOLLOW => {
+                !s.sitting
+                    && follow().is_some_and(|at| {
+                        if phase == goal_phase::CONTINUE {
+                            ai.navigating(e) && distance(v.position, at) > 2.
+                        } else {
+                            distance(v.position, at) >= 4.
+                        }
+                    })
+            }
+            TEMPT => !s.sitting && tempting().is_some(),
+            _ => false,
+        };
     }
     if phase != goal_phase::TICK {
         return false;
     }
-    if s.sitting {
+    if key == SIT {
         ai.stop(e);
-    } else if s.egg {
+    } else if key == BREEDING && s.egg {
         s.swim = 1000;
         if e.age().is_some_and(|a| a % 20 == 0) {
             let p = pos(v.position);
@@ -505,7 +665,7 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                 }
             }
         }
-    } else if mate {
+    } else if key == BREEDING && mate {
         if let Some((id, at)) = nearest(w, e, 8., |o| {
             m.kind(o) == Some(KIND) && m.is_in_love(o) == Some(true) && !State::load(o).egg
         }) {
@@ -530,46 +690,19 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
         } else {
             s.courtship = 0;
         }
-    } else if follow {
-        if let Some(id) = s.owner.and_then(|o| m.by_uuid(w, &o)) {
-            es.with_entity(w, id, |o| {
-                if let Some(t) = o.view()
-                    && m.game_mode(o) != Some(3)
-                {
-                    if distance(v.position, t.position) > 4.
-                        || (ai.navigating(e) && distance(v.position, t.position) > 2.)
-                    {
-                        ai.walk_to(e, t.position, 1.1);
-                    } else {
-                        ai.stop(e);
-                    }
-                }
-            });
+    } else if key == FOLLOW {
+        if let Some(at) = follow() {
+            ai.look_at(e, at);
+            ai.walk_to(e, at, 1.1);
         }
-    } else if let Some((_, at)) = tempting() {
+    } else if key == TEMPT
+        && let Some((_, at)) = tempting()
+    {
         ai.look_at(e, at);
-        ai.walk_to(e, at, 1.1);
-    } else if seek && !ai.navigating(e) {
-        let p = pos(v.position);
-        for _ in 0..15 {
-            let x = p.x + super::random(24) as i32 - 12;
-            let z = p.z + super::random(24) as i32 - 12;
-            if let Some(q) = (-4..=3)
-                .rev()
-                .map(|dy| Pos { x, y: p.y + dy, z })
-                .find(|&q| {
-                    if in_water {
-                        !water(w, q)
-                            && w.block_solid(Pos { y: q.y - 1, ..q }) == Some(true)
-                            && w.block_solid(q) == Some(false)
-                    } else {
-                        water(w, q)
-                    }
-                })
-                && ai.walk_to(e, center(q), 1.)
-            {
-                break;
-            }
+        if distance(v.position, at) < 2.5 {
+            ai.stop(e);
+        } else {
+            ai.walk_to(e, at, 1.1);
         }
     }
     s.save(e);
@@ -767,7 +900,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )?;
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;
-    for (key, priority) in [(MELEE, 2), (BEHAVIOUR, 4), (BELLOW, 8)] {
+    for (key, priority) in [
+        (SIT, 0),
+        (BREEDING, 1),
+        (MELEE, 2),
+        (FOLLOW, 4),
+        (TEMPT, 6),
+        (WATER, 7),
+        (BELLOW, 8),
+        (SWIM, 9),
+    ] {
         ai.add_goal(
             reg,
             &Goal {
