@@ -6,6 +6,7 @@ use moddedmc_api::{
     content::World,
     entities::Entity,
     items::Item,
+    mobs::{self, Mobs, MobsExtension},
     player_actions::{self, ACTION_HELD, ACTION_PRESSED, ACTION_RELEASED},
 };
 use std::sync::{
@@ -23,6 +24,7 @@ pub(crate) type Key = (Frequency, Frequency);
 
 const TIMEOUT: u8 = 30;
 static STACK_DATA: OnceLock<PlayerStackData> = OnceLock::new();
+static MOBS: OnceLock<Mobs> = OnceLock::new();
 static NONCE: AtomicU64 = AtomicU64::new(1);
 const PREFIX: &str = "create:controller_bind/";
 
@@ -70,6 +72,9 @@ const ACTIONS: [(&str, &str); 6] = [
 
 pub(crate) fn require() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     let _ = STACK_DATA.set(interaction::require_player_stack_data()?);
+    let mobs = mobs::require()?;
+    mobs.require_extension(MobsExtension::Taming)?;
+    let _ = MOBS.set(mobs);
     player_actions::require().map(|_| ())
 }
 
@@ -100,6 +105,22 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     Ok(())
 }
 
+fn can_control(player: Entity<'_>) -> bool {
+    player.flags() & moddedmc_api::abi::ENTITY_ALIVE != 0
+        && MOBS
+            .get()
+            .and_then(|mobs| mobs.game_mode(player))
+            .is_some_and(|mode| mode != 3)
+}
+
+fn held_slot(player: Entity<'_>) -> Option<u32> {
+    player
+        .player_selected_slot()
+        .into_iter()
+        .chain([40])
+        .find(|&slot| player.player_inventory_item(slot).as_deref() == Some(ID))
+}
+
 fn action(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
     if !with_inputs(world, |inputs| inputs.enabled.contains(&player.id())) {
         return;
@@ -109,12 +130,15 @@ fn action(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
     };
     let mounted = with_inputs(world, |inputs| inputs.lecterns.get(&player.id()).copied());
     let held = || {
-        player
-            .player_selected_slot()
+        held_slot(player)
             .and_then(|slot| player.player_inventory_stack(slot))
             .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
             .filter(|stack| crate::processing_recipes::item_id(stack) == Some(ID))
     };
+    if !can_control(player) {
+        with_inputs(world, |inputs| inputs.disable(player.id()));
+        return;
+    }
     let Some(stack) = (match mounted {
         Some(pos) if crate::lectern_controller::in_range(player, pos) => {
             crate::lectern_controller::controller(world, pos)
@@ -122,22 +146,16 @@ fn action(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
         Some(_) => None,
         None => held(),
     }) else {
-        with_inputs(world, |inputs| {
-            inputs.enabled.remove(&player.id());
-            inputs.lecterns.remove(&player.id());
-            for entry in &mut inputs.entries {
-                if entry.player == player.id() {
-                    entry.remaining = 0;
-                }
-            }
-        });
+        with_inputs(world, |inputs| inputs.disable(player.id()));
         return;
     };
     let Some(view) = player.view() else {
         return;
     };
     let [x, y, z] = view.position.map(|n| n.floor() as i32);
-    let pos = mounted.unwrap_or(Pos { x, y, z });
+    // Released input packets transmit from the player's block position even
+    // when the frequency samples are held by a lectern.
+    let pos = Pos { x, y, z };
     let configuration = configuration(&stack);
     let key = (
         Frequency::of(&configuration.samples[slot * 2]),
@@ -169,7 +187,11 @@ pub(crate) fn bind(context: &mut UseOnBlock<'_>) -> Option<UseResult> {
             .get(&context.position)
             .map(|link| link.clipboard_frequencies())
     })?;
-    let Some(player) = context.player.and_then(|p| p.as_player()) else {
+    let Some(player) = context
+        .player
+        .filter(|p| p.may_build())
+        .and_then(|p| p.as_player())
+    else {
         return Some(UseResult::Fail);
     };
     let Some(stack) = context
@@ -271,22 +293,18 @@ pub(crate) fn use_item(
     context: &mut moddedmc_api::interaction::ItemUse<'_>,
 ) -> moddedmc_api::interaction::ItemUseResult {
     use moddedmc_api::interaction::{ItemUsePhase, ItemUseResult};
-    if context.phase != ItemUsePhase::Start || !context.main_hand {
+    if context.phase != ItemUsePhase::Start {
         return ItemUseResult::Handled;
     }
     let Some(player) = context.player else {
         return ItemUseResult::Handled;
     };
-    if player.flags() & moddedmc_api::entities::ENTITY_SNEAKING != 0 {
+    if !can_control(player) || player.flags() & moddedmc_api::entities::ENTITY_SNEAKING != 0 {
         return ItemUseResult::Handled;
     }
     let enabled = with_inputs(context.world, |inputs| {
-        if inputs.enabled.remove(&player.id()) {
-            for entry in &mut inputs.entries {
-                if entry.player == player.id() {
-                    entry.remaining = 0;
-                }
-            }
+        if inputs.enabled.contains(&player.id()) {
+            inputs.disable(player.id());
             false
         } else {
             inputs.enabled.insert(player.id());
@@ -331,13 +349,7 @@ pub(crate) struct Inputs {
 pub(crate) fn activate_lectern(world: World<'_>, player: i32, pos: Pos) {
     with_inputs(world, |inputs| {
         if inputs.lecterns.get(&player) == Some(&pos) {
-            inputs.lecterns.remove(&player);
-            inputs.enabled.remove(&player);
-            for entry in &mut inputs.entries {
-                if entry.player == player {
-                    entry.remaining = 0;
-                }
-            }
+            inputs.disable(player);
         } else if !inputs.lecterns.contains_key(&player)
             && !inputs.lecterns.values().any(|p| *p == pos)
         {
@@ -355,36 +367,50 @@ pub(crate) fn remove_lectern(world: World<'_>, pos: Pos) {
             .filter_map(|(id, p)| (*p == pos).then_some(*id))
             .collect();
         for id in users {
-            inputs.lecterns.remove(&id);
-            inputs.enabled.remove(&id);
-            for entry in &mut inputs.entries {
-                if entry.player == id {
-                    entry.remaining = 0;
-                }
-            }
+            inputs.disable(id);
         }
     });
 }
 
-pub(crate) fn validate_lecterns(world: World<'_>) {
-    let sessions = with_inputs(world, |inputs| inputs.lecterns.clone());
+pub(crate) fn validate_sessions(world: World<'_>) {
+    let sessions = with_inputs(world, |inputs| {
+        inputs
+            .enabled
+            .iter()
+            .map(|&id| (id, inputs.lecterns.get(&id).copied()))
+            .collect::<Vec<_>>()
+    });
     for (player, pos) in sessions {
         let valid = crate::ENTITIES
             .get()
             .and_then(|entities| {
                 entities.with_entity(world, player, |entity| {
-                    entity.as_player().is_some() && crate::lectern_controller::in_range(entity, pos)
+                    entity.as_player().is_some()
+                        && can_control(entity)
+                        && match pos {
+                            Some(pos) => crate::lectern_controller::in_range(entity, pos),
+                            None => held_slot(entity).is_some(),
+                        }
                 })
             })
             .unwrap_or(false)
-            && crate::lectern_controller::controller(world, pos).is_some();
+            && pos.is_none_or(|pos| crate::lectern_controller::controller(world, pos).is_some());
         if !valid {
-            remove_lectern(world, pos);
+            with_inputs(world, |inputs| inputs.disable(player));
         }
     }
 }
 
 impl Inputs {
+    fn disable(&mut self, player: i32) {
+        self.enabled.remove(&player);
+        self.lecterns.remove(&player);
+        for entry in &mut self.entries {
+            if entry.player == player {
+                entry.remaining = 0;
+            }
+        }
+    }
     pub(crate) fn press(&mut self, player: i32, position: Pos, key: Key) -> Option<Pos> {
         if let Some(entry) = self
             .entries
