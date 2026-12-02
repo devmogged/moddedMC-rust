@@ -81,7 +81,7 @@ fn air(id: &str) -> bool {
     )
 }
 
-fn can_continue(world: World<'_>, at: [f64; 3]) -> bool {
+pub(super) fn can_continue(world: World<'_>, at: [f64; 3]) -> bool {
     let Ok(content) = content::require() else {
         return false;
     };
@@ -144,30 +144,31 @@ fn pickable(m: mobs::Mobs, entity: Entity<'_>) -> bool {
         )
 }
 
-fn impact(
+pub(super) fn impact(
     world: World<'_>,
     actor: Entity<'_>,
-    shot: &mut Hemolymph,
     at: [f64; 3],
+    motion: [f64; 3],
+    left_owner: &mut bool,
     owner: Option<i32>,
 ) -> Option<(Option<i32>, bool)> {
     let (Ok(es), Ok(m)) = (entities::require(), mobs::require()) else {
         return None;
     };
-    let (block, _) = world.raycast(at, add(at, shot.motion), Some(actor.id()))?;
+    let (block, _) = world.raycast(at, add(at, motion), Some(actor.id()))?;
     let cutoff = block.map_or(1., |p| {
         let base = [f64::from(p.x), f64::from(p.y), f64::from(p.z)];
         world
             .collision_shape(p)
             .into_iter()
             .flatten()
-            .filter_map(|b| super::gust::entry(at, shot.motion, add(base, b.min), add(base, b.max)))
+            .filter_map(|b| super::gust::entry(at, motion, add(base, b.min), add(base, b.max)))
             .min_by(f64::total_cmp)
             .unwrap_or(1.)
     });
     let (min, max) = bounds(at);
-    let min = std::array::from_fn(|i| min[i] + shot.motion[i].min(0.) - 1.);
-    let max = std::array::from_fn(|i| max[i] + shot.motion[i].max(0.) + 1.);
+    let min = std::array::from_fn(|i| min[i] + motion[i].min(0.) - 1.);
+    let max = std::array::from_fn(|i| max[i] + motion[i].max(0.) + 1.);
     let root = owner.map(|id| root_vehicle(world, id));
     let candidates: Vec<_> = es
         .entities_matching(world, min, max, actor.id(), 0)
@@ -186,19 +187,14 @@ fn impact(
             .flatten()
         })
         .collect();
-    if !shot.left_owner {
-        shot.left_owner = !candidates.iter().any(|(_, same_vehicle, _)| *same_vehicle);
+    if !*left_owner {
+        *left_owner = !candidates.iter().any(|(_, same_vehicle, _)| *same_vehicle);
     }
     let target = candidates
         .into_iter()
-        .filter(|(_, same_vehicle, _)| shot.left_owner || !same_vehicle)
+        .filter(|(_, same_vehicle, _)| *left_owner || !same_vehicle)
         .filter_map(|(id, _, b)| {
-            let t = super::gust::entry(
-                at,
-                shot.motion,
-                b.min.map(|v| v - 0.3),
-                b.max.map(|v| v + 0.3),
-            )?;
+            let t = super::gust::entry(at, motion, b.min.map(|v| v - 0.3), b.max.map(|v| v + 0.3))?;
             (t <= cutoff).then_some((id, t))
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -235,7 +231,9 @@ fn tick(world: World<'_>, actor: Entity<'_>, shot: &mut Hemolymph) -> bool {
     let at = v.position;
     let owner = m.by_uuid(world, &shot.hemolymph_owner);
     particles(world, at);
-    let Some((target, hit_block)) = impact(world, actor, shot, at, owner) else {
+    let Some((target, hit_block)) =
+        impact(world, actor, at, shot.motion, &mut shot.left_owner, owner)
+    else {
         return false;
     };
     if let (Some(id), Some(owner)) = (target, owner) {
