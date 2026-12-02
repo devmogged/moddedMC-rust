@@ -334,7 +334,7 @@ unsafe extern "C" fn on_damage_details(
     unsafe { register_damage(reg, DamageCallback::Details(callback)) }
 }
 
-unsafe fn register_damage(reg: Reg, callback: DamageCallback) -> i32 {
+const unsafe fn register_damage(reg: Reg, callback: DamageCallback) -> i32 {
     // SAFETY: reg is the active registration.
     let Some(actor) = (unsafe { native::staging(reg) }).native_actor.as_mut() else {
         return code::INVALID_DEFINITION;
@@ -437,8 +437,8 @@ impl InteractionBehavior for Kind {
             amount,
             message_id: Str::new(damage_type.message_id.as_bytes()),
         };
-        // SAFETY: all borrowed handles and the position remain live until the callback returns.
         match callback {
+            // SAFETY: all borrowed handles and the position remain live until the callback returns.
             DamageCallback::Legacy(callback) => unsafe { callback(&raw const event) },
             DamageCallback::Details(callback) => {
                 let key = world.server.upgrade().map_or_else(
