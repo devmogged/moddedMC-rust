@@ -95,13 +95,13 @@ impl Attack {
     }
     fn moving_sound_ticks(self) -> Option<u32> {
         match self {
-            Self::Bite2 => Some(24),
+            Self::Bite | Self::Bite2 => Some(24),
             _ => None,
         }
     }
     fn ridden_dimensions(self) -> Option<(f64, f64, f64, f64)> {
         Some(match self {
-            Self::Bite => (6.0, 3.0, 1.35, 2.75),
+            Self::Bite => (5.0, 3.0, 1.35, 2.5),
             Self::Bite2 => (6.0, 2.4, 1.55, 2.75),
             Self::Horn => (5.0, 5.0, 5.0, 3.0),
             Self::Claw | Self::Barrage => (6.5, 3.0, 4.0, 2.6),
@@ -2092,6 +2092,11 @@ fn hit(
                 return;
             }
             let Some(other) = e.view() else { return };
+            if matches!(attack, Attack::Bite | Attack::Bite2 | Attack::Claw)
+                && !e.is_attackable().unwrap_or(true)
+            {
+                return;
+            }
             let d = flight::offset(other.position, view.position);
             let distance = dist(other.position, view.position);
             if rider.is_none()
@@ -2287,7 +2292,10 @@ fn ridden_targets(
         .filter_map(|id| {
             entities
                 .with_entity(world, id, |e| {
-                    if !enemy(world, mob, e) {
+                    if !enemy(world, mob, e)
+                        || (matches!(attack, Attack::Bite | Attack::Bite2 | Attack::Claw)
+                            && !e.is_attackable().unwrap_or(true))
+                    {
                         return None;
                     }
                     let b = e.body()?;
@@ -2314,6 +2322,14 @@ fn ridden_targets(
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn phase_one_bite_uses_released_reach_and_audio() {
+        assert_eq!(
+            super::Attack::Bite.ridden_dimensions(),
+            Some((5.0, 3.0, 1.35, 2.5))
+        );
+        assert_eq!(super::Attack::Bite.moving_sound_ticks(), Some(24));
+    }
     #[test]
     fn phase_two_bite_uses_released_reach_and_audio() {
         assert_eq!(
