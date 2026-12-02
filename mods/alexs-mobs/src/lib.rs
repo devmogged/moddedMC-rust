@@ -2,6 +2,7 @@
 mod alligator_snapping_turtle;
 mod anteater;
 mod bald_eagle;
+mod bunfungus;
 mod cachalot_echo;
 mod cachalot_whale;
 pub mod config;
@@ -365,6 +366,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if anteater::owns(key) {
         return anteater::goal(phase, key, world, mob);
     }
+    if bunfungus::owns(key) {
+        return bunfungus::goal(phase, key, world, mob);
+    }
     if cosmaw::owns(key) {
         return cosmaw::goal(phase, key, world, mob);
     }
@@ -643,6 +647,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    if check.kind == bunfungus::KIND {
+        return bunfungus::spawn_rule(world, check);
+    }
     if check.kind == frilled_shark::KIND {
         return frilled_shark::spawn_rule(world, check);
     }
@@ -767,6 +774,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(snow_leopard::KIND) => !snow_leopard::immune(damage),
         Some(froststalker::KIND) => froststalker::hurt_allowed(mob, damage, amount),
         Some(tiger::KIND) => damage != "minecraft:fall",
+        Some(bunfungus::KIND) => damage != "minecraft:fall",
         Some("alexsmobs:gorilla") => {
             pack3::gorilla_hurt(world, mob, amount);
             true
@@ -866,6 +874,7 @@ impl Mod for AlexsMobs {
         dropbear::require()?;
         enderiophage::require()?;
         bald_eagle::require()?;
+        bunfungus::require()?;
         seagull::require()?;
         toucan::require()?;
         anteater::require()?;
@@ -964,6 +973,7 @@ impl Mod for AlexsMobs {
         dropbear::register(reg)?;
         enderiophage::register(reg)?;
         bald_eagle::register(reg)?;
+        bunfungus::register(reg)?;
         seagull::register(reg)?;
         toucan::register(reg)?;
         anteater::register(reg)?;
@@ -1129,6 +1139,11 @@ mod tests {
         let keys = [
             PANIC,
             RUNNING,
+            bunfungus::TARGET,
+            bunfungus::MELEE,
+            bunfungus::BEG,
+            bunfungus::WANDER,
+            bunfungus::LEAP,
             desert::COMBAT,
             desert::FEATHERS,
             desert::CURL,
