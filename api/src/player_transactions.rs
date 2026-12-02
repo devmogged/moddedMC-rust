@@ -26,6 +26,52 @@ pub struct ArchiveTransfers(&'static abi::ArchiveItemTransferV1);
 #[derive(Clone, Copy)]
 pub struct ArchiveCellTransfers(&'static abi::ArchiveItemTransferV2);
 
+#[derive(Clone, Copy)]
+pub struct PlayerCustody(&'static abi::ArchiveItemTransferV3);
+
+pub fn require_player_custody() -> Result<PlayerCustody, InterfaceUnavailable> {
+    // SAFETY: require the entire published v3 table.
+    unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 3) }.map(PlayerCustody)
+}
+
+impl PlayerCustody {
+    /// Return false on conflict or unavailable authoritative player image.
+    /// The predicate must only inspect the supplied bytes, not call the host.
+    pub fn foreign_clear(
+        self,
+        world: World<'_>,
+        except: Option<i32>,
+        mut conflicts: impl FnMut(&[u8]) -> bool,
+    ) -> bool {
+        unsafe extern "C" fn visit<F: FnMut(&[u8]) -> bool>(
+            ctx: *mut std::ffi::c_void,
+            raw: abi::Str,
+        ) -> bool {
+            crate::guard("foreign player custody", true, || {
+                // SAFETY: the host borrows the predicate and stack synchronously.
+                unsafe { (&mut *ctx.cast::<F>())(raw.bytes()) }
+            })
+        }
+        fn call<F: FnMut(&[u8]) -> bool>(
+            custody: PlayerCustody,
+            world: World<'_>,
+            except: Option<i32>,
+            conflicts: &mut F,
+        ) -> bool {
+            // SAFETY: callback and its context remain live throughout this call.
+            unsafe {
+                (custody.0.foreign_player_clear)(
+                    world.raw(),
+                    except.unwrap_or(-1),
+                    (conflicts as *mut F).cast(),
+                    visit::<F>,
+                )
+            }
+        }
+        call(self, world, except, &mut conflicts)
+    }
+}
+
 pub fn require_archive_cell_transfers() -> Result<ArchiveCellTransfers, InterfaceUnavailable> {
     // SAFETY: the complete v2 table is required.
     unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 2) }.map(ArchiveCellTransfers)
@@ -221,6 +267,14 @@ mod archive_cell_layout {
         assert_eq!(
             std::mem::offset_of!(crate::abi::ArchiveItemTransferV2, compare_cell),
             std::mem::size_of::<crate::abi::ArchiveItemTransferV1>(),
+        );
+    }
+
+    #[test]
+    fn v3_preserves_the_complete_v2_table() {
+        assert_eq!(
+            std::mem::offset_of!(crate::abi::ArchiveItemTransferV3, foreign_player_clear),
+            std::mem::size_of::<crate::abi::ArchiveItemTransferV2>(),
         );
     }
 }

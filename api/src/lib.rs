@@ -21,6 +21,7 @@
 
 pub mod abi;
 pub mod block_displays;
+pub mod block_output;
 pub mod block_physics;
 pub mod chunks;
 pub mod commands;

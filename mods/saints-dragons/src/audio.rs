@@ -37,7 +37,7 @@ fn vocal(kind: &str, death: bool) -> Option<(&'static str, f32, f32)> {
         "saintsdragons:varasuchus" => (
             "saintsdragons:varasuchus_hurt",
             "saintsdragons:varasuchus_die",
-            1.1,
+            1.2,
             1.35,
             0.9,
         ),
@@ -239,7 +239,7 @@ pub fn death(world: World<'_>, dragon: Entity<'_>) {
             let pitch = if kind == "saintsdragons:raevyx" {
                 raevyx_death_pitch(random_float())
             } else if kind == "saintsdragons:varasuchus" {
-                pitch + random_float() * 0.05
+                varasuchus_death_pitch(pitch, random_float())
             } else {
                 pitch
             };
@@ -353,6 +353,20 @@ fn raevyx_hurt_cooldown(mounted: bool) -> u64 {
 
 fn raevyx_death_pitch(roll: f32) -> f32 {
     0.95 + (roll - 0.5) * 0.2
+}
+
+fn varasuchus_death_pitch(base: f32, roll: f32) -> f32 {
+    // DieAbility centers the vocal entry's variance around its base pitch.
+    base + (roll - 0.5) * 0.05 * 2.0
+}
+
+#[test]
+fn varasuchus_death_pitch_matches_die_ability() {
+    let (_, volume, base) = vocal("saintsdragons:varasuchus", true).unwrap();
+    assert!((volume - 1.35).abs() < 1e-6);
+    for (roll, expected) in [(0.0, 0.85), (0.5, 0.9), (1.0, 0.95)] {
+        assert!((varasuchus_death_pitch(base, roll) - expected).abs() < 1e-6);
+    }
 }
 
 /// Released SoundProfile and ability playback lifetimes, in ticks.
@@ -591,7 +605,13 @@ fn ambient_gate(name: &str, juvenile: bool, sitting: bool, targeting: bool) -> (
 fn pauses_ambient_for_sleep(name: &str) -> bool {
     matches!(
         name,
-        "ignivorus" | "varasuchus" | "volitans" | "atroxiia" | "stegonaut" | "raevyx"
+        "cindervane"
+            | "ignivorus"
+            | "varasuchus"
+            | "volitans"
+            | "atroxiia"
+            | "stegonaut"
+            | "raevyx"
     )
 }
 
@@ -618,7 +638,6 @@ fn investigation_vocal(name: &str, juvenile: bool, clip: &str) -> bool {
 fn varasuchus_sound_profile_matches_released_cues() {
     assert!(investigation_vocal("varasuchus", false, "investigating"));
     assert!(!investigation_vocal("varasuchus", true, "investigating"));
-    assert_eq!(vocal("saintsdragons:varasuchus", false).unwrap().1, 1.1);
     for (cue, duration) in [
         ("roar", 140),
         ("phase1", 85),
@@ -633,6 +652,15 @@ fn varasuchus_sound_profile_matches_released_cues() {
     }
 }
 
+#[test]
+fn varasuchus_hurt_uses_actual_ability_volume() {
+    // HurtAbility plays at 1.2; the 1.1 vocal entry is not used by it.
+    let (cue, volume, _) = vocal("saintsdragons:varasuchus", false).unwrap();
+    assert_eq!(cue, "saintsdragons:varasuchus_hurt");
+    assert!((volume - 1.2).abs() < 1e-6);
+    assert_eq!(moving_duration(cue), Some(34));
+}
+
 #[derive(Default)]
 struct AudioState {
     remaining: u64,
@@ -642,6 +670,25 @@ struct AudioState {
     investigating: bool,
     varasuchus_sleep_until: u64,
     hurt_until: u64,
+}
+
+fn cindervane_pauses_vocal(clip: &str, locked: bool) -> bool {
+    locked
+        || matches!(
+            clip,
+            "sit_down" | "sit_up" | "flex" | "takeoff" | "landing" | "landed"
+        )
+}
+
+#[test]
+fn cindervane_ambient_timer_pauses_during_sleep_and_transitions() {
+    assert!(pauses_ambient_for_sleep("cindervane"));
+    for clip in ["sit_down", "sit_up", "flex", "takeoff", "landing", "landed"] {
+        assert!(cindervane_pauses_vocal(clip, false));
+    }
+    assert!(cindervane_pauses_vocal("idle", true));
+    assert!(!cindervane_pauses_vocal("sit", false));
+    assert!(!cindervane_pauses_vocal("glide", false));
 }
 static AUDIO: Mutex<Option<HashMap<i32, AudioState>>> = Mutex::new(None);
 fn forget(id: i32) {
@@ -692,6 +739,13 @@ pub fn tick_clip(
     let (pause_vocal, mute_vocal) = ambient_gate(name, juvenile, sitting, targeting);
     let cindervane_attack = name == "cindervane"
         && (crate::combat::active_attack(mob).is_some() || crate::combat::fire_active(mob));
+    let cindervane_busy = name == "cindervane"
+        && cindervane_pauses_vocal(
+            clip,
+            crate::combat::flexing(mob)
+                || crate::combat::sitting_transition(mob)
+                || crate::rider_flight::landing_locked(mob.id(), now),
+        );
     let volitans_busy = name == "volitans"
         && (crate::combat_volitans::sleep_blocked(mob)
             || crate::combat_volitans::rescue_blocked(mob)
@@ -714,6 +768,7 @@ pub fn tick_clip(
         && !sleeping
         && !riding
         && !cindervane_attack
+        && !cindervane_busy
         && !volitans_busy
         && !ignivorus_busy
         && !atroxiia_busy
@@ -733,7 +788,7 @@ pub fn tick_clip(
             return;
         }
         let voice = profile.and_then(|p| {
-            if matches!(name, "varasuchus" | "raevyx") && sleeping {
+            if matches!(name, "cindervane" | "varasuchus" | "raevyx") && sleeping {
                 state.varasuchus_sleep_until = now + 10;
             }
             if state.remaining == 0 {

@@ -271,7 +271,12 @@ fn extract(bag: &mut Bag, raw: &[u8], limit: u32, native: &impl filters::Native)
     Some(moved)
 }
 
-fn candidates(store: &Store, snapshot: &InventorySnapshot) -> Option<Vec<u64>> {
+fn candidates(
+    world: World<'_>,
+    player: Entity<'_>,
+    store: &Store,
+    snapshot: &InventorySnapshot,
+) -> Option<Vec<u64>> {
     let active = ACTIVE.try_lock().ok()?;
     let mut result = Vec::new();
     for index in [38, 40].into_iter().chain(0..36) {
@@ -280,6 +285,7 @@ fn candidates(store: &Store, snapshot: &InventorySnapshot) -> Option<Vec<u64>> {
         };
         if store.root_lockout(id, tier).is_some()
             || !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+            || !no_foreign_carrier(world, Some(player.id()), id)
             || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
             || active.contains_key(&id)
         {
@@ -467,7 +473,7 @@ fn pickup_inner(
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
     let snapshot = host.transfers.snapshot(player)?;
-    let ids = candidates(&store, &snapshot)?;
+    let ids = candidates(world, player, &store, &snapshot)?;
     let info = host.stacks.info(raw)?;
     let count = amount(raw)?;
     let mut remaining = count;
@@ -599,7 +605,7 @@ fn pick_inner(world: World<'_>, player: Entity<'_>, raw: &[u8]) -> Option<bool> 
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
     let snapshot = host.transfers.snapshot(player)?;
-    let ids = candidates(&store, &snapshot)?;
+    let ids = candidates(world, player, &store, &snapshot)?;
     let limit = host.stacks.info(raw)?.max_count;
     let selected = pick_slot(&snapshot)?;
     // Native inventory selection takes precedence, even if a matching
@@ -759,7 +765,7 @@ fn refill(world: World<'_>, player: Entity<'_>) -> Option<bool> {
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
     let snapshot = host.transfers.snapshot(player)?;
-    let ids = candidates(&store, &snapshot)?;
+    let ids = candidates(world, player, &store, &snapshot)?;
     let mut slots = snapshot.slots.clone();
     let mut changed = false;
     for &id in &ids {

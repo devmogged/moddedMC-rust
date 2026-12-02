@@ -230,6 +230,16 @@ pub fn order_name(mob: Entity<'_>) -> &'static str {
     }
 }
 
+pub(crate) fn clear_cindervane_sit_order(mob: Entity<'_>) {
+    let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let (Some(mut state), Some(mobs)) = (tamed(mob), MOBS.get())
+        && state.order == Order::Sit
+    {
+        state.order = Order::Follow;
+        mobs.set_state(mob, &state.encode());
+    }
+}
+
 /// Save the command before the sleep component temporarily orders a tamed dragon to sit.
 pub(crate) fn sleep_lock_command(mob: Entity<'_>, name: &str) -> Option<i32> {
     let mut state = tamed(mob)?;

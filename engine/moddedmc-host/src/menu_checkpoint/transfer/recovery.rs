@@ -34,7 +34,7 @@ impl Storage for StartupStorage<'_> {
                 root: self.root,
             }
             .read(target),
-            Target::Archive(_) => Err(ReplayError::Unavailable),
+            Target::Archive(_) | Target::Publication(_) => Err(ReplayError::Unavailable),
         }
     }
 
@@ -56,7 +56,7 @@ impl Storage for StartupStorage<'_> {
                 root: self.root,
             }
             .apply(edit),
-            Target::Archive(_) => Err(ReplayError::Unavailable),
+            Target::Archive(_) | Target::Publication(_) => Err(ReplayError::Unavailable),
         }
     }
 }
