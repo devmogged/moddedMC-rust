@@ -14,6 +14,7 @@ use std::collections::HashSet;
 
 mod air;
 mod breath;
+mod leap;
 mod skyfall;
 
 pub const TARGETING: u64 = 110;
@@ -90,6 +91,7 @@ impl Attack {
 #[serde(default)]
 struct State {
     phase_two: bool,
+    wild_phase_target: Option<i32>,
     ultimate_used: bool,
     attack: Option<Attack>,
     age: i32,
@@ -132,6 +134,7 @@ struct State {
     skyfall_transition: bool,
     skyfall_wait_landing: bool,
     skyfall_idle_until: Option<i64>,
+    leap: leap::State,
     roar_cosmetic: bool,
     breath_opening_emitted: bool,
     breath_visual_direction: Option<[f64; 3]>,
@@ -167,18 +170,28 @@ impl State {
         }
     }
 
-    fn follow_range(&self) -> f64 {
-        if self.phase_two { 160.0 } else { 128.0 }
+    fn follow_range(&self, tamed: bool) -> f64 {
+        if !tamed
+            && (self.phase_two
+                || self.attack == Some(Attack::Skyfall)
+                || self.skyfall_wait_landing
+                || self.skyfall_idle_until.is_some())
+        {
+            160.0
+        } else {
+            128.0
+        }
     }
 
     fn sync_follow_range(&self, mob: Entity<'_>) {
         if let Some(attributes) = crate::ATTRIBUTE_MODIFIERS.get() {
-            if self.phase_two {
+            let bonus = self.follow_range(taming::is_tamed(mob)) - 128.0;
+            if bonus > 0.0 {
                 attributes.set(
                     mob,
                     "minecraft:follow_range",
                     PHASE_TWO_RANGE_MODIFIER,
-                    self.follow_range() - 128.0,
+                    bonus,
                     moddedmc_api::mobs::AttributeOperation::AddValue,
                     false,
                 );
@@ -186,6 +199,23 @@ impl State {
                 attributes.remove(mob, "minecraft:follow_range", PHASE_TWO_RANGE_MODIFIER);
             }
         }
+    }
+
+    fn dismount_phase(&mut self, tick: i64) {
+        if self.phase_two {
+            self.phase_two = false;
+            self.phase_ready = tick + 40;
+            self.phase_animation = None;
+            self.locked_until = 0;
+        }
+    }
+
+    fn end_wild_phase(&mut self, tick: i64) {
+        self.dismount_phase(tick);
+        self.ultimate_used = false;
+        self.wild_phase_target = None;
+        self.skyfall_wait_landing = false;
+        self.skyfall_idle_until = None;
     }
 
     fn step_height(&self, mounted: bool) -> f64 {
@@ -759,7 +789,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     let range = mob
         .attribute_value("minecraft:follow_range")
-        .unwrap_or_else(|| s.follow_range());
+        .unwrap_or_else(|| s.follow_range(taming::is_tamed(mob)));
     if ai.target(mob).is_some_and(|id| {
         target_at(world, mob, id).is_none_or(|(at, _)| length(sub(at, view.position)) > range)
     }) {
@@ -1183,41 +1213,6 @@ fn strike_with_direction(
         })
         .unwrap_or(false)
 }
-fn area(
-    world: World<'_>,
-    mob: Entity<'_>,
-    center: [f64; 3],
-    radius: f64,
-    height: f64,
-    hit: Hit,
-    seen: &mut HashSet<i32>,
-) {
-    let Some(entities) = ENTITIES.get() else {
-        return;
-    };
-    for id in entities.entities_in(
-        world,
-        add(center, [-radius, -height, -radius]),
-        add(center, [radius, height, radius]),
-        mob.id(),
-    ) {
-        if seen.contains(&id) {
-            continue;
-        }
-        if target_at(world, mob, id).is_some_and(|(at, _)| {
-            let d = sub(at, center);
-            if radius == height {
-                length(d) <= radius
-            } else {
-                d[0].hypot(d[2]) <= radius && d[1].abs() <= height
-            }
-        }) && strike(world, mob, id, center, hit)
-        {
-            seen.insert(id);
-        }
-    }
-}
-
 fn radial_melee_targets(
     world: World<'_>,
     mob: Entity<'_>,
@@ -1281,6 +1276,9 @@ fn start_wing(s: &mut State, tick: i64) {
 
 pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
     let s = State::load(mob);
+    if now() < s.leap.recovery_until || (s.attack == Some(Attack::Leap) && s.leap.impact) {
+        return Some("leap_impact");
+    }
     if now() < s.flex_until {
         return Some("flex");
     }
@@ -1341,7 +1339,7 @@ pub(crate) fn collision_clips(
             })
         }
     } else if s.attack == Some(Attack::Leap) {
-        (s.age >= 30).then_some("leap_impact")
+        s.leap.impact.then_some("leap_impact")
     } else {
         clip(mob)
     };
@@ -1468,6 +1466,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if s.attack == Some(Attack::Skyfall) {
                 skyfall::unlock(mob, &mut s);
             }
+            leap::cancel(mob, &mut s);
             s.skyfall_transition = false;
             s.skyfall_wait_landing = false;
             s.skyfall_idle_until = None;
@@ -1482,12 +1481,28 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             } else {
                 learning::observe(mob, None, !view.on_ground);
             }
-            s.phase_two = false;
-            s.ultimate_used = false;
+            if !eligible(mob) || taming::is_tamed(mob) {
+                s.phase_two = false;
+                s.ultimate_used = false;
+                s.wild_phase_target = None;
+            }
             s.save(mob);
             ai.stop(mob);
         }
         goal_phase::TICK => {
+            if s.attack == Some(Attack::Leap) {
+                s.age += 1;
+                if leap::tick(world, mob, &mut s, view) {
+                    s.attack = None;
+                    s.ready[Attack::Leap.index()] = now() + 140;
+                }
+                s.save(mob);
+                return false;
+            }
+            if now() < s.leap.recovery_until {
+                ai.stop(mob);
+                return false;
+            }
             if skyfall::advance_transition(world, mob, &mut s, view) {
                 s.save(mob);
                 return false;
@@ -1694,6 +1709,9 @@ fn begin_ai_attack(
     s.target = id;
     s.age = 0;
     s.hit.clear();
+    if attack == Attack::Leap {
+        leap::start(s, view.yaw);
+    }
     if attack == Attack::Breath {
         let ready_aim = s
             .breath_visual_direction
@@ -2015,30 +2033,6 @@ fn tick_attack(
             }
         }
         Attack::Skyfall => skyfall::tick(world, mob, s, at, yaw),
-        // shortcut: ground movement during leap uses host motion rather than Java's scripted arc.
-        Attack::Leap if age == 20 => {
-            mob.change(&EntityChange {
-                mask: SET_MOTION,
-                motion: [f[0] * 2.1, 1.5, f[2] * 2.1],
-                ..Default::default()
-            });
-        }
-        Attack::Leap if age == 30 => {
-            area(
-                world,
-                mob,
-                at,
-                20.0,
-                20.0,
-                melee(
-                    crate::dragon_config::damage("ignivorus", "leap_slam", 50.0),
-                    0,
-                    5.5,
-                    0.8,
-                ),
-                &mut seen,
-            );
-        }
         _ => {}
     }
 }
@@ -2283,12 +2277,20 @@ fn rider_cooldown(a: Attack) -> i64 {
         Attack::Breath => 40,
         Attack::Roar => 50,
         Attack::Skyfall => 0,
-        Attack::Leap => 140,
+        Attack::Leap => 0,
     }
 }
 
+fn rider_ability_blocked(s: &State, a: Attack) -> bool {
+    (s.phase_two && a == Attack::Slam) || (s.bulldoze && matches!(a, Attack::Bite | Attack::Slam))
+}
+
 fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> bool {
-    if s.attack.is_some() || now() < s.locked_until || s.bulldoze || now() < s.ready[a.index()] {
+    if s.attack.is_some()
+        || now() < s.locked_until
+        || rider_ability_blocked(s, a)
+        || now() < s.ready[a.index()]
+    {
         return false;
     }
     let Some(v) = mob.view() else {
@@ -2309,6 +2311,9 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
     }
     s.attack = Some(a);
     s.age = 0;
+    if a == Attack::Leap {
+        leap::start(s, v.yaw);
+    }
     if a == Attack::Breath {
         s.reset_breath_trial();
         crate::multipart::breath_trigger(world, mob, "fire_breath_start");
@@ -2349,6 +2354,9 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
 }
 
 fn finish_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) {
+    if s.attack == Some(Attack::Leap) {
+        leap::cancel(mob, s);
+    }
     if let Some(a) = s.attack.take() {
         s.ready[a.index()] = now() + rider_cooldown(a);
         if a == Attack::Breath {
@@ -2424,6 +2432,10 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
     let locked =
         now() < s.locked_until || crate::rider_flight::landing_locked(mob.id(), tick_count());
     if locked && !released {
+        s.save(mob);
+        return;
+    }
+    if custom_action_blocked(&s, action) {
         s.save(mob);
         return;
     }
@@ -2532,6 +2544,10 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
                 && v.on_ground
                 && !s.phase_two
                 && !wet(world, mob)
+                && !matches!(
+                    crate::rider_flight::visual_clip(mob.id(), tick_count()),
+                    Some("takeoff" | "landing" | "landed")
+                )
                 && s.attack.is_none()
                 && !s.bulldoze
                 && now() >= s.locked_until
@@ -2541,6 +2557,9 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
             s.flex_ready = now() + 200;
             s.locked_until = s.flex_until;
             s.phase_animation = None;
+            if let Some(ai) = MOB_AI.get() {
+                ai.stop(mob);
+            }
             mob.change(&EntityChange {
                 mask: SET_MOTION,
                 motion: [0.0; 3],
@@ -2625,6 +2644,14 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
     s.save(mob);
 }
 
+fn custom_action_blocked(s: &State, action: &str) -> bool {
+    (s.bulldoze || s.attack == Some(Attack::Leap))
+        && !matches!(
+            action,
+            "saintsdragons:accelerate" | "moddedmc:double_tap/forward" | "moddedmc:double_tap/back"
+        )
+}
+
 /// Rider ability clocks run from the ambient goal, independently of the mounted movement goal.
 fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
     let Some(id) = s.rider else {
@@ -2649,6 +2676,8 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
         }) != Some(true)
     {
         finish_rider(world, mob, s);
+        leap::cancel(mob, s);
+        s.dismount_phase(now());
         s.rider = None;
         s.primary_since = None;
         s.dismount_bulldoze(now());
@@ -2677,6 +2706,13 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
         }
     }
     if let Some(a) = s.attack {
+        if a == Attack::Leap {
+            s.age += 1;
+            if leap::tick(world, mob, s, v) {
+                s.attack = None;
+            }
+            return true;
+        }
         if a == Attack::Slam && !v.on_ground {
             finish_rider(world, mob, s);
             return true;
@@ -2971,7 +3007,8 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
     }
     learning::expire(mob);
     let mut s = State::load(mob);
-    if tick_rider(world, mob, &mut s) {
+    let phase_changed = tick_wild_phase(world, mob, &mut s);
+    if tick_rider(world, mob, &mut s) || phase_changed {
         s.save(mob);
     }
     let mounted = MOBS
@@ -2983,6 +3020,44 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
     }
     s.sync_follow_range(mob);
     breath::tick(world, mob);
+}
+
+fn tick_wild_phase(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
+    if taming::is_tamed(mob)
+        || !(s.skyfall_wait_landing
+            || s.skyfall_idle_until.is_some()
+            || (s.phase_two && s.ultimate_used))
+    {
+        return false;
+    }
+    let current = MOB_AI.get().and_then(|ai| ai.target(mob));
+    let dead = |id| {
+        ENTITIES.get().and_then(|entities| {
+            entities.with_entity(world, id, |e| {
+                e.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
+            })
+        }) == Some(true)
+    };
+    if s.wild_phase_target.is_some_and(dead) || current.is_some_and(dead) {
+        if s.phase_two {
+            tracked_sound(
+                world,
+                mob,
+                mob.view().map_or([0.0; 3], |v| v.position),
+                "phase2_exit",
+                1.0,
+                1.0,
+                38,
+            );
+        }
+        s.end_wild_phase(now());
+        return true;
+    }
+    if current.is_some() && current != s.wild_phase_target {
+        s.wild_phase_target = current;
+        return true;
+    }
+    false
 }
 
 /// Stop custom motion, pending attacks and traveling fire when death starts.
@@ -3035,9 +3110,66 @@ mod tests {
     #[test]
     fn phase_two_adds_thirty_two_to_follow_range() {
         let mut s = State::default();
-        assert_eq!(s.follow_range(), 128.0);
+        assert_eq!(s.follow_range(false), 128.0);
+        s.attack = Some(Attack::Skyfall);
+        assert_eq!(s.follow_range(false), 160.0);
+        s.attack = None;
+        s.skyfall_wait_landing = true;
+        assert_eq!(s.follow_range(false), 160.0);
+        s.skyfall_wait_landing = false;
+        s.skyfall_idle_until = Some(10);
+        assert_eq!(s.follow_range(false), 160.0);
+        s.skyfall_idle_until = None;
         s.phase_two = true;
-        assert_eq!(s.follow_range(), 160.0);
+        assert_eq!(s.follow_range(false), 160.0);
+        assert_eq!(s.follow_range(true), 128.0);
+    }
+
+    #[test]
+    fn dismount_ends_phase_with_forty_tick_cooldown() {
+        let mut s = State {
+            phase_two: true,
+            locked_until: 130,
+            ..Default::default()
+        };
+        s.dismount_phase(100);
+        assert!(!s.phase_two);
+        assert_eq!(s.phase_ready, 140);
+        assert_eq!(s.locked_until, 0);
+    }
+
+    #[test]
+    fn wild_phase_end_clears_pending_transition_and_rearms_ultimate() {
+        let mut s = State {
+            phase_two: true,
+            ultimate_used: true,
+            wild_phase_target: Some(5),
+            skyfall_wait_landing: true,
+            skyfall_idle_until: Some(110),
+            ..Default::default()
+        };
+        s.end_wild_phase(100);
+        assert!(!s.phase_two && !s.ultimate_used && !s.skyfall_wait_landing);
+        assert!(s.wild_phase_target.is_none() && s.skyfall_idle_until.is_none());
+    }
+
+    #[test]
+    fn phase_and_bulldoze_filter_rider_actions() {
+        let mut s = State {
+            phase_two: true,
+            ..Default::default()
+        };
+        assert!(rider_ability_blocked(&s, Attack::Slam));
+        assert!(!rider_ability_blocked(&s, Attack::Bite));
+        s.bulldoze = true;
+        assert!(rider_ability_blocked(&s, Attack::Bite));
+        assert!(!rider_ability_blocked(&s, Attack::Roar));
+        assert!(custom_action_blocked(&s, "saintsdragons:ascend"));
+        assert!(!custom_action_blocked(&s, "saintsdragons:accelerate"));
+        s.bulldoze = false;
+        s.attack = Some(Attack::Leap);
+        assert!(custom_action_blocked(&s, "saintsdragons:flex"));
+        assert_eq!(rider_cooldown(Attack::Leap), 0);
     }
 
     #[test]
