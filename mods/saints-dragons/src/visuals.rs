@@ -658,6 +658,11 @@ fn draw(
             }
             let clip = select(&mut rig.pose);
             crate::audio::tick_clip(world, mob, species, view, clip, tick_count());
+            let clip = if species == "nulljaw" {
+                crate::audio::nulljaw_vocal_clip(mob.id(), tick_count(), clip)
+            } else {
+                clip
+            };
             let appearance = rig.appearance.unwrap_or_else(|| Appearance::load(mob));
             if (clip != rig.clip
                 || species_changed
@@ -731,6 +736,11 @@ fn draw(
             let mut pose = Pose::new(view);
             let clip = select(&mut pose);
             crate::audio::tick_clip(world, mob, species, view, clip, tick_count());
+            let clip = if species == "nulljaw" {
+                crate::audio::nulljaw_vocal_clip(mob.id(), tick_count(), clip)
+            } else {
+                clip
+            };
             let appearance = Appearance::load(mob);
             let body = body_stack(species, clip, appearance, link, hidden, equipment);
             let mut ids = [0; PARTS];

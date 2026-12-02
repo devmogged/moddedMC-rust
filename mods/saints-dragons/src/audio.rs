@@ -712,6 +712,27 @@ struct AudioState {
     investigating: bool,
     varasuchus_sleep_until: u64,
     hurt_until: u64,
+    nulljaw_grumble: Option<(&'static str, u64)>,
+}
+
+fn nulljaw_grumble_animation(index: usize, now: u64) -> (&'static str, u64) {
+    let (clip, ticks) = [("grumble1", 41), ("grumble2", 34), ("grumble3", 35)][index];
+    (clip, now + ticks)
+}
+
+pub(crate) fn nulljaw_vocal_clip(id: i32, now: u64, movement: &'static str) -> &'static str {
+    // shortcut: the single rig controller cannot blend vocal and movement clips.
+    if !matches!(movement, "idle" | "hover") {
+        return movement;
+    }
+    AUDIO
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|all| all.get(&id))
+        .and_then(|state| state.nulljaw_grumble)
+        .filter(|(_, until)| now < *until)
+        .map_or(movement, |(clip, _)| clip)
 }
 
 fn cindervane_pauses_vocal(clip: &str, locked: bool) -> bool {
@@ -844,12 +865,15 @@ pub fn tick_clip(
                 return None;
             }
             state.remaining = p.delay(false);
-            if mute_vocal || vara_ability || raevyx_ability || clip == "hurt" {
+            if mute_vocal || vara_ability || raevyx_ability || (clip == "hurt" && name != "nulljaw") {
                 return None;
             }
             let i = p.voice(random_float());
             Some((i, p.voices[i]))
         });
+        if name == "nulljaw" && let Some((index, _)) = voice {
+            state.nulljaw_grumble = Some(nulljaw_grumble_animation(index, now));
+        }
         let transition = state
             .on_ground
             .filter(|old| *old != view.on_ground)
@@ -973,6 +997,16 @@ fn volitans_pauses_vocal(clip: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn nulljaw_grumbles_select_the_matching_released_animation() {
+        for (index, clip, ticks) in [
+            (0, "grumble1", 41),
+            (1, "grumble2", 34),
+            (2, "grumble3", 35),
+        ] {
+            assert_eq!(nulljaw_grumble_animation(index, 100), (clip, 100 + ticks));
+        }
+    }
     #[test]
     fn nulljaw_vocal_profile_durations_and_centered_pitch() {
         for (cue, ticks) in [
