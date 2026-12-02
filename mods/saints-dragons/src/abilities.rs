@@ -906,7 +906,7 @@ fn fire_aura(world: World<'_>, mob: Entity<'_>) {
     else {
         return;
     };
-    terrain::aura(world, view.position);
+    let center = add(view.position, [0.0, (body.max[1] - body.min[1]) * 0.5, 0.0]);
     let (min, max) = fire_aura_bounds(body.min, body.max, true);
     for id in entities.entities_in(world, min, max, mob.id()) {
         entities.with_entity(world, id, |target| {
@@ -939,7 +939,6 @@ fn fire_aura(world: World<'_>, mob: Entity<'_>) {
         });
     }
     let (min, max) = fire_aura_bounds(body.min, body.max, false);
-    let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
     for id in entities.entities_in(world, min, max, mob.id()) {
         entities.with_entity(world, id, |target| {
             if !enemy(world, mob, target)
@@ -954,22 +953,18 @@ fn fire_aura(world: World<'_>, mob: Entity<'_>) {
                 configured_damage("fire_body", 3.0),
             );
             mobs.set_on_fire(target, 80);
-            if let Some(at) = target.view() {
-                let delta = offset(at.position, center);
-                let length = length_squared(delta).sqrt();
-                if length > 0.01 {
-                    target.change(&EntityChange {
-                        mask: SET_MOTION,
-                        motion: add(
-                            at.motion,
-                            [delta[0] / length * 0.15, 0.05, delta[2] / length * 0.15],
-                        ),
-                        ..EntityChange::default()
-                    });
-                }
+            if let Some(at) = target.view()
+                && let Some(push) = fire_aura_push(offset(at.position, center))
+            {
+                target.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: add(at.motion, push),
+                    ..EntityChange::default()
+                });
             }
         });
     }
+    terrain::aura(world, center);
     if tick_count().is_multiple_of(5)
         && let Some(effects) = EFFECTS.get()
     {
@@ -982,6 +977,14 @@ fn fire_aura(world: World<'_>, mob: Entity<'_>) {
             12,
         );
     }
+}
+
+fn fire_aura_push(delta: [f64; 3]) -> Option<[f64; 3]> {
+    let squared = length_squared(delta);
+    (squared > 1e-4).then(|| {
+        let length = squared.sqrt();
+        [delta[0] / length * 0.15, 0.05, delta[2] / length * 0.15]
+    })
 }
 
 fn fire_aura_bounds(min: [f64; 3], max: [f64; 3], allies: bool) -> ([f64; 3], [f64; 3]) {
@@ -1249,6 +1252,15 @@ pub fn effects(world: World<'_>, mob: Entity<'_>, shots: &mut Vec<Shot>, fire: b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fire_body_push_normalizes_three_axes_and_ignores_coincident_targets() {
+        assert!(fire_aura_push([0.001, 0.0, 0.0]).is_none());
+        let push = fire_aura_push([3.0, 4.0, 0.0]).unwrap();
+        for (actual, expected) in push.into_iter().zip([0.09, 0.05, 0.0]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+    }
 
     #[test]
     fn slash_search_and_fallback_follow_the_full_look_vector() {

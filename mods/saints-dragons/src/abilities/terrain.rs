@@ -104,7 +104,7 @@ fn unit_random() -> f64 {
 }
 
 /// CindervaneFireBodyAbility.applyFireAura: six samples each tick, with 12% ignition chance.
-pub(super) fn aura(world: World<'_>, position: [f64; 3]) {
+pub(super) fn aura(world: World<'_>, center: [f64; 3]) {
     if !griefing(world) {
         return;
     }
@@ -113,14 +113,18 @@ pub(super) fn aura(world: World<'_>, position: [f64; 3]) {
         let radius = 0.5 + unit_random() * 3.0;
         let height = unit_random() * 2.5;
         if unit_random() <= 0.12 {
-            let pos = cell([
-                position[0] + angle.cos() * radius,
-                position[1] + 1.375 - 1.25 + height - 0.5,
-                position[2] + angle.sin() * radius,
-            ]);
+            let pos = aura_sample(center, angle, radius, height);
             ignite(world, pos, true);
         }
     }
+}
+
+fn aura_sample(center: [f64; 3], angle: f64, radius: f64, height: f64) -> Pos {
+    cell([
+        center[0] + angle.cos() * radius,
+        center[1] - 1.25 + height - 0.5,
+        center[2] + angle.sin() * radius,
+    ])
 }
 
 fn cooking_positions(position: [f64; 3]) -> impl Iterator<Item = Pos> {
@@ -388,6 +392,14 @@ pub(super) fn crash_ignite(world: World<'_>, position: [f64; 3]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn aura_ignition_samples_follow_the_actual_body_center() {
+        let low = aura_sample([0.0, 11.0, 0.0], 0.0, 2.0, 0.5);
+        let high = aura_sample([0.0, 14.0, 0.0], 0.0, 2.0, 0.5);
+        assert_eq!((low.x, low.y, low.z), (2, 9, 0));
+        assert_eq!((high.x, high.y, high.z), (2, 12, 0));
+    }
 
     #[test]
     fn crash_imprint_is_a_shallow_parabolic_bowl() {
