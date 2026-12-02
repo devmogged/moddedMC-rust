@@ -96,6 +96,7 @@ const CINDERVANE_ATTRIBUTES: &[(&str, f64)] = &[
     ("minecraft:flying_speed", 0.60),
     ("minecraft:movement_speed", 0.30),
     ("minecraft:follow_range", 64.0),
+    ("minecraft:step_height", 1.1),
     ("minecraft:knockback_resistance", 0.0),
     ("minecraft:attack_damage", 0.0),
     ("minecraft:fall_damage_multiplier", 0.0),
@@ -653,6 +654,16 @@ const fn number(parent: Option<u32>, name: &str, tag: Option<u64>) -> Node<'_> {
 }
 
 moddedmc_api::export_mod!(SaintsDragons);
+
+#[test]
+fn cindervane_step_height_matches_constructor() {
+    let height = CINDERVANE_ATTRIBUTES
+        .iter()
+        .find(|(key, _)| *key == "minecraft:step_height")
+        .unwrap()
+        .1;
+    assert!((height - 1.1).abs() < 1e-9);
+}
 
 /// The SDK keeps one placement callback per mod, so every block that customizes placement routes through here.
 fn place_block(placement: content::Placement<'_>) -> Option<u32> {
