@@ -40,7 +40,9 @@ coordinator owns packaging and live scenario execution.
   preserve unrelated stack components and reject a concurrent offhand swap.
   Native equipment synchronization applies the changed damage/speed and
   exposes them in stock attribute tooltips. Release-specific warning text,
-  nonplayer inventory ticks and live multiplayer verification remain pending.
+  live multiplayer verification remains pending. Nonplayer living entities
+  update equipped weapon penalties from the actual offhand snapshot and
+  refresh heavy-shield and jousting slowness in their correct slots.
   Custom shield damage overflow, sword blocking,
   armor piercing, silver undead damage, flame laceration, halberd
   dismount, lance charge and ranged draw/velocity behavior require additional

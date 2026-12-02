@@ -370,6 +370,42 @@ fn armor_color(path: &str) -> Option<i32> {
     })
 }
 
+fn living_equipment_tick(
+    _: World<'_>,
+    entity: entities::Entity<'_>,
+    stacks: [&[u8]; 6],
+) -> [Option<Vec<u8>>; 6] {
+    let (heavy, jousting, replacements) = living_equipment_updates(stacks);
+    if heavy {
+        entity.add_effect("minecraft:slowness", 40, 0, false, false);
+    }
+    if jousting {
+        entity.add_effect("minecraft:slowness", 40, 1, false, false);
+    }
+    replacements
+}
+
+fn living_equipment_updates(stacks: [&[u8]; 6]) -> (bool, bool, [Option<Vec<u8>>; 6]) {
+    let ids = stacks.map(|bytes| {
+        let stack: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
+        match stack.get("id")? {
+            Value::String(id) => Some(id.clone()),
+            _ => None,
+        }
+    });
+    let heavy = [0, 5]
+        .into_iter()
+        .any(|slot| ids[slot].as_deref().is_some_and(heavy_shield));
+    let jousting = (1..=4).any(|slot| {
+        ids[slot]
+            .as_deref()
+            .is_some_and(|id| jousting_armor(35 + slot as u32, id))
+    });
+    let occupied = !stacks[5].is_empty();
+    let replacements = std::array::from_fn(|slot| penalty_stack(stacks[slot], occupied));
+    (heavy, jousting, replacements)
+}
+
 fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
     let Some(entities) = ENTITIES.get() else {
         return;
@@ -402,6 +438,7 @@ impl Mod for EpicKnights {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         bag::start()?;
         mob_equipment::start()?;
+        moddedmc_api::equipment::require()?.require_living_equipment_tick()?;
         moddedmc_api::container_loot::require()?.require_tables()?;
         let _ = ITEMS.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
@@ -421,6 +458,9 @@ impl Mod for EpicKnights {
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         mob_equipment::register(reg)?;
+        moddedmc_api::equipment::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_living_equipment_tick(reg, living_equipment_tick)?;
         moddedmc_api::crafting::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .finish_recipes(
@@ -727,6 +767,25 @@ mod tests {
         }))
         .unwrap();
         assert!(penalty_stack(&malformed, true).is_none());
+    }
+
+    #[test]
+    fn nonplayer_equipment_updates_follow_slots_and_restore_penalties() {
+        let stack =
+            |id: &str| fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": 1i32})).unwrap();
+        let pike = stack("magistuarmory:steel_pike");
+        let shield = stack("magistuarmory:steel_pavese");
+        let helm = stack("magistuarmory:stechhelm");
+        let (heavy, jousting, edits) =
+            living_equipment_updates([&pike, &[], &[], &[], &helm, &shield]);
+        assert!(heavy && jousting);
+        let penalized = edits[0].as_ref().unwrap();
+        assert!(edits[1..].iter().all(Option::is_none));
+        let (heavy, jousting, edits) =
+            living_equipment_updates([penalized, &helm, &[], &shield, &[], &[]]);
+        assert!(!heavy && !jousting);
+        assert!(edits[0].is_some());
+        assert!(penalty_stack(edits[0].as_ref().unwrap(), false).is_none());
     }
 
     #[test]
