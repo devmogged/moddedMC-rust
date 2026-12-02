@@ -2,6 +2,7 @@
 mod alligator_snapping_turtle;
 mod anteater;
 mod bald_eagle;
+mod banana_slug;
 mod bison;
 mod blue_jay;
 mod bunfungus;
@@ -526,6 +527,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if terrapin::owns(key) {
         return terrapin::goal(phase, key, world, mob);
     }
+    if banana_slug::owns(key) {
+        return banana_slug::goal(phase, key, world, mob);
+    }
     if rocky_roller::owns(key) {
         return rocky_roller::goal(phase, key, world, mob);
     }
@@ -833,6 +837,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == caiman::KIND {
         return caiman::spawn_rule(world, check);
     }
+    if check.kind == banana_slug::KIND {
+        return banana_slug::spawn_rule(world, check);
+    }
     if check.kind == rocky_roller::KIND {
         return rocky_roller::spawn_rule(world, check);
     }
@@ -922,6 +929,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(enderiophage::KIND) => enderiophage::hurt_allowed(world, mob, damage, amount),
         Some(dropbear::KIND) => dropbear::hurt_allowed(damage),
         Some(sugar_glider::KIND) => sugar_glider::hurt_allowed(damage),
+        Some(banana_slug::KIND) => banana_slug::hurt_allowed(damage),
         Some(rocky_roller::KIND) => {
             rocky_roller::reflect(world, mob, damage);
             rocky_roller::hurt_allowed(damage)
@@ -1047,6 +1055,7 @@ impl Mod for AlexsMobs {
         terrapin::require()?;
         devils_hole_pupfish::require()?;
         catfish::require()?;
+        banana_slug::require()?;
         rocky_roller::require()?;
         potoo::require()?;
         rhinoceros::require()?;
@@ -1170,6 +1179,7 @@ impl Mod for AlexsMobs {
         terrapin::register(reg)?;
         devils_hole_pupfish::register(reg)?;
         catfish::register(reg)?;
+        banana_slug::register(reg)?;
         rocky_roller::register(reg)?;
         potoo::register(reg)?;
         rhinoceros::register(reg)?;
@@ -1429,6 +1439,8 @@ mod tests {
             catfish::TEMPT,
             catfish::LANTERN,
             catfish::BOTTOM,
+            banana_slug::TEMPT,
+            banana_slug::WANDER,
             rocky_roller::MELEE,
             rocky_roller::IDLE_ROLL,
             rocky_roller::ROLL,
