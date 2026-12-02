@@ -93,22 +93,47 @@ pub(crate) fn volitans(world: World<'_>, mob: Entity<'_>, origin: Vec3, velocity
     let Some(owner) = MOBS.get().and_then(|m| m.uuid(mob)) else {
         return;
     };
+    let (poison_ticks, poison_level) = volitans_poison(
+        crate::dragon_config::extra("volitans", "poison_ball_poison_duration_ticks", 120.0),
+        crate::dragon_config::extra("volitans", "poison_ball_poison_level", 1.0),
+    );
     let shot = Charged {
         kind: Kind::Volitans {
             owner,
-            poison_ticks: 120,
-            poison_level: 0,
+            poison_ticks,
+            poison_level,
         },
         velocity,
         age: 0,
         travelled: 0.0,
         scale: 2.2,
         radius: 5.0,
-        damage: 12.0,
+        damage: crate::dragon_config::damage("volitans", "poison_ball", 12.0),
         lifetime: 200,
     };
     let size = shot.size();
     spawn_with_uuid(world, uuid(), origin, size, size, Effect::Charged(shot));
+}
+
+fn volitans_poison(duration: f64, level: f64) -> (i32, u8) {
+    let level = level.floor().clamp(0.0, 4.0) as u8;
+    // A disabled poison level has no representable amplifier in the SDK.
+    (
+        if level == 0 {
+            0
+        } else {
+            duration.round().max(0.0) as i32
+        },
+        level.saturating_sub(1),
+    )
+}
+
+#[test]
+fn volitans_poison_configuration_matches_level_and_duration() {
+    assert_eq!(volitans_poison(120.0, 1.0), (120, 0));
+    assert_eq!(volitans_poison(42.7, 3.9), (43, 2));
+    assert_eq!(volitans_poison(120.0, 0.0), (0, 0));
+    assert_eq!(volitans_poison(-2.0, 9.0), (0, 3));
 }
 
 impl Charged {
