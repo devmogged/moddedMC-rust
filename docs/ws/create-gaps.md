@@ -424,8 +424,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   items with complete components, stock-cart programming, relative ticker
   target and owner, and a stock-limited shopping basket. Owners select currency
   by clicking with an item and adjust its independent 1–100 quantity using
-  an empty-hand sneak-use dialog. The released in-world price-tag interaction
-  and rendering remain pending. Creating a basket does not debit currency
+  an empty-hand sneak-use dialog. Shop price tags now project the released
+  top or side model depending on the adjacent cloth or supporting face, and
+  display the configured currency stack. The fresh/restart
+  `create-logistics-price-tag.txt` scenario passed on artifact
+  `225A9587F68066941094B3ED9BDE58AE79D195FC9D554EAD39308EF42CC1E82A`:
+  occlusion changes, exact currency replacement, restart reconstruction and
+  removal cleanup. The generated resource pack contains both released models
+  and their texture. Exact value-box interaction, quantity overlay and real
+  client appearance remain pending. Creating a basket does not debit currency
   or withdraw stock. Checkout uses the #306 atomic player-slot/ticker
   transaction, with exact component payments, a 27-slot persistent register
   and addressed strict stock dispatch. The player and register commit together;
