@@ -9,6 +9,7 @@ mod equipment;
 mod feeder;
 mod food;
 mod grizzly;
+mod gust;
 mod guster;
 mod insects;
 mod jerboa;
@@ -701,6 +702,7 @@ impl Mod for AlexsMobs {
         alligator_snapping_turtle::require()?;
         mantis_shrimp::require()?;
         guster::require()?;
+        gust::require()?;
         warped_mosco::require()?;
         straddler::require()?;
         mungus::require()?;
@@ -778,6 +780,7 @@ impl Mod for AlexsMobs {
         alligator_snapping_turtle::register(reg)?;
         mantis_shrimp::register(reg)?;
         guster::register(reg)?;
+        gust::register(reg)?;
         warped_mosco::register(reg)?;
         straddler::register(reg)?;
         mungus::register(reg)?;
