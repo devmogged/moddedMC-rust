@@ -1297,6 +1297,7 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
         || tank::index(ctx.page).is_some()
         || battery::index(ctx.page).is_some()
         || processing::anvil_index(ctx.page).is_some()
+        || ctx.page == processing::SMELTING_PAGE
     {
         return true;
     }
@@ -1340,7 +1341,9 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     {
         return false;
     }
-    if tank::index(ctx.page).is_some() {
+    if ctx.page == processing::SMELTING_PAGE {
+        ctx.link.is_none() && slot < 2 && processing::safe_stack(stack)
+    } else if tank::index(ctx.page).is_some() {
         ctx.link.is_none() && tank::accepts(usize::from(slot), stack)
     } else if processing::anvil_index(ctx.page).is_some() {
         ctx.link.is_none() && processing::safe_stack(stack)
@@ -1376,6 +1379,19 @@ fn route(context: &[u8], stack: &[u8]) -> u64 {
     };
     if ctx.slots > PAGE_SIZE {
         return 0;
+    }
+    if ctx.page == processing::SMELTING_PAGE && processing::safe_stack(stack) {
+        // Fuel has a dedicated destination; the input's recipe is checked
+        // against the live world again in the managed change transaction.
+        return if crafting::require().is_ok_and(|craft| {
+            craft
+                .cooking_fuel(crafting::CookingKind::Smelting, stack)
+                .is_some()
+        }) {
+            2
+        } else {
+            1
+        };
     }
     let slots = if tank::index(ctx.page).is_some() {
         2.min(ctx.slots)
@@ -1425,6 +1441,55 @@ fn changed(mut event: ManagedChange<'_>) {
         .take(ctx.slots)
         .map(|slot| slot.map(<[u8]>::to_vec))
         .collect();
+    if ctx.page == processing::SMELTING_PAGE {
+        if ctx.link.is_some() || !store.valid_context(ctx) {
+            return;
+        }
+        let Some(bag) = store.bags.get_mut(&ctx.bag) else {
+            return;
+        };
+        let Some((index, mut state)) = processing::Smelting::in_bag(bag) else {
+            return;
+        };
+        let Some(xp) = state.replace_slots(world, &before, &slots) else {
+            return;
+        };
+        let Some(raw) = bag.upgrades[index]
+            .as_deref()
+            .and_then(|raw| state.encode(raw))
+        else {
+            return;
+        };
+        bag.upgrades[index] = Some(raw);
+        let snapshot = bag.clone();
+        if let Some(&key) = KEY.get()
+            && let Ok(bytes) = serde_json::to_vec(&store)
+            && event.change.commit(key, &bytes)
+        {
+            if let Ok(mut views) = ACTIVE.lock()
+                && let Some(view) = views.get_mut(&ctx.root().0)
+                && view.context == ctx
+            {
+                view.bag = Some(snapshot);
+                view.projection[..3].clone_from_slice(&slots);
+            }
+            drop(_lock);
+            if xp > 0
+                && let Some(host) = HOST.get()
+            {
+                host.entities
+                    .with_entity(world, ctx.owner.entity, |entity| {
+                        if ctx.owner.matches(entity)
+                            && let Some(player) = entity.as_player()
+                        {
+                            let p = player.position();
+                            let _ = host.mobs.award_experience(world, [p.x, p.y, p.z], xp);
+                        }
+                    });
+            }
+        }
+        return;
+    }
     if let Some(index) = processing::anvil_index(ctx.page) {
         if ctx.link.is_some() || !store.valid_context(ctx) {
             return;
@@ -1890,6 +1955,7 @@ fn open(
     let selector = (SELECTOR..SELECTOR + UPGRADES).contains(&page);
     let choice_page = processing::is_choice_page(page);
     let anvil_slot = processing::anvil_index(page);
+    let smelting_page = page == processing::SMELTING_PAGE;
     let jukebox_index = jukebox_slot(page);
     let tank_slot = tank::index(page);
     let battery_slot = battery::index(page);
@@ -1916,6 +1982,7 @@ fn open(
         && page != processing::PAGE
         && !choice_page
         && anvil_slot.is_none()
+        && !smelting_page
         && filter_slot.is_none()
         && jukebox_index.is_none()
         && tank_slot.is_none()
@@ -1953,6 +2020,11 @@ fn open(
     if anvil_slot.is_some() && (parent.is_some() || link.is_some()) {
         return false;
     }
+    if smelting_page
+        && (parent.is_some() || link.is_some() || processing::Smelting::in_bag(bag).is_none())
+    {
+        return false;
+    }
     if selector && (parent.is_some() || !bag.has_inception()) {
         drop(store_lock);
         player.action_bar("Nested backpack selector requires a parent with Inception.");
@@ -1968,6 +2040,7 @@ fn open(
             && xp_slot.is_none()
             && pump_slot.is_none()
             && anvil_slot.is_none()
+            && !smelting_page
             && bag.count(storage_page) == 0)
     {
         drop(store_lock);
@@ -1988,6 +2061,9 @@ fn open(
     let anvil_state = anvil_slot
         .and_then(|index| processing::Anvil::decode(bag.upgrades.get(index)?.as_deref()?));
     let anvil_preview = anvil_state.as_ref().and_then(|state| state.preview(player));
+    let smelting_state = smelting_page
+        .then(|| processing::Smelting::in_bag(&bag))
+        .flatten();
     let tank_state =
         tank_slot.and_then(|index| tank::Tank::decode(bag.upgrades.get(index)?.as_deref()?));
     let battery_state = battery_slot
@@ -2005,6 +2081,8 @@ fn open(
     }
     let contents = if xp_slot.is_some() || pump_slot.is_some() {
         &[][..]
+    } else if let Some((_, state)) = &smelting_state {
+        state.slots.as_slice()
     } else if anvil_slot.is_some() {
         let Some(state) = &anvil_state else {
             return false;
@@ -2140,6 +2218,9 @@ fn open(
         });
         stacks[..ctx.slots].clone_from_slice(contents);
     }
+    if smelting_page {
+        access[2].insert = false;
+    }
     let mut control = |slot: u8, target: u64, icon: &str| {
         controls.push(Control { slot, tag: target });
         stacks[usize::from(slot)] = match target {
@@ -2151,7 +2232,7 @@ fn open(
     };
     if choice_page {
         control(45, u64::from(processing::PAGE), "minecraft:arrow");
-    } else if anvil_slot.is_some() {
+    } else if anvil_slot.is_some() || smelting_page {
         control(45, u64::from(UPGRADES), "minecraft:arrow");
     } else if let Some((_, settings, (kind, advanced, _))) = &filter {
         control(45, u64::from(UPGRADES), "minecraft:arrow");
@@ -2336,6 +2417,17 @@ fn open(
                         processing::ANVIL_OPEN + slot as u64,
                         "minecraft:anvil",
                     );
+                } else if parent.is_none()
+                    && raw
+                        .as_deref()
+                        .and_then(processing::Smelting::decode)
+                        .is_some()
+                {
+                    control(
+                        9 + slot as u8,
+                        u64::from(processing::SMELTING_PAGE),
+                        "minecraft:furnace",
+                    );
                 }
             }
         }
@@ -2498,6 +2590,8 @@ fn open(
                 "stonecutting"
             }
         )
+    } else if smelting_page {
+        format!("{prefix}Smelting - input | fuel | output")
     } else if anvil_slot.is_some() {
         format!(
             "{prefix}Anvil - {}",
@@ -2619,6 +2713,7 @@ fn open(
         || xp_slot.is_some()
         || pump_slot.is_some()
         || anvil_slot.is_some()
+        || smelting_page
     {
         host.menus
             .open(&player, kind, ctx.menu, &title, managed, || Some(stacks))
@@ -2922,6 +3017,11 @@ fn action(event: Action<'_>) {
         } else {
             return;
         }
+    } else if ctx.page == UPGRADES
+        && ctx.link.is_none()
+        && event.tag == u64::from(processing::SMELTING_PAGE)
+    {
+        Destination::Page(processing::SMELTING_PAGE)
     } else if ctx.page == UPGRADES && ctx.link.is_none() && (64..71).contains(&event.tag) {
         Destination::Page(tank::FIRST_PAGE + (event.tag - 64) as u8)
     } else if ctx.page == UPGRADES && ctx.link.is_none() && (72..79).contains(&event.tag) {
@@ -3339,7 +3439,8 @@ fn tick_cooking(world: World<'_>, host: &Host, owner: Owner, id: u64, tier: u8) 
     }
     let voided = processing::filtered_void(bag);
     let (changed, xp) = processing::cooking_tick(world, bag, 20);
-    let changed = changed | voided;
+    let smelted = processing::smelting_tick(world, bag, 20);
+    let changed = changed | voided | smelted;
     if !changed {
         return 0;
     }
@@ -3358,10 +3459,19 @@ fn tick_cooking(world: World<'_>, host: &Host, owner: Owner, id: u64, tier: u8) 
         let context = views.get(&id).map(|view| view.context);
         let projection = views.get(&id).and_then(|view| {
             let ctx = view.context;
-            if ctx.bag != id || (ctx.page >= UPGRADES && ctx.page != processing::PAGE) {
+            if ctx.bag != id
+                || (ctx.page > UPGRADES
+                    && ctx.page != processing::PAGE
+                    && ctx.page != processing::SMELTING_PAGE)
+            {
                 return None;
             }
-            let page = bag.page(ctx.page)?;
+            let smelting = processing::Smelting::in_bag(bag);
+            let page = if ctx.page == processing::SMELTING_PAGE {
+                smelting.as_ref()?.1.slots.as_slice()
+            } else {
+                bag.page(ctx.page)?
+            };
             if page.len() != ctx.slots || view.projection.len() != SLOTS {
                 return None;
             }
@@ -3405,7 +3515,10 @@ fn tick_cooking(world: World<'_>, host: &Host, owner: Owner, id: u64, tier: u8) 
         }
         true
     };
-    let committed = if native_view
+    let native_projection = context.is_some_and(|ctx| {
+        ctx.page == processing::SMELTING_PAGE || (native_view && ctx.page != UPGRADES)
+    });
+    let committed = if native_projection
         && let (Some(ctx), Some(projection), Some(&kind)) = (context, &projection, KIND.get())
     {
         let mut access = vec![
@@ -3419,13 +3532,16 @@ fn tick_cooking(world: World<'_>, host: &Host, owner: Owner, id: u64, tier: u8) 
             take: true,
             insert: true,
         });
+        if ctx.page == processing::SMELTING_PAGE {
+            access[2].insert = false;
+        }
         host.menus
             .mutate(world, kind, ctx.menu, &access, projection, persist)
     } else {
         persist()
     };
     if committed
-        && !native_view
+        && !native_projection
         && projection.is_some()
         && let Some(context) = context
     {
@@ -3494,6 +3610,37 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool) {
                 let _ = host.mobs.award_experience(world, [p.x, p.y, p.z], xp);
             }
         });
+    }
+}
+
+fn tick_placed_smelting(world: World<'_>) {
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
+    let Ok(_lock) = STORE_LOCK.lock() else {
+        return;
+    };
+    let Some(mut store) = read(world) else {
+        return;
+    };
+    let mut changed = false;
+    for (&id, placement) in &store.placed {
+        if placement.dimension != dimension {
+            continue;
+        }
+        let [x, y, z] = placement.position;
+        let mut state = [content::UNLOADED_STATE];
+        if !world.read(&[moddedmc_api::abi::Pos { x, y, z }], &mut state)
+            || state[0] == content::UNLOADED_STATE
+        {
+            continue;
+        }
+        if let Some(bag) = store.bags.get_mut(&id) {
+            changed |= processing::smelting_tick(world, bag, 20);
+        }
+    }
+    if changed {
+        write(world, &store);
     }
 }
 
@@ -3566,6 +3713,9 @@ fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
         }
         if now.is_multiple_of(5) {
             carried_upgrades(world, host, now.is_multiple_of(20));
+        }
+        if now.is_multiple_of(20) {
+            tick_placed_smelting(world);
         }
         if now.is_multiple_of(5) {
             transfers::tick(world, host);
