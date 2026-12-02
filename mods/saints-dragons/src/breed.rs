@@ -310,7 +310,7 @@ fn ready(world: World<'_>, mob: Entity<'_>, breeder: &Breeder) -> bool {
 
 fn breeding_health(name: &str, health: f32, max: f32) -> bool {
     health > 0.0
-        && (!matches!(name, "volitans" | "ignivorus" | "varasuchus" | "stegonaut") || health >= max)
+        && (!matches!(name, "volitans" | "ignivorus" | "varasuchus" | "stegonaut" | "raevyx") || health >= max)
 }
 
 fn position(mob: Entity<'_>) -> Option<[f64; 3]> {
@@ -632,6 +632,12 @@ mod tests {
         assert!(!breeding_health("stegonaut", 99.0, 100.0));
         assert!(breeding_health("stegonaut", 100.0, 100.0));
         assert!(!breeding_health("stegonaut", 0.0, 100.0));
+    }
+
+    #[test]
+    fn raevyx_requires_full_health_to_breed() {
+        assert!(!breeding_health("raevyx", 99.9, 100.0));
+        assert!(breeding_health("raevyx", 100.0, 100.0));
     }
 
     #[test]
