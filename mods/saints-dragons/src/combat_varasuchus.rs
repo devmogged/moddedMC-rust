@@ -1506,7 +1506,8 @@ pub(crate) fn swimming_clip(mob: Entity<'_>, view: EntityView) -> &'static str {
     let input = if mounted {
         [s.last_forward, s.last_strafe]
     } else {
-        mob.body().map_or([0.0; 2], |body| [body.input[2], body.input[1]])
+        mob.body()
+            .map_or([0.0; 2], |body| [body.input[2], body.input[1]])
     };
     let navigating = !mounted
         && (MOB_AI.get().is_some_and(|ai| ai.navigating(mob))
