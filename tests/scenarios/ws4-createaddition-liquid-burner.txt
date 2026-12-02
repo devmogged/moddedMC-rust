@@ -22,12 +22,23 @@ await 5 No items were found
 cmd item replace entity tester weapon.mainhand with minecraft:coal 1
 wait 0.5
 bot use 2319 100 2319 north
+await 5 \[bot\] sound: entity\.blaze\.shoot
+await 5 \[bot\] sound: entity\.blaze\.ambient
 await-cmd 8 Test passed && execute if block 2319 100 2319 createaddition:liquid_blaze_burner[blaze=kindled,facing=north]
 cmd clear tester minecraft:coal 0
 await 5 No items were found
+cmd item replace entity tester weapon.mainhand with create:creative_blaze_cake
+wait 0.5
+bot use 2319 100 2319 north
+await 5 \[bot\] sound: entity\.blaze\.shoot
+await-cmd 8 Test passed && execute if block 2319 100 2319 createaddition:liquid_blaze_burner[blaze=seething,facing=north]
+await-cmd 5 Found 1 matching && clear tester create:creative_blaze_cake 0
 cmd item replace entity tester weapon.mainhand with minecraft:lava_bucket
 wait 0.5
 bot use 2321 100 2319 north
+await 5 \[bot\] sound: item\.bucket\.empty
+await 5 \[bot\] sound: entity\.blaze\.shoot
+await 5 \[bot\] sound: entity\.blaze\.ambient
 await-cmd 8 Test passed && execute if block 2321 100 2319 createaddition:liquid_blaze_burner[blaze=kindled,facing=west]
 await-cmd 8 has the following block data: 400$ && data get block 2321 100 2319 TankContent.Fluid.amount
 cmd clear tester minecraft:bucket 0
@@ -39,6 +50,7 @@ stop
 start
 botstart tester
 wait 3
+await-cmd 8 Test passed && execute if block 2319 100 2319 createaddition:liquid_blaze_burner[blaze=seething,facing=north]
 await-cmd 8 Test passed && execute if block 2321 100 2319 createaddition:liquid_blaze_burner[blaze=kindled,facing=west]
 await-cmd 8 has the following block data: 400$ && data get block 2321 100 2319 TankContent.Fluid.amount
 await-cmd 8 has the following block data: 1$ && data get block 2321 100 2319 fuelLevel
