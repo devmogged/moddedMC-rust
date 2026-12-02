@@ -63,6 +63,7 @@ mod pack6f_blocks;
 mod pack6f_extras;
 mod platypus;
 mod raccoon;
+mod rain_frog;
 mod rocky_roller;
 mod sea_bear;
 mod seagull;
@@ -448,6 +449,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if skelewag::owns(key) {
         return skelewag::goal(phase, key, world, mob);
     }
+    if rain_frog::owns(key) {
+        return rain_frog::goal(phase, key, world, mob);
+    }
     if giant_squid::owns(key) {
         return giant_squid::goal(phase, key, world, mob);
     }
@@ -791,6 +795,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == skelewag::KIND {
         return skelewag::spawn_rule(world, check);
     }
+    if check.kind == rain_frog::KIND {
+        return rain_frog::spawn_rule(world, check);
+    }
     if check.kind == underminer::KIND {
         return underminer::spawn_rule(world, check);
     }
@@ -855,6 +862,7 @@ struct AlexsMobs;
 fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
+        Some(rain_frog::KIND) => rain_frog::hurt(world, mob, damage, amount),
         Some(anteater::KIND) => anteater::hurt_allowed(world),
         Some(cachalot_whale::KIND) => cachalot_whale::hurt_allowed(damage),
         Some(giant_squid::KIND) => damage != "minecraft:in_wall",
@@ -1004,6 +1012,7 @@ impl Mod for AlexsMobs {
         giant_squid::require()?;
         sea_bear::require()?;
         skelewag::require()?;
+        rain_frog::require()?;
         comb_jelly::require()?;
         flying_fish::require()?;
         void_worm::require()?;
@@ -1118,6 +1127,7 @@ impl Mod for AlexsMobs {
         giant_squid::register(reg)?;
         sea_bear::register(reg)?;
         skelewag::register(reg)?;
+        rain_frog::register(reg)?;
         comb_jelly::register(reg)?;
         flying_fish::register(reg)?;
         void_worm::register(reg)?;
@@ -1435,6 +1445,11 @@ mod tests {
             skelewag::WATER,
             skelewag::ATTACK,
             skelewag::SWIM,
+            rain_frog::TEMPT,
+            rain_frog::AVOID,
+            rain_frog::BURROW,
+            rain_frog::WANDER,
+            rain_frog::ITEMS,
             void_worm::ATTACK,
             void_worm::IDLE,
             void_worm::TARGET,

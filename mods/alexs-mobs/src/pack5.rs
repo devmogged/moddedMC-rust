@@ -1170,6 +1170,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::giant_squid::KIND) => super::giant_squid::tick(world, mob),
         Some(super::sea_bear::KIND) => super::sea_bear::tick(world, mob),
         Some(super::skelewag::KIND) => super::skelewag::tick(world, mob),
+        Some(super::rain_frog::KIND) => super::rain_frog::tick(world, mob),
         Some(super::comb_jelly::KIND) => super::comb_jelly::tick(world, mob),
         Some(super::flying_fish::KIND) => super::flying_fish::tick(world, mob),
         Some(super::void_worm::KIND) => super::void_worm::tick(world, mob),
@@ -1223,6 +1224,7 @@ pub(super) fn lifecycle_travel(
         super::tusklin::KIND => super::tusklin::travel(world, mob),
         super::gelada_monkey::KIND => super::gelada_monkey::travel(mob),
         super::sea_bear::KIND => super::sea_bear::travel(mob),
+        super::rain_frog::KIND => super::rain_frog::travel(mob),
         super::tasmanian_devil::KIND => super::tasmanian_devil::travel(mob),
         super::maned_wolf::KIND => super::maned_wolf::travel(mob),
         ANACONDA
