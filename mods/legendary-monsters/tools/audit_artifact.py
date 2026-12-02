@@ -51,7 +51,7 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
     equipment = (MOD / "src/equipment.rs").read_text(encoding="utf-8")
     equipment_names = re.findall(r'register_item\(\s*defaults,\s*registry,\s*"([a-z0-9_]+)"', equipment)
     assert set(equipment_names) == {
-        "void_sword", "knights_sword", "annihilator_upgrade_smithing_template",
+        "void_sword", "knights_sword", "somber_key", "annihilator_upgrade_smithing_template",
         "annihilator_helmet", "annihilator_chestplate", "annihilator_leggings", "annihilator_boots",
         "enderitium_sword", "enderitium_pickaxe", "enderitium_axe",
         "enderitium_shovel", "enderitium_hoe", "enderitium_upgrade_smithing_template"
@@ -270,7 +270,7 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
                 assert f"assets/{NAMESPACE}/models/block/{base}_wall_{suffix}.json" in archive
         # The original models and textures are intentionally never copied.
         recipes = sorted((MOD / "resources/data/legendary_monsters/recipe").glob("*.json"))
-        assert len(recipes) == 99, f"unexpected locally shipped recipes: {len(recipes)}"
+        assert len(recipes) == 100, f"unexpected locally shipped recipes: {len(recipes)}"
         for recipe in recipes:
             archive_name = "data/legendary_monsters/recipe/" + recipe.name
             assert archive_name in archive, f"unknown source recipe {archive_name}"
