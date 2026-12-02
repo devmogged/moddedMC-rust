@@ -907,3 +907,29 @@ advancements and the negative gold-spool assertion survived restart. Fresh
 `ws4-createaddition-tag-advancements.txt` V1 passed on shared server
 469daebc1c1d, same packages, port and seed as above. Log
 `run/ca-tag-advancements-v1/scenario.log`. No registry or ABI changes.
+
+Liquid burner stationary visual projection: use the released inert, idle,
+active, super and super-active head partials, small/normal goggles and liquid
+hat. The hat is the exact jar geometry translated by 8 units in X/Z for the
+item-display pivot. Active pose uses the released basin/fluid-tank condition;
+head, hat and goggles are derived from live block state/NBT, never saved as
+entities. Discrete pose changes update existing displays; removal/unload
+clears them. Fresh/restart `ws4-createaddition-liquid-burner-visuals.txt` V1
+passes two independent burners, five head selections, small/normal goggles,
+two hats, restart without duplicate parts and complete removal across a
+second restart. All eight item definitions, referenced models and required
+hat/goggles/head textures are present in the generated resource pack.
+Source base 56fac48ae, shared server 708ecbb610b4, port 25610, seed 20261126.
+Create SHA-256 0CCC20A6F2C029FE3DF8F2B42FD82813B7DE948B39DB5CED4155098C7A062F81;
+Additions SHA-256 0F43326AB2B9CF96EF0C7FC5B59890C6BDA13ECC020E7C1937FF3219B8C3C1AC.
+Log `run/ca-burner-visual-v1/scenario.log`. Full workspace gate passed before
+packaging. Real-client yaw, placement and texture fidelity, viewer-local
+head tracking, bobbing, flame/rod effects and the original OBJ cage remain
+unverified or incomplete. No added block states.
+Fresh/restart regressions on the same packages: goggles, ordinary burner,
+fluid pipes, mixer/boiler heat and configured 2,000 mB capacity all pass.
+The first heat run attempted the RPM command before the motor BE existed;
+the scenario now waits for it and confirms 64 RPM. The first capacity run
+omitted the required config fixture; the corrected run seeds it before
+startup. Logs `run/ca-visual-regression-*-v1/scenario.log` (goggles, burner,
+pipes) and `run/ca-visual-regression-*-v2/scenario.log` (heat, config).

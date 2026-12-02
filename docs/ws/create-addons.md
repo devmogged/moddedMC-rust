@@ -38,6 +38,11 @@ post-#543 real pickup/reload/restart scenario passes native wire, plate and
 rod recipe unlocks, with an unrelated gold-spool unlock remaining false.
 See the acceptance ledger; client decoration/overlay remain separate checks.
 
+W1 liquid burner visuals: transient released head/hat/goggles parts select
+the live heat and basin/tank pose, and rebuild without duplication after
+restart. Native scenario and generated resource pack audit pass; client
+rendering, animation and OBJ cage/rods remain separate work. No new states.
+
 Branch: `ws/create-addons`. Survey date: 2026-11-20. The target server is Java 26.3; versions below are the **mod's own latest available releases**, even when built for another Minecraft version. Work in a separate `.mmc` crate for each addon. The Create host is provided by `mods/create`, and WS-0 owns the shared ABI and inter-mod services.
 
 ## M0: addon inventory and dependencies
