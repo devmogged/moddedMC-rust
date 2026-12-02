@@ -3425,6 +3425,11 @@ fn action(ctx: Action<'_>) {
         return;
     }
     if let Some((resource, amount)) = &session.request {
+        if session.role == Role::StorageMonitor
+            && !storage_monitor::request_enabled(ctx.world, session.site, resource)
+        {
+            return;
+        }
         if ctx.tag == request::START {
             match request::start(api, ctx.world, session.site, resource, *amount) {
                 Ok(()) => {
@@ -4104,17 +4109,31 @@ fn action(ctx: Action<'_>) {
                         }
                         return;
                     }
-                    let moved = storage_monitor::extract(
+                    match storage_monitor::extract(
                         api,
                         ctx.world,
                         session.site,
                         &ctx.player,
                         ctx.tag == storage_monitor::WITHDRAW_STACK,
-                    );
-                    if moved > 0 {
-                        ctx.player.action_bar(&format!("Extracted {moved} items"));
+                    ) {
+                        storage_monitor::Withdrawal::Unchanged => false,
+                        storage_monitor::Withdrawal::Moved(moved) => {
+                            ctx.player.action_bar(&format!("Extracted {moved} items"));
+                            true
+                        }
+                        storage_monitor::Withdrawal::Request(resource) => {
+                            let _ = show_view(
+                                &ctx.player,
+                                ctx.world,
+                                session.site,
+                                0,
+                                session.opened,
+                                Some((resource, 1)),
+                                false,
+                            );
+                            return;
+                        }
                     }
-                    moved > 0
                 }
                 storage_monitor::REDSTONE => {
                     storage_monitor::update(ctx.world, session.site, |config| {
