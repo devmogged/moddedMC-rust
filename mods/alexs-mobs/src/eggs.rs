@@ -15,6 +15,24 @@ const EGGS: &[(&str, &str, &str, &str)] = &[
         "minecraft:item/cat_spawn_egg",
     ),
     (
+        "alexsmobs:spawn_egg_skunk",
+        super::skunk::KIND,
+        "Skunk Spawn Egg",
+        "minecraft:item/sheep_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_farseer",
+        super::farseer::KIND,
+        "Farseer Spawn Egg",
+        "minecraft:item/husk_spawn_egg",
+    ),
+    (
+        "alexsmobs:spawn_egg_caiman",
+        super::caiman::KIND,
+        "Caiman Spawn Egg",
+        "minecraft:item/turtle_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_flying_fish",
         super::flying_fish::KIND,
         "Flying Fish Spawn Egg",
@@ -43,24 +61,6 @@ const EGGS: &[(&str, &str, &str, &str)] = &[
         super::rhinoceros::KIND,
         "Rhinoceros Spawn Egg",
         "minecraft:item/cow_spawn_egg",
-    ),
-    (
-        "alexsmobs:spawn_egg_skunk",
-        super::skunk::KIND,
-        "Skunk Spawn Egg",
-        "minecraft:item/sheep_spawn_egg",
-    ),
-    (
-        "alexsmobs:spawn_egg_farseer",
-        super::farseer::KIND,
-        "Farseer Spawn Egg",
-        "minecraft:item/husk_spawn_egg",
-    ),
-    (
-        "alexsmobs:spawn_egg_caiman",
-        super::caiman::KIND,
-        "Caiman Spawn Egg",
-        "minecraft:item/turtle_spawn_egg",
     ),
     (
         "alexsmobs:spawn_egg_skelewag",
