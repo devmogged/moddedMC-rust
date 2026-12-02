@@ -15,7 +15,7 @@ static ACTIONS: OnceLock<PlayerActions> = OnceLock::new();
 // A companion sends repeated held phases. Expire a lost release, and keep
 // input scoped to the actual controlling passenger and mount.
 const MOVEMENT_LEASE: u64 = 12;
-static CINDER_INPUT: LazyLock<Mutex<HashMap<i32, (i32, Movement)>>> =
+static FLIGHT_INPUT: LazyLock<Mutex<HashMap<i32, (i32, Movement)>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 #[derive(Default)]
@@ -50,30 +50,50 @@ impl Movement {
     }
 }
 
-pub(crate) fn cinder_movement(mount: Entity<'_>, rider: Entity<'_>) -> [bool; 3] {
+pub(crate) fn flight_movement(mount: Entity<'_>, rider: Entity<'_>) -> [bool; 3] {
     let now = moddedmc_api::tick_count();
-    let input = CINDER_INPUT.lock().unwrap_or_else(PoisonError::into_inner);
+    let input = FLIGHT_INPUT.lock().unwrap_or_else(PoisonError::into_inner);
     input
         .get(&mount.id())
         .filter(|(id, _)| *id == rider.id())
         .map_or([false; 3], |(_, movement)| movement.active(now))
 }
 
-pub(crate) fn clear_cinder_movement(mount: Entity<'_>) {
-    CINDER_INPUT
+pub(crate) fn clear_flight_movement(mount: Entity<'_>) {
+    FLIGHT_INPUT
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&mount.id());
 }
 
 pub(crate) fn cinder_key_pitch(mount: Entity<'_>, rider: Entity<'_>) -> bool {
-    CINDER_INPUT
+    FLIGHT_INPUT
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(&mount.id())
         .is_some_and(|(id, movement)| {
             *id == rider.id() && movement.key_pitch(moddedmc_api::tick_count())
         })
+}
+
+fn remember_flight_movement(mount: Entity<'_>, rider: Entity<'_>, action: &str, phase: u8) -> bool {
+    if !matches!(
+        action,
+        "saintsdragons:ascend" | "saintsdragons:descend" | "saintsdragons:accelerate" | player_actions::MOUNTED_USE
+    ) {
+        return false;
+    }
+    let mut input = FLIGHT_INPUT.lock().unwrap_or_else(PoisonError::into_inner);
+    let now = moddedmc_api::tick_count();
+    input.retain(|_, (_, movement)| {
+        movement.key_pitch(now) || movement.active(now).into_iter().any(|active| active)
+    });
+    let (id, movement) = input.entry(mount.id()).or_default();
+    if *id != rider.id() {
+        *id = rider.id();
+        *movement = Movement::default();
+    }
+    movement.update(action, phase, now)
 }
 const ALL: u8 = ACTION_PRESSED | ACTION_HELD | ACTION_RELEASED;
 const KEYS: &[(&str, &str, u8)] = &[
@@ -195,6 +215,14 @@ fn rider_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
             return;
         }
         if mobs.kind(dragon) == Some("saintsdragons:nulljaw") {
+            if action != player_actions::MOUNTED_USE
+                && mobs.passengers(dragon).first() == Some(&player.id())
+                && crate::taming::is_owner(dragon, player)
+                && !crate::eggs::is_juvenile(dragon)
+                && remember_flight_movement(dragon, player, action, phase)
+            {
+                return;
+            }
             crate::combat_nulljaw::rider_action(world, dragon, player, action, phase);
             return;
         }
@@ -214,25 +242,8 @@ fn rider_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
             if mobs.passengers(dragon).first() == Some(&player.id())
                 && crate::taming::is_owner(dragon, player)
                 && !crate::eggs::is_juvenile(dragon)
-                && matches!(
-                    action,
-                    "saintsdragons:ascend"
-                        | "saintsdragons:descend"
-                        | "saintsdragons:accelerate"
-                        | player_actions::MOUNTED_USE
-                )
+                && remember_flight_movement(dragon, player, action, phase)
             {
-                let mut input = CINDER_INPUT.lock().unwrap_or_else(PoisonError::into_inner);
-                let now = moddedmc_api::tick_count();
-                input.retain(|_, (_, movement)| {
-                    movement.key_pitch(now) || movement.active(now).into_iter().any(|active| active)
-                });
-                let (id, movement) = input.entry(dragon.id()).or_default();
-                if *id != player.id() {
-                    *id = player.id();
-                    *movement = Movement::default();
-                }
-                movement.update(action, phase, now);
                 return;
             }
             crate::combat::rider_action(world, dragon, player, action, phase);
