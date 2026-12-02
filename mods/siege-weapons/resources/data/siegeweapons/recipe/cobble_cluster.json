@@ -1,6 +1,0 @@
-{
-  "type": "minecraft:crafting_shaped",
-  "pattern": ["CCC", "CCC", "CCC"],
-  "key": { "C": { "item": "minecraft:cobblestone" } },
-  "result": { "id": "siegeweapons:cobble_cluster_item", "count": 1 }
-}
