@@ -656,9 +656,17 @@ fn ambient_gate(name: &str, juvenile: bool, sitting: bool, targeting: bool) -> (
         _ => false,
     };
     let mute = juvenile
-        || (sitting && name != "nulljaw")
+        || (sitting && !matches!(name, "nulljaw" | "raevyx"))
         || (targeting && matches!(name, "stegonaut" | "raevyx" | "varasuchus"));
     (pause, mute)
+}
+
+fn ambient_voice(name: &str, sitting: bool, profile: Ambient, roll: f32) -> usize {
+    if name == "raevyx" && sitting {
+        0
+    } else {
+        profile.voice(roll)
+    }
 }
 
 fn pauses_ambient_for_sleep(name: &str) -> bool {
@@ -886,7 +894,7 @@ pub fn tick_clip(
             {
                 return None;
             }
-            let i = p.voice(random_float());
+            let i = ambient_voice(name, sitting, p, random_float());
             Some((i, p.voices[i]))
         });
         if name == "nulljaw"
@@ -1221,6 +1229,15 @@ mod tests {
         );
         assert!((ambient_pitch("nulljaw", 1.0, 0.08, 0.0) - 0.96).abs() < 0.0001);
         assert!((ambient_pitch("raevyx", 1.0, 0.08, 0.0) - 1.0).abs() < 0.0001);
+    }
+    #[test]
+    fn sitting_raevyx_grumbles_first_voice_without_muting_timer() {
+        let profile = ambient_profile("raevyx").unwrap();
+        assert_eq!(ambient_gate("raevyx", false, true, false), (false, false));
+        assert_eq!(ambient_gate("raevyx", true, true, false), (false, true));
+        assert_eq!(ambient_gate("raevyx", false, true, true), (false, true));
+        assert_eq!(ambient_voice("raevyx", true, profile, 0.95), 0);
+        assert_eq!(ambient_voice("raevyx", false, profile, 0.95), 2);
     }
     #[test]
     fn moop_hurt_uses_generic_sound() {
