@@ -18,6 +18,8 @@ const DATA: &str = "saintsdragons:raevyx_combat";
 const RANGE: f64 = 64.0;
 const STORM_DURATION: i32 = 1200;
 const STORM_COOLDOWN: i32 = 4800;
+const MAX_HEALTH: &str = "minecraft:max_health";
+const SUPERCHARGE_HEALTH: &str = "saintsdragons:raevyx_supercharge_health";
 
 pub fn require(
     content: moddedmc_api::content::Content,
@@ -121,10 +123,13 @@ struct State {
     storm_age: Option<i32>,
     storm_air: bool,
     storm_cooldown: i32,
+    #[serde(alias = "storm_invulnerability")]
+    temp_invuln_ticks: Option<i32>,
     supercharge: i32,
     storm_timer_phase: u8,
-    storm_invulnerability: Option<i32>,
     precharge_max: f32,
+    rend_trail_left: Option<[f64; 3]>,
+    rend_trail_right: Option<[f64; 3]>,
     rider: Option<i32>,
     secondary_since: Option<u64>,
     secondary_triggered: bool,
@@ -204,10 +209,12 @@ impl Default for State {
             storm_age: None,
             storm_air: false,
             storm_cooldown: 0,
+            temp_invuln_ticks: None,
             supercharge: 0,
             storm_timer_phase: 0,
-            storm_invulnerability: None,
             precharge_max: 0.0,
+            rend_trail_left: None,
+            rend_trail_right: None,
             rider: None,
             secondary_since: None,
             secondary_triggered: false,
@@ -261,25 +268,42 @@ impl State {
         }
     }
 
-    fn storm_invulnerability_remaining(&self) -> i32 {
-        self.storm_invulnerability.unwrap_or_else(|| {
-            // Older saves represented invulnerability by the cast age.
+    fn extend_supercharge(&mut self, ticks: i32) -> bool {
+        let was_charged = self.supercharge > 0;
+        self.supercharge = self.supercharge.max(ticks.max(0));
+        !was_charged && self.supercharge > 0
+    }
+
+    fn tick_supercharge(&mut self, age: Option<i32>) -> bool {
+        if self.supercharge == 0 {
+            return false;
+        }
+        self.supercharge = countdown(self.supercharge, age);
+        self.supercharge == 0
+    }
+
+    fn temporary_invulnerability(&self) -> i32 {
+        // Before this field was saved, the cast startup owned its entire duration.
+        self.temp_invuln_ticks.unwrap_or_else(|| {
             self.storm_age
                 .map_or(0, |age| (storm_timing(self.storm_air).1 - age).max(0))
         })
     }
 
-    /// Raevyx ticks the two timers in batches of five entity ticks.
-    fn tick_storm_timers(&mut self) -> bool {
-        self.storm_timer_phase = (self.storm_timer_phase % 5 + 1) % 5;
-        if self.storm_timer_phase != 0 {
-            return false;
+    /// Use entity age for Java's five-tick cadence, retaining a phase when unavailable.
+    fn storm_timer_age(&mut self, age: Option<i32>) -> i32 {
+        self.storm_timer_phase = age.map_or_else(
+            || (self.storm_timer_phase % 5 + 1) % 5,
+            |age| age.rem_euclid(5) as u8,
+        );
+        i32::from(self.storm_timer_phase)
+    }
+
+    fn tick_temporary_invulnerability(&mut self, age: Option<i32>) {
+        let ticks = self.temporary_invulnerability();
+        if ticks > 0 {
+            self.temp_invuln_ticks = Some(countdown(ticks, age));
         }
-        let invulnerability = self.storm_invulnerability_remaining();
-        self.storm_invulnerability = Some((invulnerability - 5).max(0));
-        let was_charged = self.supercharge > 0;
-        self.supercharge = (self.supercharge - 5).max(0);
-        was_charged && self.supercharge == 0
     }
 
     fn load(mob: Entity<'_>) -> Self {
@@ -415,6 +439,8 @@ impl State {
         }
         self.hit_ids.clear();
         self.hit_ticks.clear();
+        self.rend_trail_left = None;
+        self.rend_trail_right = None;
     }
 
     fn start(&mut self, attack: Attack, target: i32, direction: [f64; 3]) {
@@ -427,6 +453,8 @@ impl State {
         self.direction = direction;
         self.hit_ids.clear();
         self.hit_ticks.clear();
+        self.rend_trail_left = None;
+        self.rend_trail_right = None;
         let (cadence, cooldown, major) = match attack {
             Attack::Bite => (20, 20, 0),
             Attack::Gore => (20, 22, 0),
@@ -492,8 +520,36 @@ fn unit(delta: [f64; 3]) -> [f64; 3] {
 
 fn target_view(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<EntityView> {
     ENTITIES.get()?.with_entity(world, id, |target| {
-        enemy(world, mob, target).then(|| target.view()).flatten()
+        if !enemy(world, mob, target) || crate::eggs::is_juvenile(mob) {
+            return None;
+        }
+        if target.as_player().is_some()
+            && !taming::is_tamed(mob)
+            && !wild_player_targetable(
+                crate::dragon_config::aggressive_wild("raevyx"),
+                MOB_AI
+                    .get()
+                    .and_then(|ai| ai.last_hurt_by(mob))
+                    .is_some_and(|(attacker, _)| attacker == id),
+                MOB_AI.get().and_then(|ai| ai.target(mob)) == Some(id),
+            )
+        {
+            return None;
+        }
+        target.view()
     })?
+}
+
+fn wild_player_targetable(aggressive: bool, retaliating: bool, combat_source: bool) -> bool {
+    aggressive || retaliating || combat_source
+}
+
+#[test]
+fn wild_raevyx_targeting_requires_aggression_or_a_known_player() {
+    assert!(!wild_player_targetable(false, false, false));
+    assert!(wild_player_targetable(true, false, false));
+    assert!(wild_player_targetable(false, true, false));
+    assert!(wild_player_targetable(false, false, true));
 }
 
 fn passive_prey(kind: &str, retaliating: bool) -> bool {
@@ -1621,6 +1677,11 @@ fn tick_attack(
             }
             let dir = state.direction;
             let speed = rend_speed(age, state.rider.is_some());
+            if age < 40 {
+                let mut anchors = [state.rend_trail_left, state.rend_trail_right];
+                crate::particles::rend_trail(world, mob, view, dir, speed, &mut anchors);
+                [state.rend_trail_left, state.rend_trail_right] = anchors;
+            }
             turn(
                 mob,
                 dir,
@@ -3151,7 +3212,7 @@ impl State {
         self.beam_retreat = 0;
         self.beam_stop_ticks = 0;
         self.storm_age = None;
-        self.storm_invulnerability = None;
+        self.temp_invuln_ticks = Some(0);
         self.flex_ticks = 0;
         self.ai_airborne_tick = None;
         self.landed_recovery_until = 0;
@@ -3296,8 +3357,15 @@ fn start_storm(world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     state.storm_age = Some(0);
-    state.storm_air = !view.on_ground;
-    state.storm_invulnerability = Some(storm_timing(state.storm_air).1);
+    state.storm_air = !view.on_ground
+        && (flight::active(mob.id())
+            || state.ai_airborne_tick.is_some()
+            || crate::rider_flight::airborne(mob.id(), moddedmc_api::tick_count()));
+    state.temp_invuln_ticks = Some(
+        state
+            .temporary_invulnerability()
+            .max(storm_timing(state.storm_air).1),
+    );
     state.ascend = false;
     state.descend = false;
     state.accelerate = false;
@@ -3325,6 +3393,25 @@ fn storm_config_ticks(value: f64) -> i32 {
     ((value + 0.5).floor() as i32).max(20)
 }
 
+fn countdown(ticks: i32, age: Option<i32>) -> i32 {
+    let decrement = age.map_or(1, |age| if age % 5 == 0 { 5 } else { 0 });
+    (ticks - decrement).max(0)
+}
+
+#[test]
+fn temporary_storm_invulnerability_uses_its_own_five_tick_timer() {
+    let mut state = State {
+        storm_age: Some(121),
+        ..State::default()
+    };
+    assert_eq!(state.temporary_invulnerability(), 4);
+    state.tick_temporary_invulnerability(Some(9));
+    assert_eq!(state.temporary_invulnerability(), 4);
+    state.tick_temporary_invulnerability(Some(10));
+    assert_eq!(state.temporary_invulnerability(), 0);
+    assert_eq!(state.storm_age, Some(121));
+}
+
 pub(crate) fn storm_casting(mob: Entity<'_>) -> bool {
     let state = State::load(mob);
     state
@@ -3332,8 +3419,52 @@ pub(crate) fn storm_casting(mob: Entity<'_>) -> bool {
         .is_some_and(|age| age < storm_timing(state.storm_air).1)
 }
 
-pub(crate) fn supercharged(mob: Entity<'_>) -> bool {
-    State::load(mob).supercharge > 0
+fn sync_supercharge_health(mob: Entity<'_>, charged: bool) {
+    use moddedmc_api::mobs::AttributeOperation;
+    if let Some(modifiers) = crate::ATTRIBUTE_MODIFIERS.get() {
+        if charged {
+            modifiers.set(
+                mob,
+                MAX_HEALTH,
+                SUPERCHARGE_HEALTH,
+                1.0,
+                AttributeOperation::AddMultipliedBase,
+                false,
+            );
+        } else {
+            modifiers.remove(mob, MAX_HEALTH, SUPERCHARGE_HEALTH);
+        }
+    }
+}
+
+/// Reapply the transient modifier after a load, migrating saves that doubled the base.
+pub(crate) fn on_load(mob: Entity<'_>) {
+    let mut state = State::load(mob);
+    if state.precharge_max > 0.0
+        && (state.supercharge == 0
+            || crate::MOB_HEALTH.get().is_some_and(|health| {
+                health.set_attribute(mob, MAX_HEALTH, f64::from(state.precharge_max))
+            }))
+    {
+        state.precharge_max = 0.0;
+        state.save(mob);
+    }
+    if state.supercharge > 0 {
+        sync_supercharge_health(mob, true);
+    }
+}
+
+fn tick_charge(mob: Entity<'_>, state: &mut State, age: Option<i32>) {
+    if state.tick_supercharge(age) {
+        sync_supercharge_health(mob, false);
+        if let (Some(health), Some((hp, max))) = (
+            crate::MOB_HEALTH.get(),
+            MOBS.get().and_then(|mobs| mobs.health(mob)),
+        ) && hp > max
+        {
+            health.set(mob, max);
+        }
+    }
 }
 
 fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'static str> {
@@ -3349,22 +3480,20 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
             effects.screen_shake(world, mob.id(), 25.0, 1.5, 0, 0.34);
         }
     }
-    if age == charge {
-        if state.supercharge == 0
-            && let (Some(health), Some(mobs)) = (crate::MOB_HEALTH.get(), MOBS.get())
-            && let Some((_, max)) = mobs.health(mob)
-        {
-            state.precharge_max = max;
-            health.set_attribute(mob, "minecraft:max_health", f64::from(max) * 2.0);
-            health.set(mob, max * 2.0);
+    if age == charge
+        && state.extend_supercharge(storm_config_ticks(crate::dragon_config::extra(
+            "raevyx",
+            "summon_storm_supercharge_ticks",
+            f64::from(STORM_DURATION),
+        )))
+    {
+        sync_supercharge_health(mob, true);
+        if let (Some(health), Some((_, max))) = (
+            crate::MOB_HEALTH.get(),
+            MOBS.get().and_then(|mobs| mobs.health(mob)),
+        ) {
+            health.set(mob, max);
         }
-        state.supercharge = state
-            .supercharge
-            .max(storm_config_ticks(crate::dragon_config::extra(
-                "raevyx",
-                "summon_storm_supercharge_ticks",
-                f64::from(STORM_DURATION),
-            )));
     }
     if age == cast {
         crate::raevyx_weather::summon(
@@ -3389,7 +3518,7 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
     }
     if age >= cast + 20 {
         state.storm_age = None;
-        state.storm_invulnerability = None;
+        state.temp_invuln_ticks = Some(0);
         state.storm_cooldown = storm_config_ticks(crate::dragon_config::extra(
             "raevyx",
             "summon_storm_cooldown_ticks",
@@ -3403,35 +3532,26 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
     })
 }
 
-fn tick_storm_timers(mob: Entity<'_>, state: &mut State) {
-    if state.tick_storm_timers()
-        && let (Some(health), Some(mobs)) = (crate::MOB_HEALTH.get(), MOBS.get())
-    {
-        health.set_attribute(mob, "minecraft:max_health", f64::from(state.precharge_max));
-        if let Some((hp, _)) = mobs.health(mob) {
-            health.set(mob, hp.min(state.precharge_max));
-        }
-    }
-}
-
 /// Tick energy and cooldowns even outside the combat goal.
 pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'static str> {
+    let mut state = State::load(mob);
+    let timers_active = state.supercharge > 0 || state.temporary_invulnerability() > 0;
+    if timers_active {
+        let age = Some(state.storm_timer_age(mob.perception_state().map(|info| info.age)));
+        tick_charge(mob, &mut state, age);
+        state.tick_temporary_invulnerability(age);
+    }
     if crate::stun::raevyx_stunned(mob) {
-        let mut state = State::load(mob);
-        tick_storm_timers(mob, &mut state);
-        state.save(mob);
+        if timers_active {
+            state.save(mob);
+        }
         return None;
     }
     let dodge_clip = air::tick_dodge(world, mob, view);
-    let mut state = State::load(mob);
-    if state.storm_invulnerability.is_none() && state.storm_age.is_some() {
-        state.storm_invulnerability = Some(state.storm_invulnerability_remaining());
-    }
     state
         .recent_aggro
         .retain(|entry| entry.expires >= moddedmc_api::tick_count());
     let storm_clip = tick_storm(world, mob, &mut state);
-    tick_storm_timers(mob, &mut state);
     state.beam_stop_ticks = (state.beam_stop_ticks - 1).max(0);
     state.flex_ticks = (state.flex_ticks - 1).max(0);
     state.flex_cooldown = (state.flex_cooldown - 1).max(0);
@@ -3666,15 +3786,51 @@ pub(crate) fn visual_combat_landing(mob: Entity<'_>, now: u64) -> Option<bool> {
         .map(|_| air::course_landing(mob) == Some(true))
 }
 
-pub fn immune(mob: Entity<'_>, damage_type: &str) -> bool {
+pub fn before_hurt(mob: Entity<'_>, damage_type: &str) -> bool {
     let state = State::load(mob);
-    air::dodge_immune(mob)
-        || matches!(
-            damage_type,
-            "minecraft:fall" | "minecraft:lightning_bolt" | "saintsdragons:raevyx_lightning"
-        )
-        || state.active == Some(Attack::Rend)
-        || state.storm_invulnerability_remaining() > 0
+    let lightning = matches!(
+        damage_type,
+        "minecraft:lightning_bolt" | "saintsdragons:raevyx_lightning"
+    ) || crate::combat::damage_tag(damage_type, "minecraft:is_lightning");
+    let (wake, proceed) = hurt_gate(
+        lightning,
+        air::dodge_immune(mob) || state.active == Some(Attack::Rend),
+        damage_type == "minecraft:fall",
+    );
+    if wake && crate::roost::sleep_clip(mob.id()).is_some() {
+        crate::roost::wake(mob, true, 200);
+    }
+    proceed
+}
+
+pub fn temporarily_invulnerable(world: World<'_>, mob: Entity<'_>, damage_type: &str) -> bool {
+    State::load(mob).temporary_invulnerability() > 0
+        && !crate::combat::damage_tag(damage_type, "minecraft:bypasses_invulnerability")
+        && !creative_attacker(world)
+}
+
+fn creative_attacker(world: World<'_>) -> bool {
+    let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
+        return false;
+    };
+    ai.damage_source().is_some_and(|(causing, _)| {
+        causing >= 0
+            && entities.with_entity(world, causing, |source| mobs.game_mode(source))
+                == Some(Some(1))
+    })
+}
+
+fn hurt_gate(lightning: bool, evading: bool, fall: bool) -> (bool, bool) {
+    let reaches_sleep = !lightning && !evading;
+    (reaches_sleep, reaches_sleep && !fall)
+}
+
+#[test]
+fn damage_wakes_after_lightning_and_dodge_checks_but_before_fall_immunity() {
+    assert_eq!(hurt_gate(false, false, true), (true, false));
+    assert_eq!(hurt_gate(true, false, false), (false, false));
+    assert_eq!(hurt_gate(false, true, true), (false, false));
+    assert_eq!(hurt_gate(false, false, false), (true, true));
 }
 
 pub fn reactive_air_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
@@ -4029,6 +4185,13 @@ mod tests {
         assert_eq!(restored.active, Some(Attack::Bite));
         assert_eq!(restored.target, 42);
         assert_eq!(restored.hit_ids, vec![42]);
+        state.start(Attack::Rend, 42, [1.0, 0.0, 0.0]);
+        state.rend_trail_left = Some([1.0, 2.0, 3.0]);
+        let restored: State = fastnbt::from_bytes(&fastnbt::to_bytes(&state).unwrap()).unwrap();
+        assert_eq!(restored.rend_trail_left, Some([1.0, 2.0, 3.0]));
+        assert_eq!(restored.rend_trail_right, None);
+        state.finish(false);
+        assert_eq!(state.rend_trail_left, None);
     }
 
     #[test]
@@ -4206,24 +4369,19 @@ mod tests {
     fn storm_timers_decrement_in_five_tick_batches_and_saturate() {
         let mut state = State {
             supercharge: 7,
-            storm_invulnerability: Some(6),
+            temp_invuln_ticks: Some(6),
             ..State::default()
         };
-        for _ in 0..4 {
-            assert!(!state.tick_storm_timers());
-            assert_eq!(state.supercharge, 7);
-            assert_eq!(state.storm_invulnerability_remaining(), 6);
+        for tick in 1..=11 {
+            let age = Some(state.storm_timer_age(None));
+            assert_eq!(state.tick_supercharge(age), tick == 10);
+            state.tick_temporary_invulnerability(age);
+            assert_eq!(state.supercharge, (7_i32 - tick / 5 * 5).max(0));
+            assert_eq!(
+                state.temporary_invulnerability(),
+                (6_i32 - tick / 5 * 5).max(0)
+            );
         }
-        assert!(!state.tick_storm_timers());
-        assert_eq!(state.supercharge, 2);
-        assert_eq!(state.storm_invulnerability_remaining(), 1);
-        for _ in 0..4 {
-            assert!(!state.tick_storm_timers());
-        }
-        assert!(state.tick_storm_timers());
-        assert_eq!(state.supercharge, 0);
-        assert_eq!(state.storm_invulnerability_remaining(), 0);
-        assert!(!state.tick_storm_timers());
     }
 
     #[test]
@@ -4239,5 +4397,19 @@ mod tests {
         ] {
             assert_eq!(storm_config_ticks(value), expected);
         }
+    }
+
+    #[test]
+    fn supercharge_heals_once_per_activation_and_only_extends_the_timer() {
+        let mut state = State::default();
+        assert!(!state.extend_supercharge(-1));
+        assert!(state.extend_supercharge(2));
+        assert!(!state.tick_supercharge(None));
+        assert!(!state.extend_supercharge(0));
+        assert!(!state.extend_supercharge(2));
+        assert!(!state.tick_supercharge(Some(4)));
+        assert!(state.tick_supercharge(Some(5)));
+        assert!(!state.tick_supercharge(Some(10)));
+        assert!(state.extend_supercharge(1));
     }
 }

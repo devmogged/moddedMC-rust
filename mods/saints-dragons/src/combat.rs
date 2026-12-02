@@ -283,10 +283,11 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some(crate::mossback::KIND) {
         return crate::mossback::hurt(damage_type);
     }
-    if kind == Some("saintsdragons:raevyx") && crate::combat_raevyx::immune(mob, damage_type) {
+    if rejects_dying_damage(kind, mob.flags()) {
         return false;
     }
-    if rejects_dying_damage(kind, mob.flags()) {
+    if kind == Some("saintsdragons:raevyx") && !crate::combat_raevyx::before_hurt(mob, damage_type)
+    {
         return false;
     }
     if kind == Some(crate::CINDERVANE) && cindervane_fire_immune(damage_type) {
@@ -318,7 +319,7 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     }
     if crate::roost::sleep_clip(mob.id()).is_some() {
         match kind {
-            Some("saintsdragons:ignivorus" | "saintsdragons:raevyx") => {
+            Some("saintsdragons:ignivorus") => {
                 crate::roost::wake(mob, true, 200);
             }
             Some(crate::wild::VARASUCHUS) => crate::roost::wake(mob, false, 200),
@@ -376,6 +377,11 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
     if rider_hit {
         return false;
     }
+    if kind == "saintsdragons:raevyx"
+        && crate::combat_raevyx::temporarily_invulnerable(world, mob, damage_type)
+    {
+        return false;
+    }
     if kind == crate::ivy::KIND && !crate::ivy::hurt(world, mob, damage_type, amount) {
         return false;
     }
@@ -409,7 +415,12 @@ fn cindervane_fire_immunity_distinguishes_fire_from_falling() {
 fn rejects_dying_damage(kind: Option<&str>, flags: u32) -> bool {
     matches!(
         kind,
-        Some("saintsdragons:ignivorus" | crate::wild::VARASUCHUS | crate::CINDERVANE)
+        Some(
+            "saintsdragons:ignivorus"
+                | "saintsdragons:raevyx"
+                | crate::wild::VARASUCHUS
+                | crate::CINDERVANE
+        )
     ) && flags & ENTITY_ALIVE == 0
 }
 
@@ -430,8 +441,22 @@ fn cindervane_rejects_damage_while_dying() {
     assert!(!rejects_dying_damage(Some(crate::CINDERVANE), ENTITY_ALIVE));
 }
 
+#[test]
+fn raevyx_rejects_damage_while_dying() {
+    let kind = Some("saintsdragons:raevyx");
+    assert!(rejects_dying_damage(kind, 0));
+    assert!(!rejects_dying_damage(kind, ENTITY_ALIVE));
+}
+
 /// Projectile evidence precedes native invulnerability and cooldown checks.
 pub fn damage_observed(world: World<'_>, mob: Entity<'_>, damage_type: &str, _amount: f32) {
+    if damage_type == "minecraft:lightning_bolt"
+        && let Some(mobs) = MOBS.get()
+        && mobs.kind(mob) == Some("saintsdragons:raevyx")
+    {
+        // Pumpkin ignites before dispatching the lightning hit.
+        mobs.set_on_fire(mob, 0);
+    }
     if let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob))
         && is_dragon(kind)
         && mob.flags() & ENTITY_ALIVE != 0

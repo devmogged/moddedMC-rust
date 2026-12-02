@@ -22,6 +22,7 @@ pub enum Role {
     Exporter,
     Wireless,
     Monitor,
+    StorageMonitor,
     Destructor,
     Detector,
     SecurityManager,
@@ -70,7 +71,12 @@ pub fn placement_face(role: Role, support: u8, yaw: f32, pitch: f32) -> Option<u
             }
             [2, 5, 3, 4][((yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize]
         }
-        Role::Drive | Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Monitor => {
+        Role::Drive
+        | Role::Grid
+        | Role::CraftingGrid
+        | Role::PatternGrid
+        | Role::Monitor
+        | Role::StorageMonitor => {
             if !yaw.is_finite() || !pitch.is_finite() {
                 return None;
             }

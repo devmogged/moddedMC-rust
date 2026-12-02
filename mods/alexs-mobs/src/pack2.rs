@@ -229,6 +229,7 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
         Some(super::stradpole::KIND) => super::stradpole::interact(click),
         Some(super::platypus::KIND) => super::platypus::interact(click),
         Some(super::terrapin::KIND) => super::terrapin::interact(click),
+        Some(super::catfish::KIND) => super::catfish::interact(click),
         Some(super::tasmanian_devil::KIND) => super::tasmanian_devil::interact(click),
         Some(super::spectre::KIND) => super::spectre::interact(click),
         Some(super::shoebill::KIND) => super::shoebill::interact(click),
