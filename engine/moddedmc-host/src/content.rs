@@ -205,7 +205,41 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     biome_water_color,
     mob_explosion_from,
     bonemeal,
+    has_structure_piece_at,
 };
+
+unsafe extern "C" fn has_structure_piece_at(raw: WorldRef, pos: Pos) -> i32 {
+    use pumpkin_data::structures::StructureKeys;
+
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    if world.get_block_state_id_if_loaded(&pos).is_none() {
+        return -1;
+    }
+    let wanted: Vec<_> = StructureKeys::all_names()
+        .iter()
+        .filter_map(|name| StructureKeys::from_name(name))
+        .collect();
+    i32::from(
+        world
+            .level
+            .world_gen
+            .load()
+            .has_structure_piece_at(pos, &wanted),
+    )
+}
+
+#[test]
+fn structure_piece_query_rejects_missing_world() {
+    assert_eq!(
+        // SAFETY: null is an invalid handle explicitly supported by the ABI.
+        unsafe { has_structure_piece_at(ptr::null(), Pos::default()) },
+        -1
+    );
+}
 
 unsafe extern "C" fn biome_water_color(raw: WorldRef, pos: Pos) -> i32 {
     // SAFETY: the world is borrowed for this call.
@@ -2088,6 +2122,17 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         .into_iter()
         .flat_map(|block| reserve_variants(block, "triggered", &["true"], "false"));
     let records = reserve_variants(&Block::JUKEBOX, "has_record", &["true"], "false");
+    // Tripwire's attached flag and connections determine its stock model and shape.
+    let tripwire = Block::TRIPWIRE.states.iter().filter_map(|state| {
+        use pumpkin_data::block_properties::TripwireProperties;
+        let mut properties = TripwireProperties::from_state_id(state.id);
+        if !properties.disarmed && !properties.powered {
+            return None;
+        }
+        properties.disarmed = false;
+        properties.powered = false;
+        Some((state.id, properties.to_state_id(&Block::TRIPWIRE)))
+    });
     let mut carriers: Vec<_> = notes
         .chain(targets)
         .chain(hives)
@@ -2099,7 +2144,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let overflow = carriers
         .pop()
         .ok_or_else(|| io::Error::other("no stock block carriers"))?;
-    let mut carriers = carriers.into_iter();
+    let mut carriers = carriers.into_iter().chain(tripwire);
     let mut overflowed = 0usize;
     let mut dry_leaves = reserve_dry_leaves();
     let mut pane_carriers = content_panes::CARRIERS.into_iter();

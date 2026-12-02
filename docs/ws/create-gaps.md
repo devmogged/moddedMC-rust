@@ -26,8 +26,9 @@ Stone slabs, stairs and walls move on contraptions and retain their stock-client
 Regular, glass and encased fluid pipes can move together on a contraption. Bearings restore
 their rotated openings and captured brackets after restart. Regular and glass pipes leave
 source water behind and take on water at the destination. The restored line passed a
-tank-to-tank transfer. Regular and encased pipes still use simplified block models. Their
-multipart bodies and fittings need rendering work. Stationary Glass and Smart Fluid Pipes draw
+tank-to-tank transfer. Regular pipes use the released body for each connection mask, including
+the casing around crowded junctions. Their connector arms and rims, and the multipart
+Encased Fluid Pipe models, remain. Stationary Glass and Smart Fluid Pipes draw
 open rims and tank drains. Fluid Valves draw their tank drains and the pointer that turns as the
 valve opens and closes. Mounted Fluid Valves retain their pointer angle and carry their housing,
 idle shaft and fittings through restart. Glass and Smart Fluid Pipe fittings follow mounted pipes
@@ -98,7 +99,7 @@ Smart Observer reads owned vault groups, Toolbox physical slots (not compartment
 
 Threshold Switch and Fill Level now measure native vault groups, Toolbox physical slots and both Creative Crate slots independently of the host automation slot limit. Fresh/restart scenario verifies filtered count 12/3840 in a three-member vault, split capacity 5/1280, Toolbox 9/2048, crate 64/128 (50% on both Nixie Tubes), clearing, a nonstackable sample's 65-slot-item capacity and a 480-slot vault's 30720-item capacity. Host comparator and arbitrary mod inventory support remain pending.
 
-The versioned `create:threshold_observables` service accepts a block owner's scalar range and formatted readout, samples independently of item filters, and persists the signed minimum for normalized Fill Level. ABI layout, registration, formatting sink and signed range unit tests pass; ordinary inventory, fluid and Fill Level fresh/restart regression scenarios pass. Accumulator provider and moving pulley integration still require dedicated runtime evidence.
+The versioned `create:threshold_observables` service accepts a block owner's scalar range and formatted readout, samples independently of item filters, and persists the signed minimum for normalized Fill Level. ABI layout, registration, formatting sink and signed range unit tests pass; ordinary inventory, fluid and Fill Level fresh/restart regression scenarios pass. Native rope and elevator pulleys expose absolute Y using world height bounds and retain stopped offsets. The rope pulley fresh/restart scenario verifies -64..65, 65y/64y thresholds, 59y when lowered, 95%/100% display updates and lamp hysteresis. Changed switch readings immediately notify attached links rather than waiting for passive refresh. Accumulator cross-DLL provider, dedicated elevator/mirror validation and client readout remain pending.
 
 The `create:value_settings` v1 service dispatches scroll-setting reads and guarded writes to owning mods. Creative Motor signed RPM selection, stale-menu rejection, release `Speed` clipboard capture and restart persistence pass the server scenario. Add-on providers, clipboard attack-paste (#332) and the exact graphical scroll board remain pending.
 

@@ -417,6 +417,36 @@ fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant
     if let Some((model, x, y)) = crate::content_stairs::carrier_model(block, state) {
         return json!({"model": model, "x": x, "y": y, "uvlock": x != 0 || y != 0});
     }
+    if block == &Block::TRIPWIRE {
+        use pumpkin_data::block_properties::TripwireProperties;
+        // Indexed by north, east, south and west, matching the 26.3 blockstate.
+        const MODELS: [(&str, i32); 16] = [
+            ("ns", 0),
+            ("n", 0),
+            ("n", 90),
+            ("ne", 0),
+            ("n", 180),
+            ("ns", 0),
+            ("ne", 90),
+            ("nse", 0),
+            ("n", 270),
+            ("ne", 270),
+            ("ns", 90),
+            ("nse", 270),
+            ("ne", 180),
+            ("nse", 180),
+            ("nse", 90),
+            ("nsew", 0),
+        ];
+        let properties = TripwireProperties::from_state_id(state);
+        let mask = usize::from(properties.north)
+            | (usize::from(properties.east) << 1)
+            | (usize::from(properties.south) << 2)
+            | (usize::from(properties.west) << 3);
+        let (part, y) = MODELS[mask];
+        let attached = if properties.attached { "attached_" } else { "" };
+        return json!({"model": format!("minecraft:block/tripwire_{attached}{part}"), "y": y});
+    }
     if block == &Block::BEEHIVE || block == &Block::BEE_NEST {
         let mut honey = false;
         let mut rotation = 0;
@@ -671,6 +701,7 @@ impl Pack {
         for namespace in namespaces {
             self.sounds(namespace);
             self.sound_volume_catalog(namespace);
+            self.model_merges(namespace)?;
             self.display_parts(namespace)?;
             self.screen_layouts(namespace)?;
             self.armor_assets(namespace)?;
@@ -1177,6 +1208,89 @@ impl Pack {
         }
     }
 
+    fn model_merges(&mut self, namespace: &str) -> io::Result<()> {
+        let path = format!("assets/{namespace}/moddedmc/model_merges.json");
+        let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) else {
+            return Ok(());
+        };
+        let Ok(merges) = serde_json::from_slice::<BTreeMap<String, Vec<String>>>(&bytes) else {
+            self.missing = true;
+            return Ok(());
+        };
+        for (path, parts) in merges {
+            let id = format!("{namespace}:{path}");
+            if !valid_model(&id) {
+                self.missing = true;
+                continue;
+            }
+            if let Some(model) = self.merge_model_elements(&parts) {
+                let key = format!("assets/{namespace}/models/{path}.json");
+                self.json(&key, &model)?;
+                self.visited.insert(key);
+            } else {
+                self.missing = true;
+            }
+        }
+        Ok(())
+    }
+
+    fn merge_model_elements(&mut self, parts: &[String]) -> Option<Value> {
+        const MAX_PARTS: usize = 16;
+        if parts.len() > MAX_PARTS {
+            return None;
+        }
+        let mut elements = Vec::new();
+        let mut textures = serde_json::Map::new();
+        for (index, part) in parts.iter().enumerate() {
+            let id = part.as_str();
+            if self.model(id) != id {
+                return None;
+            }
+            let prefix = format!("part_{index}_");
+            let mut model_id = id.to_owned();
+            let mut inherited = BTreeMap::new();
+            let mut geometry = None;
+            let mut visited = HashSet::new();
+            while visited.insert(model_id.clone()) {
+                let (namespace, path) = model_id.split_once(':')?;
+                let key = format!("assets/{namespace}/models/{path}.json");
+                let model: Value = serde_json::from_slice(self.files.get(&key)?).ok()?;
+                if let Some(raw) = model.get("textures").and_then(Value::as_object) {
+                    for (name, value) in raw {
+                        inherited.entry(name.clone()).or_insert(value.clone());
+                    }
+                }
+                if geometry.is_none() {
+                    geometry = model.get("elements").and_then(Value::as_array).cloned();
+                }
+                let Some(parent) = model.get("parent").and_then(Value::as_str) else {
+                    break;
+                };
+                parent.clone_into(&mut model_id);
+            }
+            for (name, mut value) in inherited {
+                if let Some(alias) = value.as_str()?.strip_prefix('#') {
+                    value = json!(format!("#{prefix}{alias}"));
+                }
+                if name == "particle" {
+                    textures
+                        .entry(name.clone())
+                        .or_insert_with(|| value.clone());
+                }
+                textures.insert(format!("{prefix}{name}"), value);
+            }
+            for mut element in geometry? {
+                for face in element.get_mut("faces")?.as_object_mut()?.values_mut() {
+                    if let Some(alias) = face.get("texture")?.as_str()?.strip_prefix('#') {
+                        face["texture"] = json!(format!("#{prefix}{alias}"));
+                    }
+                }
+                elements.push(element);
+            }
+        }
+        Some(json!({"elements": elements, "textures": textures}))
+    }
+
     fn sliding_door_shapes(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
         self.carrier_shapes(blocks)?;
         let mut shapes = BTreeMap::new();
@@ -1640,6 +1754,58 @@ mod pane_model_tests {
             &json!({"parent": "block/pane_template"}),
         )?;
         assert!(pack.oriented_pane_model("test:block/pane", 0).is_none());
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod model_merge_tests {
+    use super::{Pack, json};
+
+    #[test]
+    fn merged_elements_keep_their_own_inherited_textures() -> std::io::Result<()> {
+        let mut pack = Pack::default();
+        for (name, model) in [
+            (
+                "parent",
+                json!({"textures": {"face": "test:block/first", "particle": "#face"}}),
+            ),
+            (
+                "first",
+                json!({
+                    "parent": "test:block/parent",
+                    "elements": [{"faces": {"north": {"texture": "#face"}}}]
+                }),
+            ),
+            (
+                "second",
+                json!({
+                    "textures": {"face": "test:block/second"},
+                    "elements": [{"faces": {"south": {"texture": "#face"}}}]
+                }),
+            ),
+        ] {
+            let path = format!("assets/test/models/block/{name}.json");
+            pack.json(&path, &model)?;
+            pack.visited.insert(path);
+        }
+        let model =
+            pack.merge_model_elements(&["test:block/first".into(), "test:block/second".into()]);
+        assert_eq!(
+            model,
+            Some(json!({
+                "elements": [
+                    {"faces": {"north": {"texture": "#part_0_face"}}},
+                    {"faces": {"south": {"texture": "#part_1_face"}}}
+                ],
+                "textures": {
+                    "part_0_face": "test:block/first",
+                    "part_0_particle": "#part_0_face",
+                    "part_1_face": "test:block/second",
+                    "particle": "#part_0_face"
+                }
+            }))
+        );
         Ok(())
     }
 }
