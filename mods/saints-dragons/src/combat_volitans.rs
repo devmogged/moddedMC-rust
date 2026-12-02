@@ -2230,11 +2230,23 @@ fn update_dash(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, v: EntityVie
         );
         for_near(world, mob, center, 8.0, false, |t| hit(world, mob, t, 16.0));
     } else if dash.direction == 1 && age == 8 {
-        for angle in [-12.0, 0.0, 12.0] {
+        let forward = look_dir(v.yaw, 0.0);
+        let right = [-forward[2], 0.0, forward[0]];
+        let width = mob.body().map_or(2.0, |b| b.max[0] - b.min[0]);
+        let muzzle = breath_origin(mob, v, v.head_yaw, v.pitch);
+        for spread in [-0.24, 0.0, 0.24] {
+            let direction = unit(add(forward, right.map(|x| x * spread)));
+            let jitter = || {
+                let sample = || crate::ai::random(1 << 24) as f64 / f64::from(1 << 24);
+                (sample() - sample()) * 0.0172275 * 0.10
+            };
             rt.shots.push(Shot {
                 kind: ShotKind::DashSpine,
-                pos: aim(mob, v),
-                velocity: look_dir(v.body_yaw + angle, 0.0).map(|x| x * 2.9),
+                pos: add(
+                    add(muzzle, direction.map(|x| x * (width * 0.7).max(1.2))),
+                    [0.0, -3.0, 0.0],
+                ),
+                velocity: direction.map(|x| (x + jitter()) * 2.9),
                 age: 0,
                 display: None,
                 learning_token: 0,
@@ -2743,7 +2755,133 @@ fn water_contact(world: World<'_>, mob: Entity<'_>, p: [f64; 3]) {
         crate::advancements::award_uuid(world, owner, "fire_hydrant", "fire_hydrant");
     }
 }
-/// VolitansBreathStream and PoisonOrbEntity swept movement. Spine rings have zero impact damage in Java.
+/// First entry time along a segment, including a start inside the box.
+fn segment_entry(start: [f64; 3], delta: [f64; 3], min: [f64; 3], max: [f64; 3]) -> Option<f64> {
+    let (mut near, mut far) = (0.0_f64, 1.0_f64);
+    for axis in 0..3 {
+        if delta[axis] == 0.0 {
+            if !(min[axis]..=max[axis]).contains(&start[axis]) {
+                return None;
+            }
+        } else {
+            let a = (min[axis] - start[axis]) / delta[axis];
+            let b = (max[axis] - start[axis]) / delta[axis];
+            near = near.max(a.min(b));
+            far = far.min(a.max(b));
+            if near > far {
+                return None;
+            }
+        }
+    }
+    Some(near)
+}
+
+/// The host identifies the first collider cell; recover its exact shape intersection.
+pub(crate) fn collider_entry(world: World<'_>, start: [f64; 3], delta: [f64; 3]) -> Option<f64> {
+    let (block, _) = world.raycast(start, add(start, delta), None)?;
+    let block = block?;
+    let origin = [f64::from(block.x), f64::from(block.y), f64::from(block.z)];
+    world
+        .collision_shape(block)?
+        .iter()
+        .filter_map(|b| segment_entry(start, delta, add(origin, b.min), add(origin, b.max)))
+        .min_by(f64::total_cmp)
+}
+
+fn spine_motion(kind: ShotKind, velocity: [f64; 3], wet: bool) -> [f64; 3] {
+    let drag = if wet { 0.6 } else { 0.99 };
+    let mut velocity = velocity.map(|x| x * drag);
+    if kind == ShotKind::Spine {
+        velocity[1] -= 0.05;
+    }
+    velocity
+}
+
+fn spine_impact(kind: ShotKind, poison_active: bool, immune: bool) -> bool {
+    kind == ShotKind::Spine || !poison_active || !immune
+}
+
+fn step_spine(world: World<'_>, mob: Entity<'_>, shot: &mut Shot) -> bool {
+    let end = add(shot.pos, shot.velocity);
+    let block = collider_entry(world, shot.pos, shot.velocity);
+    let mut closest = None;
+    if let Some(entities) = ENTITIES.get() {
+        let min = std::array::from_fn(|i| shot.pos[i].min(end[i]) - 0.3);
+        let max = std::array::from_fn(|i| shot.pos[i].max(end[i]) + 0.3);
+        for id in entities.entities_in(world, min, max, mob.id()) {
+            entities.with_entity(world, id, |target| {
+                if !enemy(world, mob, target) {
+                    return;
+                }
+                let Some(body) = target.body() else { return };
+                if let Some(t) = segment_entry(
+                    shot.pos,
+                    shot.velocity,
+                    body.min.map(|x| x - 0.3),
+                    body.max.map(|x| x + 0.3),
+                ) && block.is_none_or(|b| t <= b)
+                    && closest.is_none_or(|(previous, _)| t < previous)
+                {
+                    closest = Some((t, id));
+                }
+            });
+        }
+        if let Some((_, id)) = closest {
+            let poison_active = !venom_neutralized(mob);
+            let consumed = entities
+                .with_entity(world, id, |target| {
+                    if !spine_impact(shot.kind, poison_active, poison_immune(target)) {
+                        return false;
+                    }
+                    if shot.kind == ShotKind::DashSpine {
+                        target.hurt_by(mob.id(), "minecraft:mob_attack", 5.0);
+                        if poison_active {
+                            target.add_effect("minecraft:poison", 100, 0, false, true);
+                        }
+                    }
+                    true
+                })
+                .unwrap_or(false);
+            if consumed {
+                return false;
+            }
+        }
+    }
+    if closest.is_none()
+        && let Some(t) = block
+    {
+        if let Some(effects) = EFFECTS.get() {
+            effects.play_sound(
+                world,
+                add(shot.pos, shot.velocity.map(|x| x * t)),
+                "minecraft:entity.arrow.hit",
+                SOUND_NEUTRAL,
+                1.0,
+                1.2 / (0.9 + crate::ai::random(1000) as f32 * 0.0002),
+            );
+        }
+        return false;
+    }
+    if shot.age >= 40 {
+        return false;
+    }
+    crate::vfx::projectile(
+        world,
+        &mut shot.display,
+        crate::vfx::SPINE,
+        end,
+        shot.velocity,
+        1.0,
+    );
+    shot.pos = end;
+    let wet = world
+        .fluid_id(cell(end))
+        .is_some_and(|id| id.ends_with("water"));
+    shot.velocity = spine_motion(shot.kind, shot.velocity, wet);
+    true
+}
+
+/// VolitansBreathStream owns gameplay; the legacy WaterBreathEntity is visual only.
 fn step_shot(
     world: World<'_>,
     mob: Entity<'_>,
@@ -2751,13 +2889,20 @@ fn step_shot(
     breath_hits: &mut HashMap<i32, u64>,
 ) -> bool {
     shot.age += 1;
+    if matches!(shot.kind, ShotKind::Spine | ShotKind::DashSpine) {
+        let alive = step_spine(world, mob, shot);
+        if !alive && let Some(display) = shot.display.take() {
+            crate::vfx::remove(world, display);
+        }
+        return alive;
+    }
+    // The legacy sprite expires before moving on its final tick.
+    if shot.age >= 28 {
+        return false;
+    }
     let next = add(shot.pos, shot.velocity);
-    let breath = matches!(shot.kind, ShotKind::Water | ShotKind::Poison);
-    let radius = if breath {
-        0.8 + f64::from(shot.age) * 0.16
-    } else {
-        0.35
-    };
+    let radius = 0.8 + f64::from(shot.age) * 0.16;
+    let block = collider_entry(world, shot.pos, shot.velocity);
     let n = (length_squared(shot.velocity).sqrt() * 4.0).ceil().max(1.0) as u32;
     let candidates = ENTITIES
         .get()
@@ -2768,6 +2913,9 @@ fn step_shot(
         })
         .unwrap_or_default();
     for i in 1..=n {
+        if block.is_some_and(|t| f64::from(i) / f64::from(n) >= t) {
+            return false;
+        }
         let p = add(
             shot.pos,
             shot.velocity.map(|x| x * f64::from(i) / f64::from(n)),
@@ -2778,7 +2926,6 @@ fn step_shot(
         if !block_clear(world, p) {
             return false;
         }
-        let mut touched = false;
         if let Some(entities) = ENTITIES.get() {
             for &id in &candidates {
                 entities.with_entity(world, id, |t| {
@@ -2791,18 +2938,10 @@ fn step_shot(
                     {
                         return;
                     }
-                    touched = true;
                     let poison_active = !venom_neutralized(mob);
-                    if shot.kind == ShotKind::DashSpine && (!poison_active || !poison_immune(t)) {
-                        hit(world, mob, t, 5.0);
-                        if poison_active {
-                            t.add_effect("minecraft:poison", 100, 0, false, true);
-                        }
-                    }
-                    if breath
-                        && breath_hits
-                            .get(&id)
-                            .is_none_or(|last| tick_count().saturating_sub(*last) >= 2)
+                    if breath_hits
+                        .get(&id)
+                        .is_none_or(|last| tick_count().saturating_sub(*last) >= 2)
                     {
                         breath_hits.insert(id, tick_count());
                         let mut damaged = false;
@@ -2833,41 +2972,24 @@ fn step_shot(
                 });
             }
         }
-        if touched && !breath {
-            return false;
-        }
     }
-    let (visual, lifetime, drag) = match shot.kind {
-        ShotKind::Water => ("minecraft:splash", 28, 0.997),
-        ShotKind::Poison => ("minecraft:witch", 28, 0.997),
-        ShotKind::Spine | ShotKind::DashSpine => ("minecraft:crit", 40, 0.99),
+    let visual = match shot.kind {
+        ShotKind::Water => "minecraft:splash",
+        ShotKind::Poison => "minecraft:witch",
+        _ => unreachable!(),
     };
-    particle(world, visual, next, if breath { 0.15 } else { 0.12 }, 2);
-    if breath {
-        if shot.age % 5 == 1 {
-            let element = if shot.kind == ShotKind::Poison {
-                crate::vfx::Element::Poison
-            } else {
-                crate::vfx::Element::Water
-            };
-            crate::vfx::breath(world, shot.pos, next, element, radius.min(3.0) as f32);
-        }
-    } else {
-        crate::vfx::projectile(
-            world,
-            &mut shot.display,
-            crate::vfx::SPINE,
-            next,
-            shot.velocity,
-            1.0,
-        );
+    particle(world, visual, next, 0.15, 2);
+    if shot.age % 5 == 1 {
+        let element = if shot.kind == ShotKind::Poison {
+            crate::vfx::Element::Poison
+        } else {
+            crate::vfx::Element::Water
+        };
+        crate::vfx::breath(world, shot.pos, next, element, radius.min(3.0) as f32);
     }
     shot.pos = next;
-    shot.velocity = shot.velocity.map(|x| x * drag);
-    if matches!(shot.kind, ShotKind::Spine | ShotKind::DashSpine) {
-        shot.velocity[1] -= 0.05;
-    }
-    shot.age < lifetime
+    shot.velocity = shot.velocity.map(|x| x * 0.997);
+    true
 }
 pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
     let mut neutralized = Neutralized::load(mob);
@@ -2974,6 +3096,40 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn spine_sweeps_nearest_box_without_sample_gaps() {
+        assert_eq!(
+            segment_entry(
+                [0.0; 3],
+                [4.0, 0.0, 0.0],
+                [1.1, -1.0, -1.0],
+                [1.2, 1.0, 1.0]
+            ),
+            Some(0.275)
+        );
+        assert_eq!(
+            segment_entry([0.0; 3], [4.0, 0.0, 0.0], [1.1, 0.1, -1.0], [1.2, 1.0, 1.0]),
+            None
+        );
+        assert_eq!(
+            segment_entry([0.0; 3], [4.0, 0.0, 0.0], [-1.0; 3], [1.0; 3]),
+            Some(0.0)
+        );
+    }
+    #[test]
+    fn dash_spines_are_gravity_free_and_do_not_discard_on_poison_immunity() {
+        assert_eq!(
+            spine_motion(ShotKind::DashSpine, [2.0, 0.0, 0.0], false),
+            [1.98, 0.0, 0.0]
+        );
+        assert_eq!(
+            spine_motion(ShotKind::Spine, [2.0, 0.0, 0.0], true),
+            [1.2, -0.05, 0.0]
+        );
+        assert!(!spine_impact(ShotKind::DashSpine, true, true));
+        assert!(spine_impact(ShotKind::DashSpine, false, true));
+        assert!(spine_impact(ShotKind::Spine, true, true));
+    }
     #[test]
     fn roar_windows_and_spine_rings_match_release() {
         let ground: Vec<_> = (0..64)
