@@ -876,18 +876,41 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
         || crate::flight::active(mob.id())
         || crate::rider_flight::airborne(mob.id(), moddedmc_api::tick_count());
     abilities.rider_tick(world, mob, rider, aerial);
-    with_combat(mob, |c| {
+    let reset_melee = with_combat(mob, |c| {
         c.abilities = abilities;
-        if mob.view().is_some_and(|v| !v.on_ground) {
-            c.slash_mode = false;
-        }
+        enforce_primary_melee(&mut c.slash_mode, aerial)
     });
+    if reset_melee
+        && let (Some(id), Some(entities), Some(mobs)) = (rider, ENTITIES.get(), MOBS.get())
+    {
+        entities.with_entity(world, id, |player| {
+            mobs.message(
+                player,
+                "Cindervane can only use Slashing while grounded.",
+                true,
+            );
+        });
+    }
     let (mut shots, fire) = with_combat(mob, |c| c.abilities.take_effects());
     if shots.is_empty() && !fire {
         return;
     }
     abilities::effects(world, mob, &mut shots, fire);
     with_combat(mob, |c| c.abilities.keep_shots(shots));
+}
+
+fn enforce_primary_melee(slash_mode: &mut bool, flying: bool) -> bool {
+    flying && std::mem::take(slash_mode)
+}
+
+#[test]
+fn cindervane_flight_resets_slashing_once() {
+    let mut slash_mode = true;
+    assert!(!enforce_primary_melee(&mut slash_mode, false));
+    assert!(slash_mode);
+    assert!(enforce_primary_melee(&mut slash_mode, true));
+    assert!(!slash_mode);
+    assert!(!enforce_primary_melee(&mut slash_mode, true));
 }
 
 pub(crate) fn sit_clip(mob: Entity<'_>) -> Option<&'static str> {
