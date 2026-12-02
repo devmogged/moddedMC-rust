@@ -294,33 +294,14 @@ fn candidates(store: &Store, snapshot: &InventorySnapshot) -> Option<Vec<u64>> {
         if !result.contains(&canonical) {
             result.push(canonical);
         }
-        let bag = &store.bags[&canonical];
-        if canonical != id || !bag.has_inception() || bag.tier != tier {
+        if canonical != id || store.bags[&canonical].tier != tier {
             continue;
         }
-        for (slot, child) in bag.items.iter().enumerate() {
-            let Some((child_id, child_tier)) = child.as_deref().and_then(single_bag) else {
-                continue;
-            };
-            if store
-                .child_lockout(
-                    child_id,
-                    child_tier,
-                    Parent {
-                        bag: id,
-                        tier,
-                        slot,
-                    },
-                )
-                .is_none()
-                && !snapshot
-                    .slots
-                    .iter()
-                    .any(|raw| stack_bag(raw).is_some_and(|(other, _)| other == child_id))
-                && !stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == child_id)
-                && !active.contains_key(&child_id)
-                && !result.contains(&child_id)
-            {
+        for child_id in inception::held_members(store, id, snapshot)
+            .into_iter()
+            .skip(1)
+        {
+            if !active.contains_key(&child_id) && !result.contains(&child_id) {
                 result.push(child_id);
             }
         }
@@ -489,8 +470,11 @@ fn pickup_inner(
     let info = host.stacks.info(raw)?;
     let count = amount(raw)?;
     let mut remaining = count;
-    for id in ids {
-        let bag = store.bags.get_mut(&id)?;
+    for &id in &ids {
+        if !inception::upgrades_enabled() && store.nested(id) {
+            continue;
+        }
+        let bag = store.bags.get(&id)?;
         let eligible = bag.upgrades.iter().flatten().any(|upgrade| {
             filters::kind(upgrade).is_some_and(|(kind, _, _)| kind == filters::Kind::Pickup)
                 && filters::Filter::read(upgrade).is_some_and(|filter| {
@@ -500,12 +484,18 @@ fn pickup_inner(
                 })
         });
         if eligible {
-            let previous = remaining;
-            let before_items = bag.items.clone();
-            remaining = insert_pickup(bag, raw, remaining, info.max_count, &host.stacks)?;
-            if remaining < previous {
-                processing::schedule_insert_compaction(bag, &before_items);
-                processing::automatic_compaction(world, bag);
+            for target in inception::ordered(&store, id, &ids, inception::inventories_enabled()) {
+                let bag = store.bags.get_mut(&target)?;
+                let previous = remaining;
+                let before_items = bag.items.clone();
+                remaining = insert_pickup(bag, raw, remaining, info.max_count, &host.stacks)?;
+                if remaining < previous {
+                    processing::schedule_insert_compaction(bag, &before_items);
+                    processing::automatic_compaction(world, bag);
+                }
+                if remaining == 0 {
+                    break;
+                }
             }
         }
         if remaining == 0 {
@@ -619,8 +609,11 @@ fn pick_inner(world: World<'_>, player: Entity<'_>, raw: &[u8]) -> Option<bool> 
     {
         return Some(false);
     }
-    for id in ids {
-        let bag = store.bags.get_mut(&id)?;
+    for &id in &ids {
+        if !inception::upgrades_enabled() && store.nested(id) {
+            continue;
+        }
+        let bag = store.bags.get(&id)?;
         if !bag.upgrades.iter().flatten().any(|upgrade| {
             filters::kind(upgrade)
                 .is_some_and(|(kind, advanced, _)| kind == filters::Kind::Refill && advanced)
@@ -629,51 +622,54 @@ fn pick_inner(world: World<'_>, player: Entity<'_>, raw: &[u8]) -> Option<bool> 
         }) {
             continue;
         }
-        let mut trial = bag.clone();
-        let moved = extract(&mut trial, raw, limit, &host.stacks)?;
-        if moved == 0 {
-            continue;
-        }
-        let mut slots = snapshot.slots.clone();
-        let previous = &snapshot.slots[selected];
-        if !previous.is_empty() {
-            let mut stash = trial.clone();
-            let stashed = ordinary(previous)
-                && insert(
-                    &mut stash,
-                    previous,
-                    amount(previous)?,
-                    host.stacks.info(previous)?.max_count,
-                    &host.stacks,
-                )? == 0;
-            if stashed {
-                trial = stash;
-            } else if !relocate_main(
-                &mut slots,
-                selected,
-                host.stacks.info(previous)?.max_count,
-                &host.stacks,
-            )? {
+        for source in inception::ordered(&store, id, &ids, inception::inventories_enabled()) {
+            let bag = store.bags.get_mut(&source)?;
+            let mut trial = bag.clone();
+            let moved = extract(&mut trial, raw, limit, &host.stacks)?;
+            if moved == 0 {
                 continue;
             }
+            let mut slots = snapshot.slots.clone();
+            let previous = &snapshot.slots[selected];
+            if !previous.is_empty() {
+                let mut stash = trial.clone();
+                let stashed = ordinary(previous)
+                    && insert(
+                        &mut stash,
+                        previous,
+                        amount(previous)?,
+                        host.stacks.info(previous)?.max_count,
+                        &host.stacks,
+                    )? == 0;
+                if stashed {
+                    trial = stash;
+                } else if !relocate_main(
+                    &mut slots,
+                    selected,
+                    host.stacks.info(previous)?.max_count,
+                    &host.stacks,
+                )? {
+                    continue;
+                }
+            }
+            slots[selected] = counted(raw, moved)?;
+            processing::schedule_insert_compaction(&mut trial, &bag.items);
+            processing::schedule_extraction_compaction(world, &mut trial, &bag.items);
+            processing::automatic_compaction(world, &mut trial);
+            *bag = trial;
+            return commit(
+                world,
+                player,
+                host,
+                key,
+                Some(&before),
+                &store,
+                &snapshot,
+                &slots,
+                Some(selected as u8),
+                None,
+            );
         }
-        slots[selected] = counted(raw, moved)?;
-        processing::schedule_insert_compaction(&mut trial, &bag.items);
-        processing::schedule_extraction_compaction(world, &mut trial, &bag.items);
-        processing::automatic_compaction(world, &mut trial);
-        *bag = trial;
-        return commit(
-            world,
-            player,
-            host,
-            key,
-            Some(&before),
-            &store,
-            &snapshot,
-            &slots,
-            Some(selected as u8),
-            None,
-        );
     }
     Some(false)
 }
@@ -765,9 +761,11 @@ fn refill(world: World<'_>, player: Entity<'_>) -> Option<bool> {
     let ids = candidates(&store, &snapshot)?;
     let mut slots = snapshot.slots.clone();
     let mut changed = false;
-    for id in ids {
-        let bag = store.bags.get_mut(&id)?;
-        let before_items = bag.items.clone();
+    for &id in &ids {
+        if !inception::upgrades_enabled() && store.nested(id) {
+            continue;
+        }
+        let bag = store.bags.get(&id)?;
         let filters: Vec<_> = bag
             .upgrades
             .iter()
@@ -787,20 +785,25 @@ fn refill(world: World<'_>, player: Entity<'_>) -> Option<bool> {
                 let Some(info) = host.stacks.info(raw) else {
                     continue;
                 };
-                changed |= refill_one(
-                    bag,
-                    &mut slots,
-                    &snapshot.cursor,
-                    snapshot.selected,
-                    raw,
-                    target,
-                    info.max_count,
-                    &host.stacks,
-                )? > 0;
+                for source in inception::ordered(&store, id, &ids, inception::inventories_enabled())
+                {
+                    let bag = store.bags.get_mut(&source)?;
+                    let before_items = bag.items.clone();
+                    changed |= refill_one(
+                        bag,
+                        &mut slots,
+                        &snapshot.cursor,
+                        snapshot.selected,
+                        raw,
+                        target,
+                        info.max_count,
+                        &host.stacks,
+                    )? > 0;
+                    processing::schedule_extraction_compaction(world, bag, &before_items);
+                    changed |= processing::automatic_compaction(world, bag);
+                }
             }
         }
-        processing::schedule_extraction_compaction(world, bag, &before_items);
-        changed |= processing::automatic_compaction(world, bag);
     }
     if !changed {
         return Some(false);

@@ -5,6 +5,7 @@ pub mod dye;
 mod everlasting;
 mod feeding;
 mod filters;
+mod inception;
 mod jukebox;
 mod linked;
 mod loot;
@@ -501,7 +502,26 @@ impl Store {
         if let Some(message) = self.record_lockout(id, tier) {
             return Some(message);
         }
-        if id == parent.bag || self.root_lockout(parent.bag, parent.tier).is_some() {
+        self.child_reference_lockout(id, tier, parent, false)
+    }
+
+    fn child_reference_lockout(
+        &self,
+        id: u64,
+        tier: u8,
+        parent: Parent,
+        placed: bool,
+    ) -> Option<&'static str> {
+        let valid_parent = if placed {
+            self.placed
+                .get(&parent.bag)
+                .is_some_and(|p| single_bag(&p.stack) == Some((parent.bag, parent.tier)))
+                && self.bags.get(&parent.bag).is_some_and(Bag::valid)
+                && !self.nested(parent.bag)
+        } else {
+            self.root_lockout(parent.bag, parent.tier).is_none()
+        };
+        if id == parent.bag || !valid_parent {
             return Some("Nested backpack parent storage is inaccessible.");
         }
         let root = &self.bags[&parent.bag];
@@ -2784,7 +2804,20 @@ fn open(
         control(45, 0, "minecraft:arrow");
         if page == UPGRADES && link.is_none() {
             for (slot, raw) in bag.upgrades.iter().enumerate() {
-                if raw.as_deref().and_then(tank::Tank::decode).is_some() {
+                if parent.is_none()
+                    && inception::inventories_enabled()
+                    && raw.as_deref().is_some_and(is_inception)
+                {
+                    control(
+                        9 + slot as u8,
+                        inception::ORDER,
+                        if inception::children_first(&bag) {
+                            "minecraft:bundle"
+                        } else {
+                            "minecraft:chest"
+                        },
+                    );
+                } else if raw.as_deref().and_then(tank::Tank::decode).is_some() {
                     control(9 + slot as u8, 64 + slot as u64, "minecraft:bucket");
                 } else if raw.as_deref().and_then(battery::Battery::decode).is_some() {
                     control(9 + slot as u8, 72 + slot as u64, "minecraft:redstone");
@@ -3368,6 +3401,14 @@ fn action(event: Action<'_>) {
         })
         .unwrap_or(false);
     if !valid {
+        return;
+    }
+    if ctx.page == UPGRADES
+        && ctx.parent.is_none()
+        && ctx.link.is_none()
+        && event.tag == inception::ORDER
+    {
+        inception::toggle(&event, ctx);
         return;
     }
     if tank::index(ctx.page).is_some() && event.tag == tank::EXCHANGE {
@@ -4349,7 +4390,7 @@ fn tick_placed_smelting(world: World<'_>) {
         return;
     };
     let mut changed = false;
-    for (&id, placement) in &store.placed {
+    for (id, placement) in store.placed.clone() {
         if placement.dimension != dimension {
             continue;
         }
@@ -4360,8 +4401,11 @@ fn tick_placed_smelting(world: World<'_>) {
         {
             continue;
         }
-        if let Some(bag) = store.bags.get_mut(&id) {
-            changed |= processing::smelting_tick(world, bag, 20);
+        let members = inception::members(&store, id);
+        for member in inception::upgrade_bags(&members) {
+            if let Some(bag) = store.bags.get_mut(&member) {
+                changed |= processing::smelting_tick(world, bag, 20);
+            }
         }
     }
     if changed {
@@ -4388,12 +4432,27 @@ fn tick_closed_containers(
     if store.root_lockout(id, tier).is_some() || store.group_view(id, tier).is_some() {
         return None;
     }
-    let bag = store.bags.get_mut(&id)?;
-    // Transfers stay within the same archive record, so no player inventory
-    // or external world participant needs a separate commit.
-    let changed = battery::process_bag(bag)
-        | tank::process_bag(bag, now)
-        | processing::automatic_compaction(world, bag);
+    let snapshot = host.transfers.snapshot(entity)?;
+    if !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+        || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
+    {
+        return None;
+    }
+    let members = inception::held_members(&store, id, &snapshot);
+    // Transfers stay within the same archive record, so no external participant
+    // needs a separate commit. Nested upgrades tick with the parent's carrier.
+    let mut changed = false;
+    for member in inception::upgrade_bags(&members) {
+        let bag = store.bags.get_mut(&member)?;
+        changed |= battery::process_bag(bag)
+            | tank::process_bag(bag, now)
+            | processing::automatic_compaction(world, bag);
+        if member != id && now.is_multiple_of(20) && bag.infinity() == 0 {
+            changed |= processing::filtered_void(bag) | processing::smelting_tick(world, bag, 20);
+            // shortcut: needs host nested cooking XP publication with the archive commit.
+            // Manual cooking menus and root cooking already manage their own projection.
+        }
+    }
     Some(changed && write(world, &store))
 }
 
@@ -4744,6 +4803,7 @@ impl Mod for Backpacks {
             saved: saved_data::require()?,
             transfers: player_transactions::require_archive_transfers()?,
         });
+        inception::configure();
         tank::configure();
         pump::configure();
         xp::configure();
