@@ -1141,6 +1141,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::shoebill::KIND) => super::shoebill::tick(world, mob),
         Some(super::warped_mosco::KIND) => super::warped_mosco::tick(world, mob),
         Some(super::stradpole::KIND) => super::stradpole::tick(world, mob),
+        Some(super::platypus::KIND) => super::platypus::tick(world, mob),
         Some(super::straddler::KIND) => super::straddler::tick(world, mob),
         Some("alexsmobs:crimson_mosquito") => super::warped_mosco::mosquito_tick(world, mob),
         Some(super::guster::KIND) => super::guster::tick(world, mob),

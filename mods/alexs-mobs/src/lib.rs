@@ -36,6 +36,7 @@ mod pack6_ingredients;
 mod pack6_weapons;
 mod pack6a;
 mod pack6a_combat;
+mod platypus;
 mod raccoon;
 mod shoebill;
 mod snow_leopard;
@@ -181,6 +182,10 @@ fn hurt(
 ) {
     if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(shoebill::KIND) {
         shoebill::hurt(world, mob, damage, amount, absorbed, final_damage);
+        return;
+    }
+    if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(platypus::KIND) {
+        platypus::poison(world, mob);
         return;
     }
     insects::roach_hurt(mob);
@@ -567,6 +572,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == spectre::KIND {
         return true;
     }
+    if check.kind == platypus::KIND {
+        return platypus::spawn_rule(world, check);
+    }
     if check.kind == stradpole::KIND {
         return stradpole::spawn_rule(world, check);
     }
@@ -717,6 +725,7 @@ impl Mod for AlexsMobs {
         warped_mosco::require()?;
         straddler::require()?;
         stradpole::require()?;
+        platypus::require()?;
         straddlite::require()?;
         mungus::require()?;
         soul_vulture::require()?;
@@ -798,6 +807,7 @@ impl Mod for AlexsMobs {
         warped_mosco::register(reg)?;
         straddler::register(reg)?;
         stradpole::register(reg)?;
+        platypus::register(reg)?;
         straddlite::register(reg)?;
         mungus::register(reg)?;
         soul_vulture::register(reg)?;
