@@ -51,6 +51,7 @@ pub fn place(ctx: Placement<'_>) -> Option<u32> {
 }
 pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     c.require_extension(WorldExtension::ContentEntityReplacement)?;
+    c.require_extension(WorldExtension::Surface)?;
     moddedmc_api::player_transactions::require()?;
     let _ = CONTENT.set(c);
     Ok(())
@@ -339,8 +340,25 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             && let Some(mut amounts) = amounts(&data)
         {
             let is_creative = creative(&data);
-            let changed =
-                crate::blaze_enchanting::tick(&mut data, &mut amounts, current, is_creative);
+            // Only the vanilla dimensions have known skylight/ceiling semantics.
+            // Do not guess for custom dimensions or unavailable heightmaps.
+            let blocked = current == 3
+                && data.contains_key("HeldItem")
+                && !data.contains_key("ActiveEnchanting")
+                && match world.dimension_id() {
+                    Some("minecraft:the_nether" | "minecraft:the_end") => true,
+                    Some("minecraft:overworld") => world
+                        .surface_height(pos.x, pos.z, moddedmc_api::abi::heightmap::MOTION_BLOCKING)
+                        .is_some_and(|top| top - 1 > pos.y),
+                    _ => false,
+                };
+            let changed = crate::blaze_enchanting::tick(
+                &mut data,
+                &mut amounts,
+                current,
+                is_creative,
+                blocked,
+            );
             let next = if is_creative { current } else { heat(amounts) };
             if (changed || next != current) && store(&mut data, amounts).is_some() {
                 commit(world, pos, &old, &data, next);
