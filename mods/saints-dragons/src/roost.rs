@@ -302,6 +302,7 @@ struct OwnerSleep {
     exhaustion: bool,
     command_snapshot: Option<i32>,
     loop_lead: u64,
+    locked_rotation: [f32; 2],
 }
 
 fn owner_durations(name: &str) -> Option<(u64, u64, u64, u64)> {
@@ -334,6 +335,18 @@ fn owner_clip(id: i32) -> Option<&'static str> {
     } else {
         "sleep"
     })
+}
+
+pub(crate) fn water_sleep_clip(clip: &'static str, wet: bool) -> &'static str {
+    if !wet {
+        return clip;
+    }
+    match clip {
+        "fall_asleep" => "fall_asleep_underwater",
+        "sleep" => "sleep_underwater",
+        "wake_up" => "wake_up_underwater",
+        _ => clip,
+    }
 }
 
 /// DragonSleepComponent.tickBrainDecisions. Roost residents use the same saved pressure,
@@ -398,7 +411,8 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         && (current.is_some() || !flight::active(mob.id()))
         && (!wet || name == "volitans")
         && (name != "volitans"
-            || (pressure.age >= VOLITANS_SLEEP_GRACE && (!wet || deep_water(world, mob))))
+            || ((current.is_some() || pressure.age >= VOLITANS_SLEEP_GRACE)
+                && (!wet || deep_water(world, mob))))
         && (!matches!(name, "atroxiia" | "stegonaut" | "ignivorus")
             || is_night
             || (name == "ignivorus" && owner_bed))
@@ -435,8 +449,12 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 exhaustion: !preferred && pressure.value >= CRITICAL_PRESSURE,
                 command_snapshot: snapshot,
                 loop_lead: if name == "varasuchus" { 3 } else { 0 },
+                locked_rotation: [view.yaw, view.pitch],
             },
         );
+        if name == "volitans" {
+            ai.set_target(world, mob, None);
+        }
     }
     if let Some(state) = all.get_mut(&mob.id()) {
         state.seen = now;
@@ -457,12 +475,29 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             }
             all.remove(&mob.id());
             pressure.command_snapshot = None;
-            pressure.delay = 40 + crate::ai::random(21) as i64;
+            pressure.delay = if name == "volitans" {
+                20
+            } else {
+                40 + crate::ai::random(21) as i64
+            };
             if let Ok(nbt) = fastnbt::to_bytes(&pressure) {
                 mob.set_data(PRESSURE_DATA, &nbt);
             }
         } else {
             ai.stop(mob);
+            if name == "volitans" {
+                let [yaw, pitch] = state.locked_rotation;
+                mob.change(&moddedmc_api::entities::EntityChange {
+                    mask: moddedmc_api::entities::SET_YAW
+                        | moddedmc_api::entities::SET_BODY_YAW
+                        | moddedmc_api::entities::SET_HEAD_YAW,
+                    yaw,
+                    body_yaw: yaw,
+                    head_yaw: yaw,
+                    ..Default::default()
+                });
+                mob.set_pitch(pitch);
+            }
             mob.change(&moddedmc_api::entities::EntityChange {
                 mask: moddedmc_api::entities::SET_MOTION,
                 motion: [0.0; 3],
@@ -1021,6 +1056,18 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn volitans_uses_underwater_rest_animations_only_in_water() {
+        for (land, water) in [
+            ("fall_asleep", "fall_asleep_underwater"),
+            ("sleep", "sleep_underwater"),
+            ("wake_up", "wake_up_underwater"),
+        ] {
+            assert_eq!(water_sleep_clip(land, true), water);
+            assert_eq!(water_sleep_clip(land, false), land);
+        }
+    }
 
     #[test]
     fn volitans_sleep_limits_match_release() {
