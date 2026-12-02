@@ -106,6 +106,10 @@ pub(super) fn ghost(raw: &[u8]) -> Option<Vec<u8>> {
 }
 
 impl Filter {
+    pub fn has_saved_settings(raw: &[u8]) -> bool {
+        custom_data(raw).is_some_and(|data| data.contains_key(KEY))
+    }
+
     pub fn read(raw: &[u8]) -> Option<Self> {
         let (kind, advanced, slots) = kind(raw)?;
         let mut settings = match custom_data(raw).and_then(|mut data| data.remove(KEY)) {

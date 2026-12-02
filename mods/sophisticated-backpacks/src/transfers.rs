@@ -36,6 +36,7 @@ fn insert(
     limit: u32,
     native: &impl filters::Native,
 ) -> Option<u32> {
+    use filters::VoidMode;
     if limit == 0
         || !ordinary(raw)
         || bag.infinity() != 0
@@ -43,12 +44,38 @@ fn insert(
     {
         return Some(remaining);
     }
+    if processing::void_matches(bag, raw, VoidMode::Always, false, native) {
+        return Some(0);
+    }
     let limit = stack_effects::limit(
         &item_id(raw)?,
         limit,
         stack_effects::base_limit(&bag.upgrades),
     );
+    let has_full = |bag: &Bag| {
+        bag.items.iter().flatten().any(|existing| {
+            equal_resource(existing, raw, native) && amount(existing).is_some_and(|n| n >= limit)
+        })
+    };
+    let slot_void = processing::void_matches(bag, raw, VoidMode::SlotOverflow, false, native);
+    let storage_void = processing::void_matches(bag, raw, VoidMode::StorageOverflow, false, native);
+    // InventoryHandler handles exact full-stack overflow before inserting.
+    if slot_void && has_full(bag) {
+        return Some(0);
+    }
     for empty in [false, true] {
+        if empty && processing::slot_overflow_matches(bag, raw, native) {
+            // A matching partial or full stack makes the empty-slot insertion
+            // itself consume the remainder, even if components differ.
+            if bag
+                .items
+                .iter()
+                .enumerate()
+                .any(|(i, slot)| slot.is_none() && bag.settings.accepts(i, raw, native))
+            {
+                return Some(0);
+            }
+        }
         for (index, slot) in bag.items.iter_mut().enumerate() {
             if remaining == 0 {
                 return Some(0);
@@ -68,7 +95,11 @@ fn insert(
             }
         }
     }
-    Some(remaining)
+    Some(if (slot_void || storage_void) && has_full(bag) {
+        0
+    } else {
+        remaining
+    })
 }
 
 fn insert_pickup(
@@ -78,50 +109,7 @@ fn insert_pickup(
     limit: u32,
     native: &impl filters::Native,
 ) -> Option<u32> {
-    use filters::VoidMode;
-    if bag.infinity() != 0
-        || !ordinary(raw)
-        || limit == 0
-        || !filters::io_allowed(&bag.upgrades, raw, true, &bag.items, &bag.settings, native)
-    {
-        return Some(remaining);
-    }
-    if processing::void_matches(bag, raw, VoidMode::Always, false, native) {
-        return Some(0);
-    }
-    let slot_overflow = bag
-        .items
-        .iter()
-        .flatten()
-        .any(|existing| equal_resource(existing, raw, native))
-        && processing::void_matches(bag, raw, VoidMode::SlotOverflow, false, native);
-    if slot_overflow {
-        let limit = stack_effects::limit(
-            &item_id(raw)?,
-            limit,
-            stack_effects::base_limit(&bag.upgrades),
-        );
-        let mut left = remaining;
-        for (index, slot) in bag.items.iter_mut().enumerate() {
-            let Some(existing) = slot.as_deref() else {
-                continue;
-            };
-            if !equal_resource(existing, raw, native) || !bag.settings.accepts(index, raw, native) {
-                continue;
-            }
-            let count = amount(existing)?;
-            let moved = left.min(limit.saturating_sub(count));
-            if moved != 0 {
-                *slot = Some(counted(existing, count + moved)?);
-                left -= moved;
-            }
-        }
-        return Some(0);
-    }
-    let storage_overflow =
-        processing::void_matches(bag, raw, VoidMode::StorageOverflow, false, native);
-    let left = insert(bag, raw, remaining, limit, native)?;
-    Some(if storage_overflow { 0 } else { left })
+    insert(bag, raw, remaining, limit, native)
 }
 
 fn extract(bag: &mut Bag, raw: &[u8], limit: u32, native: &impl filters::Native) -> Option<u32> {
@@ -731,8 +719,18 @@ mod tests {
     }
     struct Exact;
     impl filters::Native for Exact {
-        fn components(&self, a: &[u8], b: &[u8], _: bool, _: bool) -> Option<bool> {
-            Some(same_stack(&Some(counted(a, 1)?), &Some(counted(b, 1)?)))
+        fn components(&self, a: &[u8], b: &[u8], components: bool, damage: bool) -> Option<bool> {
+            let attrs = |raw: &[u8]| {
+                let mut attrs = match stack_fields(raw)?.remove("components") {
+                    Some(Value::Compound(attrs)) => attrs,
+                    _ => HashMap::new(),
+                };
+                let damage = attrs.remove("minecraft:damage").unwrap_or(Value::Int(0));
+                Some((attrs, damage))
+            };
+            let (a, ad) = attrs(a)?;
+            let (b, bd) = attrs(b)?;
+            Some((!components || a == b) && (!damage || ad == bd))
         }
         fn tag(&self, _: &[u8], _: &str) -> Option<bool> {
             Some(false)
@@ -764,6 +762,76 @@ mod tests {
         bag.items.fill(counted(&stone, 64));
         assert_eq!(insert_pickup(&mut bag, &stone, 5, 64, &Exact), Some(0));
         assert_eq!(insert_pickup(&mut bag, &diamond, 5, 64, &Exact), Some(5));
+        bag.items.fill(counted(&diamond, 64));
+        assert_eq!(insert_pickup(&mut bag, &stone, 5, 64, &Exact), Some(5));
+    }
+
+    #[test]
+    fn slot_overflow_matches_variants_by_selected_attributes() {
+        let raw = marker("minecraft:stone").unwrap();
+        let mut fields = stack_fields(&raw).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([(
+                "minecraft:repair_cost".into(),
+                Value::Int(1),
+            )])),
+        );
+        let variant = fastnbt::to_bytes(&fields).unwrap();
+        let upgrade = marker("sophisticatedbackpacks:advanced_void_upgrade").unwrap();
+        let mut bag = Bag::new(0);
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.void_mode = filters::VoidMode::SlotOverflow;
+        filter.set_template(0, Some(&raw));
+        bag.upgrades[0] = filter.write(&upgrade);
+        bag.items[0] = counted(&variant, 3);
+        assert_eq!(insert_pickup(&mut bag, &raw, 5, 64, &Exact), Some(0));
+        assert!(bag.items[1].is_none());
+        filter.components = true;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert_eq!(insert_pickup(&mut bag, &raw, 5, 64, &Exact), Some(0));
+        assert_eq!(amount(bag.items[1].as_deref().unwrap()), Some(5));
+    }
+
+    #[test]
+    fn slot_overflow_durability_is_independent_of_components() {
+        let raw = marker("minecraft:iron_pickaxe").unwrap();
+        let mut fields = stack_fields(&raw).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([("minecraft:damage".into(), Value::Int(4))])),
+        );
+        let damaged = fastnbt::to_bytes(&fields).unwrap();
+        let upgrade = marker("sophisticatedbackpacks:advanced_void_upgrade").unwrap();
+        let mut bag = Bag::new(0);
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.void_mode = filters::VoidMode::SlotOverflow;
+        filter.components = true;
+        filter.set_template(0, Some(&raw));
+        bag.upgrades[0] = filter.write(&upgrade);
+        bag.items[0] = Some(damaged);
+        assert_eq!(insert(&mut bag, &raw, 1, 1, &Exact), Some(0));
+        assert!(bag.items[1].is_none());
+        filter.durability = true;
+        bag.upgrades[0] = filter.write(&upgrade);
+        assert_eq!(insert(&mut bag, &raw, 1, 1, &Exact), Some(0));
+        assert_eq!(amount(bag.items[1].as_deref().unwrap()), Some(1));
+    }
+
+    #[test]
+    fn ordinary_container_insertion_honors_void_filter() {
+        let stone = marker("minecraft:stone").unwrap();
+        let upgrade = marker("sophisticatedbackpacks:void_upgrade").unwrap();
+        let mut bag = Bag::new(0);
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.allow = false;
+        filter.set_template(0, Some(&stone));
+        bag.upgrades[0] = filter.write(&upgrade);
+        let diamond = marker("minecraft:diamond").unwrap();
+        assert_eq!(insert(&mut bag, &diamond, 5, 64, &Exact), Some(0));
+        assert!(bag.items[0].is_none());
+        assert_eq!(insert(&mut bag, &stone, 5, 64, &Exact), Some(0));
+        assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(5));
     }
 
     #[test]

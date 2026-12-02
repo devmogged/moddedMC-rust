@@ -400,6 +400,9 @@ impl Store {
         if !store.placements_valid() || !store.valid_groups() {
             return None;
         }
+        for bag in store.bags.values_mut() {
+            processing::migrate_void_filter(bag);
+        }
         // Persist the observed watermark with the next successful write, even
         // if that write extracts the last dangling carrier from storage.
         store.next = store.highest_observed_id();
