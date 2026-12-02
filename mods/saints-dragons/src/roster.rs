@@ -1057,7 +1057,9 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         swarm::hover(world, mob, view);
     }
     let clip = if cfg!(feature = "original-assets") {
-        crate::roost::sleep_clip(mob.id()).or_else(|| crate::senses::assessment_clip(mob, name))
+        crate::roost::sleep_clip(mob.id())
+            .map(|clip| crate::roost::water_sleep_clip(clip, name == "volitans" && wet))
+            .or_else(|| crate::senses::assessment_clip(mob, name))
     } else {
         None
     };
