@@ -1395,7 +1395,7 @@ fn valid(event: Validity<'_>) -> bool {
     if context.menu != event.inventory || !active(context) {
         return false;
     }
-    if context.page == UPGRADES
+    if (context.page == UPGRADES || context.placed.is_some())
         && context.admin
         && !HOST
             .get()
@@ -1543,6 +1543,11 @@ fn changed(mut event: ManagedChange<'_>) {
     let Some(mut store) = read(world) else {
         return;
     };
+    if let Some(cell) = ctx.placed
+        && !placed_transfer::live_session(world, &store, ctx.bag, ctx.tier, cell)
+    {
+        return;
+    }
     let Some(before) = event.change.before_slots() else {
         return;
     };
@@ -1787,6 +1792,21 @@ fn open(
         player.action_bar("Backpack storage is unavailable.");
         return false;
     };
+    if let Some(cell) = placed {
+        if !placed_transfer::live_session(world, &store, root_id, root_tier, cell) {
+            return false;
+        }
+        // Reject a second viewer rather than replacing a live admission.
+        let Ok(views) = ACTIVE.lock() else {
+            return false;
+        };
+        if views.values().any(|view| {
+            store.canonical(view.context.root().0) == store.canonical(root_id)
+                && view.context.owner != owner
+        }) {
+            return false;
+        }
+    }
     let selected = (|| match request {
         OpenRequest::Root { bag, tier } => Ok((bag, tier, 0, None, false)),
         OpenRequest::Placed { bag, tier, .. } => Ok((bag, tier, 0, None, false)),
@@ -3501,7 +3521,8 @@ fn tick_closed_containers(
     Some(changed && write(world, &store))
 }
 
-fn tick(world: World<'_>, now: u64, _: &[content::ContentEvent]) {
+fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
+    placed_transfer::retire_sessions(world, events);
     jukebox::tick(world, now);
     battery::tick(world);
     if now.is_multiple_of(20) {

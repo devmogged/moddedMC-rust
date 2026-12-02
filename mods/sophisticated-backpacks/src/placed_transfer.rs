@@ -57,13 +57,23 @@ pub(super) fn authorize(
     let Some(store) = read(world) else {
         return false;
     };
+    live_session(world, &store, id, tier, cell)
+}
+
+pub(super) fn live_session(
+    world: World<'_>,
+    store: &Store,
+    id: u64,
+    tier: u8,
+    cell: Session,
+) -> bool {
     let Some(dimension) = world.dimension_id() else {
         return false;
     };
     let Some(observed) = world.entity_snapshot(cell.pos()) else {
         return false;
     };
-    if !session_matches(&store, dimension, id, tier, cell, &observed) {
+    if !session_matches(store, dimension, id, tier, cell, &observed) {
         return false;
     }
     let Some(content) = content::require().ok() else {
@@ -72,6 +82,50 @@ pub(super) fn authorize(
     let p = &store.placed[&id];
     state_selector(tier, p.facing, p.waterlogged).and_then(|selector| content.state(&selector))
         == Some(cell.state)
+}
+
+/// Reap closed, disconnected, out-of-reach and unloaded views without holding
+/// STORE_LOCK or ACTIVE while querying native menus. Retire only the exact
+/// sampled session; a replacement view can never be removed by a stale sweep.
+pub(super) fn retire_sessions(world: World<'_>, events: &[content::ContentEvent]) {
+    let (Some(host), Some(&kind)) = (HOST.get(), KIND.get()) else {
+        return;
+    };
+    let sessions: Vec<_> = match ACTIVE.try_lock() {
+        Ok(views) => views
+            .values()
+            .filter_map(|v| v.context.placed.map(|cell| (v.context, cell)))
+            .collect(),
+        Err(_) => return,
+    };
+    for (ctx, cell) in sessions {
+        // UUID lookup spans dimensions, so a tick in another dimension must
+        // not accidentally revoke an otherwise valid session.
+        let live = host
+            .entities
+            .with_entity_uuid(world, ctx.owner.uuid, |actual, entity| {
+                if actual.id() != world.id() {
+                    return true;
+                }
+                let unloaded = events.iter().any(|ev| {
+                    ev.position == cell.pos() && ev.reason == moddedmc_api::abi::UNLOADED
+                });
+                !unloaded
+                    && ctx.owner.matches(entity)
+                    && authorize(actual, entity, ctx.bag, ctx.tier, cell)
+                    && entity.as_player().is_some_and(|player| {
+                        (!ctx.admin || host.menus.gamemaster(&player))
+                            && host.cursor.get(&player, kind, ctx.menu).is_some()
+                    })
+            })
+            .unwrap_or(false);
+        if !live
+            && let Ok(mut views) = ACTIVE.try_lock()
+            && views.get(&ctx.bag).is_some_and(|v| v.context == ctx)
+        {
+            views.remove(&ctx.bag);
+        }
+    }
 }
 
 const SHAPE: &[content::ShapeBox] = &[content::ShapeBox {
@@ -308,7 +362,7 @@ pub(super) fn pickup_observed(
 fn protected_break(world: World<'_>, pos: Pos, state: u32) -> bool {
     (|| {
         let _lock = STORE_LOCK.try_lock().ok()?;
-        let views = ACTIVE.try_lock().ok()?;
+        let mut views = ACTIVE.try_lock().ok()?;
         let host = HOST.get()?;
         let key = *KEY.get()?;
         let before = host.transfers.read(world, key)??;
@@ -325,13 +379,15 @@ fn protected_break(world: World<'_>, pos: Pos, state: u32) -> bool {
             || observed.incarnation == 0
             || !matches_entity(&placed, &observed.nbt)
             || content.state(&state_selector(tier, placed.facing, placed.waterlogged)?)? != state
-            || !available(&store, id, &views)
         {
             return None;
         }
         let stack = store.plan_break(&placed)?;
         let replacement = serde_json::to_vec(&store).ok()?;
         let output = moddedmc_api::block_output::require().ok()?;
+        // Serialize invalidation with managed commits via STORE_LOCK. The
+        // retired menu can no longer commit even if the client still sees it.
+        views.retain(|_, view| view.context.bag != id || view.context.placed.is_none());
         Some(output.item(
             world,
             moddedmc_api::block_output::CellEdit {
@@ -530,7 +586,7 @@ pub(super) fn take(
     admin: bool,
 ) -> Option<bool> {
     let _lock = STORE_LOCK.try_lock().ok()?;
-    let views = ACTIVE.try_lock().ok()?;
+    let mut views = ACTIVE.try_lock().ok()?;
     let host = HOST.get()?;
     let key = *KEY.get()?;
     let before = host.transfers.read(world, key)??;
@@ -549,7 +605,6 @@ pub(super) fn take(
     if observed.incarnation == 0
         || observed.state != expected_state
         || !matches_entity(&placed, &observed.nbt)
-        || !available(&store, id, &views)
     {
         return None;
     }
@@ -561,6 +616,8 @@ pub(super) fn take(
         &snapshot.cursor,
         admin,
     )?;
+    views.retain(|_, view| view.context.bag != id || view.context.placed.is_none());
+    drop(views);
     commit(
         world,
         player,
@@ -583,6 +640,80 @@ pub(super) fn take(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn placed_session_rejects_stale_incarnation_dimension_and_carrier_after_restart() {
+        let raw = marker("sophisticatedbackpacks:backpack").unwrap();
+        let placed = PlacedCarrier {
+            dimension: "minecraft:overworld".into(),
+            position: [1, 64, -1],
+            facing: HorizontalFacing::North,
+            waterlogged: false,
+            stack: with_new_identity(&raw, 17).unwrap(),
+        };
+        let mut store = Store::default();
+        store.bags.insert(17, Bag::new(0));
+        store.placed.insert(17, placed.clone());
+        let store = Store::decode(&serde_json::to_vec(&store).unwrap()).unwrap();
+        let cell = Session {
+            position: placed.position,
+            state: 123,
+            incarnation: 42,
+        };
+        let mut observed = EntitySnapshot {
+            state: cell.state,
+            incarnation: cell.incarnation,
+            nbt: fastnbt::to_bytes(&entity_fields(&placed)).unwrap(),
+        };
+        assert!(session_matches(
+            &store,
+            &placed.dimension,
+            17,
+            0,
+            cell,
+            &observed
+        ));
+        assert!(!session_matches(
+            &store,
+            "minecraft:the_nether",
+            17,
+            0,
+            cell,
+            &observed
+        ));
+        observed.incarnation += 1;
+        assert!(!session_matches(
+            &store,
+            &placed.dimension,
+            17,
+            0,
+            cell,
+            &observed
+        ));
+        observed.incarnation = cell.incarnation;
+        observed.state += 1;
+        assert!(!session_matches(
+            &store,
+            &placed.dimension,
+            17,
+            0,
+            cell,
+            &observed
+        ));
+        observed.state = cell.state;
+        let mut store = store;
+        assert_eq!(store.plan_break(&placed), Some(placed.stack.clone()));
+        assert_eq!(store.plan_break(&placed), None);
+        assert!(!session_matches(
+            &store,
+            &placed.dimension,
+            17,
+            0,
+            cell,
+            &observed
+        ));
+        assert!(store.bags.get(&17).is_some_and(Bag::valid));
+    }
 
     #[test]
     fn entity_image_binds_exact_carrier_and_coordinates() {
