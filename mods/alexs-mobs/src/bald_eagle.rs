@@ -51,11 +51,11 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
-pub const SIT: u64 = 63091;
-pub const FOLLOW: u64 = 63092;
-pub const TACKLE: u64 = 63093;
-pub const TEMPT: u64 = 63094;
-pub const WANDER: u64 = 63095;
+pub const SIT: u64 = 63151;
+pub const FOLLOW: u64 = 63152;
+pub const TACKLE: u64 = 63153;
+pub const TEMPT: u64 = 63154;
+pub const WANDER: u64 = 63155;
 const FOOD: &str = "alexsmobs:bald_eagle_foodstuffs";
 const TAME: &str = "alexsmobs:bald_eagle_tameables";
 const BREED: &str = "alexsmobs:bald_eagle_breedables";
