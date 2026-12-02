@@ -61,6 +61,7 @@ mod pack6a_combat;
 mod pack6f_blocks;
 mod pack6f_extras;
 mod platypus;
+mod potoo;
 mod raccoon;
 mod rocky_roller;
 mod sea_bear;
@@ -436,6 +437,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if sea_bear::owns(key) {
         return sea_bear::goal(phase, key, world, mob);
     }
+    if potoo::owns(key) {
+        return potoo::goal(phase, key, world, mob);
+    }
     if giant_squid::owns(key) {
         return giant_squid::goal(phase, key, world, mob);
     }
@@ -773,6 +777,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == rocky_roller::KIND {
         return rocky_roller::spawn_rule(world, check);
     }
+    if check.kind == potoo::KIND {
+        return potoo::spawn_rule(world, check);
+    }
     if check.kind == underminer::KIND {
         return underminer::spawn_rule(world, check);
     }
@@ -850,6 +857,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(bald_eagle::KIND) => bald_eagle::hurt_allowed(damage),
         Some(seagull::KIND) => seagull::hurt(world, mob, damage, amount),
         Some(toucan::KIND) => damage != "minecraft:fall",
+        Some(potoo::KIND) => potoo::hurt(world, mob, damage),
         Some(cosmaw::KIND) => cosmaw::hurt_allowed(damage),
         Some(cosmic_cod::KIND) => cosmic_cod::hurt_allowed(damage),
         Some(flutter::KIND) => flutter::hurt_allowed(damage),
@@ -963,6 +971,7 @@ impl Mod for AlexsMobs {
         devils_hole_pupfish::require()?;
         catfish::require()?;
         rocky_roller::require()?;
+        potoo::require()?;
         underminer::require()?;
         cachalot_whale::require()?;
         tasmanian_devil::require()?;
@@ -1075,6 +1084,7 @@ impl Mod for AlexsMobs {
         devils_hole_pupfish::register(reg)?;
         catfish::register(reg)?;
         rocky_roller::register(reg)?;
+        potoo::register(reg)?;
         underminer::register(reg)?;
         cachalot_whale::register(reg)?;
         tasmanian_devil::register(reg)?;
@@ -1406,6 +1416,10 @@ mod tests {
             sea_bear::ATTACK,
             sea_bear::AVOID,
             sea_bear::BOTTOM,
+            potoo::TEMPT,
+            potoo::PERCH,
+            potoo::MELEE,
+            potoo::IDLE,
             void_worm::ATTACK,
             void_worm::IDLE,
             void_worm::TARGET,
