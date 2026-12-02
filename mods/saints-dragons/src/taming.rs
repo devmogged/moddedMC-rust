@@ -1041,6 +1041,9 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
     if !player.start_riding(mob.id(), !owner) {
         return UseResult::Fail;
     }
+    if kind == "saintsdragons:nulljaw" {
+        nudge_nulljaw_rider(click.world, mob, player);
+    }
     if owner {
         if matches!(kind, crate::CINDERVANE | "saintsdragons:nulljaw") {
             crate::rider_actions::clear_flight_movement(mob);
@@ -1348,6 +1351,8 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     }
     let keys = mobs.player_input(rider).unwrap_or(0);
     if mobs.kind(mob) == Some("saintsdragons:nulljaw") {
+        nudge_nulljaw_rider(world, mob, rider);
+        let Some(view) = mob.view() else { return; };
         let [ascend, descend, accelerate] = crate::rider_actions::flight_movement(mob, rider);
         let (yaw, desired) = nulljaw_rider_motion(
             view.motion, view.yaw, look.yaw, look.pitch, body.input,
@@ -1625,7 +1630,67 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     rider.reset_fall_distance();
 }
 
-/// DragonRiderControllerHelper.riddenInput and syncYawToRider (0.9.88).
+/// Nulljaw.nudgeUpIfCarriedRiderInWall.
+fn nudge_nulljaw_rider(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
+    let (Some(view), Some(rider_view), Some(body)) = (mob.view(), rider.view(), rider.body()) else {
+        return;
+    };
+    let half_width = (body.max[0] - body.min[0]) * 0.4;
+    let lift = nulljaw_escape_lift(|lift| {
+        let center = crate::flight::add(rider_view.position, [0.0, 0.5 + lift, 0.0]);
+        let min = crate::flight::add(center, [-half_width, -0.0000005, -half_width]);
+        let max = crate::flight::add(center, [half_width, 0.0000005, half_width]);
+        let low = crate::flight::cell(min);
+        let high = crate::flight::cell(max);
+        for x in low.x..=high.x {
+            for y in low.y..=high.y {
+                for z in low.z..=high.z {
+                    let pos = moddedmc_api::content::Pos { x, y, z };
+                    // shortcut: the host exposes solid blocks and shapes, not isSuffocating.
+                    if world.block_solid(pos) != Some(true) {
+                        continue;
+                    }
+                    let origin = [f64::from(x), f64::from(y), f64::from(z)];
+                    if world.collision_shape(pos).is_some_and(|shapes| {
+                        shapes.iter().any(|shape| (0..3).all(|i| {
+                            min[i] < origin[i] + shape.max[i] && max[i] > origin[i] + shape.min[i]
+                        }))
+                    }) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    });
+    if lift > 0.0 {
+        mob.set_position(crate::flight::add(view.position, [0.0, lift, 0.0]));
+        let mut motion = view.motion;
+        motion[1] = motion[1].max(0.20);
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion,
+            ..EntityChange::default()
+        });
+    }
+}
+
+fn nulljaw_escape_lift(mut in_wall: impl FnMut(f64) -> bool) -> f64 {
+    let mut lifts = 0;
+    while lifts < 8 && in_wall(f64::from(lifts) * 0.20) {
+        lifts += 1;
+    }
+    f64::from(lifts) * 0.20
+}
+
+#[test]
+fn nulljaw_rider_escape_stops_when_clear_and_caps_at_eight_lifts() {
+    assert_eq!(nulljaw_escape_lift(|_| false), 0.0);
+    assert!((nulljaw_escape_lift(|lift| lift < 0.5) - 0.6).abs() < 1e-8);
+    assert!((nulljaw_escape_lift(|_| true) - 1.6).abs() < 1e-8);
+}
+
+/// Nulljaw.handleRiderFlight (0.9.88).
 fn nulljaw_rider_motion(
     current: [f64; 3],
     yaw: f32,
@@ -1694,6 +1759,7 @@ fn nulljaw_collision_motion_tries_no_dive_then_climb_then_lift() {
     assert_eq!(nulljaw_collision_motion(desired, |_| false), [0.0; 3]);
 }
 
+/// DragonRiderControllerHelper.riddenInput and syncYawToRider (0.9.88).
 fn cindervane_ground_speed(accelerating: bool, happiness: u8) -> f64 {
     (if accelerating { 0.45 } else { 0.18 }) * crate::hunger::speed_multiplier(happiness)
 }
