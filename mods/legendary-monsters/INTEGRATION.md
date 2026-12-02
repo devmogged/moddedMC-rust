@@ -118,8 +118,16 @@ to zero; the native unbreakable component prevents wear. The fresh/restart
 `751908ED9DE9DF4DC3E9253C60B0996A85E53A62D926DB03837D5701E17DD8ED`,
 verified four upgrades with exact input consumption, separately equipped
 pieces and persisted identities, 30 (vanilla-capped) armor, 16 toughness and
-0.8 knockback resistance. The four special abilities, exact wearable geometry,
-tooltip styles and projectile behavior remain open.
+0.8 knockback resistance.
+The boots remove weakness before slowness on each worn-item tick, as in the
+release. The fresh/restart `legendary-monsters-annihilator-boots` v1 scenario
+on shared server `9ed3306abfcb`, package SHA-256
+`6CF2D003552DE2EC242B93B21FC7CD50BA94624B44FA2798B4CD77FF80790DF8`,
+verified that carrying the boots does not remove either effect, wearing them
+restores attack damage and movement speed, unrelated night vision remains,
+and the ability persists across restart and stops when the boots are removed.
+The other three special abilities, exact wearable geometry, tooltip styles
+and projectile behavior remain open.
 Warped Fungussus: native 100-health fire-immune Wither Skeleton carrier,
 source player/golem target priority; inherited 20-tick melee and scripted
 15/30-tick seven-damage hit at literal 18-block distance; 50% post-hit

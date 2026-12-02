@@ -4,6 +4,7 @@
 use fastnbt::Value;
 use moddedmc_api::{
     RegistrationError, Registry,
+    content::{ContentEvent, World},
     items::{Item, ItemDefaults},
 };
 use std::collections::HashMap;
@@ -16,6 +17,28 @@ const TIER_DAMAGE: f64 = 3.5;
 // single repair ingredient through a datapack tag once the registry is live.
 const INGOT: &str = "#legendary_monsters:enderitium_repair";
 const VOID_REPAIR: &str = "#legendary_monsters:void_sword_repair";
+
+/// AnnihilatorArmorItem.inventoryTick: only a worn pair removes effects,
+/// with weakness taking priority over slowness if both are present.
+pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
+    let (Some(entities), Some(effects)) = (super::ENTITIES.get(), super::EFFECTS.get()) else {
+        return;
+    };
+    for id in entities.players(world) {
+        entities.with_entity(world, id, |player| {
+            if player.player_inventory_item(36).as_deref()
+                != Some("legendary_monsters:annihilator_boots")
+            {
+                return;
+            }
+            if effects.has_effect(player, "minecraft:weakness") == Some(true) {
+                player.remove_effect("minecraft:weakness");
+            } else if effects.has_effect(player, "minecraft:slowness") == Some(true) {
+                player.remove_effect("minecraft:slowness");
+            }
+        });
+    }
+}
 
 fn compound(fields: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
     Value::Compound(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
