@@ -106,6 +106,7 @@ mod kinetics;
 mod large_water_wheel;
 mod list_filter;
 mod logistics_address;
+mod logistics_categories;
 mod logistics_chain;
 mod logistics_chain_routes;
 mod logistics_checkout;
@@ -2794,6 +2795,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
         return result;
     }
     if let Some(result) = logistics_table::wrench_pickup(context) {
+        return result;
+    }
+    if let Some(result) = logistics_chain::wrench_pickup(context) {
         return result;
     }
     if let Some(result) = logistics_shop::discard_on(context) {

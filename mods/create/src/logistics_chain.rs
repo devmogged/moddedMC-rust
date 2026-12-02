@@ -16,7 +16,7 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{Block, BlockMaterial, Content, Placement, State, UNLOADED_STATE, World},
     entities::Entity,
-    interaction::{BlockUseResult, UseBlock},
+    interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
     player_transactions::{self, SlotEdit},
 };
 use serde::{Deserialize, Serialize};
@@ -464,19 +464,90 @@ struct PortSelection {
 }
 type PortSelections = HashMap<(usize, i32), PortSelection>;
 static PORT_SELECTIONS: LazyLock<Mutex<PortSelections>> = LazyLock::new(Mutex::default);
-static CREATIVE_BREAKS: LazyLock<Mutex<HashMap<(usize, Pos), u64>>> = LazyLock::new(Mutex::default);
+static SUPPRESSED_CHAIN_DROPS: LazyLock<Mutex<HashMap<(usize, Pos), u64>>> =
+    LazyLock::new(Mutex::default);
+
+fn suppress_chain_drops(world: World<'_>, pos: Pos) {
+    let now = moddedmc_api::tick_count();
+    let mut breaks = SUPPRESSED_CHAIN_DROPS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    breaks.retain(|_, tick| now.saturating_sub(*tick) < 20);
+    breaks.insert((world.id(), pos), now);
+}
 
 pub(super) fn player_will_destroy(ctx: &moddedmc_api::interaction::PlayerWillDestroy<'_>) {
     if ctx.creative
         && crate::states().is_some_and(|s| s.kind(ctx.state) == Some(Kind::ChainConveyor))
     {
-        let now = moddedmc_api::tick_count();
-        let mut breaks = CREATIVE_BREAKS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        breaks.retain(|_, tick| now.saturating_sub(*tick) < 20);
-        breaks.insert((ctx.world.id(), ctx.position), now);
+        suppress_chain_drops(ctx.world, ctx.position);
     }
+}
+
+/// ChainConveyorBlock.onSneakWrenched returns the endpoint and its chains to
+/// the player. Normal destruction still drops the chains on the ground.
+pub(super) fn wrench_pickup(ctx: &UseOnBlock<'_>) -> Option<UseResult> {
+    if ctx.item != crate::WRENCH || !ctx.sneaking || !ctx.player.is_some_and(|p| p.may_build()) {
+        return None;
+    }
+    let states = crate::states()?;
+    let world = ctx.world;
+    let pos = ctx.position;
+    if states.kind(read(world, pos)) != Some(Kind::ChainConveyor) {
+        return None;
+    }
+    let drops = if ctx.creative {
+        Vec::new()
+    } else {
+        world.block_drops(pos, None)?
+    };
+    let costs = crate::with_world(world, |kinetics| {
+        if states.kind(read(world, pos)) != Some(Kind::ChainConveyor) {
+            return None;
+        }
+        let conveyor = kinetics.get(pos)?.conveyor.as_ref()?;
+        let costs = conveyor.connections().map(chain_cost).collect::<Vec<_>>();
+        suppress_chain_drops(world, pos);
+        if !world.destroy(pos, false) {
+            SUPPRESSED_CHAIN_DROPS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&(world.id(), pos));
+            return None;
+        }
+        Some(costs)
+    });
+    let Some(costs) = costs else {
+        return Some(UseResult::Fail);
+    };
+    if !ctx.creative {
+        for stack in drops {
+            ctx.give(&stack);
+        }
+        for cost in costs {
+            if let Ok(bytes) = fastnbt::to_bytes(&fastnbt::nbt!({"id":CHAIN,"count":cost as i32})) {
+                ctx.give(&bytes);
+            }
+        }
+    }
+    if let Some(effects) = crate::EFFECTS.get() {
+        let coords = [pos.x, pos.y, pos.z];
+        let pitch = 0.75 * (0.5 + 0.5 * crate::decor::wrench_pitch(coords));
+        for sound in [
+            "minecraft:entity.item.pickup",
+            "minecraft:block.netherite_block.hit",
+        ] {
+            effects.play_sound(
+                world,
+                coords.map(|n| f64::from(n) + 0.5),
+                sound,
+                moddedmc_api::effects::SOUND_BLOCKS,
+                0.25,
+                pitch,
+            );
+        }
+    }
+    Some(UseResult::Success)
 }
 
 pub(super) fn remove(
@@ -490,14 +561,14 @@ pub(super) fn remove(
         .and_then(|be| be.conveyor.as_deref())
         .cloned();
     kinetics.remove(level, pos);
-    let Some(old) = old else {
-        return;
-    };
-    let creative = CREATIVE_BREAKS
+    let suppress = SUPPRESSED_CHAIN_DROPS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&(world.id(), pos))
         .is_some_and(|tick| moddedmc_api::tick_count().saturating_sub(tick) < 20);
+    let Some(old) = old else {
+        return;
+    };
     for step in old.connections() {
         let target = offset(pos, step);
         if let Some(be) = kinetics.get_mut(target)
@@ -507,7 +578,7 @@ pub(super) fn remove(
             drop_packages(world, target, dropped);
             be.dirty = true;
         }
-        if !creative && let Some(stacks) = STACKS.get() {
+        if !suppress && let Some(stacks) = STACKS.get() {
             let item = fastnbt::nbt!({"id": CHAIN, "count": chain_cost(step) as i32});
             if let Ok(bytes) = fastnbt::to_bytes(&item) {
                 let _ = stacks.spawn(
@@ -629,7 +700,7 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>, states: &'static StateIds) -> Bl
             return BlockUseResult::Fail;
         };
         let now = moddedmc_api::tick_count();
-        let angle = wrap((ctx.hit[0] - 0.5).atan2(ctx.hit[2] - 0.5).to_degrees());
+        let angle = targeting::loop_angle(f64::from(ctx.hit[0]) - 0.5, f64::from(ctx.hit[2]) - 0.5);
         let mut selections = PORT_SELECTIONS
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
