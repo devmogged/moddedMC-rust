@@ -829,12 +829,21 @@ fn start_cooking_with(
 /// necessary and the whole experience points earned by a completed result.
 pub fn cooking_tick(world: World<'_>, bag: &mut Bag, ticks: u32) -> (bool, u32) {
     if bag.cooking.job.is_none() {
-        return (cooking_start(world, bag, true), 0);
+        if cooking_start(world, bag, true) {
+            return (true, 0);
+        }
+        return (burn_idle_fuel(&mut bag.cooking, ticks), 0);
     }
     let Ok(stacks) = stacks::require() else {
         return (false, 0);
     };
     advance_cooking(bag, ticks, |raw| stacks.info(raw).map(|i| i.max_count))
+}
+
+fn burn_idle_fuel(cooking: &mut Cooking, ticks: u32) -> bool {
+    let old = cooking.fuel;
+    cooking.fuel = old.saturating_sub(ticks);
+    old != cooking.fuel
 }
 
 fn advance_cooking(bag: &mut Bag, ticks: u32, max: impl Fn(&[u8]) -> Option<u32>) -> (bool, u32) {
@@ -846,15 +855,20 @@ fn advance_cooking(bag: &mut Bag, ticks: u32, max: impl Fn(&[u8]) -> Option<u32>
     if job.remaining != 0 {
         return (true, 0);
     }
+    // The job already reserved its own burn time. Any additional elapsed
+    // loaded time consumes surplus fuel, even while the output is blocked.
+    let excess = ticks.saturating_sub(old);
     let mut items = bag.items.clone();
     if insert(&mut items, &job.result, max).is_none() {
-        return (old != 0, 0);
+        let burned = burn_idle_fuel(&mut bag.cooking, excess);
+        return (old != 0 || burned, 0);
     }
     bag.items = items;
     bag.cooking.experience += job.experience;
     let xp = bag.cooking.experience.floor() as u32;
     bag.cooking.experience -= xp as f32;
     bag.cooking.job = None;
+    burn_idle_fuel(&mut bag.cooking, excess);
     (true, xp)
 }
 
@@ -1105,6 +1119,27 @@ mod tests {
             item_id(bag.items[0].as_deref().unwrap()).as_deref(),
             Some("minecraft:iron_ingot")
         );
+    }
+
+    #[test]
+    fn surplus_fuel_burns_during_loaded_idle_and_blocked_output() {
+        let mut bag = Bag::new(0);
+        bag.cooking.fuel = 45;
+        assert!(burn_idle_fuel(&mut bag.cooking, 20));
+        assert_eq!(bag.cooking.fuel, 25);
+        bag.items.fill(Some(stack("minecraft:stone", 64)));
+        bag.cooking.job = Some(CookJob {
+            result: stack("minecraft:iron_ingot", 1),
+            remaining: 5,
+            experience: 1.0,
+        });
+        assert_eq!(advance_cooking(&mut bag, 20, |_| Some(64)), (true, 0));
+        assert_eq!(bag.cooking.fuel, 10);
+        assert_eq!(advance_cooking(&mut bag, 20, |_| Some(64)), (true, 0));
+        assert_eq!(bag.cooking.fuel, 0);
+        assert_eq!(advance_cooking(&mut bag, 20, |_| Some(64)), (false, 0));
+        bag.items[0] = None;
+        assert_eq!(advance_cooking(&mut bag, 20, |_| Some(64)), (true, 1));
     }
 
     #[test]
