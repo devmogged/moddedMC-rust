@@ -11,11 +11,13 @@ use moddedmc_api::{
     inventory_menu::{self, Access, Action, ManagedChange, ManagedSlots, MenuKind, Validity},
     mobs, stacks, tags,
 };
+use std::collections::BTreeMap;
 use std::sync::{Mutex, OnceLock};
 
 const KIND: &str = "alexsmobs:kangaroo";
 const KEY: &str = "alexsmobs:kangaroo_pouch";
 const EAT_COOLDOWN: &str = "alexsmobs:kangaroo_eat_cooldown";
+const EQUIPMENT_MODIFIERS: &str = "alexsmobs:kangaroo_pouch_modifiers";
 const SLOTS: usize = 9;
 const ELEPHANT: &str = "alexsmobs:elephant";
 const CHEST: &str = "alexsmobs:elephant_chest";
@@ -59,28 +61,86 @@ fn select_equipment(candidates: &[Candidate], baby: bool) -> [Option<usize>; 3] 
     slots
 }
 
-fn modifier_amount(value: &Value, attribute: &str, slot: &str) -> f64 {
+type ModifierKey = (String, String);
+type ModifierMap = BTreeMap<ModifierKey, (f64, mobs::AttributeOperation)>;
+
+fn slot_matches(value: Option<&Value>, slot: &str) -> bool {
+    match value {
+        None => true,
+        Some(Value::String(s)) => {
+            s == slot
+                || s == "any"
+                || (s == "armor" && slot != "mainhand")
+                || (s == "hand" && slot == "mainhand")
+        }
+        _ => false,
+    }
+}
+
+fn modifiers_for_slot(value: &Value, slot: &str) -> ModifierMap {
     let Value::List(modifiers) = value else {
-        return 0.;
+        return ModifierMap::new();
     };
-    modifiers.iter().filter_map(|entry| {
-        let Value::Compound(m) = entry else { return None };
-        if !matches!(m.get("type"), Some(Value::String(name)) if name.trim_start_matches("minecraft:") == attribute) {
-            return None;
-        }
-        if matches!(m.get("slot"), Some(Value::String(s)) if s != slot && s != "any" && !(s == "armor" && slot != "mainhand") && !(s == "hand" && slot == "mainhand")) {
-            return None;
-        }
-        match m.get("amount") {
-            Some(Value::Double(n)) if n.is_finite() => Some(*n),
-            Some(Value::Float(n)) if n.is_finite() => Some(f64::from(*n)),
-            _ => None,
-        }
-    }).sum()
+    modifiers
+        .iter()
+        .filter_map(|entry| {
+            let Value::Compound(m) = entry else {
+                return None;
+            };
+            if !slot_matches(m.get("slot"), slot) {
+                return None;
+            }
+            let (
+                Some(Value::String(attribute)),
+                Some(Value::String(id)),
+                Some(Value::String(operation)),
+            ) = (m.get("type"), m.get("id"), m.get("operation"))
+            else {
+                return None;
+            };
+            let amount = match m.get("amount") {
+                Some(Value::Double(n)) if n.is_finite() => *n,
+                Some(Value::Float(n)) if n.is_finite() => f64::from(*n),
+                _ => return None,
+            };
+            let operation = match operation.as_str() {
+                "add_value" => mobs::AttributeOperation::AddValue,
+                "add_multiplied_base" => mobs::AttributeOperation::AddMultipliedBase,
+                "add_multiplied_total" => mobs::AttributeOperation::AddMultipliedTotal,
+                _ => return None,
+            };
+            // Isolate pouch modifiers from native equipment and other mod effects.
+            let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+            let id = format!("alexsmobs:kangaroo_pouch/{namespace}/{path}");
+            let attribute = if attribute.contains(':') {
+                attribute.clone()
+            } else {
+                format!("minecraft:{attribute}")
+            };
+            Some(((attribute, id), (amount, operation)))
+        })
+        .collect()
+}
+
+fn modifier_amount(value: &Value, attribute: &str, slot: &str) -> f64 {
+    modifiers_for_slot(value, slot)
+        .into_iter()
+        .filter(|((name, _), _)| name.trim_start_matches("minecraft:") == attribute)
+        .map(|(_, (amount, _))| amount)
+        .sum()
+}
+
+fn stack_attributes(stack: &[u8]) -> Value {
+    stacks::require()
+        .ok()
+        .and_then(|stacks| stacks.component(stack, "minecraft:attribute_modifiers"))
+        .and_then(|bytes| fastnbt::from_bytes::<MobNbt>(&bytes).ok())
+        .and_then(|mut root| root.remove("value"))
+        .unwrap_or(Value::List(vec![]))
 }
 
 fn equipment_candidates(slots: &[MobNbt]) -> Vec<Candidate> {
-    let (Ok(stacks), Ok(equipment)) = (stacks::require(), equipment::require()) else {
+    let Ok(equipment) = equipment::require() else {
         return vec![Candidate::default(); slots.len()];
     };
     slots
@@ -90,11 +150,7 @@ fn equipment_candidates(slots: &[MobNbt]) -> Vec<Candidate> {
                 return Candidate::default();
             };
             let slot = equipment.stack_slot(&bytes);
-            let attributes = stacks
-                .component(&bytes, "minecraft:attribute_modifiers")
-                .and_then(|bytes| fastnbt::from_bytes::<MobNbt>(&bytes).ok())
-                .and_then(|mut root| root.remove("value"))
-                .unwrap_or(Value::List(vec![]));
+            let attributes = stack_attributes(&bytes);
             Candidate {
                 damage: modifier_amount(&attributes, "attack_damage", "mainhand"),
                 head: slot == Some(Slot::Head),
@@ -122,7 +178,7 @@ fn selected(mob: Entity<'_>, slots: &[MobNbt]) -> ([Option<usize>; 3], Vec<Candi
     (select_equipment(&candidates, baby), candidates)
 }
 
-/// Apply the selected pouch items' attack and armor bonuses without copying
+/// Apply all selected pouch item attribute operations without copying
 /// stacks into a second inventory.
 pub(super) fn refresh_equipment(mob: Entity<'_>) {
     let Ok(modifiers) = mobs::require_attribute_modifiers() else {
@@ -132,31 +188,108 @@ pub(super) fn refresh_equipment(mob: Entity<'_>) {
     let Some(slots) = load(mob, false) else {
         return;
     };
-    let (selected, candidates) = selected(mob, &slots);
-    let damage = selected[0].map_or(0., |i| candidates[i].damage);
-    let armor = selected[1].map_or(0., |i| candidates[i].helmet)
-        + selected[2].map_or(0., |i| candidates[i].chest);
-    for (attribute, id, amount) in [
-        (
-            "minecraft:attack_damage",
-            "alexsmobs:kangaroo_pouch_weapon",
-            damage,
-        ),
-        ("minecraft:armor", "alexsmobs:kangaroo_pouch_armor", armor),
-    ] {
-        if amount > 0. {
-            modifiers.set(
-                mob,
-                attribute,
-                id,
-                amount,
-                mobs::AttributeOperation::AddValue,
-                false,
-            );
-        } else {
-            modifiers.remove(mob, attribute, id);
+    let (selected, _) = selected(mob, &slots);
+    let mut desired = ModifierMap::new();
+    for (index, slot) in selected.into_iter().zip(["mainhand", "head", "chest"]) {
+        if let Some(index) = index
+            && let Ok(bytes) = fastnbt::to_bytes(&slots[index])
+        {
+            desired.extend(modifiers_for_slot(&stack_attributes(&bytes), slot));
         }
     }
+    let old: Vec<ModifierKey> = mob
+        .data(EQUIPMENT_MODIFIERS)
+        .and_then(|bytes| fastnbt::from_bytes::<MobNbt>(&bytes).ok())
+        .and_then(|mut root| root.remove("Keys"))
+        .and_then(|value| match value {
+            Value::List(keys) => Some(
+                keys.into_iter()
+                    .filter_map(|key| {
+                        let Value::String(key) = key else { return None };
+                        let (attribute, id) = key.split_once(' ')?;
+                        id.starts_with("alexsmobs:kangaroo_pouch/")
+                            .then(|| (attribute.into(), id.into()))
+                    })
+                    .collect(),
+            ),
+            _ => None,
+        })
+        .unwrap_or_default();
+    let keys = desired
+        .keys()
+        .map(|(attribute, id)| Value::String(format!("{attribute} {id}")))
+        .collect();
+    let Ok(bytes) = fastnbt::to_bytes(&MobNbt::from([("Keys".into(), Value::List(keys))])) else {
+        return;
+    };
+    // Record the desired keys first so future refreshes can remove stale modifiers.
+    if !mob.set_data(EQUIPMENT_MODIFIERS, &bytes) {
+        return;
+    }
+    modifiers.remove(
+        mob,
+        "minecraft:attack_damage",
+        "alexsmobs:kangaroo_pouch_weapon",
+    );
+    modifiers.remove(mob, "minecraft:armor", "alexsmobs:kangaroo_pouch_armor");
+    for (attribute, id) in old {
+        if !desired.contains_key(&(attribute.clone(), id.clone())) {
+            modifiers.remove(mob, &attribute, &id);
+        }
+    }
+    for ((attribute, id), (amount, operation)) in desired {
+        modifiers.set(mob, &attribute, &id, amount, operation, false);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn kangaroo_modifiers_preserve_operations_and_slot_groups() {
+    let entry = |attribute: &str, id: &str, slot: &str, operation: &str, amount: f64| {
+        Value::Compound(MobNbt::from([
+            ("type".into(), Value::String(attribute.into())),
+            ("id".into(), Value::String(id.into())),
+            ("slot".into(), Value::String(slot.into())),
+            ("operation".into(), Value::String(operation.into())),
+            ("amount".into(), Value::Double(amount)),
+        ]))
+    };
+    let value = Value::List(vec![
+        entry("attack_damage", "test:weapon", "hand", "add_value", 6.),
+        entry(
+            "armor_toughness",
+            "test:toughness",
+            "armor",
+            "add_multiplied_base",
+            0.5,
+        ),
+        entry(
+            "movement_speed",
+            "test:speed",
+            "head",
+            "add_multiplied_total",
+            -0.2,
+        ),
+    ]);
+    let weapon = modifiers_for_slot(&value, "mainhand");
+    assert_eq!(weapon.len(), 1);
+    assert_eq!(modifier_amount(&value, "attack_damage", "mainhand"), 6.);
+    let head = modifiers_for_slot(&value, "head");
+    assert_eq!(head.len(), 2);
+    assert_eq!(
+        head[&(
+            "minecraft:armor_toughness".into(),
+            "alexsmobs:kangaroo_pouch/test/toughness".into()
+        )],
+        (0.5, mobs::AttributeOperation::AddMultipliedBase)
+    );
+    assert_eq!(
+        head[&(
+            "minecraft:movement_speed".into(),
+            "alexsmobs:kangaroo_pouch/test/speed".into()
+        )],
+        (-0.2, mobs::AttributeOperation::AddMultipliedTotal)
+    );
 }
 
 // EntityKangaroo.damageItem shrinks the stack when its resulting damage
