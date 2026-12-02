@@ -2383,6 +2383,16 @@ fn beam_push(position: [f64; 3], hit: [f64; 3]) -> [f64; 3] {
     }
 }
 
+fn beam_damage_source(is_dragon: bool, blocking: bool) -> &'static str {
+    if is_dragon {
+        "minecraft:mob_attack"
+    } else if blocking {
+        "minecraft:mob_projectile"
+    } else {
+        "saintsdragons:raevyx_lightning"
+    }
+}
+
 fn beam_hit(
     world: World<'_>,
     mob: Entity<'_>,
@@ -2405,11 +2415,10 @@ fn beam_hit(
         body.min.map(|x| x - radius),
         body.max.map(|x| x + radius),
     )?;
-    let source = if dragon(target) {
-        "minecraft:mob_attack"
-    } else {
-        "saintsdragons:raevyx_lightning"
-    };
+    let source = beam_damage_source(
+        dragon(target),
+        target.flags() & moddedmc_api::abi::ENTITY_BLOCKING != 0,
+    );
     let hurt = target.hurt_by(mob.id(), source, damage).unwrap_or(false);
     if hurt && let Some(v) = target.view() {
         target.change(&EntityChange {
@@ -4229,6 +4238,17 @@ mod tests {
         s.beam_needs_followup = true;
         s.tick_beam_pursuit(true, None, None);
         assert!(!s.beam_needs_followup);
+    }
+
+    #[test]
+    fn beam_damage_source_respects_active_shields_and_dragon_precedence() {
+        assert_eq!(beam_damage_source(false, true), "minecraft:mob_projectile");
+        assert_eq!(
+            beam_damage_source(false, false),
+            "saintsdragons:raevyx_lightning"
+        );
+        assert_eq!(beam_damage_source(true, true), "minecraft:mob_attack");
+        assert_eq!(beam_damage_source(true, false), "minecraft:mob_attack");
     }
 
     #[test]
