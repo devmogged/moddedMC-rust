@@ -715,6 +715,7 @@ struct RiderState {
     released: bool,
     chain: bool,
     accelerating: bool,
+    ground_state: u8,
     jump_held: bool,
     jump_tracking: Option<JumpAnimation>,
 }
@@ -864,7 +865,7 @@ fn normalized(a: [f64; 3], fallback: [f64; 3]) -> [f64; 3] {
     }
 }
 
-fn wet(world: World<'_>, mob: Entity<'_>) -> bool {
+pub(crate) fn wet(world: World<'_>, mob: Entity<'_>) -> bool {
     mob.water_contact()
         .map(|(water, _, _)| water)
         .unwrap_or_else(|| {
@@ -1009,11 +1010,9 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         s.jump_tracking = None;
     }
     let locked = s.slam_locked() || s.action == FLEX;
-    let speed = if s.accelerating || keys & PLAYER_INPUT_SPRINT != 0 {
-        0.25
-    } else {
-        0.1
-    } * hunger::speed_multiplier(taming::happiness(mob).unwrap_or(100));
+    let accelerating = s.accelerating || keys & PLAYER_INPUT_SPRINT != 0;
+    let speed = if accelerating { 0.25 } else { 0.1 }
+        * hunger::speed_multiplier(taming::happiness(mob).unwrap_or(100));
     let turn = (r.yaw - view.yaw + 180.0).rem_euclid(360.0) - 180.0;
     let yaw = if locked {
         view.yaw
@@ -1023,6 +1022,7 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let f = look(yaw, 0.0);
     let right = [f[2], 0.0, -f[0]];
     let [strafe, forward] = ground_input(body.input[0], body.input[2], locked);
+    s.ground_state = rider_ground_state(body.input[0], body.input[2], locked, accelerating);
     let speed = speed * 2.15;
     let mut motion = flight::add(scale(f, forward * speed), scale(right, strafe * speed));
     motion[1] = view.motion[1];
@@ -1049,6 +1049,7 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         head_yaw: yaw,
         ..EntityChange::default()
     });
+    mob.set_pitch(0.0);
     mob.reset_fall_distance();
     rider.reset_fall_distance();
     if let Some(ai) = MOB_AI.get() {
@@ -1057,6 +1058,63 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     if s != old {
         s.save(mob);
     }
+}
+
+fn rider_ground_state(strafe: f64, forward: f64, locked: bool, accelerating: bool) -> u8 {
+    let deadzone = |value: f64| if value.abs() > 0.02 { value.abs() } else { 0.0 };
+    if locked || deadzone(strafe) + deadzone(forward) <= 0.05 {
+        0
+    } else if accelerating {
+        2
+    } else {
+        1
+    }
+}
+
+fn ground_animation(state: u8) -> &'static str {
+    match state {
+        2 => "run",
+        1 => "walk",
+        _ => "idle",
+    }
+}
+
+pub(crate) fn ground_clip(mob: Entity<'_>, moving: bool) -> &'static str {
+    let mounted = MOBS
+        .get()
+        .is_some_and(|mobs| !mobs.passengers(mob).is_empty());
+    let state = if mounted {
+        RiderState::load(mob).ground_state
+    } else if moving {
+        if MOB_AI.get().is_some_and(|ai| ai.target(mob).is_some()) {
+            2
+        } else {
+            1
+        }
+    } else {
+        0
+    };
+    ground_animation(state)
+}
+
+#[test]
+fn stegonaut_rider_animation_uses_input_and_acceleration() {
+    assert_eq!(
+        ground_animation(rider_ground_state(0.02, 0.04, false, true)),
+        "idle"
+    );
+    assert_eq!(
+        ground_animation(rider_ground_state(0.0, -1.0, false, false)),
+        "walk"
+    );
+    assert_eq!(
+        ground_animation(rider_ground_state(1.0, 0.0, false, true)),
+        "run"
+    );
+    assert_eq!(
+        ground_animation(rider_ground_state(1.0, 1.0, true, true)),
+        "idle"
+    );
 }
 
 fn ground_input(strafe: f64, forward: f64, locked: bool) -> [f64; 2] {
@@ -1348,6 +1406,7 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) {
         }
         s.slam_lock = 0;
         s.accelerating = false;
+        s.ground_state = 0;
         s.jump_held = false;
         s.jump_tracking = None;
     } else if matches!(s.action, EATING | SHOOT | CANCEL) {
