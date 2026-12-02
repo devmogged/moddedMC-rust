@@ -449,6 +449,7 @@ fn sound_parameters(name: &str, volume: f32, roll: f32) -> (f32, f32) {
         "bite" => (1.0, 0.95 + roll * 0.10),
         "lightning_beam_start" => (1.8, 0.9 + roll * 0.2),
         "lightning_beam_stop" => (1.6, 0.95 + roll * 0.15),
+        "dive_impact" => (2.0, 0.9 + roll * 0.15),
         _ => (volume, 1.0),
     }
 }
@@ -1512,7 +1513,7 @@ fn impact_stats(speed: f64) -> (f64, f32, f64, f64) {
     )
 }
 
-fn impact(world: World<'_>, mob: Entity<'_>, at: [f64; 3], speed: f64) {
+fn impact(world: World<'_>, mob: Entity<'_>, speed: f64) {
     let (power, damage, radius, knockback) = impact_stats(speed);
     if let Some(effects) = EFFECTS.get() {
         effects.screen_shake(
@@ -1527,8 +1528,12 @@ fn impact(world: World<'_>, mob: Entity<'_>, at: [f64; 3], speed: f64) {
     let (Some(entities), Some(body)) = (ENTITIES.get(), mob.body()) else {
         return;
     };
-    let at = [at[0], body.min[1], at[2]];
-    crate::particles::dive_impact(world, at, power);
+    let at = [
+        (body.min[0] + body.max[0]) * 0.5,
+        body.min[1],
+        (body.min[2] + body.max[2]) * 0.5,
+    ];
+    crate::particles::dive_impact(world, at, power, mob.view().map_or(0.0, |v| v.yaw));
     let inflate = [radius, (radius * 0.6).max(3.0), radius];
     let min = std::array::from_fn(|i| body.min[i] - inflate[i]);
     let max = std::array::from_fn(|i| body.max[i] + inflate[i]);
@@ -1536,7 +1541,7 @@ fn impact(world: World<'_>, mob: Entity<'_>, at: [f64; 3], speed: f64) {
     for id in entities.entities_in(world, min, max, mob.id()) {
         let found = entities
             .with_entity(world, id, |target| {
-                if !enemy(world, mob, target) {
+                if !enemy(world, mob, target) || !target.is_attackable().unwrap_or(true) {
                     return None;
                 }
                 let b = target.body()?;
@@ -1546,7 +1551,7 @@ fn impact(world: World<'_>, mob: Entity<'_>, at: [f64; 3], speed: f64) {
                     return None;
                 }
                 let d = flight::offset(v.position, at);
-                let outward = unit([d[0], 0.0, d[2]]);
+                let outward = impact_outward(d);
                 target.hurt_by(mob.id(), "minecraft:mob_attack", damage);
                 target.change(&EntityChange {
                     mask: SET_MOTION,
@@ -1580,8 +1585,35 @@ fn impact(world: World<'_>, mob: Entity<'_>, at: [f64; 3], speed: f64) {
             0.8,
         );
     }
-    spark(world, at, 35);
-    sound(world, mob, "dive_impact", 2.0);
+    if let Some(effects) = EFFECTS.get() {
+        let (volume, pitch) = sound_parameters(
+            "dive_impact",
+            2.0,
+            random(1 << 24) as f32 / (1 << 24) as f32,
+        );
+        let event = if cfg!(feature = "original-assets") {
+            "saintsdragons:raevyx_dive_impact"
+        } else {
+            "minecraft:entity.lightning_bolt.impact"
+        };
+        effects.play_sound(
+            world,
+            at.map(f64::floor),
+            event,
+            SOUND_NEUTRAL,
+            volume,
+            pitch,
+        );
+    }
+}
+
+fn impact_outward(delta: [f64; 3]) -> [f64; 3] {
+    let horizontal = [delta[0], 0.0, delta[2]];
+    if flight::length_squared(horizontal) < 1.0e-4 {
+        [0.0, 0.0, 1.0]
+    } else {
+        unit(horizontal)
+    }
 }
 
 /// The release uses an inflated target box clipped against the rider's beam segment.
@@ -2483,25 +2515,20 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
     }) && state.flex_ticks == 0
         && state.active != Some(Attack::Rend)
         && storm_clip.is_none();
-    let continuous = rider.is_some()
-        && state.dive_rider == rider
-        && movement.is_some()
-        && !world
-            .fluid_id(flight::cell(view.position))
-            .is_some_and(|id| id.ends_with("water"));
-    if continuous && view.on_ground {
-        if state.dive_ticks >= 8 && state.dive_drop >= 12.0 && state.dive_peak >= 1.45 {
-            impact(world, mob, view.position, state.dive_peak);
+    let wet = world
+        .fluid_id(flight::cell(view.position))
+        .is_some_and(|id| id.ends_with("water"));
+    if wet || view.on_ground {
+        if !wet && state.dive_ticks >= 8 && state.dive_drop >= 12.0 && state.dive_peak >= 1.45 {
+            impact(world, mob, state.dive_peak);
         }
         state.dive_ticks = 0;
         state.dive_drop = 0.0;
         state.dive_peak = 0.0;
         state.dive_ring_cooldown = 0;
-    } else if continuous
-        && !view.on_ground
-        && diving
-        && let Some(delta) = movement.filter(|d| d[1] < 0.0)
-    {
+    } else if rider.is_none() {
+        // Upstream preserves an armed charge when the controlling owner dismounts in midair.
+    } else if diving && let Some(delta) = movement.filter(|d| d[1] < 0.0) {
         state.dive_ticks += 1;
         state.dive_drop -= delta[1];
         state.dive_peak = state.dive_peak.max(flight::length_squared(delta).sqrt());
@@ -2776,8 +2803,28 @@ mod tests {
 
     #[test]
     fn dive_stats_match_released_minimum_and_cap() {
-        assert_eq!(impact_stats(1.45), (0.0, 8.0, 7.0, 0.8));
-        assert_eq!(impact_stats(3.25), (1.0, 40.0, 12.0, 2.0));
+        for (speed, expected) in [(1.45, [0.0, 8.0, 7.0, 0.8]), (3.25, [1.0, 40.0, 12.0, 2.0])] {
+            let (power, damage, radius, knockback) = impact_stats(speed);
+            for (actual, expected) in [power, f64::from(damage), radius, knockback]
+                .into_iter()
+                .zip(expected)
+            {
+                assert!((actual - expected).abs() < 1.0e-6);
+            }
+        }
+    }
+
+    #[test]
+    fn dive_impact_centered_targets_push_south() {
+        let actual = impact_outward([0.005, 4.0, 0.005]);
+        assert!(
+            actual
+                .into_iter()
+                .zip([0.0, 0.0, 1.0])
+                .all(|(a, b)| (a - b).abs() < 1.0e-6)
+        );
+        let (_, pitch) = sound_parameters("dive_impact", 2.0, 0.5);
+        assert!((pitch - 0.975).abs() < 1.0e-6);
     }
 
     #[test]

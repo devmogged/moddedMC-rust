@@ -188,7 +188,8 @@ pub fn rend(world: World<'_>, mob: Entity<'_>, view: EntityView, age: i32, direc
 }
 
 /// RaevyxDiveImpactAbility.spawnGroundDust: radial dust with released speed/count.
-pub fn dive_impact(world: World<'_>, at: [f64; 3], power: f64) {
+pub fn dive_impact(world: World<'_>, at: [f64; 3], power: f64, yaw: f32) {
+    crate::vfx::ground_crack(world, at, yaw);
     crate::vfx::burst(
         world,
         [at[0], at[1] + 0.08, at[2]],
