@@ -977,6 +977,8 @@ value-box appearance and feedback sounds remain client checks.
 
 - Place the enchanter facing each horizontal direction. Apply an ordinary XP block and a cake slice, expect 27 mB ordinary and 250 mB special in separate tanks, and restart. Compare cage shape, blaze hat, facing, fuel effects and tank goggles with the Fabric release. Headless fuel quantities, source heat states, partial fill/full refusal and creative cake cycling are verified; renderer, sound and enchanting behavior remain pending.
 
+- Connect a pump to the bottom of the enchanter, fill the ordinary tank and reverse the pump to empty both tanks. The special tank cannot accept piped XP but can be extracted as ordinary XP; water and top-face connection must not fill an ordinary machine. Fresh/restart scenario verifies the 4350 mB total and heat transitions. Check bottom pipe fitting, fluid appearance and goggles in the stock client. Creative tank lifetime and piping visuals remain unchecked.
+
 ## Generic food, block-item defaults and stuck movement (#266)
 
 - [ ] Load the host-food-defaults-stuck fixture in a test world and join Java 26.3. Place its fuel block, right-click with full hunger, and expect no change. Deplete hunger and right-click once with an empty hand; expect three food points, 1.8 saturation points (clamped to the new food level), a single cake-slice statistic, and the health/hunger HUD to update immediately. Reconnect and check the saved values. The fixture intentionally does not advance a block's bites; the consuming mod owns that logic.
