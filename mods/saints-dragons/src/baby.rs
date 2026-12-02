@@ -170,7 +170,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         || (tamed
             && matches!(
                 species,
-                "nulljaw" | "stegonaut" | "volitans" | "ignivorus" | "atroxiia"
+                "nulljaw" | "stegonaut" | "volitans" | "ignivorus" | "atroxiia" | "raevyx"
             )
             && mobs.game_mode(player) == Some(3))
         || (tamed && species == "stegonaut" && click.sneaking)
@@ -272,6 +272,18 @@ mod tests {
         assert!(start_eating_at(&mut fed, 1, 150, 61));
         assert!(!start_eating_at(&mut fed, 1, 210, 50));
         assert!(start_eating_at(&mut fed, 1, 211, 50));
+    }
+
+    #[test]
+    fn raevyx_taming_healing_and_breeding_share_cooldown() {
+        let (_, taming_ticks) = wild_chance("saintsdragons:raevyx", taming::HEARTY_MEAL).unwrap();
+        assert_eq!(taming_ticks, 61);
+        let mut fed = HashMap::new();
+        assert!(start_eating_at(&mut fed, 1, 100, taming_ticks));
+        assert!(!start_eating_at(&mut fed, 1, 160, TAMED_COOLDOWN));
+        assert!(start_eating_at(&mut fed, 1, 161, TAMED_COOLDOWN));
+        assert!(!start_eating_at(&mut fed, 1, 182, 61));
+        assert!(start_eating_at(&mut fed, 1, 183, 61));
     }
 
     #[test]

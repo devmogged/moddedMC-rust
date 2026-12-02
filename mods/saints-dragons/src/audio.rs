@@ -350,6 +350,7 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("cindervane", "landed") => 59,
         ("raevyx", "takeoff") => 56,
         ("raevyx", "landed") => 72,
+        ("raevyx", "dodge") => 35,
         ("ignivorus", "takeoff") => 69,
         ("ignivorus", "landed") => 42,
         ("ignivorus", "phase2_landed") => 40,
@@ -744,6 +745,10 @@ fn volitans_pauses_vocal(clip: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn raevyx_dodge_sound_follows_entity_for_release_duration() {
+        assert_eq!(moving_duration("saintsdragons:raevyx_dodge"), Some(35));
+    }
     #[test]
     fn atroxiia_vocal_windows_and_flex_pitch_match_profile() {
         let p = ambient_profile("atroxiia").unwrap();

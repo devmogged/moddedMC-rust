@@ -218,7 +218,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     }
     if matches!(
         breeder.name,
-        "varasuchus" | "nulljaw" | "stegonaut" | "volitans" | "ignivorus" | "atroxiia"
+        "varasuchus" | "nulljaw" | "stegonaut" | "volitans" | "ignivorus" | "atroxiia" | "raevyx"
     ) && crate::MOBS.get()?.game_mode(player) == Some(3)
     {
         return None;
@@ -232,7 +232,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     });
     let shared_cooldown = matches!(
         breeder.name,
-        "varasuchus" | "nulljaw" | "stegonaut" | "volitans" | "ignivorus" | "atroxiia"
+        "varasuchus" | "nulljaw" | "stegonaut" | "volitans" | "ignivorus" | "atroxiia" | "raevyx"
     );
     if (breeder.name != "volitans" && busy)
         || (shared_cooldown && !crate::baby::start_eating(mob, 0))

@@ -220,6 +220,9 @@ pub(super) fn start_dodge(world: World<'_>, mob: Entity<'_>, view: EntityView) -
         },
     );
     crate::flight_route::forget(mob.id());
+    if cfg!(feature = "original-assets") {
+        crate::audio::moving(world, mob, "saintsdragons:raevyx_dodge", 1.6, 1.0);
+    }
     true
 }
 

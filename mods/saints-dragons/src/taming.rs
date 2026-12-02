@@ -768,7 +768,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     // These Java handlers route crouch-feeding through breeding even for tame babies.
     if matches!(
         mobs.kind(mob),
-        Some("saintsdragons:volitans" | "saintsdragons:nulljaw" | "saintsdragons:ignivorus")
+        Some("saintsdragons:volitans" | "saintsdragons:nulljaw" | "saintsdragons:ignivorus" | "saintsdragons:raevyx")
     ) && let Some(result) = crate::breed::feed(click, item)
     {
         return result;
@@ -876,8 +876,8 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
     if !owner && profile.seats == 1 {
         return UseResult::Pass;
     }
-    // Food clicks never cycle Ignivorus commands, including refused feeds.
-    if matches!(kind, "saintsdragons:ignivorus" | "saintsdragons:atroxiia")
+    // Food clicks never cycle commands for these handlers, including refused feeds.
+    if matches!(kind, "saintsdragons:ignivorus" | "saintsdragons:atroxiia" | "saintsdragons:raevyx")
         && TAGS.get().is_some_and(|tags| {
             tags.contains(
                 "item",
@@ -902,10 +902,16 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
                     | "saintsdragons:atroxiia"
                     | "saintsdragons:volitans"
                     | "saintsdragons:ignivorus"
+                    | "saintsdragons:raevyx"
             )
             || (!item.is_empty() && kind == "saintsdragons:nulljaw")
         {
             return UseResult::Pass;
+        }
+        if kind == "saintsdragons:raevyx" && crate::roost::sleep_clip(mob.id()).is_some() {
+            let name = crate::binders::saved_name(mob).unwrap_or_else(|| "Raevyx".to_owned());
+            mobs.message(player, &format!("{name} is sleeping."), true);
+            return UseResult::Success;
         }
         let (order, label) = match state.order {
             Order::Follow
