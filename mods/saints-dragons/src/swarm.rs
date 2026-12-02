@@ -30,7 +30,20 @@ const WANDER_INTERVAL: u64 = 32;
 
 /// AsyncDragonPathfinder.calculateSwarmFlyingPathAsync ignores Pellucida.
 /// Native movement also ignores Pellucida via the registered swarm geometry.
-fn clear_body(world: World<'_>, body: EntityBody, offset: [f64; 3]) -> bool {
+fn clear_body(
+    world: World<'_>,
+    mob: Entity<'_>,
+    at: [f64; 3],
+    body: EntityBody,
+    offset: [f64; 3],
+) -> bool {
+    if let Some(clear) = mob.collision_box_clear(
+        add(at, offset),
+        add(body.min, offset),
+        add(body.max, offset),
+    ) {
+        return clear;
+    }
     let pellucida = CONTENT
         .get()
         .and_then(|content| content.state("saintsdragons:draconian_pellucida"));
@@ -70,8 +83,8 @@ fn clear_body_with(
 #[derive(Clone, Copy)]
 struct Course {
     at: [f64; 3],
-    until: u64,
     returning: bool,
+    last_return_roll: Option<u64>,
 }
 
 static COURSES: Mutex<Option<HashMap<i32, Course>>> = Mutex::new(None);
@@ -1346,9 +1359,9 @@ fn tick_fight(
             if view.position[1] <= target.view.position[1] + 0.45 {
                 vertical = vertical.max(0.35);
             } else if vertical < 0.0
-                && !mob
-                    .body()
-                    .is_some_and(|body| clear_body(world, body, [0.0, vertical * 1.5, 0.0]))
+                && !mob.body().is_some_and(|body| {
+                    clear_body(world, mob, view.position, body, [0.0, vertical * 1.5, 0.0])
+                })
             {
                 vertical = 0.45;
             }
@@ -1473,26 +1486,24 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::nucleus::combat_center(mob).filter(|&center| needs_return(view.position, center));
     let now = tick_count();
     if phase == goal_phase::CAN_START {
-        if leash.is_none() && random(WANDER_INTERVAL) != 0 {
-            return false;
-        }
-        let at = if let Some(center) = leash {
-            return_destination(world, mob, view.position, center)
-        } else {
-            destination(world, mob, view.position, view.yaw)
-        };
+        let returning =
+            leash.and_then(|center| return_destination(world, mob, view.position, center));
+        let at = returning.or_else(|| {
+            (random(WANDER_INTERVAL) == 0)
+                .then(|| destination(world, mob, view.position, view.yaw))
+                .flatten()
+        });
         let Some(at) = at else {
             return false;
         };
         let mut locked = COURSES.lock().unwrap_or_else(PoisonError::into_inner);
         let courses = locked.get_or_insert_default();
-        courses.retain(|_, course| course.until > now);
         courses.insert(
             mob.id(),
             Course {
                 at,
-                until: now + 200,
-                returning: leash.is_some(),
+                returning: returning.is_some(),
+                last_return_roll: leash.map(|_| now),
             },
         );
         return true;
@@ -1503,7 +1514,7 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .as_ref()
         .and_then(|courses| courses.get(&mob.id()))
         .copied();
-    let Some(course) = course else {
+    let Some(mut course) = course else {
         return false;
     };
     let width = mob
@@ -1512,9 +1523,25 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let arrival = arrival_distance(width);
     let distance = length_squared(offset(course.at, view.position)).sqrt();
     if phase == goal_phase::CONTINUE {
-        return course.until > now && distance > arrival && (leash.is_none() || course.returning);
+        return distance > arrival || leash.is_some();
     }
-    if phase != goal_phase::TICK || distance <= arrival {
+    if phase != goal_phase::TICK {
+        return false;
+    }
+    // The encounter leash is evaluated every server tick, independently of
+    // wandering. A rejected new return point leaves the previous path intact.
+    if let Some(center) = leash
+        && course.last_return_roll != Some(now)
+    {
+        course.last_return_roll = Some(now);
+        if let Some(at) = return_destination(world, mob, view.position, center) {
+            course.at = at;
+            course.returning = true;
+        }
+        let mut locked = COURSES.lock().unwrap_or_else(PoisonError::into_inner);
+        locked.get_or_insert_default().insert(mob.id(), course);
+    }
+    if length_squared(offset(course.at, view.position)) <= arrival.powi(2) {
         return false;
     }
     let speed = if course.returning {
@@ -1552,7 +1579,7 @@ fn return_destination(
         10.0 + roll() * 6.0,
         3.0 + roll() * 4.0,
     );
-    clear_body(world, body, offset(at, from)).then_some(at)
+    clear_body(world, mob, from, body, offset(at, from)).then_some(at)
 }
 
 fn destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3], yaw: f32) -> Option<[f64; 3]> {
@@ -1569,7 +1596,7 @@ fn destination(world: World<'_>, mob: Entity<'_>, from: [f64; 3], yaw: f32) -> O
         if world.fluid_id(cell(at)).as_deref() != Some("minecraft:empty") {
             continue;
         }
-        if clear_body(world, body, delta) {
+        if clear_body(world, mob, from, body, delta) {
             return Some(at);
         }
     }
