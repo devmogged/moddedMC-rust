@@ -127,6 +127,7 @@ pub struct Abilities {
     ai_fire_started: Option<u64>,
     rider_fire: Option<i32>,
     crash_height: Option<f64>,
+    dive_ring: DiveRing,
     shots: Vec<Shot>,
     pub last: Option<Attack>,
     previous: Option<Attack>,
@@ -141,6 +142,47 @@ struct Running {
     slash_hits: u8,
     rider: Option<i32>,
     first_hits: Vec<i32>,
+}
+
+#[derive(Default)]
+struct DiveRing {
+    previous: Option<[f64; 3]>,
+    cooldown: u8,
+}
+
+impl DiveRing {
+    fn tick(&mut self, position: [f64; 3], active: bool) -> Option<[f64; 3]> {
+        let movement = self
+            .previous
+            .replace(position)
+            .map_or([0.0; 3], |p| offset(position, p));
+        let length_sq = length_squared(movement);
+        if !active || movement[1] >= 0.0 || length_sq < 1.0e-4 {
+            self.cooldown = 0;
+            return None;
+        }
+        if self.cooldown > 0 {
+            self.cooldown -= 1;
+            return None;
+        }
+        self.cooldown = 3;
+        Some(movement.map(|v| v / length_sq.sqrt()))
+    }
+}
+
+#[test]
+fn fire_body_dive_ring_tracks_actual_movement_and_resets_cooldown() {
+    let mut ring = DiveRing::default();
+    assert!(ring.tick([0.0, 10.0, 0.0], true).is_none());
+    let direction = ring.tick([3.0, 6.0, 0.0], true).unwrap();
+    assert!((direction[0] - 0.6).abs() < 1.0e-10);
+    assert!((direction[1] + 0.8).abs() < 1.0e-10);
+    for y in [5.0, 4.0, 3.0] {
+        assert!(ring.tick([3.0, y, 0.0], true).is_none());
+    }
+    assert!(ring.tick([3.0, 2.0, 0.0], true).is_some());
+    assert!(ring.tick([3.0, 2.0, 0.0], false).is_none());
+    assert!(ring.tick([3.0, 1.0, 0.0], true).is_some());
 }
 
 pub struct Shot {
@@ -436,6 +478,21 @@ impl Abilities {
 
     pub fn rider_tick(&mut self, world: World<'_>, mob: Entity<'_>, rider: Option<i32>) {
         let now = tick_count();
+        if let Some(view) = mob.view() {
+            let wet = mob.water_contact().is_some_and(|(water, _, _)| water)
+                || world
+                    .fluid_id(crate::flight::cell(view.position))
+                    .is_some_and(|f| f.ends_with("water"));
+            let active = self.fire_active_at(now)
+                && mob.flags() & ENTITY_ALIVE != 0
+                && !wet
+                && !view.on_ground
+                && rider.is_some()
+                && crate::rider_flight::diving(mob.id(), now);
+            if let Some(direction) = self.dive_ring.tick(view.position, active) {
+                crate::particles::dive_sonic_ring(world, mob, view, direction);
+            }
+        }
         if self.rider_attack() {
             if self.running.as_ref().and_then(|a| a.rider) == rider {
                 self.tick_attack(world, mob);

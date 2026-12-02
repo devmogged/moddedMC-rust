@@ -124,6 +124,7 @@ struct Session {
     tick: u64,
     throttle: Throttle,
     airborne: bool,
+    diving: bool,
     takeoff_until: u64,
     last_landing: Option<u64>,
     landing_lock_until: u64,
@@ -323,6 +324,7 @@ pub(crate) fn motion(
         };
     }
     session.tick = now;
+    session.diving = false;
     if input.grounded {
         session.roll = Roll::default();
     }
@@ -429,6 +431,7 @@ pub(crate) fn motion(
     let takeoff =
         (now < session.takeoff_until && (!requires_up || input.up)).then_some((boost, minimum));
     let key_pitch = input.key_pitch;
+    session.diving = rider_diving(&input);
     Some(velocity_with_pitch_mode(
         p,
         &mut session.throttle,
@@ -478,6 +481,21 @@ pub(crate) fn airborne(id: i32, now: u64) -> bool {
         .as_ref()
         .and_then(|sessions| sessions.get(&id))
         .is_some_and(|s| now.saturating_sub(s.tick) <= 1 && s.airborne)
+}
+
+pub(crate) fn diving(id: i32, now: u64) -> bool {
+    SESSIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|sessions| sessions.get(&id))
+        .is_some_and(|s| now.saturating_sub(s.tick) <= 1 && s.airborne && s.diving)
+}
+
+fn rider_diving(input: &Input) -> bool {
+    !input.key_pitch
+        && input.forward > 0.01
+        && biased_pitch(input.pitch, input.forward, input.up, input.down) > 30.0
 }
 
 /// Volitans uses the same throttle and dive controller without a flight boost.
