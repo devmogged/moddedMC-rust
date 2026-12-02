@@ -508,6 +508,50 @@ fn merge_pages(to: &mut Vec<Vec<Value>>, from: Vec<Vec<Value>>) -> bool {
     changed
 }
 
+/// Package ports copy their address into the first non-full clipboard page.
+pub(crate) fn append_address(item: &mut Value, address: &str) -> Option<bool> {
+    if item_id(item) != Some(ID) {
+        return None;
+    }
+    if address.trim().is_empty() {
+        return Some(false);
+    }
+    let mut target = pages(item);
+    let text = format!("#{address}");
+    let spaced = format!("# {address}");
+    if target.iter().flatten().any(|entry| {
+        compound(entry)
+            .and_then(|fields| fields.get("text"))
+            .is_some_and(|value| {
+                let existing = plain_text(value);
+                existing == text || existing == spaced
+            })
+    }) {
+        return Some(false);
+    }
+    let entry = Value::Compound(HashMap::from([
+        ("text".into(), Value::String(text)),
+        ("checked".into(), Value::Byte(0)),
+        ("icon".into(), Value::Compound(HashMap::new())),
+        ("item_amount".into(), Value::Int(0)),
+    ]));
+    if let Some(page) = target.iter_mut().find(|page| page.len() < 12) {
+        page.push(entry);
+    } else {
+        target.push(vec![entry]);
+    }
+    let data = settings_mut(item, KEY)?;
+    data.insert("type".into(), Value::String("written".into()));
+    data.insert(
+        "pages".into(),
+        Value::List(target.into_iter().map(Value::List).collect()),
+    );
+    data.entry("read_only".into()).or_insert(Value::Byte(0));
+    data.entry("previously_opened_page".into())
+        .or_insert(Value::Int(0));
+    Some(true)
+}
+
 // Nixie tubes use the original component of the first entry; boards instead
 // flatten and split each entry into literal text.
 pub(crate) fn first_text(item: &Value) -> Option<String> {
@@ -742,6 +786,50 @@ mod tests {
         );
         data.insert("previously_opened_page".into(), Value::Int(1));
         assert_eq!(display_lines(&item, 1), vec!["\"new\""]);
+    }
+
+    #[test]
+    fn port_addresses_skip_both_spellings_and_fill_first_free_page() {
+        let mut item = blank();
+        let entry = |text: &str| {
+            Value::Compound(HashMap::from([
+                ("text".into(), Value::String(text.into())),
+                ("checked".into(), Value::Byte(1)),
+                ("icon".into(), Value::Compound(HashMap::new())),
+                ("item_amount".into(), Value::Int(0)),
+            ]))
+        };
+        let full = (0..12).map(|i| entry(&i.to_string())).collect::<Vec<_>>();
+        let initial = [full.clone(), vec![entry("# Depot")], vec![entry("Other")]];
+        let data = settings_mut(&mut item, KEY).unwrap();
+        data.insert(
+            "pages".into(),
+            Value::List(initial.iter().cloned().map(Value::List).collect()),
+        );
+        data.insert("previously_opened_page".into(), Value::Int(2));
+        data.insert("read_only".into(), Value::Byte(1));
+        let before = item.clone();
+        assert_eq!(append_address(&mut item, "   "), Some(false));
+        assert_eq!(append_address(&mut item, "Depot"), Some(false));
+        assert_eq!(item, before);
+        assert_eq!(append_address(&mut item, "Origin"), Some(true));
+        let result = pages(&item);
+        assert_eq!(result[0], full);
+        assert_eq!(result[1][0], initial[1][0]);
+        assert_eq!(result[2], initial[2]);
+        let added = compound(&result[1][1]).unwrap();
+        assert_eq!(added.get("text"), Some(&Value::String("#Origin".into())));
+        assert_eq!(added.get("checked"), Some(&Value::Byte(0)));
+        assert_eq!(append_address(&mut item, "Origin"), Some(false));
+        let data = settings(&item, KEY).unwrap();
+        assert_eq!(data.get("previously_opened_page"), Some(&Value::Int(2)));
+        assert_eq!(data.get("read_only"), Some(&Value::Byte(1)));
+        let mut single = blank();
+        settings_mut(&mut single, KEY)
+            .unwrap()
+            .insert("pages".into(), Value::List(vec![Value::List(full)]));
+        assert_eq!(append_address(&mut single, "New"), Some(true));
+        assert_eq!(pages(&single).len(), 2);
     }
 
     #[test]

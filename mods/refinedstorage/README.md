@@ -302,6 +302,21 @@ through installation, indexed removal, mining and restart; old count-only
 saves migrate to plain speed upgrades. Card tooltips and original models
 remain graphical parity work.
 
+Network Cards bind to a Receiver's dimension and block position. A loaded
+Transmitter containing a bound card connects separated network components in
+the same dimension; discovery works from either side and rejects multiple
+controllers. Redstone disables the link without discarding the card, and
+replacing a missing Receiver at the saved location restores the connection.
+The Configuration Card copies the Transmitter's redstone mode without copying
+or replacing its installed card. The topology scenario seeds an installed
+card to test connectivity, redstone and restart independently of paid held-item
+installation. With the staged-hand CAS fix (#614), the survival scenario also
+binds, installs and retrieves the exact card, deposits items across the bridge,
+and verifies remote access after restart.
+The native world handle cannot look up another dimension, so interdimensional
+links remain unsupported. Original block status models and menu layout require
+client verification.
+
 ## Current boundaries
 
 The host has no multi-stack container transaction, so an iteration is simulated one stack at a

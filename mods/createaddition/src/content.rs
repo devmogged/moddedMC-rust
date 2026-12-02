@@ -131,11 +131,15 @@ fn item_use(
 
 // BiomassPelletItem#getBurnTime returns 6400 ticks in the released mod.
 // Use the native cooking-fuel component, not a fuel-like carrier with a
-// different duration. The block item needs a separate host defaults hook.
+// different duration. The block item burns nine times as long.
 const BIOMASS_PELLET: &str = "createaddition:biomass_pellet";
 const BIOMASS_PELLET_BURN_TICKS: i32 = 6400;
 
 fn pellet_defaults() -> Result<Vec<u8>, RegistrationError> {
+    fuel_defaults(BIOMASS_PELLET_BURN_TICKS)
+}
+
+fn fuel_defaults(burn_time: i32) -> Result<Vec<u8>, RegistrationError> {
     use fastnbt::Value;
     fastnbt::to_bytes(&HashMap::from([
         ("id", Value::String("minecraft:paper".into())),
@@ -143,10 +147,7 @@ fn pellet_defaults() -> Result<Vec<u8>, RegistrationError> {
             "components",
             Value::Compound(HashMap::from([(
                 "minecraft:cooking_fuel".into(),
-                Value::Compound(HashMap::from([(
-                    "burn_time".into(),
-                    Value::Int(BIOMASS_PELLET_BURN_TICKS),
-                )])),
+                Value::Compound(HashMap::from([("burn_time".into(), Value::Int(burn_time))])),
             )])),
         ),
     ]))
@@ -164,9 +165,11 @@ impl Mod for CreateAddition {
         crate::amulet::require()?;
         crate::shocking::require()?;
         crate::capacitor::require()?;
+        crate::display_sources::require(content)?;
         let _ = CONTENT.set(content);
         let _ = ITEM_API.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
+        items::require_block_defaults()?;
         let _ = POLISHING.set(moddedmc_api::services::create_polishing::require()?);
         let interaction = moddedmc_api::interaction::require()?;
         interaction.require_extension(moddedmc_api::interaction::InteractionExtension::ItemUse)?;
@@ -365,10 +368,16 @@ impl Mod for CreateAddition {
                     },
                 )?;
         }
+        items::require_block_defaults()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .set(
+                registry,
+                "createaddition:biomass_pellet_block",
+                &fuel_defaults(BIOMASS_PELLET_BURN_TICKS * 9)?,
+            )?;
         // The released adapter has no state properties or autonomous tick.
         // Its sixteen text lines are transient, initially empty, and are
-        // populated by the optional ComputerCraft peripheral. Display Link
-        // and ComputerCraft integration require their respective providers.
+        // populated by the optional ComputerCraft peripheral.
         CONTENT
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
@@ -392,7 +401,8 @@ impl Mod for CreateAddition {
                 },
                 None,
             )?;
-        crate::machines::register(registry)
+        crate::machines::register(registry)?;
+        crate::display_sources::register(registry)
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
@@ -417,6 +427,15 @@ mod tests {
         };
         assert_eq!(fuel["burn_time"], Value::Int(6400));
         assert!(!components.contains_key("minecraft:max_stack_size"));
+        let block: HashMap<String, Value> =
+            fastnbt::from_bytes(&fuel_defaults(BIOMASS_PELLET_BURN_TICKS * 9).unwrap()).unwrap();
+        let Value::Compound(components) = &block["components"] else {
+            panic!("missing block components")
+        };
+        let Value::Compound(fuel) = &components["minecraft:cooking_fuel"] else {
+            panic!("missing block fuel")
+        };
+        assert_eq!(fuel["burn_time"], Value::Int(57600));
     }
 
     #[test]

@@ -46,6 +46,14 @@ static EXTERNAL_SOURCE_TABLE: external_display_sources::Table = external_display
     register: register_external_source,
 };
 
+fn valid_external_flags(flags: u32) -> bool {
+    use external_display_sources::{ALLOW_LABEL, MULTI_LINE, NUMERIC_LAYOUT, PROGRESS_LAYOUT};
+    let layout = flags & (NUMERIC_LAYOUT | PROGRESS_LAYOUT);
+    flags & !(ALLOW_LABEL | MULTI_LINE | NUMERIC_LAYOUT | PROGRESS_LAYOUT) == 0
+        && layout != NUMERIC_LAYOUT | PROGRESS_LAYOUT
+        && (layout == 0 || flags & MULTI_LINE == 0)
+}
+
 pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let services =
         moddedmc_api::services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -86,12 +94,7 @@ unsafe extern "C" fn register_external_source(
     read: external_display_sources::Read,
 ) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
-        if registration.is_null()
-            || flags
-                & !(external_display_sources::ALLOW_LABEL | external_display_sources::MULTI_LINE)
-                != 0
-            || !(0..=255).contains(&mode)
-        {
+        if registration.is_null() || !valid_external_flags(flags) || !(0..=255).contains(&mode) {
             return abi::code::INVALID_DEFINITION;
         }
         // SAFETY: the service table caller supplies borrowed strings valid for this call.
@@ -1048,6 +1051,17 @@ fn board_layout(id: &str, mode: i32, value: &str) -> crate::display_board::Singl
             }
         }
         _ => SingleLayout::Default,
+    }
+}
+
+fn external_board_layout(flags: u32) -> crate::display_board::SingleLayout {
+    use crate::display_board::SingleLayout;
+    if flags & external_display_sources::PROGRESS_LAYOUT != 0 {
+        SingleLayout::Progress
+    } else if flags & external_display_sources::NUMERIC_LAYOUT != 0 {
+        SingleLayout::Number
+    } else {
+        SingleLayout::Default
     }
 }
 
@@ -2167,7 +2181,10 @@ impl Active {
                         source: pos,
                         value: &value,
                         label: board_label,
-                        layout: board_layout(&id, mode, &value),
+                        layout: external.map_or_else(
+                            || board_layout(&id, mode, &value),
+                            |provider| external_board_layout(provider.flags),
+                        ),
                     },
                 );
             }
@@ -2208,6 +2225,27 @@ mod tests {
             board_layout("create:nixie_tube", 0, "\"15 RPM\""),
             crate::display_board::SingleLayout::Default
         );
+    }
+
+    #[test]
+    fn external_modes_select_single_line_flap_cycles() {
+        use crate::display_board::SingleLayout;
+        use external_display_sources::{ALLOW_LABEL, MULTI_LINE, NUMERIC_LAYOUT, PROGRESS_LAYOUT};
+        assert_eq!(external_board_layout(ALLOW_LABEL), SingleLayout::Default);
+        assert_eq!(
+            external_board_layout(ALLOW_LABEL | NUMERIC_LAYOUT),
+            SingleLayout::Number
+        );
+        assert_eq!(
+            external_board_layout(ALLOW_LABEL | PROGRESS_LAYOUT),
+            SingleLayout::Progress
+        );
+        assert!(valid_external_flags(ALLOW_LABEL | PROGRESS_LAYOUT));
+        assert!(valid_external_flags(ALLOW_LABEL | NUMERIC_LAYOUT));
+        assert!(valid_external_flags(MULTI_LINE));
+        assert!(!valid_external_flags(NUMERIC_LAYOUT | PROGRESS_LAYOUT));
+        assert!(!valid_external_flags(MULTI_LINE | PROGRESS_LAYOUT));
+        assert!(!valid_external_flags(1 << 31));
     }
 
     unsafe extern "C" fn empty_external_read(

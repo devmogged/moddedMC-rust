@@ -110,10 +110,18 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 - Use bone meal on a hanging spore blossom in survival and creative, from either hand. Expect one meal consumed on every survival attempt at positive chance, no creative consumption, the original blossom unchanged, and a chance of one dropped blossom. Compare drop jitter, growth particles, sound and hand animation against 4.1-489. Restart with the per-module chance set to 0 or 1; verify disabled and guaranteed behavior. At the default 0.2, compare a large sample rather than a single outcome. Test dispenser bone meal and sculk vibration once #398/#397 land. Headless scenarios cover default consumption, guaranteed and disabled branches, both hands, creative and restart; the dispenser and exact growth event remain outstanding.
 ## Quark framed glass cubes (issue #270; pending manual execution)
 
-- Craft eight clear framed glass from four iron and four colorless glass, then dye eight clear blocks with each of the sixteen colors. Compare item and placed models with 4.1-489; place adjacent same and different colors and check cutout/translucent layers, internal faces, fluid overlays, skylight, collision, map color, mining speed, glass sounds and drops without Silk Touch. Reconnect and restart. Protocol tests cover clear/red crafting, conservation, placement, loot, vanilla tag membership and distinct persistent displays. Exact render semantics (#400), custom tag command resolution (#399), panes (#354) and official-client validation remain pending.
+- Craft eight clear framed glass from four iron and four colorless glass, then dye eight clear blocks with each of the sixteen colors. Compare item and placed models with 4.1-489; place adjacent same and different colors and check cutout/translucent layers, internal faces, fluid overlays, skylight, collision, map color, mining speed, glass sounds and drops without Silk Touch. Reconnect and restart. Protocol tests cover clear/red crafting, conservation, placement, loot, vanilla tag membership and distinct persistent displays. Exact render semantics (#400), custom tag command resolution (#399) and official-client validation remain pending.
 ## Quark glass shards and dirty glass (issue #270; pending manual execution)
 
-- Compare all 18 shard inventory models and stack behavior. Craft four identical shards into their corresponding glass, place dirty glass, compare color, translucency, internal faces, collision, sound and map appearance. Mine it normally, with Fortune and with Silk Touch, then restart and confirm shard inventory and placed glass persist. Bot verified representative uniform recipes, loot-table outputs and persistence; survival vanilla shard acquisition and mixed recipe need #408, panes #354, exact rendering #400, and the dirty glass beacon multiplier #409.
+- Compare all 18 shard inventory models and stack behavior. Break clear and stained vanilla glass normally, with Fortune and Silk Touch; compare shard counts and explosion drops with the release. Craft four identical shards into their corresponding glass and four mixed shards into dirty glass; verify the Polymorph chooser does not offer a second recipe for identical shards. Place dirty glass, compare color, translucency, internal faces, collision, sound and map appearance, then restart and confirm shard inventory and placed glass persist. Bot verified representative uniform/mixed recipes, vanilla and dirty glass loot, overlapping datapacks and persistence (#408); explosion drops and visual checks remain manual. Exact rendering #400 and the dirty glass beacon multiplier #409 remain outstanding.
+
+## Quark framed and dirty glass panes (issue #270; pending manual execution)
+
+- Supply the Quark 4.1-489 and Java 26.3 client jars to the asset loader. Craft 16 panes from six matching cubes, and dye eight clear framed panes with each of the sixteen dyes. Compare all 18 inventory models and all 16 connection masks, including adjacent different colors, vanilla panes, iron bars, paper walls and solid blocks. Waterlog panes, compare collision, transparency, internal faces, fluid overlays, sound, mining, and normal versus Silk Touch drops. Remove neighbors, leave tracking range, reconnect and restart. Framed panes drop themselves normally; dirty panes require Silk Touch. Headless checks cover representative recipes, conservation, mixed reciprocal connections, waterlogging, display masks, drops and persistence; exact render layers and face culling (#400), beacon behavior (#409), and official-client validation remain pending. The released silica subtag is present, but direct command lookup is blocked by #399.
+
+## Quark sturdy stone (issues #270 and #351; pending manual execution)
+
+- Compress nine cobblestone into Sturdy Stone, then uncompress it; compare the block's model, stone sound, mining duration, wooden-pickaxe drops and resistance to explosions with Quark 4.1-489. Place it in front of a powered ordinary piston and behind an extended sticky-piston head, then repeat with lodestone, obsidian and ordinary stone. The three immovable blocks must remain in place while stone moves normally. Repeat after restarting the server. The protocol scenario verifies crafting, loot, survival placement, both piston directions and persistence; actual client visuals, sound, mining duration and blast resistance remain unchecked.
 
 ## Quark thatch (issue #270; pending manual execution)
 
@@ -172,6 +180,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   Restart between instructions and reclaim the original program. The interim
   menu is not the released full timetable/condition editor.
 - Sneak-use a port with an empty hand to open the interim configuration screen.
+  Use a clipboard on each addressed port without sneaking: expect a new
+  unchecked hash-prefixed address, no inventory opening, no duplicates or
+  blank entries, and persistence after restart. The server scenario passes;
+  the action-bar feedback remains to be checked on a real client.
   Enter an address, save, reopen, clear it, and switch send/receive mode. Use
   a Package Filter in the air and repeat the address edit; move the original
   filter away before confirming to test rejection of a stale edit. This is a
@@ -189,7 +201,11 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   approach anticipation, catch/deposit sounds and particle effects against
   Create 6.0.10. The server-side display identities, delivery, restart
   reconstruction and break cleanup are scenario-verified; the graphical
-  client check is pending. Manual opening and goggles application remain.
+  client check is pending. Apply Engineer's Goggles to a Frogport, observe
+  the decorated head and gold equip sound without consuming the goggles,
+  then equip the item and restart. The server-side scenario verifies the
+  decoration, retained item, head-slot equip and display cleanup. Manual
+  opening, actual worn goggles model and hover overlay remain pending.
   Verify wheel model, orientation and selection feedback. Compare looping
   and travelling package bodies, rigging, rotation and sway with the release;
   ensure stopping/restart restores them and delivery removes the displays.
@@ -198,20 +214,31 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   connection, motor reversal and removal. The server-side span/guard geometry,
   restart reconstruction and cleanup are scenario-verified. The guard uses a
   cuboid approximation of the released OBJ; scrolling chain UVs and real
-  graphical verification remain pending. Riding is not implemented.
+  graphical verification remain pending. Ride a straight strand with a wrench,
+  stop and reverse the motor, sneak to dismount, then remount after restart
+  and replace the wrench; the server-side bot scenario passes these checks.
+  Direct endpoint wrench mounting, stopped-loop package placement, exposed-loop
+  Frogport selection and delivery also pass before/after restart. Verify branch
+  selection, skyhook rendering and sound, and third-party rideable items in the
+  real client; these remain pending.
   Select both connected endpoints with the Frogport item and place it under
   the straight segment. Send an addressed package from each direction after
   reversing the motor; confirm the target and delivered items survive restart.
-  Direct selection of the rendered mid-span chain is still pending.
+  Direct selection of the rendered mid-span chain is server-side scenario
+  verified; check selection feedback and the displayed point in the real client.
   Put a chest under the sending Frogport with an ordinary item, a package
   addressed to that port and a package for the remote port. Only the remote
   package should leave, and only while the conveyor runs. Replace the chest
   with a Packager and check its finished output is collected; compare the
   tongue and package animation with the release (graphical check pending).
-  Click both connected conveyors with a wrench to disconnect them; check the
-  survival chain refund, intact travelling package drops, and that a repeated
-  attempt cannot refund the same link. The release uses mid-span targeting;
-  the endpoint selection is an interim interaction.
+  Sneak-use a wrench on the strand to disconnect it; check the survival chain
+  refund, intact travelling package drops, and that a repeated attempt cannot
+  refund the same link. The direct removal, two-chain refund, intact package
+  drop and repeated attempt are scenario-verified.
+  Connect an eight-block span with one chain in the selected slot, one in the
+  main inventory and three in the offhand; exactly three are consumed, preserving
+  the remaining offhand components. Duplicate and insufficient-cost attempts
+  leave inventory and adjacent blocks unchanged. Fresh/restart bot checks pass.
 - Attach Stock Links to Packagers from each mounting face, tune a second link
   and a Stock Ticker by right-clicking an existing link, and place the tuned
   blocks. Check facing, waterlogging, network retention and clearing a tuned
@@ -428,7 +455,9 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 - Place Redstone Links on a floor, a ceiling and each wall side. Expect the release transmitter model flat against the support, the right way round, with the plate's collision and outline close to the release shape. Wrench one and expect it to switch to the receiver model; power a transmitter and expect both powered textures.
 - Click the upper and lower frequency slots with an item. Expect a small copy of the item drawn in that slot, facing out of the plate, an item-frame sound, and the held item kept. Click with an empty hand to clear a slot. Use dyed leather armor in two colors and expect them to count as different frequencies.
 - Sneak-click a link with an empty hand and expect the mode to toggle. Hold a Linked Controller and expect a click on a slot not to set the frequency.
-- Mount a Linked Controller on an empty vanilla lectern in survival. A lectern containing a book must remain unchanged. Sneak-use a second controller and verify that the two controllers exchange, including their settings. Use the mounted controller with an empty hand, press and release an assigned input, then walk out of reach: the matching receiver must release and stay off. Repeat after restart. Check the released controller model, sounds and movement suppression separately; those client checks remain pending. [Scenario](../tests/scenarios/create-lectern-controller.txt) [Issue #71](https://github.com/devmogged/moddedMC-rust/issues/71)
+- Activate a Linked Controller in the offhand with an empty main hand and operate an empty-frequency receiver; a differently bound receiver must remain off. Switch away from the controller (with no offhand controller) or enter spectator mode and expect active input to release and remain off until explicitly reactivated. Server behavior is scenario-verified; check the client overlay, input capture and movement suppression separately. [Scenario](../tests/scenarios/create-linked-controller.txt)
+- Sneak-use the main-hand Linked Controller to open twelve ghost samples in two rows (Forward, Back, Left, Right, Jump, Sneak columns). With a stack of seven diamonds on the cursor, click both Forward samples, return the cursor stack, then clear the second sample with an empty cursor. Expect one ghost diamond and seven real diamonds, including after restart. Configure a matching receiver and verify Forward activates it. Replace the controller while the editor is open and confirm the new item's data is untouched. Stock-menu server scenario passes; exact released layout and owner-slot/shift/drag/clone policies remain pending (#632). [Scenario](../tests/scenarios/create-linked-controller-editor.txt)
+- Mount a Linked Controller on an empty vanilla lectern in survival. A lectern containing a book must remain unchanged. Sneak-use a second controller and verify that the two controllers exchange, including their settings. Use the mounted controller with an empty hand, press and release an assigned input, then walk out of reach: the matching receiver must release and stay off. Repeat after restart; sneak-use with an empty hand and recover the exact mounted controller from the front of the lectern. The bot verifies the book placement, private item-frame click and removal sound packets, and one retained controller drop. In a real client check the mount/swap/removal audio, distinct press/release pitch, private click audibility with a second player nearby, controller model and movement suppression. [Scenario](../tests/scenarios/create-lectern-controller.txt) [Issue #71](https://github.com/devmogged/moddedMC-rust/issues/71)
 - Break the block a link hangs on and expect the link to drop as an item. Rejoin after a restart and expect the frequency items, mode and output to look the same.
 - Assemble a side-facing transmitter on a mechanical bearing without glue. Expect both frequency icons to move with the plate, no receiver power while virtual, and no duplicate items or display icons. Restart while turning, stop at a quarter-turn, and expect the rotated link to retain both frequencies and respond only to destination power. Restart again. The server scenario verifies network transitions, stored frequency IDs and exact frequency display counts; real-client model orientation and interpolation remain to be checked. [Scenario](../tests/scenarios/create-bearing-mounted-redstone-link.txt)
 
@@ -477,6 +506,8 @@ Clipboard checklist (pending real-client execution): copy an inverted diode with
 - Bind a Smart Observer watching a hopper to a powered 2x2 Display Board; choose List Items - Full Number. Put 25 and 20 identically named iron ingots and 40 differently named ingots in separate slots. Confirm descending merged counts, manual final row and a second link on line 3; restart, remove the second link and shrink the list. Replace hopper with a filled fluid tank and switch between shortened and full-number fluid lists. Server scenario checks persisted components, stale-row clearing and reservation behavior; verify numeric layout, actual glyphs, sign localization and Nixie rendering with a real client. [Scenario](../tests/scenarios/create-display-lists.txt)
 - Build a 2×2 Display Board, drive it using an adjacent small cog at 64 RPM, name a line with a name tag, dye it blue, and use glow ink. Link a Target block to the board and change its signal. Verify the board frame and mounting, then stop the drive and split the bottom row. The server scenario verifies controller selection, speed gating, line data and restart persistence; flap glyph rendering remains a client gap. [Scenario](../tests/scenarios/create-display-board.txt)
 - With a driven board, edit a linked redstone source label to P, switch to Progress Bar, and raise the signal to 15. Expect a separate alphabet label section and wide pixel value section with four filled flaps. Restart, clear the label and switch back to numeric; check numeric Nixie text uses numeric flaps too. The server verifies section data and restart; compare the actual flap animation, spacing and glyphs with Create 6.0.10. [Board scenario](../tests/scenarios/create-display-board.txt)
+- Once the Additions provider adopts the layout flags (#67), link a charged Modular Accumulator to a driven Display Board. Switch between progress bar, percentage and energy text, with and without a label. Expect wide pixel, numeric and default alphabet sections respectively, and the same selection after restart. Check the visible glyphs and spacing; the external provider's live board scenario remains pending.
+- Ring Peculiar and Haunted Bells on valid faces and check the vanilla Bells Rung statistic increases by one per successful strike. A vertical strike, cooldown rejection, and automatic redstone ring must leave it unchanged. Restart and confirm the saved count. The server scenario verifies the statistic; the Statistics screen presentation and custom soul effects remain client checks. [Scenario](../tests/scenarios/create-large-bells.txt)
 - Watch a joined three-member Item Vault with a Smart Observer, display counts and lists, then split the vault. Replace the watched block with a Toolbox, change the filter to reject its stored items, and replace it with a Creative Crate supplying the matching item. Check count/list changes, the crate's full-stack sample, and clearing the sample after restart. The server verifies these inventory reads and conservation; check the visual observer filter and board text. [Scenario](../tests/scenarios/create-display-owned-storage.txt)
 - Use a written clipboard with multiple entries and newline-separated text on the second line of the powered board. Expect the last-viewed page to fill successive lines without overwriting the first line or consuming the clipboard; overflow is ignored. Repeat while stopped and after restart. The server scenario verifies literal multiline import; translated/dynamic text and visual glyphs remain unverified. [Scenario](../tests/scenarios/create-display-board-clipboard.txt)
 
@@ -669,6 +700,9 @@ All checks below are **pending owner real-client verification**. Native runtime 
 
 ## Create Crafts & Additions 1.7.2 (issue #67)
 
+- Place and eat chocolate and honey cakes with full and depleted hunger. Check all seven bite models, three food points and 1.8 saturation gain, comparator output, candle conversion, no item drop, and support removal. Fill the baked bases with exactly 500 mB of chocolate or honey and compare spout visuals. Confirm biomass pellet block burns for 57,600 ticks. Headless fresh/restart food and fuel scenarios passed; native fluid sourcing and synchronous placement validation are still pending.
+- Walk into dry and waterlogged barbed wire, compare the released horizontal/vertical slowdown, contact sound, damage and fall reset; check creative-flight behavior. The native falling-item comparison and moving-pig damage passed, but do not establish client prediction parity.
+
 Pending real-client acceptance with the companion and exact release assets: compare motor and alternator shaft direction, scroll control and powered animations; rolling mill item insertion/output and moving rollers; all connector orientations, relay modes, wire sag/preview and survival spool refunds; accumulator seams, capacity and comparator; electric pump placement, waterlogging and rotating partials; Tesla light, discharge and charging. Repeat after restart and on moving contraptions where supported. Full-package headless regression scenarios now pass after #192; they do not verify rendering.
 
 Wire spool sound packets now pass the bot scenario for link, duplicate
@@ -677,9 +711,10 @@ didgeridoo at volume 0.7 against the release, including the original
 client-local audience versus the server's nearby-player delivery.
 
 Wire wrench: automated fresh/restart checks verify mode cycle, bone-block hit
-sound, survival empty-spool exchange versus four raw copper wires, and relay
-pickup with no creative refund. Check actual connector mode textures, wire
-removal visuals and pickup sounds in the companion client.
+sound, raw copper-wire refund, relay pickup with no creative refund, and both
+connector and relay empty-spool exchanges after the #614 host fix. Check
+actual connector mode textures, wire removal visuals, inventory updates and
+pickup sounds in the companion client.
 
 Stationary wire displays: connect copper, gold, electrum and festive spools
 between differently oriented connectors and relay ports. Compare the sag,
@@ -741,8 +776,10 @@ Network and storage configuration: use the fixtures under
 restart. Verify the configured accumulator capacity and formation limits in
 goggles and on a moving contraption, and compare docked interface animation
 at the configured rate. Automated scenarios verify the server's links,
-capacity, FE conservation and restart; visual feedback, exact center-support
-shape handling and support-loss behavior remain unchecked or incomplete.
+capacity, FE conservation and restart. Loaded-air support loss, exact raw-wire
+drops and default connector support-ignore pass fresh/restart scenarios.
+Visual feedback and exact center-support shape handling remain unchecked or
+incomplete (#389).
 
 Servo: place it facing each axis, use a wrench to rotate its facing and roll,
 and compare the four side settings and the rear RPM control to the release.
@@ -758,8 +795,14 @@ and the remaining controls are pending.
 Digital adapter: give and place the block, compare the released model and item
 icon, and break it with a pickaxe. Restart with an adapter placed. The bot
 verified registration, block identity, mining tag, loot and restart using the
-full packages. Display Link and optional ComputerCraft interactions
-remain pending.
+full packages. Bind a Display Link on an accumulator member and select each
+of its five modes; confirm the value, SI suffix, percentage, bar width and
+label as stored FE changes. Bind the adapter to a sign and check that the
+initially empty lines clear its text. Restart and verify the source settings.
+The headless scenarios verify these sign values and persistence, plus a powered
+2x2 board's numeric and wide pixel cycles, saved FE label and three-glyph full
+bar after restart. Check the actual glyphs, width, flap animations and optional
+ComputerCraft interactions; the latter require the ComputerCraft provider.
 
 Mechanical crafting: arrange the released alternator, motor, pump and Tesla
 recipes in sparse crafter grids, insert ingredients in survival and power the
@@ -781,6 +824,10 @@ burning. For the non-default settings, set
 bucket is accepted when at least 1000 mB remains free and that a partial bucket
 is never inserted. Restart with fluid and fuel remaining and check both values.
 Check pipe fittings, fluid rendering and visual heat feedback on a real client.
+The bot now also verifies the bucket-empty, blaze-shoot and heat-transition
+blaze-ambient packets for solid and liquid refueling, creative cake feedback
+and persistent seething. Compare volume, pitch, particles and local crackle
+against 1.7.2 with the real client.
 
 Portable energy interface: place opposed interfaces on a powered servo body
 and a stationary energy network, one block apart. Compare extension, docking,
@@ -835,6 +882,10 @@ value-box appearance and feedback sounds remain client checks.
 
 ## Lootr 1.25.42.124 (#36; pending graphical client)
 
+- In a disposable world, verify the seven variants retain their respective mining sounds and hardness under `blast_resistance=none`, `resistant` and `immune`. Confirm the visible destruction/survival of the blocks matches the protocol scenarios (63 block assertions across all three modes and restart). This does not validate private-inventory drops.
+
+- With default configuration and then `power_comparators=false`, place each supported Lootr chest or barrel against a comparator. Confirm strength one or zero respectively and observe the comparator lamp and dust after reopening and restarting. Protocol scenarios verify the seven output values with a neighbor update; visual feedback remains unchecked.
+
 - As an operator, run `/lootr cclear <player>` while that player holds a stack on the cursor in a private chest. Confirm the old screen closes, the cursor stack returns once, and reopening both cleared chests yields fresh claims while another player's stored inventory remains unchanged. The two-shard protocol scenario verifies cursor return and restart; inspect actual screen closure and cursor correction in the official client.
 
 - Repeat the private chest slot throw and outside-window cursor throw using two survival clients and two separately marked items. Verify the actual stack names, cursor correction, dropped item model, pickup and empty private view of the second player. The Lootr-specific protocol regression covers both injected crash boundaries and exact counts/components across a second player's pickup and restart; graphical behavior still needs an official client.
@@ -853,6 +904,10 @@ value-box appearance and feedback sounds remain client checks.
 
 ## Legendary Monsters 2.2.4 (#35; pending graphical client)
 
+- Apply weakness and slowness while carrying Annihilator boots, then equip them and verify both effect icons disappear while unrelated effects remain. Reconnect wearing the boots and repeat. The protocol scenario verified attribute recovery, the carried/unworn controls and restart behavior; icon and tooltip presentation remain unverified.
+- Upgrade each Netherite armor piece with the Annihilator template and a Portal Shard. Check all four original item and worn models, Epic rarity, enchantment and trim presentation, fire resistance and lack of wear. Equip the set and reconnect; compare the displayed armor attributes with the source. The protocol scenario verifies the four smithing recipes, consumed inputs and equipped identities/attributes across restart. Special abilities and original wearable geometry remain open.
+- Craft eight Bottles of Annihilation from one eye of ender and one glass bottle, then craft the Annihilator upgrade template using one bottle, four Enderitium ingots and four end stone. Compare original item models, rarity and template lore styles; the bot verified both recipes and restart persistence, not the armor upgrades or projectile effects.
+- Craft the Knight's Sword from two blade halves and a stick, compare its original model, durability and attribute tooltip with the released JAR, then reconnect while holding it. The bot verified the recipe, item persistence and both source modifiers after hotbar reselection; initial login modifier restoration remains #610.
 - Compare all six stair and wall families with the released models. Check upper/lower stairs, all corner rotations, waterlogged shapes, wall post suppression and low/tall arms beside vanilla and custom blocks, inventory models and collision. The bot verified representative stair and wall state transitions, wall display packets, recipe unlocks, loot and restart; actual textures, stonecutter selection and mining timing remain unverified.
 - Craft and stonecut all six released slab families. Place lower and upper halves, merge matching slabs, place a single slab into water and verify collision, textures, sounds, map color and restart. The source loot tables return one slab even from a double; compare actual survival mining with that behavior. The bot verified representative placement, consumption, loot-table output and persistence, while graphical rendering and stonecutter selection remain pending.
 - Supply the legally obtained original asset pack. Compare the original models, sounds, localized names and tooltip styles for the ported materials, equipment, blocks and thirteen spawn eggs. Place eggs in survival and creative, including obstructed spaces; check exact species, carrier-independent appearance, collision, stack consumption and saved state after reconnect. The native protocol scenarios check identity and gameplay; original models, animations, hitboxes and egg tints are not established by them.
@@ -908,6 +963,8 @@ value-box appearance and feedback sounds remain client checks.
 - Refined Storage security cards and manager: as Alice, place a Security Manager and install a bound card for Alice, then a fallback card. As Bob, open the Grid, then have Alice install a Bob card denying insertion and extraction. Verify that Bob's old menu cannot withdraw and that a held emerald stack cannot deposit. Restart, remove Bob's card and verify the fallback permits withdrawal again. Check the manager's slot labels, card editor permission icons, binding names, redstone switch and feedback on an official client. The two-player protocol scenarios verify card edits, paid installation, live policy enforcement and restart. Physical BUILD veto and operator override remain host dependencies (#540, #43).
 - Refined Storage fluid storage: install an item disk and a fluid disk in one Drive, deposit diamonds and a water bucket using a wired Grid, then deposit lava into a Fluid Storage Block. Check the Drive's separate item and mB totals, the fluid page button in Grid slot 48, fluid names and exact mB labels, and bucket exchanges without item duplication. Restart, eject the fluid disk and confirm the stored water leaves with it while lava remains in the Storage Block. Upgrade a filled 64B cartridge to 256B and verify the old part returns. Protocol scenarios cover inventory, quantities and restart; stock-client models and tooltip appearance remain unchecked. [Storage scenario](../tests/scenarios/refinedstorage-fluid-storage.txt), [upgrade scenario](../tests/scenarios/refinedstorage-fluid-disk-upgrade.txt).
 
+- Refined Storage Network Transmitter: bind a Network Card to a Receiver, install it in a Transmitter connected to a Controller and open a Grid in the separated receiver network. Check the card's coordinates and dimension, transmitter status, redstone mode icons and inventory synchronization on install/eject. Disconnect with redstone and remove/replace the Receiver; reconnect after restart. The seeded-card topology scenario passed both directions, redstone, restart and receiver replacement. The survival scenario passed paid installation, exact ejection, remote Grid insertion and restart with host fix #614. Interdimensional links and original transmitter status rendering are not implemented. [Topology scenario](../tests/scenarios/refinedstorage-network-bridge-topology.txt), [survival scenario](../tests/scenarios/refinedstorage-network-bridge.txt).
+
 ## Nature's Compass 26.3-3.3.1 and Explorer's Compass 26.3-3.3.2 (#34; pending graphical client)
 
 - With a stock Java 26.3 client, compare the idle/reset compass needle to a vanilla compass, select a biome or structure, and check that the found compass points to its actual location. Restart and change dimensions; the tracker retains the original dimension and the dialog must not advertise a same-coordinate target in the new world. Verify the resource pack models and needle animation, dialog pagination, group navigation, and result messages. Protocol scenarios validate target, component presence/absence, menu tokens and restart.
@@ -916,6 +973,15 @@ value-box appearance and feedback sounds remain client checks.
 ## CEI printer (issue #69; pending manual execution)
 
 - With Fabric 2.5.4 assets, place a printer facing each horizontal direction over a depot, click a named name tag in the front ghost slot (should retain the original), feed an iron ingot, and compare tank rendering, print head timing, sound and label. Supply 9 mB ordinary XP, then refill to 21 mB; expect exactly one renamed ingot and 11 mB remaining across restart. The headless scenario verifies name, template, fluid and restart; client appearance and other printing modes are pending.
+- Set an enchanted book with Efficiency II and Mending I as the ghost template, then feed a named ordinary book. At 124 mB ordinary XP it should wait; refill to 130 mB and expect the named enchanted book with both enchantments, 5 mB remaining, and the template retained. Compare head animation and tooltip; the headless scenario verifies the item, cost and two restarts, but the real client remains unchecked.
+
+- Press one ordinary XP block and one super XP block separately on a powered depot. Expect one corresponding blank enchanting template each, with the release rarity, original model and no unconditional glint. Both item identities and persistence are verified headlessly; compare actual model, rarity and stored-enchantment glint/tooltip when filled.
+
+## CEI Blaze Enchanter (issue #69; pending manual execution)
+
+- Place the enchanter facing each horizontal direction. Apply an ordinary XP block and a cake slice, expect 27 mB ordinary and 250 mB special in separate tanks, and restart. Compare cage shape, blaze hat, facing, fuel effects and tank goggles with the Fabric release. Headless fuel quantities, source heat states, partial fill/full refusal and creative cake cycling are verified; renderer, sound and enchanting behavior remain pending.
+
+- Connect a pump to the bottom of the enchanter, fill the ordinary tank and reverse the pump to empty both tanks. The special tank cannot accept piped XP but can be extracted as ordinary XP; water and top-face connection must not fill an ordinary machine. Fresh/restart scenario verifies the 4350 mB total and heat transitions. Check bottom pipe fitting, fluid appearance and goggles in the stock client. Headless creative cycling and reload verify the live two-creative-handler behavior and finite normal tank after seething reload; compare tank goggles and piping visuals in the client.
 
 ## Generic food, block-item defaults and stuck movement (#266)
 

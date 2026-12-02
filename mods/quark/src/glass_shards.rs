@@ -1,5 +1,5 @@
-//! GlassShardModule: release item identities and the dirty glass cube.
-use crate::{BlockSpec, IDENTITY, configure_block};
+//! GlassShardModule: release item identities, dirty glass cube and pane.
+use crate::{BlockSpec, IDENTITY, configure_block, register_pane};
 use moddedmc_api::{
     RegistrationError, Registry,
     block_physics::BlockPhysics,
@@ -77,5 +77,13 @@ pub(crate) fn register(
         },
         None,
     )?;
-    configure_block(content, physics, registry, "quark:dirty_glass", &spec)
+    configure_block(content, physics, registry, "quark:dirty_glass", &spec)?;
+    register_pane(
+        content,
+        physics,
+        registry,
+        "dirty_glass_pane",
+        "Dirty Glass Pane",
+        &spec,
+    )
 }
