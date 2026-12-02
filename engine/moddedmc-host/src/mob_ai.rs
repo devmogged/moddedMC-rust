@@ -816,15 +816,19 @@ pub unsafe extern "C" fn on_death_tick(reg: Reg, kind: Str, callback: abi::MobDe
 }
 
 pub fn death_tick(base: &dyn EntityBase, tick: u8) {
-    let Some(callback) = mobs::registered_kind(base)
-        .and_then(|kind| types().get(kind).and_then(|ai| ai.death_tick))
+    let Some(callback) =
+        mobs::registered_kind(base).and_then(|kind| types().get(kind).and_then(|ai| ai.death_tick))
     else {
         return;
     };
     let world = base.get_entity().world.load_full();
     // SAFETY: world and entity remain alive for the synchronous callback.
     unsafe {
-        callback(ptr::from_ref(world.as_ref()).cast(), ptr::from_ref(&base).cast(), tick);
+        callback(
+            ptr::from_ref(world.as_ref()).cast(),
+            ptr::from_ref(&base).cast(),
+            tick,
+        );
     }
 }
 

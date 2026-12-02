@@ -1249,6 +1249,9 @@ pub struct BlockWorldV1 {
     /// Whether a loaded position is inside any generated structure piece.
     /// Returns 1 for inside, 0 for outside, -1 if unavailable.
     pub has_structure_piece_at: unsafe extern "C" fn(WorldRef, Pos) -> i32,
+    /// Replace all 64 quart-biome cells of the loaded section containing pos.
+    /// IDs are in x-fastest, then z, then y order. No chunk is loaded.
+    pub set_biome_section: unsafe extern "C" fn(WorldRef, Pos, *const Str, usize) -> bool,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1361,6 +1364,10 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
+            offset_of!(BlockWorldV1, set_biome_section) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(BlockWorldV1, set_biome_section),
             offset_of!(BlockWorldV1, has_structure_piece_at) + size_of::<usize>()
         );
         assert_eq!(size_of::<OutlineHit>(), 40);

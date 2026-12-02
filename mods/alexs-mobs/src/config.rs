@@ -22,6 +22,7 @@ struct Settings {
     underminer_disappear_distance: f64,
     #[serde(deserialize_with = "probability")]
     emu_pants_dodge_chance: f64,
+    mungus_biome_transformation_type: u8,
 }
 
 impl Default for Settings {
@@ -39,6 +40,7 @@ impl Default for Settings {
             skreechers_summon_warden: true,
             underminer_disappear_distance: 8.,
             emu_pants_dodge_chance: 0.45,
+            mungus_biome_transformation_type: 2,
         }
     }
 }
@@ -104,6 +106,10 @@ pub fn underminer_disappear_distance() -> f64 {
 
 pub fn emu_pants_dodge_chance() -> f64 {
     with_settings(|s| s.emu_pants_dodge_chance)
+}
+
+pub fn mungus_biome_transformation_type() -> u8 {
+    with_settings(|s| s.mungus_biome_transformation_type.min(2))
 }
 
 static SETTINGS: Mutex<Option<(u64, Settings)>> = Mutex::new(None);
