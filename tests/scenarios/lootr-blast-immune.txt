@@ -1,0 +1,96 @@
+# Released Lootr blast resistance immune. Preseed lifecycle.txt with blast_resistance=immune.
+mods target/mods/lootr.mmc
+start
+await 10 moddedmc: loaded lootr
+botstart alice
+await 10 \[bot\] joined as alice
+cmd gamemode creative alice
+cmd difficulty peaceful
+cmd tp alice 1025.5 130 1025.5
+wait 2
+cmd setblock 1004 129 1025 minecraft:bedrock
+cmd setblock 1004 130 1025 lootr:chest
+cmd execute if block 1004 130 1025 lootr:chest
+await 5 ^Test passed$
+cmd setblock 1010 129 1025 minecraft:bedrock
+cmd setblock 1010 130 1025 lootr:trapped_chest
+cmd execute if block 1010 130 1025 lootr:trapped_chest
+await 5 ^Test passed$
+cmd setblock 1016 129 1025 minecraft:bedrock
+cmd setblock 1016 130 1025 lootr:barrel
+cmd execute if block 1016 130 1025 lootr:barrel
+await 5 ^Test passed$
+cmd setblock 1022 129 1025 minecraft:bedrock
+cmd setblock 1022 130 1025 lootr:copper_chest
+cmd execute if block 1022 130 1025 lootr:copper_chest
+await 5 ^Test passed$
+cmd setblock 1028 129 1025 minecraft:bedrock
+cmd setblock 1028 130 1025 lootr:exposed_copper_chest
+cmd execute if block 1028 130 1025 lootr:exposed_copper_chest
+await 5 ^Test passed$
+cmd setblock 1034 129 1025 minecraft:bedrock
+cmd setblock 1034 130 1025 lootr:weathered_copper_chest
+cmd execute if block 1034 130 1025 lootr:weathered_copper_chest
+await 5 ^Test passed$
+cmd setblock 1040 129 1025 minecraft:bedrock
+cmd setblock 1040 130 1025 lootr:oxidized_copper_chest
+cmd execute if block 1040 130 1025 lootr:oxidized_copper_chest
+await 5 ^Test passed$
+cmd summon minecraft:tnt 1004.5 130.1 1025.5 {fuse:1s,explosion_power:12.0f}
+await 5 Summoned new Primed TNT
+wait 1
+cmd execute if block 1004 130 1025 lootr:chest
+await 5 ^Test passed$
+cmd summon minecraft:tnt 1010.5 130.1 1025.5 {fuse:1s,explosion_power:12.0f}
+await 5 Summoned new Primed TNT
+wait 1
+cmd execute if block 1010 130 1025 lootr:trapped_chest
+await 5 ^Test passed$
+cmd summon minecraft:tnt 1016.5 130.1 1025.5 {fuse:1s,explosion_power:12.0f}
+await 5 Summoned new Primed TNT
+wait 1
+cmd execute if block 1016 130 1025 lootr:barrel
+await 5 ^Test passed$
+cmd summon minecraft:tnt 1022.5 130.1 1025.5 {fuse:1s,explosion_power:12.0f}
+await 5 Summoned new Primed TNT
+wait 1
+cmd execute if block 1022 130 1025 lootr:copper_chest
+await 5 ^Test passed$
+cmd summon minecraft:tnt 1028.5 130.1 1025.5 {fuse:1s,explosion_power:12.0f}
+await 5 Summoned new Primed TNT
+wait 1
+cmd execute if block 1028 130 1025 lootr:exposed_copper_chest
+await 5 ^Test passed$
+cmd summon minecraft:tnt 1034.5 130.1 1025.5 {fuse:1s,explosion_power:12.0f}
+await 5 Summoned new Primed TNT
+wait 1
+cmd execute if block 1034 130 1025 lootr:weathered_copper_chest
+await 5 ^Test passed$
+cmd summon minecraft:tnt 1040.5 130.1 1025.5 {fuse:1s,explosion_power:12.0f}
+await 5 Summoned new Primed TNT
+wait 1
+cmd execute if block 1040 130 1025 lootr:oxidized_copper_chest
+await 5 ^Test passed$
+bot quit
+stop
+start
+await 10 moddedmc: loaded lootr
+botstart alice
+await 10 \[bot\] joined as alice
+wait 2
+cmd execute if block 1004 130 1025 lootr:chest
+await 5 ^Test passed$
+cmd execute if block 1010 130 1025 lootr:trapped_chest
+await 5 ^Test passed$
+cmd execute if block 1016 130 1025 lootr:barrel
+await 5 ^Test passed$
+cmd execute if block 1022 130 1025 lootr:copper_chest
+await 5 ^Test passed$
+cmd execute if block 1028 130 1025 lootr:exposed_copper_chest
+await 5 ^Test passed$
+cmd execute if block 1034 130 1025 lootr:weathered_copper_chest
+await 5 ^Test passed$
+cmd execute if block 1040 130 1025 lootr:oxidized_copper_chest
+await 5 ^Test passed$
+bot quit
+stop

@@ -1,0 +1,32 @@
+# The item callback can consume another slot, never either hand or a mixed invalid batch.
+mods target\fixtures\host_player_transaction_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 3002.5 300 3002.5
+wait 3
+cmd fill 3000 299 3000 3010 299 3010 minecraft:stone
+cmd setblock 3004 300 3004 minecraft:stone
+cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={Marker:13}] 3
+cmd item replace entity tester hotbar.1 with abi_player_tx:probe 1
+cmd item replace entity tester weapon.offhand with minecraft:diamond 5
+bot hotbar 1
+wait 2
+bot use 3004 300 3004
+await abi disjoint tx phase=post passed=true
+bot expect slot 36 minecraft:diamond 2
+bot expect slot 37 minecraft:stick 1
+bot expect slot 45 minecraft:diamond 5
+bot input sneak
+wait 0.5
+bot use 3004 300 3004
+await abi disjoint tx phase=pre passed=true
+bot input none
+bot expect slot 36 minecraft:diamond 1
+bot expect slot 37 minecraft:stick 1
+bot expect slot 45 minecraft:diamond 5
+await-cmd 5 following entity data: 13 && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+reject (?i)panicked|\[bot\] error:
+stop

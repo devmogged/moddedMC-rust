@@ -1,0 +1,78 @@
+# Direct interaction with the suspended strand rather than either endpoint.
+# -Seed 1795489417605656088
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3094.5 104 3094.5
+wait 3
+cmd fill 3086 97 3086 3104 110 3103 minecraft:air
+cmd fill 3086 99 3086 3104 99 3103 minecraft:stone
+cmd setblock 3090 99 3090 create:creative_motor[facing=up]
+cmd setblock 3090 100 3090 create:chain_conveyor
+cmd setblock 3096 100 3090 create:chain_conveyor
+await-cmd 10 create:creative_motor.*Speed= && kinetics 3090 99 3090
+cmd kinetics 3090 99 3090 64
+cmd gamemode survival tester
+cmd tp tester 3090.5 100 3092.5 180 0
+cmd item replace entity tester hotbar.0 with minecraft:iron_chain 8
+bot hotbar 0
+wait 1
+bot use 3090 100 3090 south main 0.5 0.5 1
+wait 1
+cmd tp tester 3096.5 100 3092.5 180 0
+wait 1
+bot use 3096 100 3090 south main 0.5 0.5 1
+await-cmd 8 block data:.*6, 0, 0 && data get block 3090 100 3090 Connections
+await-cmd 8 create:chain_conveyor.*Speed=64 && kinetics 3096 100 3090
+cmd kinetics 3090 99 3090 0
+await-cmd 8 create:chain_conveyor.*Speed=0 && kinetics 3096 100 3090
+cmd tp tester 3093.5 100 3094.5 180 21
+cmd item replace entity tester hotbar.0 with create:package_frogport
+wait 1
+bot look 180 21
+bot use-item main
+wait 1
+cmd tp tester 3093.5 100 3093.8 180 45
+wait 1
+bot use 3093 99 3092 up main 0.5 1 0.5
+await-cmd 8 block data:.*connection: \[I; 6, 0, 0\].*type: "create:chain_conveyor" && data get block 3093 100 3092 Target
+cmd setblock 3093 99 3092 minecraft:chest
+cmd data merge block 3093 100 3092 {AddressFilter:"Depot"}
+cmd tp tester 3092.5 100 3094.5 180 21
+cmd item replace entity tester hotbar.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Depot",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:17}}]}}]
+wait 1
+bot look 180 21
+bot use-item main
+await-cmd 8 block data:.*Depot.*count: 17, id: "minecraft:diamond" && data get block 3090 100 3090 TravellingPackages
+cmd clear tester create:cardboard_package_12x12 0
+wait 0.5
+expect No items were found
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3094.5 101 3093.5
+await-cmd 8 block data:.*Depot.*count: 17, id: "minecraft:diamond" && data get block 3090 100 3090 TravellingPackages
+cmd kinetics 3090 99 3090 64
+await-cmd 30 block data:.*Depot.*count: 17, id: "minecraft:diamond" && data get block 3093 99 3092 Items
+cmd tp tester 3094.5 100 3094.5 180 21
+cmd item replace entity tester hotbar.0 with create:wrench
+wait 1
+bot input sneak
+wait 0.5
+bot look 180 21
+bot use-item main
+wait 1
+bot input none
+await-cmd 8 block data: \[\] && data get block 3090 100 3090 Connections
+await-cmd 8 block data: \[\] && data get block 3096 100 3090 Connections
+cmd clear tester minecraft:iron_chain 0
+wait 0.5
+expect Found 2 matching item
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

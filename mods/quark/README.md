@@ -613,7 +613,7 @@ release jar byte-for-byte. The dye recipes use undyed framed glass, not an
 arbitrary stained color. The clear block belongs to the colorless glass tag.
 Display models follow the established Create glass precedent; this does not
 reproduce the clear cutout/stained translucent distinction or same-block
-face culling (#400). The 17 pane variants are deferred to #354.
+face culling (#400). All 17 pane variants are registered in the pane slice below.
 
 Fresh/restart `quark-framed-glass.txt` passed on base
 `da04d96774f01bd0966b256743109a4ee90076e9`, engine
@@ -643,6 +643,31 @@ scenario `11325D7B47268C1EEED213FA7E162ADAB2E68D8B451CFEB81BD105A9427A4AF4`,
 log `92F734B84450FEEF39838C7A65ACD4D239E98AB645E469C72E234974B6EE4F30`.
 The subsequent rebase onto `462356b5` did not change the Quark, API, engine
 or scenario inputs.
+## Framed and dirty glass panes
+
+All 18 pane block items register 32 states each (576 states), using the
+shared pane registration and display carrier from #354. The 34 recipes,
+18 loot tables and six block/item tag files are copied from 4.1-489.
+Framed panes drop themselves normally; dirty panes require Silk Touch.
+The generated resource pack contains 288 connection-mask composites and
+162 oriented model parts for these panes. Exact render semantics (#400)
+and silica-tag command lookup (#399) remain outstanding.
+
+Fresh/restart `quark-glass-panes.txt` passed on base `57fda879`, engine
+`8c271d42b`: 16 clear and dirty panes from six matching cubes, eight red
+panes from eight clear and one dye, ingredient conservation, survival
+placement, mixed reciprocal connections, isolated/full display masks,
+waterlogging, framed and dirty loot, persistence and neighbor removal.
+Earlier attempts exposed intermittent bot crafting-menu synchronization;
+reconnecting between the first two crafting sessions and allowing server
+processing time yielded a clean pass. Both the Quark and matching Java
+26.3 client jars were supplied to the asset loader; no missing-assets
+warning appeared in the final log. Actual client rendering remains manual.
+
+SHA-256: MMC `52DB06CA8B7C388FBA1159A625CC2ACC4F775820F5C0E21CD687DDEB870B1E89`,
+scenario `75B9A307C7D0C10B7F0BD977AB8731D1999FE80F64FFB970DE6ACD58FE03865B`,
+log `E43EB80BEB12B8B1834D7C0895BFB415FBDF7E0E88ECD31B7693CFB699A78CE9`.
+
 ## Glass shards and dirty glass cube
 
 `GlassShardModule` registers all eighteen released shard items (clear, dirty,
@@ -653,10 +678,13 @@ translucency and internal-face suppression depend on #400. The 18 uniform
 2x2 recipes, dirty glass loot table, shard tag and two silica tags match the
 release data. Ordinary dirty glass loot yields 2–4 shards, Fortune increases
 the count subject to the cap of four, and Silk Touch yields the intact cube.
-The mixed-shard exclusion recipe and additive vanilla glass shard loot
-modifiers are not enabled yet (#408); this slice does not provide the full
-survival acquisition loop. Dirty glass pane and its recipe need #354, and
-the brown beacon beam multiplier needs #409.
+The mixed-shard exclusion recipe and all seventeen additive vanilla glass
+shard loot modifiers are enabled by #408. They retain the vanilla and other
+datapack pools, apply the released tool, Fortune and explosion conditions,
+and exclude all eighteen uniform recipes from mixed-shard matching.
+The dirty glass pane and its recipe are registered in the pane slice below.
+The brown beacon beam multiplier (#409) and exact glass rendering (#400)
+remain outstanding.
 
 `quark-glass-shards.txt` passed fresh/restart on base `5f30052b`, engine
 `ef6410af9d14ec0cbf1998b1d612147a59abdef0`: clear/red/dirty uniform recipes,
@@ -680,6 +708,83 @@ scenario `74FE1743A612DA6F5FCB323C658142516C02377AB9CEC4B38DB6E7FC340E8D12`,
 shard log `1EEF59D58977E269838088EA4083A19B008E3A71CF8634AA846C78754BB33C2B`,
 framed-glass log `6586A5B25B2D32AC76B3A486AC51404C65DF8D6EFE896A8822C394683A48752B`.
 Rebase to `706b89d4` did not change the Quark, API, engine or scenario inputs.
+
+### Additive vanilla glass loot and mixed shard recipe
+
+The generic datapack implementation honors global modifier ordering,
+definition replacement, list replacement and reload. Additions use the
+root loot context and RNG, without replacing vanilla tables. Recipe
+exclusions are applied before exposing matching crafting recipes to
+Polymorph. The integrated debug engine at `bb2eefc708d42ca2cee0835e37cbb626069e7ec9`
+passed all four scenarios: vanilla clear/red shard acquisition, Fortune,
+Silk Touch, uniform/mixed crafting with exactly one matching recipe,
+independent additive packs and override/replace/disable behavior, dirty
+glass and framed glass crafting, placement, loot, and restart.
+
+SHA-256: server `6D8E0AAFA7897C7643DF8673A638630A959C4AC9D3DE82B551BC92A9BA9B75C8`,
+bot `C9C871B8DB5E077ACB9C56118B6E5F3EC35E73823A91E256410B13D7658AC7BA`,
+Quark MMC `23BCD7799A54E14453699FBCDE3C3ABF669C15ADDCCE77F4E2F18D1A8F520E4C`,
+Polymorph MMC `81E38369C80BFCDB901DBE0F0A409CB53E6E427BED560552942945CEEFA13703`.
+Passed logs under `run/`: `quark-glass-shards-additive-408-rebased-v2/scenario.log`
+`0223DE3966521473FDE696E065253274FDA4EFB97B6D6DEA06237EAF8454C02C`,
+`quark-glass-loot-overlap-408-rebased-v2/scenario.log`
+`818EFBC6D00B49EC7A71B68C052DBC8C0360C35A9E90548D31F7FC6F57F980E5`,
+`quark-glass-shards-408-rebased-v3/scenario.log`
+`227479FED621F8E0854E597E07842B2AB1F8359A72A2AC68F889C4F2EEC09574`,
+`quark-framed-glass-408-rebased-v4/scenario.log`
+`615E4C5DEBE78D1C61DCDE4DEB594FC9CDFB97625FC3F1065A0420CDE74564B6`.
+Earlier failed runs exposed unloaded chunks and inventory-packet timing;
+the scenarios now wait for chunk readiness and verify cursor transitions.
+All four passed again on engine `73a7d3fad7f28d5bcba92db74551dceedc53c504`
+and freshly rebuilt packages. SHA-256: server
+`FFFD5B171FF524C4294C706329F2579F1E67CC969621439E0033A2B6744FA037`,
+bot `3ADF606C1F38086EEB3468429F2F96BB74FC7E130D6E68672CC8A0AC12916518`,
+Quark MMC `6779C6CE02E43CD7028B7D5052BE3E2F1C1331617851E1FFFF346C87A919AB7C`,
+Polymorph MMC `08A67856DB4AEC5D94483B8E63ED115F6AC08D57D467B48D5092F8F13B81EB96`.
+Logs under `run/` with suffix `-408-engine73a7/scenario.log`, respectively:
+additive `58EF34015288EB4D0D77AE5368F950A94107B4519601B685365150843E12A9D5`,
+overlap `00BE63005C474969A7C4980188C16787EB369AAE69C2BD24222B533370BCED2C`,
+dirty glass `0F3240DC651135DB7BBC11E8506BEE2DB299557359B93AFF33F310FCE57BEC0B`,
+framed glass `83E4D6ED4A9F1BB2ACC3D33BEDE673C7C84FFAB886B6293410ED9B9FBDFEFE2E`.
+The subsequent engine rebase onto `50149f60c` changes only upstream tests;
+`1c0dab323` adds a targeted explosion-context regression, not production code.
+Explosion-decay uses the released function, but has not been independently
+exercised by a live explosion scenario. Real-client checklist remains pending.
+
+Revalidated after the engine integration on Pumpkin `8fc9b71dddd4dcc3cb9ebb62ed5e10cba75dc65d`.
+The additive and overlap scenarios passed; the standalone shard scenario initially
+missed a craft during a 43-tick backlog, so its input and cursor assertions were
+strengthened. The shard and framed-glass retries both passed. The three modifier
+tests, one exclusion-matching test and two dye tests passed on this engine.
+SHA-256: server `627910865F25F1DF20C055D8E1739CB08EECE54AB4F51C39CE6F6556D543B828`,
+bot `C6515640BF69DF82F3A1FE9F0B7924453245E69526B074E26D2AA8C756E35721`,
+Quark MMC `1EE0350E232ACB3C4085546A3A53E509D425F20973757E7A4F716D7E889CCB2A`,
+Polymorph MMC `2C59FD4BE2630B01ABF71D0F8320871BB6FDF6B55CCAB8A12586B18EA29B8BF9`.
+Scenario logs under `run/`: additive `-408-engine8fc9`
+(`7C5E5AC5B34CFD9CD1CBD74484469D152AE8DCF2266EA561CA6D18E7289A7B77`),
+overlap `-408-engine8fc9`
+(`522464971689E190FCE1E9B3F3015BF2FA069B0DC3C2A0F584AD3B88062DB4E1`),
+shards `-408-retry8fc9`
+(`CB76814CB47D7CC0F0BC513B98FC44F5278D7A1DC3F3AD9E7C3E5397DE88FFF3`),
+framed `-408-retry8fc9`
+(`1345BBBB2A6BA48DD63CCA319C45F9D151A871D9589B29C79A3E67FD68F5D5A8`).
+
+All four fresh scenarios passed on root `7148c74b`, rebased onto `b021d1d7`,
+and Pumpkin `9ce1f5a8040eb0e818433474b5318b867a3b0832` after integration of the
+live hand-slot fix. Root `scripts/check.ps1` printed `check: passed`;
+engine format check and debug server/bot build passed. Both mods were
+rebuilt and repacked from the rebased checkout. SHA-256:
+server `67B6E188233EEBC0348D8D55F6E0DB57D7F865BCB4F0D95E4DB565893FB1F49D`,
+bot `B15D7E18390359CFFBD686225FA0D74A478986329AE4C5D2151B35AFA9FE1FD2`,
+Quark MMC `F769878A8D342615906414AB21C63E1C84230786F57EF2449CF72197D86523BB`,
+Polymorph MMC `55FD29DB6D7FBC59B211C88AF4FF35E65BBD5CD9AF482C6965FDE079EBEFA000`.
+Logs under `run/` with suffix `-408-engine9ce1/scenario.log`:
+additive `405737351DA2A36ACC311747C467B7CD43778920C8E6D485ED4F172E1B6CE87D`,
+overlap `D1DB0DA6BEA0F399B9DB79426751864AC22C4EAEDDE9D70DA1D6C8808F081066`,
+shards `CCF36CF841722E24E9FAC280B7FCA1031110A64346E13E1212B24F3A8CD70189`,
+framed `DF2489CD67E10CA5E2C7A05671A6E42E5F13309398340390D63CB7375BD3E7C2`.
+All four reported `all checks passed`. Official-client rendering and live
+explosion checks remain pending.
 
 ## Thatch building family
 
@@ -705,6 +810,30 @@ SHA-256: DLL `75656A5AC1765BC640ED4C5A3BEBED62B23F5DF6FD6757606A54D42883859052`,
 MMC `9C213C0228867C2E4B96355504063450528CAC0503E1C6AF8A33E5D25405C9A9`,
 scenario `726A95AA77AA9B5498075652EA1DE8220AE92E5FAC39EB5DBA36D6075C7E0DAF`,
 log `2F6F6FF43210821EB8490C0D5CC1990AD33DF3EF9BC03A3EFD5832B011468632`.
+
+## Sturdy stone
+
+`SturdyStoneBlock` uses stone sound, hardness 4, resistance 10, correct-tool
+loot and a blocking piston reaction. The native block inherits the full cube
+collision and immovable reaction from lodestone, with stone material and the
+release's own mining tag. Its two crafting recipes compress nine cobblestone
+and reverse the conversion; its original loot table is included. The generic
+generator fix (#351) maps all 99 extracted `IMMOVEABLE` states to `Block`
+instead of `Ignore`; no Quark-specific piston exception is needed.
+
+Fresh `quark-sturdy-stone.txt` passed on root `d9f85c2c`, base `3410ac52`,
+Pumpkin `8c271d42b`: compression and ingredient conservation, survival
+placement, wooden-pickaxe loot, ordinary stone push and sticky pull controls,
+blocked push/pull for sturdy stone, lodestone and obsidian, restart, renewed
+piston power, and reverse crafting. Root gate printed `check: passed` and
+the focused generated-state regression passed. SHA-256:
+server `A27963987C9074CC5E58E855A3AB9C15EA1F33740FBF75A87A0BF939F7CBFDE2`,
+bot `7D16D3ADDD4A9CFDD9B4D0E5DF694F378946B26CA0ECB037D7B7BBC64F1EB611`,
+MMC `AB8907FF1B01417BCC81ADB33AD9474C82F8383B59802F62D2BE16AA96B8DE9F`,
+scenario `EA96C23E89C0139CCEE298A124C4B35709C5E033C09CFC710B62B5494385ED0F`,
+log `FC89B74155AEF9ADC4371BA85CC0B688A8862F963A9529E2C82C91B1A5946CE9`.
+Official-client appearance, actual mining duration and blast resistance
+comparison remain manual checks.
 
 ## Assets and license
 

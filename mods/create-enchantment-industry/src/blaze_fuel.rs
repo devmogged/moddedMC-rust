@@ -1,0 +1,378 @@
+//! Fabric CEI 2.5.4 Blaze Enchanter fuel and directional heat states.
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::{
+        self, Block, BlockMaterial, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
+        State, World, WorldExtension,
+    },
+    interaction::{BlockUseResult, UseBlock},
+};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+};
+
+const ID: &str = "create_enchantment_industry:blaze_enchanter";
+const XP: &str = "create_enchantment_industry:experience";
+const CAPACITY: u32 = 4000;
+const FACES: [&str; 4] = ["north", "east", "south", "west"];
+const HEATS: [&str; 4] = ["smouldering", "fading", "kindled", "seething"];
+type Tag = HashMap<String, Value>;
+static CONTENT: OnceLock<Content> = OnceLock::new();
+static STATES: OnceLock<HashMap<u32, (usize, usize)>> = OnceLock::new();
+static LOADED: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> = LazyLock::new(Mutex::default);
+
+fn properties(face: usize, heat: usize) -> String {
+    format!("blaze={},facing={}", HEATS[heat], FACES[face])
+}
+fn state(face: usize, heat: usize) -> Option<u32> {
+    CONTENT
+        .get()?
+        .state(&format!("{ID}[{}]", properties(face, heat)))
+}
+fn kind(id: u32) -> Option<(usize, usize)> {
+    STATES
+        .get_or_init(|| {
+            (0..4)
+                .flat_map(|face| {
+                    (0..4).filter_map(move |heat| Some((state(face, heat)?, (face, heat))))
+                })
+                .collect()
+        })
+        .get(&id)
+        .copied()
+}
+pub fn is_state(id: u32) -> bool {
+    kind(id).is_some()
+}
+pub fn place(ctx: Placement<'_>) -> Option<u32> {
+    state(((ctx.yaw / 90.).round() as i32).rem_euclid(4) as usize, 0)
+}
+pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
+    c.require_extension(WorldExtension::ContentEntityReplacement)?;
+    let _ = CONTENT.set(c);
+    Ok(())
+}
+pub fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let props: Vec<_> = (0..4)
+        .flat_map(|face| (0..4).map(move |heat| properties(face, heat)))
+        .collect();
+    let states: Vec<_> = props
+        .iter()
+        .enumerate()
+        .map(|(i, properties)| State {
+            properties,
+            physical: "minecraft:copper_block",
+            model: "create:block/blaze_burner/block",
+            rotating_model: "",
+            x: 0,
+            y: (i / 4) as i16 * 90,
+            orientation: [0., 0., 0., 1.],
+            shape: &[ShapeBox {
+                min: [1, 0, 1],
+                max: [15, 14, 15],
+            }],
+        })
+        .collect();
+    c.add_block(
+        reg,
+        &Block {
+            id: ID,
+            display_name: "Blaze Enchanter",
+            entity: ID,
+            item_model: "create_enchantment_industry:item/blaze_enchanter",
+            states: &states,
+        },
+        Some(crate::grindstone_machine::place),
+    )?;
+    c.set_block_material(
+        reg,
+        ID,
+        &BlockMaterial {
+            template: "minecraft:iron_block",
+            hardness: None,
+            map_color: None,
+        },
+    )
+}
+
+fn compound(v: &Value) -> Option<&Tag> {
+    if let Value::Compound(t) = v {
+        Some(t)
+    } else {
+        None
+    }
+}
+fn amounts(data: &Tag) -> Option<[u32; 2]> {
+    let Some(tanks) = data.get("Tanks") else {
+        return Some([0; 2]);
+    };
+    let Value::List(tanks) = tanks else {
+        return None;
+    };
+    if tanks.len() != 2 {
+        return None;
+    }
+    let mut amounts = [0; 2];
+    for (i, tank) in tanks.iter().enumerate() {
+        let content = compound(compound(tank)?.get("TankContent")?)?;
+        let Some(fluid) = content.get("Fluid") else {
+            continue;
+        };
+        let fluid = compound(fluid)?;
+        if !matches!(fluid.get("id"), Some(Value::String(id)) if id == XP) {
+            return None;
+        }
+        let Value::Int(amount) = fluid.get("amount")? else {
+            return None;
+        };
+        amounts[i] = u32::try_from(*amount).ok().filter(|n| *n <= CAPACITY)?;
+    }
+    Some(amounts)
+}
+fn store(data: &mut Tag, amounts: [u32; 2]) -> Option<()> {
+    let Value::List(tanks) = data.entry("Tanks".into()).or_insert_with(|| {
+        Value::List(vec![
+            fastnbt::nbt!({"TankContent":{}}),
+            fastnbt::nbt!({"TankContent":{}}),
+        ])
+    }) else {
+        return None;
+    };
+    if tanks.len() != 2 {
+        return None;
+    }
+    for (tank, amount) in tanks.iter_mut().zip(amounts) {
+        let Value::Compound(segment) = tank else {
+            return None;
+        };
+        let Value::Compound(content) = segment.get_mut("TankContent")? else {
+            return None;
+        };
+        if amount == 0 {
+            content.remove("Fluid");
+        } else if let Some(Value::Compound(fluid)) = content.get_mut("Fluid") {
+            fluid.insert("amount".into(), Value::Int(amount as i32));
+        } else {
+            content.insert(
+                "Fluid".into(),
+                fastnbt::nbt!({"id":XP,"amount":amount as i32}),
+            );
+        }
+    }
+    Some(())
+}
+fn heat([ordinary, special]: [u32; 2]) -> usize {
+    // In Fabric the released comparison divides mB by raw tank capacity (81 units/mB).
+    if special > 0 {
+        3
+    } else if ordinary == 0 {
+        0
+    } else if f64::from(ordinary) / f64::from(CAPACITY * 81) < 0.0125 {
+        1
+    } else {
+        2
+    }
+}
+fn creative(data: &Tag) -> bool {
+    matches!(data.get("isCreative"), Some(Value::Byte(1)))
+}
+
+// The Fabric implementation swaps only the selected tank's handler. A live
+// kindled -> seething transition therefore leaves the normal tank creative,
+// until a fresh block entity is constructed from its saved data.
+fn creative_tanks(data: &mut Tag, amounts: &mut [u32; 2], heat: usize, reload: bool) {
+    if reload {
+        data.remove("CreativeNormal");
+    }
+    match heat {
+        2 => amounts[0] = CAPACITY,
+        3 => amounts[1] = CAPACITY,
+        _ => {
+            data.remove("CreativeNormal");
+            *amounts = [0, 0];
+        }
+    }
+}
+fn fuel(id: &str) -> Option<(usize, u32)> {
+    Some(match id {
+        "create:experience_nugget" | "ars_nouveau:experience_gem" => (0, 3),
+        "create:experience_block" => (0, 27),
+        "ars_nouveau:greater_experience_gem" | "create_sa:heap_of_experience" => (0, 12),
+        "mysticalagriculture:experience_droplet" => (0, 10),
+        "create_enchantment_industry:experience_cake" => (1, 1000),
+        "create_enchantment_industry:experience_cake_slice" => (1, 250),
+        "create_enchantment_industry:super_experience_block" => (1, 27),
+        "create_enchantment_industry:super_experience_nugget" => (1, 3),
+        _ => return None,
+    })
+}
+fn insert(amounts: &mut [u32; 2], index: usize, quantity: u32, partial: bool) -> bool {
+    let available = CAPACITY - amounts[index];
+    if available == 0 || (!partial && available < quantity) {
+        return false;
+    }
+    amounts[index] += quantity.min(available);
+    true
+}
+fn commit(world: World<'_>, pos: Pos, old: &EntitySnapshot, data: &Tag, heat: usize) -> bool {
+    let Some((face, _)) = kind(old.state) else {
+        return false;
+    };
+    let Some(target) = state(face, heat) else {
+        return false;
+    };
+    let Ok(bytes) = fastnbt::to_bytes(data) else {
+        return false;
+    };
+    if target == old.state {
+        world.compare_entity(pos, old, &bytes)
+    } else {
+        world.compare_replace_entity(pos, old, target, Some(&bytes))
+    }
+}
+pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
+    let Some((_, current)) = kind(ctx.state) else {
+        return BlockUseResult::Pass;
+    };
+    if ctx.stack.count() == 0 {
+        return BlockUseResult::Pass;
+    }
+    let Some(stack) = ctx
+        .stack
+        .read()
+        .and_then(|b| fastnbt::from_bytes::<Tag>(&b).ok())
+    else {
+        return BlockUseResult::Pass;
+    };
+    let Some(Value::String(id)) = stack.get("id") else {
+        return BlockUseResult::Pass;
+    };
+    let creative_fuel = id == "create:creative_blaze_cake";
+    let ordinary_fuel = fuel(id);
+    if !creative_fuel && ordinary_fuel.is_none() {
+        return BlockUseResult::Pass;
+    }
+    let Some(old) = ctx
+        .world
+        .entity_snapshot(ctx.position)
+        .filter(|s| s.state == ctx.state)
+    else {
+        return BlockUseResult::Fail;
+    };
+    let Ok(mut data) = fastnbt::from_bytes::<Tag>(&old.nbt) else {
+        return BlockUseResult::Fail;
+    };
+    let Some(mut amounts) = amounts(&data) else {
+        return BlockUseResult::Fail;
+    };
+    let next = if creative_fuel {
+        let next = match current {
+            0 | 1 => 2,
+            2 => 3,
+            _ => 0,
+        };
+        if creative(&data) && current == 2 {
+            data.insert("CreativeNormal".into(), Value::Byte(1));
+        }
+        data.insert("isCreative".into(), Value::Byte(1));
+        creative_tanks(&mut data, &mut amounts, next, false);
+        next
+    } else {
+        if creative(&data) {
+            return BlockUseResult::Pass;
+        }
+        let (index, quantity) = ordinary_fuel.unwrap();
+        if !insert(&mut amounts, index, quantity, true) {
+            return BlockUseResult::Pass;
+        }
+        heat(amounts)
+    };
+    if store(&mut data, amounts).is_none() || !commit(ctx.world, ctx.position, &old, &data, next) {
+        return BlockUseResult::Fail;
+    }
+    if !ctx.creative {
+        ctx.stack.shrink(1);
+    }
+    BlockUseResult::Success
+}
+
+pub fn tick(world: World<'_>, events: &[ContentEvent]) {
+    let mut worlds = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
+    let loaded = worlds.entry(world.id()).or_default();
+    for event in events {
+        if event.reason == content::UNLOADED {
+            loaded.remove(&event.position);
+        } else if matches!(
+            event.reason,
+            content::LOADED | content::STATE_CHANGED | content::MOVED_STATE_CHANGED
+        ) {
+            if is_state(event.state) {
+                loaded.insert(event.position);
+                if event.reason == content::LOADED
+                    && let Some(old) = world.entity_snapshot(event.position)
+                    && let Some((_, heat)) = kind(old.state)
+                    && let Ok(mut data) = fastnbt::from_bytes::<Tag>(&old.nbt)
+                    && creative(&data)
+                    && let Some(mut amounts) = amounts(&data)
+                {
+                    creative_tanks(&mut data, &mut amounts, heat, true);
+                    if store(&mut data, amounts).is_some() {
+                        commit(world, event.position, &old, &data, heat);
+                    }
+                }
+            } else {
+                loaded.remove(&event.position);
+            }
+        }
+    }
+    loaded.retain(|&pos| {
+        let Some(old) = world.entity_snapshot(pos) else {
+            return false;
+        };
+        let Some((_, current)) = kind(old.state) else {
+            return false;
+        };
+        if let Ok(data) = fastnbt::from_bytes::<Tag>(&old.nbt)
+            && !creative(&data)
+            && let Some(amounts) = amounts(&data)
+            && heat(amounts) != current
+        {
+            commit(world, pos, &old, &data, heat(amounts));
+        }
+        true
+    });
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn released_heat_and_partial_fuel() {
+        assert_eq!(heat([0, 0]), 0);
+        assert_eq!(heat([4000, 0]), 1);
+        assert_eq!(heat([0, 1]), 3);
+        let mut amounts = [3999, 0];
+        assert!(!insert(&mut amounts, 0, 3, false));
+        assert!(insert(&mut amounts, 0, 3, true));
+        assert!(!insert(&mut amounts, 0, 3, true));
+        assert_eq!(amounts, [4000, 0]);
+        let mut data = Tag::new();
+        store(&mut data, amounts).unwrap();
+        assert_eq!(super::amounts(&data), Some(amounts));
+    }
+
+    #[test]
+    fn creative_reload_reconstructs_only_selected_handler() {
+        let mut data = Tag::from([("CreativeNormal".into(), Value::Byte(1))]);
+        let mut amounts = [4000, 0];
+        creative_tanks(&mut data, &mut amounts, 3, false);
+        assert_eq!(amounts, [4000, 4000]);
+        assert!(data.contains_key("CreativeNormal"));
+        creative_tanks(&mut data, &mut amounts, 3, true);
+        assert_eq!(amounts, [4000, 4000]);
+        assert!(!data.contains_key("CreativeNormal"));
+        creative_tanks(&mut data, &mut amounts, 0, true);
+        assert_eq!(amounts, [0, 0]);
+    }
+}

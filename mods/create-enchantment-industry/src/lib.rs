@@ -1,3 +1,4 @@
+mod blaze_fuel;
 mod content;
 mod disenchant;
 mod drain_processing;

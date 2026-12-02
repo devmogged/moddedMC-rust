@@ -59,6 +59,20 @@ styles later through the generic host text-component API.
 `equipment.rs`: adds the source's plain VOID-tier `void_sword` beside the
 five Enderitium tools and upgrade template. Repairs use the original
 `dinosaur_bone` through `legendary_monsters:void_sword_repair` tag.
+The Knight's Sword uses the released iron sword, 250 durability, two blade
+halves plus one stick recipe and sword tag. `javap -p -c` confirms that both
+its +5 damage and -2.3 speed modifiers target ATTACK_DAMAGE, not attack speed.
+The native item preserves these separate modifier IDs. Optional
+`config/legendary-monsters/knights_sword.txt` accepts `damage_multiplier`
+and `speed_multiplier` (each default 1, range 0–1000); read at registration.
+Default runtime scenario v2 crafted the sword, consumed all ingredients and
+verified 3.7 attack damage / 4 attack speed before and after restart with
+hotbar reselection. Initial login modifier restoration is a host gap (#610),
+not an item persistence failure.
+Configured runtime scenario v1 (damage multiplier 2, speed multiplier 0.5)
+passed the same checks at 9.85 damage / 4 speed. Both used shared server
+`3c624f9697de` and package SHA-256
+`D3032301AE88B4371029C1176B734766FECB9432B172C467307E02F481E397A0`.
 `chorus_blade.rs`: source Chorus Blade 10-candidate short-range teleport,
 60-tick cooldown, Enderman sound and VOID-tier sword. It uses generic
 `InteractionExtension::ImmediateItemUse`, `EntitiesExtension::Player` and
@@ -87,6 +101,33 @@ are packaged.
 splash-potion carrier; it remains throwable by unmodified clients. Source
 custom projectile ignition/damage requires a generic thrown-potion impact
 extension, as does exact gravity and death-animation parity.
+The released bottle recipe consumes an eye of ender and glass bottle for eight
+bottles. Four Enderitium ingots, four end stone and one bottle craft the
+Uncommon, stack-64 Annihilator upgrade template, including source English lore.
+The fresh/restart `legendary-monsters-annihilator-template` v1 scenario passed
+with one template, seven remaining bottles and no remaining ingots/end stone
+on shared server `3c624f9697de`, package SHA-256
+`74EE1164A7CE8A2AEC65DC0AE10CC61AF2AE48A1B71C13769D58E215F06CEB17`.
+All four Annihilator armor pieces and their released Netherite + Portal Shard
+smithing recipes are registered. The material has defense 6/12/8/5 by slot,
+4 toughness and 0.2 knockback resistance per piece, enchantability 35,
+Enderitium repair, Epic rarity and fire resistance. The release resets damage
+to zero; the native unbreakable component prevents wear. The fresh/restart
+`legendary-monsters-annihilator-armor` v1 scenario on shared server
+`59a1a266d0fb`, package SHA-256
+`751908ED9DE9DF4DC3E9253C60B0996A85E53A62D926DB03837D5701E17DD8ED`,
+verified four upgrades with exact input consumption, separately equipped
+pieces and persisted identities, 30 (vanilla-capped) armor, 16 toughness and
+0.8 knockback resistance.
+The boots remove weakness before slowness on each worn-item tick, as in the
+release. The fresh/restart `legendary-monsters-annihilator-boots` v1 scenario
+on shared server `9ed3306abfcb`, package SHA-256
+`6CF2D003552DE2EC242B93B21FC7CD50BA94624B44FA2798B4CD77FF80790DF8`,
+verified that carrying the boots does not remove either effect, wearing them
+restores attack damage and movement speed, unrelated night vision remains,
+and the ability persists across restart and stops when the boots are removed.
+The other three special abilities, exact wearable geometry, tooltip styles
+and projectile behavior remain open.
 Warped Fungussus: native 100-health fire-immune Wither Skeleton carrier,
 source player/golem target priority; inherited 20-tick melee and scripted
 15/30-tick seven-damage hit at literal 18-block distance; 50% post-hit
