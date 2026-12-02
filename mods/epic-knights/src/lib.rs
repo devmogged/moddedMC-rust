@@ -309,13 +309,12 @@ impl Mod for EpicKnights {
             register_equipment(reg, armor.id, &label(armor.id), armor.carrier, components)?;
         }
         for path in catalog::DECORATIONS {
-            register_equipment(
-                reg,
-                path,
-                &label(path),
-                "paper",
-                HashMap::from([("minecraft:max_stack_size".into(), Value::Int(1))]),
-            )?;
+            let mut components =
+                HashMap::from([("minecraft:max_stack_size".into(), Value::Int(1))]);
+            if let Some(color) = heraldry::decoration_default_color(path) {
+                components.insert("minecraft:dyed_color".into(), Value::Int(color & 0xffffff));
+            }
+            register_equipment(reg, path, &label(path), "paper", components)?;
         }
         // Range charging/speed and lance collision remain vanilla until the appropriate generic hooks exist.
         for (path, carrier, durability) in

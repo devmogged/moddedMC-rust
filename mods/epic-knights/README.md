@@ -47,8 +47,10 @@ coordinator owns packaging and live scenario execution.
   and rendering still need coordinator verification. Decoration attachment
   stores source slot-compatible entries, opaque tint and same-kind replacement
   in namespaced custom data without discarding existing armor components.
-  Removal into a medieval bag, the decorated name and client rendering remain
-  pending; no custom blocks are added.
+  Dyeable standalone decorations expose their release default tints, and the
+  first attachment adds a stock-client-visible decorated name without stacking
+  the prefix on subsequent attachments. Removal into a medieval bag and client
+  rendering remain pending; no custom blocks are added.
 - The eight source loot tables are appended to their matching vanilla chests
   through native nested evaluation (same seeded random stream, weighted
   alternatives and variable rolls). The local resource preparation above

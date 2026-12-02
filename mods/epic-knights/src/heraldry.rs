@@ -239,16 +239,17 @@ fn armor_slot(item: &str) -> Option<&'static str> {
 
 // Source defaults use map colors (not dye RGB values), and the stored
 // decoration tint is opaque ARGB. A plain minicrown has its own sentinel.
-fn decoration_color(path: &str, stack: &Tag) -> Option<(bool, i32)> {
-    let default = match path {
+pub(crate) fn decoration_default_color(path: &str) -> Option<i32> {
+    decoration_slot(path)?;
+    Some(match path {
         "gazelle_horns_decoration"
         | "duck_decoration"
         | "bullhorns_decoration"
         | "antlers_decoration"
         | "demon_horns_decoration"
         | "rondel_decoration"
-        | "cat_ears_decoration" => return Some((false, 1)),
-        "minicrown_decoration" => return Some((true, 1)),
+        | "cat_ears_decoration"
+        | "minicrown_decoration" => return None,
         "horse_decoration" => 10441252,
         "dragon_decoration" => 5000268,
         "bear_decoration" => 6704179,
@@ -258,6 +259,12 @@ fn decoration_color(path: &str, stack: &Tag) -> Option<(bool, i32)> {
         "ecranche_decoration" => 0xdfdfdf,
         "crown_decoration" => 5013401,
         _ => 0xffffff,
+    })
+}
+
+fn decoration_color(path: &str, stack: &Tag) -> Option<(bool, i32)> {
+    let Some(default) = decoration_default_color(path) else {
+        return Some((path == "minicrown_decoration", 1));
     };
     let color = match components(stack)?.and_then(|data| data.get("minecraft:dyed_color")) {
         Some(Value::Int(color)) => *color,
@@ -309,6 +316,7 @@ fn apply_decoration(grid: &[&[u8]]) -> Option<Vec<u8>> {
         ("color", Value::Int(color)),
     ]);
     armor.insert("count".into(), Value::Int(1));
+    let armor_id = id(&armor)?.to_owned();
     let data = components_mut(&mut armor)?;
     data.remove("!minecraft:custom_data");
     let Value::Compound(custom) = data
@@ -332,10 +340,42 @@ fn apply_decoration(grid: &[&[u8]]) -> Option<Vec<u8>> {
     if items.len() >= 8 || items.iter().any(|item| !matches!(item, Value::Compound(fields) if matches!(fields.get("name"), Some(Value::String(_))))) {
         return None;
     }
+    let first = items.is_empty();
     if let Some(previous) = items.iter_mut().find(|item| matches!(item, Value::Compound(fields) if fields.get("name") == Some(&crate::text(&name)))) {
         *previous = entry;
     } else {
         items.push(entry);
+    }
+    if first {
+        // Use a literal prefix so the name also works on an unmodified client.
+        // Preserve the existing text component rather than flattening its style.
+        let original = data
+            .get("minecraft:custom_name")
+            .cloned()
+            .unwrap_or_else(|| {
+                if let Some(path) = armor_id.strip_prefix("magistuarmory:") {
+                    crate::text(crate::label(path))
+                } else {
+                    let key = armor_id.replace(':', ".");
+                    crate::map([("translate", crate::text(format!("item.{key}")))])
+                }
+            });
+        let original = match original {
+            Value::String(text) => crate::map([("text", crate::text(text))]),
+            Value::Compound(_) => original,
+            Value::List(parts) => {
+                crate::map([("text", crate::text("")), ("extra", Value::List(parts))])
+            }
+            _ => return None,
+        };
+        data.remove("!minecraft:custom_name");
+        data.insert(
+            "minecraft:custom_name".into(),
+            crate::map([
+                ("text", crate::text("Decorated ")),
+                ("extra", Value::List(vec![original])),
+            ]),
+        );
     }
     fastnbt::to_bytes(&armor).ok()
 }
@@ -446,6 +486,31 @@ mod tests {
                     ("color", Value::Int(0xff123456u32 as i32)),
                 ])])
             )])
+        );
+    }
+
+    #[test]
+    fn decoration_names_and_default_tints_survive_additional_decorations() {
+        assert_eq!(decoration_default_color("horse_decoration"), Some(10441252));
+        assert_eq!(decoration_default_color("duck_decoration"), None);
+        assert_eq!(decoration_default_color("minicrown_decoration"), None);
+        assert_eq!(decoration_default_color("unknown_decoration"), None);
+        let original = crate::map([("text", crate::text("Sentinel")), ("bold", Value::Byte(1))]);
+        let armor = stack(
+            "minecraft:iron_helmet",
+            Tag::from([("minecraft:custom_name".into(), original.clone())]),
+        );
+        let plume = stack("magistuarmory:big_plume_decoration", Tag::new());
+        let duck = stack("magistuarmory:duck_decoration", Tag::new());
+        let attached = apply_decoration(&[&armor, &plume]).unwrap();
+        let twice = apply_decoration(&[&attached, &duck]).unwrap();
+        let result: Tag = fastnbt::from_bytes(&twice).unwrap();
+        assert_eq!(
+            components(&result).unwrap().unwrap()["minecraft:custom_name"],
+            crate::map([
+                ("text", crate::text("Decorated ")),
+                ("extra", Value::List(vec![original])),
+            ])
         );
     }
 
