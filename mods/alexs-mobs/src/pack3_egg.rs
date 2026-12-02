@@ -1,34 +1,58 @@
-//! EntityEmuEgg and ItemAnimalEgg: a leased native egg with custom hatch logic.
+//! EntityEmuEgg and ItemAnimalEgg: a persistent projectile actor with custom hatch logic.
 use moddedmc_api::{
-    InterfaceUnavailable,
+    InterfaceUnavailable, RegistrationError, Registry,
     content::World,
     effects::{self, ParticleOption},
     entities,
     interaction::{UseItem, UseResult},
     mobs::{self, ProjectileStep},
+    native_entity::{self, ActorKind, Event, Phase, Spawn},
+    stacks::{self, ItemDisplay},
 };
+use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex},
+    hash::{BuildHasher, Hasher, RandomState},
+    sync::{LazyLock, Mutex, OnceLock},
 };
 
 pub const ITEM: &str = "alexsmobs:emu_egg";
 
+#[derive(Serialize, Deserialize)]
 struct Flight {
-    id: i32,
-    uuid: [u8; 16],
-    owner: i32,
-    owner_uuid: [u8; 16],
+    owner: [u8; 16],
     velocity: [f64; 3],
+    spent: bool,
 }
 
-static FLIGHTS: LazyLock<Mutex<HashMap<&'static str, Vec<Flight>>>> =
+static KIND: OnceLock<ActorKind> = OnceLock::new();
+static DISPLAYS: LazyLock<Mutex<HashMap<[u8; 16], i32>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let effects = effects::require()?;
     effects.require_particle_options()?;
-    effects.require_game_events()
+    effects.require_game_events()?;
+    native_entity::require()?;
+    stacks::require_displays()?;
+    mobs::require()?.require_extension(mobs::MobsExtension::EffectProjectiles)
+}
+
+pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let kind = native_entity::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register(reg, event)?;
+    KIND.set(kind).map_err(|_| RegistrationError::DuplicateId)
+}
+
+fn uuid() -> [u8; 16] {
+    let mut bytes = [0; 16];
+    for chunk in bytes.as_chunks_mut::<8>().0 {
+        chunk.copy_from_slice(&RandomState::new().build_hasher().finish().to_le_bytes());
+    }
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    bytes
 }
 
 fn hatch_count(roll: impl Fn(u64) -> u64) -> u8 {
@@ -65,12 +89,12 @@ fn launch(yaw: f32, pitch: f32, motion: [f64; 3], ground: bool, spread: [f64; 3]
 }
 
 pub fn use_egg(context: &mut UseItem<'_>) -> UseResult {
-    let (Some(player), Ok(mobs), Ok(entities), Ok(effects), Some(dimension)) = (
+    let (Some(player), Ok(mobs), Ok(actors), Ok(effects), Some(kind)) = (
         context.player,
         mobs::require(),
-        entities::require(),
+        native_entity::require(),
         effects::require(),
-        context.world.dimension_id(),
+        KIND.get(),
     ) else {
         return UseResult::Fail;
     };
@@ -96,33 +120,27 @@ pub fn use_egg(context: &mut UseItem<'_>) -> UseResult {
         view.on_ground,
         spread,
     );
-    let Some(id) = mobs.spawn_controlled_projectile(
-        context.world,
-        "minecraft:egg",
-        player.id(),
-        from,
+    let Ok(data) = serde_json::to_vec(&Flight {
+        owner: owner_uuid,
         velocity,
-    ) else {
+        spent: false,
+    }) else {
         return UseResult::Fail;
     };
-    let Some(uuid) = entities
-        .with_entity(context.world, id, |entity| mobs.uuid(entity))
-        .flatten()
-    else {
+    if !actors.spawn(
+        &context.world,
+        *kind,
+        &Spawn {
+            uuid: uuid(),
+            position: from,
+            width: 0.25,
+            height: 0.25,
+            physics: false,
+            data: &data,
+        },
+    ) {
         return UseResult::Fail;
-    };
-    FLIGHTS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .entry(dimension)
-        .or_default()
-        .push(Flight {
-            id,
-            uuid,
-            owner: player.id(),
-            owner_uuid,
-            velocity,
-        });
+    }
     effects.emit_game_event(
         context.world,
         "minecraft:item_interact_start",
@@ -170,68 +188,105 @@ fn impact(world: World<'_>, at: [f64; 3]) {
     );
 }
 
-pub fn tick(world: World<'_>) {
-    let (Ok(mobs), Ok(entities), Some(dimension)) =
-        (mobs::require(), entities::require(), world.dimension_id())
-    else {
-        return;
+fn event(event: Event<'_>) -> bool {
+    if event.phase == Phase::Used {
+        return false;
+    }
+    let Ok(displays) = stacks::require_displays() else {
+        return false;
     };
-    let mut shots = FLIGHTS
+    let mut display = DISPLAYS
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .remove(dimension)
-        .unwrap_or_default();
-    shots.retain_mut(|shot| {
-        entities
-            .with_entity(world, shot.id, |actor| {
-                if mobs.uuid(actor) != Some(shot.uuid) {
-                    return false;
-                }
-                let Some(view) = actor.view() else {
-                    return false;
-                };
-                if !super::pack3_capuchin_combat::segment_loaded(
-                    world,
-                    view.position,
-                    shot.velocity,
-                ) {
-                    actor.discard();
-                    return false;
-                }
-                match mobs.step_controlled_projectile(actor, shot.velocity, |candidate| {
-                    candidate.id() != shot.owner || mobs.uuid(candidate) != Some(shot.owner_uuid)
-                }) {
-                    Some(ProjectileStep::Miss(_)) => {
-                        let drag = if actor.water_contact().is_some_and(|(wet, _, _)| wet) {
-                            0.8
-                        } else {
-                            0.99
-                        };
-                        shot.velocity = shot.velocity.map(|v| v * drag);
-                        shot.velocity[1] -= 0.03;
-                        true
-                    }
-                    Some(ProjectileStep::Block(at) | ProjectileStep::Entity(at)) => {
-                        impact(world, at);
-                        actor.discard();
-                        false
-                    }
-                    None => {
-                        actor.discard();
-                        false
-                    }
-                }
-            })
-            .unwrap_or(false)
-    });
-    if !shots.is_empty() {
-        FLIGHTS
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .entry(dimension)
-            .or_default()
-            .extend(shots);
+        .remove(&event.actor.uuid);
+    if matches!(event.phase, Phase::Removed | Phase::Unloaded) {
+        if let Some(id) = display {
+            displays.remove(event.world, id);
+        }
+        return false;
     }
+    let actor = event.actor.entity;
+    let state = event
+        .actor
+        .data()
+        .and_then(|bytes| serde_json::from_slice::<Flight>(&bytes).ok());
+    let mut keep = false;
+    if let (Some(mut flight), Some(view), Ok(mobs)) = (state, actor.view(), mobs::require())
+        && !flight.spent
+        && flight.velocity.iter().all(|v| v.is_finite())
+    {
+        let mut position = view.position;
+        if event.phase == Phase::Loaded {
+            keep = true;
+        } else if super::pack3_capuchin_combat::segment_loaded(
+            event.world,
+            position,
+            flight.velocity,
+        ) {
+            match mobs.step_effect_projectile(actor, flight.velocity, 0.3, false, |candidate| {
+                mobs.uuid(candidate)
+                    .is_some_and(|uuid| uuid != flight.owner)
+            }) {
+                Some(ProjectileStep::Miss(at)) => {
+                    position = at;
+                    let drag = if actor.water_contact().is_some_and(|(wet, _, _)| wet) {
+                        0.8
+                    } else {
+                        0.99
+                    };
+                    flight.velocity = flight.velocity.map(|v| v * drag);
+                    flight.velocity[1] -= 0.03;
+                    keep =
+                        serde_json::to_vec(&flight).is_ok_and(|bytes| event.actor.set_data(&bytes));
+                }
+                Some(ProjectileStep::Block(at) | ProjectileStep::Entity(at)) => {
+                    flight.spent = true;
+                    if serde_json::to_vec(&flight).is_ok_and(|bytes| event.actor.set_data(&bytes)) {
+                        impact(event.world, at);
+                    }
+                }
+                None => {}
+            }
+        } else {
+            // Preserve the actor at the loaded boundary until the next segment is available.
+            keep = true;
+        }
+        if keep {
+            let frame = ItemDisplay {
+                position,
+                rotation: [0., 0., 0., 1.],
+                scale: 0.5,
+                context: 0,
+                interpolation: 1,
+            };
+            if !display.is_some_and(|id| displays.update(event.world, id, &frame)) {
+                if let Some(id) = display.take() {
+                    displays.remove(event.world, id);
+                }
+                let stack = crate::MobNbt::from([
+                    ("id".into(), fastnbt::Value::String(ITEM.into())),
+                    ("count".into(), fastnbt::Value::Int(1)),
+                ]);
+                display = fastnbt::to_bytes(&stack)
+                    .ok()
+                    .and_then(|bytes| displays.spawn_item(event.world, &bytes, &frame));
+            }
+        }
+    }
+    if keep {
+        if let Some(id) = display {
+            DISPLAYS
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(event.actor.uuid, id);
+        }
+    } else {
+        if let Some(id) = display {
+            displays.remove(event.world, id);
+        }
+        actor.discard();
+    }
+    false
 }
 
 #[cfg(test)]
@@ -259,5 +314,20 @@ mod tests {
             launch(0., 0., [0.2, 0.3, 0.4], false, [0.; 3]),
             [0.2, 0.3, 1.9]
         );
+    }
+
+    #[test]
+    fn flight_payload_preserves_owner_motion_and_spent_state() {
+        let flight = Flight {
+            owner: [7; 16],
+            velocity: [0.1, -0.2, 1.5],
+            spent: true,
+        };
+        let restored: Flight =
+            serde_json::from_slice(&serde_json::to_vec(&flight).unwrap()).unwrap();
+        assert_eq!(restored.owner, flight.owner);
+        assert_eq!(restored.velocity, flight.velocity);
+        assert!(restored.spent);
+        assert_ne!(uuid(), uuid());
     }
 }

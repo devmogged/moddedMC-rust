@@ -2198,6 +2198,7 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     super::pack3_peel::register(reg)?;
     super::pack3_pouch::register(reg)?;
+    super::pack3_egg::register(reg)?;
     let missing = |_| RegistrationError::InvalidDefinition;
     let mobs = mobs::require().map_err(missing)?;
     // shortcut: carrier models and native goals are temporary; exact geometry,
