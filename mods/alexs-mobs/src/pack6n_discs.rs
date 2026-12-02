@@ -5,7 +5,10 @@ use moddedmc_api::{
     items::{self, Item},
 };
 
-const DISCS: &[(&str, &str, f32)] = &[("music_disc_thime", "LudoCrypt - Thime", 314.0)];
+const DISCS: &[(&str, &str, f32)] = &[
+    ("music_disc_thime", "LudoCrypt - Thime", 314.0),
+    ("music_disc_daze", "LudoCrypt - Daze", 191.0),
+];
 
 fn object(fields: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
     Value::Compound(
@@ -84,5 +87,6 @@ mod tests {
             assert_eq!(song["description"], Value::String(description.into()));
         }
         assert_eq!(DISCS[0], ("music_disc_thime", "LudoCrypt - Thime", 314.0));
+        assert_eq!(DISCS[1], ("music_disc_daze", "LudoCrypt - Daze", 191.0));
     }
 }
