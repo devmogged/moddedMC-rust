@@ -300,8 +300,19 @@ pub fn flex(world: World<'_>, dragon: Entity<'_>) {
         dragon,
         event("entity.ender_dragon.growl", "saintsdragons:cindervane_flex"),
         1.4,
-        0.95,
+        cindervane_flex_pitch(random_float()),
     );
+}
+
+fn cindervane_flex_pitch(roll: f32) -> f32 {
+    0.95 + roll * 0.05
+}
+
+#[test]
+fn cindervane_flex_pitch_matches_vocal_entry() {
+    for (roll, expected) in [(0.0, 0.95), (0.5, 0.975), (1.0, 1.0)] {
+        assert!((cindervane_flex_pitch(roll) - expected).abs() < 1e-6);
+    }
 }
 
 pub fn tick(world: World<'_>, id: i32, view: EntityView, now: u64) {

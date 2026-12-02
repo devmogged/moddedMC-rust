@@ -283,11 +283,11 @@ pub fn capture(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
                 && !crate::combat_ignivorus::can_bind(mob))
             || (binder.dragon == crate::wild::VARASUCHUS
                 && !crate::combat_varasuchus::can_bind(mob))
-            || (binder.dragon == "saintsdragons:stegonaut"
-                && !stegonaut_bindable(
-                    mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0,
-                    crate::roost::sleep_clip(mob.id()),
-                ))
+            || !sleeping_dragon_bindable(
+                binder.dragon,
+                mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0,
+                crate::roost::sleep_clip(mob.id()),
+            )
             || !mobs.passengers(mob).is_empty()
             || mob.vehicle().is_some()
         {
@@ -299,17 +299,29 @@ pub fn capture(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     }))
 }
 
-fn stegonaut_bindable(alive: bool, sleep_clip: Option<&str>) -> bool {
-    alive && sleep_clip != Some("sleep")
+fn sleeping_dragon_bindable(kind: &str, alive: bool, sleep_clip: Option<&str>) -> bool {
+    !matches!(kind, "saintsdragons:stegonaut" | "saintsdragons:atroxiia")
+        || (alive && sleep_clip != Some("sleep"))
 }
 
 #[test]
 fn stegonaut_cannot_be_bound_while_asleep_or_dying() {
-    assert!(!stegonaut_bindable(false, None));
-    assert!(!stegonaut_bindable(true, Some("sleep")));
-    assert!(stegonaut_bindable(true, Some("fall_asleep")));
-    assert!(stegonaut_bindable(true, Some("wake_up")));
-    assert!(stegonaut_bindable(true, None));
+    let kind = "saintsdragons:stegonaut";
+    assert!(!sleeping_dragon_bindable(kind, false, None));
+    assert!(!sleeping_dragon_bindable(kind, true, Some("sleep")));
+    assert!(sleeping_dragon_bindable(kind, true, Some("fall_asleep")));
+    assert!(sleeping_dragon_bindable(kind, true, Some("wake_up")));
+    assert!(sleeping_dragon_bindable(kind, true, None));
+}
+
+#[test]
+fn atroxiia_cannot_be_bound_while_asleep_or_dying() {
+    let kind = "saintsdragons:atroxiia";
+    assert!(!sleeping_dragon_bindable(kind, false, None));
+    assert!(!sleeping_dragon_bindable(kind, true, Some("sleep")));
+    assert!(sleeping_dragon_bindable(kind, true, Some("fall_asleep")));
+    assert!(sleeping_dragon_bindable(kind, true, Some("wake_up")));
+    assert!(sleeping_dragon_bindable(kind, true, None));
 }
 
 pub fn saved_name(mob: Entity<'_>) -> Option<String> {

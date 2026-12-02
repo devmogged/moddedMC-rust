@@ -422,6 +422,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     draw(world, mob, "cindervane", view, &descriptions, |pose| {
         hurt_clip(mob.id(), now)
             .or_else(|| crate::roost::sleep_clip(mob.id()))
+            .or_else(|| crate::combat::sit_clip(mob))
             .unwrap_or_else(|| {
                 if crate::combat::flexing(mob) {
                     "flex"
@@ -512,6 +513,8 @@ pub fn tick_species(
         crate::combat_volitans::visual_angles(world, mob, view)
     } else if species == "varasuchus" {
         crate::combat_varasuchus::visual_angles(world, mob, view)
+    } else if species == "atroxiia" {
+        crate::combat_atroxiia::visual_angles(world, mob, view)
     } else {
         (0.0, 0.0, crate::rider_flight::roll(mob.id(), tick_count()))
     };
