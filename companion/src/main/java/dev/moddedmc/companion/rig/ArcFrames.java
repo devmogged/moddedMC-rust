@@ -96,17 +96,23 @@ public final class ArcFrames {
         if (frames < 1 || frames > 64 || !Float.isFinite(ticks) || ticks < 0.25f || ticks > 8 ||
                 !Float.isFinite(size) || size <= 0 || size > 100) return HIDDEN;
         int lifetime = (int)Math.ceil(frames * ticks);
-        float age = display.tickCount + delta;
+        int initialAge = data.getIntOr("initial_age", 0);
+        if (initialAge < 0 || initialAge >= lifetime) return HIDDEN;
+        float age = initialAge + display.tickCount + delta;
         if (age >= lifetime) return HIDDEN;
         String prefix = data.getStringOr("texture", "");
         if (prefix.isEmpty() || prefix.length() > 256) return HIDDEN;
-        Identifier texture = Identifier.tryParse(prefix + Math.clamp((int)(age / ticks), 0, frames - 1) + ".png");
+        boolean linearGrowth = data.getIntOr("linear_growth", 0) != 0;
+        int frame = linearGrowth ? (initialAge + display.tickCount) * frames / lifetime : (int)(age / ticks);
+        Identifier texture = Identifier.tryParse(prefix + Math.clamp(frame, 0, frames - 1) + ".png");
         if (texture == null || !texture.getPath().startsWith("textures/")) return HIDDEN;
         float progress = clamp(age / lifetime);
         float fade = clamp((progress - 0.6f) / 0.4f);
-        float radius = size * (0.75f + 0.5f * progress);
+        float radius = size * (linearGrowth ? progress : 0.75f + 0.5f * progress);
         boolean flat = data.getIntOr("flat", 0) != 0, orange = data.getIntOr("orange", 0) != 0;
-        TextureLayer layer = new TextureLayer(texture, radius, 1 - fade * fade * (3 - 2 * fade),
+        float alpha = linearGrowth ? 0.8f * (1 - progress * progress) : 1 - fade * fade * (3 - 2 * fade);
+        if (linearGrowth && alpha <= 0.001f) return HIDDEN;
+        TextureLayer layer = new TextureLayer(texture, radius, alpha,
                 1, 1, orange ? 0.48f : 1, orange ? 0.08f : 1, false, 0, 0, 0);
         return (pose, collector, camera) -> {
             var r = new org.joml.Vector3f(1, 0, 0);
