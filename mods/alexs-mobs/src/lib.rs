@@ -22,6 +22,7 @@ mod guster;
 mod hemolymph;
 mod insects;
 mod jerboa;
+mod laviathan;
 mod mantis_shrimp;
 mod mimic_octopus;
 mod mungus;
@@ -639,6 +640,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == tusklin::KIND {
         return tusklin::spawn_rule(world, check);
     }
+    if check.kind == laviathan::KIND {
+        return laviathan::spawn_rule(world, check);
+    }
     if check.kind == seagull::KIND {
         return seagull::spawn_rule(world, check);
     }
@@ -726,6 +730,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(void_worm::KIND) => void_worm::hurt_allowed(damage),
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
         Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
+        Some(laviathan::KIND) => laviathan::hurt_allowed(damage),
         Some(warped_mosco::KIND) => warped_mosco::hurt_allowed(damage),
         Some(guster::KIND) => guster::hurt_allowed(world, mob, damage, amount),
         Some(mantis_shrimp::KIND) => mantis_shrimp::hurt_allowed(world, mob, damage, amount),
@@ -814,6 +819,7 @@ impl Mod for AlexsMobs {
         snow_leopard::require()?;
         tiger::require()?;
         tusklin::require()?;
+        laviathan::require()?;
         froststalker::require()?;
         shoebill::require()?;
         alligator_snapping_turtle::require()?;
@@ -908,6 +914,7 @@ impl Mod for AlexsMobs {
         snow_leopard::register(reg)?;
         tiger::register(reg)?;
         tusklin::register(reg)?;
+        laviathan::register(reg)?;
         froststalker::register(reg)?;
         shoebill::register(reg)?;
         alligator_snapping_turtle::register(reg)?;
