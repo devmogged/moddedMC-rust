@@ -677,13 +677,29 @@ fn rider_bite(
     }
 }
 
+fn slash_point(
+    position: [f64; 3],
+    yaw: f32,
+    pitch: f32,
+    side: f64,
+    forward: f64,
+    up: f64,
+) -> [f64; 3] {
+    let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+    let (sp, cp) = f64::from(pitch).to_radians().sin_cos();
+    add(
+        position,
+        [
+            -sin * cp * forward - cos * side,
+            up - sp * forward,
+            cos * cp * forward - sin * side,
+        ],
+    )
+}
+
 fn rider_grab_candidate(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     let (entities, mobs, view) = (ENTITIES.get()?, MOBS.get()?, mob.view()?);
-    let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
-    let center = add(
-        view.position,
-        [-sin * 5.25 - cos * 1.6, 1.15, cos * 5.25 - sin * 1.6],
-    );
+    let center = slash_point(view.position, view.yaw, view.pitch, 1.6, 5.25, 1.15);
     let width =
         crate::dragon_config::extra("cindervane", "slash_grab_max_target_width", 4.3).max(0.1);
     let height =
@@ -701,12 +717,10 @@ fn rider_grab_candidate(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
                 .with_entity(world, id, |target| {
                     let body = target.body()?;
                     let at = target.view()?;
-                    (enemy(world, mob, target)
-                        && target.vehicle().is_none()
+                    (slash_eligible(world, mob, target)
                         && mobs.passengers(target).is_empty()
-                        && !mobs
-                            .kind(target)
-                            .is_some_and(|k| k.starts_with("saintsdragons:"))
+                        && !crate::spawns::DRAGONS
+                            .contains(&mobs.kind(target).unwrap_or_else(|| target.type_id()))
                         && body.max[0] - body.min[0] <= width
                         && body.max[2] - body.min[2] <= width
                         && body.max[1] - body.min[1] <= height)
@@ -722,10 +736,9 @@ fn hold_rider_grab(world: World<'_>, mob: Entity<'_>, id: i32) {
     let (Some(entities), Some(view)) = (ENTITIES.get(), mob.view()) else {
         return;
     };
-    let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
     // Java holdGrabbedTarget uses the controlling owner's animated locator, with this
     // neutral anchor when a fresh sample is unavailable.
-    let fallback = add(view.position, [-cos * 1.2 - sin, 1.0, -sin * 1.2 + cos]);
+    let fallback = slash_point(view.position, view.yaw, view.pitch, 1.2, 1.0, 1.0);
     let hold = grab_bone(mob).unwrap_or(fallback);
     entities.with_entity(world, id, |target| {
         if let Some(at) = target.view() {
@@ -762,11 +775,11 @@ fn tick_slash(world: World<'_>, mob: Entity<'_>, action: &mut Running, age: u64)
     let (mount, hit, dismount) = slash_ticks();
     if action
         .strike_target
-        .is_none_or(|id| !strike_alive(world, mob, id))
+        .is_none_or(|id| !strike_alive(world, id))
     {
         action.strike_target = strike_candidate(world, mob);
     }
-    if action.held && !strike_alive(world, mob, action.target) {
+    if action.held && !strike_alive(world, action.target) {
         action.held = false;
     }
     if (mount..dismount).contains(&age) {
@@ -795,12 +808,8 @@ fn tick_slash(world: World<'_>, mob: Entity<'_>, action: &mut Running, age: u64)
         action.slash_hits |= 1;
     }
     if age >= dismount && action.slash_hits & 2 == 0 {
-        rider_slash(
-            world,
-            mob,
-            primary,
-            configured_damage("slash_grab_hit2", 7.0),
-        );
+        let damage = configured_damage("slash_grab_hit2", 7.0);
+        slash_primary(world, mob, primary, damage);
         if action.held
             && let Some(entities) = ENTITIES.get()
         {
@@ -813,24 +822,27 @@ fn tick_slash(world: World<'_>, mob: Entity<'_>, action: &mut Running, age: u64)
             });
         }
         action.held = false;
+        action.strike_target = None;
+        slash(world, mob, primary, damage);
         action.slash_hits |= 2;
     }
 }
 
 fn rider_slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
-    if let (Some(ai), Some(entities)) = (MOB_AI.get(), ENTITIES.get()) {
+    slash_primary(world, mob, primary, damage);
+    slash(world, mob, primary, damage);
+}
+
+fn slash_primary(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
+    if let Some(entities) = ENTITIES.get() {
         entities.with_entity(world, primary, |target| {
-            if enemy(world, mob, target) {
-                ai.attack(
-                    world,
-                    mob,
-                    primary,
-                    damage * crate::hunger::melee_multiplier(mob),
-                );
-            }
+            target.hurt_by(
+                mob.id(),
+                "minecraft:mob_attack",
+                damage * crate::hunger::melee_multiplier(mob),
+            );
         });
     }
-    slash(world, mob, primary, damage);
 }
 
 fn volley(world: World<'_>, mob: Entity<'_>, rider: Option<i32>) -> Vec<Shot> {
@@ -1153,21 +1165,18 @@ fn melee(world: World<'_>, mob: Entity<'_>, id: i32, damage: f32, reach: f64, re
     });
 }
 
-fn strike_alive(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
+fn strike_alive(world: World<'_>, id: i32) -> bool {
     ENTITIES.get().is_some_and(|entities| {
         entities.with_entity(world, id, |target| {
-            enemy(world, mob, target) && target.vehicle().is_none()
+            target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+                && target.flags() & ENTITY_ALIVE != 0
         }) == Some(true)
     })
 }
 
 fn strike_candidate(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     let (entities, view) = (ENTITIES.get()?, mob.view()?);
-    let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
-    let center = add(
-        view.position,
-        [-sin * 5.25 - cos * 1.6, 1.15, cos * 5.25 - sin * 1.6],
-    );
+    let center = slash_point(view.position, view.yaw, view.pitch, 1.6, 5.25, 1.15);
     entities
         .entities_in(
             world,
@@ -1180,7 +1189,7 @@ fn strike_candidate(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
             entities
                 .with_entity(world, id, |target| {
                     let at = target.view()?;
-                    (enemy(world, mob, target) && target.vehicle().is_none())
+                    slash_eligible(world, mob, target)
                         .then_some((id, length_squared(offset(at.position, center))))
                 })
                 .flatten()
@@ -1190,14 +1199,10 @@ fn strike_candidate(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
 }
 
 fn slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
-    let (Some(ai), Some(entities), Some(view)) = (MOB_AI.get(), ENTITIES.get(), mob.view()) else {
+    let (Some(entities), Some(view)) = (ENTITIES.get(), mob.view()) else {
         return;
     };
-    let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
-    let center = add(
-        view.position,
-        [-sin * 5.25 - cos * 1.6, 1.15, cos * 5.25 - sin * 1.6],
-    );
+    let center = slash_point(view.position, view.yaw, view.pitch, 1.6, 5.25, 1.15);
     for id in entities.entities_in(
         world,
         add(center, [-3.0; 3]),
@@ -1208,17 +1213,23 @@ fn slash(world: World<'_>, mob: Entity<'_>, primary: i32, damage: f32) {
             continue;
         }
         entities.with_entity(world, id, |target| {
-            if !enemy(world, mob, target) || target.vehicle().is_some() {
+            if !slash_eligible(world, mob, target) {
                 return;
             }
-            ai.attack(
-                world,
-                mob,
-                id,
+            target.hurt_by(
+                mob.id(),
+                "minecraft:mob_attack",
                 damage * crate::hunger::melee_multiplier(mob),
             );
         });
     }
+}
+
+fn slash_eligible(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
+    enemy(world, mob, target)
+        && !impact_ally(world, mob, target)
+        && target.is_attackable() == Some(true)
+        && target.vehicle().is_none()
 }
 
 pub fn effects(world: World<'_>, mob: Entity<'_>, shots: &mut Vec<Shot>, fire: bool) {
@@ -1238,6 +1249,23 @@ pub fn effects(world: World<'_>, mob: Entity<'_>, shots: &mut Vec<Shot>, fire: b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn slash_search_and_fallback_follow_the_full_look_vector() {
+        let origin = [10.0, 20.0, 30.0];
+        let point = slash_point(origin, 90.0, 30.0, 1.6, 5.25, 1.15);
+        let expected = [10.0 - 5.25 * 3.0_f64.sqrt() / 2.0, 18.525, 28.4];
+        for (actual, expected) in point.into_iter().zip(expected) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+        let fallback = slash_point(origin, 0.0, -30.0, 1.2, 1.0, 1.0);
+        for (actual, expected) in fallback
+            .into_iter()
+            .zip([8.8, 21.5, 30.0 + 3.0_f64.sqrt() / 2.0])
+        {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+    }
 
     #[test]
     fn ai_fire_respects_medium_duration_and_committed_attack() {
