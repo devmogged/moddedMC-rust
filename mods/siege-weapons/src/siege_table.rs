@@ -31,10 +31,20 @@ pub enum Product {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Output {
+    Entity(&'static str),
+    Item(&'static str, u32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Recipe {
     pub ticks: u32,
     pub materials: &'static [(&'static str, u32)],
+    /// Quantity advertised by the release's recipe screen.
     pub amount: u32,
+    /// The release completes a job by spawning one entity or one default item
+    /// stack, even for the bolt recipe which advertises three.
+    pub output: Output,
 }
 
 impl Product {
@@ -122,6 +132,14 @@ impl Product {
             ticks,
             materials,
             amount,
+            output: match self {
+                Self::Catapult => Output::Entity("siegeweapons:catapult"),
+                Self::Ballista => Output::Entity("siegeweapons:ballista"),
+                Self::Bolt => Output::Item(crate::BALLISTA_BOLT, 1),
+                Self::Cluster => Output::Item(crate::COBBLE_CLUSTER, 1),
+                Self::FirePot => Output::Item(crate::FIRE_POT, 1),
+                Self::ExplosionPot => Output::Item(crate::EXPLOSION_POT, 1),
+            },
         }
     }
 }
@@ -374,21 +392,97 @@ mod tests {
     }
 
     #[test]
-    fn source_menu_has_six_products_and_exact_durations() {
-        assert_eq!(
-            Product::ALL.map(|p| p.recipe().ticks),
-            [8500, 4000, 30, 10, 30, 30]
-        );
+    fn every_selectable_release_recipe_has_exact_inputs_duration_and_output() {
+        // SiegeTableRecipe and the selection/output factories in SiegeWeapons
+        // 0.2.5. The two unused cart constants are not menu selections.
+        type Expected = (Product, u32, u32, Output, &'static [(&'static str, u32)]);
+        let expected: [Expected; 6] = [
+            (
+                Product::Catapult,
+                8500,
+                1,
+                Output::Entity("siegeweapons:catapult"),
+                &[
+                    ("minecraft:oak_log", 16),
+                    ("minecraft:oak_planks", 64),
+                    ("minecraft:string", 32),
+                    ("minecraft:leather", 16),
+                    ("minecraft:lead", 4),
+                    ("minecraft:iron_ingot", 16),
+                    ("minecraft:iron_nugget", 8),
+                ],
+            ),
+            (
+                Product::Ballista,
+                4000,
+                1,
+                Output::Entity("siegeweapons:ballista"),
+                &[
+                    ("minecraft:oak_planks", 16),
+                    ("minecraft:string", 16),
+                    ("minecraft:lead", 4),
+                    ("minecraft:iron_ingot", 16),
+                    ("minecraft:iron_nugget", 8),
+                ],
+            ),
+            (
+                Product::Bolt,
+                30,
+                3,
+                Output::Item("siegeweapons:ballista_projectile_item", 1),
+                &[
+                    ("minecraft:oak_planks", 3),
+                    ("minecraft:feather", 1),
+                    ("minecraft:iron_ingot", 1),
+                ],
+            ),
+            (
+                Product::Cluster,
+                10,
+                1,
+                Output::Item("siegeweapons:cobble_cluster_item", 1),
+                &[("minecraft:cobblestone", 1)],
+            ),
+            (
+                Product::FirePot,
+                30,
+                1,
+                Output::Item("siegeweapons:fire_pot_item", 1),
+                &[
+                    ("minecraft:decorated_pot", 1),
+                    ("minecraft:gunpowder", 1),
+                    ("minecraft:wheat", 3),
+                    ("minecraft:fire_charge", 1),
+                ],
+            ),
+            (
+                Product::ExplosionPot,
+                30,
+                1,
+                Output::Item("siegeweapons:explosion_pot_item", 1),
+                &[
+                    ("minecraft:decorated_pot", 1),
+                    ("minecraft:gunpowder", 5),
+                    ("minecraft:sand", 4),
+                ],
+            ),
+        ];
+        assert_eq!(Product::ALL, expected.map(|entry| entry.0));
+        for (index, (product, ticks, amount, output, materials)) in expected.into_iter().enumerate()
+        {
+            assert_eq!(Product::from_index(index), Some(product));
+            let recipe = product.recipe();
+            assert_eq!(recipe.ticks, ticks, "{product:?}");
+            assert_eq!(recipe.amount, amount, "{product:?}");
+            assert_eq!(recipe.output, output, "{product:?}");
+            assert_eq!(recipe.materials.len(), materials.len(), "{product:?}");
+            assert_eq!(
+                recipe.materials.iter().copied().collect::<BTreeMap<_, _>>(),
+                materials.iter().copied().collect::<BTreeMap<_, _>>(),
+                "{product:?}"
+            );
+        }
         assert_eq!(Product::from_index(6), None);
-        assert_eq!(Product::Bolt.recipe().amount, 3);
-        assert_eq!(
-            Product::Cluster.recipe().materials,
-            &[("minecraft:cobblestone", 1)]
-        );
-        assert_eq!(
-            Product::FirePot.recipe().materials[0],
-            ("minecraft:decorated_pot", 1)
-        );
     }
 
     #[test]
