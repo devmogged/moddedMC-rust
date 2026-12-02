@@ -673,6 +673,7 @@ struct RiderState {
     landed_until: i64,
     last_forward: f64,
     last_strafe: f64,
+    swim_pitch_rad: f32,
     running: bool,
     nudge: StrikeNudge,
     bite_hit: bool,
@@ -1186,6 +1187,64 @@ fn swim_pitch(key_mode: bool, up: bool, down: bool, mouse: f32) -> f32 {
     } else {
         0.0
     }
+}
+
+fn swim_visual_target(
+    wet: bool,
+    rider: Option<(bool, bool, bool, f32, bool)>,
+    motion: [f64; 3],
+) -> f32 {
+    if !wet {
+        return 0.0;
+    }
+    let pitch = if let Some((key_mode, up, down, mouse, moving)) = rider {
+        if key_mode || moving {
+            -swim_pitch(key_mode, up, down, mouse).to_radians()
+        } else {
+            0.0
+        }
+    } else {
+        let horizontal = motion[0].hypot(motion[2]);
+        if horizontal > 0.05 {
+            motion[1].atan2(horizontal) as f32
+        } else {
+            0.0
+        }
+    };
+    pitch.clamp(-std::f32::consts::FRAC_PI_2, std::f32::consts::FRAC_PI_2)
+}
+
+fn blend_swim_pitch(current: f32, target: f32) -> f32 {
+    let next = current + (target - current) * 0.35;
+    if next.abs() < 0.001 { 0.0 } else { next }
+}
+
+pub(crate) fn visual_angles(world: World<'_>, mob: Entity<'_>, view: EntityView) -> (f64, f64, f64) {
+    let mut s = RiderState::load(mob);
+    let passenger = MOBS.get().and_then(|m| m.passengers(mob).first().copied());
+    let rider = passenger.and_then(|id| {
+        ENTITIES.get()?.with_entity(world, id, |player| {
+            let look = player.view()?;
+            controlling(mob, player).then_some((
+                s.key_pitch,
+                s.ascend || MOBS.get().and_then(|m| m.player_input(player)).is_some_and(|keys| keys & PLAYER_INPUT_JUMP != 0),
+                s.descend,
+                look.pitch,
+                s.last_forward.abs() > 0.01 || s.last_strafe.abs() > 0.01,
+            ))
+        }).flatten()
+    });
+    let target = if passenger.is_some() && rider.is_none() {
+        0.0
+    } else {
+        swim_visual_target(wet(world, mob), rider, view.motion)
+    };
+    let pitch = blend_swim_pitch(s.swim_pitch_rad, target);
+    if pitch != s.swim_pitch_rad {
+        s.swim_pitch_rad = pitch;
+        s.save(mob);
+    }
+    (-f64::from(pitch), 0.0, 0.0)
 }
 
 fn swim_motion(
@@ -2352,6 +2411,19 @@ mod tests {
         assert!((tracked_rider_input(-0.5, false) + 0.5).abs() < 1e-9);
         assert!((tracked_rider_input(1.5, false) - 1.0).abs() < 1e-9);
         assert!(tracked_rider_input(1.0, true).abs() < 1e-9);
+    }
+
+    #[test]
+    fn swim_visual_pitch_tracks_rider_or_velocity_and_eases_to_zero() {
+        let target = swim_visual_target(true, None, [0.1, 0.1, 0.0]);
+        assert!((target - std::f32::consts::FRAC_PI_4).abs() < 1e-6);
+        assert!(swim_visual_target(true, None, [0.05, 1.0, 0.0]).abs() < 1e-6);
+        let target = swim_visual_target(true, Some((true, true, false, 60.0, false)), [0.0; 3]);
+        assert!((target - 25_f32.to_radians()).abs() < 1e-6);
+        assert!(swim_visual_target(true, Some((false, false, false, 60.0, false)), [0.0; 3]).abs() < 1e-6);
+        assert!((blend_swim_pitch(0.0, target) - target * 0.35).abs() < 1e-6);
+        assert!((blend_swim_pitch(target, 0.0) - target * 0.65).abs() < 1e-6);
+        assert!(blend_swim_pitch(0.001, 0.0).abs() < 1e-6);
     }
 
     #[test]
