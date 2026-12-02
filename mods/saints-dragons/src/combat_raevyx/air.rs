@@ -232,7 +232,8 @@ pub(super) fn start_dodge(world: World<'_>, mob: Entity<'_>, view: EntityView) -
 
 fn rider_dodge_motion(yaw: f32, aerial: bool, direction: &str) -> Option<(f::Point, &'static str)> {
     let forward = f::forward(yaw);
-    let side = f::side(forward);
+    // DragonMotionMath.horizontalRight points towards positive X at yaw zero.
+    let side = f::scale(f::side(forward), -1.0);
     let speed = if aerial { 30.0 } else { 10.0 } / 12.0;
     let (velocity, clip) = match direction {
         "left" => (
@@ -270,7 +271,7 @@ pub(super) fn start_rider_dodge(
     view: EntityView,
     direction: &str,
 ) -> bool {
-    if dodge_active(mob, 30) || crate::swim_route::wet(world, view.position) {
+    if dodge_active(mob, 30) {
         return false;
     }
     let Some((velocity, clip)) = rider_dodge_motion(view.yaw, !view.on_ground, direction) else {
@@ -347,7 +348,12 @@ fn rider_dodge_distance_and_clips_match_release() {
     assert!((ground[2] * 12.0 + 10.0).abs() < 1e-9);
     let (air, clip) = rider_dodge_motion(0.0, true, "left").unwrap();
     assert_eq!(clip, "dodge_air_left");
-    assert!((air[0].abs() * 12.0 - 30.0).abs() < 1e-9);
+    assert!((air[0] * 12.0 - 30.0).abs() < 1e-9);
+    let (right, clip) = rider_dodge_motion(0.0, true, "right").unwrap();
+    assert_eq!(clip, "dodge_air_right");
+    assert!((right[0] * 12.0 + 30.0).abs() < 1e-9);
+    let (left, _) = rider_dodge_motion(90.0, false, "left").unwrap();
+    assert!((left[2] * 12.0 - 10.0).abs() < 1e-9);
     assert!(rider_dodge_motion(0.0, false, "forward").is_none());
 }
 #[derive(Clone, Copy)]
