@@ -223,9 +223,55 @@ struct State {
     key_pitch: bool,
     last_forward: f64,
     last_strafe: f64,
+    jump: GroundJump,
     dash: Option<Dash>,
     dash_ready: u64,
     right_dash: bool,
+}
+#[derive(Clone, Copy, Default)]
+struct GroundJump {
+    held: bool,
+    started: Option<u64>,
+    airborne: u8,
+    landed_until: u64,
+}
+impl GroundJump {
+    fn tick(&mut self, now: u64, grounded: bool, wet: bool, allowed: bool, pressed: bool) -> bool {
+        if wet {
+            *self = Self { held: pressed, ..Self::default() };
+            return false;
+        }
+        if let Some(start) = self.started {
+            if !grounded {
+                self.airborne = self.airborne.saturating_add(1);
+            } else if self.airborne > 0 || now.saturating_sub(start) > 8 {
+                if self.airborne >= 2 {
+                    // Both phase variants last 0.625 seconds.
+                    self.landed_until = now + 13;
+                }
+                self.started = None;
+                self.airborne = 0;
+            }
+        }
+        let jump = pressed && !self.held && grounded && allowed;
+        self.held = pressed;
+        if jump {
+            self.started = Some(now);
+            self.airborne = 0;
+            self.landed_until = 0;
+        }
+        jump
+    }
+
+    fn clip(self, now: u64, phase_two: bool) -> Option<&'static str> {
+        if now < self.landed_until {
+            Some(if phase_two { "jump_landed2" } else { "jump_landed" })
+        } else if self.started.is_some() {
+            Some(if phase_two { "jump2" } else { "jump" })
+        } else {
+            None
+        }
+    }
 }
 impl State {
     fn controls_locked(&self, now: u64) -> bool {
@@ -331,6 +377,7 @@ fn begin_ride(mob: Entity<'_>, rider: Entity<'_>) {
             s.key_pitch = false;
             s.dash = None;
             s.flex_end = 0;
+            s.jump = GroundJump::default();
         }
     });
 }
@@ -350,6 +397,7 @@ fn end_ride(mob: Entity<'_>) {
             s.flex_end = 0;
             s.clear_movement_input();
             s.key_pitch = false;
+            s.jump = GroundJump::default();
         }
     });
 }
@@ -724,6 +772,7 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let facing = rider_yaw(view.yaw, look.yaw, locked);
     let yaw = f64::from(facing).to_radians();
     let (strafe, forward) = rider_inputs(input.input[0], input.input[2], in_water);
+    let mut jump = false;
     state(mob, |s| {
         if s.dash.is_some_and(|d| now >= d.end) {
             s.dash = None;
@@ -734,6 +783,13 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         if s.active.is_some_and(|r| r.attack == Attack::Barrage && now < r.end) {
             s.accelerate = false;
         }
+        jump = s.jump.tick(
+            now,
+            view.on_ground,
+            in_water,
+            !locked && s.dash.is_none(),
+            mobs.player_input(rider).unwrap_or(0) & PLAYER_INPUT_JUMP != 0,
+        );
     });
     s = snapshot(mob);
     let accelerating = s.accelerate;
@@ -789,8 +845,6 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         result
     } else {
         let speed = if accelerating { 0.30 } else { 0.15 } * multiplier;
-        let jump =
-            (mobs.player_input(rider).unwrap_or(0) & PLAYER_INPUT_JUMP != 0) && view.on_ground;
         let f = forward;
         [
             (strafe * yaw.cos() - f * yaw.sin()) * speed
@@ -1298,6 +1352,9 @@ pub(crate) fn sleep_blocked(mob: Entity<'_>) -> bool {
 
 pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
     let s = snapshot(mob);
+    if let Some(clip) = s.jump.clip(tick_count(), Saved::load(mob).phase_two) {
+        return Some(clip);
+    }
     if let Some(guard) = s.guard {
         return Some(guard.clip());
     }
@@ -1749,6 +1806,24 @@ fn ridden_targets(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ground_jump_tracks_landing_in_both_phases_and_rejects_water_or_dash() {
+        let mut jump = GroundJump::default();
+        assert!(!jump.tick(1, true, true, true, true));
+        assert!(!jump.tick(2, true, false, false, false));
+        assert!(!jump.tick(3, true, false, false, true));
+        assert!(!jump.tick(4, true, false, true, false));
+        assert!(jump.tick(5, true, false, true, true));
+        assert_eq!(jump.clip(5, false), Some("jump"));
+        assert_eq!(jump.clip(5, true), Some("jump2"));
+        assert!(!jump.tick(6, false, false, true, true));
+        assert!(!jump.tick(7, false, false, true, true));
+        assert!(!jump.tick(8, true, false, true, true));
+        assert_eq!(jump.clip(8, true), Some("jump_landed2"));
+        assert_eq!(jump.clip(20, false), Some("jump_landed"));
+        assert_eq!(jump.clip(21, false), None);
+        assert!(!jump.tick(22, true, false, true, true));
+    }
     #[test]
     fn ridden_input_scaling_deadzone_and_yaw_match_ground_controller() {
         let (strafe, forward) = rider_inputs(1.0, -1.0, false);
