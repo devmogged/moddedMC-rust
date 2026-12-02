@@ -29,6 +29,10 @@ pub(super) struct Course {
 }
 
 impl Course {
+    pub(super) fn is_landing(&self) -> bool {
+        self.tactic.is_landing()
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn plan(
         &mut self,

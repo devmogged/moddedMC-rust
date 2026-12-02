@@ -452,12 +452,18 @@ pub fn tick_species(
         ("ignivorus", "landed") if crate::combat_ignivorus::phase_two(mob) => "phase2_landed",
         _ => clip,
     };
+    let (pitch, bank) = if species == "volitans" {
+        crate::combat_volitans::visual_angles(world, mob, view)
+    } else {
+        (0.0, 0.0)
+    };
     let description = ItemDisplay {
         position: view.position,
         rotation: Rotation::axis(1, -f64::from(view.yaw).to_radians())
+            .then(Rotation::axis(0, pitch))
             .then(Rotation::axis(
                 2,
-                crate::rider_flight::roll(mob.id(), tick_count()),
+                crate::rider_flight::roll(mob.id(), tick_count()) - bank,
             ))
             .0
             .map(|value| value as f32),
