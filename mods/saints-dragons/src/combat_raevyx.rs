@@ -1943,11 +1943,10 @@ fn tick_attack(
             state.roar_next = age + 7 + random(6) as i32;
         }
         Attack::Dash => {
-            let dir = if state.rider.is_some() {
-                aim_angles(f64::from(view.yaw), 0.0)
-            } else {
-                dir
-            };
+            if state.rider.is_some() {
+                state.direction = aim_angles(f64::from(view.yaw), 0.0);
+            }
+            let dir = state.direction;
             let speed = dash_speed(age, if state.rider.is_some() { 32.0 } else { 30.0 });
             if age % 4 == 0 {
                 crate::vfx::burst(
@@ -2978,12 +2977,12 @@ pub fn rider_action(
                 |(water, _, _)| water,
             );
             if prepare_rider_dodge(&mut state, wet) {
-                air::start_rider_dodge(
-                    world,
-                    mob,
-                    view,
-                    action.trim_start_matches("moddedmc:double_tap/"),
-                );
+                let direction = match action {
+                    "moddedmc:double_tap/left" => "left",
+                    "moddedmc:double_tap/right" => "right",
+                    _ => "back",
+                };
+                air::start_rider_dodge(world, mob, view, direction);
             }
         }
         "saintsdragons:ability_tertiary" => match phase {
