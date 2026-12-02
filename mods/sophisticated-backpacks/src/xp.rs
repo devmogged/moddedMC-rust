@@ -18,6 +18,9 @@ const STORE_COUNT: u64 = 337;
 const TAKE_COUNT: u64 = 338;
 const STORE_COUNT_DOWN: u64 = 339;
 const TAKE_COUNT_DOWN: u64 = 340;
+const MEND: u64 = 341;
+const MENDING_LIMIT: u32 = 5 * RATIO;
+const MB_PER_DURABILITY: u32 = RATIO / 2;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub(super) enum Direction {
@@ -34,6 +37,7 @@ pub(super) struct Pump {
     pub level: u32,
     pub store_levels: u32,
     pub take_levels: u32,
+    pub mend: bool,
 }
 
 impl Default for Pump {
@@ -43,6 +47,7 @@ impl Default for Pump {
             level: 10,
             store_levels: 1,
             take_levels: 1,
+            mend: true,
         }
     }
 }
@@ -99,6 +104,7 @@ impl Pump {
             TAKE_COUNT => self.take_levels = (self.take_levels + 1).min(10_000),
             STORE_COUNT_DOWN => self.store_levels = self.store_levels.saturating_sub(1).max(1),
             TAKE_COUNT_DOWN => self.take_levels = self.take_levels.saturating_sub(1).max(1),
+            MEND => self.mend = !self.mend,
             _ => return false,
         }
         true
@@ -209,7 +215,7 @@ fn plan(bag: &mut Bag, requested: i32, automatic: bool) -> i32 {
     if requested < 0 { -moved } else { moved }
 }
 
-pub(super) fn controls(pump: Pump) -> [(u8, u64, &'static str, String); 11] {
+pub(super) fn controls(pump: Pump) -> [(u8, u64, &'static str, String); 12] {
     [
         (
             10,
@@ -267,7 +273,124 @@ pub(super) fn controls(pump: Pump) -> [(u8, u64, &'static str, String); 11] {
             "minecraft:arrow",
             "Decrease levels to take".into(),
         ),
+        (
+            16,
+            MEND,
+            if pump.mend {
+                "minecraft:lime_dye"
+            } else {
+                "minecraft:gray_dye"
+            },
+            format!(
+                "Mend equipped items: {}",
+                if pump.mend { "On" } else { "Off" }
+            ),
+        ),
     ]
+}
+
+fn mending_budget(bag: &Bag) -> u32 {
+    bag.upgrades
+        .iter()
+        .flatten()
+        .filter_map(|raw| tank::Tank::decode(raw))
+        .filter(|tank| tank.fluid.as_deref() == Some(FLUID))
+        .fold(0u32, |total, tank| total.saturating_add(tank.amount))
+        .min(MENDING_LIMIT)
+}
+
+fn debit_mending(bag: &mut Bag, restored: u32) -> Option<()> {
+    let mut cost = restored.checked_mul(MB_PER_DURABILITY)?;
+    if cost == 0 || cost > mending_budget(bag) {
+        return None;
+    }
+    let mut upgrades = bag.upgrades.clone();
+    for raw in upgrades.iter_mut().flatten() {
+        let Some(mut state) = tank::Tank::decode(raw) else {
+            continue;
+        };
+        let moved = state.extract(FLUID, cost);
+        if moved > 0 {
+            *raw = state.encode(raw)?;
+            cost -= moved;
+        }
+        if cost == 0 {
+            bag.upgrades = upgrades;
+            return Some(());
+        }
+    }
+    None
+}
+
+/// Propose native Mending only against equipment and the two held items.
+/// The tank debit and exact equipment replacement share the archive journal.
+pub(super) fn mend(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8) -> Option<bool> {
+    use std::hash::{BuildHasher, RandomState};
+    let host = HOST.get()?;
+    let key = *super::KEY.get()?;
+    let repair = moddedmc_api::stacks::require_mending().ok()?;
+    if !closed_root(host, entity, id)? {
+        return None;
+    }
+    let _lock = STORE_LOCK.try_lock().ok()?;
+    if ACTIVE.lock().ok()?.contains_key(&id) {
+        return None;
+    }
+    let before = host.transfers.read(world, key)??;
+    let mut store = Store::decode(&before)?;
+    if store.root_lockout(id, tier).is_some() || store.group_view(id, tier).is_some() {
+        return None;
+    }
+    let bag = store.bags.get_mut(&id)?;
+    if !bag
+        .upgrades
+        .iter()
+        .flatten()
+        .filter_map(|raw| Pump::decode(raw))
+        .any(|pump| pump.mend)
+    {
+        return Some(false);
+    }
+    let max_damage = (mending_budget(bag) / MB_PER_DURABILITY) as i32;
+    if max_damage == 0 {
+        return Some(false);
+    }
+    let snapshot = host.transfers.snapshot(entity)?;
+    if !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+        || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
+    {
+        return None;
+    }
+    let candidates: Vec<_> = [usize::from(snapshot.selected), 36, 37, 38, 39, 40]
+        .into_iter()
+        .filter_map(|slot| {
+            let raw = &snapshot.slots[slot];
+            let item = single_item_id(raw)?;
+            let (restored, after) = repair.repair(raw, max_damage)?;
+            (single_item_id(&after).as_deref() == Some(item.as_str()))
+                .then_some((slot, restored, after))
+        })
+        .collect();
+    if candidates.is_empty() {
+        return Some(false);
+    }
+    let index = RandomState::new().hash_one(id) as usize % candidates.len();
+    let (slot, restored, after) = candidates.into_iter().nth(index)?;
+    debit_mending(bag, restored)?;
+    let mut replacement = snapshot.slots.clone();
+    replacement[slot] = after;
+    transfers::commit(
+        world,
+        entity,
+        host,
+        key,
+        &before,
+        &store,
+        &snapshot,
+        &replacement,
+        None,
+        None,
+    )
 }
 
 pub(super) fn exchange(
@@ -358,6 +481,35 @@ mod tests {
             .requested(100, None),
             60
         );
+    }
+
+    #[test]
+    fn mending_debits_exact_fractional_xp_across_tanks() {
+        let mut bag = Bag::new(2);
+        let raw = marker(tank::ID).unwrap();
+        let cap = tank::capacity(&bag, &bag.upgrades);
+        for (slot, amount) in [(0, 7), (1, 25)] {
+            let mut state = tank::Tank::default();
+            state.insert(FLUID, amount, cap);
+            bag.upgrades[slot] = state.encode(&raw);
+        }
+        assert_eq!(mending_budget(&bag), 32);
+        let before = bag.upgrades.clone();
+        assert!(debit_mending(&mut bag, 4).is_none());
+        assert_eq!(bag.upgrades, before);
+        assert_eq!(debit_mending(&mut bag, 3), Some(()));
+        assert_eq!(mending_budget(&bag), 2);
+        assert!(debit_mending(&mut bag, 1).is_none());
+        let mut pump = Pump::default();
+        assert!(pump.mend);
+        assert!(pump.edit(MEND));
+        let upgrade = marker(ID).unwrap();
+        assert!(!Pump::decode(&pump.encode(&upgrade).unwrap()).unwrap().mend);
+        let legacy: Pump = serde_json::from_str(
+            r#"{"direction":"Input","level":10,"store_levels":1,"take_levels":1}"#,
+        )
+        .unwrap();
+        assert!(legacy.mend);
     }
 
     #[test]

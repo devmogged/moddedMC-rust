@@ -2397,6 +2397,14 @@ pub struct ItemInspectionV1 {
 }
 
 #[repr(C)]
+pub struct ItemInspectionV1Mending {
+    pub base: ItemInspectionV1,
+    /// Pure proposal: emit a repaired native stack and return the durability
+    /// restored for an item with the native Mending enchantment; zero on failure.
+    pub mending_repair: unsafe extern "C" fn(Str, i32, Sink) -> i32,
+}
+
+#[repr(C)]
 pub struct ItemStacksV1Portable {
     pub base: ItemStacksV1Damage,
     /// Attach a full saved custom block entity to its matching single block item.
