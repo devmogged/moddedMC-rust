@@ -106,6 +106,8 @@ struct State {
     beam_firing: i32,
     beam_aerial: bool,
     beam_air_pacing: bool,
+    beam_needs_followup: bool,
+    beam_pursuit_ticks: u8,
     beam_stop_ticks: i32,
     dive_ticks: i32,
     dive_drop: f64,
@@ -183,6 +185,8 @@ impl Default for State {
             beam_firing: 0,
             beam_aerial: false,
             beam_air_pacing: false,
+            beam_needs_followup: false,
+            beam_pursuit_ticks: 0,
             beam_stop_ticks: 0,
             dive_ticks: 0,
             dive_drop: 0.0,
@@ -257,7 +261,39 @@ impl State {
     fn ready(&self, attack: Attack) -> bool {
         self.cooldowns[attack.index()] <= 0
             && self.cadence <= 0
+            && (attack != Attack::Beam || !self.beam_needs_followup)
             && (!matches!(attack, Attack::Beam | Attack::Roar | Attack::Rend) || self.major <= 0)
+    }
+
+    fn record_beam_followup(&mut self) {
+        self.beam_needs_followup = false;
+        self.beam_pursuit_ticks = 0;
+    }
+
+    fn tick_beam_pursuit(
+        &mut self,
+        air_pacing: bool,
+        movement: Option<[f64; 3]>,
+        toward: Option<[f64; 3]>,
+    ) {
+        if !self.beam_needs_followup {
+            return;
+        }
+        if air_pacing {
+            self.record_beam_followup();
+        } else if self.rider.is_none()
+            && self.active.is_none()
+            && movement.zip(toward).is_some_and(|(m, t)| {
+                flight::length_squared(m) > 0.0025 && dot(m, t) > 0.0
+            })
+        {
+            self.beam_pursuit_ticks += 1;
+            if self.beam_pursuit_ticks >= 60 {
+                self.record_beam_followup();
+            }
+        } else {
+            self.beam_pursuit_ticks = 0;
+        }
     }
 
     fn update_ground_mode(&mut self, gap: f64, hurt_stamp: Option<i32>) {
@@ -336,12 +372,19 @@ impl State {
                 300 + random(101) as i32
             };
             self.cadence = self.cadence.max(10);
+            if self.rider.is_none() {
+                self.beam_needs_followup = self.beam_firing > 0 && !self.beam_air_pacing;
+                self.beam_pursuit_ticks = 0;
+            }
         }
         self.hit_ids.clear();
         self.hit_ticks.clear();
     }
 
     fn start(&mut self, attack: Attack, target: i32, direction: [f64; 3]) {
+        if self.rider.is_none() && matches!(attack, Attack::Bite | Attack::Gore | Attack::Rend) {
+            self.record_beam_followup();
+        }
         self.active = Some(attack);
         self.age = 0;
         self.target = target;
@@ -3025,6 +3068,17 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
         .filter(|_| state.dive_sample_tick.checked_add(1) == Some(now))
         .map(|p| flight::offset(view.position, p));
     state.dive_sample_tick = now;
+    if state.beam_needs_followup {
+        let toward = MOB_AI.get()
+            .and_then(|ai| ai.target(mob))
+            .and_then(|id| target_view(world, mob, id))
+            .map(|target| flight::offset(target.position, view.position));
+        state.tick_beam_pursuit(
+            !view.on_ground && air::uses_air_target_pacing(mob) && toward.is_some(),
+            movement.filter(|_| !occupied),
+            toward,
+        );
+    }
     let diving = rider.is_some_and(|id| {
         ENTITIES.get().is_some_and(|entities| {
             entities.with_entity(world, id, |player| {
@@ -3217,6 +3271,37 @@ mod tests {
         assert!(!s.drain_beam(0.002));
         assert!(s.depleted);
         assert!((s.energy - 0.009).abs() < 1e-6);
+    }
+
+    #[test]
+    fn ground_beam_requires_followup_or_sixty_consecutive_pursuit_ticks() {
+        let mut s = State::default();
+        s.start(Attack::Beam, 1, [0.0, 0.0, 1.0]);
+        s.beam_firing = 1;
+        s.finish(false);
+        s.cooldowns = [0; 6];
+        s.cadence = 0;
+        s.major = 0;
+        assert!(!s.ready(Attack::Beam));
+        let movement = Some([0.1, 0.0, 0.0]);
+        let toward = Some([1.0, 0.0, 0.0]);
+        for _ in 0..59 {
+            s.tick_beam_pursuit(false, movement, toward);
+        }
+        assert!(!s.ready(Attack::Beam));
+        s.tick_beam_pursuit(false, Some([-0.1, 0.0, 0.0]), toward);
+        for _ in 0..60 {
+            s.tick_beam_pursuit(false, movement, toward);
+        }
+        assert!(s.ready(Attack::Beam));
+        s.beam_needs_followup = true;
+        s.start(Attack::Roar, 1, [0.0, 0.0, 1.0]);
+        assert!(s.beam_needs_followup);
+        s.start(Attack::Bite, 1, [0.0, 0.0, 1.0]);
+        assert!(!s.beam_needs_followup);
+        s.beam_needs_followup = true;
+        s.tick_beam_pursuit(true, None, None);
+        assert!(!s.beam_needs_followup);
     }
 
     #[test]
