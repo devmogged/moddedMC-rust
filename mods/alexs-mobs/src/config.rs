@@ -16,6 +16,7 @@ struct Settings {
     restrict_farseer_spawns: bool,
     farseer_border_spawn_distance: u32,
     restrict_underminer_spawns: bool,
+    skreechers_summon_warden: bool,
     #[serde(deserialize_with = "underminer_distance")]
     underminer_disappear_distance: f64,
     #[serde(deserialize_with = "probability")]
@@ -33,6 +34,7 @@ impl Default for Settings {
             restrict_farseer_spawns: true,
             farseer_border_spawn_distance: 100,
             restrict_underminer_spawns: true,
+            skreechers_summon_warden: true,
             underminer_disappear_distance: 8.,
             emu_pants_dodge_chance: 0.45,
         }
@@ -86,6 +88,10 @@ pub fn restrict_underminer_spawns() -> bool {
     with_settings(|s| s.restrict_underminer_spawns)
 }
 
+pub fn skreechers_summon_warden() -> bool {
+    with_settings(|s| s.skreechers_summon_warden)
+}
+
 pub fn underminer_disappear_distance() -> f64 {
     with_settings(|s| s.underminer_disappear_distance)
 }
@@ -129,6 +135,7 @@ pub fn spawn_allowed(kind: &str) -> bool {
             super::dropbear::KIND => 1,
             super::enderiophage::KIND => 2,
             super::catfish::KIND => 2,
+            super::skreecher::KIND => 1,
             _ => 0,
         })
     });
