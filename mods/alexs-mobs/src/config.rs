@@ -82,6 +82,7 @@ pub fn spawn_allowed(kind: &str) -> bool {
             // Released AMConfig defaults; the other species in this slice use zero.
             "alexsmobs:roadrunner" => 1,
             super::spectre::KIND => 5,
+            super::stradpole::KIND => 3,
             _ => 0,
         })
     });

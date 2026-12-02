@@ -265,10 +265,12 @@ impl Store {
 }
 
 fn empty_except(bag: &Bag, exception: Option<usize>) -> bool {
-    bag.items
-        .iter()
-        .enumerate()
-        .all(|(slot, stack)| Some(slot) == exception || stack.is_none())
+    bag.captured_mobs.is_empty()
+        && bag
+            .items
+            .iter()
+            .enumerate()
+            .all(|(slot, stack)| Some(slot) == exception || stack.is_none())
         && bag.upgrades.iter().all(Option::is_none)
 }
 
