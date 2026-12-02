@@ -1,0 +1,97 @@
+# v3.2.1 filter-task order, round robin, multi-provider stack quota, and restart.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd difficulty peaceful
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1022.5
+await Teleported tester
+wait 2
+cmd fill 1020 100 1020 1034 105 1031 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1020 99 1020 1034 99 1031 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd tp tester 1025.5 100 1022.5
+await Teleported tester
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:external_storage[facing=east]
+await Changed the block
+cmd setblock 1027 100 1025 minecraft:barrel
+await Changed the block
+cmd setblock 1024 100 1025 refinedstorage:external_storage[facing=west]
+await Changed the block
+cmd setblock 1023 100 1025 minecraft:barrel
+await Changed the block
+cmd setblock 1025 100 1024 refinedstorage:exporter[facing=north]
+await Changed the block
+cmd setblock 1025 100 1023 minecraft:barrel
+await Changed the block
+cmd item replace entity tester hotbar.0 with refinedstorage:stack_upgrade
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1025 100 1024
+wait 1
+expect Transfer speed upgraded
+bot expect slot 36 minecraft:air 0
+cmd item replace entity tester hotbar.0 with minecraft:emerald
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 1
+expect Filter ghost item configured
+cmd item replace entity tester hotbar.0 with minecraft:diamond
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 1
+expect Filter ghost item configured
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 1
+bot inventory-click 49 left
+wait 0.5
+bot inventory-click 47 left
+wait 0.5
+bot expect slot 47 minecraft:clock 1
+bot inventory-close
+await-cmd 5 following block data: 1b$ && data get block 1025 100 1024 refinedstorage_port.schedule
+cmd item replace block 1023 100 1025 container.0 with minecraft:diamond 64
+cmd item replace block 1023 100 1025 container.1 with minecraft:emerald 20
+cmd item replace block 1027 100 1025 container.0 with minecraft:emerald 44
+cmd item replace block 1027 100 1025 container.1 with minecraft:emerald 64
+cmd setblock 1025 101 1024 minecraft:redstone_block
+await Changed the block
+await-cmd 12 following block data: "minecraft:emerald"$ && data get block 1025 100 1023 Items[0].id
+await-cmd 5 following block data: "minecraft:diamond"$ && data get block 1025 100 1023 Items[1].id
+await-cmd 5 following block data: "minecraft:emerald"$ && data get block 1025 100 1023 Items[2].id
+await-cmd 5 following block data: 64$ && data get block 1025 100 1023 Items[0].count
+await-cmd 5 following block data: 64$ && data get block 1025 100 1023 Items[1].count
+await-cmd 5 following block data: 64$ && data get block 1025 100 1023 Items[2].count
+await-cmd 5 ^Found no elements matching Items\[0\]$ && data get block 1023 100 1025 Items[0]
+await-cmd 5 ^Found no elements matching Items\[0\]$ && data get block 1027 100 1025 Items[0]
+cmd setblock 1025 101 1024 minecraft:air
+await Changed the block
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 100 1022.5
+await Teleported tester
+await-cmd 5 following block data: 1b$ && data get block 1025 100 1024 refinedstorage_port.schedule
+bot hotbar 0
+bot use 1025 100 1024
+wait 1
+bot expect slot 47 minecraft:clock 1
+bot inventory-click 47 left
+wait 0.5
+await-cmd 5 following block data: 2b$ && data get block 1025 100 1024 refinedstorage_port.schedule
+bot inventory-click 47 left
+wait 0.5
+bot inventory-close
+await-cmd 5 following block data: 0b$ && data get block 1025 100 1024 refinedstorage_port.schedule
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

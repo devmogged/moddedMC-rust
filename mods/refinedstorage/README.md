@@ -217,6 +217,15 @@ removal when the inventory is full. As in v3.2.1, the item quota is one per oper
 (64 with a stack upgrade), with a default nine-tick interval shortened by
 two ticks per speed upgrade. Valid prototype rates migrate to the new quota
 without changing the installed upgrades.
+The Exporter schedules its configured resource filters in slot order by
+default, or by the released round-robin and random modes. Round robin persists
+its cursor, scans only the remaining suffix and resets on a failed pass.
+One successful task consumes one operation's quota, aggregating matching
+exact item variants across physical providers in priority order. Fuzzy
+selection never changes the transferred item's components. Legacy native
+deny-list mode is retained separately; released exporter filters are an
+allow-list. Cross-owner digital exports and regulator/autocrafting upgrades
+remain pending.
 The network's automation tick index reconstructs from loaded block events
 after a clean restart.
 

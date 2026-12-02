@@ -74,6 +74,7 @@ const PORT_TOGGLE: u64 = 504;
 const PORT_POWER: u64 = 505;
 const PORT_CLEAR: u64 = 506;
 const PORT_FUZZY: u64 = 517;
+const PORT_SCHEDULE: u64 = 519;
 const CYCLE_RECIPE: u64 = 507;
 const VIEW_TYPE: u64 = 508;
 const CRAFT_STACK: u64 = 509;
@@ -934,13 +935,17 @@ fn same_view(role: Role, opened: &[u8], now: &[u8]) -> bool {
     {
         return opened.same_settings(&now);
     }
-    if role == Role::Constructor {
+    if matches!(role, Role::Constructor | Role::Exporter) {
         let settings = |nbt: &[u8]| {
             fastnbt::from_bytes::<settings::Compound>(nbt)
                 .ok()
                 .map(|mut root| {
                     if let Some(fastnbt::Value::Compound(config)) =
-                        root.get_mut("refinedstorage_constructor")
+                        root.get_mut(if role == Role::Constructor {
+                            "refinedstorage_constructor"
+                        } else {
+                            "refinedstorage_port"
+                        })
                     {
                         config.remove("index");
                     }
@@ -1376,6 +1381,14 @@ fn show_view(
                 )
             });
             slots[53] = indicator("minecraft:barrier");
+            if role == Role::Exporter {
+                slots[47] = Stack::of("minecraft:clock")
+                    .and_then(|icon| decorated(&icon, Some(policy.scheduling.name()), &[], false));
+                controls.push(Control {
+                    slot: 47,
+                    tag: PORT_SCHEDULE,
+                });
+            }
             controls.extend([
                 Control {
                     slot: 45,
@@ -4135,6 +4148,13 @@ fn action(ctx: Action<'_>) {
                     port.fuzzy = !port.fuzzy;
                     true
                 }),
+                PORT_SCHEDULE if exporter => {
+                    transfer::update(ctx.world, session.site, true, |port| {
+                        port.scheduling = port.scheduling.next();
+                        port.index = 0;
+                        true
+                    })
+                }
                 PORT_CLEAR => transfer::update(ctx.world, session.site, exporter, |port| {
                     port.filters.clear()
                 }),
@@ -5604,7 +5624,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             networks.clear();
             continue;
         }
-        let Some(policy) = policy else {
+        let Some(mut policy) = policy else {
             continue;
         };
         let Some(attached) = transfer::endpoint(site, face) else {
@@ -5635,17 +5655,20 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 }
             }
         } else {
-            for (source, external_policy) in external {
-                if transfer::route_configured(
-                    &mut io,
-                    source,
-                    &[(attached, transfer::External::default())],
-                    &policy,
-                    Some(&external_policy),
-                ) > 0
-                {
-                    break;
-                }
+            let index = policy.index;
+            let seed = now
+                ^ (site.x as u64).rotate_left(17)
+                ^ (site.z as u64).rotate_left(39)
+                ^ site.y as u64;
+            transfer::export_configured(&mut io, &external, attached, &mut policy, seed);
+            if index != policy.index {
+                transfer::update(world, site, true, |current| {
+                    if current.scheduling != policy.scheduling || current.index != index {
+                        return false;
+                    }
+                    current.index = policy.index;
+                    true
+                });
             }
         }
     }

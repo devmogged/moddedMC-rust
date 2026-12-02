@@ -558,6 +558,18 @@ burn flag keeps fire above the block burning in every dimension. Existing
 dimension-specific infiniburn tags continue to apply. Require it via
 `block_fire::require()`.
 
+The pre-world interface `moddedmc:block_physics` v1 appends
+`set_landing_damage_multiplier(reg, block_id, multiplier)` at byte 16 (table
+size 24). Register once on a block staged by the calling mod; all its states
+share the override. Finite nonnegative multipliers are accepted: 0 prevents
+fall damage, 0.5 halves damage before native rounding, and 1 uses normal
+damage. The engine applies the multiplier to the distance above the entity's
+safe-fall threshold, with its ordinary damage attributes and protections.
+This replaces the inherited template's landing distance reduction for that
+block only; unregistered blocks and bounce behavior are unchanged. Require
+`block_physics::require()?.require_landing_damage_multiplier()?` at startup
+before using the extension.
+
 For furnace fuel, use the native `minecraft:cooking_fuel` default component
 with its integer `burn_time` (ticks). Supply it through
 `items::require_defaults()` for standalone items or
