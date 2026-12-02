@@ -1,7 +1,5 @@
 # Real inventory acquisition unlocks the release recipe advancements.
-# #543: Pumpkin cannot yet resolve the datapack-only c:plates/copper tag.
-# Exercise the two copper-plate definitions through explicit criterion awards
-# until that engine issue enables the actual acquisition trigger.
+# The copper plate is a native item in the datapack-only c:plates/copper tag.
 mods target/mods/create.mmc target/mods/create-new-age.mmc
 start
 botstart tester
@@ -18,11 +16,9 @@ await 10 Summoned new
 await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={create_new_age:recipes/misc/shaped/heat_pump=true,create_new_age:recipes/misc/shaped/heater=false}]
 cmd summon minecraft:item 3154.5 301 3153.5 {Item:{id:"minecraft:copper_ingot",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
 await 10 Summoned new
-await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={create_new_age:recipes/misc/shaped/generator_coil=true}]
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={create_new_age:recipes/misc/shaped/generator_coil=true,create_new_age:recipes/misc/shaped/heat_pipe=false,create_new_age:recipes/misc/shaped/heat_pipe_mirrored=false}]
 cmd summon minecraft:item 3154.5 301 3153.5 {Item:{id:"create:copper_sheet",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
 await 10 Summoned new
-cmd advancement grant tester only create_new_age:recipes/misc/shaped/heat_pipe criterion
-cmd advancement grant tester only create_new_age:recipes/misc/shaped/heat_pipe_mirrored criterion
 await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={create_new_age:recipes/misc/shaped/heat_pipe=true,create_new_age:recipes/misc/shaped/heat_pipe_mirrored=true}]
 cmd summon minecraft:item 3154.5 301 3153.5 {Item:{id:"create_new_age:heat_pipe",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}
 await 10 Summoned new
