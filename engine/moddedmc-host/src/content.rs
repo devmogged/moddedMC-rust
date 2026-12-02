@@ -870,6 +870,7 @@ struct Runtime {
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     item_use: BTreeMap<usize, abi::ItemUseFn>,
     vanilla_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
+    bonemeal: BTreeMap<usize, abi::BonemealFn>,
     use_item: BTreeMap<usize, abi::UseItemFn>,
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
     player_block_permission: BTreeMap<usize, abi::PlayerBlockPermissionFn>,
@@ -894,6 +895,7 @@ pub struct Hooks {
     pub pre_use_on_block: Option<abi::UseOnBlockFn>,
     pub item_use: Option<abi::ItemUseFn>,
     pub vanilla_use_on_block: Option<abi::UseOnBlockFn>,
+    pub bonemeal: Option<abi::BonemealFn>,
     pub use_item: Option<abi::UseItemFn>,
     pub player_placed: Option<abi::PlayerPlacedFn>,
     pub player_block_permission: Option<abi::PlayerBlockPermissionFn>,
@@ -917,6 +919,7 @@ struct Pending {
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     item_use: BTreeMap<usize, abi::ItemUseFn>,
     vanilla_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
+    bonemeal: BTreeMap<usize, abi::BonemealFn>,
     use_item: BTreeMap<usize, abi::UseItemFn>,
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
     player_block_permission: BTreeMap<usize, abi::PlayerBlockPermissionFn>,
@@ -938,6 +941,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     pre_use_on_block: BTreeMap::new(),
     item_use: BTreeMap::new(),
     vanilla_use_on_block: BTreeMap::new(),
+    bonemeal: BTreeMap::new(),
     use_item: BTreeMap::new(),
     player_placed: BTreeMap::new(),
     player_block_permission: BTreeMap::new(),
@@ -2021,6 +2025,9 @@ pub fn register(
     if let Some(callback) = hooks.vanilla_use_on_block {
         pending.vanilla_use_on_block.insert(owner, callback);
     }
+    if let Some(callback) = hooks.bonemeal {
+        pending.bonemeal.insert(owner, callback);
+    }
     if let Some(callback) = hooks.use_block {
         pending.use_block.insert(owner, callback);
     }
@@ -2472,6 +2479,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         pre_use_on_block,
         item_use,
         vanilla_use_on_block,
+        bonemeal,
         use_item,
         player_placed,
         player_block_permission,
@@ -2526,6 +2534,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         pre_use_on_block,
         item_use,
         vanilla_use_on_block,
+        bonemeal,
         use_item,
         player_placed,
         player_block_permission,
@@ -4898,12 +4907,102 @@ pub unsafe extern "C" fn on_vanilla_use_on_block(reg: Reg, callback: abi::UseOnB
     code::OK
 }
 
+pub unsafe extern "C" fn on_bonemeal(reg: Reg, callback: abi::BonemealFn) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration is live for this call.
+    let slot = &mut unsafe { native::staging(reg) }.content_hooks.bonemeal;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn dispatch_bonemeal(
+    world: &World,
+    actor: Option<&dyn EntityBase>,
+    pos: BlockPos,
+    state: BlockStateId,
+) -> bool {
+    let Some(runtime) = RUNTIME.get() else {
+        return false;
+    };
+    if content::state(state.as_u32()).is_some() {
+        return false;
+    }
+    let actor = actor
+        .as_ref()
+        .map_or(ptr::null(), |actor| ptr::from_ref(actor).cast());
+    dispatch_bonemeal_callbacks(
+        runtime.bonemeal.values().copied(),
+        ptr::from_ref(world).cast(),
+        actor,
+        abi_pos(pos),
+        state.as_u32(),
+    )
+}
+
+fn dispatch_bonemeal_callbacks(
+    mut callbacks: impl Iterator<Item = abi::BonemealFn>,
+    world: abi::WorldRef,
+    actor: abi::EntityRef,
+    pos: Pos,
+    state: u32,
+) -> bool {
+    // SAFETY: world and optional actor are borrowed for the synchronous dispatch.
+    callbacks.any(|callback| unsafe { callback(world, actor, pos, state) })
+}
+
 #[cfg(test)]
 mod tests {
     use moddedmc_api::abi::{Sink, Str};
     use pumpkin_data::Block;
 
     use super::{block_item, describe_state, state};
+
+    #[test]
+    fn player_bonemeal_dispatch_preserves_actor_and_stops_on_handled() {
+        use moddedmc_api::abi::{BonemealFn, EntityRef, Pos, WorldRef};
+        unsafe extern "C" fn pass(_: WorldRef, _: EntityRef, _: Pos, _: u32) -> bool {
+            false
+        }
+        unsafe extern "C" fn handle(_: WorldRef, actor: EntityRef, pos: Pos, state: u32) -> bool {
+            !actor.is_null() && pos.x == 7 && state == 42
+        }
+        let callbacks: [BonemealFn; 2] = [pass, handle];
+        let actor = std::ptr::dangling::<u8>().cast();
+        assert!(super::dispatch_bonemeal_callbacks(
+            callbacks.into_iter(),
+            std::ptr::null(),
+            actor,
+            Pos { x: 7, y: 0, z: 0 },
+            42
+        ));
+    }
+
+    #[test]
+    fn dispenser_bonemeal_dispatch_preserves_null_actor_and_pass() {
+        use moddedmc_api::abi::{BonemealFn, EntityRef, Pos, WorldRef};
+        unsafe extern "C" fn handle(_: WorldRef, actor: EntityRef, _: Pos, state: u32) -> bool {
+            actor.is_null() && state == 42
+        }
+        let callbacks: [BonemealFn; 1] = [handle];
+        let pos = Pos { x: 0, y: 0, z: 0 };
+        for (state, expected) in [(42, true), (43, false)] {
+            assert_eq!(
+                super::dispatch_bonemeal_callbacks(
+                    callbacks.into_iter(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    pos,
+                    state
+                ),
+                expected
+            );
+        }
+    }
 
     #[test]
     fn landing_multiplier_registration_validates_and_rejects_duplicates() {
