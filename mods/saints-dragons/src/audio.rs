@@ -167,10 +167,14 @@ pub fn eat(world: World<'_>, dragon: Entity<'_>, food: &str) {
         .get()
         .and_then(|mobs| mobs.kind(dragon))
         .and_then(|kind| kind.strip_prefix("saintsdragons:"));
+    if name == Some("nulljaw") {
+        nulljaw_eat(world, dragon);
+        return;
+    }
     if name == Some("stegonaut") {
         // The released interaction handler triggers the eat clip and moving sound,
         // without spawning the food-drop hunting particles.
-        crate::visuals::stegonaut_eat(world, dragon);
+        crate::visuals::interaction_eat(world, dragon, "stegonaut");
     }
     // DragonHuntAndEatBehaviour.spawnEatingParticles: use the actual food's texture.
     if name != Some("stegonaut")
@@ -198,7 +202,7 @@ pub fn eat(world: World<'_>, dragon: Entity<'_>, food: &str) {
         && let Some(name) = name
         && ambient_profile(name).is_some()
     {
-        let pitch = if !matches!(name, "atroxiia" | "nulljaw") && crate::eggs::is_juvenile(dragon) {
+        let pitch = if name != "atroxiia" && crate::eggs::is_juvenile(dragon) {
             1.6
         } else {
             1.0
@@ -210,6 +214,15 @@ pub fn eat(world: World<'_>, dragon: Entity<'_>, food: &str) {
             1.0,
             pitch,
         );
+    } else {
+        play(world, dragon, "entity.generic.eat", 0.9, 0.8);
+    }
+}
+
+pub(crate) fn nulljaw_eat(world: World<'_>, dragon: Entity<'_>) {
+    crate::visuals::interaction_eat(world, dragon, "nulljaw");
+    if cfg!(feature = "original-assets") {
+        moving(world, dragon, "saintsdragons:nulljaw_eat", 1.0, 1.0);
     } else {
         play(world, dragon, "entity.generic.eat", 0.9, 0.8);
     }
