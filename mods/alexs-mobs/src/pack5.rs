@@ -1158,6 +1158,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::cosmaw::KIND) => super::cosmaw::tick(world, mob),
         Some(super::cosmic_cod::KIND) => super::cosmic_cod::tick(world, mob),
         Some(super::flutter::KIND) => super::flutter::tick(world, mob),
+        Some(super::maned_wolf::KIND) => super::maned_wolf::tick(world, mob),
         Some(super::frilled_shark::KIND) => super::frilled_shark::tick(world, mob),
         Some(super::comb_jelly::KIND) => super::comb_jelly::tick(world, mob),
         Some(super::void_worm::KIND) => super::void_worm::tick(world, mob),
@@ -1210,6 +1211,7 @@ pub(super) fn lifecycle_travel(
         super::bunfungus::KIND => super::bunfungus::travel(mob),
         super::tusklin::KIND => super::tusklin::travel(world, mob),
         super::tasmanian_devil::KIND => super::tasmanian_devil::travel(mob),
+        super::maned_wolf::KIND => super::maned_wolf::travel(mob),
         ANACONDA
             if mobs
                 .state(mob)

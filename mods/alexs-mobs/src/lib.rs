@@ -29,6 +29,7 @@ mod hemolymph;
 mod insects;
 mod jerboa;
 mod laviathan;
+mod maned_wolf;
 mod mantis_shrimp;
 mod mimic_octopus;
 mod mungus;
@@ -378,6 +379,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if matches!(key, cosmic_cod::IDLE | cosmic_cod::FOLLOW) {
         return cosmic_cod::goal(phase, key, world, mob);
+    }
+    if maned_wolf::owns(key) {
+        return maned_wolf::goal(phase, key, world, mob);
     }
     if cosmaw::owns(key) {
         return cosmaw::goal(phase, key, world, mob);
@@ -902,6 +906,7 @@ impl Mod for AlexsMobs {
         cosmaw::require()?;
         cosmic_cod::require()?;
         flutter::require()?;
+        maned_wolf::require()?;
         frilled_shark::require()?;
         comb_jelly::require()?;
         void_worm::require()?;
@@ -1004,6 +1009,7 @@ impl Mod for AlexsMobs {
         cosmaw::register(reg)?;
         cosmic_cod::register(reg)?;
         flutter::register(reg)?;
+        maned_wolf::register(reg)?;
         frilled_shark::register(reg)?;
         comb_jelly::register(reg)?;
         void_worm::register(reg)?;
@@ -1276,6 +1282,9 @@ mod tests {
             flutter::TEMPT,
             flutter::FOLLOW,
             flutter::WANDER,
+            maned_wolf::TEMPT,
+            maned_wolf::ITEMS,
+            maned_wolf::WANDER,
             frilled_shark::WATER,
             frilled_shark::MELEE,
             frilled_shark::BOTTOM,
