@@ -1277,7 +1277,7 @@ pub fn ride_or_sit(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         if mobs.kind(mob) == Some(crate::wild::VARASUCHUS) {
                             crate::combat_varasuchus::ride(world, mob, rider);
                         } else if mobs.kind(mob) == Some("saintsdragons:stegonaut") {
-                            crate::combat_stegonaut::ride(mob, rider);
+                            crate::combat_stegonaut::ride(world, mob, rider);
                         } else if mobs.kind(mob) == Some("saintsdragons:atroxiia") {
                             crate::combat_atroxiia::ride(world, mob, rider);
                         } else {
