@@ -864,8 +864,12 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
         c.sitting
             .tick(moddedmc_api::tick_count(), ordered, mounted, sleeping)
     });
-    let mut abilities = with_combat(mob, |c| std::mem::take(&mut c.abilities));
-    abilities.rider_tick(world, mob, rider);
+    let (mut abilities, combat_air) =
+        with_combat(mob, |c| (std::mem::take(&mut c.abilities), c.air.active()));
+    let aerial = combat_air
+        || crate::flight::active(mob.id())
+        || crate::rider_flight::airborne(mob.id(), moddedmc_api::tick_count());
+    abilities.rider_tick(world, mob, rider, aerial);
     with_combat(mob, |c| {
         c.abilities = abilities;
         if mob.view().is_some_and(|v| !v.on_ground) {
