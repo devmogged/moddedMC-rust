@@ -1328,6 +1328,18 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let mut jump = ascend || keys & PLAYER_INPUT_JUMP != 0;
     let mut ground_speed = None;
     let mut key_pitch = false;
+    if mobs.kind(mob) == Some("saintsdragons:raevyx") {
+        key_pitch = crate::combat_raevyx::rider_key_pitch(mob);
+        ground_speed = Some(raevyx_ground_speed(
+            accelerate,
+            view.motion,
+            happiness(mob).unwrap_or(100),
+        ));
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+            ai.set_target(world, mob, None);
+        }
+    }
     if mobs.kind(mob) == Some("saintsdragons:ignivorus") {
         let (locked, ascend, down, accelerate, speed) =
             crate::combat_ignivorus::rider_movement(mob, sprint);
@@ -1470,8 +1482,6 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         (true, false) if kind == "saintsdragons:ignivorus" => 0.35 * 3.95,
         (true, true) => 0.60 * 4.0,
         (true, false) => 0.60 * 3.0,
-        (false, true) if kind == "saintsdragons:raevyx" => 0.35,
-        (false, false) if kind == "saintsdragons:raevyx" => 0.20,
         (false, true) => ground_speed.unwrap_or(0.45),
         (false, false) => ground_speed.unwrap_or(0.18),
     };
@@ -1515,6 +1525,11 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
 }
 
 /// DragonRiderControllerHelper.riddenInput and syncYawToRider (0.9.88).
+fn raevyx_ground_speed(accelerating: bool, motion: [f64; 3], happiness: u8) -> f64 {
+    let running = accelerating && motion[0] * motion[0] + motion[2] * motion[2] > 0.0001;
+    (if running { 0.35 } else { 0.20 }) * crate::hunger::speed_multiplier(happiness)
+}
+
 fn mounted_input(kind: &str, air: bool, input: [f64; 3], yaw: f32, target: f32) -> (f64, f64, f32) {
     let (strafe, forward, blend) = match (kind, air) {
         (crate::CINDERVANE, true) => (0.3, 0.8, 0.30),
@@ -1618,6 +1633,16 @@ fn ground_follow_tuning(baby: bool, distance_squared: f64) -> (f64, f64, f64) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn raevyx_ground_speed_requires_motion_and_scales_with_happiness() {
+        assert_eq!(super::raevyx_ground_speed(true, [0.0, 1.0, 0.0], 100), 0.20);
+        assert_eq!(super::raevyx_ground_speed(true, [0.1, 0.0, 0.0], 100), 0.35);
+        assert_eq!(super::raevyx_ground_speed(false, [0.1, 0.0, 0.0], 100), 0.20);
+        assert_eq!(
+            super::raevyx_ground_speed(true, [0.1, 0.0, 0.0], 30),
+            0.35 * crate::hunger::speed_multiplier(30)
+        );
+    }
     #[test]
     fn mounted_input_scales_reverse_and_wraps_yaw() {
         let (strafe, forward, yaw) =

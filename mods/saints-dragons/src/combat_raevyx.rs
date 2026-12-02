@@ -132,6 +132,8 @@ struct State {
     ascend: bool,
     descend: bool,
     accelerate: bool,
+    key_pitch: bool,
+    pitch_seen: u64,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -205,6 +207,8 @@ impl Default for State {
             ascend: false,
             descend: false,
             accelerate: false,
+            key_pitch: false,
+            pitch_seen: 0,
         }
     }
 }
@@ -2274,6 +2278,7 @@ fn rider_start(
     state.start(attack, 0, [-yaw.sin(), 0.0, yaw.cos()]);
     if attack == Attack::Rend {
         state.accelerate = false;
+        state.key_pitch = false;
     }
     if attack == Attack::Beam {
         state.burst = 400;
@@ -2412,6 +2417,12 @@ pub fn rider_action(
             state.accelerate = phase != ACTION_RELEASED;
             state.movement_seen[2] = now;
         }
+        "moddedmc:mounted_use" => {
+            if phase == ACTION_RELEASED || rider_ready(&state) {
+                state.key_pitch = phase != ACTION_RELEASED;
+                state.pitch_seen = now;
+            }
+        }
         _ => {}
     }
     state.save(mob);
@@ -2429,6 +2440,11 @@ pub fn rider_movement(mob: Entity<'_>) -> (bool, bool, bool, bool) {
                 .storm_age
                 .is_some_and(|age| age < storm_timing(state.storm_air).1),
     )
+}
+
+pub(crate) fn rider_key_pitch(mob: Entity<'_>) -> bool {
+    let state = State::load(mob);
+    state.key_pitch && moddedmc_api::tick_count().saturating_sub(state.pitch_seen) <= 12
 }
 
 pub(crate) fn rescue_blocked(mob: Entity<'_>) -> bool {
@@ -2664,6 +2680,7 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
         state.ascend = false;
         state.descend = false;
         state.accelerate = false;
+        state.key_pitch = false;
     }
     if let Some(id) = rider {
         let now = moddedmc_api::tick_count();

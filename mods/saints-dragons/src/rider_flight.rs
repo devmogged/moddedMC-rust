@@ -579,6 +579,7 @@ mod tests {
             key_pitch: false,
             flight_speed: Some(0.75),
             wet: false,
+            submerged: false,
             launch_clear: false,
         };
         let v = motion("saintsdragons:raevyx", -981, -982, 1, [0.0; 3], input).unwrap();
