@@ -123,6 +123,23 @@ struct Stun {
 }
 
 const DATA: &str = "saintsdragons:taming_stun";
+const VOLITANS_FAILURES: &str = "saintsdragons:volitans_taming_failures";
+
+#[derive(Default, Deserialize, Serialize)]
+struct VolitansFailures {
+    count: i32,
+}
+
+fn record_volitans_failure(mob: Entity<'_>) {
+    let mut failures: VolitansFailures = mob
+        .data(VOLITANS_FAILURES)
+        .and_then(|bytes| fastnbt::from_bytes(&bytes).ok())
+        .unwrap_or_default();
+    failures.count = failures.count.saturating_add(1);
+    if let Ok(bytes) = fastnbt::to_bytes(&failures) {
+        mob.set_data(VOLITANS_FAILURES, &bytes);
+    }
+}
 
 impl Stun {
     fn load(mob: Entity<'_>) -> Option<Self> {
@@ -160,7 +177,8 @@ pub fn uses_stun(species: &str) -> bool {
 }
 
 pub(crate) fn volitans_stunned(mob: Entity<'_>) -> bool {
-    Stun::load(mob).is_some()
+    MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:volitans")
+        && Stun::load(mob).is_some()
 }
 
 fn text(template: &str, name: &str) -> String {
@@ -236,6 +254,9 @@ fn hold(world: World<'_>, mob: Entity<'_>) {
     }
     .save(mob);
     crate::roost::wake(mob, true, 200);
+    if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans") {
+        crate::combat_volitans::interrupt_for_stun(world, mob);
+    }
     lock(world, mob);
     if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
         effects.play_sound(
@@ -276,6 +297,10 @@ pub fn update(world: World<'_>, mob: Entity<'_>) {
         }
         return;
     };
+    if profile.kind == "saintsdragons:volitans" {
+        lock(world, mob);
+        crate::combat_volitans::ground_for_stun(mob);
+    }
     stun.remaining = stun.remaining.saturating_sub(1).max(0);
     if stun.awaiting {
         if stun.remaining > 0 {
@@ -473,16 +498,26 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     }
     .save(mob);
     crate::roost::wake(mob, true, 200);
+    if volitans {
+        crate::combat_volitans::interrupt_for_stun(click.world, mob);
+        lock(click.world, mob);
+    }
     let owner = mobs.uuid(player)?;
     let roll = random(1_000_000) as f64 / 10_000.0;
     if roll < chance(profile, item) && taming::tame(click.world, mob, owner) {
         clear_stun(mob);
+        if volitans {
+            mob.set_data(VOLITANS_FAILURES, &[]);
+        }
         if hearty {
             mob.add_effect("minecraft:regeneration", 200, 1, false, true);
         }
         taming::feed_particles(click.world, mob, true);
     } else {
         // `setRecoveryTarget(getMaxHealth())`.
+        if volitans {
+            record_volitans_failure(mob);
+        }
         Stun {
             awaiting: false,
             remaining: 40,
@@ -498,6 +533,14 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn volitans_failures_survive_save_independently_of_recovery() {
+        let saved = VolitansFailures { count: 3 };
+        let restored: VolitansFailures =
+            fastnbt::from_bytes(&fastnbt::to_bytes(&saved).unwrap()).unwrap();
+        assert_eq!(restored.count, 3);
+    }
 
     #[test]
     fn recovery_nbt_preserves_remaining_grace_and_target() {
@@ -523,6 +566,21 @@ mod tests {
         assert_eq!(chance(ignivorus, "minecraft:beef"), 20.0);
         assert_eq!(threshold(ignivorus, 450.0), 100.0);
         assert_eq!(threshold(ignivorus, 50.0), 50.0);
+        let volitans = profile("saintsdragons:volitans").unwrap();
+        assert_eq!(threshold(volitans, 160.0), 60.0);
+        for fish in [
+            "minecraft:cod",
+            "minecraft:salmon",
+            "minecraft:pufferfish",
+            "minecraft:tropical_fish",
+        ] {
+            assert_eq!(taming_chance(volitans.kind, fish), Some((20.0, 61)));
+        }
+        assert_eq!(
+            taming_chance(volitans.kind, taming::HEARTY_MEAL),
+            Some((30.0, 61))
+        );
+        assert_eq!(volitans.cooldowns.1, 24);
         assert!(uses_stun("volitans") && uses_stun("atroxiia") && !uses_stun("cindervane"));
         assert_eq!(
             text(raevyx.weakened, "Raevyx").replacen("%s", "60", 1),

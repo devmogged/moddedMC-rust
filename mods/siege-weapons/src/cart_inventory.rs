@@ -272,6 +272,9 @@ pub fn open(runtime: Runtime, world: World<'_>, uuid: [u8; 16], player: &Player<
 }
 
 pub fn valid(event: Validity<'_>) -> bool {
+    if crate::siege_table::is_menu(event.inventory) {
+        return crate::siege_table::valid(event);
+    }
     let (Some(&runtime), Ok(uuid)) = (RUNTIME.get(), <[u8; 16]>::try_from(event.context)) else {
         return false;
     };
@@ -301,7 +304,11 @@ pub fn route(context: &[u8], stack: &[u8]) -> u64 {
     }
 }
 
-pub fn action(_: Action<'_>) {}
+pub fn action(event: Action<'_>) {
+    if crate::siege_table::is_menu(event.inventory) {
+        crate::siege_table::action(event);
+    }
+}
 
 pub fn changed(mut event: ManagedChange<'_>) {
     let (Some(&runtime), Ok(uuid)) = (RUNTIME.get(), <[u8; 16]>::try_from(event.context)) else {
