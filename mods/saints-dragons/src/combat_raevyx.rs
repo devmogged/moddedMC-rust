@@ -2560,6 +2560,34 @@ fn supports_rider_action(state: &State) -> bool {
     state.active != Some(Attack::Rend)
 }
 
+/// The Java dodge cancels a dash after the water/rend guards, before checking its cooldown.
+fn prepare_rider_dodge(state: &mut State, wet: bool) -> bool {
+    if wet || !(rider_ready(state) || state.active == Some(Attack::Dash)) {
+        return false;
+    }
+    if state.active == Some(Attack::Dash) {
+        state.finish(false);
+    }
+    true
+}
+
+#[test]
+fn rider_dodge_cancels_dash_before_cooldown_but_not_in_water() {
+    let mut state = State {
+        active: Some(Attack::Dash),
+        hit_ids: vec![7],
+        hit_ticks: vec![3],
+        ..Default::default()
+    };
+    assert!(!prepare_rider_dodge(&mut state, true));
+    assert_eq!(state.active, Some(Attack::Dash));
+    assert!(prepare_rider_dodge(&mut state, false));
+    assert_eq!(state.active, None);
+    assert!(state.hit_ids.is_empty() && state.hit_ticks.is_empty());
+    state.active = Some(Attack::Rend);
+    assert!(!prepare_rider_dodge(&mut state, false));
+}
+
 #[test]
 fn ground_rend_rejects_rider_actions_until_it_ends() {
     let mut state = State::default();
@@ -2707,14 +2735,17 @@ pub fn rider_action(
             if phase == ACTION_PRESSED
                 && (rider_ready(&state) || state.active == Some(Attack::Dash)) =>
         {
-            if air::start_rider_dodge(
-                world,
-                mob,
-                view,
-                action.trim_start_matches("moddedmc:double_tap/"),
-            ) && state.active == Some(Attack::Dash)
-            {
-                state.finish(!view.on_ground);
+            let wet = mob.water_contact().map_or_else(
+                || crate::swim_route::wet(world, view.position),
+                |(water, _, _)| water,
+            );
+            if prepare_rider_dodge(&mut state, wet) {
+                air::start_rider_dodge(
+                    world,
+                    mob,
+                    view,
+                    action.trim_start_matches("moddedmc:double_tap/"),
+                );
             }
         }
         "saintsdragons:ability_tertiary" => match phase {

@@ -271,7 +271,7 @@ pub(super) fn start_rider_dodge(
     view: EntityView,
     direction: &str,
 ) -> bool {
-    if dodge_active(mob, 30) || crate::swim_route::wet(world, view.position) {
+    if dodge_active(mob, 30) {
         return false;
     }
     let Some((velocity, clip)) = rider_dodge_motion(view.yaw, !view.on_ground, direction) else {
