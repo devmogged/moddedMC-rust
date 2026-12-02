@@ -1904,11 +1904,7 @@ fn tick_attack(
             state.roar_next = age + 7 + random(6) as i32;
         }
         Attack::Dash => {
-            let speed = if state.rider.is_some() {
-                rider_dash_speed(age)
-            } else {
-                30.0 / 27.0
-            };
+            let speed = dash_speed(age, if state.rider.is_some() { 32.0 } else { 30.0 });
             if age % 4 == 0 {
                 crate::vfx::burst(
                     world,
@@ -2697,8 +2693,8 @@ fn ground_rend_rejects_rider_actions_until_it_ends() {
     assert!(supports_rider_action(&state));
 }
 
-fn rider_dash_speed(age: i32) -> f64 {
-    32.0 * 0.9_f64.powi(age - 1) / (0..27).map(|i| 0.9_f64.powi(i)).sum::<f64>()
+fn dash_speed(age: i32, distance: f64) -> f64 {
+    distance * 0.9_f64.powi(age - 1) / (0..27).map(|i| 0.9_f64.powi(i)).sum::<f64>()
 }
 
 fn rider_start(
@@ -3593,9 +3589,16 @@ mod tests {
 
     #[test]
     fn rider_dash_integrates_released_distance() {
-        let distance: f64 = (1..=27).map(rider_dash_speed).sum();
+        let distance: f64 = (1..=27).map(|age| dash_speed(age, 32.0)).sum();
         assert!((distance - 32.0).abs() < 1e-9);
-        assert!(rider_dash_speed(1) > rider_dash_speed(27));
+        assert!(dash_speed(1, 32.0) > dash_speed(27, 32.0));
+    }
+
+    #[test]
+    fn ai_dash_integrates_released_distance_with_drag() {
+        let distance: f64 = (1..=27).map(|age| dash_speed(age, 30.0)).sum();
+        assert!((distance - 30.0).abs() < 1e-9);
+        assert!((dash_speed(2, 30.0) / dash_speed(1, 30.0) - 0.9).abs() < 1e-9);
     }
 
     #[test]
