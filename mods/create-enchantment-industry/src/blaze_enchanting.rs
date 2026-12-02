@@ -401,8 +401,12 @@ pub(super) fn interact(ctx: &mut UseBlock<'_>, heat: usize) -> BlockUseResult {
     let Some(slot) = player.player_selected_slot() else {
         return BlockUseResult::Fail;
     };
-    let Some(before) = player.player_inventory_stack(slot) else {
-        return BlockUseResult::Fail;
+    // An empty inventory slot is reported as None; the transaction uses an
+    // empty preimage to require that it is still empty at commit time.
+    let before = match player.player_inventory_stack(slot) {
+        Some(bytes) => bytes,
+        None if ctx.stack.count() == 0 => Vec::new(),
+        None => return BlockUseResult::Fail,
     };
     if ctx.stack.count() == 0 {
         if !before.is_empty()
