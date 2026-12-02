@@ -402,6 +402,31 @@ fn jousting_armor(slot: u32, item: &str) -> bool {
     )
 }
 
+fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
+    let id = format!("magistuarmory:{}", armor.id);
+    let attributes = [
+        ("armor", armor.defense),
+        ("armor_toughness", armor.toughness),
+        ("knockback_resistance", armor.knockback),
+    ]
+    .into_iter()
+    .filter(|(_, amount)| *amount != 0.0)
+    .map(|(attribute, amount)| modifier(&id, attribute, amount, armor.slot))
+    .collect();
+    let mut components =
+        equipment_components(armor.durability, armor.enchant, armor.repair, attributes);
+    if let Some(color) = armor_color(armor.id) {
+        components.insert("minecraft:dyed_color".into(), Value::Int(color));
+    }
+    if (36..=39).any(|slot| jousting_armor(slot, &id)) {
+        components.insert(
+            "minecraft:lore".into(),
+            Value::List(vec![penalty_lore_line("Slow movement speed")]),
+        );
+    }
+    components
+}
+
 fn armor_color(path: &str) -> Option<i32> {
     Some(match path {
         "stechhelm" | "jousting_boots" | "jousting_leggings" | "jousting_chestplate" => 0xf5f5f5,
@@ -523,22 +548,13 @@ impl Mod for EpicKnights {
             catalog::CORRUPTED,
         )?;
         for armor in catalog::ARMOR {
-            let id = format!("magistuarmory:{}", armor.id);
-            let attributes = [
-                ("armor", armor.defense),
-                ("armor_toughness", armor.toughness),
-                ("knockback_resistance", armor.knockback),
-            ]
-            .into_iter()
-            .filter(|(_, amount)| *amount != 0.0)
-            .map(|(attribute, amount)| modifier(&id, attribute, amount, armor.slot))
-            .collect();
-            let mut components =
-                equipment_components(armor.durability, armor.enchant, armor.repair, attributes);
-            if let Some(color) = armor_color(armor.id) {
-                components.insert("minecraft:dyed_color".into(), Value::Int(color));
-            }
-            register_equipment(reg, armor.id, &label(armor.id), armor.carrier, components)?;
+            register_equipment(
+                reg,
+                armor.id,
+                &label(armor.id),
+                armor.carrier,
+                armor_components(armor),
+            )?;
         }
         for path in catalog::DECORATIONS {
             register_equipment(
@@ -563,6 +579,9 @@ impl Mod for EpicKnights {
 }
 
 moddedmc_api::export_mod!(EpicKnights);
+
+#[cfg(test)]
+mod armor_release_tests;
 
 #[cfg(test)]
 mod tests {
