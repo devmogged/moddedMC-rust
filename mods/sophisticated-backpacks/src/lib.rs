@@ -1297,7 +1297,7 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
         || tank::index(ctx.page).is_some()
         || battery::index(ctx.page).is_some()
         || processing::anvil_index(ctx.page).is_some()
-        || ctx.page == processing::SMELTING_PAGE
+        || processing::cooking_page_kind(ctx.page).is_some()
     {
         return true;
     }
@@ -1341,7 +1341,7 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     {
         return false;
     }
-    if ctx.page == processing::SMELTING_PAGE {
+    if processing::cooking_page_kind(ctx.page).is_some() {
         ctx.link.is_none() && slot < 2 && processing::safe_stack(stack)
     } else if tank::index(ctx.page).is_some() {
         ctx.link.is_none() && tank::accepts(usize::from(slot), stack)
@@ -1380,14 +1380,12 @@ fn route(context: &[u8], stack: &[u8]) -> u64 {
     if ctx.slots > PAGE_SIZE {
         return 0;
     }
-    if ctx.page == processing::SMELTING_PAGE && processing::safe_stack(stack) {
+    if let Some(kind) = processing::cooking_page_kind(ctx.page)
+        && processing::safe_stack(stack)
+    {
         // Fuel has a dedicated destination; the input's recipe is checked
         // against the live world again in the managed change transaction.
-        return if crafting::require().is_ok_and(|craft| {
-            craft
-                .cooking_fuel(crafting::CookingKind::Smelting, stack)
-                .is_some()
-        }) {
+        return if crafting::require().is_ok_and(|craft| craft.cooking_fuel(kind, stack).is_some()) {
             2
         } else {
             1
@@ -1441,17 +1439,17 @@ fn changed(mut event: ManagedChange<'_>) {
         .take(ctx.slots)
         .map(|slot| slot.map(<[u8]>::to_vec))
         .collect();
-    if ctx.page == processing::SMELTING_PAGE {
+    if let Some(kind) = processing::cooking_page_kind(ctx.page) {
         if ctx.link.is_some() || !store.valid_context(ctx) {
             return;
         }
         let Some(bag) = store.bags.get_mut(&ctx.bag) else {
             return;
         };
-        let Some((index, mut state)) = processing::Smelting::in_bag(bag) else {
+        let Some((index, mut state)) = processing::Smelting::on_page(bag, ctx.page) else {
             return;
         };
-        let Some(xp) = state.replace_slots(world, &before, &slots) else {
+        let Some(xp) = state.replace_slots(world, kind, &before, &slots) else {
             return;
         };
         let Some(raw) = bag.upgrades[index]
@@ -1955,7 +1953,8 @@ fn open(
     let selector = (SELECTOR..SELECTOR + UPGRADES).contains(&page);
     let choice_page = processing::is_choice_page(page);
     let anvil_slot = processing::anvil_index(page);
-    let smelting_page = page == processing::SMELTING_PAGE;
+    let cooking_kind = processing::cooking_page_kind(page);
+    let smelting_page = cooking_kind.is_some();
     let jukebox_index = jukebox_slot(page);
     let tank_slot = tank::index(page);
     let battery_slot = battery::index(page);
@@ -2021,7 +2020,9 @@ fn open(
         return false;
     }
     if smelting_page
-        && (parent.is_some() || link.is_some() || processing::Smelting::in_bag(bag).is_none())
+        && (parent.is_some()
+            || link.is_some()
+            || processing::Smelting::on_page(bag, page).is_none())
     {
         return false;
     }
@@ -2062,7 +2063,7 @@ fn open(
         .and_then(|index| processing::Anvil::decode(bag.upgrades.get(index)?.as_deref()?));
     let anvil_preview = anvil_state.as_ref().and_then(|state| state.preview(player));
     let smelting_state = smelting_page
-        .then(|| processing::Smelting::in_bag(&bag))
+        .then(|| processing::Smelting::on_page(&bag, page))
         .flatten();
     let tank_state =
         tank_slot.and_then(|index| tank::Tank::decode(bag.upgrades.get(index)?.as_deref()?));
@@ -2418,16 +2419,14 @@ fn open(
                         "minecraft:anvil",
                     );
                 } else if parent.is_none()
+                    && let Some(kind) = raw.as_deref().and_then(processing::basic_cooking_kind)
                     && raw
                         .as_deref()
                         .and_then(processing::Smelting::decode)
                         .is_some()
                 {
-                    control(
-                        9 + slot as u8,
-                        u64::from(processing::SMELTING_PAGE),
-                        "minecraft:furnace",
-                    );
+                    let (page, _, icon) = processing::cooking_tab(kind);
+                    control(9 + slot as u8, u64::from(page), icon);
                 }
             }
         }
@@ -2590,8 +2589,9 @@ fn open(
                 "stonecutting"
             }
         )
-    } else if smelting_page {
-        format!("{prefix}Smelting - input | fuel | output")
+    } else if let Some(kind) = cooking_kind {
+        let (_, title, _) = processing::cooking_tab(kind);
+        format!("{prefix}{title} - input | fuel | output")
     } else if anvil_slot.is_some() {
         format!(
             "{prefix}Anvil - {}",
@@ -3019,9 +3019,12 @@ fn action(event: Action<'_>) {
         }
     } else if ctx.page == UPGRADES
         && ctx.link.is_none()
-        && event.tag == u64::from(processing::SMELTING_PAGE)
+        && u8::try_from(event.tag)
+            .ok()
+            .and_then(processing::cooking_page_kind)
+            .is_some()
     {
-        Destination::Page(processing::SMELTING_PAGE)
+        Destination::Page(event.tag as u8)
     } else if ctx.page == UPGRADES && ctx.link.is_none() && (64..71).contains(&event.tag) {
         Destination::Page(tank::FIRST_PAGE + (event.tag - 64) as u8)
     } else if ctx.page == UPGRADES && ctx.link.is_none() && (72..79).contains(&event.tag) {
@@ -3462,12 +3465,12 @@ fn tick_cooking(world: World<'_>, host: &Host, owner: Owner, id: u64, tier: u8) 
             if ctx.bag != id
                 || (ctx.page > UPGRADES
                     && ctx.page != processing::PAGE
-                    && ctx.page != processing::SMELTING_PAGE)
+                    && processing::cooking_page_kind(ctx.page).is_none())
             {
                 return None;
             }
-            let smelting = processing::Smelting::in_bag(bag);
-            let page = if ctx.page == processing::SMELTING_PAGE {
+            let smelting = processing::Smelting::on_page(bag, ctx.page);
+            let page = if processing::cooking_page_kind(ctx.page).is_some() {
                 smelting.as_ref()?.1.slots.as_slice()
             } else {
                 bag.page(ctx.page)?
@@ -3516,7 +3519,7 @@ fn tick_cooking(world: World<'_>, host: &Host, owner: Owner, id: u64, tier: u8) 
         true
     };
     let native_projection = context.is_some_and(|ctx| {
-        ctx.page == processing::SMELTING_PAGE || (native_view && ctx.page != UPGRADES)
+        processing::cooking_page_kind(ctx.page).is_some() || (native_view && ctx.page != UPGRADES)
     });
     let committed = if native_projection
         && let (Some(ctx), Some(projection), Some(&kind)) = (context, &projection, KIND.get())
@@ -3532,7 +3535,7 @@ fn tick_cooking(world: World<'_>, host: &Host, owner: Owner, id: u64, tier: u8) 
             take: true,
             insert: true,
         });
-        if ctx.page == processing::SMELTING_PAGE {
+        if processing::cooking_page_kind(ctx.page).is_some() {
             access[2].insert = false;
         }
         host.menus
