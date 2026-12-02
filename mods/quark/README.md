@@ -19,11 +19,21 @@ NeoForge's default-enabled recipe flags. The native port currently uses the defa
 module settings; Zeta's configurable flags are not yet implemented.
 
 The stage is scenario-verified for actual charcoal compression/uncompression, survival placement,
-charcoal loot and mining tag, all three stick axes, and restart. The registered content is not
-full module parity: fuel registration (16,000/24,000/900 ticks), exact block flammability and lava
-ignition, infinite burning, composting, and the glowberry sack's light level 14 are still missing
-host capabilities. Its current carrier emits 15. Config toggles and real-client visual/sound
-checks are outstanding.
+charcoal loot and mining tag, all three stick axes, and restart. The native interfaces added by
+#279 also restore fuel (16,000/24,000/900 ticks), Zeta's wood and wool fire spread and burn odds,
+lava ignition, infinite burning, all ten guaranteed compostables, and light emission 14 for
+glowberry sacks and 15 for blaze lanterns. The optional `config/quark/compressed-blocks.json`
+accepts `burnsForever`, `charcoalBlockFuelTime`, `blazeLanternFuelTime` and `stickBlockFuelTime`;
+omitted keys retain release defaults, zero disables fuel, and the engine limits fuel times to
+65,535 ticks. Invalid configurations log an error and use release defaults. Per-block module
+flags, larger fuel times and real-client visual/sound checks are outstanding.
+
+`quark-compressed-properties.txt` passed on engine tree `c2093b1b8cd1f7de9e12fff8cdc43c185127df62`
+with all three furnace durations, ten positive and two negative hopper compost checks, enclosed
+light measurements, fire persistence, stick combustion, positive/negative lava ignition and
+restart. SHA-256: MMC `742242BED9CAB68D96FAFD806A6F1D7C3BEAEAC369F6C14DF87B3B8728BBEB26`,
+scenario `836A4A9292271F8E058CB1F6E4E8E77509202DEC38748BBFC8D839E64AED1851`, log
+`FE513F8D3D6873FE86B8DE182FFE6E1F91BDA13A981EAC4D9B7C108CCDF56468`.
 
 ## Vertical planks
 

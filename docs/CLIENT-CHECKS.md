@@ -29,7 +29,7 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Use the Java 26.3 client with the matching companion and the local Quark 4.1-489 asset jar. Compare all 19 compressed block and inventory models against that release, particularly charcoal, glowberry sacks, blaze lantern and bonded leather.
 - Craft one charcoal block from nine charcoal, then uncompress it. Expect the same nine charcoal and no extra item. Place sugar cane, cactus, chorus fruit and stick blocks against top, east and north faces. Expect the three axis textures, full cube collision, wood sound and orientation to persist across restart.
-- Mine charcoal with a pickaxe and compare block drops, tool requirement and break sound. Check the fruit crates, sacks, bonded leather and rabbit hide with their release mining tools. Bot verified representative crafting, placement, loot and restart. Fuel values, fire behavior, composting, exact glowberry light level, module configuration and manual appearance checks remain pending.
+- Mine charcoal with a pickaxe and compare block drops, tool requirement and break sound. Check the fruit crates, sacks, bonded leather and rabbit hide with their release mining tools. Bot verified representative crafting, placement, loot and restart. The live properties scenario also verifies all three fuel times, guaranteed composting and rejected items, persistent fire, lava ignition, and adjacent propagated light. Check the furnace/composter UI, actual flame rendering, glowberry/blaze appearance and sounds on the official client. Per-block module configuration remains pending.
 
 ## Quark vertical planks (issue #270; pending manual execution)
 
