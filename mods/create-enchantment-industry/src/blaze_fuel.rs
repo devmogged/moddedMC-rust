@@ -51,6 +51,7 @@ pub fn place(ctx: Placement<'_>) -> Option<u32> {
 }
 pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     c.require_extension(WorldExtension::ContentEntityReplacement)?;
+    moddedmc_api::player_transactions::require()?;
     let _ = CONTENT.set(c);
     Ok(())
 }
@@ -237,7 +238,7 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Pass;
     };
     if ctx.stack.count() == 0 {
-        return BlockUseResult::Pass;
+        return crate::blaze_enchanting::interact(ctx, current);
     }
     let Some(stack) = ctx
         .stack
@@ -252,7 +253,7 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let creative_fuel = id == "create:creative_blaze_cake";
     let ordinary_fuel = fuel(id);
     if !creative_fuel && ordinary_fuel.is_none() {
-        return BlockUseResult::Pass;
+        return crate::blaze_enchanting::interact(ctx, current);
     }
     let Some(old) = ctx
         .world
@@ -334,12 +335,16 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         let Some((_, current)) = kind(old.state) else {
             return false;
         };
-        if let Ok(data) = fastnbt::from_bytes::<Tag>(&old.nbt)
-            && !creative(&data)
-            && let Some(amounts) = amounts(&data)
-            && heat(amounts) != current
+        if let Ok(mut data) = fastnbt::from_bytes::<Tag>(&old.nbt)
+            && let Some(mut amounts) = amounts(&data)
         {
-            commit(world, pos, &old, &data, heat(amounts));
+            let is_creative = creative(&data);
+            let changed =
+                crate::blaze_enchanting::tick(&mut data, &mut amounts, current, is_creative);
+            let next = if is_creative { current } else { heat(amounts) };
+            if (changed || next != current) && store(&mut data, amounts).is_some() {
+                commit(world, pos, &old, &data, next);
+            }
         }
         true
     });

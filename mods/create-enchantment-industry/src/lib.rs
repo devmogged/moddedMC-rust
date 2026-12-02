@@ -1,3 +1,4 @@
+mod blaze_enchanting;
 mod blaze_fuel;
 mod content;
 mod disenchant;
@@ -11,6 +12,7 @@ pub mod grinding;
 mod grindstone_machine;
 mod hand_polishing;
 mod hatch_controls;
+mod legacy_enchantments;
 mod printer;
 
 moddedmc_api::export_mod!(content::EnchantmentIndustry);
