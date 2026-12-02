@@ -2,6 +2,8 @@
 
 Source: ewewukek/mc-musketmod, NeoForge 1.21.1 tag 1.21.1-1.5.4, commit 3b2c268798491182d4da6fdad6a772542d5cfaa4 (MIT). Source license is retained. Original models, textures and audio are not redistributed; vanilla carriers and stock sound effects are used.
 
+Release rechecked 2026-12-02: [original CurseForge project](https://www.curseforge.com/minecraft/mc-mods/ewewukeks-musket-mod/files/all) still lists 1.21.1-NeoForge-1.5.4 as its latest release.
+
 Implemented in code:
 - Seven items, five gun durability values, bayonet attributes, nine source recipes, enchantment and gameplay data.
 - Native weapon/tool components charge one durability for successful melee hits and nonzero-hardness mining, or two for the scoped musket; firing still costs one. Mining uses ordinary item speed and allows creative block breaking.
@@ -9,6 +11,7 @@ Implemented in code:
 - Owned native controlled projectiles: view-direction dispersion, per-tick gravity/drag, water attenuation, swept collisions, tagged headshots, nine-pellet blunderbuss, Power/Flame, one wear per shot and smoke/sound feedback. Partial spawn failures discard their carriers before returning.
 - Confirmed block collisions apply upstream tagged no-drop destruction or resource drops using the existing collider raycast and block destruction interface. TNT priming is still unavailable.
 - Additive vanilla chest loot registration with source template and pistol probabilities. Two outpost ammo rolls use fixed three cartridges instead of uniform 1–5, preserving the expected count but not the distribution.
+- Pure mob gun rules: pillager 20% and non-Easy skeleton 5% equipment table selection, native goal decision logic for approach/strafe/reload/fire and difficulty-dependent spread/delays, and drop-compensated aim. The original equipment tables and dispenser projectile profile are already present. These rules are unit-testable, not registered as live vanilla behavior; see HOST-REQUIREMENTS.md.
 
 Remaining parity:
 - No elapsed use progress callbacks or full-inventory atomic cartridge debit: partial reloads cancel rather than preserving source stages.
