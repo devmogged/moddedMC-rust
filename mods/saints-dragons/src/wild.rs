@@ -78,11 +78,17 @@ pub fn forget(id: i32) {
 pub(crate) fn active(mob: Entity<'_>) -> bool {
     Rodeo::load(mob).remaining > 0
         && wild_adult(mob)
-        && MOBS.get().is_some_and(|mobs| !mobs.passengers(mob).is_empty())
+        && MOBS
+            .get()
+            .is_some_and(|mobs| !mobs.passengers(mob).is_empty())
 }
 
 pub(crate) fn ride_clip(wet: bool) -> &'static str {
-    if wet { "thrashing_underwater" } else { "bucking" }
+    if wet {
+        "thrashing_underwater"
+    } else {
+        "bucking"
+    }
 }
 
 fn stop_ride_motion(mob: Entity<'_>) {
@@ -172,8 +178,7 @@ fn roll(percent: f64) -> bool {
 }
 
 fn wild_adult(mob: Entity<'_>) -> bool {
-    mob.flags() & ENTITY_ALIVE != 0
-        && !taming::is_tamed(mob) && !crate::eggs::is_juvenile(mob)
+    mob.flags() & ENTITY_ALIVE != 0 && !taming::is_tamed(mob) && !crate::eggs::is_juvenile(mob)
 }
 
 /// `VarasuchusInteractionHandler.handleUntamedInteraction`: all ordinary clicks
@@ -453,7 +458,8 @@ fn finish(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     }
     .save(mob);
     rider.stop_riding();
-    if rider.vehicle().is_none() && rider.flags() & ENTITY_ALIVE != 0
+    if rider.vehicle().is_none()
+        && rider.flags() & ENTITY_ALIVE != 0
         && let (Some(at), Some(from)) = (mob.view(), rider.view())
     {
         rider.change(&EntityChange {
@@ -475,10 +481,7 @@ fn finish(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
 }
 
 fn buck_velocity(at: [f64; 3], from: [f64; 3], yaw: f32) -> [f64; 3] {
-    let (dx, dz) = (
-        from[0] - at[0],
-        from[2] - at[2],
-    );
+    let (dx, dz) = (from[0] - at[0], from[2] - at[2]);
     let length = dx.hypot(dz);
     let (dx, dz) = if length > 1.0e-2 {
         (dx / length, dz / length)
@@ -495,7 +498,10 @@ mod tests {
 
     #[test]
     fn wild_ride_finishes_once_after_90_ticks_and_uses_water_clip() {
-        let mut state = Rodeo { remaining: 90, cooldown: 0 };
+        let mut state = Rodeo {
+            remaining: 90,
+            cooldown: 0,
+        };
         for _ in 0..89 {
             assert!(!state.tick_attempt());
         }
@@ -505,11 +511,11 @@ mod tests {
         assert_eq!(ride_clip(true), "thrashing_underwater");
         let actual = buck_velocity([0.0; 3], [3.0, 2.0, 4.0], 0.0);
         for (a, b) in actual.into_iter().zip([0.6, 1.25, 0.8]) {
-            assert!((a-b).abs() < 1e-9);
+            assert!((a - b).abs() < 1e-9);
         }
         let actual = buck_velocity([0.0; 3], [0.0; 3], 0.0);
         for (a, b) in actual.into_iter().zip([0.0, 1.25, -1.0]) {
-            assert!((a-b).abs() < 1e-9);
+            assert!((a - b).abs() < 1e-9);
         }
     }
 

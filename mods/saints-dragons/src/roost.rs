@@ -318,9 +318,19 @@ fn owner_durations(name: &str) -> Option<(u64, u64, u64, u64)> {
     })
 }
 
-fn sleep_sit_durations(name: &str, wet: bool, ordered: bool, fully_seated: bool, down: u64, up: u64) -> (u64, u64) {
+fn sleep_sit_durations(
+    name: &str,
+    wet: bool,
+    ordered: bool,
+    fully_seated: bool,
+    down: u64,
+    up: u64,
+) -> (u64, u64) {
     if name == "varasuchus" {
-        (if ordered && fully_seated { 0 } else { down }, if ordered { 0 } else { up })
+        (
+            if ordered && fully_seated { 0 } else { down },
+            if ordered { 0 } else { up },
+        )
     } else if wet || ordered {
         (0, 0)
     } else {
@@ -441,8 +451,14 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     let all = lock.get_or_insert_default();
     if can_sleep && wants_sleep && !all.contains_key(&mob.id()) {
         let ordered = taming::order_name(mob) == "stay";
-        let (sit_down, sit_up) = sleep_sit_durations(name, wet, ordered,
-            name == "varasuchus" && crate::combat_varasuchus::seated(mob), sit_down, sit_up);
+        let (sit_down, sit_up) = sleep_sit_durations(
+            name,
+            wet,
+            ordered,
+            name == "varasuchus" && crate::combat_varasuchus::seated(mob),
+            sit_down,
+            sit_up,
+        );
         let snapshot = taming::sleep_lock_command(mob, name);
         pressure.command_snapshot = snapshot;
         if let Ok(nbt) = fastnbt::to_bytes(&pressure) {
@@ -1093,10 +1109,22 @@ mod tests {
 
     #[test]
     fn varasuchus_sleep_waits_for_seating_and_preserves_sit_command() {
-        assert_eq!(sleep_sit_durations("varasuchus", false, true, false, 22, 22), (22, 0));
-        assert_eq!(sleep_sit_durations("varasuchus", false, true, true, 22, 22), (0, 0));
-        assert_eq!(sleep_sit_durations("varasuchus", false, false, false, 22, 22), (22, 22));
-        assert_eq!(sleep_sit_durations("volitans", true, false, false, 51, 26), (0, 0));
+        assert_eq!(
+            sleep_sit_durations("varasuchus", false, true, false, 22, 22),
+            (22, 0)
+        );
+        assert_eq!(
+            sleep_sit_durations("varasuchus", false, true, true, 22, 22),
+            (0, 0)
+        );
+        assert_eq!(
+            sleep_sit_durations("varasuchus", false, false, false, 22, 22),
+            (22, 22)
+        );
+        assert_eq!(
+            sleep_sit_durations("volitans", true, false, false, 51, 26),
+            (0, 0)
+        );
     }
 
     #[test]

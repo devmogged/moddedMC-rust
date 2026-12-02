@@ -206,14 +206,19 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, damage_type: &str, amount: f32) -
 }
 
 fn rejects_dying_damage(kind: Option<&str>, flags: u32) -> bool {
-    matches!(kind, Some("saintsdragons:ignivorus" | crate::wild::VARASUCHUS))
-        && flags & ENTITY_ALIVE == 0
+    matches!(
+        kind,
+        Some("saintsdragons:ignivorus" | crate::wild::VARASUCHUS)
+    ) && flags & ENTITY_ALIVE == 0
 }
 
 #[test]
 fn varasuchus_rejects_damage_while_dying() {
     assert!(rejects_dying_damage(Some(crate::wild::VARASUCHUS), 0));
-    assert!(!rejects_dying_damage(Some(crate::wild::VARASUCHUS), ENTITY_ALIVE));
+    assert!(!rejects_dying_damage(
+        Some(crate::wild::VARASUCHUS),
+        ENTITY_ALIVE
+    ));
     assert!(rejects_dying_damage(Some("saintsdragons:ignivorus"), 0));
     assert!(!rejects_dying_damage(Some("saintsdragons:nulljaw"), 0));
 }

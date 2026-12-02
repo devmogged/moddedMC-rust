@@ -3893,11 +3893,30 @@ mod tests {
     #[test]
     fn varasuchus_female_death_preserves_base_loot_and_adds_egg_chance() {
         assert_eq!(female_death_table("saintsdragons:varasuchus", false), None);
-        assert_eq!(female_death_table("saintsdragons:varasuchus", true), Some("saintsdragons:entities/varasuchus_female"));
-        let table: serde_json::Value = serde_json::from_str(include_str!("../resources/data/saintsdragons/loot_table/entities/varasuchus_female.json")).unwrap();
-        assert_eq!(table["pools"][0]["entries"][0]["value"], "saintsdragons:entities/varasuchus");
-        assert_eq!(table["pools"][1]["entries"][0]["name"], "saintsdragons:varasuchus_egg");
-        assert!((table["pools"][1]["conditions"][0]["chance"].as_f64().unwrap() - 0.12).abs() < 1e-8);
+        assert_eq!(
+            female_death_table("saintsdragons:varasuchus", true),
+            Some("saintsdragons:entities/varasuchus_female")
+        );
+        let table: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/saintsdragons/loot_table/entities/varasuchus_female.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            table["pools"][0]["entries"][0]["value"],
+            "saintsdragons:entities/varasuchus"
+        );
+        assert_eq!(
+            table["pools"][1]["entries"][0]["name"],
+            "saintsdragons:varasuchus_egg"
+        );
+        assert!(
+            (table["pools"][1]["conditions"][0]["chance"]
+                .as_f64()
+                .unwrap()
+                - 0.12)
+                .abs()
+                < 1e-8
+        );
     }
 
     #[test]

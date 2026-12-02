@@ -318,12 +318,17 @@ impl SitTransition {
     }
 
     fn clip(self) -> Option<&'static str> {
-        self.transition.map(|(clip, _)| clip).or((self.progress > 0).then_some("sit"))
+        self.transition
+            .map(|(clip, _)| clip)
+            .or((self.progress > 0).then_some("sit"))
     }
 }
 
 pub(crate) fn sit_clip(mob: Entity<'_>) -> Option<&'static str> {
-    snapshot(mob).sitting.clip().map(|clip| phase_sit_clip(clip, Saved::load(mob).phase_two))
+    snapshot(mob)
+        .sitting
+        .clip()
+        .map(|clip| phase_sit_clip(clip, Saved::load(mob).phase_two))
 }
 
 fn phase_sit_clip(clip: &'static str, phase_two: bool) -> &'static str {
@@ -485,7 +490,12 @@ struct WaterHistory {
     out_of_water: u16,
 }
 impl WaterHistory {
-    fn wants_water(self, burning: bool, wounded_with_target: bool, roll: impl FnOnce() -> u64) -> bool {
+    fn wants_water(
+        self,
+        burning: bool,
+        wounded_with_target: bool,
+        roll: impl FnOnce() -> u64,
+    ) -> bool {
         burning || wounded_with_target || (self.out_of_water > 1000 && roll() < 8)
     }
 
@@ -507,16 +517,24 @@ impl WaterHistory {
 }
 
 pub(crate) fn prefers_water(mob: Entity<'_>, burning: bool, wounded_with_target: bool) -> bool {
-    snapshot(mob).water_history.wants_water(burning, wounded_with_target, || crate::ai::random(100))
+    snapshot(mob)
+        .water_history
+        .wants_water(burning, wounded_with_target, || crate::ai::random(100))
 }
 
 pub(crate) fn prefers_land(mob: Entity<'_>, owner_ashore: bool) -> bool {
-    snapshot(mob).water_history.wants_land(owner_ashore, || crate::ai::random(100))
+    snapshot(mob)
+        .water_history
+        .wants_land(owner_ashore, || crate::ai::random(100))
 }
 
 #[test]
 fn water_preferences_match_strict_java_thresholds() {
-    let mut history = WaterHistory { out_of_water: 1000, in_water: 1200, ..WaterHistory::default() };
+    let mut history = WaterHistory {
+        out_of_water: 1000,
+        in_water: 1200,
+        ..WaterHistory::default()
+    };
     assert!(!history.wants_water(false, false, || 0));
     assert!(history.wants_water(true, false, || 99));
     assert!(history.wants_water(false, true, || 99));
@@ -657,7 +675,12 @@ fn varasuchus_binding_requires_unlocked_nonaccelerating_dragon() {
     s.flex_end = 11;
     assert!(s.binder_blocked(10));
     assert!(!s.binder_blocked(11));
-    s.active = Some(Running { attack: Attack::Shift, start: 10, end: 31, clip: "shift" });
+    s.active = Some(Running {
+        attack: Attack::Shift,
+        start: 10,
+        end: 31,
+        clip: "shift",
+    });
     assert!(s.binder_blocked(11));
     assert!(!s.binder_blocked(31));
 }
@@ -2145,7 +2168,9 @@ pub fn ability_tick(world: World<'_>, mob: Entity<'_>) {
     }
     if let Some(view) = mob.view() {
         let in_water = wet(world, mob, view.position);
-        let mounted = MOBS.get().is_some_and(|mobs| !mobs.passengers(mob).is_empty());
+        let mounted = MOBS
+            .get()
+            .is_some_and(|mobs| !mobs.passengers(mob).is_empty());
         if mounted && taming::order_name(mob) == "stay" {
             taming::set_follow(mob);
         }
