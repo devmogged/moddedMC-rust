@@ -91,6 +91,7 @@ pub fn spawn_allowed(kind: &str) -> bool {
             super::stradpole::KIND => 3,
             super::dropbear::KIND => 1,
             super::enderiophage::KIND => 2,
+            super::catfish::KIND => 2,
             _ => 0,
         })
     });

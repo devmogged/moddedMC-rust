@@ -6,6 +6,7 @@ mod bison;
 mod bunfungus;
 mod cachalot_echo;
 mod cachalot_whale;
+mod catfish;
 mod comb_jelly;
 pub mod config;
 mod cosmaw;
@@ -13,6 +14,7 @@ mod cosmic_cod;
 mod crocodile;
 mod crow;
 mod desert;
+mod devils_hole_pupfish;
 mod dropbear;
 mod eggs;
 mod enderiophage;
@@ -212,6 +214,10 @@ fn hurt(
     absorbed: f32,
     final_damage: f32,
 ) {
+    if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(catfish::KIND) {
+        catfish::hurt(world, mob);
+        return;
+    }
     if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(cosmic_cod::KIND) {
         cosmic_cod::hurt(mob);
         return;
@@ -378,6 +384,12 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if devils_hole_pupfish::owns(key) {
+        return devils_hole_pupfish::goal(phase, key, world, mob);
+    }
+    if catfish::owns(key) {
+        return catfish::goal(phase, key, world, mob);
+    }
     if gelada_monkey::owns(key) {
         return gelada_monkey::goal(phase, key, world, mob);
     }
@@ -692,6 +704,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    if check.kind == devils_hole_pupfish::KIND {
+        return devils_hole_pupfish::spawn_rule(world, check);
+    }
     if check.kind == bunfungus::KIND {
         return bunfungus::spawn_rule(world, check);
     }
@@ -703,6 +718,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     }
     if !config::spawn_allowed(check.kind) {
         return false;
+    }
+    if check.kind == catfish::KIND {
+        return catfish::spawn_rule(world, check);
     }
     if check.kind == giant_squid::KIND {
         return giant_squid::spawn_rule(world, check);
@@ -941,6 +959,8 @@ impl Mod for AlexsMobs {
         stradpole::require()?;
         platypus::require()?;
         terrapin::require()?;
+        devils_hole_pupfish::require()?;
+        catfish::require()?;
         rocky_roller::require()?;
         cachalot_whale::require()?;
         tasmanian_devil::require()?;
@@ -1051,6 +1071,8 @@ impl Mod for AlexsMobs {
         stradpole::register(reg)?;
         platypus::register(reg)?;
         terrapin::register(reg)?;
+        devils_hole_pupfish::register(reg)?;
+        catfish::register(reg)?;
         rocky_roller::register(reg)?;
         cachalot_whale::register(reg)?;
         tasmanian_devil::register(reg)?;
@@ -1291,6 +1313,15 @@ mod tests {
             terrapin::TEMPT,
             terrapin::WANDER,
             terrapin::MATE,
+            devils_hole_pupfish::WATER,
+            devils_hole_pupfish::MOSS,
+            devils_hole_pupfish::CHASE,
+            devils_hole_pupfish::SWIM,
+            catfish::WATER,
+            catfish::FOOD,
+            catfish::TEMPT,
+            catfish::LANTERN,
+            catfish::BOTTOM,
             rocky_roller::MELEE,
             rocky_roller::IDLE_ROLL,
             rocky_roller::ROLL,

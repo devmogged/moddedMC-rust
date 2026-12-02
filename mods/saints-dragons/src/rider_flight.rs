@@ -141,7 +141,7 @@ struct Roll {
     smoothed: f64,
 }
 
-/// Cindervane retains its flight momentum briefly on entering water.
+/// Flight momentum retained on entering water.
 #[derive(Default)]
 struct WaterFlight {
     ticks: u32,
@@ -240,6 +240,18 @@ pub(crate) fn forget(id: i32) {
         .as_mut()
     {
         sessions.remove(&id);
+    }
+}
+
+pub(crate) fn hold_locked_raevyx(id: i32, rider: i32, now: u64) {
+    let mut lock = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(session) = lock.as_mut().and_then(|sessions| sessions.get_mut(&id))
+        && session.rider == rider
+        && now.saturating_sub(session.tick) <= 1
+    {
+        session.tick = now;
+        session.diving = false;
+        session.roll = Roll::default();
     }
 }
 
@@ -387,11 +399,7 @@ pub(crate) fn motion(
         _ => (23, 0, 0.55, p.ascend * 0.85, 0.45, false),
     };
     let mut current = current;
-    if input.grounded
-        && session.airborne
-        && now >= session.takeoff_until
-        && !(matches!(kind, crate::CINDERVANE | "saintsdragons:ignivorus") && input.wet)
-    {
+    if input.grounded && session.airborne && now >= session.takeoff_until && !input.wet {
         session.airborne = false;
         session.last_landing = Some(now);
         session.throttle = Throttle::default();
@@ -436,9 +444,14 @@ pub(crate) fn motion(
             session.takeoff_until = now + duration;
             current[1] = current[1].max(0.45);
         }
-        return Some(ignivorus_swim(current, &input, session.airborne));
+        return Some(rider_swim(current, &input, session.airborne));
     }
-    if kind == crate::CINDERVANE && input.wet {
+    let raevyx = kind == "saintsdragons:raevyx";
+    if (kind == crate::CINDERVANE || raevyx) && input.wet {
+        if raevyx {
+            session.landing_blend_until = 0;
+            session.airborne_ticks = 0;
+        }
         if session.airborne && now >= session.takeoff_until {
             if !session.water_flight.ready(current) {
                 let lift = input.up
@@ -452,6 +465,14 @@ pub(crate) fn motion(
                     .sqrt()
                     .min(session.water_flight.budget.max(0.06));
                 session.throttle.hold = 0;
+                if raevyx {
+                    session.roll.tick(
+                        kind,
+                        &input,
+                        false,
+                        crate::config::gameplay("barrelRollEnabled"),
+                    );
+                }
                 return Some(damped);
             }
             session.airborne = false;
@@ -470,36 +491,16 @@ pub(crate) fn motion(
         // Swimming uses the ground-scaled rider input, including reverse movement.
         let mut swim_input = input;
         if !session.airborne {
-            swim_input.strafe = swim_input.raw_strafe * 0.4;
+            swim_input.strafe = swim_input.raw_strafe * if raevyx { 0.5 } else { 0.4 };
             swim_input.forward = swim_input.raw_forward
-                * 0.7
+                * if raevyx { 0.9 } else { 0.7 }
                 * if swim_input.raw_forward < 0.0 {
                     0.5
                 } else {
                     1.0
                 };
         }
-        return Some(ignivorus_swim(current, &swim_input, session.airborne));
-    }
-    if kind == "saintsdragons:raevyx" && input.wet {
-        let preserving =
-            session.airborne && (now < session.takeoff_until || (input.up && !input.submerged));
-        if !preserving {
-            session.airborne = false;
-            session.airborne_ticks = 0;
-            session.takeoff_until = 0;
-            session.landing_blend_until = 0;
-            session.throttle = Throttle::default();
-            session.roll = Roll::default();
-        }
-        if !session.airborne {
-            if !input.up || input.submerged || !input.launch_clear {
-                return None;
-            }
-            session.airborne = true;
-            session.takeoff_until = now + duration;
-            current[1] = current[1].max(0.45);
-        }
+        return Some(rider_swim(current, &swim_input, session.airborne));
     }
     if !session.airborne {
         if input.up
@@ -547,7 +548,7 @@ pub(crate) fn motion(
     if kind == "saintsdragons:raevyx" {
         velocity = raevyx_flight_physics(velocity, flying, now < session.landing_blend_until);
     }
-    if kind == crate::CINDERVANE {
+    if matches!(kind, crate::CINDERVANE | "saintsdragons:raevyx") {
         session.water_flight = WaterFlight {
             previous: velocity,
             previous_throttle: session.throttle.speed,
@@ -577,7 +578,7 @@ fn raevyx_rider_descent_is_damped_only_outside_landing() {
     assert_eq!(raevyx_flight_physics(rising, true, false), rising);
 }
 
-fn ignivorus_swim(current: [f64; 3], input: &Input, breaching: bool) -> [f64; 3] {
+fn rider_swim(current: [f64; 3], input: &Input, breaching: bool) -> [f64; 3] {
     let speed = 0.4 * if input.sprint { 1.3 } else { 1.0 };
     let (sin, cos) = input.yaw.to_radians().sin_cos();
     let desired = [
@@ -907,7 +908,7 @@ mod tests {
     #[test]
     fn ignivorus_water_touchdown_never_locks_rider_controls() {
         let kind = "saintsdragons:ignivorus";
-        let id = -8242;
+        let id = -8250;
         let input = |grounded, wet, down| Input {
             strafe: 0.0,
             forward: 0.0,
@@ -948,7 +949,7 @@ mod tests {
 
     #[test]
     fn ignivorus_swimming_uses_ground_scaled_rider_input() {
-        let id = -8243;
+        let id = -8251;
         let input = Input {
             strafe: 0.4,
             forward: -0.5,
@@ -1036,11 +1037,83 @@ mod tests {
                 },
             )
         };
-        assert!(tick(1, true, true, true).is_none());
-        assert!(tick(2, false, true, false).is_none());
-        assert!((tick(3, false, true, true).unwrap()[1] - 1.425).abs() < 1e-9);
-        assert!((tick(4, false, false, false).unwrap()[1] - 1.2).abs() < 1e-9);
+        assert!((tick(1, true, true, true).unwrap()[1] - 0.08).abs() < 1e-9);
+        assert!(!airborne(-1901, 1));
+        assert!((tick(2, false, true, false).unwrap()[1] - 0.08).abs() < 1e-9);
+        assert!(!airborne(-1901, 2));
+        assert!((tick(3, false, true, true).unwrap()[1] - 0.45).abs() < 1e-9);
+        assert_eq!(visual_clip(-1901, 3), Some("takeoff"));
+        assert!((tick(4, false, false, false).unwrap()[1] + 0.03).abs() < 1e-9);
+        assert!(airborne(-1901, 4));
         forget(-1901);
+    }
+
+    #[test]
+    fn raevyx_water_entry_keeps_flight_momentum_until_swimming() {
+        let id = -1903;
+        let input = |wet| Input {
+            strafe: 0.0,
+            forward: 0.0,
+            yaw: 0.0,
+            pitch: 0.0,
+            sprint: false,
+            up: false,
+            down: false,
+            grounded: wet,
+            launch_clear: false,
+            near_terrain: false,
+            terrain_altitude: f64::INFINITY,
+            raw_forward: 0.0,
+            raw_strafe: 0.0,
+            wet,
+            submerged: wet,
+            key_pitch: false,
+            flight_speed: None,
+        };
+        let raevyx = "saintsdragons:raevyx";
+        motion(raevyx, id, 1, 1, [2.0, 0.0, 0.0], input(false)).unwrap();
+        let damped = motion(raevyx, id, 1, 2, [2.0, 0.0, 0.0], input(true)).unwrap();
+        assert!((damped[0] - 1.9597).abs() < 1e-9);
+        assert!(airborne(id, 2));
+        assert!(!landing_locked(id, 2));
+        SESSIONS
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .get_mut(&id)
+            .unwrap()
+            .water_flight
+            .ticks = 100;
+        let swimming = motion(raevyx, id, 1, 3, damped, input(true)).unwrap();
+        assert!(!airborne(id, 3));
+        assert!((swimming[1] + 0.03).abs() < 1e-9);
+        forget(id);
+    }
+
+    #[test]
+    fn raevyx_control_lock_clears_roll_without_dropping_flight_state() {
+        let id = -1904;
+        SESSIONS.lock().unwrap().get_or_insert_default().insert(
+            id,
+            Session {
+                rider: 1,
+                tick: 10,
+                airborne: true,
+                diving: true,
+                roll: Roll {
+                    accumulated: 1.0,
+                    smoothed: 0.5,
+                },
+                ..Session::default()
+            },
+        );
+        hold_locked_raevyx(id, 1, 11);
+        hold_locked_raevyx(id, 1, 12);
+        assert_eq!(roll(id, 12), 0.0);
+        assert!(!diving(id, 12));
+        assert!(airborne(id, 12));
+        forget(id);
     }
 
     #[test]
