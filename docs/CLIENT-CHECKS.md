@@ -93,7 +93,7 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 ## Quark celebratory lamps (issue #270; checkpoint, pending manual execution)
 
-- Craft three Stone Lamps from six stone, two glass and a torch; repeat with stone bricks. Compare the original textures, full cube collision, stone sounds, stone map color, pickaxe harvest, note-block instrument and piston behavior. Compare light level 15 and propagation during day/night and after restart. With advanced tooltips enabled, expect the original anniversary line; it and configurable emission are pending. The bot verifies both recipes, conservation, placement, tags, loot, persistence and enclosed brightness 14; it does not verify client rendering or tooltip behavior.
+- Craft three Stone Lamps from six stone, two glass and a torch; repeat with stone bricks. Compare the original textures, full cube collision, stone sounds, stone map color, pickaxe harvest, note-block instrument and piston behavior. Compare default light level 15 and propagation during day/night and after restart. Restart with `config/quark/celebratory-lamps.json` set to `{"lightLevel":14}` and then `{"lightLevel":0}`; expect dimmer and no emission from both blocks. With advanced tooltips enabled, expect the original anniversary line (pending). The bot verifies recipes, conservation, placement, tags, loot, persistence and enclosed brightness 14 by default, 13 at level 14 and 0 at level 0; it does not verify client rendering or tooltip behavior.
 
 ## Quark variant bookshelves (issue #270; pending manual execution)
 

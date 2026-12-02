@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 
 mod bamboo_mats;
 mod bookshelves;
+mod celebratory_lamps;
 mod compressed_properties;
 mod framed_glass;
 mod glass_shards;
@@ -326,6 +327,7 @@ impl Mod for Quark {
         let _ = PHYSICS.set(physics);
         let _ = ITEMS.set(items);
         compressed_properties::require()?;
+        celebratory_lamps::require()?;
         map_washing::require()?;
         renewable_spore_blossoms::require()?;
         Ok(())
@@ -371,6 +373,7 @@ impl Mod for Quark {
         paper_decor::register(content, physics, registry)?;
         register_solid(content, physics, registry, &STONE_LAMP)?;
         register_solid(content, physics, registry, &STONE_BRICK_LAMP)?;
+        celebratory_lamps::register(registry)?;
         bookshelves::register(content, physics, registry)?;
         bamboo_mats::register(content, physics, registry)?;
         framed_glass::register(content, physics, registry)?;
