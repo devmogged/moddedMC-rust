@@ -2977,8 +2977,8 @@ fn open(
         for (slot, label) in [(9, "Template"), (10, "Base"), (11, "Addition")] {
             stacks[slot] = processing::icon("minecraft:paper", label);
         }
-        // shortcut: needs host transactional result pickup/shift-click destination
-        // selection; the managed control always deposits into backpack storage.
+        // shortcut: needs host result-control shift-click and transactional
+        // cursor/player pickup; a left click deposits into backpack storage.
         if let Some(preview) = &smith_preview {
             stacks[4] = Some(preview.result.clone());
             controls.push(Control {

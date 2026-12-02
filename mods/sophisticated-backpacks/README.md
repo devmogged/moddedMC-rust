@@ -114,11 +114,11 @@ The smithing upgrade opens its own managed page from the upgrade slot or
 processing control. The first three slots hold the template, base and
 addition on the upgrade item itself; the fifth slot previews the native
 smithing result. Click the result to consume one of each input and deposit
-the output into backpack storage, including when shift-clicking the result.
-If the output does not fit, the inputs are unchanged. The host does not yet
-expose per-role ingredient predicates or transactional result pickup into
-the cursor/player inventory, so the input slots accept safe stacks and
-only valid complete recipes produce a result.
+the output into backpack storage. If the output does not fit, the inputs
+are unchanged. The host does not yet expose per-role ingredient predicates,
+shift-click on result controls or transactional result pickup into the
+cursor/player inventory. Input slots accept safe stacks and only valid
+complete recipes produce a result.
 
 The anvil upgrade has a separate managed page, also accessible from its
 upgrade slot. Put the base item and optional addition in the first two slots;
