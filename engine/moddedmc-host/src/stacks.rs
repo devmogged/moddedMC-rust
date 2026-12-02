@@ -654,7 +654,6 @@ mod tests {
         Ok(())
     }
 
-
     unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, _key: u64, value: Str) {
         // SAFETY: ctx is the Vec the test passed, and value is live until we return.
         unsafe { (*ctx.cast::<Vec<u8>>()).extend_from_slice(value.bytes()) };
