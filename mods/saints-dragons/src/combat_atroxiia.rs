@@ -1219,20 +1219,31 @@ fn blend_swim_pitch(current: f32, target: f32) -> f32 {
     if next.abs() < 0.001 { 0.0 } else { next }
 }
 
-pub(crate) fn visual_angles(world: World<'_>, mob: Entity<'_>, view: EntityView) -> (f64, f64, f64) {
+pub(crate) fn visual_angles(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+) -> (f64, f64, f64) {
     let mut s = RiderState::load(mob);
     let passenger = MOBS.get().and_then(|m| m.passengers(mob).first().copied());
     let rider = passenger.and_then(|id| {
-        ENTITIES.get()?.with_entity(world, id, |player| {
-            let look = player.view()?;
-            controlling(mob, player).then_some((
-                s.key_pitch,
-                s.ascend || MOBS.get().and_then(|m| m.player_input(player)).is_some_and(|keys| keys & PLAYER_INPUT_JUMP != 0),
-                s.descend,
-                look.pitch,
-                s.last_forward.abs() > 0.01 || s.last_strafe.abs() > 0.01,
-            ))
-        }).flatten()
+        ENTITIES
+            .get()?
+            .with_entity(world, id, |player| {
+                let look = player.view()?;
+                controlling(mob, player).then_some((
+                    s.key_pitch,
+                    s.ascend
+                        || MOBS
+                            .get()
+                            .and_then(|m| m.player_input(player))
+                            .is_some_and(|keys| keys & PLAYER_INPUT_JUMP != 0),
+                    s.descend,
+                    look.pitch,
+                    s.last_forward.abs() > 0.01 || s.last_strafe.abs() > 0.01,
+                ))
+            })
+            .flatten()
     });
     let target = if passenger.is_some() && rider.is_none() {
         0.0
@@ -1365,7 +1376,9 @@ pub(crate) fn sit_tick(mob: Entity<'_>, wet: bool) -> Option<&'static str> {
         MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty()),
         crate::roost::sleep_clip(mob.id()),
     );
-    if sit != before && let Ok(bytes) = fastnbt::to_bytes(&sit) {
+    if sit != before
+        && let Ok(bytes) = fastnbt::to_bytes(&sit)
+    {
         mob.set_data(SIT_DATA, &bytes);
     }
     sit.clip()
@@ -1417,7 +1430,9 @@ pub fn rider_clip(mob: Entity<'_>) -> Option<&'static str> {
             || s.jump_started.is_some()
             || s.landed_until != 0
         {
-            if s.dismount(now()) && let Some(v) = mob.view() {
+            if s.dismount(now())
+                && let Some(v) = mob.view()
+            {
                 nudge(mob, v.yaw, 0.0);
             }
             s.save(mob);
@@ -2420,7 +2435,10 @@ mod tests {
         assert!(swim_visual_target(true, None, [0.05, 1.0, 0.0]).abs() < 1e-6);
         let target = swim_visual_target(true, Some((true, true, false, 60.0, false)), [0.0; 3]);
         assert!((target - 25_f32.to_radians()).abs() < 1e-6);
-        assert!(swim_visual_target(true, Some((false, false, false, 60.0, false)), [0.0; 3]).abs() < 1e-6);
+        assert!(
+            swim_visual_target(true, Some((false, false, false, 60.0, false)), [0.0; 3]).abs()
+                < 1e-6
+        );
         assert!((blend_swim_pitch(0.0, target) - target * 0.35).abs() < 1e-6);
         assert!((blend_swim_pitch(target, 0.0) - target * 0.65).abs() < 1e-6);
         assert!(blend_swim_pitch(0.001, 0.0).abs() < 1e-6);
