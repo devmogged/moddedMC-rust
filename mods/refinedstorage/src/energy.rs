@@ -125,6 +125,12 @@ impl Usage {
         })
     }
 
+    fn disk_interface_cost(&self, disks: i64, upgrades: &[Stack]) -> i64 {
+        self.costs[39]
+            .saturating_add(self.costs[40].saturating_mul(disks))
+            .saturating_add(self.upgrade_cost(upgrades))
+    }
+
     /// None means disabled by redstone or invalid persisted settings.
     fn node(&self, api: Runtime, world: World<'_>, pos: Pos, role: Role) -> Option<i64> {
         let c = &self.costs;
@@ -165,9 +171,7 @@ impl Usage {
                     return None;
                 }
                 let disks = interface.disks.iter().flatten().count() as i64;
-                c[39]
-                    .saturating_add(c[40].saturating_mul(disks))
-                    .saturating_add(self.upgrade_cost(&interface.policy.upgrades))
+                self.disk_interface_cost(disks, &interface.policy.upgrades)
             }
             Role::Destructor => {
                 let config = destructor::load(world, pos)?;
@@ -572,6 +576,17 @@ mod tests {
         assert_eq!(usage.costs[25], 12);
         assert!(Usage::parse("[grid]\nenergyUsage = -1").is_err());
         assert!(Usage::parse("requireEnergy = 0").is_err());
+    }
+
+    #[test]
+    fn disk_interface_cost_is_independent_of_network_bridge() {
+        let upgrade = Stack::of("refinedstorage:speed_upgrade").unwrap();
+        assert_eq!(
+            Usage::default().disk_interface_cost(2, std::slice::from_ref(&upgrade)),
+            18
+        );
+        let usage = Usage::parse("[networkReceiver]\nenergyUsage = 100\n[networkTransmitter]\nenergyUsage = 200\n[diskInterface]\nenergyUsage = 9\nenergyUsagePerDisk = 7").unwrap();
+        assert_eq!(usage.disk_interface_cost(2, &[upgrade]), 27);
     }
 
     #[test]
