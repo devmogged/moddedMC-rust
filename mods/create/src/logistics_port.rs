@@ -1136,6 +1136,29 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     if ctx.sneaking || !ctx.main_hand {
         return None;
     }
+    if ctx.with_item
+        && let Some(mut item) = ctx
+            .stack
+            .read()
+            .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
+        && item_id(&item) == Some(crate::clipboard::ID)
+    {
+        let Some((_, port)) = snapshot(ctx.world, ctx.position) else {
+            return Some(BlockUseResult::Fail);
+        };
+        return Some(
+            match crate::clipboard::append_address(&mut item, &port.address_filter) {
+                Some(true)
+                    if fastnbt::to_bytes(&item).is_ok_and(|bytes| ctx.stack.write(&bytes)) =>
+                {
+                    ctx.action_bar(&format!("Address added: {}", port.address_filter));
+                    BlockUseResult::Success
+                }
+                Some(false) => BlockUseResult::Success,
+                _ => BlockUseResult::Fail,
+            },
+        );
+    }
     let (Some(player), Some(menus), Some(kind), Some((before, port))) = (
         ctx.player.and_then(|entity| entity.as_player()),
         MENUS.get(),

@@ -176,6 +176,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   Restart between instructions and reclaim the original program. The interim
   menu is not the released full timetable/condition editor.
 - Sneak-use a port with an empty hand to open the interim configuration screen.
+  Use a clipboard on each addressed port without sneaking: expect a new
+  unchecked hash-prefixed address, no inventory opening, no duplicates or
+  blank entries, and persistence after restart. The server scenario passes;
+  the action-bar feedback remains to be checked on a real client.
   Enter an address, save, reopen, clear it, and switch send/receive mode. Use
   a Package Filter in the air and repeat the address edit; move the original
   filter away before confirming to test rejection of a stale edit. This is a
