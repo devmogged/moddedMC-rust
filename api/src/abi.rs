@@ -1808,6 +1808,8 @@ pub const ENTITY_PASSENGER: u32 = 64;
 pub const ENTITY_IN_WATER: u32 = 128;
 /// Native climbable contact. Hosts set it with `EntitiesExtension::PlayerFlight`.
 pub const ENTITY_ON_CLIMBABLE: u32 = 256;
+/// A living entity actively blocking with an item, after its blocking delay.
+pub const ENTITY_BLOCKING: u32 = 512;
 
 pub const INTERACTION: &str = "moddedmc:interaction";
 

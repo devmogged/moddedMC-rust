@@ -13,9 +13,9 @@ use crate::{
 };
 
 pub use abi::{
-    ENTITY_ALIVE, ENTITY_FLYING, ENTITY_HANGING, ENTITY_ITEM, ENTITY_LIVING, ENTITY_PLAYER,
-    ENTITY_PUSH_IGNORED, ENTITY_SNEAKING, EntityBody, EntityChange, EntityView, SET_BODY_YAW,
-    SET_HEAD_YAW, SET_MOTION, SET_ON_GROUND, SET_YAW,
+    ENTITY_ALIVE, ENTITY_BLOCKING, ENTITY_FLYING, ENTITY_HANGING, ENTITY_ITEM, ENTITY_LIVING,
+    ENTITY_PLAYER, ENTITY_PUSH_IGNORED, ENTITY_SNEAKING, EntityBody, EntityChange, EntityView,
+    SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_ON_GROUND, SET_YAW,
 };
 
 /// Native transient movement multiplier, normally used from entity-inside callbacks.
@@ -916,7 +916,7 @@ impl Entity<'_> {
     }
 
     /// `ENTITY_ALIVE`, `ENTITY_SNEAKING`, `ENTITY_FLYING`, `ENTITY_HANGING` and
-    /// `ENTITY_PUSH_IGNORED` bits.
+    /// `ENTITY_PUSH_IGNORED` bits, plus additional flags on newer hosts.
     pub fn flags(self) -> u32 {
         let Some(api) = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, flags)) else {
             return 0;

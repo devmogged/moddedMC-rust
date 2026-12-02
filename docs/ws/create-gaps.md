@@ -119,6 +119,8 @@ Boiler Status reads live tank-controller size, water supply and heat levels from
 
 Current Floor reads the last visited elevator contact's short name. The elevator initializes default floor numbers using the release naming rules and broadcasts intermediate and destination floors to all contacts, immediately refreshing attached display links. Fresh/restart scenario verifies a three-floor column, up/down travel and sign output. The elevator's custom floor-name editor and discovery of contacts added to an already assembled column remain separate elevator parity gaps.
 
+Entity Name reads the actual stationary seat passenger, not nearby mobs, and uses the host's plain display-name lookup. The fresh/restart Nixie-row scenario verifies a player's name, an empty seat, a named pig, the saved label, a live rename and clearing when the rider is removed. Placing a Display Link against the seat no longer mounts the player. Visible glyphs and localized default mob names remain to verify in a real client.
+
 Only the base orange Nixie Tube is registered as `nixie_tube` in the release; the generated
 `orange_nixie_tube` resource does not represent a separate registered block. All colored toolboxes
 have their own block item. The release's data and original asset JAR remain the authority.

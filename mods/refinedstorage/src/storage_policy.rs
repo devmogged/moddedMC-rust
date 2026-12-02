@@ -479,29 +479,56 @@ impl Target {
         amount: u64,
         insert: bool,
     ) -> Option<(EntitySnapshot, Vec<u8>, ())> {
+        let (before, replacement, (accepted, _)) =
+            self.prepare_fluid_move(world, resource, amount, insert)?;
+        (accepted == amount).then_some((before, replacement, ()))
+    }
+
+    /// Stage a partial fluid move, without committing. The quantities are
+    /// (accepted, actually stored), including the configured void-excess
+    /// behavior. Bucket exchange still requires all-or-nothing above.
+    pub fn prepare_fluid_move(
+        &self,
+        world: World<'_>,
+        resource: &crate::fluid_storage::Resource,
+        amount: u64,
+        insert: bool,
+    ) -> Option<(EntitySnapshot, Vec<u8>, (u64, u64))> {
         use crate::fluid_storage::{bucket_item, change_disk, change_drive};
-        if !self.active(world) || self.fluid_capacity(world)? == 0 {
+        if amount == 0
+            || !resource.valid()
+            || !self.active(world)
+            || self.fluid_capacity(world)? == 0
+        {
             return None;
         }
         if insert {
             if self.policy.access == Access::Extract {
                 return None;
             }
-            let sample = Stack::of(bucket_item(resource)?)?;
-            if !self.policy.allows(&sample) {
+            let allowed = bucket_item(resource)
+                .and_then(Stack::of)
+                .map_or(!self.policy.allowlist, |sample| self.policy.allows(&sample));
+            if !allowed {
                 return None;
             }
         } else if self.policy.access == Access::Insert {
             return None;
         }
-        let accepts =
-            |moved| moved == amount || (insert && self.policy.allowlist && self.policy.void_excess);
+        let quantities = |stored| {
+            let accepted = if insert && self.policy.allowlist && self.policy.void_excess {
+                amount
+            } else {
+                stored
+            };
+            (accepted > 0).then_some((accepted, stored))
+        };
         let edit = match self.tier {
             None => disk::prepare_update(world, self.site, |drive| {
-                accepts(change_drive(drive, resource, amount, insert)).then_some(())
+                quantities(change_drive(drive, resource, amount, insert))
             }),
             Some(tier) => disk::prepare_block(world, self.site, tier, |disk| {
-                accepts(change_disk(disk, resource, amount, insert)).then_some(())
+                quantities(change_disk(disk, resource, amount, insert))
             }),
         }?;
         self.matches(&edit.0).then_some(edit)

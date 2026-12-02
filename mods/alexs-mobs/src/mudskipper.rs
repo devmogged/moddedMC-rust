@@ -187,6 +187,9 @@ fn allied(m: mobs::Mobs, mob: Entity<'_>, s: &State, other: Entity<'_>) -> bool 
                 || (m.kind(other) == Some(KIND) && State::load(other).owner == Some(u))
         })
 }
+pub(super) fn projectile_allied(m: mobs::Mobs, mob: Entity<'_>, other: Entity<'_>) -> bool {
+    allied(m, mob, &State::load(mob), other)
+}
 fn sound(world: World<'_>, mob: Entity<'_>, name: &str, pitch: f32) {
     if let (Ok(f), Some(v)) = (effects::require(), mob.view()) {
         f.play_sound(world, v.position, name, 6, 1., pitch);
@@ -221,7 +224,7 @@ fn projectile_motion(v: [f64; 3]) -> [f64; 3] {
     [v[0] * 0.9, v[1] * 0.9 - 0.06, v[2] * 0.9]
 }
 fn spit(world: World<'_>, mob: Entity<'_>, s: &mut State, to: [f64; 3]) {
-    let (Ok(m), Ok(es), Some(v)) = (mobs::require(), entities::require(), mob.view()) else {
+    let (Ok(m), Some(v)) = (mobs::require(), mob.view()) else {
         return;
     };
     let yaw = f64::from(v.yaw).to_radians();
@@ -231,17 +234,9 @@ fn spit(world: World<'_>, mob: Entity<'_>, s: &mut State, to: [f64; 3]) {
         v.position[2] + yaw.cos() * 0.2,
     ];
     let velocity = aim(from, to, std::array::from_fn(|_| gaussian()));
-    // shortcut: controlled snowball carrier until custom projectile rendering is available.
-    if let Some(id) =
-        m.spawn_controlled_projectile(world, "minecraft:snowball", mob.id(), from, velocity)
-        && let Some(uuid) = es.with_entity(world, id, |e| m.uuid(e)).flatten()
+    if let Some(owner) = m.uuid(mob)
+        && super::mud_ball::spawn(world, owner, from, velocity)
     {
-        s.shots.push(Shot {
-            id,
-            uuid,
-            age: 0,
-            velocity,
-        });
         s.shoot = 10 + random(10) as u32;
         s.mouth = 10;
         sound(
