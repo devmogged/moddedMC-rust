@@ -436,6 +436,7 @@ fn elephant_charge(
         .map_or(2.05, |body| (body.max[0] - body.min[0]) * 0.5 + 0.5);
     if !attacking
         && now >= cooldown
+        && !super::pack3_elephant::cooling_down(mob)
         && distance > reach
         && mob_ai::require_goal_control().is_ok_and(|goals| {
             goals.target_predicates(mob, target) & mob_ai::native_target_predicate::LINE_OF_SIGHT
@@ -1335,6 +1336,8 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
             "attack"
         } else if kind == GORILLA && super::pack3_looker::pose(world, mob) {
             "pound_chest"
+        } else if kind == ELEPHANT && super::pack3_elephant::fling_pose(mob) {
+            "fling"
         } else if kind == ELEPHANT && (super::pack3_elephant::charge_pose(mob) || read_state(mob, ELEPHANT_CHARGE).is_some_and(|s| matches!(s.get("Prepare"), Some(Value::Long(_))))) {
             "charge"
         } else if kind == ELEPHANT {

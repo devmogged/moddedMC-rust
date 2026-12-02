@@ -8,6 +8,7 @@ use moddedmc_api::{
 
 pub const KIND: &str = "alexsmobs:elephant";
 const RIDER_CHARGE: &str = "alexsmobs:elephant_rider_charge";
+const RIDER_FLING: &str = "alexsmobs:elephant_rider_fling";
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 struct Charge {
@@ -36,6 +37,9 @@ impl Charge {
     fn advance(mut self, mounted: bool, hit: bool) -> Self {
         self.cooldown = self.cooldown.saturating_sub(1);
         if !mounted {
+            if self.charging > 0 || self.prepare > 0 {
+                self.cooldown = self.cooldown.max(200);
+            }
             self.prepare = 0;
             self.charging = 0;
         } else if self.prepare > 0 {
@@ -63,12 +67,33 @@ pub(super) fn charge_pose(mob: Entity<'_>) -> bool {
     state.prepare > 0 || state.charging > 0
 }
 
+pub(super) fn cooling_down(mob: Entity<'_>) -> bool {
+    Charge::load(mob).cooldown > 0
+}
+
+fn fling_elapsed(mob: Entity<'_>) -> Option<u8> {
+    match mob.data(RIDER_FLING).as_deref() {
+        Some([tick @ 0..=24]) => Some(*tick),
+        _ => None,
+    }
+}
+
+pub(super) fn fling_pose(mob: Entity<'_>) -> bool {
+    fling_elapsed(mob).is_some()
+}
+
+fn fling_step(elapsed: u8) -> (Option<u8>, bool) {
+    let next = elapsed + 1;
+    ((next < 25).then_some(next), next == 15)
+}
+
 fn start_charge(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) -> bool {
     let (Ok(mobs), Some(now)) = (mobs::require(), world.game_time()) else {
         return false;
     };
     let state = Charge::load(mob);
     if state != Charge::default()
+        || fling_pose(mob)
         || mobs.passengers(mob).first() != Some(&rider.id())
         || super::pack3::owner(mob).is_none_or(|owner| mobs.uuid(rider) != Some(owner))
         || super::pack3::variant(mob, "Tusked") == 0
@@ -123,7 +148,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     let state = Charge::load(mob);
-    if state == Charge::default() {
+    if state == Charge::default() && !fling_pose(mob) {
         return;
     }
     let rider = mobs.passengers(mob).first().copied().and_then(|id| {
@@ -136,32 +161,38 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             })
             .flatten()
     });
-    let target = rider.flatten().filter(|id| *id != mob.id()).filter(|id| {
+    let target = rider.flatten().filter(|id| *id != mob.id()).and_then(|id| {
         entities
-            .with_entity(world, *id, |target| {
-                mobs.health(target).is_some_and(|(hp, _)| hp > 0.)
+            .with_entity(world, id, |target| {
+                if mobs.health(target).is_some_and(|(hp, _)| hp > 0.)
                     && super::pack3::owner(mob).is_none_or(|owner| {
                         mobs.uuid(target) != Some(owner)
                             && super::pack3::owner(target) != Some(owner)
                     })
-                    && mob.view().zip(target.view()).is_some_and(|(a, b)| {
+                {
+                    let (a, b) = (mob.view()?, target.view()?);
+                    Some((
+                        id,
                         a.position
                             .into_iter()
                             .zip(b.position)
                             .map(|(x, y)| (x - y).powi(2))
-                            .sum::<f64>()
-                            < 2.1_f64.powi(2)
-                    })
+                            .sum::<f64>(),
+                    ))
+                } else {
+                    None
+                }
             })
-            .unwrap_or(false)
+            .flatten()
     });
-    let next = state.advance(rider.is_some(), target.is_some());
+    let contact = target.filter(|(_, distance)| *distance < 2.1_f64.powi(2));
+    let next = state.advance(rider.is_some(), contact.is_some());
     if !next.save(mob) {
         return;
     }
     if state.charging > 0
         && next.cooldown == 400
-        && let Some(target) = target
+        && let Some((target, _)) = contact
     {
         super::pack3::launch_target(world, mob, target, 1., 0.7);
         let damage = mobs::require_lifecycle()
@@ -169,6 +200,30 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             .and_then(|l| l.attribute_base(mob, "minecraft:attack_damage"))
             .unwrap_or(15.) as f32;
         ai.attack(world, mob, target, damage * 2.4);
+    }
+    if rider.is_none() {
+        if fling_pose(mob) {
+            mob.set_data(RIDER_FLING, &[]);
+        }
+    } else if let Some(elapsed) = fling_elapsed(mob) {
+        let (next, strike) = fling_step(elapsed);
+        let saved = match next {
+            Some(tick) => mob.set_data(RIDER_FLING, &[tick]),
+            None => mob.set_data(RIDER_FLING, &[]),
+        };
+        if saved
+            && strike
+            && let Some((target, _)) = target.filter(|(_, distance)| *distance < 8.5_f64.powi(2))
+        {
+            super::pack3::launch_target(world, mob, target, 1., 0.3);
+            let damage = mobs::require_lifecycle()
+                .ok()
+                .and_then(|l| l.attribute_base(mob, "minecraft:attack_damage"))
+                .unwrap_or(15.) as f32;
+            ai.attack(world, mob, target, damage);
+        }
+    } else if state.charging > 0 && target.is_some_and(|(_, distance)| distance < 100.) {
+        mob.set_data(RIDER_FLING, &[0]);
     }
     if (state.charging > 0) != (next.charging > 0) {
         health.set_attribute(
@@ -285,11 +340,20 @@ mod tests {
         assert_eq!(state.charging, 1);
         assert_eq!(state.advance(true, true).cooldown, 400);
         assert_eq!(state.advance(false, false).charging, 0);
+        assert_eq!(state.advance(false, false).cooldown, 200);
         for _ in 0..50 {
             state = state.advance(true, false);
         }
         assert_eq!(state.charging, 51);
         assert_eq!(state.advance(true, false).cooldown, 200);
+    }
+
+    #[test]
+    fn mounted_fling_strikes_once_at_source_tick() {
+        assert_eq!(fling_step(13), (Some(14), false));
+        assert_eq!(fling_step(14), (Some(15), true));
+        assert_eq!(fling_step(15), (Some(16), false));
+        assert_eq!(fling_step(24), (None, false));
     }
     #[test]
     fn rider_input_matches_source_forward_reverse_and_strafe() {
