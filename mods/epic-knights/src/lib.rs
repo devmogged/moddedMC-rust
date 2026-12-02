@@ -254,6 +254,54 @@ fn two_handed_delta(item: &str, occupied_offhand: bool) -> (f64, f64) {
 }
 
 const PENALTY_KEY: &str = "magistuarmory:two_handed_penalty";
+const PENALTY_LORE: [&str; 2] = [
+    "Reduced attack speed and/or damage",
+    "Two-handed weapon used with one hand",
+];
+
+fn penalty_lore_line(line: &str) -> Value {
+    map([
+        ("text", text(line)),
+        ("color", text("red")),
+        ("italic", Value::Byte(0)),
+    ])
+}
+
+// Keep other lore intact. The persisted warning is recognized by its full
+// component so clearing the penalty cannot remove unrelated custom lines.
+fn sync_penalty_lore(components: &mut HashMap<String, Value>, active: bool) {
+    let warnings = PENALTY_LORE.map(penalty_lore_line);
+    let key = "minecraft:lore";
+    let mut lines = match components.get(key) {
+        None if active && !components.contains_key("!minecraft:lore") => Vec::new(),
+        Some(Value::List(lines)) => lines.clone(),
+        _ => return,
+    };
+    let old_len = lines.len();
+    lines.retain(|line| !warnings.contains(line));
+    if active {
+        if lines.len() > 254 {
+            return;
+        }
+        // NBT lists are homogeneous. Normalize plain strings into equivalent
+        // literal text components before appending styled warning lines.
+        for line in &mut lines {
+            match line {
+                Value::String(s) => *line = map([("text", text(s.as_str()))]),
+                Value::Compound(_) => {}
+                _ => return,
+            }
+        }
+        lines.extend(warnings);
+    } else if old_len == lines.len() {
+        return;
+    }
+    if lines.is_empty() {
+        components.remove(key);
+    } else {
+        components.insert(key.into(), Value::List(lines));
+    }
+}
 
 // Mirror the release's inventoryTick transition: update the weapon stack,
 // not the owner. Only the penalty marker and attribute component are changed.
@@ -300,6 +348,7 @@ fn penalty_stack(before: &[u8], occupied_offhand: bool) -> Option<Vec<u8>> {
         "minecraft:attribute_modifiers".into(),
         Value::List(weapon_attributes(&id, weapon, tier, level)),
     );
+    sync_penalty_lore(components, level > 0);
     fastnbt::to_bytes(&stack).ok()
 }
 
@@ -664,7 +713,36 @@ mod tests {
                 components["minecraft:attribute_modifiers"],
                 Value::List(weapon_attributes(id, weapon, tier, level))
             );
+            if level > 0 {
+                assert_eq!(
+                    components["minecraft:lore"],
+                    Value::List(PENALTY_LORE.map(penalty_lore_line).to_vec())
+                );
+            } else {
+                assert!(!components.contains_key("minecraft:lore"));
+            }
         }
+    }
+
+    #[test]
+    fn penalty_lore_preserves_custom_lines_and_does_not_duplicate_warnings() {
+        let custom = map([("text", text("My pike")), ("color", text("gold"))]);
+        let mut components =
+            HashMap::from([("minecraft:lore".into(), Value::List(vec![custom.clone()]))]);
+        sync_penalty_lore(&mut components, true);
+        let active = components.clone();
+        sync_penalty_lore(&mut components, true);
+        assert_eq!(components, active);
+        sync_penalty_lore(&mut components, false);
+        assert_eq!(components["minecraft:lore"], Value::List(vec![custom]));
+        let mut plain =
+            HashMap::from([("minecraft:lore".into(), Value::List(vec![text("plain")]))]);
+        sync_penalty_lore(&mut plain, true);
+        sync_penalty_lore(&mut plain, false);
+        assert_eq!(
+            plain["minecraft:lore"],
+            Value::List(vec![map([("text", text("plain"))])])
+        );
     }
 
     #[test]

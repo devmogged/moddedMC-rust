@@ -39,8 +39,9 @@ coordinator owns packaging and live scenario execution.
   inventory weapon stacks when offhand occupancy changes. Guarded slot edits
   preserve unrelated stack components and reject a concurrent offhand swap.
   Native equipment synchronization applies the changed damage/speed and
-  exposes them in stock attribute tooltips. Release-specific warning text,
-  nonplayer inventory ticks and live multiplayer verification remain pending.
+  exposes them in stock attribute tooltips. The active penalty also adds two
+  red warning lines, clearing them on restoration.
+  Nonplayer inventory ticks and live multiplayer verification remain pending.
   Custom shield damage overflow, sword blocking,
   armor piercing, silver undead damage, flame laceration, halberd
   dismount, lance charge and ranged draw/velocity behavior require additional
