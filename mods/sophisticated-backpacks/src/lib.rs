@@ -1,6 +1,7 @@
 //! Independent implementation of the observable backpack item behavior.
 mod alchemy;
 mod battery;
+mod battery_external;
 mod deposit;
 pub mod dye;
 mod everlasting;
@@ -5275,6 +5276,7 @@ impl Mod for Backpacks {
         let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
         let _ = KEY.set(host.saved.register(reg, "backpacks")?);
         placed_transfer::register(reg)?;
+        battery_external::register()?;
         let hooks = player_transactions::require_transfer_hooks()
             .map_err(|_| RegistrationError::InvalidDefinition)?;
         hooks.on_pickup(reg, transfers::pickup)?;

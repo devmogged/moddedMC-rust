@@ -1,0 +1,361 @@
+//! Stationary FE capability for a live placed backpack. The archive is the
+//! only owner of battery balances, including batteries inside Inception.
+use super::*;
+use moddedmc_api::{
+    Pos,
+    services::stationary_energy::{self, BOTH, Sink, StoreQuote},
+};
+
+pub(super) fn register() -> Result<(), RegistrationError> {
+    // Create provides the optional stationary capability registry.
+    if let Ok(service) = stationary_energy::require() {
+        for (name, _, _, _) in TIERS {
+            let id = format!("{NS}{name}_block");
+            if !service.declare_identified(&id, access, transfer, quote)
+                || !service.declare_extractor(&id, extract_to)
+            {
+                return Err(RegistrationError::InvalidDefinition);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn endpoint(world: World<'_>, store: &Store, pos: Pos) -> Option<(u64, placed_transfer::Session)> {
+    let dimension = world.dimension_id()?;
+    let observed = world.entity_snapshot(pos)?;
+    let cell = placed_transfer::Session {
+        position: [pos.x, pos.y, pos.z],
+        state: observed.state,
+        incarnation: observed.incarnation,
+    };
+    let (&id, placement) = store
+        .placed
+        .iter()
+        .find(|(_, p)| p.dimension == dimension && p.position == cell.position)?;
+    let (_, tier) = single_bag(&placement.stack)?;
+    (placed_transfer::live_session(world, store, id, tier, cell)
+        && no_foreign_carrier(world, None, id))
+    .then_some((id, cell))
+}
+
+// Java selects the first energy upgrade of each bag. Inception delegates
+// in configured inventory order when contained upgrades are functional.
+fn batteries(store: &Store, root: u64) -> Vec<(u64, usize, BatteryState)> {
+    let members = inception::members(store, root);
+    inception::ordered(store, root, &members, inception::upgrades_enabled())
+        .into_iter()
+        .filter_map(|id| {
+            let bag = store.bags.get(&id)?;
+            let (slot, raw) = bag.upgrades.iter().enumerate().find_map(|(slot, raw)| {
+                let raw = raw.as_deref()?;
+                (single_item_id(raw).as_deref() == Some(battery::ID)).then_some((slot, raw))
+            })?;
+            let state = battery::Battery::decode(raw)?;
+            let cap = battery::capacity(bag);
+            (state.stored <= cap).then_some((
+                id,
+                slot,
+                BatteryState {
+                    state,
+                    cap,
+                    rate: battery::rate(bag),
+                },
+            ))
+        })
+        .collect()
+}
+
+struct BatteryState {
+    state: battery::Battery,
+    cap: u32,
+    rate: u32,
+}
+
+impl BatteryState {
+    fn available(&self, receive: bool) -> u32 {
+        if receive {
+            self.cap - self.state.stored
+        } else {
+            self.state.stored
+        }
+    }
+}
+
+struct Edit {
+    bag: u64,
+    slot: usize,
+    before: Vec<u8>,
+    after: Vec<u8>,
+    moved: u32,
+}
+
+fn plan(store: &Store, root: u64, amount: i64, receive: bool) -> Option<Vec<Edit>> {
+    let mut remaining = amount.clamp(0, i64::from(i32::MAX));
+    let mut edits = Vec::new();
+    for (id, slot, mut battery) in batteries(store, root) {
+        let moved = remaining.min(i64::from(battery.available(receive).min(battery.rate))) as u32;
+        if moved == 0 {
+            continue;
+        }
+        if receive {
+            battery.state.stored += moved;
+        } else {
+            battery.state.stored -= moved;
+        }
+        let before = store.bags.get(&id)?.upgrades.get(slot)?.as_ref()?.clone();
+        let after = battery.state.encode(&before)?;
+        edits.push(Edit {
+            bag: id,
+            slot,
+            before,
+            after,
+            moved,
+        });
+        remaining -= i64::from(moved);
+        if remaining == 0 {
+            break;
+        }
+    }
+    Some(edits)
+}
+
+fn total(edits: &[Edit]) -> i64 {
+    edits.iter().map(|edit| i64::from(edit.moved)).sum()
+}
+
+fn apply(store: &mut Store, edits: &[Edit]) -> bool {
+    if !edits.iter().all(|edit| {
+        store
+            .bags
+            .get(&edit.bag)
+            .and_then(|bag| bag.upgrades.get(edit.slot))
+            .and_then(Option::as_ref)
+            == Some(&edit.before)
+    }) {
+        return false;
+    }
+    for edit in edits {
+        store.bags.get_mut(&edit.bag).unwrap().upgrades[edit.slot] = Some(edit.after.clone());
+    }
+    true
+}
+
+// Reverse the unused part of an extraction, preserving the Java inventory
+// order for the portion actually accepted by the sink.
+fn refund(store: &mut Store, edits: &[Edit], mut amount: i64) -> bool {
+    if !(0..=total(edits)).contains(&amount) {
+        return false;
+    }
+    let mut replacements = Vec::new();
+    for edit in edits.iter().rev() {
+        if amount == 0 {
+            break;
+        }
+        let Some(bag) = store.bags.get(&edit.bag) else {
+            return false;
+        };
+        let Some(raw) = bag.upgrades.get(edit.slot).and_then(Option::as_ref) else {
+            return false;
+        };
+        if raw != &edit.after {
+            return false;
+        }
+        let Some(mut state) = battery::Battery::decode(raw) else {
+            return false;
+        };
+        let returned = amount.min(i64::from(edit.moved)) as u32;
+        state.stored += returned;
+        if state.stored > battery::capacity(bag) {
+            return false;
+        }
+        let Some(after) = state.encode(raw) else {
+            return false;
+        };
+        replacements.push((edit.bag, edit.slot, after));
+        amount -= i64::from(returned);
+    }
+    if amount != 0 {
+        return false;
+    }
+    for (bag, slot, after) in replacements {
+        store.bags.get_mut(&bag).unwrap().upgrades[slot] = Some(after);
+    }
+    true
+}
+
+fn access(world: World<'_>, pos: Pos, face: u8) -> u8 {
+    if face >= 6 {
+        return 0;
+    }
+    let Ok(_lock) = STORE_LOCK.lock() else {
+        return 0;
+    };
+    let Some(store) = read(world) else { return 0 };
+    let Some((root, _)) = endpoint(world, &store, pos) else {
+        return 0;
+    };
+    if batteries(&store, root).is_empty() {
+        0
+    } else {
+        BOTH
+    }
+}
+
+fn quote(world: World<'_>, pos: Pos, face: u8, receive: bool) -> Option<StoreQuote> {
+    if face >= 6 {
+        return None;
+    }
+    let _lock = STORE_LOCK.lock().ok()?;
+    let store = read(world)?;
+    let (root, _) = endpoint(world, &store, pos)?;
+    let batteries = batteries(&store, root);
+    (!batteries.is_empty()).then(|| StoreQuote {
+        pos,
+        slot: 0,
+        available: batteries
+            .iter()
+            .map(|(_, _, b)| i64::from(b.available(receive)))
+            .sum(),
+    })
+}
+
+fn transfer(
+    world: World<'_>,
+    pos: Pos,
+    face: u8,
+    amount: i64,
+    receive: bool,
+    simulate: bool,
+) -> i64 {
+    if face >= 6 || amount <= 0 {
+        return 0;
+    }
+    let Ok(_lock) = STORE_LOCK.lock() else {
+        return 0;
+    };
+    let Some(mut store) = read(world) else {
+        return 0;
+    };
+    let Some((root, _)) = endpoint(world, &store, pos) else {
+        return 0;
+    };
+    let Some(edits) = plan(&store, root, amount, receive) else {
+        return 0;
+    };
+    let accepted = total(&edits);
+    if simulate || (accepted > 0 && apply(&mut store, &edits) && write(world, &store)) {
+        accepted
+    } else {
+        0
+    }
+}
+
+fn extract_to(world: World<'_>, pos: Pos, face: u8, amount: i64, sink: Sink<'_>) -> i64 {
+    if face >= 6 || amount <= 0 {
+        return 0;
+    }
+    let reservation = (|| {
+        let _lock = STORE_LOCK.lock().ok()?;
+        let mut store = read(world)?;
+        let identity = endpoint(world, &store, pos)?;
+        let edits = plan(&store, identity.0, amount, false)?;
+        let reserved = total(&edits);
+        (reserved > 0 && apply(&mut store, &edits) && write(world, &store))
+            .then_some((identity, edits, reserved))
+    })();
+    let Some((identity, edits, reserved)) = reservation else {
+        return 0;
+    };
+
+    // The sink may itself enter a backpack endpoint. Never hold the archive
+    // lock across the callback or overwrite unrelated changes it commits.
+    let accepted = sink.accept(reserved);
+    if accepted < reserved {
+        let refunded = (|| {
+            let _lock = STORE_LOCK.lock().ok()?;
+            let mut store = read(world)?;
+            (endpoint(world, &store, pos) == Some(identity)
+                && refund(&mut store, &edits, reserved - accepted)
+                && write(world, &store))
+            .then_some(())
+        })()
+        .is_some();
+        if !refunded {
+            moddedmc_api::error("Backpack battery extraction refund failed");
+        }
+    }
+    accepted
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cell(stored: u32) -> Stack {
+        battery::Battery {
+            stored,
+            slots: [marker("test:cell"), None],
+        }
+        .encode(&marker(battery::ID).unwrap())
+    }
+
+    fn stored(store: &Store, id: u64, slot: usize) -> u32 {
+        battery::Battery::decode(store.bags[&id].upgrades[slot].as_deref().unwrap())
+            .unwrap()
+            .stored
+    }
+
+    #[test]
+    fn external_transfer_is_rate_limited_pure_until_commit_and_preserves_slots() {
+        let mut store = Store::default();
+        let mut bag = Bag::new(0);
+        bag.upgrades[0] = cell(29_980);
+        let original = battery::Battery::decode(bag.upgrades[0].as_deref().unwrap()).unwrap();
+        store.bags.insert(1, bag);
+        let edits = plan(&store, 1, 1_000, true).unwrap();
+        assert_eq!(total(&edits), 20);
+        assert_eq!(stored(&store, 1, 0), 29_980);
+        assert!(apply(&mut store, &edits));
+        assert!(!apply(&mut store, &edits));
+        let mut store = Store::decode(&store.encode().unwrap()).unwrap();
+        assert_eq!(stored(&store, 1, 0), 30_000);
+        assert!(plan(&store, 1, 100, true).unwrap().is_empty());
+        let edits = plan(&store, 1, 1_000, false).unwrap();
+        assert_eq!(total(&edits), 60);
+        assert!(apply(&mut store, &edits));
+        assert!(refund(&mut store, &edits, 25));
+        assert_eq!(stored(&store, 1, 0), 29_965);
+        assert_eq!(
+            battery::Battery::decode(store.bags[&1].upgrades[0].as_deref().unwrap())
+                .unwrap()
+                .slots,
+            original.slots
+        );
+    }
+
+    #[test]
+    fn inception_follows_order_and_refunds_only_unaccepted_energy() {
+        let mut store = Store::default();
+        let mut root = Bag::new(2);
+        root.upgrades[0] = cell(20);
+        root.upgrades[1] = tank::set_field(
+            &marker(INCEPTION).unwrap(),
+            "sophisticatedbackpacks:inventory_order",
+            Value::String("incepted_first".into()),
+        );
+        root.items[0] = with_new_identity(&marker("sophisticatedbackpacks:backpack").unwrap(), 2);
+        let mut child = Bag::new(0);
+        child.upgrades[0] = cell(80);
+        store.bags.insert(1, root);
+        store.bags.insert(2, child);
+        let edits = plan(&store, 1, 70, false).unwrap();
+        assert_eq!(total(&edits), 70);
+        assert_eq!(edits[0].bag, 2);
+        assert!(apply(&mut store, &edits));
+        assert_eq!((stored(&store, 1, 0), stored(&store, 2, 0)), (10, 20));
+        assert!(refund(&mut store, &edits, 25));
+        assert_eq!((stored(&store, 1, 0), stored(&store, 2, 0)), (20, 35));
+        assert!(plan(&store, 3, 100, false).unwrap().is_empty());
+    }
+}
