@@ -29,7 +29,7 @@ use crate::{
     drill::{self, BlockBreakingMovementBehaviour},
     fluids::{
         blocks::{ENCASED_PIPE, GLASS_PIPE, PIPE, PUMP},
-        fittings, mounted_tank, runtime, smart_pipe, tank_runtime,
+        fittings, mounted_tank, runtime, smart_pipe, tank_runtime, valve,
     },
     glue::{self, GlueBox, GlueScan},
     harvester,
@@ -213,6 +213,7 @@ impl BlockMovementChecks {
                     | GLASS_PIPE
                     | ENCASED_PIPE
                     | PUMP
+                    | valve::ID
             )
         {
             return Some(BlockMovement::Movable(entry));
@@ -976,7 +977,7 @@ impl Blocks {
             } else if entry.has_storage()
                 || matches!(
                     entry.name.as_str(),
-                    PIPE | GLASS_PIPE | ENCASED_PIPE | PUMP | smart_pipe::ID
+                    PIPE | GLASS_PIPE | ENCASED_PIPE | PUMP | smart_pipe::ID | valve::ID
                 )
                 || entry.name == saw::ID
                 || chassis::is_chassis(&entry.name)
@@ -987,6 +988,16 @@ impl Blocks {
                 let mut data: HashMap<String, Value> = fastnbt::from_bytes(&bytes).ok()?;
                 for coordinate in ["x", "y", "z"] {
                     data.remove(coordinate);
+                }
+                if entry.name == valve::ID {
+                    // KineticBlockEntity.read skips the old network when placed after movement.
+                    for field in ["Speed", "Source", "Network"] {
+                        data.remove(field);
+                    }
+                    // Valve ticks run before bearing assembly and the block-entity flush.
+                    if let Some(pointer) = kinetics.get(position).and_then(|be| be.valve) {
+                        data.insert("Pointer".into(), fastnbt::to_value(pointer).ok()?);
+                    }
                 }
                 block.nbt = Some(data);
             }
@@ -1252,6 +1263,7 @@ impl Blocks {
                         | ENCASED_PIPE
                         | PUMP
                         | smart_pipe::ID
+                        | valve::ID
                         | crate::redstone_link::ID
                 ) {
                     flags |= content::UPDATE_MOVED;
@@ -1448,6 +1460,7 @@ pub struct ContraptionDisplays {
     crate_samples: Option<Vec<crate::creative_crate::MountedSample>>,
     pipe_fittings: Option<Vec<fittings::Mounted>>,
     pump_cogs: Option<Vec<([i32; 3], u8, ModelDisplay)>>,
+    fluid_valves: Option<Vec<valve::Mounted>>,
     encased_cogwheels: Option<
         Vec<(
             [i32; 3],
@@ -1824,6 +1837,11 @@ impl ContraptionDisplays {
                 display.clear(world);
             }
         }
+        if let Some(valves) = self.fluid_valves.take() {
+            for valve in valves {
+                valve.clear(world);
+            }
+        }
         if let Some(brackets) = self.brackets.take() {
             for (_, _, mut display) in brackets {
                 display.clear(world);
@@ -2139,6 +2157,22 @@ impl ContraptionDisplays {
                 &transform.item_display(cog, translation),
             );
         }
+        let valves = self.fluid_valves.get_or_insert_with(|| {
+            blocks
+                .block_list
+                .iter()
+                .filter_map(|block| {
+                    valve::Mounted::capture(
+                        block.local_pos(),
+                        blocks.palette.get(block.palette_index())?,
+                        block.nbt.as_ref()?,
+                    )
+                })
+                .collect()
+        });
+        for valve in valves {
+            valve.show(world, transform, translation, interpolation);
+        }
         let cogs = self.encased_cogwheels.get_or_insert_with(|| {
             blocks
                 .block_list
@@ -2328,6 +2362,7 @@ impl PaletteEntry {
                 | GLASS_PIPE
                 | PUMP
                 | smart_pipe::ID
+                | valve::ID
         ) || seat::is_seat(&self.name)
             || bogey::is_bogey(&self.name)
             || decor::is_palette_partial(&self.name)
@@ -2607,6 +2642,9 @@ impl StructureTransform {
         }
         if let Some(pipe) = smart_pipe::transform(entry, self) {
             return pipe;
+        }
+        if let Some(valve) = valve::transform(entry, self) {
+            return valve;
         }
         if let Some(chain) = crate::chain_drive::transform(entry, self) {
             return chain;

@@ -1,0 +1,33 @@
+# -Seed 20261126
+# A single shaft network starts the valve and the bearing in the same tick.
+mods target/mods/create.mmc
+start
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 2880.5 281 2861.5
+await-cmd 20 ^Test passed$ && execute if loaded 2874 279 2858 if loaded 2882 284 2864
+cmd fill 2874 281 2858 2882 284 2864 minecraft:air
+cmd fill 2874 280 2858 2882 280 2864 minecraft:stone
+cmd setblock 2875 280 2860 create:creative_motor[facing=up]
+await-cmd 6 Speed=16 && kinetics 2875 280 2860
+cmd kinetics 2875 280 2860 0
+await-cmd 6 Speed=0 && kinetics 2875 280 2860
+cmd setblock 2875 281 2860 create:gearbox[axis=z]
+cmd setblock 2875 282 2860 create:gearbox[axis=z]
+cmd setblock 2876 282 2860 create:shaft[axis=x]
+cmd setblock 2877 282 2860 create:gearbox[axis=z]
+cmd setblock 2876 281 2860 create:mechanical_bearing[facing=east]
+cmd setblock 2877 281 2860 create:fluid_valve[axis_along_first=true,enabled=false,facing=east,waterlogged=true]
+await-cmd 6 block data: 0f$ && data get block 2877 281 2860 Pointer.Value
+cmd kinetics 2875 280 2860 1
+await-cmd 6 block data: 0\.003125f$ && data get block 2876 281 2860 Bearing.Contraption.Blocks.BlockList[0].Data.Pointer.Value
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 8 block data: 0\.003125f$ && data get block 2876 281 2860 Bearing.Contraption.Blocks.BlockList[0].Data.Pointer.Value
+await-cmd 6 ^Test passed$ && execute if block 2877 281 2860 minecraft:water[level=0]
+reject (?i)panicked|trapped|\[bot\] error
+bot quit
+stop

@@ -60,7 +60,7 @@ pub const fn feeding_cooldown(consumed: bool, food_after: u8) -> u64 {
     if consumed && food_after < 20 { 10 } else { 100 }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Condition {
     #[default]
     Never,
@@ -126,7 +126,7 @@ impl Condition {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PotionMatch {
     pub all: bool,
     pub duration: bool,
