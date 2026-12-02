@@ -281,6 +281,7 @@ impl Species {
 
     fn clip(&self, view: EntityView, wet: bool) -> &'static str {
         match self.name {
+            "nulljaw" => return nulljaw_movement_clip(view.motion),
             "latcher" | "winged" => {
                 return if flight::length_squared(view.motion) > 0.003 {
                     self.walk
@@ -1071,8 +1072,8 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             view,
             if dancing {
                 "dance"
-            } else if moving && name == "nulljaw" {
-                "hover"
+            } else if name == "nulljaw" {
+                nulljaw_movement_clip(view.motion)
             } else if matches!(
                 name,
                 "varasuchus" | "volitans" | "ignivorus" | "atroxiia" | "raevyx"
@@ -1121,7 +1122,14 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     let clip = clip.or_else(|| {
         if name == "nulljaw" {
-            return crate::combat_nulljaw::clip(mob);
+            let mounted = MOBS
+                .get()
+                .is_some_and(|mobs| !mobs.passengers(mob).is_empty());
+            return Some(nulljaw_adult_clip(
+                crate::combat_nulljaw::clip(mob),
+                mounted,
+                view.motion,
+            ));
         }
         if name == "stegonaut" {
             return crate::combat_stegonaut::clip(mob)
@@ -1222,6 +1230,30 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     false
 }
 
+fn nulljaw_movement_clip(motion: [f64; 3]) -> &'static str {
+    if flight::length_squared(motion) > 0.003 {
+        "hover"
+    } else {
+        "idle"
+    }
+}
+
+// shortcut: the rig selects one clip, so the mounted overlay takes precedence
+// over movement until independent animation controllers are supported.
+fn nulljaw_adult_clip(
+    action: Option<&'static str>,
+    mounted: bool,
+    motion: [f64; 3],
+) -> &'static str {
+    action.unwrap_or_else(|| {
+        if mounted {
+            "hand_holding"
+        } else {
+            nulljaw_movement_clip(motion)
+        }
+    })
+}
+
 fn stegonaut_baby_clip(
     wet: bool,
     rest: Option<&'static str>,
@@ -1242,6 +1274,16 @@ fn stegonaut_baby_clip(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nulljaw_movement_uses_three_axis_threshold_and_mounted_pose() {
+        assert_eq!(nulljaw_movement_clip([0.0; 3]), "idle");
+        assert_eq!(nulljaw_movement_clip([0.05, 0.0, 0.0]), "idle");
+        assert_eq!(nulljaw_movement_clip([0.0, 0.055, 0.0]), "hover");
+        assert_eq!(nulljaw_movement_clip([0.04, 0.04, 0.0]), "hover");
+        assert_eq!(nulljaw_adult_clip(None, true, [0.0; 3]), "hand_holding");
+        assert_eq!(nulljaw_adult_clip(Some("bite"), true, [0.0; 3]), "bite");
+    }
 
     #[test]
     fn stegonaut_baby_movement_prioritizes_water_rest_and_dance() {
