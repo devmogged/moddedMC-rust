@@ -170,10 +170,6 @@ pub(super) fn impact(
 }
 
 pub(super) fn impact_sized(
-    impact_filtered(world, actor, at, motion, left_owner, owner, |_| true)
-}
-
-pub(super) fn impact_filtered(
     world: World<'_>,
     actor: Entity<'_>,
     at: [f64; 3],
@@ -181,6 +177,29 @@ pub(super) fn impact_filtered(
     left_owner: &mut bool,
     owner: Option<i32>,
     size: f32,
+) -> Option<(Option<i32>, bool)> {
+    impact_filtered(
+        world,
+        actor,
+        at,
+        motion,
+        left_owner,
+        owner,
+        Some(size),
+        |_| true,
+    )
+}
+
+/// `size` = None uses the actor's own body as the hit box.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn impact_filtered(
+    world: World<'_>,
+    actor: Entity<'_>,
+    at: [f64; 3],
+    motion: [f64; 3],
+    left_owner: &mut bool,
+    owner: Option<i32>,
+    size: Option<f32>,
     eligible: impl Fn(Entity<'_>) -> bool,
 ) -> Option<(Option<i32>, bool)> {
     let (Ok(es), Ok(m)) = (entities::require(), mobs::require()) else {
@@ -197,8 +216,12 @@ pub(super) fn impact_filtered(
             .min_by(f64::total_cmp)
             .unwrap_or(1.)
     });
-    let (min, max) = sized_bounds(at, size);
-    let (min, max) = actor.body().map_or_else(|| bounds(at), |b| (b.min, b.max));
+    let (min, max) = match size {
+        Some(size) => sized_bounds(at, size),
+        None => actor
+            .body()
+            .map_or_else(|| sized_bounds(at, SIZE), |b| (b.min, b.max)),
+    };
     let min = std::array::from_fn(|i| min[i] + motion[i].min(0.) - 1.);
     let max = std::array::from_fn(|i| max[i] + motion[i].max(0.) + 1.);
     let root = owner.map(|id| root_vehicle(world, id));

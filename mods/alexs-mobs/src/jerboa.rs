@@ -11,6 +11,14 @@ use moddedmc_api::{
 
 pub const JERBOA: &str = "alexsmobs:jerboa";
 pub(super) const BIOMES: &[&str] = &[
+    "minecraft:desert",
+    "terralith:ancient_sands",
+    "terralith:desert_canyon",
+    "terralith:desert_oasis",
+    "terralith:desert_spires",
+    "terralith:sandstone_valley",
+    "terralith:red_oasis",
+];
 const SOUNDS: [&str; 3] = [
     "alexsmobs:jerboa_idle",
     "alexsmobs:jerboa_hurt",
@@ -451,15 +459,6 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         _ => UseResult::Pass,
     }
 }
-const BIOMES: &[&str] = &[
-    "minecraft:desert",
-    "terralith:ancient_sands",
-    "terralith:desert_canyon",
-    "terralith:desert_oasis",
-    "terralith:desert_spires",
-    "terralith:sandstone_valley",
-    "terralith:red_oasis",
-];
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let world = content::require()?;

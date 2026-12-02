@@ -79,6 +79,7 @@ fn tick(world: World<'_>, actor: Entity<'_>, shot: &mut MudBall) -> bool {
         motion,
         &mut shot.left_owner,
         owner,
+        None,
         eligible,
     ) else {
         return false;
