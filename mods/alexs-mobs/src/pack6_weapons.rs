@@ -18,6 +18,8 @@ use std::{
 
 const SAND: &str = "alexsmobs:pocket_sand";
 const SAND_DAMAGE: i32 = 220;
+const BLOOD_SPRAYER: &str = "alexsmobs:blood_sprayer";
+const BLOOD_SPRAYER_DAMAGE: i32 = 100;
 const BLASTER: &str = "alexsmobs:hemolymph_blaster";
 const BLASTER_DAMAGE: i32 = 150;
 const SAC: &str = "alexsmobs:hemolymph_sac";
@@ -80,6 +82,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             model: "minecraft:item/crossbow",
         },
         &defaults(BLASTER_DAMAGE)?,
+    )?;
+    items::require_defaults().map_err(missing)?.add_item(
+        reg,
+        &Item {
+            id: BLOOD_SPRAYER,
+            display_name: "Blood Sprayer",
+            carrier: "minecraft:paper",
+            model: "minecraft:item/crossbow",
+        },
+        &defaults(BLOOD_SPRAYER_DAMAGE)?,
     )?;
     interaction::require()
         .map_err(missing)?
@@ -378,6 +390,25 @@ mod tests {
         };
         assert_eq!(components["minecraft:max_damage"], Value::Int(220));
         assert_eq!(aim(0., 0.), [0., 0., 1.]);
+    }
+    #[test]
+    fn blood_sprayer_has_release_durability_and_resolves_blaster_ingredient() {
+        let nbt = fastnbt::from_bytes::<Nbt>(&defaults(BLOOD_SPRAYER_DAMAGE).unwrap()).unwrap();
+        let Value::Compound(components) = &nbt["components"] else {
+            panic!("missing components");
+        };
+        assert_eq!(components["minecraft:max_damage"], Value::Int(100));
+        assert_eq!(components["minecraft:max_stack_size"], Value::Int(1));
+        let sprayer: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/alexsmobs/recipe/blood_sprayer.json"
+        ))
+        .unwrap();
+        let blaster: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/alexsmobs/recipe/hemolymph_blaster.json"
+        ))
+        .unwrap();
+        assert_eq!(sprayer["result"]["id"], BLOOD_SPRAYER);
+        assert_eq!(blaster["key"]["B"]["item"], BLOOD_SPRAYER);
     }
     #[test]
     fn hemolymph_blaster_reloads_before_breaking() {
