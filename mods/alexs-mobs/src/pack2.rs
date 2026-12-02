@@ -213,6 +213,9 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 
 // The SDK installs one interaction callback per library, not per species.
 pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
+    if super::pack6h_lasso::interact(click) == UseResult::Success {
+        return UseResult::Success;
+    }
     match click.mob.and_then(|mob| mobs::require().ok()?.kind(mob)) {
         Some(super::bald_eagle::KIND) => super::bald_eagle::interact(click),
         Some(super::seagull::KIND) => super::seagull::interact(click),

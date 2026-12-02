@@ -66,6 +66,7 @@ mod pack6a;
 mod pack6a_combat;
 mod pack6f_blocks;
 mod pack6f_extras;
+mod pack6h_lasso;
 mod pack6h_pollen;
 mod platypus;
 mod potoo;
@@ -1021,6 +1022,7 @@ impl Mod for AlexsMobs {
         food::require()?;
         equipment::require()?;
         pack6_weapons::require()?;
+        pack6h_lasso::require()?;
         pack2::require()?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
@@ -1240,6 +1242,7 @@ impl Mod for AlexsMobs {
         pack6_ingredients::register(reg)?;
         pack6_patterns::register(reg)?;
         pack6_weapons::register(reg)?;
+        pack6h_lasso::register(reg)?;
         pack6f_extras::register(reg)?;
         pack6f_blocks::register(reg)?;
         equipment::register(reg)?;

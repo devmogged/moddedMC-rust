@@ -99,6 +99,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
+    if ctx.item == super::pack6h_lasso::ITEM {
+        return super::pack6h_lasso::item_use(ctx);
+    }
     if ctx.item == super::straddleboard::ITEM {
         return super::straddleboard::item_use(ctx);
     }
