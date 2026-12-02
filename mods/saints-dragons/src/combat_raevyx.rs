@@ -4,7 +4,7 @@ pub(crate) mod learning;
 use moddedmc_api::{
     content::World,
     effects::SOUND_NEUTRAL,
-    entities::{Entity, EntityChange, EntityView, SET_BODY_YAW, SET_MOTION, SET_YAW},
+    entities::{Entity, EntityChange, EntityView, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW},
     mob_ai::goal_phase,
 };
 use serde::{Deserialize, Serialize};
@@ -2311,13 +2311,92 @@ fn beam_wires(world: World<'_>, mob: Entity<'_>, start: [f64; 3], end: [f64; 3],
 }
 
 fn aim(view: EntityView) -> [f64; 3] {
-    let yaw = f64::from(view.yaw).to_radians();
-    let pitch = f64::from(view.pitch).to_radians();
+    aim_angles(f64::from(view.yaw), f64::from(view.pitch))
+}
+
+fn aim_angles(yaw: f64, pitch: f64) -> [f64; 3] {
+    let yaw = yaw.to_radians();
+    let pitch = pitch.to_radians();
     [
         -yaw.sin() * pitch.cos(),
         -pitch.sin(),
         yaw.cos() * pitch.cos(),
     ]
+}
+
+fn yaw_error(from: f64, to: f64) -> f64 {
+    (to - from + 180.0).rem_euclid(360.0) - 180.0
+}
+
+fn direction_angles(dir: [f64; 3], fallback_yaw: f64) -> (f64, f64) {
+    let horizontal = dir[0].hypot(dir[2]);
+    let yaw = if horizontal < 1e-4 {
+        fallback_yaw
+    } else {
+        (-dir[0]).atan2(dir[2]).to_degrees()
+    };
+    (yaw, (-dir[1]).atan2(horizontal).to_degrees())
+}
+
+/// Raevyx.refreshBeamAimDirection: clamp to the current head, then smooth the shot.
+fn rider_beam_aim(view: EntityView, rider: EntityView, previous: Option<[f64; 3]>) -> [f64; 3] {
+    let head = f64::from(view.head_yaw);
+    let pitch = f64::from(view.pitch);
+    let (wanted_yaw, wanted_pitch) = direction_angles(aim(rider), head);
+    let desired = aim_angles(
+        head + yaw_error(head, wanted_yaw).clamp(-40.0, 40.0),
+        pitch + (wanted_pitch - pitch).clamp(-90.0, 90.0),
+    );
+    previous.map_or(desired, |old| {
+        unit(std::array::from_fn(|i| old[i] + (desired[i] - old[i]) * 0.35))
+    })
+}
+
+fn rider_beam_facing(view: EntityView, direction: [f64; 3]) -> (f32, f32, Option<f32>) {
+    let head = f64::from(view.head_yaw);
+    let pitch = f64::from(view.pitch);
+    let body = f64::from(view.body_yaw);
+    let (yaw, desired_pitch) = direction_angles(direction, head);
+    let body_error = yaw_error(body, yaw);
+    (
+        (head + yaw_error(head, yaw).clamp(-15.0, 15.0)) as f32,
+        (pitch + (desired_pitch - pitch).clamp(-12.0, 12.0)) as f32,
+        (body_error.abs() > 24.0).then(|| (body + body_error.clamp(-8.0, 8.0)) as f32),
+    )
+}
+
+fn apply_rider_beam_look(mob: Entity<'_>, view: EntityView, direction: [f64; 3]) {
+    let (head_yaw, pitch, body) = rider_beam_facing(view, direction);
+    mob.change(&EntityChange {
+        mask: SET_HEAD_YAW | if body.is_some() { SET_YAW | SET_BODY_YAW } else { 0 },
+        head_yaw,
+        yaw: body.map_or(view.yaw, |_| {
+            let (wanted, _) = direction_angles(direction, f64::from(view.head_yaw));
+            (f64::from(view.yaw) + yaw_error(f64::from(view.yaw), wanted).clamp(-8.0, 8.0)) as f32
+        }),
+        body_yaw: body.unwrap_or(view.body_yaw),
+        ..Default::default()
+    });
+    mob.set_pitch(pitch);
+}
+
+#[test]
+fn rider_beam_clamps_wraps_smooths_and_limits_facing() {
+    let view = EntityView { head_yaw: 170.0, body_yaw: 170.0, ..Default::default() };
+    let rider = EntityView { yaw: -100.0, pitch: 45.0, ..Default::default() };
+    let shot = rider_beam_aim(view, rider, None);
+    let (yaw, pitch) = direction_angles(shot, 170.0);
+    assert!((yaw_error(170.0, yaw) - 40.0).abs() < 1e-6);
+    assert!((pitch - 45.0).abs() < 1e-6);
+    let old = aim_angles(170.0, 0.0);
+    let mixed = rider_beam_aim(view, rider, Some(old));
+    assert!(dot(mixed, old) > dot(shot, old));
+    assert!((flight::length_squared(mixed) - 1.0).abs() < 1e-6);
+    let (head, pitch, body) = rider_beam_facing(view, shot);
+    assert!((head - 185.0).abs() < 1e-6);
+    assert!((pitch - 12.0).abs() < 1e-6);
+    assert!((body.unwrap() - 178.0).abs() < 1e-6);
+    assert_eq!(direction_angles([0.0, 1.0, 0.0], 170.0).0, 170.0);
 }
 
 /// DragonCombatAim.flightPassOverextended: stop firing when the target has
@@ -2848,7 +2927,7 @@ pub fn rider_action(
                 rider_start(world, mob, view, &mut state, Attack::Beam);
                 if state.active == Some(Attack::Beam) {
                     state.beam_seen = now;
-                    state.direction = aim(look);
+                    state.direction = rider_beam_aim(view, look, None);
                 }
             }
             ACTION_HELD => state.beam_seen = now,
@@ -3347,7 +3426,8 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
                     .get()
                     .and_then(|e| e.with_entity(world, id, |p| p.view()).flatten())
                 {
-                    state.direction = aim(look);
+                    state.direction = rider_beam_aim(view, look, Some(state.direction));
+                    apply_rider_beam_look(mob, view, state.direction);
                 }
             }
             if state.active.is_some() {
