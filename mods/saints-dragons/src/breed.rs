@@ -234,7 +234,9 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         breeder.name,
         "varasuchus" | "nulljaw" | "stegonaut" | "volitans" | "ignivorus" | "atroxiia"
     );
-    if busy || (shared_cooldown && !crate::baby::start_eating(id, 0)) {
+    if (breeder.name != "volitans" && busy)
+        || (shared_cooldown && !crate::baby::start_eating(mob, 0))
+    {
         message(player, "%s is still eating...", name);
         return Some(UseResult::Consume);
     }
@@ -251,7 +253,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         message(player, "%s is already ready to breed", name);
         return Some(UseResult::Success);
     }
-    if shared_cooldown && !crate::baby::start_eating(id, breeder.feed_ticks()) {
+    if shared_cooldown && !crate::baby::start_eating(mob, breeder.feed_ticks()) {
         message(player, "%s is still eating...", name);
         return Some(UseResult::Consume);
     }
@@ -259,7 +261,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         click.stack.shrink(1);
     }
     crate::audio::eat(click.world, mob, item);
-    if breeder.feed_ticks() > 0 {
+    if breeder.name != "volitans" && breeder.feed_ticks() > 0 {
         with(|state| state.fed.insert(id, now + breeder.feed_ticks()));
     }
     breeding.love = LOVE_TICKS as i32;
