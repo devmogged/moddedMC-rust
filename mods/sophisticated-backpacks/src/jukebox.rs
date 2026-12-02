@@ -254,9 +254,26 @@ impl Jukebox {
     }
 
     pub fn start(&mut self, seed: u64) -> Option<Song> {
-        self.stop();
-        self.rebuild(false, seed);
-        self.next(false, seed)
+        // A persisted playing flag without a live session is stale. Normal
+        // stopped playback instead uses the queue prepared by disc edits or
+        // a shuffle toggle, rebuilding only when it is empty.
+        if self.playback == Playback::Playing {
+            self.stop();
+        }
+        self.next(true, seed)
+    }
+
+    fn toggle_shuffle(&mut self, seed: u64) {
+        self.shuffle = !self.shuffle;
+        self.rebuild(self.playback == Playback::Playing, seed);
+    }
+
+    fn cycle_repeat(&mut self) {
+        self.repeat = match self.repeat {
+            RepeatMode::Off => RepeatMode::All,
+            RepeatMode::All => RepeatMode::One,
+            RepeatMode::One => RepeatMode::Off,
+        };
     }
 
     fn next(&mut self, wrap: bool, seed: u64) -> Option<Song> {
@@ -278,9 +295,9 @@ impl Jukebox {
     fn previous(&mut self) -> Option<Song> {
         while let Some(index) = self.history.pop() {
             if let Some(song) = self.at(index) {
-                self.pending.retain(|&i| i != index);
                 if let Some(old) = self.active {
-                    self.pending.retain(|&i| i != old);
+                    // Java prepends the current track without removing any
+                    // existing occurrences from a rebuilt playlist.
                     self.pending.insert(0, old);
                 }
                 self.active = Some(index);
@@ -291,11 +308,18 @@ impl Jukebox {
     }
 
     fn finished(&mut self, seed: u64) -> Option<Song> {
-        if self.repeat == RepeatMode::One {
+        let next = if self.repeat == RepeatMode::One {
             self.active.and_then(|i| self.at(i))
         } else {
             self.next(self.repeat == RepeatMode::All, seed)
+        };
+        if next.is_none() {
+            // Natural exhaustion clears the playing flag and active slot;
+            // only an explicit stop clears the previous-track history.
+            self.active = None;
+            self.playback = Playback::Stopped;
         }
+        next
     }
 
     pub fn stop(&mut self) {
@@ -331,7 +355,9 @@ impl Jukebox {
             return None;
         }
         state.discs.resize(capacity, None);
-        if state.pending.len() > capacity
+        // A shuffle toggle rebuilds the queue but retains history. Going
+        // backwards can then prepend up to one full inventory of history.
+        if state.pending.len() > 2 * capacity
             || state.history.len() > capacity
             || state
                 .pending
@@ -383,14 +409,14 @@ impl Jukebox {
             .is_some_and(|i| !super::same_stack(&slots[i], &self.discs[i]))
         {
             self.stop();
-        } else if self.playback == Playback::Playing {
-            for (i, (new, old)) in slots.iter().zip(&self.discs).enumerate() {
-                if new.is_none() {
-                    self.pending.retain(|&slot| slot != i);
-                    self.history.retain(|&slot| slot != i);
-                } else if old.is_none() && !self.pending.contains(&i) {
-                    self.pending.push(i);
-                }
+        }
+        // The source processes inventory changes even while not playing.
+        for (i, (new, old)) in slots.iter().zip(&self.discs).enumerate() {
+            if new.is_none() {
+                self.pending.retain(|&slot| slot != i);
+                self.history.retain(|&slot| slot != i);
+            } else if old.is_none() && !self.pending.contains(&i) {
+                self.pending.push(i);
             }
         }
         self.discs.clone_from_slice(slots);
@@ -563,7 +589,8 @@ fn transition(
             state.stop();
             (None, true)
         }
-        Control::Next | Control::Previous | Control::Finished if !live => return false,
+        Control::Next | Control::Previous if !live => return true,
+        Control::Finished if !live => return false,
         Control::Next => {
             let Some(song) = state.next(true, seed) else {
                 return false;
@@ -578,9 +605,6 @@ fn transition(
         }
         Control::Finished => {
             let song = state.finished(seed);
-            if song.is_none() {
-                state.stop();
-            }
             let stop = song.is_none();
             (song, stop)
         }
@@ -588,21 +612,14 @@ fn transition(
             if state.discs.len() <= 1 {
                 return false;
             }
-            state.shuffle = !state.shuffle;
-            if live {
-                state.rebuild(true, seed);
-            }
+            state.toggle_shuffle(seed);
             (None, false)
         }
         Control::Repeat => {
             if state.discs.len() <= 1 {
                 return false;
             }
-            state.repeat = match state.repeat {
-                RepeatMode::Off => RepeatMode::All,
-                RepeatMode::All => RepeatMode::One,
-                RepeatMode::One => RepeatMode::Off,
-            };
+            state.cycle_repeat();
             (None, false)
         }
     };
@@ -891,14 +908,23 @@ mod tests {
         assert!(state.finished(42).is_some());
         assert_eq!(state.active, Some(9));
         assert!(state.finished(42).is_none());
-        state.repeat = RepeatMode::All;
+        assert_eq!(state.playback, Playback::Stopped);
+        assert_eq!(state.active, None);
+        state.cycle_repeat();
+        assert_eq!(state.repeat, RepeatMode::All);
+        state.start(42).unwrap();
+        state.next(true, 42).unwrap();
+        state.next(true, 42).unwrap();
         assert!(state.finished(42).is_some());
         assert_eq!(state.active, Some(0));
-        state.repeat = RepeatMode::One;
+        state.cycle_repeat();
+        assert_eq!(state.repeat, RepeatMode::One);
         assert!(state.finished(42).is_some());
         assert_eq!(state.active, Some(0));
         assert!(state.next(true, 42).is_some());
         assert_eq!(state.active, Some(3));
+        state.cycle_repeat();
+        assert_eq!(state.repeat, RepeatMode::Off);
     }
 
     #[test]
@@ -925,6 +951,70 @@ mod tests {
         assert!(state.finished(42).is_some());
         assert_eq!(state.active, Some(5));
         assert!(state.finished(42).is_none());
+    }
+
+    #[test]
+    fn previous_after_shuffle_toggle_preserves_rebuilt_queue() {
+        let (raw, mut state) = playlist();
+        state.start(42).unwrap();
+        state.next(true, 42).unwrap();
+        assert_eq!(state.active, Some(3));
+        // Turning shuffle off rebuilds in slot order, excluding the active
+        // disc but retaining previously played tracks in history.
+        state.toggle_shuffle(42);
+        assert!(state.shuffle);
+        state.toggle_shuffle(42);
+        assert!(!state.shuffle);
+        state.previous().unwrap();
+        assert_eq!(state.active, Some(0));
+        state = Jukebox::load(&state.save(&raw).unwrap()).unwrap();
+        for index in [3, 0, 9] {
+            state.next(false, 42).unwrap();
+            assert_eq!(state.active, Some(index));
+        }
+        assert!(state.next(false, 42).is_none());
+    }
+
+    #[test]
+    fn rebuilt_playlist_and_full_history_survive_serialization() {
+        let (raw, mut state) = playlist();
+        state.discs.fill(marker("minecraft:music_disc_cat"));
+        state.start(42).unwrap();
+        for _ in 0..12 {
+            state.next(true, 42).unwrap();
+        }
+        state.toggle_shuffle(42);
+        for _ in 0..12 {
+            state.previous().unwrap();
+        }
+        assert_eq!(state.pending.len(), 23);
+        assert_eq!(Jukebox::load(&state.save(&raw).unwrap()), Some(state));
+    }
+
+    #[test]
+    fn stopped_playlist_keeps_disc_additions_and_shuffle_preparation() {
+        let (raw, mut state) = playlist();
+        state.toggle_shuffle(42);
+        let prepared = state.pending.clone();
+        assert_eq!(prepared.len(), 3);
+        let mut slots = state.discs.clone();
+        slots[1] = marker("minecraft:music_disc_stal");
+        assert!(state.replace_discs(&slots));
+        state = Jukebox::load(&state.save(&raw).unwrap()).unwrap();
+        state.start(123).unwrap();
+        assert_eq!(state.active, Some(prepared[0]));
+        for index in [prepared[1], prepared[2], 1] {
+            state.finished(123).unwrap();
+            assert_eq!(state.active, Some(index));
+        }
+        assert!(state.finished(123).is_none());
+        // A natural finish retains history. An explicit stop forgets it.
+        state.start(123).unwrap();
+        state.previous().unwrap();
+        assert_eq!(state.active, Some(prepared[2]));
+        state.stop();
+        state.start(123).unwrap();
+        assert!(state.previous().is_none());
     }
 
     #[test]

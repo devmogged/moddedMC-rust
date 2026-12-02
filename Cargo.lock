@@ -950,6 +950,7 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
+ "serde_json",
 ]
 
 [[package]]
