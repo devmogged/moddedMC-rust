@@ -120,6 +120,117 @@ fn slots(archive: &Archive, uuid: &[u8; 16]) -> Vec<Option<Vec<u8>>> {
     }
 }
 
+/// Move the released cart's inventory to item entities on lethal damage, or
+/// erase it on creative discard / disabled entity drops. The archive remains
+/// authoritative until every spawn and the replacement write succeed.
+pub(super) fn destroy(
+    runtime: Runtime,
+    world: World<'_>,
+    uuid: [u8; 16],
+    position: [f64; 3],
+    killed: bool,
+) -> bool {
+    let Ok(_guard) = ARCHIVE_LOCK.lock() else {
+        return false;
+    };
+    // A dead cart cannot continue accepting inventory clicks while a failed
+    // drop is being retried on its next tick.
+    if killed {
+        unloaded(world, uuid);
+    }
+    let Some(mut archive) = read(runtime, world) else {
+        return false;
+    };
+    let Some(row) = archive.remove(&uuid_key(&uuid)) else {
+        unloaded(world, uuid);
+        return true;
+    };
+    let drop_contents = if killed {
+        let Some(enabled) = runtime
+            .apis
+            .mobs
+            .boolean_gamerule(world, "minecraft:entity_drops")
+        else {
+            return false;
+        };
+        enabled
+    } else {
+        false
+    };
+    let Ok(replacement) = fastnbt::to_bytes(&archive) else {
+        return false;
+    };
+    let contents: Vec<Vec<u8>> = row
+        .iter()
+        .filter(|stack| !stack.is_empty())
+        .map(|stack| stack.iter().map(|&byte| byte as u8).collect())
+        .collect();
+    if drop_contents
+        && contents
+            .iter()
+            .any(|stack| runtime.apis.stacks.info(stack).is_none())
+    {
+        return false;
+    }
+    // shortcut: live rollback prevents ordinary partial transfers; a crash
+    // between archive and entity saves still needs host durable transfers.
+    let success = release_contents(
+        &contents,
+        drop_contents,
+        |stack| {
+            runtime
+                .apis
+                .stacks
+                .spawn(world, position, [0.0, 0.2, 0.0], stack)
+        },
+        || {
+            runtime
+                .apis
+                .saved
+                .write(&world, runtime.cart_inventory_key, &replacement)
+        },
+        |id| {
+            if runtime
+                .apis
+                .entities
+                .with_entity(world, id, |entity| entity.discard())
+                != Some(true)
+            {
+                moddedmc_api::warn("siegeweapons: cart drop rollback failed");
+            }
+        },
+    );
+    if success {
+        unloaded(world, uuid);
+    }
+    success
+}
+
+fn release_contents(
+    contents: &[Vec<u8>],
+    drop_contents: bool,
+    mut spawn: impl FnMut(&[u8]) -> Option<i32>,
+    save: impl FnOnce() -> bool,
+    mut rollback: impl FnMut(i32),
+) -> bool {
+    let mut spawned = Vec::new();
+    if drop_contents {
+        for stack in contents {
+            let Some(id) = spawn(stack) else {
+                spawned.into_iter().for_each(rollback);
+                return false;
+            };
+            spawned.push(id);
+        }
+    }
+    if save() {
+        true
+    } else {
+        spawned.into_iter().for_each(&mut rollback);
+        false
+    }
+}
+
 pub fn open(runtime: Runtime, world: World<'_>, uuid: [u8; 16], player: &Player<'_>) -> bool {
     let Some(inventory) = current(world, &uuid) else {
         return false;
@@ -264,6 +375,49 @@ pub fn changed(mut event: ManagedChange<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn destruction_drops_exact_stacks_or_rolls_back_without_consuming_archive() {
+        let contents = vec![vec![1, 2], vec![3, 4]];
+        let mut seen = Vec::new();
+        let mut rolled_back = Vec::new();
+        assert!(release_contents(
+            &contents,
+            true,
+            |stack| {
+                seen.push(stack.to_vec());
+                Some(seen.len() as i32)
+            },
+            || true,
+            |id| rolled_back.push(id)
+        ));
+        assert_eq!(seen, contents);
+        assert!(rolled_back.is_empty());
+        assert!(!release_contents(
+            &contents,
+            true,
+            |stack| { (stack == [1, 2]).then_some(7) },
+            || panic!("partial spawn must not save"),
+            |id| rolled_back.push(id)
+        ));
+        assert_eq!(rolled_back, [7]);
+        rolled_back.clear();
+        assert!(!release_contents(
+            &contents,
+            true,
+            |stack| Some(i32::from(stack[0])),
+            || false,
+            |id| rolled_back.push(id)
+        ));
+        assert_eq!(rolled_back, [1, 3]);
+        assert!(release_contents(
+            &contents,
+            false,
+            |_| panic!("discard must not drop"),
+            || true,
+            |_| panic!("nothing spawned")
+        ));
+    }
 
     #[test]
     fn cart_archive_isolated_by_uuid_and_preserves_exact_stack_bytes() {
