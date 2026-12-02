@@ -2827,6 +2827,28 @@ pub struct AtomicGiveV1 {
     pub give: unsafe extern "C" fn(WorldRef, EntityRef, Str) -> bool,
 }
 
+#[repr(C)]
+pub struct AtomicGiveV1Exchange {
+    pub base: AtomicGiveV1,
+    /// Debit the exact complete source slot and insert every output into the
+    /// same player inventory, or leave it unchanged. No overflow drops.
+    pub exchange: unsafe extern "C" fn(WorldRef, EntityRef, u32, Str, *const Str, usize) -> bool,
+}
+
+#[test]
+fn atomic_give_exchange_preserves_prefix() {
+    use std::mem::{offset_of, size_of};
+    assert_eq!(offset_of!(AtomicGiveV1Exchange, base), 0);
+    assert_eq!(
+        offset_of!(AtomicGiveV1Exchange, exchange),
+        size_of::<AtomicGiveV1>()
+    );
+    assert_eq!(
+        size_of::<AtomicGiveV1Exchange>(),
+        size_of::<AtomicGiveV1>() + size_of::<usize>()
+    );
+}
+
 /// Active structure-set membership, independent of a dimension's enabled placements.
 pub const WORLDGEN_STRUCTURE_GROUPS: &str = "moddedmc:worldgen_structure_groups";
 

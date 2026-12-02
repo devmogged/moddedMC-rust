@@ -18,9 +18,12 @@ pub static TRANSACTIONS: abi::PlayerItemTransactionV1 = abi::PlayerItemTransacti
     compare_equipped,
 };
 
-pub static ATOMIC_GIVE: abi::AtomicGiveV1 = abi::AtomicGiveV1 {
-    size: size_of::<abi::AtomicGiveV1>(),
-    give: atomic_give,
+pub static ATOMIC_GIVE: abi::AtomicGiveV1Exchange = abi::AtomicGiveV1Exchange {
+    base: abi::AtomicGiveV1 {
+        size: size_of::<abi::AtomicGiveV1Exchange>(),
+        give: atomic_give,
+    },
+    exchange: atomic_exchange,
 };
 
 pub static ACTOR_TRANSACTIONS: abi::ActorTransactionV1 = abi::ActorTransactionV1 {
@@ -124,6 +127,14 @@ fn give_inventory(
     inventory: &PlayerInventory,
     source: &ItemStack,
 ) -> Option<Vec<(usize, ItemStack)>> {
+    exchange_inventory(inventory, None, std::slice::from_ref(source))
+}
+
+fn exchange_inventory(
+    inventory: &PlayerInventory,
+    debit: Option<(usize, &ItemStack)>,
+    sources: &[ItemStack],
+) -> Option<Vec<(usize, ItemStack)>> {
     // Same lock order as prepare(); never wait while in another host callback.
     let mut equipment = inventory.entity_equipment.try_lock().ok()?;
     let mut main = inventory.main_inventory.try_write().ok()?;
@@ -132,13 +143,26 @@ fn give_inventory(
         .get(&PlayerInventory::OFF_HAND_SLOT)?;
     let mut trial_main = main.clone();
     let mut trial_offhand = equipment.get(offhand_slot);
-    if !give_trial(
-        &mut trial_main,
-        &mut trial_offhand,
-        usize::from(inventory.get_selected_slot()),
-        source,
-    ) {
-        return None;
+    if let Some((slot, expected)) = debit {
+        let current = if slot == PlayerInventory::OFF_HAND_SLOT {
+            &mut trial_offhand
+        } else {
+            trial_main.get_mut(slot)?
+        };
+        if expected.is_empty() || !same(current, expected) {
+            return None;
+        }
+        *current = ItemStack::EMPTY.clone();
+    }
+    for source in sources {
+        if !give_trial(
+            &mut trial_main,
+            &mut trial_offhand,
+            usize::from(inventory.get_selected_slot()),
+            source,
+        ) {
+            return None;
+        }
     }
     let mut changed = Vec::new();
     for (index, (slot, replacement)) in main.iter_mut().zip(trial_main).enumerate() {
@@ -174,6 +198,63 @@ unsafe extern "C" fn atomic_give(raw: WorldRef, player: EntityRef, source: Str) 
         return false;
     };
     let Some(changed) = give_inventory(player.inventory(), &stack) else {
+        return false;
+    };
+    for (slot, stack) in changed {
+        player.sync_hand_slot(slot, stack);
+    }
+    true
+}
+
+unsafe extern "C" fn atomic_exchange(
+    raw: WorldRef,
+    player: EntityRef,
+    slot: u32,
+    expected: Str,
+    outputs: *const Str,
+    count: usize,
+) -> bool {
+    if count > 256
+        || expected.len == 0
+        || expected.ptr.is_null()
+        || (count != 0 && outputs.is_null())
+        || !(slot < 36 || slot == 40)
+    {
+        return false;
+    }
+    // SAFETY: the handles and all saved stacks are borrowed for this call.
+    let (Some(world), Some(player)) = (
+        unsafe { crate::content::world(raw) },
+        unsafe { crate::content::entity(player) }.and_then(EntityBase::get_player),
+    ) else {
+        return false;
+    };
+    if !std::ptr::eq(world, player.world().as_ref())
+        || crate::interaction::has_staged_hand_use(player)
+    {
+        return false;
+    }
+    let Some(expected) = parse_stack(expected).filter(|stack| !stack.is_empty()) else {
+        return false;
+    };
+    // SAFETY: nonempty arrays have been checked for null and bounded above.
+    let outputs = if count == 0 {
+        &[]
+    } else {
+        unsafe { std::slice::from_raw_parts(outputs, count) }
+    };
+    let Some(stacks): Option<Vec<_>> = outputs
+        .iter()
+        .map(|bytes| parse_stack(*bytes).filter(|stack| !stack.is_empty()))
+        .collect()
+    else {
+        return false;
+    };
+    let Some(changed) = exchange_inventory(
+        player.inventory(),
+        Some((slot as usize, &expected)),
+        &stacks,
+    ) else {
         return false;
     };
     for (slot, stack) in changed {
@@ -815,6 +896,27 @@ mod tests {
         assert!(give_inventory(&inv, &pearl(1)).is_none());
         drop(busy);
         assert!(give_inventory(&inv, ItemStack::EMPTY).is_none());
+    }
+
+    #[test]
+    fn atomic_exchange_debits_only_when_all_outputs_fit() {
+        let inv = inventory();
+        let bag = ItemStack::new(1, &Item::SHULKER_BOX);
+        let mut main = inv.main_inventory.write().unwrap();
+        main.fill(ItemStack::new(64, &Item::STONE));
+        main[0] = bag.clone();
+        drop(main);
+        let outputs = [
+            ItemStack::new(1, &Item::DIRT),
+            ItemStack::new(1, &Item::DIAMOND),
+        ];
+        assert!(exchange_inventory(&inv, Some((0, &bag)), &outputs).is_none());
+        assert!(same(&inv.main_inventory.read().unwrap()[0], &bag));
+        inv.main_inventory.write().unwrap()[1] = ItemStack::EMPTY.clone();
+        assert!(exchange_inventory(&inv, Some((0, &bag)), &outputs).is_some());
+        assert!(same(&inv.main_inventory.read().unwrap()[0], &outputs[0]));
+        assert!(same(&inv.main_inventory.read().unwrap()[1], &outputs[1]));
+        assert!(exchange_inventory(&inv, Some((0, &bag)), &outputs).is_none());
     }
 
     #[test]

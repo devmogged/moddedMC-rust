@@ -23,6 +23,48 @@ pub fn require() -> Result<Transactions, InterfaceUnavailable> {
 #[derive(Clone, Copy)]
 pub struct AtomicGive(&'static abi::AtomicGiveV1);
 
+#[derive(Clone, Copy)]
+pub struct AtomicExchange(&'static abi::AtomicGiveV1Exchange);
+
+pub fn require_atomic_exchange() -> Result<AtomicExchange, InterfaceUnavailable> {
+    // SAFETY: the complete exchange table extends the published give prefix.
+    unsafe { crate::require_interface(abi::ATOMIC_GIVE, 1) }.map(AtomicExchange)
+}
+
+impl AtomicExchange {
+    /// Replace a complete source stack in a main/offhand slot with zero to
+    /// 256 outputs, in native insertion order. All outputs must fit.
+    /// Call outside a staged held-stack callback.
+    pub fn exchange(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        slot: u32,
+        expected: &[u8],
+        outputs: &[Vec<u8>],
+    ) -> bool {
+        if expected.is_empty()
+            || outputs.len() > 256
+            || outputs.iter().any(Vec::is_empty)
+            || !(slot < 36 || slot == 40)
+        {
+            return false;
+        }
+        let outputs: Vec<_> = outputs.iter().map(|stack| abi::Str::new(stack)).collect();
+        // SAFETY: all borrowed handles, strings and the array live through the call.
+        unsafe {
+            (self.0.exchange)(
+                world.raw(),
+                player.raw(),
+                slot,
+                abi::Str::new(expected),
+                outputs.as_ptr(),
+                outputs.len(),
+            )
+        }
+    }
+}
+
 pub fn require_atomic_give() -> Result<AtomicGive, InterfaceUnavailable> {
     // SAFETY: this is the published complete v1 table.
     unsafe { crate::require_interface(abi::ATOMIC_GIVE, 1) }.map(AtomicGive)
