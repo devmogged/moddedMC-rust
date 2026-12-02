@@ -124,6 +124,8 @@ struct Session {
     tick: u64,
     throttle: Throttle,
     airborne: bool,
+    diving: bool,
+    water_flight: WaterFlight,
     takeoff_until: u64,
     last_landing: Option<u64>,
     landing_lock_until: u64,
@@ -137,6 +139,58 @@ struct Session {
 struct Roll {
     accumulated: f64,
     smoothed: f64,
+}
+
+/// Cindervane retains its flight momentum briefly on entering water.
+#[derive(Default)]
+struct WaterFlight {
+    ticks: u32,
+    budget: f64,
+    previous: [f64; 3],
+    previous_throttle: f64,
+}
+
+impl WaterFlight {
+    fn ready(&self, current: [f64; 3]) -> bool {
+        self.ticks >= 100
+            || (self.ticks >= 55 && self.budget.max(dot(current, current).sqrt()) <= 0.12)
+    }
+
+    fn damp(&mut self, current: [f64; 3], throttle: f64, lift: bool) -> [f64; 3] {
+        let velocity = if self.ticks == 0 {
+            let v = if dot(self.previous, self.previous) > dot(current, current) {
+                self.previous
+            } else {
+                current
+            };
+            self.budget = dot(v, v).sqrt().max(throttle).max(self.previous_throttle);
+            v
+        } else if dot(self.previous, self.previous) > 1.0e-5 {
+            self.previous
+        } else {
+            current
+        };
+        self.ticks += 1;
+        let progress = (f64::from(self.ticks) / 100.0).min(1.0);
+        let horizontal = 0.99 + (0.96 - 0.99) * progress;
+        let vertical = 0.97 + (0.92 - 0.97) * progress;
+        let mut damped = [
+            velocity[0] * horizontal,
+            velocity[1] * vertical,
+            velocity[2] * horizontal,
+        ];
+        self.budget *= 0.98 + (0.965 - 0.98) * progress;
+        let cap = self.budget.max(0.06);
+        let speed = dot(damped, damped).sqrt();
+        if speed > cap && speed > 1.0e-5 {
+            damped = damped.map(|v| v * cap / speed);
+        }
+        if lift {
+            damped[1] = damped[1].max(0.32);
+        }
+        self.previous = damped;
+        damped
+    }
 }
 
 impl Roll {
@@ -323,6 +377,7 @@ pub(crate) fn motion(
         };
     }
     session.tick = now;
+    session.diving = false;
     if input.grounded {
         session.roll = Roll::default();
     }
@@ -332,7 +387,11 @@ pub(crate) fn motion(
         _ => (23, 0, 0.55, p.ascend * 0.85, 0.45, false),
     };
     let mut current = current;
-    if input.grounded && session.airborne && now >= session.takeoff_until {
+    if input.grounded
+        && session.airborne
+        && now >= session.takeoff_until
+        && !(kind == crate::CINDERVANE && input.wet)
+    {
         session.airborne = false;
         session.last_landing = Some(now);
         session.throttle = Throttle::default();
@@ -370,7 +429,50 @@ pub(crate) fn motion(
         }
         return Some(ignivorus_swim(current, &input, session.airborne));
     }
-    if matches!(kind, "saintsdragons:raevyx" | crate::CINDERVANE) && input.wet {
+    if kind == crate::CINDERVANE && input.wet {
+        if session.airborne && now >= session.takeoff_until {
+            if !session.water_flight.ready(current) {
+                let lift = input.up
+                    || (input.forward > 0.01
+                        && !input.key_pitch
+                        && biased_pitch(input.pitch, input.forward, input.up, input.down) < -10.0);
+                let damped = session
+                    .water_flight
+                    .damp(current, session.throttle.speed, lift);
+                session.throttle.speed = dot(damped, damped)
+                    .sqrt()
+                    .min(session.water_flight.budget.max(0.06));
+                session.throttle.hold = 0;
+                return Some(damped);
+            }
+            session.airborne = false;
+            session.airborne_ticks = 0;
+            session.takeoff_until = 0;
+            session.landing_blend_until = 0;
+            session.throttle = Throttle::default();
+            session.roll = Roll::default();
+            session.water_flight = WaterFlight::default();
+        }
+        if !session.airborne && input.up && !input.submerged && input.launch_clear {
+            session.airborne = true;
+            session.takeoff_until = now + duration;
+            current[1] = current[1].max(0.45);
+        }
+        // Swimming uses the ground-scaled rider input, including reverse movement.
+        let mut swim_input = input;
+        if !session.airborne {
+            swim_input.strafe = swim_input.raw_strafe * 0.4;
+            swim_input.forward = swim_input.raw_forward
+                * 0.7
+                * if swim_input.raw_forward < 0.0 {
+                    0.5
+                } else {
+                    1.0
+                };
+        }
+        return Some(ignivorus_swim(current, &swim_input, session.airborne));
+    }
+    if kind == "saintsdragons:raevyx" && input.wet {
         let preserving =
             session.airborne && (now < session.takeoff_until || (input.up && !input.submerged));
         if !preserving {
@@ -429,14 +531,17 @@ pub(crate) fn motion(
     let takeoff =
         (now < session.takeoff_until && (!requires_up || input.up)).then_some((boost, minimum));
     let key_pitch = input.key_pitch;
-    Some(velocity_with_pitch_mode(
-        p,
-        &mut session.throttle,
-        current,
-        input,
-        takeoff,
-        key_pitch,
-    ))
+    session.diving = rider_diving(&input);
+    let velocity =
+        velocity_with_pitch_mode(p, &mut session.throttle, current, input, takeoff, key_pitch);
+    if kind == crate::CINDERVANE {
+        session.water_flight = WaterFlight {
+            previous: velocity,
+            previous_throttle: session.throttle.speed,
+            ..WaterFlight::default()
+        };
+    }
+    Some(velocity)
 }
 
 fn ignivorus_swim(current: [f64; 3], input: &Input, breaching: bool) -> [f64; 3] {
@@ -478,6 +583,21 @@ pub(crate) fn airborne(id: i32, now: u64) -> bool {
         .as_ref()
         .and_then(|sessions| sessions.get(&id))
         .is_some_and(|s| now.saturating_sub(s.tick) <= 1 && s.airborne)
+}
+
+pub(crate) fn diving(id: i32, now: u64) -> bool {
+    SESSIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|sessions| sessions.get(&id))
+        .is_some_and(|s| now.saturating_sub(s.tick) <= 1 && s.airborne && s.diving)
+}
+
+fn rider_diving(input: &Input) -> bool {
+    !input.key_pitch
+        && input.forward > 0.01
+        && biased_pitch(input.pitch, input.forward, input.up, input.down) > 30.0
 }
 
 /// Volitans uses the same throttle and dive controller without a flight boost.
@@ -658,8 +778,8 @@ mod tests {
                 },
             )
         };
-        assert!(tick(1, true, true, true, true).is_none());
-        assert!(tick(2, false, false, true, true).is_none());
+        assert!((tick(1, true, true, true, true).unwrap()[1] - 0.08).abs() < 1e-10);
+        assert!((tick(2, false, false, true, true).unwrap()[1] - 0.08).abs() < 1e-10);
         assert!(tick(3, false, true, true, true).unwrap()[1] >= 0.45);
         for now in 4..26 {
             tick(now, false, false, false, false);
@@ -668,6 +788,27 @@ mod tests {
         tick(26, false, false, false, false);
         assert_eq!(visual_clip(id, 26), Some("fly_idle"));
         forget(id);
+    }
+
+    #[test]
+    fn cindervane_water_flight_keeps_momentum_and_hands_off_after_release_window() {
+        let mut water = WaterFlight {
+            previous: [2.0, -1.0, 0.0],
+            previous_throttle: 3.0,
+            ..WaterFlight::default()
+        };
+        let first = water.damp([0.0; 3], 0.0, false);
+        assert!((first[0] - 1.9794).abs() < 1e-10);
+        assert!((first[1] + 0.9695).abs() < 1e-10);
+        for _ in 1..55 {
+            assert!(!water.ready([0.0; 3]));
+            water.damp([0.0; 3], 0.0, false);
+        }
+        for _ in 55..100 {
+            water.damp([0.0; 3], 0.0, true);
+        }
+        assert!(water.ready([1.0, 0.0, 0.0]));
+        assert!((water.previous[1] - 0.32).abs() < 1e-10);
     }
     #[test]
     fn raevyx_uses_live_flight_speed() {

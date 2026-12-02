@@ -1139,6 +1139,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::spectre::KIND) => super::spectre::tick(world, mob),
         Some(super::snow_leopard::KIND) => super::snow_leopard::tick(world, mob),
         Some(super::tiger::KIND) => super::tiger::tick(world, mob),
+        Some(super::froststalker::KIND) => super::froststalker::tick(world, mob),
         Some(super::shoebill::KIND) => super::shoebill::tick(world, mob),
         Some(super::warped_mosco::KIND) => super::warped_mosco::tick(world, mob),
         Some(super::stradpole::KIND) => super::stradpole::tick(world, mob),

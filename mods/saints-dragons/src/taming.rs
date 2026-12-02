@@ -1375,6 +1375,13 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let mut key_pitch = false;
     if mobs.kind(mob) == Some(crate::CINDERVANE) {
         key_pitch = crate::rider_actions::cinder_key_pitch(mob, rider);
+        ground_speed = Some(cindervane_ground_speed(
+            accelerate,
+            happiness(mob).unwrap_or(100),
+        ));
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+        }
     }
     if mobs.kind(mob) == Some("saintsdragons:raevyx") {
         key_pitch = crate::combat_raevyx::rider_key_pitch(mob);
@@ -1587,6 +1594,10 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
 }
 
 /// DragonRiderControllerHelper.riddenInput and syncYawToRider (0.9.88).
+fn cindervane_ground_speed(accelerating: bool, happiness: u8) -> f64 {
+    (if accelerating { 0.45 } else { 0.18 }) * crate::hunger::speed_multiplier(happiness)
+}
+
 fn raevyx_ground_speed(accelerating: bool, motion: [f64; 3], happiness: u8) -> f64 {
     let running = accelerating && motion[0] * motion[0] + motion[2] * motion[2] > 0.0001;
     (if running { 0.35 } else { 0.20 }) * crate::hunger::speed_multiplier(happiness)
@@ -1695,6 +1706,16 @@ fn ground_follow_tuning(baby: bool, distance_squared: f64) -> (f64, f64, f64) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cindervane_ground_speed_scales_with_happiness_and_acceleration() {
+        assert!((super::cindervane_ground_speed(false, 100) - 0.18).abs() < 1e-9);
+        assert!((super::cindervane_ground_speed(true, 100) - 0.45).abs() < 1e-9);
+        assert!(
+            (super::cindervane_ground_speed(true, 30) - 0.45 * crate::hunger::speed_multiplier(30))
+                .abs()
+                < 1e-9
+        );
+    }
     #[test]
     fn raevyx_ground_speed_requires_motion_and_scales_with_happiness() {
         assert_eq!(super::raevyx_ground_speed(true, [0.0, 1.0, 0.0], 100), 0.20);
