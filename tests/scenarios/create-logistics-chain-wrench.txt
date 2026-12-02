@@ -1,0 +1,85 @@
+# Sneak-wrench pickup gives endpoint loot and all link chains exactly once.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3094.5 104 3094.5
+wait 3
+cmd fill 3086 97 3082 3104 110 3104 minecraft:air
+cmd fill 3086 99 3082 3104 99 3104 minecraft:stone
+cmd setblock 3090 100 3090 create:chain_conveyor
+cmd setblock 3098 100 3090 create:chain_conveyor
+cmd setblock 3090 100 3084 create:chain_conveyor
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_chain 5
+bot hotbar 0
+cmd tp tester 3090.5 100 3092.5 180 0
+wait 1
+bot use 3090 100 3090 south main 0.5 0.5 1
+wait 0.5
+cmd tp tester 3098.5 100 3092.5 180 0
+wait 0.5
+bot use 3098 100 3090 south main 0.5 0.5 1
+await-cmd 8 block data:.*8, 0, 0 && data get block 3090 100 3090 Connections
+cmd tp tester 3090.5 100 3092.5 180 0
+wait 0.5
+bot use 3090 100 3090 south main 0.5 0.5 1
+wait 0.5
+cmd tp tester 3090.5 100 3086.5 180 0
+wait 0.5
+bot use 3090 100 3084 south main 0.5 0.5 1
+await-cmd 8 block data:.*0, 0, -6 && data get block 3090 100 3090 Connections
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:0b}]
+cmd item replace entity tester hotbar.0 with create:wrench
+cmd tp tester 3090.5 100 3092.5 180 0
+wait 1
+bot input sneak
+wait 0.5
+bot use 3090 100 3090 south main 0.5 0.5 1
+wait 0.5
+bot input none
+await-cmd 8 ^Test passed$ && execute if block 3090 100 3090 minecraft:air
+await-cmd 8 block data: \[\]$ && data get block 3098 100 3090 Connections
+await-cmd 8 block data: \[\]$ && data get block 3090 100 3084 Connections
+await-cmd 8 Found 5 matching item && clear tester minecraft:iron_chain 0
+await-cmd 8 Found 1 matching item && clear tester create:chain_conveyor 0
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=3090.5,y=100.5,z=3090.5,distance=..10,nbt={Item:{id:"minecraft:iron_chain"}}]
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3090.5 100 3092.5 180 0
+await-cmd 8 Found 5 matching item && clear tester minecraft:iron_chain 0
+await-cmd 8 Found 1 matching item && clear tester create:chain_conveyor 0
+await-cmd 8 block data: \[\]$ && data get block 3098 100 3090 Connections
+await-cmd 8 block data: \[\]$ && data get block 3090 100 3084 Connections
+# A creative pickup removes the newly linked endpoint without another refund.
+cmd gamemode creative tester
+cmd setblock 3090 100 3090 create:chain_conveyor
+cmd item replace entity tester hotbar.0 with minecraft:iron_chain
+wait 1
+bot use 3090 100 3090 south main 0.5 0.5 1
+wait 0.5
+cmd tp tester 3098.5 100 3092.5 180 0
+wait 0.5
+bot use 3098 100 3090 south main 0.5 0.5 1
+await-cmd 8 block data:.*8, 0, 0 && data get block 3090 100 3090 Connections
+cmd item replace entity tester hotbar.0 with create:wrench
+cmd tp tester 3090.5 100 3092.5 180 0
+wait 1
+bot input sneak
+wait 0.5
+bot use 3090 100 3090 south main 0.5 0.5 1
+wait 0.5
+bot input none
+await-cmd 8 ^Test passed$ && execute if block 3090 100 3090 minecraft:air
+await-cmd 8 block data: \[\]$ && data get block 3098 100 3090 Connections
+await-cmd 8 Found 5 matching item && clear tester minecraft:iron_chain 0
+await-cmd 8 Found 1 matching item && clear tester create:chain_conveyor 0
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=3090.5,y=100.5,z=3090.5,distance=..10,nbt={Item:{id:"minecraft:iron_chain"}}]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

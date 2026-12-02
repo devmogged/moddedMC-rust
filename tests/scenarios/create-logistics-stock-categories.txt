@@ -1,0 +1,152 @@
+# Ordered real filter categories, private folding, restart and exactly-once refund.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart alice
+wait 3
+cmd gamemode creative alice
+cmd tp alice 3354.5 104 3354.5
+wait 3
+cmd fill 3346 97 3346 3365 110 3365 minecraft:air
+cmd fill 3346 99 3346 3365 99 3365 minecraft:stone
+cmd setblock 3350 100 3350 minecraft:chest
+cmd setblock 3350 100 3351 create:packager[facing=south,powered=false]
+cmd setblock 3350 101 3351 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3354 100 3354 create:stock_ticker[facing=south]
+cmd setblock 3355 100 3354 create:blaze_burner
+cmd item replace block 3350 100 3350 container.0 with minecraft:diamond 12
+cmd item replace block 3350 100 3350 container.1 with minecraft:gold_ingot 7
+cmd item replace block 3350 100 3350 container.2 with minecraft:stone 21
+wait 1
+cmd data merge block 3350 101 3351 {Freq:[I;10,20,30,40]}
+cmd data merge block 3354 100 3354 {Freq:[I;10,20,30,40],PreviousAddress:"Depot"}
+cmd gamemode survival alice
+cmd tp alice 3354.5 100 3356.5 180 0
+cmd item replace entity alice hotbar.0 with create:filter[minecraft:custom_name="Gems",minecraft:custom_data={"create:list_filter":{Items:[{id:"minecraft:diamond",count:1}],Deny:0b,RespectComponents:0b}}]
+cmd item replace entity alice hotbar.1 with create:filter[minecraft:custom_name="Metals",minecraft:custom_data={"create:list_filter":{Items:[{id:"minecraft:diamond",count:1},{id:"minecraft:gold_ingot",count:1}],Deny:0b,RespectComponents:0b}}]
+bot hotbar 0
+wait 1
+bot use 3354 100 3354 south main 0.5 0.5 1
+await 5 dialog button: Categories
+bot click-label Categories
+await 5 dialog button: Add held filter
+bot click-label Add held filter
+await 5 dialog button: Category 1: Gems
+bot click-replay
+wait 0.5
+cmd data get block 3354 100 3354 Categories
+cmd data get entity alice Inventory
+wait 0.5
+expect-all 3354, 100, 3354 has the following block data:.*Gems && alice has the following entity data: \[\{Slot: 1b,.*Metals
+bot hotbar 1
+wait 0.5
+bot click-label Add held filter
+await 5 dialog button: Category 2: Metals
+cmd data get block 3354 100 3354 Categories
+cmd clear alice create:filter 0
+wait 0.5
+expect-all 3354, 100, 3354 has the following block data:.*Gems.*Metals && No items were found on player alice
+bot click-label Category 2: Metals
+await 5 dialog button: Back to categories
+bot click-label Browse category
+wait 1
+reject dialog button: minecraft:(diamond|stone) x
+await 5 dialog button: minecraft:gold_ingot x 7
+bot click-label Categories
+await 5 dialog button: Category 1: Gems
+bot click-label Category 1: Gems
+await 5 dialog button: Back to categories
+bot click-label Hide category
+await 5 dialog button: Show category
+cmd data get block 3354 100 3354 HiddenCategories
+wait 0.5
+expect 3354, 100, 3354 has the following block data:.*Indices: \[I; 0\]
+cmd save-all flush
+wait 1
+stop
+start
+botstart alice
+wait 3
+cmd tp alice 3354.5 100 3356.5 180 0
+wait 2
+bot use 3355 100 3354 south main 0.5 0.5 1
+wait 1
+reject dialog button: minecraft:diamond x
+expect-all dialog button: minecraft:gold_ingot x 7 && dialog button: minecraft:stone x 21
+botstart bob
+wait 3
+cmd gamemode survival bob
+cmd tp bob 3355.5 100 3356.5 180 0
+wait 1
+bot use 3355 100 3354 south main 0.5 0.5 1
+await 5 dialog button: minecraft:diamond x 12
+botselect alice
+bot click-label Categories
+await 5 dialog button: Category 1: Gems \(hidden\)
+bot click-label Category 1: Gems (hidden)
+await 5 dialog button: Show category
+bot click-label Show category
+await 5 dialog button: Browse category
+bot click-label Move category down
+await 5 dialog button: Move category up
+await-cmd 8 3354, 100, 3354 has the following block data:.*Metals.*Gems && data get block 3354 100 3354 Categories
+bot click-label Remove and return filter
+await 5 dialog button: Category 1: Metals
+bot click-replay
+wait 0.5
+cmd clear alice create:filter 0
+cmd data get entity alice Inventory
+cmd data get block 3354 100 3354 Categories
+wait 0.5
+expect-all Found 1 matching item && alice has the following entity data:.*Gems && alice has the following entity data:.*create:list_filter && 3354, 100, 3354 has the following block data:.*Metals
+cmd save-all flush
+wait 1
+stop
+start
+botstart alice
+wait 3
+cmd tp alice 3354.5 100 3356.5 180 0
+wait 2
+cmd clear alice create:filter 0
+cmd data get block 3354 100 3354 Categories
+wait 0.5
+expect-all Found 1 matching item && 3354, 100, 3354 has the following block data:.*Metals
+bot use 3355 100 3354 south main 0.5 0.5 1
+await 5 dialog button: Categories
+bot click-label Categories
+await 5 dialog button: Category 1: Metals
+bot click-label Category 1: Metals
+await 5 dialog button: Back to categories
+bot click-label Browse category
+wait 1
+reject dialog button: minecraft:stone x
+expect-all dialog button: minecraft:diamond x 12 && dialog button: minecraft:gold_ingot x 7
+# Exchange a category for a different physical filter, then break the ticker.
+cmd item replace entity alice hotbar.2 with create:filter[minecraft:custom_name="Ores",minecraft:custom_data={"create:list_filter":{Items:[{id:"minecraft:gold_ingot",count:1}],Deny:0b,RespectComponents:0b}}]
+bot hotbar 2
+wait 0.5
+bot click-label Categories
+await 5 dialog button: Category 1: Metals
+bot click-label Category 1: Metals
+await 5 dialog button: Replace with held filter
+bot click-label Replace with held filter
+await 5 dialog button: Browse category
+cmd data get block 3354 100 3354 Categories
+cmd data get entity alice Inventory
+cmd clear alice create:filter 0
+wait 0.5
+expect-all 3354, 100, 3354 has the following block data:.*Ores && alice has the following entity data:.*Gems.*Metals && Found 2 matching item
+cmd item replace entity alice hotbar.2 with minecraft:diamond_pickaxe
+bot hotbar 2
+bot dig start 3354 100 3354 south
+wait 6
+bot dig finish
+await-cmd 12 Test passed && execute if block 3354 100 3354 minecraft:air
+cmd tp alice 3354.5 100 3354.5
+wait 2
+await-cmd 8 Found 3 matching item && clear alice create:filter 0
+cmd data get entity alice Inventory
+wait 0.5
+expect alice has the following entity data:.*Ores
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

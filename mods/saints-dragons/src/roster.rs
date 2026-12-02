@@ -1204,6 +1204,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         clip
     };
     let clip = if name == "ignivorus" {
+        crate::tree_destruction::tick(world, mob, view.motion);
         crate::combat_ignivorus::ambient(world, mob);
         crate::combat_ignivorus::clip(mob)
             .or_else(|| crate::baby::eating_clip(mob.id()))

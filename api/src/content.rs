@@ -155,6 +155,25 @@ mod extension_tests {
     }
 
     #[test]
+    fn structure_piece_query_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, has_structure_piece_at),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(!WorldExtension::StructurePieces.available(api));
+        assert_eq!(world.has_structure_piece_at(Pos::default()), None);
+        assert!(WorldExtension::StructurePieces.available(InterfacePrefix {
+            size: size_of::<abi::BlockWorldV1>(),
+            ..api
+        }));
+    }
+
+    #[test]
     fn biome_water_color_requires_appended_field() {
         let api = InterfacePrefix {
             ptr: std::ptr::null(),
@@ -259,6 +278,7 @@ pub enum WorldExtension {
     BiomeWaterColor,
     MobExplosion,
     Bonemeal,
+    StructurePieces,
 }
 
 impl WorldExtension {
@@ -427,6 +447,10 @@ impl WorldExtension {
             Self::Bonemeal => (
                 std::mem::offset_of!(abi::BlockWorldV1, bonemeal),
                 "moddedmc:block_world.bonemeal",
+            ),
+            Self::StructurePieces => (
+                std::mem::offset_of!(abi::BlockWorldV1, has_structure_piece_at),
+                "moddedmc:block_world.has_structure_piece_at",
             ),
         }
     }
@@ -904,6 +928,21 @@ impl World<'_> {
         };
         // SAFETY: field size checked; the world is borrowed for the call.
         unsafe { ((&raw const (*api).bonemeal).read())(self.raw, pos, expected) }
+    }
+
+    /// Whether a loaded block position is inside any generated structure piece.
+    /// None means the host cannot answer; callers protecting blocks should fail closed.
+    pub fn has_structure_piece_at(self, pos: Pos) -> Option<bool> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::BlockWorldV1,
+            has_structure_piece_at
+        ))?;
+        // SAFETY: the field is present and the world is borrowed for the call.
+        match unsafe { ((&raw const (*api).has_structure_piece_at).read())(self.raw, pos) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     /// Apply an ordered batch, resolving neighbor shapes for entries that request it.

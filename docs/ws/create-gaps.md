@@ -236,6 +236,10 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   the kinetic network, refunds the chain cost in survival, and drops travelling
   packages with their original components. Normal endpoint wrench clicks mount
   the loop; the interim two-endpoint wrench disconnection was removed.
+  Sneak-wrench pickup of a conveyor itself returns its chain costs and one
+  conveyor directly to survival inventory, disconnects both peers and emits no
+  loose chains. Creative pickup adds no items. The fresh/restart chain-wrench
+  scenario passed on SHA-256 `5616E4C013F8B1F100D91BF01EBD048641EED6EE3CBF6D463F59997DDBCE0BAC`.
   Straight-chain Frogport targets can be selected via both connected endpoints.
   Packages addressed to the port transfer mid-span; reversing rotation moves the
   target to the opposite endpoint and preserves the target and delivered contents
@@ -330,11 +334,25 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   are not keepers. Clicking the keeper does not collect the payment register;
   clicking the ticker does. Stock editor and shop scenarios pass fresh/restart
   on SHA-256 `B62C140E842FA760C30DD27A09050E5F829157D587DA920FC211676C74B3A74D`.
-  Remaining work: released category UI, seated entity interaction (#647), keeper
-  hat rendering, network
-  ownership/locking validation, cross-dimensional links, generic shared inventory identity,
-  comparator success output (#349). Shop checkout is implemented below. Cross-container
-  rollback is not crash-atomic.
+  Stock categories retain ordered physical filter items, first-match allocation,
+  per-player hidden categories, and exact refunds on replacement, removal and
+  block break. Stale dialog actions are rejected; full inventories prevent filter
+  removal/replacement rather than silently losing items. The category scenario
+  verifies two-player isolation and restart. The fallback supports up to 64
+  categories; typed rename and the released client GUI need client verification.
+  Loaded-dimension stock sources share the same network, with dimension-qualified
+  identities, priorities, order fragments and exact debit/rollback. A strict order
+  of 25 fails with the Nether link disabled; enabling it produces 12 Overworld
+  and 13 Nether diamonds, leaving five in the Nether across restart. No chunk
+  is force-loaded; the in-process refund queue is not crash-durable. These three
+  new scenarios passed on SHA-256
+  `5616E4C013F8B1F100D91BF01EBD048641EED6EE3CBF6D463F59997DDBCE0BAC`.
+  A normally placed Stock Link records its owner; the two-player lock scenario
+  verifies owner-only lock controls, stale-cart denial, unmodified stock on
+  rejection, working automation while locked, and owner unlock after restart.
+  Remaining work: released GUI visuals, seated entity interaction (#647), keeper
+  hat rendering, generic shared inventory
+  identity and comparator success output (#349). Shop checkout is implemented below.
 - Factory/network slice: 48 additional states (398/1,200 logistics states).
   Save-global membership, ownership, locking and promise records; multi-network
   ingredient planning and complete block-entity snapshot CAS on package publication.
@@ -377,8 +395,8 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   produces one 15-item package and leaves five after restart. Factory, restock,
   stock editor and stock scenarios also passed. Package SHA-256
   `CA290591F5ABBE78BE977ADA3F8A46044BEAC2342AB884EE0F80900A11102E36`.
-  Other shared inventories, exact arrival events, local multi-gauge promises and
-  cross-dimensional container access still require work.
+  Other shared inventories, exact arrival events and local multi-gauge promises
+  still require work. Loaded cross-dimensional stock access is implemented above.
 - Factory redstone support: reciprocal gauge/link connections, satisfied-gauge
   transmit power and receiver-driven pause, with persistent connections. The
   survival-placement scenario verifies signal 15 and receiver pause, restart,

@@ -236,6 +236,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `biome_water_color(world, pos)` | Byte 440. The native block-position biome's packed RGB water color (`0xRRGGBB`), including datapack biome definitions and seeded biome boundaries. Returns -1 for an invalid position, absent color or unloaded source/sample chunk; never loads chunks. Require `WorldExtension::BiomeWaterColor`; SDK returns `Option<u32>`. |
 | | `mob_explosion_from(world, source, center, power, fire)` | Byte 448. Normal native resistance, exposure, damage, knockback, source attribution and MOB explosion gamerules (mob griefing and mob explosion drop decay). Finite coordinates, loaded center, live same-world source and power in (0, 64] required. True means dispatched, not necessarily uncancelled. Require `WorldExtension::MobExplosion`. |
 | | `bonemeal(world, pos, expected)` | Byte 456. Verify the loaded state at the position, then invoke native block fertilization and its plugin events without requiring an item stack. False for unavailable/stale state or rejected target; true means native bonemeal accepted, not necessarily that the block changed. Require `WorldExtension::Bonemeal`. |
+| | `has_structure_piece_at(world, pos)` | Byte 464. Query the generator's actual structure piece bounds for all registered structures, including datapack structures. Returns 1 inside a piece, 0 outside, -1 for an invalid world or unloaded/out-of-height position. Does not load chunks. Require `WorldExtension::StructurePieces`; the SDK returns `Option<bool>` (unknown must not be treated as unprotected). |
 | | `collision_shape(world, position, out, capacity)` | Vanilla `BlockState.getCollisionShape(level, pos)` with an empty context, as f64 boxes relative to the block (random offset included); returns the box count, -1 when unloaded. Appended: require `WorldExtension::CollisionShape`. |
 | | `describe_state(state, out)` | The full `namespace:block[key=value,...]` selector `Content::state` reads back, every property included. False for an unknown state. Appended: require `WorldExtension::DescribeState`. |
 | | `fluid_id(world, position, out)` | Vanilla `FluidState.getType()` registry id, the source id for waterlogged and aquatic blocks, `minecraft:empty` for none. False when unloaded. Appended: require `WorldExtension::FluidId`. |
@@ -1115,6 +1116,13 @@ it runs before the damage call returns. Require `EntitiesExtension::DamageReject
 projectile classification (including projectiles without a resolved owner),
 entity age in ticks and previous position. Require
 `EntitiesExtension::PerceptionState` before using it.
+
+`EntitiesV1::player_activity` (offset 616) reads a player's native burning,
+sprinting and active block destruction flags in one `PlayerActivity` snapshot.
+Mining uses the server's active mining flag, not a swing animation or a completed
+break event. The query returns false for non-players or null handles/outputs.
+Require `EntitiesExtension::PlayerActivity`; `Entity::player_activity()` returns
+`None` if the query is unavailable or the entity is not a player.
 
 A mod may register one legacy menu kind and one managed menu kind together.
 Their callbacks are independent. The v1 action registration attaches to the

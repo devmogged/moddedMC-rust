@@ -1324,6 +1324,26 @@ pub unsafe extern "C" fn reset_fall_distance(raw: abi::EntityRef) {
     }
 }
 
+pub unsafe extern "C" fn player_activity(
+    raw: abi::EntityRef,
+    out: *mut abi::PlayerActivity,
+) -> bool {
+    // SAFETY: player and output are borrowed for the call.
+    let (Some(player), Some(out)) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_player),
+        unsafe { out.as_mut() },
+    ) else {
+        return false;
+    };
+    let e = player.get_entity();
+    *out = abi::PlayerActivity {
+        burning: e.is_on_fire(),
+        sprinting: e.is_sprinting(),
+        mining: player.mining.load(Ordering::Relaxed),
+    };
+    true
+}
+
 pub unsafe extern "C" fn player_fall_state(
     raw: abi::EntityRef,
     out: *mut abi::PlayerFallState,
@@ -1885,4 +1905,102 @@ unsafe fn store_data(entity: &Entity, key: Str, nbt: Str) -> bool {
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+    use pumpkin_core::{
+        data::VanillaData,
+        net::{ClientPlatform, GameProfile, PlayerConfig, SimulatedPlayerClient},
+        server::Server,
+    };
+    use pumpkin_util::GameMode;
+
+    #[test]
+    fn player_activity_reads_native_flags_and_rejects_non_players()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = std::env::temp_dir().join(format!("mmc-player-activity-{}", Uuid::new_v4()));
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()?;
+        runtime.block_on(async {
+            let server = Server::new(
+                BasicConfiguration {
+                    default_level_name: root.join("world").to_string_lossy().into_owned(),
+                    allow_nether: false,
+                    allow_end: false,
+                    ..Default::default()
+                },
+                AdvancedConfiguration::default(),
+                TelemetryConfig::default(),
+                VanillaData::default(),
+                vec![],
+            )
+            .await?;
+            let world = server.worlds.load().first().cloned().ok_or("No world")?;
+            let player = Player::new(
+                Arc::new(ClientPlatform::SimulatedPlayer(
+                    SimulatedPlayerClient::default(),
+                )),
+                GameProfile {
+                    id: Uuid::new_v4(),
+                    name: "ActivityTest".into(),
+                    properties: Arc::new(Vec::new()).into(),
+                    profile_actions: None,
+                },
+                PlayerConfig::default(),
+                &world,
+                GameMode::Survival,
+            );
+            let base: &dyn EntityBase = &player;
+            let raw = (&raw const base).cast();
+            let mut state = abi::PlayerActivity::default();
+            let native = player.get_entity();
+            for bits in 0..8 {
+                let expected = abi::PlayerActivity {
+                    burning: bits & 1 != 0,
+                    sprinting: bits & 2 != 0,
+                    mining: bits & 4 != 0,
+                };
+                native
+                    .fire_ticks
+                    .store(if expected.burning { 20 } else { 0 }, Ordering::Relaxed);
+                native
+                    .sprinting
+                    .store(expected.sprinting, Ordering::Relaxed);
+                player.mining.store(expected.mining, Ordering::Relaxed);
+                // SAFETY: the player handle and state are live and borrowed.
+                assert!(unsafe { player_activity(raw, &raw mut state) });
+                assert_eq!(state, expected);
+            }
+            // SAFETY: null handles and outputs are explicitly supported.
+            assert!(!unsafe { player_activity(std::ptr::null(), &raw mut state) });
+            // SAFETY: the player handle is live; null outputs are explicitly supported.
+            assert!(!unsafe { player_activity(raw, std::ptr::null_mut()) });
+            let other = Entity::new(
+                world.clone(),
+                Vector3::new(0.0, 64.0, 0.0),
+                &EntityType::PIG,
+            );
+            let other: &dyn EntityBase = &other;
+            // SAFETY: the non-player handle is live and borrowed.
+            assert!(!unsafe { player_activity((&raw const other).cast(), &raw mut state) });
+            assert_eq!(
+                state,
+                abi::PlayerActivity {
+                    burning: true,
+                    sprinting: true,
+                    mining: true
+                }
+            );
+            drop(player);
+            server.shutdown().await;
+            Ok::<_, Box<dyn std::error::Error>>(())
+        })?;
+        drop(runtime);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
 }
