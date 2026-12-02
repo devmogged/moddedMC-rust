@@ -1,6 +1,5 @@
 package dev.moddedmc.companion;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import dev.moddedmc.companion.mixin.OptionsAccessor;
 import dev.moddedmc.companion.mixin.KeyMappingAccessor;
 import dev.moddedmc.companion.mixin.KeyCategoryAccessor;
@@ -39,8 +38,7 @@ public final class PlayerActions {
     private static final int VERSION = 1, PRESSED = 1, HELD = 2, RELEASED = 4;
     private static final int MAX_ACTIONS = 128, MAX_PACKET = 42000;
     private static volatile boolean enabled;
-    private static final Map<String, KeyMapping> known = new HashMap<>();
-    private static final Map<String, KeyMapping.Category> categories = new HashMap<>();
+    private static final ActionKeyMappings keys = new ActionKeyMappings();
     private static final Map<String, Binding> active = new LinkedHashMap<>();
     private static final Map<String, Definition> mounted = new HashMap<>();
     private static final String ATTACK = "moddedmc:mounted_attack", USE = "moddedmc:mounted_use";
@@ -172,24 +170,8 @@ public final class PlayerActions {
             }
             boolean ctrl = action.key.startsWith("ctrl+");
             String keyName = ctrl ? action.key.substring(5) : action.key;
-            var mapping = known.get(action.id);
-            if (mapping == null) {
-                if (KeyMapping.get(action.translation) != null) continue;
-                String namespace = action.id.substring(0, action.id.indexOf(':'));
-                var category = categories.computeIfAbsent(namespace, name ->
-                        KeyMapping.Category.register(Identifier.fromNamespaceAndPath("moddedmc", "actions." + name)));
-                try {
-                    var key = keyName.equals("key.keyboard.unknown") ? InputConstants.UNKNOWN : InputConstants.getKey(keyName);
-                    mapping = new KeyMapping(action.translation, key.getType(), key.getValue(), category);
-                    String previous = saved.getProperty(action.id);
-                    if (previous != null) {
-                        try { mapping.setKey(InputConstants.getKey(previous)); }
-                        catch (IllegalArgumentException ignored) {}
-                    }
-                    known.put(action.id, mapping);
-                    mappings.add(mapping);
-                } catch (IllegalArgumentException invalid) { continue; }
-            }
+            var mapping = keys.add(action.id, action.translation, keyName, saved, mappings);
+            if (mapping == null) continue;
             active.put(action.id, new Binding(action, mapping, ctrl));
         }
         ((OptionsAccessor) client.options).moddedmc$setKeyMappings(mappings.toArray(KeyMapping[]::new));
@@ -199,17 +181,10 @@ public final class PlayerActions {
     private static void clearBindings(Minecraft client) {
         persist();
         active.clear();
-        if (known.isEmpty() && categories.isEmpty()) return;
+        if (keys.isEmpty()) return;
         var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));
-        mappings.removeAll(known.values());
+        keys.clear(mappings, KeyMappingAccessor.moddedmc$getAll(), KeyCategoryAccessor.moddedmc$getSortOrder());
         ((OptionsAccessor) client.options).moddedmc$setKeyMappings(mappings.toArray(KeyMapping[]::new));
-        for (var mapping : known.values()) {
-            KeyMappingAccessor.moddedmc$getAll().remove(mapping.getName(), mapping);
-        }
-        KeyCategoryAccessor.moddedmc$getSortOrder().removeAll(categories.values());
-        known.clear();
-        categories.clear();
-        KeyMapping.resetMapping();
     }
 
     private static void resetMounted() {
@@ -377,17 +352,7 @@ public final class PlayerActions {
     }
 
     private static void persist() {
-        boolean dirty = false;
-        for (var entry : known.entrySet()) {
-            String key = entry.getValue().saveString();
-            if (entry.getValue().isDefault()) {
-                dirty |= saved.remove(entry.getKey()) != null;
-            } else if (!key.equals(saved.getProperty(entry.getKey()))) {
-                saved.setProperty(entry.getKey(), key);
-                dirty = true;
-            }
-        }
-        if (dirty) {
+        if (keys.updatePreferences(saved)) {
             try {
                 Files.createDirectories(SAVE.getParent());
                 try (var output = Files.newOutputStream(SAVE)) { saved.store(output, "moddedMC player action keys"); }
