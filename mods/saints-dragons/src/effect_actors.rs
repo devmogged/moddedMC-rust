@@ -138,7 +138,9 @@ fn event(event: Event<'_>) -> bool {
             }
         }
     }
-    if event.phase == Phase::Tick
+    if (event.phase == Phase::Tick
+        || (event.phase == Phase::Loaded
+            && matches!(effect, Effect::Pillar(_) | Effect::GroundChunk(_))))
         && let Ok(data) = serde_json::to_vec(&effect)
     {
         event.actor.set_data(&data);
