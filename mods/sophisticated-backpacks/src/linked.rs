@@ -350,6 +350,7 @@ mod tests {
             admin: false,
             parent: None,
             link: store.group_view(endpoint, tier),
+            placed: None,
         };
         let a = make_ctx(primary, 2, 5);
         let b = make_ctx(secondary, 0, 6);

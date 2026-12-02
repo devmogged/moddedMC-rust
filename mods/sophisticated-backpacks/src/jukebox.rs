@@ -839,6 +839,7 @@ mod tests {
                 admin: false,
                 parent: None,
                 link: None,
+                placed: None,
             },
             song: track,
             index: 0,

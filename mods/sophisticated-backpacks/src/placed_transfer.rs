@@ -9,6 +9,71 @@ use moddedmc_api::{
 
 const ENTITY_ID: &str = "sophisticatedbackpacks:placed_backpack";
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Session {
+    pub position: [i32; 3],
+    pub state: u32,
+    pub incarnation: u64,
+}
+
+impl Session {
+    fn pos(self) -> Pos {
+        let [x, y, z] = self.position;
+        Pos { x, y, z }
+    }
+}
+
+fn session_matches(
+    store: &Store,
+    dimension: &str,
+    id: u64,
+    tier: u8,
+    cell: Session,
+    observed: &EntitySnapshot,
+) -> bool {
+    store.placed.get(&id).is_some_and(|p| {
+        p.dimension == dimension
+            && p.position == cell.position
+            && single_bag(&p.stack) == Some((id, tier))
+            && cell.incarnation != 0
+            && observed.incarnation == cell.incarnation
+            && observed.state == cell.state
+            && matches_entity(p, &observed.nbt)
+            && !store.nested(id)
+            && store.group_view(id, tier).is_none()
+    })
+}
+
+pub(super) fn authorize(
+    world: World<'_>,
+    player: Entity<'_>,
+    id: u64,
+    tier: u8,
+    cell: Session,
+) -> bool {
+    if !within_reach(player, cell.pos()) || !player.may_build() {
+        return false;
+    }
+    let Some(store) = read(world) else {
+        return false;
+    };
+    let Some(dimension) = world.dimension_id() else {
+        return false;
+    };
+    let Some(observed) = world.entity_snapshot(cell.pos()) else {
+        return false;
+    };
+    if !session_matches(&store, dimension, id, tier, cell, &observed) {
+        return false;
+    }
+    let Some(content) = content::require().ok() else {
+        return false;
+    };
+    let p = &store.placed[&id];
+    state_selector(tier, p.facing, p.waterlogged).and_then(|selector| content.state(&selector))
+        == Some(cell.state)
+}
+
 const SHAPE: &[content::ShapeBox] = &[content::ShapeBox {
     min: [2, 0, 2],
     max: [14, 13, 14],
@@ -195,7 +260,25 @@ fn block_click(event: &mut interaction::UseBlock<'_>) -> interaction::BlockUseRe
         );
         BlockUseResult::Success
     } else {
-        BlockUseResult::Fail
+        let Some(store) = read(event.world) else {
+            return BlockUseResult::Fail;
+        };
+        let Some(dimension) = event.world.dimension_id() else {
+            return BlockUseResult::Fail;
+        };
+        let cell = Session {
+            position: [event.position.x, event.position.y, event.position.z],
+            state: observed.state,
+            incarnation: observed.incarnation,
+        };
+        let Some((bag, tier)) = store.placed.values().find_map(|p| {
+            let (id, tier) = single_bag(&p.stack)?;
+            session_matches(&store, dimension, id, tier, cell, &observed).then_some((id, tier))
+        }) else {
+            return BlockUseResult::Fail;
+        };
+        queue(event.world, owner, OpenRequest::Placed { bag, tier, cell });
+        BlockUseResult::Success
     }
 }
 
