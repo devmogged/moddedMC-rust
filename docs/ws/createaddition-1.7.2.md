@@ -764,8 +764,8 @@ reward. The 26th definition is conditional on ComputerCraft, which is not
 present; it and its recipe remain excluded. Fresh/restart
 `ws4-createaddition-recipe-advancements.txt` V2 passed all 25 using real item
 pickups, without command-granted criteria. This verifies at least one source
-criterion per advancement; datapack-only tag acquisition is still tracked by
-#543. Base 7f826cab, shared engine 2cbfa99f1f73, port 25610, seed 20261126.
+criterion per advancement; datapack-only tag acquisition is now covered by
+the follow-up scenario below (#543). Base 7f826cab, shared engine 2cbfa99f1f73, port 25610, seed 20261126.
 Create SHA-256 `0a1888456d4dbbd41ec00ff1e05fb720b289ae3030e0266741d782b03690811d`;
 Additions SHA-256 `a0d99a7b6aa6112a94d81ff0d70486997bbe1b11ab3dde9f4c017ef1942d874e`.
 Log `run/ca-recipe-advancements-rebased-v2/scenario.log`. Full rebased
@@ -873,3 +873,37 @@ Additions SHA-256 C5FF59C546A007FD4F468B1EAB9F0533D91F51A7709BF480AE2651064085F5
 Log `run/ca-burner-audio-v1/scenario.log`. The 90 focused tests and strict
 Clippy passed. Client ambience, particles and exact playback remain checks;
 mechanical arm and train schedule providers are tracked by #629 and #630.
+
+Accumulator threshold observable: the released 0..100 integer percentage
+reads the live multiblock controller through any member cell, truncating the
+Java float result. The shared Create service exposes plain percentage text.
+Fresh/restart `ws4-createaddition-accumulator-threshold.txt` passed on an
+8,000,000 FE 2x2 accumulator: 25% initial reading, Nixie Fill Level Percent,
+wrench thresholds 100%/64%, powered at 100%, still powered at 75% after
+restart, and unpowered at 64%. The exact action-bar text was also verified.
+Base 7823e56ea, shared server e6d9a52e2b2c, port 25610, seed 20261126.
+Create SHA-256 8AEDABB0CCB0F781A518409E487230467D6DC54A21B387E01EEDBBA20D42AA59;
+Additions SHA-256 70CFDACEF9D11647EB5628CCD505DA3DC64387FDFD38376064DCEDB1A9FBF0C5.
+Log `run/ca-threshold-v1/scenario.log`. Full workspace gate passed; no new
+states. Real-client controls and display rendering remain checks.
+
+Liquid burner goggles: exact release interaction is reusable decoration,
+not a consumed item. Fresh/restart `ws4-createaddition-liquid-goggles.txt`
+V3 passed application to two burners with one held pair, repeated use,
+retention across restart, empty-hand removal without an item drop and a
+second restart preserving both independent flags. Idle `blaze=none` becomes
+smouldering on tick, matching the released heat update. V2 had incorrectly
+expected the initial none state to persist; V3 corrects that assertion.
+Shared server 469daebc1c1d, port 25610, seed 20261126, same Create/Additions
+package hashes as the threshold scenario above. Log
+`run/ca-liquid-goggles-v3/scenario.log`. Actual decorated head rendering and
+the separate shared goggles tooltip remain client/provider checks (#563).
+
+Tag-based advancement regression after #543: actual pickup of native iron
+wire unlocked barbed wire; after `/reload`, copper wire unlocked copper
+spools without unlocking gold spools, Create copper sheet unlocked both
+capacitor recipes, and copper rod unlocked the connector. The five positive
+advancements and the negative gold-spool assertion survived restart. Fresh
+`ws4-createaddition-tag-advancements.txt` V1 passed on shared server
+469daebc1c1d, same packages, port and seed as above. Log
+`run/ca-tag-advancements-v1/scenario.log`. No registry or ABI changes.

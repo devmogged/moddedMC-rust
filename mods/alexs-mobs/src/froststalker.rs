@@ -940,8 +940,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     if s.standing == 0 && !s.biped && v.motion.iter().map(|x| x * x).sum::<f64>() >= 0.03 {
         s.stand(200 + random(600) as i32);
     }
-    // shortcut: the ice_shard actor is assigned to pack 6g extras; retain the shake and spike loss until it is available.
     if s.shake > 0 {
+        if s.shake.is_multiple_of(5) {
+            super::ice_shard::burst(world, mob);
+        }
         s.shake -= 1;
         if s.shake == 0 && random(2) == 0 {
             s.spikes = false;

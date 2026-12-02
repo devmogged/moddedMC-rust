@@ -128,6 +128,24 @@ restores attack damage and movement speed, unrelated night vision remains,
 and the ability persists across restart and stops when the boots are removed.
 The other three special abilities, exact wearable geometry, tooltip styles
 and projectile behavior remain open.
+
+`indestructible_block` copies Netherite's finite hardness 50 and blast
+resistance 1200, with Stone sound and an explicit BLOCK piston reaction.
+The original release has no mining tags, recipe or loot table for this
+block; the native empty loot table avoids carrier drops. The v1 scenario
+on `cc03fe596d06` (package DCDEDEFC5081965C1BABFAB7F63FD96AF0C63EF89BA0CE909616E951B89867BB,
+PIDs 3064 and 32116, `run/w9-legendary-indestructible-v1/scenario.log`)
+passed placement and blast checks but failed four piston/persistence
+assertions: bedrock has a Normal reaction and relies on hardness -1.
+After #351 landed, reinforced deepslate supplies an explicit BLOCK
+reaction and opaque cube, without the wrong pickaxe tags. The revised
+v2 package SHA-256
+`C3198D745ABB8FC39CB0468442839EEA89813B0C9FD50412B779FBA155A108E3`
+passed every fresh/restart check on the same server (PIDs 22344 and
+15152), including survival placement, no pickaxe/diamond tags or loot,
+ordinary stone push/pull controls, blocked push/pull, re-power after
+restart and TNT resistance. Exact mining duration and presentation
+remain real-client checks.
 Warped Fungussus: native 100-health fire-immune Wither Skeleton carrier,
 source player/golem target priority; inherited 20-tick melee and scripted
 15/30-tick seven-damage hit at literal 18-block distance; 50% post-hit

@@ -210,8 +210,17 @@ fn event(event: Event<'_>) -> bool {
             if v.get("rocket_lifetime").is_some() {
                 return super::enderiophage_rocket::event(event, &data);
             }
+            if v.get("ice_shard_owner").is_some() {
+                return super::ice_shard::event(event, &data);
+            }
             if v.get("mud_ball_owner").is_some() {
                 return super::mud_ball::event(event, &data);
+            }
+            if v.get("pollen_owner").is_some() {
+                return super::pack6h_pollen::event(event, &data);
+            }
+            if v.get("lasso_owner").is_some() {
+                return super::pack6h_lasso::event(event, &data);
             }
         }
         if serde_json::from_slice::<serde_json::Value>(&data)

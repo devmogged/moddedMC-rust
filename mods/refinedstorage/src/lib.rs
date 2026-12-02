@@ -5,6 +5,7 @@ mod autocrafting;
 mod blocks;
 mod bridge;
 mod configuration_card;
+mod constructor;
 mod craft;
 mod destructor;
 mod detector;
@@ -73,6 +74,7 @@ const PORT_TOGGLE: u64 = 504;
 const PORT_POWER: u64 = 505;
 const PORT_CLEAR: u64 = 506;
 const PORT_FUZZY: u64 = 517;
+const PORT_SCHEDULE: u64 = 519;
 const CYCLE_RECIPE: u64 = 507;
 const VIEW_TYPE: u64 = 508;
 const CRAFT_STACK: u64 = 509;
@@ -491,6 +493,11 @@ impl Mod for RefinedStorage {
                 "refinedstorage:stack_upgrade",
                 "Stack Upgrade",
                 "minecraft:hopper",
+            ),
+            (
+                constructor::AUTOCRAFTING_UPGRADE,
+                "Autocrafting Upgrade",
+                "minecraft:crafting_table",
             ),
             ("refinedstorage:pattern", "Pattern", "minecraft:paper"),
             (bridge::CARD, "Network Card", "minecraft:map"),
@@ -928,6 +935,25 @@ fn same_view(role: Role, opened: &[u8], now: &[u8]) -> bool {
     {
         return opened.same_settings(&now);
     }
+    if matches!(role, Role::Constructor | Role::Exporter) {
+        let settings = |nbt: &[u8]| {
+            fastnbt::from_bytes::<settings::Compound>(nbt)
+                .ok()
+                .map(|mut root| {
+                    if let Some(fastnbt::Value::Compound(config)) =
+                        root.get_mut(if role == Role::Constructor {
+                            "refinedstorage_constructor"
+                        } else {
+                            "refinedstorage_port"
+                        })
+                    {
+                        config.remove("index");
+                    }
+                    root
+                })
+        };
+        return settings(opened).is_some() && settings(opened) == settings(now);
+    }
     opened == now
 }
 
@@ -1355,6 +1381,14 @@ fn show_view(
                 )
             });
             slots[53] = indicator("minecraft:barrier");
+            if role == Role::Exporter {
+                slots[47] = Stack::of("minecraft:clock")
+                    .and_then(|icon| decorated(&icon, Some(policy.scheduling.name()), &[], false));
+                controls.push(Control {
+                    slot: 47,
+                    tag: PORT_SCHEDULE,
+                });
+            }
             controls.extend([
                 Control {
                     slot: 45,
@@ -1541,6 +1575,12 @@ fn show_view(
                 config.mode.name(),
                 config.amount
             )
+        }
+        Role::Constructor => {
+            let Some(title) = constructor::render(world, site, &mut slots, &mut controls) else {
+                return false;
+            };
+            title
         }
         Role::Destructor => {
             let Some(config) = destructor::load(world, site) else {
@@ -2268,6 +2308,7 @@ fn show_view(
                 || (matches!(
                     role,
                     Role::Destructor
+                        | Role::Constructor
                         | Role::Importer
                         | Role::Exporter
                         | Role::External
@@ -2325,6 +2366,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Success;
     }
     match role {
+        Role::Constructor => constructor::use_block(api, ctx, &player, held.as_ref()),
         Role::SecurityManager => security_manager::use_block(api, ctx, &player, held.as_ref()),
         Role::NetworkTransmitter => bridge::use_block(api, ctx, &player, held.as_ref()),
         Role::NetworkReceiver => BlockUseResult::Pass,
@@ -2988,6 +3030,7 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
             | Role::Autocrafter
             | Role::CraftingGrid
             | Role::Destructor
+            | Role::Constructor
             | Role::Importer
             | Role::Exporter
             | Role::Wireless
@@ -3010,6 +3053,10 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
     }
     if role == Role::DiskInterface {
         disk_interface::drop_contents(api, ctx);
+        return;
+    }
+    if role == Role::Constructor {
+        constructor::drop_upgrades(api, ctx);
         return;
     }
     if role == Role::CraftingGrid {
@@ -3474,6 +3521,11 @@ fn action(ctx: Action<'_>) {
         return;
     }
     match session.role {
+        Role::Constructor => {
+            if constructor::menu_action(api, &ctx, session.site) {
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+            }
+        }
         Role::NetworkTransmitter => {
             if bridge::menu_action(api, &ctx, session.site) {
                 let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
@@ -4096,6 +4148,13 @@ fn action(ctx: Action<'_>) {
                     port.fuzzy = !port.fuzzy;
                     true
                 }),
+                PORT_SCHEDULE if exporter => {
+                    transfer::update(ctx.world, session.site, true, |port| {
+                        port.scheduling = port.scheduling.next();
+                        port.index = 0;
+                        true
+                    })
+                }
                 PORT_CLEAR => transfer::update(ctx.world, session.site, exporter, |port| {
                     port.filters.clear()
                 }),
@@ -5380,6 +5439,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                             | Role::Exporter
                             | Role::Autocrafter
                             | Role::Destructor
+                            | Role::Constructor
                             | Role::Detector
                             | Role::DiskInterface
                     )
@@ -5422,6 +5482,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 | Role::Destructor
                 | Role::Detector
                 | Role::DiskInterface
+                | Role::Constructor
         ) {
             continue;
         }
@@ -5430,6 +5491,17 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 continue;
             };
             if !config.policy.enabled(world.has_neighbor_signal(site)) {
+                continue;
+            }
+            Some(config)
+        } else {
+            None
+        };
+        let constructor = if definition.role == Role::Constructor {
+            let Some(config) = settings::load::<constructor::Constructor>(world, site) else {
+                continue;
+            };
+            if !config.redstone.active(world.has_neighbor_signal(site)) {
                 continue;
             }
             Some(config)
@@ -5449,7 +5521,11 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
         };
         let policy = if matches!(
             definition.role,
-            Role::Autocrafter | Role::Destructor | Role::Detector | Role::DiskInterface
+            Role::Autocrafter
+                | Role::Destructor
+                | Role::Detector
+                | Role::DiskInterface
+                | Role::Constructor
         ) {
             None
         } else {
@@ -5478,11 +5554,16 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 *next = now.saturating_add(match &breaker {
                     Some(config) => config.work_tick_rate(),
                     None if matches!(definition.role, Role::Autocrafter | Role::Detector) => 1,
-                    None => disk_interface
-                        .as_ref()
-                        .map(|config| &config.policy)
-                        .or(policy.as_ref())
-                        .map_or(9, transfer::Port::work_tick_rate),
+                    None => constructor.as_ref().map_or_else(
+                        || {
+                            disk_interface
+                                .as_ref()
+                                .map(|config| &config.policy)
+                                .or(policy.as_ref())
+                                .map_or(9, transfer::Port::work_tick_rate)
+                        },
+                        constructor::Constructor::work_tick_rate,
+                    ),
                 });
                 true
             }
@@ -5533,13 +5614,17 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             run_autocrafter(api, world, site, net);
             continue;
         }
+        if let Some(config) = constructor {
+            constructor::work(api, world, site, face, net, config, now);
+            continue;
+        }
         if let Some(config) = &breaker {
             destructor::work(api, world, site, face, net, config);
             // The broken block may have been part of a cached network.
             networks.clear();
             continue;
         }
-        let Some(policy) = policy else {
+        let Some(mut policy) = policy else {
             continue;
         };
         let Some(attached) = transfer::endpoint(site, face) else {
@@ -5570,17 +5655,20 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 }
             }
         } else {
-            for (source, external_policy) in external {
-                if transfer::route_configured(
-                    &mut io,
-                    source,
-                    &[(attached, transfer::External::default())],
-                    &policy,
-                    Some(&external_policy),
-                ) > 0
-                {
-                    break;
-                }
+            let index = policy.index;
+            let seed = now
+                ^ (site.x as u64).rotate_left(17)
+                ^ (site.z as u64).rotate_left(39)
+                ^ site.y as u64;
+            transfer::export_configured(&mut io, &external, attached, &mut policy, seed);
+            if index != policy.index {
+                transfer::update(world, site, true, |current| {
+                    if current.scheduling != policy.scheduling || current.index != index {
+                        return false;
+                    }
+                    current.index = policy.index;
+                    true
+                });
             }
         }
     }
