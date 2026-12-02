@@ -581,6 +581,15 @@ fn replaced(world: World<'_>, event: &ContentEvent) {
 static LOADED: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+fn capsid_recipe(item: &super::MobNbt) -> Option<(&'static str, u16)> {
+    use super::pack6f_extras::{CARVER, SHATTERED, WORM};
+    match item.get("id") {
+        Some(Value::String(id)) if id == "alexsmobs:mosquito_larva" => Some((WORM, 120)),
+        Some(Value::String(id)) if id == CARVER => Some((SHATTERED, 200)),
+        _ => None,
+    }
+}
+
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
     let Ok(c) = content::require() else { return };
     tick_beaks(world, events, c);
@@ -608,12 +617,11 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         if !world.read(&[above], &mut state) || is_block(c, state[0], CAPSID) {
             continue;
         }
-        if item.get("id") != Some(&Value::String("alexsmobs:mosquito_larva".into())) {
+        let Some((result, duration)) = capsid_recipe(item) else {
             continue;
-        }
-        // The released mysterious worm capsid recipe takes 120 ticks, with conversion
-        // on transformTime > 120. Other recipe outputs are not registered yet.
-        if data.transform <= 120 {
+        };
+        // The source converts when transformTime exceeds the recipe duration.
+        if data.transform <= duration {
             data.transform += 1;
             data.save(world, pos);
             continue;
@@ -624,10 +632,7 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             _ => 0,
         };
         data.stack = Some(super::MobNbt::from([
-            (
-                "id".into(),
-                Value::String(super::pack6f_extras::WORM.into()),
-            ),
+            ("id".into(), Value::String(result.into())),
             ("count".into(), Value::Int(1)),
         ]));
         data.transform = 0;
@@ -647,6 +652,17 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn capsid_recipes_match_release_durations() {
+        use super::super::pack6f_extras::{CARVER, SHATTERED, WORM};
+        let item = |id: &str| super::super::MobNbt::from([("id".into(), Value::String(id.into()))]);
+        assert_eq!(capsid_recipe(&item(CARVER)), Some((SHATTERED, 200)));
+        assert_eq!(
+            capsid_recipe(&item("alexsmobs:mosquito_larva")),
+            Some((WORM, 120))
+        );
+        assert_eq!(capsid_recipe(&item("minecraft:stone")), None);
+    }
     #[test]
     fn residue_ages_three_times_then_disappears() {
         assert_eq!(
