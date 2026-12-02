@@ -10,44 +10,81 @@ await-cmd 60 ^Test passed$ && execute if loaded 2998 300 3000 if loaded 3015 300
 cmd weather clear 100000
 cmd gamerule minecraft:fire_spread_radius_around_player 128
 wait 3
-# Each source block is lava-ignitable. Rebuild the isolated cell between cases.
-cmd gamerule minecraft:random_tick_speed 4096
-cmd fill 2998 299 3003 3004 301 3007 minecraft:stone
-cmd setblock 3001 300 3005 quark:paper_lantern
-cmd setblock 3001 301 3005 minecraft:air
-cmd setblock 3000 300 3005 minecraft:lava
-await-cmd 30 Test passed && execute if block 3001 301 3005 minecraft:fire
-cmd fill 2998 299 3003 3004 301 3007 minecraft:stone
-cmd setblock 3001 300 3005 quark:paper_lantern_sakura
-cmd setblock 3001 301 3005 minecraft:air
-cmd setblock 3000 300 3005 minecraft:lava
-await-cmd 30 Test passed && execute if block 3001 301 3005 minecraft:fire
-cmd fill 2998 299 3003 3004 301 3007 minecraft:stone
-cmd setblock 3001 300 3005 quark:paper_wall
-cmd setblock 3001 301 3005 minecraft:air
-cmd setblock 3000 300 3005 minecraft:lava
-await-cmd 30 Test passed && execute if block 3001 301 3005 minecraft:fire
-cmd fill 2998 299 3003 3004 301 3007 minecraft:stone
-cmd setblock 3001 300 3005 quark:paper_wall_big
-cmd setblock 3001 301 3005 minecraft:air
-cmd setblock 3000 300 3005 minecraft:lava
-await-cmd 30 Test passed && execute if block 3001 301 3005 minecraft:fire
-cmd fill 2998 299 3003 3004 301 3007 minecraft:stone
-cmd setblock 3001 300 3005 quark:paper_wall_sakura
-cmd setblock 3001 301 3005 minecraft:air
-cmd setblock 3000 300 3005 minecraft:lava
-await-cmd 30 Test passed && execute if block 3001 301 3005 minecraft:fire
-cmd fill 2998 299 3003 3004 301 3007 minecraft:stone
-cmd setblock 3001 300 3005 quark:bamboo_mat
-cmd setblock 3001 301 3005 minecraft:air
-cmd setblock 3000 300 3005 minecraft:lava
-await-cmd 30 Test passed && execute if block 3001 301 3005 minecraft:fire
-cmd fill 2998 299 3003 3004 301 3007 minecraft:stone
-cmd setblock 3001 300 3005 quark:bamboo_mat_carpet
-cmd setblock 3001 301 3005 minecraft:air
-cmd setblock 3000 300 3005 minecraft:lava
-await-cmd 30 Test passed && execute if block 3001 301 3005 minecraft:fire
+# Independent sealed chambers: test each sample before lava is introduced.
+# Netherrack under each target keeps successfully lit fire alive even after its neighbor burns.
+cmd tp tester 3028.5 305 3005.5
+await-cmd 60 ^Test passed$ && execute if loaded 2998 300 3000 if loaded 3060 300 3010
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill 2998 299 3003 3004 302 3007 minecraft:stone
+cmd setblock 3001 301 3005 quark:paper_lantern
+cmd setblock 3000 300 3005 minecraft:netherrack
+cmd setblock 3000 301 3005 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 3001 301 3005 quark:paper_lantern if block 3000 301 3005 minecraft:air
+cmd fill 3006 299 3003 3012 302 3007 minecraft:stone
+cmd setblock 3009 301 3005 quark:paper_lantern_sakura
+cmd setblock 3008 300 3005 minecraft:netherrack
+cmd setblock 3008 301 3005 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 3009 301 3005 quark:paper_lantern_sakura if block 3008 301 3005 minecraft:air
+cmd fill 3014 299 3003 3020 302 3007 minecraft:stone
+cmd setblock 3017 301 3005 quark:paper_wall
+cmd setblock 3016 300 3005 minecraft:netherrack
+cmd setblock 3016 301 3005 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 3017 301 3005 quark:paper_wall if block 3016 301 3005 minecraft:air
+cmd fill 3022 299 3003 3028 302 3007 minecraft:stone
+cmd setblock 3025 301 3005 quark:paper_wall_big
+cmd setblock 3024 300 3005 minecraft:netherrack
+cmd setblock 3024 301 3005 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 3025 301 3005 quark:paper_wall_big if block 3024 301 3005 minecraft:air
+cmd fill 3030 299 3003 3036 302 3007 minecraft:stone
+cmd setblock 3033 301 3005 quark:paper_wall_sakura
+cmd setblock 3032 300 3005 minecraft:netherrack
+cmd setblock 3032 301 3005 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 3033 301 3005 quark:paper_wall_sakura if block 3032 301 3005 minecraft:air
+cmd fill 3038 299 3003 3044 302 3007 minecraft:stone
+cmd setblock 3041 301 3005 quark:bamboo_mat
+cmd setblock 3040 300 3005 minecraft:netherrack
+cmd setblock 3040 301 3005 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 3041 301 3005 quark:bamboo_mat if block 3040 301 3005 minecraft:air
+cmd fill 3046 299 3003 3052 302 3007 minecraft:stone
+cmd setblock 3049 301 3005 quark:bamboo_mat_carpet
+cmd setblock 3048 300 3005 minecraft:netherrack
+cmd setblock 3048 301 3005 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 3049 301 3005 quark:bamboo_mat_carpet if block 3048 301 3005 minecraft:air
+cmd fill 3054 299 3003 3060 302 3007 minecraft:stone
+cmd setblock 3057 301 3005 minecraft:stone
+cmd setblock 3056 300 3005 minecraft:netherrack
+cmd setblock 3056 301 3005 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 3057 301 3005 minecraft:stone if block 3056 301 3005 minecraft:air
+cmd setblock 2999 300 3005 minecraft:lava
+cmd setblock 3000 300 3004 minecraft:lava
+cmd setblock 3000 300 3006 minecraft:lava
+cmd setblock 3007 300 3005 minecraft:lava
+cmd setblock 3008 300 3004 minecraft:lava
+cmd setblock 3008 300 3006 minecraft:lava
+cmd setblock 3015 300 3005 minecraft:lava
+cmd setblock 3016 300 3004 minecraft:lava
+cmd setblock 3016 300 3006 minecraft:lava
+cmd setblock 3023 300 3005 minecraft:lava
+cmd setblock 3024 300 3004 minecraft:lava
+cmd setblock 3024 300 3006 minecraft:lava
+cmd setblock 3031 300 3005 minecraft:lava
+cmd setblock 3032 300 3004 minecraft:lava
+cmd setblock 3032 300 3006 minecraft:lava
+cmd setblock 3039 300 3005 minecraft:lava
+cmd setblock 3040 300 3004 minecraft:lava
+cmd setblock 3040 300 3006 minecraft:lava
+cmd setblock 3047 300 3005 minecraft:lava
+cmd setblock 3048 300 3004 minecraft:lava
+cmd setblock 3048 300 3006 minecraft:lava
+cmd setblock 3055 300 3005 minecraft:lava
+cmd setblock 3056 300 3004 minecraft:lava
+cmd setblock 3056 300 3006 minecraft:lava
+cmd gamerule minecraft:random_tick_speed 128
+# All seven samples are live simultaneously; flame persists on netherrack.
+await-cmd 180 ^Test passed$ && execute if block 3000 301 3005 minecraft:fire if block 3008 301 3005 minecraft:fire if block 3016 301 3005 minecraft:fire if block 3024 301 3005 minecraft:fire if block 3032 301 3005 minecraft:fire if block 3040 301 3005 minecraft:fire if block 3048 301 3005 minecraft:fire
+await-cmd 5 ^Test passed$ && execute if block 3056 301 3005 minecraft:air if block 3057 301 3005 minecraft:stone
 cmd gamerule minecraft:random_tick_speed 3
+cmd tp tester 3004.5 300 3004.5
 # Burning controls: a dry paper lantern and bamboo mat burn next to lasting fire.
 cmd fill 2998 299 3010 3015 299 3015 minecraft:stone
 cmd fill 2998 300 3010 3015 304 3015 minecraft:air
