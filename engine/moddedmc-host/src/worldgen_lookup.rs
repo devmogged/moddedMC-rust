@@ -12,8 +12,8 @@ use pumpkin_world::{
             structure_finder::{locate_pos, structure_start_at},
         },
         noise::router::multi_noise_sampler::MultiNoiseSampler,
-        structure::structure_biome_ids,
         structure::placement::{RingLayout, get_structure_chunk_in_region},
+        structure::structure_biome_ids,
     },
 };
 use std::{
