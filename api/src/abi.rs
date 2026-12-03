@@ -680,6 +680,7 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_bonemeal), 240);
         assert_eq!(offset_of!(InteractionV1, on_pre_mine), 248);
         assert_eq!(offset_of!(InteractionV1, on_pre_attack), 256);
+        assert_eq!(offset_of!(InteractionV1, compare_hand_block), 264);
         assert_eq!(size_of::<NativeEntitiesV1>(), 40);
         assert_eq!(size_of::<NativeEntitiesV1Visual>(), 56);
         assert_eq!(offset_of!(NativeEntitiesV1Seats, configure_seats), 56);
@@ -2065,6 +2066,15 @@ pub struct InteractionV1 {
     pub on_pre_mine: unsafe extern "C" fn(reg: Reg, callback: PreMineFn) -> i32,
     /// Observe a direct player attack before the held weapon is evaluated.
     pub on_pre_attack: unsafe extern "C" fn(reg: Reg, callback: PreAttackFn) -> i32,
+    /// Durable exact compare of the active block-use hand and clicked custom block entity.
+    /// Only valid during useItemOn; empty stack bytes represent an empty hand.
+    pub compare_hand_block: unsafe extern "C" fn(
+        player: EntityRef,
+        stack: StackRef,
+        expected: Str,
+        replacement: Str,
+        cell: *const ContentEntityEdit,
+    ) -> bool,
 }
 
 /// The actor is null for dispenser use. True skips vanilla growth.

@@ -3120,6 +3120,144 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::unwrap_used, clippy::too_many_lines)]
+    fn hand_block_compare_recovers_both_directions_once() -> std::io::Result<()> {
+        use moddedmc_api::abi::Str;
+
+        let hand_bytes = |count| {
+            if count == 0 {
+                Vec::new()
+            } else {
+                Nbt::from(ItemStack::new(count, &Item::DIAMOND).to_nbt().unwrap())
+                    .write_canonical()
+                    .to_vec()
+            }
+        };
+        let cell_bytes = |count| {
+            let mut entity = NbtCompound::new();
+            entity.put_string("id", "fixture:container".into());
+            entity.put_int("x", 1);
+            entity.put_int("y", 64);
+            entity.put_int("z", 2);
+            entity.put_compound(
+                "stack",
+                ItemStack::new(count, &Item::DIAMOND).to_nbt().unwrap(),
+            );
+            let mut state = NbtCompound::new();
+            state.put_string("Name", "fixture:container".into());
+            let mut cell = NbtCompound::new();
+            cell.put_compound("state", state);
+            cell.put_compound("entity", entity);
+            Nbt::from(cell).write_canonical().to_vec()
+        };
+        for (slot, hand_old, cell_old, hand_new, cell_new) in [(0, 7, 2, 0, 9), (40, 0, 9, 7, 2)] {
+            let root = std::env::temp_dir().join(format!("mmc-hand-block-{}", Uuid::new_v4()));
+            let path = root.join("moddedmc").join("saved_data.nbt");
+            let player = Uuid::new_v4();
+            let (_, mut nbt) = fixture_journal(player, "fixture:hand_block", b"");
+            let mut before = Image::from_nbt(player, &nbt).unwrap();
+            if hand_old != 0 {
+                before.slots[slot] = ItemStack::new(hand_old, &Item::DIAMOND);
+            } else {
+                before.slots[slot] = ItemStack::EMPTY.clone();
+            }
+            before.revision = 1;
+            before.write_nbt(&mut nbt).unwrap();
+            let storage = death_player_storage(&root);
+            storage.save_menu_snapshot(&player, None, nbt).unwrap();
+            let cell = Target::Cell {
+                dimension: "world".into(),
+                pos: [1, 64, 2],
+            };
+            let cell_before = cell_bytes(cell_old);
+            let cell_after = cell_bytes(cell_new);
+            let transfer = crate::player_transactions::fixture_hand_block_transfer(
+                before,
+                slot,
+                Str::new(&hand_bytes(hand_old)),
+                Str::new(&hand_bytes(hand_new)),
+                TransferEdit {
+                    target: cell.clone(),
+                    before: Some(cell_before.clone()),
+                    after: Some(cell_after.clone()),
+                },
+            )
+            .unwrap();
+            persist(&path, &HashMap::new())?;
+            let mut adapter = CursorStorage {
+                player: PlayerStorage(&storage),
+                source: DiskImages {
+                    values: HashMap::from([(cell.clone(), cell_before.clone())]),
+                    fail_after: Some(0),
+                    ..DiskImages::default()
+                },
+            };
+            assert_eq!(
+                super::commit_transfer(&path, &transfer, &mut adapter),
+                TransferOutcome::CommittedPending(ReplayError::Unavailable)
+            );
+            assert_eq!(
+                adapter.read(&Target::Player(player)),
+                Ok(transfer.edits[0].after.clone())
+            );
+            assert_eq!(adapter.read(&cell), Ok(Some(cell_before)));
+            let journal = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(
+                Transfer::decode(transfer.id, &journal[&super::transfer_key(transfer.id)]),
+                Some(transfer.clone())
+            );
+            let source_disk = adapter.source.values;
+            saves().remove(&path);
+            drop(storage);
+            let restarted = death_player_storage(&root);
+            let mut adapter = CursorStorage {
+                player: PlayerStorage(&restarted),
+                source: DiskImages {
+                    values: source_disk,
+                    ..DiskImages::default()
+                },
+            };
+            for _ in 0..2 {
+                super::recover_transfers(&path, &mut adapter).unwrap();
+                let image = Image::decode(
+                    player,
+                    &adapter.read(&Target::Player(player)).unwrap().unwrap(),
+                )
+                .unwrap();
+                let recovered = adapter.read(&cell).unwrap().unwrap();
+                assert_eq!(recovered, cell_after);
+                let tag = crate::content::read_nbt(&recovered).unwrap();
+                let stack = tag
+                    .get_compound("entity")
+                    .unwrap()
+                    .get_compound("stack")
+                    .unwrap();
+                let count = if image.slots[slot].is_empty() {
+                    0
+                } else {
+                    image.slots[slot].item_count
+                };
+                assert_eq!(count, hand_new);
+                assert_eq!(
+                    i32::from(count) + stack.get_int("count").unwrap(),
+                    i32::from(hand_old + cell_old)
+                );
+                assert_eq!(image.revision, 2);
+                assert_eq!(adapter.source.writes, 1);
+                assert!(decode(&std::fs::read(&path)?).unwrap().is_empty());
+            }
+            assert_eq!(
+                super::commit_transfer(&path, &transfer, &mut adapter),
+                TransferOutcome::Rejected(ReplayError::Stale)
+            );
+            saves().remove(&path);
+            drop(restarted);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
+    #[test]
     #[allow(clippy::unwrap_used)]
     fn block_compare_recovers_player_and_cell_once() -> std::io::Result<()> {
         use moddedmc_api::abi::{PlayerSlotEdit, Str};
