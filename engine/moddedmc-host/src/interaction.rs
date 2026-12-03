@@ -215,6 +215,7 @@ mod pre_action_tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[test]
+    #[allow(clippy::semicolon_if_nothing_returned)] // conflicts with the denied semicolon_outside_block
     fn pre_mine_dispatches_global_observers_with_block_context() {
         unsafe extern "C" fn observer(
             world: abi::WorldRef,
@@ -245,6 +246,7 @@ mod pre_action_tests {
     }
 
     #[test]
+    #[allow(clippy::semicolon_if_nothing_returned)] // conflicts with the denied semicolon_outside_block
     fn pre_attack_dispatches_global_observers_with_target_context() {
         unsafe extern "C" fn observer(
             world: abi::WorldRef,
