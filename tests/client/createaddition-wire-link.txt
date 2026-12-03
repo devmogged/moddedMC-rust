@@ -16,13 +16,13 @@ cmd setblock 4 100 1 createaddition:connector[facing=east,mode=none,variant=defa
 client join
 client wait_resource_pack
 client camera {"pos":[2.5,100,-1.5],"yaw":18.4,"pitch":32}
-client wait_ticks {"ticks":20}
+client-step 40 wait_ticks {"ticks":40}
 client screenshot {"name":"connectors-before-link","hide_hud":true}
 client assert_model {"pos":[1,100,1],"expected":"createaddition:block/connector/small/none"}
 client assert_model {"pos":[4,100,1],"expected":"createaddition:block/connector/small/none"}
 cmd item replace entity TestClient weapon.mainhand with createaddition:copper_spool
 client look_at {"pos":[1.5,100.5,1.5]}
-client use {"ticks":1}
+client-step 2 use {"ticks":1}
 client camera {"pos":[5.5,100,-1.5],"yaw":18.4,"pitch":32}
 client look_at {"pos":[4.5,100.5,1.5]}
 client-step 2 use {"ticks":1}

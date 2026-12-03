@@ -110,6 +110,11 @@ after the stale shared server disconnected on `recipe_book_add`; no visual
 assertions or screenshots ran. The exact run, artifact hashes and current
 server-build dependency are recorded in the Additions acceptance ledger.
 Client acceptance remains open; no result is inferred from the blocked run.
+With the newer shared server and harness, both fixtures now join and load
+the resource pack, but the motor and connector model assertions fail. The
+inspected terrain-ready screenshots show missing machine/connector geometry.
+The fixtures now explicitly step the server after join to distinguish display
+spawn timing from the shared rendering problem (#1173).
 
 Branch: `ws/create-addons`. Survey date: 2026-11-20. The target server is Java 26.3; versions below are the **mod's own latest available releases**, even when built for another Minecraft version. Work in a separate `.mmc` crate for each addon. The Create host is provided by `mods/create`, and WS-0 owns the shared ABI and inter-mod services.
 

@@ -1289,3 +1289,51 @@ p99 17.38 ms, 59.75 FPS, 489392432 heap bytes and 1580724224 process RAM bytes.
 The fixture now captures terrain-ready geometry before model assertions and
 allows 20 client ticks after moving into view, to distinguish missing
 presentation from an early probe. All assertions remain required.
+
+Third machinery attempt (rebased companion at `34803e3d9`, same server,
+harness and packages): report directory
+`target/client-runs/b53020810fba877552f6969c0fac3f9bbc2d2b60a7eee622fa0a45928a9af372/run-000000000000000000001796316596215287200-70b8ac258ad6478489e11d2af7a7d79d`.
+Join, pack reload, camera and terrain-ready screenshot PASS; the motor
+model assertion still FAILS. Inspected `client/screenshots/rolling-mill-before-run.png`:
+the machine bodies are absent and gaps are visible in the smooth-stone
+platform. Startup/failed-scene metrics: p50 16.67 ms, p95 17.26 ms,
+p99 17.86 ms, 59.61 FPS, heap 556920104 bytes, process RAM 1688662016 bytes.
+
+First wire attempt (same artifact identities and companion): report directory
+`target/client-runs/90ef67f36d89cc9af6603bf4f3f38d890cb4f0bb0cca4ce0c88d42623e892506/run-000000000000000000001796316737407460100-615c584a931445f8bbdf30b43d3e4235`.
+Join, pack reload, camera and terrain-ready screenshot PASS; first connector
+model assertion FAILS with the same empty jukebox carrier. The inspected
+`client/screenshots/connectors-before-link.png` shows a vanilla stone support
+but no connector and visible gaps in the platform. Wire use, playback and
+rotation checks did not execute. Startup/failed-scene metrics: p50 16.67 ms,
+p95 17.19 ms, p99 17.86 ms, 59.57 FPS, heap 509734160 bytes, process RAM
+1978720256 bytes. The server reports 571 overflowing custom states, exhausted
+block-display carriers and a catalog exceeding companion limits. The client
+negotiated capabilities 2 (player actions only). These facts do not isolate
+the cause; the HTTP pack did load.
+
+Host `content::render` creates overlays during server content ticks when a
+player exists. Both fixtures now advance 40 server ticks concurrently with
+40 client ticks after joining and positioning, instead of only waiting on
+the client clock. A machinery retry with this change BLOCKED at server
+startup (`expected 0 (0+0), observed 1` game-clock mismatch), before any
+fixture actions. Report directory
+`target/client-runs/b53020810fba877552f6969c0fac3f9bbc2d2b60a7eee622fa0a45928a9af372/run-000000000000000000001796316915800295000-6ecf6e997570446789f0517a41c2ab47`.
+Second wire attempt used alternate shared server `63e5c645faa7` and the
+same mod packages, with the concurrent 40-tick step. Report directory:
+`target/client-runs/90ef67f36d89cc9af6603bf4f3f38d890cb4f0bb0cca4ce0c88d42623e892506/run-000000000000000000001796316967679206500-1c1b8d749a4b46078a2aac0cf8c0aac3`.
+Join, pack reload, camera, concurrent tick step and terrain-ready screenshot
+passed. The inspected `client/screenshots/connectors-before-link.png` now
+shows two near-black connector shapes; holes remain in the stone platform.
+The first assertion still fails (`Missing/empty block model at position:
+minecraft:jukebox`). As the server and step both changed, this is not an
+isolated timing comparison, but it establishes that the geometry can appear
+after advancing server simulation. The probe must distinguish an overflow
+item display from the ordinary block model; an empty carrier alone cannot
+establish parity. The #1173 investigation independently identified skipped
+companion shape catalogs when pack limits are exceeded and invalid source
+UV coordinates in 26.3. Full-package rotating bodies must also be checked:
+the overflow allocation path keeps the body model on a shared carrier when
+a state already has a rotating model. Wire interaction remains untested.
+Failed-scene diagnostics: 60 frames, p50 16.67 ms, p95 17.13 ms, p99 17.24 ms,
+59.67 FPS, heap 662626056 bytes, process RAM 1652944896 bytes.

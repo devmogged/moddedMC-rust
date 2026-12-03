@@ -863,6 +863,14 @@ All checks below are **pending owner real-client verification**. Native runtime 
 
 ## Create Crafts & Additions 1.7.2 (issue #67)
 
+Real-client migration: [rotating machinery](../tests/client/createaddition-rotating-machinery.txt)
+and [wire linking](../tests/client/createaddition-wire-link.txt) cover model
+assertions, fixed-camera screenshots and performance observations. Both joined
+and loaded the pack on the updated subject; model assertions failed and later
+steps did not run. See the [release ledger](ws/createaddition-1.7.2.md) for
+exact artifacts and inspected screenshots. Further visual acceptance remains
+open, including the shared rendering investigation #1173.
+
 - **[review]** Place and eat chocolate and honey cakes with full and depleted hunger. Check all seven bite models, three food points and 1.8 saturation gain, comparator output, candle conversion, no item drop, and support removal. Fill the baked bases with exactly 500 mB of chocolate or honey and compare spout visuals. Confirm biomass pellet block burns for 57,600 ticks. Headless fresh/restart food and fuel scenarios passed; native fluid sourcing and synchronous placement validation are still pending.
 - **[review]** Walk into dry and waterlogged barbed wire, compare the released horizontal/vertical slowdown, contact sound, damage and fall reset; check creative-flight behavior. The native falling-item comparison and moving-pig damage passed, but do not establish client prediction parity.
 

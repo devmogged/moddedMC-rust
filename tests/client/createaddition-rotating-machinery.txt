@@ -22,7 +22,7 @@ tick 6
 client join
 client wait_resource_pack
 client camera {"pos":[3.5,100,-4.5],"yaw":0,"pitch":12}
-client wait_ticks {"ticks":20}
+client-step 40 wait_ticks {"ticks":40}
 client screenshot {"name":"rolling-mill-before-run","hide_hud":true}
 client assert_model {"pos":[1,100,1],"expected":"createaddition:block/electric_motor/block"}
 client assert_model {"pos":[3,100,1],"expected":"createaddition:block/rolling_mill/block"}
