@@ -3051,6 +3051,16 @@ pub const PLAYER_ITEM_TRANSACTION: &str = "moddedmc:player_item_transaction";
 
 pub const CONTAINER_ARCHIVE_INSERT: &str = "moddedmc:container_archive_insert";
 
+pub const GROUND_CONTAINER_INSERT: &str = "moddedmc:ground_container_insert";
+
+/// Atomic ground item debit and exact container credit.
+#[repr(C)]
+pub struct GroundContainerInsertV1 {
+    pub size: usize,
+    pub native: unsafe extern "C" fn(WorldRef, Pos, u8, u32, EntityRef, Str, Str, u32) -> bool,
+    pub custom: unsafe extern "C" fn(WorldRef, Pos, u8, u32, EntityRef, Str, u32) -> bool,
+}
+
 /// Durable insertion of an exact offered stack from a registered archive.
 #[repr(C)]
 pub struct ContainerArchiveInsertV1 {
