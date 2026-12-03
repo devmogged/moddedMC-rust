@@ -13,4 +13,5 @@ crate-type = ["cdylib", "rlib"]
 moddedmc-api.workspace = true
 serde = { version = "1", features = ["derive"] }
 fastnbt = "2.6.3"
+md5 = "0.8"
 rand = "0.9"

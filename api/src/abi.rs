@@ -768,6 +768,7 @@ pub const FLUID_WORLD: &str = "moddedmc:fluid_world";
 pub const ITEMS: &str = "moddedmc:items";
 pub const ITEM_DEFAULTS: &str = "moddedmc:item_defaults";
 pub const COMPOSTABILITY: &str = "moddedmc:compostability";
+pub const VANILLA_ITEM_OVERRIDES: &str = "moddedmc:vanilla_item_overrides";
 pub const WANDERING_TRADES: &str = "moddedmc:wandering_trades";
 
 #[repr(C)]
@@ -775,6 +776,24 @@ pub struct CompostabilityV1 {
     pub size: usize,
     pub register: unsafe extern "C" fn(Reg, Str, f32) -> i32,
 }
+
+#[repr(C)]
+pub struct VanillaItemOverridesV1 {
+    pub size: usize,
+    pub compost: unsafe extern "C" fn(Reg, Str, f32) -> i32,
+    pub fuel: unsafe extern "C" fn(Reg, Str, u16) -> i32,
+    /// Empty remainder explicitly suppresses the native remainder.
+    pub remainder: unsafe extern "C" fn(Reg, Str, Str) -> i32,
+}
+
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    assert!(std::mem::offset_of!(VanillaItemOverridesV1, size) == 0);
+    assert!(std::mem::offset_of!(VanillaItemOverridesV1, compost) == 8);
+    assert!(std::mem::offset_of!(VanillaItemOverridesV1, fuel) == 16);
+    assert!(std::mem::offset_of!(VanillaItemOverridesV1, remainder) == 24);
+    assert!(std::mem::size_of::<VanillaItemOverridesV1>() == 32);
+};
 
 #[repr(C)]
 pub struct WanderingTradeDefinition {
@@ -2677,6 +2696,10 @@ pub struct EffectsV1 {
     pub spawn_visual_lightning: unsafe extern "C" fn(WorldRef, Vec3) -> bool,
     /// Force a resource-pack custom particle on viewers within the given radius.
     pub custom_particles: unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3, f32, u32, f32) -> bool,
+    /// Effective PvP permission in this world, including the server configuration.
+    pub pvp_allowed: unsafe extern "C" fn(WorldRef) -> bool,
+    /// PvP and scoreboard friendly-fire admission for two loaded players.
+    pub can_harm_player: unsafe extern "C" fn(WorldRef, i32, i32) -> bool,
 }
 
 #[repr(C)]
@@ -2788,7 +2811,15 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, custom_particles),
         projectile_prefix + 8 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 9 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, pvp_allowed),
+        projectile_prefix + 9 * pointer
+    );
+    assert_eq!(
+        offset_of!(EffectsV1, can_harm_player),
+        projectile_prefix + 10 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 11 * pointer);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
