@@ -1,0 +1,55 @@
+# Manual Frogport opening is held by all viewers, closes after the last one leaves,
+# and is transient across restart and block replacement.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart alice
+wait 3
+cmd gamemode creative alice
+cmd tp alice 3180.5 104 3180.5
+wait 3
+cmd fill 3176 97 3176 3185 108 3185 minecraft:air
+cmd fill 3176 99 3176 3185 99 3185 minecraft:stone
+cmd setblock 3180 100 3180 create:package_frogport
+cmd tp alice 3180.5 100 3182.5 180 30
+wait 1
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3180.5,y=100.5,z=3180.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/tongue_2"}}}]
+bot use 3180 100 3180 south main 0.5 0.25 0.5
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3180.5,y=100.5,z=3180.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/tongue_2"}}}]
+wait 2
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3180.5,y=100.5,z=3180.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/tongue_2"}}}]
+botstart bob
+wait 3
+cmd gamemode creative bob
+cmd tp bob 3182.5 100 3180.5 90 30
+wait 1
+bot use 3180 100 3180 east main 0.5 0.25 0.5
+wait 1
+botselect alice
+bot inventory-close
+wait 2
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3180.5,y=100.5,z=3180.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/tongue_2"}}}]
+botselect bob
+bot inventory-close
+wait 1
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3180.5,y=100.5,z=3180.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/tongue_2"}}}]
+botselect alice
+bot use 3180 100 3180 south main 0.5 0.25 0.5
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3180.5,y=100.5,z=3180.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/tongue_2"}}}]
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart alice
+wait 3
+cmd tp alice 3180.5 100 3182.5 180 30
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3180.5,y=100.5,z=3180.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/head"}}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3180.5,y=100.5,z=3180.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/tongue_2"}}}]
+bot use 3180 100 3180 south main 0.5 0.25 0.5
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3180.5,y=100.5,z=3180.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/tongue_2"}}}]
+cmd setblock 3180 100 3180 minecraft:air
+cmd setblock 3180 100 3180 create:package_frogport
+wait 1
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3180.5,y=100.5,z=3180.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/frogport/tongue_2"}}}]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

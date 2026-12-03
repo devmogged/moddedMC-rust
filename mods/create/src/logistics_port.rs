@@ -1033,9 +1033,19 @@ fn valid(v: Validity<'_>) -> bool {
         return crate::toolbox::menu_valid(v);
     }
     decode_pos(v.context).is_some_and(|pos| {
-        reachable(&v.player, pos)
-            && v.world.dimension_id() == Some(v.player.dimension())
-            && snapshot(v.world, pos).is_some_and(|(before, _)| before.incarnation == v.inventory)
+        if !reachable(&v.player, pos) || v.world.dimension_id() != Some(v.player.dimension()) {
+            return false;
+        }
+        let Some((before, _)) = snapshot(v.world, pos) else {
+            return false;
+        };
+        if before.incarnation != v.inventory {
+            return false;
+        }
+        if state(before.state).is_some_and(|s| s.block == FROG) {
+            frog_visual::manual_view(v.world, pos, v.inventory, v.player.name());
+        }
+        true
     })
 }
 fn accepts(ctx: &[u8], slot: u8, bytes: &[u8]) -> bool {
@@ -1193,6 +1203,29 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         },
     );
     Some(if opened {
+        if s.block == FROG {
+            frog_visual::manual_opened(world, pos, before.incarnation, player.name());
+            if let (Some(effects), Some(entity)) = (crate::EFFECTS.get(), ctx.player) {
+                let center = [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5);
+                if !effects.play_player_sound(
+                    entity,
+                    center,
+                    "create:frogport_open",
+                    moddedmc_api::effects::SOUND_BLOCKS,
+                    0.5,
+                    1.,
+                ) {
+                    effects.play_sound(
+                        world,
+                        center,
+                        "create:frogport_open",
+                        moddedmc_api::effects::SOUND_BLOCKS,
+                        0.5,
+                        1.,
+                    );
+                }
+            }
+        }
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail

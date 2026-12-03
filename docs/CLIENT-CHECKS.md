@@ -216,8 +216,12 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   client check is pending. Apply Engineer's Goggles to a Frogport, observe
   the decorated head and gold equip sound without consuming the goggles,
   then equip the item and restart. The server-side scenario verifies the
-  decoration, retained item, head-slot equip and display cleanup. Manual
-  opening, actual worn goggles model and hover overlay remain pending.
+  decoration, retained item, head-slot equip and display cleanup. Open the
+  Frogport inventory with two players, close each menu in turn, then restart.
+  Expect a 60-degree head opening and quarter-block tongue while either menu
+  remains open, and the open/close sounds. Two-viewer, restart and replacement
+  display assertions pass; actual animation, sound, worn goggles model and
+  hover overlay remain client checks.
   Verify wheel model, orientation and selection feedback. Compare looping
   and travelling package bodies, rigging, rotation and sway with the release;
   ensure stopping/restart restores them and delivery removes the displays.

@@ -298,8 +298,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   on SHA-256 `443BD24B3C7F42734FA50A59D22AFA7956C3EA50E16560A871A8B7363C353B1F`
   observed the body/head, active tongue/package/rigging, exact 17-diamond
   delivery, restart reconstruction and removal cleanup. The actual client
-  appearance, manual opening and hover nameplate remain unverified or
-  unimplemented. Engineer's Goggles now have their release recipe, single-stack
+  appearance and hover nameplate remain pending. Manual opening uses the released
+  0.35-per-tick chase, 60-degree head and quarter-block tongue, with live managed
+  menu validity observations tracking concurrent viewers. The fresh/restart
+  `create-logistics-frogport-manual.txt` scenario passed on SHA-256
+  `3BF2D03F4C7A592FA3B31937942980C4225B199440A30ED3A8CDB22504303036`:
+  the lid stays open with two viewers, closes after the last viewer leaves,
+  starts closed after restart and does not follow a replaced block. A short
+  validity-poll grace period substitutes for an explicit menu-close callback;
+  graphical appearance and audio remain client checks. Engineer's Goggles now have their release recipe, single-stack
   limit and head-slot equip behavior. Applying them to a Frogport retains the
   item, plays the gold equip sound and persists the goggles head model.
   `create-logistics-frogport-goggles.txt` passed fresh/restart on SHA-256
