@@ -119,6 +119,28 @@ Versioning:
 
 The Rust SDK checks the host's size before reading `get_interface` and checks the returned table's size before using its functions. Require interfaces in `Mod::start` to refuse startup with a log line naming the missing interface.
 
+`moddedmc:enchantments` v1 is a separate 24-byte table (64-bit), with
+`snapshot(item, ctx, visit)` at offset 8 and `item_enchantability(item)`
+at offset 16. The snapshot visits the merged enchantment registry in network
+order (vanilla entries retain their slots, new datapack entries are appended).
+Each visit borrows the canonical ID, a 36-byte C metadata value (eight i32
+fields followed by u32 flags at offset 32), and the resolved exclusive ID
+array. Costs are base plus per-level increment times level minus one; minimum
+level is one. The flags are curse (1), treasure (2), discoverable through
+`minecraft:in_enchanting_table` (4), supported item (8), and primary item (16).
+Item and exclusivity holder sets resolve the effective datapack tags; omitted
+primary items inherit supported items. Plain books are eligible for either
+item predicate; pass an empty item to omit both predicates. Unknown items,
+unloaded or invalid metadata, or an oversized registry fail without visiting
+any entries. Item enchantability reads the default item component, returning
+zero for known items without it and -1 for unknown items.
+
+SDK: `enchantments::require()`, `snapshot(Some(item_id))` (or `None` to omit
+item predicates), `Snapshot::entries`, `get`, `compatible` and
+`item_enchantability`. Compatibility rejects equal IDs and either direction
+of the exclusive set; an unknown ID returns None. All copied snapshot data
+is read-only with respect to the server. Refresh after datapack reloads.
+
 ### Version 1 tables
 
 | Interface | Function | Contract |

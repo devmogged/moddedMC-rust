@@ -513,6 +513,13 @@ mod layout {
 
     #[test]
     fn interfaces_v1() {
+        assert_eq!(offset_of!(EnchantmentsV1, size), 0);
+        assert_eq!(offset_of!(EnchantmentsV1, snapshot), 8);
+        assert_eq!(offset_of!(EnchantmentsV1, item_enchantability), 16);
+        assert_eq!(size_of::<EnchantmentsV1>(), 24);
+        assert_eq!(offset_of!(EnchantmentMetadata, flags), 32);
+        assert_eq!(size_of::<EnchantmentMetadata>(), 36);
+
         assert_eq!(offset_of!(WorldV1, size), 0);
         assert_eq!(offset_of!(WorldV1, dimension), 8);
         assert_eq!(offset_of!(WorldV1, command_dimension), 16);
@@ -4020,6 +4027,42 @@ pub struct ItemInputV1 {
 }
 
 pub const TAGS: &str = "moddedmc:tags";
+
+pub const ENCHANTMENTS: &str = "moddedmc:enchantments";
+pub const ENCHANTMENT_CURSE: u32 = 1;
+pub const ENCHANTMENT_TREASURE: u32 = 2;
+pub const ENCHANTMENT_DISCOVERABLE: u32 = 4;
+pub const ENCHANTMENT_SUPPORTED: u32 = 8;
+pub const ENCHANTMENT_PRIMARY: u32 = 16;
+
+/// Effective enchantment definition. Costs are base + per_level * (level - 1).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EnchantmentMetadata {
+    pub min_level: i32,
+    pub max_level: i32,
+    pub weight: i32,
+    pub min_cost_base: i32,
+    pub min_cost_per_level: i32,
+    pub max_cost_base: i32,
+    pub max_cost_per_level: i32,
+    pub anvil_cost: i32,
+    pub flags: u32,
+}
+
+/// The id, metadata and exclusive IDs are borrowed for this synchronous call.
+pub type EnchantmentVisit =
+    unsafe extern "C" fn(*mut c_void, Str, EnchantmentMetadata, *const Str, usize);
+
+#[repr(C)]
+pub struct EnchantmentsV1 {
+    pub size: usize,
+    /// Visit all effective definitions in registry order. Empty item omits item predicates.
+    /// False means metadata is unavailable or the item is unknown; no visits on failure.
+    pub snapshot: unsafe extern "C" fn(Str, *mut c_void, EnchantmentVisit) -> bool,
+    /// Default item enchantability: zero for a known non-enchantable item, -1 for unknown.
+    pub item_enchantability: unsafe extern "C" fn(Str) -> i32,
+}
 
 /// Vanilla tags merged with every loaded datapack's, by id string so content mods' blocks and
 /// items count too. `registry` is a registry name such as `block`, `item`, `fluid` or
