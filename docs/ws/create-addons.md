@@ -101,6 +101,16 @@ Both the strict timing fixture and pending-transition restart fixture pass
 on the exact Java release and rebuilt native server. General native content
 freeze semantics are tracked separately in #1104.
 
+W1 real-client scenarios are being migrated into `tests/client/` under the
+merged #1035 harness. Initial machinery and wire-link fixtures now cover
+Create/Additions model IDs, powered rolling-mill rotation, connector models,
+wire display, screenshots, render diagnostics and client performance captures.
+The first isolated run joined the client but blocked at resource-pack wait
+after the stale shared server disconnected on `recipe_book_add`; no visual
+assertions or screenshots ran. The exact run, artifact hashes and current
+server-build dependency are recorded in the Additions acceptance ledger.
+Client acceptance remains open; no result is inferred from the blocked run.
+
 Branch: `ws/create-addons`. Survey date: 2026-11-20. The target server is Java 26.3; versions below are the **mod's own latest available releases**, even when built for another Minecraft version. Work in a separate `.mmc` crate for each addon. The Create host is provided by `mods/create`, and WS-0 owns the shared ABI and inter-mod services.
 
 ## M0: addon inventory and dependencies

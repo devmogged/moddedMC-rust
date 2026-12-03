@@ -1,0 +1,37 @@
+# Real 26.3 client: Additions block models and the rolling mill display rotation.
+seed 12345
+area -8 96 -8 9 112 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 112 8 minecraft:air
+
+# A powered electric motor drives the rolling mill's east-facing shaft.
+cmd setblock 0 100 1 createaddition:creative_energy
+cmd setblock 1 100 1 createaddition:electric_motor[facing=east,powered=false]
+cmd setblock 2 100 1 create:shaft[axis=x,waterlogged=false]
+cmd setblock 3 100 1 createaddition:rolling_mill[facing=east]
+cmd setblock 5 100 1 createaddition:alternator[facing=west]
+tick 2
+cmd createaddition_energy 1 100 1 0
+tick 6
+
+client join
+client wait_resource_pack
+client camera {"pos":[3.5,100,-4.5],"yaw":0,"pitch":12}
+client wait_ticks {"ticks":20}
+client screenshot {"name":"rolling-mill-before-run","hide_hud":true}
+client assert_model {"pos":[1,100,1],"expected":"createaddition:block/electric_motor/block"}
+client assert_model {"pos":[3,100,1],"expected":"createaddition:block/rolling_mill/block"}
+client assert_model {"pos":[5,100,1],"expected":"createaddition:block/alternator/block"}
+client assert_model {"pos":[3,100,1],"expected":"createaddition:moddedmc/parts/rolling_mill/upper_shaft"}
+cmd createaddition_energy 1 100 1 256
+client-step 48 assert_render_state_changes {"pos":[3,100,1],"property":"rotation","ticks":30,"timeout_ms":60000}
+client screenshot {"name":"rolling-mill-running","hide_hud":true}
+client frame_stats {"frames":60}
+client jvm_stats
+client assert_no_render_errors
+stop

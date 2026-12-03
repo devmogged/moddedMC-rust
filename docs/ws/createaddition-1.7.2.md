@@ -1234,3 +1234,58 @@ shared server `254d7c75c032`. Logs `run/ca-oracle-loot-v1/scenario.log`
 and `run/ca-native-loot-v1/scenario.log`. This checks released loot
 identity and count, not mining duration or every tool/enchantment.
 Earlier native fresh/restart inventory acceptance remains recorded above.
+
+## Real-client harness migration (2026-12-03)
+
+Prepared `tests/client/createaddition-rotating-machinery.txt` for motor,
+rolling-mill and alternator model identity, upper-shaft rotation, screenshots,
+render diagnostics, frame timing and JVM memory; prepared
+`tests/client/createaddition-wire-link.txt` for connector model identity,
+survival spool linking, wire display, screenshot and render diagnostics. The
+fixtures now wait two server ticks before writing motor energy, after the
+initial fixture showed the motor entity was not registered immediately after
+placement. The wire fixture also asserts the released small-connector model.
+
+First real-client attempt: report
+`target/client-runs/b53020810fba877552f6969c0fac3f9bbc2d2b60a7eee622fa0a45928a9af372/run-000000000000000000001796307366172698000-50af0b02096c410fa59c79152670d7c5/report.json`
+is BLOCKED. It ran the earlier machinery fixture before the two-tick wait was
+added. The server loaded Create `4,890,124` bytes (SHA-256
+`DB2F4B5E04CF6455D4087FC34C04C7F219A6FD9E47E90FE5F5DFED824624EFD3`) and
+Additions `760,504` bytes (SHA-256
+`93CDE252A3B9C48B4329BCA7AF1313F45B9380EDBB1B7BCB4C05BFDC9644CBB4`). The
+motor-energy command at that earlier point reported `No loaded electrical
+machine`; the client joined, then BLOCKED at `wait_resource_pack` because the
+shared `pack-dev.exe` disconnected on `clientbound/minecraft:recipe_book_add`
+(run `latest.log`, line 497). No client assertions ran and no screenshot was
+captured. The runner recorded 60 startup frames (p50 16.67 ms, p95 19.64 ms,
+p99 1097.80 ms), 808,569,112 heap bytes used and 1,913,024,512 process-RAM
+bytes; these are startup diagnostics, not a machine-scene performance result.
+
+The binary used was `N:\mmc-target\shared\pack\pack-dev.exe`, SHA-256
+`24CD77394D9FA9E8E8320EB38C4723A842C85E9B095EA97BFB612DD754863487`, built
+2026-12-03 13:13:47Z. Current `origin/main:engine` build key is
+`cfbb39b882fc`; no matching `.wt/server/` binary is cached. Current nested
+Pumpkin pointer `origin/main:engine/pumpkin` is `18b4b2a26368576ac315ae5065b90dab0f0e093f`,
+which contains the #1147 fix. Per the assigned build rule, this worktree will
+not build the engine. The #67 handoff requests a current-main server binary;
+before rerunning, set `MODDEDMC_ASSET_JARS` to
+`N:\git repos\moddedMC-rust\cache\create-1.21.1-6.0.10.jar;N:\git repos\moddedMC-rust\.wt\67-createaddition\cache\createaddition-1.7.2.jar`.
+Client PASS/FAIL and screenshot inspection remain pending; the harness itself
+did not report a missing capability.
+
+Second machinery attempt used shared server `037a669c7716` (SHA-256
+`6DF9E0167C0340D74521D6C493CA42947EFCBD304C678112354572FAC39EBF8D`), shared
+harness SHA-256 `2B8004DFE442D71E54612846A336AF7942614E6AA631558665536C0A3668F752`,
+and the same two mod package hashes above. Report directory:
+`target/client-runs/b53020810fba877552f6969c0fac3f9bbc2d2b60a7eee622fa0a45928a9af372/run-000000000000000000001796316409838110800-80aa1228910f4ef0ac7660b1718a3897`.
+The motor initialized (4940 FE, active, set RPM 0), the real client joined,
+and the pack loaded. The first motor model assertion FAILED with `No baked
+geometry or missing texture at minecraft:jukebox`; subsequent assertions
+were NOT_RUN. The carrier is not sufficient evidence of the expected model.
+Client logs also report missing particle references for several models,
+including the alternator item. This overlaps the Create render investigation
+#1173. Startup diagnostics: 60 frames, p50 16.67 ms, p95 17.11 ms,
+p99 17.38 ms, 59.75 FPS, 489392432 heap bytes and 1580724224 process RAM bytes.
+The fixture now captures terrain-ready geometry before model assertions and
+allows 20 client ticks after moving into view, to distinguish missing
+presentation from an early probe. All assertions remain required.
