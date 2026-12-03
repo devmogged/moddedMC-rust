@@ -1243,6 +1243,10 @@ companion snap, with an optional client-side portal trail. The synchronous
 callback runs after those packets and before passenger corrections and receives
 the vehicle's silent flag for audio. Invalid or unmounted vehicles return false.
 
+| Interface extension | Operation | Contract |
+| --- | --- | --- |
+| `moddedmc:entities` v1 (offset 656) | `discard_journaled(world, entity, key, expected_present, expected, ctx, plan)` | During the serial world tick, transfer ownership of a saved root entity to a registered saved-data inventory and discard the entity without drops. The pure synchronous planner receives the complete canonical saved entity NBT and emits exactly one replacement archive value at sink key zero; it owns item accounting and must not write world or inventory state. The expected archive value must match the durable preimage (absence is distinct from empty bytes). Players, mounted entities and roots with passengers are rejected. False means no decision committed; failure after the decision requires restart recovery. On success the archive already holds the replacement: do not credit it again. Require `EntitiesExtension::JournaledDiscard` and use `Entity::discard_journaled`. Legacy `discard` remains live-only. |
+
 A mod may register one legacy menu kind and one managed menu kind together.
 Their callbacks are independent. The v1 action registration attaches to the
 most recently registered kind; register each action immediately after its kind.
