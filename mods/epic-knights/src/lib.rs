@@ -35,8 +35,16 @@ fn map<const N: usize>(fields: [(&str, Value); N]) -> Value {
     )
 }
 fn modifier(id: &str, attribute: &str, amount: f32, slot: &str) -> Value {
+    let modifier_id = match (slot, attribute) {
+        ("mainhand", "attack_damage") => "minecraft:base_attack_damage".to_owned(),
+        ("mainhand", "attack_speed") => "minecraft:base_attack_speed".to_owned(),
+        ("mainhand", "entity_interaction_range") => {
+            "magistuarmory:base_entity_interaction_range_id".to_owned()
+        }
+        _ => format!("{id}/{attribute}"),
+    };
     map([
-        ("id", text(format!("{id}/{attribute}"))),
+        ("id", text(modifier_id)),
         ("type", text(format!("minecraft:{attribute}"))),
         ("amount", Value::Double(f64::from(amount))),
         ("operation", text("add_value")),
@@ -880,6 +888,32 @@ mod tests {
             "medieval_bag",
         ] {
             assert!(ids.insert(id.to_owned()));
+        }
+    }
+
+    #[test]
+    fn melee_modifiers_use_release_ids_even_with_two_handed_penalty() {
+        let id = "magistuarmory:iron_pike";
+        let (weapon, tier) = weapon_profile(id).unwrap();
+        for level in [0, weapon.two_handed] {
+            let attributes = weapon_attributes(id, weapon, tier, level);
+            let ids: Vec<_> = attributes
+                .iter()
+                .map(|attribute| {
+                    let Value::Compound(fields) = attribute else {
+                        panic!("attribute modifier");
+                    };
+                    fields["id"].clone()
+                })
+                .collect();
+            assert_eq!(
+                ids,
+                vec![
+                    text("minecraft:base_attack_damage"),
+                    text("minecraft:base_attack_speed"),
+                    text("magistuarmory:base_entity_interaction_range_id"),
+                ]
+            );
         }
     }
 
