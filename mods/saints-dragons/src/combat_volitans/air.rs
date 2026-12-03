@@ -33,6 +33,17 @@ impl Course {
         self.tactic.is_landing()
     }
 
+    pub(super) fn land(
+        &self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        view: EntityView,
+        target: f::Point,
+        speed: f64,
+    ) {
+        self.tactic.land(world, mob, view, target, speed);
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn plan(
         &mut self,

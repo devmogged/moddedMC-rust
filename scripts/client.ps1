@@ -60,6 +60,13 @@ textureFiltering:0
 fullscreen:false
 pauseOnLostFocus:false
 onboardAccessibility:false
+tutorialStep:none
+narrator:0
+narratorHotkey:false
+realmsNotifications:false
+telemetryOptInExtra:false
+inGameNotification:false
+bobView:false
 guiScale:2
 "@)
 $env:JAVA_HOME = $jdk

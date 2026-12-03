@@ -312,7 +312,7 @@ fn ribbon(
     }
 }
 
-/// World-fixed fissure particle, independent of the saved damage actor.
+/// The released particle is centered at the snapped damage actor, with no extra Y offset.
 pub fn fissure_decal(world: World<'_>, at: [f64; 3], yaw: f32, radius: f32, duration: u32) {
     ground_decal(
         world,
@@ -321,6 +321,7 @@ pub fn fissure_decal(world: World<'_>, at: [f64; 3], yaw: f32, radius: f32, dura
         radius,
         duration,
         "saintsdragons:textures/particle/shared/ground/ground_crack_fissure.png",
+        0.0,
     );
 }
 
@@ -332,21 +333,73 @@ pub fn ground_crack(world: World<'_>, at: [f64; 3], yaw: f32) {
         7.0,
         34,
         "saintsdragons:textures/particle/shared/ground/ground_crack.png",
+        0.005,
     );
 }
 
 pub fn volitans_impact_ground(world: World<'_>, at: [f64; 3], yaw: f32) {
     ground_crack(world, at, yaw);
-    // shortcut: existing animated flat ribbon displays the impact sprite; exact expanding
-    // scale and opacity require a dedicated companion impact-ring renderer.
-    burst(
+    impact_ring(world, at, 1.0);
+}
+
+const IMPACT_RING_DURATION: u64 = 16;
+
+fn impact_ring_stack(visual_scale: f32) -> Vec<u8> {
+    let scale = visual_scale.max(0.05);
+    stack(
+        ARC,
+        HashMap::from([(
+            "moddedmc:impact".to_owned(),
+            Value::Compound(HashMap::from([
+                (
+                    "texture".to_owned(),
+                    Value::String(
+                        "saintsdragons:textures/particle/shared/rings/impact_ring/impact_ring"
+                            .to_owned(),
+                    ),
+                ),
+                ("size".to_owned(), Value::Float(4.6 * 8.0 * scale)),
+                ("start_radius".to_owned(), Value::Float(0.8 * 8.0 * scale)),
+                ("frames".to_owned(), Value::Int(4)),
+                ("ticks_per_frame".to_owned(), Value::Float(4.0)),
+                ("flat".to_owned(), Value::Byte(1)),
+                ("quadratic_fade".to_owned(), Value::Byte(1)),
+            ])),
+        )]),
+    )
+}
+
+/// ImpactRingEntity: a horizontal, four-frame expanding quad with a 16-tick life.
+pub fn impact_ring(world: World<'_>, at: [f64; 3], visual_scale: f32) {
+    let (Some(displays), Some(dimension)) = (DISPLAYS.get(), world.dimension_id()) else {
+        return;
+    };
+    let mut position = above(at, 0.12);
+    let start = crate::flight::cell(above(at, 0.5));
+    for dy in 0..7 {
+        let pos = moddedmc_api::Pos {
+            y: start.y - dy,
+            ..start
+        };
+        let Some(shape) = world.collision_shape(pos) else {
+            break;
+        };
+        if let Some(top) = shape.iter().map(|b| b.max[1]).reduce(f64::max) {
+            position[1] = f64::from(pos.y) + top + 0.002;
+            break;
+        }
+    }
+    if let Some(id) = displays.spawn_item(
         world,
-        [at[0], at[1] + 0.12, at[2]],
-        6.4,
-        "shared/rings/impact_ring/impact_ring",
-        4,
-        true,
-    );
+        &impact_ring_stack(visual_scale),
+        &display(position, 0.0),
+    ) {
+        ARCS.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(dimension)
+            .or_default()
+            .push((id, display_tick(world) + IMPACT_RING_DURATION));
+    }
 }
 
 fn ground_decal(
@@ -356,6 +409,7 @@ fn ground_decal(
     radius: f32,
     duration: u32,
     texture: &str,
+    y_offset: f32,
 ) {
     let (Some(displays), Some(dimension)) = (DISPLAYS.get(), world.dimension_id()) else {
         return;
@@ -369,6 +423,7 @@ fn ground_decal(
                 ("yaw".to_owned(), Value::Float(yaw)),
                 ("radius".to_owned(), Value::Float(radius)),
                 ("lifetime".to_owned(), Value::Int(duration as i32)),
+                ("y_offset".to_owned(), Value::Float(y_offset)),
             ])),
         )]),
     );

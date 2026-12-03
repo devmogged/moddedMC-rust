@@ -698,6 +698,7 @@ impl Mod for Create {
         value_settings::click(&player, action);
         brass_diodes::click(&player, action);
         sequenced_gearshift::click(&player, action);
+        contraption_controls::floors::click(&player, action);
         clipboard::click(&player, action);
         logistics_config::click(&player, action);
         trains::schedule_mail::click(&player, action);
@@ -2616,6 +2617,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         bearing::tick(world, &states.contraption_blocks, kinetics, &mut level);
         piston::tick(world, &states.contraption_blocks, kinetics);
         gantry::tick(world, &states.contraption_blocks, kinetics);
+        elevator::sync_floors(world, states, kinetics, events);
         pulley::tick(world, states, kinetics);
         for (pos, millstone) in kinetics.dropped_millstones.drain(..) {
             millstone.drop_contents(world, pos);
@@ -2710,6 +2712,9 @@ fn redstone_connects(state: u32, direction: u8) -> bool {
 }
 
 fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
+    if let Some(states) = states() {
+        elevator::player_placed(world, pos, state, states);
+    }
     if toolbox::is_toolbox(state) {
         toolbox::player_placed(world, player, pos);
         return;

@@ -12,7 +12,7 @@ use crate::{
     CONTENT, DIRECTIONS, STONE, StateIds,
     contraption::Blocks,
     door_control::{self, DoorControl},
-    kinetics::{FACES, Kind, face_axis, offset},
+    kinetics::{FACES, Kind, Kinetics, face_axis, offset},
 };
 
 pub const ID: &str = "create:elevator_pulley";
@@ -255,6 +255,41 @@ pub fn placed_contact(args: &Placement<'_>, look: u8, states: &StateIds) -> Opti
     .state()
 }
 
+pub(crate) fn player_placed(world: World<'_>, pos: Pos, state: u32, states: &StateIds) {
+    let Some(mut contact) = states.contacts.get(&state).copied() else {
+        return;
+    };
+    if !contact.elevator && active_column(world, pos, contact.facing) {
+        contact.elevator = true;
+        contact.powering = contact.powered;
+        contact.powered = world.has_neighbor_signal(pos);
+        write_contact(world, pos, contact, content::UPDATE_ALL);
+    }
+}
+
+fn active_column(world: World<'_>, pos: Pos, facing: u8) -> bool {
+    facing >= 2
+        && crate::with_world(world, |kinetics| {
+            kinetics
+                .positions(|kind| matches!(kind, Kind::Elevator(_)))
+                .into_iter()
+                .filter_map(|pos| kinetics.get(pos)?.pulley.as_ref())
+                .any(|pulley| pulley.is_in_elevator_column(pos, facing))
+        })
+}
+
+pub(crate) fn rotated_contact(world: World<'_>, pos: Pos, state: u32) -> Option<u32> {
+    let states = crate::states()?;
+    let mut contact = *states.contacts.get(&state)?;
+    let elevator = active_column(world, pos, contact.facing);
+    if elevator != contact.elevator {
+        contact.elevator = elevator;
+        contact.calling = false;
+        contact.powering = elevator && has_valid_contact(world, states, pos, contact.facing);
+    }
+    contact.state()
+}
+
 fn read_contact(world: World<'_>, states: &StateIds, position: Pos) -> Option<Contact> {
     let mut ids = [UNLOADED_STATE];
     world.read(&[position], &mut ids);
@@ -295,6 +330,44 @@ pub fn event(world: World<'_>, states: &StateIds, event: &content::ContentEvent)
                 contact.powered = powered;
                 write_contact(world, position, contact, content::UPDATE_ALL);
             }
+        }
+    }
+}
+
+pub(crate) fn sync_floors(
+    world: World<'_>,
+    states: &StateIds,
+    kinetics: &mut Kinetics,
+    events: &[content::ContentEvent],
+) {
+    let changed: Vec<_> = events
+        .iter()
+        .filter_map(|event| {
+            let contact = |state| {
+                states
+                    .contacts
+                    .get(&state)
+                    .filter(|contact| contact.elevator)
+                    .map(|contact| contact.facing)
+            };
+            let before = contact(event.previous);
+            let after = contact(event.state);
+            (matches!(
+                event.reason,
+                content::STATE_CHANGED | content::MOVED_STATE_CHANGED | content::LOADED
+            ) && (before != after || (after.is_some() && event.reason == content::LOADED)))
+                .then_some(event.position)
+        })
+        .collect();
+    if changed.is_empty() {
+        return;
+    }
+    for pos in kinetics.positions(|kind| matches!(kind, Kind::Elevator(_))) {
+        let Some(be) = kinetics.get_mut(pos) else {
+            continue;
+        };
+        if let Some(pulley) = &mut be.pulley {
+            be.dirty |= pulley.sync_elevator_floors(world, states, pos, &changed);
         }
     }
 }
@@ -350,6 +423,45 @@ pub struct ElevatorMotion {
 }
 
 impl ElevatorMotion {
+    pub(crate) fn is_in_column(&self, pos: Pos, facing: u8) -> bool {
+        [pos.x, pos.z] == self.column && facing == self.side
+    }
+
+    pub(crate) fn sync_floors(
+        &mut self,
+        world: World<'_>,
+        states: &StateIds,
+        reachable: std::ops::RangeInclusive<i32>,
+        changed: &[Pos],
+    ) -> bool {
+        let mut dirty = false;
+        let mut added = false;
+        for &pos in changed {
+            if [pos.x, pos.z] != self.column {
+                continue;
+            }
+            let valid = reachable.contains(&pos.y)
+                && read_contact(world, states, pos)
+                    .is_some_and(|contact| contact.elevator && contact.facing == self.side);
+            match self.floors.binary_search(&pos.y) {
+                Ok(index) if !valid => {
+                    self.floors.remove(index);
+                    dirty = true;
+                }
+                Err(index) if valid => {
+                    self.floors.insert(index, pos.y);
+                    added = true;
+                }
+                _ => {}
+            }
+        }
+        if added {
+            self.init_floor_names(world, states);
+            self.last_reported_floor = None;
+        }
+        dirty || added
+    }
+
     pub fn from_blocks(blocks: &Blocks, anchor: Pos) -> Option<Self> {
         let mut contacts = blocks.block_list.iter().filter_map(|block| {
             let entry = blocks.palette.get(block.palette_index())?;
@@ -517,22 +629,59 @@ impl ElevatorMotion {
             }
         }
         if let Some(y) = called {
-            self.target = y;
-            self.arrived = false;
-            for &floor in &self.floors {
-                let pos = self.at(floor);
-                if let Some(mut contact) = read_contact(world, states, pos)
-                    && contact.elevator
-                    && contact.facing == self.side
-                {
-                    contact.calling = floor == y;
-                    if floor != y {
-                        contact.powering = has_valid_contact(world, states, pos, self.side);
-                    }
-                    write_contact(world, pos, contact, content::UPDATE_ALL);
+            self.call_floor(world, states, y);
+        }
+    }
+
+    fn call_floor(&mut self, world: World<'_>, states: &StateIds, y: i32) {
+        self.target = y;
+        self.arrived = false;
+        for &floor in &self.floors {
+            let pos = self.at(floor);
+            if let Some(mut contact) = read_contact(world, states, pos)
+                && contact.elevator
+                && contact.facing == self.side
+            {
+                contact.calling = floor == y;
+                if floor != y {
+                    contact.powering = has_valid_contact(world, states, pos, self.side);
                 }
+                write_contact(world, pos, contact, content::UPDATE_ALL);
             }
         }
+    }
+
+    pub(crate) fn request_floor(&mut self, world: World<'_>, states: &StateIds, y: i32) -> bool {
+        if y == self.target
+            || !self.floors.contains(&y)
+            || self.contact_data(world, states, y).is_none()
+        {
+            return false;
+        }
+        self.call_floor(world, states, y);
+        true
+    }
+
+    pub(crate) fn floor_menu_entries(
+        &self,
+        world: World<'_>,
+        states: &StateIds,
+    ) -> Vec<(i32, String, String)> {
+        self.floors
+            .iter()
+            .filter_map(|&y| {
+                let (_, data) = self.contact_data(world, states, y)?;
+                let short = match data.get("ShortName") {
+                    Some(Value::String(name)) if !name.is_empty() => name.clone(),
+                    _ => y.to_string(),
+                };
+                let long = match data.get("LongName") {
+                    Some(Value::String(name)) => name.clone(),
+                    _ => String::new(),
+                };
+                Some((y, short, long))
+            })
+            .collect()
     }
 
     pub(crate) fn door_control(&self, world: World<'_>, states: &StateIds) -> DoorControl {

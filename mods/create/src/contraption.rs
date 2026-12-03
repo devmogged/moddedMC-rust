@@ -489,6 +489,22 @@ impl Blocks {
         }
     }
 
+    pub(crate) fn prepare_elevator_controls(&mut self) {
+        self.disabled_actors = Default::default();
+        for block in &mut self.block_list {
+            if self.palette[block.palette_index()].name != crate::contraption_controls::ID {
+                continue;
+            }
+            if let Some(nbt) = &mut block.nbt {
+                nbt.remove("Filter");
+                if crate::contraption_controls::Data::decode(nbt).is_some_and(|data| data.disabled)
+                {
+                    self.disabled_actors.disable(None);
+                }
+            }
+        }
+    }
+
     fn collect_or_drop_items(&mut self, world: World<'_>, position: Pos, drops: Vec<Vec<u8>>) {
         let Some(stacks) = STACKS.get() else { return };
         let at = [position.x, position.y, position.z].map(|n| f64::from(n) + 0.5);
@@ -1864,7 +1880,34 @@ impl ContraptionDisplays {
         &mut self,
         world: World<'_>,
         blocks: &mut Blocks,
+        door_toggles: Option<&mut Vec<(Value, bool)>>,
+    ) -> bool {
+        self.apply_clicks_inner(world, blocks, door_toggles, None)
+    }
+
+    pub(crate) fn apply_elevator_clicks(
+        &mut self,
+        world: World<'_>,
+        blocks: &mut Blocks,
+        pulley: Pos,
+        motion: &crate::elevator::ElevatorMotion,
+    ) -> bool {
+        self.apply_clicks_inner(world, blocks, None, Some((pulley, motion)))
+    }
+
+    pub(crate) fn has_console(&self, display: i32) -> bool {
+        self.control_views
+            .iter()
+            .flatten()
+            .any(|control| self.blocks.get(control.index) == Some(&display))
+    }
+
+    fn apply_clicks_inner(
+        &mut self,
+        world: World<'_>,
+        blocks: &mut Blocks,
         mut door_toggles: Option<&mut Vec<(Value, bool)>>,
+        elevator: Option<(Pos, &crate::elevator::ElevatorMotion)>,
     ) -> bool {
         let (Some(frame), Some(displays)) = (self.frame, BLOCK_DISPLAYS.get()) else {
             return false;
@@ -1872,10 +1915,38 @@ impl ContraptionDisplays {
         let mut changed = false;
         for &index in &self.clickable {
             let id = self.blocks[index];
-            while let Some(click) = displays.next_click(world, id) {
+            while let Some(event) = displays.next_click_with_player(world, id) {
+                let click = event.click;
                 if blocks.first_hit(frame.to_local(click.from), frame.to_local(click.to))
                     != Some(index)
                 {
+                    continue;
+                }
+                if let Some((pulley, motion)) = elevator
+                    && let Some(control) = self
+                        .control_views
+                        .iter_mut()
+                        .flatten()
+                        .find(|control| control.index == index)
+                {
+                    if event.player != 0 {
+                        crate::contraption_controls::floors::open(
+                            world,
+                            event.player,
+                            pulley,
+                            id,
+                            motion,
+                        );
+                        control.view.press(world);
+                        let local = blocks.block_list[index]
+                            .local_pos()
+                            .map(|coord| f64::from(coord) + 0.5);
+                        crate::contraption_controls::click_sound(
+                            world,
+                            frame.to_world(local),
+                            false,
+                        );
+                    }
                     continue;
                 }
                 if let Some((disabled, filter)) = blocks.toggle_actor_controls(index) {
@@ -1894,6 +1965,18 @@ impl ContraptionDisplays {
                         .find(|control| control.index == index)
                     {
                         control.view.press(world);
+                    }
+                    if event.player != 0
+                        && let Some(entities) = crate::ENTITIES.get()
+                    {
+                        entities.with_entity(world, event.player, |entity| {
+                            if let Some(player) = entity.as_player() {
+                                player.action_bar(&crate::contraption_controls::status(
+                                    filter.as_ref(),
+                                    !disabled,
+                                ));
+                            }
+                        });
                     }
                     if let Some(filter) = filter.filter(crate::contraption_controls::is_door_filter)
                         && let Some(toggles) = &mut door_toggles
