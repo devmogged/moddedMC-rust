@@ -394,7 +394,7 @@ impl TransferHooks {
             return Err(crate::RegistrationError::InvalidDefinition);
         };
         // SAFETY: registration is live during this call.
-        crate::RegistrationError::from_code(unsafe { (table.on_pickup)(reg.reg, pickup) })
+        crate::RegistrationError::from_code(unsafe { ((&raw const (*table).on_pickup).read())(reg.reg, pickup) })
     }
 
     /// Called for a survival block pick only when vanilla found no slot.
@@ -413,7 +413,7 @@ impl TransferHooks {
             return Err(crate::RegistrationError::InvalidDefinition);
         };
         // SAFETY: registration is live during this call.
-        crate::RegistrationError::from_code(unsafe { (table.on_block_pick)(reg.reg, block_pick) })
+        crate::RegistrationError::from_code(unsafe { ((&raw const (*table).on_block_pick).read())(reg.reg, block_pick) })
     }
 
     /// Register a block-pick planner whose archive/player edit is committed
@@ -435,7 +435,7 @@ impl TransferHooks {
         };
         // SAFETY: the appended function pointer is covered by the checked prefix.
         crate::RegistrationError::from_code(unsafe {
-            (table.on_block_pick_journaled)(reg.reg, journaled_block_pick)
+            ((&raw const (*table).on_block_pick_journaled).read())(reg.reg, journaled_block_pick)
         })
     }
 }
