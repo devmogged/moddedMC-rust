@@ -267,6 +267,180 @@ impl<S: Storage> Storage for LiveCellStorage<'_, '_, S> {
     }
 }
 
+/// Exact preimage and replacement of a loaded registered content block entity.
+pub struct ContentEntitySettlement {
+    pub position: BlockPos,
+    pub expected: BlockCellSnapshot,
+    pub replacement: NbtCompound,
+}
+
+const MAX_SETTLEMENT_CELLS: usize = 8;
+
+fn settlement_edits(
+    dimension: &str,
+    cells: &[ContentEntitySettlement],
+) -> Result<Vec<Edit>, ReplayError> {
+    if !(1..=MAX_SETTLEMENT_CELLS).contains(&cells.len()) {
+        return Err(ReplayError::Stale);
+    }
+    let mut edits = Vec::new();
+    for (index, cell) in cells.iter().enumerate() {
+        if cell.expected.incarnation == 0
+            || cell.expected.entity.is_none()
+            || cells[..index]
+                .iter()
+                .any(|other| other.position == cell.position)
+        {
+            return Err(ReplayError::Stale);
+        }
+        let pos = [cell.position.0.x, cell.position.0.y, cell.position.0.z];
+        let before = CellImage {
+            state: cell.expected.state,
+            entity: cell.expected.entity.clone(),
+        }
+        .encode(pos)
+        .ok_or(ReplayError::Stale)?;
+        let after = CellImage {
+            state: cell.expected.state,
+            entity: Some(cell.replacement.clone()),
+        }
+        .encode(pos)
+        .ok_or(ReplayError::Stale)?;
+        if before != after {
+            edits.push(Edit {
+                target: Target::Cell {
+                    dimension: dimension.to_owned(),
+                    pos,
+                },
+                before: Some(before),
+                after: Some(after),
+            });
+        }
+    }
+    Ok(edits)
+}
+
+struct MultiCellStorage<'a, 'b> {
+    server: &'a Server,
+    checkpoints: &'a mut [BlockCellCheckpoint<'b>],
+    dimension: &'a str,
+    cells: &'a [ContentEntitySettlement],
+}
+
+impl MultiCellStorage<'_, '_> {
+    fn index(&self, target: &Target) -> Result<(usize, [i32; 3]), ReplayError> {
+        let Target::Cell { dimension, pos } = target else {
+            return Err(ReplayError::Unavailable);
+        };
+        if dimension != self.dimension {
+            return Err(ReplayError::Unavailable);
+        }
+        let index = self
+            .cells
+            .iter()
+            .position(|cell| [cell.position.0.x, cell.position.0.y, cell.position.0.z] == *pos)
+            .ok_or(ReplayError::Unavailable)?;
+        Ok((index, *pos))
+    }
+}
+
+impl Storage for MultiCellStorage<'_, '_> {
+    fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        let (index, pos) = self.index(target)?;
+        let snapshot = self.checkpoints[index]
+            .snapshot()
+            .ok_or(ReplayError::Unavailable)?;
+        if snapshot.incarnation != self.cells[index].expected.incarnation {
+            return Err(ReplayError::Stale);
+        }
+        CellImage {
+            state: snapshot.state,
+            entity: snapshot.entity,
+        }
+        .encode(pos)
+        .map(Some)
+        .ok_or(ReplayError::Stale)
+    }
+
+    fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
+        let (index, pos) = self.index(&edit.target)?;
+        let after = edit
+            .after
+            .as_deref()
+            .and_then(|bytes| CellImage::decode(pos, bytes))
+            .ok_or(ReplayError::Stale)?;
+        let expected = &self.cells[index].expected;
+        let checkpoint = &mut self.checkpoints[index];
+        if after.state != expected.state
+            || !checkpoint.replace(expected, after.state, after.entity.as_ref())
+        {
+            return Err(ReplayError::Stale);
+        }
+        wait(self.server, checkpoint.flush()).map_err(|_| ReplayError::Unavailable)
+    }
+}
+
+/// Settle all cells in a single journal decision under one world fence.
+/// Incarnations are checked live; recovery uses persistent state and full NBT.
+#[allow(
+    dead_code,
+    reason = "host entry point for the multi-entity ABI follow-up"
+)]
+pub fn settle_content_entities(
+    world: &World,
+    cells: &[ContentEntitySettlement],
+) -> Result<(), ReplayError> {
+    use crate::saved_data::{self, TransferOutcome};
+
+    if saved_data::external_checkpoint().is_some() {
+        return Err(ReplayError::Unavailable);
+    }
+    let server = world.server.upgrade().ok_or(ReplayError::Unavailable)?;
+    let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+    let edits = settlement_edits(&dimension, cells)?;
+    let positions = cells.iter().map(|cell| cell.position).collect::<Vec<_>>();
+    let gate = world
+        .try_entity_checkpoint()
+        .ok_or(ReplayError::Unavailable)?;
+    let path = saved_data::world_save_path(world);
+    let (result, changes) = world
+        .with_block_checkpoints(&gate, &positions, |checkpoints| {
+            for (checkpoint, cell) in checkpoints.iter().zip(cells) {
+                let snapshot = checkpoint.snapshot().ok_or(ReplayError::Unavailable)?;
+                if snapshot != cell.expected {
+                    return Err(ReplayError::Stale);
+                }
+            }
+            if edits.is_empty() {
+                return Ok(());
+            }
+            let transfer = super::Transfer {
+                id: uuid::Uuid::new_v4(),
+                edits,
+            };
+            // Every exact preimage must reach disk before the single commit point.
+            for checkpoint in checkpoints.iter() {
+                wait(&server, checkpoint.flush()).map_err(|_| ReplayError::Unavailable)?;
+            }
+            let mut storage = MultiCellStorage {
+                server: &server,
+                checkpoints,
+                dimension: &dimension,
+                cells,
+            };
+            match saved_data::commit_transfer(&path, &transfer, &mut storage) {
+                TransferOutcome::Rejected(error) => Err(error),
+                TransferOutcome::Applied => Ok(()),
+                TransferOutcome::CommittedPending(_) => {
+                    saved_data::fail_stop("multi-block entity settlement requires recovery")
+                }
+            }
+        })
+        .ok_or(ReplayError::Unavailable)?;
+    debug_assert!(changes.is_empty());
+    result
+}
+
 /// Startup-only storage for physical cell transitions. Never generate an
 /// unknown chunk, or treat a failed disk read as air. Live publication must
 /// use a separate fenced adapter; a loaded chunk is rejected here.
@@ -363,6 +537,166 @@ impl Storage for CellStorage<'_> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn multi_cell_settlement_checks_live_preimages() -> std::io::Result<()> {
+        let result = std::process::Command::new(std::env::current_exe()?)
+            .args([
+                "--ignored",
+                "--exact",
+                "menu_checkpoint::transfer::block::tests::multi_cell_settlement_child",
+                "--nocapture",
+            ])
+            .output()?;
+        assert!(result.status.success(), "{result:?}");
+        assert!(String::from_utf8_lossy(&result.stdout).contains("1 passed"));
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "isolated content registry for settlement regression"]
+    #[allow(clippy::too_many_lines)]
+    async fn multi_cell_settlement_child() -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{block::entities::content::ContentBlockEntity, data::VanillaData};
+        use pumpkin_data::{
+            Block,
+            content::{BlockDefinition, Registry, StateDefinition},
+            item::Item,
+        };
+        use pumpkin_util::math::vector2::Vector2;
+        use pumpkin_world::chunk::ChunkData;
+
+        let root = std::env::temp_dir().join(format!("mmc-multi-cell-{}", uuid::Uuid::new_v4()));
+        let definition = BlockDefinition {
+            name: "test:settlement_cell".into(),
+            display_name: "Settlement cell".into(),
+            entity: Some("test:settlement_cell".into()),
+            item_carrier: &Item::STONE,
+            item_components: vec![],
+            material: None,
+            fire: None,
+            states: vec![StateDefinition {
+                properties: std::collections::BTreeMap::new(),
+                physical: Block::STONE.default_state,
+                luminance: None,
+                face_support: None,
+                water_fill: None,
+                random_ticks: false,
+                carrier: Block::NOTE_BLOCK.default_state.id,
+                carrier_replacement: None,
+                shape: vec![],
+            }],
+        };
+        let registry = Registry::open(&root.join("registry.dat"), &[definition], &[])?;
+        let state = registry
+            .block("test:settlement_cell")
+            .unwrap()
+            .default_state
+            .id;
+        registry.install()?;
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                ..BasicConfiguration::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        let world = server.worlds.load().first().cloned().unwrap();
+        let chunk = ChunkData::empty_sync(0, 0);
+        let mut cells = Vec::new();
+        for (x, before, after) in [(1, 9, 3), (2, 2, 4), (3, 1, 5)] {
+            let position = BlockPos::new(x, 64, 2);
+            chunk.set_block_absolute_y(x as usize, 64, 2, state);
+            let mut tag = NbtCompound::new();
+            tag.put_string("id", "test:settlement_cell".into());
+            tag.put_int("x", x);
+            tag.put_int("y", 64);
+            tag.put_int("z", 2);
+            tag.put_int("count", before);
+            tag.put_string("component", "preserved".into());
+            let entity = Arc::new(ContentBlockEntity::from_saved(
+                "test:settlement_cell",
+                &tag,
+                position,
+            ));
+            let incarnation = entity.incarnation();
+            world
+                .block_entities
+                .entry(Vector2::new(0, 0))
+                .or_default()
+                .insert(position, entity);
+            chunk
+                .pending_block_entities
+                .lock()
+                .unwrap()
+                .insert(position, tag.clone());
+            let mut replacement = tag.clone();
+            replacement.put_int("count", after);
+            cells.push(ContentEntitySettlement {
+                position,
+                expected: BlockCellSnapshot {
+                    state,
+                    incarnation,
+                    entity: Some(tag),
+                },
+                replacement,
+            });
+        }
+        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
+        let incarnation = cells[2].expected.incarnation;
+        cells[2].expected.incarnation = incarnation.wrapping_add(1);
+        assert_eq!(
+            settle_content_entities(&world, &cells),
+            Err(ReplayError::Stale)
+        );
+        cells[2].expected.incarnation = incarnation;
+        for cell in &cells {
+            assert_eq!(
+                world.content_entity_snapshot(&cell.position).unwrap().2,
+                *cell.expected.entity.as_ref().unwrap()
+            );
+        }
+        let last = cells.pop().unwrap();
+        let mut unloaded = ContentEntitySettlement {
+            position: BlockPos::new(48, 64, 2),
+            expected: last.expected.clone(),
+            replacement: last.replacement.clone(),
+        };
+        unloaded.expected.entity.as_mut().unwrap().put_int("x", 48);
+        unloaded.replacement.put_int("x", 48);
+        cells.push(unloaded);
+        assert_eq!(
+            settle_content_entities(&world, &cells),
+            Err(ReplayError::Unavailable)
+        );
+        cells.pop();
+        cells.push(last);
+        assert_eq!(settle_content_entities(&world, &cells), Ok(()));
+        let mut total = 0;
+        for cell in &cells {
+            let (_, identity, tag) = world.content_entity_snapshot(&cell.position).unwrap();
+            assert_eq!(identity, cell.expected.incarnation);
+            assert_eq!(tag, cell.replacement);
+            total += tag.get_int("count").unwrap();
+        }
+        assert_eq!(total, 12);
+        assert_eq!(
+            settle_content_entities(&world, &cells),
+            Err(ReplayError::Stale)
+        );
+        server.shutdown().await;
+        drop(world);
+        drop(server);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
 
     #[test]
     fn block_image_rejects_wrong_position_and_noncanonical_bytes() {
