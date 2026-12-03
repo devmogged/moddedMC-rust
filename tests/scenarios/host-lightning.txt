@@ -1,0 +1,28 @@
+# Build tests/fixtures/host-lightning/Cargo.toml and copy DLL to target/fixtures/.
+mods target\fixtures\host_lightning_fixture.dll
+start
+cmd difficulty peaceful
+cmd weather clear
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3008.5 305 3000.5
+wait 4
+cmd fill 2998 300 2998 3006 305 3002 minecraft:air
+cmd fill 2998 299 2998 3006 299 3002 minecraft:stone
+cmd setblock 3000 300 3000 minecraft:lightning_rod[facing=up]
+cmd setblock 3004 300 3000 minecraft:lightning_rod[facing=up]
+await 30 Changed the block at 3004, 300, 3000
+bot cmd abi_lightning_spawn
+await abi lightning tag=0 passed=true
+await abi lightning strike marker=Some\(0\) powered=true
+cmd summon minecraft:lightning_bolt 3004.5 301 3000.5
+await abi lightning strike marker=None powered=true
+wait 5
+bot cmd abi_lightning_count
+await abi lightning tag=1 passed=true
+cmd execute in minecraft:the_nether run tp tester 0 80 0
+wait 5
+bot cmd abi_lightning_nether
+await abi lightning tag=2 passed=true
+stop

@@ -123,6 +123,10 @@ The Rust SDK checks the host's size before reading `get_interface` and checks th
 
 | Interface | Function | Contract |
 | --- | --- | --- |
+| `moddedmc:lightning` | `dimension_flags(world)` | Effective dimension flags: bit 0 skylight, bit 1 ceiling. |
+| | `rods(world, center, radius, ctx, visit)` | Visit indexed lightning rod block positions in a spherical radius of 0 through 128 blocks; validate each against loaded state, never load chunks. Unspecified order; false for invalid query. |
+| | `spawn(world, position, marker)` | Spawn a real vanilla bolt in a loaded chunk at exact finite coordinates, with full native strike effects. All u64 markers are valid. False if spawn fails. |
+| | `on_first_strike(reg, callback)` | Stage one observer per mod. Once per non-cosmetic bolt, after initial rod and copper effects, with borrowed world, exact position, marker presence and marker value. Natural/unmarked bolts have no marker. Later flashes do not dispatch. SDK: `lightning::require()`, `Lightning`. |
 | `moddedmc:world` | `dimension(index)` | Static dimension name, or empty past the end. |
 | | `command_dimension(source)` | Static dimension name for the current command source. Empty when the source has no world. |
 | `moddedmc:loaded_worlds` | `with_world(dimension, ctx, visit)` | Resolve a uniquely matched loaded dimension by canonical ID and visit its borrowed content world inline. |
