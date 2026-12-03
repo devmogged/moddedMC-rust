@@ -3,6 +3,7 @@ mod catalog;
 mod combat;
 mod heraldry;
 mod loot;
+mod trades;
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -612,6 +613,8 @@ fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
 }
 impl Mod for EpicKnights {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        moddedmc_api::villager_trades::require()?;
+        moddedmc_api::wandering_trades::require()?;
         moddedmc_api::container_loot::require()?.require_tables()?;
         let _ = ITEMS.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
@@ -753,7 +756,7 @@ impl Mod for EpicKnights {
                 ranged_components(durability, pull_ticks, speed),
             )?;
         }
-        Ok(())
+        trades::register(reg)
     }
 }
 
