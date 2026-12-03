@@ -1292,6 +1292,12 @@ pub fn flush_all() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[ignore = "pending durable content cell CAS"]
+    fn content_cell_cas_recovers_owner_and_cell_once() {
+        todo!();
+    }
+
     use super::{ReplayError, Storage, Target, Transfer, TransferEdit, TransferOutcome};
     use super::{checkpoint_key, participant_available, recover_menu, saves};
     use super::{decode, encode, encoded_size, persist, replace_committed, valid_name};
