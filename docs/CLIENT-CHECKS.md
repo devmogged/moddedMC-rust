@@ -1296,3 +1296,8 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 ## Create elevator floor controls (558e92b3e)
 
 - **[review]** Mount Contraption Controls on an elevator with two named stops. Aim at the console and press Use in the companion client. Expect the button to depress and a dialog with each floor's short name and full name in its tooltip. Choose the upper floor and expect the cabin to move to it. Restart during travel and expect the cabin to finish the trip and light that floor's arrival lamp. [Scenario](../tests/scenarios/create-elevator-floor-controls.txt)
+
+## Create live elevator contacts (abbaaeb9d9)
+
+- **[review]** Assemble a two-stop elevator and restart the server. In Survival, place a Redstone Contact between the two stops with the same facing. Expect it to become an Elevator Contact and appear between the other two stops in the onboard selector. Select it and expect the cabin to stop level with the contact and its redstone output to light.
+- **[review]** With the cabin at another stop, have one player open the selector while a second player breaks the added contact. Expect selecting the removed floor to leave the destination alone. Reopen the selector and expect it to list only the original stops. Reinstall the contact by rotating a differently oriented Redstone Contact into the column with a Wrench. Expect the floor to reappear, then disappear again if you rotate it out. [Scenario](../tests/scenarios/create-elevator-floor-controls.txt)
