@@ -4,7 +4,7 @@
 use std::{
     any::Any,
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, TryLockError,
         atomic::{AtomicBool, Ordering},
     },
 };
@@ -442,6 +442,22 @@ impl ManagedScreen {
         PlayerSnapshot::capture(&self.player_inventory).project(&self.trial_player);
     }
 
+    fn try_refresh(&self) -> bool {
+        // A managed mutation can synchronously trigger player inventory sync
+        // while its persistence callback still holds this exact view.
+        let view = match self.view.try_lock() {
+            Ok(view) => view,
+            Err(TryLockError::Poisoned(error)) => error.into_inner(),
+            Err(TryLockError::WouldBlock) => return false,
+        };
+        if let Some(state) = view.as_ref() {
+            self.project(state);
+        }
+        drop(view);
+        PlayerSnapshot::capture(&self.player_inventory).project(&self.trial_player);
+        true
+    }
+
     fn send_exact_counts(&mut self) {
         if self.inner.behaviour.sync_handler.is_none() {
             return;
@@ -494,7 +510,11 @@ impl ScreenHandler for ManagedScreen {
         );
     }
     fn send_content_updates(&mut self) {
-        self.refresh();
+        if !self.try_refresh() {
+            // The next regular screen update will publish the committed view
+            // and player slots together, rather than sending a stale projection.
+            return;
+        }
         self.inner.send_content_updates();
         self.send_exact_counts();
     }

@@ -818,6 +818,93 @@ mod tests {
     }
 
     #[test]
+    fn same_view_player_sync_defers_until_guarded_mutation_commits() {
+        use super::{ManagedScreen, Rule};
+        use crate::player_transactions::fixture_compare_slot;
+        use pumpkin_inventory::inventory::Inventory;
+
+        let player = CursorPlayer(Arc::new(PlayerInventory::new(
+            Arc::new(Mutex::new(EntityEquipment::new())),
+            Arc::default(),
+        )));
+        let access = SlotAccess {
+            take: true,
+            insert: true,
+        };
+        let before = ItemStack::new(20, &Item::IRON_INGOT);
+        let after = ItemStack::new(28, &Item::IRON_INGOT);
+        let container_before = ItemStack::new(8, &Item::IRON_INGOT);
+        player.0.set_stack(0, before.clone());
+        let mut stacks = vec![ItemStack::EMPTY.clone(); 9];
+        stacks[0] = container_before.clone();
+        let view: View = Arc::new(Mutex::new(Some(State {
+            stacks,
+            access: vec![access; 9],
+            policies: vec![0; 9],
+            controls: 0,
+            wide: None,
+        })));
+        let accepts: Arc<Rule> = Arc::new(|_, _| true);
+        let mut screen = ManagedScreen::new(
+            1,
+            &player,
+            Arc::clone(&view),
+            Arc::new(|_| true),
+            Vec::new(),
+            &accepts,
+            Arc::new(|_| 0),
+            &[0; 9],
+            Arc::new(|_, _, _, _| true),
+            Arc::new(|_, _| true),
+            None,
+        )
+        .unwrap();
+        let player_slot = screen.get_behaviour().slots[9..]
+            .iter()
+            .position(|slot| slot.get_index() == 0)
+            .unwrap()
+            + 9;
+        let empty = vec![ItemStack::EMPTY.clone(); 9];
+        assert!(!apply_mutation(
+            &view,
+            empty.clone(),
+            vec![access; 9],
+            vec![0; 9],
+            None,
+            || fixture_compare_slot(&player.0, 0, after.clone(), after.clone())
+        ));
+        assert!(player.0.get_stack(0).are_equal(&before));
+        assert!(lock(&view).as_ref().unwrap().stacks[0].are_equal(&container_before));
+
+        assert!(apply_mutation(
+            &view,
+            empty,
+            vec![access; 9],
+            vec![0; 9],
+            None,
+            || {
+                if !fixture_compare_slot(&player.0, 0, before, after.clone()) {
+                    return false;
+                }
+                screen.send_content_updates();
+                assert!(
+                    screen.get_behaviour().slots[0]
+                        .get_stack()
+                        .are_equal(&container_before)
+                );
+                true
+            }
+        ));
+        screen.send_content_updates();
+        assert!(screen.get_behaviour().slots[0].get_stack().is_empty());
+        assert!(
+            screen.get_behaviour().slots[player_slot]
+                .get_stack()
+                .are_equal(&after)
+        );
+    }
+
+    #[test]
     fn logical_slot_downgrade_is_rejected_before_persistence() {
         use super::{WideStack, decode_wide, encode_wide};
         use moddedmc_api::abi::Str;

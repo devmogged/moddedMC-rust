@@ -1753,6 +1753,25 @@ fn prepare<'a>(inventory: &'a PlayerInventory, edits: &[Edit]) -> Option<Prepare
     })
 }
 
+#[cfg(test)]
+pub fn fixture_compare_slot(
+    inventory: &PlayerInventory,
+    slot: usize,
+    expected: ItemStack,
+    replacement: ItemStack,
+) -> bool {
+    let edits = [Edit {
+        slot,
+        expected,
+        replacement,
+    }];
+    let Some(prepared) = prepare(inventory, &edits) else {
+        return false;
+    };
+    prepared.commit(&edits);
+    true
+}
+
 impl Prepared<'_> {
     fn matches_image(&self, image: &Image) -> bool {
         image.selected == self.inventory.get_selected_slot()
