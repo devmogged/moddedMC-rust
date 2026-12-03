@@ -1,0 +1,1 @@
+{"type":"minecraft:rule_based","fallback":{"type":"minecraft:simple","state":"minecraft:iron_block"},"rules":[{"if_true":{"type":"minecraft:matching_block_tag","tag":"leaf_parity:foundation_targets"},"then":{"type":"minecraft:simple","state":"minecraft:gold_block"}}]}
