@@ -294,6 +294,31 @@ struct ArchiveCommit {
     cell_change: Option<BlockCellChange>,
 }
 
+fn archive_player_transfer(
+    key: String,
+    expected: Option<Vec<u8>>,
+    replacement: Vec<u8>,
+    player: Uuid,
+    before: Vec<u8>,
+    after: Vec<u8>,
+) -> Transfer {
+    Transfer {
+        id: Uuid::new_v4(),
+        edits: vec![
+            TransferEdit {
+                target: Target::Archive(key),
+                before: expected,
+                after: Some(replacement),
+            },
+            TransferEdit {
+                target: Target::Player(player),
+                before: Some(before),
+                after: Some(after),
+            },
+        ],
+    }
+}
+
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn commit_archive_items(
     world: &World,
@@ -416,21 +441,7 @@ fn commit_archive_items(
     if Image::from_nbt(id, &persisted)?.encode()? != before {
         return None;
     }
-    let mut transfer = Transfer {
-        id: Uuid::new_v4(),
-        edits: vec![
-            TransferEdit {
-                target: Target::Archive(key),
-                before: expected,
-                after: Some(replacement),
-            },
-            TransferEdit {
-                target: Target::Player(id),
-                before: Some(before),
-                after: Some(after),
-            },
-        ],
-    };
+    let mut transfer = archive_player_transfer(key, expected, replacement, id, before, after);
     let path = saved_data::world_save_path(world);
     let publish = || {
         player.menu_checkpoint.store(metadata);
@@ -805,6 +816,15 @@ pub static ATOMIC_GIVE: abi::AtomicGiveV1 = abi::AtomicGiveV1 {
     give: atomic_give,
 };
 
+pub static ATOMIC_GIVE_V2: abi::AtomicGiveV2 = abi::AtomicGiveV2 {
+    base: abi::AtomicGiveV1 {
+        size: size_of::<abi::AtomicGiveV2>(),
+        give: atomic_give,
+    },
+    give_archive: atomic_give_archive,
+    give_actor: atomic_give_actor,
+};
+
 pub static ACTOR_TRANSACTIONS: abi::ActorTransactionV1 = abi::ActorTransactionV1 {
     size: size_of::<abi::ActorTransactionV1>(),
     compare: compare_actor,
@@ -902,6 +922,80 @@ fn give_trial(
     remaining == 0
 }
 
+/// Plan the same insertion against a complete checkpoint, without touching
+/// either the source owner or live player inventory.
+fn give_edits(image: &Image, source: &ItemStack) -> Option<Vec<Edit>> {
+    let main: &[ItemStack; PlayerInventory::MAIN_SIZE] = image
+        .slots
+        .get(..PlayerInventory::MAIN_SIZE)?
+        .try_into()
+        .ok()?;
+    let mut main = main.clone();
+    let mut offhand = image.slots.get(PlayerInventory::OFF_HAND_SLOT)?.clone();
+    if !give_trial(&mut main, &mut offhand, usize::from(image.selected), source) {
+        return None;
+    }
+    Some(
+        main.into_iter()
+            .enumerate()
+            .chain(std::iter::once((PlayerInventory::OFF_HAND_SLOT, offhand)))
+            .filter(|(slot, replacement)| !same(&image.slots[*slot], replacement))
+            .map(|(slot, replacement)| Edit {
+                slot,
+                expected: image.slots[slot].clone(),
+                replacement,
+            })
+            .collect(),
+    )
+}
+
+#[cfg(test)]
+pub fn fixture_give_transfer(mut image: Image, key: &str, source: &ItemStack) -> Option<Transfer> {
+    let before = image.encode()?;
+    let edits = give_edits(&image, source)?;
+    for edit in edits {
+        image.slots[edit.slot] = edit.replacement;
+    }
+    image.revision = image.revision.checked_add(1)?;
+    let expected = pumpkin_nbt::Nbt::from(source.to_nbt()?)
+        .write_canonical()
+        .to_vec();
+    Some(archive_player_transfer(
+        key.to_owned(),
+        Some(expected),
+        Vec::new(),
+        image.player,
+        before,
+        image.encode()?,
+    ))
+}
+
+#[test]
+fn journaled_give_plans_all_slots_or_none() {
+    let stone = ItemStack::new(64, &pumpkin_data::item::Item::STONE);
+    let diamond = |count| ItemStack::new(count, &pumpkin_data::item::Item::DIAMOND);
+    let mut slots = vec![stone; 41];
+    slots[5] = diamond(63);
+    slots[40] = diamond(63);
+    let image = Image {
+        player: Uuid::nil(),
+        revision: 0,
+        selected: 5,
+        slots,
+        cursor: ItemStack::EMPTY.clone(),
+    };
+    assert!(give_edits(&image, &diamond(3)).is_none());
+    let edits = give_edits(&image, &diamond(2));
+    assert!(edits.is_some_and(|edits| {
+        edits.len() == 2
+            && edits
+                .iter()
+                .all(|edit| edit.expected.item_count == 63 && edit.replacement.item_count == 64)
+    }));
+    assert_eq!(image.slots[5].item_count, 63);
+    assert_eq!(image.slots[40].item_count, 63);
+}
+
 fn give_inventory(
     inventory: &PlayerInventory,
     source: &ItemStack,
@@ -960,6 +1054,152 @@ unsafe extern "C" fn atomic_give(raw: WorldRef, player: EntityRef, source: Str) 
     };
     for (slot, stack) in changed {
         player.sync_hand_slot(slot, stack);
+    }
+    true
+}
+
+/// A source image is mandatory for a durable give. The legacy entry point
+/// cannot infer which persistent owner the caller intends to debit.
+unsafe extern "C" fn atomic_give_archive(
+    raw: WorldRef,
+    player: EntityRef,
+    source: Str,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: handles and source descriptor are borrowed for this call.
+    let (Some(world), Some(player), Some(archive)) = (
+        unsafe { crate::content::world(raw) },
+        unsafe { crate::content::entity(player) }.and_then(EntityBase::get_player),
+        unsafe { archive.as_ref() },
+    ) else {
+        return false;
+    };
+    if !std::ptr::eq(world, player.world().as_ref())
+        || crate::interaction::has_staged_hand_use(player)
+        || saved_data::external_checkpoint().is_some()
+        || player.get_entity().is_removed()
+        || !archive.expected_present
+        || archive.expected.len == 0
+        || archive.expected.len > abi::MAX_SAVED_DATA_BYTES
+        || archive.expected.ptr.is_null()
+        || archive.replacement.len > abi::MAX_SAVED_DATA_BYTES
+        || (archive.replacement.len != 0 && archive.replacement.ptr.is_null())
+    {
+        return false;
+    }
+    let (Some(key), Some(stack), Some(server)) = (
+        saved_data::transfer_key_name(archive.key),
+        parse_stack(source),
+        world.server.upgrade(),
+    ) else {
+        return false;
+    };
+    // SAFETY: the bounded archive images remain borrowed until return.
+    let (expected, replacement) = unsafe {
+        (
+            archive.expected.bytes().to_vec(),
+            archive.replacement.bytes().to_vec(),
+        )
+    };
+    if expected == replacement {
+        return false;
+    }
+    let result =
+        server
+            .player_data_storage
+            .with_transfer_cursor(player, |save, live_cursor, selection| {
+                let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
+                let edits = give_edits(&image, &stack)?;
+                commit_archive_items(
+                    world,
+                    player,
+                    save,
+                    live_cursor,
+                    key,
+                    Some(expected),
+                    replacement,
+                    &edits,
+                    Some(image.selected),
+                    None,
+                    selection,
+                    None,
+                    None,
+                    None,
+                )?;
+                Some(edits)
+            });
+    sync_give(player, result)
+}
+
+unsafe extern "C" fn atomic_give_actor(
+    raw: WorldRef,
+    player: EntityRef,
+    source: Str,
+    actor: EntityRef,
+    uuid: *const [u8; 16],
+    payload: *const abi::ActorPayloadEdit,
+) -> bool {
+    // SAFETY: all handles and descriptors are borrowed for the synchronous call.
+    let (Some(world), Some(player), Some(actor), Some(uuid), Some(payload)) = (
+        unsafe { crate::content::world(raw) },
+        unsafe { crate::content::entity(player) }.and_then(EntityBase::get_player),
+        unsafe { crate::content::entity(actor) }
+            .and_then(|base| base.cast_any().downcast_ref::<InteractionEntity>()),
+        unsafe { uuid.as_ref() },
+        unsafe { payload.as_ref() },
+    ) else {
+        return false;
+    };
+    let actor = &actor.entity;
+    if *uuid == [0; 16]
+        || actor.entity_uuid.as_bytes() != uuid
+        || !std::ptr::eq(world, player.world().as_ref())
+        || player.get_entity().is_removed()
+        || actor.is_removed()
+        || !std::ptr::eq(world, actor.world.load().as_ref())
+        || crate::interaction::has_staged_hand_use(player)
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    let (Some(before), Some(after), Some(stack), Some(server)) = (
+        payload_tag(payload.expected),
+        payload_tag(payload.replacement),
+        parse_stack(source),
+        world.server.upgrade(),
+    ) else {
+        return false;
+    };
+    if before == after || payload.expected.len == 0 {
+        return false;
+    }
+    let result = server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
+            let edits = give_edits(&image, &stack)?;
+            durable_actor_compare(
+                world,
+                actor,
+                Some(player),
+                &edits,
+                Some((before, after)),
+                Vec::new(),
+                Some(save),
+                None,
+                None,
+            )?;
+            Some(edits)
+        });
+    sync_give(player, result)
+}
+
+fn sync_give(player: &Player, result: Option<Vec<Edit>>) -> bool {
+    let Some(edits) = result else {
+        return false;
+    };
+    for edit in edits {
+        player.sync_hand_slot(edit.slot, edit.replacement);
     }
     true
 }
