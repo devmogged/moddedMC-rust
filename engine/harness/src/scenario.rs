@@ -97,6 +97,7 @@ pub fn parse_client(text: &str) -> Result<Scenario, String> {
 }
 
 fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut parser = Parser {
         client_mode,
         ..Parser::default()
@@ -617,5 +618,11 @@ mod client_tests {
         assert_eq!(wait.timeout_ms, 1200);
         assert_eq!(wait.server_ticks, 5);
         assert_eq!(wait.args, serde_json::json!({"ticks":10}));
+    }
+
+    #[test]
+    fn client_scenarios_accept_utf8_bom() {
+        let source = "\u{feff}area 0 -64 0 0 319 0\nstart\ncmd setblock 0 64 0 minecraft:stone\nclient join\nclient assert_model {\"pos\":[0,64,0],\"expected\":\"minecraft:block/stone\"}\nstop\n";
+        assert!(parse_client(source).is_ok());
     }
 }

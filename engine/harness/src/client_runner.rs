@@ -178,6 +178,10 @@ impl Run<'_> {
                 None
             }
             Action::Stop => {
+                if let Some(mut client) = self.client.take() {
+                    client.stop(metrics)?;
+                    self.connected = false;
+                }
                 if let Some(mut server) = self.server.take() {
                     server.request_stop()?;
                     server.finish_stop()?;

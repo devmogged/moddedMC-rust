@@ -288,7 +288,13 @@ impl Server {
             ServerProgram::Oracle(oracle) => Some(oracle.minecraft.as_str()),
             ServerProgram::Pumpkin(_) => None,
         };
-        configure(scenario, &dir, port, advertised_java.is_some())?;
+        configure(
+            scenario,
+            &dir,
+            port,
+            advertised_java.is_some(),
+            requested_port.is_none(),
+        )?;
         if let ServerProgram::Oracle(oracle) = program {
             oracle.mount(&dir)?;
         }
@@ -609,7 +615,13 @@ fn feedback(line: &str, vanilla: bool, legacy_console: bool) -> Option<&str> {
     }
 }
 
-fn configure(scenario: &Scenario, dir: &Path, port: u16, vanilla: bool) -> Result<(), String> {
+fn configure(
+    scenario: &Scenario,
+    dir: &Path,
+    port: u16,
+    vanilla: bool,
+    persist_player_data: bool,
+) -> Result<(), String> {
     let get = |key: &str, fallback: &'static str| {
         scenario
             .properties
@@ -652,7 +664,8 @@ hardcore = {hardcore}\nspawn_protection = {protection}\nwhite_list = false\nenfo
 [networking.java]\naddress = \"127.0.0.1:{port}\"\nonline_mode = false\nencryption = false\n\
 view_distance = {view}\nsimulation_distance = {simulation}\nmax_players = {players}\n\
 [networking.java.compression]\nenabled = false\n[networking.bedrock]\nenabled = false\n\
-[telemetry]\nenabled = false\n"
+[telemetry]\nenabled = false\n\
+[player_data]\nsave_player_data = {persist_player_data}\n"
             ),
         )]
     };
