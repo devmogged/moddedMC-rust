@@ -1,0 +1,254 @@
+# CLIENT-CHECKS #270: actual 2x2 Survival inventory crafting, not console crafting.
+# Exact recipe patterns/counts are from mods/quark/resources/data/quark/recipe.
+# The visible output tooltip/count, cursor and all inputs are asserted before
+# the result is placed in the hotbar; console count probes verify exact IDs.
+# Stonecutter selection, recipe-book choices and all shape recipes remain separate.
+seed 12345
+area -6 145 -6 6 158 6
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd fill -5 149 -5 5 149 5 minecraft:stone
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}
+client wait_chunks
+
+# minecraft:raw_iron_block -> quark:raw_iron_bricks
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:raw_iron_block 4
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":3,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Raw Iron Bricks"}
+client screenshot {"name":"craft-raw_iron_bricks"}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient quark:raw_iron_bricks 0
+expect Found 4 matching item
+cmd clear TestClient minecraft:raw_iron_block 0
+expect No items were found
+
+# quark:raw_iron_bricks -> minecraft:raw_iron
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with quark:raw_iron_bricks 1
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":9}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Raw Iron"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:raw_iron"}
+client screenshot {"name":"craft-raw_iron"}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":9}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":9}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:raw_iron 0
+expect Found 9 matching item
+cmd clear TestClient quark:raw_iron_bricks 0
+expect No items were found
+
+# minecraft:raw_gold_block -> quark:raw_gold_bricks
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:raw_gold_block 4
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":3,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Raw Gold Bricks"}
+client screenshot {"name":"craft-raw_gold_bricks"}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient quark:raw_gold_bricks 0
+expect Found 4 matching item
+cmd clear TestClient minecraft:raw_gold_block 0
+expect No items were found
+
+# quark:raw_gold_bricks -> minecraft:raw_gold
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with quark:raw_gold_bricks 1
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":9}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Raw Gold"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:raw_gold"}
+client screenshot {"name":"craft-raw_gold"}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":9}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":9}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:raw_gold 0
+expect Found 9 matching item
+cmd clear TestClient quark:raw_gold_bricks 0
+expect No items were found
+
+# minecraft:raw_copper_block -> quark:raw_copper_bricks
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:raw_copper_block 4
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":3,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Raw Copper Bricks"}
+client screenshot {"name":"craft-raw_copper_bricks"}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient quark:raw_copper_bricks 0
+expect Found 4 matching item
+cmd clear TestClient minecraft:raw_copper_block 0
+expect No items were found
+
+# quark:raw_copper_bricks -> minecraft:raw_copper
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with quark:raw_copper_bricks 1
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":9}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Raw Copper"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:raw_copper"}
+client screenshot {"name":"craft-raw_copper"}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":9}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":9}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:raw_copper 0
+expect Found 9 matching item
+cmd clear TestClient quark:raw_copper_bricks 0
+expect No items were found
+client assert_no_render_errors
+client disconnect
+stop
