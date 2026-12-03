@@ -111,6 +111,50 @@ impl BlockPhysics {
             })
     }
 
+    pub fn require_connection_overrides(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_connection_overrides
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::BLOCK_PHYSICS,
+                version: 1,
+            })
+    }
+
+    /// Select and set horizontal connection decisions for panes/bars and walls independently.
+    /// Bits 0-3 denote north, south, west, east on the target block. Unselected bits inherit.
+    pub fn set_connection_overrides(
+        self,
+        registry: &mut Registry<'_>,
+        state: &str,
+        pane_mask: u8,
+        pane_values: u8,
+        wall_mask: u8,
+        wall_values: u8,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_connection_overrides
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field exists and the selector is borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).set_connection_overrides).read())(
+                registry.reg,
+                s(state),
+                pane_mask,
+                pane_values,
+                wall_mask,
+                wall_values,
+            )
+        })
+    }
+
     /// Override predicates on one already staged exact state selector.
     pub fn set_state_predicates(
         self,

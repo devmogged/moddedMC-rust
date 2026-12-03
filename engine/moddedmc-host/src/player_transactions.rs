@@ -16,7 +16,12 @@ use pumpkin_core::{
     entity::{EntityBase, interaction::InteractionEntity},
     world::{BlockCellChange, BlockCellSnapshot, World},
 };
-use pumpkin_data::{BlockStateId, data_component_impl::EquippableImpl, item_stack::ItemStack};
+use pumpkin_data::{
+    BlockStateId,
+    data_component::DataComponent,
+    data_component_impl::{EnchantmentsImpl, EquippableImpl, StoredEnchantmentsImpl, get_mut},
+    item_stack::ItemStack,
+};
 use pumpkin_inventory::native_menu::MenuSave;
 use pumpkin_inventory::{
     entity_equipment::EntityEquipment, player::player_inventory::PlayerInventory,
@@ -1603,7 +1608,47 @@ fn parse_edits(edits: &[abi::PlayerSlotEdit], armor: bool) -> Option<Vec<Edit>> 
 }
 
 fn same(a: &ItemStack, b: &ItemStack) -> bool {
-    (a.is_empty() && b.is_empty()) || a.are_equal(b)
+    if (a.is_empty() && b.is_empty()) || a.are_equal(b) {
+        return true;
+    }
+    if a.item_count != b.item_count
+        || a.item != b.item
+        || a.patch.len() != b.patch.len()
+        || !a.patch.iter().any(|(id, data)| {
+            matches!(
+                id,
+                DataComponent::Enchantments | DataComponent::StoredEnchantments
+            ) && data.is_some()
+        })
+    {
+        return false;
+    }
+
+    // Saved enchantments are NBT maps; their iteration order is not part of the preimage.
+    // Normalize only explicit enchantment patches, keeping all other native equality checks.
+    let mut a = a.clone();
+    let mut b = b.clone();
+    sort_enchantments(&mut a);
+    sort_enchantments(&mut b);
+    a.are_equal(&b)
+}
+
+fn sort_enchantments(stack: &mut ItemStack) {
+    for (id, data) in &mut stack.patch {
+        let Some(data) = data else { continue };
+        let levels = match id {
+            DataComponent::Enchantments => {
+                &mut get_mut::<EnchantmentsImpl>(data.as_mut()).enchantment
+            }
+            DataComponent::StoredEnchantments => {
+                &mut get_mut::<StoredEnchantmentsImpl>(data.as_mut()).enchantment
+            }
+            _ => continue,
+        };
+        levels
+            .to_mut()
+            .sort_unstable_by_key(|(enc, level)| (enc.id, *level));
+    }
 }
 
 /// Match native occupied-slot priority (selected, offhand, then main),
@@ -3959,6 +4004,52 @@ mod tests {
         stack
             .to_nbt()
             .map_or_else(Vec::new, |nbt| Nbt::from(nbt).write_canonical().to_vec())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn same_compares_enchantment_maps_without_order() {
+        use pumpkin_data::Enchantment;
+        use std::borrow::Cow;
+
+        for stored in [false, true] {
+            let make_stack = |levels: Vec<_>| {
+                if stored {
+                    let mut stack = ItemStack::new(1, &Item::ENCHANTED_BOOK);
+                    stack.set_data_component(StoredEnchantmentsImpl {
+                        enchantment: Cow::Owned(levels),
+                    });
+                    stack
+                } else {
+                    let mut stack = ItemStack::new(1, &Item::DIAMOND_PICKAXE);
+                    stack.set_data_component(EnchantmentsImpl {
+                        enchantment: Cow::Owned(levels),
+                    });
+                    stack
+                }
+            };
+            let efficiency = &Enchantment::EFFICIENCY;
+            let silk_touch = &Enchantment::SILK_TOUCH;
+            let a = make_stack(vec![(efficiency, 4), (silk_touch, 1)]);
+            let b = make_stack(vec![(silk_touch, 1), (efficiency, 4)]);
+            let changed = make_stack(vec![(silk_touch, 1), (efficiency, 3)]);
+            let missing = make_stack(vec![(efficiency, 4)]);
+            assert!(!a.are_equal(&b));
+            assert!(same(&a, &b));
+            assert!(same(&b, &a));
+            assert!(!same(&a, &changed));
+            assert!(!same(&a, &missing));
+            assert!(!same(&a, &b.copy_with_count(2)));
+
+            let parsed = parse_stack(Str::new(&saved(&a))).unwrap();
+            assert!(same(&a, &parsed));
+            assert!(same(&b, &parsed));
+            let mut marked_a = a;
+            let mut marked_b = b;
+            marked_a.set_custom_data("test", "marker", NbtTag::Int(1));
+            marked_b.set_custom_data("test", "marker", NbtTag::Int(2));
+            assert!(!same(&marked_a, &marked_b));
+        }
     }
 
     fn inventory() -> PlayerInventory {

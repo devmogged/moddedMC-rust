@@ -11,6 +11,7 @@ mod actor_leashes;
 mod actor_visual;
 mod beam_wires;
 mod block_displays;
+mod block_entity_presentation;
 mod block_output;
 mod companion;
 mod console;
@@ -199,6 +200,7 @@ pub struct Staging<'a> {
     worldgen_features: Vec<pumpkin_world::generation::native_features::Feature>,
     loot_pools: Option<container_loot::PoolCallback>,
     loot_tables: Option<abi::LootAppendTablesFn>,
+    loot_weighted_entries: Vec<container_loot::WeightedEntry>,
     crafting_finishers: Vec<(String, abi::CraftingFinishFn)>,
     custom_effects: Vec<custom_effects::Registration>,
     trade_compost: trade_compost::Registration,
@@ -585,6 +587,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
             }
             effects::tick_display(event.tick as u64);
             mob_presentation::tick(server, event.tick as u64);
+            block_entity_presentation::tick(server);
         })
     }
 }
@@ -647,6 +650,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         worldgen_features,
         loot_pools,
         loot_tables,
+        loot_weighted_entries,
         crafting_finishers,
         custom_effects,
         trade_compost,
@@ -687,6 +691,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             worldgen_features: Vec::new(),
             loot_pools: None,
             loot_tables: None,
+            loot_weighted_entries: Vec::new(),
             crafting_finishers: Vec::new(),
             custom_effects: Vec::new(),
             trade_compost: trade_compost::Registration::default(),
@@ -726,6 +731,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.worldgen_features,
             staging.loot_pools,
             staging.loot_tables,
+            staging.loot_weighted_entries,
             staging.crafting_finishers,
             staging.custom_effects,
             staging.trade_compost,
@@ -787,6 +793,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     worldgen_features::commit(worldgen_features);
     container_loot::register(loot_pools);
     container_loot::commit_tables(loot_tables);
+    container_loot::commit_weighted_entries(loot_weighted_entries);
     crafting::register_finishers(module.id, crafting_finishers);
     custom_effects::commit(custom_effects);
     trade_compost::commit(trade_compost);

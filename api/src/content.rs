@@ -11,7 +11,7 @@ use crate::{
 
 pub use abi::{
     BlockUpdate, CollisionBox, ContentEvent, LOADED, MOVED_STATE_CHANGED, NEIGHBOR_CHANGED,
-    STATE_CHANGED, ShapeBox, UNLOADED, UNLOADED_STATE, UPDATE_ALL, UPDATE_CLIENTS,
+    STATE_CHANGED, ShapeBox, StructureBounds, UNLOADED, UNLOADED_STATE, UPDATE_ALL, UPDATE_CLIENTS,
     UPDATE_FROM_NEIGHBOR_SHAPES, UPDATE_KNOWN_SHAPE, UPDATE_MOVED, UPDATE_NEIGHBORS, WeatherState,
 };
 
@@ -288,6 +288,14 @@ pub struct EntitySnapshot {
     pub nbt: Vec<u8>,
 }
 
+/// Exact preimage of an occupied lectern, valid only for the live entity that supplied it.
+pub struct LecternBookSnapshot {
+    pub state: u32,
+    pub incarnation: u64,
+    pub page: i32,
+    pub stack: Vec<u8>,
+}
+
 pub struct Placement<'a> {
     pub world: World<'a>,
     pub state: u32,
@@ -401,6 +409,7 @@ pub enum WorldExtension {
     Bonemeal,
     StructurePieces,
     NamedStructurePieces,
+    StructureBounds,
     BiomeSections,
     SafeLanding,
     SolidRender,
@@ -408,8 +417,10 @@ pub enum WorldExtension {
     ContentEntityArchiveWrite,
     ContentEntityArchiveTransaction,
     ContentEntityReplacementArchiveTransaction,
+    LecternBooks,
     /// Current difficulty, generator sea level and native block occlusion.
     MobWorldQueries,
+    LoadedSafeLanding,
     CompareTransition,
 }
 
@@ -597,6 +608,10 @@ impl WorldExtension {
                 std::mem::offset_of!(abi::BlockWorldV1, has_named_structure_piece_at),
                 "moddedmc:block_world.has_named_structure_piece_at",
             ),
+            Self::StructureBounds => (
+                std::mem::offset_of!(abi::BlockWorldV1, structure_bounds_at),
+                "moddedmc:block_world.structure_bounds_at",
+            ),
             Self::BiomeSections => (
                 std::mem::offset_of!(abi::BlockWorldV1, set_biome_section),
                 "moddedmc:block_world.set_biome_section",
@@ -604,6 +619,10 @@ impl WorldExtension {
             Self::SafeLanding => (
                 std::mem::offset_of!(abi::BlockWorldV1, safe_landing_y),
                 "moddedmc:block_world.safe_landing_y",
+            ),
+            Self::LoadedSafeLanding => (
+                std::mem::offset_of!(abi::BlockWorldV1, safe_landing_y_loaded),
+                "moddedmc:block_world.safe_landing_y_loaded",
             ),
             Self::SolidRender => (
                 std::mem::offset_of!(abi::BlockWorldV1, block_solid_render),
@@ -628,6 +647,10 @@ impl WorldExtension {
             Self::MobWorldQueries => (
                 std::mem::offset_of!(abi::BlockWorldV1, block_can_occlude),
                 "moddedmc:block_world.block_can_occlude",
+            ),
+            Self::LecternBooks => (
+                std::mem::offset_of!(abi::BlockWorldV1, compare_lectern_book),
+                "moddedmc:block_world.compare_lectern_book",
             ),
             Self::CompareTransition => (
                 std::mem::offset_of!(abi::BlockWorldV1, compare_transition),
@@ -1109,6 +1132,44 @@ impl Content {
         })
     }
 
+    pub fn require_state_shapes(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_state_shapes))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_state_shapes",
+                version: 1,
+            })
+    }
+
+    /// Replace collision and selection geometry of one exact staged state.
+    /// Boxes are in block units; an empty slice explicitly means no shape.
+    pub fn set_state_shapes(
+        self,
+        reg: &mut Registry<'_>,
+        selector: &str,
+        collision: &[CollisionBox],
+        outline: &[CollisionBox],
+        callback: Option<abi::ContentCollisionShape>,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_state_shapes))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field is size checked and all arrays are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_state_shapes).read())(
+                reg.reg,
+                s(selector),
+                collision.as_ptr(),
+                collision.len(),
+                outline.as_ptr(),
+                outline.len(),
+                callback,
+            )
+        })
+    }
+
     /// Set a staged block's material independently of its physical state shapes.
     pub fn set_block_material(
         self,
@@ -1431,6 +1492,39 @@ impl World<'_> {
         }
     }
 
+    /// Read an indexed start referenced by the loaded chunk and up to `pieces.len()` pieces.
+    /// Returns the total piece count, or -1 for unavailable (including older hosts),
+    /// -2 for disabled generation, or -3 when no start exists at that index.
+    /// Start and piece coordinates are inclusive. Pass an empty slice to query the count.
+    #[must_use]
+    pub fn structure_bounds_at(
+        self,
+        pos: Pos,
+        structure: &str,
+        index: usize,
+        start: &mut StructureBounds,
+        pieces: &mut [StructureBounds],
+    ) -> i32 {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, structure_bounds_at))
+        else {
+            return -1;
+        };
+        // SAFETY: the appended field is present and all inputs and outputs are borrowed.
+        unsafe {
+            ((&raw const (*api).structure_bounds_at).read())(
+                self.raw,
+                pos,
+                abi::Str::new(structure.as_bytes()),
+                index,
+                start,
+                pieces.as_mut_ptr(),
+                pieces.len(),
+            )
+        }
+    }
+
     /// Apply an ordered batch, resolving neighbor shapes for entries that request it.
     pub fn write_with_neighbor_shapes(self, updates: &[BlockUpdate]) -> usize {
         if !WorldExtension::NeighborShapes.available(self.api) {
@@ -1582,6 +1676,55 @@ impl World<'_> {
             ((&raw const (*self.api.ptr).read_block_entity).read())(self.raw, pos, sink(&mut out))
         }
         .then_some(out)
+    }
+
+    /// Snapshot a loaded, occupied lectern without replacing its block entity.
+    pub fn lectern_book_snapshot(self, pos: Pos) -> Option<LecternBookSnapshot> {
+        if !WorldExtension::LecternBooks.available(self.api) {
+            return None;
+        }
+        let (mut state, mut incarnation, mut page, mut stack) = (0, 0, 0, Vec::new());
+        // SAFETY: the extension covers the callback and all outputs live for the call.
+        unsafe {
+            ((&raw const (*self.api.ptr).lectern_book_snapshot).read())(
+                self.raw,
+                pos,
+                &mut state,
+                &mut incarnation,
+                &mut page,
+                sink(&mut stack),
+            )
+        }
+        .then_some(LecternBookSnapshot {
+            state,
+            incarnation,
+            page,
+            stack,
+        })
+    }
+
+    /// Replace the exact live book and page; a stale snapshot leaves the lectern unchanged.
+    pub fn compare_lectern_book(
+        self,
+        pos: Pos,
+        expected: &LecternBookSnapshot,
+        replacement: &[u8],
+        page: i32,
+    ) -> bool {
+        WorldExtension::LecternBooks.available(self.api)
+            && unsafe {
+                // SAFETY: the extension covers the callback and all inputs are borrowed.
+                ((&raw const (*self.api.ptr).compare_lectern_book).read())(
+                    self.raw,
+                    pos,
+                    expected.state,
+                    expected.incarnation,
+                    expected.page,
+                    abi::Str::new(&expected.stack),
+                    abi::Str::new(replacement),
+                    page,
+                )
+            }
     }
 
     /// Queries the loaded block-entity index and native jukebox playback state.
@@ -2227,6 +2370,18 @@ impl World<'_> {
             .upto(std::mem::offset_of!(abi::BlockWorldV1, safe_landing_y))?;
         // SAFETY: the field is size-checked and the world is borrowed.
         let y = unsafe { ((&raw const (*api).safe_landing_y).read())(self.raw, x, z) };
+        (y != i32::MIN).then_some(y)
+    }
+
+    /// Highest safe standing Y in an already loaded column of this world.
+    /// Never fetches or generates chunks; None means unsafe or unavailable.
+    pub fn safe_landing_y_loaded(self, x: i32, z: i32) -> Option<i32> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::BlockWorldV1,
+            safe_landing_y_loaded
+        ))?;
+        // SAFETY: the field is size-checked and the world is borrowed.
+        let y = unsafe { ((&raw const (*api).safe_landing_y_loaded).read())(self.raw, x, z) };
         (y != i32::MIN).then_some(y)
     }
 

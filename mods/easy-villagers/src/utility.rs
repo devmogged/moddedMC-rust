@@ -181,6 +181,29 @@ impl Kind {
     }
 }
 
+pub(crate) fn has_presentation(state: u32) -> bool {
+    matches!(from_state(state), Some(Kind::Trader | Kind::Farmer))
+}
+
+pub(crate) fn presentation(state: u32, saved: &[u8]) -> Option<String> {
+    let kind = from_state(state)?;
+    let machine = Machine::read(kind, saved)?;
+    let occupied = machine.villagers[0].is_some();
+    match kind {
+        Kind::Trader => Some(crate::presentation_json(
+            machine.workstation.as_deref(),
+            occupied,
+            None,
+        )),
+        Kind::Farmer => Some(crate::presentation_json(
+            machine.seed.as_deref(),
+            occupied,
+            Some(machine.crop_age),
+        )),
+        _ => None,
+    }
+}
+
 fn from_state(state: u32) -> Option<Kind> {
     let content = RUNTIME.get()?.content;
     Kind::all()
@@ -2071,6 +2094,9 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         }) && let Some(saved) = machine.write(pos)
             && world.compare_entity(pos, &snapshot, &saved)
         {
+            if kind == Kind::Farmer && previous_crop != machine.crop_age {
+                crate::publish_station(world, pos, snapshot.state);
+            }
             match kind {
                 Kind::Breeder if machine.output.iter().flatten().count() > previous_output => {
                     crate::sound::play(world, pos, crate::sound::CELEBRATE);
