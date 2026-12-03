@@ -99,6 +99,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     on_native_block_loot,
     on_neighbor_shape,
     set_model_tint,
+    set_block_itemless,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -1149,6 +1150,7 @@ pub struct Registration {
     entity: String,
     default_entity: bool,
     item_model: String,
+    item_alias: Option<String>,
     item_components: Option<DefaultComponents>,
     states: Vec<RegisteredState>,
     material: Option<BlockMaterial>,
@@ -1553,6 +1555,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         entity: if entity.is_empty() { id } else { entity }.into(),
         default_entity: entity.is_empty(),
         item_model: item_model.into(),
+        item_alias: None,
         item_components: None,
         states: registered,
         material: None,
@@ -2121,6 +2124,32 @@ unsafe extern "C" fn set_block_material(
     code::OK
 }
 
+unsafe extern "C" fn set_block_itemless(reg: Reg, id: Str, alias: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and both ids are borrowed for this call.
+    let (staging, id, alias) = unsafe { (native::staging(reg), id.str(), alias.str()) };
+    if !alias.is_empty()
+        && (alias == id
+            || (!crate::valid_id(alias)
+                && !(alias.starts_with("minecraft:") && Item::from_registry_key(alias).is_some())))
+    {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.item_alias.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    if block.item_components.is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    block.item_alias = Some(alias.into());
+    code::OK
+}
+
 unsafe extern "C" fn set_model_tint(
     reg: Reg,
     id: Str,
@@ -2591,6 +2620,9 @@ unsafe extern "C" fn set_block_item_defaults(reg: Reg, id: Str, defaults: Str) -
     let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
         return code::INVALID_DEFINITION;
     };
+    if block.item_alias.is_some() {
+        return code::INVALID_DEFINITION;
+    }
     if block.item_components.is_some() {
         return code::DUPLICATE_ID;
     }
@@ -3166,6 +3198,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             display_name: block.name.clone(),
             entity: Some(block.entity.clone()),
             item_carrier: &Item::PAPER,
+            item_alias: block.item_alias.clone(),
             item_components: block.item_components.take().unwrap_or_default(),
             material: block.material.take(),
             fire: block.fire,
@@ -3395,6 +3428,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         assets.push(content_pack::BlockAssets {
             id: block.id,
             item_model: block.item_model,
+            has_item: block.item_alias.is_none(),
             model_tints: block.model_tints,
             states: block.states.into_iter().map(|state| state.visual).collect(),
         });
@@ -6508,6 +6542,7 @@ mod tests {
             display_name: "Sided output".into(),
             entity: None,
             item_carrier: &Item::STONE,
+            item_alias: None,
             item_components: vec![],
             material: None,
             fire: None,
@@ -7329,6 +7364,7 @@ mod tests {
             entity: id.into(),
             default_entity: false,
             item_model: String::new(),
+            item_alias: None,
             item_components: None,
             states: template
                 .states
@@ -7674,6 +7710,7 @@ mod tests {
                     entity: "test:cube".into(),
                     default_entity: false,
                     item_model: String::new(),
+                    item_alias: None,
                     item_components: None,
                     states: vec![state],
                     material: None,

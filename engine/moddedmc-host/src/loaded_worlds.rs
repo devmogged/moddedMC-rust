@@ -151,6 +151,7 @@ mod tests {
             display_name: "Scoped cell".into(),
             entity: Some("test:scoped_cell".into()),
             item_carrier: &Item::STONE,
+            item_alias: None,
             item_components: vec![],
             material: None,
             fire: None,
