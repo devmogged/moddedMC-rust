@@ -121,10 +121,10 @@ fn damage(modifiers: Value) -> f64 {
             Some(Value::Float(n)) => f64::from(*n),
             _ => continue,
         };
-        if let Some(Value::String(id)) = m.get("id") {
-            if !seen.insert(id.clone()) {
-                continue;
-            }
+        if let Some(Value::String(id)) = m.get("id")
+            && !seen.insert(id.clone())
+        {
+            continue;
         }
         match m.get("operation") {
             Some(Value::String(s)) if s == "add_value" => add += amount,
