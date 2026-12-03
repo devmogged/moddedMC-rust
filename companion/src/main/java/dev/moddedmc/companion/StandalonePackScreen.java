@@ -30,6 +30,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.Mth;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -46,6 +47,7 @@ final class StandalonePackScreen extends Screen {
     private EditBox input;
     private Button nameConfirm;
     private final HashMap<String, EditBox> formInputs = new HashMap<>();
+    private final HashMap<String, ItemStack> formIcons = new HashMap<>();
     private int formChoice;
     private int choiceScroll;
     private int animationTicks;
@@ -131,6 +133,15 @@ final class StandalonePackScreen extends Screen {
             var first = formInputs.get(form.fields().getFirst().name());
             setInitialFocus(first);
             first.setHighlightPos(0);
+            formIcons.clear();
+            if (form.icons() != null) for (var icon : form.icons()) {
+                var model = Identifier.parse(icon.model());
+                var definitionFile = Identifier.fromNamespaceAndPath(model.getNamespace(), "items/" + model.getPath() + ".json");
+                if (minecraft.getResourceManager().getResource(definitionFile).isEmpty()) continue;
+                var stack = new ItemStack(Items.PAPER);
+                stack.set(DataComponents.ITEM_MODEL, model);
+                formIcons.put(icon.model(), stack);
+            }
         }
     }
 
@@ -670,6 +681,19 @@ final class StandalonePackScreen extends Screen {
                     top + choice.y() + 6, 0xffffffff, true);
             if (hit(mx - left, my - top, choice.x(), choice.y(), choice.width(), choice.height())) {
                 graphics.setTooltipForNextFrame(Component.literal(choice.label()), mx, my);
+            }
+            if (layout.form().icons() != null) for (var icon : layout.form().icons()) {
+                var stack = formIcons.get(icon.model());
+                if (stack == null) continue;
+                var pose = graphics.pose();
+                pose.pushMatrix();
+                try {
+                    pose.translate(left + icon.x(), top + icon.y());
+                    pose.scale(icon.size() / 16.0f);
+                    graphics.item(stack, 0, 0);
+                } finally {
+                    pose.popMatrix();
+                }
             }
         }
         super.extractRenderState(graphics, mx, my, tick);

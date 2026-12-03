@@ -35,9 +35,10 @@ record StandaloneLayout(int version, String title, int width, int height, String
     record Control(String tab, String atlas, int x, int y, String label, String action,
                    boolean selected, boolean input, String confirm) {}
     record Input(String tab, int x, int y, int width, int height, int maxLength, String visibleWhen) {}
-    record Form(String action, List<Field> fields, Choice choice) {}
+    record Form(String action, List<Field> fields, Choice choice, List<FormIcon> icons) {}
     record Field(String name, String label, int x, int y, int width, int height, int maxLength, boolean center) {}
     record Choice(String name, String label, int x, int y, int width, int height, List<String> options) {}
+    record FormIcon(String model, int x, int y, int size) {}
     record Pages(String tab, String field, int x, int y, int width, int lines, int spacing, int navX, int navY,
                  String sections, int sectionX, int sectionY, int sectionWidth, String itemField) {}
 
@@ -67,7 +68,7 @@ record StandaloneLayout(int version, String title, int width, int height, String
 
     private boolean valid() {
         if (version != 2 || title == null || width < 1 || width > 512 || height < 1 || height > 512
-                || textureWidth < width || textureHeight < height || textureWidth > 4096 || textureHeight > 4096
+                || textureWidth < cropWidth() || textureHeight < height || textureWidth > 4096 || textureHeight > 4096
                 || !texture(texture) || atlases == null || atlases.size() > 64 || tabs == null || tabs.size() > 16
                 || lists == null || lists.size() > 16 || labels == null || labels.size() > 64
                 || layers == null || layers.size() > 64 || controls == null || controls.size() > 64) return false;
@@ -129,6 +130,11 @@ record StandaloneLayout(int version, String title, int width, int height, String
             keys.add(choice.name);
             for (var field : form.fields) if (!key(field.name) || !keys.add(field.name) || field.label == null
                     || field.maxLength < 1 || field.maxLength > 64 || !fits(field.x, field.y, field.width, field.height)) return false;
+            if (form.icons != null) {
+                if (form.icons.size() > 4) return false;
+                for (var icon : form.icons) if (icon.model == null || Identifier.tryParse(icon.model) == null
+                        || icon.size < 1 || icon.size > 64 || !fits(icon.x, icon.y, icon.size, icon.size)) return false;
+            }
         }
         if (refreshAction != null && (!key(refreshAction) || refreshInterval < 10 || refreshInterval > 1200)) return false;
         return pages == null || tab(pages.tab) && key(pages.field) && pages.lines > 0 && pages.lines <= 32 && pages.spacing > 0 && pages.spacing <= 32

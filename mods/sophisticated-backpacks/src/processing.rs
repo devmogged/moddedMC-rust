@@ -293,6 +293,7 @@ pub fn execute_grid(
 pub const STONE_FIRST_PAGE: u8 = 96;
 pub const STONE_OPEN: u64 = 460;
 pub const STONE_TAKE: u64 = 467;
+pub const STONE_REFILL: u64 = 468;
 pub const STONE_SELECT: u64 = 600;
 const STONE_DATA: &str = "sophisticatedbackpacks:stonecutter";
 
@@ -305,6 +306,8 @@ pub fn stone_index(page: u8) -> Option<usize> {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Stonecutter {
     pub input: Stack,
+    #[serde(default)]
+    pub refill: bool,
     // The native service exposes results, not recipe IDs. Preserve the
     // input identity and exact result, rather than a reload-sensitive index.
     selected: Option<(Vec<u8>, Vec<u8>)>,
@@ -406,6 +409,16 @@ impl Stonecutter {
         let mut next = self.clone();
         let mut items = items.to_vec();
         debit(&mut next.input, 1)?;
+        if self.refill {
+            let input = self.input.as_deref()?;
+            if let Some(source) = items.iter_mut().find(|slot| {
+                slot.as_deref()
+                    .is_some_and(|raw| same_item(raw, input) && amount(raw).is_some())
+            }) {
+                debit(source, 1)?;
+                next.input = self.input.clone();
+            }
+        }
         insert(&mut items, &result.result, max)?;
         Some((next, items))
     }
@@ -416,7 +429,7 @@ pub fn execute_stone(
     bag: &mut Bag,
     index: usize,
     expected: &Stack,
-    choice: &Choice,
+    choice: Option<&Choice>,
     take: bool,
 ) -> Result<(), &'static str> {
     let raw = bag
@@ -429,6 +442,11 @@ pub fn execute_stone(
     let choices = state.choices(world);
     let mut items = None;
     if take {
+        // shortcut: refill against infinity storage needs seed-aware output routing.
+        if state.refill && bag.infinity() != 0 {
+            return Err("Disable stonecutter refill when using infinity storage.");
+        }
+        let choice = choice.ok_or("Stonecutting result is unavailable.")?;
         if !state.preview(&choices).is_some_and(|current| {
             same_stack(&Some(current.result.clone()), &Some(choice.result.clone()))
         }) {
@@ -442,10 +460,12 @@ pub fn execute_stone(
             .ok_or("Stonecutting output does not fit.")?;
         state = next;
         items = Some(output);
-    } else {
+    } else if let Some(choice) = choice {
         state
             .select(choice, &choices)
             .ok_or("Stonecutting recipe changed.")?;
+    } else {
+        state.refill = !state.refill;
     }
     let replacement = state
         .encode(raw)
@@ -2459,6 +2479,51 @@ mod tests {
         assert!(next.preview(&choices).is_none());
         assert!(next.replace_input(&next.input.clone(), &input));
         assert_eq!(next.preview(&choices), Some(&choices[0]));
+    }
+
+    #[test]
+    fn stonecutter_refill_is_opt_in_exact_and_atomic() {
+        let raw = stack("sophisticatedbackpacks:stonecutter_upgrade", 1);
+        let mut state = Stonecutter::decode(&raw).unwrap();
+        state.input = Some(stack("minecraft:stone", 1));
+        assert!(!state.refill);
+        let choice = Choice {
+            result: stack("minecraft:stone_slab", 2),
+            id: None,
+            serializer: "minecraft:stonecutting".into(),
+        };
+        let choices = [choice.clone()];
+        state.select(&choice, &choices).unwrap();
+        let storage = [
+            Some(stack("minecraft:granite", 1)),
+            Some(stack("minecraft:stone", 3)),
+            None,
+        ];
+        let (disabled, _) = state.take(&choices, &storage, |_| Some(64)).unwrap();
+        assert!(disabled.input.is_none());
+        state.refill = true;
+        assert!(state.take(&choices, &storage[..2], |_| Some(64)).is_none());
+        let (next, items) = state.take(&choices, &storage, |_| Some(64)).unwrap();
+        assert!(same_stack(&next.input, &state.input));
+        assert!(same_stack(&items[0], &storage[0]));
+        assert!(same_stack(&items[1], &Some(stack("minecraft:stone", 2))));
+        assert!(same_stack(&items[2], &Some(choice.result.clone())));
+        assert_eq!(next.preview(&choices), Some(&choice));
+        let (next, items) = next.take(&choices, &items, |_| Some(64)).unwrap();
+        assert!(same_stack(&next.input, &state.input));
+        assert!(same_stack(&items[1], &Some(stack("minecraft:stone", 1))));
+        let (next, items) = next.take(&choices, &items, |_| Some(64)).unwrap();
+        assert!(items[1].is_none());
+        let (next, _) = next.take(&choices, &items, |_| Some(64)).unwrap();
+        assert!(next.input.is_none());
+        assert_eq!(Stonecutter::decode(&next.encode(&raw).unwrap()), Some(next));
+        state.input = Some(stack("minecraft:stone", 2));
+        let named = icon("minecraft:stone", "Different components");
+        let (next, items) = state
+            .take(&choices, &[named.clone(), None], |_| Some(64))
+            .unwrap();
+        assert!(same_stack(&next.input, &Some(stack("minecraft:stone", 1))));
+        assert!(same_stack(&items[0], &named));
     }
 
     #[test]

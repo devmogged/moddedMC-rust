@@ -11,6 +11,7 @@ mod cachalot_echo;
 mod cachalot_whale;
 mod caiman;
 mod catfish;
+mod centipede;
 mod comb_jelly;
 pub mod config;
 mod cosmaw;
@@ -545,6 +546,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if moose::owns(key) {
         return moose::goal(phase, key, world, mob);
     }
+    if centipede::owns(key) {
+        return centipede::goal(phase, key, world, mob);
+    }
     if tusklin::owns(key) {
         return tusklin::goal(phase, key, world, mob);
     }
@@ -858,6 +862,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == moose::KIND {
         return moose::spawn_rule(world, check);
     }
+    if check.kind == centipede::KIND {
+        return centipede::spawn_rule(world, check);
+    }
     if check.kind == tusklin::KIND {
         return tusklin::spawn_rule(world, check);
     }
@@ -996,6 +1003,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
     match kind {
         Some(mimicube::KIND) => mimicube::hurt(world, mob),
         Some(moose::KIND) => moose::hurt(world, mob, amount),
+        Some(centipede::KIND) => damage != "minecraft:in_wall",
         Some(rain_frog::KIND) => rain_frog::hurt(world, mob, damage, amount),
         Some(anteater::KIND) => anteater::hurt_allowed(world),
         Some(cachalot_whale::KIND) => cachalot_whale::hurt_allowed(damage),
@@ -1120,6 +1128,7 @@ impl Mod for AlexsMobs {
         bison::require()?;
         mimicube::require()?;
         moose::require()?;
+        centipede::require()?;
         tusklin::require()?;
         laviathan::require()?;
         froststalker::require()?;
@@ -1254,6 +1263,7 @@ impl Mod for AlexsMobs {
         bison::register(reg)?;
         mimicube::register(reg)?;
         moose::register(reg)?;
+        centipede::register(reg)?;
         tusklin::register(reg)?;
         laviathan::register(reg)?;
         froststalker::register(reg)?;
@@ -1580,6 +1590,9 @@ mod tests {
             moose::TARGET,
             moose::MELEE,
             moose::JOSTLE,
+            centipede::TARGET,
+            centipede::MELEE,
+            centipede::FLEE_LIGHT,
             tusklin::TARGET,
             tusklin::MELEE,
             laviathan::PANIC,
