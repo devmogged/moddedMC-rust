@@ -20,7 +20,7 @@ use crate::{
     kinetics::{FACES, Kinetics, offset},
     nearest_looking_direction,
     processing_recipes::item_id,
-    steam_engine::spin,
+    steam_engine::{spin, steam_jet},
 };
 
 pub(crate) const ID: &str = "create:steam_whistle";
@@ -598,6 +598,7 @@ impl Whistle {
     ) {
         let sound = sounding.then_some((block.size, pitch));
         let new_sound = self.last_sound != sound;
+        let steam_started = self.last_sound.is_none_or(|(size, _)| size != block.size);
         if new_sound {
             // The client stops the old entity-bound sound as soon as its emitter is removed.
             self.mouth.clear(world);
@@ -628,6 +629,16 @@ impl Whistle {
                     frequency
                 },
             );
+        }
+        if steam_started || time.is_multiple_of(8) {
+            let [x, _, z] = FACES[usize::from(block.facing)].map(f64::from);
+            let outlet = 0.45 * 0.75 + f64::from(size) / 16.0;
+            let position = [
+                f64::from(pos.x) + 0.5 - x * outlet,
+                f64::from(pos.y) + 0.55,
+                f64::from(pos.z) + 0.5 - z * outlet,
+            ];
+            steam_jet(world, position, [-x * 1.5, 1.0, -z * 1.5]);
         }
         if time >= self.next_sound
             && self.mouth.entity_id().is_some_and(|entity| {

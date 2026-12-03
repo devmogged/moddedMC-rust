@@ -510,6 +510,10 @@ async fn pump(
                 let mut menus = menus.lock().await;
                 menus.dialog.clear();
                 menus.screen = Some(screen);
+            } else if channel == Some("moddedmc:custom_particles")
+                && let Ok(particle) = serde_json::from_slice::<serde_json::Value>(payload)
+            {
+                println!("[bot] custom particle: {particle}");
             } else if channel == Some("moddedmc:entity_dimensions")
                 && let Err(error) = log_entity_dimensions(payload, &player.lock().await.entities)
             {
