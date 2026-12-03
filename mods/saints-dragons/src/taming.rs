@@ -880,13 +880,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
             };
             mobs.message(player, message, true);
         } else {
-            let (food, fallback) = match item {
-                HEARTY_MEAL => ("hearty", 50.0),
-                "minecraft:chicken" => ("chicken", 33.3333),
-                _ => ("base", 25.0),
-            };
-            let chance =
-                (crate::dragon_config::food_chance("cindervane", food, fallback) * 10_000.0) as u64;
+            let chance = (crate::dragon_config::cindervane_food_chance(item) * 10_000.0) as u64;
             let success = random(1_000_000) < chance && tame(click.world, mob, uuid);
             feed_particles(click.world, mob, success);
         }
