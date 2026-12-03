@@ -1,5 +1,5 @@
 //! Fabric CEI 2.5.4 Blaze Enchanter fuel and directional heat states.
-use crate::{blaze_automation::Machine, blaze_display, classic_enchanting};
+use crate::{blaze_automation::Machine, blaze_cues, blaze_display, classic_enchanting};
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -71,6 +71,7 @@ pub fn place(ctx: Placement<'_>) -> Option<u32> {
     )
 }
 pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
+    blaze_cues::require()?;
     blaze_display::require()?;
     c.require_extension(WorldExtension::ContentEntityReplacement)?;
     c.require_extension(WorldExtension::Surface)?;
@@ -538,7 +539,7 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
                         .is_some_and(|top| top - 1 > pos.y),
                     _ => false,
                 };
-            let changed = match machine {
+            let outcome = match machine {
                 Machine::Forger => crate::blaze_forger::tick(
                     &mut data,
                     &mut amounts,
@@ -570,11 +571,14 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
                     data.contains_key("HeldItem") && !data.contains_key("ActiveEnchanting");
                 classic_enchanting::track_output(world, pos, candidate.then_some(old.incarnation));
             }
-            let committed = if changed || next != current {
+            let committed = if outcome.changed() || next != current {
                 store(&mut data, amounts).is_some() && commit(world, pos, &old, &data, next)
             } else {
                 true
             };
+            if committed && outcome == blaze_cues::TickOutcome::Completed {
+                blaze_cues::completed(world, pos, machine);
+            }
             if viewers && committed {
                 displays.render(world, pos, machine, &data, ticks);
             }
