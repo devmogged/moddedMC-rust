@@ -713,6 +713,7 @@ before using the extension.
 | Interface extension | Function | Contract |
 | --- | --- | --- |
 | `moddedmc:block_physics` v1, byte 24 (size 32) | `set_state_predicates(reg, exact_state, piston, opacity, mask, values)` | Piston: 0 normal, 1 destroy, 2 block, 3 ignore, 4 push-only; opacity: 0–15. 255 inherits either. Mask bits 0–3 select solid, redstone conductor, solid render and can occlude; values must be a subset of mask. Register once per staged exact state. Omitted values inherit the physical template. SDK: `block_physics::require()?.require_state_predicates()?` and `set_state_predicates`. Face and center support are independently set through `block_placement::set_face_support`. |
+| `moddedmc:block_physics` v1, byte 32 (size 40) | `set_connection_overrides(reg, exact_state, pane_mask, pane_values, wall_mask, wall_values)` | Independently override pane/iron bar and wall attachment on each horizontal face of a staged exact state. Bits 0-3 denote north, south, west, east of the target block. A selected bit forces its corresponding value (0 denies, 1 allows); unselected bits retain normal tag and face-sturdiness rules. Values must be subsets of their masks; register once per state. Does not alter sturdy faces, collision, or other gameplay. SDK: `block_physics::require()?.require_connection_overrides()?` and `set_connection_overrides`. |
 
 For furnace fuel, use the native `minecraft:cooking_fuel` default component
 with its integer `burn_time` (ticks). Supply it through
