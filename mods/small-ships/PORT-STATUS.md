@@ -57,8 +57,8 @@ require the durable transfer journal and block-entity coordination.
 This is a starter slice, not a full port. Live scenarios must be run by the
 coordinator. Existing actor carriers cannot use the registered-mob custom seat
 offset API; it also supports only 16 offsets while some hulls have more seats.
-The projectile sweep only targets living entities, preventing native actor hull
-damage. Optional companion hull models are described below. Hull dimensions
+Controlled cannon sweeps now identify ship hull and mast regions. Optional
+companion hull models are described below. Hull dimensions
 and sampled collision are approximations, water-only placement omits vanilla
 land launch and full buoyancy; wind, biome speed penalties, automatic
 mob boarding, fixed seats, seat switching, individual gunner stations,
@@ -69,7 +69,7 @@ sounds and animations remain.
 The release mounts cannons through dockyard work; field installation is a
 temporary shortcut until that system exists. Dyeing an actor needs a held-stack
 interaction with the actual hand, which the native actor callback lacks.
-The hull health field is persisted but does not yet implement a damage system.
+Hull damage, cannon mast damage, sinking and wreck drops are implemented; native damage callbacks lack the struck region for ordinary mast hits. Shield mitigation and sinking pose animations remain pending; live verification is pending.
 
 ## December 1 static verification slice
 

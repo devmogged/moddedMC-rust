@@ -66,7 +66,7 @@ fn action(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
             .actors
             .data(entity)
             .and_then(|data| serde_json::from_slice::<Ship>(&data).ok())
-            .filter(|ship| ship.valid() && ship.kind == kind)
+            .filter(|ship| ship.valid() && ship.kind == kind && ship.wreck.afloat())
         else {
             return;
         };
