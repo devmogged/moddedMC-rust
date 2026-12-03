@@ -1,0 +1,53 @@
+# Quark 4.1-489 Endermosh record uses the stock jukebox, with its own identity,
+# comparator output and persistent record. End City acquisition is issue #991.
+# Audio and tooltip are real-client checks using the original release assets.
+mods target\mods\quark.mmc
+start
+expect registered content item quark:music_disc_endermosh
+botstart tester
+wait 2
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+wait 2
+cmd fill 1024 104 1024 1028 104 1028 minecraft:stone
+wait 0.5
+cmd fill 1024 105 1024 1028 108 1028 minecraft:air
+wait 0.5
+cmd setblock 1025 105 1027 minecraft:jukebox
+cmd setblock 1025 105 1028 minecraft:comparator[facing=north]
+wait 0.5
+cmd tp tester 1025.5 105 1025.5
+wait 1
+cmd gamemode survival tester
+cmd effect give tester minecraft:resistance 120 4 true
+wait 0.5
+cmd item replace entity tester hotbar.0 with quark:music_disc_endermosh
+wait 1
+bot hotbar 0
+bot expect slot 36 minecraft:music_disc_13 1
+await 3 \[bot\] expect inventory ok slot 36 music_disc_13 1
+bot use 1025 105 1027 north
+wait 1
+bot expect slot 36 minecraft:air 0
+await 3 \[bot\] expect inventory ok slot 36 air 0
+cmd data get block 1025 105 1027 RecordItem.id
+await 3 has the following block data: "quark:music_disc_endermosh"
+cmd data get block 1025 105 1028 OutputSignal
+await 3 has the following block data: 14
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd data get block 1025 105 1027 RecordItem.id
+await 3 has the following block data: "quark:music_disc_endermosh"
+cmd data get block 1025 105 1028 OutputSignal
+await 3 has the following block data: 14
+bot use 1025 105 1027 north
+wait 0.8
+cmd execute if block 1025 105 1027 minecraft:jukebox[has_record=false]
+await 3 Test passed
+reject (?i)panic|panicked|\[bot\] error:|Unknown item
+bot quit
+stop

@@ -135,6 +135,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Craft four thatch from four wheat and reverse them, craft slabs and stairs, place and merge slabs and recover two, waterlog upside-down stairs and restart. Compare the release textures, UV orientation, grass sound, yellow map color, hardness and hoe mining. Drop a survival player from the same height onto a full block (default 0.5 multiplier), a double slab, top stair and stone; repeat with `config/quark/thatch.json` set to 0 and 1, after restart. Bot verified all three configured landing multipliers with actual mobs, safe falls and unchanged slab/stair/stone controls, alongside recipes, drops, waterlogging, fire, compost and persistence. Check player damage feedback, fall sound, flame rendering, composter UI, client appearance and tool-tag isolation (#317).
 
+## Quark Endermosh record (issue #270; pending manual execution)
+
+- Supply the Quark 4.1-489 release assets. Compare the record icon, rare tooltip, nonstacking behavior, song description and 189.4-second sound with the original. Insert in survival, expect one item consumed and comparator strength 14; restart, eject and recover the same record. The bot verified insertion, comparator, identity and ejection after restart. Audible playback and translated song description require #996; End City acquisition requires #991. Optional dragon-fight music is still unimplemented.
+
 ## Quark permafrost (issue #270; pending manual execution)
 
 - Compare raw permafrost, bricks and both slab/stair/wall families against Quark 4.1-489. Craft four bricks from four raw blocks, six slabs from three raw blocks, stairs and walls; use the stonecutter and compare every recipe. Place and merge slabs, waterlog top stairs, connect walls to vanilla walls and solid blocks, mine with wooden pickaxes and bare hands, and compare light-blue map color, models, stone sound, hardness 1.5 and resistance 10. Restart and repeat. Headless scenario verifies representative crafting, loot, placement, tags, connections and persistence. Natural frozen-peaks generation is not implemented (#302); vertical slabs need #293.
