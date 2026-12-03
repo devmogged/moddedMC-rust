@@ -1636,8 +1636,10 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                         )
                     }),
             },
-            (kind == crate::CINDERVANE
-                && !crate::eggs::is_juvenile(mob)
+            (matches!(
+                kind,
+                crate::CINDERVANE | "saintsdragons:raevyx" | "saintsdragons:ignivorus"
+            ) && !crate::eggs::is_juvenile(mob)
                 && mobs.health(mob).is_some_and(|(health, _)| health > 0.0))
             .then(|| {
                 EFFECTS
