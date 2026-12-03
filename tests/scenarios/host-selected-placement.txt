@@ -1,0 +1,22 @@
+# Build tests/fixtures/host-selected-placement and copy the DLL to target/fixtures/.
+mods target/fixtures/host_selected_placement_fixture.dll
+datapack tests/fixtures/host-selected-placement/datapack placement
+start
+cmd datapack enable "file/placement" last
+await Loaded datapack 'placement'
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd item replace entity tester hotbar.0 with minecraft:diamond 1
+cmd item replace entity tester hotbar.1 with minecraft:milk_bucket 1
+wait 1
+bot cmd placement_probe
+await selected placement tag=0 passed=true
+cmd datapack disable "file/placement"
+wait 2
+bot cmd placement_stale
+await selected placement tag=1 passed=true
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

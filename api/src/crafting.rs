@@ -522,13 +522,47 @@ impl Crafting {
         height: u8,
         grid: &[Vec<u8>],
     ) -> Option<PlacementMatch> {
+        self.placement(world, width, height, grid, None)
+    }
+
+    /// Check support for selecting an exact enumerated recipe by identity.
+    pub fn require_selected_placement(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, match_selected_placement))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.match_selected_placement",
+                version: 1,
+            })
+    }
+
+    /// Resolve a previously enumerated recipe against the current grid.
+    /// Missing IDs, stale results, and ambiguous definitions fail closed.
+    pub fn match_selected_placement(
+        self,
+        world: World<'_>,
+        width: u8,
+        height: u8,
+        grid: &[Vec<u8>],
+        selected: &RecipeMatch,
+    ) -> Option<PlacementMatch> {
+        self.placement(world, width, height, grid, Some(selected))
+    }
+
+    fn placement(
+        self,
+        world: World<'_>,
+        width: u8,
+        height: u8,
+        grid: &[Vec<u8>],
+        selected: Option<&RecipeMatch>,
+    ) -> Option<PlacementMatch> {
         if !(1..=MAX_CRAFTING_SIDE).contains(&width)
             || !(1..=MAX_CRAFTING_SIDE).contains(&height)
             || grid.len() != usize::from(width) * usize::from(height)
         {
             return None;
         }
-        let table = self.0.upto(offset_of!(abi::CraftingV1, match_placement))?;
         let mut placement = PlacementMatch {
             recipe: RecipeMatch::default(),
             cells: vec![PlacementCell::default(); grid.len()],
@@ -538,19 +572,48 @@ impl Crafting {
             ctx: (&raw mut placement).cast(),
             put: matched_placement,
         };
-        // SAFETY: size-checked table and all borrowed buffers live through the call.
-        let found = unsafe {
-            ((&raw const (*table).match_placement).read())(
-                world.raw(),
-                width,
-                height,
-                views.as_ptr(),
-                sink,
-            )
+        let found = if let Some(selected) = selected {
+            let table = self
+                .0
+                .upto(offset_of!(abi::CraftingV1, match_selected_placement))?;
+            let id = selected.id.as_deref()?;
+            if id.is_empty() || selected.serializer.is_empty() || selected.result.is_empty() {
+                return None;
+            }
+            // SAFETY: size-checked table and all borrowed buffers live through the call.
+            unsafe {
+                ((&raw const (*table).match_selected_placement).read())(
+                    world.raw(),
+                    width,
+                    height,
+                    views.as_ptr(),
+                    abi::Str::from(id),
+                    abi::Str::from(selected.serializer.as_str()),
+                    abi::Str::new(&selected.result),
+                    sink,
+                )
+            }
+        } else {
+            let table = self.0.upto(offset_of!(abi::CraftingV1, match_placement))?;
+            // SAFETY: size-checked table and all borrowed buffers live through the call.
+            unsafe {
+                ((&raw const (*table).match_placement).read())(
+                    world.raw(),
+                    width,
+                    height,
+                    views.as_ptr(),
+                    sink,
+                )
+            }
         };
         (found
             && !placement.recipe.result.is_empty()
             && !placement.recipe.serializer.is_empty()
+            && selected.is_none_or(|selected| {
+                placement.recipe.id == selected.id
+                    && placement.recipe.serializer == selected.serializer
+                    && placement.recipe.result == selected.result
+            })
             && grid.iter().zip(&placement.cells).all(|(stack, cell)| {
                 if stack.is_empty() {
                     cell.alternatives.is_empty() && cell.remainder.is_none()
