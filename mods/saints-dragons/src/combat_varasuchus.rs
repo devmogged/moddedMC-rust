@@ -1147,6 +1147,8 @@ fn start_dash(world: World<'_>, mob: Entity<'_>, phase_two: bool, in_water: bool
                 false,
             );
         }
+    } else if cfg!(feature = "original-assets") {
+        crate::audio::moving(world, mob, "saintsdragons:varasuchus_tail_swipe", 1.0, 1.0);
     } else {
         sound(world, mob, "saintsdragons:varasuchus_tail_swipe", 1.0);
     }
