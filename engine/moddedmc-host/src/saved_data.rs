@@ -2610,9 +2610,67 @@ mod tests {
     }
 
     #[test]
-    #[ignore]
-    fn entity_discard_crash_after_journal_conserves_inventory() {
-        todo!();
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn entity_discard_crash_after_journal_conserves_inventory() -> std::io::Result<()> {
+        for kind in ["minecraft:item", "minecraft:chest_minecart"] {
+            let root = std::env::temp_dir().join(format!("mmc-entity-discard-{}", Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            let owner = "fixture:discard_inventory";
+            let id = Uuid::new_v4();
+            let target = Target::Entity(id);
+            let stack = |count| ItemStack::new(count, &Item::DIAMOND).to_nbt().unwrap();
+            let archive = |count| Nbt::from(stack(count)).write_canonical().to_vec();
+            let mut record = NbtCompound::new();
+            record.put_uuid("UUID", id);
+            record.put_string("id", kind.into());
+            if kind == "minecraft:item" {
+                record.put_compound("Item", stack(5));
+            } else {
+                let mut slot = stack(5);
+                slot.put_byte("Slot", 0);
+                record.put("Items", NbtTag::List(vec![NbtTag::Compound(slot)]));
+            }
+            let before = crate::menu_checkpoint::transfer::entity::encode("world", id, &record)
+                .unwrap();
+            let edit = TransferEdit {
+                target: Target::Archive(owner.into()),
+                before: Some(archive(2)),
+                after: Some(archive(7)),
+            };
+            persist(&path, &HashMap::from([(owner.into(), archive(2))]))?;
+            let mut disk = DiskImages {
+                values: HashMap::from([(target.clone(), before.clone())]),
+                fail_after: Some(0),
+                ..DiskImages::default()
+            };
+            assert_eq!(
+                crate::entities::commit_journal_discard(
+                    &path, edit.clone(), id, before.clone(), &mut disk
+                ),
+                TransferOutcome::CommittedPending(ReplayError::Unavailable)
+            );
+            assert_eq!(disk.writes, 0);
+            assert_eq!(disk.read(&target), Ok(Some(before.clone())));
+            let staged = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(staged.get(owner), Some(&archive(7)));
+            assert_eq!(staged.len(), 2);
+            saves().remove(&path);
+            disk.fail_after = None;
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            assert_eq!(disk.read(&target), Ok(None));
+            assert_eq!(decode(&std::fs::read(&path)?).unwrap(), HashMap::from([(owner.into(), archive(7))]));
+            assert_eq!(disk.writes, 1);
+            saves().remove(&path);
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            assert_eq!(disk.writes, 1);
+            assert_eq!(
+                crate::entities::commit_journal_discard(&path, edit, id, before, &mut disk),
+                TransferOutcome::Rejected(ReplayError::Stale)
+            );
+            saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
     }
 
     #[test]
