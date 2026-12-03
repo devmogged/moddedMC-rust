@@ -37,8 +37,11 @@ The source module contains:
   offer loaded-96-block army status, follow/hold/hold-here/return/wander/protect/work,
   aggression choices, forward/backward and optional `<color>` group order, each entity checked
   against the invoking player's server UUID. No global unloaded army claim.
-  `hold` (and the group bell) records each recruit's own post, while
-  `hold-here` records the invoking player's position. Army movement orders
+  Entering `hold` (including via the group bell) records each recruit's own post,
+  while `hold-here` records the invoking player's position. Repeating an active
+  `hold` preserves the saved post; `hold-here` can refresh it because the source
+  converts state 4 to 3 (`CommandEvents.java:115–127`;
+  `AbstractRecruitEntity.java:1007–1029`, Recruits 1.15.2). Army movement orders
   clear the current combat target after saving the new order; normal target
   acquisition can resume afterward. See `CommandEvents.java:61–67,115–127,183–190`.
   Forward/backward shift each unit's saved hold post ten blocks along the
@@ -169,8 +172,14 @@ Do not report any tests run until their actual output is inspected.
   attribute API before level-up healing and during the owned guard tick.
   This implements the cumulative intent of AbstractRecruitEntity.java:891–903,
   1433–1443; the source reuses modifier IDs, so literal duplicate-modifier
-  behavior is not reproduced. Cost recalculation and native level-up sound
-  remain unported.
+  behavior is not reproduced. Every completed XP threshold also increases
+  the persisted hire cost, including at level 20: previous cost plus twice
+  armor, truncated twice movement speed, four for the weapon, ten for an
+  offhand shield and twice the new level
+  (AbstractRecruitEntity.java:1630–1661). The calculation uses the port's
+  saved equipment and class/level speed; native custom modifiers and costs
+  beyond the existing 1,453 record bound are not reproduced. Dismissal cost
+  recalculation and native level-up sound remain unported.
 
 - Owned recruits now lose morale when unsaturated (hunger below 90 and
   morale above 35), lose two additional points when starving (hunger at most

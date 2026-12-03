@@ -221,15 +221,16 @@ fn select_prey(world: World<'_>, mob: Entity<'_>) {
                 .ok()
                 .and_then(|m| m.kind(e))
                 .unwrap_or_else(|| e.type_id());
-            let matches = match kind {
+            // All six released prey goals disable the sight requirement.
+            // The animation's actual strike still requires line of sight.
+            match kind {
                 0 => fish_type(id),
                 1 => id == "alexsmobs:alligator_snapping_turtle",
                 2 => id == "minecraft:turtle",
                 3 => id == "alexsmobs:crocodile",
                 4 => id == "alexsmobs:caiman",
                 _ => id == "alexsmobs:terrapin",
-            };
-            matches && e.view().is_some_and(|v| visible(world, mob, v.position))
+            }
         });
         if let Some((id, _)) = found {
             ai.set_target(world, mob, Some(id));

@@ -1,0 +1,26 @@
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:not",
+      "value": {
+        "condition": "fabric:all_mods_loaded",
+        "values": [
+          "tfmg"
+        ]
+      }
+    }
+  ],
+  "type": "create:crushing",
+  "ingredient": "create:limestone",
+  "processing_time": 250,
+  "results": [
+    {
+      "chance": 0.125,
+      "id": "minecraft:quartz"
+    },
+    {
+      "chance": 0.08,
+      "id": "minecraft:lapis_lazuli"
+    }
+  ]
+}

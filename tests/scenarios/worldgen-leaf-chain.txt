@@ -1,0 +1,31 @@
+# -Seed 20261120. Check scheduled leaf-distance propagation across a chunk boundary.
+start
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1008 1008 1040 1040
+await 60 force loaded|force-loaded|marked for force loading
+wait 5
+cmd tick freeze
+cmd fill 1020 298 1024 1036 302 1024 minecraft:air
+cmd fill 1020 300 1024 1036 300 1024 minecraft:oak_leaves[distance=7,persistent=true]
+cmd setblock 1024 300 1024 minecraft:oak_log
+cmd tick step 1
+wait 1
+cmd execute if block 1025 300 1024 minecraft:oak_leaves[distance=1,persistent=true]
+await 10 Test passed
+cmd execute if block 1026 300 1024 minecraft:oak_leaves[distance=2,persistent=true]
+await 10 Test passed
+cmd tick step 3
+wait 1
+cmd execute if block 1028 300 1024 minecraft:oak_leaves[distance=4,persistent=true]
+await 10 Test passed
+cmd execute if block 1029 300 1024 minecraft:oak_leaves[distance=5,persistent=true]
+await 10 Test passed
+cmd execute if block 1020 300 1024 minecraft:oak_leaves[distance=4,persistent=true]
+await 10 Test passed
+cmd tick step 4
+wait 1
+cmd execute if block 1030 300 1024 minecraft:oak_leaves[distance=6,persistent=true]
+await 10 Test passed
+cmd execute if block 1031 300 1024 minecraft:oak_leaves[distance=7,persistent=true]
+await 10 Test passed
+stop

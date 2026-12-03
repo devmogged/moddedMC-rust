@@ -59,12 +59,14 @@ fn max_level(special: bool) -> i32 {
 fn level(data: &Tag) -> i32 {
     int(data, LEVEL).unwrap_or(0).clamp(0, max_level(true))
 }
+fn blank_enchantability(stack: &Tag) -> Option<i32> {
+    if has_enchants(stack, APPLIED) || has_enchants(stack, STORED) {
+        return None;
+    }
+    effective_enchantments::stack_enchantability(stack).filter(|n| *n > 0)
+}
 fn is_blank(stack: &Tag) -> bool {
-    id(stack)
-        .and_then(effective_enchantments::item_enchantability)
-        .is_some_and(|n| n > 0)
-        && !has_enchants(stack, APPLIED)
-        && !has_enchants(stack, STORED)
+    blank_enchantability(stack).is_some()
 }
 fn template(data: &Tag) -> Option<&Tag> {
     compound(data.get(TEMPLATE)).filter(|s| id(s).is_some())
@@ -78,18 +80,14 @@ fn candidate_pool(data: &Tag, item: &Tag, special: bool) -> Option<modern_regist
                 NORMAL_TEMPLATE
             }
             || has_enchants(item, STORED)
-            || !is_blank(template)
         {
             return None;
         }
         template
     } else {
-        if !is_blank(item) {
-            return None;
-        }
         item
     };
-    modern_registry::for_item(id(target)?)
+    modern_registry::for_item(id(target)?, blank_enchantability(target)?)
 }
 fn next_seed() -> i64 {
     RandomState::new().build_hasher().finish() as i64
@@ -626,6 +624,23 @@ pub(super) fn tick(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn blank_stack_uses_its_component_override_and_removal() {
+        let ordinary = fastnbt::nbt!({"id":"minecraft:diamond_pickaxe","count":1});
+        let removed = fastnbt::nbt!({"id":"minecraft:diamond_pickaxe","count":1,
+            "components":{"!minecraft:enchantable":{}}});
+        let boosted = fastnbt::nbt!({"id":"minecraft:diamond_pickaxe","count":1,
+            "components":{"minecraft:enchantable":{"value":80}}});
+        let ordinary = blank_enchantability(compound(Some(&ordinary)).unwrap()).unwrap();
+        assert_eq!(
+            blank_enchantability(compound(Some(&removed)).unwrap()),
+            None
+        );
+        let boosted = blank_enchantability(compound(Some(&boosted)).unwrap()).unwrap();
+        assert_eq!(boosted, 80);
+        assert!(enchanting::adjusted_level(10, ordinary) < 21);
+        assert_eq!(enchanting::adjusted_level(10, boosted), 36);
+    }
     #[test]
     fn ordinary_enchanting_pauses_and_debits_once() {
         let mut data = Tag::from([

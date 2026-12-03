@@ -1,0 +1,56 @@
+mods target/mods/create.mmc target/mods/createaddition.mmc
+# Native counterpart: 2 then 5 actual running ticks at signed 16 RPM.
+# Register and stop the motors before placing the receivers, so setup generates no FE.
+start
+cmd forceload add 0 0 15 15
+await-cmd 30 Test passed && execute if loaded 2 150 2 if loaded 8 150 2
+cmd tick freeze
+await 8 The game is frozen
+cmd setblock 2 150 2 create:creative_motor[facing=east]
+cmd setblock 8 150 2 create:creative_motor[facing=east]
+cmd tick step 2
+wait 1
+await-cmd 5 Speed=16 && kinetics 2 150 2
+await-cmd 5 Speed=16 && kinetics 8 150 2
+cmd kinetics 2 150 2 0
+cmd kinetics 8 150 2 0
+await-cmd 5 Speed=0 && kinetics 2 150 2
+await-cmd 5 Speed=0 && kinetics 8 150 2
+cmd setblock 3 150 2 createaddition:alternator[facing=east]
+cmd setblock 3 151 2 createaddition:electric_pump[facing=up,powered=false,waterlogged=false]
+cmd setblock 4 151 2 minecraft:redstone_block
+cmd setblock 9 150 2 createaddition:alternator[facing=east]
+cmd setblock 9 151 2 createaddition:electric_pump[facing=up,powered=false,waterlogged=false]
+cmd setblock 10 151 2 minecraft:redstone_block
+cmd tick step 8
+wait 1
+await-cmd 5 rpm=0 && createaddition_energy 3 150 2
+await-cmd 5 rpm=0 && createaddition_energy 9 150 2
+await-cmd 5 energy=0 active=false set_rpm=32 rpm=0 && createaddition_energy 3 151 2
+await-cmd 5 energy=0 active=false set_rpm=32 rpm=0 && createaddition_energy 9 151 2
+cmd kinetics 2 150 2 16
+cmd kinetics 8 150 2 -16
+cmd tick step 2
+wait 1
+await-cmd 5 energy=44 active=false && createaddition_energy 3 151 2
+await-cmd 5 energy=44 active=false && createaddition_energy 9 151 2
+cmd tick step 5
+wait 1
+await-cmd 5 energy=154 active=false && createaddition_energy 3 151 2
+await-cmd 5 energy=154 active=false && createaddition_energy 9 151 2
+cmd setblock 2 150 2 minecraft:air
+cmd setblock 8 150 2 minecraft:air
+cmd tick step 5
+wait 1
+await-cmd 5 rpm=0 && createaddition_energy 3 150 2
+await-cmd 5 rpm=0 && createaddition_energy 9 150 2
+await-cmd 5 energy=154 active=false && createaddition_energy 3 151 2
+await-cmd 5 energy=154 active=false && createaddition_energy 9 151 2
+cmd save-all flush
+stop
+start
+cmd forceload add 0 0 15 15
+await-cmd 30 Test passed && execute if loaded 2 150 2 if loaded 8 150 2
+await-cmd 5 energy=154 active=false && createaddition_energy 3 151 2
+await-cmd 5 energy=154 active=false && createaddition_energy 9 151 2
+stop
