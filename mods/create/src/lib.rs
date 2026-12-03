@@ -67,6 +67,7 @@ mod clipboard;
 mod collider;
 mod content_observer;
 mod contraption;
+mod contraption_controls;
 mod crafter;
 mod creative_crate;
 mod crusher;
@@ -448,6 +449,7 @@ impl Mod for Create {
         lectern_controller::register(*content, registry)?;
         analog_lever::register(*content, registry)?;
         brass_diodes::register(*content, registry)?;
+        contraption_controls::register(*content, registry)?;
         sequenced_gearshift::register(*content, registry)?;
         desk_bell::register(*content, registry)?;
         large_bells::register(*content, registry)?;
@@ -1177,6 +1179,7 @@ struct StateIds {
     links: HashMap<u32, redstone_link::LinkState>,
     analog_levers: HashMap<u32, analog_lever::Mount>,
     brass_diodes: HashMap<u32, brass_diodes::Diode>,
+    contraption_controls: HashMap<u32, contraption_controls::Control>,
     desk_bells: HashMap<u32, desk_bell::Bell>,
     large_bells: HashMap<u32, large_bells::Bell>,
     vaults: HashMap<u32, item_vault::Vault>,
@@ -1351,6 +1354,7 @@ fn states() -> Option<&'static StateIds> {
         lectern_controller::add_states(content, &mut ids);
         analog_lever::add_states(content, &mut ids);
         brass_diodes::add_states(content, &mut ids);
+        contraption_controls::add_states(content, &mut ids.contraption_controls);
         sequenced_gearshift::add_states(content, &mut ids);
         desk_bell::add_states(content, &mut ids);
         large_bells::add_states(content, &mut ids);
@@ -1472,6 +1476,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         return Some(track);
     }
     let states = states()?;
+    if states.contraption_controls.contains_key(&args.state) {
+        return contraption_controls::place(&args);
+    }
     if states.kind(args.state) == Some(Kind::ChainConveyor) {
         return logistics_chain::place(&args, states);
     }
@@ -2348,6 +2355,25 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 harvester::event(world, event);
             }
             let pos = event.position;
+            if let Some(&control) = states.contraption_controls.get(&event.state)
+                && matches!(
+                    event.reason,
+                    content::LOADED
+                        | content::NEIGHBOR_CHANGED
+                        | content::STATE_CHANGED
+                        | content::MOVED_STATE_CHANGED
+                )
+            {
+                let data = contraption_controls::update_power(world, pos);
+                kinetics
+                    .contraption_control_views
+                    .show_at(world, pos, control, data, false);
+            } else if states.contraption_controls.contains_key(&event.previous)
+                || (event.reason == content::UNLOADED
+                    && states.contraption_controls.contains_key(&event.state))
+            {
+                kinetics.contraption_control_views.clear_at(world, pos);
+            }
             let (before, after) = (states.kind(event.previous), states.kind(event.state));
             kinetics
                 .encased_cogwheel_visuals
@@ -2558,6 +2584,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let mut gearshift_visuals = std::mem::take(&mut kinetics.gearshift_visuals);
         gearshift_visuals.tick(world, time, kinetics);
         kinetics.gearshift_visuals = gearshift_visuals;
+        kinetics.contraption_control_views.tick(world);
         logistics_chain::tick(world, kinetics);
         water_wheel::tick(world, time, events, states, kinetics, &mut level);
         if let Some(&content) = CONTENT.get() {
@@ -3034,6 +3061,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         return result;
     }
     if let Some(states) = states() {
+        if let Some(&control) = states.contraption_controls.get(&context.state) {
+            return contraption_controls::use_block(context, control);
+        }
         if let Some(result) = clipboard::copy_from(context, states) {
             return result;
         }

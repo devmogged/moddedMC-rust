@@ -1,0 +1,50 @@
+# Mounted controls inherit their stationary redstone setting and survive restart.
+mods target/mods/create.mmc
+start
+expect registered content block create:contraption_controls
+cmd difficulty peaceful
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tp tester 2300.5 100 2303.5 180 10
+await-cmd 25 ^Test passed$ && execute if loaded 2296 98 2296 if loaded 2305 106 2305
+cmd fill 2296 98 2296 2305 107 2305 minecraft:stone hollow
+cmd fill 2297 99 2297 2304 99 2304 minecraft:stone
+cmd recipe give tester create:crafting/kinetics/contraption_controls
+await 5 Unlocked 1 recipe
+cmd setblock 2300 99 2300 create:creative_motor[facing=up]
+await-cmd 8 Speed=16\b && kinetics 2300 99 2300
+cmd kinetics 2300 99 2300 0
+cmd setblock 2300 100 2300 create:mechanical_bearing[facing=up]
+cmd setblock 2300 101 2300 create:contraption_controls[facing=north,open=false,virtual=false,waterlogged=false]
+cmd setblock 2301 101 2300 minecraft:redstone_block
+await-cmd 8 following block data: 1b$ && data get block 2300 101 2300 Disabled
+cmd setblock 2301 101 2300 minecraft:air
+await-cmd 8 following block data: 0b$ && data get block 2300 101 2300 Disabled
+cmd item replace entity tester hotbar.0 with create:mechanical_drill
+bot hotbar 0
+bot use 2300 101 2300 up main 0.5 0.875 0.34375
+await-cmd 8 following block data: "create:mechanical_drill"$ && data get block 2300 101 2300 Filter.id
+await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+bot hotbar 1
+bot use 2300 101 2300 south
+await-cmd 8 following block data: 1b$ && data get block 2300 101 2300 Disabled
+cmd kinetics 2300 99 2300 1
+await-cmd 8 following block data: "create:mechanical_drill"$ && data get block 2300 100 2300 Bearing.Contraption.Blocks.DisabledActors[0].id
+await-cmd 8 ^Test passed$ && execute if block 2300 101 2300 minecraft:air
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tp tester 2300.5 103 2300.5 0 90
+await-cmd 10 following block data: "create:mechanical_drill"$ && data get block 2300 100 2300 Bearing.Contraption.Blocks.DisabledActors[0].id
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:block_display,x=2300.5,y=101.5,z=2300.5,distance=..0.05]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2300.5,y=101.5,z=2300.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/contraption_controls/indicator_4"}}}]
+bot use-display 2300.5 101.5 2300.5
+await-cmd 8 Found no elements matching Bearing.Contraption.Blocks.DisabledActors && data get block 2300 100 2300 Bearing.Contraption.Blocks.DisabledActors
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2300.5,y=101.5,z=2300.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/contraption_controls/indicator_0"}}}]
+cmd kinetics 2300 99 2300 0
+await-cmd 8 following block data: 0b$ && data get block 2300 101 2300 Disabled
+await-cmd 8 following block data: "create:mechanical_drill"$ && data get block 2300 101 2300 Filter.id
+reject (?i)panicked|trapped|\[bot\] error
+stop
