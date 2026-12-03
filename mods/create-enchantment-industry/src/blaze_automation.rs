@@ -21,6 +21,19 @@ pub struct ArmInsertion {
     pub returned: Option<Vec<u8>>,
 }
 
+pub(crate) fn arm_insert(
+    state: u32,
+    saved: &[u8],
+    stack: &[u8],
+) -> Option<moddedmc_api::services::create_arm_io::Insertion> {
+    let result = propose_arm_insert(state, saved, stack)?;
+    Some(moddedmc_api::services::create_arm_io::Insertion {
+        state: result.state,
+        entity: result.entity,
+        returned: result.returned,
+    })
+}
+
 /// The arm fuel path has priority over the processing inventory, including
 /// when a recognized fuel does not fit.
 pub fn propose_arm_insert(state: u32, saved: &[u8], stack: &[u8]) -> Option<ArmInsertion> {

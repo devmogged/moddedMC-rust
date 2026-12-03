@@ -125,6 +125,17 @@ pub fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationEr
                 map_color: None,
             },
         )?;
+        let arm = moddedmc_api::services::create_arm_io::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        for properties in &props {
+            if !arm.declare_state(
+                &format!("{id}[{properties}]"),
+                crate::blaze_automation::arm_insert,
+                crate::blaze_automation::propose_arm_extract,
+            ) {
+                return Err(RegistrationError::InvalidDefinition);
+            }
+        }
     }
     Ok(())
 }
