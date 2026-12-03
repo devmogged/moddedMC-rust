@@ -11,6 +11,7 @@ use moddedmc_api::{
     content::{self, Content, ContentEvent, World, WorldExtension},
     effects::{self, Effects},
     entities::{self, ENTITY_PLAYER, Entities, EntitiesExtension, Entity},
+    fluid_world::{self, FluidGeometry},
     interaction::Stack,
     mobs::{self, Mobs, MobsExtension, ProjectileStep},
     stacks::{self, ItemStacks},
@@ -29,6 +30,7 @@ struct Host {
     effects: Effects,
     stacks: ItemStacks,
     tags: Tags,
+    fluid: FluidGeometry,
 }
 
 static HOST: OnceLock<Host> = OnceLock::new();
@@ -110,6 +112,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
         stacks,
         effects,
         tags: tags::require()?,
+        fluid: fluid_world::require_geometry()?,
     });
     Ok(())
 }
@@ -304,7 +307,15 @@ fn step(
     let Some(fluid) = world.fluid_id(Pos { x, y, z }) else {
         return false;
     };
-    let water = is_water(&fluid);
+    let cell = Pos { x, y, z };
+    let Some(heights) = host.fluid.heights(world, cell) else {
+        return false;
+    };
+    let submerged = b.flight.position.0[1] < f64::from(y) + f64::from(heights.height);
+    if submerged && is_lava(&fluid) {
+        return false;
+    }
+    let water = submerged && is_water(&fluid);
     let Some(mut segment) = b.flight.advance(water) else {
         return false;
     };
@@ -317,8 +328,8 @@ fn step(
     else {
         return false;
     };
-    if !water {
-        apply_water_entry(world, &mut b.flight, carrier, &mut segment, &mut hit);
+    if !water && !apply_fluid_entry(host, world, &mut b.flight, carrier, &mut segment, &mut hit) {
+        return false;
     }
     let movement = segment.to.plus(segment.from.scale(-1.0));
     match hit {
@@ -392,13 +403,14 @@ fn step(
     }
 }
 
-fn apply_water_entry(
+fn apply_fluid_entry(
+    host: &Host,
     world: World<'_>,
     flight: &mut Flight,
     carrier: Entity<'_>,
     segment: &mut Segment,
     hit: &mut ProjectileStep,
-) {
+) -> bool {
     let position = match *hit {
         ProjectileStep::Miss(position)
         | ProjectileStep::Block(position)
@@ -411,23 +423,28 @@ fn apply_water_entry(
     let movement = segment.to.plus(segment.from.scale(-1.0));
     let speed = movement.length();
     if speed <= f64::EPSILON {
-        return;
+        return true;
     }
-    let Some(entry) = first_water_entry(clipped, |pos| {
-        world.fluid_id(pos).is_some_and(|fluid| is_water(&fluid))
+    let Some((entry, lava)) = first_fluid_entry(clipped, |pos| {
+        let fluid = world.fluid_id(pos)?;
+        if !is_water(&fluid) && !is_lava(&fluid) {
+            return None;
+        }
+        host.fluid
+            .clip(world, pos, clipped.from.0, clipped.to.0)
+            .map(|point| (Vec3(point), is_lava(&fluid)))
     }) else {
-        return;
+        return true;
     };
     let hit_distance = clipped.to.plus(clipped.from.scale(-1.0)).length();
     let collision = !matches!(hit, ProjectileStep::Miss(_));
-    if collision && entry >= 1.0 {
-        return;
+    if collision && entry >= hit_distance {
+        return true;
     }
-    let (new_speed, reaches_hit) = water_speed(
-        speed,
-        entry * hit_distance,
-        collision.then_some(hit_distance),
-    );
+    if lava {
+        return false;
+    }
+    let (new_speed, reaches_hit) = water_speed(speed, entry, collision.then_some(hit_distance));
     let movement = movement.scale(new_speed / speed);
     segment.to = segment.from.plus(movement);
     flight.touched_water = true;
@@ -438,6 +455,7 @@ fn apply_water_entry(
         carrier.set_position(segment.to.0);
         *hit = ProjectileStep::Miss(segment.to.0);
     }
+    true
 }
 
 fn damage_multiplier(
@@ -469,8 +487,15 @@ fn is_water(fluid: &str) -> bool {
     matches!(fluid, "minecraft:water" | "minecraft:flowing_water")
 }
 
-/// Walk the finite segment in voxel order, matching the host's full-cell fluid clip.
-fn first_water_entry(segment: Segment, mut water: impl FnMut(Pos) -> bool) -> Option<f64> {
+fn is_lava(fluid: &str) -> bool {
+    matches!(fluid, "minecraft:lava" | "minecraft:flowing_lava")
+}
+
+/// Walk the segment in voxel order, querying each cell's actual fluid shape.
+fn first_fluid_entry(
+    segment: Segment,
+    mut clip: impl FnMut(Pos) -> Option<(Vec3, bool)>,
+) -> Option<(f64, bool)> {
     let start = segment.from.0;
     let delta = segment.to.plus(segment.from.scale(-1.0)).0;
     let mut cell = start.map(|v| v.floor() as i32);
@@ -491,13 +516,12 @@ fn first_water_entry(segment: Segment, mut water: impl FnMut(Pos) -> bool) -> Op
             (edge - start[axis]) / delta[axis]
         }
     });
-    let mut entry = 0.0;
     loop {
         let [x, y, z] = cell;
-        if water(Pos { x, y, z }) {
-            return Some(entry);
+        if let Some((point, lava)) = clip(Pos { x, y, z }) {
+            return Some((point.plus(segment.from.scale(-1.0)).length(), lava));
         }
-        entry = next.into_iter().fold(f64::INFINITY, f64::min);
+        let entry = next.into_iter().fold(f64::INFINITY, f64::min);
         if entry > 1.0 {
             return None;
         }
@@ -579,13 +603,27 @@ mod tests {
             from: Vec3([0.5, 0.5, 0.5]),
             to: Vec3([9.5, 0.5, 0.5]),
         };
-        let entry = first_water_entry(segment, |pos| pos.x == 2);
-        assert!(entry.is_some_and(|t| (t - 1.5 / 9.0).abs() < 1e-10));
+        let entry = first_fluid_entry(segment, |pos| {
+            (pos.x == 2).then_some((Vec3([2.0, 0.5, 0.5]), false))
+        });
+        assert_eq!(entry, Some((1.5, false)));
         let (speed, reaches) = water_speed(9.0, 1.5, Some(8.0));
         assert!(!reaches);
         assert!(speed > 5.4 && speed < 8.0);
         let (near_speed, reaches) = water_speed(9.0, 1.5, Some(3.0));
         assert!(reaches && near_speed > speed && near_speed < 9.0);
+    }
+    #[test]
+    fn fluid_shape_miss_does_not_hide_later_lava_surface() {
+        let segment = Segment {
+            from: Vec3([0.5, 0.8, 0.5]),
+            to: Vec3([4.5, 0.8, 0.5]),
+        };
+        // The first fluid cell is below the ray; the next clips its surface.
+        let entry = first_fluid_entry(segment, |pos| {
+            (pos.x == 3).then_some((Vec3([3.0, 0.8, 0.5]), true))
+        });
+        assert_eq!(entry, Some((2.5, true)));
     }
     #[test]
     fn minecraft_rotation_points_along_expected_axes() {
