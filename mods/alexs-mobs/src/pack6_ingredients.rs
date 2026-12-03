@@ -3,10 +3,12 @@ use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     container_loot::{self, LootTableAppend},
     items::{self, Item},
+    mob_ai::{self, MobAiExtension},
 };
 
 const PIGSHOES_LOOT: &str = "alexsmobs:gameplay/pigshoes";
 const LAVA_BOTTLE: &str = "alexsmobs:lava_bottle";
+const RABBIT_TEMPT_ITEM: &str = "alexsmobs:mungal_spores";
 
 fn lava_bottle_defaults() -> Result<Vec<u8>, RegistrationError> {
     use fastnbt::Value;
@@ -25,6 +27,7 @@ fn lava_bottle_defaults() -> Result<Vec<u8>, RegistrationError> {
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     items::require_defaults()?;
+    mob_ai::require()?.require_extension(MobAiExtension::VanillaTempt)?;
     container_loot::require()?.require_tables()
 }
 
@@ -123,7 +126,7 @@ const INGREDIENTS: &[(&str, &str, &str)] = &[
         "minecraft:item/turtle_scute",
     ),
     (
-        "alexsmobs:mungal_spores",
+        RABBIT_TEMPT_ITEM,
         "Mungal Spores",
         "minecraft:item/red_mushroom",
     ),
@@ -185,6 +188,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
+    // ServerEvents.java adds a separate priority-3 non-scared goal, not a breeding food.
+    if super::config::bunfungus_transformation() {
+        mob_ai::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .add_vanilla_tempt(reg, "minecraft:rabbit", RABBIT_TEMPT_ITEM, 3, 1.0, false)?;
+    }
     let defaults = super::straddlite::fireproof_defaults()?;
     let fireproof = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
     // Filling glass bottles in source lava and lava-vision brewing require
@@ -219,6 +228,15 @@ mod tests {
     use super::*;
     use fastnbt::Value;
     use serde_json::Value as Json;
+
+    #[test]
+    fn rabbit_tempt_item_is_registered_as_plain_mungal_spores() {
+        assert!(
+            INGREDIENTS
+                .iter()
+                .any(|(id, name, _)| *id == RABBIT_TEMPT_ITEM && *name == "Mungal Spores")
+        );
+    }
 
     #[test]
     fn lava_bottle_is_nonstackable_and_not_fireproof() {

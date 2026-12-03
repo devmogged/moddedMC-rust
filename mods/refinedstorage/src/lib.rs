@@ -2660,6 +2660,10 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                         "Filter unchanged"
                     });
                 } else if transfer::Upgrade::from_item(&item.id).is_some() {
+                    if !exporter && item.id == constructor::AUTOCRAFTING_UPGRADE {
+                        ctx.action_bar("Autocrafting Upgrade requires an Exporter");
+                        return BlockUseResult::Success;
+                    }
                     let prepared = transfer::prepare(ctx.world, ctx.position, exporter, |port| {
                         port.install_item(&item).then_some(())
                     });
@@ -5643,7 +5647,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             continue;
         };
         let external = transfer::external_connections(world, net);
-        if external.is_empty() {
+        if external.is_empty() && definition.role == Role::Importer {
             continue;
         }
         let mut io = transfer::Live {
@@ -5672,7 +5676,21 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 ^ (site.x as u64).rotate_left(17)
                 ^ (site.z as u64).rotate_left(39)
                 ^ site.y as u64;
-            transfer::export_configured(&mut io, &external, attached, &mut policy, seed);
+            let fuzzy = policy.fuzzy;
+            transfer::export_with_missing(
+                &mut io,
+                &external,
+                attached,
+                &mut policy,
+                seed,
+                |filter, amount| {
+                    // Never craft a resource already available in digital storage
+                    // (its atomic export is a separate host dependency).
+                    if network_amount(api, world, net, filter, fuzzy) == Some(0) {
+                        request::ensure(api, world, site, net, filter, amount);
+                    }
+                },
+            );
             if index != policy.index {
                 transfer::update(world, site, true, |current| {
                     if current.scheduling != policy.scheduling || current.index != index {

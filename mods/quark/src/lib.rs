@@ -18,6 +18,7 @@ mod renewable_spore_blossoms;
 mod stone_palette;
 mod thatch_landing;
 mod vertical_planks;
+mod vertical_slabs;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
@@ -332,6 +333,7 @@ impl Mod for Quark {
         thatch_landing::require()?;
         map_washing::require()?;
         renewable_spore_blossoms::require()?;
+        vertical_slabs::require()?;
         Ok(())
     }
 
@@ -372,6 +374,7 @@ impl Mod for Quark {
         compressed_properties::register(registry)?;
         vertical_planks::register(content, registry)?;
         stone_palette::register(content, physics, registry)?;
+        vertical_slabs::register(content, registry)?;
         thatch_landing::register(registry)?;
         paper_decor::register(content, physics, registry)?;
         register_solid(content, physics, registry, &STONE_LAMP)?;

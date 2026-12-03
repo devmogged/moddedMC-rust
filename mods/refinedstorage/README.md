@@ -230,7 +230,14 @@ inventory at its configured target. Up to four regulators are supported;
 the first positive matching amount wins. The stock-client menu uses a
 non-consuming resource ghost and quantity step controls, with exact held-slot
 validation and a 16 FE/t upgrade cost. Fluid regulator configuration,
-cross-owner digital transfers and exporter autocrafting remain pending.
+cross-owner digital transfers remain pending. One paid Autocrafting Upgrade
+in an Exporter schedules missing exact resources, respecting the full
+regulator deficit rather than the per-tick transfer quota, existing live
+tasks, and the largest craftable fallback. An unavailable destination or
+rejected physical transfer does not schedule another task. Completed
+crafting results stay in digital storage until the atomic digital-to-physical
+transfer path is available; existing matching stock prevents repeated
+crafting. The upgrade cannot be installed in an Importer or Disk Interface.
 The network's automation tick index reconstructs from loaded block events
 after a clean restart.
 
