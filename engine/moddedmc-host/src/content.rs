@@ -2262,7 +2262,9 @@ unsafe extern "C" fn on_native_block_loot(reg: Reg, callback: abi::NativeBlockLo
         return code::INVALID_DEFINITION;
     }
     // SAFETY: registration is live for the call.
-    let slot = &mut unsafe { native::staging(reg) }.content_hooks.native_block_loot;
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .native_block_loot;
     if slot.is_some() {
         return code::DUPLICATE_ID;
     }
@@ -2981,7 +2983,10 @@ fn transform_native_block_loot(
         return stacks;
     };
     let entity = entity.map(|saved| Nbt::from(saved.clone()).write_canonical());
-    if entity.as_ref().is_some_and(|bytes| bytes.len() > abi::MAX_BLOCK_ENTITY_BYTES) {
+    if entity
+        .as_ref()
+        .is_some_and(|bytes| bytes.len() > abi::MAX_BLOCK_ENTITY_BYTES)
+    {
         return stacks;
     }
     let entity = entity.as_deref().unwrap_or_default();
@@ -3023,7 +3028,14 @@ fn transform_native_stack(
         };
         // SAFETY: all inputs and the output sink are borrowed synchronously.
         match unsafe {
-            callback(world, position, state, Str::new(entity), Str::new(&bytes), sink)
+            callback(
+                world,
+                position,
+                state,
+                Str::new(entity),
+                Str::new(&bytes),
+                sink,
+            )
         } {
             1 => {
                 if let Ok(Some(item)) = replacement {
@@ -5500,9 +5512,10 @@ mod tests {
             out: Sink,
         ) -> u8 {
             // SAFETY: input bytes are borrowed for this callback.
-            let (Some(mut saved), Some(entity)) =
-                (super::read_nbt(unsafe { stack.bytes() }), super::read_nbt(unsafe { entity.bytes() }))
-            else {
+            let (Some(mut saved), Some(entity)) = (
+                super::read_nbt(unsafe { stack.bytes() }),
+                super::read_nbt(unsafe { entity.bytes() }),
+            ) else {
                 return 0;
             };
             if pos != (Pos { x: 3, y: 64, z: 5 })
@@ -5518,9 +5531,7 @@ mod tests {
             unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
             1
         }
-        unsafe extern "C" fn discard(
-            _: WorldRef, _: Pos, _: u32, _: Str, _: Str, _: Sink,
-        ) -> u8 {
+        unsafe extern "C" fn discard(_: WorldRef, _: Pos, _: u32, _: Str, _: Str, _: Sink) -> u8 {
             2
         }
 
@@ -5534,16 +5545,33 @@ mod tests {
         let pos = Pos { x: 3, y: 64, z: 5 };
         let state = Block::BARREL.default_state.id.as_u32();
         let result = super::transform_native_stack(
-            std::ptr::null(), pos, state, &entity, stack.clone(),
+            std::ptr::null(),
+            pos,
+            state,
+            &entity,
+            stack.clone(),
             [replace as moddedmc_api::abi::NativeBlockLoot],
-        ).ok_or("replacement missing")?;
+        )
+        .ok_or("replacement missing")?;
         assert_eq!(result.item_count, 3);
         assert_eq!(result.item.id, stack.item.id);
-        assert_eq!(result.get_data_component::<CustomDataImpl>().map(|data| &data.data), Some(&custom));
-        assert!(super::transform_native_stack(
-            std::ptr::null(), pos, state, &entity, stack,
-            [replace as moddedmc_api::abi::NativeBlockLoot, discard],
-        ).is_none());
+        assert_eq!(
+            result
+                .get_data_component::<CustomDataImpl>()
+                .map(|data| &data.data),
+            Some(&custom)
+        );
+        assert!(
+            super::transform_native_stack(
+                std::ptr::null(),
+                pos,
+                state,
+                &entity,
+                stack,
+                [replace as moddedmc_api::abi::NativeBlockLoot, discard],
+            )
+            .is_none()
+        );
         Ok(())
     }
 
@@ -5552,20 +5580,32 @@ mod tests {
     -> Result<(), Box<dyn std::error::Error>> {
         use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
         use pumpkin_core::{
-            block::install_block_loot_transform, data::VanillaData, entity::player::Player,
+            block::install_block_loot_transform,
+            data::VanillaData,
+            entity::player::Player,
             net::{ClientPlatform, GameProfile, PlayerConfig, SimulatedPlayerClient},
-            server::Server, world::World,
+            server::Server,
+            world::World,
         };
         use pumpkin_data::{BlockStateId, item_stack::ItemStack};
         use pumpkin_nbt::compound::NbtCompound;
-        use pumpkin_util::{GameMode, math::{position::BlockPos, vector2::Vector2}};
+        use pumpkin_util::{
+            GameMode,
+            math::{position::BlockPos, vector2::Vector2},
+        };
         use pumpkin_world::{chunk::ChunkData, world::BlockFlags};
-        use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
 
         static TARGET: AtomicUsize = AtomicUsize::new(0);
         static CALLS: AtomicUsize = AtomicUsize::new(0);
         fn hook(
-            world: &World, _: BlockPos, _: BlockStateId, _: Option<&NbtCompound>,
+            world: &World,
+            _: BlockPos,
+            _: BlockStateId,
+            _: Option<&NbtCompound>,
             stacks: Vec<ItemStack>,
         ) -> Vec<ItemStack> {
             if std::ptr::from_ref(world) as usize == TARGET.load(Ordering::Relaxed) {
@@ -5587,12 +5627,18 @@ mod tests {
             TelemetryConfig::default(),
             VanillaData::default(),
             vec![],
-        ).await?;
+        )
+        .await?;
         let world = server.worlds.load().first().cloned().ok_or("No world")?;
-        world.level.loaded_chunks.insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
+        world
+            .level
+            .loaded_chunks
+            .insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
         TARGET.store(Arc::as_ptr(&world) as usize, Ordering::Relaxed);
         let player = Player::new(
-            Arc::new(ClientPlatform::SimulatedPlayer(SimulatedPlayerClient::default())),
+            Arc::new(ClientPlatform::SimulatedPlayer(
+                SimulatedPlayerClient::default(),
+            )),
             GameProfile {
                 id: uuid::Uuid::new_v4(),
                 name: "LootTest".into(),
