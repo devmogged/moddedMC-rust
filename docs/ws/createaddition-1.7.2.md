@@ -1290,3 +1290,8 @@ The rebased root workspace gate passed (`check: passed` on `cfa729af7`).
 creative pick key and exact ordinary burner inventory count before/after
 restart. Its first attempt returned BLOCKED (graphical client slot occupied)
 before any steps ran. Report `target/client-runs/c9d5eab72d08ba3dc0507cb909c11e14/run-000001a23d29da68-b002170b53f243479075a9f6f609c5e8/report.json`.
+After the graphical slot became free, the next attempt reached server startup
+but blocked on #1258 (`expected 0 (0+0), observed 1`); client never launched.
+Report `target/client-runs/c9d5eab72d08ba3dc0507cb909c11e14/run-000001a23d2c5d24-334e0854c57a49e3b63628fd281e82cb/report.json`.
+Reproduction posted to #1258; no unchanged retry. Full-stack native item
+particle support for the rolling mill is tracked separately by #1263.
