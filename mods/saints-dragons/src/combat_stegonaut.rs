@@ -1037,10 +1037,13 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let keys = mobs.player_input(rider).unwrap_or(0);
     let jumping = keys & PLAYER_INPUT_JUMP != 0;
     let in_water = wet(world, mob);
+    // Pumpkin sets on_ground on downward vertical collision, including entity
+    // collisions. It already covers Java's onGround() || verticalCollisionBelow.
+    let grounded = view.on_ground;
     if in_water
         || s.jump_tracking
             .as_mut()
-            .is_some_and(|jump| !jump.tick(view.on_ground, view.motion[1]))
+            .is_some_and(|jump| !jump.tick(grounded, view.motion[1]))
     {
         s.jump_tracking = None;
     }
@@ -1063,7 +1066,7 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     motion[1] = view.motion[1];
     let can_jump = !locked
         && s.action == 0
-        && view.on_ground
+        && grounded
         && !in_water
         && !eggs::is_juvenile(mob)
         && taming::order_name(mob) != "stay"
@@ -1916,11 +1919,36 @@ mod tests {
         assert_eq!(rider.released_jump(false, false, Some(100), 19), None);
         assert_eq!(rider.released_jump(false, true, None, 20), None);
         assert_eq!(rider.released_jump(false, true, Some(45), 21), Some(45));
-        for (power, charge) in [(-1, 0.4), (45, 0.6), (89, 0.4 + 0.4 * 89.0 / 90.0), (90, 1.0)] {
+        for (power, charge) in [
+            (-1, 0.4),
+            (45, 0.6),
+            (89, 0.4 + 0.4 * 89.0 / 90.0),
+            (90, 1.0),
+        ] {
             let motion = jump_motion([0.2, 0.0, 0.3], [0.0, 0.0, 1.0], 1.0, power, 0.5, 0.2);
             assert!((motion[1] - (0.75 * charge * 0.5 + 0.2)).abs() < 1e-6);
             assert!((motion[2] - (0.3 + 0.7 * charge)).abs() < 1e-6);
         }
+    }
+
+    #[test]
+    fn rider_jump_landing_requires_two_airborne_ticks() {
+        let mut jump = JumpAnimation::default();
+        for _ in 0..8 {
+            assert!(jump.tick(true, 0.0));
+        }
+        assert!(!jump.tick(true, 0.0));
+
+        let mut jump = JumpAnimation::default();
+        assert!(jump.tick(false, 0.0));
+        assert!(!jump.tick(true, 0.0));
+        assert_eq!(jump.landed, 0);
+
+        let mut jump = JumpAnimation::default();
+        assert!(jump.tick(false, 0.0));
+        assert!(jump.tick(false, -0.1));
+        assert!(jump.tick(true, 0.0));
+        assert_eq!(jump.clip(), Some("jump_landed"));
     }
 
     #[test]
