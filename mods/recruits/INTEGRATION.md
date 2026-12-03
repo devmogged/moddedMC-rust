@@ -334,6 +334,13 @@ Do not report any tests run until their actual output is inspected.
   tagged as arrows. With required ammunition, the port debits the single
   offhand arrow before its plain reserve (except with Infinity); full
   inventory selection and multiple typed stacks still need inventory support.
+- Bowmen and nomads snapshot Flame from the selected ammunition before
+  consumption (`BowmanEntity.java:155–169,211–226`; `NomadEntity.java:36`).
+  A Flame shot ignites its carrier for 2,000 ticks and surviving hostile
+  victims for 100 ticks after accepted damage, using existing host ignition.
+  Crossbows and the unenchanted reserve have no ammunition Flame. The
+  controlled flight does not model extinguishing the arrow in water or
+  native pre-damage combustion and rollback.
 - Missing host operation: extend controlled arrow spawn to accept complete
   ammunition stack NBT and weapon context, select the native arrow entity
   type/appearance and retain the controlled lease; expose native arrow
