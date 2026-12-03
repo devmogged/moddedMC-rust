@@ -1,0 +1,25 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "tag": "create:scrap_andesite_and_gold"
+    }
+  ],
+  "results": [
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "create:andesite_alloy"
+    },
+    {
+      "chance": 0.5,
+      "count": 2,
+      "id": "minecraft:stick"
+    },
+    {
+      "count": 6,
+      "id": "minecraft:gold_nugget"
+    }
+  ],
+  "processing_time": 100
+}

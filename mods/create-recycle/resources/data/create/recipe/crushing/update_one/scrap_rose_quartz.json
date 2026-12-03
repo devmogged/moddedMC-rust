@@ -1,0 +1,25 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "create:rose_quartz"
+    }
+  ],
+  "results": [
+    {
+      "count": 2,
+      "id": "minecraft:redstone"
+    },
+    {
+      "chance": 0.5,
+      "count": 2,
+      "id": "minecraft:redstone"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:quartz"
+    }
+  ],
+  "processing_time": 100
+}

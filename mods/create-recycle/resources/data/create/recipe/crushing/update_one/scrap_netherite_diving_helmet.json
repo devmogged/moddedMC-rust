@@ -1,0 +1,24 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "create:netherite_diving_helmet"
+    }
+  ],
+  "results": [
+    {
+      "count": 2,
+      "id": "minecraft:copper_ingot"
+    },
+    {
+      "chance": 0.5,
+      "count": 3,
+      "id": "create:copper_nugget"
+    },
+    {
+      "count": 1,
+      "id": "create_crush_everything:netherite_shard"
+    }
+  ],
+  "processing_time": 100
+}

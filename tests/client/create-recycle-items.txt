@@ -1,0 +1,68 @@
+# Actual item sprites, names, counts and each reassembly output on the isolated 26.3 client.
+seed 12345
+area -3 145 -2 5 155 7
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -3 148 -2 5 148 7 minecraft:smooth_stone
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+client camera {"pos":[1.5,149,0.5],"yaw":0,"pitch":15}
+cmd item replace entity TestClient hotbar.0 with create_crush_everything:diamond_shard 2
+cmd item replace entity TestClient hotbar.1 with create_crush_everything:netherite_shard 2
+cmd item replace entity TestClient hotbar.2 with create_crush_everything:feather_fluff 4
+client wait_ticks {"ticks":5}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/count","equals":2}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Diamond Shard"}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/count","equals":2}
+client assert_result {"pointer":"/slots/37/tooltip/0","equals":"Netherite Shard"}
+client read_screen {"tooltip_slot":38}
+client assert_result {"pointer":"/slots/38/count","equals":4}
+client assert_result {"pointer":"/slots/38/tooltip/0","equals":"Feather Fluff"}
+client screenshot {"name":"recycling-materials","hide_hud":false}
+client-step 5 slot_click {"slot":36,"button":0}
+client-step 5 slot_click {"slot":1,"button":1}
+client-step 5 slot_click {"slot":2,"button":1}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"reassemble-diamond","hide_hud":false}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":9,"button":0}
+cmd clear TestClient minecraft:diamond 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:diamond 1
+client-step 5 slot_click {"slot":37,"button":0}
+client-step 5 slot_click {"slot":1,"button":1}
+client-step 5 slot_click {"slot":2,"button":1}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:netherite_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"reassemble-netherite","hide_hud":false}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":9,"button":0}
+cmd clear TestClient minecraft:netherite_ingot 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:netherite_ingot 1
+client-step 5 slot_click {"slot":38,"button":0}
+client-step 5 slot_click {"slot":1,"button":1}
+client-step 5 slot_click {"slot":2,"button":1}
+client-step 5 slot_click {"slot":3,"button":1}
+client-step 5 slot_click {"slot":4,"button":1}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:feather"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"reassemble-feather","hide_hud":false}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":9,"button":0}
+cmd clear TestClient minecraft:feather 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:feather 1
+client close_screen
+client assert_no_render_errors
+stop

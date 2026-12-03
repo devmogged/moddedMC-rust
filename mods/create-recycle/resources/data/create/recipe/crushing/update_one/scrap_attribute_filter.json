@@ -1,0 +1,21 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "create:attribute_filter"
+    }
+  ],
+  "results": [
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "create:brass_nugget"
+    },
+    {
+      "chance": 0.5,
+      "count": 2,
+      "id": "minecraft:stick"
+    }
+  ],
+  "processing_time": 100
+}

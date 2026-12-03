@@ -1,0 +1,15 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:hay_block"
+    }
+  ],
+  "results": [
+    {
+      "count": 9,
+      "id": "minecraft:wheat"
+    }
+  ],
+  "processing_time": 100
+}
