@@ -136,7 +136,7 @@ fn mod_songs(roots: &[PathBuf]) -> BTreeMap<(String, String), Value> {
     songs
 }
 
-fn translation_keys<'a>(text: &'a Value, keys: &mut HashSet<&'a str>) {
+pub(super) fn translation_keys<'a>(text: &'a Value, keys: &mut HashSet<&'a str>) {
     if let Some(key) = text["translate"].as_str() {
         keys.insert(key);
     }

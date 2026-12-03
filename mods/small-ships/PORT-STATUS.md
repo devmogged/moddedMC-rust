@@ -534,3 +534,13 @@ Regression cases check resistance crossing the setpoint, recovery, exact
 reverse and simultaneous input across all four sail stages. The port
 still publishes only the final sail stage (and its audio) per tick.
 CI and live verification remain pending.
+
+### Cannon impact audio
+
+`AbstractCannonBall.java:173-177,209-215,297-307` plays a splash once per
+projectile and an explosion sound for admitted living hits. The controlled
+projectile now latches the first sampled water entry and plays both sounds
+with the release volume and pitch range. The living-hit sound follows the
+existing team and PvP admission checks. Water-cell sampling and stock sound
+substitutions remain approximations; the projectile latch regression and
+runtime audio verification are pending CI and coordinator checks.

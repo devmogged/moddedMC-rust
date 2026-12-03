@@ -352,6 +352,7 @@ impl TacticalFlight {
             && mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER == 0
             && !water(world, view.position);
         if self.target != Some(id) {
+            crate::landing::forget(mob.id());
             *self = Self {
                 target: Some(id),
                 aerial,
@@ -498,7 +499,7 @@ impl TacticalFlight {
                     *progress = (now, view.position);
                 }
                 if now.saturating_sub(progress.0) > 40 {
-                    self.landing_retry = now + 40;
+                    self.landing_retry = now + crate::landing::FAILURE_RETRY_TICKS;
                     self.landing_progress = None;
                     crate::landing::forget(mob.id());
                 }
