@@ -1,5 +1,6 @@
 //! Stable block identity and complete, canonical block-entity NBT images.
 
+use moddedmc_api::abi;
 use pumpkin_core::{
     server::Server,
     world::{BlockCellCheckpoint, BlockCellSnapshot, World},
@@ -274,13 +275,61 @@ pub struct ContentEntitySettlement {
     pub replacement: NbtCompound,
 }
 
-const MAX_SETTLEMENT_CELLS: usize = 8;
+pub static MULTI_ENTITY_CAS: abi::MultiEntityCasV1 = abi::MultiEntityCasV1 {
+    size: size_of::<abi::MultiEntityCasV1>(),
+    compare: compare_entities,
+};
+
+fn decode_participant(edit: &abi::ContentEntityEdit) -> Option<ContentEntitySettlement> {
+    if edit.incarnation == 0 {
+        return None;
+    }
+    Some(ContentEntitySettlement {
+        position: BlockPos::new(edit.position.x, edit.position.y, edit.position.z),
+        expected: BlockCellSnapshot {
+            state: BlockStateId::from_runtime_id(edit.state)?,
+            incarnation: edit.incarnation,
+            entity: Some(crate::block_output::optional_entity(edit.expected)??),
+        },
+        replacement: crate::block_output::optional_entity(edit.replacement)??,
+    })
+}
+
+unsafe extern "C" fn compare_entities(
+    raw: abi::WorldRef,
+    entities: *const abi::ContentEntityEdit,
+    count: usize,
+) -> bool {
+    if raw.is_null()
+        || entities.is_null()
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
+    {
+        return false;
+    }
+    // SAFETY: the ABI borrows a live world and count initialized descriptors for this call.
+    let (Some(world), entities) = (unsafe {
+        (
+            crate::content::world(raw),
+            std::slice::from_raw_parts(entities, count),
+        )
+    }) else {
+        return false;
+    };
+    let Some(cells) = entities
+        .iter()
+        .map(decode_participant)
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    settle_content_entities(world, &cells).is_ok()
+}
 
 fn settlement_edits(
     dimension: &str,
     cells: &[ContentEntitySettlement],
 ) -> Result<Vec<Edit>, ReplayError> {
-    if !(1..=MAX_SETTLEMENT_CELLS).contains(&cells.len()) {
+    if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len()) {
         return Err(ReplayError::Stale);
     }
     let mut edits = Vec::new();
@@ -382,10 +431,6 @@ impl Storage for MultiCellStorage<'_, '_> {
 
 /// Settle all cells in a single journal decision under one world fence.
 /// Incarnations are checked live; recovery uses persistent state and full NBT.
-#[allow(
-    dead_code,
-    reason = "host entry point for the multi-entity ABI follow-up"
-)]
 pub fn settle_content_entities(
     world: &World,
     cells: &[ContentEntitySettlement],
@@ -538,6 +583,41 @@ impl Storage for CellStorage<'_> {
 mod tests {
     use super::*;
 
+    fn compare(world: &World, cells: &[ContentEntitySettlement]) -> bool {
+        let images: Vec<_> = cells
+            .iter()
+            .map(|cell| {
+                (
+                    Nbt::from(cell.expected.entity.as_ref().unwrap().clone()).write_canonical(),
+                    Nbt::from(cell.replacement.clone()).write_canonical(),
+                )
+            })
+            .collect();
+        let edits: Vec<_> = cells
+            .iter()
+            .zip(&images)
+            .map(|(cell, (before, after))| abi::ContentEntityEdit {
+                position: abi::Pos {
+                    x: cell.position.0.x,
+                    y: cell.position.0.y,
+                    z: cell.position.0.z,
+                },
+                state: cell.expected.state.as_u32(),
+                incarnation: cell.expected.incarnation,
+                expected: abi::Str::new(before),
+                replacement: abi::Str::new(after),
+            })
+            .collect();
+        // SAFETY: the live world, descriptor array and NBT all outlive the call.
+        unsafe {
+            (MULTI_ENTITY_CAS.compare)(
+                std::ptr::from_ref(world).cast(),
+                edits.as_ptr(),
+                edits.len(),
+            )
+        }
+    }
+
     #[test]
     fn multi_cell_settlement_checks_live_preimages() -> std::io::Result<()> {
         let result = std::process::Command::new(std::env::current_exe()?)
@@ -652,10 +732,7 @@ mod tests {
         world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
         let incarnation = cells[2].expected.incarnation;
         cells[2].expected.incarnation = incarnation.wrapping_add(1);
-        assert_eq!(
-            settle_content_entities(&world, &cells),
-            Err(ReplayError::Stale)
-        );
+        assert!(!compare(&world, &cells));
         cells[2].expected.incarnation = incarnation;
         for cell in &cells {
             assert_eq!(
@@ -678,7 +755,7 @@ mod tests {
         );
         cells.pop();
         cells.push(last);
-        assert_eq!(settle_content_entities(&world, &cells), Ok(()));
+        assert!(compare(&world, &cells));
         let mut total = 0;
         for cell in &cells {
             let (_, identity, tag) = world.content_entity_snapshot(&cell.position).unwrap();
