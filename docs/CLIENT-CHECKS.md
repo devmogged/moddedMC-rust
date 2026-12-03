@@ -531,6 +531,8 @@ Use Java 26.3 with the matching Fabric companion, the Saints Dragons server mod 
 
 ## Create Nixie Tubes ([issue #71](https://github.com/devmogged/moddedMC-rust/issues/71))
 
+- With a stick in the main hand, use a named tag, red dye and a two-page clipboard from the offhand on a mixed-color Nixie row. Expect both tubes to show the first entry of the selected page, retain their row indices and color across restart, and consume none of the held items. [Scenario](../tests/scenarios/create-nixie-offhand.txt)
+
 Clipboard checklist (pending real-client execution): copy an inverted diode with a held clipboard, sneak-place it, restart, sneak-pick it up, replace it, and remove the support. Confirm written model, orientation, retained settings and exactly one returned item. Copy entries from a placed written clipboard and both frequencies of a Redstone Link; confirm text/checkmarks, duplicate handling, and written model. Bot scenarios verify persistence, support removal, page merging and exact frequency components; diode inversion and timing Row/Value capture are bot-verified; held and placed companion editor: add First, create next page, add Second, edit to Updated, check it, place clipboard, erase checked page, add Placed and restart. Verify both entries, page and written model. Bot scenario passed. Release multiline/Unicode editor and exact visuals, attack/paste (#332) and item model overrides remain incomplete.
 
 - Place two Nixie Tubes in a row and power one. Use a named tag to write text across both, recolor with dye, and restart. Clear one with an empty hand and vary its redstone input. Expect release body models and mounting geometry; the stock glyph renderer and dynamic text are still missing and require client-side verification when available.
