@@ -5,10 +5,12 @@ use crate::rider_flight::{Input, Throttle, volitans_velocity};
 #[derive(Default)]
 pub(super) struct Movement {
     throttle: Throttle,
+    initialized: bool,
     flying: bool,
     ascend_down: bool,
     lift_at: u64,
     takeoff_until: u64,
+    recovery_takeoff: bool,
     landing_until: u64,
     landing_blend: bool,
     airborne_ticks: u32,
@@ -103,6 +105,36 @@ fn ground(current: [f64; 3], c: &Controls) -> [f64; 3] {
 }
 
 impl Movement {
+    fn observe_medium(&mut self, grounded: bool, wet: bool) {
+        if !self.initialized {
+            self.flying = !grounded && !wet;
+            self.initialized = true;
+        }
+    }
+
+    fn recover_fall(
+        &mut self,
+        now: u64,
+        grounded: bool,
+        wet: bool,
+        c: &Controls,
+        fall_distance: f32,
+        vertical: f64,
+    ) {
+        if !self.flying
+            && !grounded
+            && !wet
+            && c.up
+            && !c.burrowing
+            && (fall_distance >= 1.0 || vertical <= -0.08)
+        {
+            self.flying = true;
+            self.lift_at = now + 15;
+            self.takeoff_until = now + 20;
+            self.recovery_takeoff = true;
+        }
+    }
+
     pub(super) fn aerial(&self) -> bool {
         self.flying
     }
@@ -128,9 +160,11 @@ impl Movement {
         let wet =
             medium == Medium::Water || contact.is_some_and(|(wet, eyes, lava)| wet || eyes || lava);
         let grounded = medium == Medium::Ground && !wet;
+        self.observe_medium(grounded, wet);
         if self.flying && grounded && now >= self.takeoff_until {
             let landed = touchdown(self.landing_blend, self.airborne_ticks, v.motion[1]);
             *self = Self {
+                initialized: true,
                 landing_until: if landed { now + 20 } else { 0 },
                 ascend_down: self.ascend_down,
                 ..Self::default()
@@ -143,6 +177,17 @@ impl Movement {
         }
         let takeoff_pressed = c.up && !self.ascend_down;
         self.ascend_down = c.up;
+        self.recover_fall(
+            now,
+            grounded,
+            wet,
+            &c,
+            crate::EFFECTS
+                .get()
+                .and_then(|e| e.fall_distance(mob))
+                .unwrap_or(0.0),
+            v.motion[1],
+        );
         if !self.flying
             && takeoff_surface(v.on_ground, wet, contact)
             && if wet { c.up } else { takeoff_pressed }
@@ -177,7 +222,10 @@ impl Movement {
                         .max(super::length_squared(v.motion).sqrt())
                         <= 0.12)
             {
-                *self = Self::default();
+                *self = Self {
+                    initialized: true,
+                    ..Self::default()
+                };
             } else {
                 self.water_ticks += 1;
                 let progress = f64::from(self.water_ticks) / 100.0;
@@ -201,8 +249,7 @@ impl Movement {
         } else if !wet {
             self.water_ticks = 0;
         }
-        if self.flying || medium == Medium::Air && !wet {
-            self.flying = true;
+        if self.flying {
             if !grounded && !wet {
                 self.airborne_ticks = self.airborne_ticks.saturating_add(1);
             }
@@ -216,8 +263,9 @@ impl Movement {
             let (strafe, forward) = input(Medium::Air, c.input);
             let speed = crate::combat::air::flight_speed(mob, "volitans", 0.38);
             let mut current = v.motion;
+            let recovering = self.recovery_takeoff && now < self.takeoff_until;
             if self.lift_at != 0 && now == self.lift_at {
-                current[1] = current[1].max(0.12);
+                current[1] = current[1].max(if recovering { 0.11 } else { 0.12 });
             }
             let mut next = volitans_velocity(
                 &mut self.throttle,
@@ -244,7 +292,9 @@ impl Movement {
                 speed,
                 c.key_pitch,
             );
-            if now == self.lift_at && self.lift_at != 0 {
+            if recovering {
+                next[1] = next[1].max(0.11);
+            } else if now == self.lift_at && self.lift_at != 0 {
                 next[1] = next[1].max(0.12);
             }
             self.clip = Some(if now < self.takeoff_until {
@@ -376,6 +426,39 @@ mod tests {
         assert!(!takeoff_surface(false, true, Some((true, true, false))));
         assert!(takeoff_surface(false, false, Some((false, false, true))));
         assert!(!takeoff_surface(false, false, Some((false, false, false))));
+    }
+
+    #[test]
+    fn established_ground_ride_requires_ascend_to_recover_from_fall() {
+        let mut movement = Movement::default();
+        let mut c = controls();
+        movement.observe_medium(true, false);
+        movement.observe_medium(false, false);
+        movement.recover_fall(10, false, false, &c, 2.0, -0.5);
+        assert!(!movement.aerial());
+        c.up = true;
+        movement.recover_fall(11, false, false, &c, 0.9, -0.079);
+        movement.recover_fall(12, false, true, &c, 2.0, -0.5);
+        assert!(!movement.aerial());
+        c.burrowing = true;
+        movement.recover_fall(13, false, false, &c, 2.0, -0.5);
+        assert!(!movement.aerial());
+        c.burrowing = false;
+        movement.recover_fall(14, false, false, &c, 0.0, -0.08);
+        assert!(movement.aerial());
+        assert_eq!(movement.lift_at, 29);
+        assert_eq!(movement.takeoff_until, 34);
+        assert!(movement.recovery_takeoff);
+        movement.recover_fall(15, false, false, &c, 2.0, -0.5);
+        assert_eq!(movement.takeoff_until, 34);
+
+        let mut distance = Movement::default();
+        distance.observe_medium(true, false);
+        distance.recover_fall(10, false, false, &c, 1.0, -0.01);
+        assert!(distance.aerial());
+        let mut attached = Movement::default();
+        attached.observe_medium(false, false);
+        assert!(attached.aerial());
     }
 
     #[test]
