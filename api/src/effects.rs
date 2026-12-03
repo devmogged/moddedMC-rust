@@ -424,6 +424,20 @@ impl Effects {
         })
     }
 
+    /// Spawn cosmetic vanilla lightning. Returns false on older hosts.
+    pub fn spawn_visual_lightning(self, world: World<'_>, position: [f64; 3]) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, spawn_visual_lightning))
+        else {
+            return false;
+        };
+        // SAFETY: the table prefix was checked and the world is borrowed for this call.
+        unsafe {
+            ((&raw const (*api).spawn_visual_lightning).read())(world.raw(), abi::Vec3(position))
+        }
+    }
+
     /// Require native mob explosions and scoreboard damage admission.
     pub fn require_mob_explosion(self) -> Result<(), InterfaceUnavailable> {
         self.0

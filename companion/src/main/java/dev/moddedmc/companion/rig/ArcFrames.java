@@ -103,28 +103,33 @@ public final class ArcFrames {
         String prefix = data.getStringOr("texture", "");
         if (prefix.isEmpty() || prefix.length() > 256) return HIDDEN;
         boolean linearGrowth = data.getIntOr("linear_growth", 0) != 0;
+        boolean fixedBillboard = data.getIntOr("fixed_billboard", 0) != 0;
         int frame = linearGrowth ? (initialAge + display.tickCount) * frames / lifetime : (int)(age / ticks);
         Identifier texture = Identifier.tryParse(prefix + Math.clamp(frame, 0, frames - 1) + ".png");
         if (texture == null || !texture.getPath().startsWith("textures/")) return HIDDEN;
         float progress = clamp(age / lifetime);
         float fade = clamp((progress - 0.6f) / 0.4f);
-        float radius = size * (linearGrowth ? progress : 0.75f + 0.5f * progress);
+        float radius = size * (fixedBillboard ? 1 : linearGrowth ? progress : 0.75f + 0.5f * progress);
         boolean flat = data.getIntOr("flat", 0) != 0, orange = data.getIntOr("orange", 0) != 0;
-        float alpha = linearGrowth ? 0.8f * (1 - progress * progress) : 1 - fade * fade * (3 - 2 * fade);
+        float alpha = fixedBillboard ? 1 : linearGrowth ? 0.8f * (1 - progress * progress) : 1 - fade * fade * (3 - 2 * fade);
         if (linearGrowth && alpha <= 0.001f) return HIDDEN;
         TextureLayer layer = new TextureLayer(texture, radius, alpha,
                 1, 1, orange ? 0.48f : 1, orange ? 0.08f : 1, false, 0, 0, 0);
         return (pose, collector, camera) -> {
             var r = new org.joml.Vector3f(1, 0, 0);
             var u = new org.joml.Vector3f(0, flat ? 0 : 1, flat ? 1 : 0);
-            if (!flat) { r.rotate(camera.orientation); u.rotate(camera.orientation); }
+            if (!flat) {
+                r.rotate(camera.orientation);
+                if (fixedBillboard) r.set(r.x(), 0, r.z()).normalize();
+                else u.rotate(camera.orientation);
+            }
             Vec3 right = new Vec3(r.x(), r.y(), r.z()).scale(radius);
             Vec3 up = new Vec3(u.x(), u.y(), u.z()).scale(radius);
             collector.submitCustomGeometry(pose, RenderTypes.entityTranslucentEmissive(texture), (matrix, vertices) -> {
-                texturedVertex(matrix, vertices, right.scale(-1).subtract(up), 0, flat ? 0 : 1, layer);
-                texturedVertex(matrix, vertices, right.scale(-1).add(up), 0, flat ? 1 : 0, layer);
-                texturedVertex(matrix, vertices, right.add(up), 1, flat ? 1 : 0, layer);
-                texturedVertex(matrix, vertices, right.subtract(up), 1, flat ? 0 : 1, layer);
+                texturedVertex(matrix, vertices, right.scale(-1).subtract(up), fixedBillboard ? 1 : 0, flat ? 0 : 1, layer);
+                texturedVertex(matrix, vertices, right.scale(-1).add(up), fixedBillboard ? 1 : 0, flat ? 1 : 0, layer);
+                texturedVertex(matrix, vertices, right.add(up), fixedBillboard ? 0 : 1, flat ? 1 : 0, layer);
+                texturedVertex(matrix, vertices, right.subtract(up), fixedBillboard ? 0 : 1, flat ? 0 : 1, layer);
             });
         };
     }
