@@ -1,0 +1,44 @@
+# Factory panels prune stale ingredient links after a loaded peer is absent,
+# preserve reciprocal links, and keep the result across restart.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3280.5 104 3280.5
+wait 3
+cmd fill 3272 97 3272 3291 110 3291 minecraft:air
+cmd fill 3272 99 3272 3291 99 3291 minecraft:stone
+cmd setblock 3280 100 3280 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3282 100 3280 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3286 100 3280 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3288 100 3280 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+wait 1
+cmd data merge block 3280 100 3280 {bottom_left:{Freq:[I;1,2,3,4],Targeting:[{pos:[I;3284,100,3280],slot:"bottom_left"}]}}
+cmd data merge block 3282 100 3280 {bottom_left:{Freq:[I;5,6,7,8],TargetedBy:[{position:{pos:[I;3278,100,3280],slot:"bottom_left"},amount:1,arrow_bending:-1}]}}
+cmd data merge block 3286 100 3280 {bottom_left:{Freq:[I;9,10,11,12],Targeting:[{pos:[I;3288,100,3280],slot:"bottom_left"}]}}
+cmd data merge block 3288 100 3280 {bottom_left:{Freq:[I;13,14,15,16],TargetedBy:[{position:{pos:[I;3286,100,3280],slot:"bottom_left"},amount:1,arrow_bending:-1}]}}
+wait 3
+cmd data get block 3280 100 3280 bottom_left.Targeting
+cmd data get block 3282 100 3280 bottom_left.TargetedBy
+await-cmd 5 following block data: \[\] && data get block 3280 100 3280 bottom_left.Targeting
+await-cmd 5 following block data: \[\] && data get block 3282 100 3280 bottom_left.TargetedBy
+await-cmd 5 following block data:.*3288, 100, 3280 && data get block 3286 100 3280 bottom_left.Targeting
+await-cmd 5 following block data:.*3286, 100, 3280 && data get block 3288 100 3280 bottom_left.TargetedBy
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3280.5 100 3283.5
+wait 1
+cmd data get block 3280 100 3280 bottom_left.Targeting
+cmd data get block 3282 100 3280 bottom_left.TargetedBy
+await-cmd 5 following block data: \[\] && data get block 3280 100 3280 bottom_left.Targeting
+await-cmd 5 following block data: \[\] && data get block 3282 100 3280 bottom_left.TargetedBy
+await-cmd 5 following block data:.*3288, 100, 3280 && data get block 3286 100 3280 bottom_left.Targeting
+await-cmd 5 following block data:.*3286, 100, 3280 && data get block 3288 100 3280 bottom_left.TargetedBy
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

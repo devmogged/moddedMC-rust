@@ -735,6 +735,68 @@ fn disconnect_panel(world: World<'_>, position: &PanelPosition, panel: &Compound
     }
 }
 
+fn linked_panel(
+    world: World<'_>,
+    here: Pos,
+    fields: &Compound,
+    position: &PanelPosition,
+) -> Option<Compound> {
+    let (pos, slot) = position.location()?;
+    if pos == here {
+        slot_fields(fields, slot)
+    } else {
+        snapshot(world, pos).and_then(|(_, _, fields)| slot_fields(&fields, slot))
+    }
+}
+
+/// Remove stale reciprocal ingredient links after their peer is loaded again.
+/// A missing state is meaningful only when the peer position is loaded; the
+/// UNLOADED sentinel must retain the link until that chunk can be inspected.
+fn reconcile_panel_links(world: World<'_>, pos: Pos, fields: &mut Compound) {
+    let self_positions: [PanelPosition; 4] =
+        std::array::from_fn(|slot| PanelPosition::new(pos, slot));
+    for slot in 0..4 {
+        let Some(mut panel) = slot_fields(fields, slot) else {
+            continue;
+        };
+        let self_position = &self_positions[slot];
+        if let Some(mut outgoing) = list::<PanelPosition>(&panel, "Targeting") {
+            outgoing.retain(|target| {
+                let Some((target_pos, _)) = target.location() else {
+                    return false;
+                };
+                if read(world, target_pos) == content::UNLOADED_STATE {
+                    return true;
+                }
+                linked_panel(world, pos, fields, target).is_some_and(|other| {
+                    list::<Connection>(&other, "TargetedBy").is_some_and(|incoming| {
+                        incoming
+                            .iter()
+                            .any(|connection| &connection.position == self_position)
+                    })
+                })
+            });
+            let _ = put_list(&mut panel, "Targeting", &outgoing);
+        }
+        if let Some(mut incoming) = list::<Connection>(&panel, "TargetedBy") {
+            incoming.retain(|connection| {
+                let Some((source_pos, _)) = connection.position.location() else {
+                    return false;
+                };
+                if read(world, source_pos) == content::UNLOADED_STATE {
+                    return true;
+                }
+                linked_panel(world, pos, fields, &connection.position).is_some_and(|source| {
+                    list::<PanelPosition>(&source, "Targeting")
+                        .is_some_and(|targets| targets.contains(self_position))
+                })
+            });
+            let _ = put_list(&mut panel, "TargetedBy", &incoming);
+        }
+        put(fields, slot, panel);
+    }
+}
+
 /// The release stores the bend of an outgoing arrow on the receiving panel.
 /// All visible outgoing and redstone arrows of the clicked panel share one mode.
 fn cycle_arrow_paths(ctx: &UseBlock<'_>) -> Option<BlockUseResult> {
@@ -1268,6 +1330,9 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
             continue;
         };
         let old = fields.clone();
+        if now % 40 == 0 {
+            reconcile_panel_links(world, pos, &mut fields);
+        }
         if !SLOTS.iter().any(|s| fields.contains_key(*s)) {
             if let Some(freq) = stock::frequency(&fields) {
                 put(&mut fields, 2, new_panel(freq));
