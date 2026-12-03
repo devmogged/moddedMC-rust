@@ -16,8 +16,10 @@ pub mod grinding;
 mod grindstone_machine;
 mod hand_polishing;
 mod hatch_controls;
+#[cfg(test)]
 mod legacy_enchantments;
 mod lightning_charge;
+mod modern_registry;
 mod printer;
 mod printer_recipes;
 mod processing_config;
