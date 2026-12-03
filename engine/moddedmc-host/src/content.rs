@@ -4399,14 +4399,21 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
                 // New trackers receive the initial non-default metadata when they pair.
                 display.get_entity().synched_data.clear_dirty();
             }
-            world.spawn_entity_non_save(display.clone());
-            Overlay {
+            let mut overlay = Overlay {
                 entity: display,
                 phase: 0.0,
                 state,
                 moving: true,
                 clip: String::new(),
-            }
+            };
+            // Initial trackers must receive the transition clip with the model,
+            // rather than briefly rendering the destination's idle pose.
+            update_overlay_clip(
+                &mut overlay,
+                animations.get(&pos).map_or("", String::as_str),
+            );
+            world.spawn_entity_non_save(overlay.entity.clone());
+            overlay
         });
         update_overlay_clip(overlay, animations.get(&pos).map_or("", String::as_str));
         if model.bounded {
