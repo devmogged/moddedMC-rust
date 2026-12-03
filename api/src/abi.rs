@@ -2058,6 +2058,8 @@ pub const USE_PASS: i32 = 0;
 pub const USE_SUCCESS: i32 = 1;
 pub const USE_CONSUME: i32 = 2;
 pub const USE_FAIL: i32 = 3;
+/// Only for pre-use-on-block callbacks: skip the clicked block's interaction.
+pub const USE_SKIP_BLOCK_USE: i32 = 5;
 
 /// Vanilla `UseOnContext` for one of the mod's items.
 #[repr(C)]
@@ -2169,7 +2171,8 @@ pub struct InteractionV1 {
     /// Observe the stack a player takes from a brewing stand bottle slot.
     pub on_brewed_potion: unsafe extern "C" fn(reg: Reg, callback: BrewedPotionFn) -> i32,
     /// One callback per mod for its content items, before the clicked block's interaction.
-    /// PASS leaves normal block and item dispatch intact.
+    /// PASS leaves normal block and item dispatch intact. USE_SKIP_BLOCK_USE
+    /// skips the clicked block's interaction and continues normal item use.
     pub on_pre_use_on_block: unsafe extern "C" fn(reg: Reg, callback: UseOnBlockFn) -> i32,
     /// After a player successfully removes one of the mod's blocks; state is the old state.
     pub on_player_destroyed: unsafe extern "C" fn(reg: Reg, callback: PlayerWillDestroyFn) -> i32,
