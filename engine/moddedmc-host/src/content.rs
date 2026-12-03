@@ -3046,7 +3046,7 @@ unsafe extern "C" fn collect_native_stack(ctx: *mut c_void, key: u64, bytes: Str
     }
     *output = crate::stacks::read_stack(bytes)
         .filter(|stack| !stack.is_empty() && stack.item_count <= stack.get_max_stack_size())
-        .map(|stack| Some(stack))
+        .map(Some)
         .ok_or(());
 }
 
@@ -5482,6 +5482,141 @@ mod tests {
     use pumpkin_data::Block;
 
     use super::{block_item, describe_state, state};
+
+    #[test]
+    fn native_block_loot_preserves_components_and_changes_count() {
+        use moddedmc_api::abi::{Pos, WorldRef};
+        use pumpkin_data::{
+            data_component_impl::CustomDataImpl, item::Item, item_stack::ItemStack,
+        };
+        use pumpkin_nbt::{Nbt, compound::NbtCompound};
+
+        unsafe extern "C" fn replace(
+            _: WorldRef,
+            pos: Pos,
+            state: u32,
+            entity: Str,
+            stack: Str,
+            out: Sink,
+        ) -> u8 {
+            // SAFETY: input bytes are borrowed for this callback.
+            let (Some(mut saved), Some(entity)) =
+                (super::read_nbt(unsafe { stack.bytes() }), super::read_nbt(unsafe { entity.bytes() }))
+            else {
+                return 0;
+            };
+            if pos != (Pos { x: 3, y: 64, z: 5 })
+                || state != Block::BARREL.default_state.id.as_u32()
+                || entity.get_numeric_int("energy") != Some(150)
+                || saved.get_numeric_int("count") != Some(1)
+            {
+                return 0;
+            }
+            saved.put_int("count", 3);
+            let bytes = Nbt::from(saved).write_canonical();
+            // SAFETY: the live host sink copies these bytes.
+            unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+            1
+        }
+        unsafe extern "C" fn discard(
+            _: WorldRef, _: Pos, _: u32, _: Str, _: Str, _: Sink,
+        ) -> u8 {
+            2
+        }
+
+        let mut custom = NbtCompound::new();
+        custom.put_int("stored_energy", 150);
+        let mut stack = ItemStack::new(1, &Item::BARREL);
+        stack.set_data_component(CustomDataImpl::new(custom.clone()));
+        let mut entity = NbtCompound::new();
+        entity.put_int("energy", 150);
+        let entity = Nbt::from(entity).write_canonical();
+        let pos = Pos { x: 3, y: 64, z: 5 };
+        let state = Block::BARREL.default_state.id.as_u32();
+        let result = super::transform_native_stack(
+            std::ptr::null(), pos, state, &entity, stack.clone(),
+            [replace as moddedmc_api::abi::NativeBlockLoot],
+        ).expect("replacement");
+        assert_eq!(result.item_count, 3);
+        assert_eq!(result.item.id, stack.item.id);
+        assert_eq!(result.get_data_component::<CustomDataImpl>().unwrap().data, custom);
+        assert!(super::transform_native_stack(
+            std::ptr::null(), pos, state, &entity, stack,
+            [replace as moddedmc_api::abi::NativeBlockLoot, discard],
+        ).is_none());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn creative_break_skips_native_block_loot_callback()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{
+            block::install_block_loot_transform, data::VanillaData, entity::player::Player,
+            net::{ClientPlatform, GameProfile, PlayerConfig, SimulatedPlayerClient},
+            server::Server, world::World,
+        };
+        use pumpkin_data::{BlockStateId, item_stack::ItemStack};
+        use pumpkin_nbt::compound::NbtCompound;
+        use pumpkin_util::{GameMode, math::{position::BlockPos, vector2::Vector2}};
+        use pumpkin_world::{chunk::ChunkData, world::BlockFlags};
+        use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+
+        static TARGET: AtomicUsize = AtomicUsize::new(0);
+        static CALLS: AtomicUsize = AtomicUsize::new(0);
+        fn hook(
+            world: &World, _: BlockPos, _: BlockStateId, _: Option<&NbtCompound>,
+            stacks: Vec<ItemStack>,
+        ) -> Vec<ItemStack> {
+            if std::ptr::from_ref(world) as usize == TARGET.load(Ordering::Relaxed) {
+                CALLS.fetch_add(1, Ordering::Relaxed);
+            }
+            stacks
+        }
+        assert!(install_block_loot_transform(hook));
+        let root = std::env::temp_dir().join(format!("mmc-block-loot-{}", uuid::Uuid::new_v4()));
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                spawn_protection: 0,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        ).await?;
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        world.level.loaded_chunks.insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
+        TARGET.store(Arc::as_ptr(&world) as usize, Ordering::Relaxed);
+        let player = Player::new(
+            Arc::new(ClientPlatform::SimulatedPlayer(SimulatedPlayerClient::default())),
+            GameProfile {
+                id: uuid::Uuid::new_v4(),
+                name: "LootTest".into(),
+                properties: Arc::new(Vec::new()).into(),
+                profile_actions: None,
+            },
+            PlayerConfig::default(),
+            &world,
+            GameMode::Survival,
+        );
+        let pos = BlockPos::new(3, 64, 3);
+        for mode in [GameMode::Survival, GameMode::Creative] {
+            player.gamemode.store(mode);
+            world.set_block_state(&pos, Block::DIRT.default_state.id, BlockFlags::FORCE_STATE);
+            assert!(player.break_block(&pos));
+            assert_eq!(CALLS.load(Ordering::Relaxed), 1);
+        }
+        TARGET.store(0, Ordering::Relaxed);
+        drop(player);
+        server.shutdown().await;
+        drop(world);
+        drop(server);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
 
     #[tokio::test(flavor = "multi_thread")]
     #[allow(
