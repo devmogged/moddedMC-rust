@@ -800,8 +800,19 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             );
             return UseResult::Success;
         }
-        if id == "minecraft:bread" || id == "minecraft:cooked_beef" {
-            if state.hunger == 100
+        // AbstractRecruitEntity.java:2296–2303 and RecruitsServerConfig.java:97–98.
+        if !matches!(
+            id,
+            "minecraft:poisonous_potato" | "minecraft:spider_eye" | "minecraft:pufferfish"
+        ) && let Some(food) = ctx
+            .stack
+            .read()
+            .and_then(|bytes| stacks::require_inspection().ok()?.food(&bytes))
+            && food.nutrition >= 0
+            && food.saturation.is_finite()
+            && food.saturation >= 0.0
+        {
+            if state.hunger >= 90
                 && mobs
                     .health(mob)
                     .is_some_and(|(health, maximum)| health >= maximum)
@@ -809,15 +820,11 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
                 notify(Some(player), "Soldier is already fed and healthy");
                 return UseResult::Success;
             }
-            state.hunger = state
-                .hunger
-                .saturating_add(if id == "minecraft:bread" { 20 } else { 35 })
-                .min(100);
-            state.morale = state.morale.saturating_add(5).min(100);
+            state.eat(food.nutrition, food.saturation);
             if !write_state(mob, &state) {
                 return UseResult::Fail;
             }
-            let _ = mobs.heal(mob, 4.0);
+            let _ = mobs.heal(mob, food.saturation);
             if !ctx.creative {
                 ctx.stack.shrink(1);
             }

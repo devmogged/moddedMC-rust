@@ -521,24 +521,52 @@ impl Recruit {
         self.xp = self.xp.min(250);
     }
 
-    /// Advance a loaded 1,200-tick source hunger/morale interval. No chunk
+    /// Advance a loaded 1,200-tick aggregate hunger interval. No chunk
     /// catch-up on restart: an unloaded soldier cannot draw resources or die.
     /// Starvation death is intentionally disabled, matching the pinned default.
     pub fn needs_interval(&mut self) -> bool {
         if self.class == Class::Noble {
             return false;
         }
-        let previous = (self.hunger, self.morale, self.upkeep_ticks);
+        let previous = (self.hunger, self.upkeep_ticks);
         self.hunger = self
             .hunger
             .saturating_sub(if self.order == Order::Hold { 1 } else { 2 });
-        if self.hunger < 20 {
-            self.morale = self.morale.saturating_sub(2);
-        } else if self.hunger >= 70 {
-            self.morale = self.morale.saturating_add(1).min(100);
-        }
         self.upkeep_ticks = self.upkeep_ticks.saturating_add(1200);
-        previous != (self.hunger, self.morale, self.upkeep_ticks)
+        previous != (self.hunger, self.upkeep_ticks)
+    }
+
+    /// AbstractRecruitEntity.java:1509–1532,1622–1628.
+    pub fn update_morale(&mut self, healthy: bool) -> bool {
+        if self.class == Class::Noble {
+            return false;
+        }
+        let current = i16::from(self.morale);
+        let mut next = current;
+        let saturated = self.hunger >= 90;
+        if self.owner.is_some() {
+            if self.hunger <= 1 && current > 0 {
+                next -= 2;
+            }
+            if !saturated && current > 35 {
+                next -= 1;
+            }
+        }
+        if (saturated || healthy) && current < 65 {
+            next += 2;
+        }
+        self.morale = next.clamp(0, 100) as u8;
+        current != i16::from(self.morale)
+    }
+
+    /// RecruitEatGoal.java:79–100. The persisted counters use whole points.
+    pub fn eat(&mut self, nutrition: i32, saturation: f32) {
+        if self.hunger < 90 {
+            self.hunger = (f32::from(self.hunger) + nutrition as f32 * 5.0 + saturation)
+                .round()
+                .clamp(0.0, 100.0) as u8;
+        }
+        self.morale = self.morale.saturating_add(3).min(100);
     }
 
     pub fn attack_multiplier(&self) -> f32 {
@@ -806,8 +834,10 @@ mod tests {
     #[test]
     fn survival_needs_do_not_advance_while_unloaded_or_kill_by_default() {
         let mut soldier = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        assert!(soldier.hire([1; 16], [0., 64., 0.]));
         soldier.order = Order::Hold;
         for _ in 0..200 {
+            soldier.update_morale(false);
             soldier.needs_interval();
         }
         assert_eq!(soldier.hunger, 0);
@@ -824,6 +854,52 @@ mod tests {
         let mut noble = Recruit::new(Class::Noble, [0., 64., 0.]);
         assert!(!noble.needs_interval());
         assert_eq!(noble.hunger, 100);
+    }
+
+    #[test]
+    fn morale_uses_source_thresholds_and_original_value_for_each_condition() {
+        // AbstractRecruitEntity.java:1509–1532,1622–1628.
+        let mut soldier = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        assert!(soldier.hire([1; 16], [0., 64., 0.]));
+        for (hunger, morale, healthy, expected) in [
+            (89, 36, false, 35),
+            (89, 35, false, 35),
+            (90, 64, false, 66),
+            (90, 65, false, 65),
+            (1, 36, false, 33),
+            (2, 36, false, 35),
+            (0, 1, false, 0),
+            (0, 36, true, 35),
+            (50, 34, true, 36),
+        ] {
+            soldier.hunger = hunger;
+            soldier.morale = morale;
+            assert_eq!(soldier.update_morale(healthy), morale != expected);
+            assert_eq!(soldier.morale, expected);
+        }
+        soldier.owner = None;
+        soldier.hunger = 0;
+        soldier.morale = 40;
+        assert!(!soldier.update_morale(false));
+        let mut noble = Recruit::new(Class::Noble, [0., 64., 0.]);
+        noble.morale = 10;
+        assert!(!noble.update_morale(true));
+    }
+
+    #[test]
+    fn feeding_uses_food_properties_and_respects_saturation() {
+        // RecruitEatGoal.java:79–100; whole-point storage rounds 2.5 to 3.
+        let mut soldier = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        soldier.hunger = 20;
+        soldier.morale = 40;
+        soldier.eat(5, 6.0);
+        assert_eq!((soldier.hunger, soldier.morale), (51, 43));
+        soldier.eat(8, 12.8);
+        assert_eq!((soldier.hunger, soldier.morale), (100, 46));
+        soldier.hunger = 90;
+        soldier.morale = 99;
+        soldier.eat(5, 6.0);
+        assert_eq!((soldier.hunger, soldier.morale), (90, 100));
     }
 
     #[test]
