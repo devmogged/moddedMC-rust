@@ -3441,7 +3441,8 @@ mod tests {
     fn multi_cell_decision_survives_process_abort() -> std::io::Result<()> {
         use pumpkin_nbt::{Nbt, compound::NbtCompound};
 
-        let root = std::env::temp_dir().join(format!("mmc-cell-settlement-{}", uuid::Uuid::new_v4()));
+        let root =
+            std::env::temp_dir().join(format!("mmc-cell-settlement-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root)?;
         let path = root.join("data.nbt");
         let image = |x, count| {
@@ -3456,20 +3457,31 @@ mod tests {
         };
         let transfer = Transfer {
             id: uuid::Uuid::new_v4(),
-            edits: [(1, 9, 3), (2, 2, 4), (17, 1, 5)].into_iter().map(|(x, before, after)| {
-                TransferEdit {
-                    target: Target::Cell { dimension: "world".into(), pos: [x, 64, 2] },
+            edits: [(1, 9, 3), (2, 2, 4), (17, 1, 5)]
+                .into_iter()
+                .map(|(x, before, after)| TransferEdit {
+                    target: Target::Cell {
+                        dimension: "world".into(),
+                        pos: [x, 64, 2],
+                    },
                     before: Some(image(x, before)),
                     after: Some(image(x, after)),
-                }
-            }).collect(),
+                })
+                .collect(),
         };
-        let initial = transfer.edits.iter().map(|edit| {
-            (edit.target.clone(), edit.before.clone().unwrap())
-        }).collect::<HashMap<_, _>>();
+        let initial = transfer
+            .edits
+            .iter()
+            .map(|edit| (edit.target.clone(), edit.before.clone().unwrap()))
+            .collect::<HashMap<_, _>>();
         std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
         let result = std::process::Command::new(std::env::current_exe()?)
-            .args(["--ignored", "--exact", "saved_data::tests::multi_cell_decision_abort_child", "--nocapture"])
+            .args([
+                "--ignored",
+                "--exact",
+                "saved_data::tests::multi_cell_decision_abort_child",
+                "--nocapture",
+            ])
             .env("MODDEDMC_TEST_CELL_ROOT", &root)
             .env("MODDEDMC_TEST_CELL_ID", transfer.id.to_string())
             .env("MODDEDMC_CRASH_AT", "host_after_transfer_commit")
@@ -3478,13 +3490,19 @@ mod tests {
         assert!(!result.status.success(), "{result:?}");
         assert_ne!(result.status.code(), Some(101), "{result:?}");
         let staged = decode(&std::fs::read(&path)?).unwrap();
-        assert_eq!(Transfer::decode(transfer.id, &staged[&super::transfer_key(transfer.id)]), Some(transfer.clone()));
+        assert_eq!(
+            Transfer::decode(transfer.id, &staged[&super::transfer_key(transfer.id)]),
+            Some(transfer.clone())
+        );
         // Replay from each possible durable publication boundary, including
         // a second restart after retirement. Already applied cells are skipped.
         for boundary in 0..=transfer.edits.len() {
             persist(&path, &staged)?;
             saves().remove(&path);
-            let mut disk = DiskImages { values: initial.clone(), ..DiskImages::default() };
+            let mut disk = DiskImages {
+                values: initial.clone(),
+                ..DiskImages::default()
+            };
             for edit in &transfer.edits[..boundary] {
                 disk.apply(edit).unwrap();
             }
@@ -3495,11 +3513,15 @@ mod tests {
             for edit in &transfer.edits {
                 assert_eq!(disk.read(&edit.target).unwrap(), edit.after);
             }
-            let total: i32 = disk.values.values().map(|bytes| {
-                let tag = crate::content::read_nbt(bytes).unwrap();
-                assert_eq!(tag.get_string("component"), Some("keep"));
-                tag.get_int("count").unwrap()
-            }).sum();
+            let total: i32 = disk
+                .values
+                .values()
+                .map(|bytes| {
+                    let tag = crate::content::read_nbt(bytes).unwrap();
+                    assert_eq!(tag.get_string("component"), Some("keep"));
+                    tag.get_int("count").unwrap()
+                })
+                .sum();
             assert_eq!(total, 12);
             assert!(decode(&std::fs::read(&path)?).unwrap().is_empty());
         }
@@ -3515,7 +3537,11 @@ mod tests {
         let id = uuid::Uuid::parse_str(&std::env::var("MODDEDMC_TEST_CELL_ID").unwrap()).unwrap();
         let transfer = Transfer::decode(id, &std::fs::read(root.join("fixture")).unwrap()).unwrap();
         let mut disk = DiskImages {
-            values: transfer.edits.iter().map(|edit| (edit.target.clone(), edit.before.clone().unwrap())).collect(),
+            values: transfer
+                .edits
+                .iter()
+                .map(|edit| (edit.target.clone(), edit.before.clone().unwrap()))
+                .collect(),
             ..DiskImages::default()
         };
         let _ = super::commit_transfer(&root.join("data.nbt"), &transfer, &mut disk);

@@ -559,7 +559,11 @@ mod tests {
     async fn multi_cell_settlement_child() -> Result<(), Box<dyn std::error::Error>> {
         use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
         use pumpkin_core::{block::entities::content::ContentBlockEntity, data::VanillaData};
-        use pumpkin_data::{Block, content::{BlockDefinition, Registry, StateDefinition}, item::Item};
+        use pumpkin_data::{
+            Block,
+            content::{BlockDefinition, Registry, StateDefinition},
+            item::Item,
+        };
         use pumpkin_util::math::vector2::Vector2;
         use pumpkin_world::chunk::ChunkData;
 
@@ -585,7 +589,11 @@ mod tests {
             }],
         };
         let registry = Registry::open(&root.join("registry.dat"), &[definition], &[])?;
-        let state = registry.block("test:settlement_cell").unwrap().default_state.id;
+        let state = registry
+            .block("test:settlement_cell")
+            .unwrap()
+            .default_state
+            .id;
         registry.install()?;
         let server = Server::new(
             BasicConfiguration {
@@ -598,7 +606,8 @@ mod tests {
             TelemetryConfig::default(),
             VanillaData::default(),
             vec![],
-        ).await?;
+        )
+        .await?;
         let world = server.worlds.load().first().cloned().unwrap();
         let chunk = ChunkData::empty_sync(0, 0);
         let mut cells = Vec::new();
@@ -612,25 +621,47 @@ mod tests {
             tag.put_int("z", 2);
             tag.put_int("count", before);
             tag.put_string("component", "preserved".into());
-            let entity = Arc::new(ContentBlockEntity::from_saved("test:settlement_cell", &tag, position));
+            let entity = Arc::new(ContentBlockEntity::from_saved(
+                "test:settlement_cell",
+                &tag,
+                position,
+            ));
             let incarnation = entity.incarnation();
-            world.block_entities.entry(Vector2::new(0, 0)).or_default().insert(position, entity);
-            chunk.pending_block_entities.lock().unwrap().insert(position, tag.clone());
+            world
+                .block_entities
+                .entry(Vector2::new(0, 0))
+                .or_default()
+                .insert(position, entity);
+            chunk
+                .pending_block_entities
+                .lock()
+                .unwrap()
+                .insert(position, tag.clone());
             let mut replacement = tag.clone();
             replacement.put_int("count", after);
             cells.push(ContentEntitySettlement {
                 position,
-                expected: BlockCellSnapshot { state, incarnation, entity: Some(tag) },
+                expected: BlockCellSnapshot {
+                    state,
+                    incarnation,
+                    entity: Some(tag),
+                },
                 replacement,
             });
         }
         world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
         let incarnation = cells[2].expected.incarnation;
         cells[2].expected.incarnation = incarnation.wrapping_add(1);
-        assert_eq!(settle_content_entities(&world, &cells), Err(ReplayError::Stale));
+        assert_eq!(
+            settle_content_entities(&world, &cells),
+            Err(ReplayError::Stale)
+        );
         cells[2].expected.incarnation = incarnation;
         for cell in &cells {
-            assert_eq!(world.content_entity_snapshot(&cell.position).unwrap().2, *cell.expected.entity.as_ref().unwrap());
+            assert_eq!(
+                world.content_entity_snapshot(&cell.position).unwrap().2,
+                *cell.expected.entity.as_ref().unwrap()
+            );
         }
         let last = cells.pop().unwrap();
         let mut unloaded = ContentEntitySettlement {
@@ -641,7 +672,10 @@ mod tests {
         unloaded.expected.entity.as_mut().unwrap().put_int("x", 48);
         unloaded.replacement.put_int("x", 48);
         cells.push(unloaded);
-        assert_eq!(settle_content_entities(&world, &cells), Err(ReplayError::Unavailable));
+        assert_eq!(
+            settle_content_entities(&world, &cells),
+            Err(ReplayError::Unavailable)
+        );
         cells.pop();
         cells.push(last);
         assert_eq!(settle_content_entities(&world, &cells), Ok(()));
@@ -653,7 +687,10 @@ mod tests {
             total += tag.get_int("count").unwrap();
         }
         assert_eq!(total, 12);
-        assert_eq!(settle_content_entities(&world, &cells), Err(ReplayError::Stale));
+        assert_eq!(
+            settle_content_entities(&world, &cells),
+            Err(ReplayError::Stale)
+        );
         server.shutdown().await;
         drop(world);
         drop(server);
