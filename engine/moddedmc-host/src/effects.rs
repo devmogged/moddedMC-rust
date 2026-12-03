@@ -1339,6 +1339,47 @@ unsafe extern "C" fn absorb_experience_orb(raw: abi::EntityRef, expected: u32) -
         .is_some_and(|orb| orb.try_absorb(expected))
 }
 
+unsafe extern "C" fn experience_orb_snapshot(
+    raw: abi::EntityRef,
+    out: *mut abi::ExperienceOrbSnapshot,
+) -> bool {
+    use pumpkin_core::entity::experience_orb::ExperienceOrbEntity;
+    if out.is_null() {
+        return false;
+    }
+    // SAFETY: entity is borrowed for this call.
+    let Some((value, count)) = (unsafe { crate::content::entity(raw) })
+        .and_then(|entity| entity.cast_any().downcast_ref::<ExperienceOrbEntity>())
+        .and_then(ExperienceOrbEntity::experience_snapshot)
+    else {
+        return false;
+    };
+    // SAFETY: the caller supplies writable storage for the snapshot.
+    unsafe {
+        out.write(abi::ExperienceOrbSnapshot {
+            value,
+            count,
+            total: u64::from(value) * u64::from(count),
+        });
+    }
+    true
+}
+
+unsafe extern "C" fn debit_experience_orb(
+    raw: abi::EntityRef,
+    expected: abi::ExperienceOrbSnapshot,
+    amount: u64,
+) -> bool {
+    use pumpkin_core::entity::experience_orb::ExperienceOrbEntity;
+    if expected.total != u64::from(expected.value) * u64::from(expected.count) {
+        return false;
+    }
+    // SAFETY: entity is borrowed for this call.
+    unsafe { crate::content::entity(raw) }
+        .and_then(|entity| entity.cast_any().downcast_ref::<ExperienceOrbEntity>())
+        .is_some_and(|orb| orb.try_debit_experience((expected.value, expected.count), amount))
+}
+
 struct CustomExplosion {
     immune: HashSet<u32>,
     protected: HashSet<i32>,
@@ -1593,6 +1634,8 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     projectile_can_hit,
     ignite_at,
     absorb_experience_orb,
+    experience_orb_snapshot,
+    debit_experience_orb,
 };
 
 #[cfg(test)]
