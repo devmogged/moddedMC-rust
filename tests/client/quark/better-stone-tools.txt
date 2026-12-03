@@ -1,0 +1,345 @@
+# CLIENT-CHECKS #270: better stone tools using real survival crafting slots.
+# Native 4.1-489 recipes and tag data; mixed materials cover all five tool shapes.
+# Automatic recipe-book unlock and recipe chooser visual parity remain separate.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+start
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock 0 150 0 minecraft:crafting_table
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client teleport {"pos":[0.5,150,-2.5]}
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,0.5]}
+
+# mixed pickaxe
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with quark:limestone 1
+cmd item replace entity TestClient hotbar.1 with minecraft:sandstone 1
+cmd item replace entity TestClient hotbar.2 with minecraft:calcite 1
+cmd item replace entity TestClient hotbar.3 with minecraft:stick 2
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":38,"button":0}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":39,"button":0}
+client-step 10 slot_click {"slot":3,"button":1}
+client-step 10 slot_click {"slot":40,"button":0}
+client-step 10 slot_click {"slot":5,"button":1}
+client-step 10 slot_click {"slot":8,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone_pickaxe"}
+client screenshot {"name":"stone-tool-1"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:stone_pickaxe 0
+expect Found 1 matching item
+cmd clear TestClient quark:limestone 0
+expect No items were found
+cmd clear TestClient minecraft:sandstone 0
+expect No items were found
+cmd clear TestClient minecraft:calcite 0
+expect No items were found
+cmd clear TestClient minecraft:stick 0
+expect No items were found
+
+# mixed axe
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:calcite 1
+cmd item replace entity TestClient hotbar.1 with quark:jasper 1
+cmd item replace entity TestClient hotbar.2 with quark:shale 1
+cmd item replace entity TestClient hotbar.3 with minecraft:stick 2
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":38,"button":0}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":39,"button":0}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 slot_click {"slot":40,"button":0}
+client-step 10 slot_click {"slot":5,"button":1}
+client-step 10 slot_click {"slot":8,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone_axe"}
+client screenshot {"name":"stone-tool-2"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:stone_axe 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:calcite 0
+expect No items were found
+cmd clear TestClient quark:jasper 0
+expect No items were found
+cmd clear TestClient quark:shale 0
+expect No items were found
+cmd clear TestClient minecraft:stick 0
+expect No items were found
+
+# mixed hoe
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with quark:jasper 1
+cmd item replace entity TestClient hotbar.1 with quark:permafrost 1
+cmd item replace entity TestClient hotbar.2 with minecraft:stick 2
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":38,"button":0}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":39,"button":0}
+client-step 10 slot_click {"slot":5,"button":1}
+client-step 10 slot_click {"slot":8,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone_hoe"}
+client screenshot {"name":"stone-tool-3"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:stone_hoe 0
+expect Found 1 matching item
+cmd clear TestClient quark:jasper 0
+expect No items were found
+cmd clear TestClient quark:permafrost 0
+expect No items were found
+cmd clear TestClient minecraft:stick 0
+expect No items were found
+
+# flint shovel
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:flint 1
+cmd item replace entity TestClient hotbar.1 with minecraft:stick 2
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":38,"button":0}
+client-step 10 slot_click {"slot":5,"button":1}
+client-step 10 slot_click {"slot":8,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone_shovel"}
+client screenshot {"name":"stone-tool-4"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:stone_shovel 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:flint 0
+expect No items were found
+cmd clear TestClient minecraft:stick 0
+expect No items were found
+
+# mixed sword
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:mossy_cobblestone 1
+cmd item replace entity TestClient hotbar.1 with minecraft:cobblestone 1
+cmd item replace entity TestClient hotbar.2 with minecraft:stick 1
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":38,"button":0}
+client-step 10 slot_click {"slot":5,"button":1}
+client-step 10 slot_click {"slot":39,"button":0}
+client-step 10 slot_click {"slot":8,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone_sword"}
+client screenshot {"name":"stone-tool-5"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:stone_sword 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:mossy_cobblestone 0
+expect No items were found
+cmd clear TestClient minecraft:cobblestone 0
+expect No items were found
+cmd clear TestClient minecraft:stick 0
+expect No items were found
+
+# shale shovel
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with quark:shale 1
+cmd item replace entity TestClient hotbar.1 with minecraft:stick 2
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":38,"button":0}
+client-step 10 slot_click {"slot":5,"button":1}
+client-step 10 slot_click {"slot":8,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone_shovel"}
+client screenshot {"name":"stone-tool-6"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:stone_shovel 0
+expect Found 1 matching item
+cmd clear TestClient quark:shale 0
+expect No items were found
+cmd clear TestClient minecraft:stick 0
+expect No items were found
+
+# permafrost shovel
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with quark:permafrost 1
+cmd item replace entity TestClient hotbar.1 with minecraft:stick 2
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":38,"button":0}
+client-step 10 slot_click {"slot":5,"button":1}
+client-step 10 slot_click {"slot":8,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone_shovel"}
+client screenshot {"name":"stone-tool-7"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:stone_shovel 0
+expect Found 1 matching item
+cmd clear TestClient quark:permafrost 0
+expect No items were found
+cmd clear TestClient minecraft:stick 0
+expect No items were found
+
+# infested cobblestone rejected
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:infested_cobblestone 1
+cmd item replace entity TestClient hotbar.1 with minecraft:stick 2
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":38,"button":0}
+client-step 10 slot_click {"slot":5,"button":1}
+client-step 10 slot_click {"slot":8,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client screenshot {"name":"stone-tool-8"}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:infested_cobblestone 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:stick 0
+expect Found 2 matching item
+
+# dirt rejected
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:dirt 1
+cmd item replace entity TestClient hotbar.1 with minecraft:stick 2
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":38,"button":0}
+client-step 10 slot_click {"slot":5,"button":1}
+client-step 10 slot_click {"slot":8,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client screenshot {"name":"stone-tool-9"}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:dirt 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:stick 0
+expect Found 2 matching item
+
+# ordinary cobblestone control
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:cobblestone 1
+cmd item replace entity TestClient hotbar.1 with minecraft:stick 2
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":38,"button":0}
+client-step 10 slot_click {"slot":5,"button":1}
+client-step 10 slot_click {"slot":8,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone_shovel"}
+client screenshot {"name":"stone-tool-10"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:stone_shovel 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:cobblestone 0
+expect No items were found
+cmd clear TestClient minecraft:stick 0
+expect No items were found
+
+client assert_no_render_errors
+client disconnect
+stop
