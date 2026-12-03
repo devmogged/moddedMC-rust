@@ -20,6 +20,9 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
+mod manual;
+use manual::ManualOpen;
+
 const PREFIX: &str = "create:moddedmc/parts/logistics/";
 const HINGE: [f32; 3] = [0., 2. / 16., 3. / 16.];
 
@@ -115,6 +118,7 @@ struct Frog {
     anticipation: u8,
     force_poll: bool,
     style: Option<String>,
+    manual: ManualOpen,
 }
 
 impl Frog {
@@ -131,6 +135,7 @@ impl Frog {
             && self.incarnation.is_some()
             && !self.busy
             && self.anticipation == 0
+            && !self.manual.active()
             && !(time.wrapping_add(pos.x as u64).wrapping_add(pos.z as u64)).is_multiple_of(5)
         {
             return true;
@@ -146,6 +151,7 @@ impl Frog {
             self.previous_ticks = 0;
             self.style = None;
         }
+        self.manual.bind(before.incarnation);
         let origin = center(pos);
         let target = port
             .target
@@ -196,7 +202,24 @@ impl Frog {
             self.style = None;
         }
         let anticipation = f32::from(self.anticipation) / 10.;
-        let shape = pose(diff, progress, port.deposit, anticipation);
+        let mut shape = pose(diff, progress, port.deposit, anticipation);
+        if self.manual.tick(moddedmc_api::tick_count())
+            && let Some(effects) = EFFECTS.get()
+        {
+            effects.play_sound(
+                world,
+                origin,
+                "create:frogport_close",
+                SOUND_BLOCKS,
+                1.,
+                1.375,
+            );
+        }
+        shape.head = shape.head.max(self.manual.progress * 60.);
+        shape.tongue_length = shape.tongue_length.max(self.manual.progress * 0.25);
+        if target.is_none() && !busy {
+            shape.tongue_pitch = 0.;
+        }
         self.body.show(
             world,
             "create:moddedmc/parts/logistics/frogport/body",
@@ -309,6 +332,31 @@ fn start_effects(world: World<'_>, pos: Pos, port: &Port, target: Option<[f64; 3
 
 type Frogs = HashMap<usize, HashMap<Pos, Frog>>;
 static FROGS: Mutex<Option<Frogs>> = Mutex::new(None);
+
+pub(super) fn manual_opened(world: World<'_>, pos: Pos, incarnation: u64, viewer: &str) {
+    let mut frogs = FROGS.lock().unwrap_or_else(PoisonError::into_inner);
+    let frog = frogs
+        .get_or_insert_with(HashMap::new)
+        .entry(world.id())
+        .or_default()
+        .entry(pos)
+        .or_default();
+    frog.manual
+        .opened(incarnation, viewer, moddedmc_api::tick_count());
+    frog.force_poll = true;
+}
+
+pub(super) fn manual_view(world: World<'_>, pos: Pos, incarnation: u64, viewer: &str) {
+    let mut frogs = FROGS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(frog) = frogs
+        .as_mut()
+        .and_then(|worlds| worlds.get_mut(&world.id()))
+        .and_then(|frogs| frogs.get_mut(&pos))
+    {
+        frog.manual
+            .observe(incarnation, viewer, moddedmc_api::tick_count());
+    }
+}
 
 pub(super) fn notify(world: World<'_>, pos: Pos) {
     FROGS
