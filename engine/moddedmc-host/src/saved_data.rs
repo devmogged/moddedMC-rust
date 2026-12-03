@@ -1294,6 +1294,7 @@ pub fn flush_all() {
 mod tests {
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
     fn content_cell_cas_recovers_owner_and_cell_once() -> std::io::Result<()> {
         let stack = |count| ItemStack::new(count, &Item::DIAMOND).to_nbt().unwrap();
         let archive_image = |count| Nbt::from(stack(count)).write_canonical().to_vec();
