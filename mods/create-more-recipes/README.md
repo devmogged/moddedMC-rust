@@ -33,7 +33,7 @@ Run `tests/scenarios/ws4-cooler.txt` on a WS-4 port using WS-0's shared `pack-de
 
 ## Still missing
 
-- Smithing Press runtime: the released 240-tick belt processing cycle, RPM scaling, half-cycle timing and Java inventory NBT are modeled in `src/smithing_press.rs`; integration and runtime acceptance remain open.
+- Smithing Press: transport v2, exact vanilla recipe assembly, sided slots, whole-stack swaps, 240-tick cycle and restart. Fresh depot upgrade/trim scenarios passed. Custom manual ingredient roles (#992), client rendering and Java oracle remain open; belt/hopper acceptance passed.
 - Capturing live snow golems using the empty cooler requires the item-owner living-entity interaction host hook (#994). Spawner capture is already supported.
 - Moving cooler/conductor behavior, full renderer, animations, contextual collision shape, exact sound/particles and an original 1.21.1 NeoForge differential oracle run.
 

@@ -720,6 +720,11 @@ fn belt_processing(
                 lock_belt_outputs,
                 hold_remainder,
             } => {
+                // Transport V2 locked conversion holds both output and remainder.
+                // SmithingCallbacks clears the old fan-processing state first.
+                if lock_belt_outputs && hold_remainder {
+                    item.fan_processing = None;
+                }
                 let mut converted: Vec<_> = outputs
                     .into_iter()
                     .map(|value| {
