@@ -1558,14 +1558,6 @@ fn tick_projectile(
         // Both release entity-hit overrides return early when their owner
         // cannot be resolved. This also applies to nonliving siege targets.
         let Some(shooter) = causing else { break };
-        if !runtime
-            .apis
-            .effects
-            .teams_allow_damage(world, shooter, target_entity)
-        {
-            continue;
-        }
-        let damage = projectile.impact_damage(speed);
         let damage_type = if projectile.ammunition == Ammunition::BallistaBolt {
             "minecraft:arrow"
         } else {
@@ -1579,13 +1571,20 @@ fn tick_projectile(
                     .apis
                     .entities
                     .with_entity(world, target_entity, |target| {
-                        runtime.apis.mobs.hurt_from(
-                            target,
-                            actor.entity,
-                            owner,
-                            damage_type,
-                            damage,
-                        )
+                        let allowed =
+                            runtime
+                                .apis
+                                .effects
+                                .teams_allow_damage(world, shooter, target_entity);
+                        projectile_contact_damage(projectile.ammunition, allowed, || {
+                            runtime.apis.mobs.hurt_from(
+                                target,
+                                actor.entity,
+                                owner,
+                                damage_type,
+                                projectile.impact_damage(speed),
+                            )
+                        })
                     })
                     .flatten()
             })
@@ -1670,6 +1669,22 @@ fn tick_projectile(
         let _ = actor.set_data(&data);
     }
     true
+}
+
+/// A protected ally rejects a bolt (which bounces), but catapult rounds
+/// ignore the contact without consuming any damage or blast power.
+fn projectile_contact_damage(
+    ammunition: Ammunition,
+    team_allowed: bool,
+    hurt: impl FnOnce() -> Option<bool>,
+) -> Option<bool> {
+    if team_allowed {
+        hurt()
+    } else if ammunition == Ammunition::BallistaBolt {
+        Some(false)
+    } else {
+        None
+    }
 }
 
 fn bolt_stack() -> Option<Vec<u8>> {
@@ -2144,6 +2159,34 @@ moddedmc_api::export_mod!(SiegeWeapons);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn protected_allies_reject_bolts_without_damaging_or_spending_catapult_rounds() {
+        let mut damage_calls = 0;
+        for ammunition in [Ammunition::BallistaBolt, Ammunition::Cobble] {
+            let result = projectile_contact_damage(ammunition, false, || {
+                damage_calls += 1;
+                Some(true)
+            });
+            assert_eq!(
+                result,
+                if ammunition == Ammunition::BallistaBolt {
+                    Some(false)
+                } else {
+                    None
+                }
+            );
+        }
+        assert_eq!(damage_calls, 0);
+        assert_eq!(
+            projectile_contact_damage(Ammunition::BallistaBolt, true, || {
+                damage_calls += 1;
+                Some(true)
+            }),
+            Some(true)
+        );
+        assert_eq!(damage_calls, 1);
+    }
 
     #[test]
     fn recovered_bolt_merges_only_with_plain_nonfull_bolt_stacks() {

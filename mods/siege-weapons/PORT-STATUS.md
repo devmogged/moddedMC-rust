@@ -52,6 +52,8 @@ and audible client verification remain coordinator work.
 
 ## Known parity work remaining
 
+- Ballista bolts now bounce on a team-protected target rather than passing through it (BallistaProjectile.java:106–139); catapult rounds continue without spending damage on that contact. The host team predicate is reused; exact vehicle-passenger team resolution and runtime verification remain open.
+
 The reconciled queue branch passes strict Clippy and 41 unit tests. See
 [PARITY.md](PARITY.md) for the release registration inventory, implemented
 startup configuration, sound aliases and concrete queue dependencies. The two
