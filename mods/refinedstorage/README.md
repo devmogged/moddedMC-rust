@@ -369,9 +369,13 @@ card to test connectivity, redstone and restart independently of paid held-item
 installation. With the staged-hand CAS fix (#614), the survival scenario also
 binds, installs and retrieves the exact card, deposits items across the bridge,
 and verifies remote access after restart.
-The native world handle cannot look up another dimension, so interdimensional
-links remain unsupported. Original block status models and menu layout require
-client verification.
+The Transmitter exposes the release's inactive, error and active block states,
+recomputed on its scheduled tick from redstone, controller power and live
+receiver membership. Old facing-only states remain readable and normalize on
+load/tick. The stock models use lapis, redstone and emerald placeholders; the
+released artwork and menu layout still need client verification. Scoped
+loaded-world access exists, but interdimensional links remain unsupported
+until storage participants can be transacted across dimensions (#598, #541).
 
 The Constructor has persistent nine-slot item ghost filters, three scheduling
 modes (default, round robin and random), redstone settings, paid speed, stack
