@@ -89,7 +89,7 @@ impl State {
         self.burrowed = false;
         self.sand = None;
         self.burrowed_time = 0;
-        self.burrow_cooldown = self.burrow_cooldown.max(120 + (roll % 1200) as u16);
+        self.burrow_cooldown = 120 + (roll % 1200) as u16;
     }
     fn tick_dance(&mut self, playing: bool, roll: u64, cycle: bool) -> bool {
         if playing && !self.record_playing && self.weather_cooldown == 0 {
@@ -760,6 +760,28 @@ mod tests {
         s.stance = 0;
         s.hurt(19);
         assert_eq!(s.stance, 49);
+        s.finish_burrow(1199);
+        assert_eq!(s.burrow_cooldown, 1319);
+    }
+
+    #[test]
+    fn stopping_burrow_replaces_existing_cooldown() {
+        let mut s = State {
+            burrowed: true,
+            burrowed_time: 300,
+            sand: Some([1, 2, 3]),
+            burrow_cooldown: 269,
+            ..Default::default()
+        };
+        s.finish_burrow(0);
+        assert!(!s.burrowed);
+        assert_eq!(s.burrowed_time, 0);
+        assert_eq!(s.sand, None);
+        assert_eq!(s.burrow_cooldown, 120);
+        for _ in 0..120 {
+            s.advance();
+        }
+        assert_eq!(s.burrow_cooldown, 0);
         s.finish_burrow(1199);
         assert_eq!(s.burrow_cooldown, 1319);
     }
