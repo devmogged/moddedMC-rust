@@ -37,7 +37,7 @@ impl Look {
 
 fn slot_offset(slot: usize) -> [f32; 3] {
     [
-        if slot % 2 == 0 { 0.5 } else { 0. },
+        if slot.is_multiple_of(2) { 0.5 } else { 0. },
         0.,
         if slot < 2 { 0.5 } else { 0. },
     ]

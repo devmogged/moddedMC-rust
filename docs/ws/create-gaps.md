@@ -404,8 +404,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `logistics_factory::linked_gauge_status` exposes ordered exact filter stacks,
   quantities, demand, promises, satisfaction and release status colors to #71;
   display formatting and official-client verification remain separate. Unloaded-peer
-  cleanup, other mounting orientations, crafting UI, dynamic models
+  cleanup, crafting UI, connection rendering and exact indicator visuals
   and exact promise accounting across aliased inventories/unloads remain pending.
+  Individual panel models, active/passive and restocker variants, red/white
+  bulbs and exact filter item projections are implemented. The fresh/restart
+  `create-logistics-factory-visual.txt` log (`run/70-factory-visual-first`)
+  records the expected display entities, east/west mounting and cleanup on
+  wrench removal and support destruction, using artifact SHA-256
+  `AD6545FE2469090569F7BAEE69E4858DFCE796A9308E7E2869512A7C4AA8B9AA`.
+  Actual client appearance, additive bulb glow and dynamic shapes remain pending.
   Global table and stock observation performance need improvement; no crash-atomic claim.
 - Stock identity/cache slice: canonical vanilla double-chest identity for summaries,
   request allocation, restock exclusion and observation; save-global decoded network
