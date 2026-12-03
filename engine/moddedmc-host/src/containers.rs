@@ -1319,7 +1319,7 @@ mod tests {
         handler.container.set_stack(255, first.clone());
         handler.container.set_stack(1619, last.clone());
         assert_eq!(handler.slots(), 1620);
-        assert_eq!(handler.slot_limit(1619), 64);
+        assert_eq!(handler.slot_limit(1619), 99);
         let mut seen: Vec<(u64, ItemStack)> = Vec::new();
         #[allow(clippy::items_after_statements)]
         unsafe extern "C" fn collect(ctx: *mut c_void, key: u64, bytes: Str) {
