@@ -17,9 +17,11 @@ use pumpkin_core::{
         CanUpdateAtArgs, EmitsRedstonePowerArgs, ExplodeArgs, GetComparatorOutputArgs,
         GetRedstonePowerArgs, GetStateForNeighborUpdateArgs, ItemInputArgs, ItemOutputArgs,
         ItemOutputCandidatesArgs, NormalUseArgs, OnEntityCollisionArgs, OnLandedUponArgs,
-        OnNeighborUpdateArgs, OnPlaceArgs, OnScheduledTickArgs, PathComputationType, PlacedArgs,
-        PlayerPlacedArgs, PlayerWillDestroyArgs, RandomTickArgs, UseWithItemArgs,
+        OnNeighborUpdateArgs, OnPlaceArgs, OnProjectileHitArgs, OnScheduledTickArgs,
+        PathComputationType, PlacedArgs, PlayerPlacedArgs, PlayerWillDestroyArgs, RandomTickArgs,
+        UseWithItemArgs,
         blocks::{
+            candles::CandleBlock,
             iron_bars::IronBarsBlock,
             ladder::LadderBlock,
             redstone::{block_receives_redstone_power, get_redstone_power},
@@ -62,7 +64,7 @@ use pumpkin_data::{
     item_stack::ItemStack,
     map_color::MapColor,
     sound::Sound,
-    tag,
+    tag::{self, Taggable},
 };
 use pumpkin_nbt::{Nbt, compound::NbtCompound};
 use pumpkin_protocol::java::server::play::SUseItemOn;
@@ -4054,6 +4056,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn can_place_at(&self, args: CanPlaceAtArgs<'_>) -> bool {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            return CandleBlock.can_place_at(args);
+        }
         // Player placement checks the final candidate in player_block_permission,
         // after state selection and item component overrides.
         if (args.player.is_none() || args.use_item_on.is_none())
@@ -4082,6 +4087,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn can_update_at(&self, args: CanUpdateAtArgs<'_>) -> bool {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            return CandleBlock.can_update_at(args);
+        }
         if let Some(placement) =
             runtime_block(args.block.id).and_then(|block| block.native_placement)
         {
@@ -4109,6 +4117,9 @@ impl BlockBehaviour for Behaviour {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            return CandleBlock.get_state_for_neighbor_update(args);
+        }
         let Some(block) = runtime_block(args.block.id) else {
             return args.state_id;
         };
@@ -4166,6 +4177,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            return CandleBlock.on_place(args);
+        }
         let default = args.block.default_state.id;
         let Some(block) = RUNTIME
             .get()
@@ -4363,6 +4377,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn use_with_item(&self, args: UseWithItemArgs<'_>) -> BlockActionResult {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            return CandleBlock.use_with_item(args);
+        }
         let Some(callback) = use_block_callback(args.block) else {
             return BlockActionResult::PassToDefaultBlockAction;
         };
@@ -4429,11 +4446,21 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn explode(&self, args: ExplodeArgs<'_>) {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            CandleBlock.explode(args);
+            return;
+        }
         if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
             content_doors::explode(&args);
         }
         if runtime_block(args.block.id).is_some_and(|block| block.trapdoor) {
             crate::content_trapdoors::explode(&args);
+        }
+    }
+
+    fn on_projectile_hit(&self, args: OnProjectileHitArgs<'_>) {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            CandleBlock.on_projectile_hit(args);
         }
     }
 

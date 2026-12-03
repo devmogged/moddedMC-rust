@@ -234,6 +234,8 @@ To use the vanilla wall placement and neighbor rules, register the complete wall
 
 To register a two-block sliding door, provide all 64 iron-door physics states twice, with the same facing, half, hinge, open and powered values and an additional boolean `visible`. Start with a closed, unpowered, visible lower half. Use the closed iron template's shape for the closed visible state and register the open shape for the other states. The host places the upper half, updates both halves together, accepts hand use and wind charges, and pairs matching opposing hinges. Use lower-half loot and the `minecraft:doors` block tag for door placement and AI. Waxed copper door wire states carry the model independently of the physical state.
 
+To opt a content block into native candle behaviour, add it to the `minecraft:candles` block tag in the mod datapack. Register all 16 combinations of `candles=1..4`, `lit=true/false` and `waterlogged=true/false`, with the dry, unlit single candle first. Use matching candle physics templates for waterlogging and luminance (three per lit candle); state order otherwise does not matter. The tag enables stacking, support checks, ignition by vanilla ignition items and burning projectiles, and extinguishing by empty hand, water or wind charges. Extinguishing emits smoke; the mod supplies its models and any custom ambient particles. No new ABI table entries are required.
+
 ### Real content tables
 
 | Interface | Function | Contract |
