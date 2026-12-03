@@ -1,0 +1,14 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    "#minecraft:coals",
+    "#minecraft:coals",
+    "minecraft:blaze_powder"
+  ],
+  "results": [
+    {
+      "count": 3,
+      "id": "minecraft:gunpowder"
+    }
+  ]
+}

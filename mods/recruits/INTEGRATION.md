@@ -37,8 +37,11 @@ The source module contains:
   offer loaded-96-block army status, follow/hold/hold-here/return/wander/protect/work,
   aggression choices, forward/backward and optional `<color>` group order, each entity checked
   against the invoking player's server UUID. No global unloaded army claim.
-  `hold` (and the group bell) records each recruit's own post, while
-  `hold-here` records the invoking player's position. Army movement orders
+  Entering `hold` (including via the group bell) records each recruit's own post,
+  while `hold-here` records the invoking player's position. Repeating an active
+  `hold` preserves the saved post; `hold-here` can refresh it because the source
+  converts state 4 to 3 (`CommandEvents.java:115–127`;
+  `AbstractRecruitEntity.java:1007–1029`, Recruits 1.15.2). Army movement orders
   clear the current combat target after saving the new order; normal target
   acquisition can resume afterward. See `CommandEvents.java:61–67,115–127,183–190`.
   Forward/backward shift each unit's saved hold post ten blocks along the
@@ -169,8 +172,14 @@ Do not report any tests run until their actual output is inspected.
   attribute API before level-up healing and during the owned guard tick.
   This implements the cumulative intent of AbstractRecruitEntity.java:891–903,
   1433–1443; the source reuses modifier IDs, so literal duplicate-modifier
-  behavior is not reproduced. Cost recalculation and native level-up sound
-  remain unported.
+  behavior is not reproduced. Every completed XP threshold also increases
+  the persisted hire cost, including at level 20: previous cost plus twice
+  armor, truncated twice movement speed, four for the weapon, ten for an
+  offhand shield and twice the new level
+  (AbstractRecruitEntity.java:1630–1661). The calculation uses the port's
+  saved equipment and class/level speed; native custom modifiers and costs
+  beyond the existing 1,453 record bound are not reproduced. Dismissal cost
+  recalculation and native level-up sound remain unported.
 
 - Owned recruits now lose morale when unsaturated (hunger below 90 and
   morale above 35), lose two additional points when starving (hunger at most
@@ -209,8 +218,14 @@ Do not report any tests run until their actual output is inspected.
   Foreign-unit raid-only targeting and unconditional player protection remain
   deliberate restrictions until faction diplomacy is available.
 - `RecruitFollowOwnerGoal` uses squared start/stop distances 9 and 7 and
-  rejects spectators. `RecruitWanderGoal` records its current origin on start,
-  uses a 20-block land restriction and chooses new destinations every 200–249
+  rejects spectators. Ordinary follow eligibility is checked at ten-tick
+  intervals, staggered by entity ID in two-tick slots for Pumpkin's
+  alternating goal-start checks.
+  This approximates the source's per-goal last-check timestamp; a newly
+  eligible recruit may wait up to nine ticks for its slot
+  (`RecruitFollowOwnerGoal.java:27–45`). Active follow continuation and protect
+  formation checks are unchanged. `RecruitWanderGoal` records its current
+  origin on start, uses a 20-block land restriction and chooses new destinations every 200–249
   ticks. The port retains a separate transient wander origin and the saved
   hold/return anchor. Ground wandering samples up to ten horizontal offsets
   within the source's 10-block search range, with a one-block step allowance.

@@ -546,7 +546,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         if s.attack_frame == 8 {
             es.with_entity(world, id, |e| {
                 if valid_target(mob, e) {
-                    let amount = attack_damage(7.5, s.antlered, predator(e));
+                    let base = mobs::require_lifecycle()
+                        .ok()
+                        .and_then(|l| l.attribute_base(mob, "minecraft:attack_damage"))
+                        .unwrap_or(7.5) as f32;
+                    let amount = attack_damage(base, s.antlered, predator(e));
                     // EntityMoose.java:223-232 passes target-minus-self into vanilla knockback,
                     // whose subtraction pulls the target toward the moose.
                     if let Some(t) = e.view() {
@@ -817,5 +821,8 @@ mod tests {
         assert_eq!(attack_damage(7.5, false, false), 3.);
         assert_eq!(attack_damage(7.5, true, true), 2.);
         assert_eq!(attack_damage(7.5, false, true), 2.);
+        assert_eq!(attack_damage(11., true, false), 11.);
+        assert_eq!(attack_damage(11., false, false), 3.);
+        assert_eq!(attack_damage(11., true, true), 2.);
     }
 }

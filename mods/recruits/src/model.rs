@@ -553,8 +553,24 @@ impl Recruit {
         }
         self.xp = 0;
         self.level = self.level.saturating_add(1).min(20);
+        self.recalculate_cost();
         self.adjust_morale(20);
         true
+    }
+
+    /// AbstractRecruitEntity.java:1646–1661.
+    fn recalculate_cost(&mut self) {
+        let shield = self.equipment[1]
+            .as_deref()
+            .and_then(item_id)
+            .is_some_and(|id| id == "minecraft:shield");
+        let (armor, _) = self.armor_attributes();
+        let (_, _, _, speed_bonus) = self.level_bonuses();
+        let speed = ((self.class.profile().speed + speed_bonus) * 2.0) as u16;
+        let increase = u16::from(shield) * 10 + speed + 4 + armor as u16 * 2 + self.level * 2;
+        // shortcut: keep the existing persisted cost bound until the record
+        // supports the source's unbounded repeated cost increases.
+        self.cost = self.cost.saturating_add(increase).min(1453);
     }
 
     fn adjust_hunger(&mut self, sixtieths: i16) {
@@ -920,6 +936,31 @@ mod tests {
         unit.xp = 249;
         assert!(unit.reward_melee_attempt());
         assert_eq!((unit.xp, unit.level), (0, 20));
+    }
+
+    #[test]
+    fn xp_threshold_recalculates_persisted_hire_cost() {
+        // AbstractRecruitEntity.java:1630–1661.
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        unit.equipment[1] = stack("minecraft:shield");
+        unit.equipment[2] = stack("minecraft:diamond_boots");
+        unit.xp = 248;
+        assert!(!unit.reward_melee_attempt());
+        assert_eq!(unit.cost, 4);
+        assert!(unit.reward_melee_attempt());
+        // Previous cost 4 + shield 10 + weapon 4 + armor 6 + level 4.
+        assert_eq!(unit.cost, 28);
+        let mut unit = Recruit::decode(&unit.encode()).unwrap();
+        unit.equipment[1] = None;
+        unit.equipment[2] = None;
+        unit.level = 20;
+        unit.xp = 249;
+        assert!(unit.reward_melee_attempt());
+        assert_eq!(unit.cost, 72);
+        unit.cost = 1450;
+        unit.xp = 249;
+        assert!(unit.reward_melee_attempt());
+        assert_eq!(Recruit::decode(&unit.encode()).unwrap().cost, 1453);
     }
 
     #[test]

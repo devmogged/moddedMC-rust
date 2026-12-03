@@ -153,9 +153,8 @@ fn contents_fit(raw: &[u8], rows: u64, base: u32) -> bool {
         match tank::field(raw, "sophisticatedbackpacks:battery") {
             None => return false,
             Some(Some(_)) => {
-                return battery::Battery::decode(raw).is_some_and(|state| {
-                    u128::from(state.stored) * 64 <= u128::from(rows * 10_000) * u128::from(base)
-                });
+                return battery::Battery::decode(raw)
+                    .is_some_and(|state| state.stored <= battery::capacity_for(rows, base));
             }
             Some(None) => {}
         }
@@ -168,14 +167,13 @@ fn contents_fit(raw: &[u8], rows: u64, base: u32) -> bool {
         Some(Value::Compound(components)) => components,
         _ => return false,
     };
-    let (amount, capacity) = if kind == "battery_upgrade" {
-        (
-            components
-                .get("sophisticatedcore:energy_stored")
-                .map_or(Some(0), number),
-            rows * 10_000,
-        )
-    } else {
+    if kind == "battery_upgrade" {
+        return components
+            .get("sophisticatedcore:energy_stored")
+            .map_or(Some(0), number)
+            .is_some_and(|amount| amount <= u64::from(battery::capacity_for(rows, base)));
+    }
+    let (amount, capacity) = {
         let amount = match components.get("sophisticatedcore:fluid_contents") {
             None => Some(0),
             Some(Value::Compound(fluid)) => fluid.get("amount").and_then(number),

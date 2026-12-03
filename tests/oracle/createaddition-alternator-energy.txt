@@ -1,0 +1,58 @@
+# Java 1.7.2 alternator output parity. Both receivers are inhibited so FE remains observable.
+# Create returns zero live speed during freeze even on stepped ticks. Sprint unfreezes;
+# the scoreboard confirms the exact elapsed game ticks (2 then 5).
+start
+cmd forceload add 0 0 15 15
+await-cmd 30 Test passed && execute if loaded 2 150 2 if loaded 8 150 2
+cmd tick freeze
+await 8 The game is frozen
+cmd setblock 2 150 2 create:creative_motor[facing=east]
+cmd setblock 3 150 2 createaddition:alternator[facing=east]
+cmd setblock 3 151 2 createaddition:electric_pump[facing=up,powered=false,waterlogged=false]
+cmd setblock 4 151 2 minecraft:redstone_block
+cmd setblock 8 150 2 create:creative_motor[facing=east]
+cmd setblock 9 150 2 createaddition:alternator[facing=east]
+cmd setblock 9 151 2 createaddition:electric_pump[facing=up,powered=false,waterlogged=false]
+cmd setblock 10 151 2 minecraft:redstone_block
+cmd data merge block 2 150 2 {ScrollValue:16}
+cmd data merge block 8 150 2 {ScrollValue:-16}
+cmd tick step 8
+wait 1
+await-cmd 5 3, 150, 2 has the following block data: 16(?:\.0)?f?$ && data get block 3 150 2 Speed
+await-cmd 5 9, 150, 2 has the following block data: -16(?:\.0)?f?$ && data get block 9 150 2 Speed
+cmd data merge block 3 151 2 {energy:0,Active:0b}
+cmd data merge block 9 151 2 {energy:0,Active:0b}
+cmd scoreboard objectives add ca_ticks dummy
+cmd execute store result score before ca_ticks run time query gametime
+cmd tick sprint 1
+wait 1
+cmd execute store result score elapsed ca_ticks run time query gametime
+cmd scoreboard players operation elapsed ca_ticks -= before ca_ticks
+await-cmd 5 Test passed && execute if score elapsed ca_ticks matches 2
+await-cmd 5 3, 151, 2 has the following block data: 44$ && data get block 3 151 2 energy
+await-cmd 5 9, 151, 2 has the following block data: 44$ && data get block 9 151 2 energy
+cmd execute store result score before ca_ticks run time query gametime
+cmd tick sprint 4
+wait 1
+cmd execute store result score elapsed ca_ticks run time query gametime
+cmd scoreboard players operation elapsed ca_ticks -= before ca_ticks
+await-cmd 5 Test passed && execute if score elapsed ca_ticks matches 5
+await-cmd 5 3, 151, 2 has the following block data: 154$ && data get block 3 151 2 energy
+await-cmd 5 9, 151, 2 has the following block data: 154$ && data get block 9 151 2 energy
+cmd setblock 2 150 2 minecraft:air
+cmd setblock 8 150 2 minecraft:air
+cmd execute store result score before ca_ticks run time query gametime
+cmd tick sprint 4
+wait 1
+await-cmd 5 3, 150, 2 has the following block data: 0(?:\.0)?f?$ && data get block 3 150 2 Speed
+await-cmd 5 9, 150, 2 has the following block data: 0(?:\.0)?f?$ && data get block 9 150 2 Speed
+await-cmd 5 3, 151, 2 has the following block data: 154$ && data get block 3 151 2 energy
+await-cmd 5 9, 151, 2 has the following block data: 154$ && data get block 9 151 2 energy
+cmd save-all flush
+stop
+start
+cmd forceload add 0 0 15 15
+await-cmd 30 Test passed && execute if loaded 2 150 2 if loaded 8 150 2
+await-cmd 5 3, 151, 2 has the following block data: 154$ && data get block 3 151 2 energy
+await-cmd 5 9, 151, 2 has the following block data: 154$ && data get block 9 151 2 energy
+stop
