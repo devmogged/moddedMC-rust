@@ -10,7 +10,7 @@ import java.util.concurrent.CompletableFuture;
 /** Bounded JSONL codec shared by the loopback transport and its unit tests. */
 public final class Wire {
     public static final int MAX_LINE = 1 << 20;
-    public static final Gson GSON = new Gson();
+    public static final Gson GSON = new GsonBuilder().serializeNulls().create();
     public record Request(String id, String command, JsonObject args, int timeoutMs,
                    long deadline, CompletableFuture<JsonObject> reply) {}
 
