@@ -140,6 +140,14 @@ Do not report any tests run until their actual output is inspected.
   RecruitEatGoal.java:28–35). Hunger still aggregates the source's fractional
   per-second decrease into whole points per minute; native morale potion
   effects and inventory eating remain separate gaps.
+- Direct owner feeding now accepts native food components instead of only
+  bread and cooked beef, excluding the source default blacklist (poisonous
+  potato, spider eye and pufferfish). Healing uses saturation; hunger below
+  90 increases by five times nutrition plus saturation, capped at 100.
+  Hunger and the source 2.5-point morale gain round to whole points in the
+  existing state format. This is still manual feeding, not inventory-driven
+  eating or synchronized item-use animation. See AbstractRecruitEntity.java:
+  2296–2303, RecruitsServerConfig.java:97–98 and RecruitEatGoal.java:79–100.
 - `AbstractRecruitEntity.shouldAttackOnNeutral` allows monsters; the port
   searches visible monsters in neutral mode, while passive never attacks.
   `RecruitRangedBowAttackGoal` and `RecruitMeleeAttackGoal` drop blocked

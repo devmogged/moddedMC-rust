@@ -559,6 +559,16 @@ impl Recruit {
         current != i16::from(self.morale)
     }
 
+    /// RecruitEatGoal.java:79–100. The persisted counters use whole points.
+    pub fn eat(&mut self, nutrition: i32, saturation: f32) {
+        if self.hunger < 90 {
+            self.hunger = (f32::from(self.hunger) + nutrition as f32 * 5.0 + saturation)
+                .round()
+                .clamp(0.0, 100.0) as u8;
+        }
+        self.morale = self.morale.saturating_add(3).min(100);
+    }
+
     pub fn attack_multiplier(&self) -> f32 {
         if self.morale < 20 {
             0.5
@@ -874,6 +884,22 @@ mod tests {
         let mut noble = Recruit::new(Class::Noble, [0., 64., 0.]);
         noble.morale = 10;
         assert!(!noble.update_morale(true));
+    }
+
+    #[test]
+    fn feeding_uses_food_properties_and_respects_saturation() {
+        // RecruitEatGoal.java:79–100; whole-point storage rounds 2.5 to 3.
+        let mut soldier = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        soldier.hunger = 20;
+        soldier.morale = 40;
+        soldier.eat(5, 6.0);
+        assert_eq!((soldier.hunger, soldier.morale), (51, 43));
+        soldier.eat(8, 12.8);
+        assert_eq!((soldier.hunger, soldier.morale), (100, 46));
+        soldier.hunger = 90;
+        soldier.morale = 99;
+        soldier.eat(5, 6.0);
+        assert_eq!((soldier.hunger, soldier.morale), (90, 100));
     }
 
     #[test]
