@@ -325,6 +325,8 @@ pub enum InteractionExtension {
     HandBlockTransaction,
     HandEntityTransaction,
     HandArchiveTransaction,
+    /// `Interaction::on_use_living`.
+    LivingItemUse,
 }
 
 /// Called before vanilla block growth; a true result handles the application.
@@ -585,6 +587,7 @@ pub struct UseMob<'a> {
 pub type UseMobCallback = fn(&mut UseMob<'_>) -> UseResult;
 static USE_MOB: OnceLock<UseMobCallback> = OnceLock::new();
 static USE_ACTOR: OnceLock<UseMobCallback> = OnceLock::new();
+static USE_LIVING: OnceLock<UseMobCallback> = OnceLock::new();
 
 unsafe extern "C" fn use_mob(
     world: abi::WorldRef,
@@ -604,6 +607,16 @@ unsafe extern "C" fn use_actor(
     context: *const abi::UseMob,
 ) -> i32 {
     dispatch_entity_use(&USE_ACTOR, world, player, stack, actor, context)
+}
+
+unsafe extern "C" fn use_living(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    target: abi::EntityRef,
+    context: *const abi::UseMob,
+) -> i32 {
+    dispatch_entity_use(&USE_LIVING, world, player, stack, target, context)
 }
 
 fn dispatch_entity_use(
@@ -1251,6 +1264,10 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, stack_write_journaled),
                 "moddedmc:interaction.stack_write_journaled",
             ),
+            InteractionExtension::LivingItemUse => (
+                std::mem::offset_of!(abi::InteractionV1, on_use_living),
+                "moddedmc:interaction.living_item_use",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1412,6 +1429,25 @@ impl Interaction {
         // SAFETY: extension size was checked and registration is live.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_use_actor).read())(reg.reg, use_actor)
+        })
+    }
+
+    /// Use this mod's content items on living entities, including vanilla mobs.
+    /// The target is in `UseMob::mob`. Return Pass without side effects to allow
+    /// the target's interaction. Success and Consume publish the changed hand.
+    pub fn on_use_living(
+        self,
+        reg: &mut Registry<'_>,
+        callback: UseMobCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::LivingItemUse)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        USE_LIVING
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: extension size was checked and registration is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_use_living).read())(reg.reg, use_living)
         })
     }
 

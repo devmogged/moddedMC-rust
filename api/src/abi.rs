@@ -699,6 +699,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, compare_hand_block), 264);
         assert_eq!(offset_of!(InteractionV1, stack_write_journaled), 272);
         assert_eq!(offset_of!(InteractionV1, compare_hand_entity), 280);
+        assert_eq!(offset_of!(InteractionV1, on_use_living), 288);
+        assert_eq!(size_of::<InteractionV1>(), 296);
         assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
         assert_eq!(
             offset_of!(EquippedArchiveTransactionV1, compare_item_use),
@@ -2167,6 +2169,8 @@ pub struct InteractionV1 {
         replacement: Str,
         payload: *const ActorPayloadEdit,
     ) -> bool,
+    /// Right-click with this mod's content item on a living entity, before target interaction.
+    pub on_use_living: unsafe extern "C" fn(reg: Reg, callback: UseMobFn) -> i32,
 }
 
 /// The actor is null for dispenser use. True skips vanilla growth.
