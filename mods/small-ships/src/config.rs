@@ -26,6 +26,7 @@ pub struct Config {
     pub sail_damage_enable: bool,
     pub ship_general_biome_modifier: f64,
     pub ship_general_container_modifier: f64,
+    pub ship_general_cannon_modifier: f64,
     pub ship_modifier_cog_biome: BiomeAffinity,
     pub ship_modifier_brigg_biome: BiomeAffinity,
     pub ship_modifier_galley_biome: BiomeAffinity,
@@ -51,6 +52,7 @@ impl Default for Config {
             sail_damage_enable: true,
             ship_general_biome_modifier: 20.,
             ship_general_container_modifier: 10.,
+            ship_general_cannon_modifier: 2.5,
             ship_modifier_cog_biome: BiomeAffinity::Cold,
             ship_modifier_brigg_biome: BiomeAffinity::Cold,
             ship_modifier_galley_biome: BiomeAffinity::Warm,
@@ -76,6 +78,7 @@ impl Config {
             && (0. ..=600.).contains(&self.ship_general_despawn_time_sunken)
             && (0. ..=500.).contains(&self.ship_general_biome_modifier)
             && (-500. ..=500.).contains(&self.ship_general_container_modifier)
+            && (-500. ..=500.).contains(&self.ship_general_cannon_modifier)
     }
 
     // SmallShipsConfig.java:274-275; ContainerShip.java:415-418.
