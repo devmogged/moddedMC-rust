@@ -710,6 +710,45 @@ struct Pack {
 
 type CarrierVariants = BTreeMap<&'static str, BTreeMap<String, Value>>;
 
+type ShapeBoxes = Vec<[f64; 6]>;
+const FULL_CARRIER_BOX: [f64; 6] = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+
+#[derive(Default)]
+struct CarrierShapeCatalog {
+    candidates: BTreeMap<u16, Option<ShapeBoxes>>,
+    partial: BTreeSet<u16>,
+}
+
+impl CarrierShapeCatalog {
+    fn record(&mut self, carrier: u16, boxes: ShapeBoxes) {
+        let shape = (!boxes.is_empty() && !boxes.contains(&FULL_CARRIER_BOX)).then_some(boxes);
+        if shape.is_some() {
+            self.partial.insert(carrier);
+        }
+        self.candidates
+            .entry(carrier)
+            .and_modify(|previous| {
+                if *previous != shape {
+                    *previous = None;
+                }
+            })
+            .or_insert(shape);
+    }
+
+    fn finish(self) -> BTreeMap<u16, ShapeBoxes> {
+        self.candidates
+            .into_iter()
+            .filter(|(carrier, _)| self.partial.contains(carrier))
+            .map(|(carrier, shape)| {
+                // Different native shapes share this wire state. Keep vanilla selection
+                // and collision while disabling its false render occlusion. Exact
+                // position-specific shapes are tracked in #1370.
+                (carrier, shape.unwrap_or_else(|| vec![FULL_CARRIER_BOX]))
+            })
+            .collect()
+    }
+}
+
 #[derive(serde::Deserialize)]
 #[serde(untagged)]
 enum MergePart {
@@ -1953,7 +1992,7 @@ impl Pack {
             &Block::BEEHIVE,
             &Block::BEE_NEST,
         ];
-        let mut shapes = BTreeMap::new();
+        let mut shapes = CarrierShapeCatalog::default();
         for block in blocks
             .iter()
             .filter_map(|assets| Block::from_name(&assets.id))
@@ -1963,22 +2002,20 @@ impl Pack {
                     continue;
                 };
                 let carrier = entry.carrier.vanilla_view().to_block();
-                let full = entry.shape.iter().any(|b| {
-                    [b.min.x, b.min.y, b.min.z] == [0.0; 3]
-                        && [b.max.x, b.max.y, b.max.z] == [1.0; 3]
-                });
-                if entry.shape.is_empty() || full || !pool.contains(&carrier) {
+                if !pool.contains(&carrier) {
                     continue;
                 }
-                shapes.entry(entry.carrier.as_u16()).or_insert_with(|| {
+                shapes.record(
+                    entry.carrier.as_u16(),
                     entry
                         .shape
                         .iter()
                         .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
-                        .collect::<Vec<_>>()
-                });
+                        .collect(),
+                );
             }
         }
+        let shapes = shapes.finish();
         if !shapes.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/carrier_shapes.json",
@@ -2430,7 +2467,7 @@ mod face_uv_tests {
 
 #[cfg(test)]
 mod stock_carrier_model_tests {
-    use super::{Block, block_variant, stock_carrier_model};
+    use super::{Block, CarrierShapeCatalog, FULL_CARRIER_BOX, block_variant, stock_carrier_model};
     use pumpkin_data::block_properties::{Half, HorizontalFacing, OakTrapdoorLikeProperties};
 
     #[test]
@@ -2466,6 +2503,26 @@ mod stock_carrier_model_tests {
                 assert_eq!(actual["y"], y);
             }
         }
+    }
+
+    #[test]
+    fn shared_carriers_do_not_inherit_an_unrelated_partial_shape() {
+        let plate = [0.0, 0.0, 0.0, 1.0, 0.0625, 1.0];
+        let shaft = [0.0, 0.3125, 0.3125, 1.0, 0.6875, 0.6875];
+        let mut catalog = CarrierShapeCatalog::default();
+        catalog.record(1, vec![plate]);
+        catalog.record(1, vec![shaft]);
+        catalog.record(1, vec![plate]);
+        catalog.record(2, vec![shaft]);
+        catalog.record(2, vec![shaft]);
+        catalog.record(3, vec![]);
+        catalog.record(3, vec![shaft]);
+        catalog.record(4, vec![FULL_CARRIER_BOX]);
+        let shapes = catalog.finish();
+        assert_eq!(shapes[&1], vec![FULL_CARRIER_BOX]);
+        assert_eq!(shapes[&2], vec![shaft]);
+        assert_eq!(shapes[&3], vec![FULL_CARRIER_BOX]);
+        assert!(!shapes.contains_key(&4));
     }
 }
 
