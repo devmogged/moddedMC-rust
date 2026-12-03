@@ -1,7 +1,7 @@
 //! Create 6.0.10 FactoryPanelConnection and FactoryPanelRenderer path projection.
 use super::{
-    Compound, Connection, GaugeState, SLOTS, SupportState, boolean, ingredient_status_color,
-    integer, list, near, snapshot, support_state,
+    Compound, Connection, GaugeState, RequestFeedback, SLOTS, SupportState, boolean,
+    ingredient_status_color, integer, list, near, snapshot, support_state,
 };
 use crate::{
     belt_tunnel::read,
@@ -108,6 +108,7 @@ struct Status {
     satisfied: bool,
     promised: bool,
     powered: bool,
+    waiting: bool,
     color: u32,
 }
 
@@ -118,6 +119,7 @@ impl Status {
             satisfied: boolean(panel, "Satisfied"),
             promised: boolean(panel, "PromisedSatisfied"),
             powered: boolean(panel, "RedstonePowered"),
+            waiting: boolean(panel, "Waiting"),
             color: ingredient_status_color(panel, restocker),
         }
     }
@@ -171,6 +173,26 @@ impl Style {
             },
         }
     }
+
+    fn pulse(&mut self, status: Status, glow: f32, success: bool) {
+        if status.powered || status.waiting || status.satisfied || glow <= 0. {
+            return;
+        }
+        let p = 1. - (1. - glow) * (1. - glow);
+        let target = if success { 0xEAF2EC } else { 0xE5654B };
+        self.color = mix_color(self.color, target, p);
+        if !status.promised {
+            self.height += if success { p } else { 2. * p };
+        }
+    }
+}
+
+fn mix_color(from: u32, to: u32, p: f32) -> u32 {
+    [16, 8, 0].into_iter().fold(0, |color, shift| {
+        let a = ((from >> shift) & 255) as f32;
+        let b = ((to >> shift) & 255) as f32;
+        color | (((a + (b - a) * p) as u32) << shift)
+    })
 }
 
 struct Path {
@@ -178,6 +200,7 @@ struct Path {
     source_slot: usize,
     bend: i32,
     support: bool,
+    success: bool,
     directions: Vec<Direction>,
 }
 
@@ -189,6 +212,7 @@ pub(super) struct PanelConnections {
     status: Option<Status>,
     paths: Vec<Path>,
     displays: Vec<ModelDisplay>,
+    glow: f32,
 }
 
 impl PanelConnections {
@@ -206,7 +230,7 @@ impl PanelConnections {
         state: GaugeState,
         slot: usize,
         panel: &Compound,
-        (restocker, refresh): (bool, bool),
+        (restocker, refresh, feedback): (bool, bool, &RequestFeedback),
     ) {
         let targets = panel.get("TargetedBy");
         let links = panel.get("TargetedByLinks");
@@ -224,7 +248,28 @@ impl PanelConnections {
         let changed_paths =
             changed_mounting || targets != self.targets.as_ref() || links != self.links.as_ref();
         let status = Status::read(panel, restocker);
-        if !changed_paths && self.status == Some(status) && !refresh {
+        let previous_glow = self.glow;
+        let target = if status.powered || status.satisfied {
+            1.
+        } else {
+            0.
+        };
+        self.glow = if feedback.is_empty() {
+            let next = previous_glow + (target - previous_glow) * 0.175;
+            if (next - target).abs() < 0.001 {
+                target
+            } else {
+                next
+            }
+        } else {
+            1.
+        };
+        let pulse_changed = !feedback.is_empty()
+            || (!status.powered
+                && !status.waiting
+                && !status.satisfied
+                && previous_glow != self.glow);
+        if !changed_paths && self.status == Some(status) && !refresh && !pulse_changed {
             return;
         }
         let rotation = rotation(state);
@@ -282,6 +327,7 @@ impl PanelConnections {
                         source_slot,
                         bend,
                         support,
+                        success: true,
                         directions,
                     })
                 })
@@ -290,9 +336,18 @@ impl PanelConnections {
             self.links = links.cloned();
             self.mounting = Some(mounting);
         }
+        for path in &mut self.paths {
+            if !path.support
+                && let Some((_, success)) = feedback
+                    .iter()
+                    .find(|(source, _)| *source == (path.source, path.source_slot))
+            {
+                path.success = *success;
+            }
+        }
         let mut index = 0;
         for path in &self.paths {
-            let style = Style::new(
+            let mut style = Style::new(
                 status,
                 if path.support {
                     support_state(read(world, path.source))
@@ -300,6 +355,9 @@ impl PanelConnections {
                     None
                 },
             );
+            if !path.support {
+                style.pulse(status, self.glow, path.success);
+            }
             let mut travelled = [0, 0];
             for (i, &direction) in path.directions.iter().enumerate() {
                 let step = direction.step();
@@ -372,6 +430,49 @@ impl PanelConnections {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn request_pulse_matches_release_colors_and_height() {
+        let mut status = Status {
+            amount: 1,
+            satisfied: false,
+            promised: false,
+            powered: false,
+            waiting: false,
+            color: 0x3D6EBD,
+        };
+        let mut success = Style::new(status, None);
+        success.pulse(status, 1., true);
+        assert_eq!(success.color, 0xEAF2EC);
+        assert_eq!(success.height, 4.);
+        let mut failure = Style::new(status, None);
+        failure.pulse(status, 1., false);
+        assert_eq!(failure.color, 0xE5654B);
+        assert_eq!(failure.height, 5.);
+        let mut decay = Style::new(status, None);
+        decay.pulse(status, 0.5, true);
+        assert_eq!(decay.color, mix_color(status.color, 0xEAF2EC, 0.75));
+        assert_eq!(decay.height, 3.75);
+        status.promised = true;
+        let mut promised = Style::new(status, None);
+        promised.pulse(status, 1., false);
+        assert_eq!(promised.height, 2.);
+        assert_eq!(promised.color, 0xE5654B);
+        status.waiting = true;
+        let mut waiting = Style::new(status, None);
+        waiting.pulse(status, 1., true);
+        assert_eq!(waiting.color, status.color);
+        status.waiting = false;
+        status.satisfied = true;
+        let mut satisfied = Style::new(status, None);
+        satisfied.pulse(status, 1., false);
+        assert_eq!(satisfied.color, status.color);
+        status.satisfied = false;
+        status.powered = true;
+        let mut powered = Style::new(status, None);
+        powered.pulse(status, 1., false);
+        assert_eq!(powered.color, status.color);
+    }
 
     #[test]
     fn local_half_grid_round_trips_all_mounts_and_slots() {
