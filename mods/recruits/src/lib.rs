@@ -74,6 +74,7 @@ impl Mod for Recruits {
         content.require_block_material()?;
         content.require_extension(WorldExtension::CollisionShape)?;
         content.require_extension(WorldExtension::Dimension)?;
+        content.require_extension(WorldExtension::MobWorldQueries)?;
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
         let mob_health = mobs::require_health()?;

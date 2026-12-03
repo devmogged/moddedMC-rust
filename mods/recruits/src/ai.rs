@@ -306,13 +306,6 @@ fn line_of_sight(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
     true
 }
 
-fn effective_ranged_damage(state: &Recruit) -> f32 {
-    (state.weapon_damage_bonus().max(4.0)
-        + state.class.profile().damage
-        + f32::from(state.level - 1) * 0.10)
-        * state.attack_multiplier()
-}
-
 fn target_range(state: &Recruit) -> f64 {
     if state.is_ranged_weapon() {
         state.class.profile().follow_range
@@ -603,7 +596,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 }) {
                     last.insert(mob.id(), now);
                     drop(last);
-                    crate::ranged::fire(world, mob, target, state, effective_ranged_damage(state));
+                    crate::ranged::fire(world, mob, target, state);
                 }
             } else if distance > attack_distance {
                 let _ = ai.walk_to(mob, enemy, if distance > 8. { 1.2 } else { 1.0 });

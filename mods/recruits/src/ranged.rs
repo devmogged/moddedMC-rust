@@ -7,7 +7,7 @@ use std::{
 
 use moddedmc_api::{
     Pos,
-    content::{ContentEvent, World},
+    content::{ContentEvent, Difficulty, World},
     entities::Entity,
     mobs::ProjectileStep,
 };
@@ -27,7 +27,7 @@ struct Shot {
     shooter: i32,
     owner: [u8; 16],
     velocity: [f64; 3],
-    damage: f32,
+    base_damage: f64,
     age: u8,
 }
 
@@ -117,6 +117,30 @@ fn sample(seed: &mut u64) -> f64 {
     ((z ^ (z >> 31)) >> 11) as f64 / (1_u64 << 53) as f64
 }
 
+// BowmanEntity.java:163-166,199-201; NomadEntity.java:113-115;
+// CrossbowWeapon.java:58-60. Full draw supplies power 1 to getMobArrow.
+// Vanilla mob-arrow base and impact rounding follow Pumpkin's abstract arrow.
+fn base_damage(class: Class, difficulty: Difficulty, ammo_power: u32, seed: &mut u64) -> f64 {
+    let difficulty = match difficulty {
+        Difficulty::Peaceful => 0.,
+        Difficulty::Easy => 1.,
+        Difficulty::Normal => 2.,
+        Difficulty::Hard => 3.,
+    };
+    let vanilla = 2. + difficulty * 0.11 + 0.57425 * (sample(seed) - sample(seed));
+    vanilla
+        + match class {
+            Class::Crossbowman => 0.,
+            Class::Nomad => f64::from(ammo_power) * 0.5 + 0.5 + 1.3,
+            _ => f64::from(ammo_power) * 0.5 + 0.5 + 1.,
+        }
+}
+
+fn impact_damage(base: f64, velocity: [f64; 3]) -> f32 {
+    let speed = velocity.iter().map(|v| v * v).sum::<f64>().sqrt();
+    (speed * base).clamp(0., f64::from(i32::MAX)).ceil() as f32
+}
+
 fn aim(
     class: Class,
     from: [f64; 3],
@@ -145,13 +169,7 @@ fn aim(
         .then(|| d.map(|x| (x / len + spread * (sample(seed) - sample(seed))) * force))
 }
 
-pub(crate) fn fire(
-    world: World<'_>,
-    shooter: Entity<'_>,
-    target: i32,
-    state: &Recruit,
-    damage: f32,
-) {
+pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &Recruit) {
     let (Some(mobs), Some(entities), Some(dimension), Some(owner), Some(view)) = (
         MOBS.get(),
         ENTITIES.get(),
@@ -188,6 +206,10 @@ pub(crate) fn fire(
         .sum();
     let mut seed =
         moddedmc_api::tick_count().wrapping_mul(0x9e3779b97f4a7c15) ^ shooter.id() as u64;
+    let Some(difficulty) = world.difficulty() else {
+        return;
+    };
+    let base_damage = base_damage(state.class, difficulty, 0, &mut seed);
     let Some(velocity) = aim(
         state.class,
         from,
@@ -214,7 +236,7 @@ pub(crate) fn fire(
             shooter: shooter.id(),
             owner,
             velocity,
-            damage,
+            base_damage,
             age: 0,
         });
 }
@@ -287,7 +309,7 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                                     arrow,
                                     shooter,
                                     "minecraft:arrow",
-                                    shot.damage * multiplier,
+                                    impact_damage(shot.base_damage, shot.velocity) * multiplier,
                                 ) == Some(true)
                                     && enemy.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
                             })
@@ -347,6 +369,23 @@ mod tests {
         assert_eq!(height_factor(Class::Crossbowman, 2500.), 0.3);
         assert_eq!(launch_speed(Class::Bowman, 2500.), 1.9);
         assert!((launch_speed(Class::Nomad, 4001.) - 2.071).abs() < 1e-9);
+    }
+
+    #[test]
+    fn source_damage_uses_ammunition_power_class_and_impact_speed() {
+        let crossbow = base_damage(Class::Crossbowman, Difficulty::Normal, 0, &mut 0);
+        let bow = base_damage(Class::Bowman, Difficulty::Normal, 0, &mut 0);
+        let nomad = base_damage(Class::Nomad, Difficulty::Normal, 0, &mut 0);
+        assert!((bow - crossbow - 1.5).abs() < 1e-9);
+        assert!((nomad - crossbow - 1.8).abs() < 1e-9);
+        assert!(
+            (base_damage(Class::Bowman, Difficulty::Normal, 3, &mut 0) - bow - 1.5).abs() < 1e-9
+        );
+        assert!(
+            (base_damage(Class::Bowman, Difficulty::Hard, 0, &mut 0) - bow - 0.11).abs() < 1e-9
+        );
+        assert_eq!(impact_damage(3.5, [1.9, 0., 0.]), 7.);
+        assert_eq!(impact_damage(3.5, [1., 0., 0.]), 4.);
     }
 
     #[test]
