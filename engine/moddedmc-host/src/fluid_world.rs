@@ -694,7 +694,7 @@ mod handler_tests {
 
     #[tokio::test]
     async fn vanilla_fluid_heights_and_surface_clip() -> std::io::Result<()> {
-        use pumpkin_data::block_properties::{BlockProperties, WaterLikeProperties};
+        use pumpkin_data::block_properties::WaterLikeProperties;
 
         let folder = std::env::temp_dir().join(format!("moddedmc-fluid-{}", uuid::Uuid::new_v4()));
         let dimension = Dimension::OVERWORLD.clone();
