@@ -669,10 +669,19 @@ pub fn use_item(context: &mut UseItem<'_>) -> UseResult {
     if context.item != DUST {
         return UseResult::Pass;
     }
-    let (Some(view), Ok(effects)) = (context.player.and_then(|p| p.view()), effects::require())
-    else {
+    let (Some(player), Ok(effects)) = (context.player, effects::require()) else {
         return UseResult::Fail;
     };
+    let Some(view) = player.view() else {
+        return UseResult::Fail;
+    };
+    // ItemBearDust.java:25–31 emits a vibration before playing the sound.
+    effects.emit_game_event(
+        context.world,
+        "minecraft:item_interact_start",
+        view.position,
+        Some(player.id()),
+    );
     effects.play_sound(
         context.world,
         view.position,
@@ -682,6 +691,9 @@ pub fn use_item(context: &mut UseItem<'_>) -> UseResult {
         0.9 + super::random(10000) as f32 * 0.00002,
     );
     context.cooldown(3);
+    if let Ok(mobs) = mobs::require() {
+        let _ = mobs.award_stat(player, "minecraft:used", DUST, 1);
+    }
     UseResult::Success
 }
 
