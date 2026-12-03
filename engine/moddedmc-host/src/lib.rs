@@ -56,6 +56,7 @@ mod stacks;
 mod stats;
 mod tags;
 mod trade_compost;
+mod worldgen_features;
 mod worldgen_groups;
 mod worldgen_lookup;
 
@@ -189,6 +190,7 @@ pub struct Staging<'a> {
     block_pick: Option<abi::BlockPickFn>,
     journaled_block_pick: Option<abi::JournaledBlockPickFn>,
     disabled_structure_sets: Vec<String>,
+    worldgen_features: Vec<pumpkin_world::generation::native_features::Feature>,
     loot_pools: Option<container_loot::PoolCallback>,
     loot_tables: Option<abi::LootAppendTablesFn>,
     crafting_finishers: Vec<(String, abi::CraftingFinishFn)>,
@@ -252,6 +254,7 @@ pub fn load_mods() {
             };
             !eager || register_mod(index, module)
         });
+        worldgen_features::install();
         if count != 0 {
             HAS_MODS.store(true, Ordering::Relaxed);
             tracing::info!("moddedmc: loaded {count} mods in {:?}", started.elapsed());
@@ -627,6 +630,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         block_pick,
         journaled_block_pick,
         disabled_structure_sets,
+        worldgen_features,
         loot_pools,
         loot_tables,
         crafting_finishers,
@@ -664,6 +668,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             block_pick: None,
             journaled_block_pick: None,
             disabled_structure_sets: Vec::new(),
+            worldgen_features: Vec::new(),
             loot_pools: None,
             loot_tables: None,
             crafting_finishers: Vec::new(),
@@ -700,6 +705,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.block_pick,
             staging.journaled_block_pick,
             staging.disabled_structure_sets,
+            staging.worldgen_features,
             staging.loot_pools,
             staging.loot_tables,
             staging.crafting_finishers,
@@ -756,6 +762,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     for id in disabled_structure_sets {
         pumpkin_world::generation::generator::disable_structure_set(&id);
     }
+    worldgen_features::commit(worldgen_features);
     container_loot::register(loot_pools);
     container_loot::commit_tables(loot_tables);
     crafting::register_finishers(module.id, crafting_finishers);

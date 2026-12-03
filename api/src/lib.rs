@@ -44,6 +44,7 @@ pub mod lifecycle;
 pub mod loaded_volume;
 pub mod mob_ai;
 pub mod mobs;
+pub mod multi_entity_cas;
 pub mod native_entity;
 pub mod player_actions;
 pub mod player_death;
@@ -57,6 +58,7 @@ pub mod villager_trades;
 pub mod wandering_trades;
 pub mod weathering_copper;
 pub mod world;
+pub mod worldgen_features;
 mod worldgen_groups;
 pub mod worldgen_lookup;
 

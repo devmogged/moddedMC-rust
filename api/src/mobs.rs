@@ -548,6 +548,8 @@ pub enum MobsExtension {
     RidingJump,
     GroundSideDismount,
     JournaledDeathDrops,
+    /// Atomic durable replacement of mob state and a registered archive.
+    JournaledState,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1151,6 +1153,10 @@ impl Mobs {
             MobsExtension::JournaledDeathDrops => (
                 std::mem::offset_of!(abi::MobsV1, on_death_drops_journaled),
                 "moddedmc:mobs.on_death_drops_journaled",
+            ),
+            MobsExtension::JournaledState => (
+                std::mem::offset_of!(abi::MobsV1, compare_state_archive),
+                "moddedmc:mobs.compare_state_archive",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -2341,5 +2347,36 @@ impl Mobs {
     pub fn set_state(self, entity: Entity<'_>, state: &[u8]) -> bool {
         // SAFETY: the entity and bytes are borrowed for this call.
         unsafe { ((&raw const (*self.0.ptr).set_state).read())(entity.raw(), abi::Str::new(state)) }
+    }
+
+    /// Atomically replace the mob state and a registered, durably saved archive.
+    /// Both owners must change; an unset mob state compares equal to empty bytes.
+    /// The caller owns conservation in the opaque images. Requires JournaledState.
+    pub fn compare_state_archive(
+        self,
+        entity: Entity<'_>,
+        expected: &[u8],
+        replacement: &[u8],
+        archive: crate::saved_data::Key,
+        archive_expected: &[u8],
+        archive_replacement: &[u8],
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, compare_state_archive))
+        else {
+            return false;
+        };
+        // SAFETY: the entity and all byte slices are borrowed for the synchronous call.
+        unsafe {
+            ((&raw const (*api).compare_state_archive).read())(
+                entity.raw(),
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+                archive.0,
+                abi::Str::new(archive_expected),
+                abi::Str::new(archive_replacement),
+            )
+        }
     }
 }

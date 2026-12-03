@@ -173,7 +173,6 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::cindervane_wild::DRINK => crate::cindervane_wild::drink(phase, world, mob),
 
         crate::mossback::FLOAT => crate::mossback::goal(phase, world, mob),
-        crate::moop::SWIM | crate::moop::PANIC => crate::moop::goal(phase, key, world, mob),
         AMBIENT => match phase {
             goal_phase::CAN_START | goal_phase::CONTINUE => true,
             goal_phase::TICK => {

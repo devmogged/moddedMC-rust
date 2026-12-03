@@ -3187,6 +3187,208 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn custom_entity_data_recovers_both_transfer_directions_once() -> std::io::Result<()> {
+        for (archive_before, entity_before, archive_after, entity_after) in
+            [(7, 2, 4, 5), (4, 5, 7, 2), (9, 0, 4, 5), (4, 5, 9, 0)]
+        {
+            let root = std::env::temp_dir().join(format!("mmc-entity-data-{}", Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            let owner = "fixture:inventory";
+            let id = Uuid::new_v4();
+            let target = Target::Entity(id);
+            let stack = |count| ItemStack::new(count, &Item::DIAMOND).to_nbt().unwrap();
+            let archive = |count| Nbt::from(stack(count)).write_canonical().to_vec();
+            let entity = |count| {
+                let mut record = NbtCompound::new();
+                record.put_uuid("UUID", id);
+                record.put_string("id", "minecraft:armor_stand".to_owned());
+                if count != 0 {
+                    let mut custom = NbtCompound::new();
+                    custom.put_compound("fixture:inventory", stack(count));
+                    record.put_compound("data", custom);
+                }
+                crate::menu_checkpoint::transfer::entity::encode("world", id, &record).unwrap()
+            };
+            persist(
+                &path,
+                &HashMap::from([(owner.into(), archive(archive_before))]),
+            )?;
+            let mut disk = DiskImages {
+                values: HashMap::from([(target.clone(), entity(entity_before))]),
+                fail_after: Some(0),
+                ..DiskImages::default()
+            };
+            let archive_edit = TransferEdit {
+                target: Target::Archive(owner.into()),
+                before: Some(archive(archive_before)),
+                after: Some(archive(archive_after)),
+            };
+            let entity_edit = TransferEdit {
+                target: target.clone(),
+                before: Some(entity(entity_before)),
+                after: Some(entity(entity_after)),
+            };
+            assert_eq!(
+                crate::entities::commit_journal_data(
+                    &path,
+                    archive_edit.clone(),
+                    entity_edit.clone(),
+                    &mut disk
+                ),
+                TransferOutcome::CommittedPending(ReplayError::Unavailable)
+            );
+            assert_eq!(disk.writes, 0);
+            assert_eq!(
+                decode(&std::fs::read(&path)?).unwrap()[owner],
+                archive(archive_after)
+            );
+            assert_eq!(disk.read(&target), Ok(Some(entity(entity_before))));
+            saves().remove(&path);
+            disk.fail_after = None;
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            assert_eq!(disk.read(&target), Ok(Some(entity(entity_after))));
+            assert_eq!(
+                decode(&std::fs::read(&path)?).unwrap(),
+                HashMap::from([(owner.into(), archive(archive_after))])
+            );
+            assert_eq!(archive_before + entity_before, archive_after + entity_after);
+            assert_eq!(disk.writes, 1);
+            saves().remove(&path);
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            assert_eq!(disk.writes, 1);
+            assert_eq!(
+                crate::entities::commit_journal_data(&path, archive_edit, entity_edit, &mut disk),
+                TransferOutcome::Rejected(ReplayError::Stale)
+            );
+            saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
+    fn mod_mob_state_recovers_both_transfer_directions_once() -> std::io::Result<()> {
+        struct MobDisk<'a> {
+            path: &'a Path,
+            fail: bool,
+            writes: usize,
+        }
+
+        impl Storage for MobDisk<'_> {
+            fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+                if !matches!(target, Target::Entity(_)) {
+                    return Err(ReplayError::Unavailable);
+                }
+                std::fs::read(self.path)
+                    .map(Some)
+                    .map_err(|_| ReplayError::Unavailable)
+            }
+
+            fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
+                if self.fail {
+                    return Err(ReplayError::Unavailable);
+                }
+                if self.read(&edit.target)? != edit.before {
+                    return Err(ReplayError::Stale);
+                }
+                let bytes = edit.after.as_ref().ok_or(ReplayError::Stale)?;
+                std::fs::write(self.path, bytes).map_err(|_| ReplayError::Unavailable)?;
+                self.writes += 1;
+                Ok(())
+            }
+        }
+
+        for (archive_before, mob_before, archive_after, mob_after) in
+            [(7, 2, 4, 5), (4, 5, 7, 2), (9, 0, 4, 5), (4, 5, 9, 0)]
+        {
+            let root = std::env::temp_dir().join(format!("mmc-mob-state-{}", Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            let owner = "fixture:inventory";
+            let id = Uuid::new_v4();
+            let target = Target::Entity(id);
+            let archive = |count| vec![count];
+            let mob = |count| {
+                let mut record = NbtCompound::new();
+                record.put_uuid("UUID", id);
+                record.put_string("id", "minecraft:ravager".to_owned());
+                let mut namespace = NbtCompound::new();
+                namespace.put_string("mob", "fixture:pack_mob".to_owned());
+                namespace.child_tags.insert(
+                    "state".into(),
+                    NbtTag::ByteArray(vec![count as i8].into_boxed_slice()),
+                );
+                let mut custom = NbtCompound::new();
+                custom.put_compound("moddedmc", namespace);
+                record.put_compound("data", custom);
+                crate::menu_checkpoint::transfer::entity::encode("world", id, &record).unwrap()
+            };
+            persist(
+                &path,
+                &HashMap::from([(owner.into(), archive(archive_before))]),
+            )?;
+            let mob_path = root.join("mob.nbt");
+            std::fs::write(&mob_path, mob(mob_before))?;
+            let mut disk = MobDisk {
+                path: &mob_path,
+                fail: true,
+                writes: 0,
+            };
+            let archive_edit = TransferEdit {
+                target: Target::Archive(owner.into()),
+                before: Some(archive(archive_before)),
+                after: Some(archive(archive_after)),
+            };
+            let mob_edit = TransferEdit {
+                target: target.clone(),
+                before: Some(mob(mob_before)),
+                after: Some(mob(mob_after)),
+            };
+            assert_eq!(
+                crate::mobs::commit_journal_state(
+                    &path,
+                    archive_edit.clone(),
+                    mob_edit.clone(),
+                    &mut disk
+                ),
+                TransferOutcome::CommittedPending(ReplayError::Unavailable)
+            );
+            assert_eq!(disk.writes, 0);
+            assert_eq!(
+                decode(&std::fs::read(&path)?).unwrap()[owner],
+                archive(archive_after)
+            );
+            assert_eq!(disk.read(&target), Ok(Some(mob(mob_before))));
+            saves().remove(&path);
+            let mut restarted = MobDisk {
+                path: &mob_path,
+                fail: false,
+                writes: 0,
+            };
+            assert_eq!(super::recover_transfers(&path, &mut restarted), Ok(()));
+            assert_eq!(restarted.read(&target), Ok(Some(mob(mob_after))));
+            assert_eq!(
+                decode(&std::fs::read(&path)?).unwrap(),
+                HashMap::from([(owner.into(), archive(archive_after))])
+            );
+            assert_eq!(archive_before + mob_before, archive_after + mob_after);
+            assert_eq!(restarted.writes, 1);
+            saves().remove(&path);
+            assert_eq!(super::recover_transfers(&path, &mut restarted), Ok(()));
+            assert_eq!(restarted.writes, 1);
+            assert_eq!(
+                crate::mobs::commit_journal_state(&path, archive_edit, mob_edit, &mut restarted),
+                TransferOutcome::Rejected(ReplayError::Stale)
+            );
+            saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn plain_compare_archive_recovers_both_owners_once() -> std::io::Result<()> {
         struct Interrupted<'a>(PlayerStorage<'a>);
         impl Storage for Interrupted<'_> {
@@ -3550,6 +3752,118 @@ mod tests {
         saves().remove(&path);
         drop(restarted);
         std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
+    fn item_use_archive_recovers_both_hands_without_duplication() -> std::io::Result<()> {
+        use crate::menu_checkpoint::transfer::player::PlayerStorage;
+        use moddedmc_api::abi::{PlayerSlotEdit, Str};
+
+        struct Interrupted<'a>(PlayerStorage<'a>);
+        impl Storage for Interrupted<'_> {
+            fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+                self.0.read(target)
+            }
+            fn apply(&mut self, _: &TransferEdit) -> Result<(), ReplayError> {
+                Err(ReplayError::Unavailable)
+            }
+        }
+
+        for phased in [false, true] {
+            let root = std::env::temp_dir().join(format!("mmc-item-use-{}", Uuid::new_v4()));
+            let path = root.join("moddedmc").join("saved_data.nbt");
+            let player = Uuid::new_v4();
+            let owner = "fixture:item_use";
+            let (_, mut nbt) = fixture_journal(player, owner, b"");
+            let mut before = Image::from_nbt(player, &nbt).unwrap();
+            before.selected = 4;
+            before.slots[4] = ItemStack::new(7, &Item::DIAMOND);
+            before.slots[40] = ItemStack::new(3, &Item::DIAMOND);
+            before.revision = 1;
+            before.write_nbt(&mut nbt).unwrap();
+            let storage = death_player_storage(&root);
+            storage.save_menu_snapshot(&player, None, nbt).unwrap();
+            let bytes = |count| {
+                Nbt::from(ItemStack::new(count, &Item::DIAMOND).to_nbt().unwrap()).write_canonical()
+            };
+            let (seven, two, three, six) = (bytes(7), bytes(2), bytes(3), bytes(6));
+            let mut edits = vec![PlayerSlotEdit {
+                slot: 4,
+                expected: Str::new(&seven),
+                replacement: Str::new(&two),
+            }];
+            if phased {
+                edits.push(PlayerSlotEdit {
+                    slot: 40,
+                    expected: Str::new(&three),
+                    replacement: Str::new(&six),
+                });
+            }
+            let offhand = if phased { 6 } else { 3 };
+            let archive_after = if phased { 10 } else { 13 };
+            let transfer = crate::player_transactions::fixture_item_use_compare_transfer(
+                before,
+                owner,
+                &edits,
+                vec![8],
+                vec![archive_after],
+                phased,
+            )
+            .unwrap();
+            persist(&path, &HashMap::from([(owner.to_owned(), vec![8])]))?;
+            assert_eq!(
+                super::commit_transfer(&path, &transfer, &mut Interrupted(PlayerStorage(&storage))),
+                TransferOutcome::CommittedPending(ReplayError::Unavailable)
+            );
+            let disk = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(disk[owner], vec![archive_after]);
+            assert_eq!(
+                Transfer::decode(transfer.id, &disk[&super::transfer_key(transfer.id)]),
+                Some(transfer.clone())
+            );
+            assert_eq!(
+                PlayerStorage(&storage)
+                    .read(&Target::Player(player))
+                    .unwrap(),
+                transfer.edits[1].before
+            );
+            saves().remove(&path);
+            drop(storage);
+
+            let restarted = death_player_storage(&root);
+            let mut adapter = PlayerStorage(&restarted);
+            for _ in 0..2 {
+                assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+                let image = Image::decode(
+                    player,
+                    &adapter.read(&Target::Player(player)).unwrap().unwrap(),
+                )
+                .unwrap();
+                let disk = decode(&std::fs::read(&path)?).unwrap();
+                assert_eq!(image.slots[4].item_count, 2);
+                assert_eq!(image.slots[40].item_count, offhand);
+                assert_eq!(
+                    image.slots[4].item_count + image.slots[40].item_count + disk[owner][0],
+                    18
+                );
+                assert_eq!(image.selected, 4);
+                assert_eq!(image.revision, 2);
+                assert_eq!(
+                    disk,
+                    HashMap::from([(owner.to_owned(), vec![archive_after])])
+                );
+            }
+            assert_eq!(
+                super::commit_transfer(&path, &transfer, &mut adapter),
+                TransferOutcome::Rejected(ReplayError::Stale)
+            );
+            saves().remove(&path);
+            drop(restarted);
+            std::fs::remove_dir_all(root)?;
+        }
         Ok(())
     }
 
@@ -4802,6 +5116,117 @@ mod tests {
         );
         assert_eq!(disk.writes, 0);
         saves().remove(&path);
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn multi_cell_decision_survives_process_abort() -> std::io::Result<()> {
+        use pumpkin_nbt::{Nbt, compound::NbtCompound};
+
+        let root =
+            std::env::temp_dir().join(format!("mmc-cell-settlement-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root)?;
+        let path = root.join("data.nbt");
+        let image = |x, count| {
+            let mut tag = NbtCompound::new();
+            tag.put_string("id", "fixture:storage".into());
+            tag.put_int("x", x);
+            tag.put_int("y", 64);
+            tag.put_int("z", 2);
+            tag.put_int("count", count);
+            tag.put_string("component", "keep".into());
+            Nbt::from(tag).write_canonical().to_vec()
+        };
+        let transfer = Transfer {
+            id: uuid::Uuid::new_v4(),
+            edits: [(1, 9, 3), (2, 2, 4), (17, 1, 5)]
+                .into_iter()
+                .map(|(x, before, after)| TransferEdit {
+                    target: Target::Cell {
+                        dimension: "world".into(),
+                        pos: [x, 64, 2],
+                    },
+                    before: Some(image(x, before)),
+                    after: Some(image(x, after)),
+                })
+                .collect(),
+        };
+        let initial = transfer
+            .edits
+            .iter()
+            .map(|edit| (edit.target.clone(), edit.before.clone().unwrap()))
+            .collect::<HashMap<_, _>>();
+        std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
+        let result = std::process::Command::new(std::env::current_exe()?)
+            .args([
+                "--ignored",
+                "--exact",
+                "saved_data::tests::multi_cell_decision_abort_child",
+                "--nocapture",
+            ])
+            .env("MODDEDMC_TEST_CELL_ROOT", &root)
+            .env("MODDEDMC_TEST_CELL_ID", transfer.id.to_string())
+            .env("MODDEDMC_CRASH_AT", "host_after_transfer_commit")
+            .current_dir(&root)
+            .output()?;
+        assert!(!result.status.success(), "{result:?}");
+        assert_ne!(result.status.code(), Some(101), "{result:?}");
+        let staged = decode(&std::fs::read(&path)?).unwrap();
+        assert_eq!(
+            Transfer::decode(transfer.id, &staged[&super::transfer_key(transfer.id)]),
+            Some(transfer.clone())
+        );
+        // Replay from each possible durable publication boundary, including
+        // a second restart after retirement. Already applied cells are skipped.
+        for boundary in 0..=transfer.edits.len() {
+            persist(&path, &staged)?;
+            saves().remove(&path);
+            let mut disk = DiskImages {
+                values: initial.clone(),
+                ..DiskImages::default()
+            };
+            for edit in &transfer.edits[..boundary] {
+                disk.apply(edit).unwrap();
+            }
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            saves().remove(&path);
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            assert_eq!(disk.writes, 3);
+            for edit in &transfer.edits {
+                assert_eq!(disk.read(&edit.target).unwrap(), edit.after);
+            }
+            let total: i32 = disk
+                .values
+                .values()
+                .map(|bytes| {
+                    let tag = crate::content::read_nbt(bytes).unwrap();
+                    assert_eq!(tag.get_string("component"), Some("keep"));
+                    tag.get_int("count").unwrap()
+                })
+                .sum();
+            assert_eq!(total, 12);
+            assert!(decode(&std::fs::read(&path)?).unwrap().is_empty());
+        }
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)
+    }
+
+    #[test]
+    #[ignore = "subprocess for multi-cell crash injection"]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn multi_cell_decision_abort_child() {
+        let root = std::path::PathBuf::from(std::env::var_os("MODDEDMC_TEST_CELL_ROOT").unwrap());
+        let id = uuid::Uuid::parse_str(&std::env::var("MODDEDMC_TEST_CELL_ID").unwrap()).unwrap();
+        let transfer = Transfer::decode(id, &std::fs::read(root.join("fixture")).unwrap()).unwrap();
+        let mut disk = DiskImages {
+            values: transfer
+                .edits
+                .iter()
+                .map(|edit| (edit.target.clone(), edit.before.clone().unwrap()))
+                .collect(),
+            ..DiskImages::default()
+        };
+        let _ = super::commit_transfer(&root.join("data.nbt"), &transfer, &mut disk);
     }
 
     #[test]

@@ -112,13 +112,17 @@ impl FlightExecutor {
         speed: f64,
         final_distance: Option<f64>,
         arrival: f64,
-    ) {
+    ) -> bool {
+        if length_squared(delta) < 0.01 {
+            return false;
+        }
         let baseline = if length_squared(self.velocity) > 1.0e-4 {
             self.velocity
         } else {
             actual_motion
         };
         self.velocity = waypoint_motion(baseline, delta, speed, final_distance, arrival);
+        true
     }
 
     fn idle(&mut self) {
@@ -281,12 +285,24 @@ fn hover_movement(world: World<'_>, mob: Entity<'_>, view: EntityView) {
         // Java clearWaypoint(false) retains motion on the arrival tick.
         return;
     }
-    let lookahead = if waypoint.routed {
-        crate::flight_route::waypoint(world, mob, view.position, waypoint.at, true)
+    let (lookahead, final_target) = if waypoint.routed {
+        crate::flight_route::swarm_waypoint(world, mob, view.position, waypoint.at)
     } else {
-        waypoint.at
+        (Some(waypoint.at), true)
     };
-    move_waypoint(world, mob, view, lookahead, waypoint.at, waypoint.speed);
+    if let Some(lookahead) = lookahead {
+        move_waypoint(
+            world,
+            mob,
+            view,
+            lookahead,
+            waypoint.at,
+            waypoint.speed,
+            final_target,
+        );
+    } else {
+        idle_executor(mob);
+    }
 }
 
 fn whettled_combat_facing(world: World<'_>, mob: Entity<'_>, view: EntityView) {
@@ -1023,6 +1039,7 @@ fn move_waypoint(
     waypoint: [f64; 3],
     final_at: [f64; 3],
     speed: f64,
+    final_target: bool,
 ) {
     let mut executor = with_executor(mob.id(), |state| *state);
     let mut moving = false;
@@ -1032,34 +1049,36 @@ fn move_waypoint(
     {
         let arrival = arrival_distance(body.max[0] - body.min[0]);
         let final_distance = length_squared(offset(final_at, view.position)).sqrt();
-        let delta = local_lookahead(offset(waypoint, view.position));
+        let delta = offset(waypoint, view.position);
+        let delta = if final_target {
+            local_lookahead(delta)
+        } else {
+            delta
+        };
         let clear =
             |step| crate::flight_route::swarm_motion_clear(world, mob, body, view.position, step);
         if final_distance <= arrival {
             return;
         }
-        if length_squared(delta) >= 0.01 {
-            if clear(delta) {
-                executor.steer(
-                    view.motion,
-                    delta,
-                    speed,
-                    (waypoint == final_at).then_some(final_distance),
-                    arrival,
-                );
-                moving = true;
-            } else {
-                crate::flight_route::blocked(mob.id());
-                executor.idle();
+        if clear(delta) {
+            // Java leaves velocity untouched for a nearby visible look-ahead.
+            if !executor.steer(
+                view.motion,
+                delta,
+                speed,
+                final_target.then_some(final_distance),
+                arrival,
+            ) {
+                return;
             }
+            moving = true;
         } else {
+            crate::flight_route::blocked(mob.id());
             executor.idle();
         }
+        // Native collision clips the interpolated velocity against solid blocks,
+        // excluding Pellucida through the swarm's registered geometry.
         motion = executor.velocity;
-        if !clear(motion) {
-            crate::flight_route::blocked(mob.id());
-            motion = [0.0; 3];
-        }
     } else {
         executor = FlightExecutor::default();
     }
@@ -2039,6 +2058,26 @@ mod tests {
         executor.idle();
         assert_eq!(executor.velocity, last.map(|value| value * 0.86));
         assert_eq!(turn_toward(179.0, -179.0, 7.0), 181.0);
+    }
+
+    #[test]
+    fn flight_executor_keeps_momentum_for_close_nodes_and_clips_only_in_physics() {
+        let mut executor = FlightExecutor::default();
+        assert!(executor.steer([0.5, -0.25, 0.0], [0.0, 0.0, 2.0], 0.4, None, 1.0));
+        for (actual, expected) in executor.velocity.into_iter().zip([0.42, -0.22, 0.064]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+        let previous = executor.velocity;
+        assert!(!executor.steer([0.0; 3], [0.05, 0.0, 0.0], 0.4, None, 1.0));
+        assert_eq!(executor.velocity, previous);
+        executor.idle();
+        for (actual, expected) in executor
+            .velocity
+            .into_iter()
+            .zip(previous.map(|v| v * 0.86))
+        {
+            assert!((actual - expected).abs() < 1e-9);
+        }
     }
 
     #[test]

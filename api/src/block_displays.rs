@@ -2,7 +2,7 @@
 
 use crate::{InterfacePrefix, InterfaceUnavailable, abi, content::World};
 
-pub use abi::{BlockDisplay, BlockDisplayClick};
+pub use abi::{BlockDisplay, BlockDisplayClick, BlockDisplayClickWithPlayer};
 
 #[derive(Clone, Copy)]
 pub struct BlockDisplays(InterfacePrefix<abi::BlockDisplaysV1Use>);
@@ -52,6 +52,28 @@ impl BlockDisplays {
         // SAFETY: the checked table includes the field. The world and output are borrowed.
         unsafe { ((&raw const (*table).next_click).read())(world.raw(), id, &raw mut click) }
             .then_some(click)
+    }
+
+    /// Read a click and its server-side player ID. Older hosts return player ID zero.
+    pub fn next_click_with_player(
+        self,
+        world: World<'_>,
+        id: i32,
+    ) -> Option<BlockDisplayClickWithPlayer> {
+        let Some(table) = self.0.upto(std::mem::offset_of!(
+            abi::BlockDisplaysV1Use,
+            next_click_with_player
+        )) else {
+            return self
+                .next_click(world, id)
+                .map(|click| BlockDisplayClickWithPlayer { click, player: 0 });
+        };
+        let mut click = BlockDisplayClickWithPlayer::default();
+        // SAFETY: the checked table includes the field. The world and output are borrowed.
+        unsafe {
+            ((&raw const (*table).next_click_with_player).read())(world.raw(), id, &raw mut click)
+        }
+        .then_some(click)
     }
 
     pub fn remove(self, world: World<'_>, id: i32) {

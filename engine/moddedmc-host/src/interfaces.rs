@@ -98,6 +98,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::content::ARROW_AMMO).cast()
         }
         (abi::BLOCK_WORLD, 1) => ptr::from_ref(&crate::content::WORLD).cast(),
+        (abi::MULTI_ENTITY_CAS, 1) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS).cast()
+        }
         (abi::BLOCK_PHYSICS, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::content::BLOCK_PHYSICS).cast()
@@ -233,6 +236,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::WORLD, 1) => ptr::from_ref(&WORLD).cast(),
         (abi::LOADED_WORLDS, 1) => ptr::from_ref(&crate::loaded_worlds::LOADED_WORLDS).cast(),
         (abi::WORLDGEN_LOOKUP, 1) => ptr::from_ref(&crate::worldgen_lookup::LOOKUP).cast(),
+        (abi::WORLDGEN_FEATURES, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::worldgen_features::TABLE).cast()
+        }
         (abi::WORLDGEN_STRUCTURES, 1) => ptr::from_ref(&crate::worldgen_lookup::STRUCTURES).cast(),
         (abi::WORLDGEN_STRUCTURE_GROUPS, 1) => {
             ptr::from_ref(&crate::worldgen_groups::GROUPS).cast()

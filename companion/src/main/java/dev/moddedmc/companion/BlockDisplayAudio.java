@@ -7,7 +7,6 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
-import java.util.UUID;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
@@ -15,6 +14,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
@@ -25,7 +25,7 @@ import net.minecraft.world.entity.Display.ItemDisplay;
 final class BlockDisplayAudio {
     private record Loop(Identifier id, float volume, float pitch) {}
     private static final FileToIdConverter FILES = FileToIdConverter.json("moddedmc/rigs");
-    private static final Map<UUID, MovingSound> ACTIVE = new HashMap<>();
+    private static final Map<BlockPos, BlockSound> ACTIVE = new HashMap<>();
     private static Map<Identifier, Loop> loops = Map.of();
     private static BakedModelCache cache;
     private static ClientLevel level;
@@ -71,7 +71,7 @@ final class BlockDisplayAudio {
         }
         if (level == null || client.isPaused()) return;
         refresh(client);
-        var present = new HashSet<UUID>();
+        var present = new HashSet<BlockPos>();
         if (!loops.isEmpty()) {
             for (var entity : level.entitiesForRendering()) {
                 if (!(entity instanceof ItemDisplay display) || display.isRemoved()) continue;
@@ -81,13 +81,16 @@ final class BlockDisplayAudio {
                 if (model == null) continue;
                 var loop = loops.get(model);
                 if (loop == null) continue;
-                var uuid = display.getUUID();
-                present.add(uuid);
-                var existing = ACTIVE.get(uuid);
-                if (existing != null && existing.display == display && existing.loop.equals(loop) && !existing.isStopped()) continue;
+                var pos = display.blockPosition();
+                if (!present.add(pos)) continue;
+                var existing = ACTIVE.get(pos);
+                if (existing != null && existing.loop.equals(loop) && !existing.isStopped()) {
+                    existing.display = display;
+                    continue;
+                }
                 if (existing != null) client.getSoundManager().stop(existing);
-                var sound = new MovingSound(display, loop);
-                ACTIVE.put(uuid, sound);
+                var sound = new BlockSound(level, pos, display, loop);
+                ACTIVE.put(pos, sound);
                 client.getSoundManager().play(sound);
             }
         }
@@ -98,12 +101,14 @@ final class BlockDisplayAudio {
         });
     }
 
-    private static final class MovingSound extends AbstractTickableSoundInstance {
-        private final ItemDisplay display;
+    private static final class BlockSound extends AbstractTickableSoundInstance {
+        private final ClientLevel soundLevel;
+        private ItemDisplay display;
         private final Loop loop;
 
-        MovingSound(ItemDisplay display, Loop loop) {
+        BlockSound(ClientLevel soundLevel, BlockPos pos, ItemDisplay display, Loop loop) {
             super(SoundEvent.createVariableRangeEvent(loop.id()), SoundSource.BLOCKS, SoundInstance.createUnseededRandom());
+            this.soundLevel = soundLevel;
             this.display = display;
             this.loop = loop;
             looping = true;
@@ -112,13 +117,20 @@ final class BlockDisplayAudio {
             delay = 0;
             volume = loop.volume();
             pitch = loop.pitch();
-            x = display.getX();
-            y = display.getY();
-            z = display.getZ();
+            x = pos.getX() + 0.5;
+            y = pos.getY() + 0.5;
+            z = pos.getZ() + 0.5;
         }
 
         @Override public void tick() {
-            if (level == null || display.isRemoved() || level.getEntity(display.getId()) != display) stop();
+            if (Minecraft.getInstance().level != soundLevel || display.isRemoved()
+                    || soundLevel.getEntity(display.getId()) != display) {
+                stop();
+                return;
+            }
+            var state = display.itemRenderState();
+            var model = state == null ? null : state.itemStack().get(DataComponents.ITEM_MODEL);
+            if (model == null || !loop.equals(loops.get(model))) stop();
         }
     }
 }
