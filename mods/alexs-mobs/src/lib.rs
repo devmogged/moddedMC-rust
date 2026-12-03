@@ -24,6 +24,7 @@ mod enderiophage;
 mod enderiophage_rocket;
 mod equipment;
 mod farseer;
+mod fart;
 mod feeder;
 mod flutter;
 mod flying_fish;

@@ -64,7 +64,7 @@ fn state(c: content::Content, mask: u8, age: u8, wet: bool) -> Option<u32> {
         c.state(&format!("{SPRAY}[{}]", properties(mask, age, wet)))
     }
 }
-fn stack(id: &str) -> Option<Vec<u8>> {
+pub(super) fn stack(id: &str) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&super::MobNbt::from([
         ("id".into(), Value::String(id.into())),
         ("count".into(), Value::Int(1)),
