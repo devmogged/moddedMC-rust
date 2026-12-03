@@ -39,7 +39,7 @@ public final class RiderSeats {
     static Anchor anchor(Entity mount, float delta, Vec3 logical, Vec3 visual, Vec3 up,
                          Quaternionf rotation, int maxAge) {
         float yaw = mount.getYRot(delta);
-        Vec3 origin = mount.getPosition(delta);
+        Vec3 origin = renderOrigin(mount, delta);
         return new Anchor(toLocal(logical.subtract(origin), yaw), toLocal(visual.subtract(origin), yaw),
                 toLocal(up, yaw), rotation == null ? null : rotateWithYaw(rotation, -yaw), mount.tickCount, maxAge);
     }
@@ -160,7 +160,17 @@ public final class RiderSeats {
     }
 
     private static Vec3 position(Entity mount, float delta, Vec3 local) {
-        return mount.getPosition(delta).add(toWorld(local, mount.getYRot(delta)));
+        return renderOrigin(mount, delta).add(toWorld(local, mount.getYRot(delta)));
+    }
+
+    // Saints Dragons 0.9.88 DragonRiderAttachments.java:135-139 matches LevelRenderer.
+    static Vec3 renderOrigin(Entity entity, float delta) {
+        return renderOrigin(entity.xOld, entity.yOld, entity.zOld, entity.position(), delta);
+    }
+
+    static Vec3 renderOrigin(double xOld, double yOld, double zOld, Vec3 current, float delta) {
+        return new Vec3(Mth.lerp(delta, xOld, current.x), Mth.lerp(delta, yOld, current.y),
+                Mth.lerp(delta, zOld, current.z));
     }
 
     static Quaternionf rotateWithYaw(Quaternionf rotation, float yaw) {

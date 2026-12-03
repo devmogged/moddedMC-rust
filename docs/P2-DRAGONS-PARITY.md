@@ -169,7 +169,10 @@ exercises the companion report with a headless rider. The
 acceptance checks; the bot verifies the logical riding lifecycle only.
 Fixed body displays now prepare the seat at the current render time for the rider and
 camera. The visual transform uses the release's unscaled seat offsets and full
-bone rotation. The controlling rider's sneak key maps to descent during dry
+bone rotation. Cached seat and locator offsets use the renderer's position history
+for both capture and reprojection, matching `DragonRiderAttachments.java:135-139`
+in 0.9.88, including remote entity interpolation. Real-client verification remains
+pending. The controlling rider's sneak key maps to descent during dry
 flight on Cindervane, Ignivorus, Raevyx and Volitans. Dry ground takeoff needs a
 new ascend press, and an already-held ascend can still breach water.
 The headless mount scenario passed 25 riding assertions across all eight

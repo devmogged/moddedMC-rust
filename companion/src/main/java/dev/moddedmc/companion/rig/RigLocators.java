@@ -38,7 +38,7 @@ final class RigLocators {
         if (data == null || data.copyTag().getIntOr("moddedmc:rig_mount", -1) != mount.getId()) return null;
         var anchor = sample.anchor();
         if (!RiderSeats.fresh(anchor.tick(), mount.tickCount, anchor.maxAge())) return null;
-        return mount.getPosition(delta).add(RiderSeats.toWorld(anchor.local(),
+        return RiderSeats.renderOrigin(mount, delta).add(RiderSeats.toWorld(anchor.local(),
                 Mth.rotLerp(delta, mount.yRotO, mount.getYRot())));
     }
 }
