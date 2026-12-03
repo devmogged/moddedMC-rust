@@ -103,6 +103,33 @@ impl Item<'_> {
 }
 
 impl Items {
+    pub fn require_crafting_remainder(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ItemsV1, crafting_remainder))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::ITEMS,
+                version: 1,
+            })
+    }
+
+    /// Set the exact item returned after a crafting ingredient is consumed.
+    pub fn crafting_remainder(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        remainder: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ItemsV1, crafting_remainder))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the table size was checked and the identifiers are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).crafting_remainder).read())(reg.reg, s(item), s(remainder))
+        })
+    }
+
     /// Give a registered item a durability bar and a single-item stack limit.
     pub fn item_durability(
         self,

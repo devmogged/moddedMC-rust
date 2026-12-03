@@ -204,9 +204,9 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
         "enderstone_bricks", "chiseled_enderstone_bricks", "enderstone_pillar",
         "chiseled_enderstone_pillar", "enderstone", "cobbled_enderstone",
         "smooth_enderstone", "annihilation_lantern", "polished_diorite_pillar",
-        "chiseled_diorite", "indestructible_block",
+        "chiseled_diorite", "indestructible_block", "somber_trapdoor",
     ]
-    no_source_loot = {"ancient_dripstone_brick_pillar", "cloud_block", "cloud_bricks", "indestructible_block"}
+    no_source_loot = {"ancient_dripstone_brick_pillar", "cloud_block", "cloud_bricks", "indestructible_block", "somber_trapdoor"}
     slab_bases = {
         "ancient_dripstone_brick": "ancient_dripstone_bricks",
         "ancient_dripstone_tile": "ancient_dripstone_tiles",
