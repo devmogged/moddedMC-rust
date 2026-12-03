@@ -1,0 +1,23 @@
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "wstweaks"
+      ]
+    }
+  ],
+  "type": "create:crushing",
+  "ingredient": "minecraft:blackstone",
+  "processing_time": 350,
+  "results": [
+    {
+      "chance": 0.07,
+      "id": "wstweaks:fragment"
+    },
+    {
+      "chance": 0.25,
+      "id": "minecraft:blackstone"
+    }
+  ]
+}

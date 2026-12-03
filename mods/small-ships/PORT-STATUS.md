@@ -570,6 +570,18 @@ The original aim packets, Space firing, hold-first debit and powder remain
 outstanding. Regression fixtures cover seat admission, reserved mounts,
 independent firing and cooldown; CI and live checks remain pending.
 
+### Sinking particles
+
+`Ship.java:1610-1620` emits 50 bubbles and 50 splashes on every even
+sinking tick, including the final tick before becoming a wreck. The port
+uses the committed sinking clock and the post-descent position, with the
+release's particle offsets, spread and zero speed. Horizontal spread uses
+the base entity widths from Fabric `ModEntityTypesImpl.java:69-108`, not
+the multipart hull footprint. Afloat and sunken ships emit neither effect.
+Regression coverage checks all hull widths and animation durations.
+CI and real-client particle verification remain pending; grounding damage
+and sinking pose rendering remain outstanding.
+
 ### Configurable cannon propulsion modifier
 
 `SmallShipsConfig.java:277-279`, `Cannonable.java:213-215` and

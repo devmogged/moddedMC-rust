@@ -1,0 +1,26 @@
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:not",
+      "value": {
+        "condition": "fabric:all_mods_loaded",
+        "values": [
+          "aeronautics"
+        ]
+      }
+    }
+  ],
+  "type": "create:crushing",
+  "ingredient": "minecraft:end_stone",
+  "processing_time": 450,
+  "results": [
+    {
+      "chance": 0.08,
+      "id": "minecraft:ender_pearl"
+    },
+    {
+      "chance": 0.2,
+      "id": "minecraft:end_stone"
+    }
+  ]
+}

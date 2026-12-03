@@ -12,6 +12,7 @@ const KEY: &str = "sophisticatedbackpacks:battery";
 struct Config {
     energy_per_slot_row: u32,
     max_input_output: u32,
+    stack_multiplier_ratio: f64,
 }
 
 impl Default for Config {
@@ -19,6 +20,7 @@ impl Default for Config {
         Self {
             energy_per_slot_row: 10_000,
             max_input_output: 20,
+            stack_multiplier_ratio: 1.0,
         }
     }
 }
@@ -27,18 +29,24 @@ impl Config {
     fn valid(&self) -> bool {
         (500..=50_000).contains(&self.energy_per_slot_row)
             && (1..=1000).contains(&self.max_input_output)
+            && (0.0..=5.0).contains(&self.stack_multiplier_ratio)
     }
 
     fn capacity(&self, bag: &Bag) -> u32 {
-        scaled(bag, self.energy_per_slot_row)
+        scaled(bag, self.energy_per_slot_row, self.stack_multiplier_ratio)
     }
 
     fn capacity_for(&self, rows: u64, base: u32) -> u32 {
-        scaled_for(rows, base, self.energy_per_slot_row)
+        scaled_for(
+            rows,
+            base,
+            self.energy_per_slot_row,
+            self.stack_multiplier_ratio,
+        )
     }
 
     fn rate(&self, bag: &Bag) -> u32 {
-        scaled(bag, self.max_input_output)
+        scaled(bag, self.max_input_output, self.stack_multiplier_ratio)
     }
 }
 
@@ -181,17 +189,19 @@ fn transfer(raw: &[u8], amount: u32, receive: bool) -> Option<(u32, Vec<u8>)> {
     Some((moved.try_into().ok()?, next?))
 }
 
-fn scaled(bag: &Bag, per_row: u32) -> u32 {
+fn scaled(bag: &Bag, per_row: u32, ratio: f64) -> u32 {
     let columns = if bag.items.len() <= 81 { 9 } else { 12 };
     scaled_for(
         bag.items.len().div_ceil(columns) as u64,
         stack_effects::base_limit(&bag.upgrades),
         per_row,
+        ratio,
     )
 }
 
-fn scaled_for(rows: u64, base: u32, per_row: u32) -> u32 {
-    (rows * u64::from(per_row) * u64::from(base) / 64).min(i32::MAX as u64) as u32
+fn scaled_for(rows: u64, base: u32, per_row: u32, ratio: f64) -> u32 {
+    let multiplier = 1.0 + ratio * (f64::from(base) / 64.0 - 1.0);
+    (rows as f64 * f64::from(per_row) * multiplier).clamp(0.0, f64::from(i32::MAX)) as u32
 }
 
 pub(super) fn capacity(bag: &Bag) -> u32 {
@@ -446,6 +456,42 @@ mod tests {
         }
         let empty: Config = serde_json::from_str("{}").unwrap();
         assert_eq!(empty.rate(&bag), 300);
+    }
+
+    #[test]
+    fn configured_stack_ratio_scales_capacity_rate_and_candidate_limits() {
+        let mut bag = Bag::new(5);
+        bag.upgrades[0] = marker("sophisticatedbackpacks:stack_upgrade_starter_tier");
+        for (ratio, cap, rate) in [
+            (0.0, 100_000, 200),
+            (0.5, 125_000, 250),
+            (1.0, 150_000, 300),
+            (2.0, 200_000, 400),
+        ] {
+            let config: Config =
+                serde_json::from_str(&format!(r#"{{"stackMultiplierRatio":{ratio}}}"#)).unwrap();
+            assert!(config.valid());
+            assert_eq!(config.capacity(&bag), cap);
+            assert_eq!(config.rate(&bag), rate);
+            assert_eq!(config.capacity_for(10, 96), cap);
+            assert_eq!(config.capacity_for(10, 64), 100_000);
+        }
+        let config = Config {
+            stack_multiplier_ratio: 5.0,
+            ..Config::default()
+        };
+        assert!(config.valid());
+        assert_eq!(config.capacity_for(10, i32::MAX as u32), i32::MAX as u32);
+        assert_eq!(config.capacity_for(10, 8), 0);
+        for ratio in [-0.1, 5.1, f64::NAN] {
+            assert!(
+                !Config {
+                    stack_multiplier_ratio: ratio,
+                    ..config
+                }
+                .valid()
+            );
+        }
     }
 
     #[test]

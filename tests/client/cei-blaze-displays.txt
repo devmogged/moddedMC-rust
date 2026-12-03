@@ -1,0 +1,48 @@
+# Observe actual floating stack models and rotation, including after restart.
+seed 20261126
+area -8 145 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock -2 149 0 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=north]
+cmd setblock 0 149 0 create_enchantment_industry:blaze_forger[blaze=smouldering,facing=north]
+cmd setblock 2 149 0 create_enchantment_industry:classic_blaze_enchanter[blaze=smouldering,facing=north]
+cmd data merge block -2 149 0 {HeldItem:{id:"minecraft:diamond_pickaxe",count:1}}
+cmd data merge block 0 149 0 {Input0:{id:"minecraft:iron_pickaxe",count:1},Input1:{id:"minecraft:golden_pickaxe",count:1}}
+cmd data merge block 2 149 0 {HeldItem:{id:"minecraft:book",count:1}}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":0}
+client-step 40 wait_ticks {"ticks":40}
+client wait_chunks
+client assert_model {"pos":[-2,150,0],"expected":"minecraft:diamond_pickaxe"}
+client assert_model {"pos":[0,150,0],"expected":"minecraft:iron_pickaxe"}
+client assert_model {"pos":[0,150,0],"expected":"minecraft:golden_pickaxe"}
+client assert_model {"pos":[2,150,0],"expected":"minecraft:book"}
+client screenshot {"name":"cei-floating-inputs","hide_hud":true}
+client-step 40 assert_render_state_changes {"pos":[-2,150,0],"property":"rotation","ticks":40}
+client-step 40 assert_render_state_changes {"pos":[0,150,0],"property":"rotation","ticks":40}
+client-step 40 assert_render_state_changes {"pos":[2,150,0],"property":"rotation","ticks":40}
+client screenshot {"name":"cei-floating-rotated","hide_hud":true}
+cmd data remove block 0 149 0 Input0
+cmd data remove block 0 149 0 Input1
+cmd data merge block 0 149 0 {Output0:{id:"minecraft:enchanted_book",count:1,components:{"minecraft:stored_enchantments":{"minecraft:efficiency":1}}}}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[0,150,0],"expected":"minecraft:enchanted_book"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":0}
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[-2,150,0],"expected":"minecraft:diamond_pickaxe"}
+client assert_model {"pos":[0,150,0],"expected":"minecraft:enchanted_book"}
+client assert_model {"pos":[2,150,0],"expected":"minecraft:book"}
+client-step 40 assert_render_state_changes {"pos":[0,150,0],"property":"rotation","ticks":40}
+client screenshot {"name":"cei-floating-restored","hide_hud":true}
+stop

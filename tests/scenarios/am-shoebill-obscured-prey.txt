@@ -1,0 +1,31 @@
+# A shoebill must pursue a baby turtle even when a solid wall hides it initially.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+cmd fill 1017 104 1017 1039 104 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1017 105 1017 1039 110 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd fill 1028 105 1021 1028 109 1029 minecraft:stone
+await 15 Successfully filled
+cmd tick freeze
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_shoebill
+await-cmd 10 following entity data: "alexsmobs:spawn_egg_shoebill" && data get entity tester Inventory[{Slot:0b}].id
+bot use 1025 104 1026 up
+await-cmd 10 following entity data: "alexsmobs:shoebill" && data get entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:shoebill"}}},limit=1] data.moddedmc.mob
+cmd summon minecraft:turtle 1031.5 105 1026.5 {Age:-24000,NoAI:1b,Tags:["hidden_prey"]}
+await 15 Summoned new Turtle
+cmd data get entity @e[tag=hidden_prey,limit=1] Health
+expect following entity data: 30(?:\.0)?f
+cmd tick unfreeze
+# The wall stays in place throughout; the shoebill has to go around it.
+await-cmd 30 ^Test passed && execute if entity @e[tag=hidden_prey,nbt=!{Health:30.0f}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

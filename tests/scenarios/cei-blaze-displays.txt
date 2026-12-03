@@ -1,0 +1,48 @@
+# All three Blaze machines render the actual stored stacks, not phantom inventory.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1029.5 105 1026.5
+await-cmd 30 Test passed && execute if loaded 1021 99 1021 if loaded 1034 106 1032
+cmd fill 1021 99 1021 1034 99 1032 minecraft:stone
+cmd fill 1021 100 1021 1034 106 1032 minecraft:air
+cmd tp tester 1029.5 100 1026.5
+cmd setblock 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=west]
+cmd setblock 1031 100 1028 create_enchantment_industry:blaze_forger[blaze=smouldering,facing=west]
+cmd setblock 1031 100 1030 create_enchantment_industry:classic_blaze_enchanter[blaze=smouldering,facing=west]
+cmd data merge block 1031 100 1026 {HeldItem:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:41}}}}
+cmd data merge block 1031 100 1028 {Input0:{id:"minecraft:iron_pickaxe",count:1},Input1:{id:"minecraft:golden_pickaxe",count:1}}
+cmd data merge block 1031 100 1030 {HeldItem:{id:"minecraft:book",count:1}}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1031.5,y=101.5,z=1026.5,distance=..0.05,nbt={item:{id:"minecraft:diamond_pickaxe",components:{"minecraft:custom_data":{Marker:41}}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1031.5,y=101.5,z=1028.5,distance=..0.05,nbt={item:{id:"minecraft:iron_pickaxe"}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1031.5,y=101.25,z=1028.5,distance=..0.05,nbt={item:{id:"minecraft:golden_pickaxe"}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1031.5,y=101.5,z=1030.5,distance=..0.05,nbt={item:{id:"minecraft:book"}}]
+# A stack mutation must replace the display, without leaving stale copies.
+cmd data merge block 1031 100 1026 {HeldItem:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:42}}}}
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item_display,x=1031.5,y=101.5,z=1026.5,distance=..0.05,nbt={item:{id:"minecraft:diamond_pickaxe",components:{"minecraft:custom_data":{Marker:42}}}}] unless entity @e[type=minecraft:item_display,x=1031.5,y=101.5,z=1026.5,distance=..0.05,nbt={item:{components:{"minecraft:custom_data":{Marker:41}}}}]
+cmd data remove block 1031 100 1028 Input0
+cmd data remove block 1031 100 1028 Input1
+cmd data merge block 1031 100 1028 {Output0:{id:"minecraft:iron_pickaxe",count:1},Output1:{id:"minecraft:enchanted_book",count:1,components:{"minecraft:stored_enchantments":{"minecraft:efficiency":1}}}}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1031.5,y=101.75,z=1028.5,distance=..0.05,nbt={item:{id:"minecraft:enchanted_book"}}]
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,x=1031.5,y=101.25,z=1028.5,distance=..0.05,nbt={item:{id:"minecraft:golden_pickaxe"}}]
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1029.5 100 1026.5
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1031.5,y=101.5,z=1026.5,distance=..0.05,nbt={item:{id:"minecraft:diamond_pickaxe",components:{"minecraft:custom_data":{Marker:42}}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1031.5,y=101.75,z=1028.5,distance=..0.05,nbt={item:{id:"minecraft:enchanted_book"}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1031.5,y=101.5,z=1030.5,distance=..0.05,nbt={item:{id:"minecraft:book"}}]
+# Clearing and removing machines must remove only their own visuals.
+cmd data remove block 1031 100 1026 HeldItem
+cmd setblock 1031 100 1028 minecraft:air
+cmd setblock 1031 100 1030 minecraft:air
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,x=1031.5,y=101.5,z=1026.5,distance=..0.5] unless entity @e[type=minecraft:item_display,x=1031.5,y=101.5,z=1028.5,distance=..0.5] unless entity @e[type=minecraft:item_display,x=1031.5,y=101.5,z=1030.5,distance=..0.5]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

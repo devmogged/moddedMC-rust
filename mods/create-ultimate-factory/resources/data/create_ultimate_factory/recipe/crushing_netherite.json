@@ -1,0 +1,18 @@
+{
+  "type": "create:crushing",
+  "ingredient": "minecraft:nether_bricks",
+  "processing_time": 350,
+  "results": [
+    {
+      "id": "minecraft:nether_brick"
+    },
+    {
+      "chance": 0.25,
+      "id": "minecraft:nether_brick"
+    },
+    {
+      "chance": 0.005,
+      "id": "minecraft:netherite_scrap"
+    }
+  ]
+}

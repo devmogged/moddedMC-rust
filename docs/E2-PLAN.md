@@ -313,7 +313,8 @@ Block and fluid ticks now survive proto-chunk promotion and relighting. A loaded
 with queued ticks enters the world's active scheduler, and `simple_block` honors its
 `schedule_tick` field. In the tree fixture, the number of block differences after four
 steps dropped from 34 to 12. After eight steps, all 2,816 states matched. The four-tick
-leaf-distance timing gap remains open.
+  leaf-distance timing gap was deferred to issue #5 (see the verified
+  result in Deferred parity below).
 
 The stock pack-profile benchmark against the tree slice used seed 42, CPU mask
 `0x54` and 20 samples. Criterion slope estimates were 10.725 and 10.688 ms for full
@@ -669,6 +670,17 @@ are inclusive X/Z coordinates. Use matched decoration order for feature comparis
   to (1023, 1055) had five leaf-litter differences, all at Z 1055, Y 57 to 60.
   The separate E2d tree fixture at chunk (64, 64), Y 294 to 304, had 12
   leaf-distance differences after four ticks and zero after eight.
+  Issue #5 reproduces the Java 26.3 serial decoration order for seed 20261120.
+  Correcting aquifer equal-distance candidate ordering restores the supporting
+  terrain: all 25 litter positions, facings and segment counts match in the
+  full-height box. The reconstructed generated oak matches Java at frozen
+  tick 0 and after 4 and 8 ticks; a separate seven-assertion leaf chain checks
+  scheduled updates across a chunk boundary. The isolated companion client
+  passed all 35 steps, including the natural litter and oak model checks,
+  two inspected terrain-ready screenshots and no rendering errors. See
+  `tests/fixtures/worldgen-leaf-parity/README.md` for reproduction.
+  The noise-stage benchmark measured 4.9402 ms before and 4.4046 ms after
+  (20 samples, CPU mask 0x54); no slowdown was observed in that run.
 - **`/place structure`.** Run `/place structure minecraft:fortress` at
   (1074, 64, 258) in fresh Nether copies. Pumpkin seeds the command from the
   block position hash. Compare the chosen layout and placed blocks with Java.
