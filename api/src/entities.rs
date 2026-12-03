@@ -922,9 +922,10 @@ impl Entity<'_> {
 
     /// Whether native movement collided horizontally.
     pub fn horizontal_collision(self) -> Option<bool> {
-        let api = self
-            .api
-            .upto(std::mem::offset_of!(abi::EntitiesV1, entity_horizontal_collision))?;
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            entity_horizontal_collision
+        ))?;
         // SAFETY: the checked prefix contains the function and the entity is borrowed.
         match unsafe { ((&raw const (*api).entity_horizontal_collision).read())(self.raw) } {
             0 => Some(false),
