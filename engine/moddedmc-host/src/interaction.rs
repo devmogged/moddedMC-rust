@@ -381,14 +381,101 @@ unsafe extern "C" fn eat_food(
     true
 }
 
-pub static PLAYER_EXPERIENCE: abi::PlayerExperienceV2 = abi::PlayerExperienceV2 {
-    base: abi::PlayerExperienceV1 {
-        size: size_of::<abi::PlayerExperienceV2>(),
-        balance: experience_balance,
-        compare: compare_experience_balance,
+pub static PLAYER_EXPERIENCE: abi::PlayerExperienceV3 = abi::PlayerExperienceV3 {
+    base: abi::PlayerExperienceV2 {
+        base: abi::PlayerExperienceV1 {
+            size: size_of::<abi::PlayerExperienceV3>(),
+            balance: experience_balance,
+            compare: compare_experience_balance,
+        },
+        compare_with: compare_experience_with,
     },
-    compare_with: compare_experience_with,
+    compare_archive: compare_experience_archive,
 };
+
+unsafe extern "C" fn compare_experience_archive(
+    raw: abi::PlayerRef,
+    expected: i32,
+    replacement: i32,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: both descriptors are borrowed for this call.
+    let (Some(player), Some(archive)) = (unsafe { (crate::native::player(raw), archive.as_ref()) })
+    else {
+        return false;
+    };
+    let Some(archive) = crate::block_output::archive_edit(archive) else {
+        return false;
+    };
+    commit_experience_archive(player, expected, replacement, archive).is_some()
+}
+
+fn commit_experience_archive(
+    player: &Player,
+    expected: i32,
+    replacement: i32,
+    archive: crate::menu_checkpoint::transfer::Edit,
+) -> Option<()> {
+    use crate::menu_checkpoint::transfer::{
+        Edit, Target, Transfer,
+        player::{PlayerStorage, experience_image, write_experience},
+    };
+    use crate::saved_data::{self, TransferOutcome};
+    if expected < 0 || replacement < 0 || expected == replacement || has_staged_hand_use(player) {
+        return None;
+    }
+    let world = player.world();
+    let server = world.server.upgrade()?;
+    let storage = &server.player_data_storage;
+    if storage.save_root()? != world.level.level_folder.root_folder
+        || player.get_entity().is_removed()
+    {
+        return None;
+    }
+    let id = player.gameprofile.id;
+    storage.with_transfer_save(player, |save| {
+        let before = experience_image(&save.nbt)?;
+        if before.as_slice() != expected.to_le_bytes() {
+            return None;
+        }
+        let mut after = save.nbt.clone();
+        write_experience(&mut after, replacement)?;
+        let transfer = Transfer {
+            id: uuid::Uuid::new_v4(),
+            edits: vec![
+                archive,
+                Edit {
+                    target: Target::PlayerExperience(id),
+                    before: Some(before.clone()),
+                    after: Some(experience_image(&after)?),
+                },
+            ],
+        };
+        player
+            .compare_experience_balance_with(expected, replacement - expected, || {
+                let Ok(persisted) =
+                    storage.save_menu_preimage(&id, save.before_order, save.nbt.clone())
+                else {
+                    return false;
+                };
+                if experience_image(&persisted).as_ref() != Some(&before) {
+                    return false;
+                }
+                match saved_data::commit_transfer(
+                    &saved_data::world_save_path(&world),
+                    &transfer,
+                    &mut PlayerStorage(storage),
+                ) {
+                    TransferOutcome::Applied => true,
+                    TransferOutcome::Rejected(_) => false,
+                    TransferOutcome::CommittedPending(_) => {
+                        saved_data::fail_stop("experience archive transfer requires recovery")
+                    }
+                }
+            })
+            .then_some(())
+    })
+}
 
 unsafe extern "C" fn compare_experience_with(
     player: abi::PlayerRef,
@@ -853,6 +940,7 @@ impl ItemBehaviour for ItemUse {
             face,
             cursor_pos,
             callback.into_iter(),
+            true,
         )
     }
 
@@ -867,7 +955,7 @@ impl ItemBehaviour for ItemUse {
         _server: &Server,
     ) -> BlockActionResult {
         let callbacks = use_on_block_callbacks(item.item.id);
-        dispatch_use_on_block(item, player, location, face, cursor_pos, callbacks)
+        dispatch_use_on_block(item, player, location, face, cursor_pos, callbacks, false)
     }
 
     fn modify_melee_damage(
@@ -903,6 +991,7 @@ fn dispatch_use_on_block(
     face: BlockDirection,
     cursor_pos: Vector3<f32>,
     callbacks: impl Iterator<Item = abi::UseOnBlockFn>,
+    pre_use: bool,
 ) -> BlockActionResult {
     let mut callbacks = callbacks.peekable();
     if callbacks.peek().is_none() {
@@ -941,6 +1030,7 @@ fn dispatch_use_on_block(
             abi::USE_SUCCESS => return BlockActionResult::Success,
             abi::USE_CONSUME => return BlockActionResult::Consume,
             abi::USE_FAIL => return BlockActionResult::Fail,
+            abi::USE_SKIP_BLOCK_USE if pre_use => return BlockActionResult::SkipBlockUse,
             _ => {}
         }
     }

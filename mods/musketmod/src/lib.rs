@@ -70,7 +70,7 @@ impl Mod for MusketMod {
         let _ = INTERACTION.set(interaction);
         projectiles::start()?;
         let loot = container_loot::require()?;
-        loot.require_pools()?;
+        loot.require_tables()?;
         let _ = LOOT.set(loot);
         Ok(())
     }
@@ -129,7 +129,7 @@ impl Mod for MusketMod {
         projectiles::register(registry)?;
         LOOT.get()
             .ok_or(RegistrationError::InvalidDefinition)?
-            .register_pools(registry, loot::pools)?;
+            .register_tables(registry, loot::tables)?;
         Ok(())
     }
 }

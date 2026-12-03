@@ -1,6 +1,9 @@
-use std::sync::{
-    Mutex, OnceLock,
-    atomic::{AtomicU64, Ordering},
+use std::{
+    collections::BTreeMap,
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use moddedmc_api::{
@@ -39,6 +42,31 @@ struct Bullet {
     flight: Flight,
     flame: bool,
     impact_roll: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct PelletHit {
+    target: i32,
+    owner: i32,
+    carrier: i32,
+    damage: f32,
+    ignite_ticks: u32,
+}
+
+fn combined_pellets(hits: &[PelletHit]) -> BTreeMap<i32, PelletHit> {
+    let mut combined: BTreeMap<i32, PelletHit> = BTreeMap::new();
+    for &hit in hits {
+        combined
+            .entry(hit.target)
+            .and_modify(|entry| {
+                entry.damage += hit.damage;
+                entry.ignite_ticks = (entry.ignite_ticks + hit.ignite_ticks).min(100);
+                entry.owner = hit.owner;
+                entry.carrier = hit.carrier;
+            })
+            .or_insert(hit);
+    }
+    combined
 }
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
@@ -215,25 +243,61 @@ fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
         *active = other;
         local
     };
+    let mut pellets = Vec::new();
     local.retain_mut(|b| {
         host.entities
             .with_entity(world, b.id, |carrier| {
-                if step(host, world, b, carrier) {
+                let before = pellets.len();
+                if step(host, world, b, carrier, &mut pellets) {
                     true
                 } else {
-                    carrier.discard();
+                    // Keep the damage source alive until the combined hit is applied.
+                    if pellets.len() == before {
+                        carrier.discard();
+                    }
                     false
                 }
             })
             .unwrap_or(false)
     });
+    apply_pellets(host, world, &pellets);
     ACTIVE
         .lock()
         .unwrap_or_else(|err| err.into_inner())
         .extend(local);
 }
 
-fn step(host: &Host, world: World<'_>, b: &mut Bullet, carrier: Entity<'_>) -> bool {
+fn apply_pellets(host: &Host, world: World<'_>, hits: &[PelletHit]) {
+    for hit in combined_pellets(hits).into_values() {
+        host.entities.with_entity(world, hit.owner, |owner| {
+            host.entities.with_entity(world, hit.carrier, |carrier| {
+                host.entities.with_entity(world, hit.target, |target| {
+                    host.mobs.reset_hurt_cooldown(target);
+                    if host
+                        .mobs
+                        .hurt_from(target, carrier, owner, "musketmod:bullet", hit.damage)
+                        == Some(true)
+                        && hit.ignite_ticks > 0
+                    {
+                        host.mobs.set_on_fire(target, hit.ignite_ticks);
+                    }
+                });
+            });
+        });
+    }
+    for hit in hits {
+        host.entities
+            .with_entity(world, hit.carrier, |entity| entity.discard());
+    }
+}
+
+fn step(
+    host: &Host,
+    world: World<'_>,
+    b: &mut Bullet,
+    carrier: Entity<'_>,
+    pellets: &mut Vec<PelletHit>,
+) -> bool {
     let [x, y, z] = b.flight.position.0.map(|v| v.floor() as i32);
     let Some(fluid) = world.fluid_id(Pos { x, y, z }) else {
         return false;
@@ -293,17 +357,29 @@ fn step(host: &Host, world: World<'_>, b: &mut Bullet, carrier: Entity<'_>) -> b
                         let mut impact = b.flight;
                         impact.velocity = movement;
                         if let Some(damage) = impact.hit_damage(headshot, false) {
+                            let damage = damage as f32 * multiplier;
+                            let ignite = b.flame
+                                && !impact.touched_water
+                                && target.type_id() != "minecraft:enderman";
+                            if impact.pellets > 1 {
+                                pellets.push(PelletHit {
+                                    target: target_id,
+                                    owner: b.owner,
+                                    carrier: b.id,
+                                    damage,
+                                    ignite_ticks: if ignite { 20 } else { 0 },
+                                });
+                                return;
+                            }
                             host.mobs.reset_hurt_cooldown(target);
                             if host.mobs.hurt_from(
                                 target,
                                 carrier,
                                 owner,
                                 "musketmod:bullet",
-                                damage as f32 * multiplier,
+                                damage,
                             ) == Some(true)
-                                && b.flame
-                                && !impact.touched_water
-                                && target.type_id() != "minecraft:enderman"
+                                && ignite
                             {
                                 host.mobs.set_on_fire(target, 100);
                             }
@@ -367,5 +443,38 @@ mod tests {
         assert_eq!(aim(0.0, 0.0), Vec3([0.0, 0.0, 1.0]));
         assert!((aim(90.0, 0.0).0[0] + 1.0).abs() < 1e-9);
         assert!((aim(0.0, 90.0).0[1] + 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn pellets_combine_per_target_with_last_source_and_capped_ignition() {
+        let first = PelletHit {
+            target: 1,
+            owner: 2,
+            carrier: 3,
+            damage: 2.5,
+            ignite_ticks: 20,
+        };
+        let last = PelletHit {
+            owner: 4,
+            carrier: 5,
+            ..first
+        };
+        let other = PelletHit {
+            target: 6,
+            ignite_ticks: 0,
+            ..first
+        };
+        let combined = combined_pellets(&[first, first, first, other, first, first, last]);
+        assert_eq!(combined.len(), 2);
+        assert_eq!(
+            combined.get(&1),
+            Some(&PelletHit {
+                damage: 15.0,
+                ignite_ticks: 100,
+                ..last
+            })
+        );
+        assert_eq!(combined.get(&6), Some(&other));
+        assert!(combined_pellets(&[]).is_empty());
     }
 }

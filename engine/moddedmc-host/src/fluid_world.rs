@@ -257,22 +257,26 @@ fn commit_vanilla(
     }
 }
 
-pub static FLUID_WORLD: abi::FluidWorldV1Registry = abi::FluidWorldV1Registry {
-    base: abi::FluidWorldV1Flow {
-        base: abi::FluidWorldV1TickControl {
-            base: abi::FluidWorldV1 {
-                size: size_of::<abi::FluidWorldV1Registry>(),
-                inspect,
-                schedule_tick,
-                would_regenerate_source,
-                water_evaporates,
+pub static FLUID_WORLD: abi::FluidWorldV1Registration = abi::FluidWorldV1Registration {
+    base: abi::FluidWorldV1Registry {
+        base: abi::FluidWorldV1Flow {
+            base: abi::FluidWorldV1TickControl {
+                base: abi::FluidWorldV1 {
+                    size: size_of::<abi::FluidWorldV1Registration>(),
+                    inspect,
+                    schedule_tick,
+                    would_regenerate_source,
+                    water_evaporates,
+                },
+                clear_ticks,
             },
-            clear_ticks,
+            velocity,
         },
-        velocity,
+        registry_id,
+        registry_name,
     },
-    registry_id,
-    registry_name,
+    register_pair: crate::content::register_fluid_pair,
+    identity: crate::content::fluid_identity,
 };
 
 unsafe extern "C" fn registry_id(name: Str) -> i32 {
@@ -575,10 +579,10 @@ mod handler_tests {
             // SAFETY: the identifier and sink are borrowed for these calls.
             unsafe {
                 assert_eq!(
-                    (FLUID_WORLD.registry_id)(Str::from(name)),
+                    (FLUID_WORLD.base.registry_id)(Str::from(name)),
                     i32::from(fluid.id)
                 );
-                assert!((FLUID_WORLD.registry_name)(u32::from(fluid.id), sink));
+                assert!((FLUID_WORLD.base.registry_name)(u32::from(fluid.id), sink));
             };
             assert_eq!(out, name);
         }
@@ -590,11 +594,14 @@ mod handler_tests {
         // SAFETY: the identifier and sink are borrowed for these calls.
         unsafe {
             assert_eq!(
-                (FLUID_WORLD.registry_id)(Str::from("minecraft:missing")),
+                (FLUID_WORLD.base.registry_id)(Str::from("minecraft:missing")),
                 -1
             );
-            assert_eq!((FLUID_WORLD.registry_id)(Str::from("missing:water")), -1);
-            assert!(!(FLUID_WORLD.registry_name)(u32::MAX, sink));
+            assert_eq!(
+                (FLUID_WORLD.base.registry_id)(Str::from("missing:water")),
+                -1
+            );
+            assert!(!(FLUID_WORLD.base.registry_name)(u32::MAX, sink));
         };
         assert!(out.is_empty());
     }

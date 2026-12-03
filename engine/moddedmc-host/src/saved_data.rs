@@ -744,7 +744,7 @@ fn transfer_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> boo
 
 fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool {
     match target {
-        Target::Player(id) => {
+        Target::Player(id) | Target::PlayerExperience(id) => {
             !values.contains_key(&checkpoint_key(*id)) && transfer_available(values, target)
         }
         Target::Entity(id) | Target::Publication(id) => {
@@ -2722,6 +2722,81 @@ mod tests {
         assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
         assert_eq!(disk.writes, 3);
         saves().remove(&path);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn experience_archive_replays_once_after_restart() -> std::io::Result<()> {
+        use crate::menu_checkpoint::transfer::player::write_experience;
+        struct Interrupted<'a>(PlayerStorage<'a>);
+        impl Storage for Interrupted<'_> {
+            fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+                self.0.read(target)
+            }
+            fn apply(&mut self, _: &TransferEdit) -> Result<(), ReplayError> {
+                Err(ReplayError::Unavailable)
+            }
+        }
+        let root = std::env::temp_dir().join(format!("mmc-xp-transfer-{}", Uuid::new_v4()));
+        let path = root.join("moddedmc").join("saved_data.nbt");
+        let player_path = root.join("players").join("data");
+        let player = Uuid::new_v4();
+        let storage = ServerPlayerData::new(player_path.clone(), Duration::from_secs(60), true);
+        let mut nbt = NbtCompound::new();
+        nbt.put_int("Unrelated", 42);
+        write_experience(&mut nbt, 17).unwrap();
+        storage.save_menu_snapshot(&player, None, nbt).unwrap();
+        let target = Target::PlayerExperience(player);
+        let mut transfer = Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![
+                TransferEdit {
+                    target: Target::Archive("fixture:xp".into()),
+                    before: None,
+                    after: Some(10i32.to_le_bytes().to_vec()),
+                },
+                TransferEdit {
+                    target: target.clone(),
+                    before: Some(18i32.to_le_bytes().to_vec()),
+                    after: Some(7i32.to_le_bytes().to_vec()),
+                },
+            ],
+        };
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut PlayerStorage(&storage)),
+            TransferOutcome::Rejected(ReplayError::Stale)
+        );
+        transfer.edits[1].before = Some(17i32.to_le_bytes().to_vec());
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut Interrupted(PlayerStorage(&storage))),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        assert!(!super::target_available(
+            &decode(&std::fs::read(&path)?).unwrap(),
+            &Target::Player(player)
+        ));
+        saves().remove(&path);
+        drop(storage);
+        let storage = ServerPlayerData::new(player_path, Duration::from_secs(60), true);
+        let mut adapter = PlayerStorage(&storage);
+        for _ in 0..2 {
+            assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+            assert_eq!(adapter.read(&target), Ok(transfer.edits[1].after.clone()));
+            let values = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(values.get("fixture:xp"), transfer.edits[0].after.as_ref());
+            assert!(!values.contains_key(&super::transfer_key(transfer.id)));
+            saves().remove(&path);
+        }
+        assert_eq!(
+            storage
+                .load_persisted_data(&player)
+                .unwrap()
+                .unwrap()
+                .get_int("Unrelated"),
+            Some(42)
+        );
         std::fs::remove_dir_all(root)?;
         Ok(())
     }
