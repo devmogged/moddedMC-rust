@@ -582,6 +582,16 @@ Regression coverage checks all hull widths and animation durations.
 CI and real-client particle verification remain pending; grounding damage
 and sinking pose rendering remain outstanding.
 
+### Configurable cannon propulsion modifier
+
+`SmallShipsConfig.java:277-279`, `Cannonable.java:213-215` and
+`Ship.java:843-848` define the per-mounted-cannon percentage and its
+multiplication with the other speed factors. Server JSON now accepts
+`shipGeneralCannonModifier` (-500 to 500, default 2.5); galleons retain
+their exemption. Saved speed validation accounts for the maximum configured
+cannon boost. Regression coverage checks configured propulsion, the exemption
+and boosted saved speed; CI and live verification remain pending.
+
 ### Directional obstacle stop
 
 `Ship.java:260,1058-1064,2190-2213,2232-2236` stops speed and rudder
