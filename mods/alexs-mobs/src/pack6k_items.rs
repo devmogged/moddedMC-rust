@@ -53,6 +53,17 @@ fn armor(boots: bool) -> Value {
             "alexsmobs:novelty_hat/armor",
         )
     };
+    let mut modifiers = vec![modifier("minecraft:armor", id, defense, slot)];
+    // ItemModArmor.java:89–95,133–138: +0.5 Forge swim speed.
+    // Native water movement efficiency approximates the swim benefit.
+    if boots {
+        modifiers.push(modifier(
+            "minecraft:water_movement_efficiency",
+            "alexsmobs:flying_fish_boots/water_movement_efficiency",
+            0.5,
+            "feet",
+        ));
+    }
     map([
         ("minecraft:max_stack_size", Value::Int(1)),
         ("minecraft:max_damage", Value::Int(damage)),
@@ -62,10 +73,7 @@ fn armor(boots: bool) -> Value {
             map([("value", Value::Int(enchant))]),
         ),
         ("minecraft:repairable", map([("items", text(repair))])),
-        (
-            "minecraft:attribute_modifiers",
-            Value::List(vec![modifier("minecraft:armor", id, defense, slot)]),
-        ),
+        ("minecraft:attribute_modifiers", Value::List(modifiers)),
         (
             "minecraft:equippable",
             map([
@@ -454,6 +462,21 @@ mod tests {
                 c["minecraft:enchantable"],
                 map([("value", Value::Int(enchant))])
             );
+            let Value::List(modifiers) = &c["minecraft:attribute_modifiers"] else {
+                panic!("modifiers")
+            };
+            assert_eq!(modifiers.len(), if boots { 2 } else { 1 });
+            if boots {
+                assert_eq!(
+                    modifiers[1],
+                    modifier(
+                        "minecraft:water_movement_efficiency",
+                        "alexsmobs:flying_fish_boots/water_movement_efficiency",
+                        0.5,
+                        "feet",
+                    )
+                );
+            }
         }
         let Value::Compound(c) = sword() else {
             panic!("sword")

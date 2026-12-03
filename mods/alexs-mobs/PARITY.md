@@ -242,6 +242,10 @@ Fish Oil: the released shapeless four-blobfish and bottle recipe, 40-tick drink,
 
 Ancient Hogshoes: enchantability 1 and explicit non-curse foot enchantment admission (feather falling, depth strider, frost walker, soul speed) follow ItemPigshoes.java:15-24. The Tusklin now retains the full equipped item components through its saved state and death/conversion drops, including existing flag-only saves (EntityTusklin.java:241-246,276-297,320-341). The mod-owned stack preserves the existing bucking and ride-time behavior; native mob feet equipment, the corresponding enchantment effects and original visual rendering still require host support. Live verification remains pending.
 
+Crocodile Chestplate: the chest-slot +1 swim speed bonus (ItemModArmor.java:77–86,120–125) uses native water movement efficiency as a 26.3 approximation. It improves water travel while equipped, but the native attribute is bounded to 1 and changes water friction as well as acceleration; exact Forge swim speed and stacking behavior, original wearable assets and live verification remain pending.
+
+Flying Fish Boots: the foot-slot +0.5 swim speed bonus (ItemModArmor.java:89–95,133–138) uses native water movement efficiency alongside the existing launch behavior. The same bounded attribute and friction differences as the Crocodile Chestplate apply; exact Forge swim speed and stacking, original wearable assets and live verification remain pending.
+
 Ambergris: the existing whale drop now supplies 12,800 native furnace fuel ticks per item with no container remainder (AMItemRegistry.java:134; ItemFuel.java:10-16). Native cooking handles fuel consumption and cooking speed. Original item assets and live verification remain pending.
 
 Cosmic Cod: completed player consumption now has the released 15% chance to apply Ender Flu for 12,000 ticks at amplifier zero (AMItemRegistry.java:162). The existing native food components handle hunger and saturation; the finish callback uses the already registered Ender Flu effect. Interrupted use never rolls the effect. Non-player consumption, original assets and live verification remain pending.

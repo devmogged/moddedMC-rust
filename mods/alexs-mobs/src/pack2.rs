@@ -423,7 +423,13 @@ const ARMOR: &[Armor] = &[
     },
 ];
 fn armor_components(a: &Armor) -> Value {
-    let modifiers = [("armor", a.defense), ("armor_toughness", a.toughness)]
+    let mut attributes = vec![("armor", a.defense), ("armor_toughness", a.toughness)];
+    // ItemModArmor.java:77–86. Forge swim speed has no direct 26.3 equivalent;
+    // water movement efficiency is the native, bounded swimming benefit.
+    if a.id == "alexsmobs:crocodile_chestplate" {
+        attributes.push(("water_movement_efficiency", 1.));
+    }
+    let modifiers = attributes
         .into_iter()
         .map(|(kind, amount)| {
             compound([
@@ -734,8 +740,31 @@ mod tests {
                 .collect::<Vec<_>>();
             assert_eq!(
                 amounts,
-                vec![Value::Double(defense), Value::Double(toughness)]
+                if a.id == "alexsmobs:crocodile_chestplate" {
+                    vec![
+                        Value::Double(defense),
+                        Value::Double(toughness),
+                        Value::Double(1.),
+                    ]
+                } else {
+                    vec![Value::Double(defense), Value::Double(toughness)]
+                }
             );
+            if a.id == "alexsmobs:crocodile_chestplate" {
+                assert_eq!(
+                    modifiers[2],
+                    compound([
+                        ("type", string("minecraft:water_movement_efficiency")),
+                        (
+                            "id",
+                            string("alexsmobs:crocodile_chestplate/water_movement_efficiency")
+                        ),
+                        ("amount", Value::Double(1.)),
+                        ("operation", string("add_value")),
+                        ("slot", string("chest")),
+                    ])
+                );
+            }
         }
     }
 }
