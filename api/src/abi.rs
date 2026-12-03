@@ -3156,6 +3156,22 @@ pub struct ContentEntityEdit {
     pub replacement: Str,
 }
 
+pub const MULTI_ENTITY_CAS: &str = "moddedmc:multi_entity_cas";
+pub const MAX_MULTI_ENTITY_CAS_PARTICIPANTS: usize = 8;
+
+#[repr(C)]
+pub struct MultiEntityCasV1 {
+    pub size: usize,
+    /// Durably compare and replace 1–8 distinct loaded content block entities
+    /// in one world. False means no decision committed. State and incarnation
+    /// are preserved; expected and replacement are complete saved entity NBT.
+    pub compare: unsafe extern "C" fn(
+        world: WorldRef,
+        entities: *const ContentEntityEdit,
+        count: usize,
+    ) -> bool,
+}
+
 #[repr(C)]
 pub struct PlayerItemTransactionV1 {
     pub size: usize,
