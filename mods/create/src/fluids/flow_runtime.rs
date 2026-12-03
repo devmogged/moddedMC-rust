@@ -13,6 +13,7 @@ use super::{
     boiler::Boilers,
     hose_pulley::{self, HosePulleys, HoseTransfer},
     item_drain,
+    mounted_transfer::{DockedFluids, Transfer as MountedTransfer},
     network::{FluidHandler, transfer_tick},
     network_graph::{BlockFace, FluidNetworkGraph, NetworkTopology, Source},
     open_end_runtime::{OpenEnd, open_cell},
@@ -37,13 +38,14 @@ pub(super) enum EndpointKind {
     Spout,
     Hose(u8),
     Basin,
+    Portable,
     Addon(u32),
 }
 
 impl EndpointKind {
     pub fn accessible(self, face: u8) -> bool {
         match self {
-            Self::Tank | Self::Basin => true,
+            Self::Tank | Self::Basin | Self::Portable => true,
             Self::ItemDrain => face != 1,
             Self::CeiDrain(facing) => super::cei_drain::accessible(facing, face),
             Self::CeiLantern(facing) => face == (facing ^ 1),
@@ -68,6 +70,7 @@ impl EndpointKind {
             Self::Spout => spout::load_tank(world, pos),
             Self::Hose(_) => hose_pulley::load_tank(world, pos),
             Self::Basin => BasinTransfer::describe(world, pos),
+            Self::Portable => None,
             Self::Addon(state) => {
                 addon_tanks::Snapshot::load(world, pos, state).map(|(_, tank)| tank)
             }
@@ -80,9 +83,12 @@ impl EndpointKind {
             Self::ItemDrain | Self::Spout | Self::CeiDrain(_) | Self::CeiLantern(_) => {
                 smart_tank::save(world, pos, tank)
             }
-            Self::Hose(_) | Self::Basin | Self::Addon(_) | Self::CeiBlaze(_) | Self::CeiPrinter => {
-                false
-            }
+            Self::Hose(_)
+            | Self::Basin
+            | Self::Addon(_)
+            | Self::CeiBlaze(_)
+            | Self::CeiPrinter
+            | Self::Portable => false,
         }
     }
 }
@@ -157,6 +163,7 @@ impl FlowRuntime {
         pulleys: &mut HosePulleys,
         boilers: &mut Boilers,
         smart_pipes: &HashMap<Pos, SmartPipe>,
+        mounted: &mut DockedFluids<'_>,
     ) {
         let world = loaded.world;
         if self.pipes.is_empty() {
@@ -197,6 +204,8 @@ impl FlowRuntime {
                                 let tag = tank_runtime::read_tag(world, adjacent.pos)?;
                                 let owner = tank_runtime::controller_from_tag(&tag, adjacent.pos)?;
                                 (owner, (owner == adjacent.pos).then_some(tag))
+                            } else if kind == EndpointKind::Portable {
+                                (mounted.owner(adjacent.pos)?, None)
                             } else {
                                 (adjacent.pos, None)
                             };
@@ -205,6 +214,9 @@ impl FlowRuntime {
                                 && !connectivity.pending(owner)
                                 && let Some(tank) = match tag {
                                     Some(tag) => tank_runtime::from_tag(&tag),
+                                    None if kind == EndpointKind::Portable => {
+                                        mounted.preview(owner)
+                                    }
                                     None => kind.load(world, owner),
                                 }
                             {
@@ -223,6 +235,11 @@ impl FlowRuntime {
                     {
                         if !kind.accessible(adjacent.side) || boilers.active(owner) {
                             return None;
+                        }
+                        if *kind == EndpointKind::Portable {
+                            return mounted.provided_fluid(owner, |stack| {
+                                filter.is_none_or(|pipe| pipe.can_pull(stack))
+                            });
                         }
                         return tank.fluid().cloned().or_else(|| {
                             matches!(kind, EndpointKind::Hose(_))
@@ -293,7 +310,9 @@ impl FlowRuntime {
         }
         for face in starts {
             let graph = &self.networks[&face];
-            move_fluid(world, &mut tanks, &owners, &open, pulleys, boilers, graph);
+            move_fluid(
+                world, &mut tanks, &owners, &open, pulleys, boilers, mounted, graph,
+            );
         }
     }
 }
@@ -363,6 +382,7 @@ enum Storage {
     Open(OpenEnd),
     Hose(HoseTransfer),
     Basin(BasinTransfer),
+    Portable(MountedTransfer),
 }
 
 impl Storage {
@@ -372,6 +392,7 @@ impl Storage {
         tank: &TankInventory,
         pulleys: &mut HosePulleys,
         boilers: &mut Boilers,
+        mounted: &mut DockedFluids<'_>,
     ) -> bool {
         match self {
             Self::Tank(pos, kind) => kind.save(world, *pos, tank),
@@ -382,10 +403,16 @@ impl Storage {
             Self::Open(end) => end.save(world, tank),
             Self::Hose(hose) => hose.save(world, tank, pulleys),
             Self::Basin(basin) => basin.save(world, tank),
+            Self::Portable(transfer) => transfer.save(mounted, tank),
         }
     }
 
-    fn refund(&mut self, world: World<'_>, tank: &TankInventory) -> bool {
+    fn refund(
+        &mut self,
+        world: World<'_>,
+        tank: &TankInventory,
+        mounted: &mut DockedFluids<'_>,
+    ) -> bool {
         match self {
             Self::Tank(pos, kind) => kind.save(world, *pos, tank),
             Self::Addon(_, _, snapshot) => snapshot.save(world, tank),
@@ -395,6 +422,7 @@ impl Storage {
             Self::Open(end) => end.refund(world, tank),
             Self::Hose(hose) => hose.refund(world, tank),
             Self::Basin(basin) => basin.save(world, tank),
+            Self::Portable(transfer) => transfer.save(mounted, tank),
         }
     }
 
@@ -416,6 +444,7 @@ impl Storage {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn move_fluid(
     world: World<'_>,
     tanks: &mut Endpoints,
@@ -423,6 +452,7 @@ fn move_fluid(
     open: &HashSet<BlockFace>,
     pulleys: &mut HosePulleys,
     boilers: &mut Boilers,
+    mounted: &mut DockedFluids<'_>,
     graph: &FluidNetworkGraph,
 ) {
     let Some(fluid) = &graph.fluid else { return };
@@ -448,6 +478,14 @@ fn move_fluid(
                     return;
                 };
                 (Storage::Basin(basin), tank)
+            }
+            EndpointKind::Portable => {
+                let Some((transfer, tank)) =
+                    mounted.prepare(owner, graph.start.connected_pos(), fluid, true)
+                else {
+                    return;
+                };
+                (Storage::Portable(transfer), tank)
             }
             EndpointKind::CeiBlaze(heat) => {
                 let Some((transfer, tank)) =
@@ -519,6 +557,11 @@ fn move_fluid(
                         let (basin, tank) = BasinTransfer::target(world, owner, fluid)?;
                         (Storage::Basin(basin), tank)
                     }
+                    EndpointKind::Portable => {
+                        let (transfer, tank) =
+                            mounted.prepare(owner, face.connected_pos(), fluid, false)?;
+                        (Storage::Portable(transfer), tank)
+                    }
                     EndpointKind::CeiBlaze(heat) => {
                         let (transfer, tank) =
                             super::cei_blaze::Transfer::target(world, owner, *heat, fluid)?;
@@ -563,7 +606,7 @@ fn move_fluid(
         fluid,
         graph.transfer_speed as f32 * 2.0,
     );
-    if moved == 0 || !source.save(world, &updated_source, pulleys, boilers) {
+    if moved == 0 || !source.save(world, &updated_source, pulleys, boilers, mounted) {
         return;
     }
 
@@ -572,7 +615,7 @@ fn move_fluid(
     for (mut storage, before, tank) in targets {
         let received = tank.amount() - before;
         if received > 0 {
-            if storage.save(world, &tank, pulleys, boilers) {
+            if storage.save(world, &tank, pulleys, boilers, mounted) {
                 storage.update_cache(tanks, tank);
             } else {
                 returned += received;
@@ -583,7 +626,7 @@ fn move_fluid(
         let mut refund = fluid.clone();
         refund.amount = returned;
         updated_source.fill(&refund, false);
-        if !source.refund(world, &updated_source) {
+        if !source.refund(world, &updated_source, mounted) {
             return;
         }
     }

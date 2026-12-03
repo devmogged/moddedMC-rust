@@ -70,12 +70,22 @@ fn tanks(blocks: &Blocks) -> impl Iterator<Item = &StructureBlockInfo> {
 
 pub(crate) fn first_fluid(blocks: &Blocks) -> Option<FluidStack> {
     // Train.tickOccupiedObservers repeatedly simulates the same one-millibucket drain.
+    find_fluid(blocks, |_| true)
+}
+
+pub(super) fn find_fluid(
+    blocks: &Blocks,
+    accepts: impl Fn(&FluidStack) -> bool,
+) -> Option<FluidStack> {
     tanks(blocks).find_map(|block| {
         let tag = block.nbt.as_ref()?;
         if tag.contains_key("Controller") {
             return None;
         }
-        Some(from_tag(tag)?.fluid()?.clone())
+        from_tag(tag)?
+            .fluid()
+            .filter(|fluid| accepts(fluid))
+            .cloned()
     })
 }
 

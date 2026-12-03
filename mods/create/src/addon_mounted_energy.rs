@@ -70,6 +70,33 @@ pub(crate) struct Dock {
     state: u32,
     timer: u8,
     tick: i64,
+    native: bool,
+    distance: f64,
+}
+
+impl Dock {
+    pub(crate) fn fluid_target(&self, world: World<'_>, now: i64) -> Option<(Pos, f64)> {
+        (self.native
+            && crate::portable_interface::is_fluid(self.state)
+            && (4..=TIMEOUT + 4).contains(&self.timer)
+            && (0..=1).contains(&(now - self.tick))
+            && !world.has_neighbor_signal(self.target)
+            && world.entity_snapshot(self.target).is_some_and(|snapshot| {
+                snapshot.incarnation == self.incarnation
+                    && crate::portable_interface::same_port(snapshot.state, self.state)
+            }))
+        .then_some((self.target, self.distance * 0.5))
+    }
+
+    pub(crate) fn keep_fluid_alive(&mut self, port: Pos) {
+        if self.target == port
+            && self.native
+            && crate::portable_interface::is_fluid(self.state)
+            && self.timer >= 4
+        {
+            self.timer = TIMEOUT + 4;
+        }
+    }
 }
 
 const DIRECTIONS: [[f64; 3]; 6] = [
@@ -98,7 +125,7 @@ fn dock_target(
     entry: &PaletteEntry,
     local: [i32; 3],
     frame: Frame,
-) -> Option<(Pos, u64, u32)> {
+) -> Option<(Pos, u64, u32, f64)> {
     let facing = entry.facing()? as usize;
     let center = frame.to_world(local.map(|n| f64::from(n) + 0.5));
     let active = point(frame, local, DIRECTIONS[facing]);
@@ -118,7 +145,19 @@ fn dock_target(
             && other.facing() == Some((face ^ 1) as u8)
             && !world.has_neighbor_signal(candidate)
         {
-            return Some((candidate, snap.incarnation, snap.state));
+            let distance = xyz(candidate)
+                .into_iter()
+                .zip(active)
+                .zip(DIRECTIONS[face])
+                .map(|((coord, from), direction)| (f64::from(coord) + 0.5 - from) * direction)
+                .sum::<f64>()
+                .abs();
+            return Some((
+                candidate,
+                snap.incarnation,
+                snap.state,
+                (distance + 0.85).min(2.0),
+            ));
         }
     }
     None
@@ -137,7 +176,8 @@ pub(crate) fn tick_docks(
                 .iter()
                 .enumerate()
                 .filter_map(|(i, b)| {
-                    interface(&blocks.palette[b.palette_index()].name).then_some(i)
+                    let name = &blocks.palette[b.palette_index()].name;
+                    (crate::portable_interface::is_interface(name) || interface(name)).then_some(i)
                 })
                 .collect(),
         );
@@ -151,8 +191,10 @@ pub(crate) fn tick_docks(
             continue;
         };
         let entry = &blocks.palette[block.palette_index()];
+        let native = crate::portable_interface::is_interface(&entry.name);
         let local = block.local_pos();
-        let Some((target, incarnation, state)) = dock_target(world, entry, local, before) else {
+        let Some((target, incarnation, state, distance)) = dock_target(world, entry, local, before)
+        else {
             blocks.docks.remove(&i);
             continue;
         };
@@ -162,14 +204,20 @@ pub(crate) fn tick_docks(
             state,
             timer: 14,
             tick: now,
+            native,
+            distance,
         });
-        if dock.target != target || dock.incarnation != incarnation || dock.state != state {
+        let same_state = dock.state == state
+            || (native && crate::portable_interface::same_port(dock.state, state));
+        if dock.target != target || dock.incarnation != incarnation || !same_state {
             *dock = Dock {
                 target,
                 incarnation,
                 state,
                 timer: 14,
                 tick: now,
+                native,
+                distance,
             };
         } else if now > dock.tick {
             dock.timer = dock.timer.saturating_sub((now - dock.tick).min(255) as u8);
@@ -194,7 +242,8 @@ pub(crate) fn connected(blocks: &Blocks, world: World<'_>, target: Pos) -> bool 
     };
     !world.has_neighbor_signal(target)
         && blocks.docks.values().any(|dock| {
-            dock.target == target
+            !dock.native
+                && dock.target == target
                 && dock.incarnation == snapshot.incarnation
                 && dock.state == snapshot.state
                 && (4..=TIMEOUT + 4).contains(&dock.timer)

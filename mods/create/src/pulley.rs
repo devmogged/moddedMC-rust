@@ -189,6 +189,10 @@ pub struct RopePulley {
 }
 
 impl RopePulley {
+    pub(crate) fn mounted_blocks(&mut self) -> Option<&mut Blocks> {
+        self.data.running.then_some(&mut self.data.blocks)
+    }
+
     /// At partial tick 0.5 the released interpolation is the current rope offset.
     pub(crate) fn threshold_reading(
         &self,

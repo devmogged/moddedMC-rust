@@ -650,6 +650,10 @@ pub struct MechanicalPiston {
 }
 
 impl MechanicalPiston {
+    pub(crate) fn mounted_blocks(&mut self) -> Option<&mut Blocks> {
+        Some(&mut self.data.contraption.as_mut()?.blocks)
+    }
+
     fn assemble(
         &mut self,
         world: World<'_>,

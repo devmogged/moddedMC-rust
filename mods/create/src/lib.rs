@@ -131,6 +131,7 @@ mod millstone;
 mod mixer;
 mod piston;
 mod plough;
+mod portable_interface;
 mod press;
 mod processing_recipes;
 mod pulley;
@@ -496,6 +497,7 @@ impl Mod for Create {
                 extract_item,
             )?;
         depot::register(*content, registry)?;
+        portable_interface::register(*content, registry)?;
         deployer::register(*content, registry)?;
         chute::register(*content, registry)?;
         funnel::register(*content, registry)?;
@@ -1432,6 +1434,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
     if let Some(state) = blaze_burner::placed(&args) {
         return Some(state);
     }
+    if let Some(state) = portable_interface::placed(&args) {
+        return Some(state);
+    }
     // WS-2 fluid blocks choose connected faces, axis, and waterlogged state.
     if let Some(state) = fluids::runtime::placed_state(&args) {
         return Some(state);
@@ -2278,6 +2283,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             // WS-2: recalculate fluid pipe faces when adjacent blocks change.
             kinetics.brackets.event(world, states, event);
             fluids::runtime::event(world, kinetics, event);
+            kinetics.portable_interfaces.event(world, event);
             fluids::item_drain::event(world, &mut kinetics.item_drains, event);
             fluids::hose_pulley::event(world, &mut kinetics.hose_pulleys, event);
             blaze_burner::event(world, &mut kinetics.blaze_burners, event);

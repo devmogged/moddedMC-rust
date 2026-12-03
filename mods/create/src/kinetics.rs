@@ -790,6 +790,7 @@ pub struct Kinetics {
     pub fluid_tanks: crate::fluids::tank_connectivity::Connectivity,
     pub(crate) smart_pipes: HashMap<Pos, crate::fluids::smart_pipe::SmartPipe>,
     pub(crate) pipe_fittings: crate::fluids::fittings::Active,
+    pub(crate) portable_interfaces: crate::portable_interface::Stationary,
     pub(crate) valve_pointers: HashMap<Pos, crate::fluids::valve::PointerDisplay>,
     pub(crate) boilers: crate::fluids::boiler::Boilers,
     pub(crate) steam_engines: HashMap<Pos, crate::steam_engine::Engine>,
@@ -802,7 +803,7 @@ pub struct Kinetics {
     pub(crate) pending_tunnel_casings: Vec<Pos>,
     pub crushers: HashMap<Pos, crate::crusher::Controller>,
     pub recipes: Option<std::sync::Arc<crate::processing_recipes::RecipeBook>>,
-    bes: HashMap<Pos, Be>,
+    pub(crate) bes: HashMap<Pos, Be>,
     /// Tick order, `(position, serial)`, in insertion order like the level's ticker list.
     order: Vec<(Pos, u64)>,
     networks: HashMap<i64, Network>,

@@ -119,6 +119,20 @@ impl BearingData {
         self.running.then_some(())?;
         Some(&mut self.contraption.as_mut()?.blocks)
     }
+
+    pub(crate) fn dock_bodies(&mut self) -> impl Iterator<Item = &mut crate::contraption::Blocks> {
+        let running = self.running;
+        self.contraption
+            .iter_mut()
+            .chain(
+                self.clockwork
+                    .iter_mut()
+                    .filter_map(|clock| clock.minute_hand.as_mut()),
+            )
+            .filter(move |_| running)
+            .map(|body| &mut body.blocks)
+    }
+
     pub(crate) fn valid_external_body(&self) -> bool {
         self.running
             && self.angle.is_finite()

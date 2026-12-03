@@ -401,6 +401,10 @@ pub struct GantryContraption {
 }
 
 impl GantryContraption {
+    pub(crate) fn mounted_blocks(&mut self) -> &mut Blocks {
+        &mut self.blocks
+    }
+
     pub fn clear_displays(&mut self, world: World<'_>) {
         self.displays.clear(world);
     }

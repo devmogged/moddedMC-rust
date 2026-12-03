@@ -76,6 +76,10 @@ impl StateIndex {
                         .map(|id| (id, EndpointKind::ItemDrain)),
                 )
                 .chain(content.state(spout::ID).map(|id| (id, EndpointKind::Spout)))
+                .chain(
+                    crate::portable_interface::fluid_states(content)
+                        .map(|state| (state, EndpointKind::Portable)),
+                )
                 .chain(super::cei_drain::states(content))
                 .chain(super::cei_lantern::states(content))
                 .chain(super::cei_printer::states(content))
@@ -249,6 +253,7 @@ pub fn use_item_on(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         EndpointKind::Spout
         | EndpointKind::Hose(_)
         | EndpointKind::Basin
+        | EndpointKind::Portable
         | EndpointKind::CeiDrain(_)
         | EndpointKind::CeiLantern(_)
         | EndpointKind::CeiPrinter
@@ -1107,6 +1112,12 @@ pub fn pressure_tick(
 
     let topology_changed = events.iter().any(|event| {
         if event.reason == content::STATE_CHANGED
+            && states.endpoints.get(&event.previous) == Some(&EndpointKind::Portable)
+            && crate::portable_interface::same_port(event.previous, event.state)
+        {
+            return false;
+        }
+        if event.reason == content::STATE_CHANGED
             && matches!(
                 (states.kinds.get(&event.previous), states.kinds.get(&event.state)),
                 (Some(Kind::Normal(before)), Some(Kind::Normal(after))) if before == after
@@ -1185,13 +1196,28 @@ pub fn pressure_tick(
     for position in refreshed_filters {
         pressure.flow.reset_filter(position);
     }
+    let mut mounted = if kinetics.portable_interfaces.has_loaded() {
+        super::mounted_transfer::DockedFluids::collect(world, &mut kinetics.bes)
+    } else {
+        super::mounted_transfer::DockedFluids::default()
+    };
     pressure.flow.tick(
         &topology,
         &kinetics.fluid_tanks,
         &mut kinetics.hose_pulleys,
         &mut kinetics.boilers,
         &kinetics.smart_pipes,
+        &mut mounted,
     );
+    let changed = std::mem::take(&mut mounted.changed);
+    let extensions = std::mem::take(&mut mounted.extensions);
+    drop(mounted);
+    kinetics.portable_interfaces.sync(world, extensions);
+    for pos in changed {
+        if let Some(be) = kinetics.get_mut(pos) {
+            be.dirty = true;
+        }
+    }
 }
 
 pub fn tick_valves(world: World<'_>, kinetics: &mut Kinetics) -> bool {

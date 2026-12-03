@@ -182,6 +182,7 @@ impl BlockMovementChecks {
         if chassis::is_chassis(&entry.name)
             || crate::addon_mounted_energy::registered(&entry.name)
             || crate::addon_mounted_energy::interface(&entry.name)
+            || crate::portable_interface::is_interface(&entry.name)
             || seat::is_seat(&entry.name)
             || bogey::is_bogey(&entry.name)
             || crate::sail::is_sail(&entry.name)
@@ -1459,6 +1460,7 @@ pub struct ContraptionDisplays {
     link_frequencies: Option<Vec<crate::redstone_link::MountedFrequencies>>,
     crate_samples: Option<Vec<crate::creative_crate::MountedSample>>,
     pipe_fittings: Option<fittings::MountedPipes>,
+    portable_interfaces: Option<Vec<crate::portable_interface::Mounted>>,
     pump_cogs: Option<Vec<([i32; 3], u8, ModelDisplay)>>,
     fluid_valves: Option<Vec<valve::Mounted>>,
     encased_cogwheels: Option<
@@ -1832,6 +1834,11 @@ impl ContraptionDisplays {
                 fitting.clear(world);
             }
         }
+        if let Some(interfaces) = self.portable_interfaces.take() {
+            for mut interface in interfaces {
+                interface.clear(world);
+            }
+        }
         if let Some(cogs) = self.pump_cogs.take() {
             for (_, _, mut display) in cogs {
                 display.clear(world);
@@ -2139,6 +2146,23 @@ impl ContraptionDisplays {
             .parts
         {
             fitting.show(world, transform, translation, interpolation);
+        }
+        let interfaces = self.portable_interfaces.get_or_insert_with(|| {
+            blocks
+                .block_list
+                .iter()
+                .enumerate()
+                .filter_map(|(index, block)| {
+                    crate::portable_interface::Mounted::capture(
+                        index,
+                        block.local_pos(),
+                        blocks.palette.get(block.palette_index())?,
+                    )
+                })
+                .collect()
+        });
+        for interface in interfaces {
+            interface.show(world, transform, translation, interpolation, blocks);
         }
         let pump_cogs = self.pump_cogs.get_or_insert_with(|| {
             blocks
@@ -2624,6 +2648,9 @@ impl StructureTransform {
 
     pub fn block_state(self, entry: &PaletteEntry) -> PaletteEntry {
         let mut rotated = entry.clone();
+        if crate::portable_interface::is_interface(&entry.name) {
+            rotated.properties.remove("connected");
+        }
         let turns = self.quarter_turns();
         if self.axis == 1
             && matches!(
@@ -2696,7 +2723,9 @@ impl StructureTransform {
             return rotated;
         };
         let stair = entry.name.ends_with("_stairs");
-        if matches!(entry.name.as_str(), PUMP | crate::desk_bell::ID) {
+        if matches!(entry.name.as_str(), PUMP | crate::desk_bell::ID)
+            || crate::portable_interface::is_interface(&entry.name)
+        {
             face = self.rotate_face(face);
         } else if self.axis == 1 || (turns == 2 && !stair) {
             if self.axis == 1 || face_axis(face) != self.axis {
