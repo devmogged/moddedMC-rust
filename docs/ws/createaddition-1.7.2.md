@@ -1260,3 +1260,73 @@ shared server `254d7c75c032`. Logs `run/ca-oracle-loot-v1/scenario.log`
 and `run/ca-native-loot-v1/scenario.log`. This checks released loot
 identity and count, not mining duration or every tool/enchantment.
 Earlier native fresh/restart inventory acceptance remains recorded above.
+
+Itemless liquid burner: the exact 1.7.2 registration has no `.item()` and
+`LiquidBlazeBurnerBlock.asItem()` returns `create:blaze_burner`. Use the
+merged #1042 registration extension with the explicit alias, requiring it
+at mod startup. The independent fixture's op 6 probes the live host
+`Content::block_item`, and the scenario also checks rejected direct give,
+straw conversion, restart and the original two-item loot. Both DLLs built
+through the gated dev packers. Cached shared server `63e5c645faa7` refuses
+to start Additions with `missing required interface
+moddedmc:content.set_block_itemless version 1`; thus the scenario failed
+and the unknown-item output alone is not evidence of correct registration.
+Log `run/ca-burner-itemless-v1/scenario.log`; await a new shared server
+with #1042 before repeating. No extra states.
+
+V2 passed on the newly available shared server `79c598a9e29a` (SHA-256
+`EBD11278406BEC1537614FD0E611AB3AD0514DFE6B3B568D48F95A49FE870C38`).
+Fresh gated development packages from `bc184e6e6`: Additions
+`18A7973435492EBE0EB50AFDA18C216F84AD60D49A36A330DA8521C691B9059B`,
+fixture `6E10CFA03E578C5A9DA4E6A712ABFC1F4DD063C8E3B662B423312F7C75B14100`;
+unchanged Create package `DB2F4B5E04CF6455D4087FC34C04C7F219A6FD9E47E90FE5F5DFED824624EFD3`.
+Both boots reject direct item grants, the survival straw conversion consumes
+one straw, the fixture resolves the exact ordinary burner alias before and
+after restart, and the release loot produces one burner and one straw.
+Log `run/ca-burner-itemless-v2/scenario.log`. Actual creative inventory and
+pick-block presentation still require real-client evidence.
+The rebased root workspace gate passed (`check: passed` on `cfa729af7`).
+`tests/client/createaddition-burner-itemless.txt` exercises the actual
+creative pick key and exact ordinary burner inventory count before/after
+restart. Its first attempt returned BLOCKED (graphical client slot occupied)
+before any steps ran. Report `target/client-runs/c9d5eab72d08ba3dc0507cb909c11e14/run-000001a23d29da68-b002170b53f243479075a9f6f609c5e8/report.json`.
+After the graphical slot became free, the next attempt reached server startup
+but blocked on #1258 (`expected 0 (0+0), observed 1`); client never launched.
+Report `target/client-runs/c9d5eab72d08ba3dc0507cb909c11e14/run-000001a23d2c5d24-334e0854c57a49e3b63628fd281e82cb/report.json`.
+Reproduction posted to #1258; no unchanged retry. Full-stack native item
+particle support for the rolling mill is tracked separately by #1263.
+
+After #1258 landed, the updated shared harness (SHA-256
+`A543039D2E464BCAAEEE82EE0AADD5A742847683D572A48F7C99BD71C9E59827`)
+and server `4b37bb0e192b` (SHA-256
+`5578FF1084440D8B5BBD75F43938C6FE88F2AF6B7A21949C00E4B1D60FF94D61`)
+joined and loaded the full prior Create/Additions packages above. The
+real pick key selected exactly one ordinary blaze burner on the first boot;
+the inspected screenshot shows the named burner in the hotbar and a dark
+liquid burner cage with smoke. After reconnect the camera still targeted the
+correct block, but the pick returned no item. The report is
+`target/client-runs/0fd907ae9dbe9d77293280a9a457d45b/run-000001a23dcd3376-68ce892fb58945db9904083abcaa26b8/report.json`.
+The generated server configuration has `save_player_data = false`,
+`default_gamemode = "Survival"` and `force_gamemode = false`, and no player
+save exists. Thus the fixture's initial explicit creative-mode change is
+not a valid setup for the second boot. The corrected fixture declares
+`properties gamemode=creative`, asserts that mode on both joins, and retains
+both exact item-count assertions with screenshots on both boots. The
+corrected run passed all 35 steps on those same packages and harness/server:
+creative mode, exact one ordinary burner from the real pick key, and
+terrain-ready screenshots on both boots. Both inspected screenshots show
+the named ordinary Blaze Burner in the hotbar and held item. The dark cage,
+opening underneath and purple texture visible after restart are separate
+rendering defects, not item-identity failures. Visual cage/texture parity
+remains #1173 and PRs #1254/#1260. Report
+`target/client-runs/c9d5eab72d08ba3dc0507cb909c11e14/run-000001a23dd5a3b8-47f79356f1044c3bb2c5b3470d67f6ef/report.json`.
+
+Fresh gated dev rebuild on rebased `6aa8b5df0` also passed the complete
+headless itemless fresh/restart scenario on server `4b37bb0e192b`, port
+25610, seed 20261126. Create SHA-256
+`CF2A66E30F7B42BD764586547E367CDEFCFBAAE0F49F8527146FB0CF1F0D83F8`;
+Additions `CBB9DEFC8CC87BE72FF0F13F97275F5783C2B61D72E0C8745787EB70AFF306A5`;
+fixture `915F7EB111BEFEA96A4EB74E0390478553659E07264F6D72B9B0093D7138CC32`.
+Log `run/ca-burner-itemless-v3/scenario.log`. The root workspace gate
+passed; cached Create asset packaging required removing exactly the two
+factory panel animated texture entries now provided by tracked resources.

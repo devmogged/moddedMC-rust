@@ -374,6 +374,7 @@ fn recipe(id: &str) -> Option<Recipe> {
 }
 
 pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
+    api.require_block_itemless()?;
     api.require_extension(content::WorldExtension::CompareState)?;
     api.require_extension(content::WorldExtension::ContentEntityReplacement)?;
     api.require_comparator_output()?;
@@ -431,12 +432,14 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             id: ID,
             display_name: "Liquid Blaze Burner",
             entity: ID,
-            // shortcut: host always generates a block item; release only exposes straw conversion.
+            // The released burner is obtained by converting a Create burner with straw.
             item_model: "",
             states: &variants,
         },
         None,
     )?;
+    // Java LiquidBlazeBurnerBlock.asItem() returns the ordinary Create burner.
+    api.set_block_itemless(reg, ID, Some("create:blaze_burner"))?;
     api.set_block_material(
         reg,
         ID,

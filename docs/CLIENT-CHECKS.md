@@ -1006,8 +1006,15 @@ facing. Feed coal and a lava bucket in survival; compare the heat-dependent
 model, light, comparator, goggles, sound and particle feedback to the release.
 Restart with fuel left and break the burner for the original burner and straw.
 The full-package bot verified conversion, consumption, bucket return, saved
-fuel and loot. The full-package heat scenario also verified heated/superheated
-mixing and boiler heat across restart and removal. The pipe scenario verified
+fuel and loot. The itemless registration regression verifies absent direct
+item identity, the ordinary burner alias, straw consumption and released loot
+across restart. Actual creative pick-block is scripted in
+[createaddition-burner-itemless](../tests/client/createaddition-burner-itemless.txt);
+passed all 35 steps, including Creative mode and exact one ordinary burner
+before and after restart. Both inspected screenshots show the named burner
+in the hotbar. The cage still needs visual parity (#1173, #1254, #1260).
+The full-package heat scenario also verified heated/superheated mixing and
+boiler heat across restart and removal. The pipe scenario verified
 bidirectional transfer, default 1000 mB capacity, restart and pumped lava
 burning. For the non-default settings, set
 `liquid_blaze_burner_max_liquid_capacity = 2500` and
