@@ -940,20 +940,23 @@ world, UUID, death position and a batch of saved ItemStack NBT. Slots
 0–8 are the hotbar, 9–35 are storage, 36 is feet, 37 is legs, 38 is chest,
 39 is head and 40 is the offhand. Use the world to query the death dimension.
 
-The host invokes the callback after removing the inventory stacks and
-releasing the inventory locks. Empty batches, retained inventories and
+The host invokes the callback with inventory locks released, before
+removing the pending inventory stacks. Empty batches, retained inventories and
 items destroyed by Curse of Vanishing do not enter the callback. Call
 `Death::claim(key, record)` to save a record of the entire batch under
-one of the mod's saved-data keys. The host replaces the save file before
-committing the claim. A failed write restores the previous value and leaves
-the batch available. The first successful claim suppresses world drops and
+one of the mod's saved-data keys. The host persists the exact player preimage,
+then commits the archive replacement and player debit in the same durable
+transfer journal. The claim settles the player file before retiring the
+live inventory. A rejected claim leaves the batch available. The first
+successful claim suppresses world drops and
 stops dispatch, even if the callback fails after it committed. If no mod
 claims the batch, the engine drops each stack normally. Callbacks for
 different players can overlap.
 
-The claim covers one live death event and its committed data can be read
-after a normal restart. Pumpkin saves player inventory and mod-owned data
-in separate files, so cross-file crash recovery requires a joint journal.
+The claim covers one live death event. Startup recovery completes a durable
+claim interrupted after the journal write, before players join. An unavailable
+player checkpoint, stale batch or unchanged archive record rejects the claim;
+the normal drop path remains available. No interface layout changes are needed.
 
 `tests/scenarios/abi-player-death.txt` exercises accepted and declined
 claims, a failed write, keepInventory and saved data after a restart.

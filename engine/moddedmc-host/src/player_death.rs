@@ -1,4 +1,4 @@
-use std::{ptr, sync::Mutex};
+use std::{ffi::c_void, ptr, sync::Mutex};
 
 use moddedmc_api::abi::{self, PlayerRef, Reg, Str, code};
 use pumpkin_core::{
@@ -8,7 +8,7 @@ use pumpkin_core::{
 use pumpkin_nbt::Nbt;
 use pumpkin_util::math::vector3::Vector3;
 
-use crate::{lock, native, saved_data::Transaction};
+use crate::{lock, native, player_transactions, saved_data};
 
 static CALLBACKS: Mutex<Vec<(&'static str, abi::PlayerDeathCallback)>> = Mutex::new(Vec::new());
 
@@ -35,6 +35,44 @@ pub fn register(owner: &'static str, callback: Option<abi::PlayerDeathCallback>)
         return;
     }
     callbacks.push((owner, callback));
+}
+
+struct Claim<'a> {
+    player: &'a Player,
+    world: &'a World,
+    drops: &'a [PlayerInventoryDrop],
+    owner: &'static str,
+    committed: bool,
+}
+
+unsafe extern "C" fn claim(transaction: *mut c_void, key: u64, value: Str) -> bool {
+    // SAFETY: this opaque handle borrows the current callback's claim.
+    let Some(transaction) = (unsafe { transaction.cast::<Claim<'_>>().as_mut() }) else {
+        return false;
+    };
+    if transaction.committed
+        || value.len > abi::MAX_SAVED_DATA_BYTES
+        || (value.len != 0 && value.ptr.is_null())
+    {
+        return false;
+    }
+    let Some((key, expected)) =
+        saved_data::death_claim_archive(transaction.world, transaction.owner, key)
+    else {
+        return false;
+    };
+    // SAFETY: the bounded record is borrowed for this synchronous call.
+    let replacement = unsafe { value.bytes() }.to_vec();
+    transaction.committed = player_transactions::commit_death_claim(
+        transaction.world,
+        transaction.player,
+        transaction.drops,
+        key,
+        expected,
+        replacement,
+    )
+    .is_some();
+    transaction.committed
 }
 
 fn dispatch(
@@ -69,7 +107,13 @@ fn dispatch(
         .collect();
     callbacks.into_iter().any(|(owner, callback)| {
         let raw_world = ptr::from_ref(world).cast();
-        let mut transaction = Transaction::new(raw_world, owner);
+        let mut transaction = Claim {
+            player,
+            world,
+            drops,
+            owner,
+            committed: false,
+        };
         let context = abi::PlayerDeathContext {
             world: raw_world,
             player: PlayerRef(ptr::from_ref(player).cast()),
@@ -78,7 +122,7 @@ fn dispatch(
             drops: entries.as_ptr(),
             count: entries.len(),
             transaction: (&raw mut transaction).cast(),
-            claim: Transaction::commit,
+            claim,
         };
         // SAFETY: the world, player, transaction and saved stacks are live for this call.
         unsafe { callback(&raw const context) };
