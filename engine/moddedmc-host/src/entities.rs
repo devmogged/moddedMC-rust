@@ -2092,9 +2092,14 @@ fn journal_data(
         .ok()?;
     let record = world.checkpointed_entity_record(&gate, pos, id)?;
     let mut saved = actor.custom_data.lock().ok()?;
+    let saved_matches = if saved.is_empty() {
+        !record.child_tags.contains_key("data")
+    } else {
+        record.get_compound("data") == Some(&*saved)
+    };
     if saved.get_compound(key) != expected
         || (expected.is_none() && saved.child_tags.contains_key(key))
-        || record.get_compound("data") != Some(&*saved)
+        || !saved_matches
         || record
             .get_list("Passengers")
             .is_some_and(|list| !list.is_empty())
@@ -2112,7 +2117,11 @@ fn journal_data(
         return None;
     }
     let mut record_after = record.clone();
-    record_after.put_compound("data", next.clone());
+    if next.is_empty() {
+        record_after.child_tags.remove("data");
+    } else {
+        record_after.put_compound("data", next.clone());
+    }
     let dimension = menu_checkpoint::dimension_key(&world)?;
     let edit = Edit {
         target: Target::Entity(id),

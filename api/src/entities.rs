@@ -1196,7 +1196,10 @@ impl Entity<'_> {
         archive_expected: &[u8],
         archive_replacement: &[u8],
     ) -> bool {
-        let Some(api) = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, compare_data_archive)) else {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, compare_data_archive))
+        else {
             return false;
         };
         // SAFETY: the entity and all input slices are borrowed for this synchronous call.
