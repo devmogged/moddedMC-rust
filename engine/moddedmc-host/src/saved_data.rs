@@ -1658,6 +1658,7 @@ mod tests {
         let (_, mut nbt) = fixture_journal(player, owner, b"");
         let mut before = Image::from_nbt(player, &nbt).unwrap();
         before.slots[0] = ItemStack::new(7, &Item::DIAMOND);
+        before.revision = 1;
         before.write_nbt(&mut nbt).unwrap();
         let storage = death_player_storage(&root);
         storage.save_menu_snapshot(&player, None, nbt).unwrap();
