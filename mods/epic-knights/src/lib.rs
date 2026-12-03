@@ -96,8 +96,19 @@ fn register_equipment(
     carrier: &str,
     components: HashMap<String, Value>,
 ) -> Result<(), RegistrationError> {
+    register_equipment_with_model(reg, path, name, carrier, carrier, components)
+}
+
+fn register_equipment_with_model(
+    reg: &mut Registry<'_>,
+    path: &str,
+    name: &str,
+    carrier: &str,
+    model_item: &str,
+    components: HashMap<String, Value>,
+) -> Result<(), RegistrationError> {
     let id = format!("magistuarmory:{path}");
-    let model = format!("minecraft:item/{carrier}");
+    let model = format!("minecraft:item/{model_item}");
     let carrier = format!("minecraft:{carrier}");
     let bytes = fastnbt::to_bytes(&HashMap::from([
         ("id", text(&carrier)),
@@ -119,6 +130,27 @@ fn register_equipment(
             &bytes,
         )
 }
+
+// Use a neutral carrier so the vanilla netherite upgrade instructions do not
+// appear alongside the custom smithing template's instructions.
+fn smithing_template_components(path: &str) -> Option<HashMap<String, Value>> {
+    let ingredient = match path {
+        "darkening_template" => "Black dye",
+        "gilding_template" => "Gold and silver ingots",
+        _ => return None,
+    };
+    let line = |value, color| map([("text", text(value)), ("color", text(color))]);
+    Some(HashMap::from([(
+        "minecraft:lore".into(),
+        Value::List(vec![
+            line("Applies to:", "gray"),
+            line("  Select Epic Knights armor", "blue"),
+            line("Ingredients:", "gray"),
+            line(ingredient, "blue"),
+        ]),
+    )]))
+}
+
 fn weapon(
     reg: &mut Registry<'_>,
     path: &str,
@@ -731,6 +763,17 @@ impl Mod for EpicKnights {
             .on_tick(reg, tick)?;
         let items = ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         for (path, carrier) in catalog::MATERIALS {
+            if let Some(components) = smithing_template_components(path) {
+                register_equipment_with_model(
+                    reg,
+                    path,
+                    &label(path),
+                    "paper",
+                    carrier,
+                    components,
+                )?;
+                continue;
+            }
             items.add_item(
                 reg,
                 &Item {
@@ -849,6 +892,32 @@ mod weapon_release_tests;
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn smithing_templates_describe_their_own_ingredients() {
+        for (path, ingredient) in [
+            ("darkening_template", "Black dye"),
+            ("gilding_template", "Gold and silver ingots"),
+        ] {
+            let components = smithing_template_components(path).unwrap();
+            let Value::List(lines) = &components["minecraft:lore"] else {
+                panic!("expected template lore");
+            };
+            assert_eq!(lines.len(), 4);
+            assert_eq!(
+                lines[1],
+                map([
+                    ("text", text("  Select Epic Knights armor")),
+                    ("color", text("blue"))
+                ])
+            );
+            assert_eq!(
+                lines[3],
+                map([("text", text(ingredient)), ("color", text("blue"))])
+            );
+        }
+        assert!(smithing_template_components("steel_ingot").is_none());
+    }
 
     #[test]
     fn release_stats() {
