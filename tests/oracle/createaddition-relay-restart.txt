@@ -1,0 +1,28 @@
+# Save while a short-pulse transition is pending; it must survive restart.
+# Run on both the exact Java release and native 26.3, with isolated
+# run directories and the corresponding mods pre-staged (omit -Fresh).
+start
+cmd forceload add 0 -16 15 15
+await-cmd 30 Test passed && execute if loaded 0 150 -1
+cmd tick freeze
+await 8 The game is frozen
+cmd setblock 0 149 0 minecraft:stone
+cmd setblock 0 150 0 createaddition:redstone_relay[facing=north,vertical=false,powered=false,rotation=none]
+cmd tick step 4
+wait 1
+cmd setblock 1 150 0 minecraft:redstone_block
+cmd tick step 1
+wait 1
+cmd setblock 1 150 0 minecraft:air
+wait 1
+cmd execute if block 0 150 0 createaddition:redstone_relay[powered=false]
+await 5 Test passed
+cmd save-all flush
+stop
+start
+await-cmd 30 Test passed && execute if loaded 0 150 0
+await-cmd 10 Test passed && execute if block 0 150 0 createaddition:redstone_relay[powered=true]
+wait 2
+cmd execute if block 0 150 0 createaddition:redstone_relay[powered=true]
+await 5 Test passed
+stop

@@ -108,6 +108,66 @@ unsafe extern "C" fn plan_extract(
     true
 }
 
+/// Atomically move a ground stack into a native or opted-in mod container.
+#[derive(Clone, Copy)]
+pub struct GroundInsert(&'static abi::GroundContainerInsertV1);
+
+pub fn require_ground_insert() -> Result<GroundInsert, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v1 table.
+    unsafe { crate::require_interface(abi::GROUND_CONTAINER_INSERT, 1) }.map(GroundInsert)
+}
+
+impl GroundInsert {
+    /// Move exactly amount items; an empty receiver preimage denotes an empty slot.
+    #[allow(clippy::too_many_arguments)]
+    pub fn native(
+        self,
+        world: World<'_>,
+        destination: (Pos, u8, u32),
+        source: crate::entities::Entity<'_>,
+        expected: &[u8],
+        receiver: &[u8],
+        amount: u32,
+    ) -> bool {
+        // SAFETY: all handles and byte slices are borrowed for this call.
+        unsafe {
+            (self.0.native)(
+                world.raw(),
+                destination.0,
+                destination.1,
+                destination.2,
+                source.raw(),
+                abi::Str::new(expected),
+                abi::Str::new(receiver),
+                amount,
+            )
+        }
+    }
+
+    /// Move exactly amount items through the registered pure receiver plan.
+    pub fn custom(
+        self,
+        container: &Container<'_>,
+        slot: Option<u32>,
+        source: crate::entities::Entity<'_>,
+        expected: &[u8],
+        amount: u32,
+    ) -> bool {
+        // SAFETY: all handles and byte slices are borrowed for this call.
+        unsafe {
+            (self.0.custom)(
+                container.world.raw(),
+                container.position,
+                container.face,
+                slot.unwrap_or(u32::MAX),
+                source.raw(),
+                abi::Str::new(expected),
+                amount,
+            )
+        }
+    }
+}
+
 /// Opt-in durable insertion from a registered saved-data stack key.
 #[derive(Clone, Copy)]
 pub struct JournaledInsert(&'static abi::JournaledContainerInsertV1);

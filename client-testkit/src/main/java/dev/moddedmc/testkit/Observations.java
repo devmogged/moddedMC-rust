@@ -1,0 +1,102 @@
+package dev.moddedmc.testkit;
+
+import com.google.gson.JsonObject;
+import java.util.*;
+import org.lwjgl.sdl.SDLVideo;
+
+/** Bounded test-only observations. Hooks record client effects, not network packets. */
+public final class Observations {
+    private Observations() {}
+    public static final boolean ENABLED = System.getenv("MODDEDMC_TESTKIT_TOKEN") != null
+        && System.getenv("MODDEDMC_TESTKIT_RUN_DIR") != null;
+    private static long tick;
+    private static boolean sawWindow, unsafeFocus;
+    private static final int HISTORY_TICKS = 6000;
+    private record EventKey(String kind, String id) {}
+    private static final NavigableMap<Long, Map<EventKey, Long>> events = new TreeMap<>();
+    private static final Deque<Event> renderErrors = new ArrayDeque<>();
+    private static long renderErrorsDroppedThrough = -1;
+    private static boolean renderLogInstalled;
+    // Identity matters: geometrically equal models can have different resource IDs.
+    private static final Map<Object, Set<String>> bakedModels = new IdentityHashMap<>();
+    private record Event(String kind, String id, long tick) {}
+    private static long frameStart;
+    private static long[] intervals;
+    private static int frameCount;
+
+    public static synchronized void tick() {
+        if (!ENABLED) return;
+        tick++;
+        events.headMap(tick - HISTORY_TICKS, false).clear();
+    }
+    public static synchronized long clientTick() { return tick; }
+
+    public static synchronized void window(long handle) {
+        if (!ENABLED) return;
+        long flags = SDLVideo.SDL_GetWindowFlags(handle);
+        sawWindow = true;
+        if ((flags & SDLVideo.SDL_WINDOW_INPUT_FOCUS) != 0 ||
+                (flags & SDLVideo.SDL_WINDOW_NOT_FOCUSABLE) == 0) unsafeFocus = true;
+    }
+    public static synchronized boolean safeWindow() { return sawWindow && !unsafeFocus; }
+
+    public static synchronized void frame(long handle) {
+        if (!ENABLED) return;
+        window(handle);
+        if (intervals == null || frameCount == intervals.length) return;
+        long now = System.nanoTime();
+        if (frameStart != 0) intervals[frameCount++] = now - frameStart;
+        frameStart = now;
+    }
+    static synchronized void startFrames(int frames) {
+        intervals = new long[frames];
+        frameCount = 0;
+        frameStart = 0;
+    }
+    static synchronized JsonObject frameStats() {
+        if (intervals == null || frameCount != intervals.length) return null;
+        long[] sorted = intervals.clone();
+        Arrays.sort(sorted);
+        long total = Arrays.stream(sorted).sum();
+        return Wire.object("frames", sorted.length, "p50_ms", percentile(sorted, 50),
+            "p95_ms", percentile(sorted, 95), "p99_ms", percentile(sorted, 99),
+            "fps", sorted.length * 1e9 / total);
+    }
+    static synchronized void stopFrames() { intervals = null; frameStart = 0; }
+    private static double percentile(long[] sorted, int percentile) {
+        return sorted[(int)Math.ceil(sorted.length * percentile / 100.0) - 1] / 1e6;
+    }
+
+    public static synchronized void event(String kind, String id) {
+        if (!ENABLED) return;
+        events.computeIfAbsent(tick, ignored -> new HashMap<>())
+            .merge(new EventKey(kind, id), 1L, Long::sum);
+    }
+    static synchronized JsonObject eventStats(String kind, String id, long since) {
+        if (since < tick - HISTORY_TICKS) return null;
+        long count = 0, last = -1;
+        var key = new EventKey(kind, id);
+        for (var entry : events.tailMap(since, true).entrySet()) {
+            long n = entry.getValue().getOrDefault(key, 0L);
+            if (n != 0) { count += n; last = entry.getKey(); }
+        }
+        return Wire.object("count", count, "tick", last < 0 ? null : last);
+    }
+    public static synchronized void baked(Object part, String id) {
+        bakedModels.computeIfAbsent(part, ignored -> new TreeSet<>()).add(id);
+    }
+    public static synchronized void clearBakedModels() { bakedModels.clear(); }
+    static synchronized Set<String> modelIds(Object part) {
+        return Set.copyOf(bakedModels.getOrDefault(part, Set.of()));
+    }
+    static synchronized void renderLogInstalled() { renderLogInstalled = true; }
+    static synchronized void renderError(String message) {
+        if (renderErrors.size() == 1024) renderErrorsDroppedThrough = renderErrors.removeFirst().tick();
+        String safe = message.replace(System.getenv("MODDEDMC_TESTKIT_TOKEN"), "[redacted]");
+        renderErrors.addLast(new Event("render", safe.substring(0, Math.min(safe.length(), 512)), tick));
+    }
+    static synchronized List<String> renderErrors(long since) {
+        if (!renderLogInstalled || since <= renderErrorsDroppedThrough) return null;
+        return renderErrors.stream().filter(e -> e.tick() >= since).map(Event::id).toList();
+    }
+}

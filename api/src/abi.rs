@@ -582,6 +582,14 @@ mod layout {
         );
         assert_eq!(offset_of!(GroundArchiveSpawnV1, spawn), size_of::<usize>());
         assert_eq!(
+            offset_of!(ItemTransferHooksV1Journaled, on_journaled_pickup),
+            size_of::<ItemTransferHooksV1>()
+        );
+        assert_eq!(
+            offset_of!(ItemTransferHooksV1Journaled, on_block_pick_journaled),
+            size_of::<ItemTransferHooksV1>() + size_of::<usize>()
+        );
+        assert_eq!(
             offset_of!(MobStorageV1Transfer, transfer),
             size_of::<MobStorageV1>()
         );
@@ -657,7 +665,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, entity_horizontal_collision), 632);
         assert_eq!(offset_of!(EntitiesV1, entity_in_wall), 640);
         assert_eq!(offset_of!(EntitiesV1, teleport_with_passengers), 648);
-        assert_eq!(size_of::<EntitiesV1>(), 656);
+        assert_eq!(offset_of!(EntitiesV1, discard_journaled), 656);
+        assert_eq!(size_of::<EntitiesV1>(), 664);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -675,6 +684,7 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_bonemeal), 240);
         assert_eq!(offset_of!(InteractionV1, on_pre_mine), 248);
         assert_eq!(offset_of!(InteractionV1, on_pre_attack), 256);
+        assert_eq!(offset_of!(InteractionV1, compare_hand_block), 264);
         assert_eq!(size_of::<NativeEntitiesV1>(), 40);
         assert_eq!(size_of::<NativeEntitiesV1Visual>(), 56);
         assert_eq!(offset_of!(NativeEntitiesV1Seats, configure_seats), 56);
@@ -736,6 +746,35 @@ pub struct WanderingTradesV1 {
     pub size: usize,
     pub register: unsafe extern "C" fn(Reg, *const WanderingTradeDefinition) -> i32,
 }
+
+pub const VILLAGER_TRADES: &str = "moddedmc:villager_trades";
+
+#[repr(C)]
+pub struct VillagerTradeDefinition {
+    pub profession: Str,
+    pub cost: Str,
+    pub result: Str,
+    /// Native career level, from 1 (novice) to 5 (master).
+    pub level: u8,
+    pub cost_count: u8,
+    pub result_count: u8,
+    pub max_uses: i32,
+    pub xp: i32,
+    pub price_multiplier: f32,
+}
+
+#[repr(C)]
+pub struct VillagerTradesV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, *const VillagerTradeDefinition) -> i32,
+}
+
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    assert!(std::mem::offset_of!(VillagerTradesV1, size) == 0);
+    assert!(std::mem::offset_of!(VillagerTradesV1, register) == 8);
+    assert!(std::mem::size_of::<VillagerTradesV1>() == 16);
+};
 
 pub const WEATHERING_COPPER: &str = "moddedmc:weathering_copper";
 
@@ -1313,6 +1352,12 @@ pub struct BlockWorldV1 {
     /// Durable exact compare of a custom entity and registered archive together.
     pub compare_content_entity_archive:
         unsafe extern "C" fn(WorldRef, *const ContentEntityEdit, *const OutputArchiveEdit) -> bool,
+    /// Durable no-drop custom cell replacement with a saved-data owner.
+    pub compare_replace_content_entity_archive:
+        unsafe extern "C" fn(WorldRef, *const OutputCellEdit, *const OutputArchiveEdit) -> bool,
+    /// Durable raw custom entity write paired with a registered saved-data archive edit.
+    pub write_entity_archive:
+        unsafe extern "C" fn(WorldRef, Pos, Str, *const OutputArchiveEdit) -> bool,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1437,13 +1482,18 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, compare_content_entity_archive) + size_of::<usize>()
+            offset_of!(BlockWorldV1, write_entity_archive) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
             offset_of!(BlockWorldV1, compare_content_entity_archive),
             504
         );
+        assert_eq!(
+            offset_of!(BlockWorldV1, compare_replace_content_entity_archive),
+            512
+        );
+        assert_eq!(offset_of!(BlockWorldV1, write_entity_archive), 520);
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
@@ -1814,6 +1864,18 @@ pub struct EntitiesV1 {
         *mut c_void,
         unsafe extern "C" fn(*mut c_void, bool),
     ) -> bool,
+    /// Atomically discard a saved root entity and credit a registered archive.
+    /// The pure planner receives the complete saved entity NBT and emits one
+    /// replacement archive value at sink key zero.
+    pub discard_journaled: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        u64,
+        bool,
+        Str,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, Str, Sink) -> bool,
+    ) -> bool,
 }
 
 #[repr(C)]
@@ -2041,6 +2103,15 @@ pub struct InteractionV1 {
     pub on_pre_mine: unsafe extern "C" fn(reg: Reg, callback: PreMineFn) -> i32,
     /// Observe a direct player attack before the held weapon is evaluated.
     pub on_pre_attack: unsafe extern "C" fn(reg: Reg, callback: PreAttackFn) -> i32,
+    /// Durable exact compare of the active block-use hand and clicked custom block entity.
+    /// Only valid during useItemOn; empty stack bytes represent an empty hand.
+    pub compare_hand_block: unsafe extern "C" fn(
+        player: EntityRef,
+        stack: StackRef,
+        expected: Str,
+        replacement: Str,
+        cell: *const ContentEntityEdit,
+    ) -> bool,
 }
 
 /// The actor is null for dispenser use. True skips vanilla growth.
@@ -2506,6 +2577,16 @@ fn effects_v1_layout() {
 pub const MAX_STACK_DATA: usize = 1024;
 
 pub const ITEM_STACKS: &str = "moddedmc:item_stacks";
+
+pub const JOURNALED_GROUND_TAKE: &str = "moddedmc:journaled_ground_take";
+
+#[repr(C)]
+pub struct JournaledGroundTakeV1 {
+    pub size: usize,
+    /// Debit one item from the exact entity stack and credit a registered
+    /// saved-data key whose current stack equals the destination preimage.
+    pub take_one: unsafe extern "C" fn(EntityRef, u64, Str, Str) -> bool,
+}
 
 /// Longest saved stack the host accepts.
 pub const MAX_STACK_BYTES: usize = 64 * 1024;
@@ -3007,6 +3088,16 @@ pub const PLAYER_ITEM_TRANSACTION: &str = "moddedmc:player_item_transaction";
 
 pub const CONTAINER_ARCHIVE_INSERT: &str = "moddedmc:container_archive_insert";
 
+pub const GROUND_CONTAINER_INSERT: &str = "moddedmc:ground_container_insert";
+
+/// Atomic ground item debit and exact container credit.
+#[repr(C)]
+pub struct GroundContainerInsertV1 {
+    pub size: usize,
+    pub native: unsafe extern "C" fn(WorldRef, Pos, u8, u32, EntityRef, Str, Str, u32) -> bool,
+    pub custom: unsafe extern "C" fn(WorldRef, Pos, u8, u32, EntityRef, Str, u32) -> bool,
+}
+
 /// Durable insertion of an exact offered stack from a registered archive.
 #[repr(C)]
 pub struct ContainerArchiveInsertV1 {
@@ -3026,12 +3117,51 @@ pub struct ContainerArchiveInsertV1 {
 pub const ITEM_TRANSFER_HOOKS: &str = "moddedmc:item_transfer_hooks";
 pub type ItemPickupFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str) -> bool;
 pub type BlockPickFn = unsafe extern "C" fn(WorldRef, EntityRef, Str) -> bool;
+/// A journaled block-pick callback may submit one exact archive/player plan.
+/// The context and commit function are valid only during the callback.
+pub type BlockPickCommitFn =
+    unsafe extern "C" fn(*mut std::ffi::c_void, *const ArchiveItemEdit) -> bool;
+pub type JournaledBlockPickFn = unsafe extern "C" fn(
+    WorldRef,
+    EntityRef,
+    Str,
+    *mut std::ffi::c_void,
+    BlockPickCommitFn,
+) -> bool;
 
 #[repr(C)]
 pub struct ItemTransferHooksV1 {
     pub size: usize,
     pub on_pickup: unsafe extern "C" fn(Reg, ItemPickupFn) -> i32,
     pub on_block_pick: unsafe extern "C" fn(Reg, BlockPickFn) -> i32,
+}
+
+#[cfg(test)]
+#[test]
+fn item_transfer_hooks_journaled_block_pick_appends_to_v1() {
+    #[repr(C)]
+    struct Prefix {
+        size: usize,
+        on_pickup: unsafe extern "C" fn(Reg, ItemPickupFn) -> i32,
+        on_block_pick: unsafe extern "C" fn(Reg, BlockPickFn) -> i32,
+    }
+
+    assert_eq!(
+        std::mem::size_of::<ItemTransferHooksV1>(),
+        std::mem::size_of::<Prefix>()
+    );
+}
+
+/// A read-only pickup proposal returning a registered saved-data key, or zero
+/// to decline. The host transfers the entire offered stack into that key.
+pub type JournaledItemPickupFn = unsafe extern "C" fn(WorldRef, EntityRef, Str) -> u64;
+
+#[repr(C)]
+pub struct ItemTransferHooksV1Journaled {
+    pub base: ItemTransferHooksV1,
+    pub on_journaled_pickup: unsafe extern "C" fn(Reg, JournaledItemPickupFn) -> i32,
+    /// Appended opt-in callback whose archive/player edit is committed by the host journal.
+    pub on_block_pick_journaled: unsafe extern "C" fn(Reg, JournaledBlockPickFn) -> i32,
 }
 
 pub const ARCHIVE_ITEM_TRANSFER: &str = "moddedmc:archive_item_transfer";
@@ -4368,6 +4498,21 @@ pub struct SavedDataV1Commit {
     /// previous in-memory value intact. Does not commit chunk or player data.
     pub commit: unsafe extern "C" fn(world: WorldRef, key: u64, value: Str) -> bool,
 }
+/// Append-only extension for durable exchanges between two registered archive records.
+#[repr(C)]
+pub struct SavedDataV1Transfer {
+    pub base: SavedDataV1Commit,
+    /// Compare both present preimages and atomically persist both replacements.
+    pub compare_transfer: unsafe extern "C" fn(WorldRef, u64, Str, Str, u64, Str, Str) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(SavedDataV1Transfer, base) == 0);
+    assert!(
+        std::mem::offset_of!(SavedDataV1Transfer, compare_transfer)
+            == size_of::<SavedDataV1Commit>()
+    );
+};
 
 #[cfg(all(test, target_pointer_width = "64"))]
 mod saved_data_layout {
@@ -4559,6 +4704,32 @@ fn native_actor_journaled_data_layout() {
     assert_eq!(
         std::mem::offset_of!(NativeEntitiesV1JournaledData, set_data_journaled),
         size_of::<NativeEntitiesV1DamageDetails>()
+    );
+}
+
+#[repr(C)]
+pub struct NativeEntitiesV1JournaledSpawn {
+    pub base: NativeEntitiesV1JournaledData,
+    /// Exactly one source: player slots, registered archive, or mod block entity.
+    pub spawn_journaled: unsafe extern "C" fn(
+        *const NativeEntitySpawn,
+        EntityRef,
+        *const PlayerSlotEdit,
+        usize,
+        *const OutputArchiveEdit,
+        *const ContentEntityEdit,
+    ) -> bool,
+}
+
+#[test]
+fn native_entities_journaled_spawn_layout() {
+    assert_eq!(
+        std::mem::offset_of!(NativeEntitiesV1JournaledSpawn, base),
+        0
+    );
+    assert_eq!(
+        std::mem::offset_of!(NativeEntitiesV1JournaledSpawn, spawn_journaled),
+        size_of::<NativeEntitiesV1JournaledData>()
     );
 }
 

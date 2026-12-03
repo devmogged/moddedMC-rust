@@ -6,6 +6,7 @@
   "license": "MIT OR Apache-2.0",
   "environment": "client",
   "entrypoints": {
+    "client": ["dev.moddedmc.testkit.RenderLog"],
     "fabric-client-gametest": ["dev.moddedmc.testkit.Testkit"]
   },
   "mixins": ["moddedmc-testkit.mixins.json"],
