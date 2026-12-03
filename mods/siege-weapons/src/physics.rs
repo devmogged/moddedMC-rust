@@ -1441,6 +1441,34 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn launched_explosive_pot_uses_fixed_release_power_despite_config() {
+        for configured in [0.0, 7.0, 64.0] {
+            let config: Config = serde_json::from_value(serde_json::json!({
+                "explosionPotDestruction": configured
+            }))
+            .unwrap();
+            let mut pot = Projectile::new_configured(
+                Shot {
+                    ammunition: Ammunition::ExplosivePot,
+                    origin: [0.0; 3],
+                    velocity: [1.0, 0.0, 0.0],
+                    owner: OWNER,
+                    team_owner: OWNER,
+                    pellet_index: 0,
+                    pellet_count: 1,
+                },
+                config,
+            )
+            .unwrap();
+            assert_eq!(pot.blast_power, 3.5);
+            assert!(pot.record_entity_contact([8; 16], Some(true)));
+            let restored = Projectile::decode(&pot.encode().unwrap()).unwrap();
+            assert_eq!(restored.blast_power, 1.75);
+        }
+    }
+
+    #[test]
     fn catapult_progression_requires_loaded_ammo_and_emits_twelve_cluster_shots() {
         let mut machine = Machine::new(WeaponKind::Catapult, OWNER, 0.0).unwrap();
         let operator = [8; 16];
