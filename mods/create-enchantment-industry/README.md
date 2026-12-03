@@ -96,6 +96,17 @@ registry. Custom registry metadata has unit coverage; the live
 containing #642. Blaze selection and forging still use the pinned legacy
 metadata table.
 
+Natural lightning charges Create experience blocks, including the support
+block opposite a tagged lightning rod's facing. The released random walk
+uses three to five branches of one to eight steps, sampling up to ten
+neighbor positions per step. Configure the natural-strike probability in
+`config/create-enchantment-industry/processing.json` with
+`regularLightningStrikeTransformXpBlockChance` (0–1, default 1).
+The direct, vertical-rod and horizontal-rod conversions and restart are
+covered by `cei-lightning-charge.txt`. The exact level-event particles
+are not exposed by the current effects interface; the native port emits
+electric sparks instead. Machine-triggered strikes are a separate slice.
+
 The schematic copying transformation preserves the original stack's
 components (including owner/file, anchor, rotation, mirror and bounds),
 sets count to one and requires `create:empty_schematic` plus 10 mB black

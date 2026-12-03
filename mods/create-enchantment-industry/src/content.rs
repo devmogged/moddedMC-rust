@@ -110,6 +110,7 @@ impl Mod for EnchantmentIndustry {
         crate::experience_lantern::require(content)?;
         crate::printer::require(content)?;
         crate::blaze_fuel::require(content)?;
+        crate::lightning_charge::require(content)?;
         let _ = CONTENT.set(content);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
@@ -185,6 +186,7 @@ impl Mod for EnchantmentIndustry {
             *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
             registry,
         )?;
+        crate::lightning_charge::register(registry)?;
         INTERACTION
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
