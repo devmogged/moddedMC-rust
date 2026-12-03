@@ -1,0 +1,333 @@
+# CLIENT-CHECKS #270: fixed-camera stone palette model/state/restart subset.
+# Model IDs derive from mods/quark/src/stone_palette.rs and host wall_item.
+# Supply permitted Quark 4.1-489 assets. These fixtures intentionally provision
+# states by console; crafting/stonecutter, mining, placement and visual parity
+# remain independent acceptance checks. Inspect the captured images.
+seed 12345
+area -10 145 -10 10 158 66
+properties gamemode=creative
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -9 150 -10 9 155 66 minecraft:air
+cmd fill -9 149 -10 9 149 66 minecraft:stone
+
+# calcite-bricks
+cmd setblock -7 150 0 quark:calcite_bricks
+cmd setblock -5 150 0 quark:chiseled_calcite_bricks
+cmd setblock -3 150 0 quark:calcite_pillar[axis=y]
+cmd setblock -1 150 0 quark:calcite_pillar[axis=x]
+cmd setblock 1 150 0 quark:calcite_pillar[axis=z]
+cmd setblock 3 150 0 quark:calcite_bricks_slab[type=bottom,waterlogged=false]
+cmd setblock 5 150 0 quark:calcite_bricks_slab[type=top,waterlogged=false]
+cmd setblock 7 150 0 quark:calcite_bricks_slab[type=double,waterlogged=false]
+
+# calcite-shapes
+cmd setblock -7 150 12 quark:calcite_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+cmd setblock -5 150 12 quark:calcite_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+cmd setblock -4 150 12 minecraft:cobblestone_wall
+cmd setblock -2 150 12 minecraft:stone
+cmd setblock -3 150 12 quark:calcite_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+
+# calcite-raw-polished
+cmd setblock -7 150 24 quark:polished_calcite
+cmd setblock -5 150 24 quark:calcite_slab[type=bottom,waterlogged=false]
+cmd setblock -3 150 24 quark:calcite_slab[type=double,waterlogged=false]
+cmd setblock -1 150 24 quark:calcite_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+cmd setblock 1 150 24 quark:polished_calcite_slab[type=top,waterlogged=false]
+cmd setblock 3 150 24 quark:polished_calcite_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+cmd setblock 4 150 24 minecraft:cobblestone_wall
+cmd setblock 6 150 24 minecraft:stone
+cmd setblock 5 150 24 quark:calcite_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+
+# dripstone-bricks
+cmd setblock -7 150 36 quark:dripstone_bricks
+cmd setblock -5 150 36 quark:chiseled_dripstone_bricks
+cmd setblock -3 150 36 quark:dripstone_pillar[axis=y]
+cmd setblock -1 150 36 quark:dripstone_pillar[axis=x]
+cmd setblock 1 150 36 quark:dripstone_pillar[axis=z]
+cmd setblock 3 150 36 quark:dripstone_bricks_slab[type=bottom,waterlogged=false]
+cmd setblock 5 150 36 quark:dripstone_bricks_slab[type=top,waterlogged=false]
+cmd setblock 7 150 36 quark:dripstone_bricks_slab[type=double,waterlogged=false]
+
+# dripstone-shapes
+cmd setblock -7 150 48 quark:dripstone_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+cmd setblock -5 150 48 quark:dripstone_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+cmd setblock -4 150 48 minecraft:cobblestone_wall
+cmd setblock -2 150 48 minecraft:stone
+cmd setblock -3 150 48 quark:dripstone_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+
+# dripstone-raw-polished
+cmd setblock -7 150 60 quark:polished_dripstone
+cmd setblock -5 150 60 quark:dripstone_block_slab[type=bottom,waterlogged=false]
+cmd setblock -3 150 60 quark:dripstone_block_slab[type=double,waterlogged=false]
+cmd setblock -1 150 60 quark:dripstone_block_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+cmd setblock 1 150 60 quark:polished_dripstone_slab[type=top,waterlogged=false]
+cmd setblock 3 150 60 quark:polished_dripstone_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+cmd setblock 4 150 60 minecraft:cobblestone_wall
+cmd setblock 6 150 60 minecraft:stone
+cmd setblock 5 150 60 quark:dripstone_block_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+
+client camera {"pos":[0.5,150,-8.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,0],"expected":"quark:block/calcite_bricks"}
+client assert_model {"pos":[-5,150,0],"expected":"quark:block/chiseled_calcite_bricks"}
+cmd execute if block -3 150 0 quark:calcite_pillar[axis=y] run say W8_CALCITE_BRICKS_2_INITIAL
+expect W8_CALCITE_BRICKS_2_INITIAL
+client assert_model {"pos":[-3,150,0],"expected":"quark:block/calcite_pillar"}
+cmd execute if block -1 150 0 quark:calcite_pillar[axis=x] run say W8_CALCITE_BRICKS_3_INITIAL
+expect W8_CALCITE_BRICKS_3_INITIAL
+client assert_model {"pos":[-1,150,0],"expected":"quark:block/calcite_pillar"}
+cmd execute if block 1 150 0 quark:calcite_pillar[axis=z] run say W8_CALCITE_BRICKS_4_INITIAL
+expect W8_CALCITE_BRICKS_4_INITIAL
+client assert_model {"pos":[1,150,0],"expected":"quark:block/calcite_pillar"}
+cmd execute if block 3 150 0 quark:calcite_bricks_slab[type=bottom,waterlogged=false] run say W8_CALCITE_BRICKS_5_INITIAL
+expect W8_CALCITE_BRICKS_5_INITIAL
+client assert_model {"pos":[3,150,0],"expected":"quark:block/calcite_bricks_slab"}
+cmd execute if block 5 150 0 quark:calcite_bricks_slab[type=top,waterlogged=false] run say W8_CALCITE_BRICKS_6_INITIAL
+expect W8_CALCITE_BRICKS_6_INITIAL
+client assert_model {"pos":[5,150,0],"expected":"quark:block/calcite_bricks_slab_top"}
+cmd execute if block 7 150 0 quark:calcite_bricks_slab[type=double,waterlogged=false] run say W8_CALCITE_BRICKS_7_INITIAL
+expect W8_CALCITE_BRICKS_7_INITIAL
+client assert_model {"pos":[7,150,0],"expected":"quark:block/calcite_bricks"}
+client screenshot {"name":"calcite-bricks-initial","hide_hud":true}
+
+client camera {"pos":[0.5,150,3.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -7 150 12 quark:calcite_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] run say W8_CALCITE_SHAPES_0_INITIAL
+expect W8_CALCITE_SHAPES_0_INITIAL
+client assert_model {"pos":[-7,150,12],"expected":"quark:block/calcite_bricks_stairs"}
+cmd execute if block -5 150 12 quark:calcite_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true] run say W8_CALCITE_SHAPES_1_INITIAL
+expect W8_CALCITE_SHAPES_1_INITIAL
+client assert_model {"pos":[-5,150,12],"expected":"quark:block/calcite_bricks_stairs"}
+cmd execute if block -3 150 12 quark:calcite_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low] run say W8_CALCITE_SHAPES_2_INITIAL
+expect W8_CALCITE_SHAPES_2_INITIAL
+client assert_model {"pos":[-3,150,12],"expected":"quark:moddedmc/wall/calcite_bricks_wall"}
+client screenshot {"name":"calcite-shapes-initial","hide_hud":true}
+
+client camera {"pos":[0.5,150,15.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,24],"expected":"quark:block/polished_calcite"}
+cmd execute if block -5 150 24 quark:calcite_slab[type=bottom,waterlogged=false] run say W8_CALCITE_RAW_POLISHED_1_INITIAL
+expect W8_CALCITE_RAW_POLISHED_1_INITIAL
+client assert_model {"pos":[-5,150,24],"expected":"quark:block/calcite_slab"}
+cmd execute if block -3 150 24 quark:calcite_slab[type=double,waterlogged=false] run say W8_CALCITE_RAW_POLISHED_2_INITIAL
+expect W8_CALCITE_RAW_POLISHED_2_INITIAL
+client assert_model {"pos":[-3,150,24],"expected":"minecraft:block/calcite"}
+cmd execute if block -1 150 24 quark:calcite_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] run say W8_CALCITE_RAW_POLISHED_3_INITIAL
+expect W8_CALCITE_RAW_POLISHED_3_INITIAL
+client assert_model {"pos":[-1,150,24],"expected":"quark:block/calcite_stairs"}
+cmd execute if block 1 150 24 quark:polished_calcite_slab[type=top,waterlogged=false] run say W8_CALCITE_RAW_POLISHED_4_INITIAL
+expect W8_CALCITE_RAW_POLISHED_4_INITIAL
+client assert_model {"pos":[1,150,24],"expected":"quark:block/polished_calcite_slab_top"}
+cmd execute if block 3 150 24 quark:polished_calcite_stairs[facing=east,half=top,shape=straight,waterlogged=true] run say W8_CALCITE_RAW_POLISHED_5_INITIAL
+expect W8_CALCITE_RAW_POLISHED_5_INITIAL
+client assert_model {"pos":[3,150,24],"expected":"quark:block/polished_calcite_stairs"}
+cmd execute if block 5 150 24 quark:calcite_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low] run say W8_CALCITE_RAW_POLISHED_6_INITIAL
+expect W8_CALCITE_RAW_POLISHED_6_INITIAL
+client assert_model {"pos":[5,150,24],"expected":"quark:moddedmc/wall/calcite_wall"}
+client screenshot {"name":"calcite-raw-polished-initial","hide_hud":true}
+
+client camera {"pos":[0.5,150,27.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,36],"expected":"quark:block/dripstone_bricks"}
+client assert_model {"pos":[-5,150,36],"expected":"quark:block/chiseled_dripstone_bricks"}
+cmd execute if block -3 150 36 quark:dripstone_pillar[axis=y] run say W8_DRIPSTONE_BRICKS_2_INITIAL
+expect W8_DRIPSTONE_BRICKS_2_INITIAL
+client assert_model {"pos":[-3,150,36],"expected":"quark:block/dripstone_pillar"}
+cmd execute if block -1 150 36 quark:dripstone_pillar[axis=x] run say W8_DRIPSTONE_BRICKS_3_INITIAL
+expect W8_DRIPSTONE_BRICKS_3_INITIAL
+client assert_model {"pos":[-1,150,36],"expected":"quark:block/dripstone_pillar"}
+cmd execute if block 1 150 36 quark:dripstone_pillar[axis=z] run say W8_DRIPSTONE_BRICKS_4_INITIAL
+expect W8_DRIPSTONE_BRICKS_4_INITIAL
+client assert_model {"pos":[1,150,36],"expected":"quark:block/dripstone_pillar"}
+cmd execute if block 3 150 36 quark:dripstone_bricks_slab[type=bottom,waterlogged=false] run say W8_DRIPSTONE_BRICKS_5_INITIAL
+expect W8_DRIPSTONE_BRICKS_5_INITIAL
+client assert_model {"pos":[3,150,36],"expected":"quark:block/dripstone_bricks_slab"}
+cmd execute if block 5 150 36 quark:dripstone_bricks_slab[type=top,waterlogged=false] run say W8_DRIPSTONE_BRICKS_6_INITIAL
+expect W8_DRIPSTONE_BRICKS_6_INITIAL
+client assert_model {"pos":[5,150,36],"expected":"quark:block/dripstone_bricks_slab_top"}
+cmd execute if block 7 150 36 quark:dripstone_bricks_slab[type=double,waterlogged=false] run say W8_DRIPSTONE_BRICKS_7_INITIAL
+expect W8_DRIPSTONE_BRICKS_7_INITIAL
+client assert_model {"pos":[7,150,36],"expected":"quark:block/dripstone_bricks"}
+client screenshot {"name":"dripstone-bricks-initial","hide_hud":true}
+
+client camera {"pos":[0.5,150,39.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -7 150 48 quark:dripstone_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] run say W8_DRIPSTONE_SHAPES_0_INITIAL
+expect W8_DRIPSTONE_SHAPES_0_INITIAL
+client assert_model {"pos":[-7,150,48],"expected":"quark:block/dripstone_bricks_stairs"}
+cmd execute if block -5 150 48 quark:dripstone_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true] run say W8_DRIPSTONE_SHAPES_1_INITIAL
+expect W8_DRIPSTONE_SHAPES_1_INITIAL
+client assert_model {"pos":[-5,150,48],"expected":"quark:block/dripstone_bricks_stairs"}
+cmd execute if block -3 150 48 quark:dripstone_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low] run say W8_DRIPSTONE_SHAPES_2_INITIAL
+expect W8_DRIPSTONE_SHAPES_2_INITIAL
+client assert_model {"pos":[-3,150,48],"expected":"quark:moddedmc/wall/dripstone_bricks_wall"}
+client screenshot {"name":"dripstone-shapes-initial","hide_hud":true}
+
+client camera {"pos":[0.5,150,51.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,60],"expected":"quark:block/polished_dripstone"}
+cmd execute if block -5 150 60 quark:dripstone_block_slab[type=bottom,waterlogged=false] run say W8_DRIPSTONE_RAW_POLISHED_1_INITIAL
+expect W8_DRIPSTONE_RAW_POLISHED_1_INITIAL
+client assert_model {"pos":[-5,150,60],"expected":"quark:block/dripstone_block_slab"}
+cmd execute if block -3 150 60 quark:dripstone_block_slab[type=double,waterlogged=false] run say W8_DRIPSTONE_RAW_POLISHED_2_INITIAL
+expect W8_DRIPSTONE_RAW_POLISHED_2_INITIAL
+client assert_model {"pos":[-3,150,60],"expected":"minecraft:block/dripstone_block"}
+cmd execute if block -1 150 60 quark:dripstone_block_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] run say W8_DRIPSTONE_RAW_POLISHED_3_INITIAL
+expect W8_DRIPSTONE_RAW_POLISHED_3_INITIAL
+client assert_model {"pos":[-1,150,60],"expected":"quark:block/dripstone_block_stairs"}
+cmd execute if block 1 150 60 quark:polished_dripstone_slab[type=top,waterlogged=false] run say W8_DRIPSTONE_RAW_POLISHED_4_INITIAL
+expect W8_DRIPSTONE_RAW_POLISHED_4_INITIAL
+client assert_model {"pos":[1,150,60],"expected":"quark:block/polished_dripstone_slab_top"}
+cmd execute if block 3 150 60 quark:polished_dripstone_stairs[facing=east,half=top,shape=straight,waterlogged=true] run say W8_DRIPSTONE_RAW_POLISHED_5_INITIAL
+expect W8_DRIPSTONE_RAW_POLISHED_5_INITIAL
+client assert_model {"pos":[3,150,60],"expected":"quark:block/polished_dripstone_stairs"}
+cmd execute if block 5 150 60 quark:dripstone_block_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low] run say W8_DRIPSTONE_RAW_POLISHED_6_INITIAL
+expect W8_DRIPSTONE_RAW_POLISHED_6_INITIAL
+client assert_model {"pos":[5,150,60],"expected":"quark:moddedmc/wall/dripstone_block_wall"}
+client screenshot {"name":"dripstone-raw-polished-initial","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+
+client camera {"pos":[0.5,150,-8.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,0],"expected":"quark:block/calcite_bricks"}
+client assert_model {"pos":[-5,150,0],"expected":"quark:block/chiseled_calcite_bricks"}
+cmd execute if block -3 150 0 quark:calcite_pillar[axis=y] run say W8_CALCITE_BRICKS_2_RESTART
+expect W8_CALCITE_BRICKS_2_RESTART
+client assert_model {"pos":[-3,150,0],"expected":"quark:block/calcite_pillar"}
+cmd execute if block -1 150 0 quark:calcite_pillar[axis=x] run say W8_CALCITE_BRICKS_3_RESTART
+expect W8_CALCITE_BRICKS_3_RESTART
+client assert_model {"pos":[-1,150,0],"expected":"quark:block/calcite_pillar"}
+cmd execute if block 1 150 0 quark:calcite_pillar[axis=z] run say W8_CALCITE_BRICKS_4_RESTART
+expect W8_CALCITE_BRICKS_4_RESTART
+client assert_model {"pos":[1,150,0],"expected":"quark:block/calcite_pillar"}
+cmd execute if block 3 150 0 quark:calcite_bricks_slab[type=bottom,waterlogged=false] run say W8_CALCITE_BRICKS_5_RESTART
+expect W8_CALCITE_BRICKS_5_RESTART
+client assert_model {"pos":[3,150,0],"expected":"quark:block/calcite_bricks_slab"}
+cmd execute if block 5 150 0 quark:calcite_bricks_slab[type=top,waterlogged=false] run say W8_CALCITE_BRICKS_6_RESTART
+expect W8_CALCITE_BRICKS_6_RESTART
+client assert_model {"pos":[5,150,0],"expected":"quark:block/calcite_bricks_slab_top"}
+cmd execute if block 7 150 0 quark:calcite_bricks_slab[type=double,waterlogged=false] run say W8_CALCITE_BRICKS_7_RESTART
+expect W8_CALCITE_BRICKS_7_RESTART
+client assert_model {"pos":[7,150,0],"expected":"quark:block/calcite_bricks"}
+client screenshot {"name":"calcite-bricks-restart","hide_hud":true}
+
+client camera {"pos":[0.5,150,3.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -7 150 12 quark:calcite_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] run say W8_CALCITE_SHAPES_0_RESTART
+expect W8_CALCITE_SHAPES_0_RESTART
+client assert_model {"pos":[-7,150,12],"expected":"quark:block/calcite_bricks_stairs"}
+cmd execute if block -5 150 12 quark:calcite_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true] run say W8_CALCITE_SHAPES_1_RESTART
+expect W8_CALCITE_SHAPES_1_RESTART
+client assert_model {"pos":[-5,150,12],"expected":"quark:block/calcite_bricks_stairs"}
+cmd execute if block -3 150 12 quark:calcite_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low] run say W8_CALCITE_SHAPES_2_RESTART
+expect W8_CALCITE_SHAPES_2_RESTART
+client assert_model {"pos":[-3,150,12],"expected":"quark:moddedmc/wall/calcite_bricks_wall"}
+client screenshot {"name":"calcite-shapes-restart","hide_hud":true}
+
+client camera {"pos":[0.5,150,15.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,24],"expected":"quark:block/polished_calcite"}
+cmd execute if block -5 150 24 quark:calcite_slab[type=bottom,waterlogged=false] run say W8_CALCITE_RAW_POLISHED_1_RESTART
+expect W8_CALCITE_RAW_POLISHED_1_RESTART
+client assert_model {"pos":[-5,150,24],"expected":"quark:block/calcite_slab"}
+cmd execute if block -3 150 24 quark:calcite_slab[type=double,waterlogged=false] run say W8_CALCITE_RAW_POLISHED_2_RESTART
+expect W8_CALCITE_RAW_POLISHED_2_RESTART
+client assert_model {"pos":[-3,150,24],"expected":"minecraft:block/calcite"}
+cmd execute if block -1 150 24 quark:calcite_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] run say W8_CALCITE_RAW_POLISHED_3_RESTART
+expect W8_CALCITE_RAW_POLISHED_3_RESTART
+client assert_model {"pos":[-1,150,24],"expected":"quark:block/calcite_stairs"}
+cmd execute if block 1 150 24 quark:polished_calcite_slab[type=top,waterlogged=false] run say W8_CALCITE_RAW_POLISHED_4_RESTART
+expect W8_CALCITE_RAW_POLISHED_4_RESTART
+client assert_model {"pos":[1,150,24],"expected":"quark:block/polished_calcite_slab_top"}
+cmd execute if block 3 150 24 quark:polished_calcite_stairs[facing=east,half=top,shape=straight,waterlogged=true] run say W8_CALCITE_RAW_POLISHED_5_RESTART
+expect W8_CALCITE_RAW_POLISHED_5_RESTART
+client assert_model {"pos":[3,150,24],"expected":"quark:block/polished_calcite_stairs"}
+cmd execute if block 5 150 24 quark:calcite_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low] run say W8_CALCITE_RAW_POLISHED_6_RESTART
+expect W8_CALCITE_RAW_POLISHED_6_RESTART
+client assert_model {"pos":[5,150,24],"expected":"quark:moddedmc/wall/calcite_wall"}
+client screenshot {"name":"calcite-raw-polished-restart","hide_hud":true}
+
+client camera {"pos":[0.5,150,27.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,36],"expected":"quark:block/dripstone_bricks"}
+client assert_model {"pos":[-5,150,36],"expected":"quark:block/chiseled_dripstone_bricks"}
+cmd execute if block -3 150 36 quark:dripstone_pillar[axis=y] run say W8_DRIPSTONE_BRICKS_2_RESTART
+expect W8_DRIPSTONE_BRICKS_2_RESTART
+client assert_model {"pos":[-3,150,36],"expected":"quark:block/dripstone_pillar"}
+cmd execute if block -1 150 36 quark:dripstone_pillar[axis=x] run say W8_DRIPSTONE_BRICKS_3_RESTART
+expect W8_DRIPSTONE_BRICKS_3_RESTART
+client assert_model {"pos":[-1,150,36],"expected":"quark:block/dripstone_pillar"}
+cmd execute if block 1 150 36 quark:dripstone_pillar[axis=z] run say W8_DRIPSTONE_BRICKS_4_RESTART
+expect W8_DRIPSTONE_BRICKS_4_RESTART
+client assert_model {"pos":[1,150,36],"expected":"quark:block/dripstone_pillar"}
+cmd execute if block 3 150 36 quark:dripstone_bricks_slab[type=bottom,waterlogged=false] run say W8_DRIPSTONE_BRICKS_5_RESTART
+expect W8_DRIPSTONE_BRICKS_5_RESTART
+client assert_model {"pos":[3,150,36],"expected":"quark:block/dripstone_bricks_slab"}
+cmd execute if block 5 150 36 quark:dripstone_bricks_slab[type=top,waterlogged=false] run say W8_DRIPSTONE_BRICKS_6_RESTART
+expect W8_DRIPSTONE_BRICKS_6_RESTART
+client assert_model {"pos":[5,150,36],"expected":"quark:block/dripstone_bricks_slab_top"}
+cmd execute if block 7 150 36 quark:dripstone_bricks_slab[type=double,waterlogged=false] run say W8_DRIPSTONE_BRICKS_7_RESTART
+expect W8_DRIPSTONE_BRICKS_7_RESTART
+client assert_model {"pos":[7,150,36],"expected":"quark:block/dripstone_bricks"}
+client screenshot {"name":"dripstone-bricks-restart","hide_hud":true}
+
+client camera {"pos":[0.5,150,39.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -7 150 48 quark:dripstone_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] run say W8_DRIPSTONE_SHAPES_0_RESTART
+expect W8_DRIPSTONE_SHAPES_0_RESTART
+client assert_model {"pos":[-7,150,48],"expected":"quark:block/dripstone_bricks_stairs"}
+cmd execute if block -5 150 48 quark:dripstone_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true] run say W8_DRIPSTONE_SHAPES_1_RESTART
+expect W8_DRIPSTONE_SHAPES_1_RESTART
+client assert_model {"pos":[-5,150,48],"expected":"quark:block/dripstone_bricks_stairs"}
+cmd execute if block -3 150 48 quark:dripstone_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low] run say W8_DRIPSTONE_SHAPES_2_RESTART
+expect W8_DRIPSTONE_SHAPES_2_RESTART
+client assert_model {"pos":[-3,150,48],"expected":"quark:moddedmc/wall/dripstone_bricks_wall"}
+client screenshot {"name":"dripstone-shapes-restart","hide_hud":true}
+
+client camera {"pos":[0.5,150,51.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,60],"expected":"quark:block/polished_dripstone"}
+cmd execute if block -5 150 60 quark:dripstone_block_slab[type=bottom,waterlogged=false] run say W8_DRIPSTONE_RAW_POLISHED_1_RESTART
+expect W8_DRIPSTONE_RAW_POLISHED_1_RESTART
+client assert_model {"pos":[-5,150,60],"expected":"quark:block/dripstone_block_slab"}
+cmd execute if block -3 150 60 quark:dripstone_block_slab[type=double,waterlogged=false] run say W8_DRIPSTONE_RAW_POLISHED_2_RESTART
+expect W8_DRIPSTONE_RAW_POLISHED_2_RESTART
+client assert_model {"pos":[-3,150,60],"expected":"minecraft:block/dripstone_block"}
+cmd execute if block -1 150 60 quark:dripstone_block_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] run say W8_DRIPSTONE_RAW_POLISHED_3_RESTART
+expect W8_DRIPSTONE_RAW_POLISHED_3_RESTART
+client assert_model {"pos":[-1,150,60],"expected":"quark:block/dripstone_block_stairs"}
+cmd execute if block 1 150 60 quark:polished_dripstone_slab[type=top,waterlogged=false] run say W8_DRIPSTONE_RAW_POLISHED_4_RESTART
+expect W8_DRIPSTONE_RAW_POLISHED_4_RESTART
+client assert_model {"pos":[1,150,60],"expected":"quark:block/polished_dripstone_slab_top"}
+cmd execute if block 3 150 60 quark:polished_dripstone_stairs[facing=east,half=top,shape=straight,waterlogged=true] run say W8_DRIPSTONE_RAW_POLISHED_5_RESTART
+expect W8_DRIPSTONE_RAW_POLISHED_5_RESTART
+client assert_model {"pos":[3,150,60],"expected":"quark:block/polished_dripstone_stairs"}
+cmd execute if block 5 150 60 quark:dripstone_block_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low] run say W8_DRIPSTONE_RAW_POLISHED_6_RESTART
+expect W8_DRIPSTONE_RAW_POLISHED_6_RESTART
+client assert_model {"pos":[5,150,60],"expected":"quark:moddedmc/wall/dripstone_block_wall"}
+client screenshot {"name":"dripstone-raw-polished-restart","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop
