@@ -103,9 +103,12 @@ coordinator owns packaging and live scenario execution.
   attack-click timing hook for this mechanic); a qualifying direct strike
   always attempts dismount. Targets sharing the attacker's root vehicle
   are excluded. Nonqualifying living-target strikes
-  deal zero damage. Native swing/durability handling still applies, and
-  lance-specific armor/blocking wear, break drops, and model animation are
-  pending. Nonplayer melee, exact weapon parry and shield overflow, and
+  deal zero damage. Successful lance impacts use the release's one-point
+  ordinary wear or randomized armor/blocking-dependent wear based on material,
+  charge bonus and maximum durability. Native durability handling retains
+  enchantment and creative behavior; the release directly edits damage.
+  Fully blocked or rejected hits, custom break drops and model animation
+  remain pending. Nonplayer melee, exact weapon parry and shield overflow, and
   ranged draw/velocity remain pending. The release has no separate blunt
   stun, generic mounted-target damage multiplier, or special sweep penalty.
 - Imported standard shaped, blasting and smithing transform recipes are available
