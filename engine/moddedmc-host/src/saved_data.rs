@@ -342,6 +342,27 @@ pub fn transfer_key_name(handle: u64) -> Option<String> {
     keys().get(&handle).map(|key| key.stored.clone())
 }
 
+/// Resolve an owned death-claim key and its exact archive preimage.
+pub fn death_claim_archive(
+    world: &pumpkin_core::world::World,
+    owner: &str,
+    handle: u64,
+) -> Option<(String, Option<Vec<u8>>)> {
+    let key = transfer_key_name(handle)?;
+    if key.split_once(':')?.0 != owner {
+        return None;
+    }
+    let mut all = saves();
+    let Loaded::Ready(save) = get_or_load(&mut all, &world_save_path(world)) else {
+        return None;
+    };
+    if !participant_available(&save.values, &key) {
+        return None;
+    }
+    let before = save.values.get(&key).cloned();
+    Some((key, before))
+}
+
 pub unsafe extern "C" fn read_transfer_value(raw: WorldRef, handle: u64, out: Sink) -> u8 {
     let (Some(path), Some(key)) = (data_path(raw), transfer_key_name(handle)) else {
         return 0;
