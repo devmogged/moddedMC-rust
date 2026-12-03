@@ -408,6 +408,7 @@ fn host_api(id: &str) -> HostApi {
         dimension,
         get_interface: crate::interfaces::get_interface,
         mob_goal_control: &raw const crate::mob_ai::GOAL_CONTROL,
+        actor_path_malus: crate::mob_ai::actor_path_malus,
     }
 }
 

@@ -14,7 +14,7 @@ use pumpkin_core::{
         EntityBase,
         ai::{
             goal::{Controls, Goal, breed::BreedGoal, tempt::TemptGoal},
-            pathfinder::NavigatorGoal,
+            pathfinder::{NavigatorGoal, pathfinding_context::PathfindingContext},
         },
         mob::Mob,
     },
@@ -1410,6 +1410,39 @@ impl Goal for ModGoal {
 unsafe fn mob<'a>(raw: EntityRef) -> Option<&'a dyn Mob> {
     // SAFETY: the caller passes a live entity.
     unsafe { entity(raw) }?.get_mob()
+}
+
+/// # Safety
+/// `raw` is a live borrowed entity reference or null.
+pub unsafe extern "C" fn actor_path_malus(raw: EntityRef, x: i32, y: i32, z: i32) -> f32 {
+    // SAFETY: the actor is borrowed for this callback.
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return f32::NAN;
+    };
+    let mob_entity = mob.get_mob_entity();
+    let entity = &mob_entity.living_entity.entity;
+    let world = entity.world.load_full();
+    if y < world.dimension.min_y
+        || y >= world.dimension.min_y + world.dimension.height
+        || !(-30_000_000..30_000_000).contains(&x)
+        || !(-30_000_000..30_000_000).contains(&z)
+    {
+        return f32::NAN;
+    }
+    // Vanilla GoalUtils.hasMalus uses the land node type even for flying mobs.
+    let mut context = PathfindingContext::new(entity.block_pos.load().0, world);
+    let path_type = context.get_land_node_type(Vector3::new(x, y, z));
+    mob_entity
+        .navigator
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_pathfinding_malus(path_type)
+}
+
+#[test]
+fn actor_path_malus_without_actor_is_unavailable() {
+    // SAFETY: the function explicitly accepts null.
+    assert!(unsafe { actor_path_malus(ptr::null(), 0, 64, 0) }.is_nan());
 }
 
 fn finite(Vec3([x, y, z]): Vec3) -> Option<Vector3<f64>> {
