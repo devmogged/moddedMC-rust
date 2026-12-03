@@ -924,6 +924,8 @@ Hearing resolves up to three native projectile-owner links, stopping at a living
 
 Ambient sound investigation now uses current visual contact rather than recognition, and still permits projectile sounds and sounds from the last attacker to trigger a search (`DragonInvestigation.java:139-158`). This prevents redundant searches for an already visible but unfamiliar source.
 
+Hearing now matches the released float confidence and attenuation arithmetic, including the minimum-confidence comparison, and preserves the exact sound position when the uncertainty radius is below 0.15 blocks (`DragonHearingListener.java:75-93,213-221`). Event delivery timing and random sampling still depend on the host journal and mod RNG.
+
 ## Ranked remaining parity work (source audit at `f07c64d`)
 
 Mounted Cindervane, Ignivorus and Raevyx now retain their species throttle,

@@ -1402,10 +1402,18 @@ impl Sound {
 }
 
 fn confidence(loudness: f64, range: f64, distance: f64, sneaking: bool, obstructed: bool) -> f64 {
+    // DragonHearingListener.java:75-93 computes range in doubles but
+    // rounds the confidence and each attenuation to Java floats.
+    let loudness = f64::from(loudness as f32);
     let effective = range * (0.35 + loudness * 0.65);
-    (loudness * (1.0 - distance / effective)).max(0.0)
-        * if sneaking { 0.35 } else { 1.0 }
-        * if obstructed { 0.45 } else { 1.0 }
+    let mut confidence = (loudness * (1.0 - distance / effective)).max(0.0) as f32;
+    if sneaking {
+        confidence *= 0.35;
+    }
+    if obstructed {
+        confidence *= 0.45;
+    }
+    f64::from(confidence)
 }
 
 // DragonHearingListener.java:162-181 follows at most three owner links.
@@ -1449,6 +1457,17 @@ fn uncertain(mut at: [f64; 3], radius: f64) -> [f64; 3] {
     at[2] += angle.sin() * radial;
     at[1] += (random_fraction() - 0.5) * radius * 0.25;
     at
+}
+
+// DragonHearingListener.java:213-221 leaves sufficiently precise sounds
+// at their actual position without consuming random numbers.
+fn heard_position(at: [f64; 3], confidence: f64) -> [f64; 3] {
+    let radius = (1.0 - confidence) * 5.0;
+    if radius < 0.15 {
+        at
+    } else {
+        uncertain(at, radius)
+    }
 }
 
 pub(crate) fn free(mob: Entity<'_>) -> bool {
@@ -1838,7 +1857,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 sound == Sound::Step && event.flags & GAME_EVENT_SOURCE_SNEAKING != 0,
                 blocked,
             );
-            if c < 0.08 {
+            if c < f64::from(0.08_f32) {
                 continue;
             }
             let ambient_accepted = memory(mob.id(), |m| {
@@ -1975,7 +1994,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             if (ambient_accepted && alert && !ignore_sleep) || disturbed {
                 roost::wake(mob, false, 400);
             }
-            let at = uncertain(event.position, (1.0 - c) * 5.0);
+            let at = heard_position(event.position, c);
             let hostile = source.is_some_and(|(id, _)| ai_api.target(mob) == Some(id))
                 || (player && aggressive(name, mob));
             memory(mob.id(), |m| {
@@ -3153,7 +3172,23 @@ mod tests {
         assert!(clear > 0.18);
         assert!(confidence(0.3, 24.0, 3.0, true, true) < 0.08);
         assert_eq!(confidence(0.3, 24.0, 24.0, false, false), 0.0);
-        assert!((confidence(0.3, 24.0, 3.0, false, true) - clear * 0.45).abs() < 1e-10);
+        assert_eq!(
+            confidence(0.3, 24.0, 3.0, false, true),
+            f64::from(clear as f32 * 0.45_f32)
+        );
+        assert_eq!(
+            confidence(0.3, 24.0, 0.0, true, true),
+            f64::from(0.3_f32 * 0.35_f32 * 0.45_f32)
+        );
+    }
+
+    #[test]
+    fn precise_hearing_keeps_the_actual_sound_position() {
+        // DragonHearingListener.java:213-217: radius below 0.15 blocks
+        // returns the position directly (e.g. a nearby explosion).
+        let at = [12.0, 64.0, -3.0];
+        assert_eq!(heard_position(at, f64::from(0.98_f32)), at);
+        assert_eq!(heard_position(at, 1.0), at);
     }
 
     #[test]
