@@ -294,6 +294,31 @@ struct ArchiveCommit {
     cell_change: Option<BlockCellChange>,
 }
 
+fn archive_player_transfer(
+    key: String,
+    expected: Option<Vec<u8>>,
+    replacement: Vec<u8>,
+    player: Uuid,
+    before: Vec<u8>,
+    after: Vec<u8>,
+) -> Transfer {
+    Transfer {
+        id: Uuid::new_v4(),
+        edits: vec![
+            TransferEdit {
+                target: Target::Archive(key),
+                before: expected,
+                after: Some(replacement),
+            },
+            TransferEdit {
+                target: Target::Player(player),
+                before: Some(before),
+                after: Some(after),
+            },
+        ],
+    }
+}
+
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn commit_archive_items(
     world: &World,
@@ -416,21 +441,7 @@ fn commit_archive_items(
     if Image::from_nbt(id, &persisted)?.encode()? != before {
         return None;
     }
-    let mut transfer = Transfer {
-        id: Uuid::new_v4(),
-        edits: vec![
-            TransferEdit {
-                target: Target::Archive(key),
-                before: expected,
-                after: Some(replacement),
-            },
-            TransferEdit {
-                target: Target::Player(id),
-                before: Some(before),
-                after: Some(after),
-            },
-        ],
-    };
+    let mut transfer = archive_player_transfer(key, expected, replacement, id, before, after);
     let path = saved_data::world_save_path(world);
     let publish = || {
         player.menu_checkpoint.store(metadata);
@@ -932,6 +943,24 @@ fn give_edits(image: &Image, source: &ItemStack) -> Option<Vec<Edit>> {
             })
         })
         .collect())
+}
+
+#[cfg(test)]
+pub(super) fn fixture_give_transfer(
+    mut image: Image,
+    key: &str,
+    source: &ItemStack,
+) -> Option<Transfer> {
+    let before = image.encode()?;
+    let edits = give_edits(&image, source)?;
+    for edit in edits {
+        image.slots[edit.slot] = edit.replacement;
+    }
+    image.revision = image.revision.checked_add(1)?;
+    let expected = pumpkin_nbt::Nbt::from(source.to_nbt()?).write_canonical().to_vec();
+    Some(archive_player_transfer(
+        key.to_owned(), Some(expected), Vec::new(), image.player, before, image.encode()?,
+    ))
 }
 
 #[test]
