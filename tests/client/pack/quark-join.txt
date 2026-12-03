@@ -16,7 +16,7 @@ client camera {"pos":[1.5,150,-3.5],"yaw":0,"pitch":15.6}
 client-step 10 wait_ticks {"ticks":10}
 client assert_model {"pos":[0,150,0],"expected":"quark:block/charcoal_block"}
 client assert_model {"pos":[2,150,0],"expected":"minecraft:block/coal_block"}
-client screenshot {"name":"quark-join-models"}
+client screenshot {"name":"quark-join-models","hide_hud":true}
 client assert_no_render_errors
 client frame_stats {"frames":120}
 client jvm_stats

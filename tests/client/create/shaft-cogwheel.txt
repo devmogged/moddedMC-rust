@@ -19,10 +19,10 @@ client-step 10 wait_ticks {"ticks":10}
 # RELAYS registers dry x-axis at state index 2 (y dry/wet first).
 client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/display/shaft/2"}
 client assert_model {"pos":[1,150,0],"expected":"create:moddedmc/display/cogwheel/2"}
-client screenshot {"name":"kinetics-before"}
+client screenshot {"name":"kinetics-before","hide_hud":true}
 client-step 25 assert_render_state_changes {"pos":[0,150,0],"property":"rotation","ticks":20}
 client-step 25 assert_render_state_changes {"pos":[1,150,0],"property":"rotation","ticks":20}
-client screenshot {"name":"kinetics-after"}
+client screenshot {"name":"kinetics-after","hide_hud":true}
 client assert_no_render_errors
 client frame_stats {"frames":120}
 client jvm_stats
