@@ -453,6 +453,7 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("nulljaw", "grumble1") => 81,
         ("nulljaw", "grumble2") => 73,
         ("nulljaw", "grumble3") => 35,
+        ("nulljaw", "bite") => 40,
         ("atroxiia", "grumble1" | "grumble2") => 40,
         ("atroxiia", "grumble3") => 60,
         ("atroxiia", "flex") => 80,
@@ -1098,6 +1099,10 @@ mod tests {
     fn raevyx_dodge_sound_follows_entity_for_release_duration() {
         assert_eq!(moving_duration("saintsdragons:raevyx_dodge"), Some(35));
         assert_eq!(moving_duration("saintsdragons:raevyx_dash"), Some(56));
+    }
+    #[test]
+    fn nulljaw_bite_sound_follows_entity_for_release_duration() {
+        assert_eq!(moving_duration("saintsdragons:nulljaw_bite"), Some(40));
     }
     #[test]
     fn stegonaut_vocal_profile_matches_release() {

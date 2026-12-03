@@ -927,14 +927,12 @@ fn approaching_owner(delta: Point, motion: Point) -> bool {
 }
 
 fn sound(world: World<'_>, mob: Entity<'_>, original: &str, fallback: &str) {
-    if let Some(effects) = EFFECTS.get() {
-        let sound = if cfg!(feature = "original-assets") {
-            original
-        } else {
-            fallback
-        };
-        effects.play_entity_sound(world, mob.id(), sound, SOUND_NEUTRAL, 1.0, 1.0);
-    }
+    let sound = if cfg!(feature = "original-assets") {
+        original
+    } else {
+        fallback
+    };
+    crate::audio::moving(world, mob, sound, 1.0, 1.0);
 }
 
 /// Direct air steering, with a collision check. shortcut: strict-air A* needs a host
@@ -973,7 +971,7 @@ fn start_bite(world: World<'_>, mob: Entity<'_>, now: u64) -> bool {
             world,
             mob,
             "saintsdragons:nulljaw_bite",
-            "entity.spider.hurt",
+            "minecraft:entity.spider.hurt",
         );
     }
     started
