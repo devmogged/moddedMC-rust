@@ -819,6 +819,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn same_view_player_sync_defers_until_guarded_mutation_commits() {
         use super::{ManagedScreen, Rule};
         use crate::player_transactions::fixture_compare_slot;
