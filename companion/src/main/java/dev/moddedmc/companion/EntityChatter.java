@@ -4,7 +4,10 @@ import com.google.gson.JsonParser;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -21,14 +24,41 @@ import net.minecraft.world.entity.Entity;
 /** Entity-scoped translated overhead text with a typewriter reveal and optional voice blip. */
 public final class EntityChatter {
     private static final Map<Integer, Line> LINES = new HashMap<>();
+    private static final Map<Entity, Reveal> REVEALS = new WeakHashMap<>();
     private static Object level;
     private static final class Line {
         final String key, name, sound;
-        final long started = System.nanoTime();
-        long until, lastBlip;
-        int voiced;
+        long until;
         Line(String key, String name, String sound) {
             this.key = key; this.name = name; this.sound = sound;
+        }
+    }
+    // Rendering starts the typewriter, not receipt of the synchronized text.
+    // Like the original renderer, a repeated resolved string on the same entity
+    // retains its progress even if the synchronized text was temporarily empty.
+    static final class Reveal {
+        final String text;
+        final long started;
+        long lastBlip;
+        int voiced;
+        Reveal(String text, long now) {
+            this.text = text;
+            started = now;
+        }
+        int visibleCount(long now) {
+            return Math.min(text.codePointCount(0, text.length()), (int)((now - started) / 42_000_000L));
+        }
+        boolean nextBlip(int count, long now) {
+            if (now - lastBlip < 34_000_000L || count <= voiced) return false;
+            while (voiced < count) {
+                int i = voiced++;
+                int cp = text.codePointAt(text.offsetByCodePoints(0, i));
+                if ((i & 1) == 0 && !Character.isWhitespace(cp) && ".,!?;:()[]{}\"'".indexOf(cp) < 0) {
+                    lastBlip = now;
+                    return true;
+                }
+            }
+            return false;
         }
     }
     static void register() {
@@ -54,10 +84,17 @@ public final class EntityChatter {
             resetWorld(client);
             if (client.level != null) LINES.values().removeIf(line -> line.until <= client.level.getGameTime());
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> LINES.clear());
+        ClientEntityEvents.ENTITY_UNLOAD.register((entity, world) -> {
+            LINES.remove(entity.getId());
+            REVEALS.remove(entity);
+        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            LINES.clear();
+            REVEALS.clear();
+        });
     }
     private static void resetWorld(Minecraft client) {
-        if (level != client.level) { level = client.level; LINES.clear(); }
+        if (level != client.level) { level = client.level; LINES.clear(); REVEALS.clear(); }
     }
     public static Component visible(Entity entity, double distanceSq) {
         if (distanceSq > 256 || !Companion.negotiated()) return null;
@@ -65,21 +102,18 @@ public final class EntityChatter {
         if (line == null) return null;
         String text = Component.translatable(line.key).getString().replace("{name}", line.name);
         long now = System.nanoTime();
-        int count = Math.min(text.codePointCount(0, text.length()), (int)((now - line.started) / 42_000_000L));
-        if (count == 0) return null;
-        if (now - line.lastBlip >= 34_000_000L && count > line.voiced) {
-            while (line.voiced < count) {
-                int i = line.voiced++;
-                int cp = text.codePointAt(text.offsetByCodePoints(0, i));
-                if ((i & 1) == 0 && !Character.isWhitespace(cp) && ".,!?;:()[]{}\"'".indexOf(cp) < 0) {
-                    var sound = Identifier.tryParse(line.sound);
-                    if (sound != null) Minecraft.getInstance().getSoundManager().play(
-                            SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(sound),
-                                    0.94f + (float)Math.random() * 0.13f, 0.42f));
-                    line.lastBlip = now;
-                    break;
-                }
-            }
+        var reveal = REVEALS.get(entity);
+        if (reveal == null || !reveal.text.equals(text)) {
+            reveal = new Reveal(text, now);
+            REVEALS.put(entity, reveal);
+        }
+        int count = reveal.visibleCount(now);
+        if (count <= 0) return null;
+        if (reveal.nextBlip(count, now) && !line.sound.isEmpty()) {
+            var sound = Identifier.tryParse(line.sound);
+            if (sound != null) Minecraft.getInstance().getSoundManager().play(
+                    SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(sound),
+                            (float) ThreadLocalRandom.current().nextDouble(0.94, 1.07), 0.42f));
         }
         return Component.literal(text.substring(0, text.offsetByCodePoints(0, count)));
     }
