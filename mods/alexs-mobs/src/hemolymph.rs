@@ -17,6 +17,8 @@ struct Hemolymph {
     hemolymph_owner: [u8; 16],
     left_owner: bool,
     motion: [f64; 3],
+    #[serde(default)]
+    blood: bool,
 }
 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
@@ -37,6 +39,22 @@ pub(super) fn spawn(world: World<'_>, owner: [u8; 16], at: [f64; 3], motion: [f6
         hemolymph_owner: owner,
         left_owner: false,
         motion,
+        blood: false,
+    };
+    serde_json::to_vec(&shot).is_ok_and(|data| super::gust::spawn_actor(world, at, SIZE, &data))
+}
+
+pub(super) fn spawn_blood(
+    world: World<'_>,
+    owner: [u8; 16],
+    at: [f64; 3],
+    motion: [f64; 3],
+) -> bool {
+    let shot = Hemolymph {
+        hemolymph_owner: owner,
+        left_owner: false,
+        motion,
+        blood: true,
     };
     serde_json::to_vec(&shot).is_ok_and(|data| super::gust::spawn_actor(world, at, SIZE, &data))
 }
@@ -49,6 +67,35 @@ pub(super) fn drag(motion: [f64; 3]) -> [f64; 3] {
     let mut next = motion.map(|v| v * f64::from(0.99_f32));
     next[1] -= f64::from(0.02_f32);
     next
+}
+
+// EntityMosquitoSpit.java:86–89,95–104.
+fn blood_drag(motion: [f64; 3]) -> [f64; 3] {
+    let mut next = motion.map(|v| v * f64::from(0.99_f32));
+    next[1] -= f64::from(0.06_f32);
+    next
+}
+
+fn feed_mosquito(target: Entity<'_>) {
+    const KIND: &str = "alexsmobs:crimson_mosquito";
+    if !mobs::require().is_ok_and(|m| m.kind(target) == Some(KIND)) {
+        return;
+    }
+    let mut state = target
+        .data(KIND)
+        .and_then(|bytes| fastnbt::from_bytes::<super::MobNbt>(&bytes).ok())
+        .unwrap_or_default();
+    let blood = match state.get("BloodLevel") {
+        Some(fastnbt::Value::Int(n)) => *n,
+        _ => 0,
+    };
+    state.insert(
+        "BloodLevel".into(),
+        fastnbt::Value::Int(blood.saturating_add(1)),
+    );
+    if let Ok(bytes) = fastnbt::to_bytes(&state) {
+        target.set_data(KIND, &bytes);
+    }
 }
 
 #[cfg(test)]
@@ -288,7 +335,9 @@ fn tick(world: World<'_>, actor: Entity<'_>, shot: &mut Hemolymph) -> bool {
     };
     let at = v.position;
     let owner = m.by_uuid(world, &shot.hemolymph_owner);
-    particles(world, at);
+    if !shot.blood {
+        particles(world, at);
+    }
     let Some((target, hit_block)) =
         impact(world, actor, at, shot.motion, &mut shot.left_owner, owner)
     else {
@@ -301,10 +350,21 @@ fn tick(world: World<'_>, actor: Entity<'_>, shot: &mut Hemolymph) -> bool {
                 .is_some_and(|v| v.kind & (abi::ENTITY_LIVING | abi::ENTITY_PLAYER) != 0)
             {
                 es.with_entity(world, id, |target| {
-                    m.hurt_from(target, actor, source, "minecraft:mob_projectile", DAMAGE);
+                    m.hurt_from(
+                        target,
+                        actor,
+                        source,
+                        "minecraft:mob_projectile",
+                        if shot.blood { 4. } else { DAMAGE },
+                    );
                 });
             }
         });
+    }
+    if shot.blood
+        && let Some(id) = target
+    {
+        es.with_entity(world, id, feed_mosquito);
     }
     // The Java shot has no age limit, status effect or impact sound, and
     // survives entity hits. Only a block hit or the occupied/wet box stops it.
@@ -312,7 +372,11 @@ fn tick(world: World<'_>, actor: Entity<'_>, shot: &mut Hemolymph) -> bool {
         return false;
     }
     actor.set_position(add(at, shot.motion));
-    shot.motion = drag(shot.motion);
+    shot.motion = if shot.blood {
+        blood_drag(shot.motion)
+    } else {
+        drag(shot.motion)
+    };
     actor.change(&EntityChange {
         mask: entities::SET_MOTION,
         motion: shot.motion,
@@ -348,6 +412,7 @@ mod tests {
             hemolymph_owner: [7; 16],
             left_owner: true,
             motion: [1., 0., 0.],
+            blood: false,
         };
         let mut at = [0.; 3];
         for _ in 0..201 {
@@ -363,6 +428,34 @@ mod tests {
         assert_eq!(restored.hemolymph_owner, [7; 16]);
         assert!(restored.left_owner);
         assert!((restored.motion[1] - shot.motion[1]).abs() < 1e-9);
+    }
+
+    #[test]
+    fn blood_spit_uses_release_gravity_and_old_saves_remain_hemolymph() {
+        // EntityMosquitoSpit.java:86–89: 0.99 drag and 0.06 gravity.
+        let motion = blood_drag([1., 0., -1.]);
+        assert_eq!(
+            motion,
+            [
+                f64::from(0.99_f32),
+                -f64::from(0.06_f32),
+                -f64::from(0.99_f32)
+            ]
+        );
+        let legacy: Hemolymph = serde_json::from_value(serde_json::json!({
+            "hemolymph_owner": [0; 16], "left_owner": false, "motion": [1., 0., 0.]
+        }))
+        .unwrap();
+        assert!(!legacy.blood);
+        let blood = Hemolymph {
+            blood: true,
+            ..legacy
+        };
+        assert!(
+            serde_json::from_slice::<Hemolymph>(&serde_json::to_vec(&blood).unwrap())
+                .unwrap()
+                .blood
+        );
     }
 
     #[test]
