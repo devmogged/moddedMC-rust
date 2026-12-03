@@ -598,8 +598,14 @@ struct BogeyDisplay {
 }
 
 impl CarriageDisplays {
-    pub(super) fn apply_clicks(&mut self, world: World<'_>, carriage: &mut Carriage) -> bool {
-        self.blocks.apply_clicks(world, &mut carriage.blocks)
+    pub(super) fn apply_clicks(
+        &mut self,
+        world: World<'_>,
+        carriage: &mut Carriage,
+        door_toggles: &mut Vec<(fastnbt::Value, bool)>,
+    ) -> bool {
+        self.blocks
+            .apply_clicks_with_door_toggles(world, &mut carriage.blocks, Some(door_toggles))
     }
 
     pub(super) fn has_doors(&mut self, carriage: &Carriage) -> bool {
