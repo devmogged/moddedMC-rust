@@ -187,6 +187,7 @@ pub struct Staging<'a> {
     item_explosion_immunity: Option<abi::ItemExplosionImmunityFn>,
     item_pickup: Option<abi::ItemPickupFn>,
     block_pick: Option<abi::BlockPickFn>,
+    journaled_block_pick: Option<abi::JournaledBlockPickFn>,
     disabled_structure_sets: Vec<String>,
     loot_pools: Option<container_loot::PoolCallback>,
     loot_tables: Option<abi::LootAppendTablesFn>,
@@ -623,6 +624,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         item_explosion_immunity,
         item_pickup,
         block_pick,
+        journaled_block_pick,
         disabled_structure_sets,
         loot_pools,
         loot_tables,
@@ -659,6 +661,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             item_explosion_immunity: None,
             item_pickup: None,
             block_pick: None,
+            journaled_block_pick: None,
             disabled_structure_sets: Vec::new(),
             loot_pools: None,
             loot_tables: None,
@@ -694,6 +697,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.item_explosion_immunity,
             staging.item_pickup,
             staging.block_pick,
+            staging.journaled_block_pick,
             staging.disabled_structure_sets,
             staging.loot_pools,
             staging.loot_tables,
@@ -747,7 +751,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     entities::register_item_destroyed(item_destroyed);
     entities::register_item_loss(item_loss);
     entities::register_item_explosion_immunity(item_explosion_immunity);
-    player_transactions::register_transfer_hooks(item_pickup, block_pick);
+    player_transactions::register_transfer_hooks(item_pickup, block_pick, journaled_block_pick);
     for id in disabled_structure_sets {
         pumpkin_world::generation::generator::disable_structure_set(&id);
     }

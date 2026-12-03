@@ -26,12 +26,19 @@ use pumpkin_util::math::position::BlockPos;
 use uuid::Uuid;
 
 static PICKUP: Mutex<Vec<abi::ItemPickupFn>> = Mutex::new(Vec::new());
-static BLOCK_PICK: Mutex<Vec<abi::BlockPickFn>> = Mutex::new(Vec::new());
+#[derive(Clone, Copy)]
+enum BlockPickHook {
+    Legacy(abi::BlockPickFn),
+    Journaled(abi::JournaledBlockPickFn),
+}
+
+static BLOCK_PICK: Mutex<Vec<BlockPickHook>> = Mutex::new(Vec::new());
 
 pub static TRANSFER_HOOKS: abi::ItemTransferHooksV1 = abi::ItemTransferHooksV1 {
     size: size_of::<abi::ItemTransferHooksV1>(),
     on_pickup,
     on_block_pick,
+    on_block_pick_journaled,
 };
 
 pub static ARCHIVE_TRANSFER: abi::ArchiveItemTransferV1 = abi::ArchiveItemTransferV1 {
@@ -953,14 +960,31 @@ unsafe extern "C" fn on_pickup(reg: abi::Reg, callback: abi::ItemPickupFn) -> i3
 unsafe extern "C" fn on_block_pick(reg: abi::Reg, callback: abi::BlockPickFn) -> i32 {
     // SAFETY: registration is borrowed during mod registration.
     let staging = unsafe { crate::native::staging(reg) };
-    if staging.block_pick.is_some() {
+    if staging.block_pick.is_some() || staging.journaled_block_pick.is_some() {
         return abi::code::DUPLICATE_ID;
     }
     staging.block_pick = Some(callback);
     abi::code::OK
 }
 
-pub fn register_transfer_hooks(pickup: Option<abi::ItemPickupFn>, pick: Option<abi::BlockPickFn>) {
+unsafe extern "C" fn on_block_pick_journaled(
+    reg: abi::Reg,
+    callback: abi::JournaledBlockPickFn,
+) -> i32 {
+    // SAFETY: registration is borrowed during mod registration.
+    let staging = unsafe { crate::native::staging(reg) };
+    if staging.block_pick.is_some() || staging.journaled_block_pick.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    staging.journaled_block_pick = Some(callback);
+    abi::code::OK
+}
+
+pub fn register_transfer_hooks(
+    pickup: Option<abi::ItemPickupFn>,
+    pick: Option<abi::BlockPickFn>,
+    journaled_pick: Option<abi::JournaledBlockPickFn>,
+) {
     if let Some(callback) = pickup {
         PICKUP
             .lock()
@@ -972,7 +996,14 @@ pub fn register_transfer_hooks(pickup: Option<abi::ItemPickupFn>, pick: Option<a
         BLOCK_PICK
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push(callback);
+            .push(BlockPickHook::Legacy(callback));
+        let _ = pumpkin_core::net::java::play::pick_item::install_block_pick_hook(dispatch_pick);
+    }
+    if let Some(callback) = journaled_pick {
+        BLOCK_PICK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(BlockPickHook::Journaled(callback));
         let _ = pumpkin_core::net::java::play::pick_item::install_block_pick_hook(dispatch_pick);
     }
 }
@@ -1042,16 +1073,103 @@ fn dispatch_pick(
     let bytes = pumpkin_nbt::Nbt::from(nbt).write_canonical();
     let world = player.world();
     let player: &dyn EntityBase = player.as_ref();
-    callbacks.into_iter().any(|callback| {
-        // SAFETY: all borrowed handles and stack bytes remain live during dispatch.
-        unsafe {
-            callback(
-                std::sync::Arc::as_ptr(&world).cast(),
-                (&raw const player).cast(),
-                Str::new(&bytes),
-            )
+    let raw_world = std::sync::Arc::as_ptr(&world).cast();
+    let raw_player = (&raw const player).cast();
+    for callback in callbacks {
+        match callback {
+            BlockPickHook::Legacy(callback) => {
+                // SAFETY: all borrowed handles and stack bytes remain live during dispatch.
+                if unsafe { callback(raw_world, raw_player, Str::new(&bytes)) } {
+                    return true;
+                }
+            }
+            BlockPickHook::Journaled(callback) => {
+                let mut context = BlockPickContext {
+                    world: raw_world,
+                    player: raw_player,
+                    picked_stack: &bytes,
+                    attempted: false,
+                    committed: false,
+                };
+                // SAFETY: context, handles and stack bytes remain live for this synchronous callback.
+                let _handled = unsafe {
+                    callback(
+                        raw_world,
+                        raw_player,
+                        Str::new(&bytes),
+                        (&raw mut context).cast(),
+                        commit_block_pick,
+                    )
+                };
+                // A durable decision suppresses vanilla even if the mod panics
+                // or returns false after the host has committed it.
+                if context.committed {
+                    return true;
+                }
+            }
         }
-    })
+    }
+    false
+}
+
+struct BlockPickContext<'a> {
+    world: WorldRef,
+    player: EntityRef,
+    picked_stack: &'a [u8],
+    attempted: bool,
+    committed: bool,
+}
+
+unsafe extern "C" fn commit_block_pick(
+    raw: *mut std::ffi::c_void,
+    edit: *const abi::ArchiveItemEdit,
+) -> bool {
+    // SAFETY: the dispatcher supplies this stack context for the active callback.
+    let Some(context) = (unsafe { raw.cast::<BlockPickContext<'_>>().as_mut() }) else {
+        return false;
+    };
+    if context.attempted {
+        return false;
+    }
+    context.attempted = true;
+    // SAFETY: the plan is borrowed only for this synchronous commit call.
+    let Some(edit) = (unsafe { edit.as_ref() }) else {
+        return false;
+    };
+    if !edit.expected_present
+        || !(-1..=8).contains(&edit.selected)
+        || edit.selected < 0
+        || !(0..=8).contains(&edit.selected_after)
+        || !edit.cursor.is_null()
+        || !edit.item.is_null()
+        || edit.slot_count == 0
+        || edit.slot_count > 36
+        || edit.slots.is_null()
+    {
+        return false;
+    }
+    // SAFETY: the bounded, nonempty slot array is borrowed for this call.
+    let slots = unsafe { std::slice::from_raw_parts(edit.slots, edit.slot_count) };
+    if slots.iter().any(|slot| slot.slot >= 36) {
+        return false;
+    }
+    let destination = edit.selected_after as u32;
+    let Some(target) = slots.iter().find(|slot| slot.slot == destination) else {
+        return false;
+    };
+    let (Some(before), Some(after), Some(picked)) = (
+        parse_stack(target.expected),
+        parse_stack(target.replacement),
+        parse_stack(Str::new(context.picked_stack)),
+    ) else {
+        return false;
+    };
+    if same(&before, &after) || !same(&after, &picked) {
+        return false;
+    }
+    let committed = compare_archive_impl(context.world, context.player, edit, None, false);
+    context.committed = committed;
+    committed
 }
 
 pub static TRANSACTIONS: abi::PlayerItemTransactionV1 = abi::PlayerItemTransactionV1 {
