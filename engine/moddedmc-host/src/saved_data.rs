@@ -2707,6 +2707,127 @@ mod tests {
         panic!("ground spawn crash injection did not terminate the process");
     }
 
+    struct PickupDisk {
+        id: Uuid,
+        path: std::path::PathBuf,
+    }
+
+    impl Storage for PickupDisk {
+        fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+            if *target != Target::Entity(self.id) {
+                return Err(ReplayError::Unavailable);
+            }
+            match std::fs::read(&self.path) {
+                Ok(bytes) => Ok(Some(bytes)),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(_) => Err(ReplayError::Unavailable),
+            }
+        }
+
+        fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
+            if edit.after.is_some() || self.read(&edit.target)? != edit.before {
+                return Err(ReplayError::Stale);
+            }
+            std::fs::remove_file(&self.path).map_err(|_| ReplayError::Unavailable)
+        }
+    }
+
+    #[test]
+    #[ignore = "subprocess for journal crash injection"]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn journaled_pickup_crash_child() {
+        let root =
+            std::path::PathBuf::from(std::env::var_os("MODDEDMC_TEST_TRANSFER_ROOT").unwrap());
+        let id = Uuid::parse_str(&std::env::var("MODDEDMC_TEST_TRANSFER_ID").unwrap()).unwrap();
+        let entity = Uuid::parse_str(&std::env::var("MODDEDMC_TEST_ENTITY_ID").unwrap()).unwrap();
+        let transfer = Transfer::decode(id, &std::fs::read(root.join("fixture")).unwrap()).unwrap();
+        let mut disk = PickupDisk {
+            id: entity,
+            path: root.join("entity"),
+        };
+        let _ =
+            super::commit_persisted_archive_transfer(&root.join("data.nbt"), &transfer, &mut disk);
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn journaled_pickup_conserves_items_across_restart() -> std::io::Result<()> {
+        let owner = "fixture:journaled_pickup";
+        let source = ItemStack::new(7, &Item::DIAMOND);
+        let offered = Nbt::from(source.to_nbt().unwrap())
+            .write_canonical()
+            .to_vec();
+        let before = Nbt::from(source.copy_with_count(3).to_nbt().unwrap())
+            .write_canonical()
+            .to_vec();
+        let after = Nbt::from(source.copy_with_count(10).to_nbt().unwrap())
+            .write_canonical()
+            .to_vec();
+        for (boundary, committed) in [
+            ("host_before_transfer_commit", false),
+            ("host_after_transfer_commit", true),
+            ("host_before_transfer_retirement", true),
+        ] {
+            let root = std::env::temp_dir().join(format!("mmc-jpickup-{}", Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            let id = Uuid::new_v4();
+            let target = Target::Entity(id);
+            let mut record = NbtCompound::new();
+            record.put_uuid("UUID", id);
+            record.put_string("id", "minecraft:item".into());
+            record.put_short("PickupDelay", 0);
+            record.put_compound("Item", source.to_nbt().unwrap());
+            let image = crate::menu_checkpoint::transfer::entity::encode("", id, &record).unwrap();
+            let (transfer, _) = crate::player_transactions::journaled_pickup_transfer(
+                "",
+                id,
+                &record,
+                owner.into(),
+                &offered,
+                &before,
+            )
+            .unwrap();
+            persist(&path, &HashMap::from([(owner.into(), before.clone())]))?;
+            std::fs::write(root.join("entity"), &image)?;
+            std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
+            let result = std::process::Command::new(std::env::current_exe()?)
+                .args([
+                    "--ignored",
+                    "--exact",
+                    "saved_data::tests::journaled_pickup_crash_child",
+                ])
+                .env("MODDEDMC_TEST_TRANSFER_ROOT", &root)
+                .env("MODDEDMC_TEST_TRANSFER_ID", transfer.id.to_string())
+                .env("MODDEDMC_TEST_ENTITY_ID", id.to_string())
+                .env("MODDEDMC_CRASH_AT", boundary)
+                .current_dir(&root)
+                .output()?;
+            assert!(!result.status.success(), "{result:?}");
+            assert_ne!(result.status.code(), Some(101), "{result:?}");
+            let mut disk = PickupDisk {
+                id,
+                path: root.join("entity"),
+            };
+            for _ in 0..2 {
+                saves().remove(&path);
+                assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+                let settled = decode(&std::fs::read(&path)?).unwrap();
+                assert!(!settled.contains_key(&super::transfer_key(transfer.id)));
+                assert_eq!(
+                    settled.get(owner),
+                    Some(if committed { &after } else { &before })
+                );
+                assert_eq!(
+                    disk.read(&target).unwrap().as_ref(),
+                    if committed { None } else { Some(&image) }
+                );
+            }
+            saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     #[allow(clippy::too_many_lines)]

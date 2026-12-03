@@ -1020,7 +1020,12 @@ pub fn journaled_pickup_transfer(
     if source.is_empty() || pickup_stack_image(&source)?.as_slice() != expected {
         return None;
     }
-    debit_record(record, id, &source, ItemStack::EMPTY, false).ok()?;
+    if debit_record(record, id, &source, ItemStack::EMPTY, false)
+        .ok()?
+        .is_some()
+    {
+        return None;
+    }
     let credit = if destination.is_empty() {
         source.clone()
     } else {
@@ -1031,7 +1036,11 @@ pub fn journaled_pickup_transfer(
         {
             return None;
         }
-        existing.set_count(existing.item_count.checked_add(source.item_count)?);
+        let total = existing.item_count.checked_add(source.item_count)?;
+        if total > existing.get_max_stack_size() {
+            return None;
+        }
+        existing.set_count(total);
         existing
     };
     if credit.item_count > credit.get_max_stack_size() {
