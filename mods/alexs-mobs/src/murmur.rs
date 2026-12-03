@@ -19,6 +19,67 @@ pub const WANDER: u64 = 0x4d55_1002;
 pub const ATTACK: u64 = 0x4d55_1003;
 const BIOMES: &str = "#minecraft:is_overworld&!#minecraft:is_ocean&!#forge:is_mushroom&!minecraft:deep_dark|terralith:cave/andesite_caves|terralith:cave/desert_caves|terralith:cave/diorite_caves|terralith:cave/granite_caves|terralith:cave/ice_caves|terralith:cave/infested_caves|terralith:cave/thermal_caves|terralith:cave/crystal_caves|terralith:cave/frostfire_caves|terralith:cave/mantle_caves|terralith:cave/deep_caves|terralith:cave/tuff_caves|minecraft:cherry_grove|biomesoplenty:snowblossom_grove";
 const HEIGHT: f64 = 1.45_f32 as f64;
+const KIMONO: &str = "alexsmobs:unsettling_kimono";
+
+fn kimono_components() -> fastnbt::Value {
+    use fastnbt::Value;
+    fn text(value: &str) -> Value {
+        Value::String(value.into())
+    }
+    fn map(entries: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
+        Value::Compound(
+            entries
+                .into_iter()
+                .map(|(key, value)| (key.into(), value))
+                .collect(),
+        )
+    }
+    // AMItemRegistry.java:53,199,336; ItemModArmor.java:110–117.
+    let attributes = [
+        ("minecraft:armor", "alexsmobs:unsettling_kimono/armor", 3.),
+        (
+            "minecraft:block_interaction_range",
+            "alexsmobs:unsettling_kimono/block_reach",
+            2.,
+        ),
+        (
+            "minecraft:entity_interaction_range",
+            "alexsmobs:unsettling_kimono/entity_reach",
+            2.,
+        ),
+    ]
+    .map(|(attribute, id, amount)| {
+        map([
+            ("type", text(attribute)),
+            ("id", text(id)),
+            ("amount", Value::Double(amount)),
+            ("operation", text("add_value")),
+            ("slot", text("chest")),
+        ])
+    });
+    map([
+        ("minecraft:max_stack_size", Value::Int(1)),
+        ("minecraft:max_damage", Value::Int(16 * 8)),
+        ("minecraft:damage", Value::Int(0)),
+        ("minecraft:enchantable", map([("value", Value::Int(15))])),
+        (
+            "minecraft:repairable",
+            map([("items", text("#minecraft:wool"))]),
+        ),
+        (
+            "minecraft:attribute_modifiers",
+            Value::List(attributes.into()),
+        ),
+        (
+            "minecraft:equippable",
+            map([
+                ("slot", text("chest")),
+                ("equip_sound", text("minecraft:item.armor.equip_leather")),
+                ("asset_id", text("minecraft:leather")),
+            ]),
+        ),
+    ])
+}
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -663,15 +724,23 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "",
     )?;
     fx.mob_sounds(reg, HEAD, "", "", "", "")?;
-    // The kimono's separate armor effects are outside this mob port.
-    items::require().map_err(missing)?.add_item(
+    let defaults = fastnbt::to_bytes(&super::MobNbt::from([
+        (
+            "id".into(),
+            fastnbt::Value::String("minecraft:leather_chestplate".into()),
+        ),
+        ("components".into(), kimono_components()),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    items::require_defaults().map_err(missing)?.add_item(
         reg,
         &Item {
-            id: "alexsmobs:unsettling_kimono",
+            id: KIMONO,
             display_name: "Unsettling Kimono",
             carrier: "minecraft:leather_chestplate",
             model: "minecraft:item/leather_chestplate",
         },
+        &defaults,
     )?;
     Ok(())
 }
@@ -679,6 +748,35 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn kimono_adds_two_blocks_of_both_reach_attributes_when_worn() {
+        use fastnbt::Value;
+        let Value::Compound(c) = kimono_components() else {
+            panic!("components")
+        };
+        assert_eq!(c["minecraft:max_damage"], Value::Int(128));
+        let Value::Compound(repair) = &c["minecraft:repairable"] else {
+            panic!("repair")
+        };
+        assert_eq!(repair["items"], Value::String("#minecraft:wool".into()));
+        let Value::List(attributes) = &c["minecraft:attribute_modifiers"] else {
+            panic!("attributes")
+        };
+        assert_eq!(attributes.len(), 3);
+        for (attribute, (name, amount)) in attributes.iter().zip([
+            ("minecraft:armor", 3.),
+            ("minecraft:block_interaction_range", 2.),
+            ("minecraft:entity_interaction_range", 2.),
+        ]) {
+            let Value::Compound(attribute) = attribute else {
+                panic!("attribute")
+            };
+            assert_eq!(attribute["type"], Value::String(name.into()));
+            assert_eq!(attribute["amount"], Value::Double(amount));
+            assert_eq!(attribute["operation"], Value::String("add_value".into()));
+            assert_eq!(attribute["slot"], Value::String("chest".into()));
+        }
+    }
     #[test]
     fn underground_height_and_cherry_exception() {
         assert!(spawn_site(-30, -30, false, false, true));

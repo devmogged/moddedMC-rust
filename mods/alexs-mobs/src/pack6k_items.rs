@@ -14,6 +14,7 @@ const BOOTS: &str = "alexsmobs:flying_fish_boots";
 const HAT: &str = "alexsmobs:novelty_hat";
 const SWORD: &str = "alexsmobs:skelewag_sword";
 const BOOST: &str = "alexsmobs:flying_fish_boost";
+const LEGGINGS: &str = "alexsmobs:centipede_leggings";
 
 fn text(s: impl Into<String>) -> Value {
     Value::String(s.into())
@@ -74,6 +75,63 @@ fn armor(boots: bool) -> Value {
             ]),
         ),
     ])
+}
+
+fn centipede_armor() -> Value {
+    // AMItemRegistry.java:41,92,326; AMArmorMaterial.java:10.
+    map([
+        ("minecraft:max_stack_size", Value::Int(1)),
+        ("minecraft:max_damage", Value::Int(15 * 20)),
+        ("minecraft:damage", Value::Int(0)),
+        ("minecraft:enchantable", map([("value", Value::Int(22))])),
+        (
+            "minecraft:repairable",
+            map([("items", text("alexsmobs:centipede_leg"))]),
+        ),
+        (
+            "minecraft:attribute_modifiers",
+            Value::List(vec![
+                modifier(
+                    "minecraft:armor",
+                    "alexsmobs:centipede_leggings/armor",
+                    6.,
+                    "legs",
+                ),
+                modifier(
+                    "minecraft:armor_toughness",
+                    "alexsmobs:centipede_leggings/toughness",
+                    0.5,
+                    "legs",
+                ),
+            ]),
+        ),
+        (
+            "minecraft:equippable",
+            map([
+                ("slot", text("legs")),
+                ("equip_sound", text("minecraft:item.armor.equip_turtle")),
+                ("asset_id", text("minecraft:iron")),
+            ]),
+        ),
+    ])
+}
+
+// ServerEvents.java:668–677. Only wall contact outside water enables climbing.
+fn climb_motion(
+    worn: bool,
+    collision: bool,
+    wet: bool,
+    sneaking: bool,
+    motion: [f64; 3],
+) -> Option<[f64; 3]> {
+    let limit = f64::from(0.15_f32);
+    (worn && collision && !wet).then(|| {
+        [
+            motion[0].clamp(-limit, limit),
+            if sneaking { 0. } else { 0.1 },
+            motion[2].clamp(-limit, limit),
+        ]
+    })
 }
 
 fn sword() -> Value {
@@ -140,6 +198,13 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     let missing = |_| RegistrationError::InvalidDefinition;
     let defaults = items::require_defaults().map_err(missing)?;
     for (id, name, carrier, model, components) in [
+        (
+            LEGGINGS,
+            "Centipede Leggings",
+            "minecraft:iron_leggings",
+            "minecraft:item/iron_leggings",
+            centipede_armor(),
+        ),
         (
             BOOTS,
             "Flying Fish Boots",
@@ -285,10 +350,27 @@ pub(super) fn tick(world: World<'_>) {
                 .data(BOOST)
                 .and_then(|b| fastnbt::from_bytes(&b).ok())
                 .unwrap_or_default();
-            let Some(view) = player.view() else { return };
+            let Some(mut view) = player.view() else {
+                return;
+            };
             let Some((wet, _, _)) = player.water_contact() else {
                 return;
             };
+            if let Some(motion) = climb_motion(
+                armor[2] == LEGGINGS,
+                armor[2] == LEGGINGS && player.horizontal_collision() == Some(true),
+                wet,
+                player.flags() & entities::ENTITY_SNEAKING != 0,
+                view.motion,
+            ) {
+                player.reset_fall_distance();
+                player.change(&EntityChange {
+                    mask: entities::SET_MOTION,
+                    motion,
+                    ..Default::default()
+                });
+                view.motion = motion;
+            }
             if armor[3] != BOOTS {
                 if boost.glide {
                     player.set_player_fall_flying(false);
@@ -414,6 +496,51 @@ mod tests {
         assert!((v[2] - 0.1).abs() < 1e-9);
         assert_eq!(v[1], 0.4);
         assert!((water_height("minecraft:water[level=4]") - 4. / 9.).abs() < 1e-9);
+    }
+
+    #[test]
+    fn centipede_climbs_only_dry_walls_and_sneak_holds_height() {
+        let input = [0.4, -0.8, -0.5];
+        let limit = f64::from(0.15_f32);
+        assert_eq!(
+            climb_motion(true, true, false, false, input),
+            Some([limit, 0.1, -limit])
+        );
+        assert_eq!(
+            climb_motion(true, true, false, true, input),
+            Some([limit, 0., -limit])
+        );
+        assert_eq!(climb_motion(false, true, false, false, input), None);
+        assert_eq!(climb_motion(true, false, false, false, input), None);
+        assert_eq!(climb_motion(true, true, true, false, input), None);
+        let Value::Compound(c) = centipede_armor() else {
+            panic!("armor")
+        };
+        assert_eq!(c["minecraft:max_damage"], Value::Int(300));
+        assert_eq!(
+            c["minecraft:attribute_modifiers"],
+            Value::List(vec![
+                modifier(
+                    "minecraft:armor",
+                    "alexsmobs:centipede_leggings/armor",
+                    6.,
+                    "legs"
+                ),
+                modifier(
+                    "minecraft:armor_toughness",
+                    "alexsmobs:centipede_leggings/toughness",
+                    0.5,
+                    "legs"
+                ),
+            ])
+        );
+        let recipe: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/alexsmobs/recipe/centipede_leggings.json"
+        ))
+        .unwrap();
+        assert_eq!(recipe["pattern"], serde_json::json!(["SSS", "S S", "S S"]));
+        assert_eq!(recipe["key"]["S"]["item"], "alexsmobs:centipede_leg");
+        assert_eq!(recipe["result"]["id"], LEGGINGS);
     }
 
     #[test]
