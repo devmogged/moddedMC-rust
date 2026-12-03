@@ -953,14 +953,17 @@ the dragon's explicit flying flag (CindervaneRiderController.java:41-42,71-72;
 RaevyxRiderController.java:35-36,48-50; IgnivorusRiderController.java:45-46,155-156);
 mount preparation clears landing without forcing flight
 (RideableFlyingDragon.java:1088-1092). The port uses native ground/fluid contact
-as an initial-state approximation. Cindervane now recovers a dry non-flying
-rider fall on held ascend at one block of fall distance or vertical velocity
+as an initial-state approximation. Cindervane, Raevyx and Ignivorus now recover a
+dry non-flying rider fall on held ascend at one block of fall distance or vertical velocity
 at or below -0.08, without the ground takeoff clearance check. Recovery uses
 the 20-tick takeoff clip and 0.11 upward velocity floor instead of the standard
 rider takeoff boost (DragonFallRecovery.java:36-63;
 RideableFlyingDragon.java:567-571,1293-1297,1351-1357;
-DragonTakeoff.java:47-62,91-92,110-124). Raevyx and Ignivorus fall recovery
-remain separate. Regression coverage includes rider replacement and locked starts.
+DragonTakeoff.java:47-62,91-92,110-124). Recovery shares the same eligibility
+and lift window across all three species; existing rider movement locks also
+block recovery during ground rend and leap (Raevyx.java:1209-1211;
+Ignivorus.java:2137-2139). Regression coverage includes both
+fall thresholds, held ascend, wet and ineligible rides, rider replacement and locked starts.
 
 Cindervane rider combat now dispatches the owner's first-seat left-click, X melee toggle, R double bite, H volley, G hold/release Fire Body and Ctrl+4 flex through the companion. The released timings, cooldowns, forward bite sweep, slash grab motion and animated grab locator, rider-aimed volleys, fire aura protection, landing/forward crash blast and flex movement lock are implemented. Remaining gaps: exact flight transitions, native projectile entity and physics, complete elemental immunity, custom crash explosion and exact custom visuals. [Registration and manual companion scenario](../tests/scenarios/p2c-cindervane-rider.txt).
 
