@@ -39,6 +39,15 @@ struct Look {
     yaw: f32,
 }
 
+// DragonVision.nearestVisible requires recognition on acquisition, but the
+// idle look's subsequent ticks only require continued visibility.
+fn nearest_idle_player(candidates: impl Iterator<Item = (i32, f64, bool)>) -> Option<i32> {
+    candidates
+        .filter(|&(_, _, recognized)| recognized)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(id, _, _)| id)
+}
+
 static LOOKS: Mutex<Option<HashMap<i32, Look>>> = Mutex::new(None);
 struct WanderTarget {
     position: [f64; 3],
@@ -268,27 +277,26 @@ fn idle_look(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if look.ticks < 0 {
         let min = view.position.map(|c| c - range);
         let max = view.position.map(|c| c + range);
-        look.player = entities
-            .entities_in(world, min, max, mob.id())
-            .into_iter()
-            .filter_map(|id| {
-                entities.with_entity(world, id, |e| {
-                    let v = e.view()?;
-                    (v.kind & ENTITY_PLAYER != 0
-                        && near(v.position)
-                        && (!dragon || crate::senses::visible(world, mob, e)))
-                    .then_some((id, v.position))
-                })?
-            })
-            .min_by(|(_, a), (_, b)| {
-                let d = |p: &[f64; 3]| {
-                    (0..3)
-                        .map(|i| (p[i] - view.position[i]).powi(2))
-                        .sum::<f64>()
-                };
-                d(a).total_cmp(&d(b))
-            })
-            .map(|(id, _)| id);
+        look.player = nearest_idle_player(
+            entities
+                .entities_in(world, min, max, mob.id())
+                .into_iter()
+                .filter_map(|id| {
+                    entities.with_entity(world, id, |e| {
+                        let v = e.view()?;
+                        (v.kind & ENTITY_PLAYER != 0 && near(v.position)).then(|| {
+                            (
+                                id,
+                                crate::flight::length_squared(crate::flight::offset(
+                                    v.position,
+                                    view.position,
+                                )),
+                                !dragon || crate::senses::recognizes(mob, e),
+                            )
+                        })
+                    })?
+                }),
+        );
         look.ticks = 40 + random(40) as i32;
         look.yaw = view.yaw + random(1 << 24) as f32 / (1 << 24) as f32 * 180.0 - 90.0;
     }
@@ -463,6 +471,13 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn idle_look_acquires_nearest_recognized_player() {
+        let candidates = [(1, 1.0, false), (2, 16.0, true), (3, 9.0, true)];
+        assert_eq!(nearest_idle_player(candidates.into_iter()), Some(3));
+        assert_eq!(nearest_idle_player([(1, 1.0, false)].into_iter()), None);
+    }
 
     #[test]
     fn sweep_releases_departed_mob_state_but_keeps_recent_goals() {
