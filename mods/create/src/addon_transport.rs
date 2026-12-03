@@ -22,16 +22,48 @@ static TABLE: Table = Table {
     size: std::mem::size_of::<Table>(),
     declare,
 };
-static DECLARED: Mutex<Option<HashMap<String, Callback>>> = Mutex::new(None);
-static STATES: OnceLock<HashMap<u32, Option<Callback>>> = OnceLock::new();
+static TABLE_V2: TableV2 = TableV2 {
+    size: std::mem::size_of::<TableV2>(),
+    declare: declare_v2,
+};
+
+#[derive(Clone, Copy)]
+enum Processor {
+    V1(Callback),
+    V2(CallbackV2),
+}
+
+impl Processor {
+    fn same(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::V1(a), Self::V1(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::V2(a), Self::V2(b)) => std::ptr::fn_addr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
+static DECLARED: Mutex<Option<HashMap<String, Processor>>> = Mutex::new(None);
+static STATES: OnceLock<HashMap<u32, Option<Processor>>> = OnceLock::new();
 
 pub(crate) fn publish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let host = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
     // SAFETY: immutable service table with process lifetime.
-    unsafe { host.publish(reg, NAME, VERSION, (&raw const TABLE).cast()) }
+    unsafe {
+        host.publish(reg, NAME, VERSION, (&raw const TABLE).cast())?;
+        host.publish(reg, NAME, VERSION_V2, (&raw const TABLE_V2).cast())
+    }
 }
 
 unsafe extern "C" fn declare(selector: abi::Str, callback: Callback) -> bool {
+    declare_processor(selector, Processor::V1(callback))
+}
+
+unsafe extern "C" fn declare_v2(selector: abi::Str, callback: CallbackV2) -> bool {
+    declare_processor(selector, Processor::V2(callback))
+}
+
+fn declare_processor(selector: abi::Str, callback: Processor) -> bool {
     catch_unwind(AssertUnwindSafe(|| {
         if selector.len > 1024 {
             return false;
@@ -53,13 +85,13 @@ unsafe extern "C" fn declare(selector: abi::Str, callback: Callback) -> bool {
                 entry.insert(callback);
                 true
             }
-            Entry::Occupied(entry) => std::ptr::fn_addr_eq(*entry.get(), callback),
+            Entry::Occupied(entry) => entry.get().same(callback),
         }
     }))
     .unwrap_or(false)
 }
 
-fn resolved() -> &'static HashMap<u32, Option<Callback>> {
+fn resolved() -> &'static HashMap<u32, Option<Processor>> {
     STATES.get_or_init(|| {
         let declared = DECLARED.lock().unwrap_or_else(PoisonError::into_inner);
         let mut states = HashMap::new();
@@ -68,9 +100,8 @@ fn resolved() -> &'static HashMap<u32, Option<Callback>> {
                 if let Some(state) = content.state(selector) {
                     states
                         .entry(state)
-                        .and_modify(|old: &mut Option<Callback>| {
-                            if !old.is_some_and(|previous| std::ptr::fn_addr_eq(previous, callback))
-                            {
+                        .and_modify(|old: &mut Option<Processor>| {
+                            if !old.is_some_and(|previous| previous.same(callback)) {
                                 *old = None;
                             }
                         })
@@ -86,7 +117,7 @@ pub(crate) fn enabled() -> bool {
     !resolved().is_empty()
 }
 
-fn at(world: World<'_>, pos: Pos) -> Option<Callback> {
+fn at(world: World<'_>, pos: Pos) -> Option<Processor> {
     if !enabled() {
         return None;
     }
@@ -193,7 +224,7 @@ fn validate(
                 && info.count as i32 == count(&stack))
             .then_some(ProcessingResult::ReplaceHeld(stack))
         }
-        CONVERT
+        CONVERT | CONVERT_LOCKED
             if out.entity.is_some()
                 && outcome.consumed > 0
                 && outcome.consumed <= count(&item.item).max(0) as u32 =>
@@ -201,12 +232,48 @@ fn validate(
             Some(ProcessingResult::Convert {
                 consumed: outcome.consumed as i32,
                 outputs: outputs(&out.stacks)?,
-                lock_belt_outputs: false,
+                lock_belt_outputs: outcome.action == CONVERT_LOCKED,
                 hold_remainder: true,
             })
         }
         _ => None,
     }
+}
+
+unsafe extern "C" fn smithing_query(
+    ctx: *mut std::ffi::c_void,
+    template: abi::Str,
+    base: abi::Str,
+    addition: abi::Str,
+    out: abi::Sink,
+) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        if [template.len, base.len, addition.len]
+            .into_iter()
+            .any(|len| !(1..=abi::MAX_STACK_BYTES).contains(&len))
+        {
+            return false;
+        }
+        // SAFETY: the provider lends a live world only during its V2 callback.
+        let Some(world) = (unsafe { ctx.cast::<World<'_>>().as_ref() }) else {
+            return false;
+        };
+        let Some(crafting) = crate::CRAFTING.get() else {
+            return false;
+        };
+        let Some(result) = crafting.smithing_result(
+            *world,
+            unsafe { template.bytes() },
+            unsafe { base.bytes() },
+            unsafe { addition.bytes() },
+        ) else {
+            return false;
+        };
+        // SAFETY: result remains live for this synchronous sink.
+        unsafe { (out.put)(out.ctx, 0, abi::Str::new(&result)) };
+        true
+    }))
+    .unwrap_or(false)
 }
 
 pub(crate) fn process(
@@ -223,7 +290,7 @@ pub(crate) fn process(
         .get(&snapshot.state)
         .copied()
         .flatten()
-        .is_some_and(|current| std::ptr::fn_addr_eq(current, callback))
+        .is_some_and(|current| current.same(callback))
     {
         return Some(ProcessingResult::Pass);
     }
@@ -242,14 +309,27 @@ pub(crate) fn process(
         stack: abi::Str::new(&bytes),
     };
     // SAFETY: the input and output sink are borrowed synchronously.
-    let outcome = unsafe {
-        callback(
-            &raw const input,
-            abi::Sink {
-                ctx: (&raw mut out).cast(),
-                put: collect,
-            },
-        )
+    let sink = abi::Sink {
+        ctx: (&raw mut out).cast(),
+        put: collect,
+    };
+    let outcome = match callback {
+        Processor::V1(call) => {
+            let result = unsafe { call(&raw const input, sink) };
+            if result.action == CONVERT_LOCKED {
+                return Some(ProcessingResult::Pass);
+            }
+            result
+        }
+        Processor::V2(call) => {
+            let mut query_world = world;
+            let input = InputV2 {
+                base: input,
+                query_context: (&raw mut query_world).cast(),
+                smithing: smithing_query,
+            };
+            unsafe { call(&raw const input, sink) }
+        }
     };
     let Some(result) = validate(outcome, &out, item) else {
         return Some(ProcessingResult::Pass);
