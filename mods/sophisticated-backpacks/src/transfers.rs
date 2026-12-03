@@ -861,6 +861,60 @@ fn refill_one(
     Some(moved)
 }
 
+fn placed_refill_in_range(position: [f64; 3], block: [i32; 3]) -> bool {
+    position
+        .into_iter()
+        .zip(block)
+        .all(|(p, b)| p >= f64::from(b) - 3.0 && p < f64::from(b) + 4.0)
+}
+
+fn placed_refill_candidates(
+    world: World<'_>,
+    player: Entity<'_>,
+    store: &Store,
+    snapshot: &InventorySnapshot,
+) -> Option<Vec<u64>> {
+    let dimension = world.dimension_id()?;
+    let position = player.as_player()?.position();
+    let active = ACTIVE.try_lock().ok()?;
+    let mut result = Vec::new();
+    for (&id, placement) in &store.placed {
+        let Some((carrier, tier)) = single_bag(&placement.stack) else {
+            continue;
+        };
+        if carrier != id
+            || placement.dimension != dimension
+            || !placed_refill_in_range([position.x, position.y, position.z], placement.position)
+            || store.group_view(id, tier).is_some()
+            || store.nested(id)
+            || !store
+                .bags
+                .get(&id)
+                .is_some_and(|bag| bag.valid() && bag.tier == tier)
+            || active.contains_key(&id)
+            || !pump::loaded_placement(world, placement)
+            || snapshot
+                .slots
+                .iter()
+                .chain(std::iter::once(&snapshot.cursor))
+                .any(|raw| stack_bag(raw).is_some_and(|(other, _)| other == id))
+            || !no_foreign_carrier(world, None, id)
+        {
+            continue;
+        }
+        result.extend(
+            inception::held_members(store, id, snapshot)
+                .into_iter()
+                .filter(|member| {
+                    *member == id
+                        || (!active.contains_key(member)
+                            && no_foreign_carrier(world, None, *member))
+                }),
+        );
+    }
+    Some(result)
+}
+
 fn refill(world: World<'_>, player: Entity<'_>) -> Option<bool> {
     let _lock = STORE_LOCK.try_lock().ok()?;
     let host = HOST.get()?;
@@ -868,7 +922,10 @@ fn refill(world: World<'_>, player: Entity<'_>) -> Option<bool> {
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
     let snapshot = host.transfers.snapshot(player)?;
-    let ids = candidates(world, player, &store, &snapshot)?;
+    let mut ids = candidates(world, player, &store, &snapshot)?;
+    if let Some(placed) = placed_refill_candidates(world, player, &store, &snapshot) {
+        ids.extend(placed);
+    }
     let mut slots = snapshot.slots.clone();
     let mut changed = false;
     for &id in &ids {
@@ -1605,6 +1662,13 @@ mod tests {
             extract(&mut bag, &marker("minecraft:diamond").unwrap(), 64, &Exact),
             Some(0)
         );
+    }
+
+    #[test]
+    fn placed_refill_uses_inflated_block_bounds() {
+        assert!(placed_refill_in_range([-2.99, 0.5, 3.99], [0, 0, 0]));
+        assert!(!placed_refill_in_range([-3.01, 0.5, 0.5], [0, 0, 0]));
+        assert!(!placed_refill_in_range([0.5, 4.01, 0.5], [0, 0, 0]));
     }
 
     #[test]

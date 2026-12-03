@@ -1,4 +1,5 @@
 pub mod blaze_automation;
+mod blaze_cues;
 mod blaze_display;
 mod blaze_enchanting;
 mod blaze_forger;
