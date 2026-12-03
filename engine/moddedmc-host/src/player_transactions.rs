@@ -1532,6 +1532,22 @@ pub static ATOMIC_GIVE_V3: abi::AtomicGiveV3 = abi::AtomicGiveV3 {
     give_actor_or_drop,
 };
 
+pub static ATOMIC_GIVE_V4: abi::AtomicGiveV4 = abi::AtomicGiveV4 {
+    base: abi::AtomicGiveV3 {
+        base: abi::AtomicGiveV2 {
+            base: abi::AtomicGiveV1 {
+                size: size_of::<abi::AtomicGiveV4>(),
+                give: atomic_give,
+            },
+            give_archive: atomic_give_archive,
+            give_actor: atomic_give_actor,
+        },
+        give_archive_or_drop,
+        give_actor_or_drop,
+    },
+    give_block_or_drop,
+};
+
 pub static ACTOR_TRANSACTIONS: abi::ActorTransactionV1 = abi::ActorTransactionV1 {
     size: size_of::<abi::ActorTransactionV1>(),
     compare: compare_actor,
@@ -2368,6 +2384,137 @@ unsafe fn durable_give_actor(
             Some(edits)
         });
     sync_give(player, result)
+}
+
+unsafe extern "C" fn give_block_or_drop(
+    raw: WorldRef,
+    player: EntityRef,
+    source: Str,
+    block: *const abi::ContentEntityEdit,
+) -> bool {
+    // SAFETY: all handles and descriptors are borrowed for this call.
+    let (Some(world), Some(player), Some(block)) = (
+        unsafe { crate::content::world(raw) },
+        unsafe { crate::content::entity(player) }.and_then(EntityBase::get_player),
+        unsafe { block.as_ref() }.and_then(actor_block_edit),
+    ) else {
+        return false;
+    };
+    if !std::ptr::eq(world, player.world().as_ref())
+        || player.get_entity().is_removed()
+        || crate::interaction::has_staged_hand_use(player)
+        || saved_data::external_checkpoint().is_some()
+        || block.before.entity.as_ref() == Some(&block.after)
+    {
+        return false;
+    }
+    let (Some(stack), Some(server)) = (parse_stack(source), world.server.upgrade()) else {
+        return false;
+    };
+    if stack.is_empty() {
+        return false;
+    }
+    let result = server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            if *server.player_data_storage.save_root()? != world.level.level_folder.root_folder {
+                return None;
+            }
+            let gate = world.try_entity_checkpoint()?;
+            if player.get_entity().is_removed() || !std::ptr::eq(world, player.world().as_ref()) {
+                return None;
+            }
+            let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
+            let (edits, publications) = plan_give(world, player, &image, &stack, true)?;
+            let prepared = prepare(player.inventory(), &edits)?;
+            let path = saved_data::world_save_path(world);
+            let (checkpoint, metadata) =
+                direct_player_checkpoint(player, &prepared, save, &edits, path.clone())?;
+            let persisted = server
+                .player_data_storage
+                .save_menu_preimage(
+                    &checkpoint.player,
+                    checkpoint.before_order,
+                    checkpoint.before_nbt,
+                )
+                .ok()?;
+            if Image::from_nbt(checkpoint.player, &persisted)?.encode()? != checkpoint.before {
+                return None;
+            }
+            let dimension = menu_checkpoint::dimension_key(world)?;
+            let position = block.position;
+            let pos = [position.0.x, position.0.y, position.0.z];
+            let state = block.before.state;
+            let ((), change) = world.with_block_checkpoint(&gate, position, |cell| {
+                let (mut storage, cell_edit) = LiveCellStorage::prepare(
+                    &server,
+                    cell,
+                    dimension,
+                    pos,
+                    block.before,
+                    state,
+                    Some(block.after),
+                    menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
+                )?;
+                let transfer = block_give_transfer(
+                    checkpoint.player,
+                    checkpoint.before,
+                    checkpoint.after,
+                    cell_edit?,
+                    publications,
+                );
+                match commit_with_publications(&path, &transfer, world, &server, &mut storage) {
+                    TransferOutcome::Rejected(_) => return None,
+                    TransferOutcome::CommittedPending(_) => {
+                        saved_data::fail_stop("block give requires recovery")
+                    }
+                    TransferOutcome::Applied => {}
+                }
+                player.menu_checkpoint.store(metadata);
+                prepared.commit(&edits);
+                Some(())
+            })?;
+            debug_assert!(change.is_none());
+            Some(edits)
+        });
+    sync_give(player, result)
+}
+
+fn block_give_transfer(
+    player: Uuid,
+    before: Vec<u8>,
+    after: Vec<u8>,
+    cell: TransferEdit,
+    publications: Vec<TransferEdit>,
+) -> Transfer {
+    let mut transfer = player_block_transfer(player, before, after, Some(cell));
+    transfer.edits.extend(publications);
+    transfer
+}
+
+#[cfg(test)]
+pub fn fixture_block_give_overflow_transfer(
+    mut image: Image,
+    cell: TransferEdit,
+    source: &ItemStack,
+) -> Option<Transfer> {
+    let (edits, remaining) = give_split(&image, source)?;
+    let (before, after) = player_slot_images(&mut image, &edits)?;
+    let mut publications = Vec::new();
+    if remaining != 0 {
+        let (mut journal, _, _) = menu_checkpoint::fixture_drop_journal(image.player);
+        let mut plan = journal.pending.drops.pop()?;
+        plan.record
+            .put_compound("Item", source.copy_with_count(remaining).to_nbt()?);
+        publications.push(publication(&plan)?);
+    }
+    Some(block_give_transfer(
+        image.player,
+        before,
+        after,
+        cell,
+        publications,
+    ))
 }
 
 fn sync_give(player: &Player, result: Option<Vec<Edit>>) -> bool {

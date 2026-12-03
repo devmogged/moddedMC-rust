@@ -17,6 +17,7 @@ cmd setblock 2390 101 2390 create:contraption_controls[facing=north,open=false,v
 cmd setblock 2391 100 2390 create:redstone_contact[facing=east,powered=false]
 cmd setblock 2392 100 2390 create:redstone_contact[facing=west,powered=false]
 cmd setblock 2392 104 2390 create:redstone_contact[facing=west,powered=false]
+cmd setblock 2392 109 2390 create:redstone_contact[facing=west,powered=false]
 cmd setblock 2393 100 2390 minecraft:redstone_lamp
 cmd setblock 2393 104 2390 minecraft:redstone_lamp
 cmd tp tester 2390.5 107 2393.5 180 0
@@ -24,9 +25,15 @@ await 6 \[bot\] teleported to .*2390\.5.*2393\.5
 bot use 2390 108 2390
 await-cmd 10 ^Test passed$ && execute if block 2393 100 2390 minecraft:redstone_lamp[lit=true] if block 2390 101 2390 minecraft:air
 await-cmd 8 following block data: "1"$ && data get block 2392 104 2390 ShortName
+await-cmd 8 following block data: "2"$ && data get block 2392 109 2390 ShortName
 
 cmd tp tester 2390.5 103.25 2390.5 0 90
 await 6 \[bot\] teleported to .*2390\.5.*2390\.5
+bot use-display 2390.5 107.5 2390.5 offset -0.5 -6.5 -0.5
+await 8 \[bot\] dialog: (?=.*Elevator Floors)(?=.*Unreachable)
+bot click-match create:elevator_floor/ /floor/109
+await 5 \[bot\] did: click-match create:elevator_floor/ /floor/109
+await-cmd 8 following block data: 100$ && data get block 2390 108 2390 Pulley.Elevator.Target
 bot use-display 2390.5 107.5 2390.5 offset -0.5 -6.5 -0.5
 await 8 \[bot\] dialog: .*Elevator Floors
 cmd tp tester 2445.5 110 2396.5
@@ -74,11 +81,19 @@ await 6 did: look 180 0
 bot use-display 2390.5 107.5 2390.5 offset -0.5 -2.5 -0.5
 await 8 \[bot\] dialog: .*Elevator Floors
 cmd setblock 2392 102 2390 minecraft:air
-await-cmd 8 Found no elements matching && data get block 2390 108 2390 Pulley.Elevator.Floors[2]
+await-cmd 8 Found no elements matching && data get block 2390 108 2390 Pulley.Elevator.Floors[3]
 bot click-match create:elevator_floor/ /floor/102
 await 5 \[bot\] did: click-match create:elevator_floor/ /floor/102
 wait 0.4
 await-cmd 8 following block data: 104$ && data get block 2390 108 2390 Pulley.Elevator.Target
+
+# The unreachable redstone call is recorded without moving the deck past its range.
+cmd setblock 2392 109 2391 minecraft:redstone_block
+await-cmd 8 following block data: 109$ && data get block 2390 108 2390 Pulley.Elevator.Target
+wait 0.65
+await-cmd 8 following block data: 2(?:\.0)?f$ && data get block 2390 108 2390 Pulley.Offset
+await-cmd 8 ^Test passed$ && execute if block 2392 109 2390 create:elevator_contact[powering=false]
+cmd setblock 2392 109 2391 minecraft:air
 
 # A disassembled elevator still has a column after its server restarts.
 cmd tp tester 2390.5 107 2393.5 180 0
