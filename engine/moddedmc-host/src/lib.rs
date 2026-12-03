@@ -558,6 +558,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
                 register_legacy_mods(server);
             }
             console::run_queued(server);
+            mob_ai::journal_pending_deaths();
             saved_data::publish_drops(server).await;
             if event.tick % DISCOVERY_INTERVAL == 0 {
                 let started = Instant::now();

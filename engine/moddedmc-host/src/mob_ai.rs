@@ -967,6 +967,47 @@ pub unsafe extern "C" fn on_death_drops_journaled(
     code::OK
 }
 
+struct PendingDeathDrop {
+    world: Arc<World>,
+    entity_id: i32,
+    uuid: uuid::Uuid,
+    kind: &'static str,
+    plan: abi::MobDeathDropsFn,
+    last_attempt: bool,
+}
+
+static DEATH_DROP_QUEUE: Mutex<Vec<PendingDeathDrop>> = Mutex::new(Vec::new());
+
+/// Run outside the entity tick's shared mutation guard, before ordinary world ticks.
+pub fn journal_pending_deaths() {
+    let pending = std::mem::take(
+        &mut *DEATH_DROP_QUEUE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner),
+    );
+    for drop in pending {
+        let Some(entity) = drop.world.get_entity_by_id(drop.entity_id) else {
+            // A corpse unloaded before this tick is queued again on its next death tick.
+            continue;
+        };
+        let actor = entity.get_entity();
+        if actor.entity_uuid != drop.uuid
+            || actor.is_removed()
+            || mobs::registered_kind(entity.as_ref()) != Some(drop.kind)
+            || entity
+                .get_living_entity()
+                .is_none_or(|living| living.health.load() > 0.0)
+        {
+            continue;
+        }
+        if crate::entities::journal_death_drops(&drop.world, actor, drop.kind, drop.plan).is_none()
+            && drop.last_attempt
+        {
+            crate::saved_data::fail_stop("mob death inventory could not be journaled");
+        }
+    }
+}
+
 pub fn death_tick(base: &dyn EntityBase, tick: u8) {
     let Some(kind) = mobs::registered_kind(base) else {
         return;
@@ -976,6 +1017,9 @@ pub fn death_tick(base: &dyn EntityBase, tick: u8) {
         let Some(ai) = types.get(kind) else { return };
         (ai.death_tick, ai.death_drops)
     };
+    if callback.is_none() && drops.is_none() {
+        return;
+    }
     let world = base.get_entity().world.load_full();
     if let Some(callback) = callback {
         // SAFETY: world and entity remain alive for the synchronous callback.
@@ -987,16 +1031,33 @@ pub fn death_tick(base: &dyn EntityBase, tick: u8) {
             );
         }
     }
-    if let Some(drops) = drops
-        && crate::entities::journal_death_drops(&world, base.get_entity(), kind, drops).is_none()
-        && base.get_living_entity().is_some_and(|living| {
-            tick >= living
-                .death_animation_ticks
-                .load(std::sync::atomic::Ordering::Relaxed)
-        })
+    if let Some(plan) = drops
+        && let Some(living) = base.get_living_entity()
     {
-        // Never allow an opted-in corpse to disappear with an uncommitted inventory.
-        crate::saved_data::fail_stop("mob death inventory could not be journaled");
+        use std::sync::atomic::Ordering::Relaxed;
+        if tick == u8::MAX {
+            crate::saved_data::fail_stop("mob death inventory reached the removal limit");
+        }
+        // Pumpkin holds a shared mutation guard throughout this callback. Defer
+        // removal until the next serial server tick can obtain the exclusive gate.
+        living.death_animation_ticks.store(u8::MAX, Relaxed);
+        let last_attempt = tick == u8::MAX - 1;
+        if last_attempt {
+            // Keep a checkpoint from this final attempt retryable after restart.
+            living.death_time.store(0, Relaxed);
+        }
+        let actor = base.get_entity();
+        DEATH_DROP_QUEUE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(PendingDeathDrop {
+                world,
+                entity_id: actor.entity_id,
+                uuid: actor.entity_uuid,
+                kind,
+                plan,
+                last_attempt,
+            });
     }
 }
 

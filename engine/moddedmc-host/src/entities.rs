@@ -2061,7 +2061,7 @@ unsafe extern "C" fn collect_death_drop(ctx: *mut c_void, key: u64, bytes: Str) 
     plan.stacks.push(unsafe { bytes.bytes() }.to_vec());
 }
 
-/// Called from the death tick, after the damage mutation guard has been released.
+/// Called on the serial server tick, outside the entity mutation guard.
 pub fn journal_death_drops(
     world: &pumpkin_core::world::World,
     actor: &Entity,
