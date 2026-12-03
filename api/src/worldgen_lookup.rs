@@ -11,6 +11,62 @@ pub fn require() -> Result<WorldgenLookup, InterfaceUnavailable> {
     unsafe { require_interface(abi::WORLDGEN_LOOKUP, 1) }.map(WorldgenLookup)
 }
 
+#[derive(Clone, Copy)]
+pub struct RegistryLookup(&'static abi::WorldgenLookupRegistry);
+
+/// Require the appended global registry snapshot operation.
+pub fn require_registry() -> Result<RegistryLookup, InterfaceUnavailable> {
+    // SAFETY: the full extended table size is checked before reading it.
+    unsafe { require_interface(abi::WORLDGEN_LOOKUP, 1) }.map(RegistryLookup)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegistryEntry {
+    pub id: String,
+    pub generating_dimensions: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegistrySnapshot {
+    pub biomes: Vec<RegistryEntry>,
+    pub structures: Vec<RegistryEntry>,
+}
+
+impl RegistryLookup {
+    /// Read fresh metadata on each call. None means the snapshot is unavailable.
+    pub fn snapshot(self) -> Option<RegistrySnapshot> {
+        let (mut biomes, mut structures) = (Vec::new(), Vec::new());
+        // SAFETY: both sinks borrow live vectors for the synchronous call.
+        if !unsafe { (self.0.registry_snapshot)(sink(&mut biomes), sink(&mut structures)) } {
+            return None;
+        }
+        Some(RegistrySnapshot {
+            biomes: decode_registry(biomes)?,
+            structures: decode_registry(structures)?,
+        })
+    }
+}
+
+fn decode_registry(values: Vec<(u64, String)>) -> Option<Vec<RegistryEntry>> {
+    let mut entries: Vec<RegistryEntry> = Vec::new();
+    for (key, value) in values {
+        if value.is_empty() {
+            return None;
+        }
+        if key == entries.len() as u64 {
+            entries.push(RegistryEntry {
+                id: value,
+                generating_dimensions: Vec::new(),
+            });
+        } else if key.checked_add(1) == Some(entries.len() as u64) {
+            entries.last_mut()?.generating_dimensions.push(value);
+        } else {
+            return None;
+        }
+    }
+    Some(entries)
+}
+
 unsafe extern "C" fn collect(ctx: *mut c_void, key: u64, value: abi::Str) {
     // SAFETY: the synchronous host callback borrows this vector and the identifier.
     let entries = unsafe { &mut *ctx.cast::<Vec<(u64, String)>>() };
