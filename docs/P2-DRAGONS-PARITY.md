@@ -200,6 +200,9 @@ Horn gore compensates for three or five armor points according to phase and
 uses the live attack, armor, toughness and knockback resistance attributes.
 Varasuchus has a base attack attribute of 10; bite, gore and claw scale from
 the live attribute, and hunger scales ability damage without rewriting it.
+Mounted slash barrage excludes village defenders as well as trusted allies from
+its sweep and impact checks (`VarasuchusSlashBarrageAbility.java:121-142`,
+`DragonEntity.java:2425-2429`; issue #196; CI pending).
 Tail sweep compensates for all armor reduction. On land, attack startup
 requires an unobstructed collider ray; the eye positions approximate the
 release's pose-specific eye heights using collision bounds. Claw terrain destruction, raid and roost defense, and exact
