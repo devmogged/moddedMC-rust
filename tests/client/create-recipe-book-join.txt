@@ -16,10 +16,10 @@ client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":20}
 client-step 40 wait_ticks {"ticks":40}
 client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":20}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client screenshot {"name":"create-kinetics","hide_hud":true}
 client assert_model {"pos":[-1,150,0],"expected":"create:block/creative_motor/block"}
 client assert_model {"pos":[-1,150,0],"expected":"create:moddedmc/display/creative_motor/3"}
 client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/display/shaft/2"}
 client assert_model {"pos":[1,150,0],"expected":"create:moddedmc/display/cogwheel/2"}
-client screenshot {"name":"create-kinetics","hide_hud":true}
 client assert_no_render_errors
 stop
