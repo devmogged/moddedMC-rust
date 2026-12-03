@@ -52,6 +52,8 @@ struct State {
     slime_time: u32,
     #[serde(default)]
     destination: Option<[f64; 3]>,
+    #[serde(default)]
+    tempt_cooldown: u8,
 }
 impl State {
     fn new(variant: u8, roll: u64) -> Self {
@@ -59,6 +61,7 @@ impl State {
             variant,
             slime_time: slime_delay(roll),
             destination: None,
+            tempt_cooldown: 0,
         }
     }
     fn load(mob: Entity<'_>) -> Self {
@@ -81,6 +84,18 @@ impl State {
         }
         self.slime_time = self.slime_time.saturating_sub(1);
         self.slime_time == 0
+    }
+
+    fn stop_temptation(&mut self) {
+        self.tempt_cooldown = 100;
+    }
+
+    fn tick_temptation_cooldown(&mut self) {
+        self.tempt_cooldown = self.tempt_cooldown.saturating_sub(1);
+    }
+
+    fn can_start_temptation(&self) -> bool {
+        self.tempt_cooldown == 0
     }
 }
 fn slime_delay(roll: u64) -> u32 {
@@ -202,6 +217,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         g.add(mob, native::LOOK_AROUND, 6, 1., "");
     }
     let mut s = State::load(mob);
+    // shortcut: count lifecycle ticks rather than native reduced goal-selector
+    // evaluations until the host exposes vanilla TemptGoal for custom food tags.
+    s.tick_temptation_cooldown();
     let (water, _, lava) = mob.water_contact().unwrap_or_default();
     let collided = m.movement_collided(mob) == Some(true);
     let p = pos(v.position);
@@ -310,6 +328,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == TEMPT {
         if phase == goal_phase::STOP {
             ai.stop(mob);
+            let mut s = State::load(mob);
+            s.stop_temptation();
+            s.save(mob);
+            return false;
+        }
+        if phase == goal_phase::CAN_START && !State::load(mob).can_start_temptation() {
             return false;
         }
         let at = tempting(world, mob);
@@ -456,6 +480,21 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn temptation_cannot_restart_until_cooldown_expires() {
+        let mut s: State = serde_json::from_str(r#"{"variant":0,"slime_time":24000}"#).unwrap();
+        assert!(s.can_start_temptation());
+        s.stop_temptation();
+        for _ in 0..99 {
+            assert!(!s.can_start_temptation());
+            s.tick_temptation_cooldown();
+        }
+        assert!(!s.can_start_temptation());
+        s.tick_temptation_cooldown();
+        assert!(s.can_start_temptation());
+        s.tick_temptation_cooldown();
+        assert!(s.can_start_temptation());
+    }
     #[test]
     fn slime_timer_pauses_for_babies_and_persists() {
         assert_eq!((slime_delay(0), slime_delay(11999)), (24000, 35999));
