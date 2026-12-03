@@ -1955,7 +1955,7 @@ mod tests {
         let raw = std::ptr::from_ref(world.as_ref()).cast();
         let position = abi::Vec3([2.5, 64.0, 3.5]);
         // SAFETY: the world and event identifiers are live for these synchronous calls.
-        unsafe {
+        let emitted = unsafe {
             let emit = crate::effects::EFFECTS.emit_game_event;
             assert!(!emit(
                 raw,
@@ -1969,8 +1969,9 @@ mod tests {
                 position,
                 123
             ));
-            assert!(emit(raw, Str::from("minecraft:block_change"), position, -1))
+            emit(raw, Str::from("minecraft:block_change"), position, -1)
         };
+        assert!(emitted);
         let events = EVENTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
