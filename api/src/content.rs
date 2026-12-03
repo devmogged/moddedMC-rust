@@ -978,6 +978,38 @@ impl Content {
         }
     }
 
+    /// Require model tint registration before staging blocks.
+    pub fn require_model_tint(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_model_tint))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_model_tint",
+                version: 1,
+            })
+    }
+
+    /// Register a model tint index. Colors are 0xRRGGBB. Kind selects a fixed color
+    /// (0), biome grass (1), biome foliage (2), or biome water (3).
+    pub fn set_model_tint(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+        index: u8,
+        kind: u8,
+        rgb: u32,
+        item_rgb: u32,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_model_tint))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the field is size checked and the registration and id are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_model_tint).read())(reg.reg, s(id), index, kind, rgb, item_rgb)
+        })
+    }
+
     /// Set a staged block's material independently of its physical state shapes.
     pub fn set_block_material(
         self,
