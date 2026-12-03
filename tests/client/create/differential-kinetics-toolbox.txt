@@ -6,6 +6,8 @@ properties gamemode=creative
 idmap create:moddedmc/display/shaft/2 create:block/shaft
 idmap create:moddedmc/display/cogwheel/2 create:block/cogwheel
 start
+cmd time set noon
+cmd weather clear
 cmd fill -6 150 -6 6 155 6 minecraft:air
 cmd fill -6 149 -6 6 149 6 minecraft:stone
 cmd setblock -1 150 0 create:creative_motor[facing=east]
