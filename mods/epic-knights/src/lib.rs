@@ -550,6 +550,35 @@ fn jousting_armor(slot: u32, item: &str) -> bool {
     )
 }
 
+// ArmorTypes.java:73-80,89-92,99 and ModItems.java:121-123 (10.18).
+// Only override sounds that differ from the stock carrier; retain its asset.
+fn armor_equip_sound(id: &str) -> Option<&'static str> {
+    match id {
+        "chainmail_boots"
+        | "chainmail_leggings"
+        | "chainmail_chestplate"
+        | "chainmail_helmet"
+        | "kettlehat"
+        | "platemail_boots"
+        | "platemail_leggings"
+        | "platemail_chestplate"
+        | "crusader_boots"
+        | "crusader_leggings"
+        | "crusader_chestplate"
+        | "greathelm"
+        | "rustedcrusader_boots"
+        | "rustedcrusader_chestplate"
+        | "rustedgreathelm"
+        | "rustednorman_helmet"
+        | "rustedkettlehat"
+        | "lamellar_boots"
+        | "lamellar_chestplate"
+        | "face_helmet" => Some("minecraft:item.armor.equip_chain"),
+        "brigandine_chestplate" => Some("minecraft:item.armor.equip_leather"),
+        _ => None,
+    }
+}
+
 fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     let id = format!("magistuarmory:{}", armor.id);
     let attributes = [
@@ -563,6 +592,16 @@ fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     .collect();
     let mut components =
         equipment_components(armor.durability, armor.enchant, armor.repair, attributes);
+    if let Some(sound) = armor_equip_sound(armor.id) {
+        components.insert(
+            "minecraft:equippable".into(),
+            map([
+                ("slot", text(armor.slot)),
+                ("equip_sound", text(sound)),
+                ("asset_id", text("minecraft:iron")),
+            ]),
+        );
+    }
     if let Some(color) = armor_color(armor.id) {
         components.insert("minecraft:dyed_color".into(), Value::Int(color));
     }
@@ -1008,6 +1047,50 @@ mod tests {
         assert!(!jousting_armor(0, "magistuarmory:jousting_boots"));
         assert!(!jousting_armor(38, "magistuarmory:knight_chestplate"));
         assert!(!jousting_armor(39, "other:stechhelm"));
+    }
+
+    #[test]
+    fn armor_equip_sounds_match_release_without_changing_carrier_assets() {
+        // ArmorTypes.java distinguishes normal and rusted chainmail, and
+        // normal and rusted Norman helmets; the carrier is iron for both.
+        let mut chain = 0;
+        let mut leather = 0;
+        for armor in catalog::ARMOR {
+            let components = armor_components(armor);
+            if let Some(Value::Compound(equip)) = components.get("minecraft:equippable") {
+                assert_eq!(equip["slot"], text(armor.slot));
+                assert_eq!(equip["asset_id"], text("minecraft:iron"));
+                assert!(armor.carrier.starts_with("iron_"));
+                match &equip["equip_sound"] {
+                    Value::String(sound) if sound == "minecraft:item.armor.equip_chain" => {
+                        chain += 1
+                    }
+                    Value::String(sound) if sound == "minecraft:item.armor.equip_leather" => {
+                        leather += 1
+                    }
+                    other => panic!("unexpected sound: {other:?}"),
+                }
+            }
+        }
+        assert_eq!((chain, leather), (20, 1));
+        for (id, expected) in [
+            ("chainmail_helmet", Some("minecraft:item.armor.equip_chain")),
+            ("rustedchainmail_helmet", None),
+            ("norman_helmet", None),
+            (
+                "rustednorman_helmet",
+                Some("minecraft:item.armor.equip_chain"),
+            ),
+            ("face_helmet", Some("minecraft:item.armor.equip_chain")),
+            (
+                "brigandine_chestplate",
+                Some("minecraft:item.armor.equip_leather"),
+            ),
+            ("gambeson_chestplate", None),
+            ("crown_decoration", None),
+        ] {
+            assert_eq!(armor_equip_sound(id), expected, "{id}");
+        }
     }
 
     #[test]
