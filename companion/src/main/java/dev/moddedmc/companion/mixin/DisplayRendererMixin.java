@@ -33,7 +33,7 @@ abstract class DisplayRendererMixin {
     private void moddedmc$extractRig(Display entity, DisplayEntityRenderState state, float delta, CallbackInfo ci) {
         if (entity instanceof Display.ItemDisplay item) {
             RigFrame frame = ArcFrames.extract(item, delta);
-            if (frame == null) frame = DisplayMeshes.extract(item, state.lightCoords);
+            if (frame == null) frame = DisplayMeshes.extract(item, state.lightCoords, delta);
             if (frame == null && moddedmc$hasGeckoLib) {
                 frame = DisplayRigs.extract(item, state.lightCoords, delta);
             }

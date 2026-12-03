@@ -112,6 +112,37 @@ pub fn valid_model(name: &str) -> bool {
         })
 }
 
+fn mesh_number(value: &Value, limit: f64) -> bool {
+    value
+        .as_f64()
+        .is_some_and(|n| n.is_finite() && n.abs() <= limit)
+}
+
+fn mesh_vector(value: &Value, size: usize, limit: f64) -> bool {
+    value
+        .as_array()
+        .is_some_and(|values| values.len() == size && values.iter().all(|v| mesh_number(v, limit)))
+}
+
+fn mesh_animation_valid(layer: &Value) -> bool {
+    if let Some(rotation) = layer.get("rotation")
+        && (!matches!(
+            rotation.get("axis").and_then(Value::as_str),
+            Some("x" | "y" | "z")
+        ) || !rotation
+            .get("pivot")
+            .is_some_and(|v| mesh_vector(v, 3, 256.0))
+            || !rotation
+                .get("degrees_per_tick")
+                .is_some_and(|v| mesh_number(v, 360.0)))
+    {
+        return false;
+    }
+    layer
+        .get("uv_scroll")
+        .is_none_or(|v| mesh_vector(v, 2, 1.0))
+}
+
 fn mesh_textures(bytes: &[u8]) -> Option<Vec<String>> {
     if bytes.len() > 2 * 1024 * 1024 {
         return None;
@@ -129,7 +160,8 @@ fn mesh_textures(bytes: &[u8]) -> Option<Vec<String>> {
         .map(|layer| {
             let texture = layer.get("texture")?.as_str()?;
             let (_, path) = texture.split_once(':')?;
-            (texture.len() <= 256
+            (mesh_animation_valid(layer)
+                && texture.len() <= 256
                 && valid_model(texture)
                 && path.starts_with("textures/")
                 && std::path::Path::new(path)
@@ -142,7 +174,9 @@ fn mesh_textures(bytes: &[u8]) -> Option<Vec<String>> {
 
 #[cfg(test)]
 mod mesh_tests {
-    use super::mesh_textures;
+    use super::{Pack, mesh_textures};
+    use std::io::{self, Cursor, Read};
+    use zip::ZipArchive;
 
     #[test]
     fn mesh_texture_paths_are_explicit_and_safe() {
@@ -162,6 +196,42 @@ mod mesh_tests {
             mesh_textures(br#"{"version":2,"layers":[{"texture":"example:textures/cage.png"}]}"#)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn mesh_animation_accepts_bounded_local_rates() {
+        let valid = br#"{"version":1,"layers":[{"texture":"example:textures/cage.png","rotation":{"axis":"y","pivot":[0.5,0,0.5],"degrees_per_tick":-12},"uv_scroll":[0.125,-0.25]}]}"#;
+        assert_eq!(
+            mesh_textures(valid),
+            Some(vec!["example:textures/cage.png".to_owned()])
+        );
+        for invalid in [
+            r#""rotation":{"axis":"w","pivot":[0,0,0],"degrees_per_tick":1}"#,
+            r#""rotation":{"axis":"x","pivot":[0,0],"degrees_per_tick":1}"#,
+            r#""rotation":{"axis":"z","pivot":[0,0,0],"degrees_per_tick":361}"#,
+            r#""uv_scroll":[2,0]"#,
+            r#""uv_scroll":["0.1",0]"#,
+            r#""uv_scroll":null"#,
+        ] {
+            let descriptor = format!(
+                r#"{{"version":1,"layers":[{{"texture":"example:textures/cage.png",{invalid}}}]}}"#
+            );
+            assert!(mesh_textures(descriptor.as_bytes()).is_none(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn animated_mesh_survives_pack_encoding() -> io::Result<()> {
+        let descriptor = "assets/example/moddedmc/meshes/arm.json";
+        let bytes = br#"{"version":1,"layers":[{"texture":"minecraft:textures/block/stone.png","rotation":{"axis":"y","pivot":[0.5,0,0.5],"degrees_per_tick":12},"uv_scroll":[0.125,0],"quads":[[[0,0,0,0,0],[1,0,0,1,0],[1,1,0,1,1],[0,1,0,0,1]]]}]}"#;
+        let mut pack = Pack::default();
+        pack.mesh_bytes(descriptor.to_owned(), bytes.to_vec());
+        assert!(!pack.missing);
+        let mut archive = ZipArchive::new(Cursor::new(pack.zip()?))?;
+        let mut encoded = Vec::new();
+        archive.by_name(descriptor)?.read_to_end(&mut encoded)?;
+        assert_eq!(encoded.as_slice(), bytes);
+        Ok(())
     }
 }
 
@@ -1347,6 +1417,10 @@ impl Pack {
             self.missing = true;
             return;
         };
+        self.mesh_bytes(descriptor, bytes);
+    }
+
+    fn mesh_bytes(&mut self, descriptor: String, bytes: Vec<u8>) {
         let Some(textures) = mesh_textures(&bytes) else {
             self.missing = true;
             return;

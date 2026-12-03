@@ -1,6 +1,8 @@
 package dev.moddedmc.companion.rig;
 
+import com.mojang.math.Axis;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.nio.charset.StandardCharsets;
@@ -31,7 +33,20 @@ public final class DisplayMeshes {
 
     record Vertex(float x, float y, float z, float u, float v) {}
     record Quad(List<Vertex> vertices, float nx, float ny, float nz) {}
-    record Layer(Identifier texture, boolean fullBright, List<Quad> quads) {}
+    record Rotation(Axis axis, float x, float y, float z, float degreesPerTick) {
+        float angle(double age) {
+            return (float) ((age * degreesPerTick) % 360);
+        }
+    }
+    record Scroll(float u, float v) {
+        float offsetU(double age) { return offset(u, age); }
+        float offsetV(double age) { return offset(v, age); }
+        private static float offset(float rate, double age) {
+            double value = rate * age;
+            return (float) (value - Math.floor(value));
+        }
+    }
+    record Layer(Identifier texture, boolean fullBright, List<Quad> quads, Rotation rotation, Scroll scroll) {}
 
     public static void register() {
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(
@@ -98,14 +113,17 @@ public final class DisplayMeshes {
                 quads.add(new Quad(List.copyOf(vertices), n.x(), n.y(), n.z()));
             }
             result.add(new Layer(texture, layer.has("full_bright") && layer.get("full_bright").getAsBoolean(),
-                    List.copyOf(quads)));
+                    List.copyOf(quads), rotation(layer), scroll(layer)));
         }
         return List.copyOf(result);
     }
 
     private static float number(JsonArray array, int i, float limit) {
-        var value = array.get(i);
-        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
+        return number(array.get(i), limit);
+    }
+
+    private static float number(JsonElement value, float limit) {
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
             throw new IllegalArgumentException("mesh number");
         float number = value.getAsFloat();
         if (!Float.isFinite(number) || Math.abs(number) > limit)
@@ -113,27 +131,61 @@ public final class DisplayMeshes {
         return number;
     }
 
-    public static RigFrame extract(ItemDisplay display, int light) {
+    private static Rotation rotation(JsonObject layer) {
+        if (!layer.has("rotation")) return null;
+        var rotation = layer.getAsJsonObject("rotation");
+        Axis axis = switch (rotation.get("axis").getAsString()) {
+            case "x" -> Axis.XP;
+            case "y" -> Axis.YP;
+            case "z" -> Axis.ZP;
+            default -> throw new IllegalArgumentException("mesh rotation axis");
+        };
+        var pivot = rotation.getAsJsonArray("pivot");
+        if (pivot.size() != 3) throw new IllegalArgumentException("mesh rotation pivot");
+        return new Rotation(axis, number(pivot, 0, 256), number(pivot, 1, 256), number(pivot, 2, 256),
+                number(rotation.get("degrees_per_tick"), 360));
+    }
+
+    private static Scroll scroll(JsonObject layer) {
+        if (!layer.has("uv_scroll")) return null;
+        var rates = layer.getAsJsonArray("uv_scroll");
+        if (rates.size() != 2) throw new IllegalArgumentException("mesh UV scroll");
+        return new Scroll(number(rates, 0, 1), number(rates, 1, 1));
+    }
+
+    public static RigFrame extract(ItemDisplay display, int light, float delta) {
         var state = display.itemRenderState();
         if (state == null) return null;
         var id = state.itemStack().get(DataComponents.ITEM_MODEL);
         if (id == null) return null;
         var layers = definitions.get(id);
         if (layers == null) return null;
+        double age = display.tickCount + (double) delta;
         return (pose, collector, camera) -> {
             for (var layer : layers) {
                 int packedLight = layer.fullBright() ? 0xF000F0 : light;
+                var rotation = layer.rotation();
+                var scroll = layer.scroll();
+                float u = scroll == null ? 0 : scroll.offsetU(age);
+                float v = scroll == null ? 0 : scroll.offsetV(age);
+                if (rotation != null) {
+                    pose.pushPose();
+                    pose.translate(rotation.x(), rotation.y(), rotation.z());
+                    pose.rotate(rotation.axis().rotationDegrees(rotation.angle(age)));
+                    pose.translate(-rotation.x(), -rotation.y(), -rotation.z());
+                }
                 collector.submitCustomGeometry(pose, RenderTypes.entityCutout(layer.texture()),
                         (matrix, out) -> {
                             for (var quad : layer.quads()) {
                                 for (var vertex : quad.vertices()) {
                                     out.addVertex(matrix, vertex.x(), vertex.y(), vertex.z())
-                                            .setColor(255, 255, 255, 255).setUv(vertex.u(), vertex.v())
+                                            .setColor(255, 255, 255, 255).setUv(vertex.u() + u, vertex.v() + v)
                                             .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight)
                                             .setNormal(matrix, quad.nx(), quad.ny(), quad.nz());
                                 }
                             }
                         });
+                if (rotation != null) pose.popPose();
             }
         };
     }

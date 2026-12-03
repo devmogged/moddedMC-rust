@@ -344,7 +344,7 @@ A mod can put an object mapping part paths to block or item models in `assets/<n
 
 ### Textured display meshes
 
-An item display can replace its item geometry with a pack-defined static mesh, without GeckoLib.
+An item display can replace its item geometry with a pack-defined mesh, without GeckoLib.
 For item model `example:moddedmc/parts/hinge/arm`, ship
 `assets/example/moddedmc/meshes/moddedmc/parts/hinge/arm.json`:
 
@@ -354,6 +354,8 @@ For item model `example:moddedmc/parts/hinge/arm`, ship
   "layers": [{
     "texture": "example:textures/block/arm.png",
     "full_bright": true,
+    "rotation": {"axis": "y", "pivot": [0.5,0,0.5], "degrees_per_tick": 12},
+    "uv_scroll": [0.125,0],
     "quads": [[[0,0,0,0,1], [1,0,0,1,1], [1,1,0,1,0], [0,1,0,0,0]]]
   }]
 }
@@ -366,7 +368,14 @@ the face normal. Layers select a full PNG resource ID and optionally full bright
 descriptors and textures for declared display parts, standalone items and generated
 block overlays. The client reloads definitions with the pack and ignores invalid or
 missing resources. Limits are 2 MiB per descriptor, 32 layers and 8192 quads.
-Local state-driven animation, UV scrolling and particles are not yet part of this contract.
+Optional layer rotation uses a local positive X, Y or Z axis (`"x"`, `"y"`, `"z"`),
+a pivot in display-local blocks (each component within ±256), and signed degrees
+per tick (within ±360). Optional `uv_scroll` supplies signed U and V texture
+repeats per tick (within ±1); use a repeating standalone texture. Both sample
+the display's client age including partial ticks; they require no server animation
+packets and restart when the display is recreated. Each layer can animate separately.
+Mods can select different mesh descriptors by changing the item model. Viewer-local
+tracking, smoothed state transitions and particles are not yet part of this contract.
 
 ## Scaffolding shapes
 
