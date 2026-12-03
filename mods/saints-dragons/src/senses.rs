@@ -2212,24 +2212,31 @@ pub fn rescue_supported(name: &str) -> bool {
     rescue_profile(name).is_some()
 }
 
-fn rescue_eligible(world: World<'_>, mob: Entity<'_>) -> bool {
-    let blocked = match MOBS.get().and_then(|m| m.kind(mob)) {
-        Some("saintsdragons:raevyx") => crate::combat_raevyx::rescue_blocked(mob),
-        Some("saintsdragons:ignivorus") => crate::combat_ignivorus::rescue_blocked(mob),
-        Some("saintsdragons:volitans") => crate::combat_volitans::rescue_blocked(mob),
+// canRespond uses canTakeoff, not the combat AI's launch corridor check.
+fn rescue_launch_eligible(kind: &str, grounded: bool, aerial: bool, lava: bool) -> bool {
+    aerial || grounded || (kind == "saintsdragons:volitans" && lava)
+}
+
+fn rescue_eligible(mob: Entity<'_>) -> bool {
+    let Some(kind) = MOBS.get().and_then(|m| m.kind(mob)) else {
+        return false;
+    };
+    let blocked = match kind {
+        "saintsdragons:raevyx" => crate::combat_raevyx::rescue_blocked(mob),
+        "saintsdragons:ignivorus" => crate::combat_ignivorus::rescue_blocked(mob),
+        "saintsdragons:volitans" => crate::combat_volitans::rescue_blocked(mob),
         _ => crate::combat::active_attack(mob).is_some() || crate::combat::flexing(mob),
     };
+    let (water, submerged, lava) = mob.water_contact().unwrap_or_default();
     free(mob)
+        && rescue_supported(kind.trim_start_matches("saintsdragons:"))
         && taming::rescue_eligible(mob)
         && mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER == 0
-        && !mob.water_contact().is_some_and(|(wet, _, _)| wet)
+        && !water
+        && !submerged
         && !blocked
         && mob.view().is_some_and(|v| {
-            if v.on_ground {
-                crate::combat::air::takeoff_clear(world, mob, v)
-            } else {
-                flight::active(mob.id())
-            }
+            rescue_launch_eligible(kind, v.on_ground, flight::active(mob.id()), lava)
         })
 }
 
@@ -2334,7 +2341,7 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             };
             let d = distance(view.position, p.position);
             if phase == goal_phase::CAN_START {
-                if !rescue_eligible(world, mob) || d > 256.0 || !dangerous_fall(world, player) {
+                if !rescue_eligible(mob) || d > 256.0 || !dangerous_fall(world, player) {
                     return false;
                 }
                 let better = entities
@@ -2349,12 +2356,7 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     .any(|other| {
                         entities
                             .with_entity(world, other, |e| {
-                                if taming::owner(e) != Some(owner)
-                                    || !rescue_eligible(world, e)
-                                    || !mobs.kind(e).is_some_and(|k| {
-                                        rescue_supported(k.trim_start_matches("saintsdragons:"))
-                                    })
-                                {
+                                if taming::owner(e) != Some(owner) || !rescue_eligible(e) {
                                     return false;
                                 }
                                 e.view().is_some_and(|v| {
@@ -2455,6 +2457,24 @@ fn catch_intersects(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rescue_launch_accepts_ground_or_aerial_and_volitans_lava() {
+        for kind in [
+            "saintsdragons:raevyx",
+            "saintsdragons:cindervane",
+            "saintsdragons:ignivorus",
+            "saintsdragons:volitans",
+        ] {
+            assert!(rescue_launch_eligible(kind, true, false, false));
+            assert!(rescue_launch_eligible(kind, false, true, false));
+            assert!(!rescue_launch_eligible(kind, false, false, false));
+            assert_eq!(
+                rescue_launch_eligible(kind, false, false, true),
+                kind == "saintsdragons:volitans"
+            );
+        }
+    }
 
     #[test]
     fn vision_scan_prioritizes_players_by_feet_distance_with_stable_ties() {
