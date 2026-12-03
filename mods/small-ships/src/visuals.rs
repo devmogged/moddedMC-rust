@@ -30,6 +30,7 @@ struct Appearance {
     kind: usize,
     wood: usize,
     sail: u8,
+    sail_color: u8,
     sail_condition: crate::damage::SailCondition,
     cargo: u8,
     mount: Mount,
@@ -49,6 +50,7 @@ impl Appearance {
             kind: ship.kind,
             wood: ship.wood,
             sail: ship.sail,
+            sail_color: ship.sail_color,
             sail_condition: crate::damage::sail_condition(ship),
             mount,
             cargo: [0.15, 0.30, 0.60, 0.90]
@@ -60,24 +62,22 @@ impl Appearance {
 
     fn stack(self, sail: bool) -> Vec<u8> {
         let (part, stage, texture) = if sail {
+            let color = crate::ship::SAIL_COLORS[usize::from(self.sail_color)];
             let texture = if self.sail_condition == crate::damage::SailCondition::Torn {
-                "white_damaged"
+                format!("{color}_damaged")
             } else {
-                "white"
+                color.to_owned()
             };
             ("sail", self.sail, texture)
         } else {
-            ("hull", self.cargo, WOODS[self.wood])
+            ("hull", self.cargo, WOODS[self.wood].to_owned())
         };
         let data = HashMap::from([
             (
                 "moddedmc:rig_clip".to_owned(),
                 Value::String(format!("animation.smallships.stage_{stage}")),
             ),
-            (
-                "moddedmc:rig_texture".to_owned(),
-                Value::String(texture.into()),
-            ),
+            ("moddedmc:rig_texture".to_owned(), Value::String(texture)),
             ("moddedmc:rig_mount".to_owned(), Value::Int(self.mount.id)),
             (
                 "smallships:mount_uuid".to_owned(),
@@ -252,6 +252,22 @@ mod tests {
         assert_eq!(
             data["smallships:mount_uuid"],
             Value::String("12".repeat(16))
+        );
+        // Sailable.java:104-110 and SailDamage.java:82-86.
+        ship.sail_color = 14;
+        ship.sail_health = Some(25.);
+        let dyed = Appearance::new(&ship, [0.; 4], appearance.mount);
+        assert!(dyed != appearance);
+        let stack: HashMap<String, Value> = fastnbt::from_bytes(&dyed.stack(true)).unwrap();
+        let Value::Compound(components) = &stack["components"] else {
+            panic!("missing components")
+        };
+        let Value::Compound(data) = &components["minecraft:custom_data"] else {
+            panic!("missing rig data")
+        };
+        assert_eq!(
+            data["moddedmc:rig_texture"],
+            Value::String("red_damaged".into())
         );
     }
 

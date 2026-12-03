@@ -8,6 +8,24 @@ pub const WOODS: [&str; 11] = [
 pub const TYPES: [&str; 7] = [
     "cog", "brigg", "galley", "dhow", "drakkar", "caravel", "galleon",
 ];
+pub const SAIL_COLORS: [&str; 16] = [
+    "white",
+    "orange",
+    "magenta",
+    "light_blue",
+    "yellow",
+    "lime",
+    "pink",
+    "gray",
+    "light_gray",
+    "cyan",
+    "purple",
+    "blue",
+    "brown",
+    "green",
+    "red",
+    "black",
+];
 
 #[derive(Clone, Copy)]
 pub struct Profile {
@@ -139,6 +157,8 @@ pub struct Ship {
     #[serde(default)]
     pub sail_health: Option<f32>,
     #[serde(default)]
+    pub sail_color: u8,
+    #[serde(default)]
     pub wreck: Wreck,
 }
 
@@ -156,6 +176,7 @@ impl Ship {
             health: profile(kind)?.health,
             hull_damage: Some(0.),
             sail_health: Some(sail_max_health(kind)),
+            sail_color: 0,
             wreck: Wreck::Afloat,
         })
     }
@@ -176,6 +197,11 @@ impl Ship {
             })
             && self.yaw.is_finite()
             && self.sail <= 4
+            && usize::from(self.sail_color) < SAIL_COLORS.len()
+    }
+
+    pub fn sail_color_name(&self) -> &'static str {
+        SAIL_COLORS[usize::from(self.sail_color)]
     }
 
     pub fn toggle_sail(&mut self) {

@@ -77,7 +77,7 @@ pub(crate) fn use_actor(ctx: &mut UseMob<'_>) -> UseResult {
         .and_then(|bytes| fastnbt::from_bytes::<HashMap<String, fastnbt::Value>>(&bytes).ok())
         .is_some_and(|nbt| nbt.get("id") == Some(&fastnbt::Value::String("minecraft:lead".into())));
     if !lead || ctx.stack.count() == 0 {
-        return UseResult::Pass;
+        return crate::damage::dye_sail(api, ctx, ship);
     }
     if observed != LeashHolder::Unbound
         || saved(ship) != Some(None)
