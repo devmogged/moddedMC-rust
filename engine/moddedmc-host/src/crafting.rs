@@ -166,9 +166,7 @@ fn shaped_slots<'a>(
             for (x, symbol) in row.chars().enumerate() {
                 let x = if reversed { row.len() - 1 - x } else { x };
                 let index = (y0 + y) * width + x0 + x;
-                let Some(stack) = grid.get(index) else {
-                    return None;
-                };
+                let stack = grid.get(index)?;
                 if symbol == ' ' {
                     valid &= stack.is_empty();
                 } else if let Some(ingredient) = key(symbol) {
@@ -303,13 +301,19 @@ fn alternatives(ingredient: IngredientRef<'_>, manager: Option<&DatapackManager>
     match ingredient {
         IngredientRef::Vanilla(Vanilla::Simple(id)) => add(id),
         IngredientRef::Dynamic(OwnedRecipeIngredient::Simple(id)) => add(id),
-        IngredientRef::Vanilla(Vanilla::OneOf(values)) => values.iter().for_each(|id| add(id)),
+        IngredientRef::Vanilla(Vanilla::OneOf(values)) => {
+            for id in *values {
+                add(id);
+            }
+        }
         IngredientRef::Dynamic(OwnedRecipeIngredient::OneOf(values)) => {
-            values.iter().for_each(|id| add(id))
+            for id in values {
+                add(id);
+            }
         }
         IngredientRef::Vanilla(Vanilla::Tagged(tag)) => tag_members(manager, tag, 0, &mut ids),
         IngredientRef::Dynamic(OwnedRecipeIngredient::Tagged(tag)) => {
-            tag_members(manager, tag, 0, &mut ids)
+            tag_members(manager, tag, 0, &mut ids);
         }
     }
     let mut seen = std::collections::HashSet::new();
@@ -324,7 +328,7 @@ fn emit_placement(
     input: &CraftingInventory,
     provider: Option<&dyn RecipeProvider>,
     manager: Option<&DatapackManager>,
-    out: Sink,
+    out: &Sink,
 ) -> bool {
     match_crafting_recipe_with(input, provider, |recipe, result| {
         let Some(saved) = saved_stack(&result.to_item_stack()) else {
@@ -394,7 +398,7 @@ unsafe extern "C" fn match_placement(
         &input,
         Some(server.recipe_manager.as_ref()),
         Some(&server.datapack_manager),
-        out,
+        &out,
     )
 }
 
@@ -1048,6 +1052,7 @@ unsafe extern "C" fn enable_result_cycle() -> bool {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod placement_tests {
     use super::*;
     use pumpkin_data::recipes::RecipeCategoryTypes;
@@ -1078,7 +1083,7 @@ mod placement_tests {
         provider: Option<&dyn RecipeProvider>,
     ) -> (bool, crate::native::Returned) {
         let mut out = Vec::new();
-        let found = emit_placement(input, provider, None, crate::native::sink(&mut out));
+        let found = emit_placement(input, provider, None, &crate::native::sink(&mut out));
         (found, out)
     }
 
