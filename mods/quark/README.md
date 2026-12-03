@@ -947,6 +947,36 @@ MMC `839491DE28360A5ECC5A2E36D1C75E62F30A4BE4EA55F4185A6FC0C2449186DD`,
 scenario `7CAB0C927A7BDCDA2FEA35ADD3F91576659DA7660F8895EC05B51BA0138D9578`,
 log `2392EBDD0A1ED3B17A58F264383BF702720AFEC0FED83C3348DC2FDF87106441`.
 
+## Vanilla-derived vertical slabs
+
+VerticalSlabsModule registers all 59 vanilla-parent variants (590 exact states),
+including eight copper stages, 185 recipes, 118 advancements and 59 loot tables.
+All four directional half shapes and the double use the source collision and
+clicked-face/local-hit rules; the native placement API owns consumption and
+collision rejection, wet neighbor scheduling and copper transitions. Doubles
+have full face and center support and cannot receive water. The two obsolete
+`quark:polished_tuff` stonecutter inputs and corresponding double-model
+references use the vanilla 26.3 material; the released revert advancement
+still checks vertical oak planks. Wooden fuel and fire properties are registered
+but require a separate live property comparison.
+
+Fresh/restart `quark-vertical-slabs-03` passed on engine tree
+`3e74507faa36cddbfd8f8e3348406e5136b184f4` (Pumpkin
+`461c9d3dd25ceae0dec496dae3b01b187090daf0`), source `7db420da7`:
+actual forward/reverse crafting and recipe unlocks, inventory conservation,
+12 directional placements, direct and adjacent merges, rejected consumption,
+full-face pane/wall connections, bucket fill/drain and water propagation,
+single/double loot, copper waxing/scraping/oxidation and restart. No placeholder
+asset warning with the release and 26.3 client jars. Perpendicular partial-face
+connections and the corresponding option remain #943; custom-parent slab
+families are the next slice. Real-client rendering, collision, mining, sound,
+stonecutter UI and fuel/fire checks remain pending.
+
+SHA-256: DLL `3C8EA01236C97239B49E81D21E9CDBBF7DDB8B5E558BD16473B7E8CA76462F87`,
+MMC `36C223E6981D8AAFA51A66203716138CCB842C166964EEEE441A32BAC323CE31`,
+scenario `D0C8126B8D11D2A2003090F89A173E92F9B63CB7DD78593EEEEF9360D3F9DA9F`,
+log `0FE121E6F89CED9BEC02624B2892696127DA47DCBB9D24E0B0E0CFA06D0A943B`.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not

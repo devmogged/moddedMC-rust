@@ -83,6 +83,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 - Smelt moss into moss paste (200 ticks, one XP per item), including restart mid-cook. Craft four blocks from four paste, then slabs, stairs and pillars; compare stonecutter results, map color, mining, note-block instrument and models with Quark 4.1-489. Place pillars on three axes, merge slabs and recover two, waterlog stairs and restart. Bot verified furnace output and extraction, representative crafting, placement, loot, moss-paste composting versus retained Midori blocks, and persistence. Official-client visuals, XP, compost feedback and stonecutter UI remain pending; vertical slabs need #293.
 
+## Quark vanilla-derived vertical slabs (issue #270; pending manual execution)
+
+- Craft and reverse stone, wood, tuff and copper vertical slabs; compare all 59 inventory icons, textures, rotations, mining tools, sounds, and stonecutter choices with Quark 4.1-489. Place each orientation from all six clicked faces using local hit positions, merge wet and dry halves, reject blocked placements, and check half-block collision and bucket water conservation. Break single and double slabs; verify one and two drops. Wax, scrape and age copper while preserving orientation and waterlogging. Check 150-tick wooden fuel and fire immunity for Nether woods. Reconnect/restart. Headless crafting, placements, merges, buckets, full-face connections, copper and loot passed; perpendicular connections/configuration require #943. Official-client presentation and timing are pending.
+
 ## Quark paper lanterns (issue #270; pending manual execution)
 
 - Craft a lantern from six paper, two bamboo and a glowstone dust; decorate with a sapling. Place singly and stacked, compare the paper textures, post/body collision, light level 15 and propagation, axe mining, bass note, snow map color and sound against Quark 4.1-489. Check drops and restart. Bot verified both recipes, placement, loot and persistence; generated pack includes the two exact collision boxes. Fire behavior is registered through #279; compare ignition, spread and combustion timing, and official-client visuals and light.
