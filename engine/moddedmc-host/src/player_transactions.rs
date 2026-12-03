@@ -1287,7 +1287,7 @@ fn commit_with_publications(
     )
 }
 
-fn publication(plan: &DropPlan) -> Option<TransferEdit> {
+pub fn publication(plan: &DropPlan) -> Option<TransferEdit> {
     Some(TransferEdit {
         target: Target::Publication(plan.id()?),
         before: None,
