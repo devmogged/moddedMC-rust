@@ -482,7 +482,7 @@ mod tests {
                 damage: bool,
             ) -> Option<bool> {
                 assert!(components && damage);
-                fn damage(raw: &[u8]) -> Option<i32> {
+                fn damage_of(raw: &[u8]) -> Option<i32> {
                     match stack_fields(raw)?.get("components") {
                         None => Some(0),
                         Some(Value::Compound(c)) => match c.get("minecraft:damage") {
@@ -493,7 +493,7 @@ mod tests {
                         _ => None,
                     }
                 }
-                Some(damage(a)? == damage(b)?)
+                Some(damage_of(a)? == damage_of(b)?)
             }
             fn tag(&self, _: &[u8], _: &str) -> Option<bool> {
                 None
