@@ -161,7 +161,7 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>) {
             .flatten()
     });
     let duration = 100 + random(150) as u32;
-    let apply = |e| {
+    let apply = |e: Entity<'_>| {
         let mut s = State::load(e);
         s.panic = duration;
         s.threat = threat;
