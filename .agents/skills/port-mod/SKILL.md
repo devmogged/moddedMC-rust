@@ -43,11 +43,21 @@ Pumpkin style. Never fake a mechanic to dodge a missing operation.
 4. For each mechanic, add a scenario in `tests/scenarios/` that plays it the way a survival
    player would, including a server restart where state persists. See docs/HARNESS.md. Fix the
    cause when a scenario fails. Don't weaken the scenario.
-5. Measure hot paths against the Java mod when the mod has one (docs/PORTS.md, "Measure against
+5. Convert the port's client checks into `tests/client/` scenarios. Use the real 26.3 companion
+   client to assert actual pack loading, resolved models/renderers, animation, menus/input, sounds
+   and particles where relevant; take fixed-camera screenshots and inspect them when visual
+   behavior matters. Run via `moddedmc-harness client <scenario> --subject <pack-exe>
+   --subject-mods <directory> --json`. See docs/HARNESS.md and docs/CLIENT-HARNESS.md.
+   Use the graphical slot and isolated offline run directory; never the owner's launcher or
+   account. A missing capability is BLOCKED. Keep only truly human-judgment checks in
+   docs/CLIENT-CHECKS.md, marked manual with the reason.
+6. Measure hot paths against the Java mod when the mod has one (docs/PORTS.md, "Measure against
    the original").
 
 ## Done
 
-Every feature on the list works or has a deferred issue, every scenario passes, existing scenarios
-still pass, and the issue holds a real-client checklist ("do X, expect Y") for what bots can't
-see. Clippy and tests are clean for the crates you touched.
+Every feature on the list works or has a deferred issue, applicable server and real-client
+scenarios pass, existing scenarios still pass, and the issue records the exact tested artifacts,
+report and relevant screenshot observations. Protocol checks and compilation alone do not prove
+visual parity. Only genuinely manual checks remain in docs/CLIENT-CHECKS.md with their reasons.
+Clippy and tests are clean for the crates you touched.
