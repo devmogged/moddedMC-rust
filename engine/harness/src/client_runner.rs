@@ -1,5 +1,6 @@
-//! Subject-only graphical scenario execution.
+//! Graphical scenario execution against a native subject or a Java oracle.
 use std::{
+    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
     process::Command,
@@ -17,6 +18,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::{
+    oracle,
     process::{Server, ServerProgram},
     runner::{expect, rejection},
     scenario::{self, Action, ClientAction, Scenario},
@@ -201,8 +203,13 @@ impl Run<'_> {
                 None
             }
             Action::Command(command) | Action::Probe(command) => {
+                let command = if matches!(self.options.subject, ServerProgram::Oracle(_)) {
+                    oracle::rewrite(command, &self.scenario.ids, true)
+                } else {
+                    command.clone()
+                };
                 let server = self.server.as_mut().ok_or("server is not running")?;
-                let output = server.command(command)?;
+                let output = server.command(&command)?;
                 if rejection(&output) {
                     return Ok((
                         Status::Fail,
@@ -248,14 +255,23 @@ impl Run<'_> {
         action: &ClientAction,
         metrics: &mut Metrics,
     ) -> Result<(Status, Option<Value>, Option<String>), String> {
+        let mut args = action.args.clone();
+        if matches!(self.options.subject, ServerProgram::Oracle(_)) {
+            // Map values, not JSON keys or pointers. Keep observed reference IDs
+            // in the report so the comparison can verify the actual model.
+            if action.command == "assert_result" {
+                if let Some(expected) = args.get_mut("equals") {
+                    map_client_ids(expected, &self.scenario.ids);
+                }
+            } else {
+                map_client_ids(&mut args, &self.scenario.ids);
+            }
+        }
         if action.command == "assert_result" {
-            let pointer = action.args["pointer"]
+            let pointer = args["pointer"]
                 .as_str()
                 .ok_or("assert_result requires a JSON pointer")?;
-            let expected = action
-                .args
-                .get("equals")
-                .ok_or("assert_result requires equals")?;
+            let expected = args.get("equals").ok_or("assert_result requires equals")?;
             let actual = self.last.as_ref().and_then(|value| value.pointer(pointer));
             return Ok(if actual == Some(expected) {
                 (Status::Pass, actual.cloned(), None)
@@ -272,7 +288,6 @@ impl Run<'_> {
         let server = self.server.as_mut().ok_or("server is not running")?;
         let client = self.client.as_mut().ok_or("client is not running")?;
         server.verify_clock(self.elapsed)?;
-        let mut args = action.args.clone();
         let command = match action.command.as_str() {
             "join" => {
                 args = json!({"host":"127.0.0.1","port":server.port});
@@ -325,6 +340,43 @@ impl Run<'_> {
                 .error
                 .map(|error| format!("{}: {}", error.code, error.message)),
         ))
+    }
+}
+
+fn map_client_ids(value: &mut Value, ids: &BTreeMap<String, String>) {
+    match value {
+        Value::String(value) => {
+            if let Some(mapped) = ids.get(value) {
+                value.clone_from(mapped);
+            }
+        }
+        Value::Array(values) => {
+            for value in values {
+                map_client_ids(value, ids);
+            }
+        }
+        Value::Object(values) => {
+            for value in values.values_mut() {
+                map_client_ids(value, ids);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod id_tests {
+    use super::*;
+
+    #[test]
+    fn maps_exact_reference_ids_in_client_values_only() {
+        let ids = BTreeMap::from([("create:native".into(), "create:original".into())]);
+        let mut args = json!({"expected":"create:native", "create:native":["create:native", "create:native_extra", 2]});
+        map_client_ids(&mut args, &ids);
+        assert_eq!(
+            args,
+            json!({"expected":"create:original", "create:native":["create:original", "create:native_extra", 2]})
+        );
     }
 }
 

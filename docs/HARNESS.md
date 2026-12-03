@@ -169,6 +169,9 @@ toolbox title, the full nonempty item totals (including five iron ingots) and
 the carried stack, rather than comparing raw slot numbers or screen classes.
 It records both clients' frame and JVM metrics. Exact model identities are
 checked on their respective versions, not merely inferred from block names.
+The runner applies `idmap` to whole resource IDs in oracle console commands
+and exact JSON argument values (including `assert_result` expectations),
+while retaining the reference's actual observed IDs in its report.
 
 The subject and reference reports are retained separately under
 `target/client-differential/subject` and `target/client-differential/reference`.
