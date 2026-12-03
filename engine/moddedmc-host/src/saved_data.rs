@@ -3010,6 +3010,127 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
+    fn mod_mob_state_recovers_both_transfer_directions_once() -> std::io::Result<()> {
+        struct MobDisk<'a> {
+            path: &'a Path,
+            fail: bool,
+            writes: usize,
+        }
+
+        impl Storage for MobDisk<'_> {
+            fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+                if !matches!(target, Target::Entity(_)) {
+                    return Err(ReplayError::Unavailable);
+                }
+                std::fs::read(self.path)
+                    .map(Some)
+                    .map_err(|_| ReplayError::Unavailable)
+            }
+
+            fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
+                if self.fail {
+                    return Err(ReplayError::Unavailable);
+                }
+                if self.read(&edit.target)? != edit.before {
+                    return Err(ReplayError::Stale);
+                }
+                let bytes = edit.after.as_ref().ok_or(ReplayError::Stale)?;
+                std::fs::write(self.path, bytes).map_err(|_| ReplayError::Unavailable)?;
+                self.writes += 1;
+                Ok(())
+            }
+        }
+
+        for (archive_before, mob_before, archive_after, mob_after) in
+            [(7, 2, 4, 5), (4, 5, 7, 2), (9, 0, 4, 5), (4, 5, 9, 0)]
+        {
+            let root = std::env::temp_dir().join(format!("mmc-mob-state-{}", Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            let owner = "fixture:inventory";
+            let id = Uuid::new_v4();
+            let target = Target::Entity(id);
+            let archive = |count| vec![count];
+            let mob = |count| {
+                let mut record = NbtCompound::new();
+                record.put_uuid("UUID", id);
+                record.put_string("id", "minecraft:ravager".to_owned());
+                let mut namespace = NbtCompound::new();
+                namespace.put_string("mob", "fixture:pack_mob".to_owned());
+                namespace.child_tags.insert(
+                    "state".into(),
+                    NbtTag::ByteArray(vec![count as i8].into_boxed_slice()),
+                );
+                let mut custom = NbtCompound::new();
+                custom.put_compound("moddedmc", namespace);
+                record.put_compound("data", custom);
+                crate::menu_checkpoint::transfer::entity::encode("world", id, &record).unwrap()
+            };
+            persist(
+                &path,
+                &HashMap::from([(owner.into(), archive(archive_before))]),
+            )?;
+            let mob_path = root.join("mob.nbt");
+            std::fs::write(&mob_path, mob(mob_before))?;
+            let mut disk = MobDisk {
+                path: &mob_path,
+                fail: true,
+                writes: 0,
+            };
+            let archive_edit = TransferEdit {
+                target: Target::Archive(owner.into()),
+                before: Some(archive(archive_before)),
+                after: Some(archive(archive_after)),
+            };
+            let mob_edit = TransferEdit {
+                target: target.clone(),
+                before: Some(mob(mob_before)),
+                after: Some(mob(mob_after)),
+            };
+            assert_eq!(
+                crate::mobs::commit_journal_state(
+                    &path,
+                    archive_edit.clone(),
+                    mob_edit.clone(),
+                    &mut disk
+                ),
+                TransferOutcome::CommittedPending(ReplayError::Unavailable)
+            );
+            assert_eq!(disk.writes, 0);
+            assert_eq!(
+                decode(&std::fs::read(&path)?).unwrap()[owner],
+                archive(archive_after)
+            );
+            assert_eq!(disk.read(&target), Ok(Some(mob(mob_before))));
+            saves().remove(&path);
+            let mut restarted = MobDisk {
+                path: &mob_path,
+                fail: false,
+                writes: 0,
+            };
+            assert_eq!(super::recover_transfers(&path, &mut restarted), Ok(()));
+            assert_eq!(restarted.read(&target), Ok(Some(mob(mob_after))));
+            assert_eq!(
+                decode(&std::fs::read(&path)?).unwrap(),
+                HashMap::from([(owner.into(), archive(archive_after))])
+            );
+            assert_eq!(archive_before + mob_before, archive_after + mob_after);
+            assert_eq!(restarted.writes, 1);
+            saves().remove(&path);
+            assert_eq!(super::recover_transfers(&path, &mut restarted), Ok(()));
+            assert_eq!(restarted.writes, 1);
+            assert_eq!(
+                crate::mobs::commit_journal_state(&path, archive_edit, mob_edit, &mut restarted),
+                TransferOutcome::Rejected(ReplayError::Stale)
+            );
+            saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn plain_compare_archive_recovers_both_owners_once() -> std::io::Result<()> {
         struct Interrupted<'a>(PlayerStorage<'a>);
         impl Storage for Interrupted<'_> {
