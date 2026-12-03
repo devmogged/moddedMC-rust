@@ -699,6 +699,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, compare_hand_block), 264);
         assert_eq!(offset_of!(InteractionV1, stack_write_journaled), 272);
         assert_eq!(offset_of!(InteractionV1, compare_hand_entity), 280);
+        assert_eq!(offset_of!(InteractionV1, on_block_item_placed), 288);
+        assert_eq!(size_of::<InteractionV1>(), 296);
         assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
         assert_eq!(
             offset_of!(EquippedArchiveTransactionV1, compare_item_use),
@@ -2167,6 +2169,8 @@ pub struct InteractionV1 {
         replacement: Str,
         payload: *const ActorPayloadEdit,
     ) -> bool,
+    /// Successful placement of an owned block item, after decrement and before hand sync.
+    pub on_block_item_placed: unsafe extern "C" fn(reg: Reg, callback: BlockItemPlacedFn) -> i32,
 }
 
 /// The actor is null for dispenser use. True skips vanilla growth.
@@ -2200,6 +2204,10 @@ pub struct UseItem {
 }
 
 pub type PlayerPlacedFn = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32);
+
+/// The original stack is saved NBT; the mutable stack is the remaining hand stack.
+pub type BlockItemPlacedFn =
+    unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, StackRef, Str, bool);
 
 pub type UseItemFn = unsafe extern "C" fn(
     world: WorldRef,

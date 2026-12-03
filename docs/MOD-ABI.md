@@ -797,6 +797,16 @@ The callback borrows the world and player and receives the placed state and
 position. The block entity has been initialized when the callback runs.
 Commands and world generation use their own placement paths.
 
+`moddedmc:interaction.block_item_placed` (`InteractionExtension::BlockItemPlaced`)
+registers one `on_block_item_placed` callback per mod for successful Java player
+placement of its content block items. It supplies the world, player, final
+position and state, the placing hand, original stack NBT (before consumption),
+and the mutable remaining stack after the survival decrement (unchanged count
+in creative). Edit the supplied stack rather than the inventory slot; it is
+written back to the placing hand after the callback. Failed or denied placements
+do not call it. A consumed last item has count zero; use the original NBT to
+restore placed block entity data in that case. All borrows are callback-scoped.
+
 ## Arrow ammunition (`moddedmc:arrow_ammo` v1)
 
 `bind(reg, item, velocity_multiplier, water_inertia, after_hurt)` makes an item
