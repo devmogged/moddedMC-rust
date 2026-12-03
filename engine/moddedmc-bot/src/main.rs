@@ -510,6 +510,10 @@ async fn pump(
                 let mut menus = menus.lock().await;
                 menus.dialog.clear();
                 menus.screen = Some(screen);
+            } else if channel == Some("moddedmc:custom_particles")
+                && let Ok(particle) = serde_json::from_slice::<serde_json::Value>(payload)
+            {
+                println!("[bot] custom particle: {particle}");
             }
         } else if packet.id == SOUND.0 || packet.id == SOUND_ENTITY.0 {
             if let Err(error) = log_sound(payload, packet.id == SOUND_ENTITY.0) {
