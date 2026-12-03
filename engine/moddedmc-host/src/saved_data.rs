@@ -338,14 +338,14 @@ pub fn valid_checkpoint_participant(name: &str) -> bool {
 
 pub static SAVED_DATA: abi::SavedDataV1Transfer = abi::SavedDataV1Transfer {
     base: abi::SavedDataV1Commit {
-    base: abi::SavedDataV1 {
-        size: size_of::<abi::SavedDataV1Transfer>(),
-        register_key,
-        read,
-        write,
+        base: abi::SavedDataV1 {
+            size: size_of::<abi::SavedDataV1Transfer>(),
+            register_key,
+            read,
+            write,
+        },
+        commit,
     },
-    commit,
-},
     compare_transfer,
 };
 
@@ -566,9 +566,7 @@ impl Storage for ArchiveOnlyStorage {
 }
 
 fn archive_pair(edits: [TransferEdit; 2]) -> Option<Transfer> {
-    if edits[0].target == edits[1].target
-        || edits.iter().any(|edit| edit.before == edit.after)
-    {
+    if edits[0].target == edits[1].target || edits.iter().any(|edit| edit.before == edit.after) {
         return None;
     }
     Some(Transfer {
@@ -577,7 +575,7 @@ fn archive_pair(edits: [TransferEdit; 2]) -> Option<Transfer> {
     })
 }
 
-fn archive_edit(handle: u64, before: Str, after: Str) -> Option<TransferEdit> {
+unsafe fn archive_edit(handle: u64, before: Str, after: Str) -> Option<TransferEdit> {
     if [before, after].iter().any(|value| {
         value.len > abi::MAX_SAVED_DATA_BYTES || (value.len != 0 && value.ptr.is_null())
     }) {
@@ -603,8 +601,10 @@ unsafe extern "C" fn compare_transfer(
 ) -> bool {
     let (Some(path), Some(source), Some(destination)) = (
         data_path(raw),
-        archive_edit(source, source_before, source_after),
-        archive_edit(destination, destination_before, destination_after),
+        // SAFETY: the ABI caller borrows the source images for this call.
+        unsafe { archive_edit(source, source_before, source_after) },
+        // SAFETY: the ABI caller borrows the destination images for this call.
+        unsafe { archive_edit(destination, destination_before, destination_after) },
     ) else {
         return false;
     };
@@ -614,10 +614,9 @@ unsafe extern "C" fn compare_transfer(
     match commit_persisted_archive_transfer(&path, &transfer, &mut ArchiveOnlyStorage) {
         TransferOutcome::Rejected(_) => false,
         TransferOutcome::Applied => true,
-        TransferOutcome::CommittedPending(error) => {
-            tracing::error!("moddedmc: archive transfer requires restart recovery: {error:?}");
-            true
-        }
+        TransferOutcome::CommittedPending(error) => fail_stop(&format!(
+            "archive transfer requires restart recovery: {error:?}"
+        )),
     }
 }
 
@@ -1405,6 +1404,78 @@ mod tests {
             self.writes += 1;
             Ok(())
         }
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn caller_archive_transfer_conserves_items_on_restart() -> std::io::Result<()> {
+        for interrupted in [false, true] {
+            let root = std::env::temp_dir().join(format!("mmc-archive-pair-{}", Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            let source = "fixture:inventory";
+            let destination = "fixture:archive";
+            let stack = |count| {
+                Nbt::from(ItemStack::new(count, &Item::DIAMOND).to_nbt().unwrap())
+                    .write_canonical()
+                    .to_vec()
+            };
+            let edit = |key: &str, before, after| TransferEdit {
+                target: Target::Archive(key.to_owned()),
+                before: Some(stack(before)),
+                after: Some(stack(after)),
+            };
+            let transfer =
+                super::archive_pair([edit(source, 32, 12), edit(destination, 4, 24)]).unwrap();
+            let initial = HashMap::from([
+                (source.to_owned(), stack(32)),
+                (destination.to_owned(), stack(4)),
+            ]);
+            super::persist(&path, &initial)?;
+            if interrupted {
+                // Crash after the atomic decision file is replaced, before retirement.
+                let super::Loaded::Ready(mut save) = super::load(&path) else {
+                    return Err(std::io::Error::other("could not load fixture"));
+                };
+                super::stage_transfer(&mut save, &path, &transfer, &mut super::ArchiveOnlyStorage)
+                    .unwrap();
+            }
+            super::recover_transfers(&path, &mut super::ArchiveOnlyStorage).unwrap();
+            super::recover_transfers(&path, &mut super::ArchiveOnlyStorage).unwrap();
+            let values = super::decode(&std::fs::read(&path)?).unwrap();
+            let count = |key: &str| {
+                crate::stacks::read_stack(moddedmc_api::abi::Str::new(&values[key]))
+                    .unwrap()
+                    .item_count
+            };
+            assert_eq!(count(source) + count(destination), 36);
+            assert_eq!(
+                (count(source), count(destination)),
+                if interrupted { (12, 24) } else { (32, 4) }
+            );
+            assert_eq!(values.len(), 2);
+            if interrupted {
+                assert!(matches!(
+                    super::commit_persisted_archive_transfer(
+                        &path,
+                        &transfer,
+                        &mut super::ArchiveOnlyStorage,
+                    ),
+                    super::TransferOutcome::Rejected(_)
+                ));
+            } else {
+                assert_eq!(
+                    super::commit_persisted_archive_transfer(
+                        &path,
+                        &transfer,
+                        &mut super::ArchiveOnlyStorage,
+                    ),
+                    super::TransferOutcome::Applied
+                );
+            }
+            super::saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
     }
 
     fn transfer_fixture() -> (Transfer, DiskImages) {
