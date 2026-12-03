@@ -384,10 +384,22 @@ pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
         last: None,
         connected: false,
     };
-    let mut skip = slot.is_err();
+    let skip = slot.is_err();
     if let Err(error) = &slot {
         report.error = Some(error.clone());
     }
+    run_steps(&scenario, &source, &mut state, &mut report, skip);
+    finish_run(&artifacts, &mut state, &mut report, slot.is_ok())?;
+    Ok(report)
+}
+
+fn run_steps(
+    scenario: &scenario::Scenario,
+    source: &str,
+    state: &mut Run<'_>,
+    report: &mut ClientReport,
+    mut skip: bool,
+) {
     for step in &scenario.steps {
         let start = Instant::now();
         let (status, result, detail) = if skip {
@@ -436,6 +448,14 @@ pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
             artifacts: step_artifacts,
         });
     }
+}
+
+fn finish_run(
+    artifacts: &RunArtifacts,
+    state: &mut Run<'_>,
+    report: &mut ClientReport,
+    prune: bool,
+) -> Result<(), String> {
     let client_stopped = if let Some(mut client) = state.client.take() {
         match client.stop(&mut report.metrics) {
             Ok(()) => true,
@@ -481,8 +501,8 @@ pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
     }
     report.finalize();
     report.save()?;
-    if slot.is_ok() {
+    if prune {
         artifacts.prune()?;
     }
-    Ok(report)
+    Ok(())
 }

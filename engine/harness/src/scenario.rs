@@ -580,20 +580,38 @@ mod client_tests {
     #[test]
     fn client_steps_are_opt_in_and_keep_server_tick_metadata_separate() {
         let source = "area -1 -64 -1 1 319 1\nstart\nclient join\nclient-step 5 wait_ticks {\"ticks\":10,\"timeout_ms\":1200}\nclient assert_result {\"pointer\":\"/connected\",\"equals\":true}\nstop\n";
-        let scenario = parse_client(source).expect("client scenario should parse");
+        let parsed = parse_client(source);
+        assert!(parsed.is_ok(), "client scenario should parse");
+        let Ok(scenario) = parsed else {
+            return;
+        };
         assert!(
             parse(source).is_err(),
             "legacy scenarios reject client steps"
         );
 
-        let Action::Client(join) = &scenario.steps[1].action else {
-            panic!("expected join step");
+        let Some(Action::Client(join)) = scenario.steps.get(1).map(|step| &step.action) else {
+            assert!(
+                scenario
+                    .steps
+                    .get(1)
+                    .is_some_and(|step| matches!(step.action, Action::Client(_))),
+                "expected join step"
+            );
+            return;
         };
         assert_eq!(join.command, "join");
         assert_eq!(join.timeout_ms, 60_000);
 
-        let Action::Client(wait) = &scenario.steps[2].action else {
-            panic!("expected tick-synchronized client step");
+        let Some(Action::Client(wait)) = scenario.steps.get(2).map(|step| &step.action) else {
+            assert!(
+                scenario
+                    .steps
+                    .get(2)
+                    .is_some_and(|step| matches!(step.action, Action::Client(_))),
+                "expected tick-synchronized client step"
+            );
+            return;
         };
         assert_eq!(wait.command, "wait_ticks");
         assert_eq!(wait.timeout_ms, 1200);

@@ -412,7 +412,7 @@ impl Pair {
     }
 }
 
-pub(crate) fn expect(server: &mut Server, regex: &regex::Regex) -> Option<String> {
+pub fn expect(server: &mut Server, regex: &regex::Regex) -> Option<String> {
     let result = server
         .history
         .iter()
@@ -428,7 +428,7 @@ fn as_output(lines: &[String]) -> Option<String> {
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
-pub(crate) fn rejection(lines: &[String]) -> bool {
+pub fn rejection(lines: &[String]) -> bool {
     lines.iter().any(|line| {
         line.contains("<--[HERE]")
             || [
