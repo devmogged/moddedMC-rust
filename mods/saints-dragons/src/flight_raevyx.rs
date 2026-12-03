@@ -811,7 +811,7 @@ pub(super) fn goal(
                     flight.cruise = None;
                     flight.home = view.position;
                     crate::flight_route::forget(mob.id());
-                    crate::landing::forget(mob.id());
+                    crate::landing::reanchor_recovery(mob.id(), flight.home, now);
                 }
                 if land(world, mob, view, flight.home) && !wet {
                     flight.cruise = mob
@@ -835,7 +835,6 @@ pub(super) fn goal(
                         });
                     if flight.cruise.is_some() {
                         crate::flight_route::forget(mob.id());
-                        crate::landing::forget(mob.id());
                     }
                 }
                 return false;

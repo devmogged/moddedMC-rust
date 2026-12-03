@@ -702,11 +702,19 @@ fn impact_ground(
     let (block, _) = world.raycast(above(at, top), above(at, -depth), Some(except))?;
     let block = block?;
     let base = [f64::from(block.x), f64::from(block.y), f64::from(block.z)];
+    let shape = world.collision_shape(block)?;
+    impact_surface(&shape, at, base, top, depth)
+}
+
+fn impact_surface(
+    shape: &[moddedmc_api::abi::CollisionBox],
+    at: [f64; 3],
+    base: [f64; 3],
+    top: f64,
+    depth: f64,
+) -> Option<[f64; 3]> {
     let local = [at[0] - base[0], at[1] - base[1], at[2] - base[2]];
-    let height = world
-        .collision_shape(block)
-        .and_then(|shape| impact_height(&shape, local, top, depth))
-        .unwrap_or(1.0);
+    let height = impact_height(shape, local, top, depth)?;
     Some([at[0], base[1] + height, at[2]])
 }
 
@@ -754,7 +762,25 @@ fn ground_impact_uses_collision_surface_at_hit_position() {
     assert_eq!(impact_height(&stairs, [0.25, 2.0, 0.5], 0.5, 1.0), None);
 }
 
+#[test]
+fn crash_ground_layers_require_a_collider_surface() {
+    // Cindervane.java:1340-1358 emits ground layers only at the collider hit.
+    let base = [-4.0, 10.0, -2.0];
+    let impact = [-3.75, 12.0, -1.5];
+    let slab = [moddedmc_api::abi::CollisionBox {
+        min: [0.0; 3],
+        max: [1.0, 0.5, 1.0],
+    }];
+    assert_eq!(
+        impact_surface(&slab, impact, base, 1.0, 16.0),
+        Some([-3.75, 10.5, -1.5])
+    );
+    assert_eq!(impact_surface(&[], impact, base, 1.0, 16.0), None);
+    assert_eq!(impact_surface(&slab, impact, base, 1.0, 1.0), None);
+}
+
 pub fn cindervane_crash(world: World<'_>, at: [f64; 3], source: i32) {
+    let ground = impact_ground(world, at, 1.0, 16.0, source);
     impact_layer(
         world,
         above(at, 3.1),
@@ -773,7 +799,8 @@ pub fn cindervane_crash(world: World<'_>, at: [f64; 3], source: i32) {
         1.5,
         (false, false),
     );
-    if let Some(ground) = impact_ground(world, at, 1.0, 16.0, source) {
+    impact_embers(world, at, CRASH_EMBERS);
+    if let Some(ground) = ground {
         impact_layer(
             world,
             above(ground, 0.04),
@@ -793,7 +820,6 @@ pub fn cindervane_crash(world: World<'_>, at: [f64; 3], source: i32) {
             (true, true),
         );
     }
-    impact_embers(world, at, CRASH_EMBERS);
 }
 
 pub(crate) fn magma_pillar_impact(world: World<'_>, at: [f64; 3], scale: f32) {

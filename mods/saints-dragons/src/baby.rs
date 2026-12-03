@@ -357,12 +357,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         click.stack.shrink(1);
     }
     crate::audio::eat(click.world, mob, item);
-    if hearty
-        && !(matches!(
-            species,
-            "stegonaut" | "volitans" | "ignivorus" | "atroxiia" | "cindervane"
-        ) && tamed)
-    {
+    if feeding_regeneration(species, tamed, hearty) {
         mob.add_effect("minecraft:regeneration", 200, 1, false, true);
     }
     crate::hunger::feed(mob, hearty);
@@ -387,22 +382,54 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         }
         Some(false) => format!("{name} grows a bit stronger!"),
     };
-    if growth_particles(species, growth) {
+    let (smoke, hearts) = growth_particles(species, growth);
+    if smoke {
+        taming::feed_particles(click.world, mob, false);
+    }
+    if hearts {
         taming::feed_particles(click.world, mob, true);
     }
     mobs.message(player, &message, true);
     Some(UseResult::Success)
 }
 
-fn growth_particles(species: &str, growth: Option<bool>) -> bool {
-    growth.is_some() || !matches!(species, "nulljaw" | "atroxiia" | "stegonaut" | "cindervane")
+fn feeding_regeneration(species: &str, tamed: bool, hearty: bool) -> bool {
+    hearty
+        && !(tamed
+            && matches!(
+                species,
+                "stegonaut" | "volitans" | "ignivorus" | "atroxiia" | "cindervane" | "varasuchus"
+            ))
+}
+
+fn growth_particles(species: &str, growth: Option<bool>) -> (bool, bool) {
+    (species == "raevyx", growth.is_some())
 }
 
 #[test]
 fn stegonaut_stunted_baby_feeds_without_growth_particles() {
-    assert!(!growth_particles("stegonaut", None));
-    assert!(growth_particles("stegonaut", Some(false)));
-    assert!(growth_particles("stegonaut", Some(true)));
+    assert_eq!(growth_particles("stegonaut", None), (false, false));
+    assert_eq!(growth_particles("stegonaut", Some(false)), (false, true));
+    assert_eq!(growth_particles("stegonaut", Some(true)), (false, true));
+}
+
+#[test]
+fn juvenile_care_matches_growth_and_healing_branches() {
+    // DragonBabyComponent.java:92-114; RaevyxInteractionHandler.java:241-259;
+    // VarasuchusInteractionHandler.java:189-209; IgnivorusInteractionHandler.java:217-232;
+    // VolitansInteractionHandler.java:214-229.
+    for species in ["raevyx", "varasuchus", "ignivorus", "volitans"] {
+        let smoke = species == "raevyx";
+        assert_eq!(growth_particles(species, None), (smoke, false));
+        assert_eq!(growth_particles(species, Some(false)), (smoke, true));
+        assert_eq!(growth_particles(species, Some(true)), (smoke, true));
+        assert!(!feeding_regeneration(species, true, false));
+        assert_eq!(
+            feeding_regeneration(species, true, true),
+            species == "raevyx"
+        );
+        assert!(feeding_regeneration(species, false, true));
+    }
 }
 
 pub fn forget(id: i32) {
@@ -446,7 +473,7 @@ mod tests {
             205,
             taming::CINDERVANE_FEED_COOLDOWN
         ));
-        assert!(!growth_particles("cindervane", None));
+        assert_eq!(growth_particles("cindervane", None), (false, false));
     }
 
     #[test]

@@ -13,6 +13,14 @@ resolves these events and their aliases from the matching local release JAR,
 using its normal asset lookup. It includes referenced audio and available
 subtitle translations and gives shipped resources precedence.
 
+## Release JAR advancement assets
+
+A mod can declare advancement IDs from its own namespace in
+`assets/<namespace>/moddedmc/local_advancements.json`. The host reads the
+shipped advancement definitions and resolves their title and description
+translations and background sprites from the shipped assets or local release JAR.
+Background IDs use the 26.3 sprite path, such as `example:gui/advancements`.
+
 ## Pack-declared block sound volume
 
 A mod can supply `assets/<namespace>/moddedmc/sound_volumes.json`, an object

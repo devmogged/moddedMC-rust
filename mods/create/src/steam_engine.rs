@@ -377,21 +377,32 @@ pub(crate) fn shaft_state(states: &StateIds, pos: Pos, axis: u8, wet: bool) -> O
 pub(crate) struct Engine {
     block: EngineBlock,
     reversed: bool,
+    placer: Option<[u8; 16]>,
 }
 
 impl Engine {
     fn load(world: World<'_>, pos: Pos, block: EngineBlock) -> Self {
-        let reversed = world.entity(pos)
-            .and_then(|bytes| fastnbt::from_bytes::<fastnbt::Value>(&bytes).ok())
-            .is_some_and(|data| {
-                matches!(data, fastnbt::Value::Compound(fields) if fields.get("ScrollValue") == Some(&fastnbt::Value::Int(1)))
-            });
-        Self { block, reversed }
+        let data = crate::advancements::block_data(world, pos);
+        let reversed = data
+            .as_ref()
+            .is_some_and(|data| data.get("ScrollValue") == Some(&fastnbt::Value::Int(1)));
+        let placer = data.as_ref().and_then(crate::advancements::owner);
+        Self {
+            block,
+            reversed,
+            placer,
+        }
     }
 
     fn set_reversed(&mut self, world: World<'_>, pos: Pos, reversed: bool) -> bool {
-        let tag = fastnbt::nbt!({ "ScrollValue": i32::from(reversed) });
-        if !fastnbt::to_bytes(&tag).is_ok_and(|bytes| world.set_entity(pos, &bytes)) {
+        let Some(mut data) = crate::advancements::block_data(world, pos) else {
+            return false;
+        };
+        data.insert(
+            "ScrollValue".into(),
+            fastnbt::Value::Int(i32::from(reversed)),
+        );
+        if !crate::advancements::write_block_data(world, pos, &data) {
             return false;
         }
         self.reversed = reversed;
@@ -545,9 +556,17 @@ pub(crate) fn tick(
         }
         let direction;
         let power;
-        let mut update_direction = false;
+        let mut engine_changed = false;
         if let Some(owner) = owner {
             power = efficiency[&owner];
+            if power > 0.0 {
+                engine_changed = crate::advancements::award_placer(
+                    world,
+                    pos,
+                    &mut engine.placer,
+                    "create:steam_engine",
+                );
+            }
             let mut proposed = if power == 0.0 {
                 1
             } else {
@@ -560,7 +579,7 @@ pub(crate) fn tick(
                 && be.speed != 0.0
                 && be.speed.is_sign_positive() != (proposed > 0)
             {
-                update_direction = engine.set_reversed(world, pos, !engine.reversed);
+                engine_changed |= engine.set_reversed(world, pos, !engine.reversed);
                 proposed = -proposed;
             }
             direction = proposed;
@@ -576,7 +595,7 @@ pub(crate) fn tick(
         if shaft.update(target, pos, direction, power) {
             kinetics.update_generated_rotation(level, target);
         }
-        if update_direction {
+        if engine_changed {
             kinetics.steam_engines.insert(pos, engine);
         }
         if let Some(be) = kinetics.get(target) {

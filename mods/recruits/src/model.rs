@@ -332,7 +332,7 @@ pub struct Recruit {
     pub kills: u32,
     pub hunger: u8,
     pub morale: u8,
-    hunger_tenths: u8,
+    hunger_sixtieths: u8,
     morale_quarters: u8,
     pub cost: u16,
     pub upkeep_ticks: u32,
@@ -379,7 +379,7 @@ impl Recruit {
             kills: 0,
             hunger: 100,
             morale: 100,
-            hunger_tenths: 0,
+            hunger_sixtieths: 0,
             morale_quarters: 0,
             cost: class.profile().hire_cost,
             upkeep_ticks: 0,
@@ -524,7 +524,7 @@ impl Recruit {
     /// AbstractRecruitEntity.java:1421-1430 grants XP, costs 0.1 hunger and
     /// adds 0.25 morale even on a failed swing.
     pub fn reward_melee_attempt(&mut self) -> bool {
-        self.adjust_hunger(-1);
+        self.adjust_hunger(-6);
         let leveled = self.gain_xp(1);
         self.adjust_morale(1);
         leveled
@@ -543,12 +543,12 @@ impl Recruit {
         true
     }
 
-    fn adjust_hunger(&mut self, tenths: i16) {
-        let next = (i16::from(self.hunger) * 10 + i16::from(self.hunger_tenths))
-            .saturating_add(tenths)
-            .clamp(0, 1000);
-        self.hunger = (next / 10) as u8;
-        self.hunger_tenths = (next % 10) as u8;
+    fn adjust_hunger(&mut self, sixtieths: i16) {
+        let next = (i16::from(self.hunger) * 60 + i16::from(self.hunger_sixtieths))
+            .saturating_add(sixtieths)
+            .clamp(0, 6000);
+        self.hunger = (next / 60) as u8;
+        self.hunger_sixtieths = (next % 60) as u8;
     }
 
     pub(crate) fn adjust_morale(&mut self, quarters: i16) {
@@ -558,17 +558,18 @@ impl Recruit {
         self.morale_quarters = (next % 4) as u8;
     }
 
-    /// Advance a loaded 1,200-tick aggregate hunger interval. No chunk
+    /// Advance a loaded 20-tick hunger interval (RecruitEatGoal.java:28–36,
+    /// AbstractRecruitEntity.java:1563–1586). No chunk
     /// catch-up on restart: an unloaded soldier cannot draw resources or die.
     /// Starvation death is intentionally disabled, matching the pinned default.
     pub fn needs_interval(&mut self) -> bool {
         if self.class == Class::Noble {
             return false;
         }
-        let previous = (self.hunger, self.hunger_tenths, self.upkeep_ticks);
-        self.adjust_hunger(if self.order == Order::Hold { -10 } else { -20 });
-        self.upkeep_ticks = self.upkeep_ticks.saturating_add(1200);
-        previous != (self.hunger, self.hunger_tenths, self.upkeep_ticks)
+        let previous = (self.hunger, self.hunger_sixtieths, self.upkeep_ticks);
+        self.adjust_hunger(if self.order == Order::Hold { -1 } else { -2 });
+        self.upkeep_ticks = self.upkeep_ticks.saturating_add(20);
+        previous != (self.hunger, self.hunger_sixtieths, self.upkeep_ticks)
     }
 
     /// AbstractRecruitEntity.java:1509–1532,1622–1628.
@@ -580,7 +581,8 @@ impl Recruit {
         let mut next = current;
         let saturated = self.hunger >= 90;
         if self.owner.is_some() {
-            if (self.hunger == 0 || (self.hunger == 1 && self.hunger_tenths == 0)) && current > 0 {
+            if (self.hunger == 0 || (self.hunger == 1 && self.hunger_sixtieths == 0)) && current > 0
+            {
                 next -= 8;
             }
             if !saturated && current > 140 {
@@ -594,10 +596,10 @@ impl Recruit {
         current != i16::from(self.morale) * 4 + i16::from(self.morale_quarters)
     }
 
-    /// RecruitEatGoal.java:79–100. Hunger is rounded to tenths.
+    /// RecruitEatGoal.java:79–100. Hunger is rounded to sixtieths.
     pub fn eat(&mut self, nutrition: i32, saturation: f32) {
         if self.hunger < 90 {
-            self.adjust_hunger(((nutrition as f32 * 5.0 + saturation) * 10.0).round() as i16);
+            self.adjust_hunger(((nutrition as f32 * 5.0 + saturation) * 60.0).round() as i16);
         }
         self.adjust_morale(10);
     }
@@ -623,7 +625,7 @@ impl Recruit {
                 + self.equipment.iter().flatten().map(Vec::len).sum::<usize>(),
         );
         bytes.extend_from_slice(b"RC");
-        bytes.push(5);
+        bytes.push(6);
         bytes.push(self.class.serialized());
         bytes.push(u8::from(self.owner.is_some()));
         bytes.extend_from_slice(&self.owner.unwrap_or([0; 16]));
@@ -654,13 +656,13 @@ impl Recruit {
             bytes.extend_from_slice(item);
         }
         bytes.push(self.arrows);
-        bytes.push(self.hunger_tenths);
+        bytes.push(self.hunger_sixtieths);
         bytes.push(self.morale_quarters);
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=5) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=6) {
             return None;
         }
         let version = raw[2];
@@ -702,7 +704,7 @@ impl Recruit {
         let original_villager = (source_len != 0).then(|| raw[85..85 + source_len].to_vec());
         let mut equipment = [None, None, None, None, None, None];
         let mut arrows = 0;
-        let mut hunger_tenths = 0;
+        let mut hunger_sixtieths = 0;
         let mut morale_quarters = 0;
         if version == 2 {
             if raw.len() != 85 + source_len {
@@ -729,17 +731,19 @@ impl Recruit {
                     return None;
                 }
             }
-            if version == 5 {
-                hunger_tenths = *raw.get(cursor)?;
+            if version >= 5 {
+                let fraction = *raw.get(cursor)?;
                 morale_quarters = *raw.get(cursor + 1)?;
                 cursor += 2;
-                if hunger_tenths >= 10
+                let limit = if version == 5 { 10 } else { 60 };
+                if fraction >= limit
                     || morale_quarters >= 4
-                    || (hunger == 100 && hunger_tenths != 0)
+                    || (hunger == 100 && fraction != 0)
                     || (morale == 100 && morale_quarters != 0)
                 {
                     return None;
                 }
+                hunger_sixtieths = if version == 5 { fraction * 6 } else { fraction };
             }
             if cursor != raw.len() {
                 return None;
@@ -760,7 +764,7 @@ impl Recruit {
             kills,
             hunger,
             morale,
-            hunger_tenths,
+            hunger_sixtieths,
             morale_quarters,
             cost,
             upkeep_ticks,
@@ -912,7 +916,7 @@ mod tests {
         for _ in 0..3 {
             assert!(!unit.reward_melee_attempt());
         }
-        assert_eq!((unit.hunger, unit.hunger_tenths), (99, 7));
+        assert_eq!((unit.hunger, unit.hunger_sixtieths), (99, 42));
         assert_eq!((unit.morale, unit.morale_quarters), (35, 3));
         let encoded = unit.encode();
         unit = Recruit::decode(&encoded).unwrap();
@@ -921,19 +925,19 @@ mod tests {
         for _ in 0..6 {
             unit.reward_melee_attempt();
         }
-        assert_eq!((unit.hunger, unit.hunger_tenths), (99, 0));
+        assert_eq!((unit.hunger, unit.hunger_sixtieths), (99, 0));
         unit.hunger = 0;
         unit.morale = 100;
         unit.morale_quarters = 0;
         unit.reward_melee_attempt();
-        assert_eq!((unit.hunger, unit.hunger_tenths), (0, 0));
+        assert_eq!((unit.hunger, unit.hunger_sixtieths), (0, 0));
         assert_eq!((unit.morale, unit.morale_quarters), (100, 0));
 
         let mut legacy = encoded.clone();
         legacy.truncate(legacy.len() - 2);
         legacy[2] = 4;
         let decoded = Recruit::decode(&legacy).unwrap();
-        assert_eq!((decoded.hunger_tenths, decoded.morale_quarters), (0, 0));
+        assert_eq!((decoded.hunger_sixtieths, decoded.morale_quarters), (0, 0));
         let mut corrupt = encoded;
         *corrupt.last_mut().unwrap() = 4;
         assert!(Recruit::decode(&corrupt).is_none());
@@ -946,7 +950,9 @@ mod tests {
         soldier.order = Order::Hold;
         for _ in 0..200 {
             soldier.update_morale(false);
-            soldier.needs_interval();
+            for _ in 0..60 {
+                soldier.needs_interval();
+            }
         }
         assert_eq!(soldier.hunger, 0);
         assert!(soldier.morale < 100);
@@ -962,6 +968,31 @@ mod tests {
         let mut noble = Recruit::new(Class::Noble, [0., 64., 0.]);
         assert!(!noble.needs_interval());
         assert_eq!(noble.hunger, 100);
+    }
+
+    #[test]
+    fn hunger_tracks_each_seconds_order_and_migrates_legacy_fractions() {
+        // AbstractRecruitEntity.java:1563–1579; RecruitEatGoal.java:28–36.
+        let mut soldier = Recruit::new(Class::Recruit, [0.; 3]);
+        soldier.order = Order::Hold;
+        for _ in 0..30 {
+            assert!(soldier.needs_interval());
+        }
+        assert_eq!((soldier.hunger, soldier.hunger_sixtieths), (99, 30));
+        let mut legacy = soldier.encode();
+        legacy[2] = 5;
+        let fraction_index = legacy.len() - 2;
+        legacy[fraction_index] = 5;
+        assert_eq!(Recruit::decode(&legacy), Some(soldier.clone()));
+        legacy[fraction_index] = 10;
+        assert!(Recruit::decode(&legacy).is_none());
+        soldier.order = Order::Follow;
+        for _ in 0..30 {
+            soldier = Recruit::decode(&soldier.encode()).unwrap();
+            assert!(soldier.needs_interval());
+        }
+        assert_eq!((soldier.hunger, soldier.hunger_sixtieths), (98, 30));
+        assert_eq!(soldier.upkeep_ticks, 1200);
     }
 
     #[test]

@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptio
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.*;
 import net.minecraft.client.gui.screens.*;
+import net.minecraft.client.gui.screens.advancements.AdvancementsScreen;
 import net.minecraft.client.gui.screens.inventory.*;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -18,6 +19,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.util.RandomSource;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -324,6 +326,12 @@ public final class Testkit implements FabricClientGameTest {
             JsonObject info = Wire.object("class", screen == null ? null : screen.getClass().getName(),
                 "title", screen == null ? null : screen.getTitle().getString(),
                 "container_id", null, "slots", null, "cursor", null);
+            if (screen instanceof AdvancementsScreen && a.has("advancement")) {
+                var advancements = mc.getConnection().getAdvancements();
+                var entry = advancements.get(Identifier.parse(Wire.string(a, "advancement")));
+                var progress = entry == null ? null : advancements.progress().get(entry);
+                info.addProperty("advancement_done", progress != null && progress.isDone());
+            }
             if (screen instanceof AbstractContainerScreen<?> container) {
                 var menu = container.getMenu();
                 JsonArray slots = new JsonArray();
@@ -640,6 +648,16 @@ public final class Testkit implements FabricClientGameTest {
                     case "inventory" -> new InventoryScreen(mc.player);
                     case "chat" -> new ChatScreen("", false);
                     case "pause" -> new PauseScreen(true);
+                    case "advancements" -> {
+                        var advancements = mc.getConnection().getAdvancements();
+                        if (a.has("tab")) {
+                            var node = advancements.tree().get(Identifier.parse(Wire.string(a, "tab")));
+                            if (node == null || !node.isRoot())
+                                throw new IllegalArgumentException("Unknown advancement tab");
+                            advancements.setSelectedTab(node.holder(), true);
+                        }
+                        yield new AdvancementsScreen(advancements);
+                    }
                     default -> throw new IllegalArgumentException("Unsupported screen");
                 }));
                 yield readScreen(a);
