@@ -578,6 +578,19 @@ ticks, leaving opposite-direction manoeuvring available. The existing
 sampled hull movement check now records the hold when translation is
 blocked, excluding turn-only rejection and towing. Older payloads default
 to no hold; the countdown is saved with the actor. Exact swept collision,
-partial displacement and grounding damage remain outstanding. Regression
+partial displacement remain outstanding. Regression
 coverage checks the countdown, reverse escape and astern impacts; CI and
 live verification remain pending.
+
+### Grounding damage
+
+`Ship.java:217-231,1984-1988,2112-2120,2216-2229` and
+`Kalkuel.java:74-75` apply 7 damage plus 2 per km/h above 16 km/h
+on a terrain stop, with a 10-block positional rearm gate and 15% crew
+damage from fly-into-wall. `GalleyEntity.java:194-207` exempts its hull
+and crew. Confirmed solid terrain in the existing hull sampler now uses
+the same thresholds and transient rearm position, normal shield reduction
+and sinking logic; missing cells or dry water samples alone cannot deal
+damage. Exact swept geometry, shared ship-to-ship ram rearm and collision
+audio remain outstanding. Regression coverage checks speed, direction,
+distance, damage and immunity; CI and live verification remain pending.
