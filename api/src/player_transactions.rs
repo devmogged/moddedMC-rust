@@ -469,7 +469,12 @@ impl DurableGive {
         // SAFETY: all handles and descriptor bytes are borrowed for the call.
         unsafe {
             (self.0.give_actor)(
-                world.raw(), player.raw(), abi::Str::new(stack), actor.raw(), uuid, &payload,
+                world.raw(),
+                player.raw(),
+                abi::Str::new(stack),
+                actor.raw(),
+                uuid,
+                &payload,
             )
         }
     }
