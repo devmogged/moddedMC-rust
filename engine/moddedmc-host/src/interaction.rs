@@ -427,7 +427,7 @@ fn commit_experience_archive(
     let world = player.world();
     let server = world.server.upgrade()?;
     let storage = &server.player_data_storage;
-    if storage.save_root()? != &world.level.level_folder.root_folder
+    if storage.save_root()? != world.level.level_folder.root_folder
         || player.get_entity().is_removed()
     {
         return None;
