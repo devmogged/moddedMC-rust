@@ -1903,6 +1903,64 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "journaling not wired yet"]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn ground_take_replays_once_after_restart() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("mmc-ground-take-{}", Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        let owner = "fixture:ground_destination";
+        let id = Uuid::new_v4();
+        let target = Target::Entity(id);
+        let stack = ItemStack::new(1, &Item::DIAMOND).to_nbt().unwrap();
+        let single = Nbt::from(stack.clone()).write_canonical().to_vec();
+        let mut record = NbtCompound::new();
+        record.put_uuid("UUID", id);
+        record.put_string("id", "minecraft:item".into());
+        record.put_compound("Item", stack);
+        let image = crate::menu_checkpoint::transfer::entity::encode("", id, &record).unwrap();
+        let mut disk = DiskImages {
+            values: HashMap::from([(target.clone(), image.clone())]),
+            fail_after: Some(0),
+            ..DiskImages::default()
+        };
+        persist(&path, &HashMap::from([(owner.into(), Vec::new())]))?;
+        let transfer = Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![
+                TransferEdit {
+                    target: target.clone(),
+                    before: Some(image),
+                    after: None,
+                },
+                TransferEdit {
+                    target: Target::Archive(owner.into()),
+                    before: Some(Vec::new()),
+                    after: Some(single.clone()),
+                },
+            ],
+        };
+        assert_eq!(
+            super::commit_persisted_archive_transfer(&path, &transfer, &mut disk),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        assert_eq!(disk.writes, 0);
+        saves().remove(&path);
+        disk.fail_after = None;
+        assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+        assert_eq!(disk.read(&target), Ok(None));
+        assert_eq!(
+            decode(&std::fs::read(&path)?).unwrap(),
+            HashMap::from([(owner.into(), single)])
+        );
+        saves().remove(&path);
+        assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+        assert_eq!(disk.writes, 1);
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn mod_container_insert_replays_once_after_restart() -> std::io::Result<()> {
         let root = std::env::temp_dir().join(format!("mmc-container-insert-{}", Uuid::new_v4()));
