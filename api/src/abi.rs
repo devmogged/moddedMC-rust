@@ -1638,6 +1638,23 @@ pub struct FluidWorldV1Registration {
     pub identity: unsafe extern "C" fn(id: Str, by_bucket: bool, out: Sink) -> bool,
 }
 
+/// Vanilla fluid heights in block units.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FluidHeights {
+    pub own: f32,
+    pub height: f32,
+}
+
+#[repr(C)]
+pub struct FluidWorldV1Geometry {
+    pub base: FluidWorldV1Registration,
+    /// Loaded cell heights; both zero for an empty fluid.
+    pub heights: unsafe extern "C" fn(WorldRef, Pos, *mut FluidHeights) -> bool,
+    /// Clip an absolute segment against this cell's fluid shape. False on miss or unavailable.
+    pub clip: unsafe extern "C" fn(WorldRef, Pos, Vec3, Vec3, *mut Vec3) -> bool,
+}
+
 #[test]
 fn fluid_world_registration_layout() {
     assert_eq!(std::mem::offset_of!(FluidWorldV1Registration, base), 0);
@@ -1647,6 +1664,10 @@ fn fluid_world_registration_layout() {
     );
     assert_eq!(std::mem::offset_of!(FluidWorldV1Registration, identity), 80);
     assert_eq!(size_of::<FluidWorldV1Registration>(), 88);
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Geometry, base), 0);
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Geometry, heights), 88);
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Geometry, clip), 96);
+    assert_eq!(size_of::<FluidWorldV1Geometry>(), 104);
 }
 
 pub const ENTITIES: &str = "moddedmc:entities";

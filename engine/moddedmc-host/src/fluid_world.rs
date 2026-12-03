@@ -10,7 +10,7 @@ use pumpkin_data::{
     block_properties::{WaterCauldronLikeProperties, blocks_movement},
     fluid::Fluid,
 };
-use pumpkin_util::math::position::BlockPos;
+use pumpkin_util::math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3};
 use pumpkin_util::resource_location::{FromResourceLocation, ToResourceLocation};
 use pumpkin_world::tick::TickPriority;
 use pumpkin_world::world::BlockFlags;
@@ -257,27 +257,110 @@ fn commit_vanilla(
     }
 }
 
-pub static FLUID_WORLD: abi::FluidWorldV1Registration = abi::FluidWorldV1Registration {
-    base: abi::FluidWorldV1Registry {
-        base: abi::FluidWorldV1Flow {
-            base: abi::FluidWorldV1TickControl {
-                base: abi::FluidWorldV1 {
-                    size: size_of::<abi::FluidWorldV1Registration>(),
-                    inspect,
-                    schedule_tick,
-                    would_regenerate_source,
-                    water_evaporates,
+pub static FLUID_WORLD: abi::FluidWorldV1Geometry = abi::FluidWorldV1Geometry {
+    base: abi::FluidWorldV1Registration {
+        base: abi::FluidWorldV1Registry {
+            base: abi::FluidWorldV1Flow {
+                base: abi::FluidWorldV1TickControl {
+                    base: abi::FluidWorldV1 {
+                        size: size_of::<abi::FluidWorldV1Geometry>(),
+                        inspect,
+                        schedule_tick,
+                        would_regenerate_source,
+                        water_evaporates,
+                    },
+                    clear_ticks,
                 },
-                clear_ticks,
+                velocity,
             },
-            velocity,
+            registry_id,
+            registry_name,
         },
-        registry_id,
-        registry_name,
+        register_pair: crate::content::register_fluid_pair,
+        identity: crate::content::fluid_identity,
     },
-    register_pair: crate::content::register_fluid_pair,
-    identity: crate::content::fluid_identity,
+    heights,
+    clip,
 };
+
+fn loaded_heights(world: &pumpkin_core::world::World, pos: Pos) -> Option<abi::FluidHeights> {
+    let pos = block_pos(pos);
+    let (fluid, state) = Fluid::fluid_state_of(world.get_block_state_id_if_loaded(&pos)?);
+    if state.is_empty {
+        return Some(abi::FluidHeights::default());
+    }
+    let above = pos.up();
+    // Match get_fluid_height without fetching unloaded terrain.
+    let same_above = if world.is_in_build_limit(above) {
+        fluid.matches_type(Fluid::of_block_state(
+            world.get_block_state_id_if_loaded(&above)?,
+        ))
+    } else {
+        false
+    };
+    Some(abi::FluidHeights {
+        own: state.height,
+        height: if same_above { 1.0 } else { state.height },
+    })
+}
+
+unsafe extern "C" fn heights(raw: WorldRef, pos: Pos, out: *mut abi::FluidHeights) -> bool {
+    // SAFETY: the world is borrowed for the call.
+    let (Some(world), false) = (unsafe { world(raw) }, out.is_null()) else {
+        return false;
+    };
+    let Some(heights) = loaded_heights(world, pos) else {
+        return false;
+    };
+    // SAFETY: the caller supplies a live, aligned output pointer.
+    unsafe { out.write(heights) };
+    true
+}
+
+fn clip_shape(pos: Pos, height: f32, from: abi::Vec3, to: abi::Vec3) -> Option<abi::Vec3> {
+    if height <= 0.0 || !from.0.into_iter().chain(to.0).all(f64::is_finite) {
+        return None;
+    }
+    let [x, y, z] = from.0;
+    let from = Vector3::new(x, y, z);
+    let [x, y, z] = to.0;
+    let to = Vector3::new(x, y, z);
+    let delta = to - from;
+    if delta.length_squared() < EPSILON {
+        return None;
+    }
+    let origin = Vector3::new(f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
+    let bounds = BoundingBox::new(origin, origin + Vector3::new(1.0, f64::from(height), 1.0));
+    // Vanilla VoxelShape.clip first probes slightly along the ray for an inside hit.
+    let probe = from + delta * 0.001;
+    let hit = if bounds.contains(probe) {
+        probe
+    } else {
+        bounds.clip(from, to)?
+    };
+    Some(abi::Vec3([hit.x, hit.y, hit.z]))
+}
+
+unsafe extern "C" fn clip(
+    raw: WorldRef,
+    pos: Pos,
+    from: abi::Vec3,
+    to: abi::Vec3,
+    out: *mut abi::Vec3,
+) -> bool {
+    // SAFETY: the world is borrowed for the call.
+    let (Some(world), false) = (unsafe { world(raw) }, out.is_null()) else {
+        return false;
+    };
+    let Some(hit) =
+        loaded_heights(world, pos).and_then(|heights| clip_shape(pos, heights.height, from, to))
+    else {
+        return false;
+    };
+    // SAFETY: the caller supplies a live, aligned output pointer.
+    unsafe { out.write(hit) };
+    true
+}
 
 unsafe extern "C" fn registry_id(name: Str) -> i32 {
     // SAFETY: the caller lends the identifier for the call.
@@ -579,10 +662,13 @@ mod handler_tests {
             // SAFETY: the identifier and sink are borrowed for these calls.
             unsafe {
                 assert_eq!(
-                    (FLUID_WORLD.base.registry_id)(Str::from(name)),
+                    (FLUID_WORLD.base.base.registry_id)(Str::from(name)),
                     i32::from(fluid.id)
                 );
-                assert!((FLUID_WORLD.base.registry_name)(u32::from(fluid.id), sink));
+                assert!((FLUID_WORLD.base.base.registry_name)(
+                    u32::from(fluid.id),
+                    sink
+                ));
             };
             assert_eq!(out, name);
         }
@@ -594,16 +680,64 @@ mod handler_tests {
         // SAFETY: the identifier and sink are borrowed for these calls.
         unsafe {
             assert_eq!(
-                (FLUID_WORLD.base.registry_id)(Str::from("minecraft:missing")),
+                (FLUID_WORLD.base.base.registry_id)(Str::from("minecraft:missing")),
                 -1
             );
             assert_eq!(
-                (FLUID_WORLD.base.registry_id)(Str::from("missing:water")),
+                (FLUID_WORLD.base.base.registry_id)(Str::from("missing:water")),
                 -1
             );
-            assert!(!(FLUID_WORLD.base.registry_name)(u32::MAX, sink));
+            assert!(!(FLUID_WORLD.base.base.registry_name)(u32::MAX, sink));
         };
         assert!(out.is_empty());
+    }
+
+    #[tokio::test]
+    async fn vanilla_fluid_heights_and_surface_clip() -> std::io::Result<()> {
+        use pumpkin_data::block_properties::{BlockProperties, WaterLikeProperties};
+
+        let folder = std::env::temp_dir().join(format!("moddedmc-fluid-{}", uuid::Uuid::new_v4()));
+        let dimension = Dimension::OVERWORLD.clone();
+        let world = World::load(
+            Level::from_root_folder(
+                &LevelConfig::default(),
+                folder.clone(),
+                0,
+                dimension.clone(),
+            ),
+            Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
+            dimension,
+            default_registry(),
+            Weak::new(),
+        );
+        let pos = Pos { x: 8, y: 64, z: 8 };
+        let chunk = ChunkData::empty_sync(0, 0);
+        for (x, level) in [(8, 0), (9, 1), (10, 8), (12, 4), (15, 7)] {
+            let id = WaterLikeProperties { level }.to_state_id(&Block::WATER);
+            chunk.set_block_absolute_y(x, 64, 8, id);
+        }
+        chunk.set_block_absolute_y(8, 65, 8, Block::AIR.default_state.id);
+        chunk.set_block_absolute_y(9, 65, 8, Block::WATER.default_state.id);
+        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
+        for (x, own, height) in [(8, 8u8, 8u8), (9, 7, 9), (10, 8, 8), (12, 4, 4), (15, 1, 1)] {
+            let pos = Pos { x, ..pos };
+            let heights =
+                loaded_heights(&world, pos).ok_or_else(|| std::io::Error::other("loaded fluid"))?;
+            assert!((heights.own - f32::from(own) / 9.0).abs() < f32::EPSILON);
+            assert!((heights.height - f32::from(height) / 9.0).abs() < f32::EPSILON);
+            let x = f64::from(x) + 0.5;
+            let hit = clip_shape(
+                pos,
+                heights.height,
+                abi::Vec3([x, 66.0, 8.5]),
+                abi::Vec3([x, 64.0, 8.5]),
+            )
+            .ok_or_else(|| std::io::Error::other("expected surface hit"))?;
+            assert!((hit.0[1] - (64.0 + f64::from(heights.height))).abs() < EPSILON);
+        }
+        world.level.shutdown().await;
+        drop(world);
+        std::fs::remove_dir_all(folder)
     }
 
     #[tokio::test]
