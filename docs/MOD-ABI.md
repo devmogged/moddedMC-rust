@@ -119,6 +119,28 @@ Versioning:
 
 The Rust SDK checks the host's size before reading `get_interface` and checks the returned table's size before using its functions. Require interfaces in `Mod::start` to refuse startup with a log line naming the missing interface.
 
+`moddedmc:enchantments` v1 is a separate 24-byte table (64-bit), with
+`snapshot(item, ctx, visit)` at offset 8 and `item_enchantability(item)`
+at offset 16. The snapshot visits the merged enchantment registry in network
+order (vanilla entries retain their slots, new datapack entries are appended).
+Each visit borrows the canonical ID, a 36-byte C metadata value (eight i32
+fields followed by u32 flags at offset 32), and the resolved exclusive ID
+array. Costs are base plus per-level increment times level minus one; minimum
+level is one. The flags are curse (1), treasure (2), discoverable through
+`minecraft:in_enchanting_table` (4), supported item (8), and primary item (16).
+Item and exclusivity holder sets resolve the effective datapack tags; omitted
+primary items inherit supported items. Plain books are eligible for either
+item predicate; pass an empty item to omit both predicates. Unknown items,
+unloaded or invalid metadata, or an oversized registry fail without visiting
+any entries. Item enchantability reads the default item component, returning
+zero for known items without it and -1 for unknown items.
+
+SDK: `enchantments::require()`, `snapshot(Some(item_id))` (or `None` to omit
+item predicates), `Snapshot::entries`, `get`, `compatible` and
+`item_enchantability`. Compatibility rejects equal IDs and either direction
+of the exclusive set; an unknown ID returns None. All copied snapshot data
+is read-only with respect to the server. Refresh after datapack reloads.
+
 ### Version 1 tables
 
 | Interface | Function | Contract |
@@ -235,6 +257,8 @@ To use the vanilla wall placement and neighbor rules, register the complete wall
 
 To register a two-block sliding door, provide all 64 iron-door physics states twice, with the same facing, half, hinge, open and powered values and an additional boolean `visible`. Start with a closed, unpowered, visible lower half. Use the closed iron template's shape for the closed visible state and register the open shape for the other states. The host places the upper half, updates both halves together, accepts hand use and wind charges, and pairs matching opposing hinges. Use lower-half loot and the `minecraft:doors` block tag for door placement and AI. Waxed copper door wire states carry the model independently of the physical state.
 
+To opt a content block into native candle behaviour, add it to the `minecraft:candles` block tag in the mod datapack. Register all 16 combinations of `candles=1..4`, `lit=true/false` and `waterlogged=true/false`, with the dry, unlit single candle first. Use matching candle physics templates for waterlogging and luminance (three per lit candle); state order otherwise does not matter. The tag enables stacking, support checks, ignition by vanilla ignition items and burning projectiles, and extinguishing by empty hand, water or wind charges. Extinguishing emits smoke; the mod supplies its models and any custom ambient particles. No new ABI table entries are required.
+
 ### Real content tables
 
 | Interface | Function | Contract |
@@ -242,6 +266,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | `moddedmc:content` v1 (appended at offset 96) | `set_model_tint(reg, block, index, kind, rgb, item_rgb)` | Declare a model tint index for a staged block. Kind 0 is fixed RGB; 1, 2 and 3 use biome grass, foliage and water respectively. The item fallback is RGB; undeclared item indices default to white. |
 | `moddedmc:content` v1 (appended at offset 104) | `set_glass_render(reg, block, layer)` | Opt a staged glass-like native block into cutout (0) or translucent (1) chunk rendering, full shade brightness and suppression of faces between identical states. Use a non-solid-render physical glass template and a native block model; distinct states reserve distinct carrier IDs. SDK: `Content::require_glass_render()` and `set_glass_render(..., translucent)`. |
 | `moddedmc:content` v1 (appended at offset 120) | `set_state_shapes(reg, selector, collision, collision_count, outline, outline_count, callback)` | Replace the collision and selection geometry of an exact staged state. Each array contains up to 32 finite `CollisionBox` values in block units (bounds from -1 to 2; min strictly below max). Empty arrays mean empty shapes. The optional synchronous movement collision callback receives the borrowed world and entity, state, position, feet height, sneaking and player flags; writes up to the supplied capacity and returns the count (zero means no collision; `usize::MAX` or invalid output falls back to static collision). It must not mutate the world or retain borrowed references. Context-free queries use the static shapes. SDK: `Content::require_state_shapes()` and `set_state_shapes(...)`. Existing integer `ShapeBox` definitions are unchanged. |
+| `moddedmc:content` v1 (appended at offset 128) | `set_block_itemless(reg, block, alias)` | Suppress the generated item for a staged block. An empty alias means air; otherwise pick-block and asItem resolve an existing item by identifier after registration. The block's states, entity, models and loot remain independent. An unknown alias fails registry initialization. Require this field before staging blocks that need it. |
 | `moddedmc:content` v1 | `add_block(reg, definition)` | Stage the block, its item, its block entity name and 1 to 1,024 ordered states. The first state is the default. States provide exact property strings, a vanilla physics template, optional collision and outline boxes in sixteenths, model resource locations, and a display orientation. |
 | `moddedmc:block_physics` v1 | `set(reg, block, hardness, blast_resistance, tool_required, sound_from)` | Override physical properties on an already staged custom block. Blast resistance must be finite and nonnegative; the native explosion calculator uses it together with fluid resistance. SDK: `block_physics::require()?.set(...)`. |
 | | `set_block_material(reg, block, material)` | Copy a vanilla block's hardness, blast resistance, place and step sounds, note instrument, tool requirement, and map color to a staged content block. Geometry and waterlogging come from its physical states. The definition can override hardness and set a named vanilla map color. Appended: check `Content::require_block_material()`. |
@@ -301,6 +326,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `lectern_book_snapshot(world, pos, state, incarnation, page, out)` | Byte 568. Read an occupied loaded lectern's exact state, process-local identity, current page and serialized stack NBT. False if absent, unloaded or invalid. Require `WorldExtension::LecternBooks`. |
 | | `compare_lectern_book(world, pos, state, incarnation, expected_page, expected, replacement, page)` | Byte 576. Replace a single writable/written book in the same live lectern only when the exact snapshot matches. Rejects empty, malformed or stale input and clamps the new page. Updates the existing inventory, persistence and redstone; open screens observe the same inventory and page. |
 | | `structure_bounds_at(world, pos, structure, index, start, pieces, capacity)` | Byte 584. Read an indexed generated start referenced by the loaded chunk, with inclusive integer start and piece bounds (24-byte `StructureBounds`: min/max `Pos`). Returns total piece count and writes at most capacity pieces (0 capacity queries count); -1 for unavailable, unknown ID, old chunks without saved snapshots or invalid/unloaded position, -2 for disabled structure generation, -3 for no matching start at index. Enumerate from index 0. No chunk loading or structure generation. Require `WorldExtension::StructureBounds`. |
+| | `compare_transition(world, update, expected, event, event_position, source)` | Byte 592. Atomically compare and replace an exact loaded state, including across block types, with normal native replacement behavior and caller-selected `UPDATE_ALL`, `UPDATE_MOVED`, and `UPDATE_KNOWN_SHAPE` bits. Shape resolution is unsupported. An empty event ID skips emission; otherwise dispatch one native game event after the successful write, using a finite position and a loaded same-world source entity ID (or -1). Stale, unchanged, invalid or unavailable inputs return false without writing or emitting. Native plugin event cancellation still applies. Require `WorldExtension::CompareTransition`; SDK `World::compare_transition` takes an optional event tuple. |
 | | `collision_shape(world, position, out, capacity)` | Vanilla `BlockState.getCollisionShape(level, pos)` with an empty context, as f64 boxes relative to the block (random offset included); returns the box count, -1 when unloaded. Appended: require `WorldExtension::CollisionShape`. |
 | | `describe_state(state, out)` | The full `namespace:block[key=value,...]` selector `Content::state` reads back, every property included. False for an unknown state. Appended: require `WorldExtension::DescribeState`. |
 | | `fluid_id(world, position, out)` | Vanilla `FluidState.getType()` registry id, the source id for waterlogged and aquatic blocks, `minecraft:empty` for none. False when unloaded. Appended: require `WorldExtension::FluidId`. |
@@ -318,6 +344,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `velocity(world, position, out)` | Read the flow vector at a loaded vanilla fluid cell. A dry cell gives zero. The appended entry is available through `fluid_world::require_flow()`. |
 | | `registry_id(fluid)`, `registry_name(id, out)` | Appended live fluid registry queries, including distinct source and flowing fluid IDs. Forward lookup takes a canonical namespaced identifier and returns -1 if unknown; zero is valid (`minecraft:empty`). Reverse lookup emits UTF-8 at sink key zero and returns false for unknown IDs. Require `fluid_world::require_registry()`; the SDK returns `Option<u32>` and `Option<String>`. IDs belong to the active registry, not bucket items or block states. Native custom-fluid registration is tracked by #406. |
 | | `register_pair(reg, source, flowing, bucket)`, `identity(id, by_bucket, out)` | Declare distinct source and flowing resource IDs in the same namespace as an already staged filled bucket item. Duplicate fluid IDs or bucket bindings are rejected. Successful mod registration commits the declaration at world startup; look up either fluid ID or the bucket ID (sink keys 0/1/2 return source/flowing/bucket). Require the appended table with `fluid_world::require_registration()`. This registers identity metadata only; native numeric fluid IDs, world states, bucket placement/pickup, ticking and rendering are not yet provided. |
+| | `heights(world, position, out)`, `clip(world, position, from, to, out)` | Appended vanilla fluid geometry, available through `fluid_world::require_geometry()`. Heights are the fluid state's own height and world-aware height in block units (1 when matching fluid is above, zero for dry cells). Clip returns the first vanilla fluid-shape hit in absolute coordinates for the supplied cell only, including the vanilla inside-hit probe. False on miss, invalid segment or unavailable cell; no block/entity clipping or chunk loads. SDK returns optional heights or hit position. |
 | `moddedmc:loaded_volume` v1 | `inspect(world, bounds, ignored_blocks, ignored_count, out)` | Inspect native block collision and water intersecting an absolute world-space box. False means invalid bounds, an unknown excluded block, or unavailable terrain, including the margin needed for overhanging collision shapes. Never loads a chunk. Use `loaded_volume::require()` and `inspect` in the SDK. |
 | `moddedmc:loaded_volume` v2 | `inspect_rotated(world, bounds, yaw_degrees, ignored_blocks, ignored_count, out)` | Same guarantees as v1, with exact horizontal footprint clipping against native collision shapes and fluid heights. Bounds describe the box before rotation about its vertical center axis; positive yaw rotates +X toward +Z. Retains the v1 query. Require with `loaded_volume::require_rotated()`. |
 | `moddedmc:volume_contacts` v1 | `blocks(world, volume, blocks, block_count, out, capacity)`, `entities(world, volume, except, out, capacity)` | Exact positive-volume intersections with matching block cells (including non-solid plants) or native live non-spectator entity bodies. Returns total count, or `usize::MAX` for invalid/unavailable input; never loads terrain. SDK `loaded_volume::require_contacts()` rejects incomplete results. Caller owns any additional multipart or custom hull geometry and chooses effects such as ice replacement. |
@@ -352,6 +379,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | `moddedmc:interaction` v1 extension | `on_vanilla_use_on_block(reg, callback)` | Stage one callback per mod for vanilla items at the same item-use phase, before the item's built-in behavior. Returning `PASS` leaves the stack and world unchanged and continues to the next callback, then vanilla. The first handled result ends item dispatch. Require `InteractionExtension::VanillaItemUse` before registration. |
 | | `place_held_block(player, clicked, face)` | Place the current hand's block during a content block use through the normal player placement pipeline. The caller spends the item for each successful placement. Require `InteractionExtension::PlaceHeldBlock`. |
 | | `on_item_use(reg, callback)` | Normal use for this mod's items. Borrows both hand stacks and passes the initial outline ray hit. Return 0 to continue default dispatch, -1 to handle the action, or a positive tick count on start to enter timed use. Finish and release receive the original hand only while it still holds the original item and components. A handled finish replaces default consumption. Require `InteractionExtension::ItemUse`. |
+| | `on_item_use_stages(reg, callback)` | Appended at byte 304. Alternative to `on_item_use`, with an additional elapsed-ticks argument and `ITEM_USE_TICK` (3). Start receives zero, tick receives 1 through the duration, finish receives the duration and release receives the number of completed use ticks. Tick and release are suppressed if the original hand stack or selected main-hand slot has changed. A handled tick can update the active stack's components and continue the timer. Require `InteractionExtension::ItemUseStages`; legacy callbacks never receive tick. |
 | | `item_use_animation(reg, item, ticks)` | Add held-use prediction to the stock Java view of a registered standalone item. The client can release early. The server still uses the callback's timer and never consumes the rendered carrier. Require `InteractionExtension::ItemUse`. |
 | | `UseBlock::action_bar(text)`, `ItemUse::action_bar(text)` | Send an action bar message to the player using a block or item. The SDK checks the appended field and skips the message on older hosts. |
 | | `on_melee_damage(reg, callback)` | Appended. Require `InteractionExtension::MeleeDamage`. The item's owning mod can modify a player's direct melee damage before target defenses. The callback receives the item ID, the target's registered mod mob ID (empty for vanilla), and the damage. Invalid return values preserve the original damage. |
@@ -834,6 +862,16 @@ notifies a mod after a player successfully places one of its registered blocks.
 The callback borrows the world and player and receives the placed state and
 position. The block entity has been initialized when the callback runs.
 Commands and world generation use their own placement paths.
+
+`moddedmc:interaction.block_item_placed` (`InteractionExtension::BlockItemPlaced`)
+registers one `on_block_item_placed` callback per mod for successful Java player
+placement of its content block items. It supplies the world, player, final
+position and state, the placing hand, original stack NBT (before consumption),
+and the mutable remaining stack after the survival decrement (unchanged count
+in creative). Edit the supplied stack rather than the inventory slot; it is
+written back to the placing hand after the callback. Failed or denied placements
+do not call it. A consumed last item has count zero; use the original NBT to
+restore placed block entity data in that case. All borrows are callback-scoped.
 
 ## Arrow ammunition (`moddedmc:arrow_ammo` v1)
 
@@ -1499,6 +1537,7 @@ an actor across saves. Spawn rejects an already loaded UUID.
 | Extension | Operation | Contract |
 | --- | --- | --- |
 | Journaled spawn (appended at byte 128, after `set_data_journaled`) | `spawn_journaled(settings, player, slots, count, archive, block)` | Require `Actors::require_journaled_spawn()`. Select exactly one source via `SpawnSource`: player main/offhand slot debits, a registered persisted archive preimage and replacement, or a mod block entity preimage and replacement. The actor UUID must be new and its nonempty opaque payload must account for the removed inventory. The host journals the exact source and full actor record, retires the debit before publishing the actor, and recovers the same UUID after a restart. False means no decision was committed; after a committed decision an incomplete apply requires recovery. A true result may precede the actor's Loaded event. Never repeat the spawn or separately debit the source. Legacy spawn remains live-only. |
+| Item spawn conversion (appended at byte 136) | `on_item_spawn(reg, width, height, physics, plan)` | Require `Actors::require_item_spawn()`; register after the actor kind. The pure planner receives the complete canonical saved stack of a newly spawned item in the mod's namespace. Return false to retain the item, or true and emit one nonempty actor payload at sink key zero accounting for the entire stack. The replacement preserves UUID, entity ID, position and velocity; the original is published if actor preparation or spawn fails. Empty, aged and infinite-pickup-delay items are excluded, as are silent publications and chunk restores. The planner must not mutate world state or debit the drop. This is live spawn replacement, not an independent crash-atomic transaction. |
 
 Actor events borrow the world and actor. The host delivers `Loaded` when a
 carrier joins the world, `Tick` after the world's parallel entity workers
@@ -2360,4 +2399,7 @@ identical publishes do not resend it. A null snapshot clears presentation for
 previous viewers still tracking the chunk when they leave range, the block
 entity is removed or the mod clears it. Clients discard state on chunk or world
 unload. Snapshots are transient; mods republish when their block entities load.
-Client rendering is independent of this interface.
+Client rendering is independent of this interface. The companion recognizes
+the optional snapshot field `item_model`, a resource-pack item model ID
+(for example `"example:station/tool"`). It displays that model centered
+1.25 blocks above the block origin; omitting the field hides the item.

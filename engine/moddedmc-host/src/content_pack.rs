@@ -64,6 +64,7 @@ pub struct BlockAssets {
     pub model_tints: BTreeMap<u8, ModelTint>,
     pub id: String,
     pub item_model: String,
+    pub has_item: bool,
     pub states: Vec<StateAssets>,
 }
 
@@ -276,11 +277,13 @@ fn build_pack(
         let Some((namespace, path)) = block.id.split_once(':') else {
             continue;
         };
-        pack.tinted_item(
-            &format!("assets/{namespace}/items/{path}.json"),
-            &block.item_model,
-            &block.model_tints,
-        )?;
+        if block.has_item {
+            pack.tinted_item(
+                &format!("assets/{namespace}/items/{path}.json"),
+                &block.item_model,
+                &block.model_tints,
+            )?;
+        }
         if let Some(first) = block.states.first().filter(|assets| assets.wall.is_some()) {
             let id = pack.wall_item(namespace, path, &first.model)?;
             extend_wall_overlays(&mut display_models, registered, &block.states, &id);

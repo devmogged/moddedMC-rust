@@ -66,8 +66,11 @@ fn gun_components(durability: u16, bayonet: bool, scoped: bool) -> Value {
         components.insert(
             "minecraft:attribute_modifiers".into(),
             Value::List(vec![
-                modifier("attack_damage", 4.0),
-                modifier("attack_speed", -2.0),
+                modifier(
+                    "attack_damage",
+                    f64::from(crate::config::get().bayonet_damage) - 1.0,
+                ),
+                modifier("attack_speed", crate::config::get().bayonet_speed - 4.0),
             ]),
         );
     }

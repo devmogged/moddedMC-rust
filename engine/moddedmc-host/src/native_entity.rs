@@ -13,12 +13,13 @@ use pumpkin_core::{
     entity::{
         Entity, EntityBase, RemovalReason,
         interaction::{InteractionBehavior, InteractionEntity},
+        item::ItemEntity,
         player::Player,
     },
     world::World,
 };
 use pumpkin_data::entity::EntityType;
-use pumpkin_nbt::tag::NbtTag;
+use pumpkin_nbt::{Nbt, tag::NbtTag};
 use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
 use uuid::Uuid;
 
@@ -36,6 +37,7 @@ struct Kind {
     callback: abi::NativeEntityCallback,
     use_item: Option<abi::UseMobFn>,
     damage: Option<DamageCallback>,
+    item_spawn: Option<ItemSpawn>,
 }
 
 #[derive(Clone, Copy)]
@@ -44,6 +46,15 @@ pub struct Registration {
     callback: abi::NativeEntityCallback,
     use_item: Option<abi::UseMobFn>,
     damage: Option<DamageCallback>,
+    item_spawn: Option<ItemSpawn>,
+}
+
+#[derive(Clone, Copy)]
+struct ItemSpawn {
+    width: f32,
+    height: f32,
+    physics: bool,
+    callback: abi::NativeActorItemSpawnFn,
 }
 
 #[derive(Clone, Copy)]
@@ -56,15 +67,15 @@ type KindMap = HashMap<&'static str, Kind>;
 static NEXT_KIND: AtomicU64 = AtomicU64::new(1);
 static KINDS: LazyLock<Mutex<KindMap>> = LazyLock::new(Mutex::default);
 
-pub static NATIVE_ENTITIES: abi::NativeEntitiesV1JournaledSpawn =
-    abi::NativeEntitiesV1JournaledSpawn {
+pub static NATIVE_ENTITIES: abi::NativeEntitiesV1ItemSpawn = abi::NativeEntitiesV1ItemSpawn {
+    base: abi::NativeEntitiesV1JournaledSpawn {
         base: abi::NativeEntitiesV1JournaledData {
             base: abi::NativeEntitiesV1DamageDetails {
                 base: abi::NativeEntitiesV1Combat {
                     base: abi::NativeEntitiesV1Seats {
                         visual: abi::NativeEntitiesV1Visual {
                             base: abi::NativeEntitiesV1 {
-                                size: size_of::<abi::NativeEntitiesV1JournaledSpawn>(),
+                                size: size_of::<abi::NativeEntitiesV1ItemSpawn>(),
                                 register: stage,
                                 spawn,
                                 data,
@@ -87,7 +98,9 @@ pub static NATIVE_ENTITIES: abi::NativeEntitiesV1JournaledSpawn =
             set_data_journaled: crate::player_transactions::set_actor_data_journaled,
         },
         spawn_journaled: crate::player_transactions::spawn_journaled,
-    };
+    },
+    on_item_spawn,
+};
 
 type ClickedHit = Option<(i32, [f64; 3])>;
 thread_local! {
@@ -288,6 +301,7 @@ unsafe extern "C" fn stage(reg: Reg, callback: abi::NativeEntityCallback, out: *
         callback,
         use_item: None,
         damage: None,
+        item_spawn: None,
     });
     // SAFETY: the registration borrows the output for this call.
     unsafe { out.write(id) };
@@ -300,6 +314,7 @@ pub fn register(owner: &'static str, binding: Option<Registration>) {
         callback,
         use_item,
         damage,
+        item_spawn,
     }) = binding
     {
         lock(&KINDS).insert(
@@ -310,9 +325,105 @@ pub fn register(owner: &'static str, binding: Option<Registration>) {
                 callback,
                 use_item,
                 damage,
+                item_spawn,
             },
         );
+        if item_spawn.is_some() {
+            let _ = pumpkin_core::world::install_item_spawn_replacement(replace_item_spawn);
+        }
     }
+}
+
+unsafe extern "C" fn on_item_spawn(
+    reg: Reg,
+    width: f32,
+    height: f32,
+    physics: bool,
+    callback: abi::NativeActorItemSpawnFn,
+) -> i32 {
+    if !(0.001..=16.0).contains(&width) || !(0.001..=16.0).contains(&height) {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: reg is the active registration.
+    let Some(actor) = (unsafe { native::staging(reg) }).native_actor.as_mut() else {
+        return code::INVALID_DEFINITION;
+    };
+    if actor.item_spawn.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    actor.item_spawn = Some(ItemSpawn {
+        width,
+        height,
+        physics,
+        callback,
+    });
+    code::OK
+}
+
+#[derive(Default)]
+struct ItemSpawnPayload {
+    bytes: Option<Vec<u8>>,
+    invalid: bool,
+}
+
+unsafe extern "C" fn collect_item_spawn_payload(ctx: *mut std::ffi::c_void, key: u64, value: Str) {
+    // SAFETY: the host owns the sink context for the synchronous callback.
+    let output = unsafe { &mut *ctx.cast::<ItemSpawnPayload>() };
+    if output.invalid
+        || output.bytes.is_some()
+        || key != 0
+        || value.len == 0
+        || value.len > abi::MAX_ENTITY_DATA_BYTES
+        || value.ptr.is_null()
+    {
+        output.invalid = true;
+        return;
+    }
+    // SAFETY: the callback borrows readable payload bytes until put returns.
+    output.bytes = Some(unsafe { value.bytes() }.to_vec());
+}
+
+fn replace_item_spawn(item: &ItemEntity) -> Option<Arc<dyn EntityBase>> {
+    let (kind, plan, bytes) = {
+        let stack = lock(item.get_item_stack());
+        if stack.is_empty() {
+            return None;
+        }
+        let (owner, _) = stack.item.registry_key.split_once(':')?;
+        let kind = lock(&KINDS).get(owner).copied()?;
+        let plan = kind.item_spawn?;
+        let bytes = Nbt::from(stack.to_nbt()?).write_canonical();
+        if bytes.len() > abi::MAX_STACK_BYTES {
+            return None;
+        }
+        (kind, plan, bytes)
+    };
+    let mut output = ItemSpawnPayload::default();
+    let sink = abi::Sink {
+        ctx: (&raw mut output).cast(),
+        put: collect_item_spawn_payload,
+    };
+    // SAFETY: the stack bytes and sink are borrowed until the callback returns.
+    if !unsafe { (plan.callback)(Str::new(&bytes), sink) } || output.invalid {
+        return None;
+    }
+    let data = output.bytes?;
+    let entity = item.get_entity();
+    let world = entity.world.load();
+    let position = entity.pos.load();
+    let settings = abi::NativeEntitySpawn {
+        world: Arc::as_ptr(&world).cast(),
+        kind: kind.id,
+        uuid: *entity.entity_uuid.as_bytes(),
+        position: abi::Vec3([position.x, position.y, position.z]),
+        width: plan.width,
+        height: plan.height,
+        physics: plan.physics,
+        data: Str::new(&data),
+    };
+    let (_, actor) = prepare_spawn_with_id(&settings, Some(entity.entity_id))?;
+    actor.entity.set_velocity(entity.velocity.load());
+    Some(actor)
 }
 
 pub unsafe extern "C" fn on_use_actor(reg: Reg, callback: abi::UseMobFn) -> i32 {
@@ -519,6 +630,13 @@ unsafe extern "C" fn spawn(settings: *const abi::NativeEntitySpawn) -> bool {
 pub fn prepare_spawn(
     settings: &abi::NativeEntitySpawn,
 ) -> Option<(Arc<World>, Arc<InteractionEntity>)> {
+    prepare_spawn_with_id(settings, None)
+}
+
+fn prepare_spawn_with_id(
+    settings: &abi::NativeEntitySpawn,
+    entity_id: Option<i32>,
+) -> Option<(Arc<World>, Arc<InteractionEntity>)> {
     let id = Uuid::from_bytes(settings.uuid);
     let [x, y, z] = settings.position.0;
     let position = Vector3::new(x, y, z);
@@ -543,12 +661,19 @@ pub fn prepare_spawn(
     {
         return None;
     }
-    let carrier = InteractionEntity::new(Entity::from_uuid(
-        id,
-        world.clone(),
-        position,
-        &EntityType::INTERACTION,
-    ));
+    let entity = entity_id.map_or_else(
+        || Entity::from_uuid(id, world.clone(), position, &EntityType::INTERACTION),
+        |entity_id| {
+            Entity::from_uuid_with_id(
+                entity_id,
+                id,
+                world.clone(),
+                position,
+                &EntityType::INTERACTION,
+            )
+        },
+    );
+    let carrier = InteractionEntity::new(entity);
     carrier.set_width(settings.width);
     carrier.set_height(settings.height);
     carrier

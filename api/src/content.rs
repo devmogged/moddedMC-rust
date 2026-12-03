@@ -421,6 +421,7 @@ pub enum WorldExtension {
     /// Current difficulty, generator sea level and native block occlusion.
     MobWorldQueries,
     LoadedSafeLanding,
+    CompareTransition,
 }
 
 /// The world's current Minecraft difficulty.
@@ -650,6 +651,10 @@ impl WorldExtension {
             Self::LecternBooks => (
                 std::mem::offset_of!(abi::BlockWorldV1, compare_lectern_book),
                 "moddedmc:block_world.compare_lectern_book",
+            ),
+            Self::CompareTransition => (
+                std::mem::offset_of!(abi::BlockWorldV1, compare_transition),
+                "moddedmc:block_world.compare_transition",
             ),
         }
     }
@@ -1165,6 +1170,39 @@ impl Content {
         })
     }
 
+    /// Require itemless block registration before staging blocks.
+    pub fn require_block_itemless(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_block_itemless))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_block_itemless",
+                version: 1,
+            })
+    }
+
+    /// Suppress the generated item for a staged block. Pick-block and asItem
+    /// return the existing alias item, or air when no alias is supplied.
+    pub fn set_block_itemless(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+        alias: Option<&str>,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_block_itemless))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the field is size checked and the registration and ids are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_block_itemless).read())(
+                reg.reg,
+                s(id),
+                s(alias.unwrap_or_default()),
+            )
+        })
+    }
+
     /// Set a staged block's material independently of its physical state shapes.
     pub fn set_block_material(
         self,
@@ -1405,6 +1443,38 @@ impl World<'_> {
             && unsafe {
                 ((&raw const (*self.api.ptr).compare_state).read())(self.raw, pos, expected, next)
             }
+    }
+
+    /// Replace an exact loaded state, including across block types, with native update flags.
+    /// If supplied, dispatch the game event only after a successful write.
+    /// Supports UPDATE_ALL, UPDATE_MOVED and UPDATE_KNOWN_SHAPE bits, not shape resolution.
+    pub fn compare_transition(
+        self,
+        update: BlockUpdate,
+        expected: u32,
+        event: Option<(&str, [f64; 3], Option<i32>)>,
+    ) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, compare_transition))
+        else {
+            return false;
+        };
+        if event.is_some_and(|(id, _, _)| id.is_empty()) {
+            return false;
+        }
+        let (id, position, source) = event.unwrap_or(("", [0.0; 3], None));
+        // SAFETY: the appended entry is present; world and event string are borrowed for the call.
+        unsafe {
+            ((&raw const (*api).compare_transition).read())(
+                self.raw,
+                update,
+                expected,
+                s(id),
+                abi::Vec3(position),
+                source.unwrap_or(-1),
+            )
+        }
     }
 
     /// Invoke native fertilization, including block-specific growth and plugin events.

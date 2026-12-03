@@ -17,9 +17,11 @@ use pumpkin_core::{
         CanUpdateAtArgs, EmitsRedstonePowerArgs, ExplodeArgs, GetComparatorOutputArgs,
         GetRedstonePowerArgs, GetStateForNeighborUpdateArgs, ItemInputArgs, ItemOutputArgs,
         ItemOutputCandidatesArgs, NormalUseArgs, OnEntityCollisionArgs, OnLandedUponArgs,
-        OnNeighborUpdateArgs, OnPlaceArgs, OnScheduledTickArgs, PathComputationType, PlacedArgs,
-        PlayerPlacedArgs, PlayerWillDestroyArgs, RandomTickArgs, UseWithItemArgs,
+        OnNeighborUpdateArgs, OnPlaceArgs, OnProjectileHitArgs, OnScheduledTickArgs,
+        PathComputationType, PlacedArgs, PlayerPlacedArgs, PlayerWillDestroyArgs, RandomTickArgs,
+        UseWithItemArgs,
         blocks::{
+            candles::CandleBlock,
             iron_bars::IronBarsBlock,
             ladder::LadderBlock,
             redstone::{block_receives_redstone_power, get_redstone_power},
@@ -62,7 +64,7 @@ use pumpkin_data::{
     item_stack::ItemStack,
     map_color::MapColor,
     sound::Sound,
-    tag,
+    tag::{self, Taggable},
 };
 use pumpkin_nbt::{Nbt, compound::NbtCompound};
 use pumpkin_protocol::java::server::play::SUseItemOn;
@@ -102,6 +104,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_glass_render,
     on_can_survive,
     set_state_shapes,
+    set_block_itemless,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -231,6 +234,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     lectern_book_snapshot,
     compare_lectern_book,
     structure_bounds_at,
+    compare_transition,
 };
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
@@ -874,6 +878,85 @@ unsafe extern "C" fn compare_state(raw: WorldRef, pos: Pos, expected: u32, next:
         .is_some()
 }
 
+unsafe extern "C" fn compare_transition(
+    raw: WorldRef,
+    update: BlockUpdate,
+    expected: u32,
+    event: Str,
+    position: abi::Vec3,
+    source: i32,
+) -> bool {
+    // SAFETY: the world handle is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return false;
+    };
+    // SAFETY: the event bytes are borrowed for this call.
+    let Ok(event) = std::str::from_utf8(unsafe { event.bytes() }) else {
+        return false;
+    };
+    compare_transition_in_world(&world, update, expected, event, position, source)
+}
+
+pub fn compare_transition_in_world(
+    world: &Arc<World>,
+    update: BlockUpdate,
+    expected: u32,
+    event: &str,
+    abi::Vec3([x, y, z]): abi::Vec3,
+    source: i32,
+) -> bool {
+    use pumpkin_core::world::game_event::GameEventContext;
+    use pumpkin_data::game_event::GameEvent;
+
+    let (Some(expected), Some(next), Some(flags)) = (
+        BlockStateId::from_runtime_id(expected),
+        BlockStateId::from_runtime_id(update.state),
+        native_write_flags(update.flags),
+    ) else {
+        return false;
+    };
+    if expected == next {
+        return false;
+    }
+    let event = if event.is_empty() {
+        None
+    } else {
+        let Some(kind) = GameEvent::from_name(event) else {
+            return false;
+        };
+        if ![x, y, z].into_iter().all(f64::is_finite) {
+            return false;
+        }
+        let source = if source == -1 {
+            None
+        } else {
+            let Some(entity) = world.get_entity_by_id(source) else {
+                return false;
+            };
+            Some(entity)
+        };
+        Some((kind, source))
+    };
+    if world
+        .set_block_state_if(&block_pos(update.position), next, flags, |current| {
+            current == expected
+        })
+        .is_none()
+    {
+        return false;
+    }
+    if let Some((kind, source)) = event {
+        world.emit_game_event_with_context(
+            kind.name(),
+            Vector3::new(x, y, z),
+            &GameEventContext {
+                source_entity: source.as_deref(),
+            },
+        );
+    }
+    true
+}
+
 unsafe extern "C" fn dimension_id(raw: WorldRef) -> Str {
     // SAFETY: the world handle is borrowed for the synchronous callback.
     unsafe { world(raw) }.map_or(Str::EMPTY, |world| {
@@ -1395,6 +1478,7 @@ pub struct Registration {
     entity: String,
     default_entity: bool,
     item_model: String,
+    item_alias: Option<String>,
     item_components: Option<DefaultComponents>,
     states: Vec<RegisteredState>,
     material: Option<BlockMaterial>,
@@ -1498,12 +1582,13 @@ struct Runtime {
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
-    item_use: BTreeMap<usize, abi::ItemUseFn>,
+    item_use: BTreeMap<usize, ItemUseCallback>,
     vanilla_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     bonemeal: BTreeMap<usize, abi::BonemealFn>,
     use_item: BTreeMap<usize, abi::UseItemFn>,
     use_living: BTreeMap<usize, abi::UseMobFn>,
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
+    block_item_placed: BTreeMap<usize, abi::BlockItemPlacedFn>,
     player_block_permission: BTreeMap<usize, abi::PlayerBlockPermissionFn>,
     melee_damage: BTreeMap<usize, abi::MeleeDamageFn>,
     use_block: BTreeMap<usize, abi::UseBlockFn>,
@@ -1527,12 +1612,13 @@ pub struct Hooks {
     pub entity_inside: Option<abi::EntityInside>,
     pub use_on_block: Option<abi::UseOnBlockFn>,
     pub pre_use_on_block: Option<abi::UseOnBlockFn>,
-    pub item_use: Option<abi::ItemUseFn>,
+    pub item_use: Option<ItemUseCallback>,
     pub vanilla_use_on_block: Option<abi::UseOnBlockFn>,
     pub bonemeal: Option<abi::BonemealFn>,
     pub use_item: Option<abi::UseItemFn>,
     pub use_living: Option<abi::UseMobFn>,
     pub player_placed: Option<abi::PlayerPlacedFn>,
+    pub block_item_placed: Option<abi::BlockItemPlacedFn>,
     pub player_block_permission: Option<abi::PlayerBlockPermissionFn>,
     pub melee_damage: Option<abi::MeleeDamageFn>,
     pub use_block: Option<abi::UseBlockFn>,
@@ -1555,12 +1641,13 @@ struct Pending {
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
-    item_use: BTreeMap<usize, abi::ItemUseFn>,
+    item_use: BTreeMap<usize, ItemUseCallback>,
     vanilla_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     bonemeal: BTreeMap<usize, abi::BonemealFn>,
     use_item: BTreeMap<usize, abi::UseItemFn>,
     use_living: BTreeMap<usize, abi::UseMobFn>,
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
+    block_item_placed: BTreeMap<usize, abi::BlockItemPlacedFn>,
     player_block_permission: BTreeMap<usize, abi::PlayerBlockPermissionFn>,
     melee_damage: BTreeMap<usize, abi::MeleeDamageFn>,
     use_block: BTreeMap<usize, abi::UseBlockFn>,
@@ -1587,6 +1674,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     use_item: BTreeMap::new(),
     use_living: BTreeMap::new(),
     player_placed: BTreeMap::new(),
+    block_item_placed: BTreeMap::new(),
     player_block_permission: BTreeMap::new(),
     melee_damage: BTreeMap::new(),
     use_block: BTreeMap::new(),
@@ -1939,6 +2027,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         entity: if entity.is_empty() { id } else { entity }.into(),
         default_entity: entity.is_empty(),
         item_model: item_model.into(),
+        item_alias: None,
         item_components: None,
         states: registered,
         material: None,
@@ -2556,6 +2645,32 @@ unsafe extern "C" fn set_block_material(
         hardness,
         map_color,
     });
+    code::OK
+}
+
+unsafe extern "C" fn set_block_itemless(reg: Reg, id: Str, alias: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and both ids are borrowed for this call.
+    let (staging, id, alias) = unsafe { (native::staging(reg), id.str(), alias.str()) };
+    if !alias.is_empty()
+        && (alias == id
+            || !(crate::valid_id(alias)
+                || (alias.starts_with("minecraft:") && Item::from_registry_key(alias).is_some())))
+    {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.item_alias.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    if block.item_components.is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    block.item_alias = Some(alias.into());
     code::OK
 }
 
@@ -3196,6 +3311,9 @@ unsafe extern "C" fn set_block_item_defaults(reg: Reg, id: Str, defaults: Str) -
     let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
         return code::INVALID_DEFINITION;
     };
+    if block.item_alias.is_some() {
+        return code::INVALID_DEFINITION;
+    }
     if block.item_components.is_some() {
         return code::DUPLICATE_ID;
     }
@@ -3385,6 +3503,9 @@ pub fn register(
     }
     if let Some(callback) = hooks.player_placed {
         pending.player_placed.insert(owner, callback);
+    }
+    if let Some(callback) = hooks.block_item_placed {
+        pending.block_item_placed.insert(owner, callback);
     }
     if let Some(callback) = hooks.player_block_permission {
         pending.player_block_permission.insert(owner, callback);
@@ -3808,6 +3929,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             display_name: block.name.clone(),
             entity: Some(block.entity.clone()),
             item_carrier: &Item::PAPER,
+            item_alias: block.item_alias.clone(),
             item_components: block.item_components.take().unwrap_or_default(),
             material: block.material.take(),
             fire: block.fire,
@@ -3944,6 +4066,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         use_item,
         use_living,
         player_placed,
+        block_item_placed,
         player_block_permission,
         melee_damage,
         use_block,
@@ -4008,6 +4131,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         use_item,
         use_living,
         player_placed,
+        block_item_placed,
         player_block_permission,
         melee_damage,
         use_block,
@@ -4062,6 +4186,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         assets.push(content_pack::BlockAssets {
             id: block.id,
             item_model: block.item_model,
+            has_item: block.item_alias.is_none(),
             model_tints: block.model_tints,
             states: block.states.into_iter().map(|state| state.visual).collect(),
         });
@@ -4570,6 +4695,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn can_place_at(&self, args: CanPlaceAtArgs<'_>) -> bool {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            return CandleBlock.can_place_at(args);
+        }
         // Player placement checks the final candidate in player_block_permission,
         // after state selection and item component overrides.
         if (args.player.is_none() || args.use_item_on.is_none())
@@ -4598,6 +4726,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn can_update_at(&self, args: CanUpdateAtArgs<'_>) -> bool {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            return CandleBlock.can_update_at(args);
+        }
         if let Some(placement) =
             runtime_block(args.block.id).and_then(|block| block.native_placement)
         {
@@ -4625,6 +4756,9 @@ impl BlockBehaviour for Behaviour {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            return CandleBlock.get_state_for_neighbor_update(args);
+        }
         let Some(block) = runtime_block(args.block.id) else {
             return args.state_id;
         };
@@ -4682,6 +4816,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            return CandleBlock.on_place(args);
+        }
         let default = args.block.default_state.id;
         let Some(block) = RUNTIME
             .get()
@@ -4879,6 +5016,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn use_with_item(&self, args: UseWithItemArgs<'_>) -> BlockActionResult {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            return CandleBlock.use_with_item(args);
+        }
         let Some(callback) = use_block_callback(args.block) else {
             return BlockActionResult::PassToDefaultBlockAction;
         };
@@ -4945,11 +5085,21 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn explode(&self, args: ExplodeArgs<'_>) {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            CandleBlock.explode(args);
+            return;
+        }
         if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
             content_doors::explode(&args);
         }
         if runtime_block(args.block.id).is_some_and(|block| block.trapdoor) {
             crate::content_trapdoors::explode(&args);
+        }
+    }
+
+    fn on_projectile_hit(&self, args: OnProjectileHitArgs<'_>) {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            CandleBlock.on_projectile_hit(args);
         }
     }
 
@@ -5369,6 +5519,22 @@ pub fn shared(world: &World) -> Option<Arc<World>> {
         .cloned()
 }
 
+fn native_write_flags(flags: u8) -> Option<BlockFlags> {
+    if flags & !(abi::UPDATE_ALL | abi::UPDATE_MOVED | abi::UPDATE_KNOWN_SHAPE) != 0 {
+        return None;
+    }
+    let mut native = BlockFlags::from_bits(u32::from(flags & abi::UPDATE_ALL))?;
+    if flags & abi::UPDATE_MOVED != 0 {
+        native |= BlockFlags::MOVED
+            | BlockFlags::SKIP_DROPS
+            | BlockFlags::SKIP_BLOCK_ENTITY_REPLACED_CALLBACK;
+    }
+    if flags & abi::UPDATE_KNOWN_SHAPE != 0 {
+        native |= BlockFlags::UPDATE_KNOWN_SHAPE;
+    }
+    Some(native)
+}
+
 unsafe extern "C" fn write(raw: WorldRef, updates: *const BlockUpdate, count: usize) -> usize {
     if count > MAX_BATCH || updates.is_null() {
         return 0;
@@ -5384,24 +5550,7 @@ unsafe extern "C" fn write(raw: WorldRef, updates: *const BlockUpdate, count: us
         .map(|update| {
             let pos = block_pos(update.position);
             let state = BlockStateId::from_runtime_id(update.state)?;
-            if update.flags
-                & !(abi::UPDATE_ALL
-                    | abi::UPDATE_MOVED
-                    | abi::UPDATE_KNOWN_SHAPE
-                    | abi::UPDATE_FROM_NEIGHBOR_SHAPES)
-                != 0
-            {
-                return None;
-            }
-            let mut flags = BlockFlags::from_bits(u32::from(update.flags & abi::UPDATE_ALL))?;
-            if update.flags & abi::UPDATE_MOVED != 0 {
-                flags |= BlockFlags::MOVED
-                    | BlockFlags::SKIP_DROPS
-                    | BlockFlags::SKIP_BLOCK_ENTITY_REPLACED_CALLBACK;
-            }
-            if update.flags & abi::UPDATE_KNOWN_SHAPE != 0 {
-                flags |= BlockFlags::UPDATE_KNOWN_SHAPE;
-            }
+            let flags = native_write_flags(update.flags & !abi::UPDATE_FROM_NEIGHBOR_SHAPES)?;
             world.get_block_state_id_if_loaded(&pos)?;
             let resolve_shape = update.flags & abi::UPDATE_FROM_NEIGHBOR_SHAPES != 0;
             Some((pos, state, flags, resolve_shape))
@@ -7083,6 +7232,56 @@ pub unsafe extern "C" fn on_player_placed(reg: Reg, callback: abi::PlayerPlacedF
     code::OK
 }
 
+pub unsafe extern "C" fn on_block_item_placed(reg: Reg, callback: abi::BlockItemPlacedFn) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration is live for the call.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .block_item_placed;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn block_item_placed(
+    world: &Arc<World>,
+    player: &Arc<Player>,
+    original: &ItemStack,
+    stack: &mut ItemStack,
+    hand: Hand,
+    position: BlockPos,
+    state: BlockStateId,
+) {
+    let Some(runtime) = RUNTIME.get() else { return };
+    let Some(callback) = runtime
+        .item_owners
+        .get(&original.item.id)
+        .and_then(|owner| runtime.block_item_placed.get(owner))
+    else {
+        return;
+    };
+    let original = original
+        .to_nbt()
+        .map(|nbt| pumpkin_nbt::Nbt::from(nbt).write_canonical());
+    let entity: &dyn EntityBase = player.as_ref();
+    // SAFETY: the borrowed stack, world, player and bytes are live for this synchronous callback.
+    unsafe {
+        callback(
+            ptr::from_ref(world.as_ref()).cast(),
+            ptr::from_ref(&entity).cast(),
+            abi_pos(position),
+            state.as_u32(),
+            ptr::from_mut(stack).cast(),
+            Str::new(original.as_deref().unwrap_or_default()),
+            matches!(hand, Hand::Right),
+        );
+    }
+}
+
 pub unsafe extern "C" fn on_use_item(reg: Reg, callback: abi::UseItemFn) -> i32 {
     if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
@@ -7096,7 +7295,13 @@ pub unsafe extern "C" fn on_use_item(reg: Reg, callback: abi::UseItemFn) -> i32 
     code::OK
 }
 
-pub fn item_use_callback(item: u16) -> Option<abi::ItemUseFn> {
+#[derive(Clone, Copy)]
+pub enum ItemUseCallback {
+    Legacy(abi::ItemUseFn),
+    Stages(abi::ItemUseStagesFn),
+}
+
+pub fn item_use_callback(item: u16) -> Option<ItemUseCallback> {
     let runtime = RUNTIME.get()?;
     runtime
         .item_use
@@ -7105,11 +7310,22 @@ pub fn item_use_callback(item: u16) -> Option<abi::ItemUseFn> {
 }
 
 pub unsafe extern "C" fn on_item_use(reg: Reg, callback: abi::ItemUseFn) -> i32 {
+    // SAFETY: the registrar is live for this call.
+    unsafe { register_item_use(reg, ItemUseCallback::Legacy(callback)) }
+}
+
+pub unsafe extern "C" fn on_item_use_stages(reg: Reg, callback: abi::ItemUseStagesFn) -> i32 {
+    // SAFETY: the registrar is live for this call.
+    unsafe { register_item_use(reg, ItemUseCallback::Stages(callback)) }
+}
+
+unsafe fn register_item_use(reg: Reg, callback: ItemUseCallback) -> i32 {
     if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
     }
     // SAFETY: registration is live for this call.
-    let slot = &mut unsafe { native::staging(reg) }.content_hooks.item_use;
+    let staging = unsafe { native::staging(reg) };
+    let slot = &mut staging.content_hooks.item_use;
     if slot.is_some() {
         return code::DUPLICATE_ID;
     }
@@ -7349,6 +7565,7 @@ mod tests {
             display_name: "Sided output".into(),
             entity: None,
             item_carrier: &Item::STONE,
+            item_alias: None,
             item_components: vec![],
             material: None,
             fire: None,
@@ -8337,6 +8554,7 @@ mod tests {
             entity: id.into(),
             default_entity: false,
             item_model: String::new(),
+            item_alias: None,
             item_components: None,
             states: template
                 .states
@@ -8691,6 +8909,7 @@ mod tests {
                     entity: "test:cube".into(),
                     default_entity: false,
                     item_model: String::new(),
+                    item_alias: None,
                     item_components: None,
                     states: vec![state],
                     material: None,

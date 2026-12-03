@@ -9,8 +9,6 @@ pub const GRAVITY: f64 = 0.05;
 pub const AIR_FRICTION: f64 = 0.99;
 pub const WATER_FRICTION: f64 = 0.6;
 pub const LIFETIME_TICKS: u16 = 100;
-pub const RANGE_BLOCKS: f64 = 256.0;
-pub const HEADSHOT_MULTIPLIER: f64 = 1.3;
 const MAGIC: [u8; 4] = *b"MSKT";
 const VERSION: u8 = 1;
 
@@ -24,32 +22,33 @@ pub struct Profile {
 }
 
 pub fn profile(path: &str) -> Option<Profile> {
+    let config = crate::config::get();
     match path.trim_start_matches("musketmod:") {
         "musket" | "musket_with_bayonet" => Some(Profile {
-            muzzle_speed: 180.0,
-            spread_degrees: 1.0,
-            base_damage: 16.0,
+            muzzle_speed: config.musket_bullet_speed,
+            spread_degrees: config.musket_bullet_std_dev,
+            base_damage: config.musket_damage,
             pellets: 1,
             drop_reduction: 0.0,
         }),
         "musket_with_scope" => Some(Profile {
-            muzzle_speed: 180.0,
-            spread_degrees: 0.2,
-            base_damage: 16.0,
+            muzzle_speed: config.musket_bullet_speed,
+            spread_degrees: config.scoped_musket_bullet_std_dev,
+            base_damage: config.musket_damage,
             pellets: 1,
-            drop_reduction: 0.5,
+            drop_reduction: 1.0 - config.bullet_gravity_multiplier,
         }),
         "blunderbuss" => Some(Profile {
-            muzzle_speed: 160.0,
-            spread_degrees: 2.5,
-            base_damage: 21.0,
-            pellets: 9,
+            muzzle_speed: config.blunderbuss_bullet_speed,
+            spread_degrees: config.blunderbuss_bullet_std_dev,
+            base_damage: config.blunderbuss_damage,
+            pellets: config.blunderbuss_pellet_count,
             drop_reduction: 0.0,
         }),
         "pistol" => Some(Profile {
-            muzzle_speed: 140.0,
-            spread_degrees: 1.5,
-            base_damage: 12.0,
+            muzzle_speed: config.pistol_bullet_speed,
+            spread_degrees: config.pistol_bullet_std_dev,
+            base_damage: config.pistol_damage,
             pellets: 1,
             drop_reduction: 0.0,
         }),
@@ -60,10 +59,11 @@ pub fn profile(path: &str) -> Option<Profile> {
 /// Source cartridge dispenser behavior uses a distinct projectile profile,
 /// rather than inheriting player pistol or musket damage and spread.
 pub fn dispenser_profile() -> Profile {
+    let config = crate::config::get();
     Profile {
-        muzzle_speed: 120.0,
-        spread_degrees: 2.0,
-        base_damage: 10.0,
+        muzzle_speed: config.dispenser_bullet_speed,
+        spread_degrees: config.dispenser_bullet_std_dev,
+        base_damage: config.dispenser_damage,
         pellets: 1,
         drop_reduction: 0.0,
     }
@@ -194,7 +194,7 @@ impl Flight {
     /// the new position, or use its own segment solver to detect impacts.
     pub fn advance(&mut self, in_water: bool) -> Option<Segment> {
         if self.ticks >= LIFETIME_TICKS
-            || self.travelled > RANGE_BLOCKS
+            || self.travelled > crate::config::get().bullet_max_distance
             || !self
                 .velocity
                 .0
@@ -249,12 +249,12 @@ impl Flight {
             damage *= energy;
         }
         if shooter_is_mob {
-            damage *= 0.5;
+            damage *= crate::config::get().mob_damage_multiplier;
         }
         if self.pellets > 1 {
             damage /= f64::from(self.pellets);
         } else if headshot {
-            damage *= HEADSHOT_MULTIPLIER;
+            damage *= crate::config::get().headshot_damage_multiplier;
         }
         Some(damage)
     }

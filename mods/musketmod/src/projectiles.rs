@@ -93,7 +93,6 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     let mobs = mobs::require()?;
     for extension in [
         MobsExtension::Taming,
-        MobsExtension::PetsSeats,
         MobsExtension::ControlledProjectiles,
         MobsExtension::ControlledProjectileHit,
     ] {
@@ -101,12 +100,14 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     }
     let stacks = stacks::require()?;
     stacks.require_damage()?;
+    let effects = effects::require()?;
+    effects.require_mob_explosion()?;
     let _ = HOST.set(Host {
         content,
         entities,
         mobs,
         stacks,
-        effects: effects::require()?,
+        effects,
         tags: tags::require()?,
     });
     Ok(())
@@ -152,7 +153,7 @@ pub fn fire(
     let view = player.view()?;
     let mut origin = view.position;
     origin[1] += player.eye_height()?;
-    profile.base_damage += 0.5 * f64::from(power);
+    profile.base_damage += crate::config::get().damage_per_power_level * f64::from(power);
     let direction = aim(view.yaw, view.pitch);
     let mut seed = SEED.fetch_add(1, Ordering::Relaxed) ^ (player.id() as u64).rotate_left(32);
     let mut bullets = Vec::with_capacity(usize::from(profile.pellets));
@@ -302,15 +303,12 @@ fn step(
     let Some(fluid) = world.fluid_id(Pos { x, y, z }) else {
         return false;
     };
-    let water = matches!(
-        fluid.as_str(),
-        "minecraft:water" | "minecraft:flowing_water"
-    );
-    let Some(segment) = b.flight.advance(water) else {
+    let water = is_water(&fluid);
+    let Some(mut segment) = b.flight.advance(water) else {
         return false;
     };
     let movement = segment.to.plus(segment.from.scale(-1.0));
-    let Some((hit, target)) =
+    let Some((mut hit, target)) =
         host.mobs
             .step_controlled_projectile_hit(carrier, movement.0, |entity| {
                 entity.id() != b.owner && entity.is_attackable().unwrap_or(false)
@@ -318,6 +316,10 @@ fn step(
     else {
         return false;
     };
+    if !water {
+        apply_water_entry(world, &mut b.flight, carrier, &mut segment, &mut hit);
+    }
+    let movement = segment.to.plus(segment.from.scale(-1.0));
     match hit {
         ProjectileStep::Miss(position) => {
             b.flight.position = Vec3(position);
@@ -333,11 +335,7 @@ fn step(
             if let Some((target_id, multiplier)) = target {
                 host.entities.with_entity(world, b.owner, |owner| {
                     host.entities.with_entity(world, target_id, |target| {
-                        // The current damage ABI does not expose the server's PvP
-                        // gamerule or scoreboard friendly-fire permission.
-                        if target.view().is_none_or(|v| v.kind & ENTITY_PLAYER != 0)
-                            || host.mobs.allied(owner, target)
-                        {
+                        if !may_damage(host, world, owner, target) {
                             return;
                         }
                         let headshot = host.tags.contains(
@@ -392,6 +390,120 @@ fn step(
     }
 }
 
+fn apply_water_entry(
+    world: World<'_>,
+    flight: &mut Flight,
+    carrier: Entity<'_>,
+    segment: &mut Segment,
+    hit: &mut ProjectileStep,
+) {
+    let position = match *hit {
+        ProjectileStep::Miss(position)
+        | ProjectileStep::Block(position)
+        | ProjectileStep::Entity(position) => position,
+    };
+    let clipped = Segment {
+        from: segment.from,
+        to: Vec3(position),
+    };
+    let movement = segment.to.plus(segment.from.scale(-1.0));
+    let speed = movement.length();
+    if speed <= f64::EPSILON {
+        return;
+    }
+    let Some(entry) = first_water_entry(clipped, |pos| {
+        world.fluid_id(pos).is_some_and(|fluid| is_water(&fluid))
+    }) else {
+        return;
+    };
+    let hit_distance = clipped.to.plus(clipped.from.scale(-1.0)).length();
+    let collision = !matches!(hit, ProjectileStep::Miss(_));
+    if collision && entry >= 1.0 {
+        return;
+    }
+    let (new_speed, reaches_hit) = water_speed(
+        speed,
+        entry * hit_distance,
+        collision.then_some(hit_distance),
+    );
+    let movement = movement.scale(new_speed / speed);
+    segment.to = segment.from.plus(movement);
+    flight.touched_water = true;
+    flight.travelled += new_speed - speed;
+    flight.velocity = movement;
+    flight.velocity.0[1] -= ballistics::GRAVITY * (1.0 - flight.drop_reduction);
+    if !reaches_hit {
+        carrier.set_position(segment.to.0);
+        *hit = ProjectileStep::Miss(segment.to.0);
+    }
+}
+
+fn may_damage(host: &Host, world: World<'_>, owner: Entity<'_>, target: Entity<'_>) -> bool {
+    let (Some(shooter), Some(victim)) = (owner.view(), target.view()) else {
+        return false;
+    };
+    host.effects
+        .teams_allow_damage(world, owner.id(), target.id())
+        && (shooter.kind & ENTITY_PLAYER == 0
+            || victim.kind & ENTITY_PLAYER == 0
+            || host.mobs.boolean_gamerule(world, "minecraft:pvp") == Some(true))
+}
+
+fn is_water(fluid: &str) -> bool {
+    matches!(fluid, "minecraft:water" | "minecraft:flowing_water")
+}
+
+/// Walk the finite segment in voxel order, matching the host's full-cell fluid clip.
+fn first_water_entry(segment: Segment, mut water: impl FnMut(Pos) -> bool) -> Option<f64> {
+    let start = segment.from.0;
+    let delta = segment.to.plus(segment.from.scale(-1.0)).0;
+    let mut cell = start.map(|v| v.floor() as i32);
+    let step = delta.map(|v| {
+        if v > 0.0 {
+            1
+        } else if v < 0.0 {
+            -1
+        } else {
+            0
+        }
+    });
+    let mut next: [f64; 3] = std::array::from_fn(|axis| {
+        if step[axis] == 0 {
+            f64::INFINITY
+        } else {
+            let edge = f64::from(cell[axis]) + f64::from(i32::from(step[axis] > 0));
+            (edge - start[axis]) / delta[axis]
+        }
+    });
+    let mut entry = 0.0;
+    loop {
+        let [x, y, z] = cell;
+        if water(Pos { x, y, z }) {
+            return Some(entry);
+        }
+        entry = next.into_iter().fold(f64::INFINITY, f64::min);
+        if entry > 1.0 {
+            return None;
+        }
+        for axis in 0..3 {
+            if next[axis] <= entry {
+                cell[axis] += step[axis];
+                next[axis] += 1.0 / delta[axis].abs();
+            }
+        }
+    }
+}
+
+fn water_speed(speed: f64, entry: f64, hit: Option<f64>) -> (f64, bool) {
+    let attenuate = |time: f64| speed * (1.0 - time + time * ballistics::WATER_FRICTION.powf(time));
+    let slowed = attenuate((1.0 - entry / speed).clamp(0.0, 1.0));
+    match hit {
+        Some(distance) if distance <= entry => (speed, true),
+        Some(distance) if distance < slowed => (attenuate((distance - entry) / speed), true),
+        _ => (slowed, false),
+    }
+}
+
 fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment, hit: [f64; 3]) {
     // The controlled step reports a hit point, not a block coordinate. Clip
     // again only on a confirmed block hit, stopping at the same surface
@@ -438,6 +550,20 @@ fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn water_crossing_slows_a_fast_bullet_before_a_distant_hit() {
+        let segment = Segment {
+            from: Vec3([0.5, 0.5, 0.5]),
+            to: Vec3([9.5, 0.5, 0.5]),
+        };
+        let entry = first_water_entry(segment, |pos| pos.x == 2);
+        assert!(entry.is_some_and(|t| (t - 1.5 / 9.0).abs() < 1e-10));
+        let (speed, reaches) = water_speed(9.0, 1.5, Some(8.0));
+        assert!(!reaches);
+        assert!(speed > 5.4 && speed < 8.0);
+        let (near_speed, reaches) = water_speed(9.0, 1.5, Some(3.0));
+        assert!(reaches && near_speed > speed && near_speed < 9.0);
+    }
     #[test]
     fn minecraft_rotation_points_along_expected_axes() {
         assert_eq!(aim(0.0, 0.0), Vec3([0.0, 0.0, 1.0]));

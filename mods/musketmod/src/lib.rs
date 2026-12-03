@@ -5,6 +5,7 @@
 //! Uses the native controlled-projectile ABI for player firing.
 
 pub mod ballistics;
+pub mod config;
 mod equipment;
 pub mod hit_logic;
 mod loot;
@@ -60,6 +61,7 @@ struct MusketMod;
 
 impl Mod for MusketMod {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        config::load();
         let _ = ITEMS.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
         let interaction = interaction::require()?;
@@ -76,20 +78,31 @@ impl Mod for MusketMod {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let items = *ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         let defaults = *DEFAULTS.get().ok_or(RegistrationError::InvalidDefinition)?;
-        for (path, name, durability, _, _) in GUNS {
+        for (path, name, _, _, _) in GUNS {
+            let settings = config::get();
+            let durability = match *path {
+                "musket_with_scope" => settings.scoped_musket_durability,
+                "blunderbuss" => settings.blunderbuss_durability,
+                "pistol" => settings.pistol_durability,
+                _ => settings.musket_durability,
+            };
             let id = format!("musketmod:{path}");
             equipment::register_gun(
                 defaults,
                 registry,
                 &id,
                 name,
-                *durability,
+                durability,
                 *path == "musket_with_bayonet",
             )?;
             INTERACTION
                 .get()
                 .ok_or(RegistrationError::InvalidDefinition)?
-                .item_use_animation(registry, &id, 30)?;
+                .item_use_animation(
+                    registry,
+                    &id,
+                    reload::Timing::for_quick_charge(0).total_ticks(),
+                )?;
         }
         items.add_item(
             registry,
