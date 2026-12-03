@@ -13,13 +13,12 @@ cmd setblock 0 150 0 minecraft:crafting_table
 tick 5
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client teleport {"pos":[0.5,150,-2.5]}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":34.1}
 cmd item replace entity TestClient hotbar.0 with minecraft:crimson_fungus
 cmd item replace entity TestClient hotbar.1 with minecraft:warped_fungus
 cmd item replace entity TestClient hotbar.2 with minecraft:bowl
 client-step 10 wait_ticks {"ticks":10}
 client hotbar_select {"slot":8}
-client look_at {"pos":[0.5,150.5,0.5]}
 client-step 10 use {"ticks":1}
 client-step 10 wait_ticks {"ticks":10}
 client read_screen
@@ -58,7 +57,7 @@ cmd data get entity TestClient Inventory[{Slot:0b}].id
 expect TestClient has the following entity data: "farmersdelight:nether_salad"
 cmd data get entity TestClient foodLevel
 expect TestClient has the following entity data: 20$
-client look_at {"yaw":180,"pitch":0}
+client camera {"pos":[0.5,150,-2.5],"yaw":180,"pitch":0}
 client-step 50 use {"ticks":40}
 cmd data get entity TestClient Inventory[{Slot:0b}].id
 expect TestClient has the following entity data: "farmersdelight:nether_salad"
