@@ -839,11 +839,43 @@ pub fn commit_transfer(
     transfer: &Transfer,
     external: &mut impl Storage,
 ) -> TransferOutcome {
+    commit_transfer_inner(path, transfer, external, false)
+}
+
+/// A caller-owned stack must already have a durable archive preimage before
+/// offering it to another participant. Check under the same flush fence.
+pub fn commit_persisted_archive_transfer(
+    path: &Path,
+    transfer: &Transfer,
+    external: &mut impl Storage,
+) -> TransferOutcome {
+    commit_transfer_inner(path, transfer, external, true)
+}
+
+fn commit_transfer_inner(
+    path: &Path,
+    transfer: &Transfer,
+    external: &mut impl Storage,
+    require_persisted_archive: bool,
+) -> TransferOutcome {
     let _flush = FLUSH.lock().unwrap_or_else(PoisonError::into_inner);
     let mut all = saves();
     let Loaded::Ready(save) = get_or_load(&mut all, path) else {
         return TransferOutcome::Rejected(ReplayError::Unavailable);
     };
+    if require_persisted_archive && save.dirty {
+        let Some(durable) = std::fs::read(path)
+            .ok()
+            .and_then(|bytes| decode(&bytes).ok())
+        else {
+            return TransferOutcome::Rejected(ReplayError::Unavailable);
+        };
+        if transfer.edits.iter().any(|edit| {
+            matches!(&edit.target, Target::Archive(key) if durable.get(key) != edit.before.as_ref())
+        }) {
+            return TransferOutcome::Rejected(ReplayError::Stale);
+        }
+    }
     if let Err(error) = stage_transfer(save, path, transfer, external) {
         return TransferOutcome::Rejected(error);
     }
@@ -1865,6 +1897,62 @@ mod tests {
         saves().remove(&path);
         assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
         assert_eq!(disk.writes, 3);
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn mod_container_insert_replays_once_after_restart() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("mmc-container-insert-{}", Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        let owner = "fixture:container_source";
+        let target = Target::Cell {
+            dimension: "world".into(),
+            pos: [1, 64, 2],
+        };
+        let stack = |count| {
+            Nbt::from(ItemStack::new(count, &Item::DIAMOND).to_nbt().unwrap())
+                .write_canonical()
+                .to_vec()
+        };
+        let mut disk = DiskImages {
+            values: HashMap::from([(target.clone(), stack(2))]),
+            fail_after: Some(0),
+            ..DiskImages::default()
+        };
+        persist(&path, &HashMap::from([(owner.into(), stack(7))]))?;
+        let edit = TransferEdit {
+            target: target.clone(),
+            before: Some(stack(2)),
+            after: Some(stack(3)),
+        };
+        assert_eq!(
+            crate::containers::commit_journal_insert(
+                &path,
+                owner.into(),
+                &stack(7),
+                edit,
+                &mut disk
+            ),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        assert_eq!(disk.writes, 0);
+        assert_eq!(decode(&std::fs::read(&path)?).unwrap()[owner], stack(6));
+        assert_eq!(disk.read(&target), Ok(Some(stack(2))));
+        saves().remove(&path);
+        disk.fail_after = None;
+        assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+        assert_eq!(disk.read(&target), Ok(Some(stack(3))));
+        assert_eq!(
+            decode(&std::fs::read(&path)?).unwrap(),
+            HashMap::from([(owner.into(), stack(6))])
+        );
+        assert_eq!(disk.writes, 1);
+        saves().remove(&path);
+        assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+        assert_eq!(disk.writes, 1);
         saves().remove(&path);
         std::fs::remove_dir_all(root)?;
         Ok(())
