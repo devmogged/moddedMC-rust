@@ -74,6 +74,12 @@ pub static ARCHIVE_TRANSFER_V4: abi::ArchiveItemTransferV4 = abi::ArchiveItemTra
     compare_with_delay: compare_archive_with_delay,
 };
 
+pub static EQUIPPED_ARCHIVE_TRANSACTIONS: abi::EquippedArchiveTransactionV1 =
+    abi::EquippedArchiveTransactionV1 {
+        size: size_of::<abi::EquippedArchiveTransactionV1>(),
+        compare: compare_equipped_archive,
+    };
+
 unsafe extern "C" fn foreign_player_clear(
     raw: WorldRef,
     except: i32,
@@ -445,6 +451,40 @@ fn apply_cursor_edit(
     Some(())
 }
 
+fn apply_archive_slot_edits(image: &mut Image, slots: &[Edit]) -> Option<()> {
+    for edit in slots {
+        if !same(image.slots.get(edit.slot)?, &edit.expected) {
+            return None;
+        }
+    }
+    for edit in slots {
+        image.slots[edit.slot] = edit.replacement.clone();
+    }
+    Some(())
+}
+
+#[cfg(test)]
+pub fn fixture_equipped_compare_transfer(
+    mut image: Image,
+    key: &str,
+    slots: &[abi::PlayerSlotEdit],
+    expected: Vec<u8>,
+    replacement: Vec<u8>,
+) -> Option<Transfer> {
+    let slots = parse_edits(slots, true)?;
+    let before = image.encode()?;
+    apply_archive_slot_edits(&mut image, &slots)?;
+    image.revision = image.revision.checked_add(1)?;
+    Some(archive_player_transfer(
+        key.to_owned(),
+        Some(expected),
+        replacement,
+        image.player,
+        before,
+        image.encode()?,
+    ))
+}
+
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn commit_archive_items(
     world: &World,
@@ -547,9 +587,7 @@ fn commit_archive_items(
     if let Some(slot) = selected_after {
         image.selected = slot;
     }
-    for edit in slots {
-        image.slots[edit.slot] = edit.replacement.clone();
-    }
+    apply_archive_slot_edits(&mut image, slots)?;
     if let Some((expected, replacement)) = cursor {
         apply_cursor_edit(&mut image, live_cursor, &expected, replacement)?;
     }
@@ -683,13 +721,43 @@ unsafe extern "C" fn compare_archive_cell(
     compare_archive_impl(raw, player, edit, Some(cell), false)
 }
 
-#[allow(clippy::too_many_lines)] // Keep archive preimage validation and commit together.
 fn compare_archive_impl(
     raw: WorldRef,
     player: EntityRef,
     edit: *const abi::ArchiveItemEdit,
     cell: Option<ArchiveCell>,
     allow_finite_delay: bool,
+) -> bool {
+    compare_archive_with_hand(raw, player, edit, cell, allow_finite_delay, false)
+}
+
+unsafe extern "C" fn compare_equipped_archive(
+    raw: WorldRef,
+    player: EntityRef,
+    edit: *const abi::ArchiveItemEdit,
+) -> bool {
+    // SAFETY: the descriptor is borrowed for this synchronous call.
+    let Some(edit) = (unsafe { edit.as_ref() }) else {
+        return false;
+    };
+    if !(1..=41).contains(&edit.slot_count)
+        || edit.selected_after != -1
+        || !edit.cursor.is_null()
+        || !edit.item.is_null()
+    {
+        return false;
+    }
+    compare_archive_with_hand(raw, player, edit, None, false, true)
+}
+
+#[allow(clippy::too_many_lines)] // Keep archive preimage validation and commit together.
+fn compare_archive_with_hand(
+    raw: WorldRef,
+    player: EntityRef,
+    edit: *const abi::ArchiveItemEdit,
+    cell: Option<ArchiveCell>,
+    allow_finite_delay: bool,
+    allow_staged: bool,
 ) -> bool {
     // SAFETY: ABI borrows the descriptors, world and entities for this call.
     let (Some(world), Some(player), Some(edit)) = (
@@ -710,7 +778,7 @@ fn compare_archive_impl(
         || (edit.replacement.len != 0 && edit.replacement.ptr.is_null())
         || (!edit.expected_present && edit.expected.len != 0)
         || (cell.is_some() && !edit.item.is_null())
-        || crate::interaction::has_staged_hand_use(player)
+        || (!allow_staged && crate::interaction::has_staged_hand_use(player))
         || !std::ptr::eq(world, player.world().as_ref())
     {
         return false;
@@ -737,6 +805,19 @@ fn compare_archive_impl(
     };
     let Some(slots) = parse_edits(slots, true) else {
         return false;
+    };
+    let staged = if allow_staged {
+        let Ok(staged) = crate::interaction::transaction_hand(player) else {
+            return false;
+        };
+        // A callback with no hand identity cannot supply a complete staged
+        // player image for the durable transaction.
+        if matches!(staged, crate::interaction::TransactionAccess::Disjoint(_)) {
+            return false;
+        }
+        Some(staged)
+    } else {
+        None
     };
     // SAFETY: the optional cursor preimage is borrowed until return.
     let cursor = if let Some(cursor) = unsafe { edit.cursor.as_ref() } {
@@ -784,7 +865,14 @@ fn compare_archive_impl(
         server
             .player_data_storage
             .with_transfer_cursor(player, |save, live_cursor, selection| {
-                commit_archive_items(
+                if let Some(staged) = &staged
+                    && slots
+                        .iter()
+                        .any(|edit| !staged.matches(player, edit.slot, &edit.expected))
+                {
+                    return None;
+                }
+                let commit = commit_archive_items(
                     world,
                     player,
                     save,
@@ -800,7 +888,17 @@ fn compare_archive_impl(
                     source,
                     cell,
                     Vec::new(),
-                )
+                )?;
+                // The journal decision is durable and the live inventory has
+                // been published. Suppress the outer staged hand writeback.
+                if let Some(staged) = &staged {
+                    for edit in &slots {
+                        if !same(&edit.expected, &edit.replacement) {
+                            staged.mirror(edit.slot, &edit.replacement);
+                        }
+                    }
+                }
+                Some(commit)
             });
     if let Some(commit) = result {
         for edit in slots {

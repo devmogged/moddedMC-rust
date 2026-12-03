@@ -24,6 +24,37 @@ pub fn require_transfer_hooks() -> Result<TransferHooks, InterfaceUnavailable> {
 pub struct ArchiveTransfers(&'static abi::ArchiveItemTransferV1);
 
 #[derive(Clone, Copy)]
+pub struct EquippedArchiveTransactions(&'static abi::EquippedArchiveTransactionV1);
+
+pub fn require_equipped_archive_transactions()
+-> Result<EquippedArchiveTransactions, InterfaceUnavailable> {
+    // SAFETY: require the complete new v1 table.
+    unsafe { crate::require_interface(abi::EQUIPPED_ARCHIVE_TRANSACTION, 1) }
+        .map(EquippedArchiveTransactions)
+}
+
+impl EquippedArchiveTransactions {
+    /// Journal the archive owner and up to 41 physical player slots, including
+    /// armor. A supported staged hand must match and is mirrored on success.
+    /// The caller accounts for items in the opaque archive replacement.
+    /// Do not write the archive separately. Selection may be compared, but
+    /// selection changes, cursor changes and dropped items are not supported.
+    pub fn compare(self, world: World<'_>, player: Entity<'_>, edit: ArchiveEdit<'_>) -> bool {
+        if edit.slots.is_empty()
+            || edit.selected_after.is_some()
+            || edit.cursor.is_some()
+            || edit.item.is_some()
+        {
+            return false;
+        }
+        with_raw_archive(edit, |raw| {
+            // SAFETY: descriptors and handles are borrowed for this synchronous call.
+            unsafe { (self.0.compare)(world.raw(), player.raw(), raw) }
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct ArchiveCellTransfers(&'static abi::ArchiveItemTransferV2);
 
 #[derive(Clone, Copy)]
@@ -591,6 +622,8 @@ impl Transactions {
     }
 
     /// Compare all physical slots, including equipped armor, atomically.
+    /// For a durable exchange with a saved-data owner, use
+    /// require_equipped_archive_transactions instead.
     pub fn compare_equipped(
         self,
         world: World<'_>,

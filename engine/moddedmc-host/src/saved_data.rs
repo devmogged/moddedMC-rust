@@ -1972,97 +1972,110 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "equipped compare does not yet record a durable transfer"]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn equipped_compare_recovers_armor_swap_once() -> std::io::Result<()> {
         use crate::menu_checkpoint::transfer::player::PlayerStorage;
+        use moddedmc_api::abi::{PlayerSlotEdit, Str};
 
-        struct SwapStorage<'a> {
-            player: PlayerStorage<'a>,
-            block: DiskImages,
-        }
-        impl Storage for SwapStorage<'_> {
+        struct Interrupted<'a>(PlayerStorage<'a>);
+        impl Storage for Interrupted<'_> {
             fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
-                if matches!(target, Target::Player(_)) {
-                    self.player.read(target)
-                } else {
-                    self.block.read(target)
-                }
+                self.0.read(target)
             }
-            fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
-                if matches!(edit.target, Target::Player(_)) {
-                    self.player.apply(edit)
-                } else {
-                    self.block.apply(edit)
-                }
+            fn apply(&mut self, _: &TransferEdit) -> Result<(), ReplayError> {
+                Err(ReplayError::Unavailable)
             }
         }
 
         let root = std::env::temp_dir().join(format!("mmc-equipped-{}", Uuid::new_v4()));
         let path = root.join("moddedmc").join("saved_data.nbt");
         let player = Uuid::new_v4();
-        let (_, mut nbt) = fixture_journal(player, "fixture:equipped", b"");
+        let owner = "fixture:equipped";
+        let (_, mut nbt) = fixture_journal(player, owner, b"");
         let mut before = Image::from_nbt(player, &nbt).unwrap();
         let iron = ItemStack::new(1, &Item::IRON_CHESTPLATE);
         let diamond = ItemStack::new(1, &Item::DIAMOND_CHESTPLATE);
+        let gold = ItemStack::new(2, &Item::GOLD_INGOT);
+        let hand = ItemStack::new(3, &Item::DIAMOND);
         before.slots[38] = iron.clone();
+        before.slots[0] = gold.clone();
+        before.revision = 1;
         before.write_nbt(&mut nbt).unwrap();
         let storage = death_player_storage(&root);
         storage.save_menu_snapshot(&player, None, nbt).unwrap();
-        let mut after = before.clone();
-        after.slots[38] = diamond.clone();
-        after.revision += 1;
-        let block = Target::Block {
-            dimension: "world".into(),
-            pos: [1, 64, 2],
-        };
         let bytes = |item: &ItemStack| Nbt::from(item.to_nbt().unwrap()).write_canonical().to_vec();
-        let transfer = Transfer {
-            id: Uuid::new_v4(),
-            edits: vec![
-                TransferEdit {
-                    target: Target::Player(player),
-                    before: Some(before.encode().unwrap()),
-                    after: Some(after.encode().unwrap()),
+        let expected = bytes(&iron);
+        let replacement = bytes(&diamond);
+        let expected_hand = bytes(&gold);
+        let replacement_hand = bytes(&hand);
+        let archive = |armor: &[u8], held: &[u8]| {
+            let mut image = Vec::new();
+            image.extend_from_slice(&armor.len().to_le_bytes());
+            image.extend_from_slice(armor);
+            image.extend_from_slice(held);
+            image
+        };
+        let owner_before = archive(&replacement, &replacement_hand);
+        let owner_after = archive(&expected, &expected_hand);
+        let transfer = crate::player_transactions::fixture_equipped_compare_transfer(
+            before,
+            owner,
+            &[
+                PlayerSlotEdit {
+                    slot: 38,
+                    expected: Str::new(&expected),
+                    replacement: Str::new(&replacement),
                 },
-                TransferEdit {
-                    target: block.clone(),
-                    before: Some(bytes(&diamond)),
-                    after: Some(bytes(&iron)),
+                PlayerSlotEdit {
+                    slot: 0,
+                    expected: Str::new(&expected_hand),
+                    replacement: Str::new(&replacement_hand),
                 },
             ],
-        };
-        let mut adapter = SwapStorage {
-            player: PlayerStorage(&storage),
-            block: DiskImages {
-                values: HashMap::from([(block.clone(), bytes(&diamond))]),
-                fail_after: Some(0),
-                ..DiskImages::default()
-            },
-        };
+            owner_before.clone(),
+            owner_after.clone(),
+        )
+        .unwrap();
+        persist(&path, &HashMap::from([(owner.to_owned(), owner_before)]))?;
         assert_eq!(
-            super::commit_transfer(&path, &transfer, &mut adapter),
+            super::commit_transfer(&path, &transfer, &mut Interrupted(PlayerStorage(&storage))),
             TransferOutcome::CommittedPending(ReplayError::Unavailable)
         );
-        assert_eq!(adapter.read(&Target::Player(player)).unwrap(), transfer.edits[0].after);
-        assert_eq!(adapter.read(&block).unwrap(), Some(bytes(&diamond)));
-        let mut block_disk = adapter.block;
-        block_disk.fail_after = None;
+        let disk = decode(&std::fs::read(&path)?).unwrap();
+        assert_eq!(disk[owner], owner_after);
+        assert_eq!(
+            Transfer::decode(transfer.id, &disk[&super::transfer_key(transfer.id)]),
+            Some(transfer.clone())
+        );
+        assert_eq!(
+            PlayerStorage(&storage)
+                .read(&Target::Player(player))
+                .unwrap(),
+            transfer.edits[1].before
+        );
         saves().remove(&path);
         drop(storage);
+
         let restarted = death_player_storage(&root);
-        let mut adapter = SwapStorage {
-            player: PlayerStorage(&restarted),
-            block: block_disk,
-        };
+        let mut adapter = PlayerStorage(&restarted);
         assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
         assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
-        assert_eq!(adapter.block.writes, 1);
-        let image = Image::decode(player, &adapter.read(&Target::Player(player)).unwrap().unwrap()).unwrap();
-        assert_eq!(bytes(&image.slots[38]), bytes(&diamond));
-        assert_eq!(adapter.read(&block).unwrap(), Some(bytes(&iron)));
-        assert_eq!(image.revision, after.revision);
-        assert!(!decode(&std::fs::read(&path)?).unwrap().contains_key(&super::transfer_key(transfer.id)));
+        let image = Image::decode(
+            player,
+            &adapter.read(&Target::Player(player)).unwrap().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(bytes(&image.slots[38]), replacement);
+        assert_eq!(bytes(&image.slots[0]), replacement_hand);
+        assert_eq!(image.revision, 2);
+        assert_eq!(
+            decode(&std::fs::read(&path)?).unwrap(),
+            HashMap::from([(owner.to_owned(), owner_after)])
+        );
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut adapter),
+            TransferOutcome::Rejected(ReplayError::Stale)
+        );
         saves().remove(&path);
         drop(restarted);
         std::fs::remove_dir_all(root)?;
