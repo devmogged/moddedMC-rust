@@ -19,8 +19,8 @@ use crate::{
 pub const SOCIAL: u64 = 40;
 pub const DRINK: u64 = 41;
 pub(crate) const PARENT: &str = "saintsdragons:parent";
-const PACK: &str = "saintsdragons:pack";
-const PACK_RADIUS: f64 = 48.0;
+pub(crate) const PACK: &str = "saintsdragons:pack";
+pub(crate) const PACK_RADIUS: f64 = 48.0;
 const PACK_CAPACITY: usize = 4;
 
 #[derive(Clone, Copy, Default)]
@@ -99,8 +99,14 @@ fn adult(mob: Entity<'_>) -> bool {
         && !eggs::is_juvenile(mob)
 }
 
-fn pack_member(mob: Entity<'_>) -> bool {
+pub(crate) fn pack_member(mob: Entity<'_>) -> bool {
     adult(mob) && !taming::is_tamed(mob)
+}
+
+pub(crate) fn clear_ineligible_link(mob: Entity<'_>) {
+    if !pack_member(mob) {
+        save_link(mob, PACK, None);
+    }
 }
 
 fn nearby(world: World<'_>, mob: Entity<'_>, radius: f64, vertical: f64) -> Vec<i32> {
@@ -228,10 +234,12 @@ fn find_leader(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     let usable = |m: Member| {
         !m.female && m.leader.is_none_or(|uuid| uuid == m.uuid) && capacity(m, me, &others)
     };
-    let selected = others
-        .iter()
-        .copied()
-        .find(|m| Some(m.uuid) == me.leader && usable(*m))
+    let selected = me
+        .leader
+        .filter(|uuid| *uuid != me.uuid)
+        .and_then(|uuid| MOBS.get()?.by_uuid(world, &uuid))
+        .and_then(|id| entities.with_entity(world, id, member).flatten())
+        .filter(|m| usable(*m))
         .or_else(|| {
             let mut best = (!me.female).then_some(me);
             for candidate in others.iter().copied().filter(|m| usable(*m)) {
@@ -261,6 +269,7 @@ pub fn social(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let baby = eggs::is_juvenile(mob);
+    clear_ineligible_link(mob);
     if phase == goal_phase::STOP {
         ai.stop(mob);
         pack_flight::stop(mob.id());
@@ -295,6 +304,23 @@ pub fn social(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .get(&mob.id())
         .copied()
         .unwrap_or_default();
+    // Java refreshes immediately when a previously cached leader becomes
+    // unavailable, even if the normal refresh deadline has not elapsed.
+    if !baby && let Some(target) = state.target {
+        let valid = entities
+            .with_entity(world, target, |other| {
+                member(other).is_some_and(|m| {
+                    Some(m.uuid) == link(mob, PACK)
+                        && !m.female
+                        && m.leader.is_none_or(|uuid| uuid == m.uuid)
+                })
+            })
+            .unwrap_or(false);
+        if !valid {
+            state.target = None;
+            state.next_search = 0;
+        }
+    }
     if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) && state.search_due(now, baby)
     {
         state.target = if baby {
