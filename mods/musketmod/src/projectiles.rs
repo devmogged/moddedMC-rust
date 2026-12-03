@@ -224,15 +224,17 @@ pub fn fire(
     Some(())
 }
 
-pub fn reload_sound(world: World<'_>, player: Entity<'_>, ready: bool) {
+pub(super) fn reload_sound(world: World<'_>, player: Entity<'_>, cue: crate::ReloadCue) {
     if let (Some(host), Some(view)) = (HOST.get(), player.view()) {
-        let sound = if ready {
-            "minecraft:item.crossbow.loading_end"
-        } else {
-            "minecraft:item.crossbow.loading_start"
+        // shortcut: vanilla substitutes until source audio is available.
+        let sound = match cue {
+            crate::ReloadCue::Insert => "minecraft:item.crossbow.loading_start",
+            crate::ReloadCue::Ram => "minecraft:item.crossbow.loading_middle",
+            crate::ReloadCue::Cock => "minecraft:item.flintandsteel.use",
+            crate::ReloadCue::Ready => "minecraft:item.crossbow.loading_end",
         };
         host.effects
-            .play_sound(world, view.position, sound, 7, 1.0, 1.0);
+            .play_sound(world, view.position, sound, 7, 0.8, 1.0);
     }
 }
 
