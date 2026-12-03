@@ -260,6 +260,7 @@ fn candidates(world: World<'_>, yard: Pos, except: i32) -> Discovery {
                 .lock()
                 .unwrap()
                 .get(&id)
+                .filter(|l| !l.wreck.sunken())
                 .map(|l| (l.kind, l.uuid, l.wood, l.health))?;
             api.entities
                 .with_entity(world, id, |ship| {
