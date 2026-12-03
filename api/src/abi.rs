@@ -662,6 +662,7 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_player_destroyed), 216);
         assert_eq!(offset_of!(InteractionV1, on_use_actor), 224);
         assert_eq!(offset_of!(InteractionV1, on_player_block_permission), 232);
+        assert_eq!(offset_of!(InteractionV1, on_bonemeal), 240);
         assert_eq!(size_of::<NativeEntitiesV1>(), 40);
         assert_eq!(size_of::<NativeEntitiesV1Visual>(), 56);
         assert_eq!(offset_of!(NativeEntitiesV1Seats, configure_seats), 56);
@@ -1959,7 +1960,12 @@ pub struct InteractionV1 {
     /// Before a player places or destroys one of this mod's native blocks.
     pub on_player_block_permission:
         unsafe extern "C" fn(reg: Reg, callback: PlayerBlockPermissionFn) -> i32,
+    /// Before bone meal growth on a vanilla block. True handles growth and spends one item.
+    pub on_bonemeal: unsafe extern "C" fn(reg: Reg, callback: BonemealFn) -> i32,
 }
+
+/// The actor is null for dispenser use. True skips vanilla growth.
+pub type BonemealFn = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32) -> bool;
 
 /// Return false to veto the action. State is the intended placement or existing destruction
 /// state; the world and player are borrowed for this synchronous, read-only decision.

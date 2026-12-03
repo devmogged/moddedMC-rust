@@ -289,6 +289,7 @@ pub fn attach(server: &Arc<Server>) {
     let _ = pumpkin_core::block::registry::install_player_block_permission_hook(
         content::player_block_permission,
     );
+    let _ = pumpkin_core::item::items::bone_meal::install_bonemeal_hook(content::dispatch_bonemeal);
     pack_screen::attach(server);
     let pm = &server.plugin_manager;
     pm.register_blocking::<ServerTickStartEvent, _>(

@@ -65,6 +65,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_player_destroyed: crate::content::on_player_destroyed,
     on_use_actor: crate::native_entity::on_use_actor,
     on_player_block_permission: crate::content::on_player_block_permission,
+    on_bonemeal: crate::content::on_bonemeal,
 };
 
 static BREWED_POTION_CALLBACKS: Mutex<Vec<abi::BrewedPotionFn>> = Mutex::new(Vec::new());
@@ -942,7 +943,7 @@ struct BorrowedHand {
     disjoint_selected: Option<usize>,
 }
 
-struct BorrowedHandGuard;
+pub struct BorrowedHandGuard;
 
 impl BorrowedHandGuard {
     fn new(player: &Player) -> Self {
@@ -955,7 +956,7 @@ impl BorrowedHandGuard {
         Self
     }
 
-    fn item_on_block(player: &Player) -> Self {
+    pub(crate) fn item_on_block(player: &Player) -> Self {
         BORROWED_HANDS.with_borrow_mut(|hands| {
             hands.push(BorrowedHand {
                 player: ptr::from_ref(player),
