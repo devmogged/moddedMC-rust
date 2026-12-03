@@ -5678,3 +5678,19 @@ mod equipment_layout {
         assert_eq!(size_of::<EquipmentV1>(), 64);
     }
 }
+
+pub const BLOCK_ENTITY_PRESENTATION: &str = "moddedmc:block_entity_presentation";
+
+#[repr(C)]
+pub struct BlockEntityPresentationV1 {
+    pub size: usize,
+    /// Publish a public visual JSON object (up to 4096 bytes) for a live mod block entity.
+    /// The mod chooses its maximum viewing distance in blocks (1–128). Empty bytes clear it.
+    pub publish: unsafe extern "C" fn(WorldRef, Pos, u16, Str) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+const _: () = {
+    assert!(std::mem::offset_of!(BlockEntityPresentationV1, publish) == 8);
+    assert!(size_of::<BlockEntityPresentationV1>() == 16);
+};
