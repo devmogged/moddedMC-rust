@@ -23,6 +23,11 @@ use std::{
 
 const LACERATION: &str = "magistuarmory:laceration";
 const RAISED: &str = "magistuarmory:lance_raised";
+// LacerationEffect.java:20-21,54-55 (release 10.18).
+const LACERATION_COLOR: u32 = 0x660000;
+const LACERATION_HEALTH_PER_LEVEL: f64 = -2.0;
+const LACERATION_MAX_AMPLIFIER: u8 = 2;
+const LACERATION_TICKS_PER_DAMAGE: f32 = 50.0;
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
     equipment::require()?.require_successful_weapon_hit()?;
@@ -45,13 +50,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             reg,
             LACERATION,
             EffectCategory::Harmful,
-            0x660000,
+            LACERATION_COLOR,
             &[EffectModifier {
                 attribute: "minecraft:max_health",
                 id: LACERATION,
-                amount: -2.0,
+                amount: LACERATION_HEALTH_PER_LEVEL,
                 operation: EffectModifierOperation::AddValue,
             }],
+            // shortcut: the direct health setter only accepts registered mobs;
+            // implement the release's conditional tick once it accepts all living entities.
             |_, _, _| true,
         )?;
     interaction::require()
@@ -395,7 +402,10 @@ fn before_hit(
 }
 
 fn laceration(damage: f32, existing: Option<(i32, u8)>) -> (i32, u8) {
-    let (duration, amplifier) = ((damage * 50.0) as i32, (damage as u8).min(2));
+    let (duration, amplifier) = (
+        (damage * LACERATION_TICKS_PER_DAMAGE) as i32,
+        (damage as u8).min(LACERATION_MAX_AMPLIFIER),
+    );
     existing.map_or((duration, amplifier), |(d, a)| {
         (d.max(duration), a.max(amplifier))
     })
@@ -466,10 +476,11 @@ fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<
 }
 
 #[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
     #[test]
-    fn armor_piercing_and_silver_precedence() {
+    fn armor_piercing_uses_the_mitigated_part_of_the_hit() {
         let (weapon, tier) = weapon_profile("magistuarmory:silver_stylet").unwrap();
         let defenses = Defenses {
             armor: 20.0,
@@ -477,21 +488,49 @@ mod tests {
             resistance: 1.0,
         };
         assert!((defenses.remaining(10.0) - 4.0).abs() < 0.001);
-        assert!(
-            (extra_damage(weapon, tier, false, defenses, 10.0, 1.0)
-                - f32::from(weapon.armor_piercing) * 0.06)
-                .abs()
-                < 0.001
-        );
-        assert_eq!(
-            extra_damage(weapon, tier, true, defenses, 10.0, 0.5),
-            defenses.remaining(weapon.silver_damage(tier)) * 0.5
-        );
+        // MedievalWeaponItem.java:118-119,282-285: only armored victims;
+        // the piercing percentage applies to damage prevented by defenses.
+        // The stiletto's release piercing percentage is 15 (catalog fixture).
+        assert!((extra_damage(weapon, tier, false, defenses, 10.0, 1.0) - 0.9).abs() < 0.001);
         let no_armor = Defenses {
             armor: 0.0,
             ..defenses
         };
         assert_eq!(extra_damage(weapon, tier, false, no_armor, 10.0, 1.0), 0.0);
+        let resistance = Defenses {
+            resistance: 0.8,
+            ..defenses
+        };
+        // CombatHelper.java:97-103: Resistance I leaves 80% of damage.
+        assert!((extra_damage(weapon, tier, false, resistance, 10.0, 1.0) - 1.02).abs() < 0.001);
+        // Piercing does not apply the attack scale a second time.
+        assert!((extra_damage(weapon, tier, false, defenses, 10.0, 0.5) - 0.9).abs() < 0.001);
+    }
+    #[test]
+    fn silver_bonus_scales_and_takes_precedence_over_piercing() {
+        let (weapon, silver) = weapon_profile("magistuarmory:silver_stylet").unwrap();
+        let (_, iron) = weapon_profile("magistuarmory:iron_stylet").unwrap();
+        let defenses = Defenses {
+            armor: 20.0,
+            toughness: 0.0,
+            resistance: 1.0,
+        };
+        let no_armor = Defenses {
+            armor: 0.0,
+            ..defenses
+        };
+        // CombatHelper.java:61-64: round 6 / weapon speed to two decimal places.
+        assert!((weapon.silver_damage(silver) - 3.75).abs() < 0.001);
+        // MedievalWeaponItem.java:110,116-119,270-277: undead only, scaled
+        // by attack strength, even without armor; never stack with piercing.
+        assert!((extra_damage(weapon, silver, true, no_armor, 10.0, 0.5) - 1.875).abs() < 0.001);
+        assert!((extra_damage(weapon, silver, true, defenses, 10.0, 0.5) - 0.515625).abs() < 0.001);
+        assert_eq!(
+            extra_damage(weapon, silver, false, no_armor, 10.0, 1.0),
+            0.0
+        );
+        assert_eq!(extra_damage(weapon, iron, true, no_armor, 10.0, 1.0), 0.0);
+        assert!((extra_damage(weapon, iron, true, defenses, 10.0, 1.0) - 0.9).abs() < 0.001);
     }
     #[test]
     fn charge_threshold_cap_and_direction() {
@@ -502,13 +541,27 @@ mod tests {
         assert_eq!(direction(0.0, 0.0), [0.0, 0.0, 1.0]);
     }
     #[test]
-    fn halberd_roll_and_laceration_refresh() {
+    fn halberd_roll() {
         assert!(!roll_dismount(1.0, 13));
         assert!(roll_dismount(1.0, 14));
         assert!(!roll_dismount(0.5, 19));
+    }
+
+    #[test]
+    fn laceration_truncates_caps_and_refreshes_independently() {
+        // LacerationEffect.java:20-21: RGB color and max-health modifier.
+        assert_eq!(LACERATION_COLOR, 0x660000);
+        assert_eq!(LACERATION_HEALTH_PER_LEVEL, -2.0);
+        // LacerationEffect.java:54-55: truncate both values, cap amplifier at 2.
+        assert_eq!(laceration(0.0, None), (0, 0));
+        assert_eq!(laceration(0.125, None), (6, 0));
         assert_eq!(laceration(1.5, None), (75, 1));
+        assert_eq!(laceration(10.0, None), (500, 2));
+        // LacerationEffect.java:57-65: preserve the larger duration and
+        // amplifier separately, even when they come from different hits.
         assert_eq!(laceration(4.0, Some((300, 1))), (300, 2));
         assert_eq!(laceration(0.5, Some((10, 2))), (25, 2));
+        assert_eq!(laceration(0.0, Some((80, 1))), (80, 1));
     }
 
     #[test]
