@@ -5831,7 +5831,7 @@ mod tests {
             material: None,
             fire: None,
             states: vec![StateDefinition {
-                properties: Default::default(),
+                properties: std::collections::BTreeMap::default(),
                 physical: Block::STONE.default_state,
                 luminance: None,
                 face_support: None,
