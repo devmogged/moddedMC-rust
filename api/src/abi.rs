@@ -4621,6 +4621,28 @@ pub struct InventoryMenuV1Conversion {
     ) -> bool,
 }
 
+/// Explicit persistent participants for a managed inventory replacement.
+/// A null limits pointer selects regular stacks; a non-null pointer selects
+/// wide stacks with one logical capacity per slot.
+#[repr(C)]
+pub struct InventoryMenuReplacement {
+    pub world: WorldRef,
+    pub kind: u64,
+    pub inventory: u64,
+    pub stacks: *const Str,
+    pub access: *const u8,
+    pub count: usize,
+    pub limits: *const u32,
+    pub archive: *const OutputArchiveEdit,
+    pub cell: *const OutputCellEdit,
+}
+
+#[repr(C)]
+pub struct InventoryMenuV1JournalReplacement {
+    pub base: InventoryMenuV1Conversion,
+    pub replace_journaled: unsafe extern "C" fn(*const InventoryMenuReplacement) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {
@@ -4661,6 +4683,11 @@ fn inventory_menu_v1_managed_layout() {
         size_of::<InventoryMenuV1Capacity>()
     );
     assert_eq!(size_of::<InventoryMenuV1Conversion>(), 168);
+    assert_eq!(
+        offset_of!(InventoryMenuV1JournalReplacement, replace_journaled),
+        168
+    );
+    assert_eq!(size_of::<InventoryMenuV1JournalReplacement>(), 176);
     assert_eq!(
         offset_of!(InventoryMenuManagedChange, context),
         size_of::<InventoryMenuChange>()

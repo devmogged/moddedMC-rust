@@ -21,7 +21,7 @@ use uuid::Uuid;
 
 use crate::{lock, native, saved_data::Transaction, stacks};
 
-mod managed;
+pub(crate) mod managed;
 
 #[derive(Clone, Copy)]
 struct Kind {
@@ -63,47 +63,54 @@ fn invoke_callback<T>(call: impl FnOnce() -> T) -> T {
     result
 }
 
-pub static INVENTORY_MENU: abi::InventoryMenuV1Conversion = abi::InventoryMenuV1Conversion {
-    base: abi::InventoryMenuV1Capacity {
-        base: abi::InventoryMenuV1Infinity {
-            base: abi::InventoryMenuV1Wide {
-                base: abi::InventoryMenuV1Checkpoint {
-                    base: abi::InventoryMenuV1BeforeSlots {
-                        base: abi::InventoryMenuV1Managed {
-                            base: abi::InventoryMenuV1Validity {
-                                base: abi::InventoryMenuV1Actions {
-                                    base: abi::InventoryMenuV1 {
-                                        size: size_of::<abi::InventoryMenuV1Conversion>(),
-                                        register: stage_kind,
-                                        open,
-                                        restore_matching,
+pub static INVENTORY_MENU: abi::InventoryMenuV1JournalReplacement =
+    abi::InventoryMenuV1JournalReplacement {
+        base: abi::InventoryMenuV1Conversion {
+            base: abi::InventoryMenuV1Capacity {
+                base: abi::InventoryMenuV1Infinity {
+                    base: abi::InventoryMenuV1Wide {
+                        base: abi::InventoryMenuV1Checkpoint {
+                            base: abi::InventoryMenuV1BeforeSlots {
+                                base: abi::InventoryMenuV1Managed {
+                                    base: abi::InventoryMenuV1Validity {
+                                        base: abi::InventoryMenuV1Actions {
+                                            base: abi::InventoryMenuV1 {
+                                                size: size_of::<
+                                                    abi::InventoryMenuV1JournalReplacement,
+                                                >(
+                                                ),
+                                                register: stage_kind,
+                                                open,
+                                                restore_matching,
+                                            },
+                                            on_action: stage_action,
+                                            open_with_actions,
+                                        },
+                                        open_validated,
                                     },
-                                    on_action: stage_action,
-                                    open_with_actions,
+                                    register_managed: stage_managed,
+                                    open_managed: managed::open,
+                                    mutate: managed::mutate,
+                                    open_limited: managed::open_limited,
+                                    accept_cursor,
+                                    cursor,
+                                    replace_cursor,
                                 },
-                                open_validated,
+                                before_slots: Transaction::before_slots,
                             },
-                            register_managed: stage_managed,
-                            open_managed: managed::open,
-                            mutate: managed::mutate,
-                            open_limited: managed::open_limited,
-                            accept_cursor,
-                            cursor,
-                            replace_cursor,
+                            checkpoint_version: abi::MENU_CHECKPOINT_VERSION,
                         },
-                        before_slots: Transaction::before_slots,
+                        open_wide: managed::open_wide,
+                        mutate_wide: managed::mutate_wide,
                     },
-                    checkpoint_version: abi::MENU_CHECKPOINT_VERSION,
+                    gamemaster,
                 },
-                open_wide: managed::open_wide,
-                mutate_wide: managed::mutate_wide,
+                open_capacity: managed::open_capacity,
             },
-            gamemaster,
+            open_conversion: managed::open_conversion,
         },
-        open_capacity: managed::open_capacity,
-    },
-    open_conversion: managed::open_conversion,
-};
+        replace_journaled: managed::replace_journaled,
+    };
 
 fn is_gamemaster(player: &dyn InventoryPlayer) -> bool {
     player

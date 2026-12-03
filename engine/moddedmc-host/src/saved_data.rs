@@ -1312,7 +1312,11 @@ mod tests {
                 if wide {
                     crate::menu_checkpoint::read_wide(bytes).unwrap().count()
                 } else {
-                    u32::from(crate::stacks::read_stack(moddedmc_api::abi::Str::new(bytes)).unwrap().item_count)
+                    u32::from(
+                        crate::stacks::read_stack(moddedmc_api::abi::Str::new(bytes))
+                            .unwrap()
+                            .item_count,
+                    )
                 }
             };
             let key = "fixture:managed";
@@ -1346,7 +1350,13 @@ mod tests {
                 ..DiskImages::default()
             };
             assert_eq!(
-                super::commit_transfer(&path, &transfer, &mut disk),
+                crate::inventory_menu::managed::replacement::commit_images(
+                    &path,
+                    transfer.id,
+                    Some(transfer.edits[0].clone()),
+                    Some(transfer.edits[1].clone()),
+                    &mut disk,
+                ),
                 TransferOutcome::CommittedPending(ReplayError::Unavailable)
             );
             let journal_key = super::transfer_key(transfer.id);

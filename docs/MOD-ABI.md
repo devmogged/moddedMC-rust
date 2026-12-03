@@ -1114,6 +1114,20 @@ logical slot, cursor debit and absence of overflow/drops. Rejected
 persistence rolls back the complete click. No conversion is allowed
 without a durable player checkpoint.
 
+The journal replacement extension appends `replace_journaled` (offset 168,
+176-byte table). Require it with `Managed::require_journal_replacement()`.
+`Managed::replace_journaled` accepts regular saved stacks or wide logical
+stacks (with one capacity per slot), plus an exact owned archive edit and/or
+a loaded cell edit. The host validates the proposed view, fences and flushes
+the cell preimage, journals the complete backing preimages and replacements,
+and settles the decision before publishing the new view. Recovery reapplies
+only missing after-images before any player is admitted. The mod is
+responsible for item accounting and for deriving the projection from its
+backing records. At least one durable participant must change. The existing
+`mutate`, `mutate_infinite` and `mutate_wide` callback operations retain
+their semantics; an arbitrary callback does not declare its persistent
+participants, so use the new entry for cross-owner crash atomicity.
+
 Negotiated companions receive a read-only play payload on
 `moddedmc:player_actions`: version 1, opcode 32, one unsigned screen id,
 one unsigned slot count (9 through 54, multiple of nine), then that many
