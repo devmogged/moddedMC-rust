@@ -149,6 +149,9 @@ pub struct Ship {
     pub rudder: f64,
     pub sail: u8,
     pub sail_cooldown: u16,
+    // Signed remaining obstacle hold ticks: positive for ahead, negative for astern.
+    #[serde(default)]
+    obstacle_hold: i8,
     pub health: f32,
     // The release accumulates damage rather than repeatedly subtracting HP.
     // Old saves contain only remaining health.
@@ -177,6 +180,7 @@ impl Ship {
             rudder: 0.,
             sail: 0,
             sail_cooldown: 0,
+            obstacle_hold: 0,
             health: profile(kind)?.health,
             hull_damage: Some(0.),
             sail_health: Some(sail_max_health(kind)),
@@ -204,6 +208,7 @@ impl Ship {
             })
             && self.yaw.is_finite()
             && self.sail <= 4
+            && (-10..=10).contains(&self.obstacle_hold)
             && usize::from(self.sail_color) < SAIL_COLORS.len()
             && self
                 .staff_banner
@@ -226,6 +231,20 @@ impl Ship {
     pub fn sail_hp(&self) -> f32 {
         self.sail_health
             .unwrap_or_else(|| sail_max_health(self.kind))
+    }
+
+    pub fn tick_obstacle_hold(&mut self) {
+        self.obstacle_hold -= self.obstacle_hold.signum();
+    }
+
+    pub fn stop_against_obstacle(&mut self) {
+        if self.speed > 0. {
+            self.obstacle_hold = 10;
+        } else if self.speed < 0. {
+            self.obstacle_hold = -10;
+        }
+        self.speed = 0.;
+        self.rudder = 0.;
     }
 
     #[cfg(test)]
@@ -255,6 +274,7 @@ impl Ship {
             PLAYER_INPUT_LEFT as LEFT, PLAYER_INPUT_RIGHT as RIGHT,
         };
         self.sail_cooldown = self.sail_cooldown.saturating_sub(1);
+        self.tick_obstacle_hold();
         let keys = input.unwrap_or_default();
         if input.is_none() {
             self.sail = 0;
@@ -285,6 +305,13 @@ impl Ship {
         } else {
             0.
         };
+        // Ship.java:2190-2213: only suppress drive in the blocked direction.
+        let target =
+            if (target > 0. && self.obstacle_hold > 0) || (target < 0. && self.obstacle_hold < 0) {
+                0.
+            } else {
+                target
+            };
         // Ship.java:1058-1084: accelerate toward a higher setpoint, ramp
         // into reverse, otherwise apply resistance toward zero (even at the
         // setpoint). Do not clamp the resistance step to the setpoint.
@@ -417,6 +444,31 @@ mod tests {
             ship.advance(None, 0);
             assert_eq!(ship.sail, 0);
         }
+    }
+
+    #[test]
+    fn obstacle_stop_blocks_only_the_impact_direction_temporarily() {
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        ship.speed = 0.2;
+        ship.rudder = 0.5;
+        ship.stop_against_obstacle();
+        assert_eq!(ship.speed, 0.);
+        assert_eq!(ship.rudder, 0.);
+        for _ in 0..9 {
+            ship.advance(Some(PLAYER_INPUT_FORWARD), 0);
+            assert_eq!(ship.speed, 0.);
+        }
+        ship.advance(Some(PLAYER_INPUT_FORWARD), 0);
+        assert!(ship.speed > 0.);
+
+        ship.stop_against_obstacle();
+        ship.advance(Some(PLAYER_INPUT_BACKWARD), 0);
+        assert!(ship.speed < 0.);
+        ship.stop_against_obstacle();
+        ship.advance(Some(PLAYER_INPUT_BACKWARD), 0);
+        assert_eq!(ship.speed, 0.);
+        ship.advance(Some(PLAYER_INPUT_FORWARD), 0);
+        assert!(ship.speed > 0.);
     }
 
     #[test]
