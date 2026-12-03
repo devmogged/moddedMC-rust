@@ -110,6 +110,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     on_death_tick: crate::mob_ai::on_death_tick,
     take_riding_jump,
     set_ground_side_dismount,
+    on_death_drops_journaled: crate::mob_ai::on_death_drops_journaled,
     compare_state_archive,
 };
 
