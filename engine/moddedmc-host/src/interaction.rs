@@ -715,6 +715,7 @@ impl ItemBehaviour for ItemUse {
         committed || result != abi::USE_PASS
     }
 
+    #[allow(clippy::too_many_lines)]
     fn content_use(
         &self,
         expected: &ItemStack,
