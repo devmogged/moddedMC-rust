@@ -20,6 +20,7 @@ use moddedmc_api::{
 };
 use serde_json::Value as Json;
 
+mod arm_deposit;
 mod particles;
 mod shared_tank;
 mod visuals;
@@ -384,6 +385,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = HEAT_SOURCES.set(create_heat::require()?);
     let _ = FLUID_TANKS.set(create_fluid_tanks::require()?);
     shared_tank::require()?;
+    arm_deposit::require()?;
     let _ = EFFECTS.set(effects::require()?);
     visuals::require(api)?;
     particles::require(api)?;
@@ -468,6 +470,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 "TankContent",
             )
         {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        if !arm_deposit::declare(&selector) {
             return Err(RegistrationError::InvalidDefinition);
         }
     }

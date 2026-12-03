@@ -20,14 +20,14 @@ cmd setblock 2260 101 2261 minecraft:oak_log[axis=x]
 cmd setblock 2260 101 2259 create:shaft[axis=x,waterlogged=false]
 cmd setblock 2260 102 2260 create:andesite_encased_shaft[axis=z]
 
-# A barrel touching slime would have to move. The port refuses unsupported storage.
-cmd setblock 2259 101 2260 minecraft:barrel
+# A hopper touching slime would have to move. The port refuses unsupported storage.
+cmd setblock 2259 101 2260 minecraft:hopper
 cmd kinetics 2260 99 2260 15
 wait 0.6
 bot expect block 2260 101 2260 minecraft:slime_block
 wait 0.5
 expect ^\[bot\] expect block ok 2260 101 2260
-bot expect block 2259 101 2260 minecraft:barrel
+bot expect block 2259 101 2260 minecraft:hopper
 wait 0.5
 expect ^\[bot\] expect block ok 2259 101 2260
 cmd kinetics 2260 99 2260 0

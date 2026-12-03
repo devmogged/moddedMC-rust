@@ -465,13 +465,36 @@ fn apply_archive_slot_edits(image: &mut Image, slots: &[Edit]) -> Option<()> {
 
 #[cfg(test)]
 pub fn fixture_equipped_compare_transfer(
-    mut image: Image,
+    image: Image,
     key: &str,
     slots: &[abi::PlayerSlotEdit],
     expected: Vec<u8>,
     replacement: Vec<u8>,
 ) -> Option<Transfer> {
-    let slots = parse_edits(slots, true)?;
+    fixture_compare_transfer(image, key, slots, true, expected, replacement)
+}
+
+#[cfg(test)]
+pub fn fixture_plain_compare_transfer(
+    image: Image,
+    key: &str,
+    slots: &[abi::PlayerSlotEdit],
+    expected: Vec<u8>,
+    replacement: Vec<u8>,
+) -> Option<Transfer> {
+    fixture_compare_transfer(image, key, slots, false, expected, replacement)
+}
+
+#[cfg(test)]
+fn fixture_compare_transfer(
+    mut image: Image,
+    key: &str,
+    slots: &[abi::PlayerSlotEdit],
+    equipped: bool,
+    expected: Vec<u8>,
+    replacement: Vec<u8>,
+) -> Option<Transfer> {
+    let slots = parse_edits(slots, equipped)?;
     let before = image.encode()?;
     apply_archive_slot_edits(&mut image, &slots)?;
     image.revision = image.revision.checked_add(1)?;
@@ -1035,6 +1058,7 @@ pub static TRANSACTIONS: abi::PlayerItemTransactionV1 = abi::PlayerItemTransacti
     size: size_of::<abi::PlayerItemTransactionV1>(),
     compare,
     compare_equipped,
+    compare_archive: compare_plain_archive,
 };
 
 pub static ATOMIC_GIVE: abi::AtomicGiveV1 = abi::AtomicGiveV1 {
@@ -2364,6 +2388,43 @@ unsafe extern "C" fn compare_equipped(
     entity: *const abi::ContentEntityEdit,
 ) -> bool {
     compare_impl(raw, player, slots, count, entity, true)
+}
+
+unsafe extern "C" fn compare_plain_archive(
+    raw: WorldRef,
+    player: EntityRef,
+    slots: *const abi::PlayerSlotEdit,
+    count: usize,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    if !(1..=37).contains(&count) || slots.is_null() {
+        return false;
+    }
+    // SAFETY: the caller borrows the archive descriptor and bounded slots for this call.
+    let Some(archive) = (unsafe { archive.as_ref() }) else {
+        return false;
+    };
+    // SAFETY: the caller borrows count entries for this call.
+    let slots_slice = unsafe { std::slice::from_raw_parts(slots, count) };
+    if slots_slice
+        .iter()
+        .any(|edit| (36..=39).contains(&edit.slot))
+    {
+        return false;
+    }
+    let edit = abi::ArchiveItemEdit {
+        key: archive.key,
+        expected_present: archive.expected_present,
+        expected: archive.expected,
+        replacement: archive.replacement,
+        slots,
+        slot_count: count,
+        selected: -1,
+        selected_after: -1,
+        cursor: std::ptr::null(),
+        item: std::ptr::null(),
+    };
+    compare_archive_impl(raw, player, &raw const edit, None, false)
 }
 
 fn compare_impl(

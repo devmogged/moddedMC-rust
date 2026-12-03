@@ -1,0 +1,67 @@
+# -Seed 20261126
+# Cargo in the eleventh barrel is beyond the old 256-slot hopper window.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2930.5 282 2948.5
+await-cmd 20 ^Test passed$ && execute if loaded 2915 279 2942 if loaded 2944 285 2950
+cmd fill 2915 279 2942 2944 285 2950 minecraft:air
+cmd fill 2915 280 2942 2944 280 2950 minecraft:stone
+cmd fill 2918 280 2945 2940 280 2945 minecraft:obsidian
+cmd setblock 2916 281 2945 create:creative_motor[facing=east]
+await-cmd 8 at 2916 281 2945 Speed=16\b && kinetics 2916 281 2945
+cmd kinetics 2916 281 2945 0
+await-cmd 8 at 2916 281 2945 Speed=0\b && kinetics 2916 281 2945
+cmd setblock 2917 281 2945 create:mechanical_bearing[facing=east]
+cmd setblock 2918 281 2945 minecraft:barrel[facing=up]
+cmd setblock 2919 281 2945 minecraft:slime_block
+cmd setblock 2920 281 2945 minecraft:barrel[facing=up]
+cmd setblock 2921 281 2945 minecraft:slime_block
+cmd setblock 2922 281 2945 minecraft:barrel[facing=up]
+cmd setblock 2923 281 2945 minecraft:slime_block
+cmd setblock 2924 281 2945 minecraft:barrel[facing=up]
+cmd setblock 2925 281 2945 minecraft:slime_block
+cmd setblock 2926 281 2945 minecraft:barrel[facing=up]
+cmd setblock 2927 281 2945 minecraft:slime_block
+cmd setblock 2928 281 2945 minecraft:barrel[facing=up]
+cmd setblock 2929 281 2945 minecraft:slime_block
+cmd setblock 2930 281 2945 minecraft:barrel[facing=up]
+cmd setblock 2931 281 2945 minecraft:slime_block
+cmd setblock 2932 281 2945 minecraft:barrel[facing=up]
+cmd setblock 2933 281 2945 minecraft:slime_block
+cmd setblock 2934 281 2945 minecraft:barrel[facing=up]
+cmd setblock 2935 281 2945 minecraft:slime_block
+cmd setblock 2936 281 2945 minecraft:barrel[facing=up]
+cmd setblock 2937 281 2945 minecraft:slime_block
+cmd setblock 2938 281 2945 minecraft:barrel[facing=up]
+cmd setblock 2939 281 2945 minecraft:slime_block
+cmd setblock 2940 281 2945 create:portable_storage_interface[facing=east]
+cmd setblock 2942 281 2945 create:portable_storage_interface[facing=west]
+cmd setblock 2942 281 2944 minecraft:redstone_block
+cmd setblock 2942 279 2945 minecraft:barrel
+cmd setblock 2942 280 2945 minecraft:hopper[facing=down]
+cmd item replace block 2938 281 2945 container.26 with minecraft:diamond[minecraft:custom_data={LateCargo:206}] 2
+await-cmd 8 block data: 2$ && data get block 2938 281 2945 Items[0].count
+cmd kinetics 2916 281 2945 1
+await-cmd 8 ^Test passed$ && execute if block 2918 281 2945 minecraft:air if block 2938 281 2945 minecraft:air if block 2940 281 2945 minecraft:air
+await-cmd 8 block data: 2$ && data get block 2917 281 2945 Bearing.Contraption.Blocks.BlockList[].Data.Items[0].count
+await-cmd 8 block data: \[\]$ && data get block 2942 279 2945 Items
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 block data: 2$ && data get block 2917 281 2945 Bearing.Contraption.Blocks.BlockList[].Data.Items[0].count
+cmd setblock 2942 281 2944 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2942 281 2945 create:portable_storage_interface[facing=west,connected=true]
+await-cmd 12 block data: 2$ && data get block 2942 279 2945 Items[0].count
+await-cmd 8 block data: 206$ && data get block 2942 279 2945 Items[0].components."minecraft:custom_data".LateCargo
+cmd kinetics 2916 281 2945 0
+await-cmd 8 ^Test passed$ && execute if block 2938 281 2945 minecraft:barrel
+await-cmd 8 block data: \[\]$ && data get block 2938 281 2945 Items
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

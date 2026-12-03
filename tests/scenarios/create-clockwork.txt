@@ -23,13 +23,8 @@ cmd setblock 2470 102 2470 minecraft:honey_block
 cmd setblock 2469 102 2470 minecraft:stone
 wait 0.5
 cmd kinetics 2470 99 2470 15
-wait 5
-cmd data get block 2470 100 2470 Bearing.Angle
-wait 0.25
-expect has the following block data: -90f
-cmd data get block 2470 100 2470 Bearing.Clockwork.MinuteAngle
-wait 0.25
-expect has the following block data: -90f
+await-cmd 12 has the following block data: -90f$ && data get block 2470 100 2470 Bearing.Angle
+await-cmd 12 has the following block data: -90f$ && data get block 2470 100 2470 Bearing.Clockwork.MinuteAngle
 bot expect entity minecraft:block_display near 2470.5 101.5 2470.5 within 0.05 count 2
 bot expect entity minecraft:block_display near 2470.5 102.5 2470.5 within 0.05 count 2
 wait 0.5

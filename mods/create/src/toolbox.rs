@@ -819,6 +819,16 @@ pub(crate) fn take_mounted(
     Some(taken)
 }
 
+pub(crate) fn mounted_occupied_slots(tag: &HashMap<String, Stack>, emit: &mut dyn FnMut(usize)) {
+    if let Some(inv) = Inventory::load(tag) {
+        for (slot, item) in inv.items.iter().enumerate() {
+            if item.is_some() {
+                emit(slot);
+            }
+        }
+    }
+}
+
 pub(crate) fn is_toolbox(state: u32) -> bool {
     crate::states()
         .and_then(|states| states.by_id.get(&state))

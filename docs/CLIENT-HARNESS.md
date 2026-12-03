@@ -1,0 +1,170 @@
+# Real-client harness protocol v1
+
+Tracking: #1035; A (#1036), B (#1037), scenarios (#1038), reference (#1039).
+This is the interface contract, not a claim that every command is implemented.
+Subject and reference adapters use the same wire format. Changes require a PR
+updating this document and a comment on #1035. No launcher/account automation.
+
+## Transport and lifecycle
+
+The harness owns the isolated server, its console, tick control, one machine-wide
+graphical client slot, and a unique run directory. The test-only client listens
+on TCP `127.0.0.1` (IPv4 only), never on a LAN interface. The harness generates
+a fresh random token (at least 32 bytes encoded as hex) and supplies it privately
+with the requested control port. Port 0 requests an OS-assigned port. No token
+in scenario files, logs, reports, or command-line arguments. The client is inert
+without the explicit test launch configuration. It is not part of companion.jar.
+
+Launcher interface (PowerShell):
+
+```powershell
+$env:MODDEDMC_TESTKIT_TOKEN = '<per-run secret>'
+scripts/client.ps1 -RunDir cache/client-runs/<unique-id> -Port 0 -Username TestClient
+```
+
+`-Uncapped` selects performance mode. `-RunDir` must be a new directory inside
+ignored `cache/`; the launcher must reject paths outside it, including links
+that escape. The launcher is a long-running foreground supervisor, so spawn it
+as an owned child with captured stdout/stderr. It uses the pinned Loom toolchain
+and JDK, an offline profile, and `RunDir/game` as game directory, not `.minecraft`.
+The client writes `RunDir/ready.json` atomically once it can accept commands:
+`{"protocol":1,"host":"127.0.0.1","port":49152,"pid":1234,"username":"TestClient"}`.
+The PID is the actual JVM, not the Gradle wrapper. Never reuse a stale ready file.
+The token is inherited in the private child environment; remove it from the
+parent environment after spawn. Do not print it. A launcher exit before readiness
+is BLOCKED with captured logs. Default startup deadline 180 seconds, configurable
+by the harness for cold downloads. B owns the slot even for reference runs;
+manual driving must acquire the same slot or coordinate before launching.
+Normal shutdown requests `shutdown`, waits for exit, then terminates only owned
+PIDs if needed. `RunDir/game/logs/latest.log`, `game/crash-reports/`,
+`RunDir/screenshots/` and launcher logs are run artifacts. The harness retains
+the last three completed runs per scenario. No golden images or game files in git.
+
+## Wire format
+
+UTF-8 newline-delimited JSON objects (LF; accept CRLF), max 1 MiB per line,
+one outstanding request per connection, no unsolicited events. First command
+must be `hello`; reject and close on invalid/missing token or protocol. The
+token is only sent in hello. Each request uses a unique nonempty string `id`
+(max 128 characters), `command`, object `args`, and integer `timeout_ms`
+(1–300000; default 10000 if omitted). Deadlines use monotonic wall time, not
+game ticks. An example exchange (fake token):
+
+```json
+{"id":"1","command":"hello","args":{"protocol":1,"token":"example-only"},"timeout_ms":3000}
+{"id":"1","status":"PASS","result":{"protocol":1,"minecraft":"26.3","adapter":"fabric","capabilities":["hello","join","screenshot"]}}
+{"id":"2","command":"join","args":{"host":"127.0.0.1","port":25720},"timeout_ms":60000}
+{"id":"2","status":"PASS","result":{"username":"TestClient","dimension":"minecraft:overworld"}}
+```
+
+Every reply echoes `id`, has `status`, and contains a JSON object `result`
+(possibly empty). Non-PASS replies also contain `error:{"code":"...","message":"..."}`.
+PASS means the requested operation or assertion was observed, not visual parity.
+FAIL means an observed mismatch or an operation failed. BLOCKED means a required
+capability, prerequisite, environment or observation is unavailable. MANUAL_REVIEW
+means an artifact requires human visual interpretation; it is never PASS.
+NOT_RUN is generated only by the harness for skipped steps. Standard codes:
+`AUTH`, `VERSION`, `BAD_REQUEST`, `UNSUPPORTED`, `NOT_CONNECTED`, `TIMEOUT`,
+`ASSERTION`, `IO`, `INTERNAL`, `PREREQUISITE`, `MANUAL_REVIEW`. Unknown commands
+are BLOCKED/UNSUPPORTED. Invalid arguments are FAIL/BAD_REQUEST. Malformed lines
+without a usable id close the connection. Never claim success for a stub.
+An assertion whose predicate stays false until its deadline is FAIL/ASSERTION;
+a stalled operation is FAIL/TIMEOUT (missing prerequisites are BLOCKED).
+The harness sets its socket deadline slightly beyond the request deadline
+(e.g. +2 seconds), and on transport loss marks the step failed, closes the
+connection, and does not automatically replay mutating commands. A timed-out
+operation must release all held keys/buttons and must not execute later. If an
+operation cannot be canceled safely, close the connection and terminate that
+run rather than allow an overlapping command. No Minecraft access on the
+network thread; schedule onto the client thread or use the gametest context.
+
+`hello` advertises only implemented commands in `capabilities`. The harness
+may skip unavailable commands as BLOCKED. `ping` returns current state without
+mutating it. `shutdown` returns before graceful exit. Only one authenticated
+controller is active; a disconnected controller releases held input.
+
+## Commands
+
+All positions are JSON arrays `[x,y,z]`, block positions integers, world-space
+coordinates finite doubles. Angles are Minecraft yaw/pitch degrees. Resource
+IDs are namespaced strings. Counts are nonnegative integers; duration in ticks
+unless explicitly ms or frames. Default operation is one action, not repeated
+until timeout. Assertions may wait for their predicate up to the deadline.
+Fields listed below are required unless marked optional. Extra fields must not
+change the meaning of an existing command. Results may add diagnostic fields.
+
+| Command | args | result / completion |
+|---|---|---|
+| `hello` | `protocol`, `token` | protocol, minecraft, adapter, capabilities |
+| `ping` | none | connected, client_tick, username, dimension (null when disconnected) |
+| `join` | `host` (loopback only), `port` | username, dimension; local player and level exist, play connection ready |
+| `disconnect` | none | connected=false; no local player/level |
+| `reconnect` | none | repeat last successful join, same offline name |
+| `wait_resource_pack` | optional `required` (default true), optional `id` | loaded, pack_ids, reload completed; never infer success from server send alone |
+| `wait_ticks` | `ticks` | elapsed client ticks; not server ticks |
+| `wait_position` | `pos`, optional `tolerance` (default 0.1) | actual pos; after harness-issued server teleport |
+| `look_at` | `pos` OR `yaw`, `pitch` | yaw, pitch, target if hit |
+| `move` | `direction` (forward/back/left/right), `ticks` | actual pos; hold then release real mapping |
+| `jump`, `sneak`, `use`, `attack` | optional `ticks` (default 1) | actual action/ticks; through normal client input |
+| `hotbar_select` | `slot` (0–8) | selected slot |
+| `key_press` | `mapping` (translation key), optional `ticks` (default 1) | resolved mapping; real input |
+| `open_screen` | `screen` (inventory/chat/pause) | class, title; other screens opened by real use/key input |
+| `close_screen` | none | screen=null |
+| `read_screen` | optional `tooltip_slot` | class/title or null, container_id, slots [{index,item,count,tooltip}], cursor {item,count}; null where not applicable |
+| `slot_click` | `slot`, `button` (0/1), optional `mode` (pickup/quick_move/swap/throw) | resulting screen/cursor; use native menu click path |
+| `slot_drag` | `slots` (array of indices), `button` (0/1) | resulting screen/cursor; normal quick-craft gesture |
+| `scroll` | `amount` (signed double), optional `slot` | actual scroll input; target slot if supplied |
+| `screenshot` | `name` (safe basename), optional `pos` look target OR `yaw`,`pitch` | path (relative to RunDir), width, height, camera pos/yaw/pitch; completed PNG of rendered frame |
+| `assert_model` | `pos`, optional `expected` (resource ID) | block/model identity, missing=false; query actual rendered model, not block registry existence |
+| `assert_renderer` | `entity` (UUID string or numeric runtime ID), optional `expected` (renderer class/resource ID) | resolved entity/renderer, missing=false; vanilla carrier alone is not custom renderer proof |
+| `assert_render_state_changes` | `pos`, `property` (adapter-exposed observable render state), `ticks` | before, after, observed_change; actual rendered state, not server NBT alone |
+| `assert_sound` | `id`, optional `since_tick` (default since previous command began) | observed count, tick; playback observation, not packet alone |
+| `assert_particle` | `id`, optional `since_tick` | observed count, tick; client particle creation, not packet alone |
+| `assert_no_render_errors` | optional `since_tick` (default run start) | errors=[]; renderer/reload error evidence and observation scope |
+| `frame_stats` | `frames` | frames, p50_ms, p95_ms, p99_ms, fps; real frame intervals, exclude startup/warmup before request |
+| `jvm_stats` | none | heap_used_bytes, heap_committed_bytes, heap_max_bytes; optional GC counters |
+| `log_tail` | optional `lines` (default 100, max 1000) | lines (array of strings, secrets redacted) |
+| `shutdown` | none | exiting=true |
+
+`teleport` is a harness-side composite step: send the server console's
+teleport command for the run's offline player, then issue `wait_position`.
+Do not grant operator permissions to the client or mutate its local position
+instead of sending a server teleport. Server tick freeze/step remains owned
+by B; wait_ticks measures the independent client tick clock. For a frozen
+server, B must arrange server advancement concurrently with inputs/observations
+that require server simulation; do not block both sides waiting for each other.
+Scenario syntax and server-tick scheduling belong to B in docs/HARNESS.md.
+
+## Evidence and launch constraints
+
+1280x720 framebuffer, render distance 6, 60 FPS default or uncapped, no shaders,
+no pause on lost focus. Do not bring the window to the foreground, move the
+owner's cursor, send global input, or manipulate the owner's launcher/profile.
+Use in-client input only. If safe unfocused rendering cannot be established,
+mark the run BLOCKED; never silently steal focus. The screenshot is produced
+from the game framebuffer, not a desktop capture. Safe screenshot names match
+`[A-Za-z0-9_-]{1,80}`; append `.png` in `screenshots/`. Reject traversal and
+existing output names, and do not allow arbitrary file paths from the wire.
+Frame percentiles use sorted frame intervals and nearest-rank p50/p95/p99;
+FPS is frames divided by summed interval seconds. B collects process CPU/RAM
+and optional GPU/VRAM separately; unavailable metrics are null, not zero.
+Screenshots of licensed assets and reference goldens remain local. Differential
+comparisons use equivalent cameras, semantic assertions, and tolerance rather
+than exact pixel equality. A missing-model negative control must fail.
+
+## Pinned Fabric API investigation (first slice)
+
+The local cached POM for Fabric API `0.166.2+26.3` resolves
+`fabric-client-gametest-api-v1` version `6.0.12+131f8d475d`. Inspection of that
+exact JAR with `javap` confirms `ClientGameTestContext.waitTicks`, `waitFor`,
+`runOnClient`, `computeOnClient`, `takeScreenshot`, and `TestInput` tick-based
+key/mouse hold/release, look, scroll and resize. `TestDedicatedServerContext`
+has a no-argument `connect()` for its managed server; the public context has
+no external-address join helper. Testkit will investigate using the context's
+client-thread callback to join an external server via vanilla connection flow
+rather than replacing the test loop preemptively. The JAR's WindowMixin has
+event-cancellation and synthetic focus hooks; that is code evidence only,
+not proof of Windows unfocused rendering or absence of focus stealing.
+Loom is pinned to `1.19.6`; the client gametest run configuration, external
+join and Windows rendering behavior still need a live isolated launch.
+No on-screen result is claimed by this protocol-only change.

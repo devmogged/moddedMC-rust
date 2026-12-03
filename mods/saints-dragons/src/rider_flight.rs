@@ -249,10 +249,22 @@ pub(crate) fn hold_locked_raevyx(id: i32, rider: i32, now: u64) {
         && session.rider == rider
         && now.saturating_sub(session.tick) <= 1
     {
+        session.throttle.hold = session
+            .throttle
+            .hold
+            .saturating_sub((now - session.tick) as u8);
         session.tick = now;
         session.diving = false;
         session.roll = Roll::default();
     }
+}
+
+pub(crate) fn dive_hold(id: i32, now: u64) -> u8 {
+    let lock = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+    lock.as_ref()
+        .and_then(|sessions| sessions.get(&id))
+        .filter(|session| session.airborne && now.saturating_sub(session.tick) <= 1)
+        .map_or(0, |session| session.throttle.hold.saturating_sub(1))
 }
 
 // The source disables the normal flight blend during takeoff and the short
@@ -1115,6 +1127,10 @@ mod tests {
                 tick: 10,
                 airborne: true,
                 diving: true,
+                throttle: Throttle {
+                    hold: 60,
+                    ..Throttle::default()
+                },
                 roll: Roll {
                     accumulated: 1.0,
                     smoothed: 0.5,
@@ -1124,6 +1140,8 @@ mod tests {
         );
         hold_locked_raevyx(id, 1, 11);
         hold_locked_raevyx(id, 1, 12);
+        assert_eq!(dive_hold(id, 12), 57);
+        assert_eq!(dive_hold(id, 14), 0);
         assert_eq!(roll(id, 12), 0.0);
         assert!(!diving(id, 12));
         assert!(airborne(id, 12));

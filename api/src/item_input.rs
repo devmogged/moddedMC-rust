@@ -32,6 +32,16 @@ pub struct Take<'a> {
 type Extract = fn(Take<'_>) -> Option<Vec<u8>>;
 static EXTRACT: OnceLock<Extract> = OnceLock::new();
 
+pub struct OutputQuery<'a> {
+    pub world: World<'a>,
+    pub position: Pos,
+    pub state: u32,
+    pub face: u8,
+}
+
+type OutputCandidates = fn(OutputQuery<'_>, &mut dyn FnMut(u32));
+static OUTPUT_CANDIDATES: OnceLock<OutputCandidates> = OnceLock::new();
+
 pub fn require() -> Result<ItemInput, InterfaceUnavailable> {
     // SAFETY: this is the published table type for moddedmc:item_input v1.
     unsafe {
@@ -78,6 +88,19 @@ impl ItemInput {
             })
     }
 
+    pub fn require_output_candidates(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::ItemInputV1,
+                add_output_candidates
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::ITEM_INPUT,
+                version: 1,
+            })
+    }
+
     pub fn register_output(
         self,
         registry: &mut Registry<'_>,
@@ -116,6 +139,62 @@ impl ItemInput {
         }
         Ok(())
     }
+
+    /// Register a read-only list of occupied slot IDs for hoppers after registering outputs.
+    pub fn register_output_candidates(
+        self,
+        registry: &mut Registry<'_>,
+        blocks: &[&str],
+        candidates: OutputCandidates,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::ItemInputV1,
+                add_output_candidates
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        OUTPUT_CANDIDATES
+            .set(candidates)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        for block in blocks {
+            // SAFETY: the table extension and registration borrows are live.
+            RegistrationError::from_code(unsafe {
+                ((*api).add_output_candidates)(
+                    registry.reg,
+                    abi::Str::from(*block),
+                    output_candidates,
+                )
+            })?;
+        }
+        Ok(())
+    }
+}
+
+unsafe extern "C" fn output_candidates(
+    raw: abi::WorldRef,
+    position: Pos,
+    state: u32,
+    face: u8,
+    out: abi::Sink,
+) {
+    let (Some(world), Some(callback)) = (World::borrowed(raw), OUTPUT_CANDIDATES.get()) else {
+        return;
+    };
+    let _ = catch_unwind(|| {
+        callback(
+            OutputQuery {
+                world,
+                position,
+                state,
+                face,
+            },
+            &mut |slot| {
+                // SAFETY: the host supplied a synchronous output sink and borrows no payload.
+                unsafe { (out.put)(out.ctx, u64::from(slot), abi::Str::new(&[])) };
+            },
+        );
+    });
 }
 
 unsafe extern "C" fn extract_item(
@@ -184,11 +263,21 @@ mod tests {
     fn output_is_an_append_only_extension() {
         assert_eq!(std::mem::offset_of!(abi::ItemInputV1, add), 8);
         assert_eq!(std::mem::offset_of!(abi::ItemInputV1, add_output), 16);
-        assert_eq!(std::mem::size_of::<abi::ItemInputV1>(), 24);
+        assert_eq!(
+            std::mem::offset_of!(abi::ItemInputV1, add_output_candidates),
+            24
+        );
+        assert_eq!(std::mem::size_of::<abi::ItemInputV1>(), 32);
         let old = ItemInput(InterfacePrefix {
             ptr: std::ptr::null(),
             size: 16,
         });
         assert!(old.require_output().is_err());
+        let fixed = ItemInput(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: 24,
+        });
+        assert!(fixed.require_output().is_ok());
+        assert!(fixed.require_output_candidates().is_err());
     }
 }

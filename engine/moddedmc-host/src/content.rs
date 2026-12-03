@@ -16,9 +16,9 @@ use pumpkin_core::{
         BlockBehaviour, BlockHitResult, BlockIsReplacing, BrokenArgs, CanPlaceAtArgs,
         CanUpdateAtArgs, EmitsRedstonePowerArgs, ExplodeArgs, GetComparatorOutputArgs,
         GetRedstonePowerArgs, GetStateForNeighborUpdateArgs, ItemInputArgs, ItemOutputArgs,
-        NormalUseArgs, OnEntityCollisionArgs, OnLandedUponArgs, OnNeighborUpdateArgs, OnPlaceArgs,
-        OnScheduledTickArgs, PathComputationType, PlacedArgs, PlayerPlacedArgs,
-        PlayerWillDestroyArgs, RandomTickArgs, UseWithItemArgs,
+        ItemOutputCandidatesArgs, NormalUseArgs, OnEntityCollisionArgs, OnLandedUponArgs,
+        OnNeighborUpdateArgs, OnPlaceArgs, OnScheduledTickArgs, PathComputationType, PlacedArgs,
+        PlayerPlacedArgs, PlayerWillDestroyArgs, RandomTickArgs, UseWithItemArgs,
         blocks::{
             iron_bars::IronBarsBlock,
             ladder::LadderBlock,
@@ -1129,6 +1129,7 @@ pub struct Registration {
     native_placement: Option<NativePlacement>,
     item_input: Option<abi::ItemInputFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
+    item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     random_tick: Option<abi::ContentRandomTick>,
     physics: Option<content::BlockPhysics>,
     landing_damage_multiplier: Option<f32>,
@@ -1187,6 +1188,7 @@ struct RuntimeBlock {
     random_tick: Option<abi::ContentRandomTick>,
     item_input: Option<abi::ItemInputFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
+    item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     landing_damage_multiplier: Option<f32>,
 }
 
@@ -1525,6 +1527,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         random_tick: None,
         item_input: None,
         item_output: None,
+        item_output_candidates: None,
         physics: None,
         landing_damage_multiplier: None,
         fire: None,
@@ -1571,11 +1574,46 @@ unsafe extern "C" fn add_item_output(
     code::OK
 }
 
+unsafe extern "C" fn add_item_output_candidates(
+    reg: Reg,
+    block: Str,
+    candidates: abi::ItemOutputCandidatesFn,
+) -> i32 {
+    if reg.is_null() || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and the id are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), block.str()) };
+    let Some(block) = staging.content.iter_mut().find(|entry| entry.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.item_output.is_none() {
+        return code::INVALID_DEFINITION;
+    }
+    if block.item_output_candidates.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.item_output_candidates = Some(candidates);
+    code::OK
+}
+
 pub static ITEM_INPUT: abi::ItemInputV1 = abi::ItemInputV1 {
     size: size_of::<abi::ItemInputV1>(),
     add: add_item_input,
     add_output: add_item_output,
+    add_output_candidates: add_item_output_candidates,
 };
+
+unsafe extern "C" fn collect_item_output_candidate(ctx: *mut c_void, key: u64, _: Str) {
+    if key >= u64::from(abi::MAX_SPARSE_ITEM_OUTPUT_SLOTS) {
+        return;
+    }
+    // SAFETY: this synchronous callback only receives the live output vector below.
+    let slots = unsafe { &mut *ctx.cast::<Vec<u32>>() };
+    if slots.len() < abi::MAX_SPARSE_ITEM_OUTPUT_SLOTS as usize {
+        slots.push(key as u32);
+    }
+}
 
 unsafe extern "C" fn collect_item_output(ctx: *mut c_void, _key: u64, stack: Str) {
     // SAFETY: the synchronous callback supplies a live output slot and borrowed stack.
@@ -3121,6 +3159,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 random_tick: block.random_tick,
                 item_input: block.item_input,
                 item_output: block.item_output,
+                item_output_candidates: block.item_output_candidates,
                 landing_damage_multiplier: block.landing_damage_multiplier,
             },
         );
@@ -3532,11 +3571,44 @@ impl BlockBehaviour for Behaviour {
             .map_or(0, |(slots, _)| slots)
     }
 
+    fn item_output_candidates(&self, args: ItemOutputCandidatesArgs<'_>) -> Option<Vec<u32>> {
+        let candidates =
+            runtime_block(Block::from_state_id(args.state).id)?.item_output_candidates?;
+        if args.world.get_block_state_id(&args.position) != args.state {
+            return Some(Vec::new());
+        }
+        // SAFETY: the callback and sink borrow the world and output vector for this call.
+        let mut slots = unsafe {
+            let mut slots = Vec::<u32>::new();
+            let sink = Sink {
+                ctx: ptr::from_mut(&mut slots).cast(),
+                put: collect_item_output_candidate,
+            };
+            candidates(
+                ptr::from_ref(args.world).cast(),
+                abi_pos(args.position),
+                args.state.as_u32(),
+                args.face.to_index(),
+                sink,
+            );
+            slots
+        };
+        slots.sort_unstable();
+        slots.dedup();
+        Some(slots)
+    }
+
     fn extract_item(&self, args: ItemOutputArgs<'_>) -> Option<ItemStack> {
         if args.world.get_block_state_id(&args.position) != args.state {
             return None;
         }
-        let (slots, take) = runtime_block(Block::from_state_id(args.state).id)?.item_output?;
+        let block = runtime_block(Block::from_state_id(args.state).id)?;
+        let (slots, take) = block.item_output?;
+        let slots = if block.item_output_candidates.is_some() {
+            abi::MAX_SPARSE_ITEM_OUTPUT_SLOTS
+        } else {
+            slots
+        };
         if args.slot >= slots {
             return None;
         }
@@ -6596,6 +6668,7 @@ mod tests {
             placement: None,
             item_input: None,
             item_output: None,
+            item_output_candidates: None,
             random_tick: None,
             physics: None,
             fire: None,
@@ -6884,6 +6957,7 @@ mod tests {
                     native_placement: None,
                     item_input: None,
                     item_output: None,
+                    item_output_candidates: None,
                     random_tick: None,
                     physics: None,
                     landing_damage_multiplier: None,

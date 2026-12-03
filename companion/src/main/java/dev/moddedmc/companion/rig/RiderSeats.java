@@ -50,7 +50,7 @@ public final class RiderSeats {
         return position(mount, rider, delta, rider.getEyeHeight());
     }
 
-    public record CameraRig(String species, String clip, double bank, Vec3 up) {}
+    public record CameraRig(String species, String clip, double bank, Vec3 up, int diveHold) {}
 
     public static synchronized CameraRig cameraRig(Entity mount, Entity rider) {
         return cameraRig(mount, rider, 1);
@@ -75,10 +75,15 @@ public final class RiderSeats {
                 ? Math.toDegrees(Math.atan2(-anchor.up().x, anchor.up().y)) : 0;
         String path = model.getPath();
         if (!path.endsWith("_display")) return null;
+        if (path.equals("raevyx_display")) {
+            bank = Mth.lerp(delta, tag.getFloatOr("moddedmc:rig_bank_previous", 0),
+                    tag.getFloatOr("moddedmc:rig_bank", 0));
+        }
         Vec3 up = anchor != null && fresh(anchor.tick(), mount.tickCount, anchor.maxAge())
                 ? toWorld(anchor.up(), Mth.rotLerp(delta, mount.yRotO, mount.getYRot())) : null;
         return new CameraRig(path.substring(0, path.length() - "_display".length()),
-                tag.getStringOr("moddedmc:rig_clip", ""), bank, up);
+                tag.getStringOr("moddedmc:rig_clip", ""), bank, up,
+                Math.clamp(tag.getIntOr("moddedmc:rig_dive_hold", 0), 0, 60));
     }
 
     /** Pitch and roll follow the sampled seat, while vanilla retains the rider's yaw. */
