@@ -1717,6 +1717,183 @@ mod tests {
         }
     }
 
+    struct DeathDropDisk<'a> {
+        root: &'a Path,
+        source: Uuid,
+    }
+
+    impl Storage for DeathDropDisk<'_> {
+        fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+            let Target::Entity(id) = target else {
+                return Err(ReplayError::Unavailable);
+            };
+            match std::fs::read(self.root.join(id.to_string())) {
+                Ok(bytes) => Ok(Some(bytes)),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(_) => Err(ReplayError::Unavailable),
+            }
+        }
+
+        fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
+            if edit.target != Target::Entity(self.source)
+                || edit.after.is_some()
+                || self.read(&edit.target)? != edit.before
+            {
+                return Err(ReplayError::Stale);
+            }
+            std::fs::remove_file(self.root.join(self.source.to_string()))
+                .map_err(|_| ReplayError::Unavailable)
+        }
+    }
+
+    #[test]
+    #[ignore = "subprocess for mob death drop crash injection"]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn mob_death_drops_crash_child() -> std::io::Result<()> {
+        let root =
+            std::path::PathBuf::from(std::env::var_os("MODDEDMC_TEST_TRANSFER_ROOT").unwrap());
+        let id = Uuid::parse_str(&std::env::var("MODDEDMC_TEST_TRANSFER_ID").unwrap()).unwrap();
+        let source =
+            Uuid::parse_str(&std::env::var("MODDEDMC_TEST_DEATH_SOURCE").unwrap()).unwrap();
+        let transfer = Transfer::decode(id, &std::fs::read(root.join("fixture"))?).unwrap();
+        let _ = super::commit_transfer(
+            &root.join("data.nbt"),
+            &transfer,
+            &mut DeathDropDisk {
+                root: &root,
+                source,
+            },
+        );
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
+    fn mob_death_drops_conserve_inventory_across_crash_and_restart() -> std::io::Result<()> {
+        let source = Uuid::new_v4();
+        let target = Target::Entity(source);
+        let (first, _, _) = crate::menu_checkpoint::fixture_drop_journal(Uuid::new_v4());
+        let (second, _, _) = crate::menu_checkpoint::fixture_drop_journal(Uuid::new_v4());
+        let plans = [
+            first.pending.drops[0].clone(),
+            second.pending.drops[0].clone(),
+        ];
+        let mut mob = NbtCompound::new();
+        mob.put_uuid("UUID", source);
+        mob.put_string("id", "minecraft:donkey".into());
+        mob.put("Health", NbtTag::Float(0.0));
+        mob.put(
+            "Items",
+            NbtTag::List(
+                plans
+                    .iter()
+                    .map(|plan| NbtTag::Compound(plan.record.get_compound("Item").unwrap().clone()))
+                    .collect(),
+            ),
+        );
+        let before =
+            crate::menu_checkpoint::transfer::entity::encode("world", source, &mob).unwrap();
+        let total: i32 = mob
+            .get_list("Items")
+            .unwrap()
+            .iter()
+            .map(|stack| stack.extract_compound().unwrap().get_int("count").unwrap())
+            .sum();
+        for (boundary, committed, removed) in [
+            ("host_before_transfer_commit", false, false),
+            ("host_after_transfer_commit", true, false),
+            ("host_before_transfer_retirement", true, true),
+        ] {
+            let root = std::env::temp_dir().join(format!("mmc-mob-death-{}", Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            let transfer =
+                crate::entities::death_drop_transfer(source, before.clone(), &plans).unwrap();
+            persist(&path, &HashMap::new())?;
+            std::fs::write(root.join(source.to_string()), &before)?;
+            std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
+            let result = std::process::Command::new(std::env::current_exe()?)
+                .args([
+                    "--ignored",
+                    "--exact",
+                    "saved_data::tests::mob_death_drops_crash_child",
+                    "--nocapture",
+                ])
+                .env("MODDEDMC_TEST_TRANSFER_ROOT", &root)
+                .env("MODDEDMC_TEST_TRANSFER_ID", transfer.id.to_string())
+                .env("MODDEDMC_TEST_DEATH_SOURCE", source.to_string())
+                .env("MODDEDMC_CRASH_AT", boundary)
+                .current_dir(&root)
+                .output()?;
+            assert!(!result.status.success(), "{result:?}");
+            assert_ne!(result.status.code(), Some(101), "{result:?}");
+            let staged = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(
+                staged.contains_key(&super::transfer_key(transfer.id)),
+                committed
+            );
+            assert!(
+                plans
+                    .iter()
+                    .all(|plan| !staged.contains_key(&super::drop_key(plan.id().unwrap())))
+            );
+            let mut disk = DeathDropDisk {
+                root: &root,
+                source,
+            };
+            assert_eq!(disk.read(&target), Ok((!removed).then(|| before.clone())));
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            saves().remove(&path);
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            assert_eq!(disk.read(&target), Ok((!committed).then(|| before.clone())));
+            if !committed {
+                // A restarted corpse still owns its complete inventory and can retry.
+                assert!(decode(&std::fs::read(&path)?).unwrap().is_empty());
+                assert_eq!(
+                    super::commit_transfer(&path, &transfer, &mut disk),
+                    TransferOutcome::Applied
+                );
+            }
+            assert_eq!(disk.read(&target), Ok(None));
+            let settled = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(settled.len(), plans.len());
+            let mut ground = 0;
+            for plan in &plans {
+                let id = plan.id().unwrap();
+                let key = super::drop_key(id);
+                let pending = &settled[&key];
+                let drop = super::DropPlan::decode(id, pending).unwrap();
+                assert_eq!(drop.record, plan.record);
+                ground += drop
+                    .record
+                    .get_compound("Item")
+                    .unwrap()
+                    .get_int("count")
+                    .unwrap();
+                assert_eq!(disk.read(&Target::Entity(id)), Ok(None));
+                std::fs::write(root.join(id.to_string()), pending)?;
+                assert!(super::acknowledge_drop(&path, &key, pending));
+                assert!(!super::acknowledge_drop(&path, &key, pending));
+            }
+            assert_eq!(ground, total);
+            saves().remove(&path);
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            assert!(decode(&std::fs::read(&path)?).unwrap().is_empty());
+            assert_eq!(
+                super::commit_transfer(&path, &transfer, &mut disk),
+                TransferOutcome::Rejected(ReplayError::Stale)
+            );
+            assert_eq!(disk.read(&target), Ok(None));
+            for plan in &plans {
+                let id = plan.id().unwrap();
+                assert_eq!(disk.read(&Target::Entity(id)), Ok(plan.encode()));
+            }
+            saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
     struct BreakDropDisk<'a> {
         root: &'a Path,
         cell: &'a Target,
@@ -4447,6 +4624,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn block_compare_recovers_player_and_cell_once() -> std::io::Result<()> {
         use moddedmc_api::abi::{PlayerSlotEdit, Str};
 
