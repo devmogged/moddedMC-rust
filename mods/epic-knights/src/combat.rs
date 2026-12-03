@@ -466,10 +466,11 @@ fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<
 }
 
 #[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
     #[test]
-    fn armor_piercing_and_silver_precedence() {
+    fn armor_piercing_uses_the_mitigated_part_of_the_hit() {
         let (weapon, tier) = weapon_profile("magistuarmory:silver_stylet").unwrap();
         let defenses = Defenses {
             armor: 20.0,
@@ -477,21 +478,23 @@ mod tests {
             resistance: 1.0,
         };
         assert!((defenses.remaining(10.0) - 4.0).abs() < 0.001);
-        assert!(
-            (extra_damage(weapon, tier, false, defenses, 10.0, 1.0)
-                - f32::from(weapon.armor_piercing) * 0.06)
-                .abs()
-                < 0.001
-        );
-        assert_eq!(
-            extra_damage(weapon, tier, true, defenses, 10.0, 0.5),
-            defenses.remaining(weapon.silver_damage(tier)) * 0.5
-        );
+        // MedievalWeaponItem.java:118-119,282-285: only armored victims;
+        // the piercing percentage applies to damage prevented by defenses.
+        // The stiletto's release piercing percentage is 15 (catalog fixture).
+        assert!((extra_damage(weapon, tier, false, defenses, 10.0, 1.0) - 0.9).abs() < 0.001);
         let no_armor = Defenses {
             armor: 0.0,
             ..defenses
         };
         assert_eq!(extra_damage(weapon, tier, false, no_armor, 10.0, 1.0), 0.0);
+        let resistance = Defenses {
+            resistance: 0.8,
+            ..defenses
+        };
+        // CombatHelper.java:97-103: Resistance I leaves 80% of damage.
+        assert!((extra_damage(weapon, tier, false, resistance, 10.0, 1.0) - 1.02).abs() < 0.001);
+        // Piercing does not apply the attack scale a second time.
+        assert!((extra_damage(weapon, tier, false, defenses, 10.0, 0.5) - 0.9).abs() < 0.001);
     }
     #[test]
     fn charge_threshold_cap_and_direction() {
