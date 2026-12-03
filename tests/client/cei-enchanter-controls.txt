@@ -1,0 +1,50 @@
+# Actual 26.3 client input opens the CEI level-settings dialog.
+seed 20261126
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=north]
+cmd data merge block 0 149 0 {EnchantingLevel:30,Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:320}}},{TankContent:{}}]}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 40 wait_ticks {"ticks":40}
+cmd gamemode survival TestClient
+cmd clear TestClient
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Blaze Enchanter"}
+client screenshot {"name":"cei-enchanter-settings"}
+# The warning icon and description are the first two focusable widgets.
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screenshot {"name":"cei-enchanter-settings-focus"}
+client-step 8 screen_key {"key":"enter"}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get block 0 149 0 EnchantingLevel
+expect block data: 0
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd time set noon
+cmd weather clear
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 40 wait_ticks {"ticks":40}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Blaze Enchanter"}
+client screenshot {"name":"cei-enchanter-settings-restored"}
+client close_screen
+cmd data get block 0 149 0 EnchantingLevel
+expect block data: 0
+stop
