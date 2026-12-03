@@ -555,8 +555,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_neighbor_shape), 88);
         assert_eq!(offset_of!(ContentV1, set_model_tint), 96);
         assert_eq!(offset_of!(ContentV1, set_glass_render), 104);
-        assert_eq!(offset_of!(ContentV1, on_comparator_output), 112);
         assert_eq!(offset_of!(ContentV1, on_can_survive), 112);
+        assert_eq!(offset_of!(ContentV1, on_comparator_output), 120);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1162,11 +1162,11 @@ pub struct ContentV1 {
     ) -> i32,
     /// Glass-like rendering for a staged block: 0=cutout, 1=translucent.
     pub set_glass_render: unsafe extern "C" fn(reg: Reg, block: Str, layer: u8) -> i32,
+    /// Register one survival predicate per mod.
+    pub on_can_survive: unsafe extern "C" fn(reg: Reg, callback: ContentCanSurvive) -> i32,
     /// Enable live comparator output for every state of a staged block.
     pub on_comparator_output:
         unsafe extern "C" fn(reg: Reg, block: Str, callback: ContentComparatorOutput) -> i32,
-    /// Register one survival predicate per mod.
-    pub on_can_survive: unsafe extern "C" fn(reg: Reg, callback: ContentCanSurvive) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
