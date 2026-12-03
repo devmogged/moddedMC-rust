@@ -1,0 +1,64 @@
+# Newly joined survival player with an ordinary item can move a package by
+# cursor, while a package-only Postbox rejects both ordinary insertion paths.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3188.5 104 3188.5
+wait 3
+cmd fill 3184 97 3184 3195 108 3195 minecraft:air
+cmd fill 3184 99 3184 3195 99 3195 minecraft:stone
+cmd setblock 3188 100 3188 create:red_postbox[facing=north,open=false,waterlogged=false]
+cmd data merge block 3188 100 3188 {Inventory:{Size:18,Items:[{Slot:0,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Depot",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:17}}]}}}}]},AddressFilter:"Depot"}
+cmd tp tester 3188.5 100 3190.5 180 30
+cmd gamemode survival tester
+cmd give tester minecraft:stone 1
+wait 1
+bot use 3188 100 3188 south main 0.5 0.25 0.5
+wait 1
+await-cmd 5 ^Test passed$ && execute if block 3188 100 3188 create:red_postbox[facing=north,open=true,waterlogged=false]
+bot expect slot 0 minecraft:paper 1
+bot expect slot 45 minecraft:stone 1
+bot inventory-click 0 left
+wait 1
+cmd data get block 3188 100 3188 Inventory.Items
+cmd data get entity tester Inventory
+bot expect cursor minecraft:paper 1
+await-cmd 5 following block data: \[\]$ && data get block 3188 100 3188 Inventory.Items
+bot inventory-click 0 left
+wait 1
+bot expect cursor minecraft:air 0
+bot expect slot 0 minecraft:paper 1
+bot inventory-click 45 shift-left
+wait 1
+bot expect slot 45 minecraft:stone 1
+bot inventory-click 45 left
+wait 1
+bot expect cursor minecraft:stone 1
+bot inventory-click 1 left
+wait 1
+bot expect cursor minecraft:stone 1
+bot expect slot 1 minecraft:air 0
+bot inventory-click 45 left
+wait 1
+bot expect cursor minecraft:air 0
+bot expect slot 45 minecraft:stone 1
+bot inventory-close
+await-cmd 5 following block data:.*Depot.*count: 17, id: "minecraft:diamond" && data get block 3188 100 3188 Inventory.Items
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3188.5 100 3190.5 180 30
+await-cmd 5 following block data:.*Depot.*count: 17, id: "minecraft:diamond" && data get block 3188 100 3188 Inventory.Items
+bot use 3188 100 3188 south main 0.5 0.25 0.5
+wait 1
+bot expect slot 0 minecraft:paper 1
+bot expect slot 45 minecraft:stone 1
+bot inventory-close
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

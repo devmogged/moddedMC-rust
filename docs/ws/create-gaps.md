@@ -276,7 +276,20 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `72B78116433262612BA49E5A4B3BA6B6C8EAB183E9BBBE65819FF77DF5E9B17C`:
   two viewers, exact 17-diamond package retention, closing after restart and
   replacement isolation. Both barrel sound packets were observed; the
-  graphical-client appearance remains pending. Managed package-port clicks
+  graphical-client appearance remains pending. The original real-client fixture
+  `create-logistics-postbox-menu.txt` passed gameplay through restart on Create
+  SHA-256 `AC3A35F4CFEFD0400BBFFABA1B526B679957B6272254E7D22C36FF5238139F40`
+  and server `5578FF1084440D8B5BBD75F43938C6FE88F2AF6B7A21949C00E4B1D60FF94D61`,
+  but failed rendering. On renderer-candidate server
+  `88B49902ED44E9670455EBEF2D7F16E9FF74D01D870E08B4713C83320C57B250`
+  and diagnostic package `FD2899F880B9401BF2EE50D3872C802301498A397DC0D9FDA3C45776FB81EF2A`,
+  the fresh/restart `create-logistics-postbox-fresh-click.txt` and stale-preimage
+  bot scenarios pass. A player with stone in the hotbar picks up and returns
+  the 17-diamond package, cannot insert stone by pickup or shift-click, and
+  retains both exact stacks after restart. The expanded real client rejects
+  the first pickup with the pinned companion, including in live mode; block
+  and player NBT remain unchanged (#1455). The pinned closed model/flag are
+  black (#1456). See the issue reports for run IDs and hashes. Managed package-port clicks
   now explicitly compare all 18 slot preimages (including complete package
   components) before committing. The fresh/restart
   `create-logistics-port-menu-preimage.txt` scenario passed on SHA-256

@@ -210,7 +210,14 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 - **[review]** Place a Frogport and each dyed Postbox. Check the released models, horizontal
   facing and Postbox waterlogging. Open the 18-slot inventory: packages can move
   in either direction by hand, ordinary items cannot, and closing and reopening
-  retains the complete payload. Restart and repeat.
+  retains the complete payload. Restart and repeat. The initial real-client fixture
+  opened the menu, picked up and returned the exact package, and retained it at
+  restart, but its model was invisible/black. The expanded fixture with a stone
+  in the hotbar now rejects the first package pickup even with the pinned renderer
+  companion and live ticks (#1455); server NBT remains unchanged. The fresh-click
+  and stale-preimage bot scenarios pass, including ordinary-item rejection and
+  exact restart ownership. The pinned screenshot still shows a black Postbox
+  body/flag (#1456). No real-client visual or expanded gameplay pass is claimed.
   With two viewers of a Postbox, check the open model persists until the last
   closes, and listen for barrel open/close sounds. Restart with a menu open:
   the Postbox should close and retain its exact packages. The block-state,
