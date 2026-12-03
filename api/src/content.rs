@@ -57,6 +57,33 @@ mod extension_tests {
     }
 
     #[test]
+    fn position_noise_model_tint_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::ContentV1, set_model_position_noise_tint),
+        };
+        let content = Content(
+            api,
+            InterfacePrefix {
+                ptr: std::ptr::null(),
+                size: 0,
+            },
+        );
+        assert!(content.require_model_position_noise_tint().is_err());
+        let current = Content(
+            InterfacePrefix {
+                size: size_of::<abi::ContentV1>(),
+                ..api
+            },
+            InterfacePrefix {
+                ptr: std::ptr::null(),
+                size: 0,
+            },
+        );
+        assert!(current.require_model_position_noise_tint().is_ok());
+    }
+
+    #[test]
     fn weather_and_raycast_are_unavailable_on_old_hosts() {
         let api = InterfacePrefix {
             ptr: std::ptr::null(),
@@ -1154,6 +1181,47 @@ impl Content {
         // SAFETY: the field is size checked and the registration and id are borrowed.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).set_model_tint).read())(reg.reg, s(id), index, kind, rgb, item_rgb)
+        })
+    }
+
+    /// Require declarative position-noise model tints before registering content.
+    pub fn require_model_position_noise_tint(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::ContentV1,
+                set_model_position_noise_tint
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_model_position_noise_tint",
+                version: 1,
+            })
+    }
+
+    /// Register a model tint derived from seeded multi-octave simplex noise and HSB values.
+    /// Octaves must be strictly increasing; the host validates all ranges before accepting it.
+    pub fn set_model_position_noise_tint(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+        index: u8,
+        definition: &abi::ContentModelPositionNoiseTint,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::ContentV1,
+                set_model_position_noise_tint
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the field is size checked; registration, identifier and definition are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_model_position_noise_tint).read())(
+                reg.reg,
+                s(id),
+                index,
+                definition,
+            )
         })
     }
 

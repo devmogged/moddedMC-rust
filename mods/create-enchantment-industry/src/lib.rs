@@ -6,6 +6,7 @@ mod classic_enchanting;
 mod content;
 mod disenchant;
 mod drain_processing;
+mod effective_enchantments;
 pub mod enchanting;
 pub mod experience;
 pub mod experience_hatch;
@@ -16,7 +17,9 @@ mod grindstone_machine;
 mod hand_polishing;
 mod hatch_controls;
 mod legacy_enchantments;
+mod lightning_charge;
 mod printer;
 mod printer_recipes;
+mod processing_config;
 
 moddedmc_api::export_mod!(content::EnchantmentIndustry);

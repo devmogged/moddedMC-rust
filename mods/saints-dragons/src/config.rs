@@ -39,8 +39,14 @@ pub fn load() {
     SETTINGS.get_or_init(|| Settings {
         spawning: read("spawning.toml"),
         server: read("servercommon.toml"),
-        tools_armor: read("tools_armor.toml"),
+        tools_armor: read_tools_armor(read),
     });
+}
+
+fn read_tools_armor(mut read: impl FnMut(&str) -> Option<Value>) -> Option<Value> {
+    // Upstream ToolsArmorConfig.CONFIG_FILE. Retain the original port's
+    // spelling for servers which already use it.
+    read("tools_and_armor.toml").or_else(|| read("tools_armor.toml"))
 }
 
 fn boolean(root: Option<&Value>, key: &str, default: bool) -> bool {
@@ -244,6 +250,25 @@ fn spawn_settings_from(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn tools_armor_reads_released_filename_before_legacy_alias() {
+        let canonical: Value =
+            toml::from_str("[dragonlord]\ndragonlordFlightEnabled = false").unwrap();
+        let legacy: Value = toml::from_str("[dragonlord]\ndragonlordFlightEnabled = true").unwrap();
+        let both = read_tools_armor(|name| match name {
+            "tools_and_armor.toml" => Some(canonical.clone()),
+            "tools_armor.toml" => Some(legacy.clone()),
+            _ => None,
+        })
+        .unwrap();
+        assert!(!dragonlord_flight_enabled_from(both.get("dragonlord")));
+        let fallback =
+            read_tools_armor(|name| (name == "tools_armor.toml").then(|| legacy.clone())).unwrap();
+        assert!(dragonlord_flight_enabled_from(fallback.get("dragonlord")));
+        assert!(read_tools_armor(|_| None).is_none());
+    }
 
     #[test]
     fn dragonlord_sword_has_independent_pillar_damage_and_cooldown() {

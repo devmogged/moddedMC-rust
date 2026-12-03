@@ -21,6 +21,7 @@ pub struct Config {
     pub wind_storm_min_strength: f64,
     pub ship_general_sail_cooldown: u16,
     pub ship_general_cannon_damage: f32,
+    pub ship_general_cannon_destruction: f32,
     pub ship_general_despawn_time_sunken: f64,
     pub sail_damage_enable: bool,
     pub ship_general_biome_modifier: f64,
@@ -44,6 +45,7 @@ impl Default for Config {
             wind_storm_min_strength: 0.7,
             ship_general_sail_cooldown: 30,
             ship_general_cannon_damage: 25.,
+            ship_general_cannon_destruction: 1.,
             ship_general_despawn_time_sunken: 15.,
             sail_damage_enable: true,
             ship_general_biome_modifier: 20.,
@@ -68,6 +70,7 @@ impl Config {
             && (0. ..=1.).contains(&self.wind_storm_min_strength)
             && self.ship_general_sail_cooldown <= 1000
             && (0. ..=100.).contains(&self.ship_general_cannon_damage)
+            && (0. ..=100.).contains(&self.ship_general_cannon_destruction)
             && (0. ..=600.).contains(&self.ship_general_despawn_time_sunken)
             && (0. ..=500.).contains(&self.ship_general_biome_modifier)
     }
@@ -144,11 +147,13 @@ mod tests {
         assert_eq!(c.wind_change_interval_min, 120);
         assert_eq!(c.ship_general_sail_cooldown, 1000);
         assert_eq!(c.ship_general_cannon_damage, 40.);
+        assert_eq!(c.ship_general_cannon_destruction, 1.);
         for invalid in [
             r#"{"windChangeIntervalMin":601}"#,
             r#"{"windStormMinStrength":1.1}"#,
             r#"{"shipGeneralSailCooldown":1001}"#,
             r#"{"shipGeneralCannonDamage":-1}"#,
+            r#"{"shipGeneralCannonDestruction":101}"#,
             r#"{"shipGeneralBiomeModifier":501}"#,
         ] {
             assert!(!serde_json::from_str::<Config>(invalid).unwrap().valid());

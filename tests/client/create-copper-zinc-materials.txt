@@ -1,0 +1,18 @@
+# The add-on's outputs resolve to their Create block models on the 26.3 client.
+seed 12345
+area -3 145 -2 5 155 7
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -3 149 -2 5 155 7 minecraft:air
+cmd fill -3 148 -2 5 148 7 minecraft:smooth_stone
+cmd setblock 0 149 4 create:asurine
+cmd setblock 2 149 4 create:veridium
+client join
+client wait_resource_pack
+client assert_model {"pos":[0,149,4]}
+client assert_model {"pos":[2,149,4]}
+client camera {"pos":[1.5,149,0.5],"yaw":0,"pitch":15}
+client screenshot {"name":"copper-zinc-materials","hide_hud":true}
+stop

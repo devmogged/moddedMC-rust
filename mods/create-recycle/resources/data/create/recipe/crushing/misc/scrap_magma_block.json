@@ -1,0 +1,25 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:magma_block"
+    }
+  ],
+  "results": [
+    {
+      "count": 1,
+      "id": "minecraft:netherrack"
+    },
+    {
+      "chance": 0.25,
+      "count": 1,
+      "id": "minecraft:netherrack"
+    },
+    {
+      "chance": 0.05,
+      "count": 1,
+      "id": "minecraft:magma_cream"
+    }
+  ],
+  "processing_time": 100
+}

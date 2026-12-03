@@ -93,9 +93,9 @@ the issue, that pin governs.
 | Create | Sol; W4 #70; W5 #71 | doing (Sol/W4/W5, #30/#70/#71) | Kinetics, contraptions, belts, boilers, trains and mail (#472), packages/chain spans #555, displays/controls #520; trains, palette/doors #13-#42/#58/#64/#66 and client checks remain. |
 | Create: New Age | W2 released to host work | doing (owner client check, #68) | 36 blocks, 18 items, 652 states, 55 recipes; #558/#569/#571/#573 passed; #543/#394/#563/#568/#576-#578 and real client remain. W2 free for host. |
 | Create: Central Kitchen | unclaimed | todo | Unpacking planner and exact stack identity #225 merged; full Farmer's Delight/arm/deployer/transport hooks not accepted; no dedicated issue found. |
-| Create: Copper and Zinc | unclaimed | todo | No main crate or dedicated issue found; pin 2.0.0, review license and recipes. |
+| Create: Copper and Zinc | W6 | done (#1209) | Pinned 2.0.0; all six mixing/crushing/milling recipes, three survival/restart scenarios and real 26.3 client material models verified (#1248). |
 | Create: Enchantment Industry | W3 | doing (W3, #69) | 2.5.4 grindstone, XP fluids/hatch/basin and lantern #561; printer/Blaze Enchanter/hyper-enchanting, recipes and client remain. |
-| Create Recycle Everything | unclaimed | todo | No main crate or dedicated issue found; 1.0.2 recycling and three item types. |
+| Create Recycle Everything | W6 | done (#1211) | Pinned 1.0.2: 162 crushing recipes, three reassembly recipes, 45 source tags and three custom items; crushing/reassembly restart scenarios and 64-step real-client inventory/crafting scenario pass. Base Create diagnostics tracked by #1173. |
 | Create: Ultimate Factory | unclaimed | todo | No main crate or dedicated issue found; 2.2.4 recipe/automation compatibility. |
 | Create Crafts & Additions | W1 | doing (W1, #67) | Motor/alternator, wire/storage, servo, Tesla, liquid burner #575; native fluids #406, mod-side food/defaults/stuck integration (host #266 ready), advancements #543 and client parity remain. |
 | Easy Villagers | sting-raider | doing (sting-raider, #195) | Native merchant and editable inventory viewer, machine config and harvest data d124e07b; full workstation/trading/reputation/client acceptance. |
@@ -128,7 +128,7 @@ Free workers take the first unclaimed, dependency-ready host request, then conti
 
 1. **Host API requests blocking ports — W7 and W2.** #543 remains with the engine worker; #563/#309 remain with Create. Skip issues with an active owner or PR.
    - [#43](https://github.com/devmogged/moddedMC-rust/issues/43) Expose native command words and player permission levels — doing (KaustuvMohapatra); idea still needs triage.
-   - [#304](https://github.com/devmogged/moddedMC-rust/issues/304) Expose position-dependent native block and item tint rendering — unclaimed; #1114 added fixed and biome tint declarations, position-dependent providers remain.
+   - [#304](https://github.com/devmogged/moddedMC-rust/issues/304) Expose position-dependent native block and item tint rendering — done (W2, #1249); generic seeded position tint and contextual item fallback, 38/38 real-client steps including restart.
    - [#332](https://github.com/devmogged/moddedMC-rust/issues/332) Expose cancellable player block-attack start for native items — unclaimed; awaiting maintainer acceptance.
    - [#347](https://github.com/devmogged/moddedMC-rust/issues/347) Opt native blocks into sneak-use with occupied hands — doing (sting-raider; PR #1181).
    - [#349](https://github.com/devmogged/moddedMC-rust/issues/349) Expose dynamic native comparator output from world state — doing (sting-raider; PR #1182).

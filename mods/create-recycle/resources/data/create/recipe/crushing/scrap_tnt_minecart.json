@@ -1,0 +1,29 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:tnt_minecart"
+    }
+  ],
+  "results": [
+    {
+      "count": 1,
+      "id": "minecraft:iron_ingot"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:iron_ingot"
+    },
+    {
+      "count": 1,
+      "id": "minecraft:gunpowder"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:gunpowder"
+    }
+  ],
+  "processing_time": 100
+}

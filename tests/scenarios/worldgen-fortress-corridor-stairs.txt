@@ -1,0 +1,12 @@
+# -Seed 20261120. Requires Incendium 5.5.4+26.3 enabled before world creation.
+# The two staircase boxes from #1107 belong to the fortress at chunk (67,16).
+# No setblock or structure-placement command: verify naturally generated blocks.
+start
+cmd datapack list enabled
+await 30 incendium
+cmd execute in minecraft:the_nether run forceload add 992 320 1135 463
+await 30 force loaded|force-loaded|marked for force loading|marked as force loaded
+# The conjunction must observe both corrected roof rows, their air interiors,
+# the original stair treads, side fence connections and adjacent north wall.
+await-cmd 120 Test passed && execute in minecraft:the_nether if block 1060 68 352 minecraft:nether_bricks if block 1060 67 352 minecraft:air if block 1060 63 352 minecraft:nether_brick_stairs if block 1058 64 352 minecraft:nether_brick_fence[north=true,south=true] if block 1052 61 364 minecraft:nether_bricks if block 1052 60 364 minecraft:air if block 1052 56 364 minecraft:nether_brick_stairs if block 1052 57 362 minecraft:nether_brick_fence[east=true,west=true] if block 1049 58 366 minecraft:nether_bricks if block 1049 59 366 minecraft:nether_bricks if block 1049 58 367 minecraft:nether_brick_fence[north=true] if block 1049 59 367 minecraft:nether_brick_fence[north=true]
+stop

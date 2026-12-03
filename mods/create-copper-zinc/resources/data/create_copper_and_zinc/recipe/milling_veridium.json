@@ -1,0 +1,9 @@
+{
+  "type": "create:milling",
+  "ingredients": [{ "item": "create:veridium" }],
+  "processing_time": 250,
+  "results": [
+    { "chance": 0.16, "id": "create:crushed_raw_copper" },
+    { "chance": 0.16, "id": "create:copper_nugget" }
+  ]
+}

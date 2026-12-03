@@ -62,7 +62,7 @@ companion hull models are described below. Hull dimensions
 and sampled collision are approximations, water-only placement omits vanilla
 land launch and full buoyancy; wind, biome speed penalties, automatic
 mob boarding, fixed seats, seat switching, individual gunner stations,
-hold-first ammo selection, hull/mast-specific ammo impacts, block destruction, fine-grain powder,
+hold-first ammo selection, hull/mast-specific ammo impacts, full block-impact parity, fine-grain powder,
 ground cannons, sail dyes/banners/shields, sails/hull damage and repair,
 leashing, ship upgrades, dockyard jobs, dockyard ship construction, loot,
 sounds and animations remain.
@@ -450,3 +450,29 @@ coordinator runtime verification remains outstanding.
 The released dockyard block loot table now returns the custom dockyard
 item with the vanilla explosion-survival condition; runtime verification
 of custom item resolution and explosion handling remains coordinator-owned.
+
+### Cannon block impacts
+
+`AbstractCannonBall.java:217-239` and `CannonBallItem.java:16-24` specify
+a non-incendiary mob explosion on a dry terrain hit, at the pre-movement
+projectile position, with solid/chain/grape destruction factors 1.5/1/0.5.
+The port dispatches that explosion via the native host, preserving shooter
+identity and mob-griefing rules. Server JSON accepts
+`shipGeneralCannonDestruction` (0–100, default 1). Underwater and zero-power
+hits discard without a blast. The host rejects powers above 64 and the
+current water-cell query approximates vanilla immersion; those extremes and
+the vanilla projectile block callback remain outstanding. Unit coverage
+checks all three factors, the water gate and host power boundary. Root
+formatting, all 45 crate tests and crate Clippy with warnings denied passed;
+live impact and block destruction verification remains outstanding.
+
+### Cannon friendly fire
+
+`AbstractCannonBall.java:229-239,297-307` discards the projectile even
+when its living owner and the victim are allied with friendly fire disabled.
+Living impact damage now consults the host scoreboard admission query after
+collision, then the effective PvP query for player victims; rejected hits
+still consume the projectile. Unit fixtures cover allied mobs, allied
+players, hostile mobs and permitted/disabled PvP. Hull and mast damage are
+not covered by this living-target rule. Root formatting, all 46 crate
+tests and strict crate Clippy passed; live team and PvP cases remain pending.

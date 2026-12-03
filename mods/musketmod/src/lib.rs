@@ -19,7 +19,9 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     container_loot::{self, ContainerLoot},
-    interaction::{self, Interaction, InteractionExtension, ItemUse, ItemUsePhase, ItemUseResult},
+    interaction::{
+        self, Interaction, InteractionExtension, ItemUse, ItemUseResult, ItemUseStagePhase,
+    },
     items::{self, Item, ItemDefaults, Items},
 };
 
@@ -44,16 +46,16 @@ const RELOAD_TICKS: u16 = 30;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ReloadState {
-    Empty,
+    Loading(reload::Progress),
     Loaded,
     Corrupt,
 }
 
 fn reload_state(bytes: Option<&[u8]>) -> ReloadState {
-    match bytes {
-        None | Some([]) => ReloadState::Empty,
-        Some([LOADED]) => ReloadState::Loaded,
-        Some(_) => ReloadState::Corrupt,
+    match reload::Progress::decode(bytes.unwrap_or_default()) {
+        Some(progress) if progress.ready => ReloadState::Loaded,
+        Some(progress) => ReloadState::Loading(progress),
+        None => ReloadState::Corrupt,
     }
 }
 
@@ -65,7 +67,7 @@ impl Mod for MusketMod {
         let _ = ITEMS.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
         let interaction = interaction::require()?;
-        interaction.require_extension(InteractionExtension::ItemUse)?;
+        interaction.require_extension(InteractionExtension::ItemUseStages)?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         let _ = INTERACTION.set(interaction);
         projectiles::start()?;
@@ -125,7 +127,7 @@ impl Mod for MusketMod {
         INTERACTION
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
-            .on_item_use(registry, use_item)?;
+            .on_item_use_stages(registry, use_item)?;
         projectiles::register(registry)?;
         LOOT.get()
             .ok_or(RegistrationError::InvalidDefinition)?
@@ -134,14 +136,17 @@ impl Mod for MusketMod {
     }
 }
 
-fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
+fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseResult {
     let Some((_, _, _, _, two_handed)) = gun(ctx.item) else {
         return ItemUseResult::Pass;
     };
+    if ctx.phase == ItemUseStagePhase::Tick {
+        return ItemUseResult::Handled;
+    }
     let Some(player) = ctx.player else {
         return ItemUseResult::Handled;
     };
-    if !projectiles::can_use(player, ctx.creative) {
+    if ctx.phase == ItemUseStagePhase::Start && !projectiles::can_use(player, ctx.creative) {
         return ItemUseResult::Handled;
     }
     if *two_handed && !ctx.main_hand {
@@ -155,7 +160,8 @@ fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
             .ok()
             .and_then(|root| stack_id(&root))
     });
-    if !ctx.main_hand
+    if ctx.phase == ItemUseStagePhase::Start
+        && !ctx.main_hand
         && other_id
             .as_deref()
             .and_then(gun)
@@ -171,28 +177,29 @@ fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     }
     let loaded = state == ReloadState::Loaded;
     // Only a one-handed gun permits the offhand pistol to take priority.
-    if ctx.main_hand
+    if ctx.phase == ItemUseStagePhase::Start
+        && ctx.main_hand
         && !loaded
         && !*two_handed
         && other_id.as_deref() == Some("musketmod:pistol")
         && reload_state(ctx.other_hand.data().as_deref()) == ReloadState::Loaded
     {
-        if matches!(ctx.phase, ItemUsePhase::Start) {
-            let nbt = ctx
-                .other_hand
-                .read()
-                .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
-            let power = nbt
-                .as_ref()
-                .map_or(0, |v| reload::enchantment_level(v, "minecraft:power"));
-            let flame = nbt
-                .as_ref()
-                .is_some_and(|v| reload::enchantment_level(v, "minecraft:flame") > 0);
+        let nbt = ctx
+            .other_hand
+            .read()
+            .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
+        let power = nbt
+            .as_ref()
+            .map_or(0, |v| reload::enchantment_level(v, "minecraft:power"));
+        let flame = nbt
+            .as_ref()
+            .is_some_and(|v| reload::enchantment_level(v, "minecraft:flame") > 0);
+        if let Some(profile) = ballistics::profile("pistol") {
             projectiles::fire(
                 ctx.world,
                 player,
                 &mut ctx.other_hand,
-                ballistics::profile("pistol").unwrap(),
+                profile,
                 power,
                 flame,
                 ctx.creative,
@@ -210,9 +217,11 @@ fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     let quick_charge = item_nbt.as_ref().map_or(0, |nbt| {
         reload::enchantment_level(nbt, "minecraft:quick_charge")
     });
-    let ammo = ctx.creative || infinity || other_id.as_deref() == Some(CARTRIDGE);
+    let free = ctx.creative || infinity;
+    let ammo = free || (other_id.as_deref() == Some(CARTRIDGE) && ctx.other_hand.count() > 0);
+    let timing = reload::Timing::for_quick_charge(quick_charge);
     match ctx.phase {
-        ItemUsePhase::Start => {
+        ItemUseStagePhase::Start => {
             if loaded {
                 let power = item_nbt
                     .as_ref()
@@ -233,34 +242,57 @@ fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
                 }
                 return ItemUseResult::Handled;
             }
-            if !ammo {
+            let ReloadState::Loading(progress) = state else {
+                return ItemUseResult::Handled;
+            };
+            let Some(progress) = progress.begin(timing, ammo) else {
                 ctx.action_bar("Place a paper cartridge in your offhand to reload.");
+                return ItemUseResult::Handled;
+            };
+            // The source skips the final cocking stage when a reload resumes there.
+            if progress.ammo_committed && progress.stage >= timing.stages {
+                if ctx.stack.set_data(&[LOADED]) {
+                    projectiles::reload_sound(ctx.world, player, true);
+                    ctx.action_bar("Loaded");
+                }
                 return ItemUseResult::Handled;
             }
             projectiles::reload_sound(ctx.world, player, false);
-            ItemUseResult::Start(reload::Timing::for_quick_charge(quick_charge).total_ticks())
+            ItemUseResult::Start(progress.remaining_ticks(timing))
         }
-        ItemUsePhase::Finish => {
-            // Treat duplicate completion and stale hand context as no-ops.
-            if loaded {
+        ItemUseStagePhase::Tick => ItemUseResult::Handled,
+        ItemUseStagePhase::Finish | ItemUseStagePhase::Release => {
+            let ReloadState::Loading(progress) = state else {
                 return ItemUseResult::Handled;
-            }
-            if !ammo {
+            };
+            let Some(progress) = progress.begin(timing, ammo) else {
                 ctx.action_bar("Reload cancelled: the cartridge is no longer in your offhand.");
                 return ItemUseResult::Handled;
+            };
+            let reload::Change::Update(next, debit) = progress.release(timing, elapsed) else {
+                return ItemUseResult::Handled;
+            };
+            if next == reload::Progress::empty() || next == progress {
+                return ItemUseResult::Handled;
             }
-            if !ctx.stack.set_data(&[LOADED]) {
+            if debit && !ammo {
+                return ItemUseResult::Handled;
+            }
+            let capsule = next.encode();
+            let bytes = if next.ready { &[LOADED][..] } else { &capsule };
+            if !ctx.stack.set_data(bytes) {
                 ctx.action_bar("Reload failed; the firearm state could not be saved.");
             } else {
-                if !ctx.creative && !infinity {
+                if debit && !free {
                     ctx.other_hand.shrink(1);
                 }
-                projectiles::reload_sound(ctx.world, player, true);
-                ctx.action_bar("Loaded");
+                if next.ready {
+                    projectiles::reload_sound(ctx.world, player, true);
+                    ctx.action_bar("Loaded");
+                }
             }
             ItemUseResult::Handled
         }
-        ItemUsePhase::Release => ItemUseResult::Handled,
     }
 }
 
@@ -339,8 +371,14 @@ mod tests {
 
     #[test]
     fn corrupt_saved_gun_bytes_never_become_empty_or_spend_cartridges() {
-        assert_eq!(reload_state(None), ReloadState::Empty);
-        assert_eq!(reload_state(Some(&[])), ReloadState::Empty);
+        assert_eq!(
+            reload_state(None),
+            ReloadState::Loading(reload::Progress::empty())
+        );
+        assert_eq!(
+            reload_state(Some(&[])),
+            ReloadState::Loading(reload::Progress::empty())
+        );
         assert_eq!(reload_state(Some(&[1])), ReloadState::Loaded);
         for bad in [&[0u8][..], &[1, 1], &[2], &[255]] {
             assert_eq!(reload_state(Some(bad)), ReloadState::Corrupt);

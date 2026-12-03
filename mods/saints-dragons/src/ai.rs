@@ -11,6 +11,7 @@ use std::{
 };
 
 use moddedmc_api::{
+    abi::{ENTITY_ALIVE, ENTITY_FLYING, ENTITY_IN_WATER},
     content::World,
     entities::{ENTITY_PLAYER, Entity},
     mob_ai::{GoalHandler, goal_phase},
@@ -37,6 +38,15 @@ struct Look {
     ticks: i32,
     player: Option<i32>,
     yaw: f32,
+}
+
+// DragonVision.nearestVisible requires recognition on acquisition, but the
+// idle look's subsequent ticks only require continued visibility.
+fn nearest_idle_player(candidates: impl Iterator<Item = (i32, f64, bool)>) -> Option<i32> {
+    candidates
+        .filter(|&(_, _, recognized)| recognized)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(id, _, _)| id)
 }
 
 static LOOKS: Mutex<Option<HashMap<i32, Look>>> = Mutex::new(None);
@@ -268,27 +278,26 @@ fn idle_look(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if look.ticks < 0 {
         let min = view.position.map(|c| c - range);
         let max = view.position.map(|c| c + range);
-        look.player = entities
-            .entities_in(world, min, max, mob.id())
-            .into_iter()
-            .filter_map(|id| {
-                entities.with_entity(world, id, |e| {
-                    let v = e.view()?;
-                    (v.kind & ENTITY_PLAYER != 0
-                        && near(v.position)
-                        && (!dragon || crate::senses::visible(world, mob, e)))
-                    .then_some((id, v.position))
-                })?
-            })
-            .min_by(|(_, a), (_, b)| {
-                let d = |p: &[f64; 3]| {
-                    (0..3)
-                        .map(|i| (p[i] - view.position[i]).powi(2))
-                        .sum::<f64>()
-                };
-                d(a).total_cmp(&d(b))
-            })
-            .map(|(id, _)| id);
+        look.player = nearest_idle_player(
+            entities
+                .entities_in(world, min, max, mob.id())
+                .into_iter()
+                .filter_map(|id| {
+                    entities.with_entity(world, id, |e| {
+                        let v = e.view()?;
+                        (v.kind & ENTITY_PLAYER != 0 && near(v.position)).then(|| {
+                            (
+                                id,
+                                crate::flight::length_squared(crate::flight::offset(
+                                    v.position,
+                                    view.position,
+                                )),
+                                !dragon || crate::senses::recognizes(mob, e),
+                            )
+                        })
+                    })?
+                }),
+        );
         look.ticks = 40 + random(40) as i32;
         look.yaw = view.yaw + random(1 << 24) as f32 / (1 << 24) as f32 * 180.0 - 90.0;
     }
@@ -329,6 +338,53 @@ fn wander_profile(name: &str) -> Option<(f64, u64, usize)> {
     })
 }
 
+// DragonAIMovementController.canUseGroundNavigation: falling alone does not
+// make ground navigation ineligible, but every active flight phase does.
+fn ground_eligible(alive: bool, mounted: bool, aerial: bool, water: bool, lava: bool) -> bool {
+    alive && !mounted && !aerial && !water && !lava
+}
+
+pub(crate) fn can_use_ground_navigation(world: World<'_>, mob: Entity<'_>) -> bool {
+    let flags = mob.flags();
+    let (water, _, lava) = mob.water_contact().unwrap_or_else(|| {
+        let fluid = mob
+            .view()
+            .and_then(|v| world.fluid_id(crate::flight::cell(v.position)));
+        (
+            flags & ENTITY_IN_WATER != 0 || fluid.as_deref() == Some("minecraft:water"),
+            false,
+            fluid.as_deref() == Some("minecraft:lava"),
+        )
+    });
+    ground_eligible(
+        flags & ENTITY_ALIVE != 0,
+        mob.vehicle().is_some()
+            || crate::MOBS
+                .get()
+                .is_some_and(|m| !m.passengers(mob).is_empty()),
+        flags & ENTITY_FLYING != 0
+            || crate::flight::active(mob.id())
+            || crate::rider_flight::airborne(mob.id(), moddedmc_api::tick_count()),
+        water,
+        lava,
+    )
+}
+
+/// DragonGroundRequest.Arrival: entity distance or horizontal floor tolerance.
+pub(crate) fn ground_arrived(at: [f64; 3], target: [f64; 3], radius: f64, floor: bool) -> bool {
+    let [dx, dy, dz] = crate::flight::offset(at, target);
+    let radius = radius.max(0.05);
+    if floor {
+        dx * dx + dz * dz <= radius * radius && dy > -1.0 && dy <= 1.5
+    } else {
+        dx * dx + dy * dy + dz * dz <= radius * radius
+    }
+}
+
+fn near_ground_radius(width: f64) -> f64 {
+    (width * 0.75).max(1.5)
+}
+
 fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(ai) = MOB_AI.get() else { return false };
     let kind = crate::MOBS.get().and_then(|m| m.kind(mob));
@@ -341,13 +397,8 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         && (ai.target(mob).is_some()
             || crate::taming::order_name(mob) != "wander"
-            || mob.vehicle().is_some()
-            || crate::MOBS
-                .get()
-                .is_some_and(|m| !m.passengers(mob).is_empty())
+            || !can_use_ground_navigation(world, mob)
             || crate::breed::in_love(mob)
-            || crate::flight::active(mob.id())
-            || mob.water_contact().is_some_and(|(water, _, _)| water)
             || crate::roost::suspends_wandering(world, mob))
     {
         return false;
@@ -433,6 +484,16 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         goal_phase::CONTINUE => targets.get(&mob.id()).is_some_and(|target| {
+            if mob.view().zip(mob.body()).is_some_and(|(view, body)| {
+                ground_arrived(
+                    view.position,
+                    target.position,
+                    near_ground_radius(body.max[0] - body.min[0]),
+                    false,
+                )
+            }) {
+                return false;
+            }
             // The host accepts a navigation request before the path is computed.
             moddedmc_api::tick_count().saturating_sub(target.started) < 5
                 || (ai.navigating(mob)
@@ -443,7 +504,17 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         goal_phase::START => {
             if let Some(target) = targets.get_mut(&mob.id()) {
                 target.started = moddedmc_api::tick_count();
-                if !ai.walk_to(mob, target.position, speed) {
+                if !can_use_ground_navigation(world, mob)
+                    || mob.view().zip(mob.body()).is_some_and(|(view, body)| {
+                        ground_arrived(
+                            view.position,
+                            target.position,
+                            near_ground_radius(body.max[0] - body.min[0]),
+                            false,
+                        )
+                    })
+                    || !ai.walk_to(mob, target.position, speed)
+                {
                     targets.remove(&mob.id());
                 }
             }
@@ -463,6 +534,36 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn idle_look_acquires_nearest_recognized_player() {
+        let candidates = [(1, 1.0, false), (2, 16.0, true), (3, 9.0, true)];
+        assert_eq!(nearest_idle_player(candidates.into_iter()), Some(3));
+        assert_eq!(nearest_idle_player([(1, 1.0, false)].into_iter()), None);
+    }
+
+    #[test]
+    fn ground_navigation_rejects_mounts_flight_death_and_fluids() {
+        assert!(ground_eligible(true, false, false, false, false));
+        assert!(!ground_eligible(false, false, false, false, false));
+        assert!(!ground_eligible(true, true, false, false, false));
+        assert!(!ground_eligible(true, false, true, false, false));
+        assert!(!ground_eligible(true, false, false, true, false));
+        assert!(!ground_eligible(true, false, false, false, true));
+    }
+
+    #[test]
+    fn ground_arrival_matches_near_and_position_boundaries() {
+        let target = [0.0; 3];
+        assert_eq!(near_ground_radius(1.0), 1.5);
+        assert_eq!(near_ground_radius(8.0), 6.0);
+        assert!(ground_arrived([6.0, 0.0, 0.0], target, 6.0, false));
+        assert!(!ground_arrived([6.0, 0.1, 0.0], target, 6.0, false));
+        assert!(ground_arrived([0.75, 1.5, 0.0], target, 0.75, true));
+        assert!(!ground_arrived([0.0, -1.0, 0.0], target, 0.75, true));
+        assert!(!ground_arrived([0.0, 1.501, 0.0], target, 0.75, true));
+        assert!(ground_arrived([0.05, 0.0, 0.0], target, 0.0, false));
+    }
 
     #[test]
     fn sweep_releases_departed_mob_state_but_keeps_recent_goals() {

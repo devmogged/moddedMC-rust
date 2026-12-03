@@ -1,0 +1,20 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "create:belt_connector"
+    }
+  ],
+  "results": [
+    {
+      "count": 1,
+      "id": "minecraft:dried_kelp"
+    },
+    {
+      "chance": 0.5,
+      "count": 2,
+      "id": "minecraft:dried_kelp"
+    }
+  ],
+  "processing_time": 100
+}

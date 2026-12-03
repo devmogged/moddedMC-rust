@@ -20,6 +20,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.color.block.BlockTintSource;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
@@ -28,6 +29,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,6 +50,7 @@ public final class Companion implements ClientModInitializer {
         private volatile Map<BlockState, ChunkSectionLayer> glassRendering = Map.of();
         private volatile Map<BlockState, Integer> beaconColors = Map.of();
         private volatile Map<BlockState, List<BlockTintSource>> modelTints = Map.of();
+        private volatile Map<Identifier, Map<Integer, ModelTints.PositionNoise>> itemModelTints = Map.of();
 
         private Session(Protocol.Offer offer) {
             this.offer = offer;
@@ -65,6 +68,7 @@ public final class Companion implements ClientModInitializer {
         MobPresentation.register();
         BlockEntityPresentation.register();
         MobModels.register();
+        dev.moddedmc.companion.rig.DisplayMeshes.register();
         if (FabricLoader.getInstance().isModLoaded("geckolib")) {
             BlockDisplayAudio.register();
         }
@@ -151,6 +155,17 @@ public final class Companion implements ClientModInitializer {
         return current == null ? null : current.modelTints.get(state);
     }
 
+    public static Integer itemModelTint(ItemStack stack, int index) {
+        var current = session;
+        if (current == null) return null;
+        var id = stack.get(DataComponents.ITEM_MODEL);
+        if (id == null) return null;
+        var tints = current.itemModelTints.get(id);
+        if (tints == null) return null;
+        var tint = tints.get(index);
+        return tint == null ? null : ModelTints.itemColor(tint);
+    }
+
     public static Integer beaconColor(BlockState state) {
         var current = session;
         return current == null ? null : current.beaconColors.get(state);
@@ -203,6 +218,7 @@ public final class Companion implements ClientModInitializer {
         current.glassRendering = GlassRendering.load(local);
         current.beaconColors = BeaconColors.load(local);
         current.modelTints = ModelTints.load(local);
+        current.itemModelTints = ModelTints.loadItems(local);
         LOGGER.info("Loaded verified moddedMC asset pack {}", current.offer.manifest());
         return local;
     }

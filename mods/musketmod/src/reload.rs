@@ -1,10 +1,7 @@
 //! Source-faithful Musket 1.5.4 reload timing and resumable stage transitions.
 //!
-//! The existing ItemUse host callback has only Start/Finish/Release without
-//! the elapsed ticks on Release or mid-use tick notifications. Only total
-//! Quick Charge duration and Infinity admission are live; the pure stage
-//! machine below is ready for host support, but MUST NOT spend ammo before a
-//! host-provided durable inventory/held-stack transaction is committed.
+//! Timed use callbacks preserve completed stages in the held stack. Cartridge
+//! debit is limited to the opposite hand until an inventory-wide transaction is available.
 
 use fastnbt::Value;
 
@@ -102,6 +99,11 @@ impl Progress {
         })
     }
 
+    pub fn remaining_ticks(self, timing: Timing) -> u16 {
+        u16::from(timing.stages.saturating_sub(self.stage).saturating_add(1))
+            .saturating_mul(timing.stage_ticks)
+    }
+
     /// Decide what a completed/released timed-use segment should do. The
     /// caller must atomically commit the `spend_cartridge` obligation with
     /// the returned next stage; this function never performs side effects.
@@ -124,9 +126,8 @@ impl Progress {
         Change::Update(next, debit)
     }
 
-    /// A versioned, checksummed capsule for future per-stack stage persistence.
-    /// The current host lacks elapsed-use event data and therefore does not
-    /// write this capsule; old `[1]` loaded stacks remain readable. A tampered
+    /// A versioned, checksummed capsule for per-stack stage persistence.
+    /// Old `[1]` loaded stacks remain readable. A tampered
     /// or torn partial capsule is rejected rather than interpreted as empty.
     pub fn encode(self) -> [u8; 9] {
         let mut bytes = [0; 9];
@@ -186,6 +187,22 @@ pub enum Change {
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn resumed_duration_uses_only_remaining_stages() {
+        let timing = Timing::for_quick_charge(0);
+        let first = Progress {
+            stage: 1,
+            ..Progress::empty()
+        };
+        assert_eq!(first.remaining_ticks(timing), 30);
+        let Change::Update(next, true) = first.release(timing, 10) else {
+            unreachable!("first stage must debit");
+        };
+        assert_eq!(next.remaining_ticks(timing), 20);
+        assert_eq!(Progress::decode(&next.encode()), Some(next));
+        assert!(next.begin(timing, false).is_some());
+    }
 
     fn saved(level: Value) -> Value {
         Value::Compound(HashMap::from([(

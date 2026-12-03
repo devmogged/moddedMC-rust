@@ -1,0 +1,20 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:lodestone"
+    }
+  ],
+  "results": [
+    {
+      "count": 4,
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "create_crush_everything:netherite_shard"
+    }
+  ],
+  "processing_time": 100
+}

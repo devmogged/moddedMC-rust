@@ -1,0 +1,19 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:gilded_blackstone"
+    }
+  ],
+  "results": [
+    {
+      "count": 1,
+      "id": "minecraft:blackstone"
+    },
+    {
+      "count": 6,
+      "id": "minecraft:gold_nugget"
+    }
+  ],
+  "processing_time": 100
+}
