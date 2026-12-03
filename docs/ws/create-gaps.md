@@ -89,6 +89,8 @@ Source: Create `mc1.21.1-6.0.10`, commit `ac0c444d9828da3453ae8cc65338e8de063286
 
 Item Hatch accepts offhand filter configuration and deposits the selected hotbar stack when its opening is clicked with the offhand, retaining the offhand item. Sneak-use over the filter hitbox deposits non-hotbar inventory instead of editing the filter. The fresh/restart scenario verifies partial capacity, exact component-bearing stacks, offhand conservation and filter persistence. Occupied-hand sneak dispatch still depends on #347.
 
+Creative Crate sample editing accepts either hand and leaves the installed sample intact when the player sneaks. Fresh/restart assertions verify exact damaged samples, offhand and main-hand conservation, hopper supply, replacement and ordinary empty-hand clearing.
+
 Smart Observer's Read Package Address Display Link source is scenario-verified with the first matching visible container slot, wildcard address filtering, empty output when no package matches, unchanged package contents, and looping Chain Conveyor packages across restart. Travelling packages are excluded as in the release. Mod-owned container enumeration and actual client glyphs remain pending.
 
 Peculiar and Haunted Bell successful player strikes award the vanilla `minecraft:bell_ring` statistic. The large-bell fresh/restart scenario verifies three accepted strikes persist and that vertical strikes, Haunted Bell cooldown rejection and redstone activation do not increment the statistic. Exact soul spawn-placement eligibility is tracked in #616.
