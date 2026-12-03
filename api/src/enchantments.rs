@@ -1,17 +1,25 @@
-//! Read-only effective enchantment registry, including datapack definitions.
+//! Effective enchantment registry, including datapack definitions and native admission.
 
 use std::ffi::c_void;
 
-use crate::{InterfaceUnavailable, abi, require_interface};
+use crate::{InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi};
+use std::mem::offset_of;
 
 pub use abi::EnchantmentMetadata;
 
 #[derive(Clone, Copy)]
-pub struct Enchantments(&'static abi::EnchantmentsV1);
+pub struct Enchantments(InterfacePrefix<abi::EnchantmentsV1>);
 
 pub fn require() -> Result<Enchantments, InterfaceUnavailable> {
     // SAFETY: this is the published table for moddedmc:enchantments v1.
-    unsafe { require_interface(abi::ENCHANTMENTS, 1) }.map(Enchantments)
+    unsafe {
+        InterfacePrefix::require(
+            abi::ENCHANTMENTS,
+            1,
+            offset_of!(abi::EnchantmentsV1, add_enchantment_support),
+        )
+    }
+    .map(Enchantments)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,6 +115,40 @@ unsafe extern "C" fn visit(
 }
 
 impl Enchantments {
+    /// Require the appended admission registration operation at startup.
+    pub fn require_admission(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EnchantmentsV1, add_enchantment_support))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::ENCHANTMENTS,
+                version: 1,
+            })
+    }
+
+    /// Add admission for an item already staged by this mod. Primary implies supported.
+    pub fn add_enchantment_support(
+        self,
+        registry: &mut Registry<'_>,
+        enchantment: &str,
+        item: &str,
+        primary: bool,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EnchantmentsV1, add_enchantment_support))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the field is size-checked and registration and strings live for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_enchantment_support).read())(
+                registry.reg,
+                enchantment.into(),
+                item.into(),
+                primary,
+            )
+        })
+    }
+
     /// Copy the registry and resolved exclusivity sets. Pass an item ID to also
     /// evaluate supported/primary predicates (plain books are eligible for either).
     /// None is returned when the host cannot produce a complete snapshot.
@@ -114,7 +156,7 @@ impl Enchantments {
         let mut entries = Vec::new();
         // SAFETY: the host borrows the item and context only for this call.
         unsafe {
-            (self.0.snapshot)(
+            ((&raw const (*self.0.ptr).snapshot).read())(
                 item.unwrap_or_default().into(),
                 (&raw mut entries).cast(),
                 visit,
@@ -126,7 +168,7 @@ impl Enchantments {
     /// Default item enchantability. None means an unknown item ID.
     pub fn item_enchantability(self, item: &str) -> Option<i32> {
         // SAFETY: the host borrows the item ID only for this call.
-        let value = unsafe { (self.0.item_enchantability)(item.into()) };
+        let value = unsafe { ((&raw const (*self.0.ptr).item_enchantability).read())(item.into()) };
         (value >= 0).then_some(value)
     }
 }
@@ -134,6 +176,20 @@ impl Enchantments {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn admission_requires_appended_field() {
+        let old = Enchantments(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: offset_of!(abi::EnchantmentsV1, add_enchantment_support),
+        });
+        assert!(old.require_admission().is_err());
+        let current = Enchantments(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: size_of::<abi::EnchantmentsV1>(),
+        });
+        assert!(current.require_admission().is_ok());
+    }
 
     #[test]
     fn compatibility_is_symmetric_and_unknown_is_distinct() {

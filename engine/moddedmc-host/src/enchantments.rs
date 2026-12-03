@@ -1,10 +1,13 @@
-//! Read the merged network registry, not the generated vanilla enchantment constants.
+//! Read the merged network registry and stage native enchantment admission.
 
 use std::{collections::BTreeSet, ffi::c_void, io::Cursor};
 
-use moddedmc_api::abi::{self, EnchantmentMetadata, EnchantmentVisit, Str};
+use moddedmc_api::abi::{self, EnchantmentMetadata, EnchantmentVisit, Reg, Str, code};
 use pumpkin_core::data::datapack::DatapackManager;
-use pumpkin_data::{data_component_impl::EnchantableImpl, item::Item, item_stack::ItemStack};
+use pumpkin_data::{
+    Enchantment, data_component_impl::EnchantableImpl, item::Item, item_stack::ItemStack,
+    tag_overlay,
+};
 use pumpkin_nbt::{
     Nbt,
     compound::NbtCompound,
@@ -22,6 +25,47 @@ struct Entry {
     id: String,
     metadata: EnchantmentMetadata,
     exclusive: BTreeSet<String>,
+}
+
+pub struct Support {
+    enchantment: String,
+    item: String,
+    primary: bool,
+}
+
+pub fn commit(support: Vec<Support>) {
+    for Support {
+        enchantment,
+        item,
+        primary,
+    } in support
+    {
+        tag_overlay::add_enchantment_support(enchantment, item, primary);
+    }
+}
+
+unsafe extern "C" fn add_enchantment_support(
+    reg: Reg,
+    enchantment: Str,
+    item: Str,
+    primary: bool,
+) -> i32 {
+    // SAFETY: staging and both borrowed strings are valid for the registration call.
+    let (staging, enchantment, item) =
+        unsafe { (crate::native::staging(reg), enchantment.str(), item.str()) };
+    let Some(enchantment) = canonical(enchantment) else {
+        return code::INVALID_DEFINITION;
+    };
+    if Enchantment::from_name(&enchantment).is_none() || !crate::content::staged_item(staging, item)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    staging.enchantment_support.push(Support {
+        enchantment,
+        item: item.into(),
+        primary,
+    });
+    code::OK
 }
 
 fn canonical(id: &str) -> Option<String> {
@@ -98,10 +142,14 @@ fn decode(
     }
     let mut flags = flags;
     if let Some(item) = item {
-        if item == "minecraft:book" || supported.contains(item) {
+        if item == "minecraft:book"
+            || tag_overlay::enchantment_admits(&id, item, false, supported.contains(item))
+        {
             flags |= abi::ENCHANTMENT_SUPPORTED;
         }
-        if item == "minecraft:book" || primary.contains(item) {
+        if item == "minecraft:book"
+            || tag_overlay::enchantment_admits(&id, item, true, primary.contains(item))
+        {
             flags |= abi::ENCHANTMENT_PRIMARY;
         }
     }
@@ -216,6 +264,7 @@ pub static ENCHANTMENTS: abi::EnchantmentsV1 = abi::EnchantmentsV1 {
     size: size_of::<abi::EnchantmentsV1>(),
     snapshot,
     item_enchantability,
+    add_enchantment_support,
 };
 
 #[cfg(test)]
@@ -288,6 +337,34 @@ mod tests {
             0
         );
         assert!(canonical("test:bad?").is_none());
+        commit(vec![Support {
+            enchantment: "minecraft:sharpness".into(),
+            item: "test:snapshot_tool".into(),
+            primary: false,
+        }]);
+        let tool = entries(&manager, Some("test:snapshot_tool")).expect("native item registry");
+        let sharpness = tool
+            .iter()
+            .find(|entry| entry.id == "minecraft:sharpness")
+            .expect("sharpness");
+        assert_eq!(
+            sharpness.metadata.flags & (abi::ENCHANTMENT_SUPPORTED | abi::ENCHANTMENT_PRIMARY),
+            abi::ENCHANTMENT_SUPPORTED
+        );
+        commit(vec![Support {
+            enchantment: "minecraft:sharpness".into(),
+            item: "test:snapshot_tool".into(),
+            primary: true,
+        }]);
+        let tool = entries(&manager, Some("test:snapshot_tool")).expect("native item registry");
+        let sharpness = tool
+            .iter()
+            .find(|entry| entry.id == "minecraft:sharpness")
+            .expect("sharpness");
+        assert_eq!(
+            sharpness.metadata.flags & (abi::ENCHANTMENT_SUPPORTED | abi::ENCHANTMENT_PRIMARY),
+            abi::ENCHANTMENT_SUPPORTED | abi::ENCHANTMENT_PRIMARY
+        );
         Ok(())
     }
 }
