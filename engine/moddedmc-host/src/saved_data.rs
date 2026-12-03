@@ -2154,6 +2154,193 @@ mod tests {
         Ok(())
     }
 
+    // Keep the external entity image on disk as well as the real journal,
+    // so a subprocess abort can leave either participant at its preimage.
+    struct ActorPayloadDisk {
+        path: std::path::PathBuf,
+        target: Target,
+        writes: usize,
+    }
+
+    impl Storage for ActorPayloadDisk {
+        fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+            if *target != self.target {
+                return Err(ReplayError::Unavailable);
+            }
+            std::fs::read(&self.path)
+                .map(Some)
+                .map_err(|_| ReplayError::Unavailable)
+        }
+
+        fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
+            if self.read(&edit.target)? != edit.before {
+                return Err(ReplayError::Stale);
+            }
+            std::fs::write(&self.path, edit.after.as_deref().ok_or(ReplayError::Stale)?)
+                .map_err(|_| ReplayError::Unavailable)?;
+            self.writes += 1;
+            Ok(())
+        }
+    }
+
+    #[test]
+    #[ignore = "subprocess for actor payload crash injection"]
+    #[allow(clippy::unwrap_used, clippy::panic)]
+    fn actor_payload_crash_child() {
+        let root =
+            std::path::PathBuf::from(std::env::var_os("MODDEDMC_TEST_TRANSFER_ROOT").unwrap());
+        let id = Uuid::parse_str(&std::env::var("MODDEDMC_TEST_TRANSFER_ID").unwrap()).unwrap();
+        let transfer = Transfer::decode(id, &std::fs::read(root.join("fixture")).unwrap()).unwrap();
+        let mut disk = ActorPayloadDisk {
+            path: root.join("actor.nbt"),
+            target: transfer.edits[0].target.clone(),
+            writes: 0,
+        };
+        let _ = crate::player_transactions::commit_actor_transfer(
+            &root.join("data.nbt"),
+            &transfer,
+            &mut disk,
+        );
+        panic!("crash injection did not terminate the process");
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::too_many_lines)]
+    fn journal_actor_payload_set_restart_conserves_inventory() -> std::io::Result<()> {
+        let stack = |count| {
+            Nbt::from(ItemStack::new(count, &Item::DIAMOND).to_nbt().unwrap())
+                .write_canonical()
+                .to_vec()
+        };
+        let owner = "fixture:actor_inventory";
+        for (archive_before, archive_after, actor_before, actor_after) in
+            [(7, 6, 2, 3), (6, 7, 3, 2)]
+        {
+            let actor_id = Uuid::new_v4();
+            let target = Target::Entity(actor_id);
+            let actor_image = |count| {
+                let mut namespace = NbtCompound::new();
+                namespace.put_string("native_actor", "fixture:actor".into());
+                namespace.put(
+                    "native_actor_data",
+                    NbtTag::ByteArray(stack(count).into_iter().map(u8::cast_signed).collect()),
+                );
+                let mut data = NbtCompound::new();
+                data.put_compound("moddedmc", namespace);
+                let mut record = NbtCompound::new();
+                record.put_uuid("UUID", actor_id);
+                record.put_string("id", "minecraft:interaction".into());
+                record.put_compound("data", data);
+                crate::menu_checkpoint::transfer::entity::encode("world", actor_id, &record)
+                    .unwrap()
+            };
+            for (boundary, committed, applied) in [
+                ("host_before_transfer_commit", false, false),
+                ("host_after_transfer_commit", true, false),
+                ("host_before_transfer_retirement", true, true),
+            ] {
+                let root =
+                    std::env::temp_dir().join(format!("mmc-actor-payload-{}", Uuid::new_v4()));
+                let path = root.join("data.nbt");
+                let mut disk = ActorPayloadDisk {
+                    path: root.join("actor.nbt"),
+                    target: target.clone(),
+                    writes: 0,
+                };
+                let transfer = Transfer {
+                    id: Uuid::new_v4(),
+                    edits: vec![
+                        TransferEdit {
+                            target: target.clone(),
+                            before: Some(actor_image(actor_before)),
+                            after: Some(actor_image(actor_after)),
+                        },
+                        TransferEdit {
+                            target: Target::Archive(owner.into()),
+                            before: Some(stack(archive_before)),
+                            after: Some(stack(archive_after)),
+                        },
+                    ],
+                };
+                persist(
+                    &path,
+                    &HashMap::from([(owner.into(), stack(archive_before))]),
+                )?;
+                std::fs::write(&disk.path, actor_image(actor_before))?;
+                std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
+                let result = std::process::Command::new(std::env::current_exe()?)
+                    .args([
+                        "--ignored",
+                        "--exact",
+                        "saved_data::tests::actor_payload_crash_child",
+                    ])
+                    .env("MODDEDMC_TEST_TRANSFER_ROOT", &root)
+                    .env("MODDEDMC_TEST_TRANSFER_ID", transfer.id.to_string())
+                    .env("MODDEDMC_CRASH_AT", boundary)
+                    .current_dir(&root)
+                    .output()?;
+                assert!(!result.status.success(), "{result:?}");
+                assert_ne!(result.status.code(), Some(101), "{result:?}");
+                let values = decode(&std::fs::read(&path)?).unwrap();
+                assert_eq!(
+                    values.contains_key(&super::transfer_key(transfer.id)),
+                    committed
+                );
+                assert_eq!(
+                    values[owner],
+                    stack(if committed {
+                        archive_after
+                    } else {
+                        archive_before
+                    })
+                );
+                assert_eq!(
+                    disk.read(&target),
+                    Ok(Some(actor_image(if applied {
+                        actor_after
+                    } else {
+                        actor_before
+                    })))
+                );
+                for _ in 0..2 {
+                    saves().remove(&path);
+                    assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+                    assert_eq!(
+                        decode(&std::fs::read(&path)?).unwrap(),
+                        HashMap::from([(
+                            owner.into(),
+                            stack(if committed {
+                                archive_after
+                            } else {
+                                archive_before
+                            })
+                        )])
+                    );
+                    assert_eq!(
+                        disk.read(&target),
+                        Ok(Some(actor_image(if committed {
+                            actor_after
+                        } else {
+                            actor_before
+                        })))
+                    );
+                    assert_eq!(disk.writes, usize::from(committed && !applied));
+                }
+                if committed {
+                    assert_eq!(
+                        crate::player_transactions::commit_actor_transfer(
+                            &path, &transfer, &mut disk
+                        ),
+                        TransferOutcome::Rejected(ReplayError::Stale)
+                    );
+                }
+                saves().remove(&path);
+                std::fs::remove_dir_all(root)?;
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn plain_compare_archive_recovers_both_owners_once() -> std::io::Result<()> {
