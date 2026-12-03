@@ -273,6 +273,10 @@ fn hurt(
         platypus::poison(world, mob);
         return;
     }
+    if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(seal::KIND) {
+        seal::hurt(world, mob);
+        return;
+    }
     insects::roach_hurt(mob);
     let (Ok(mobs), Ok(ai), Ok(entities), Ok(health), Some(view), Some(now)) = (
         mobs::require(),
@@ -435,6 +439,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if mudskipper::owns(key) {
         return mudskipper::goal(phase, key, world, mob);
+    }
+    if seal::owns(key) {
+        return seal::goal(phase, key, world, mob);
     }
     if devils_hole_pupfish::owns(key) {
         return devils_hole_pupfish::goal(phase, key, world, mob);
@@ -1693,6 +1700,11 @@ mod tests {
             mudskipper::TEMPT,
             mudskipper::DISPLAY,
             mudskipper::WANDER,
+            seal::BASK,
+            seal::WATER,
+            seal::PANIC,
+            seal::AVOID,
+            seal::TEMPT,
             mungus::TEMPT,
             mungus::BEAM,
             mungus::ITEMS,
