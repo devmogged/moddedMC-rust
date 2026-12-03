@@ -71,6 +71,11 @@ fn food(id: &str) -> bool {
 fn seeds(id: &str) -> bool {
     super::pack2_items::tagged(SEEDS, id)
 }
+// JerboaAIBeg.java:44–46 uses Forge's general seeds tag, while
+// EntityJerboa.java:221–232 uses JERBOA_BEGS_FOR for interactions.
+fn beg_food(id: &str, tagged: impl Fn(&str, &str) -> bool) -> bool {
+    tagged(BREED, id) || tagged("forge:seeds", id) || tagged("c:seeds", id)
+}
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     let goals = mob_ai::require_goal_control().ok()?;
     let (id, pos) = super::pack2_items::nearest(world, mob, 32., |e| {
@@ -88,7 +93,7 @@ fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
                 .flatten()
                 .any(|slot| {
                     e.player_inventory_item(slot)
-                        .is_some_and(|id| food(&id) || seeds(&id))
+                        .is_some_and(|id| beg_food(&id, super::pack2_items::tagged))
                 })
         })
         .unwrap_or(false)
@@ -655,6 +660,24 @@ mod tests {
         assert_eq!(feeding(true, false, true, true), Feed::Breed);
         assert_eq!(feeding(true, false, false, true), Feed::Gift);
         assert_eq!(feeding(false, true, false, false), Feed::Pass);
+    }
+    #[test]
+    fn begging_uses_general_seeds_independently_of_interaction_tag() {
+        // JerboaAIBeg.java:38–46; EntityJerboa.java:221–232.
+        let tagged = |tag: &str, item: &str| {
+            matches!(
+                (tag, item),
+                (BREED, "test:breeding_food")
+                    | ("forge:seeds", "test:forge_seed")
+                    | ("c:seeds", "test:common_seed")
+                    | (SEEDS, "test:interaction_only")
+            )
+        };
+        assert!(beg_food("test:breeding_food", tagged));
+        assert!(beg_food("test:forge_seed", tagged));
+        assert!(beg_food("test:common_seed", tagged));
+        assert!(!beg_food("test:interaction_only", tagged));
+        assert!(!beg_food("test:unrelated", tagged));
     }
     #[test]
     fn release_sounds_and_empty_loot() {
