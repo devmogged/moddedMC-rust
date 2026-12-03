@@ -1,6 +1,7 @@
 //! Independent server-side implementation of Small Ships 2.0.2.
 mod ammo;
 mod audio;
+mod banner;
 mod cargo;
 mod config;
 mod construction;
@@ -53,6 +54,7 @@ struct Interfaces {
     leashes: Leashes,
     stacks: ItemStacks,
     displays: BlockDisplays,
+    item_displays: stacks::Displays,
     effects: Effects,
 }
 static API: OnceLock<Interfaces> = OnceLock::new();
@@ -66,6 +68,7 @@ struct Live {
     sunken_ticks: u32,
     displays: [Option<i32>; 4],
     rig: visuals::LiveRig,
+    banner: banner::LiveBanner,
     cargo_fills: [f64; 4],
     displayed_sail_color: u8,
 }
@@ -178,6 +181,7 @@ impl Mod for SmallShips {
             leashes: native_entity::require_leashes()?,
             stacks: stacks::require()?,
             displays: block_displays::require()?,
+            item_displays: stacks::require_displays()?,
             effects,
         });
         Ok(())
@@ -454,6 +458,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 api.displays.remove(event.world, display);
             }
             live.rig.remove(event.world);
+            live.banner.remove(api.item_displays, event.world);
         }
         return true;
     }
@@ -506,6 +511,9 @@ fn actor_event(event: Event<'_>) -> bool {
         return false;
     };
     let mut helm = None;
+    if matches!(event.phase, Phase::Tick) {
+        banner::return_previous(api, event.world, actor.entity, &mut ship);
+    }
     match event.phase {
         Phase::Loaded => {
             let mut offsets = Vec::with_capacity(pr.seats);
@@ -538,6 +546,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     sunken_ticks: 0,
                     displays: [None; 4],
                     rig: visuals::LiveRig::default(),
+                    banner: banner::LiveBanner::default(),
                     cargo_fills,
                     displayed_sail_color: ship.sail_color,
                 },
@@ -731,6 +740,8 @@ fn actor_event(event: Event<'_>) -> bool {
     if let Some(view) = actor.entity.view() {
         let mut live = LIVE.lock().unwrap();
         if let Some(live) = live.get_mut(&id) {
+            live.banner
+                .draw(api.item_displays, event.world, &ship, view.position);
             if live.rig.draw(
                 event.world,
                 visuals::Mount {
