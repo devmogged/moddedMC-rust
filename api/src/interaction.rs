@@ -330,6 +330,7 @@ pub enum InteractionExtension {
     HandArchiveTransaction,
     /// `Interaction::on_use_living`.
     LivingItemUse,
+    BlockItemPlaced,
 }
 
 /// Called before vanilla block growth; a true result handles the application.
@@ -393,6 +394,21 @@ impl UseItem<'_> {
 /// Called after a player successfully places a block owned by this mod.
 pub type PlayerPlaced = fn(World<'_>, Entity<'_>, Pos, u32);
 static PLAYER_PLACED: OnceLock<PlayerPlaced> = OnceLock::new();
+
+/// A successfully placed content block item. The remaining stack is synced after this callback.
+pub struct BlockItemPlaced<'a> {
+    pub world: World<'a>,
+    pub player: Entity<'a>,
+    pub position: Pos,
+    pub state: u32,
+    pub stack: Stack<'a>,
+    /// Saved NBT of the exact placing stack before decrement, including the last item.
+    pub original: &'a [u8],
+    pub main_hand: bool,
+}
+
+pub type BlockItemPlacedCallback = fn(&mut BlockItemPlaced<'_>);
+static BLOCK_ITEM_PLACED: OnceLock<BlockItemPlacedCallback> = OnceLock::new();
 
 /// The player action being authorized before any block or inventory mutation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -527,6 +543,41 @@ unsafe extern "C" fn player_placed(
         ) {
             callback(world, player, position, state);
         }
+    });
+}
+
+unsafe extern "C" fn block_item_placed(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    position: Pos,
+    state: u32,
+    stack: abi::StackRef,
+    original: abi::Str,
+    main_hand: bool,
+) {
+    guard("block item placed", (), || {
+        let (Some(&api), Some(callback), Some(world), Some(player)) = (
+            TABLE.get(),
+            BLOCK_ITEM_PLACED.get(),
+            World::borrowed(world),
+            Entity::borrowed(player),
+        ) else {
+            return;
+        };
+        callback(&mut BlockItemPlaced {
+            world,
+            player,
+            position,
+            state,
+            stack: Stack {
+                raw: stack,
+                api,
+                scope: PhantomData,
+            },
+            // SAFETY: the original stack bytes are borrowed for this callback.
+            original: unsafe { original.bytes() },
+            main_hand,
+        });
     });
 }
 
@@ -1271,6 +1322,10 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_use_living),
                 "moddedmc:interaction.living_item_use",
             ),
+            InteractionExtension::BlockItemPlaced => (
+                std::mem::offset_of!(abi::InteractionV1, on_block_item_placed),
+                "moddedmc:interaction.block_item_placed",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1500,6 +1555,21 @@ impl Interaction {
         // SAFETY: the table size was checked and the trampoline is static.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_player_placed).read())(reg.reg, player_placed)
+        })
+    }
+
+    /// Observe placement of this mod's content block items and edit the remaining hand stack.
+    pub fn on_block_item_placed(
+        self,
+        reg: &mut Registry<'_>,
+        callback: BlockItemPlacedCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::BlockItemPlaced)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        let _ = BLOCK_ITEM_PLACED.set(callback);
+        // SAFETY: the table size was checked and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_block_item_placed).read())(reg.reg, block_item_placed)
         })
     }
 

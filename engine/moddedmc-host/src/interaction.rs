@@ -76,6 +76,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     compare_hand_entity,
     stack_write_journaled: crate::player_transactions::compare_borrowed_stack_archive,
     on_use_living: crate::content::on_use_living,
+    on_block_item_placed: crate::content::on_block_item_placed,
 };
 
 #[derive(Default)]

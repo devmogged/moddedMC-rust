@@ -1506,6 +1506,7 @@ struct Runtime {
     use_item: BTreeMap<usize, abi::UseItemFn>,
     use_living: BTreeMap<usize, abi::UseMobFn>,
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
+    block_item_placed: BTreeMap<usize, abi::BlockItemPlacedFn>,
     player_block_permission: BTreeMap<usize, abi::PlayerBlockPermissionFn>,
     melee_damage: BTreeMap<usize, abi::MeleeDamageFn>,
     use_block: BTreeMap<usize, abi::UseBlockFn>,
@@ -1535,6 +1536,7 @@ pub struct Hooks {
     pub use_item: Option<abi::UseItemFn>,
     pub use_living: Option<abi::UseMobFn>,
     pub player_placed: Option<abi::PlayerPlacedFn>,
+    pub block_item_placed: Option<abi::BlockItemPlacedFn>,
     pub player_block_permission: Option<abi::PlayerBlockPermissionFn>,
     pub melee_damage: Option<abi::MeleeDamageFn>,
     pub use_block: Option<abi::UseBlockFn>,
@@ -1563,6 +1565,7 @@ struct Pending {
     use_item: BTreeMap<usize, abi::UseItemFn>,
     use_living: BTreeMap<usize, abi::UseMobFn>,
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
+    block_item_placed: BTreeMap<usize, abi::BlockItemPlacedFn>,
     player_block_permission: BTreeMap<usize, abi::PlayerBlockPermissionFn>,
     melee_damage: BTreeMap<usize, abi::MeleeDamageFn>,
     use_block: BTreeMap<usize, abi::UseBlockFn>,
@@ -1589,6 +1592,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     use_item: BTreeMap::new(),
     use_living: BTreeMap::new(),
     player_placed: BTreeMap::new(),
+    block_item_placed: BTreeMap::new(),
     player_block_permission: BTreeMap::new(),
     melee_damage: BTreeMap::new(),
     use_block: BTreeMap::new(),
@@ -3418,6 +3422,9 @@ pub fn register(
     if let Some(callback) = hooks.player_placed {
         pending.player_placed.insert(owner, callback);
     }
+    if let Some(callback) = hooks.block_item_placed {
+        pending.block_item_placed.insert(owner, callback);
+    }
     if let Some(callback) = hooks.player_block_permission {
         pending.player_block_permission.insert(owner, callback);
     }
@@ -3977,6 +3984,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         use_item,
         use_living,
         player_placed,
+        block_item_placed,
         player_block_permission,
         melee_damage,
         use_block,
@@ -4041,6 +4049,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         use_item,
         use_living,
         player_placed,
+        block_item_placed,
         player_block_permission,
         melee_damage,
         use_block,
@@ -7115,6 +7124,56 @@ pub unsafe extern "C" fn on_player_placed(reg: Reg, callback: abi::PlayerPlacedF
     }
     *slot = Some(callback);
     code::OK
+}
+
+pub unsafe extern "C" fn on_block_item_placed(reg: Reg, callback: abi::BlockItemPlacedFn) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration is live for the call.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .block_item_placed;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn block_item_placed(
+    world: &Arc<World>,
+    player: &Arc<Player>,
+    original: &ItemStack,
+    stack: &mut ItemStack,
+    hand: Hand,
+    position: BlockPos,
+    state: BlockStateId,
+) {
+    let Some(runtime) = RUNTIME.get() else { return };
+    let Some(callback) = runtime
+        .item_owners
+        .get(&original.item.id)
+        .and_then(|owner| runtime.block_item_placed.get(owner))
+    else {
+        return;
+    };
+    let original = original
+        .to_nbt()
+        .map(|nbt| pumpkin_nbt::Nbt::from(nbt).write_canonical());
+    let entity: &dyn EntityBase = player.as_ref();
+    // SAFETY: the borrowed stack, world, player and bytes are live for this synchronous callback.
+    unsafe {
+        callback(
+            ptr::from_ref(world.as_ref()).cast(),
+            ptr::from_ref(&entity).cast(),
+            abi_pos(position),
+            state.as_u32(),
+            ptr::from_mut(stack).cast(),
+            Str::new(original.as_deref().unwrap_or_default()),
+            matches!(hand, Hand::Right),
+        );
+    }
 }
 
 pub unsafe extern "C" fn on_use_item(reg: Reg, callback: abi::UseItemFn) -> i32 {

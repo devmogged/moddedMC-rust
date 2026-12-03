@@ -723,7 +723,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, stack_write_journaled), 272);
         assert_eq!(offset_of!(InteractionV1, compare_hand_entity), 280);
         assert_eq!(offset_of!(InteractionV1, on_use_living), 288);
-        assert_eq!(size_of::<InteractionV1>(), 296);
+        assert_eq!(offset_of!(InteractionV1, on_block_item_placed), 296);
+        assert_eq!(size_of::<InteractionV1>(), 304);
         assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
         assert_eq!(
             offset_of!(EquippedArchiveTransactionV1, compare_item_use),
@@ -2315,6 +2316,8 @@ pub struct InteractionV1 {
     ) -> bool,
     /// Right-click with this mod's content item on a living entity, before target interaction.
     pub on_use_living: unsafe extern "C" fn(reg: Reg, callback: UseMobFn) -> i32,
+    /// Successful placement of an owned block item, after decrement and before hand sync.
+    pub on_block_item_placed: unsafe extern "C" fn(reg: Reg, callback: BlockItemPlacedFn) -> i32,
 }
 
 /// The actor is null for dispenser use. True skips vanilla growth.
@@ -2348,6 +2351,10 @@ pub struct UseItem {
 }
 
 pub type PlayerPlacedFn = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32);
+
+/// The original stack is saved NBT; the mutable stack is the remaining hand stack.
+pub type BlockItemPlacedFn =
+    unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, StackRef, Str, bool);
 
 pub type UseItemFn = unsafe extern "C" fn(
     world: WorldRef,
