@@ -43,6 +43,7 @@ pub mod inventory_menu;
 pub mod item_input;
 pub mod items;
 pub mod lifecycle;
+pub mod lightning;
 pub mod loaded_volume;
 pub mod mob_ai;
 pub mod mobs;

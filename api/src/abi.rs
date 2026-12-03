@@ -2501,6 +2501,36 @@ pub type UseBlockFn = unsafe extern "C" fn(
 ) -> i32;
 
 pub const EFFECTS: &str = "moddedmc:effects";
+pub const LIGHTNING: &str = "moddedmc:lightning";
+
+pub type RodVisit = unsafe extern "C" fn(*mut c_void, Pos);
+/// Marker presence is separate from its value: every u64, including zero, is valid.
+pub type FirstStrikeFn = unsafe extern "C" fn(WorldRef, Vec3, bool, u64);
+
+#[repr(C)]
+pub struct LightningV1 {
+    pub size: usize,
+    /// Bit 0: skylight; bit 1: ceiling.
+    pub dimension_flags: unsafe extern "C" fn(WorldRef) -> u8,
+    /// Visit loaded lightning rod POIs within a three-dimensional radius (0..=128).
+    pub rods: unsafe extern "C" fn(WorldRef, Pos, u32, *mut c_void, RodVisit) -> bool,
+    /// Spawn a real bolt with the supplied origin marker.
+    pub spawn: unsafe extern "C" fn(WorldRef, Vec3, u64) -> bool,
+    /// Stage one first-strike observer per mod.
+    pub on_first_strike: unsafe extern "C" fn(Reg, FirstStrikeFn) -> i32,
+}
+
+#[cfg(test)]
+#[test]
+fn lightning_v1_layout() {
+    use std::mem::{offset_of, size_of};
+    let pointer = size_of::<usize>();
+    assert_eq!(offset_of!(LightningV1, dimension_flags), pointer);
+    assert_eq!(offset_of!(LightningV1, rods), 2 * pointer);
+    assert_eq!(offset_of!(LightningV1, spawn), 3 * pointer);
+    assert_eq!(offset_of!(LightningV1, on_first_strike), 4 * pointer);
+    assert_eq!(size_of::<LightningV1>(), 5 * pointer);
+}
 
 /// Vanilla `SoundSource` ids, in declaration order.
 pub const SOUND_MASTER: u8 = 0;

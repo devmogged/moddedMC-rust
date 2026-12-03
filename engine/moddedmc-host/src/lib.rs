@@ -175,6 +175,7 @@ pub struct Staging<'a> {
     command_trees: Vec<interfaces::CommandTree>,
     on_stopping: Option<abi::StopCallback>,
     on_player_join: Option<abi::PlayerJoinCallback>,
+    on_first_strike: Option<abi::FirstStrikeFn>,
     content: Vec<content::Registration>,
     content_items: Vec<content::ItemRegistration>,
     content_hooks: content::Hooks,
@@ -303,6 +304,7 @@ pub fn attach(server: &Arc<Server>) {
     let _ = pumpkin_core::block::registry::install_block_placed_hook(block_placed);
     let _ =
         pumpkin_core::block::registry::install_block_item_placed_hook(content::block_item_placed);
+    let _ = pumpkin_core::entity::lightning::install_first_strike_hook(effects::first_strike);
     let _ = pumpkin_core::block::registry::install_player_block_permission_hook(
         content::player_block_permission,
     );
@@ -627,6 +629,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         command_trees,
         on_stopping,
         on_player_join,
+        on_first_strike,
         definitions,
         content_items,
         content_hooks,
@@ -668,6 +671,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             command_trees: Vec::new(),
             on_stopping: None,
             on_player_join: None,
+            on_first_strike: None,
             content: Vec::new(),
             content_items: Vec::new(),
             content_hooks: content::Hooks::default(),
@@ -708,6 +712,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.command_trees,
             staging.on_stopping,
             staging.on_player_join,
+            staging.on_first_strike,
             staging.content,
             staging.content_items,
             staging.content_hooks,
@@ -771,6 +776,9 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     }
     if let Some(callback) = on_player_join {
         interfaces::register_join(callback);
+    }
+    if let Some(callback) = on_first_strike {
+        effects::register_first_strike(callback);
     }
     content::register(mod_idx, definitions, content_items, content_hooks);
     mobs::register(module.id, mobs);

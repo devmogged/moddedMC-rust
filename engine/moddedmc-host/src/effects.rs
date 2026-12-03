@@ -1727,6 +1727,152 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     can_harm_player,
 };
 
+pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {
+    size: size_of::<abi::LightningV1>(),
+    dimension_flags,
+    rods,
+    spawn: spawn_lightning,
+    on_first_strike,
+};
+
+unsafe extern "C" fn dimension_flags(raw: WorldRef) -> u8 {
+    // SAFETY: the world is borrowed for this call.
+    (unsafe { world(raw) }).map_or(0, |world| {
+        u8::from(world.dimension.has_skylight) | (u8::from(world.dimension.has_ceiling) << 1)
+    })
+}
+
+unsafe extern "C" fn rods(
+    raw: WorldRef,
+    center: abi::Pos,
+    radius: u32,
+    ctx: *mut std::ffi::c_void,
+    visit: abi::RodVisit,
+) -> bool {
+    use pumpkin_data::poi_type::PoiType;
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    if radius > 128 || center.x.unsigned_abs() > 30_000_000 || center.z.unsigned_abs() > 30_000_000
+    {
+        return false;
+    }
+    let candidates = world
+        .portal_poi
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get_in_square(
+            crate::content::block_pos(center),
+            radius as i32,
+            Some("minecraft:lightning_rod"),
+        );
+    let radius = i64::from(radius);
+    for pos in candidates {
+        let dx = i64::from(pos.0.x) - i64::from(center.x);
+        let dy = i64::from(pos.0.y) - i64::from(center.y);
+        let dz = i64::from(pos.0.z) - i64::from(center.z);
+        if dx.abs() > radius
+            || dy.abs() > radius
+            || dz.abs() > radius
+            || dx * dx + dy * dy + dz * dz > radius * radius
+        {
+            continue;
+        }
+        if !world
+            .get_block_state_id_if_loaded(&pos)
+            .is_some_and(|state| {
+                state.is_vanilla()
+                    && PoiType::from_state_id(state.as_u16()) == Some(PoiType::LightningRod)
+            })
+        {
+            continue;
+        }
+        // SAFETY: the caller lends the visitor and context throughout this synchronous query.
+        unsafe {
+            visit(
+                ctx,
+                abi::Pos {
+                    x: pos.0.x,
+                    y: pos.0.y,
+                    z: pos.0.z,
+                },
+            );
+        }
+    }
+    true
+}
+
+unsafe extern "C" fn spawn_lightning(raw: WorldRef, position: abi::Vec3, marker: u64) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(crate::content::shared) else {
+        return false;
+    };
+    let Some(position) = finite(position) else {
+        return false;
+    };
+    if position.x.abs() > 30_000_000.0
+        || position.z.abs() > 30_000_000.0
+        || position.y.abs() > 30_000_000.0
+    {
+        return false;
+    }
+    let pos = BlockPos::floored(position.x, position.y, position.z);
+    if !world.has_chunks_at(pos.0.x, pos.0.z, pos.0.x, pos.0.z) {
+        return false;
+    }
+    let lightning = pumpkin_core::entity::r#type::from_type(
+        &pumpkin_data::entity::EntityType::LIGHTNING_BOLT,
+        position,
+        &world,
+        Uuid::new_v4(),
+    );
+    let Some(bolt) = lightning
+        .cast_any()
+        .downcast_ref::<pumpkin_core::entity::lightning::LightningBoltEntity>()
+    else {
+        return false;
+    };
+    bolt.set_origin(marker) && world.spawn_entity(lightning)
+}
+
+static STRIKE_CALLBACKS: Mutex<Vec<abi::FirstStrikeFn>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_first_strike(reg: abi::Reg, callback: abi::FirstStrikeFn) -> i32 {
+    // SAFETY: live staging for this registration.
+    let slot = &mut unsafe { crate::native::staging(reg) }.on_first_strike;
+    if slot.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    abi::code::OK
+}
+
+pub fn register_first_strike(callback: abi::FirstStrikeFn) {
+    STRIKE_CALLBACKS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .push(callback);
+}
+
+pub fn first_strike(world: &World, pos: Vector3<f64>, marker: Option<u64>) {
+    let callbacks = STRIKE_CALLBACKS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    for callback in callbacks {
+        // SAFETY: the world lives throughout the synchronous callback; the mod stays loaded.
+        unsafe {
+            callback(
+                ptr::from_ref(world).cast(),
+                abi::Vec3([pos.x, pos.y, pos.z]),
+                marker.is_some(),
+                marker.unwrap_or_default(),
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
