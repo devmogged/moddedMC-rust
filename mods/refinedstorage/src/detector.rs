@@ -12,6 +12,8 @@ use moddedmc_api::{Pos, content::World};
 const KEY: &str = "refinedstorage_detector";
 /// The menu's amount steps, as the source's amount screen offers.
 pub const STEPS: [i64; 6] = [-64, -10, -1, 1, 10, 64];
+/// Stock-menu decimal controls, in thousandths of the displayed amount.
+pub const DECIMAL_STEPS: [i64; 6] = [-100, -10, -1, 100, 10, 1];
 
 /// `DetectorMode`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -63,6 +65,7 @@ pub struct Detector {
     pub fluid: Option<Resource>,
     pub fluid_edit: bool,
     pub amount: u64,
+    pub fraction: u16,
     pub mode: Mode,
     pub fuzzy: bool,
 }
@@ -78,6 +81,7 @@ impl Detector {
         let amount = if self.fluid.is_some() {
             self.amount
                 .saturating_mul(fluid_storage::BUCKET)
+                .saturating_add(u64::from(self.fraction))
                 .min(i64::MAX as u64)
         } else {
             self.amount
@@ -118,10 +122,30 @@ impl Detector {
     }
 
     pub fn step(&mut self, step: i64) -> bool {
-        let amount = self.amount.saturating_add_signed(step).min(i64::MAX as u64);
-        let changed = amount != self.amount;
-        self.amount = amount;
+        self.adjust(i128::from(step) * 1000)
+    }
+
+    pub fn decimal_step(&mut self, step: i64) -> bool {
+        self.adjust(i128::from(step))
+    }
+
+    fn adjust(&mut self, step: i128) -> bool {
+        let old = i128::from(self.amount) * 1000 + i128::from(self.fraction);
+        let new = (old + step).clamp(0, i128::from(i64::MAX) * 1000);
+        let changed = new != old;
+        self.amount = (new / 1000) as u64;
+        self.fraction = (new % 1000) as u16;
         changed
+    }
+
+    pub fn display_amount(&self) -> String {
+        if self.fraction == 0 {
+            self.amount.to_string()
+        } else {
+            format!("{}.{:03}", self.amount, self.fraction)
+                .trim_end_matches('0')
+                .to_owned()
+        }
     }
 }
 
@@ -170,6 +194,11 @@ impl Settings for Detector {
                 _ => return None,
             },
             amount: u64::try_from(*amount).ok()?,
+            fraction: match saved.get("fraction") {
+                None => 0,
+                Some(Value::Short(value)) if (0..1000).contains(value) => *value as u16,
+                _ => return None,
+            },
             mode: Mode::from_id(*mode)?,
             fuzzy: match saved.get("fuzzy") {
                 None | Some(Value::Byte(0)) => false,
@@ -189,6 +218,12 @@ impl Settings for Detector {
             ("fuzzy".into(), Value::Byte(i8::from(self.fuzzy))),
             ("fluid_edit".into(), Value::Byte(i8::from(self.fluid_edit))),
         ]);
+        if self.fraction >= 1000 {
+            return None;
+        }
+        if self.fraction != 0 {
+            saved.insert("fraction".into(), Value::Short(self.fraction as i16));
+        }
         if let Some(filter) = &self.filter {
             let mut fields = filter.key.clone();
             fields.insert("count".into(), Value::Int(1));
@@ -276,5 +311,33 @@ mod tests {
         assert!(copy.activated(2));
         assert!(copy.clear_filter());
         assert!(!copy.activated(2));
+    }
+
+    #[test]
+    fn decimal_threshold_preserves_display_across_resource_changes_and_save() {
+        let mut config = Detector {
+            amount: 1,
+            fluid_edit: true,
+            ..Default::default()
+        };
+        let bucket = Stack::of("minecraft:water_bucket").unwrap();
+        assert!(config.set_filter(&bucket));
+        assert!(config.decimal_step(100));
+        assert!(config.decimal_step(1));
+        assert_eq!(config.display_amount(), "1.101");
+        assert!(config.activated(1101));
+        assert!(!config.activated(1100));
+        let mut root = Compound::new();
+        config.encode(&mut root).unwrap();
+        let mut config = Detector::decode(&root).unwrap();
+        assert!(config.activated(1101));
+        config.fluid_edit = false;
+        assert!(config.set_filter(&bucket));
+        assert!(config.activated(1));
+        assert!(config.step(-1));
+        assert_eq!(config.display_amount(), "0.101");
+        assert!(config.step(-1));
+        assert_eq!(config.display_amount(), "0");
+        assert!(!config.decimal_step(-1));
     }
 }
