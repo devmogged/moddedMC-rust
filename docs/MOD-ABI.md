@@ -1423,7 +1423,11 @@ insertion for that contact, including a partial transfer. A false result must
 leave the source unchanged. Survival block pick is offered only if vanilla
 cannot find the requested stack in the inventory. Handles and complete stack
 NBT are borrowed for the call. Registration is staged with the owning mod;
-the hooks do not themselves transfer or persist any items.
+the legacy hooks do not themselves transfer or persist any items.
+
+| Interface | Appended function | Contract |
+| --- | --- | --- |
+| `moddedmc:item_transfer_hooks` v1 extension | `on_journaled_pickup(reg, callback)` | Opt-in read-only proposal returning a registered saved-data stack key or zero to decline. The host compares the exact offered stack and destination preimage, debits the entire ground entity and credits the destination in one durable journal decision. Initialize and durably save the key first (empty bytes for an empty slot). Nonmatching components, insufficient capacity, stale images and unavailable checkpoints reject without a debit. A committed but incomplete apply requires restart recovery. Read the destination after success; never increment it or mutate the source separately. Require `player_transactions::require_journaled_pickup_hooks()`. Legacy arbitrary pickup callbacks and direct player-slot insertion are not covered by this extension. |
 
 `moddedmc:archive_item_transfer` v1 (SDK `player_transactions::require_archive_transfers`)
 provides an exact archive read, a coherent player snapshot (41 physical slots,
