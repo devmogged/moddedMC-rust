@@ -35,6 +35,7 @@ mod transfer;
 mod upgrade;
 mod wireless;
 mod wireless_energy;
+mod wrench;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Player, Pos, RegistrationError, Registry,
@@ -485,6 +486,7 @@ impl Mod for RefinedStorage {
                 "minecraft:redstone",
             ),
             ("refinedstorage:upgrade", "Upgrade", "minecraft:repeater"),
+            (wrench::ID, "Wrench", "minecraft:iron_ingot"),
             (
                 "refinedstorage:speed_upgrade",
                 "Speed Upgrade",
@@ -623,6 +625,7 @@ impl Mod for RefinedStorage {
                 },
             };
             if id == configuration_card::ID
+                || id == wrench::ID
                 || id == bridge::CARD
                 || security_card::is_card(id)
                 || disk::Tier::from_item(id).is_some_and(disk::Tier::fluid)
@@ -3313,6 +3316,10 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
 }
 
 fn use_pre_block(ctx: &mut interaction::UseOnBlock<'_>) -> interaction::UseResult {
+    let wrench_result = wrench::use_on(ctx);
+    if !matches!(wrench_result, interaction::UseResult::Pass) {
+        return wrench_result;
+    }
     if ctx.item == bridge::CARD {
         bridge::use_on(ctx)
     } else {
