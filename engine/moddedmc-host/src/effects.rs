@@ -1579,6 +1579,30 @@ unsafe extern "C" fn ignite_at(raw: WorldRef, pos: abi::Pos, volume: f32) -> boo
     )
 }
 
+unsafe extern "C" fn spawn_visual_lightning(raw: WorldRef, position: abi::Vec3) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(crate::content::shared) else {
+        return false;
+    };
+    let Some(position) = finite(position) else {
+        return false;
+    };
+    let lightning = pumpkin_core::entity::r#type::from_type(
+        &pumpkin_data::entity::EntityType::LIGHTNING_BOLT,
+        position,
+        &world,
+        Uuid::new_v4(),
+    );
+    let Some(bolt) = lightning
+        .cast_any()
+        .downcast_ref::<pumpkin_core::entity::lightning::LightningBoltEntity>()
+    else {
+        return false;
+    };
+    bolt.set_visual_only(true);
+    world.spawn_entity(lightning)
+}
+
 pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     size: size_of::<abi::EffectsV1>(),
     play_sound,
@@ -1622,6 +1646,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     ignite_at,
     absorb_experience_orb,
     custom_explosion_with_fire,
+    spawn_visual_lightning,
 };
 
 #[cfg(test)]

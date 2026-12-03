@@ -120,6 +120,49 @@ pub fn require() -> Result<ItemStacks, InterfaceUnavailable> {
         .map(ItemStacks)
 }
 
+/// Opt-in durable ground drops from a registered saved-data owner.
+#[derive(Clone, Copy)]
+pub struct ArchiveSpawn(&'static abi::GroundArchiveSpawnV1);
+
+pub fn require_archive_spawn() -> Result<ArchiveSpawn, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v1 table.
+    unsafe { require_interface(abi::GROUND_ARCHIVE_SPAWN, 1) }.map(ArchiveSpawn)
+}
+
+impl ArchiveSpawn {
+    /// Commit the exact source archive debit and queue one persistent item entity.
+    /// The caller owns accounting in the opaque archive image. True means the
+    /// drop is durably queued, not necessarily visible yet. Do not debit again.
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        position: [f64; 3],
+        motion: [f64; 3],
+        offered: &[u8],
+        key: crate::saved_data::Key,
+        archive_before: &[u8],
+        archive_after: &[u8],
+    ) -> bool {
+        let archive = abi::OutputArchiveEdit {
+            key: key.0,
+            expected_present: true,
+            expected: abi::Str::new(archive_before),
+            replacement: abi::Str::new(archive_after),
+        };
+        // SAFETY: the world and borrowed stack and archive bytes live through the call.
+        unsafe {
+            (self.0.spawn)(
+                world.raw(),
+                abi::Vec3(position),
+                abi::Vec3(motion),
+                abi::Str::new(offered),
+                &raw const archive,
+            )
+        }
+    }
+}
+
 impl ItemStacks {
     /// The original table, which every host has.
     fn base(self) -> *const abi::ItemStacksV1 {

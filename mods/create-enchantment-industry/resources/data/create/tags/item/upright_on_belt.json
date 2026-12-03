@@ -1,1 +1,11 @@
-{"replace":false,"values":["create_enchantment_industry:experience_cake_base","create_enchantment_industry:experience_cake"]}
+{
+  "replace": false,
+  "values": [
+    "create_enchantment_industry:experience_cake_base",
+    "create_enchantment_industry:experience_cake",
+    {
+      "id": "zenith:infused_breath",
+      "required": false
+    }
+  ]
+}

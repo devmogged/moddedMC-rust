@@ -58,30 +58,33 @@ static KINDS: LazyLock<Mutex<KindMap>> = LazyLock::new(Mutex::default);
 
 pub static NATIVE_ENTITIES: abi::NativeEntitiesV1JournaledSpawn =
     abi::NativeEntitiesV1JournaledSpawn {
-        base: abi::NativeEntitiesV1DamageDetails {
-            base: abi::NativeEntitiesV1Combat {
-                base: abi::NativeEntitiesV1Seats {
-                    visual: abi::NativeEntitiesV1Visual {
-                        base: abi::NativeEntitiesV1 {
-                            size: size_of::<abi::NativeEntitiesV1JournaledSpawn>(),
-                            register: stage,
-                            spawn,
-                            data,
-                            set_data,
+        base: abi::NativeEntitiesV1JournaledData {
+            base: abi::NativeEntitiesV1DamageDetails {
+                base: abi::NativeEntitiesV1Combat {
+                    base: abi::NativeEntitiesV1Seats {
+                        visual: abi::NativeEntitiesV1Visual {
+                            base: abi::NativeEntitiesV1 {
+                                size: size_of::<abi::NativeEntitiesV1JournaledSpawn>(),
+                                register: stage,
+                                spawn,
+                                data,
+                                set_data,
+                            },
+                            player_profile: crate::actor_visual::player_profile,
+                            show_sleeping: crate::actor_visual::show_sleeping,
                         },
-                        player_profile: crate::actor_visual::player_profile,
-                        show_sleeping: crate::actor_visual::show_sleeping,
+                        configure_seats,
+                        mount_seat,
+                        passenger_seat,
+                        switch_seat,
+                        seat_dismounts,
+                        clicked_hit,
                     },
-                    configure_seats,
-                    mount_seat,
-                    passenger_seat,
-                    switch_seat,
-                    seat_dismounts,
-                    clicked_hit,
+                    on_damage,
                 },
-                on_damage,
+                on_damage_details,
             },
-            on_damage_details,
+            set_data_journaled: crate::player_transactions::set_actor_data_journaled,
         },
         spawn_journaled: crate::player_transactions::spawn_journaled,
     };

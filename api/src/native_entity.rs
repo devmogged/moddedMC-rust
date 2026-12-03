@@ -30,6 +30,44 @@ pub enum SpawnSource<'a> {
 }
 
 #[derive(Clone, Copy)]
+pub struct JournaledData(&'static abi::NativeEntitiesV1JournaledData);
+
+impl JournaledData {
+    /// Exchange inventory ownership between a durable registered archive and
+    /// the actor's opaque payload. The caller plans both exact replacements
+    /// and must not write either owner separately.
+    pub fn set_data(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        uuid: [u8; 16],
+        payload: PayloadEdit<'_>,
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let payload = abi::ActorPayloadEdit {
+            expected: abi::Str::new(payload.expected),
+            replacement: abi::Str::new(payload.replacement),
+        };
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: both handles, descriptors and borrowed byte slices live for this call.
+        unsafe {
+            (self.0.set_data_journaled)(
+                world.raw(),
+                actor.raw(),
+                &raw const uuid,
+                &raw const payload,
+                &raw const archive,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct Leashes(&'static abi::ActorLeashesV1);
 
 #[derive(Clone, Copy)]
@@ -522,6 +560,12 @@ impl Actors {
                 }
             }
         }
+    }
+
+    /// Require the appended crash-durable payload/registered archive setter.
+    pub fn require_journaled_data(self) -> Result<JournaledData, InterfaceUnavailable> {
+        // SAFETY: the host publishes the full appended native entity table.
+        unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }.map(JournaledData)
     }
 
     pub fn require_seats(self) -> Result<(), InterfaceUnavailable> {

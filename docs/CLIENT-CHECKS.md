@@ -877,6 +877,16 @@ connector and relay empty-spool exchanges after the #614 host fix. Check
 actual connector mode textures, wire removal visuals, inventory updates and
 pickup sounds in the companion client.
 
+**[review]** Redstone relay: compare input/output tip selection, powered and
+unpowered models and visual wire attachment against 1.7.2. The horizontal
+north-facing relay passes a native scenario with wrong-side power rejected,
+5000 FE transferred on correct-side power, and both power and links restored
+through restart. The wall-mounted fixture likewise verifies top/bottom power
+and horizontal power rejection. Actual appearance and exact transition
+timing remain unverified.
+[Horizontal scenario](../tests/scenarios/ws4-createaddition-relay.txt);
+[wall scenario](../tests/scenarios/ws4-createaddition-relay-wall.txt).
+
 **[review]** Stationary wire displays: connect copper, gold, electrum and festive spools
 between differently oriented connectors and relay ports. Compare the sag,
 endpoint attachment, apparent thickness, colors and seven festive bulbs with
@@ -1055,6 +1065,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 ## Create Enchantment Industry 2.5.4 (issue #69; pending)
 
+- **[review]** Craft the Experience Lantern, Mechanical Grindstone, Printer and both directions of the super-XP block/nugget conversion in the actual crafting interface. Compare recipe book entries with Fabric 2.5.4. Use the super-XP block and nugget as Attribute Filter samples; check the storage-block and nugget tags. Build a level-one beacon on nine super-XP blocks. Blow a 64 RPM fan through each of the three Blaze machines and verify smoking and the visible airflow. Headless crafting, filter selection, beacon level, smoking counts and restart persistence passed. [Crafting](../tests/scenarios/cei-ordinary-crafting.txt), [Tags](../tests/scenarios/cei-release-tags.txt).
 - **[review]** Experience hatch: attach to a Create fluid tank, deposit 15 XP with a ten-point cap, restart, sneak-withdraw ten and then the remainder with unlimited count. Bot verified exact XP/fluid conservation across two restarts. Check horizontal placement, waterlogging, appearance, wrenching, scroll/filter controls and other fluid endpoints in the official client; the latter mechanics are not yet fully implemented.
 - **[review]** Experience hatch unsided endpoints: repeat the empty-hand deposit and sneak-withdraw on a spout and a grindstone drain, including the drain's normally inaccessible shaft side; on an ordinary item drain, confirm deposit refuses and withdrawal succeeds. Bot verified exact amounts and restart. Check appearance and interaction feedback in the official client.
 - **[review]** Experience hatch basin: attach to basin containing ordinary XP in output and input and water in another input. Deposit into input and sneak-withdraw XP across both groups without touching water; verify client fluid visuals and feedback. Bot verified conservation and both restarts.
@@ -1275,3 +1286,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 - **[review]** Place Contraption Controls alongside a mounted drill. Right-click the recessed filter slot while holding a drill item and expect its preview to appear without taking the item. Press the console button and expect it to depress, return and switch indicators. Repeat with a redstone edge.
 - **[review]** Assemble a bearing carrying the disabled console. Restart, aim at the console and press Use. Expect the indicator to switch while the console is moving. Stop the bearing and confirm the console keeps the filter and enabled state after disassembly. [Scenario](../tests/scenarios/create-contraption-controls.txt)
 - **[review]** Drive identical piston drills into separate wooden blocks with their console enabled and disabled. Expect the disabled drill to leave its block intact and the enabled drill to break its block before continuing. [Scenario](../tests/scenarios/create-contraption-controls-drill.txt)
+
+## Create train door filters (09fc9bf6a)
+
+- **[review]** Assemble a two-carriage train with the same door on each carriage and a Contraption Controls console filtered to that door on the first carriage. Dock at a station set to open all doors and expect both doors to open. Press the console once and expect both sets of doors to close and the indicator to switch. Restart while still docked, confirm both doors stay closed, then press again and expect both doors to reopen. [Scenario](../tests/scenarios/create-train-actor-controls.txt)
