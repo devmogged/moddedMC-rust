@@ -37,11 +37,39 @@ struct Course {
     exit: Option<(u64, u8, Point)>,
     started: u64,
     roam: Option<Point>,
+    following: bool,
     breach: Option<(Point, u64)>,
     preference_failed: bool,
 }
 
 impl Course {
+    /// DragonSwimFollowBehaviour.java:71-92,162-185: use the stop
+    /// distance only while following; a stopped follow must start again.
+    fn update_follow(
+        &mut self,
+        distance: Option<f64>,
+        volitans: bool,
+        baby: bool,
+        mounted: bool,
+    ) -> bool {
+        let (start, stop): (f64, f64) = if baby {
+            (10.0, 8.0)
+        } else if volitans {
+            (20.0, 8.0)
+        } else {
+            (20.0, 16.0)
+        };
+        let threshold = if self.following {
+            stop
+        } else if mounted {
+            start.min(12.0)
+        } else {
+            start
+        };
+        self.following = distance.is_some_and(|d| d > threshold * threshold);
+        self.following
+    }
+
     // A completed wander ends before another one can start. Failed initial
     // searches must pass the release's 1-in-30 start roll again.
     fn refresh_wander(&mut self, now: u64, position: Point, start: impl FnOnce() -> bool) -> bool {
@@ -437,14 +465,19 @@ fn chase_inner(
     handled
 }
 
-fn owner_position(world: World<'_>, mob: Entity<'_>) -> Option<Point> {
+fn owner_position(world: World<'_>, mob: Entity<'_>) -> Option<(Point, bool)> {
     let uuid = crate::taming::owner(mob)?;
     let dimension = world.dimension_id()?;
     ENTITIES
         .get()?
         .with_entity_uuid(world, uuid, |level, owner| {
-            (level.dimension_id() == Some(dimension))
-                .then(|| owner.view().map(|v| v.position))
+            (level.dimension_id() == Some(dimension)
+                && owner.flags() & moddedmc_api::abi::ENTITY_ALIVE != 0)
+                .then(|| {
+                    owner
+                        .view()
+                        .map(|v| (v.position, owner.vehicle().is_some()))
+                })
                 .flatten()
         })
         .flatten()
@@ -606,7 +639,8 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         && crate::taming::order_name(mob) != "stay"
         && !crate::flight::active(mob.id());
     let fighting = ai.target(mob).is_some();
-    let owner = owner_position(world, mob);
+    let owner_data = owner_position(world, mob);
+    let owner = owner_data.map(|(position, _)| position);
     let volitans = name == "volitans";
     if key == ENTER_WATER {
         let dry_owner =
@@ -824,11 +858,31 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     }
                 }
             } else {
-                let follow = owner.filter(|&p| {
-                    wet(world, p)
-                        && length_squared(offset(p, v.position))
-                            > if volitans { 400.0 } else { 256.0 }
-                });
+                let target = owner.filter(|&p| wet(world, p));
+                let was_following = c.following;
+                let following = c.update_follow(
+                    target.map(|p| length_squared(offset(p, v.position))),
+                    volitans,
+                    crate::eggs::is_juvenile(mob),
+                    owner_data.is_some_and(|(_, mounted)| mounted),
+                );
+                let follow = target.filter(|_| following);
+                if was_following != c.following {
+                    crate::flight_route::forget(mob.id());
+                    c.roam = None;
+                    c.velocity = None;
+                    c.pitch = None;
+                    if !c.following {
+                        ai.stop(mob);
+                        mob.change(&EntityChange {
+                            mask: SET_MOTION,
+                            motion: v.motion.map(|x| x * 0.8),
+                            ..Default::default()
+                        });
+                        put(mob, c);
+                        return false;
+                    }
+                }
                 if let Some(target) = follow {
                     let base_speed = if volitans {
                         1.42
@@ -875,6 +929,31 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn swim_follow_uses_released_start_and_stop_distances() {
+        // VolitansBrain.java:139-145; VarasuchusBrain.java:151-152;
+        // DragonSwimFollowBehaviour.java:71-92,162-185;
+        // DragonBabyOwnerFollowTuning.java:4-5; DragonOwnerFollowTarget.java:17,42-45.
+        for (volitans, baby, mounted, start, stop) in [
+            (true, false, false, 20.0, 8.0),
+            (false, false, false, 20.0, 16.0),
+            (true, true, false, 10.0, 8.0),
+            (false, true, true, 10.0, 8.0),
+            (true, false, true, 12.0, 8.0),
+            (false, false, true, 12.0, 16.0),
+        ] {
+            let mut course = Course::default();
+            let squared = |d: f64| Some(d * d);
+            assert!(!course.update_follow(squared(start), volitans, baby, mounted));
+            assert!(course.update_follow(squared(start.max(stop) + 1.0), volitans, baby, mounted));
+            assert!(course.update_follow(squared(stop + 0.1), volitans, baby, mounted));
+            assert!(!course.update_follow(squared(stop), volitans, baby, mounted));
+            assert!(!course.update_follow(squared(start), volitans, baby, mounted));
+            assert!(course.update_follow(squared(start + 0.1), volitans, baby, mounted));
+            assert!(!course.update_follow(None, volitans, baby, mounted));
+        }
+    }
+
     #[test]
     fn swim_follow_scales_species_speed_and_boosts_distant_targets() {
         // DragonSwimFollowBehaviour.java:106-110; VolitansStatProfile.java:97,172;
