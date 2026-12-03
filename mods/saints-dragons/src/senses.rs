@@ -174,7 +174,9 @@ impl Memory {
 
     fn disturb(&mut self, now: u64, amount: f64) -> bool {
         if amount <= 0.0
-            || self.last_disturbance.is_some_and(|at| now.saturating_sub(at) < 10)
+            || self
+                .last_disturbance
+                .is_some_and(|at| now.saturating_sub(at) < 10)
         {
             return false;
         }
@@ -1438,7 +1440,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     let clip = roost::sleep_clip(mob.id());
     let sleeping = clip.is_some();
     vision_tick(world, mob, name, now, sleeping);
-    memory(mob.id(), |m| m.decay_disturbance(resting_for_disturbance(clip)));
+    memory(mob.id(), |m| {
+        m.decay_disturbance(resting_for_disturbance(clip))
+    });
     if let Some((next, events)) = entities.game_events(world, mob, range, cursor) {
         memory(mob.id(), |m| m.cursor = next);
         for event in events {

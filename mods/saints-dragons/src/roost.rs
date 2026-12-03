@@ -1026,7 +1026,10 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let varasuchus = kind == Some("saintsdragons:varasuchus");
     let pressure = Pressure::read(mob);
     let sleep_intent = is_night
-        || (varasuchus && pressure.as_ref().is_some_and(|p| p.value >= CRITICAL_PRESSURE));
+        || (varasuchus
+            && pressure
+                .as_ref()
+                .is_some_and(|p| p.value >= CRITICAL_PRESSURE));
     if phase == goal_phase::CAN_START {
         if ai.target(mob).is_some() || suppressed(id, now) {
             return false;
@@ -1069,16 +1072,16 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     let ability = varasuchus && species_sleep_blocked(mob, "varasuchus");
     let pressure_wake = !is_night && !varasuchus
-        || pressure.as_ref().is_some_and(|p| p.should_wake(is_night, state.exhaustion));
+        || pressure
+            .as_ref()
+            .is_some_and(|p| p.should_wake(is_night, state.exhaustion));
     match phase {
         goal_phase::CONTINUE => {
             let target = ai.target(mob).is_some();
             // DragonSleepComponent checks the actual body contact, including
             // lava, rather than the fluid at the center of the dragon's feet.
             let unsafe_fluid = mob.water_contact().is_none_or(|(wet, _, lava)| wet || lava);
-            if state.clip(now).is_some()
-                && (target || ability || unsafe_fluid || pressure_wake)
-            {
+            if state.clip(now).is_some() && (target || ability || unsafe_fluid || pressure_wake) {
                 let cindervane = kind == Some(crate::CINDERVANE);
                 let raevyx = kind == Some("saintsdragons:raevyx");
                 let immediate = if cindervane {
