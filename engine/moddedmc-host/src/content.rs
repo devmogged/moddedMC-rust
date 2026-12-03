@@ -101,6 +101,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_model_tint,
     set_glass_render,
     on_can_survive,
+    set_state_shapes,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -153,6 +154,7 @@ pub static FISH_BUCKETS: abi::FishBucketsV1 = abi::FishBucketsV1 {
 pub static SPAWN_EGGS: abi::SpawnEggsV1 = abi::SpawnEggsV1 {
     size: size_of::<abi::SpawnEggsV1>(),
     bind: bind_spawn_egg,
+    spawn: spawn_egg,
 };
 pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     size: size_of::<abi::BlockWorldV1>(),
@@ -226,6 +228,9 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     compare_content_entity_archive,
     has_named_structure_piece_at,
     safe_landing_y_loaded,
+    lectern_book_snapshot,
+    compare_lectern_book,
+    structure_bounds_at,
 };
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
@@ -420,6 +425,167 @@ unsafe extern "C" fn has_named_structure_piece_at(raw: WorldRef, pos: Pos, name:
             .load()
             .has_structure_piece_at(pos, &[key]),
     )
+}
+
+unsafe extern "C" fn structure_bounds_at(
+    raw: WorldRef,
+    pos: Pos,
+    name: Str,
+    index: usize,
+    start: *mut abi::StructureBounds,
+    pieces: *mut abi::StructureBounds,
+    capacity: usize,
+) -> i32 {
+    use pumpkin_data::structures::StructureKeys;
+    use pumpkin_world::generation::generator::WorldGenerator;
+
+    // SAFETY: the world and name are borrowed for this call.
+    let (Some(world), Some(key)) = (unsafe { (world(raw), StructureKeys::from_name(name.str())) })
+    else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    if start.is_null() || (capacity != 0 && pieces.is_null()) || !world.is_in_build_limit(pos) {
+        return -1;
+    }
+    if capacity > isize::MAX as usize / size_of::<abi::StructureBounds>() {
+        return -1;
+    }
+    world
+        .level
+        .read_chunk_sync(&pos.chunk_position(), |chunk| {
+            match &**world.level.world_gen.load() {
+                WorldGenerator::Noise(generator) if generator.enabled_structure_sets.is_empty() => {
+                    return -2;
+                }
+                WorldGenerator::Flat(_) => return -2,
+                WorldGenerator::Custom(_) => return -1,
+                WorldGenerator::Noise(_) => {}
+            }
+            let tags = chunk
+                .preserved_tags
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            // SAFETY: the caller provides a writable start and a non-overlapping piece buffer
+            // of capacity elements; zero capacity does not require a non-null pointer.
+            let (start, pieces) = unsafe {
+                (
+                    &mut *start,
+                    if capacity == 0 {
+                        &mut []
+                    } else {
+                        std::slice::from_raw_parts_mut(pieces, capacity)
+                    },
+                )
+            };
+            read_structure_bounds(&tags, key.to_name(), index, start, pieces)
+        })
+        .unwrap_or(-1)
+}
+
+fn read_structure_bounds(
+    tags: &NbtCompound,
+    name: &str,
+    index: usize,
+    start: &mut abi::StructureBounds,
+    pieces: &mut [abi::StructureBounds],
+) -> i32 {
+    use pumpkin_nbt::tag::NbtTag;
+    let Some(entries) = tags.get_list(pumpkin_world::chunk::STRUCTURE_BOUNDS_TAG) else {
+        return -1;
+    };
+    let Some(entry) = entries
+        .iter()
+        .filter_map(|tag| match tag {
+            NbtTag::Compound(entry) if entry.get_string("id") == Some(name) => Some(entry),
+            _ => None,
+        })
+        .nth(index)
+    else {
+        return -3;
+    };
+    let Some(boxes) = entry.get_int_array("boxes") else {
+        return -1;
+    };
+    if boxes.len() < 6 || !boxes.len().is_multiple_of(6) {
+        return -1;
+    }
+    let mut boxes = boxes.as_chunks::<6>().0.iter();
+    let Some(overall) = boxes.next() else {
+        return -1;
+    };
+    let Ok(count) = i32::try_from(boxes.len()) else {
+        return -1;
+    };
+    *start = decode_structure_bounds(overall);
+    for (output, coordinates) in pieces.iter_mut().zip(boxes) {
+        *output = decode_structure_bounds(coordinates);
+    }
+    count
+}
+
+const fn decode_structure_bounds(coordinates: &[i32; 6]) -> abi::StructureBounds {
+    abi::StructureBounds {
+        min: Pos {
+            x: coordinates[0],
+            y: coordinates[1],
+            z: coordinates[2],
+        },
+        max: Pos {
+            x: coordinates[3],
+            y: coordinates[4],
+            z: coordinates[5],
+        },
+    }
+}
+
+#[test]
+fn structure_bounds_query_filters_starts_and_caps_pieces() {
+    use pumpkin_nbt::tag::NbtTag;
+    let mut tags = NbtCompound::new();
+    let mut start = abi::StructureBounds::default();
+    let mut pieces = [abi::StructureBounds::default(); 1];
+    assert_eq!(
+        read_structure_bounds(&tags, "minecraft:igloo", 0, &mut start, &mut pieces),
+        -1
+    );
+    let entries = ["minecraft:monument", "minecraft:igloo"]
+        .into_iter()
+        .map(|id| {
+            let mut entry = NbtCompound::new();
+            entry.put_string("id", id.to_owned());
+            entry.put(
+                "boxes",
+                NbtTag::IntArray(vec![
+                    -8, 0, -8, 20, 40, 20, 0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15,
+                ]),
+            );
+            NbtTag::Compound(entry)
+        })
+        .collect();
+    tags.put_list(pumpkin_world::chunk::STRUCTURE_BOUNDS_TAG, entries);
+    assert_eq!(
+        read_structure_bounds(&tags, "minecraft:igloo", 0, &mut start, &mut pieces),
+        2
+    );
+    assert_eq!(start.min.x, -8);
+    assert_eq!(start.max.y, 40);
+    assert_eq!(pieces[0].min.z, 2);
+    assert_eq!(pieces[0].max.x, 3);
+    assert_eq!(
+        read_structure_bounds(&tags, "minecraft:igloo", 1, &mut start, &mut pieces),
+        -3
+    );
+    assert_eq!(
+        read_structure_bounds(
+            &tags,
+            "minecraft:village_plains",
+            0,
+            &mut start,
+            &mut pieces
+        ),
+        -3
+    );
 }
 
 unsafe extern "C" fn biome_water_color(raw: WorldRef, pos: Pos) -> i32 {
@@ -1277,10 +1443,13 @@ pub struct RegisteredState {
     comparator_output: Option<u8>,
     luminance: Option<u8>,
     face_support: Option<u8>,
+    connections: Option<content::ConnectionOverrides>,
     predicates: Option<content::StatePredicates>,
     water_fill: Option<bool>,
     pub physical: &'static BlockState,
     pub(crate) shape: Vec<pumpkin_util::math::boundingbox::BoundingBox>,
+    outline_shape: Option<Vec<pumpkin_util::math::boundingbox::BoundingBox>>,
+    collision_callback: Option<abi::ContentCollisionShape>,
     pub(crate) visual: content_pack::StateAssets,
 }
 
@@ -1318,6 +1487,7 @@ struct NativePlacement {
 #[cfg_attr(test, derive(Default))]
 struct Runtime {
     blocks: HashMap<u16, RuntimeBlock>,
+    collision_callbacks: HashMap<u32, abi::ContentCollisionShape>,
     protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
     overlays: HashMap<u32, content_pack::OverlayModel>,
     ticks: BTreeMap<usize, abi::ContentTick>,
@@ -1553,6 +1723,127 @@ fn block_id_exists(staging: &crate::Staging<'_>, id: &str) -> bool {
         || pending.items.iter().any(|(_, i)| i.id == id)
 }
 
+const MAX_NATIVE_SHAPE_BOXES: usize = 32;
+
+fn fractional_shape(
+    boxes: &[abi::CollisionBox],
+) -> Option<Vec<pumpkin_util::math::boundingbox::BoundingBox>> {
+    if boxes.len() > MAX_NATIVE_SHAPE_BOXES {
+        return None;
+    }
+    boxes
+        .iter()
+        .map(|bounds| {
+            if (0..3).any(|axis| {
+                let min = bounds.min[axis];
+                let max = bounds.max[axis];
+                !min.is_finite() || !max.is_finite() || min >= max || min < -1.0 || max > 2.0
+            }) {
+                return None;
+            }
+            let [x1, y1, z1] = bounds.min;
+            let [x2, y2, z2] = bounds.max;
+            Some(pumpkin_util::math::boundingbox::BoundingBox::new(
+                Vector3::new(x1, y1, z1),
+                Vector3::new(x2, y2, z2),
+            ))
+        })
+        .collect()
+}
+
+#[test]
+#[expect(clippy::panic, reason = "fixture assertions")]
+fn fractional_shape_preserves_exact_bounds_and_empty_shapes() {
+    let bounds = abi::CollisionBox {
+        min: [1.5 / 16.0, -9.0 / 16.0, 4.5 / 16.0],
+        max: [14.5 / 16.0, 1.0 / 16.0, 17.0 / 16.0],
+    };
+    let Some(shape) = fractional_shape(&[bounds]) else {
+        panic!("valid fractional bounds rejected");
+    };
+    assert_eq!([shape[0].min.x, shape[0].min.y, shape[0].min.z], bounds.min);
+    assert_eq!([shape[0].max.x, shape[0].max.y, shape[0].max.z], bounds.max);
+    assert_eq!(fractional_shape(&[]).map(|boxes| boxes.len()), Some(0));
+    assert!(
+        fractional_shape(&[abi::CollisionBox {
+            min: [f64::NAN, 0.0, 0.0],
+            max: [1.0; 3],
+        }])
+        .is_none()
+    );
+}
+
+unsafe extern "C" fn set_state_shapes(
+    reg: Reg,
+    id: Str,
+    collision: *const abi::CollisionBox,
+    collision_count: usize,
+    outline: *const abi::CollisionBox,
+    outline_count: usize,
+    callback: Option<abi::ContentCollisionShape>,
+) -> i32 {
+    if collision_count > MAX_NATIVE_SHAPE_BOXES
+        || outline_count > MAX_NATIVE_SHAPE_BOXES
+        || (collision_count != 0 && collision.is_null())
+        || (outline_count != 0 && outline.is_null())
+    {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration, selector and nonempty arrays are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let collision = if collision_count == 0 {
+        &[]
+    } else {
+        // SAFETY: the mod passes `collision_count` readable boxes for this call.
+        unsafe { std::slice::from_raw_parts(collision, collision_count) }
+    };
+    let outline = if outline_count == 0 {
+        &[]
+    } else {
+        // SAFETY: the mod passes `outline_count` readable boxes for this call.
+        unsafe { std::slice::from_raw_parts(outline, outline_count) }
+    };
+    let (Some(collision), Some(outline)) = (fractional_shape(collision), fractional_shape(outline))
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    let Some(state) = staged_exact_state(&mut staging.content, id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if state.outline_shape.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    if state.visual.glass_render.is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    state.shape = collision;
+    state.outline_shape = Some(outline);
+    state.collision_callback = callback;
+    code::OK
+}
+
+fn entity_collision_shape(
+    world: &World,
+    position: BlockPos,
+    state: BlockStateId,
+    entity: &dyn EntityBase,
+) -> Option<Vec<pumpkin_util::math::boundingbox::BoundingBox>> {
+    let callback = RUNTIME.get()?.collision_callbacks.get(&state.as_u32())?;
+    let context = abi::CollisionContext {
+        world: ptr::from_ref(world).cast(),
+        entity: ptr::from_ref(&entity).cast(),
+        position: abi_pos(position),
+        state: state.as_u32(),
+        feet_y: entity.get_entity().pos.load().y,
+        sneaking: entity.get_entity().is_sneaking(),
+        is_player: entity.get_player().is_some(),
+    };
+    let mut out = [abi::CollisionBox::default(); MAX_NATIVE_SHAPE_BOXES];
+    // SAFETY: the mod's registered callback receives a live borrowed context and writable buffer.
+    let count = unsafe { callback(&raw const context, out.as_mut_ptr(), out.len()) };
+    fractional_shape(out.get(..count)?)
+}
+
 #[allow(clippy::too_many_lines)]
 unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition) -> i32 {
     // SAFETY: the host owns staging and the definition is borrowed by the registration call.
@@ -1616,10 +1907,13 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
             comparator_output: None,
             luminance: None,
             face_support: None,
+            connections: None,
             predicates: None,
             water_fill: None,
             physical,
             shape,
+            outline_shape: None,
+            collision_callback: None,
             visual: content_pack::StateAssets {
                 model: model.into(),
                 rotating_model: rotating.into(),
@@ -1916,7 +2210,33 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     set: set_block_physics,
     set_landing_damage_multiplier,
     set_state_predicates,
+    set_connection_overrides,
 };
+
+unsafe extern "C" fn set_connection_overrides(
+    reg: Reg,
+    id: Str,
+    pane_mask: u8,
+    pane_values: u8,
+    wall_mask: u8,
+    wall_values: u8,
+) -> i32 {
+    let Some(connections) =
+        content::ConnectionOverrides::new(pane_mask, pane_values, wall_mask, wall_values)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: registration and identifier are borrowed for the call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(state) = staged_exact_state(&mut staging.content, id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if state.connections.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    state.connections = Some(connections);
+    code::OK
+}
 
 fn decode_state_predicates(
     piston: u8,
@@ -2297,6 +2617,7 @@ unsafe extern "C" fn set_glass_render(reg: Reg, id: Str, layer: u8) -> i32 {
             || state.physical.collision_shapes != Block::GLASS.default_state.collision_shapes
             || state.physical.outline_shapes != Block::GLASS.default_state.outline_shapes
             || !state.shape.is_empty()
+            || state.outline_shape.is_some()
             || state.visual.model.is_empty()
             || !state.visual.rotating_model.is_empty()
     }) {
@@ -2798,6 +3119,20 @@ unsafe extern "C" fn bind_spawn_egg(reg: Reg, item: Str, mob: Str) -> i32 {
     }
     entry.egg_mob = Some(mob.to_owned());
     code::OK
+}
+
+unsafe extern "C" fn spawn_egg(raw: WorldRef, pos: Pos, stack: Str) -> bool {
+    if stack.len == 0 || stack.ptr.is_null() {
+        return false;
+    }
+    // SAFETY: the caller borrows the world and stack for this call.
+    let (Some(world), Some(stack)) = (
+        unsafe { world(raw) }.and_then(shared),
+        crate::stacks::read_stack(stack),
+    ) else {
+        return false;
+    };
+    pumpkin_core::item::items::spawn_egg::spawn_egg_at(&stack, &world, block_pos(pos))
 }
 
 struct SpawnEggRegistry(HashMap<u16, String>);
@@ -3458,6 +3793,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 physical: state.physical,
                 luminance: state.luminance,
                 face_support: state.face_support,
+                connections: state.connections,
                 predicates: state.predicates.clone().unwrap_or_default(),
                 water_fill: state.water_fill,
                 random_ticks: block.random_tick.is_some()
@@ -3523,6 +3859,14 @@ fn open_registry(
         },
     )?;
     for (_, block) in blocks.iter() {
+        let registered = registry
+            .block(&block.id)
+            .ok_or_else(|| io::Error::other("custom block missing after registration"))?;
+        for (state, definition) in registered.states.iter().zip(&block.states) {
+            if let Some(outline) = &definition.outline_shape {
+                registry.set_outline_shape(state.id, outline.clone())?;
+            }
+        }
         if let Some(ids) = &block.copper_ids {
             registry.add_copper_family(ids.each_ref().map(String::as_str))?;
         }
@@ -3647,6 +3991,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     }
     let mut runtime = Runtime {
         blocks: HashMap::new(),
+        collision_callbacks: HashMap::new(),
         protected_breaks,
         overlays: HashMap::new(),
         ticks,
@@ -3677,6 +4022,13 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         let entry = registry
             .block(&block.id)
             .ok_or_else(|| io::Error::other("custom block missing after registration"))?;
+        for (state, definition) in entry.states.iter().zip(&block.states) {
+            if let Some(callback) = definition.collision_callback {
+                runtime
+                    .collision_callbacks
+                    .insert(state.id.as_u32(), callback);
+            }
+        }
         runtime.blocks.insert(
             entry.id.as_u16(),
             RuntimeBlock {
@@ -3737,10 +4089,13 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
 fn install_runtime(runtime: Runtime) -> io::Result<()> {
     let has_conversion = !runtime.conversion.is_empty();
     let has_native_block_loot = !runtime.native_block_loot.is_empty();
+    let has_collision_callbacks = !runtime.collision_callbacks.is_empty();
     if RUNTIME.set(runtime).is_err()
         || !install_content_behaviour(Arc::new(Behaviour))
         || !crate::interaction::install()
         || !install_entity_added_hook(on_entity_added)
+        || (has_collision_callbacks
+            && !pumpkin_core::world::install_entity_collision_shape(entity_collision_shape))
         || !pumpkin_core::world::game_event::install_game_event_observer(
             crate::entities::observe_game_event,
         )
@@ -5138,6 +5493,92 @@ unsafe extern "C" fn content_entity_snapshot(
     // SAFETY: bytes and the sink are live until the synchronous call returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
+}
+
+unsafe extern "C" fn lectern_book_snapshot(
+    raw: WorldRef,
+    pos: Pos,
+    state: *mut u32,
+    incarnation: *mut u64,
+    page: *mut i32,
+    out: Sink,
+) -> bool {
+    // SAFETY: the world and distinct output pointers are borrowed for the call.
+    let (Some(world), Some(state), Some(incarnation), Some(page)) = (unsafe {
+        (
+            world(raw),
+            state.as_mut(),
+            incarnation.as_mut(),
+            page.as_mut(),
+        )
+    }) else {
+        return false;
+    };
+    if world.level.cancel_token.is_cancelled()
+        || world
+            .get_block_state_id_if_loaded(&block_pos(pos))
+            .is_none()
+    {
+        return false;
+    }
+    let Some((current, identity, current_page, book)) =
+        world.lectern_book_snapshot(&block_pos(pos))
+    else {
+        return false;
+    };
+    let bytes = Nbt::from(book).write_canonical();
+    if bytes.len() > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    *state = current.as_u32();
+    *incarnation = identity;
+    *page = current_page;
+    // SAFETY: the stack bytes are borrowed by the synchronous sink.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+unsafe extern "C" fn compare_lectern_book(
+    raw: WorldRef,
+    pos: Pos,
+    state: u32,
+    incarnation: u64,
+    expected_page: i32,
+    expected: Str,
+    replacement: Str,
+    page: i32,
+) -> bool {
+    if expected.len > abi::MAX_STACK_BYTES || replacement.len > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: world and NBT are borrowed for this call.
+    let (Some(world), Some(expected), Some(saved)) = (unsafe {
+        (
+            world(raw).and_then(shared),
+            read_nbt(expected.bytes()),
+            read_nbt(replacement.bytes()),
+        )
+    }) else {
+        return false;
+    };
+    let (Some(state), Some(book)) = (
+        BlockStateId::from_runtime_id(state),
+        crate::stacks::read_stack(replacement),
+    ) else {
+        return false;
+    };
+    if world.level.cancel_token.is_cancelled() || book.to_nbt().as_ref() != Some(&saved) {
+        return false;
+    }
+    world.compare_lectern_book(
+        &block_pos(pos),
+        state,
+        incarnation,
+        expected_page,
+        &expected,
+        book,
+        page,
+    )
 }
 
 unsafe extern "C" fn compare_content_entity(
@@ -6916,6 +7357,7 @@ mod tests {
                 physical: Block::STONE.default_state,
                 luminance: None,
                 face_support: None,
+                connections: None,
                 predicates: pumpkin_data::content::StatePredicates::default(),
                 water_fill: None,
                 random_ticks: false,
@@ -7913,7 +8355,10 @@ mod tests {
                     luminance: None,
                     physical,
                     shape: Vec::new(),
+                    outline_shape: None,
+                    collision_callback: None,
                     face_support: None,
+                    connections: None,
                     predicates: None,
                     water_fill: None,
                     visual: crate::content_pack::StateAssets {
@@ -8215,10 +8660,13 @@ mod tests {
                     comparator_output: None,
                     luminance: None,
                     face_support: None,
+                    connections: None,
                     predicates: None,
                     water_fill: None,
                     physical: Block::STONE.default_state,
                     shape: Vec::new(),
+                    outline_shape: None,
+                    collision_callback: None,
                     visual: crate::content_pack::StateAssets {
                         model: format!("test:block/cube_{index}"),
                         rotating_model: String::new(),
