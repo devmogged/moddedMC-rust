@@ -34,6 +34,7 @@ struct Settings {
     #[serde(deserialize_with = "probability")]
     emu_pants_dodge_chance: f64,
     mungus_biome_transformation_type: u8,
+    fish_oil_meme: bool,
 }
 
 impl Default for Settings {
@@ -63,6 +64,7 @@ impl Default for Settings {
             underminer_disappear_distance: 8.,
             emu_pants_dodge_chance: 0.45,
             mungus_biome_transformation_type: 2,
+            fish_oil_meme: true,
         }
     }
 }
@@ -164,6 +166,10 @@ pub fn skreechers_summon_warden() -> bool {
 
 pub fn bunfungus_transformation() -> bool {
     with_settings(|s| s.bunfungus_transformation)
+}
+
+pub fn fish_oil_meme() -> bool {
+    with_settings(|s| s.fish_oil_meme)
 }
 
 pub fn warped_mosco_transformation() -> (bool, Vec<String>) {
