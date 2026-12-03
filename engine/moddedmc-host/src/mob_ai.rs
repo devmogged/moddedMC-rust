@@ -35,7 +35,10 @@ use pumpkin_core::{
     server::Server,
     world::World,
 };
-use pumpkin_data::{damage::DamageType, data_component_impl::IDSetContent, entity::EntityType, item::Item, tag::Taggable};
+use pumpkin_data::{
+    damage::DamageType, data_component_impl::IDSetContent, entity::EntityType, item::Item,
+    tag::Taggable,
+};
 use pumpkin_util::math::vector3::Vector3;
 
 /// Resolve dynamic damage types through their runtime registry, whose keys
@@ -627,7 +630,12 @@ fn vanilla_tempt_kind(kind: &str, speed: f64) -> Option<&'static EntityType> {
 }
 
 unsafe extern "C" fn add_vanilla_tempt(
-    reg: Reg, kind: Str, item: Str, priority: u8, speed: f64, can_scare: bool,
+    reg: Reg,
+    kind: Str,
+    item: Str,
+    priority: u8,
+    speed: f64,
+    can_scare: bool,
 ) -> i32 {
     // SAFETY: the registration and strings are borrowed for this call.
     let (staging, kind, item) = unsafe { (native::staging(reg), kind.str(), item.str()) };
@@ -637,9 +645,16 @@ unsafe extern "C" fn add_vanilla_tempt(
     if !crate::content::known_item(staging, item) {
         return code::INVALID_DEFINITION;
     }
-    let ai = staging.mob_ai.entry(kind.registry_key().to_owned()).or_default();
+    let ai = staging
+        .mob_ai
+        .entry(kind.registry_key().to_owned())
+        .or_default();
     ai.vanilla_tempt.push(VanillaTempt {
-        item: item.to_owned(), priority, speed, can_scare, items: None,
+        item: item.to_owned(),
+        priority,
+        speed,
+        can_scare,
+        items: None,
     });
     code::OK
 }
@@ -1229,14 +1244,17 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
     let Some(kind) = mobs::registered_kind(entity.as_ref()) else {
         let goals: Vec<_> = {
             let mut types = types();
-            types.get_mut(entity.get_entity().entity_type.registry_key())
+            types
+                .get_mut(entity.get_entity().entity_type.registry_key())
                 .into_iter()
                 .flat_map(|ai| &mut ai.vanilla_tempt)
                 .filter_map(|tempt| Some((tempt.priority, tempt.goal()?)))
                 .collect()
         };
         for (priority, goal) in goals {
-            mob.get_mob_entity().goals_selector.add_managed_goal(priority, Box::new(goal));
+            mob.get_mob_entity()
+                .goals_selector
+                .add_managed_goal(priority, Box::new(goal));
         }
         return;
     };
@@ -1274,12 +1292,19 @@ mod vanilla_tempt_tests {
     #[test]
     #[allow(clippy::unwrap_used)]
     fn vanilla_tempt_validates_kind_and_speed_and_resolves_exact_item() {
-        assert_eq!(vanilla_tempt_kind("minecraft:rabbit", 1.0), Some(&EntityType::RABBIT));
+        assert_eq!(
+            vanilla_tempt_kind("minecraft:rabbit", 1.0),
+            Some(&EntityType::RABBIT)
+        );
         assert!(vanilla_tempt_kind("minecraft:item", 1.0).is_none());
         assert!(vanilla_tempt_kind("alexsmobs:rabbit", 1.0).is_none());
         assert!(vanilla_tempt_kind("minecraft:rabbit", f64::NAN).is_none());
         let mut tempt = VanillaTempt {
-            item: "minecraft:stick".into(), priority: 3, speed: 1.0, can_scare: false, items: None,
+            item: "minecraft:stick".into(),
+            priority: 3,
+            speed: 1.0,
+            can_scare: false,
+            items: None,
         };
         assert!(tempt.goal().is_some());
         let items = tempt.items.unwrap();
