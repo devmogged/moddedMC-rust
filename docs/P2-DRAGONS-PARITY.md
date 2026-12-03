@@ -141,6 +141,8 @@ projectile damager history. The hurt callback exposes source entities, but the m
 or transform incoming damage for 30% fall damage and wild Stegonaut immunity; a player
 attack callback is needed for the pre-damage baby-hit advancement.
 
+Issue #196: Mounted Stegonaut bite and chin slam now admit attackable non-allied living targets even if the autonomous prey filter excludes them (including non-allied Ivy); allied targets and village defenders remain protected. The released abilities use the forward sweep filter for mounted attacks and the direct AI target check otherwise (`StegonautBiteAbility.java:77-94`, `StegonautChinSlamAbility.java:80-100`, `DragonMeleeGeometry.java:121-147`, `DragonEntity.java:2425-2429`). Unit regression coverage; CI pending.
+
 The appended pet/seat ABI exposes native ownership and scoreboard alliances.
 Dragonlord landing shockwave and sword abilities share the same living-target
 filter, protecting owned native pets, tame dragons and native allies; Cindervane
