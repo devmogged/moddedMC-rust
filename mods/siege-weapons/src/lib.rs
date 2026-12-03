@@ -662,6 +662,12 @@ fn on_actor(event: Event<'_>) -> bool {
                         return true;
                     }
                     if event.phase == Phase::Loaded {
+                        if projectile.on_actor_loaded(runtime.config)
+                            && let Some(data) =
+                                encode_actor(&ActorData::Projectile(projectile.clone()))
+                        {
+                            let _ = event.actor.set_data(&data);
+                        }
                         draw_projectile(runtime, event.world, event.actor.uuid, &projectile);
                         return true;
                     }
