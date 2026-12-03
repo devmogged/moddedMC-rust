@@ -3715,6 +3715,14 @@ pub struct BlockDisplayClick {
 }
 
 #[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BlockDisplayClickWithPlayer {
+    pub click: BlockDisplayClick,
+    /// Player entity ID from the server that received the click.
+    pub player: i32,
+}
+
+#[repr(C)]
 pub struct BlockDisplaysV1Use {
     pub base: BlockDisplaysV1,
     /// Start accepting use packets for this transient display.
@@ -3722,6 +3730,12 @@ pub struct BlockDisplaysV1Use {
     /// Read the oldest pending click. The mod checks the ray against its current local shapes.
     pub next_click:
         unsafe extern "C" fn(world: WorldRef, id: i32, click: *mut BlockDisplayClick) -> bool,
+    /// Read the same queue with the authenticated player ID.
+    pub next_click_with_player: unsafe extern "C" fn(
+        world: WorldRef,
+        id: i32,
+        click: *mut BlockDisplayClickWithPlayer,
+    ) -> bool,
 }
 
 pub const MOBS: &str = "moddedmc:mobs";
