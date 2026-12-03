@@ -323,7 +323,13 @@ pub fn can_open(
 /// Source NetworkNodeContainerProvider.canBuild checks BUILD against the
 /// live network. Only a Security Manager's own provider grants its placer
 /// an override; owning a manager does not bypass other providers.
-fn provider_can_build(api: Runtime, world: World<'_>, site: Pos, role: Role, uuid: &str) -> bool {
+pub(crate) fn provider_can_build(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    role: Role,
+    uuid: &str,
+) -> bool {
     if role == Role::SecurityManager
         && settings::load::<Manager>(world, site)
             .is_some_and(|manager| manager.owner.as_deref() == Some(uuid))

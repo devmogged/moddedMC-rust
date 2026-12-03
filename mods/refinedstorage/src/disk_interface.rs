@@ -73,6 +73,14 @@ impl Settings for Interface {
             },
             ..Self::default()
         };
+        if state
+            .policy
+            .upgrades
+            .iter()
+            .any(|item| item.id == crate::regulator::ID)
+        {
+            return None;
+        }
         let Value::List(disks) = raw.get("disks")? else {
             return None;
         };
@@ -488,7 +496,12 @@ pub fn use_block(
 ) -> BlockUseResult {
     if let Some(item) = held {
         let is_disk = disk::Tier::from_item(&item.id).is_some();
-        if !is_disk && Upgrade::from_item(&item.id).is_none() {
+        if !is_disk
+            && !matches!(
+                Upgrade::from_item(&item.id),
+                Some(Upgrade::Speed | Upgrade::Stack)
+            )
+        {
             return BlockUseResult::TryEmptyHand;
         }
         let prepared = settings::prepare::<Interface, _>(ctx.world, ctx.position, |state| {
