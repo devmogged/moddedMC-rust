@@ -277,8 +277,7 @@ impl Flight {
         let (yaw, head_yaw, pitch) = breath_facing(view.yaw, direction);
         // The movement executor only turns the body when moving horizontally;
         // applyFacing also turns it when the dragon is nearly stationary.
-        let yaw = if motion[0].hypot(motion[2]) > 0.01
-            || view.motion[0].hypot(view.motion[2]) < 0.1
+        let yaw = if motion[0].hypot(motion[2]) > 0.01 || view.motion[0].hypot(view.motion[2]) < 0.1
         {
             yaw
         } else {
