@@ -154,6 +154,7 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     on_heal,
     on_armor_wear,
     add_vanilla_tempt,
+    add_navigation_goal,
 };
 
 pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
@@ -227,6 +228,7 @@ unsafe extern "C" fn add_native_goal(
         }
         native_goal::MELEE_ATTACK
         | native_goal::WANDER
+        | native_goal::WATER_AVOIDING_WANDER
         | native_goal::LEAP_AT_TARGET
         | native_goal::ESCAPE_DANGER
         | native_goal::FOLLOW_PARENT
@@ -241,6 +243,9 @@ unsafe extern "C" fn add_native_goal(
                     me.add_goal(priority, MeleeAttackGoal::new(speed, false));
                 }
                 native_goal::WANDER => me.add_goal(priority, WanderAroundGoal::new(speed)),
+                native_goal::WATER_AVOIDING_WANDER => {
+                    me.add_goal(priority, WanderAroundGoal::water_avoiding(speed));
+                }
                 native_goal::LEAP_AT_TARGET => {
                     me.add_goal(priority, LeapAtTargetGoal::new(speed as f32));
                 }
@@ -305,9 +310,10 @@ unsafe extern "C" fn remove_native_goal(raw: EntityRef, kind: u32, priority: i32
         native_goal::MELEE_ATTACK => me
             .goals_selector
             .remove_native_goal::<MeleeAttackGoal>(mob, priority),
-        native_goal::WANDER => me
-            .goals_selector
-            .remove_native_goal::<WanderAroundGoal>(mob, priority),
+        native_goal::WANDER | native_goal::WATER_AVOIDING_WANDER => {
+            me.goals_selector
+                .remove_native_goal::<WanderAroundGoal>(mob, priority)
+        }
         native_goal::LOOK_AROUND => me
             .goals_selector
             .remove_native_goal::<RandomLookAroundGoal>(mob, priority),
@@ -589,6 +595,7 @@ pub struct StagedGoal {
 pub struct TypeAi {
     replace: bool,
     goals: Vec<StagedGoal>,
+    navigation: Vec<NavigationGoal>,
     vanilla_tempt: Vec<VanillaTempt>,
     breeding: Option<(u8, f64)>,
     hurt: Option<abi::HurtCallback>,
@@ -603,6 +610,51 @@ pub struct TypeAi {
     death: Option<abi::MobDeathFn>,
     death_tick: Option<abi::MobDeathTickFn>,
     merchant_close: Option<abi::MerchantCloseFn>,
+}
+
+#[derive(Clone, Copy)]
+struct NavigationGoal {
+    kind: u32,
+    priority: u8,
+    speed: f64,
+}
+
+impl NavigationGoal {
+    fn valid(self) -> bool {
+        self.speed.is_finite()
+            && self.speed > 0.0
+            && matches!(
+                self.kind,
+                native_goal::ESCAPE_DANGER
+                    | native_goal::WANDER
+                    | native_goal::WATER_AVOIDING_WANDER
+            )
+    }
+
+    fn install(
+        self,
+        selector: &pumpkin_core::entity::ai::goal::goal_selector::GoalSelector,
+    ) -> bool {
+        if !self.valid() {
+            return false;
+        }
+        match self.kind {
+            native_goal::ESCAPE_DANGER => {
+                selector.add_goal(self.priority, EscapeDangerGoal::new(self.speed));
+            }
+            native_goal::WANDER => {
+                selector.add_goal(self.priority, Box::new(WanderAroundGoal::new(self.speed)));
+            }
+            native_goal::WATER_AVOIDING_WANDER => {
+                selector.add_goal(
+                    self.priority,
+                    Box::new(WanderAroundGoal::water_avoiding(self.speed)),
+                );
+            }
+            _ => return false,
+        }
+        true
+    }
 }
 
 struct VanillaTempt {
@@ -703,6 +755,29 @@ unsafe extern "C" fn replace_goals(reg: Reg, kind: Str) -> i32 {
         return code::INVALID_DEFINITION;
     };
     ai.replace = true;
+    code::OK
+}
+
+unsafe extern "C" fn add_navigation_goal(
+    reg: Reg,
+    kind: Str,
+    goal: u32,
+    priority: u8,
+    speed: f64,
+) -> i32 {
+    let navigation = NavigationGoal {
+        kind: goal,
+        priority,
+        speed,
+    };
+    if !navigation.valid() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and the kind string are borrowed for this call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    ai.navigation.push(navigation);
     code::OK
 }
 
@@ -1019,6 +1094,7 @@ pub fn register(staged: BTreeMap<String, TypeAi>) {
         let entry = types.entry(kind).or_default();
         entry.replace |= ai.replace;
         entry.goals.extend(ai.goals);
+        entry.navigation.extend(ai.navigation);
         entry.vanilla_tempt.extend(ai.vanilla_tempt);
         entry.breeding = entry.breeding.or(ai.breeding);
         entry.hurt = entry.hurt.or(ai.hurt);
@@ -1294,8 +1370,13 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
     mobs::restore_sounds(entity.get_entity(), kind);
     mobs::restore_lifecycle(entity.as_ref(), kind);
     mobs::default_loot(me, kind);
-    let (replace, goals, breeding) = match types().get(kind) {
-        Some(ai) => (ai.replace, ai.goals.clone(), ai.breeding),
+    let (replace, goals, navigation, breeding) = match types().get(kind) {
+        Some(ai) => (
+            ai.replace,
+            ai.goals.clone(),
+            ai.navigation.clone(),
+            ai.breeding,
+        ),
         None => return,
     };
     if replace {
@@ -1305,6 +1386,9 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
     if let Some((priority, speed)) = breeding {
         me.goals_selector.remove_goal::<BreedGoal>(mob);
         me.goals_selector.add_goal(priority, BreedGoal::new(speed));
+    }
+    for navigation in navigation {
+        navigation.install(&me.goals_selector);
     }
     for goal in goals {
         let selector = if goal.controls & goal_control::TARGET == 0 {
@@ -1319,6 +1403,41 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
 #[cfg(test)]
 mod vanilla_tempt_tests {
     use super::*;
+
+    #[test]
+    fn native_navigation_accepts_only_supported_goals_and_positive_finite_speeds() {
+        for kind in [
+            native_goal::ESCAPE_DANGER,
+            native_goal::WANDER,
+            native_goal::WATER_AVOIDING_WANDER,
+        ] {
+            let navigation = NavigationGoal {
+                kind,
+                priority: 4,
+                speed: 0.8,
+            };
+            let selector = pumpkin_core::entity::ai::goal::goal_selector::GoalSelector::default();
+            assert!(navigation.install(&selector));
+            for speed in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+                assert!(
+                    !NavigationGoal {
+                        speed,
+                        ..navigation
+                    }
+                    .install(&selector)
+                );
+            }
+        }
+        let selector = pumpkin_core::entity::ai::goal::goal_selector::GoalSelector::default();
+        assert!(
+            !NavigationGoal {
+                kind: native_goal::SWIM,
+                priority: 0,
+                speed: 1.0
+            }
+            .install(&selector)
+        );
+    }
 
     #[test]
     #[allow(clippy::unwrap_used)]

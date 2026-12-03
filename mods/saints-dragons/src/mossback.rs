@@ -3,26 +3,41 @@ use std::collections::HashMap;
 
 use fastnbt::Value;
 use moddedmc_api::{
+    RegistrationError, Registry,
     content::World,
     effects::SOUND_NEUTRAL,
     entities::{
         ENTITY_ALIVE, ENTITY_LIVING, Entity, EntityChange, EntityView, SET_MOTION, SET_YAW,
     },
     interaction::{UseItem, UseMob, UseResult},
-    mob_ai::goal_phase,
+    mob_ai::{MobAi, goal_phase, native_goal_kind},
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{EFFECTS, ENTITIES, MOB_AI, MOB_HEALTH, MOBS, ai, eggs, flight};
+use crate::{EFFECTS, ENTITIES, MOB_HEALTH, MOBS, ai, eggs, flight};
 
 pub const KIND: &str = "saintsdragons:mossback";
 pub const FLOAT: u64 = 190;
-pub const PANIC: u64 = 191;
-pub const WANDER: u64 = 193;
 const KEY: &str = "saintsdragons:mossback";
 const GROW_TICKS: i32 = 24_000;
 const TOXIN_TICKS: i32 = 200;
 const TOXIN_RADIUS: f64 = 3.25;
+
+const NAVIGATION_GOALS: [(u32, u8, f64); 2] = [
+    (native_goal_kind::ESCAPE_DANGER, 1, 1.3),
+    (native_goal_kind::WATER_AVOIDING_WANDER, 4, 0.8),
+];
+
+/// Mossback.registerGoals: use the native goal lifecycle and destination scoring.
+pub fn register_navigation(
+    ai: MobAi,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    for (goal, priority, speed) in NAVIGATION_GOALS {
+        ai.add_navigation_goal(registry, KIND, goal, priority, speed)?;
+    }
+    Ok(())
+}
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
@@ -33,7 +48,6 @@ struct State {
     love: i32,
     thrown: bool,
     landed: i32,
-    panic: i32,
 }
 
 impl State {
@@ -43,7 +57,6 @@ impl State {
 
     fn tick(&mut self) {
         self.landed = (self.landed - 1).max(0);
-        self.panic = (self.panic - 1).max(0);
     }
 
     fn remember_age(&mut self, age: i32) {
@@ -212,15 +225,13 @@ pub fn damage_accepted(world: World<'_>, mob: Entity<'_>, damage_type: &str, amo
     if amount <= 0.0 {
         return;
     }
-    let mut s = state(mob);
+    let s = state(mob);
     // A thrown baby already released toxin before its synthetic lethal hit.
     if damage_type == "minecraft:generic_kill" && baby(mob) && s.landed > 0 {
         return;
     }
     toxin(world, mob);
     if mob.flags() & ENTITY_ALIVE != 0 {
-        s.panic = 100;
-        save(mob, s);
         crate::audio::hurt(world, mob, KIND);
     }
 }
@@ -410,9 +421,9 @@ pub fn throw_item(click: &mut UseItem<'_>) -> UseResult {
     UseResult::Success
 }
 
-/// The released FloatGoal, PanicGoal and WaterAvoidingRandomStrollGoal.
-pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
-    let (Some(ai), Some(view)) = (MOB_AI.get(), mob.view()) else {
+/// The released FloatGoal. The other movement goals are native registrations.
+pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let Some(view) = mob.view() else {
         return false;
     };
     let s = state(mob);
@@ -420,71 +431,40 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     let wet = eggs::water_at(world, flight::cell(view.position));
-    match key {
-        FLOAT => match phase {
-            goal_phase::CAN_START | goal_phase::CONTINUE => wet,
-            goal_phase::TICK if ai::random(5) != 0 => {
-                let mut motion = view.motion;
-                motion[1] = motion[1].max(0.04);
-                mob.change(&EntityChange {
-                    mask: SET_MOTION,
-                    motion,
-                    ..Default::default()
-                });
-                false
-            }
-            _ => false,
-        },
-        PANIC => match phase {
-            goal_phase::CAN_START => s.panic > 0,
-            goal_phase::CONTINUE => s.panic > 0 && ai.navigating(mob),
-            goal_phase::START => {
-                // shortcut: vanilla panic seeks a random safe position (water when burning).
-                let at = random_ground(world, view.position);
-                ai.walk_to(mob, at, 1.3);
-                false
-            }
-            goal_phase::STOP => {
-                ai.stop(mob);
-                false
-            }
-            _ => false,
-        },
-        WANDER => match phase {
-            goal_phase::CAN_START => ai::random(120) == 0,
-            goal_phase::CONTINUE => ai.navigating(mob),
-            goal_phase::START => {
-                ai.walk_to(mob, random_ground(world, view.position), 0.8);
-                false
-            }
-            goal_phase::STOP => {
-                ai.stop(mob);
-                false
-            }
-            _ => false,
-        },
+    match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => wet,
+        goal_phase::TICK if ai::random(5) != 0 => {
+            let mut motion = view.motion;
+            motion[1] = motion[1].max(0.04);
+            mob.change(&EntityChange {
+                mask: SET_MOTION,
+                motion,
+                ..Default::default()
+            });
+            false
+        }
         _ => false,
     }
-}
-
-fn random_ground(world: World<'_>, origin: [f64; 3]) -> [f64; 3] {
-    // shortcut: approximate vanilla land-position sampling; navigator rejects unreachable points.
-    for _ in 0..10 {
-        let at = [
-            origin[0] + random_unit() * 20.0 - 10.0,
-            origin[1],
-            origin[2] + random_unit() * 20.0 - 10.0,
-        ];
-        if !eggs::water_at(world, flight::cell(at)) {
-            return at;
-        }
-    }
-    origin
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mossback_navigation_matches_released_goal_priorities_and_speeds() {
+        assert_eq!(
+            NAVIGATION_GOALS,
+            [
+                (native_goal_kind::ESCAPE_DANGER, 1, 1.3),
+                (native_goal_kind::WATER_AVOIDING_WANDER, 4, 0.8),
+            ]
+        );
+        // Old saves may still carry the obsolete custom panic timer.
+        let old = fastnbt::to_bytes(&HashMap::from([("panic", 100), ("landed", 12)])).unwrap();
+        let state: State = fastnbt::from_bytes(&old).unwrap();
+        assert_eq!(state.landed, 12);
+    }
 
     #[test]
     fn captured_age_round_trip_and_native_growth() {

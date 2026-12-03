@@ -160,6 +160,7 @@ pub enum MobAiExtension {
     Heal,
     ArmorWear,
     VanillaTempt,
+    NavigationGoals,
 }
 
 #[derive(Clone, Copy)]
@@ -298,6 +299,10 @@ impl MobAi {
             MobAiExtension::VanillaTempt => (
                 std::mem::offset_of!(abi::MobAiV1, add_vanilla_tempt),
                 "moddedmc:mob_ai.add_vanilla_tempt",
+            ),
+            MobAiExtension::NavigationGoals => (
+                std::mem::offset_of!(abi::MobAiV1, add_navigation_goal),
+                "moddedmc:mob_ai.add_navigation_goal",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -444,6 +449,33 @@ impl MobAi {
                 priority,
                 speed,
                 can_scare,
+            )
+        })
+    }
+
+    /// Stage a native panic or random-stroll goal on every mob of a registered mod type.
+    pub fn add_navigation_goal(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        goal: u32,
+        priority: u8,
+        speed: f64,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_navigation_goal))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: registration and the kind string are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_navigation_goal).read())(
+                reg.reg,
+                s(kind),
+                goal,
+                priority,
+                speed,
             )
         })
     }
