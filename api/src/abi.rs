@@ -555,6 +555,7 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_neighbor_shape), 88);
         assert_eq!(offset_of!(ContentV1, set_model_tint), 96);
         assert_eq!(offset_of!(ContentV1, set_glass_render), 104);
+        assert_eq!(offset_of!(ContentV1, set_state_shapes), 112);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -711,6 +712,10 @@ mod layout {
         assert_eq!(offset_of!(NativeEntitiesV1Seats, clicked_hit), 96);
         assert_eq!(size_of::<NativeEntitiesV1Seats>(), 104);
         assert_eq!(size_of::<ShapeBox>(), 12);
+        assert_eq!(size_of::<CollisionBox>(), 48);
+        assert_eq!(size_of::<CollisionContext>(), 48);
+        assert_eq!(offset_of!(CollisionContext, feet_y), 32);
+        assert_eq!(offset_of!(CollisionContext, sneaking), 40);
 
         assert_eq!(offset_of!(CommandNode, name), 0);
         assert_eq!(offset_of!(CommandNode, parent), 16);
@@ -1015,6 +1020,26 @@ pub struct ShapeBox {
     pub max: [i16; 3],
 }
 
+/// Borrowed entity context for a native movement collision query.
+#[repr(C)]
+pub struct CollisionContext {
+    pub world: WorldRef,
+    pub entity: EntityRef,
+    pub position: Pos,
+    pub state: u32,
+    pub feet_y: f64,
+    pub sneaking: bool,
+    pub is_player: bool,
+}
+
+/// Write block-local boxes into the provided buffer (at most capacity).
+/// Return usize::MAX to use the static collision shape, or zero for no collision.
+pub type ContentCollisionShape = unsafe extern "C" fn(
+    context: *const CollisionContext,
+    out: *mut CollisionBox,
+    capacity: usize,
+) -> usize;
+
 #[repr(C)]
 pub struct ContentBlockDefinition {
     pub id: Str,
@@ -1143,6 +1168,17 @@ pub struct ContentV1 {
     ) -> i32,
     /// Glass-like rendering for a staged block: 0=cutout, 1=translucent.
     pub set_glass_render: unsafe extern "C" fn(reg: Reg, block: Str, layer: u8) -> i32,
+    /// Replace both shapes of an exact staged state, in block units, optionally
+    /// overriding collision for entity movement.
+    pub set_state_shapes: unsafe extern "C" fn(
+        reg: Reg,
+        selector: Str,
+        collision: *const CollisionBox,
+        collision_count: usize,
+        outline: *const CollisionBox,
+        outline_count: usize,
+        callback: Option<ContentCollisionShape>,
+    ) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
