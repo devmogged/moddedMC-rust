@@ -16,9 +16,11 @@ pub(super) const TARGET: u64 = 20;
 pub(super) const CIRCLE: u64 = 21;
 pub(super) const PINCH: u64 = 22;
 pub(super) const ORCA_MELEE: u64 = 16;
+const ORCA_SWIM: u64 = 23;
+const ORCA_SWIM_PLAYER: &str = "alexsmobs:orca_swim_player";
 
 pub fn owns(key: u64) -> bool {
-    matches!(key, TARGET | CIRCLE | PINCH | ORCA_MELEE)
+    matches!(key, TARGET | CIRCLE | PINCH | ORCA_MELEE | ORCA_SWIM)
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -29,6 +31,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (ORCA, TARGET, 1, goal_control::TARGET),
         (SHARK, CIRCLE, 1, goal_control::MOVE | goal_control::LOOK),
         (LOBSTER, PINCH, 0, 0),
+        (ORCA, ORCA_SWIM, 2, goal_control::MOVE | goal_control::LOOK),
         (ORCA, ORCA_MELEE, 6, goal_control::MOVE | goal_control::LOOK),
     ] {
         ai.add_goal(
@@ -620,7 +623,116 @@ fn orca_melee(world: World<'_>, orca: Entity<'_>, state: &mut State) {
     });
 }
 
+// EntityOrca.java:439–469. Native swimming is approximated by sprinting
+// while in water; the host does not expose the player's swimming flag.
+fn swimmer(player: Entity<'_>) -> bool {
+    player.player_activity().is_some_and(|a| a.sprinting)
+        && player.water_contact().is_some_and(|(water, _, _)| water)
+}
+
+fn swim_admitted(dist: f64, swimming: bool, attacked: bool, continuing: bool) -> bool {
+    swimming
+        && !attacked
+        && if continuing {
+            dist < 16.0
+        } else {
+            dist <= 24.0
+        }
+}
+
+fn orca_swim(phase: u32, world: World<'_>, orca: Entity<'_>) -> bool {
+    let (Ok(mobs), Ok(entities), Ok(ai), Some(view)) = (
+        mobs::require(),
+        entities::require(),
+        mob_ai::require(),
+        orca.view(),
+    ) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        orca.set_data(ORCA_SWIM_PLAYER, &[]);
+        ai.stop(orca);
+        return false;
+    }
+    if phase == goal_phase::CAN_START {
+        let mut nearest = None;
+        let mut best = 24.0;
+        for id in entities.players(world) {
+            let Some(Some((uuid, dist, swimming))) = entities.with_entity(world, id, |player| {
+                if mobs.game_mode(player) == Some(3)
+                    || !mobs.health(player).is_some_and(|(hp, _)| hp > 0.0)
+                {
+                    return None;
+                }
+                Some((
+                    mobs.uuid(player)?,
+                    distance(view.position, player.view()?.position),
+                    swimmer(player),
+                ))
+            }) else {
+                continue;
+            };
+            if dist <= best {
+                best = dist;
+                nearest = Some((id, uuid, swimming));
+            }
+        }
+        let Some((id, uuid, swimming)) = nearest else {
+            return false;
+        };
+        if !swim_admitted(best, swimming, ai.target(orca) == Some(id), false) {
+            return false;
+        }
+        let mut bytes = [0; 20];
+        bytes[..4].copy_from_slice(&id.to_le_bytes());
+        bytes[4..].copy_from_slice(&uuid);
+        return orca.set_data(ORCA_SWIM_PLAYER, &bytes);
+    }
+    let Some(bytes) = orca.data(ORCA_SWIM_PLAYER).filter(|b| b.len() == 20) else {
+        return false;
+    };
+    let id = i32::from_le_bytes(bytes[..4].try_into().unwrap());
+    let uuid: [u8; 16] = bytes[4..].try_into().unwrap();
+    entities
+        .with_entity(world, id, |player| {
+            if mobs.uuid(player) != Some(uuid)
+                || mobs.game_mode(player) == Some(3)
+                || !mobs.health(player).is_some_and(|(hp, _)| hp > 0.0)
+            {
+                return false;
+            }
+            let Some(target) = player.view() else {
+                return false;
+            };
+            let dist = distance(view.position, target.position);
+            if !swim_admitted(
+                dist,
+                swimmer(player),
+                ai.target(orca) == Some(id),
+                phase == goal_phase::CONTINUE,
+            ) {
+                return false;
+            }
+            if phase == goal_phase::TICK {
+                ai.look_at(orca, target.position);
+                if dist * dist < 10.0 {
+                    ai.stop(orca);
+                } else {
+                    ai.walk_to(orca, target.position, 4.0);
+                }
+                if random(6) == 0 {
+                    player.add_effect("alexsmobs:orcas_might", 1000, 0, false, true);
+                }
+            }
+            phase == goal_phase::CONTINUE
+        })
+        .unwrap_or(false)
+}
+
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if key == ORCA_SWIM {
+        return orca_swim(phase, world, mob);
+    }
     let Ok(mobs) = mobs::require() else {
         return false;
     };
@@ -654,4 +766,22 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     state.save(mobs, mob);
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn orca_swim_admission_uses_distinct_start_and_continue_ranges() {
+        // EntityOrca.java:439–449: range 24 to acquire, strictly under 16 to retain.
+        assert!(swim_admitted(24.0, true, false, false));
+        assert!(!swim_admitted(24.01, true, false, false));
+        assert!(swim_admitted(15.99, true, false, true));
+        assert!(!swim_admitted(16.0, true, false, true));
+        for continuing in [false, true] {
+            assert!(!swim_admitted(2.0, false, false, continuing));
+            assert!(!swim_admitted(2.0, true, true, continuing));
+        }
+    }
 }
