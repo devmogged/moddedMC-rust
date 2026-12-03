@@ -555,6 +555,7 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_neighbor_shape), 88);
         assert_eq!(offset_of!(ContentV1, set_model_tint), 96);
         assert_eq!(offset_of!(ContentV1, set_glass_render), 104);
+        assert_eq!(offset_of!(ContentV1, on_can_survive), 112);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1108,6 +1109,9 @@ pub struct NeighborShape {
 /// Return the new state, or the original state to keep it.
 pub type ContentNeighborShape = unsafe extern "C" fn(query: *const NeighborShape) -> u32;
 
+/// Inspect the candidate state and its surroundings without mutating the world.
+pub type ContentCanSurvive = unsafe extern "C" fn(world: WorldRef, pos: Pos, state: u32) -> bool;
+
 #[repr(C)]
 pub struct ContentMaterialDefinition {
     pub template: Str,
@@ -1153,6 +1157,8 @@ pub struct ContentV1 {
     ) -> i32,
     /// Glass-like rendering for a staged block: 0=cutout, 1=translucent.
     pub set_glass_render: unsafe extern "C" fn(reg: Reg, block: Str, layer: u8) -> i32,
+    /// Register one survival predicate per mod.
+    pub on_can_survive: unsafe extern "C" fn(reg: Reg, callback: ContentCanSurvive) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);

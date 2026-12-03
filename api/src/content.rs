@@ -335,6 +335,9 @@ pub struct NeighborShape<'a> {
 /// Return a replacement state, or None to use the host's default shape behavior.
 pub type ShapeUpdate = fn(NeighborShape<'_>) -> Option<u32>;
 
+/// Return false if this candidate state cannot survive at the position.
+pub type CanSurvive = fn(World<'_>, Pos, u32) -> bool;
+
 pub struct State<'a> {
     pub properties: &'a str,
     pub physical: &'a str,
@@ -654,6 +657,7 @@ static RANDOM_TICK: OnceLock<RandomTick> = OnceLock::new();
 static REPLACED: OnceLock<Replaced> = OnceLock::new();
 static NATIVE_BLOCK_LOOT: OnceLock<NativeBlockLoot> = OnceLock::new();
 static NEIGHBOR_SHAPE: OnceLock<ShapeUpdate> = OnceLock::new();
+static CAN_SURVIVE: OnceLock<CanSurvive> = OnceLock::new();
 static PLACE: OnceLock<Place> = OnceLock::new();
 
 pub fn require() -> Result<Content, InterfaceUnavailable> {
@@ -777,6 +781,14 @@ unsafe extern "C" fn neighbor_shape(query: *const abi::NeighborShape) -> u32 {
             direction: query.direction,
         })
         .unwrap_or(UNLOADED_STATE)
+    })
+}
+
+unsafe extern "C" fn can_survive(raw: abi::WorldRef, pos: Pos, state: u32) -> bool {
+    guard("content survival", true, || {
+        World::borrowed(raw)
+            .zip(CAN_SURVIVE.get())
+            .is_none_or(|(world, callback)| callback(world, pos, state))
     })
 }
 
@@ -1133,6 +1145,36 @@ impl Content {
                 name: "moddedmc:content.on_neighbor_shape",
                 version: 1,
             })
+    }
+
+    pub fn require_can_survive(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, on_can_survive))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.on_can_survive",
+                version: 1,
+            })
+    }
+
+    /// Register a read-only predicate for this mod's blocks. False rejects placement
+    /// before item consumption or breaks an existing block during a neighbor update.
+    pub fn on_can_survive(
+        self,
+        reg: &mut Registry<'_>,
+        callback: CanSurvive,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, on_can_survive))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        CAN_SURVIVE
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the field is size checked and registration is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_can_survive).read())(reg.reg, can_survive)
+        })
     }
 
     /// Register a synchronous shape update for this mod's blocks. Return air to break
