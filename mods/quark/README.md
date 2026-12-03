@@ -1052,6 +1052,29 @@ MMC `34B89F19FF17EC8DC7AD11829C1003CAF813951444FA852FBA39E4C95C7E3424`,
 scenario `CCAED6F811DDB4E8AF9130AA62B98B17369AF30A7BB02BD51E533F9C6E2125CF`,
 log `03AA6EDBF9D702EC0353F10B5E47AC9015B45300285876A2FFAA3813E4DD2EC1`.
 
+## Abacus
+
+The released six-plank, two-stick and iron-ingot recipe creates a nonstacking
+Abacus. Right-click a block to store its exact coordinates on that item; click
+another block to display the inclusive Manhattan distance and clear the anchor.
+The distance is capped at `48+`, as in the original HUD. The two-click action
+bar is a stock-client fallback, not the original continuous crosshair counter,
+animated model or highlighted measurement path (#1026). The original coordinate
+component is projected into vanilla custom data to preserve stack identity.
+
+All 18 Quark unit tests passed. Fresh `quark-abacus-02` on engine tree
+`c08190672687e9776cee14916177a7b7cb44bb38` passed survival crafting and exact
+ingredient debit, coordinate binding, both action-bar messages, restart,
+independent stack markers, anchor clearing and item conservation. The first
+run's gameplay assertions passed but its generic error check caught unrelated
+Bedrock OIDC network failures; the rerun used the standard Quark gameplay
+error check and passed. Graphical presentation remains pending.
+
+SHA-256: DLL `383528F9DA201845014EA19D260D236B69EFB0C71D37602B26868BFACB43C40D`,
+MMC `43346BE361DF65E8E94B5B5C2B624470CC85F762650949A4457D8EBD8EA2153F`,
+scenario `35D2F6BA7A0510E853609F5E74718C6F8917756C7D020BF81023F7EDCC347816`,
+log `1160F9C1945A61D65C22CD842E447AD683418740183BA1296F9C9DDC5114ABFE`.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not

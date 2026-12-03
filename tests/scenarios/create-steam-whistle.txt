@@ -59,7 +59,7 @@ expect Test passed
 reject \[bot\] ((entity )?sound: create:whistle|custom particle: .*create:steam_jet)
 cmd setblock 1027 103 1026 minecraft:magma_block
 wait 1.25
-expect-all \[bot\] entity sound: create:whistle_low \(entity [0-9]+\) && \[bot\] custom particle: .*"particle":"create:steam_jet".*"position":\[1027\.5,105\.55,1026\.0375\].*"spread":\[-?0\.0,1\.0,-1\.5\]
+expect-all \[bot\] entity audio: .*"key":"create:whistle_low".*"loop":true && \[bot\] custom particle: .*"particle":"create:steam_jet".*"position":\[1027\.5,105\.55,1026\.0375\].*"spread":\[-?0\.0,1\.0,-1\.5\]
 bot expect entity minecraft:item_display near 1027.5 105.75 1026.5 within 0.1 count 1
 wait 0.4
 expect ^\[bot\] expect entity ok minecraft:item_display
@@ -79,6 +79,7 @@ cmd setblock 1028 105 1024 minecraft:redstone_block
 wait 0.8
 expect-all \[bot\] entity sound: create:whistle \(entity [0-9]+\) && \[bot\] custom particle: .*"particle":"create:steam_jet".*"position":\[1029\.1,105\.55,1024\.5\].*"spread":\[-1\.5,1\.0,-?0\.0\]
 cmd setblock 1028 105 1026 minecraft:air
+await 8 \[bot\] entity audio: .*"key":"create:whistle_low".*"stop":true
 wait 0.75
 bot expect entity minecraft:item_display near 1027.5 105.75 1026.5 within 0.1 count 0
 bot expect entity minecraft:item_display near 1029.5 105.75 1024.5 within 0.1 count 1
@@ -87,6 +88,10 @@ expect-all ^\[bot\] expect entity ok minecraft:item_display near 1027.*0 visible
 cmd setblock 1028 105 1026 minecraft:redstone_block
 wait 0.8
 expect \[bot\] entity sound: create:whistle_low \(entity [0-9]+\)
+cmd item replace entity tester weapon.mainhand with create:steam_whistle
+bot use 1027 106 1026
+await 8 \[bot\] entity audio: .*"key":"create:whistle_low".*"pitch":0\.74915[0-9]+.*"loop":true
+await-cmd 6 following block data: 5$ && data get block 1027 105 1026 Pitch
 cmd save-all flush
 wait 0.5
 expect Saved the game
@@ -99,7 +104,7 @@ expect \[bot\] joined as tester
 cmd data get block 1027 105 1026 Pitch
 cmd data get block 1027 104 1026 Boiler.Whistles
 wait 0.4
-expect-all 1027, 105, 1026 .*block data: 4$ && 1027, 104, 1026 .*block data: 1$
+expect-all 1027, 105, 1026 .*block data: 5$ && 1027, 104, 1026 .*block data: 1$
 cmd setblock 1028 105 1026 minecraft:air
 wait 0.7
 cmd execute if block 1027 105 1026 create:steam_whistle[powered=false]
@@ -107,7 +112,7 @@ wait 0.4
 expect Test passed
 cmd setblock 1028 105 1026 minecraft:redstone_block
 wait 0.8
-expect-all \[bot\] entity sound: create:whistle_low \(entity [0-9]+\) && \[bot\] custom particle: .*"particle":"create:steam_jet".*"spread":\[-?0\.0,1\.0,-1\.5\]
+expect-all \[bot\] entity audio: .*"key":"create:whistle_low".*"loop":true && \[bot\] custom particle: .*"particle":"create:steam_jet".*"spread":\[-?0\.0,1\.0,-1\.5\]
 cmd setblock 1027 104 1026 minecraft:air
 wait 0.9
 cmd execute if block 1027 105 1026 minecraft:air if block 1027 106 1026 minecraft:air if block 1027 107 1026 minecraft:air

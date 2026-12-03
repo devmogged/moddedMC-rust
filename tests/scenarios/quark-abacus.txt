@@ -1,0 +1,91 @@
+# Quark 4.1-489 Abacus: release crafting, persistent binding and exact stack isolation.
+mods target/mods/quark.mmc
+start
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1028.5 105 1028.5 180 0
+await 10 \[bot\] teleported to .*1028\.5.*1028\.5
+wait 2
+cmd fill 1024 105 1024 1035 110 1035 minecraft:air
+cmd fill 1024 104 1024 1035 104 1035 minecraft:stone
+cmd setblock 1028 105 1026 minecraft:crafting_table
+cmd setblock 1027 105 1027 minecraft:stone
+cmd setblock 1030 105 1027 minecraft:stone
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:oak_planks 6
+cmd item replace entity tester hotbar.1 with minecraft:stick 2
+cmd item replace entity tester hotbar.2 with minecraft:iron_ingot 1
+wait 0.5
+bot use 1028 105 1026 south
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+bot inventory-click 9 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 8 right
+wait 0.25
+bot inventory-click 39 left
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:abacus 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:oak_planks 0
+await 5 No items were found
+cmd clear tester minecraft:stick 0
+await 5 No items were found
+cmd clear tester minecraft:iron_ingot 0
+await 5 No items were found
+
+# Independently bind a marked item and keep another abacus untouched.
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:abacus[minecraft:custom_data={Marker:7}]
+cmd item replace entity tester hotbar.1 with quark:abacus[minecraft:custom_data={Marker:8}]
+wait 0.5
+bot use 1027 105 1027 up
+await 5 Abacus: bound to 1027, 105, 1027
+wait 0.5
+await-cmd 5 \[I;\s*1027,\s*105,\s*1027\] && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:bounds_pos"
+await-cmd 5 7$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."quark:bounds_pos"
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+wait 2
+await-cmd 5 \[I;\s*1027,\s*105,\s*1027\] && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:bounds_pos"
+bot use 1030 105 1027 up
+await 5 Abacus: 4 blocks
+wait 0.5
+await-cmd 5 \[I;\s*0,\s*-999,\s*0\] && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:bounds_pos"
+await-cmd 5 7$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 5 8$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".Marker
+cmd clear tester quark:abacus 0
+await 5 Found 2 matching item
+bot quit
+stop
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|some content pack assets are missing|\[bot\] error
