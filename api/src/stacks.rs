@@ -343,6 +343,7 @@ impl ItemStacks {
             StacksExtension::Fuel => FUEL,
             StacksExtension::Match => offset_of!(Table, in_tag),
             StacksExtension::RegistryId => offset_of!(Table, registry_id),
+            StacksExtension::RegistryName => offset_of!(Table, registry_name),
         };
         if self.0.upto(field).is_some() {
             Ok(())
@@ -353,6 +354,7 @@ impl ItemStacks {
                     StacksExtension::Fuel => "moddedmc:item_stacks.fuel",
                     StacksExtension::Match => "moddedmc:item_stacks.match",
                     StacksExtension::RegistryId => "moddedmc:item_stacks.registry_id",
+                    StacksExtension::RegistryName => "moddedmc:item_stacks.registry_name",
                 },
                 version: 1,
             })
@@ -457,6 +459,21 @@ impl ItemStacks {
             unsafe { ((&raw const (*table).registry_id).read())(abi::Str::new(item.as_bytes())) };
         u32::try_from(id).ok()
     }
+
+    /// Resolve a live numeric registry ID to its canonical namespaced item identifier.
+    /// Returns None for an unknown ID or a host without the appended operation.
+    pub fn registry_name(self, id: u32) -> Option<String> {
+        let table = self.0.upto(offset_of!(Table, registry_name))?;
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the field is size-checked and the sink borrows data for the call.
+        unsafe { ((&raw const (*table).registry_name).read())(id, sink) }
+            .then(|| String::from_utf8(data).ok())
+            .flatten()
+    }
 }
 
 /// Item stack functions added after the first ABI 1 release.
@@ -466,6 +483,7 @@ pub enum StacksExtension {
     Fuel,
     Match,
     RegistryId,
+    RegistryName,
 }
 
 #[cfg(test)]
@@ -481,6 +499,21 @@ mod tests {
         assert!(old.require_extension(StacksExtension::Match).is_ok());
         assert!(old.require_extension(StacksExtension::RegistryId).is_err());
         assert_eq!(old.registry_id("minecraft:paper"), None);
+        let forward_only = ItemStacks(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: offset_of!(Table, registry_name),
+        });
+        assert!(
+            forward_only
+                .require_extension(StacksExtension::RegistryId)
+                .is_ok()
+        );
+        assert!(
+            forward_only
+                .require_extension(StacksExtension::RegistryName)
+                .is_err()
+        );
+        assert_eq!(forward_only.registry_name(0), None);
     }
 }
 
