@@ -262,9 +262,17 @@ fn spawn_settings_from(
     if !boolean(root, &format!("{name}SpawningEnabled"), true) {
         return None;
     }
-    let weight = number(root, &format!("{name}SpawnWeight"), weight, 0, 5000);
-    let max = number(root, &format!("{name}MaxGroupSize"), max, 1, 10);
-    let min = number(root, &format!("{name}MinGroupSize"), min, 1, 10).min(max);
+    // FabricClothConfigHelper.java:392-400 clamps the configured integer to
+    // its declared bounds before the spawn registry or custom spawner uses it.
+    let bounded = |key: &str, default: i32, min: i32, max: i32| {
+        root.and_then(|root| root.get(key))
+            .and_then(Value::as_integer)
+            .map(|v| v.clamp(i64::from(min), i64::from(max)) as i32)
+            .unwrap_or(default)
+    };
+    let weight = bounded(&format!("{name}SpawnWeight"), weight, 0, 5000);
+    let max = bounded(&format!("{name}MaxGroupSize"), max, 1, 10);
+    let min = bounded(&format!("{name}MinGroupSize"), min, 1, 10).min(max);
     (weight > 0).then_some((weight, min, max))
 }
 
@@ -389,7 +397,31 @@ mod tests {
         );
         assert_eq!(
             spawn_settings_from(Some(root), "saintsdragons:atroxiia", 6, 1, 1),
+            Some((5000, 1, 1))
+        );
+    }
+
+    #[test]
+    fn spawn_config_clamps_bounds_before_normalizing_groups() {
+        // SaintsDragonsConfig.java:159-213; FabricClothConfigHelper.java:392-400;
+        // RaevyxStormSpawner.java:133-142.
+        let root: Value = toml::from_str(
+            "raevyxSpawnWeight = -1\nstegonautMinGroupSize = 0\nstegonautMaxGroupSize = 11\nvolitansMinGroupSize = 20\nvolitansMaxGroupSize = 0\nmoopSpawnWeight = 0",
+        )
+        .unwrap();
+        assert_eq!(spawn_settings_from(Some(&root), "raevyx", 6, 1, 2), None);
+        assert_eq!(
+            spawn_settings_from(Some(&root), "stegonaut", 7, 1, 4),
+            Some((7, 1, 10))
+        );
+        assert_eq!(
+            spawn_settings_from(Some(&root), "volitans", 6, 1, 1),
             Some((6, 1, 1))
+        );
+        assert_eq!(spawn_settings_from(Some(&root), "moop", 4, 1, 1), None);
+        assert_eq!(
+            spawn_settings_from(None, "raevyx", 6, 1, 2),
+            Some((6, 1, 2))
         );
     }
 }

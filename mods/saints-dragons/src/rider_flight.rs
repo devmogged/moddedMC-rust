@@ -394,7 +394,8 @@ pub(crate) fn motion(
         sessions.retain(|_, s| now.saturating_sub(s.tick) <= 1);
     }
     let session = sessions.entry(mob).or_default();
-    if session.rider != rider || session.tick.checked_add(1) != Some(now) {
+    let new_session = session.rider != rider || session.tick.checked_add(1) != Some(now);
+    if new_session {
         *session = Session {
             rider,
             tick: now,
@@ -533,7 +534,10 @@ pub(crate) fn motion(
             session.airborne = true;
             session.takeoff_until = now + duration;
             current[1] = current[1].max(initial);
-        } else if !input.grounded {
+        } else if !input.grounded && (kind != "saintsdragons:ignivorus" || new_session) {
+            // IgnivorusRiderController.java:45-65 and Ignivorus.java:1450-1460:
+            // Ground travel does not switch into flight when the dragon falls.
+            // Retain inference only when attaching to an already airborne mount.
             session.airborne = true;
         } else {
             return None;
@@ -1356,6 +1360,42 @@ mod tests {
             forget(id);
         }
     }
+    #[test]
+    fn ignivorus_ground_ride_falling_off_ledge_does_not_start_flight() {
+        let kind = "saintsdragons:ignivorus";
+        let id = -196;
+        let input = |grounded, up| Input {
+            strafe: 0.0,
+            forward: 1.0,
+            yaw: 0.0,
+            pitch: 0.0,
+            sprint: false,
+            up,
+            down: false,
+            grounded,
+            launch_clear: up,
+            near_terrain: false,
+            terrain_altitude: f64::INFINITY,
+            raw_forward: 1.0,
+            raw_strafe: 0.0,
+            wet: false,
+            submerged: false,
+            key_pitch: false,
+            flight_speed: None,
+        };
+        assert!(motion(kind, id, 1, 1, [0.0; 3], input(true, false)).is_none());
+        assert!(motion(kind, id, 1, 2, [0.0, -0.2, 0.0], input(false, false)).is_none());
+        assert!(!airborne(id, 2));
+        assert!(motion(kind, id, 1, 3, [0.0, -0.4, 0.0], input(false, true)).is_none());
+        assert!(!airborne(id, 3));
+        assert!(motion(kind, id, 1, 4, [0.0; 3], input(true, false)).is_none());
+        assert!(motion(kind, id, 1, 5, [0.0; 3], input(true, true)).is_some());
+        assert!(airborne(id, 5));
+        assert!(motion(kind, id, 1, 6, [0.0; 3], input(false, false)).is_some());
+        assert!(airborne(id, 6));
+        forget(id);
+    }
+
     #[test]
     fn ignivorus_key_pitch_uses_live_speed_and_vertical_thrust() {
         let input = Input {

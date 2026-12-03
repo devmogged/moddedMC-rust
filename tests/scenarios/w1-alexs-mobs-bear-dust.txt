@@ -1,0 +1,26 @@
+# ItemBearDust.java:25-31: game event, sound and unchanged stack.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1023.5
+wait 3
+cmd fill 1021 104 1021 1030 104 1030 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1021 105 1021 1030 110 1030 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with alexsmobs:bear_dust 2
+bot hotbar 0
+bot look 0 0
+cmd setblock 1026 105 1023 minecraft:sculk_sensor
+wait 3
+await-cmd 5 ^Test passed && execute if block 1026 105 1023 minecraft:sculk_sensor[sculk_sensor_phase=inactive]
+bot use-item main
+await 10 \[bot\] sound: alexsmobs:bear_dust
+await-cmd 5 ^Test passed && execute if block 1026 105 1023 minecraft:sculk_sensor[sculk_sensor_phase=active]
+await-cmd 10 Found 2 matching item && clear tester alexsmobs:bear_dust 0
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
