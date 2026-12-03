@@ -102,6 +102,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     stacks.require_damage()?;
     let effects = effects::require()?;
     effects.require_mob_explosion()?;
+    effects.require_pvp()?;
     let _ = HOST.set(Host {
         content,
         entities,
@@ -335,9 +336,10 @@ fn step(
             if let Some((target_id, multiplier)) = target {
                 host.entities.with_entity(world, b.owner, |owner| {
                     host.entities.with_entity(world, target_id, |target| {
-                        if !may_damage(host, world, owner, target) {
+                        let Some(damage_multiplier) = damage_multiplier(host, world, owner, target)
+                        else {
                             return;
-                        }
+                        };
                         let headshot = host.tags.contains(
                             "entity_type",
                             "musketmod:headshotable",
@@ -355,7 +357,7 @@ fn step(
                         let mut impact = b.flight;
                         impact.velocity = movement;
                         if let Some(damage) = impact.hit_damage(headshot, false) {
-                            let damage = damage as f32 * multiplier;
+                            let damage = damage as f32 * multiplier * damage_multiplier;
                             let ignite = b.flame
                                 && !impact.touched_water
                                 && target.type_id() != "minecraft:enderman";
@@ -438,15 +440,29 @@ fn apply_water_entry(
     }
 }
 
-fn may_damage(host: &Host, world: World<'_>, owner: Entity<'_>, target: Entity<'_>) -> bool {
-    let (Some(shooter), Some(victim)) = (owner.view(), target.view()) else {
-        return false;
+fn damage_multiplier(
+    host: &Host,
+    world: World<'_>,
+    owner: Entity<'_>,
+    target: Entity<'_>,
+) -> Option<f32> {
+    let (shooter, victim) = (owner.view()?, target.view()?);
+    let pvp = shooter.kind & ENTITY_PLAYER != 0 && victim.kind & ENTITY_PLAYER != 0;
+    let allowed = if pvp {
+        host.effects.can_harm_player(world, owner.id(), target.id())
+    } else {
+        host.effects
+            .teams_allow_damage(world, owner.id(), target.id())
     };
-    host.effects
-        .teams_allow_damage(world, owner.id(), target.id())
-        && (shooter.kind & ENTITY_PLAYER == 0
-            || victim.kind & ENTITY_PLAYER == 0
-            || host.mobs.boolean_gamerule(world, "minecraft:pvp") == Some(true))
+    admitted_damage(
+        pvp,
+        allowed,
+        crate::config::get().pvp_damage_multiplier as f32,
+    )
+}
+
+fn admitted_damage(pvp: bool, allowed: bool, pvp_multiplier: f32) -> Option<f32> {
+    allowed.then_some(if pvp { pvp_multiplier } else { 1.0 })
 }
 
 fn is_water(fluid: &str) -> bool {
@@ -550,6 +566,13 @@ fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn damage_admission_respects_host_permissions_and_pvp_multiplier() {
+        assert_eq!(admitted_damage(true, false, 0.5), None);
+        assert_eq!(admitted_damage(false, false, 0.5), None);
+        assert_eq!(admitted_damage(true, true, 0.5), Some(0.5));
+        assert_eq!(admitted_damage(false, true, 0.5), Some(1.0));
+    }
     #[test]
     fn water_crossing_slows_a_fast_bullet_before_a_distant_hit() {
         let segment = Segment {
