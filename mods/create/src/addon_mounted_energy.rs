@@ -210,6 +210,10 @@ fn tick_docks_inner(
         };
         let entry = &blocks.palette[block.palette_index()];
         let native = crate::portable_interface::is_interface(&entry.name);
+        if native && blocks.disabled_actors.disables(&entry.name) {
+            attachment_changed |= blocks.docks.remove(&i).is_some_and(|dock| dock.timer >= 4);
+            continue;
+        }
         let local = block.local_pos();
         let Some(face) = entry.facing() else { continue };
         let direction = DIRECTIONS[usize::from(face)];

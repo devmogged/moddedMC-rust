@@ -13,6 +13,15 @@ enum Kind {
 }
 
 impl Kind {
+    fn id(self) -> &'static str {
+        match self {
+            Self::Desk => "create:desk_bell",
+            Self::Peculiar => "create:peculiar_bell",
+            Self::Haunted => "create:haunted_bell",
+            Self::Vanilla => "minecraft:bell",
+        }
+    }
+
     fn from_id(id: &str) -> Option<Self> {
         match id {
             "create:desk_bell" => Some(Self::Desk),
@@ -156,10 +165,13 @@ pub(crate) fn tick(
     before: Frame,
     after: Frame,
     elevator: Option<bool>,
+    disabled: &crate::contraption_controls::DisabledActors,
 ) -> bool {
     let mut dirty = false;
     for actor in actors {
-        dirty |= actor.tick(world, before, after, elevator);
+        if !disabled.disables(actor.kind.id()) {
+            dirty |= actor.tick(world, before, after, elevator);
+        }
     }
     dirty
 }
