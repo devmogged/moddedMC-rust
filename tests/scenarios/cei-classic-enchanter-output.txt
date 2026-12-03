@@ -72,6 +72,17 @@ await-cmd 5 Test passed && execute if block 1025 101 1025 create:andesite_belt_f
 await-cmd 10 Marker: 85 && data get block 1026 101 1025 Items
 await-cmd 5 Found no elements matching HeldItem && data get block 1025 100 1025 HeldItem
 await-cmd 5 Found no elements matching HeldItem && data get block 1026 100 1025 HeldItem
+await-cmd 5 block data: 1$ && data get block 1026 101 1025 Items[0].count
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 5 Marker: 85 && data get block 1026 101 1025 Items[0].components
+await-cmd 5 block data: 1$ && data get block 1026 101 1025 Items[0].count
+await-cmd 5 Found no elements matching HeldItem && data get block 1025 100 1025 HeldItem
+await-cmd 5 Found no elements matching HeldItem && data get block 1026 100 1025 HeldItem
 reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
 bot quit
 stop
