@@ -149,6 +149,9 @@ pub struct Ship {
     pub rudder: f64,
     pub sail: u8,
     pub sail_cooldown: u16,
+    // Signed remaining obstacle hold ticks: positive for ahead, negative for astern.
+    #[serde(default)]
+    obstacle_hold: i8,
     pub health: f32,
     // The release accumulates damage rather than repeatedly subtracting HP.
     // Old saves contain only remaining health.
@@ -177,6 +180,7 @@ impl Ship {
             rudder: 0.,
             sail: 0,
             sail_cooldown: 0,
+            obstacle_hold: 0,
             health: profile(kind)?.health,
             hull_damage: Some(0.),
             sail_health: Some(sail_max_health(kind)),
@@ -198,11 +202,13 @@ impl Ship {
                     && (self.health >= 0.) == self.wreck.afloat()
                     && self.wreck.valid()
                     && (0. ..=sail_max_health(self.kind)).contains(&self.sail_hp())
-                    && self.speed.abs() <= p.speed * 6. + 0.1
+                    // Maximum configured biome and cargo factors are each six.
+                    && self.speed.abs() <= p.speed * 36. + 0.1
                     && self.rudder.abs() <= p.turn
             })
             && self.yaw.is_finite()
             && self.sail <= 4
+            && (-10..=10).contains(&self.obstacle_hold)
             && usize::from(self.sail_color) < SAIL_COLORS.len()
             && self
                 .staff_banner
@@ -225,6 +231,20 @@ impl Ship {
     pub fn sail_hp(&self) -> f32 {
         self.sail_health
             .unwrap_or_else(|| sail_max_health(self.kind))
+    }
+
+    pub fn tick_obstacle_hold(&mut self) {
+        self.obstacle_hold -= self.obstacle_hold.signum();
+    }
+
+    pub fn stop_against_obstacle(&mut self) {
+        if self.speed > 0. {
+            self.obstacle_hold = 10;
+        } else if self.speed < 0. {
+            self.obstacle_hold = -10;
+        }
+        self.speed = 0.;
+        self.rudder = 0.;
     }
 
     #[cfg(test)]
@@ -254,6 +274,7 @@ impl Ship {
             PLAYER_INPUT_LEFT as LEFT, PLAYER_INPUT_RIGHT as RIGHT,
         };
         self.sail_cooldown = self.sail_cooldown.saturating_sub(1);
+        self.tick_obstacle_hold();
         let keys = input.unwrap_or_default();
         if input.is_none() {
             self.sail = 0;
@@ -264,13 +285,8 @@ impl Ship {
         } else {
             p.speed * (1. - f64::from(installed_cannons.min(p.cannons)) * 0.025)
         };
-        // Released default hold modifier is 10% at full capacity; dhows are exempt.
-        let max_speed = max_speed
-            * if self.kind == 3 {
-                1.
-            } else {
-                1. - cargo_fill.clamp(0., 1.) * 0.1
-            };
+        // Ship.java:843-848 multiplies the cargo factor with the other modifiers.
+        let max_speed = max_speed * config.cargo_speed_factor(self.kind, cargo_fill);
         let max_speed = max_speed * config.biome_speed_factor(self.kind, water_color);
         let target = if self.sail > 0 {
             (max_speed * f64::from(self.sail) / 4.
@@ -289,6 +305,13 @@ impl Ship {
         } else {
             0.
         };
+        // Ship.java:2190-2213: only suppress drive in the blocked direction.
+        let target =
+            if (target > 0. && self.obstacle_hold > 0) || (target < 0. && self.obstacle_hold < 0) {
+                0.
+            } else {
+                target
+            };
         // Ship.java:1058-1084: accelerate toward a higher setpoint, ramp
         // into reverse, otherwise apply resistance toward zero (even at the
         // setpoint). Do not clamp the resistance step to the setpoint.
@@ -424,6 +447,31 @@ mod tests {
     }
 
     #[test]
+    fn obstacle_stop_blocks_only_the_impact_direction_temporarily() {
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        ship.speed = 0.2;
+        ship.rudder = 0.5;
+        ship.stop_against_obstacle();
+        assert_eq!(ship.speed, 0.);
+        assert_eq!(ship.rudder, 0.);
+        for _ in 0..9 {
+            ship.advance(Some(PLAYER_INPUT_FORWARD), 0);
+            assert_eq!(ship.speed, 0.);
+        }
+        ship.advance(Some(PLAYER_INPUT_FORWARD), 0);
+        assert!(ship.speed > 0.);
+
+        ship.stop_against_obstacle();
+        ship.advance(Some(PLAYER_INPUT_BACKWARD), 0);
+        assert!(ship.speed < 0.);
+        ship.stop_against_obstacle();
+        ship.advance(Some(PLAYER_INPUT_BACKWARD), 0);
+        assert_eq!(ship.speed, 0.);
+        ship.advance(Some(PLAYER_INPUT_FORWARD), 0);
+        assert!(ship.speed > 0.);
+    }
+
+    #[test]
     fn mounted_guns_reduce_speed_except_on_galleons() {
         for kind in 0..TYPES.len() {
             let p = profile(kind).unwrap();
@@ -501,6 +549,33 @@ mod tests {
             }
             assert_cruising(cog.speed, base * 0.95 * 0.95 * factor);
         }
+    }
+
+    #[test]
+    fn configured_cargo_boost_combines_with_biome_and_validates_saved_speed() {
+        let config = crate::config::Config {
+            ship_general_container_modifier: -500.,
+            ship_general_biome_modifier: 500.,
+            ..Default::default()
+        };
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        ship.sail = 4;
+        let target = profile(0).unwrap().speed * 36.;
+        for _ in 0..5000 {
+            ship.advance_with_cargo(
+                Some(0),
+                0,
+                1.,
+                crate::wind::Wind::CALM,
+                Some(4_099_999),
+                &config,
+            );
+            assert!(ship.valid());
+        }
+        assert_cruising(ship.speed, target);
+        let restored: Ship = fastnbt::from_bytes(&fastnbt::to_bytes(&ship).unwrap()).unwrap();
+        assert!(restored.valid());
+        assert_eq!(restored.speed, ship.speed);
     }
 
     #[test]

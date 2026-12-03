@@ -129,14 +129,19 @@ impl Course {
             self.last_seen = Some(anchor.position);
         }
         if view.on_ground {
-            f::steer(
+            // VolitansAirCombatBehaviour.java:313-315.
+            f::steer_flight(
                 world,
                 mob,
                 view,
                 add(view.position, [0.0, 8.0, 0.0]),
-                center,
+                Some(center),
                 f::flight_speed(mob, "volitans", SPEED),
                 30.0,
+                true,
+                false,
+                3.0,
+                f::AirPurpose::Track,
             );
             return;
         }
@@ -164,15 +169,20 @@ impl Course {
                 f::scale(f::side(radial), self.side * 4.0),
             )
         };
-        let steer = |dest, speed| {
-            f::steer(
+        let steer = |dest, speed, leg: AirLeg| {
+            let (brake, diving, tolerance, purpose) = leg.request();
+            f::steer_flight(
                 world,
                 mob,
                 view,
                 dest,
-                if visible { center } else { feet },
+                Some(if visible { center } else { feet }),
                 speed * f::flight_speed(mob, "volitans", SPEED) / SPEED,
                 30.0,
+                brake,
+                diving,
+                tolerance,
+                purpose,
             );
         };
         if let Some(mut a) = rt.action.take() {
@@ -180,15 +190,20 @@ impl Course {
             if run_action(world, mob, rt, &mut a, view, target, gap, Medium::Air) {
                 rt.action = Some(a);
                 if kind == Attack::Breath {
-                    steer(lane, (0.42 + f::length(velocity)).clamp(0.42, 1.25));
+                    steer(
+                        lane,
+                        (0.42 + f::length(velocity)).clamp(0.42, 1.25),
+                        AirLeg::BreathPass,
+                    );
                 } else if kind.melee() {
-                    steer(f::melee(view, feet), 1.2 * SPEED);
+                    steer(f::melee(view, feet), 1.2 * SPEED, AirLeg::Chase);
                 } else {
                     let mut dest = f::predict(feet, velocity, 5.0, 12.0);
                     dest[1] += 2.0;
                     steer(
                         dest,
                         (if kind == Attack::Orb { 0.75 } else { 0.85 }) * 0.85 * SPEED,
+                        AirLeg::Chase,
                     );
                 }
             } else if kind == Attack::Breath {
@@ -199,13 +214,13 @@ impl Course {
                 );
                 self.egress = Some((tick + 24, dest));
                 self.align_since = None;
-                steer(dest, 0.85 * SPEED);
+                steer(dest, 0.85 * SPEED, AirLeg::BreathPass);
             }
             return;
         }
         if let Some((until, dest)) = self.egress {
             if tick < until {
-                steer(dest, 0.85 * SPEED);
+                steer(dest, 0.85 * SPEED, AirLeg::BreathPass);
                 return;
             }
             self.egress = None;
@@ -234,7 +249,7 @@ impl Course {
                 start(world, mob, rt, a, id, Medium::Air, view);
             }
             self.align_since = None;
-            steer(f::melee(view, feet), 1.2 * SPEED);
+            steer(f::melee(view, feet), 1.2 * SPEED, AirLeg::Chase);
             return;
         }
         if visible
@@ -254,11 +269,22 @@ impl Course {
                 start(world, mob, rt, Attack::Breath, id, Medium::Air, view);
                 self.next_breath = tick + 8;
                 self.align_since = None;
-                steer(lane, 0.85 * SPEED);
+                steer(lane, 0.85 * SPEED, AirLeg::BreathPass);
                 return;
             }
             if tick.saturating_sub(since) < 40 {
-                steer(lane, 0.85 * SPEED);
+                let closing = self.tactic.target_air()
+                    && velocity[0] * velocity[0] + velocity[2] * velocity[2] > 0.04
+                    && f::length(offset(lane, view.position)) > 12.0;
+                steer(
+                    lane,
+                    0.85 * SPEED,
+                    if closing {
+                        AirLeg::BreathPass
+                    } else {
+                        AirLeg::BreathAlign
+                    },
+                );
                 return;
             }
             self.retry_breath = tick + 40;
@@ -277,7 +303,7 @@ impl Course {
             }
         }
         if surface {
-            steer(lane, 0.7);
+            steer(lane, 0.7, AirLeg::Surface);
             return;
         }
         let dive = f::dive(view, feet);
@@ -289,6 +315,62 @@ impl Course {
         } else {
             2.0
         };
-        steer(dest, if dive { 3.5 * SPEED } else { 2.3 * SPEED });
+        steer(
+            dest,
+            if dive { 3.5 * SPEED } else { 2.3 * SPEED },
+            if dive { AirLeg::Dive } else { AirLeg::Chase },
+        );
+    }
+}
+
+#[derive(Clone, Copy)]
+enum AirLeg {
+    Chase,
+    Dive,
+    BreathAlign,
+    BreathPass,
+    Surface,
+}
+
+impl AirLeg {
+    // VolitansAirCombatBehaviour.java:283-295; AirCombatMovementBehaviour.java:216-251;
+    // DragonSurfaceAttackFlight.java:137-142.
+    fn request(self) -> (bool, bool, f64, f::AirPurpose) {
+        match self {
+            Self::Chase => (false, false, 0.0, f::AirPurpose::Track),
+            Self::Dive => (false, true, 0.0, f::AirPurpose::Dive),
+            Self::BreathAlign => (true, false, 3.0, f::AirPurpose::Maneuver),
+            Self::BreathPass => (false, false, 3.0, f::AirPurpose::Maneuver),
+            Self::Surface => (false, false, 1.5, f::AirPurpose::Maneuver),
+        }
+    }
+}
+
+#[cfg(test)]
+mod arrival_tests {
+    use super::*;
+
+    #[test]
+    fn breath_requests_keep_three_block_arrival_in_both_modes() {
+        assert_eq!(
+            AirLeg::BreathAlign.request(),
+            (true, false, 3.0, f::AirPurpose::Maneuver)
+        );
+        assert_eq!(
+            AirLeg::BreathPass.request(),
+            (false, false, 3.0, f::AirPurpose::Maneuver)
+        );
+        assert_eq!(
+            AirLeg::Chase.request(),
+            (false, false, 0.0, f::AirPurpose::Track)
+        );
+        assert_eq!(
+            AirLeg::Dive.request(),
+            (false, true, 0.0, f::AirPurpose::Dive)
+        );
+        assert_eq!(
+            AirLeg::Surface.request(),
+            (false, false, 1.5, f::AirPurpose::Maneuver)
+        );
     }
 }

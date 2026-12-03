@@ -1,0 +1,51 @@
+# Original NeoForge Create 6.0.10 / Additions 1.7.2.
+# At 32 RPM the electric pump consumes 15 FE/t, including its first running tick.
+# Pre-stage the release mods and NeoForge server libraries; omit -Fresh.
+start
+cmd forceload add 0 0 15 15
+await-cmd 30 Test passed && execute if loaded 2 150 2 if loaded 6 150 2
+cmd tick freeze
+await 8 The game is frozen
+cmd setblock 2 150 2 createaddition:electric_pump[facing=up,powered=false,waterlogged=false]
+cmd setblock 6 150 2 createaddition:electric_pump[facing=up,powered=false,waterlogged=false]
+cmd tick step 4
+wait 1
+cmd data merge block 2 150 2 {energy:14,ScrollValue:32,Active:0b}
+cmd data merge block 6 150 2 {energy:15,ScrollValue:32,Active:0b}
+wait 1
+await-cmd 5 2, 150, 2 has the following block data: 14$ && data get block 2 150 2 energy
+await-cmd 5 6, 150, 2 has the following block data: 15$ && data get block 6 150 2 energy
+cmd tick step 1
+wait 1
+await-cmd 5 2, 150, 2 has the following block data: 0b$ && data get block 2 150 2 Active
+await-cmd 5 2, 150, 2 has the following block data: 14$ && data get block 2 150 2 energy
+await-cmd 5 6, 150, 2 has the following block data: 1b$ && data get block 6 150 2 Active
+await-cmd 5 6, 150, 2 has the following block data: 0$ && data get block 6 150 2 energy
+cmd tick step 1
+wait 1
+await-cmd 5 6, 150, 2 has the following block data: 0b$ && data get block 6 150 2 Active
+cmd setblock 7 150 2 minecraft:redstone_block
+cmd data merge block 6 150 2 {energy:30}
+cmd tick step 2
+wait 1
+await-cmd 5 6, 150, 2 has the following block data: 0b$ && data get block 6 150 2 Active
+await-cmd 5 6, 150, 2 has the following block data: 30$ && data get block 6 150 2 energy
+cmd save-all flush
+stop
+start
+cmd forceload add 0 0 15 15
+await-cmd 30 Test passed && execute if loaded 2 150 2 if loaded 6 150 2
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 5 2, 150, 2 has the following block data: 14$ && data get block 2 150 2 energy
+await-cmd 5 6, 150, 2 has the following block data: 30$ && data get block 6 150 2 energy
+cmd setblock 7 150 2 minecraft:air
+cmd tick step 1
+wait 1
+await-cmd 5 6, 150, 2 has the following block data: 1b$ && data get block 6 150 2 Active
+await-cmd 5 6, 150, 2 has the following block data: 15$ && data get block 6 150 2 energy
+cmd tick step 2
+wait 1
+await-cmd 5 6, 150, 2 has the following block data: 0b$ && data get block 6 150 2 Active
+await-cmd 5 6, 150, 2 has the following block data: 0$ && data get block 6 150 2 energy
+stop

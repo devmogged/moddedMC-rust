@@ -199,6 +199,8 @@ impl Course {
             return true;
         };
         let diving = visible && !surface && gap > 5.75 && air::dive(view, feet);
+        // AirCombatMovementBehaviour.java:216-251; DragonSurfaceAttackFlight.java:137-142.
+        // Pursuit passes through its width-scaled endpoint; a surface pass uses 1.5 blocks.
         air::steer_flight(
             world,
             mob,
@@ -207,9 +209,16 @@ impl Course {
             visible.then_some(center),
             speed * air::flight_speed(mob, "cindervane", 0.60) / 0.60,
             30.0,
-            !diving,
+            false,
             diving,
-            0.0,
+            if surface { 1.5 } else { 0.0 },
+            if surface {
+                air::AirPurpose::Maneuver
+            } else if diving {
+                air::AirPurpose::Dive
+            } else {
+                air::AirPurpose::Track
+            },
         );
         true
     }

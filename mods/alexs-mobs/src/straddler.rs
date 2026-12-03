@@ -304,11 +304,18 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32) {
         );
     }
 }
-pub(super) fn knockback(target: Entity<'_>, from: [f64; 3]) {
-    let Some(v) = target.view() else { return };
-    let dx = v.position[0] - from[0];
-    let dz = v.position[2] - from[2];
+// EntityStradpole.java:326–331 uses the projectile's displacement from its
+// parent, even after a ricochet, rather than the victim's position.
+fn projectile_knockback_direction(parent: [f64; 3], projectile: [f64; 3]) -> [f64; 2] {
+    let dx = projectile[0] - parent[0];
+    let dz = projectile[2] - parent[2];
     let len = dx.hypot(dz).max(0.001);
+    [dx / len, dz / len]
+}
+
+pub(super) fn knockback(target: Entity<'_>, parent: [f64; 3], projectile: [f64; 3]) {
+    let Some(v) = target.view() else { return };
+    let [dx, dz] = projectile_knockback_direction(parent, projectile);
     let p = 0.7
         * (1.
             - target
@@ -319,16 +326,35 @@ pub(super) fn knockback(target: Entity<'_>, from: [f64; 3]) {
         target.change(&EntityChange {
             mask: entities::SET_MOTION,
             motion: [
-                v.motion[0] * 0.5 + dx / len * p,
+                v.motion[0] * 0.5 + dx * p,
                 if v.on_ground {
                     (v.motion[1] * 0.5 + p).min(0.4)
                 } else {
                     v.motion[1]
                 },
-                v.motion[2] * 0.5 + dz / len * p,
+                v.motion[2] * 0.5 + dz * p,
             ],
             ..Default::default()
         });
+    }
+}
+
+#[cfg(test)]
+mod projectile_knockback_tests {
+    use super::projectile_knockback_direction;
+
+    #[test]
+    fn uses_parent_to_projectile_displacement_after_ricochet() {
+        // EntityStradpole.java:326–331; the victim's location and incoming
+        // velocity do not enter the vanilla LivingEntity.knockback direction.
+        assert_eq!(
+            projectile_knockback_direction([10., 2., 10.], [13., 8., 6.]),
+            [0.6, -0.8]
+        );
+        assert_eq!(
+            projectile_knockback_direction([13., 2., 6.], [13., 8., 6.]),
+            [0., 0.]
+        );
     }
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {

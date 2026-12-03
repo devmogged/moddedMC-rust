@@ -243,6 +243,12 @@ The full-package machines, pump, accumulator, wires, servo, sandpaper, digital,
 electrum, materials and crafting scenarios subsequently passed on the same
 shared engine, including restarts. Real-client visuals remain pending.
 
+The electric pump's exact 32 RPM energy threshold and redstone inhibition
+now have a matching original Java and native restart oracle: 14 FE stays
+idle, 15 FE drives one tick, and 30 FE survives powered shutdown and restart.
+The native fixture also verifies read-only FE simulation. See the release
+ledger for exact artifacts and logs.
+
 W1 liquid blaze burner: all 20 release states bring the total to 358/400.
 The full-package survival scenario verifies straw conversion, coal and lava
 fuel, empty bucket return, 400 mB of saved fuel after six charges, restart,
