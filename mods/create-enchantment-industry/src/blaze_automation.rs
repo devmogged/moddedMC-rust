@@ -182,22 +182,10 @@ mod tests {
         assert!(propose_extract(Machine::Enchanter, false, &cleared).is_none());
         data = read(&next);
         let mut amounts = [400, 0];
-        assert!(blaze_enchanting::tick(
-            &mut data,
-            &mut amounts,
-            1,
-            false,
-            false
-        ));
+        assert!(blaze_enchanting::tick(&mut data, &mut amounts, 1, false, false).changed());
         assert!(propose_extract(Machine::Enchanter, false, &bytes(&data)).is_none());
         for _ in 0..201 {
-            assert!(blaze_enchanting::tick(
-                &mut data,
-                &mut amounts,
-                1,
-                false,
-                false
-            ));
+            assert!(blaze_enchanting::tick(&mut data, &mut amounts, 1, false, false).changed());
         }
         let (output, cleared) = propose_extract(Machine::Enchanter, false, &bytes(&data)).unwrap();
         assert_eq!(
@@ -224,11 +212,22 @@ mod tests {
         assert!(propose_extract(Machine::Forger, false, &data).is_none());
         let mut data = read(&data);
         let mut amounts = [55, 0];
-        assert!(blaze_forger::tick(&mut data, &mut amounts, 1, false, false));
+        assert!(blaze_forger::tick(&mut data, &mut amounts, 1, false, false).changed());
         assert!(propose_extract(Machine::Forger, false, &bytes(&data)).is_none());
-        for _ in 0..201 {
-            assert!(blaze_forger::tick(&mut data, &mut amounts, 1, false, false));
+        for _ in 0..200 {
+            assert_eq!(
+                blaze_forger::tick(&mut data, &mut amounts, 1, false, false),
+                crate::blaze_cues::TickOutcome::Changed
+            );
         }
+        assert_eq!(
+            blaze_forger::tick(&mut data, &mut amounts, 1, false, false),
+            crate::blaze_cues::TickOutcome::Completed
+        );
+        assert_eq!(
+            blaze_forger::tick(&mut data, &mut amounts, 1, false, false),
+            crate::blaze_cues::TickOutcome::Idle
+        );
         let saved = bytes(&data);
         assert!(propose_insert(Machine::Forger, false, &saved, &addition).is_none());
         let (output, cleared) = propose_extract(Machine::Forger, false, &saved).unwrap();

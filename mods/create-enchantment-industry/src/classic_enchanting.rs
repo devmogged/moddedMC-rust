@@ -511,35 +511,36 @@ fn tick_with_settings(
     blocked: bool,
     settings: Settings,
     rng: &mut LegacyRandom,
-) -> bool {
+) -> crate::blaze_cues::TickOutcome {
+    use crate::blaze_cues::TickOutcome::*;
     if !settings.enabled {
-        return false;
+        return Idle;
     }
     let Some(input) = compound(data.get(HELD)).cloned() else {
         if data.contains_key(ACTIVE) || int(data, TIME).is_some_and(|n| n >= 0) {
             cancel(data);
-            return true;
+            return Changed;
         }
-        return false;
+        return Idle;
     };
     if let Some(active) = compound(data.get(ACTIVE)).cloned() {
         if active.get("Input") != Some(&Value::Compound(input)) {
             cancel(data);
-            return true;
+            return Changed;
         }
         let tank = match active.get("Special") {
             Some(Value::Byte(0)) => 0,
             Some(Value::Byte(1)) => 1,
-            _ => return false,
+            _ => return Idle,
         };
         if active.get("StrikeLightning") != Some(&Value::Byte(0)) {
-            return false;
+            return Idle;
         }
         let Some(cost) = int(&active, "Cost")
             .and_then(|n| u32::try_from(n).ok())
             .filter(|n| *n > 0)
         else {
-            return false;
+            return Idle;
         };
         let unlimited = creative
             && if tank == 1 {
@@ -548,34 +549,35 @@ fn tick_with_settings(
                 heat == 2 || (heat == 3 && data.get("CreativeNormal") == Some(&Value::Byte(1)))
             };
         if !unlimited && amounts[tank] < cost {
-            return false;
+            return Idle;
         }
         let time = int(data, TIME).unwrap_or(-1);
         if time > 0 {
             data.insert(TIME.into(), Value::Int(time - 1));
         } else {
             let Some(output) = compound(active.get("Result")).cloned() else {
-                return false;
+                return Idle;
             };
             if !unlimited {
                 amounts[tank] -= cost;
             }
             data.insert(HELD.into(), Value::Compound(output));
             cancel(data);
+            return Completed;
         }
-        return true;
+        return Changed;
     }
     let special = heat == 3;
     // Exposed lightning and custom dimensions need #883; do not invent a strike.
     if special && !blocked {
-        return false;
+        return Idle;
     }
     let Some((cost, output)) = result(data, &input, special, special && blocked, settings, rng)
     else {
-        return false;
+        return Idle;
     };
     if !(creative && (heat == 2 || special)) && amounts[usize::from(special)] < cost {
-        return false;
+        return Idle;
     }
     let transcendent = registry::for_item(id(&output).unwrap_or_default()).is_some_and(|entries| {
         enchantments(&output, APPLIED).is_some_and(|map| {
@@ -584,7 +586,7 @@ fn tick_with_settings(
     });
     data.insert(ACTIVE.into(), fastnbt::nbt!({"Input":Value::Compound(input),"Result":Value::Compound(output),"Cost":cost as i32,"Special":i8::from(special),"StrikeLightning":0i8,"Transcendent":i8::from(transcendent)}));
     data.insert(TIME.into(), Value::Int(200));
-    true
+    Changed
 }
 pub(super) fn tick(
     data: &mut Tag,
@@ -592,9 +594,9 @@ pub(super) fn tick(
     heat: usize,
     creative: bool,
     blocked: bool,
-) -> bool {
+) -> crate::blaze_cues::TickOutcome {
     if !enabled() {
-        return false;
+        return crate::blaze_cues::TickOutcome::Idle;
     }
     // A random selection is only needed when a new operation is eligible.
     let seed = if !data.contains_key(ACTIVE)
@@ -699,43 +701,8 @@ mod tests {
             + experience::get_experience_for_next_level(29)
             + 91) as u32;
         let mut amounts = [cost - 1, 0];
-        assert!(!tick_with_settings(
-            &mut data,
-            &mut amounts,
-            1,
-            false,
-            false,
-            enabled_settings(),
-            &mut rng
-        ));
-        amounts[0] += 2;
-        assert!(tick_with_settings(
-            &mut data,
-            &mut amounts,
-            1,
-            false,
-            false,
-            enabled_settings(),
-            &mut rng
-        ));
         assert_eq!(
-            int(compound(data.get(ACTIVE)).unwrap(), "Cost"),
-            Some(cost as i32)
-        );
-        data = fastnbt::from_bytes(&fastnbt::to_bytes(&data).unwrap()).unwrap();
-        amounts[0] = cost - 1;
-        assert!(!tick_with_settings(
-            &mut data,
-            &mut amounts,
-            1,
-            false,
-            false,
-            enabled_settings(),
-            &mut rng
-        ));
-        amounts[0] = cost + 1;
-        for _ in 0..201 {
-            assert!(tick_with_settings(
+            tick_with_settings(
                 &mut data,
                 &mut amounts,
                 1,
@@ -743,8 +710,67 @@ mod tests {
                 false,
                 enabled_settings(),
                 &mut rng
-            ));
+            ),
+            crate::blaze_cues::TickOutcome::Idle
+        );
+        amounts[0] += 2;
+        assert_eq!(
+            tick_with_settings(
+                &mut data,
+                &mut amounts,
+                1,
+                false,
+                false,
+                enabled_settings(),
+                &mut rng
+            ),
+            crate::blaze_cues::TickOutcome::Changed
+        );
+        assert_eq!(
+            int(compound(data.get(ACTIVE)).unwrap(), "Cost"),
+            Some(cost as i32)
+        );
+        data = fastnbt::from_bytes(&fastnbt::to_bytes(&data).unwrap()).unwrap();
+        amounts[0] = cost - 1;
+        assert_eq!(
+            tick_with_settings(
+                &mut data,
+                &mut amounts,
+                1,
+                false,
+                false,
+                enabled_settings(),
+                &mut rng
+            ),
+            crate::blaze_cues::TickOutcome::Idle
+        );
+        amounts[0] = cost + 1;
+        for _ in 0..200 {
+            assert_eq!(
+                tick_with_settings(
+                    &mut data,
+                    &mut amounts,
+                    1,
+                    false,
+                    false,
+                    enabled_settings(),
+                    &mut rng
+                ),
+                crate::blaze_cues::TickOutcome::Changed
+            );
         }
+        assert_eq!(
+            tick_with_settings(
+                &mut data,
+                &mut amounts,
+                1,
+                false,
+                false,
+                enabled_settings(),
+                &mut rng
+            ),
+            crate::blaze_cues::TickOutcome::Completed
+        );
         let output = take(&mut data, false, false).unwrap();
         assert_eq!(
             enchantments(&output, APPLIED).unwrap()["minecraft:efficiency"],
