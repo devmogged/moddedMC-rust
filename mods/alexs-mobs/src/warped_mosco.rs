@@ -862,8 +862,10 @@ fn seek_mungus(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
     let (Ok(m), Ok(es), Ok(ai)) = (mobs::require(), entities::require(), mob_ai::require()) else {
         return;
     };
+    let enabled = super::config::warped_mosco_transformation();
     let ready = |e: Entity<'_>| {
-        m.kind(e) == Some(super::mungus::KIND)
+        enabled
+            && m.kind(e) == Some(super::mungus::KIND)
             && e.flags() & entities::ENTITY_ALIVE != 0
             && super::mungus::mosco_ready(e)
     };
