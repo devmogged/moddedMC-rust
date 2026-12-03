@@ -149,7 +149,7 @@ fn weapon_components(
     if profile.block_limit > 0.0 {
         components.insert(
             "minecraft:blocks_attacks".into(),
-            blocking_component(profile.block_limit),
+            blocking_component(profile.block_limit, true),
         );
     }
     components.insert("minecraft:lore".into(), weapon_lore(profile, tier));
@@ -231,7 +231,7 @@ fn shield_components(profile: catalog::Shield, tier: catalog::Tier) -> HashMap<S
     let mut components = equipment_components(profile.durability(tier), 1, tier.repair, Vec::new());
     components.insert(
         "minecraft:blocks_attacks".into(),
-        blocking_component(profile.max_block_damage(tier)),
+        blocking_component(profile.max_block_damage(tier), false),
     );
     components.insert(
         "minecraft:break_sound".into(),
@@ -249,20 +249,42 @@ fn shield_components(profile: catalog::Shield, tier: catalog::Tier) -> HashMap<S
 
 // MedievalWeaponItem.java:46-48,188-191 and MedievalShieldItem.java:63-69
 // (10.18): blocking weapons share the shield's native blocking properties.
-fn blocking_component(limit: f32) -> Value {
+fn blocking_component(limit: f32, weapon: bool) -> Value {
     // The release blocks normally, then deals a separate hit for damage above
     // its limit. The native component instead leaves that excess in the original hit.
     // shortcut: exact additional damage and attacker-dependent wear need a block callback.
+    let mut reduction = HashMap::from([
+        ("horizontal_blocking_angle".into(), Value::Float(90.0)),
+        ("base".into(), Value::Float(limit)),
+        ("factor".into(), Value::Float(0.0)),
+    ]);
+    if weapon {
+        // MedievalWeaponItem.java:213-216,252-259 (10.18): only direct
+        // non-explosion hits can be parried. Native reductions see damage
+        // types rather than the source entities; allow ordinary melee types.
+        reduction.insert(
+            "type".into(),
+            Value::List(
+                [
+                    "player_attack",
+                    "mob_attack",
+                    "mob_attack_no_aggro",
+                    "sting",
+                    "mace_smash",
+                    "spear",
+                ]
+                .into_iter()
+                .map(|kind| text(format!("minecraft:{kind}")))
+                .collect(),
+            ),
+        );
+    }
     map([
         ("block_delay_seconds", Value::Float(0.25)),
         ("disable_cooldown_scale", Value::Float(1.0)),
         (
             "damage_reductions",
-            Value::List(vec![map([
-                ("horizontal_blocking_angle", Value::Float(90.0)),
-                ("base", Value::Float(limit)),
-                ("factor", Value::Float(0.0)),
-            ])]),
+            Value::List(vec![Value::Compound(reduction)]),
         ),
         (
             "item_damage",
