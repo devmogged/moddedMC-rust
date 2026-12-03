@@ -432,6 +432,19 @@ fn archive_player_transfer(
     }
 }
 
+fn apply_cursor_edit(
+    image: &mut Image,
+    live: &ItemStack,
+    expected: &ItemStack,
+    replacement: ItemStack,
+) -> Option<()> {
+    if !same(live, expected) {
+        return None;
+    }
+    image.cursor = replacement;
+    Some(())
+}
+
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn commit_archive_items(
     world: &World,
@@ -538,10 +551,7 @@ fn commit_archive_items(
         image.slots[edit.slot] = edit.replacement.clone();
     }
     if let Some((expected, replacement)) = cursor {
-        if !same(live_cursor, &expected) {
-            return None;
-        }
-        image.cursor = replacement;
+        apply_cursor_edit(&mut image, live_cursor, &expected, replacement)?;
     }
     image.revision = image.revision.checked_add(1)?;
     let after = image.encode()?;
@@ -1196,6 +1206,42 @@ fn plan_give(
         publications.push(publication(&DropPlan { dimension, record })?);
     }
     Some((edits, publications))
+}
+
+#[cfg(test)]
+pub fn fixture_cursor_transfer(mut image: Image, key: &str) -> Option<Transfer> {
+    use pumpkin_data::item::Item;
+
+    let before = image.encode()?;
+    let old_cursor = image.cursor.clone();
+    let credit = ItemStack::new(4, &Item::DIAMOND);
+    apply_cursor_edit(&mut image, &old_cursor, &old_cursor, credit)?;
+    image.revision = image.revision.checked_add(1)?;
+    let mut transfer = archive_player_transfer(
+        key.to_owned(),
+        None,
+        pumpkin_nbt::Nbt::from(old_cursor.to_nbt()?)
+            .write_canonical()
+            .to_vec(),
+        image.player,
+        before,
+        image.encode()?,
+    );
+    let id = Uuid::new_v4();
+    let source = ItemStack::new(7, &Item::DIAMOND);
+    let remaining = ItemStack::new(3, &Item::DIAMOND);
+    let mut record = NbtCompound::new();
+    record.put_uuid("UUID", id);
+    record.put_string("id", "minecraft:item".to_owned());
+    record.put_short("PickupDelay", 0);
+    record.put_compound("Item", source.to_nbt()?);
+    let after = debit_record(&record, id, &source, &remaining, false).ok()??;
+    transfer.edits.push(TransferEdit {
+        target: Target::Entity(id),
+        before: Some(entity::encode("world", id, &record)?),
+        after: Some(entity::encode("world", id, &after)?),
+    });
+    Some(transfer)
 }
 
 #[cfg(test)]

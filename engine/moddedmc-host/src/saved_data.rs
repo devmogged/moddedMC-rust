@@ -1871,6 +1871,134 @@ mod tests {
         Ok(())
     }
 
+    // Persist the real player file while simulating a durable source whose
+    // write can fail after the player write succeeds.
+    struct CursorStorage<'a> {
+        player: crate::menu_checkpoint::transfer::player::PlayerStorage<'a>,
+        source: DiskImages,
+    }
+
+    impl Storage for CursorStorage<'_> {
+        fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+            if matches!(target, Target::Player(_)) {
+                self.player.read(target)
+            } else {
+                self.source.read(target)
+            }
+        }
+
+        fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
+            if matches!(edit.target, Target::Player(_)) {
+                self.player.apply(edit)
+            } else {
+                self.source.apply(edit)
+            }
+        }
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn cursor_swap_recovers_after_player_write_before_source_debit() -> std::io::Result<()> {
+        use crate::menu_checkpoint::{Image, transfer::player::PlayerStorage};
+        use pumpkin_core::data::player_server::ServerPlayerData;
+        use pumpkin_data::{item::Item, item_stack::ItemStack};
+        use std::time::Duration;
+        use uuid::Uuid;
+
+        let root = std::env::temp_dir().join(format!("mmc-cursor-swap-{}", Uuid::new_v4()));
+        let path = root.join("moddedmc").join("saved_data.nbt");
+        let player_path = root.join("players").join("data");
+        let player = Uuid::new_v4();
+        let owner = "fixture:cursor_swap";
+        let (_, mut nbt) = fixture_journal(player, owner, b"");
+        let mut image = Image::from_nbt(player, &nbt).unwrap();
+        let old_cursor = ItemStack::new(3, &Item::GOLD_INGOT);
+        image.cursor = old_cursor.clone();
+        image.revision = 1;
+        image.write_nbt(&mut nbt).unwrap();
+        let transfer = crate::player_transactions::fixture_cursor_transfer(image, owner).unwrap();
+        let journal_key = super::transfer_key(transfer.id);
+        let source = &transfer.edits[2];
+        let player_edit = &transfer.edits[1];
+        let storage = ServerPlayerData::new(player_path.clone(), Duration::from_secs(60), true);
+        storage.save_menu_snapshot(&player, None, nbt).unwrap();
+        persist(&path, &HashMap::new())?;
+        let mut adapter = CursorStorage {
+            player: PlayerStorage(&storage),
+            source: DiskImages {
+                values: HashMap::from([(source.target.clone(), source.before.clone().unwrap())]),
+                fail_after: Some(0),
+                ..DiskImages::default()
+            },
+        };
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut adapter),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        assert_eq!(
+            adapter.read(&player_edit.target),
+            Ok(player_edit.after.clone())
+        );
+        assert_eq!(adapter.read(&source.target), Ok(source.before.clone()));
+        let committed = decode(&std::fs::read(&path)?).unwrap();
+        assert_eq!(
+            Transfer::decode(transfer.id, &committed[&journal_key]),
+            Some(transfer.clone())
+        );
+
+        // Reopen the authoritative player file and journal with fresh storage.
+        let source_disk = adapter.source.values;
+        saves().remove(&path);
+        drop(storage);
+        let restarted = ServerPlayerData::new(player_path, Duration::from_secs(60), true);
+        let mut adapter = CursorStorage {
+            player: PlayerStorage(&restarted),
+            source: DiskImages {
+                values: source_disk,
+                ..DiskImages::default()
+            },
+        };
+        for _ in 0..2 {
+            assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+            assert_eq!(adapter.source.writes, 1);
+            assert_eq!(
+                adapter.read(&player_edit.target),
+                Ok(player_edit.after.clone())
+            );
+            assert_eq!(adapter.read(&source.target), Ok(source.after.clone()));
+            let saved = decode(&std::fs::read(&path)?).unwrap();
+            assert!(!saved.contains_key(&journal_key));
+            assert_eq!(crate::content::read_nbt(&saved[owner]), old_cursor.to_nbt());
+            let recovered =
+                Image::decode(player, &adapter.read(&player_edit.target).unwrap().unwrap())
+                    .unwrap();
+            assert!(
+                recovered
+                    .cursor
+                    .are_equal(&ItemStack::new(4, &Item::DIAMOND))
+            );
+            assert_eq!(recovered.revision, 2);
+            let source_bytes = adapter.read(&source.target).unwrap().unwrap();
+            let source_nbt = crate::content::read_nbt(&source_bytes).unwrap();
+            let remaining = ItemStack::new(3, &Item::DIAMOND);
+            assert_eq!(
+                source_nbt
+                    .get_compound("record")
+                    .unwrap()
+                    .get_compound("Item"),
+                remaining.to_nbt().as_ref()
+            );
+            assert_eq!(
+                u32::from(recovered.cursor.item_count) + u32::from(remaining.item_count),
+                7
+            );
+        }
+        saves().remove(&path);
+        drop(restarted);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn item_routes_recover_at_each_external_publication_boundary() -> std::io::Result<()> {
