@@ -14,12 +14,17 @@ world-file ../fixtures/worldgen-leaf-parity/tree/data/leaf_parity/worldgen/featu
 world-file ../fixtures/worldgen-leaf-parity/tree/data/leaf_parity/worldgen/placed_feature/oak.json datapacks/tree/data/leaf_parity/worldgen/placed_feature/oak.json
 start
 cmd gamerule minecraft:random_tick_speed 0
-cmd gamerule minecraft:do_daylight_cycle false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:advance_weather false
 cmd time set noon
 cmd weather clear
 cmd forceload add 944 976 1087 1087
 cmd execute in leaf_parity:tree run forceload add 1008 1008 1040 1040
 tick 100
+# Both fixed camera positions are above air in the generated terrain. Invisible
+# platforms hold the player still without changing any observed leaf or trunk.
+cmd setblock 1002 60 1046 minecraft:barrier
+cmd execute in leaf_parity:tree run setblock 1032 296 1026 minecraft:barrier
 client join
 client camera {"pos":[1002.5,61,1046.5],"yaw":0,"pitch":35}
 client wait_chunks
