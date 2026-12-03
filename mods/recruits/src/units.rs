@@ -1057,9 +1057,316 @@ pub fn died(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
+// FormationUtils.java:37-554 (Recruits 1.15.2).
+#[derive(Clone, Copy)]
+enum Formation {
+    Line,
+    Square,
+    Triangle,
+    HollowCircle,
+    HollowSquare,
+    V,
+    Circle,
+    Movement,
+}
+
+impl Formation {
+    fn parse(name: &str) -> Option<Self> {
+        Some(match name {
+            "line" => Self::Line,
+            "square" => Self::Square,
+            "triangle" | "wedge" => Self::Triangle,
+            "hollow-circle" => Self::HollowCircle,
+            "hollow-square" => Self::HollowSquare,
+            "v" => Self::V,
+            "circle" => Self::Circle,
+            "column" => Self::Movement,
+            _ => return None,
+        })
+    }
+
+    fn slots(self, center: [f64; 3], yaw: f32, count: usize) -> Vec<[f64; 3]> {
+        if count == 0 {
+            return Vec::new();
+        }
+        let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+        let point = |forward: f64, left: f64| {
+            [
+                center[0] - sin * forward - cos * left,
+                center[1],
+                center[2] + cos * forward - sin * left,
+            ]
+        };
+        let mut slots = Vec::with_capacity(count);
+        match self {
+            Self::Line | Self::Movement => {
+                let (width, spacing) = match self {
+                    Self::Movement => (3, 2.0),
+                    _ => (
+                        if count <= 20 {
+                            count
+                        } else {
+                            count.div_ceil(2)
+                        },
+                        1.75,
+                    ),
+                };
+                for i in 0..count {
+                    let row = i / width;
+                    let row_size = width.min(count - row * width);
+                    slots.push(point(
+                        -(row as f64) * spacing * 1.75,
+                        ((i % width) as f64 - (row_size - 1) as f64 / 2.0) * spacing,
+                    ));
+                }
+            }
+            Self::Square => {
+                let side = (count as f64).sqrt().ceil() as usize;
+                for i in 0..count {
+                    slots.push(point(
+                        -((i / side) as f64) * 2.5,
+                        ((i % side) as f64 - side as f64 / 2.0) * 2.5,
+                    ));
+                }
+            }
+            Self::Triangle => {
+                let mut row = 1;
+                while slots.len() < count {
+                    for i in 0..row.min(count - slots.len()) {
+                        slots.push(point(
+                            -((row - 1) as f64) * 3.75,
+                            (i as f64 - (row - 1) as f64 / 2.0) * 2.5,
+                        ));
+                    }
+                    row += 1;
+                }
+            }
+            Self::HollowCircle | Self::Circle => {
+                let inner = count.min(5);
+                let middle = (count - inner).min(10);
+                let rings = match self {
+                    Self::HollowCircle => [count, 0, 0],
+                    _ => [inner, middle, count - inner - middle],
+                };
+                for size in rings {
+                    let radius = 2.5 * size as f64 / std::f64::consts::TAU;
+                    for i in 0..size {
+                        let angle = std::f64::consts::TAU * i as f64 / size as f64;
+                        slots.push([
+                            center[0] + radius * angle.cos(),
+                            center[1],
+                            center[2] + radius * angle.sin(),
+                        ]);
+                    }
+                }
+            }
+            Self::HollowSquare => {
+                let side = count / 4;
+                let offset = 2.5 * side as f64 / 2.0;
+                for row in 0..2 {
+                    let edge = offset + row as f64 * 2.5;
+                    for i in 0..side {
+                        let along = i as f64 * 2.5 - offset;
+                        slots.extend([
+                            point(-edge, along),
+                            point(edge, along),
+                            point(along, -edge),
+                            point(along, edge),
+                        ]);
+                    }
+                }
+                slots.truncate(count);
+            }
+            Self::V => {
+                for i in 0..count / 2 {
+                    let offset = i as f64 * 2.5;
+                    slots.extend([point(offset, offset), point(offset, -offset)]);
+                }
+                if !count.is_multiple_of(2) {
+                    slots.push(center);
+                }
+            }
+        }
+        slots
+    }
+
+    fn block_aligned(self) -> bool {
+        matches!(self, Self::Line | Self::Square | Self::Movement)
+    }
+}
+
+pub fn formation_command(
+    command: moddedmc_api::Command<'_>,
+    name: &str,
+    color: Option<&str>,
+) -> i32 {
+    let (Some(player), Some(formation)) = (command.player, Formation::parse(name)) else {
+        command.reply("Formation orders require an online player and a named layout");
+        return 0;
+    };
+    let group = if let Some(color) = color {
+        let Some(color) = banner_color(&format!("minecraft:{color}_banner")) else {
+            command.reply("Unknown banner color");
+            return 0;
+        };
+        Some(color)
+    } else {
+        None
+    };
+    let result = player
+        .with_entity_context(|world, owner_entity| {
+            let (mobs, entities) = (MOBS.get()?, ENTITIES.get()?);
+            let owner = mobs.uuid(owner_entity)?;
+            let view = owner_entity.view()?;
+            let center = view.position;
+            let mut members = Vec::new();
+            for id in entities.entities_matching(
+                world,
+                center.map(|v| v - 96.0),
+                center.map(|v| v + 96.0),
+                -1,
+                0,
+            ) {
+                if let Some(uuid) = entities
+                    .with_entity(world, id, |mob| {
+                        let state = read_state(mob)?;
+                        if state.owner != Some(owner)
+                            || group
+                                .is_some_and(|color| state.group != Some(set_group(owner, color)))
+                        {
+                            return None;
+                        }
+                        mobs.uuid(mob)
+                    })
+                    .flatten()
+                {
+                    members.push((uuid, id));
+                }
+            }
+            // shortcut: stable UUID ordering instead of the upstream remembered slot index,
+            // until formation membership and slot state are persisted.
+            members.sort_unstable();
+            let count = members.len();
+            let mut updated = 0;
+            for ((_, id), slot) in members
+                .into_iter()
+                .zip(formation.slots(center, view.yaw, count))
+            {
+                if !slot.iter().all(|n| n.is_finite() && n.abs() < 30_000_000.0) {
+                    continue;
+                }
+                // FormationUtils.java:681-694 checks three air blocks, then surface height.
+                // shortcut: use the existing collision-free column policy until exact air
+                // and navigation suitability can be checked together.
+                let pos = Pos {
+                    x: slot[0] as i32,
+                    y: slot[1] as i32,
+                    z: slot[2] as i32,
+                };
+                let clear = |feet: Pos| {
+                    (0..3).all(|dy| {
+                        world
+                            .collision_shape(Pos {
+                                y: feet.y + dy,
+                                ..feet
+                            })
+                            .is_some_and(|shape| shape.is_empty())
+                    })
+                };
+                let y = if clear(pos) {
+                    pos.y
+                } else {
+                    let Some(y) = world.surface_height(
+                        pos.x,
+                        pos.z,
+                        moddedmc_api::abi::heightmap::WORLD_SURFACE,
+                    ) else {
+                        continue;
+                    };
+                    if !clear(Pos { y, ..pos }) {
+                        continue;
+                    }
+                    y
+                };
+                let anchor = if formation.block_aligned() {
+                    [f64::from(pos.x), f64::from(y), f64::from(pos.z)]
+                } else {
+                    [slot[0], f64::from(y), slot[2]]
+                };
+                if entities
+                    .with_entity(world, id, |mob| {
+                        let Some(mut state) = read_state(mob) else {
+                            return false;
+                        };
+                        if state.owner != Some(owner)
+                            || group
+                                .is_some_and(|color| state.group != Some(set_group(owner, color)))
+                        {
+                            return false;
+                        }
+                        state.order = Order::Hold;
+                        state.anchor = anchor;
+                        if !write_state(mob, &state) {
+                            return false;
+                        }
+                        clear_movement_target(world, mob);
+                        true
+                    })
+                    .unwrap_or(false)
+                {
+                    updated += 1;
+                }
+            }
+            Some((updated, count))
+        })
+        .flatten();
+    let Some((updated, count)) = result else {
+        command.reply("Cannot resolve your player UUID or current dimension");
+        return 0;
+    };
+    command.reply(&format!(
+        "Formation {name}: updated {updated}/{count} of your loaded recruits"
+    ));
+    1
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn named_formations_match_release_slot_geometry() {
+        let center = [10.0, 64.0, 20.0];
+        let check = |actual: [f64; 3], expected: [f64; 3]| {
+            for (a, e) in actual.into_iter().zip(expected) {
+                assert!((a - e).abs() < 1e-9, "{actual:?} != {expected:?}");
+            }
+        };
+        let line = Formation::Line.slots(center, 0.0, 3);
+        check(line[0], [11.75, 64.0, 20.0]);
+        check(line[2], [8.25, 64.0, 20.0]);
+        let column = Formation::Movement.slots(center, 90.0, 4);
+        check(column[3], [13.5, 64.0, 20.0]);
+        let square = Formation::Square.slots(center, 0.0, 4);
+        check(square[0], [12.5, 64.0, 20.0]);
+        check(square[3], [10.0, 64.0, 17.5]);
+        let wedge = Formation::Triangle.slots(center, 0.0, 4);
+        check(wedge[0], center);
+        check(wedge[1], [11.25, 64.0, 16.25]);
+        check(wedge[3], [12.5, 64.0, 12.5]);
+        let circle = Formation::HollowCircle.slots(center, 0.0, 4);
+        check(circle[0], [10.0 + 10.0 / std::f64::consts::TAU, 64.0, 20.0]);
+        let rings = Formation::Circle.slots(center, 0.0, 16);
+        assert_eq!(rings.len(), 16);
+        check(rings[5], [10.0 + 25.0 / std::f64::consts::TAU, 64.0, 20.0]);
+        let hollow = Formation::HollowSquare.slots(center, 0.0, 8);
+        check(hollow[0], [12.5, 64.0, 17.5]);
+        assert_eq!(hollow.len(), 8);
+        let v = Formation::V.slots(center, 0.0, 5);
+        check(v[2], [7.5, 64.0, 22.5]);
+        check(v[4], center);
+        assert!(Formation::Line.slots(center, 0.0, 0).is_empty());
+    }
 
     #[test]
     fn wear_preserves_stack_on_failure_and_removes_only_broken_items() {

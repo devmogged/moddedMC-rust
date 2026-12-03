@@ -57,6 +57,19 @@ const ORDERS: [&str; 14] = [
     "backward",
 ];
 const GROUP_TAG: u64 = 100;
+const FORMATION_TAG: u64 = 1000;
+const GROUP_FORMATION_TAG: u64 = 1100;
+const FORMATIONS: [&str; 9] = [
+    "line",
+    "square",
+    "triangle",
+    "wedge",
+    "hollow-circle",
+    "hollow-square",
+    "v",
+    "circle",
+    "column",
+];
 
 pub struct Recruits;
 
@@ -212,6 +225,26 @@ impl Mod for Recruits {
                 tag: Some(GROUP_TAG + index as u64 + 1),
             });
         }
+        for (parent, base) in [
+            (None, FORMATION_TAG),
+            (Some(group + 1), GROUP_FORMATION_TAG),
+        ] {
+            let formation = nodes.len() as u32;
+            nodes.push(Node {
+                parent,
+                name: "formation",
+                argument: Argument::Literal,
+                tag: None,
+            });
+            for (index, name) in FORMATIONS.iter().enumerate() {
+                nodes.push(Node {
+                    parent: Some(formation),
+                    name,
+                    argument: Argument::Literal,
+                    tag: Some(base + index as u64),
+                });
+            }
+        }
         commands.add(
             reg,
             "recruits",
@@ -223,6 +256,22 @@ impl Mod for Recruits {
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if tag >= FORMATION_TAG {
+            let (index, color) = if tag >= GROUP_FORMATION_TAG {
+                let Some(color) = COMMANDS
+                    .get()
+                    .and_then(|commands| commands.string(&command, "color"))
+                else {
+                    return 0;
+                };
+                (tag - GROUP_FORMATION_TAG, Some(color))
+            } else {
+                (tag - FORMATION_TAG, None)
+            };
+            return FORMATIONS.get(index as usize).map_or(0, |name| {
+                units::formation_command(command, name, color.as_deref())
+            });
+        }
         let (index, color) = if tag >= GROUP_TAG {
             let Some(color) = COMMANDS
                 .get()
