@@ -853,7 +853,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         }
         if id == "minecraft:emerald" {
             state.upkeep_ticks = 0;
-            state.morale = state.morale.saturating_add(20).min(100);
+            state.adjust_morale(80);
             if !write_state(mob, &state) {
                 return UseResult::Fail;
             }
