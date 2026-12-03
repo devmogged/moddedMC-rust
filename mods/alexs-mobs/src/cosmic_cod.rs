@@ -5,7 +5,7 @@ use moddedmc_api::{
     content::{self, World},
     effects,
     entities::{self, Entity, EntityChange},
-    interaction::{self, UseMob, UseOnBlock, UseResult},
+    interaction::{self, ItemUse, ItemUsePhase, UseMob, UseOnBlock, UseResult},
     items::{self, Item},
     mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnLocation},
@@ -568,6 +568,19 @@ pub fn empty_bucket(click: &mut UseOnBlock<'_>) -> UseResult {
     }
     UseResult::Success
 }
+// AMItemRegistry.java:162. Roll only when native consumption completes.
+fn flu_duration(item: &str, phase: ItemUsePhase, roll: impl FnOnce() -> u64) -> Option<i32> {
+    (item == FISH && phase == ItemUsePhase::Finish && roll() < 15).then_some(12000)
+}
+
+pub(super) fn finish_food(ctx: &ItemUse<'_>) {
+    if let Some(player) = ctx.player
+        && let Some(duration) = flu_duration(ctx.item, ctx.phase, || random(100))
+    {
+        player.add_effect("alexsmobs:ender_flu", duration, 0, false, true);
+    }
+}
+
 fn food_defaults() -> super::MobNbt {
     use fastnbt::Value;
     let food = Value::Compound(super::MobNbt::from([
@@ -752,6 +765,22 @@ mod tests {
         let end = Circle { time: 360, ..c }.target(0);
         assert!(end[0].abs() < 1e-6 && end[2].abs() < 1e-6);
     }
+    #[test]
+    fn cosmic_cod_rolls_ender_flu_only_after_consumption() {
+        // AMItemRegistry.java:162: 15% chance of 12,000 ticks at amplifier zero.
+        assert_eq!(flu_duration(FISH, ItemUsePhase::Finish, || 0), Some(12000));
+        assert_eq!(flu_duration(FISH, ItemUsePhase::Finish, || 14), Some(12000));
+        assert_eq!(flu_duration(FISH, ItemUsePhase::Finish, || 15), None);
+        assert_eq!(flu_duration(FISH, ItemUsePhase::Finish, || 99), None);
+        for phase in [ItemUsePhase::Start, ItemUsePhase::Release] {
+            assert_eq!(flu_duration(FISH, phase, || panic!("premature roll")), None);
+        }
+        assert_eq!(
+            flu_duration(BUCKET, ItemUsePhase::Finish, || panic!("unrelated item")),
+            None
+        );
+    }
+
     #[test]
     fn source_loot_and_food() {
         let table: serde_json::Value = serde_json::from_str(include_str!(
