@@ -632,14 +632,15 @@ fn cursor_for_view(
     handler: &dyn ScreenHandler,
     id: InventoryId,
     legacy: Option<&Arc<MenuInventory>>,
-    player: &Player,
+    player: Option<&Player>,
 ) -> Option<ItemStack> {
     let matches = handler
         .as_any()
         .downcast_ref::<NativeMenu>()
         .is_some_and(|menu| {
             legacy.is_some_and(|inventory| menu.is_view_of(inventory))
-                || (menu.is_ghost_view((id.1, id.2)) && menu.can_use(player))
+                || (menu.is_ghost_view((id.1, id.2))
+                    && player.is_some_and(|player| menu.can_use(player)))
         })
         || managed::is_open_view(handler, id);
     matches.then(|| lock(&handler.get_behaviour().cursor_stack).clone())
@@ -678,7 +679,7 @@ unsafe extern "C" fn cursor(
     let id = (player.world().uuid, kind, inventory);
     let legacy = legacy_inventory(id);
     let handler = lock(&player.current_screen_handler).clone();
-    let Some(stack) = cursor_for_view(&*lock(&handler), id, legacy.as_ref(), player) else {
+    let Some(stack) = cursor_for_view(&*lock(&handler), id, legacy.as_ref(), Some(player)) else {
         return false;
     };
     if stack.is_empty() {
