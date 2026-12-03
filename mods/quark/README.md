@@ -1042,10 +1042,10 @@ released 189.4-second song, comparator strength 14 and original sound and
 translation keys. The fresh `quark-endermosh-01` scenario on engine tree
 `9472eefc4bf88d0fcd846cbddbf37df480bf32f0` passed survival insertion and debit,
 exact saved record identity, comparator strength before and after restart,
-and ejection. The generated pack contains the original item model and texture;
-local-JAR sound and song description delivery are missing (#996). The
-weighted End City loot entry is pending #991, and the optional dragon-fight
-client music remains unimplemented. No claim of audible playback is made.
+and ejection. The generated pack contains the original item model and texture.
+The host resolves the streaming track and song description translations from
+the local release jar (#996). The weighted End City loot entry is pending #991,
+and the optional dragon-fight client music remains unimplemented.
 
 SHA-256: DLL `1AF5A94C30F7DE545009307B63FA33C1DEFE8623CB6EF99FA6861BA1397B860D`,
 MMC `34B89F19FF17EC8DC7AD11829C1003CAF813951444FA852FBA39E4C95C7E3424`,

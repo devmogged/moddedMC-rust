@@ -146,6 +146,12 @@ fn weapon_components(
             map([("types", text("#minecraft:is_fire"))]),
         );
     }
+    if profile.block_limit > 0.0 {
+        components.insert(
+            "minecraft:blocks_attacks".into(),
+            blocking_component(profile.block_limit),
+        );
+    }
     components.insert("minecraft:lore".into(), weapon_lore(profile, tier));
     components
 }
@@ -223,34 +229,9 @@ fn shield(
 
 fn shield_components(profile: catalog::Shield, tier: catalog::Tier) -> HashMap<String, Value> {
     let mut components = equipment_components(profile.durability(tier), 1, tier.repair, Vec::new());
-    // The release blocks normally, then deals a separate hit for damage above
-    // its limit. The native component instead leaves that excess in the original hit.
-    // shortcut: exact additional damage and attacker-dependent wear need a block callback.
     components.insert(
         "minecraft:blocks_attacks".into(),
-        map([
-            ("block_delay_seconds", Value::Float(0.25)),
-            ("disable_cooldown_scale", Value::Float(1.0)),
-            (
-                "damage_reductions",
-                Value::List(vec![map([
-                    ("horizontal_blocking_angle", Value::Float(90.0)),
-                    ("base", Value::Float(profile.max_block_damage(tier))),
-                    ("factor", Value::Float(0.0)),
-                ])]),
-            ),
-            (
-                "item_damage",
-                map([
-                    ("threshold", Value::Float(3.0)),
-                    ("base", Value::Float(1.0)),
-                    ("factor", Value::Float(1.0)),
-                ]),
-            ),
-            ("bypassed_by", text("#minecraft:bypasses_shield")),
-            ("block_sound", text("minecraft:item.shield.block")),
-            ("disabled_sound", text("minecraft:item.shield.break")),
-        ]),
+        blocking_component(profile.max_block_damage(tier)),
     );
     components.insert(
         "minecraft:break_sound".into(),
@@ -264,6 +245,37 @@ fn shield_components(profile: catalog::Shield, tier: catalog::Tier) -> HashMap<S
     }
     components.insert("minecraft:lore".into(), shield_lore(profile, tier));
     components
+}
+
+// MedievalWeaponItem.java:46-48,188-191 and MedievalShieldItem.java:63-69
+// (10.18): blocking weapons share the shield's native blocking properties.
+fn blocking_component(limit: f32) -> Value {
+    // The release blocks normally, then deals a separate hit for damage above
+    // its limit. The native component instead leaves that excess in the original hit.
+    // shortcut: exact additional damage and attacker-dependent wear need a block callback.
+    map([
+        ("block_delay_seconds", Value::Float(0.25)),
+        ("disable_cooldown_scale", Value::Float(1.0)),
+        (
+            "damage_reductions",
+            Value::List(vec![map([
+                ("horizontal_blocking_angle", Value::Float(90.0)),
+                ("base", Value::Float(limit)),
+                ("factor", Value::Float(0.0)),
+            ])]),
+        ),
+        (
+            "item_damage",
+            map([
+                ("threshold", Value::Float(3.0)),
+                ("base", Value::Float(1.0)),
+                ("factor", Value::Float(1.0)),
+            ]),
+        ),
+        ("bypassed_by", text("#minecraft:bypasses_shield")),
+        ("block_sound", text("minecraft:item.shield.block")),
+        ("disabled_sound", text("minecraft:item.shield.break")),
+    ])
 }
 fn shield_lore(profile: catalog::Shield, tier: catalog::Tier) -> Value {
     let mut lines = vec![

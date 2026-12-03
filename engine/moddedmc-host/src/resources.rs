@@ -180,24 +180,28 @@ unsafe extern "C" fn list(directory: Str, out: Sink) -> bool {
         ids.extend(vanilla_recipes().keys().cloned());
     }
     for pack in &packs {
-        let Ok(namespaces) = fs::read_dir(pack.root_path.join("data")) else {
-            continue;
-        };
-        for namespace in namespaces.flatten() {
-            let Ok(name) = namespace.file_name().into_string() else {
-                continue;
-            };
-            if valid_namespace(&name) {
-                let root = namespace.path().join(directory);
-                walk(&root, &format!("{name}:{directory}"), 0, &mut ids);
-            }
-        }
+        list_in_root(&pack.root_path, directory, &mut ids);
     }
     for id in &ids {
         // SAFETY: the id is live until the synchronous sink returns.
         unsafe { (out.put)(out.ctx, 0, Str::new(id.as_bytes())) };
     }
     true
+}
+
+pub fn list_in_root(root: &Path, directory: &str, ids: &mut BTreeSet<String>) {
+    let Ok(namespaces) = fs::read_dir(root.join("data")) else {
+        return;
+    };
+    for namespace in namespaces.flatten() {
+        let Ok(name) = namespace.file_name().into_string() else {
+            continue;
+        };
+        if valid_namespace(&name) {
+            let root = namespace.path().join(directory);
+            walk(&root, &format!("{name}:{directory}"), 0, ids);
+        }
+    }
 }
 
 fn resolve(packs: &[LoadedDatapack], id: &str) -> Option<PathBuf> {

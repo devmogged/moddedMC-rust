@@ -2,13 +2,14 @@
   "elevator_contact": {
     "version": 2,
     "title": "Elevator Contact",
-    "width": 233,
+    "width": 263,
     "height": 82,
     "texture": "textures/gui/display_link.png",
     "textureWidth": 256,
     "textureHeight": 256,
     "backgroundU": 20,
     "backgroundV": 172,
+    "backgroundWidth": 233,
     "backgroundHeight": 82,
     "color": -13682888,
     "atlases": {
@@ -30,7 +31,11 @@
         {"name": "long", "label": "Floor Description", "x": 63, "y": 30, "width": 140, "height": 10, "maxLength": 30}
       ],
       "choice": {"name": "doors", "label": "Onboard Door Control", "x": 58, "y": 57, "width": 53, "height": 16,
-                 "options": ["Open All", "North", "East", "South", "West", "None"]}
+                 "options": ["Open All", "North", "East", "South", "West", "None"]},
+      "icons": [
+        {"model": "create:moddedmc/parts/gui/elevator_train_door", "x": 37, "y": 58, "size": 16},
+        {"model": "create:moddedmc/parts/gui/elevator_contact", "x": 235, "y": 26, "size": 28}
+      ]
     }
   },
   "logistics_config": {

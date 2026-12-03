@@ -49,7 +49,8 @@ Using an Elevator Contact opens the floor editor. Its short name, description an
 selector save together. The bot verified valid edits, stale and out-of-range rejection, and
 restart persistence. The 26.3 client typed both names, scrolled the doors to East, confirmed,
 and reopened the saved fields after restart in `tests/client/create-elevator-contact-editor.txt`.
-The original item previews in the editor remain.
+The inspected restart capture includes the train door icon and Elevator Contact model, loaded
+from the release JAR.
 
 Stone slabs, stairs and walls move on contraptions and retain their stock-client models. Stair corners and wall arms update against their new neighbors on disassembly.
 

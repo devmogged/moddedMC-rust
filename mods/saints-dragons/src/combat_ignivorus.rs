@@ -2114,6 +2114,12 @@ fn begin_ai_attack(
     }
 }
 
+// IgnivorusBiteAbility.java:117-134: the mounted sweep is exclusive,
+// including when it finds no targets.
+fn bite_targets(mounted: bool, ai_target: i32, sweep: impl FnOnce() -> Vec<i32>) -> Vec<i32> {
+    if mounted { sweep() } else { vec![ai_target] }
+}
+
 fn tick_attack(
     world: World<'_>,
     mob: Entity<'_>,
@@ -2123,7 +2129,6 @@ fn tick_attack(
     yaw: f32,
 ) {
     let age = s.age;
-    let mut seen = HashSet::new();
     let f = forward(yaw);
     let melee = |damage, fire, push, lift| Hit {
         damage,
@@ -2144,7 +2149,7 @@ fn tick_attack(
                 if air { 0.4 } else { 0.25 },
                 if air { 0.2 } else { 0.08 },
             );
-            if s.rider.is_some() {
+            let targets = bite_targets(s.rider.is_some(), s.target, || {
                 let range = if air { 8.0 } else { 6.0 };
                 if let (Some(body), Some(entities)) = (mob.body(), ENTITIES.get()) {
                     let body_forward = forward(view.body_yaw);
@@ -2177,19 +2182,12 @@ fn tick_attack(
                         }
                     }
                     targets.sort_by(|a, b| a.1.total_cmp(&b.1));
-                    for (id, _) in targets {
-                        if strike_with_direction(world, mob, id, at, hit, Some(direction)) {
-                            seen.insert(id);
-                        }
-                    }
+                    return targets.into_iter().map(|(id, _)| id).collect();
                 }
-                if seen.is_empty()
-                    && let Some(id) = MOB_AI.get().and_then(|ai| ai.target(mob))
-                {
-                    strike_with_direction(world, mob, id, at, hit, Some(direction));
-                }
-            } else {
-                strike_with_direction(world, mob, s.target, at, hit, Some(direction));
+                Vec::new()
+            });
+            for id in targets {
+                strike_with_direction(world, mob, id, at, hit, Some(direction));
             }
         }
         Attack::Slam if age == 15 => {
@@ -3610,6 +3608,17 @@ pub(crate) fn death(world: World<'_>, mob: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mounted_bite_miss_does_not_hit_ai_target() {
+        // IgnivorusBiteAbility.java:117-134; DragonMeleeGeometry.java:107-118.
+        assert!(bite_targets(true, 42, Vec::new).is_empty());
+        assert_eq!(bite_targets(true, 42, || vec![7, 9]), vec![7, 9]);
+        assert_eq!(
+            bite_targets(false, 42, || panic!("AI must not sweep")),
+            vec![42]
+        );
+    }
+
     #[test]
     fn bulldoze_dismount_restores_step_height_and_clears_hit_and_control_locks() {
         let mut s = State {

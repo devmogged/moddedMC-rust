@@ -23,11 +23,12 @@ client type_text {"text":"B2"}
 client screen_key {"key":"tab"}
 client screen_key {"key":"select_all"}
 client type_text {"text":"Boiler / pumps"}
-client scroll {"amount":1,"screen_offset":[-32,24]}
-client scroll {"amount":1,"screen_offset":[-32,24]}
+client scroll {"amount":1,"screen_offset":[-47,24]}
+client scroll {"amount":1,"screen_offset":[-47,24]}
 client screenshot {"name":"elevator-contact-edited"}
-client-step 6 screen_key {"key":"enter"}
+client screen_key {"key":"enter"}
 client assert_result {"pointer":"/class","equals":null}
+tick 6
 cmd data get block 0 150 0 ShortName
 expect block data: "B2"
 cmd data get block 0 150 0 LongName

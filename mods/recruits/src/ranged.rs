@@ -13,7 +13,7 @@ use moddedmc_api::{
 };
 
 use crate::{
-    ENTITIES, MOBS, ai,
+    ENTITIES, MOBS, ai, ammo,
     model::{Class, Recruit},
 };
 
@@ -21,13 +21,13 @@ const MAX_AGE: u8 = 80;
 const DRAG: f64 = 0.99;
 const GRAVITY: f64 = 0.05;
 
-#[derive(Clone, Copy)]
 struct Shot {
     id: i32,
     shooter: i32,
     owner: [u8; 16],
     velocity: [f64; 3],
     base_damage: f64,
+    effects: Vec<ammo::Effect>,
     age: u8,
 }
 
@@ -213,7 +213,7 @@ pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &R
     let infinity = state.equipment[0]
         .as_deref()
         .is_some_and(|stack| enchantment_level(stack, "minecraft:infinity") > 0);
-    let Some(consumed) = next.debit_arrow(crate::config::require_arrows(), infinity) else {
+    let Some(consumed) = ammo::debit(&mut next, crate::config::require_arrows(), infinity) else {
         return;
     };
     let Some(worn) = crate::units::wear_main_hand(&mut next) else {
@@ -251,6 +251,7 @@ pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &R
             owner,
             velocity,
             base_damage,
+            effects: ammo::effects(state),
             age: 0,
         });
 }
@@ -342,13 +343,19 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                         }
                         let killed = entities
                             .with_entity(world, target, |enemy| {
-                                mobs.hurt_from(
+                                let accepted = mobs.hurt_from(
                                     enemy,
                                     arrow,
                                     shooter,
                                     "minecraft:arrow",
                                     impact_damage(shot.base_damage, shot.velocity) * multiplier,
-                                ) == Some(true)
+                                ) == Some(true);
+                                if accepted
+                                    && enemy.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
+                                {
+                                    ammo::apply(enemy, &shot.effects);
+                                }
+                                accepted
                                     && enemy.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
                             })
                             .unwrap_or(false);

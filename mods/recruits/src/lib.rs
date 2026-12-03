@@ -9,9 +9,11 @@
 //! Right-click a recruit to cycle orders; sneak-click cycles aggression.
 
 pub mod ai;
+mod ammo;
 mod config;
 pub mod model;
 mod ranged;
+pub mod shield;
 pub mod units;
 
 use std::sync::OnceLock;
@@ -84,6 +86,8 @@ impl Mod for Recruits {
         mob_health.require_attributes()?;
         let commands = commands::require()?;
         units::initialize()?;
+        shield::initialize()?;
+        ammo::initialize()?;
 
         let _ = MOBS.set(mobs);
         let _ = ENTITIES.set(entities);
@@ -124,6 +128,7 @@ impl Mod for Recruits {
                 .on_damage_accepted(reg, profile.id, units::wear_armor)?;
             ai.replace_goals(reg, profile.id)?;
             ai::register(ai, reg, profile.id)?;
+            ai.on_hurt(reg, profile.id, shield::hurt)?;
             mobs.on_death(reg, profile.id, units::died)?;
 
             if let Some(worksite) = profile.worksite {

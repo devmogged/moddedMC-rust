@@ -19,6 +19,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     container_loot::{self, ContainerLoot},
+    enchantments::{self, Enchantments},
     interaction::{
         self, Interaction, InteractionExtension, ItemUse, ItemUseResult, ItemUseStagePhase,
     },
@@ -29,6 +30,7 @@ static ITEMS: OnceLock<Items> = OnceLock::new();
 static DEFAULTS: OnceLock<ItemDefaults> = OnceLock::new();
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 static LOOT: OnceLock<ContainerLoot> = OnceLock::new();
+static ENCHANTMENTS: OnceLock<Enchantments> = OnceLock::new();
 
 const GUNS: &[(&str, &str, u16, u16, bool)] = &[
     ("musket", "Musket", 250, 16, true),
@@ -36,6 +38,21 @@ const GUNS: &[(&str, &str, u16, u16, bool)] = &[
     ("musket_with_scope", "Scoped Musket", 150, 16, true),
     ("blunderbuss", "Blunderbuss", 200, 21, true),
     ("pistol", "Flintlock Pistol", 200, 12, false),
+];
+
+// Musket Mod 1.5.4's enchantable tags add these items to both admission
+// predicates. Empty tags add nothing; vanilla admission remains independent.
+const ENCHANTMENT_SUPPORT: &[(&str, &str)] = &[
+    (
+        "minecraft:bane_of_arthropods",
+        "musketmod:musket_with_bayonet",
+    ),
+    ("minecraft:sharpness", "musketmod:musket_with_bayonet"),
+    ("minecraft:smite", "musketmod:musket_with_bayonet"),
+    ("minecraft:flame", "musketmod:blunderbuss"),
+    ("minecraft:knockback", "musketmod:musket"),
+    ("minecraft:knockback", "musketmod:musket_with_scope"),
+    ("minecraft:quick_charge", "musketmod:pistol"),
 ];
 
 const CARTRIDGE: &str = "musketmod:cartridge";
@@ -95,6 +112,9 @@ impl Mod for MusketMod {
         config::load();
         let _ = ITEMS.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
+        let enchantments = enchantments::require()?;
+        enchantments.require_admission()?;
+        let _ = ENCHANTMENTS.set(enchantments);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::ItemUseStages)?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
@@ -134,6 +154,12 @@ impl Mod for MusketMod {
                     &id,
                     reload::Timing::for_quick_charge(0).total_ticks(),
                 )?;
+        }
+        let enchantments = *ENCHANTMENTS
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        for &(enchantment, item) in ENCHANTMENT_SUPPORT {
+            enchantments.add_enchantment_support(registry, enchantment, item, true)?;
         }
         items.add_item(
             registry,
@@ -393,6 +419,35 @@ mod tests {
             [(3, ReloadCue::Insert), (7, ReloadCue::Cock)]
         );
         assert!(cues(1, 3, 10, 4).is_empty());
+    }
+
+    #[test]
+    fn registered_enchantment_support_matches_source_tags() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("resources/data/musketmod/tags/item/enchantable");
+        let mut expected = Vec::new();
+        for entry in std::fs::read_dir(root).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_stem().unwrap().to_str().unwrap();
+            let tag: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            for item in tag["values"].as_array().unwrap() {
+                expected.push((
+                    format!("minecraft:{name}"),
+                    item.as_str().unwrap().to_owned(),
+                ));
+            }
+        }
+        let mut actual: Vec<_> = ENCHANTMENT_SUPPORT
+            .iter()
+            .map(|&(enchantment, item)| {
+                assert!(gun(item).is_some());
+                (enchantment.to_owned(), item.to_owned())
+            })
+            .collect();
+        expected.sort();
+        actual.sort();
+        assert_eq!(actual, expected);
     }
 
     #[test]

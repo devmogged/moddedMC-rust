@@ -586,6 +586,25 @@ const CRASH_EMBERS: ImpactEmbers = ImpactEmbers {
     spread: [1.5, 0.4, 1.5],
 };
 
+// IgnivorusFireballEntity.java:288-308,333-349 uses the same emitter.
+fn ignivorus_embers(scale: f32) -> Option<ImpactEmbers> {
+    if scale >= 8.0 {
+        None
+    } else if scale > 4.01 {
+        Some(ImpactEmbers {
+            count: 72,
+            height: 0.9,
+            spread: [0.3, 0.18, 0.3],
+        })
+    } else {
+        Some(ImpactEmbers {
+            count: 48,
+            height: 0.6,
+            spread: [0.18, 0.12, 0.18],
+        })
+    }
+}
+
 impl ImpactEmbers {
     fn position(self, impact: [f64; 3], gaussian: [f64; 3]) -> [f64; 3] {
         let origin = above(impact, self.height);
@@ -928,20 +947,8 @@ pub fn ignivorus_impact(world: World<'_>, at: [f64; 3], scale: f32, source: i32)
             );
         }
     }
-    if let Some(effects) = crate::EFFECTS.get() {
-        let (height, spread, count) = if second {
-            (0.9, [0.3, 0.18, 0.3], 72)
-        } else {
-            (0.6, [0.18, 0.12, 0.18], 48)
-        };
-        effects.particles(
-            world,
-            "minecraft:flame",
-            above(at, height),
-            spread,
-            0.0,
-            count,
-        );
+    if let Some(burst) = ignivorus_embers(scale) {
+        impact_embers(world, at, burst);
     }
 }
 
@@ -1134,6 +1141,23 @@ mod tests {
         for (actual, expected) in point.into_iter().zip([9.88, 20.56, 30.06]) {
             assert!((actual - expected).abs() < 1e-9);
         }
+    }
+    #[test]
+    fn ignivorus_impact_embers_follow_charge_stage() {
+        // IgnivorusFireballEntity.java:288-349: only stages one and two emit embers.
+        for (scale, count, expected) in [
+            (4.01, 48, [9.82, 20.84, 30.09]),
+            (4.02, 72, [9.7, 21.26, 30.15]),
+            (7.99, 72, [9.7, 21.26, 30.15]),
+        ] {
+            let burst = ignivorus_embers(scale).unwrap();
+            assert_eq!(burst.count, count);
+            let point = burst.position([10.0, 20.0, 30.0], [-1.0, 2.0, 0.5]);
+            for (actual, expected) in point.into_iter().zip(expected) {
+                assert!((actual - expected).abs() < 1e-9);
+            }
+        }
+        assert!(ignivorus_embers(8.0).is_none());
     }
     #[test]
     fn skyfall_ring_carries_release_dimensions_and_animation_age() {

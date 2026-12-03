@@ -310,7 +310,7 @@ fn stack(id: &str) -> Option<Vec<u8>> {
     .ok()
 }
 
-fn item_id(stack: &[u8]) -> Option<String> {
+pub(crate) fn item_id(stack: &[u8]) -> Option<String> {
     let fields: std::collections::HashMap<String, fastnbt::Value> =
         fastnbt::from_bytes(stack).ok()?;
     match fields.get("id") {
