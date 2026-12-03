@@ -1016,10 +1016,21 @@ along with the Gold Bars entries of the piglin and mining tags. The NeoForge
 pickaxes cannot harvest the block. The released multipart models stay in the local
 asset jar.
 
-The exact iron-bars template needs generic pane recognition (#836). The release's
-default Nether Fortress fence replacement is tracked separately in #835; it is not
-implemented by ordinary block registration. Runtime validation, recipe-book unlock,
-piglin behavior and real companion-client checks remain pending.
+The exact iron-bars template needs generic pane recognition (#836). On the
+integrated Pumpkin branch `71b75c3b22130c657552cbebc5ffdf8f27786367`, fresh/restart
+`gold-bars-836-current-04` passed automatic recipe unlock, six-ingot crafting,
+32-state registration, item conservation, all four reciprocal connections,
+display masks 0/15, waterlogging, stone-pickaxe no-drop and iron-pickaxe drop,
+restart and disconnect. Earlier mining assertions expired during server lag;
+the passing scenario allows delayed mining completion and uses distinct
+positions for the two tools. DLL `9DDB1BA630534F500A9FAFF7392F7E1728DF555999485BCC2D8F3D012AE631D3`,
+MMC `6DA750ED75FFE9BD027564B5A9582157BF4D0DE795B0ACFE0A2145452CE0F8CF`,
+server `548155D7FA939E31424AC42244A36C7D04B2C2E9DA5A8094C3411E469C988DD7`,
+scenario `EC3475C8C243149CC48BF609E9144B85934B6CD15177E54E26D8EF17E9D0C689`,
+log `B9B905E7066D0BB2A8683DEF4BEBDC6685795584E5012F50595EAC92C475E744`.
+The release's default Nether Fortress fence replacement is tracked in #835;
+actual piglin behavior, mining duration and real companion-client checks
+remain pending.
 
 ## Quark-parent vertical slabs
 
