@@ -798,6 +798,7 @@ impl Pack {
             self.display_parts(namespace)?;
             self.screen_layouts(namespace)?;
             self.armor_assets(namespace)?;
+            self.custom_particle_assets(namespace)?;
             let path = format!("assets/{namespace}/moddedmc/creative.json");
             let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file))
             else {
@@ -1004,6 +1005,54 @@ impl Pack {
             })
         });
         self.files.insert(path, serde_json::to_vec(&layouts)?);
+        Ok(())
+    }
+
+    /// Include the registered particle definitions and every sprite they reference.
+    fn custom_particle_assets(&mut self, namespace: &str) -> io::Result<()> {
+        let catalog = format!("assets/{namespace}/moddedmc/particles.json");
+        let Some(bytes) = self.read_asset(namespace, &catalog) else {
+            return Ok(());
+        };
+        let Ok(mut profiles) = serde_json::from_slice::<BTreeMap<String, Value>>(&bytes) else {
+            return Ok(());
+        };
+        profiles.retain(|name, _| {
+            if !valid_model(&format!("{namespace}:{name}")) {
+                return false;
+            }
+            let path = format!("assets/{namespace}/particles/{name}.json");
+            let Some(definition) = self.read_asset(namespace, &path) else {
+                return false;
+            };
+            let Ok(data) = serde_json::from_slice::<Value>(&definition) else {
+                return false;
+            };
+            let Some(textures) = data.get("textures").and_then(Value::as_array) else {
+                return false;
+            };
+            if textures.is_empty() || textures.len() > 256 {
+                return false;
+            }
+            let mut sprites = Vec::new();
+            for texture in textures {
+                let Some(id) = texture.as_str().filter(|id| valid_model(id)) else {
+                    return false;
+                };
+                let (source, sprite) = id.split_once(':').unwrap_or((namespace, id));
+                let key = format!("assets/{source}/textures/particle/{sprite}.png");
+                let Some(bytes) = self.read_asset(source, &key) else {
+                    return false;
+                };
+                sprites.push((key, bytes));
+            }
+            self.files.extend(sprites);
+            self.files.insert(path, definition);
+            true
+        });
+        if !profiles.is_empty() {
+            self.files.insert(catalog, serde_json::to_vec(&profiles)?);
+        }
         Ok(())
     }
 

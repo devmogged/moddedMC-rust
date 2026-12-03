@@ -1,4 +1,4 @@
-# Roadmap
+ Roadmap
 
 This file is the plan for the whole project and the decisions behind it. Every agent and person working in the devmogged repos reads it before starting. Tasks live in [BACKLOG.md](BACKLOG.md). If a decision here is wrong, change it here first, then change the code.
 
@@ -72,7 +72,7 @@ First ports, in order: Create core (kinetics, contraptions, fluids, trains), Sai
 - The work does not stop at milestones. When a task is done, take the next one.
 
 
-## After the ports - planned, not started
+## After the ports — planned, not started
 
 The optimisation phase starts only after the whole BUJA pack is playable and
 correct, including the combined scenario and owner client checks. Measure
