@@ -1,3 +1,4 @@
+mod client_runner;
 mod diff;
 mod oracle;
 mod packets;
@@ -25,7 +26,7 @@ use serde::Serialize;
 use crate::{diff::Report, process::ServerProgram, runner::Options};
 
 const USAGE: &str = "moddedmc-harness run <scenario> | run-all <directory> | self-test \
---reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
+--reference <vanilla:jar|oracle:descriptor.json> [--subject <exe|vanilla:jar>] [--subject-mods <directory>] [--bot <exe>] [--run-root <dir>] [--jobs <n>] [--keep] [--json]\nmoddedmc-harness client <scenario> [--subject <exe>] [--subject-mods <directory>] [--client-launcher <path>] [--run-root <dir>] [--port <n>] [--uncapped] [--json]\nmoddedmc-harness compare-biomes <reference-run-dir> <subject-run-dir> <x0> <y0> <z0> <x1> <y1> <z1>\nmoddedmc-harness compare-blocks <reference-region-dir> <subject-region-dir> <x0> <y0> <z0> <x1> <y1> <z1>";
 
 #[expect(clippy::print_stderr, reason = "CLI diagnostics")]
 fn main() -> ExitCode {
@@ -50,6 +51,9 @@ fn cli(args: &[String]) -> Result<u8, String> {
     }
     if mode == "compare-blocks" {
         return compare_blocks(args);
+    }
+    if mode == "client" {
+        return client_cli(args);
     }
     let path = match mode {
         "run" | "run-all" => Some(PathBuf::from(
@@ -136,6 +140,99 @@ fn cli(args: &[String]) -> Result<u8, String> {
     } else {
         0
     })
+}
+
+#[expect(clippy::print_stdout, reason = "CLI client run report")]
+fn client_cli<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<u8, String> {
+    let scenario = PathBuf::from(args.next().ok_or("missing client scenario")?);
+    let mut flags = BTreeMap::new();
+    while let Some(flag) = args.next() {
+        let value = match flag {
+            "--json" | "--uncapped" => "",
+            "--subject"
+            | "--subject-mods"
+            | "--client-launcher"
+            | "--run-root"
+            | "--port"
+            | "--startup-timeout-ms" => args
+                .next()
+                .filter(|value| !value.starts_with("--"))
+                .ok_or_else(|| format!("missing value for {flag}"))?,
+            _ => return Err(format!("unknown client flag {flag}")),
+        };
+        if flags.insert(flag, value).is_some() {
+            return Err(format!("repeated flag {flag}"));
+        }
+    }
+    let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+    let sibling = exe.with_file_name(format!("pack-dev{}", std::env::consts::EXE_SUFFIX));
+    let subject = flags.get("--subject").map_or_else(
+        || ServerProgram::parse(&sibling.to_string_lossy()),
+        |value| ServerProgram::parse(value),
+    )?;
+    let mods = subject_mods_for(flags.get("--subject-mods").copied(), &subject)?;
+    let launcher = process::file(
+        flags
+            .get("--client-launcher")
+            .copied()
+            .unwrap_or("scripts/client.ps1"),
+    )?;
+    let port = flags.get("--port").map_or(Ok(25660), |value| {
+        value
+            .parse::<u16>()
+            .ok()
+            .filter(|port| (1024..65535).contains(port))
+            .ok_or("invalid client server port")
+    })?;
+    let timeout = flags
+        .get("--startup-timeout-ms")
+        .map_or(Ok(180_000), |value| {
+            value
+                .parse::<u64>()
+                .ok()
+                .filter(|value| (1..=1_800_000).contains(value))
+                .ok_or("invalid startup timeout")
+        })?;
+    subject.prepare_bundler()?;
+    let options = client_runner::Options {
+        subject,
+        mods,
+        launcher,
+        port,
+        target: PathBuf::from(
+            flags
+                .get("--run-root")
+                .copied()
+                .unwrap_or("target/client-runs"),
+        ),
+        cache: PathBuf::from("cache/client-runs"),
+        startup_timeout: std::time::Duration::from_millis(timeout),
+        uncapped: flags.contains_key("--uncapped"),
+    };
+    let report = client_runner::run(&scenario, &options)?;
+    if flags.contains_key("--json") {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?
+        );
+    } else {
+        for step in &report.steps {
+            println!(
+                "{:?} line {}: {}{}",
+                step.status,
+                step.line,
+                step.step,
+                step.detail
+                    .as_ref()
+                    .map_or_else(String::new, |detail| format!(" ({detail})"))
+            );
+        }
+        println!("{:?}: {}", report.status, report.directory.display());
+        if let Some(error) = &report.error {
+            println!("error: {error}");
+        }
+    }
+    Ok(report.status.exit_code())
 }
 
 #[expect(clippy::print_stdout, reason = "CLI biome parity report")]
