@@ -437,9 +437,11 @@ fn projectile_source(
                 .view()
                 .is_some_and(|view| view.kind & moddedmc_api::entities::ENTITY_LIVING != 0);
             if owner == mob.id()
-                || mob.has_indirect_passenger(owner)
-                || e.has_indirect_passenger(mob.id())
-                || (mob.vehicle().is_some() && mob.vehicle() == e.vehicle())
+                || projectile_root_vehicle(mob.id(), |id| {
+                    entities.with_entity(world, id, |e| e.vehicle()).flatten()
+                }) == projectile_root_vehicle(owner, |id| {
+                    entities.with_entity(world, id, |e| e.vehicle()).flatten()
+                })
                 || abilities::impact_ally(world, mob, e)
                 || (living && !abilities::enemy(world, mob, e))
             {
@@ -471,6 +473,17 @@ fn projectile_source(
             )
         })
         .unwrap_or(Some(None))
+}
+
+// Java's isPassengerOfSameVehicle compares the root of the entire riding chain.
+fn projectile_root_vehicle(mut id: i32, mut vehicle: impl FnMut(i32) -> Option<i32>) -> i32 {
+    for _ in 0..32 {
+        match vehicle(id) {
+            Some(parent) if parent != id => id = parent,
+            _ => break,
+        }
+    }
+    id
 }
 
 fn previous_projectile_position(
@@ -967,26 +980,7 @@ fn sample_projectiles(world: World<'_>, mob: Entity<'_>, profile: Vision, now: u
     for (uuid, source, p, _, state) in candidates {
         let previous = previous_projectile_position(p.position, p.motion, state);
         let relative = flight::offset(p.motion, view.motion);
-        let margin = [2.0; 3];
-        let passing = swept_catch(
-            body.min,
-            body.max,
-            previous,
-            previous,
-            flight::offset(p.position, previous),
-            margin,
-        );
-        let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
-        let approaching = dot(flight::offset(center, p.position), relative) > 0.0
-            && swept_catch(
-                body.min,
-                body.max,
-                p.position,
-                p.position,
-                relative.map(|x| x * 12.0),
-                margin,
-            );
-        if !passing && !approaching {
+        if !projectile_threatens(body.min, body.max, previous, p.position, relative) {
             continue;
         }
         if checked >= 4 {
@@ -1008,6 +1002,44 @@ fn sample_projectiles(world: World<'_>, mob: Entity<'_>, profile: Vision, now: u
         }
     }
     let _ = now;
+}
+
+/// DragonVision uses AABB.contains and AABB.clip, which only hits entering
+/// faces strictly inside the segment (a segment starting inside does not clip).
+fn projectile_enters_box(min: [f64; 3], max: [f64; 3], from: [f64; 3], delta: [f64; 3]) -> bool {
+    const EPSILON: f64 = 1.0e-7;
+    (0..3).any(|axis| {
+        let face = if delta[axis] > EPSILON {
+            min[axis]
+        } else if delta[axis] < -EPSILON {
+            max[axis]
+        } else {
+            return false;
+        };
+        let t = (face - from[axis]) / delta[axis];
+        t > 0.0
+            && t < 1.0
+            && (0..3).filter(|&i| i != axis).all(|i| {
+                let value = from[i] + t * delta[i];
+                value > min[i] - EPSILON && value < max[i] + EPSILON
+            })
+    })
+}
+
+fn projectile_threatens(
+    min: [f64; 3],
+    max: [f64; 3],
+    previous: [f64; 3],
+    position: [f64; 3],
+    relative: [f64; 3],
+) -> bool {
+    let center = std::array::from_fn(|i| (min[i] + max[i]) * 0.5);
+    let min = min.map(|v| v - 2.0);
+    let max = max.map(|v| v + 2.0);
+    (0..3).all(|i| min[i] <= position[i] && position[i] < max[i])
+        || projectile_enters_box(min, max, previous, flight::offset(position, previous))
+        || (dot(flight::offset(center, position), relative) > 0.0
+            && projectile_enters_box(min, max, position, relative.map(|x| x * 12.0)))
 }
 
 fn aggressive(name: &str, mob: Entity<'_>) -> bool {
@@ -2574,6 +2606,52 @@ mod tests {
         assert_eq!(
             previous_projectile_position(position, motion, None),
             position
+        );
+    }
+
+    #[test]
+    fn projectile_recognition_matches_java_danger_box_and_riding_chain() {
+        let min = [-1.0; 3];
+        let max = [1.0; 3];
+        let threatens = |previous, position, velocity| {
+            projectile_threatens(min, max, previous, position, velocity)
+        };
+        assert!(threatens(
+            [-4.0, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+            [8.0, 0.0, 0.0]
+        ));
+        assert!(threatens(
+            [4.0, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+            [-1.0, 0.0, 0.0]
+        ));
+        assert!(!threatens([0.0; 3], [4.0, 0.0, 0.0], [1.0, 0.0, 0.0]));
+        assert!(!threatens(
+            [4.0, 0.0, 0.0],
+            [3.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0]
+        ));
+        assert!(threatens(
+            [-3.0, 0.0, 0.0],
+            [-3.0, 0.0, 0.0],
+            [-1.0, 0.0, 0.0]
+        ));
+
+        let parent = |id| match id {
+            1 => Some(3),
+            2 => Some(4),
+            3 | 4 => Some(5),
+            _ => None,
+        };
+        assert_eq!(
+            projectile_root_vehicle(1, parent),
+            projectile_root_vehicle(2, parent)
+        );
+        assert_eq!(projectile_root_vehicle(5, parent), 5);
+        assert_ne!(
+            projectile_root_vehicle(1, parent),
+            projectile_root_vehicle(6, parent)
         );
     }
 }
