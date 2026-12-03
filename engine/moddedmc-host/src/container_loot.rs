@@ -21,7 +21,71 @@ pub static CONTAINER_LOOT: abi::ContainerLootV1 = abi::ContainerLootV1 {
     roll_block,
     roll_entity,
     register_tables,
+    register_weighted_entry,
 };
+
+pub type WeightedEntry = (String, u32, pumpkin_core::world::loot::DynamicLootEntry);
+
+unsafe extern "C" fn register_weighted_entry(reg: abi::Reg, raw: abi::LootWeightedEntry) -> i32 {
+    use pumpkin_core::world::loot::{
+        DynamicLootCondition, DynamicLootEntry, DynamicLootEntryKind, DynamicLootFunction,
+        LootFunctionKind, LootNumberProvider,
+    };
+    if raw.table.len == 0
+        || raw.table.len > 256
+        || raw.id.len == 0
+        || raw.id.len > 256
+        || raw.min_count > raw.max_count
+        || raw.max_count > 4096
+        || (raw.table_reference && (raw.min_count != 1 || raw.max_count != 1))
+    {
+        return abi::code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration borrows the identifiers and staging handle for this call.
+    let (table, id, stage) =
+        unsafe { (raw.table.str(), raw.id.str(), crate::native::staging(reg)) };
+    if !crate::valid_id(table) || !crate::valid_id(id) || (raw.table_reference && table == id) {
+        return abi::code::INVALID_DEFINITION;
+    }
+    let (kind, functions) = if raw.table_reference {
+        (DynamicLootEntryKind::Table(id.to_owned()), Vec::new())
+    } else {
+        let count = if raw.min_count == raw.max_count {
+            LootNumberProvider::Constant(f64::from(raw.min_count))
+        } else {
+            LootNumberProvider::Uniform {
+                min: f64::from(raw.min_count),
+                max: f64::from(raw.max_count),
+            }
+        };
+        (
+            DynamicLootEntryKind::Item(id.to_owned()),
+            vec![DynamicLootFunction {
+                kind: LootFunctionKind::SetCount { count, add: false },
+                enchantment: None,
+                condition: DynamicLootCondition::None,
+            }],
+        )
+    };
+    stage.loot_weighted_entries.push((
+        table.to_owned(),
+        raw.pool,
+        DynamicLootEntry {
+            kind,
+            weight: raw.weight,
+            quality: raw.quality,
+            condition: DynamicLootCondition::None,
+            functions,
+        },
+    ));
+    abi::code::OK
+}
+
+pub fn commit_weighted_entries(entries: Vec<WeightedEntry>) {
+    for (table, pool, entry) in entries {
+        pumpkin_core::world::loot::register_loot_pool_entry(table, pool, entry);
+    }
+}
 
 unsafe extern "C" fn item_block_state(item: Str) -> u32 {
     if item.len == 0 || item.len > 256 {

@@ -31,6 +31,7 @@ Unrequested PRs of this kind are closed, however good the code is.
 
 - Logic bugs: a failing test first (in the existing test module where one fits), then the fix.
 - Gameplay or server behavior: a scenario under `tests/scenarios/` that fails before and passes after, run with `scripts\scenario.ps1`. Paste the relevant log lines.
+- Client behavior: a real-client scenario under `tests/client/` using the isolated 26.3 client. Test resource-pack loading, actual model/renderer resolution, animation, menus, input, sounds and particles as applicable. Include the report and relevant screenshot observations; protocol-only checks do not prove visual parity. See [docs/HARNESS.md](docs/HARNESS.md) and [docs/CLIENT-HARNESS.md](docs/CLIENT-HARNESS.md).
 - Performance: before and after numbers from `tests/bench/` or `scripts\boot-measure.ps1`, on the same machine in the same session.
 - Fabric compatibility: the oracle (`tests/oracle/`) passing on both a real Fabric server and ours.
 
@@ -49,6 +50,7 @@ Unrequested PRs of this kind are closed, however good the code is.
 - **No panics across the boundary.** Host functions must not unwind into a mod, and SDK callbacks catch panics before returning to the server.
 - **Unsafe code needs a `// SAFETY:` comment** saying why it is sound. The engine workspace's lints enforce this; follow it everywhere.
 - **No copyrighted game files in git.** Minecraft jars, Mojang assets and downloaded mod jars stay in the ignored `cache/`.
+- **Client test isolation.** Use the harness's single graphical slot, offline test username and isolated game directory. Never touch the owner's launcher, account, saves or focus. Keep screenshots and reference goldens under ignored `cache/`, not in commits.
 - **Mark shortcuts.** A known limit gets a code comment `shortcut: <the limit>, <when to upgrade>`.
 - **Licenses.** `engine/` and `patches/` are GPL-3.0 (Pumpkin's license). The SDK and most other crates are MIT OR Apache-2.0. Chunky retains its GPL-3.0-only license from the engine workspace. By contributing you agree your contribution is licensed under the license of the files it changes.
 
@@ -69,6 +71,7 @@ Before you push:
 - `scripts\check.ps1`, the gate CI runs: rustfmt, Clippy with warnings denied and tests for the root workspace.
 - `cargo fmt --all --check`, `cargo clippy --workspace --all-targets` and `cargo test --workspace` in `engine/` if you touched the host or the engine.
 - The scenarios your change can affect.
+- For each port, convert client checks into scenarios and run the affected ones with `moddedmc-harness client <scenario> --subject <pack-exe> --subject-mods <directory> --port <reserved-port> --json`. Only checks that genuinely require human judgment remain in [docs/CLIENT-CHECKS.md](docs/CLIENT-CHECKS.md), explicitly marked manual with a reason. Missing automation is BLOCKED; record the limitation and follow up instead of treating it as PASS.
 
 Only stop processes you started, by the PID you captured when you started them. Never kill servers or agents by name: other servers may be running on the same machine.
 

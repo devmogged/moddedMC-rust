@@ -88,6 +88,7 @@ pub struct StateAssets {
     pub wall: Option<WallSelector>,
     pub pane: bool,
     pub beacon_color: Option<u32>,
+    pub glass_render: Option<u8>,
 }
 
 pub struct OverlayModel {
@@ -297,6 +298,7 @@ fn build_pack(
     pack.model_tint_catalog(blocks)?;
     pack.scaffolding_catalog(blocks)?;
     pack.beacon_colors(blocks)?;
+    pack.glass_render_catalog(blocks)?;
     pack.trapdoor_catalog(blocks)?;
     pack.sliding_door_shapes(blocks)?;
     for (name, variants) in carrier_variants {
@@ -1649,6 +1651,27 @@ impl Pack {
         };
         self.files.insert(key, texture);
         true
+    }
+
+    fn glass_render_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+        let mut entries = BTreeMap::new();
+        for block in blocks {
+            let Some(registered) = Block::from_name(&block.id) else {
+                continue;
+            };
+            for (state, assets) in registered.states.iter().zip(&block.states) {
+                if let Some(layer) = assets.glass_render {
+                    entries.insert(state.id.vanilla_view().as_u16(), layer);
+                }
+            }
+        }
+        if !entries.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/glass_render.json",
+                &serde_json::to_value(entries)?,
+            )?;
+        }
+        Ok(())
     }
 
     fn beacon_colors(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {

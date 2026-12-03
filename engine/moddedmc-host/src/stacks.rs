@@ -4,13 +4,18 @@
 use std::{
     collections::HashMap,
     io::Cursor,
-    sync::{Arc, LazyLock, Mutex, PoisonError, atomic::Ordering},
+    sync::{Arc, LazyLock, Mutex, PoisonError, Weak, atomic::Ordering},
 };
 
 use moddedmc_api::abi::{self, EntityRef, Sink, Str, WorldRef};
 use pumpkin_core::{
-    entity::{Entity, EntityBase, decoration::display::ItemDisplayEntity, item::ItemEntity},
+    entity::{
+        Entity, EntityBase,
+        decoration::display::{ItemDisplayEntity, TextDisplayEntity},
+        item::ItemEntity,
+    },
     plugin::api::events::entity::{entity_spawn::EntitySpawnEvent, item_spawn::ItemSpawnEvent},
+    world::World,
 };
 use pumpkin_data::{
     Block,
@@ -21,7 +26,10 @@ use pumpkin_data::{
     item_stack::ItemStack,
 };
 use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava, tag::NbtTag};
-use pumpkin_util::math::vector3::Vector3;
+use pumpkin_util::{
+    math::{position::BlockPos, vector3::Vector3},
+    text::{TextComponent, color::RGBColor},
+};
 
 use crate::content::{entity, shared, world};
 use crate::{
@@ -827,12 +835,181 @@ unsafe extern "C" fn remove(raw: WorldRef, id: i32) {
     }
 }
 
-pub static DISPLAYS_TABLE: abi::DisplaysV1 = abi::DisplaysV1 {
-    size: size_of::<abi::DisplaysV1>(),
-    spawn_item,
-    update,
-    set_item,
-    remove,
+static TEXT_DISPLAYS: LazyLock<Mutex<HashMap<abi::TextDisplayHandle, Weak<TextDisplayEntity>>>> =
+    LazyLock::new(Mutex::default);
+
+fn valid_text_display(shown: &abi::TextDisplay) -> bool {
+    let t = &shown.transform;
+    let bounded = |v: &f32| v.is_finite() && v.abs() <= 1024.0;
+    t.position
+        .iter()
+        .all(|v| v.is_finite() && v.abs() <= 30_000_000.0)
+        && t.translation.iter().all(bounded)
+        && t.scale.iter().all(bounded)
+        && t.rotation.iter().all(|v| v.is_finite())
+        && (t.rotation.iter().map(|v| v * v).sum::<f32>() - 1.0).abs() <= 0.01
+        && (0..=1200).contains(&t.transform_interpolation)
+        && (0..=MAX_TELEPORT_DURATION).contains(&t.position_interpolation)
+        && (t.brightness == -1 || t.brightness & !(0xF << 4 | 0xF << 20) == 0)
+        && shown.billboard <= 3
+        && shown.alignment <= 2
+        && shown.flags & !7 == 0
+        && (1..=4096).contains(&shown.line_width)
+}
+
+fn loaded_position(world: &World, pos: Vector3<f64>) -> bool {
+    let block = BlockPos::floored_v(pos);
+    world.is_in_build_limit(block) && world.level.is_chunk_loaded(&block.chunk_position())
+}
+
+fn text_component(text: Str, color: u32) -> Option<TextComponent> {
+    if text.len > 4096 || (text.len != 0 && text.ptr.is_null()) || color > 0xff_ffff {
+        return None;
+    }
+    // SAFETY: the caller borrows the bytes for this call.
+    let text = std::str::from_utf8(unsafe { text.bytes() }).ok()?;
+    let [_, r, g, b] = color.to_be_bytes();
+    Some(TextComponent::text(text.to_owned()).color_rgb(RGBColor::new(r, g, b)))
+}
+
+fn apply_text(entity: &TextDisplayEntity, shown: &abi::TextDisplay) {
+    let t = &shown.transform;
+    let [x, y, z] = t.translation;
+    let [sx, sy, sz] = t.scale;
+    entity.display.set_translation(Vector3::new(x, y, z));
+    entity.display.set_left_rotation(t.rotation);
+    entity.display.set_scale(Vector3::new(sx, sy, sz));
+    entity
+        .display
+        .set_interpolation_duration(t.transform_interpolation);
+    entity
+        .display
+        .set_teleport_duration(t.position_interpolation);
+    entity.display.set_interpolation_start_delta_ticks(0);
+    entity.display.set_brightness(t.brightness);
+    entity.display.set_billboard(shown.billboard);
+    entity.set_alignment(shown.alignment);
+    entity.set_text_opacity(shown.opacity as i8);
+    entity.set_background_color(shown.background as i32);
+    entity.set_line_width(shown.line_width);
+    entity.set_shadow(shown.flags & 1 != 0);
+    entity.set_see_through(shown.flags & 2 != 0);
+    entity.set_use_default_background(shown.flags & 4 != 0);
+}
+
+fn live_text(world: &World, id: abi::TextDisplayHandle) -> Option<Arc<TextDisplayEntity>> {
+    let mut displays = crate::lock(&TEXT_DISPLAYS);
+    let entity = displays.get(&id)?.upgrade();
+    let Some(entity) = entity.filter(|e| !e.get_entity().removed.load(Ordering::Relaxed)) else {
+        displays.remove(&id);
+        return None;
+    };
+    std::ptr::eq(entity.get_entity().world.load().as_ref(), world).then_some(entity)
+}
+
+unsafe extern "C" fn spawn_text(
+    raw: WorldRef,
+    text: Str,
+    color: u32,
+    shown: *const abi::TextDisplay,
+    out: *mut abi::TextDisplayHandle,
+) -> bool {
+    // SAFETY: the world, settings and output are borrowed for this call.
+    let (Some(world), Some(shown), Some(out), Some(text)) = (
+        unsafe { world(raw) }.and_then(shared),
+        unsafe { shown.as_ref() },
+        unsafe { out.as_mut() },
+        text_component(text, color),
+    ) else {
+        return false;
+    };
+    let [x, y, z] = shown.transform.position;
+    let pos = Vector3::new(x, y, z);
+    if !valid_text_display(shown) || !loaded_position(&world, pos) {
+        return false;
+    }
+    let entity = Entity::new(world.clone(), pos, &EntityType::TEXT_DISPLAY);
+    entity.set_has_no_gravity(true);
+    let display = TextDisplayEntity::transient(entity);
+    display.init_data_tracker();
+    display.set_text(text);
+    apply_text(&display, shown);
+    world.spawn_entity_non_save(display.clone());
+    let mut displays = crate::lock(&TEXT_DISPLAYS);
+    displays.retain(|_, weak| {
+        weak.upgrade()
+            .is_some_and(|e| !e.get_entity().removed.load(Ordering::Relaxed))
+    });
+    let id = abi::TextDisplayHandle(*uuid::Uuid::new_v4().as_bytes());
+    displays.insert(id, Arc::downgrade(&display));
+    *out = id;
+    true
+}
+
+unsafe extern "C" fn update_text(
+    raw: WorldRef,
+    id: abi::TextDisplayHandle,
+    shown: *const abi::TextDisplay,
+) -> bool {
+    // SAFETY: the world and settings are borrowed for this call.
+    let (Some(world), Some(shown)) = (unsafe { world(raw) }, unsafe { shown.as_ref() }) else {
+        return false;
+    };
+    let [x, y, z] = shown.transform.position;
+    let pos = Vector3::new(x, y, z);
+    if !valid_text_display(shown) || !loaded_position(world, pos) {
+        return false;
+    }
+    let Some(entity) = live_text(world, id) else {
+        return false;
+    };
+    apply_text(&entity, shown);
+    entity.get_entity().set_pos(pos);
+    true
+}
+
+unsafe extern "C" fn set_text(
+    raw: WorldRef,
+    id: abi::TextDisplayHandle,
+    text: Str,
+    color: u32,
+) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let (Some(world), Some(text)) = (unsafe { world(raw) }, text_component(text, color)) else {
+        return false;
+    };
+    let Some(entity) = live_text(world, id) else {
+        return false;
+    };
+    entity.set_text(text);
+    true
+}
+
+unsafe extern "C" fn remove_text(raw: WorldRef, id: abi::TextDisplayHandle) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let Some(entity) = live_text(world, id) else {
+        return false;
+    };
+    crate::lock(&TEXT_DISPLAYS).remove(&id);
+    world.remove_entity(entity.as_ref());
+    true
+}
+
+pub static DISPLAYS_TABLE: abi::DisplaysV1Text = abi::DisplaysV1Text {
+    base: abi::DisplaysV1 {
+        size: size_of::<abi::DisplaysV1Text>(),
+        spawn_item,
+        update,
+        set_item,
+        remove,
+    },
+    spawn_text,
+    update_text,
+    set_text,
+    remove_text,
 };
 
 #[cfg(test)]
@@ -845,6 +1022,33 @@ mod tests {
     use pumpkin_nbt::{Nbt, compound::NbtCompound};
 
     use super::{ITEM_STACKS, component, mending_repair, read_stack};
+
+    #[test]
+    fn text_display_accepts_fullbright_transparent_metadata() {
+        let mut shown = moddedmc_api::abi::TextDisplay {
+            transform: moddedmc_api::abi::BlockDisplay {
+                position: [0.0; 3],
+                translation: [0.0; 3],
+                rotation: [0.0, 0.0, 0.0, 1.0],
+                scale: [0.05; 3],
+                transform_interpolation: 0,
+                position_interpolation: 0,
+                brightness: 15 << 4 | 15 << 20,
+            },
+            billboard: 0,
+            alignment: 0,
+            opacity: 255,
+            flags: 2,
+            background: 0,
+            line_width: 200,
+        };
+        assert!(super::valid_text_display(&shown));
+        shown.transform.brightness |= 1;
+        assert!(!super::valid_text_display(&shown));
+        shown.transform.brightness = -1;
+        shown.transform.scale[0] = f32::NAN;
+        assert!(!super::valid_text_display(&shown));
+    }
 
     #[test]
     fn registry_ids_distinguish_items_sharing_a_carrier() -> std::io::Result<()> {

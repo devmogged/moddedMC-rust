@@ -359,11 +359,18 @@ impl FishBuckets {
 }
 
 #[derive(Clone, Copy)]
-pub struct SpawnEggs(&'static abi::SpawnEggsV1);
+pub struct SpawnEggs(InterfacePrefix<abi::SpawnEggsV1>);
 
 pub fn require_spawn_eggs() -> Result<SpawnEggs, InterfaceUnavailable> {
-    // SAFETY: this is the published table type for moddedmc:spawn_eggs v1.
-    unsafe { crate::require_interface(abi::SPAWN_EGGS, 1) }.map(SpawnEggs)
+    // SAFETY: the original table ends before spawn; the new field is size checked.
+    unsafe {
+        InterfacePrefix::require(
+            abi::SPAWN_EGGS,
+            1,
+            std::mem::offset_of!(abi::SpawnEggsV1, spawn),
+        )
+    }
+    .map(SpawnEggs)
 }
 
 impl SpawnEggs {
@@ -375,7 +382,30 @@ impl SpawnEggs {
         mob: &str,
     ) -> Result<(), RegistrationError> {
         // SAFETY: registration and both identifiers are borrowed for this call.
-        RegistrationError::from_code(unsafe { (self.0.bind)(reg.reg, s(item), s(mob)) })
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).bind).read())(reg.reg, s(item), s(mob))
+        })
+    }
+
+    /// Require runtime spawning during startup when a mod depends on it.
+    pub fn require_spawn(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::SpawnEggsV1, spawn))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:spawn_eggs.spawn",
+                version: 1,
+            })
+    }
+
+    /// Spawn one creature at a loaded block using the exact saved stack.
+    /// Only a successful spawn returns true; the caller owns any item debit.
+    pub fn spawn(self, world: World<'_>, pos: abi::Pos, stack: &[u8]) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::SpawnEggsV1, spawn)) else {
+            return false;
+        };
+        // SAFETY: the field exists and the world and bytes are borrowed for this call.
+        unsafe { ((&raw const (*api).spawn).read())(world.raw(), pos, abi::Str::new(stack)) }
     }
 }
 
@@ -547,6 +577,7 @@ pub enum MobsExtension {
     DeathTicks,
     RidingJump,
     GroundSideDismount,
+    JournaledDeathDrops,
     /// Atomic durable replacement of mob state and a registered archive.
     JournaledState,
 }
@@ -925,6 +956,32 @@ unsafe extern "C" fn spawn_rule(world: abi::WorldRef, check: *const abi::SpawnCh
 /// Hears a mod mob die, before its loot drops.
 pub type DeathHandler = fn(world: World<'_>, mob: Entity<'_>);
 pub type DeathTickHandler = fn(World<'_>, Entity<'_>, u8);
+/// Pure planner for the mod-owned inventory in the complete saved mob record.
+pub type DeathDropsHandler = fn(&[u8]) -> Option<Vec<Vec<u8>>>;
+static DEATH_DROPS: Mutex<Option<BTreeMap<String, DeathDropsHandler>>> = Mutex::new(None);
+
+unsafe extern "C" fn death_drops(kind: abi::Str, record: abi::Str, out: abi::Sink) -> bool {
+    guard("journaled mob death drops", false, || {
+        // SAFETY: the host borrows the kind and record for this synchronous call.
+        let (kind, record) = unsafe { (kind.str(), record.bytes()) };
+        let handler = DEATH_DROPS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .and_then(|handlers| handlers.get(kind).copied());
+        let Some(stacks) = handler.and_then(|handler| handler(record)) else {
+            return false;
+        };
+        if stacks.len() > abi::MAX_BLOCK_BREAK_DROPS {
+            return false;
+        }
+        for (index, stack) in stacks.iter().enumerate() {
+            // SAFETY: the sink copies each stack before returning.
+            unsafe { (out.put)(out.ctx, index as u64, abi::Str::new(stack)) };
+        }
+        true
+    })
+}
 static DEATH_TICKS: Mutex<BTreeMap<String, DeathTickHandler>> = Mutex::new(BTreeMap::new());
 
 unsafe extern "C" fn death_tick(world: abi::WorldRef, mob: abi::EntityRef, tick: u8) {
@@ -1122,6 +1179,10 @@ impl Mobs {
             MobsExtension::GroundSideDismount => (
                 std::mem::offset_of!(abi::MobsV1, set_ground_side_dismount),
                 "moddedmc:mobs.ground_side_dismount",
+            ),
+            MobsExtension::JournaledDeathDrops => (
+                std::mem::offset_of!(abi::MobsV1, on_death_drops_journaled),
+                "moddedmc:mobs.on_death_drops_journaled",
             ),
             MobsExtension::JournaledState => (
                 std::mem::offset_of!(abi::MobsV1, compare_state_archive),
@@ -1761,6 +1822,45 @@ impl Mobs {
             callbacks.remove(kind);
         }
         registered
+    }
+
+    /// Register a pure inventory planner for a saved root mob. The host removes
+    /// its saved record and queues all returned stacks in one durable decision.
+    /// The planner may be retried after rejection or restart and must not mutate
+    /// world state. Do not debit or drop the same inventory in legacy callbacks.
+    pub fn on_death_drops_journaled(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        handler: DeathDropsHandler,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, on_death_drops_journaled))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        {
+            let mut guard = DEATH_DROPS.lock().unwrap_or_else(PoisonError::into_inner);
+            let handlers = guard.get_or_insert_with(BTreeMap::new);
+            if handlers.contains_key(kind) {
+                return Err(RegistrationError::DuplicateId);
+            }
+            handlers.insert(kind.to_owned(), handler);
+        }
+        // SAFETY: registration is live and the trampoline is static.
+        let result = RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_death_drops_journaled).read())(reg.reg, s(kind), death_drops)
+        });
+        if result.is_err()
+            && let Some(handlers) = DEATH_DROPS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .as_mut()
+        {
+            handlers.remove(kind);
+        }
+        result
     }
 
     /// Observe native death animation ticks, including the final tick before removal.

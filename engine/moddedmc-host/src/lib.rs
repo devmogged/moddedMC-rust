@@ -47,6 +47,7 @@ mod native;
 mod native_entity;
 mod pack_screen;
 mod player_actions;
+mod player_damage;
 mod player_death;
 mod player_transactions;
 mod resources;
@@ -179,6 +180,7 @@ pub struct Staging<'a> {
     mob_ai: std::collections::BTreeMap<String, mob_ai::TypeAi>,
     saved_keys: Vec<(u64, String)>,
     player_death: Option<abi::PlayerDeathCallback>,
+    player_damage: Option<abi::PlayerPreDamageFn>,
     brewed_potion: Option<abi::BrewedPotionFn>,
     pre_actions: interaction::PreActions,
     projectile_impact: Option<abi::ProjectileImpactFn>,
@@ -197,6 +199,7 @@ pub struct Staging<'a> {
     worldgen_features: Vec<pumpkin_world::generation::native_features::Feature>,
     loot_pools: Option<container_loot::PoolCallback>,
     loot_tables: Option<abi::LootAppendTablesFn>,
+    loot_weighted_entries: Vec<container_loot::WeightedEntry>,
     crafting_finishers: Vec<(String, abi::CraftingFinishFn)>,
     custom_effects: Vec<custom_effects::Registration>,
     trade_compost: trade_compost::Registration,
@@ -566,15 +569,21 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
                 register_legacy_mods(server);
             }
             console::run_queued(server);
+            mob_ai::journal_pending_deaths();
             saved_data::publish_drops(server).await;
             if event.tick % DISCOVERY_INTERVAL == 0 {
                 let started = Instant::now();
                 discover(server);
                 stats::TIMING.add_discover(started);
             }
-            tick_due(event.tick);
-            content::tick(server, event.tick as u64);
-            beam_wires::tick(server);
+            // Pumpkin updates this decision before the start event. Use the same
+            // gate as Server::tick: skip frozen waits but dispatch the last step
+            // even when no further steps remain queued.
+            if server.tick_rate_manager.runs_game_elements() {
+                tick_due(event.tick);
+                content::tick(server, event.tick as u64);
+                beam_wires::tick(server);
+            }
             effects::tick_display(event.tick as u64);
             mob_presentation::tick(server, event.tick as u64);
         })
@@ -620,6 +629,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         ai,
         saved_keys,
         player_death_callback,
+        player_damage_callback,
         brewed_potion_callback,
         pre_actions,
         projectile_impact_callback,
@@ -638,6 +648,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         worldgen_features,
         loot_pools,
         loot_tables,
+        loot_weighted_entries,
         crafting_finishers,
         custom_effects,
         trade_compost,
@@ -659,6 +670,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             mob_ai: std::collections::BTreeMap::new(),
             saved_keys: Vec::new(),
             player_death: None,
+            player_damage: None,
             brewed_potion: None,
             pre_actions: interaction::PreActions::default(),
             projectile_impact: None,
@@ -677,6 +689,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             worldgen_features: Vec::new(),
             loot_pools: None,
             loot_tables: None,
+            loot_weighted_entries: Vec::new(),
             crafting_finishers: Vec::new(),
             custom_effects: Vec::new(),
             trade_compost: trade_compost::Registration::default(),
@@ -697,6 +710,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.mob_ai,
             staging.saved_keys,
             staging.player_death,
+            staging.player_damage,
             staging.brewed_potion,
             staging.pre_actions,
             staging.projectile_impact,
@@ -715,6 +729,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.worldgen_features,
             staging.loot_pools,
             staging.loot_tables,
+            staging.loot_weighted_entries,
             staging.crafting_finishers,
             staging.custom_effects,
             staging.trade_compost,
@@ -757,6 +772,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     mob_ai::register(ai);
     saved_data::register(module.id, saved_keys);
     player_death::register(module.id, player_death_callback);
+    player_damage::register(player_damage_callback);
     interaction::register_brewed_potion(brewed_potion_callback);
     interaction::register_pre_actions(&pre_actions);
     entities::register_projectile_impact(projectile_impact_callback);
@@ -775,6 +791,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     worldgen_features::commit(worldgen_features);
     container_loot::register(loot_pools);
     container_loot::commit_tables(loot_tables);
+    container_loot::commit_weighted_entries(loot_weighted_entries);
     crafting::register_finishers(module.id, crafting_finishers);
     custom_effects::commit(custom_effects);
     trade_compost::commit(trade_compost);
@@ -1010,7 +1027,7 @@ fn tick_due(tick: i32) {
         return;
     };
     let started = Instant::now();
-    let batches = collect_batches(tick);
+    let batches = collect_batches();
     stats::TIMING.add_collect(started, batches.iter().map(|b| b.entries.len()).sum());
     for batch in batches {
         let Some(module) = module(batch.mod_idx) else {
@@ -1049,7 +1066,7 @@ fn tick_due(tick: i32) {
     }
 }
 
-fn collect_batches(tick: u64) -> Vec<Batch> {
+fn collect_batches() -> Vec<Batch> {
     let registry = read(&HOST.registry);
     let index = lock(&HOST.index);
     let mut batches: Vec<Batch> = Vec::new();
@@ -1057,12 +1074,16 @@ fn collect_batches(tick: u64) -> Vec<Batch> {
         let Some(world) = world_index.world.upgrade() else {
             continue;
         };
+        // The server iteration counter advances even while frozen. Use the
+        // world's simulation clock so interval phases are not skipped on resume.
+        let tick = world.get_world_age();
         for (&entity_type, phases) in &world_index.by_type {
             let def = &registry.entity_types[entity_type];
             let Some(interval) = def.tick_interval else {
                 continue;
             };
-            let Some(positions) = phases.get(&((tick % u64::from(interval)) as usize)) else {
+            let Some(positions) = phases.get(&(tick.rem_euclid(i64::from(interval)) as usize))
+            else {
                 continue;
             };
             if positions.is_empty() {
