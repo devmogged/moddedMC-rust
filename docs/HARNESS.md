@@ -6,7 +6,7 @@ The harness decides whether something is done. It runs one scenario against a **
 
 ## Goals
 
-- **Tick-exact.** Both servers run frozen (`/tick freeze`) and advance with `/tick step <n>`, so "after 40 ticks" means the same thing on both.
+- **Tick-exact.** The harness starts `pack-dev` frozen and freezes the Java reference through its console. Both advance with `/tick step <n>`, so "after 40 ticks" means the same thing on both.
 - **Deterministic.** Scenarios turn off what neither side can reproduce, unless that behavior is the thing under test: `doMobSpawning`, `randomTickSpeed 0`, `doWeatherCycle`, `doDaylightCycle`, fixed seed, fixed spawn. A scenario that tests randomness compares distributions over many runs, not single outcomes.
 - **No changes to the reference.** Vanilla runs unmodified. Everything the harness learns about the reference comes from its console, its saved world and a bot's packets.
 - **Readable failures.** A mismatch names the position, the field, the reference value and the subject value, plus the scenario line that produced it.
