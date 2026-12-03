@@ -353,6 +353,9 @@ pub(crate) fn use_on_block(context: &UseOnBlock<'_>, states: &StateIds) -> Optio
     if context.sneaking || !context.player.is_some_and(|player| player.may_build()) {
         return None;
     }
+    if let Some(result) = crate::item_vault::wrench(context, states) {
+        return Some(result);
+    }
     let content = *CONTENT.get()?;
     let world = context.world;
     let pos = context.position;
