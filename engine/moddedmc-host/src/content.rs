@@ -100,8 +100,9 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     on_neighbor_shape,
     set_model_tint,
     set_glass_render,
-    on_comparator_output,
     on_can_survive,
+    set_state_shapes,
+    on_comparator_output,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -154,6 +155,7 @@ pub static FISH_BUCKETS: abi::FishBucketsV1 = abi::FishBucketsV1 {
 pub static SPAWN_EGGS: abi::SpawnEggsV1 = abi::SpawnEggsV1 {
     size: size_of::<abi::SpawnEggsV1>(),
     bind: bind_spawn_egg,
+    spawn: spawn_egg,
 };
 pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     size: size_of::<abi::BlockWorldV1>(),
@@ -226,6 +228,10 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     compare_replace_content_entity_archive,
     compare_content_entity_archive,
     has_named_structure_piece_at,
+    safe_landing_y_loaded,
+    lectern_book_snapshot,
+    compare_lectern_book,
+    structure_bounds_at,
     update_comparator_output,
 };
 
@@ -421,6 +427,167 @@ unsafe extern "C" fn has_named_structure_piece_at(raw: WorldRef, pos: Pos, name:
             .load()
             .has_structure_piece_at(pos, &[key]),
     )
+}
+
+unsafe extern "C" fn structure_bounds_at(
+    raw: WorldRef,
+    pos: Pos,
+    name: Str,
+    index: usize,
+    start: *mut abi::StructureBounds,
+    pieces: *mut abi::StructureBounds,
+    capacity: usize,
+) -> i32 {
+    use pumpkin_data::structures::StructureKeys;
+    use pumpkin_world::generation::generator::WorldGenerator;
+
+    // SAFETY: the world and name are borrowed for this call.
+    let (Some(world), Some(key)) = (unsafe { (world(raw), StructureKeys::from_name(name.str())) })
+    else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    if start.is_null() || (capacity != 0 && pieces.is_null()) || !world.is_in_build_limit(pos) {
+        return -1;
+    }
+    if capacity > isize::MAX as usize / size_of::<abi::StructureBounds>() {
+        return -1;
+    }
+    world
+        .level
+        .read_chunk_sync(&pos.chunk_position(), |chunk| {
+            match &**world.level.world_gen.load() {
+                WorldGenerator::Noise(generator) if generator.enabled_structure_sets.is_empty() => {
+                    return -2;
+                }
+                WorldGenerator::Flat(_) => return -2,
+                WorldGenerator::Custom(_) => return -1,
+                WorldGenerator::Noise(_) => {}
+            }
+            let tags = chunk
+                .preserved_tags
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            // SAFETY: the caller provides a writable start and a non-overlapping piece buffer
+            // of capacity elements; zero capacity does not require a non-null pointer.
+            let (start, pieces) = unsafe {
+                (
+                    &mut *start,
+                    if capacity == 0 {
+                        &mut []
+                    } else {
+                        std::slice::from_raw_parts_mut(pieces, capacity)
+                    },
+                )
+            };
+            read_structure_bounds(&tags, key.to_name(), index, start, pieces)
+        })
+        .unwrap_or(-1)
+}
+
+fn read_structure_bounds(
+    tags: &NbtCompound,
+    name: &str,
+    index: usize,
+    start: &mut abi::StructureBounds,
+    pieces: &mut [abi::StructureBounds],
+) -> i32 {
+    use pumpkin_nbt::tag::NbtTag;
+    let Some(entries) = tags.get_list(pumpkin_world::chunk::STRUCTURE_BOUNDS_TAG) else {
+        return -1;
+    };
+    let Some(entry) = entries
+        .iter()
+        .filter_map(|tag| match tag {
+            NbtTag::Compound(entry) if entry.get_string("id") == Some(name) => Some(entry),
+            _ => None,
+        })
+        .nth(index)
+    else {
+        return -3;
+    };
+    let Some(boxes) = entry.get_int_array("boxes") else {
+        return -1;
+    };
+    if boxes.len() < 6 || !boxes.len().is_multiple_of(6) {
+        return -1;
+    }
+    let mut boxes = boxes.as_chunks::<6>().0.iter();
+    let Some(overall) = boxes.next() else {
+        return -1;
+    };
+    let Ok(count) = i32::try_from(boxes.len()) else {
+        return -1;
+    };
+    *start = decode_structure_bounds(overall);
+    for (output, coordinates) in pieces.iter_mut().zip(boxes) {
+        *output = decode_structure_bounds(coordinates);
+    }
+    count
+}
+
+const fn decode_structure_bounds(coordinates: &[i32; 6]) -> abi::StructureBounds {
+    abi::StructureBounds {
+        min: Pos {
+            x: coordinates[0],
+            y: coordinates[1],
+            z: coordinates[2],
+        },
+        max: Pos {
+            x: coordinates[3],
+            y: coordinates[4],
+            z: coordinates[5],
+        },
+    }
+}
+
+#[test]
+fn structure_bounds_query_filters_starts_and_caps_pieces() {
+    use pumpkin_nbt::tag::NbtTag;
+    let mut tags = NbtCompound::new();
+    let mut start = abi::StructureBounds::default();
+    let mut pieces = [abi::StructureBounds::default(); 1];
+    assert_eq!(
+        read_structure_bounds(&tags, "minecraft:igloo", 0, &mut start, &mut pieces),
+        -1
+    );
+    let entries = ["minecraft:monument", "minecraft:igloo"]
+        .into_iter()
+        .map(|id| {
+            let mut entry = NbtCompound::new();
+            entry.put_string("id", id.to_owned());
+            entry.put(
+                "boxes",
+                NbtTag::IntArray(vec![
+                    -8, 0, -8, 20, 40, 20, 0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15,
+                ]),
+            );
+            NbtTag::Compound(entry)
+        })
+        .collect();
+    tags.put_list(pumpkin_world::chunk::STRUCTURE_BOUNDS_TAG, entries);
+    assert_eq!(
+        read_structure_bounds(&tags, "minecraft:igloo", 0, &mut start, &mut pieces),
+        2
+    );
+    assert_eq!(start.min.x, -8);
+    assert_eq!(start.max.y, 40);
+    assert_eq!(pieces[0].min.z, 2);
+    assert_eq!(pieces[0].max.x, 3);
+    assert_eq!(
+        read_structure_bounds(&tags, "minecraft:igloo", 1, &mut start, &mut pieces),
+        -3
+    );
+    assert_eq!(
+        read_structure_bounds(
+            &tags,
+            "minecraft:village_plains",
+            0,
+            &mut start,
+            &mut pieces
+        ),
+        -3
+    );
 }
 
 unsafe extern "C" fn biome_water_color(raw: WorldRef, pos: Pos) -> i32 {
@@ -1018,12 +1185,24 @@ fn landing_column(
 }
 
 unsafe extern "C" fn safe_landing_y(raw: WorldRef, x: i32, z: i32) -> i32 {
-    use pumpkin_world::{chunk::ChunkHeightmapType, level::SyncChunk};
-
-    // SAFETY: the caller borrows the world for the duration of this call.
+    // SAFETY: the world is borrowed for the duration of this call.
     let Some(world) = (unsafe { world(raw) }) else {
         return i32::MIN;
     };
+    scan_landing_y(world, x, z, true)
+}
+
+unsafe extern "C" fn safe_landing_y_loaded(raw: WorldRef, x: i32, z: i32) -> i32 {
+    // SAFETY: the world is borrowed for the duration of this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return i32::MIN;
+    };
+    scan_landing_y(world, x, z, false)
+}
+
+fn scan_landing_y(world: &World, x: i32, z: i32, allow_fetch: bool) -> i32 {
+    use pumpkin_world::{chunk::ChunkHeightmapType, level::SyncChunk};
+
     let pos = BlockPos::new(x, 0, z);
     if !World::is_valid_horizontally(pos)
         || !lock(&world.worldborder).is_within_bounds(f64::from(x) + 0.5, f64::from(z) + 0.5, -0.3)
@@ -1045,6 +1224,9 @@ unsafe extern "C" fn safe_landing_y(raw: WorldRef, x: i32, z: i32) -> i32 {
     };
     if let Some(y) = world.level.read_chunk_sync(&chunk_pos, scan) {
         return y.unwrap_or(i32::MIN);
+    }
+    if !allow_fetch {
+        return i32::MIN;
     }
     let (Some(server), Ok(permit)) = (world.server.upgrade(), LANDING_FETCH.try_acquire()) else {
         return i32::MIN;
@@ -1068,6 +1250,46 @@ unsafe extern "C" fn safe_landing_y(raw: WorldRef, x: i32, z: i32) -> i32 {
 #[cfg(test)]
 mod landing_tests {
     use super::*;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn loaded_landing_does_not_fetch_missing_chunks() -> Result<(), Box<dyn std::error::Error>>
+    {
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{data::VanillaData, server::Server};
+
+        let root =
+            std::env::temp_dir().join(format!("mmc-loaded-landing-{}", uuid::Uuid::new_v4()));
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        let pos = BlockPos::new(100_000, 0, 100_000);
+        let chunk = pos.chunk_position();
+        assert!(!world.level.loaded_chunks.contains_key(&chunk));
+        assert_eq!(
+            // SAFETY: the world remains alive for the call.
+            unsafe {
+                safe_landing_y_loaded(std::ptr::from_ref(world.as_ref()).cast(), 100_000, 100_000)
+            },
+            i32::MIN
+        );
+        assert!(!world.level.loaded_chunks.contains_key(&chunk));
+        server.shutdown().await;
+        drop(world);
+        drop(server);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
 
     fn column(blocks: &[&Block], surface: i32) -> Option<i32> {
         landing_column(0, blocks.len() as i32 - 1, surface, |y| {
@@ -1185,6 +1407,7 @@ pub struct Registration {
     item_extract_plan: Option<abi::ContainerExtractPlanFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
+    item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     random_tick: Option<abi::ContentRandomTick>,
     comparator_output: Option<abi::ContentComparatorOutput>,
     physics: Option<content::BlockPhysics>,
@@ -1204,6 +1427,7 @@ pub struct ItemRegistration {
     max_damage: Option<u16>,
     components: Vec<(DataComponent, Box<dyn DataComponentImpl>)>,
     bucket_mob: Option<String>,
+    fluid_pair: Option<FluidIdentity>,
     egg_mob: Option<String>,
     arrow: Option<ArrowRegistration>,
     crafting_remainder: Option<String>,
@@ -1222,10 +1446,13 @@ pub struct RegisteredState {
     comparator_output: Option<u8>,
     luminance: Option<u8>,
     face_support: Option<u8>,
+    connections: Option<content::ConnectionOverrides>,
     predicates: Option<content::StatePredicates>,
     water_fill: Option<bool>,
     pub physical: &'static BlockState,
     pub(crate) shape: Vec<pumpkin_util::math::boundingbox::BoundingBox>,
+    outline_shape: Option<Vec<pumpkin_util::math::boundingbox::BoundingBox>>,
+    collision_callback: Option<abi::ContentCollisionShape>,
     pub(crate) visual: content_pack::StateAssets,
 }
 
@@ -1250,6 +1477,7 @@ struct RuntimeBlock {
     item_extract_plan: Option<abi::ContainerExtractPlanFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
+    item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     landing_damage_multiplier: Option<f32>,
 }
 
@@ -1263,6 +1491,7 @@ struct NativePlacement {
 #[cfg_attr(test, derive(Default))]
 struct Runtime {
     blocks: HashMap<u16, RuntimeBlock>,
+    collision_callbacks: HashMap<u32, abi::ContentCollisionShape>,
     protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
     overlays: HashMap<u32, content_pack::OverlayModel>,
     ticks: BTreeMap<usize, abi::ContentTick>,
@@ -1498,6 +1727,127 @@ fn block_id_exists(staging: &crate::Staging<'_>, id: &str) -> bool {
         || pending.items.iter().any(|(_, i)| i.id == id)
 }
 
+const MAX_NATIVE_SHAPE_BOXES: usize = 32;
+
+fn fractional_shape(
+    boxes: &[abi::CollisionBox],
+) -> Option<Vec<pumpkin_util::math::boundingbox::BoundingBox>> {
+    if boxes.len() > MAX_NATIVE_SHAPE_BOXES {
+        return None;
+    }
+    boxes
+        .iter()
+        .map(|bounds| {
+            if (0..3).any(|axis| {
+                let min = bounds.min[axis];
+                let max = bounds.max[axis];
+                !min.is_finite() || !max.is_finite() || min >= max || min < -1.0 || max > 2.0
+            }) {
+                return None;
+            }
+            let [x1, y1, z1] = bounds.min;
+            let [x2, y2, z2] = bounds.max;
+            Some(pumpkin_util::math::boundingbox::BoundingBox::new(
+                Vector3::new(x1, y1, z1),
+                Vector3::new(x2, y2, z2),
+            ))
+        })
+        .collect()
+}
+
+#[test]
+#[expect(clippy::panic, reason = "fixture assertions")]
+fn fractional_shape_preserves_exact_bounds_and_empty_shapes() {
+    let bounds = abi::CollisionBox {
+        min: [1.5 / 16.0, -9.0 / 16.0, 4.5 / 16.0],
+        max: [14.5 / 16.0, 1.0 / 16.0, 17.0 / 16.0],
+    };
+    let Some(shape) = fractional_shape(&[bounds]) else {
+        panic!("valid fractional bounds rejected");
+    };
+    assert_eq!([shape[0].min.x, shape[0].min.y, shape[0].min.z], bounds.min);
+    assert_eq!([shape[0].max.x, shape[0].max.y, shape[0].max.z], bounds.max);
+    assert_eq!(fractional_shape(&[]).map(|boxes| boxes.len()), Some(0));
+    assert!(
+        fractional_shape(&[abi::CollisionBox {
+            min: [f64::NAN, 0.0, 0.0],
+            max: [1.0; 3],
+        }])
+        .is_none()
+    );
+}
+
+unsafe extern "C" fn set_state_shapes(
+    reg: Reg,
+    id: Str,
+    collision: *const abi::CollisionBox,
+    collision_count: usize,
+    outline: *const abi::CollisionBox,
+    outline_count: usize,
+    callback: Option<abi::ContentCollisionShape>,
+) -> i32 {
+    if collision_count > MAX_NATIVE_SHAPE_BOXES
+        || outline_count > MAX_NATIVE_SHAPE_BOXES
+        || (collision_count != 0 && collision.is_null())
+        || (outline_count != 0 && outline.is_null())
+    {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration, selector and nonempty arrays are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let collision = if collision_count == 0 {
+        &[]
+    } else {
+        // SAFETY: the mod passes `collision_count` readable boxes for this call.
+        unsafe { std::slice::from_raw_parts(collision, collision_count) }
+    };
+    let outline = if outline_count == 0 {
+        &[]
+    } else {
+        // SAFETY: the mod passes `outline_count` readable boxes for this call.
+        unsafe { std::slice::from_raw_parts(outline, outline_count) }
+    };
+    let (Some(collision), Some(outline)) = (fractional_shape(collision), fractional_shape(outline))
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    let Some(state) = staged_exact_state(&mut staging.content, id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if state.outline_shape.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    if state.visual.glass_render.is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    state.shape = collision;
+    state.outline_shape = Some(outline);
+    state.collision_callback = callback;
+    code::OK
+}
+
+fn entity_collision_shape(
+    world: &World,
+    position: BlockPos,
+    state: BlockStateId,
+    entity: &dyn EntityBase,
+) -> Option<Vec<pumpkin_util::math::boundingbox::BoundingBox>> {
+    let callback = RUNTIME.get()?.collision_callbacks.get(&state.as_u32())?;
+    let context = abi::CollisionContext {
+        world: ptr::from_ref(world).cast(),
+        entity: ptr::from_ref(&entity).cast(),
+        position: abi_pos(position),
+        state: state.as_u32(),
+        feet_y: entity.get_entity().pos.load().y,
+        sneaking: entity.get_entity().is_sneaking(),
+        is_player: entity.get_player().is_some(),
+    };
+    let mut out = [abi::CollisionBox::default(); MAX_NATIVE_SHAPE_BOXES];
+    // SAFETY: the mod's registered callback receives a live borrowed context and writable buffer.
+    let count = unsafe { callback(&raw const context, out.as_mut_ptr(), out.len()) };
+    fractional_shape(out.get(..count)?)
+}
+
 #[allow(clippy::too_many_lines)]
 unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition) -> i32 {
     // SAFETY: the host owns staging and the definition is borrowed by the registration call.
@@ -1561,10 +1911,13 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
             comparator_output: None,
             luminance: None,
             face_support: None,
+            connections: None,
             predicates: None,
             water_fill: None,
             physical,
             shape,
+            outline_shape: None,
+            collision_callback: None,
             visual: content_pack::StateAssets {
                 model: model.into(),
                 rotating_model: rotating.into(),
@@ -1602,6 +1955,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         item_extract_plan: None,
         item_output: None,
         item_output_candidates: None,
+        item_output_view: None,
         physics: None,
         landing_damage_multiplier: None,
         fire: None,
@@ -1718,11 +2072,36 @@ unsafe extern "C" fn add_item_output_candidates(
     code::OK
 }
 
+unsafe extern "C" fn add_item_output_view(
+    reg: Reg,
+    block: Str,
+    page: abi::ItemOutputPageFn,
+    limit: abi::ItemOutputLimitFn,
+) -> i32 {
+    if reg.is_null() || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and block id are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), block.str()) };
+    let Some(block) = staging.content.iter_mut().find(|entry| entry.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.item_output_candidates.is_none() {
+        return code::INVALID_DEFINITION;
+    }
+    if block.item_output_view.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.item_output_view = Some((page, limit));
+    code::OK
+}
+
 pub static ITEM_INPUT: abi::ItemInputV1 = abi::ItemInputV1 {
     size: size_of::<abi::ItemInputV1>(),
     add: add_item_input,
     add_output: add_item_output,
     add_output_candidates: add_item_output_candidates,
+    add_output_view: add_item_output_view,
 };
 
 unsafe extern "C" fn collect_item_output_candidate(ctx: *mut c_void, key: u64, _: Str) {
@@ -1861,7 +2240,33 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     set: set_block_physics,
     set_landing_damage_multiplier,
     set_state_predicates,
+    set_connection_overrides,
 };
+
+unsafe extern "C" fn set_connection_overrides(
+    reg: Reg,
+    id: Str,
+    pane_mask: u8,
+    pane_values: u8,
+    wall_mask: u8,
+    wall_values: u8,
+) -> i32 {
+    let Some(connections) =
+        content::ConnectionOverrides::new(pane_mask, pane_values, wall_mask, wall_values)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: registration and identifier are borrowed for the call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(state) = staged_exact_state(&mut staging.content, id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if state.connections.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    state.connections = Some(connections);
+    code::OK
+}
 
 fn decode_state_predicates(
     piston: u8,
@@ -2242,6 +2647,7 @@ unsafe extern "C" fn set_glass_render(reg: Reg, id: Str, layer: u8) -> i32 {
             || state.physical.collision_shapes != Block::GLASS.default_state.collision_shapes
             || state.physical.outline_shapes != Block::GLASS.default_state.outline_shapes
             || !state.shape.is_empty()
+            || state.outline_shape.is_some()
             || state.visual.model.is_empty()
             || !state.visual.rotating_model.is_empty()
     }) {
@@ -2341,6 +2747,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         max_damage: None,
         components: Vec::new(),
         bucket_mob: None,
+        fluid_pair: None,
         egg_mob: None,
         arrow: None,
         crafting_remainder: None,
@@ -2582,6 +2989,125 @@ unsafe extern "C" fn bind_fish_bucket(reg: Reg, item: Str, mob: Str) -> i32 {
     code::OK
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct FluidIdentity {
+    source: String,
+    flowing: String,
+    bucket: String,
+}
+
+impl FluidIdentity {
+    fn new(source: &str, flowing: &str, bucket: &str) -> Option<Self> {
+        let (namespace, _) = bucket.split_once(':')?;
+        if source == flowing
+            || ![source, flowing, bucket].into_iter().all(crate::valid_id)
+            || ![source, flowing]
+                .into_iter()
+                .all(|id| id.split_once(':').is_some_and(|(ns, _)| ns == namespace))
+        {
+            return None;
+        }
+        Some(Self {
+            source: source.into(),
+            flowing: flowing.into(),
+            bucket: bucket.into(),
+        })
+    }
+
+    fn matches(&self, id: &str, by_bucket: bool) -> bool {
+        if by_bucket {
+            self.bucket == id
+        } else {
+            self.source == id || self.flowing == id
+        }
+    }
+
+    fn conflicts(&self, other: &Self) -> bool {
+        self.matches(&other.source, false)
+            || self.matches(&other.flowing, false)
+            || self.matches(&other.bucket, true)
+    }
+}
+
+static FLUID_IDENTITIES: OnceLock<Vec<FluidIdentity>> = OnceLock::new();
+
+pub unsafe extern "C" fn register_fluid_pair(
+    reg: Reg,
+    source: Str,
+    flowing: Str,
+    bucket: Str,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registrar and identifiers are borrowed for this call.
+    let (staging, source, flowing, bucket) = unsafe {
+        (
+            native::staging(reg),
+            source.str(),
+            flowing.str(),
+            bucket.str(),
+        )
+    };
+    let Some(pair) = FluidIdentity::new(source, flowing, bucket) else {
+        return code::INVALID_DEFINITION;
+    };
+    let pending = lock(&PENDING);
+    if staging
+        .content_items
+        .iter()
+        .chain(pending.items.iter().map(|(_, item)| item))
+        .filter_map(|item| item.fluid_pair.as_ref())
+        .any(|other| other.conflicts(&pair))
+    {
+        return code::DUPLICATE_ID;
+    }
+    let Some(item) = staging
+        .content_items
+        .iter_mut()
+        .find(|item| item.id == bucket)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    item.fluid_pair = Some(pair);
+    code::OK
+}
+
+pub unsafe extern "C" fn fluid_identity(id: Str, by_bucket: bool, out: Sink) -> bool {
+    // SAFETY: the identifier is borrowed for this call.
+    let id = unsafe { id.str() };
+    let Some(pair) = FLUID_IDENTITIES
+        .get()
+        .and_then(|pairs| pairs.iter().find(|pair| pair.matches(id, by_bucket)))
+    else {
+        return false;
+    };
+    for (key, value) in [(0, &pair.source), (1, &pair.flowing), (2, &pair.bucket)] {
+        // SAFETY: the sink and string are borrowed for this synchronous call.
+        unsafe { (out.put)(out.ctx, key, Str::from(value.as_str())) };
+    }
+    true
+}
+
+#[test]
+#[expect(clippy::panic, reason = "fixture assertions")]
+fn fluid_identity_rejects_alias_collisions_and_matches_both_variants() {
+    let Some(pair) = FluidIdentity::new("test:oil", "test:flowing_oil", "test:oil_bucket") else {
+        panic!("valid fluid pair");
+    };
+    assert!(pair.matches("test:oil", false));
+    assert!(pair.matches("test:flowing_oil", false));
+    assert!(pair.matches("test:oil_bucket", true));
+    assert!(!pair.matches("test:oil_bucket", false));
+    assert!(FluidIdentity::new("test:oil", "test:oil", "test:oil_bucket").is_none());
+    assert!(FluidIdentity::new("other:oil", "test:flowing_oil", "test:oil_bucket").is_none());
+    let Some(other) = FluidIdentity::new("test:flowing_oil", "test:other", "test:other_bucket")
+    else {
+        panic!("valid overlapping fluid pair");
+    };
+    assert!(pair.conflicts(&other));
+}
+
 #[derive(Default)]
 struct FishBucketRegistry {
     by_mob: HashMap<String, &'static Item>,
@@ -2623,6 +3149,20 @@ unsafe extern "C" fn bind_spawn_egg(reg: Reg, item: Str, mob: Str) -> i32 {
     }
     entry.egg_mob = Some(mob.to_owned());
     code::OK
+}
+
+unsafe extern "C" fn spawn_egg(raw: WorldRef, pos: Pos, stack: Str) -> bool {
+    if stack.len == 0 || stack.ptr.is_null() {
+        return false;
+    }
+    // SAFETY: the caller borrows the world and stack for this call.
+    let (Some(world), Some(stack)) = (
+        unsafe { world(raw) }.and_then(shared),
+        crate::stacks::read_stack(stack),
+    ) else {
+        return false;
+    };
+    pumpkin_core::item::items::spawn_egg::spawn_egg_at(&stack, &world, block_pos(pos))
 }
 
 struct SpawnEggRegistry(HashMap<u16, String>);
@@ -3283,6 +3823,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 physical: state.physical,
                 luminance: state.luminance,
                 face_support: state.face_support,
+                connections: state.connections,
                 predicates: state.predicates.clone().unwrap_or_default(),
                 water_fill: state.water_fill,
                 random_ticks: block.random_tick.is_some()
@@ -3352,6 +3893,14 @@ fn open_registry(
         },
     )?;
     for (_, block) in blocks.iter() {
+        let registered = registry
+            .block(&block.id)
+            .ok_or_else(|| io::Error::other("custom block missing after registration"))?;
+        for (state, definition) in registered.states.iter().zip(&block.states) {
+            if let Some(outline) = &definition.outline_shape {
+                registry.set_outline_shape(state.id, outline.clone())?;
+            }
+        }
         if let Some(ids) = &block.copper_ids {
             registry.add_copper_family(ids.each_ref().map(String::as_str))?;
         }
@@ -3465,6 +4014,10 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         .iter_mut()
         .filter_map(|(_, item)| item.arrow.take().map(|arrow| (item.id.clone(), arrow)))
         .collect();
+    let fluid_identities = items
+        .iter_mut()
+        .filter_map(|(_, item)| item.fluid_pair.take())
+        .collect();
     let (item_definitions, item_assets) = split_items(items);
     let registry = open_registry(path, &mut blocks, &item_definitions)?;
     for item in &item_assets {
@@ -3472,6 +4025,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     }
     let mut runtime = Runtime {
         blocks: HashMap::new(),
+        collision_callbacks: HashMap::new(),
         protected_breaks,
         overlays: HashMap::new(),
         ticks,
@@ -3502,6 +4056,13 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         let entry = registry
             .block(&block.id)
             .ok_or_else(|| io::Error::other("custom block missing after registration"))?;
+        for (state, definition) in entry.states.iter().zip(&block.states) {
+            if let Some(callback) = definition.collision_callback {
+                runtime
+                    .collision_callbacks
+                    .insert(state.id.as_u32(), callback);
+            }
+        }
         runtime.blocks.insert(
             entry.id.as_u16(),
             RuntimeBlock {
@@ -3524,6 +4085,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 item_extract_plan: block.item_extract_plan,
                 item_output: block.item_output,
                 item_output_candidates: block.item_output_candidates,
+                item_output_view: block.item_output_view,
                 landing_damage_multiplier: block.landing_damage_multiplier,
             },
         );
@@ -3540,6 +4102,9 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         });
     }
     registry.install()?;
+    if FLUID_IDENTITIES.set(fluid_identities).is_err() {
+        return Err(io::Error::other("fluid identities already installed"));
+    }
     install_fish_buckets(fish_buckets)?;
     install_spawn_eggs(spawn_eggs)?;
     install_arrow_ammo(arrow_ammo)?;
@@ -3559,10 +4124,13 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
 fn install_runtime(runtime: Runtime) -> io::Result<()> {
     let has_conversion = !runtime.conversion.is_empty();
     let has_native_block_loot = !runtime.native_block_loot.is_empty();
+    let has_collision_callbacks = !runtime.collision_callbacks.is_empty();
     if RUNTIME.set(runtime).is_err()
         || !install_content_behaviour(Arc::new(Behaviour))
         || !crate::interaction::install()
         || !install_entity_added_hook(on_entity_added)
+        || (has_collision_callbacks
+            && !pumpkin_core::world::install_entity_collision_shape(entity_collision_shape))
         || !pumpkin_core::world::game_event::install_game_event_observer(
             crate::entities::observe_game_event,
         )
@@ -3806,6 +4374,10 @@ pub fn item_insert_plan(block: &Block) -> Option<abi::ContainerInsertPlanFn> {
 
 pub fn item_extract_plan(block: &Block) -> Option<abi::ContainerExtractPlanFn> {
     runtime_block(block.id)?.item_extract_plan
+}
+
+pub fn item_output_view(block: &Block) -> Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)> {
+    runtime_block(block.id)?.item_output_view
 }
 
 fn runtime_block(id: BlockId) -> Option<&'static RuntimeBlock> {
@@ -4969,6 +5541,92 @@ unsafe extern "C" fn content_entity_snapshot(
     // SAFETY: bytes and the sink are live until the synchronous call returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
+}
+
+unsafe extern "C" fn lectern_book_snapshot(
+    raw: WorldRef,
+    pos: Pos,
+    state: *mut u32,
+    incarnation: *mut u64,
+    page: *mut i32,
+    out: Sink,
+) -> bool {
+    // SAFETY: the world and distinct output pointers are borrowed for the call.
+    let (Some(world), Some(state), Some(incarnation), Some(page)) = (unsafe {
+        (
+            world(raw),
+            state.as_mut(),
+            incarnation.as_mut(),
+            page.as_mut(),
+        )
+    }) else {
+        return false;
+    };
+    if world.level.cancel_token.is_cancelled()
+        || world
+            .get_block_state_id_if_loaded(&block_pos(pos))
+            .is_none()
+    {
+        return false;
+    }
+    let Some((current, identity, current_page, book)) =
+        world.lectern_book_snapshot(&block_pos(pos))
+    else {
+        return false;
+    };
+    let bytes = Nbt::from(book).write_canonical();
+    if bytes.len() > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    *state = current.as_u32();
+    *incarnation = identity;
+    *page = current_page;
+    // SAFETY: the stack bytes are borrowed by the synchronous sink.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+unsafe extern "C" fn compare_lectern_book(
+    raw: WorldRef,
+    pos: Pos,
+    state: u32,
+    incarnation: u64,
+    expected_page: i32,
+    expected: Str,
+    replacement: Str,
+    page: i32,
+) -> bool {
+    if expected.len > abi::MAX_STACK_BYTES || replacement.len > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: world and NBT are borrowed for this call.
+    let (Some(world), Some(expected), Some(saved)) = (unsafe {
+        (
+            world(raw).and_then(shared),
+            read_nbt(expected.bytes()),
+            read_nbt(replacement.bytes()),
+        )
+    }) else {
+        return false;
+    };
+    let (Some(state), Some(book)) = (
+        BlockStateId::from_runtime_id(state),
+        crate::stacks::read_stack(replacement),
+    ) else {
+        return false;
+    };
+    if world.level.cancel_token.is_cancelled() || book.to_nbt().as_ref() != Some(&saved) {
+        return false;
+    }
+    world.compare_lectern_book(
+        &block_pos(pos),
+        state,
+        incarnation,
+        expected_page,
+        &expected,
+        book,
+        page,
+    )
 }
 
 unsafe extern "C" fn compare_content_entity(
@@ -6925,6 +7583,7 @@ mod tests {
                 physical: Block::STONE.default_state,
                 luminance: None,
                 face_support: None,
+                connections: None,
                 predicates: pumpkin_data::content::StatePredicates::default(),
                 water_fill: None,
                 random_ticks: false,
@@ -7922,7 +8581,10 @@ mod tests {
                     luminance: None,
                     physical,
                     shape: Vec::new(),
+                    outline_shape: None,
+                    collision_callback: None,
                     face_support: None,
+                    connections: None,
                     predicates: None,
                     water_fill: None,
                     visual: crate::content_pack::StateAssets {
@@ -7951,6 +8613,7 @@ mod tests {
             item_extract_plan: None,
             item_output: None,
             item_output_candidates: None,
+            item_output_view: None,
             random_tick: None,
             comparator_output: None,
             physics: None,
@@ -8224,10 +8887,13 @@ mod tests {
                     comparator_output: None,
                     luminance: None,
                     face_support: None,
+                    connections: None,
                     predicates: None,
                     water_fill: None,
                     physical: Block::STONE.default_state,
                     shape: Vec::new(),
+                    outline_shape: None,
+                    collision_callback: None,
                     visual: crate::content_pack::StateAssets {
                         model: format!("test:block/cube_{index}"),
                         rotating_model: String::new(),
@@ -8262,6 +8928,7 @@ mod tests {
                     item_extract_plan: None,
                     item_output: None,
                     item_output_candidates: None,
+                    item_output_view: None,
                     random_tick: None,
                     comparator_output: None,
                     physics: None,

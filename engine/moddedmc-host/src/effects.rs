@@ -1569,6 +1569,38 @@ unsafe extern "C" fn teams_allow_damage(raw: WorldRef, owner: i32, target: i32) 
     owner.do_teams_allow_damage(target.as_ref())
 }
 
+fn world_pvp_allowed(world: &World) -> bool {
+    world.level_info.load().game_rules.pvp
+        && world
+            .server
+            .upgrade()
+            .is_some_and(|server| server.advanced_config.pvp.enabled)
+}
+
+unsafe extern "C" fn pvp_allowed(raw: WorldRef) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    (unsafe { world(raw) }).is_some_and(world_pvp_allowed)
+}
+
+unsafe extern "C" fn can_harm_player(raw: WorldRef, attacker: i32, target: i32) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    if !world_pvp_allowed(world) {
+        return false;
+    }
+    let (Some(attacker), Some(target)) = (
+        world.get_entity_by_id(attacker),
+        world.get_entity_by_id(target),
+    ) else {
+        return false;
+    };
+    attacker.get_player().is_some()
+        && target.get_player().is_some()
+        && attacker.do_teams_allow_damage(target.as_ref())
+}
+
 unsafe extern "C" fn projectile_left_owner(
     raw: WorldRef,
     owner: i32,
@@ -1691,11 +1723,106 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     custom_explosion_with_fire,
     spawn_visual_lightning,
     custom_particles,
+    pvp_allowed,
+    can_harm_player,
 };
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn player_harm_respects_live_pvp_and_friendly_fire()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{
+            data::VanillaData,
+            net::{ClientPlatform, GameProfile, PlayerConfig, SimulatedPlayerClient},
+            world::scoreboard::{CollisionRule, NameTagVisibility, Team},
+        };
+        use pumpkin_data::game_rules::{GameRule, GameRuleValue};
+        use pumpkin_util::{GameMode, text::color::NamedColor};
+
+        let root = std::env::temp_dir().join(format!("mmc-pvp-{}", Uuid::new_v4()));
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        let make_player = |name: &str| {
+            Arc::new(Player::new(
+                Arc::new(ClientPlatform::SimulatedPlayer(
+                    SimulatedPlayerClient::default(),
+                )),
+                GameProfile {
+                    id: Uuid::new_v4(),
+                    name: name.into(),
+                    properties: Arc::new(Vec::new()).into(),
+                    profile_actions: None,
+                },
+                PlayerConfig::default(),
+                &world,
+                GameMode::Survival,
+            ))
+        };
+        let attacker = make_player("PvpAttacker");
+        let target = make_player("PvpTarget");
+        world.add_player(&attacker)?;
+        world.add_player(&target)?;
+        let raw = Arc::as_ptr(&world).cast();
+        let query = || {
+            // SAFETY: the world remains alive for both queries.
+            unsafe {
+                (
+                    pvp_allowed(raw),
+                    can_harm_player(raw, attacker.entity_id(), target.entity_id()),
+                )
+            }
+        };
+        assert_eq!(query(), (true, true));
+        assert!(world.set_game_rule(&GameRule::Pvp, GameRuleValue::Bool(false)));
+        assert_eq!(query(), (false, false));
+        assert!(world.set_game_rule(&GameRule::Pvp, GameRuleValue::Bool(true)));
+        let mut team = Team {
+            name: "test".into(),
+            display_name: TextComponent::empty(),
+            options: 0,
+            nametag_visibility: NameTagVisibility::Always,
+            collision_rule: CollisionRule::Always,
+            color: NamedColor::White,
+            player_prefix: TextComponent::empty(),
+            player_suffix: TextComponent::empty(),
+            players: vec!["PvpAttacker".into(), "PvpTarget".into()],
+        };
+        world
+            .scoreboard
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .add_team(&world, team.clone());
+        assert_eq!(query(), (true, false));
+        team.options = 1; // Native scoreboard friendly-fire flag.
+        world
+            .scoreboard
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .update_team(&world, team);
+        assert_eq!(query(), (true, true));
+        // SAFETY: the world remains alive for the query.
+        let missing = unsafe { can_harm_player(raw, attacker.entity_id(), -1) };
+        assert!(!missing);
+        server.shutdown().await;
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
 
     #[test]
     fn absorb_experience_orb_rejects_stale_and_mismatched_values()

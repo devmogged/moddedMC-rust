@@ -10,7 +10,9 @@ use crate::{
     storage_policy::{self, Redstone},
 };
 use fastnbt::Value;
-use moddedmc_api::{Player, Pos, content::World, interaction::UseBlock};
+use moddedmc_api::{
+    Player, Pos, content::World, interaction::UseBlock, player_transactions::BlockEntityEdit,
+};
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex},
@@ -461,36 +463,29 @@ pub fn extract(
             continue;
         };
         available = true;
-        let Some(item) = filter
-            .with_count(moved.accepted)
-            .and_then(|raw| Stack::parse(&raw))
-        else {
+        let Some(item) = filter.with_count(moved.accepted) else {
             break;
         };
-        let accepted = player_storage::receive_up_to(
-            api,
-            player,
-            world,
-            target.site,
-            &snapshot,
-            &item,
-            |amount| {
-                if amount == moved.accepted {
-                    return Some(replacement);
-                }
-                let (fresh, bytes, actual) =
-                    target.prepare_move_as(world, &filter, amount, false, Some(player.name()))?;
-                (fresh.state == snapshot.state
-                    && fresh.incarnation == snapshot.incarnation
-                    && fresh.nbt == snapshot.nbt
-                    && actual.accepted == amount)
-                    .then_some(bytes)
-            },
-        );
-        remaining -= accepted;
-        if accepted < moved.accepted {
+        // The storage target owns the extracted items; debit its exact image
+        // together with inventory insertion and any overflow at the player.
+        if !player
+            .with_entity_context(|_, entity| {
+                api.block_overflow_give.give_block(
+                    world,
+                    entity,
+                    &item,
+                    BlockEntityEdit {
+                        position: target.site,
+                        expected: &snapshot,
+                        replacement: &replacement,
+                    },
+                )
+            })
+            .unwrap_or(false)
+        {
             break;
         }
+        remaining -= moved.accepted;
     }
     let moved = wanted - remaining;
     if moved > 0 {
@@ -498,7 +493,7 @@ pub fn extract(
         return Withdrawal::Moved(moved);
     }
     // If a source was available, a failed player/storage transaction is not
-    // a missing resource. In particular, do not offer a craft on full inventory.
+    // a missing resource. In particular, do not offer a craft on a rejected debit.
     // The current monitor cannot extract from external providers. Do not
     // substitute crafting for a resource that is visible there, or for an
     // unavailable network snapshot.

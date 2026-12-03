@@ -18,6 +18,8 @@ pub const DOUBLE_TAP_LEFT: &str = "moddedmc:double_tap/left";
 pub const DOUBLE_TAP_RIGHT: &str = "moddedmc:double_tap/right";
 pub type Action = fn(World<'_>, Entity<'_>, &str, u8);
 static CALLBACK: OnceLock<Action> = OnceLock::new();
+pub type TargetAction = fn(World<'_>, Entity<'_>, Entity<'_>, &str, u8);
+static TARGET_CALLBACK: OnceLock<TargetAction> = OnceLock::new();
 
 #[derive(Clone, Copy)]
 pub struct PlayerActions(InterfacePrefix<abi::PlayerActionsV1>);
@@ -37,6 +39,47 @@ pub fn require() -> Result<PlayerActions, InterfaceUnavailable> {
 }
 
 impl PlayerActions {
+    pub fn require_target(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::PlayerActionsV1, add_target))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:player_actions.add_target",
+                version: 1,
+            })
+    }
+
+    pub fn add_target(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+        translation: &str,
+        key: &str,
+        phases: u8,
+        callback: TargetAction,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::PlayerActionsV1, add_target))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        if !std::ptr::fn_addr_eq(*TARGET_CALLBACK.get_or_init(|| callback), callback) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the checked extension includes add_target; all arguments are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_target).read())(
+                reg.reg,
+                id.into(),
+                translation.into(),
+                key.into(),
+                phases,
+                dispatch_target,
+            )
+        })
+    }
+
     pub fn add(
         self,
         reg: &mut Registry<'_>,
@@ -94,6 +137,26 @@ impl PlayerActions {
             ((&raw const (*api).subscribe).read())(reg.reg, id.into(), phases, dispatch)
         })
     }
+}
+
+unsafe extern "C" fn dispatch_target(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    target: abi::EntityRef,
+    id: abi::Str,
+    phase: u8,
+) {
+    guard("target action", (), || {
+        if let (Some(world), Some(player), Some(target), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(player),
+            Entity::borrowed(target),
+            TARGET_CALLBACK.get(),
+        ) {
+            // SAFETY: the host borrows the registered id for the callback.
+            callback(world, player, target, unsafe { id.str() }, phase);
+        }
+    });
 }
 
 unsafe extern "C" fn dispatch(

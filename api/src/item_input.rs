@@ -42,6 +42,11 @@ pub struct OutputQuery<'a> {
 type OutputCandidates = fn(OutputQuery<'_>, &mut dyn FnMut(u32));
 static OUTPUT_CANDIDATES: OnceLock<OutputCandidates> = OnceLock::new();
 
+type OutputPage = fn(OutputQuery<'_>, u32, u32, &mut dyn FnMut(u32, &[u8])) -> Option<u32>;
+type OutputLimit = fn(OutputQuery<'_>, u32) -> u32;
+static OUTPUT_PAGE: OnceLock<OutputPage> = OnceLock::new();
+static OUTPUT_LIMIT: OnceLock<OutputLimit> = OnceLock::new();
+
 pub fn require() -> Result<ItemInput, InterfaceUnavailable> {
     // SAFETY: this is the published table type for moddedmc:item_input v1.
     unsafe {
@@ -55,6 +60,49 @@ pub fn require() -> Result<ItemInput, InterfaceUnavailable> {
 }
 
 impl ItemInput {
+    pub fn require_output_view(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ItemInputV1, add_output_view))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::ITEM_INPUT,
+                version: 1,
+            })
+    }
+
+    /// Register a live physical output view after registering sparse candidates.
+    /// Page receives start and maximum slots and returns the current total.
+    pub fn register_output_view(
+        self,
+        registry: &mut Registry<'_>,
+        blocks: &[&str],
+        page: OutputPage,
+        limit: OutputLimit,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ItemInputV1, add_output_view))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        OUTPUT_PAGE
+            .set(page)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        OUTPUT_LIMIT
+            .set(limit)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        for block in blocks {
+            // SAFETY: the checked table extension and registration borrows are live.
+            RegistrationError::from_code(unsafe {
+                ((*api).add_output_view)(
+                    registry.reg,
+                    abi::Str::from(*block),
+                    output_page,
+                    output_limit,
+                )
+            })?;
+        }
+        Ok(())
+    }
+
     /// Register one callback for the listed blocks after adding them to the registry.
     pub fn register(
         self,
@@ -171,6 +219,64 @@ impl ItemInput {
     }
 }
 
+unsafe extern "C" fn output_page(
+    raw: abi::WorldRef,
+    position: Pos,
+    state: u32,
+    face: u8,
+    start: u32,
+    max: u32,
+    out: abi::Sink,
+) -> i32 {
+    let (Some(world), Some(callback)) = (World::borrowed(raw), OUTPUT_PAGE.get()) else {
+        return -1;
+    };
+    catch_unwind(|| {
+        callback(
+            OutputQuery {
+                world,
+                position,
+                state,
+                face,
+            },
+            start,
+            max,
+            &mut |slot, stack| {
+                // SAFETY: the host borrows the stack synchronously.
+                unsafe { (out.put)(out.ctx, u64::from(slot), abi::Str::new(stack)) };
+            },
+        )
+    })
+    .ok()
+    .flatten()
+    .and_then(|count| i32::try_from(count).ok())
+    .unwrap_or(-1)
+}
+
+unsafe extern "C" fn output_limit(
+    raw: abi::WorldRef,
+    position: Pos,
+    state: u32,
+    face: u8,
+    slot: u32,
+) -> u32 {
+    let (Some(world), Some(callback)) = (World::borrowed(raw), OUTPUT_LIMIT.get()) else {
+        return 0;
+    };
+    catch_unwind(|| {
+        callback(
+            OutputQuery {
+                world,
+                position,
+                state,
+                face,
+            },
+            slot,
+        )
+    })
+    .unwrap_or_default()
+}
+
 unsafe extern "C" fn output_candidates(
     raw: abi::WorldRef,
     position: Pos,
@@ -267,7 +373,8 @@ mod tests {
             std::mem::offset_of!(abi::ItemInputV1, add_output_candidates),
             24
         );
-        assert_eq!(std::mem::size_of::<abi::ItemInputV1>(), 32);
+        assert_eq!(std::mem::offset_of!(abi::ItemInputV1, add_output_view), 32);
+        assert_eq!(std::mem::size_of::<abi::ItemInputV1>(), 40);
         let old = ItemInput(InterfacePrefix {
             ptr: std::ptr::null(),
             size: 16,

@@ -63,6 +63,7 @@ pub(crate) struct Config {
     pub replace_when_decayed: bool,
     pub disable_conversion: bool,
     pub power_comparators: bool,
+    pub team_loot: bool,
     pub blast_resistance: ResistanceMode,
     pub break_mode: BreakMode,
     pub report_unresolved_tables: bool,
@@ -77,6 +78,7 @@ impl Default for Config {
             replace_when_decayed: false,
             disable_conversion: false,
             power_comparators: true,
+            team_loot: false,
             blast_resistance: ResistanceMode::None,
             break_mode: BreakMode::Default,
             report_unresolved_tables: true,
@@ -187,6 +189,10 @@ impl Config {
             }
             if key == "power_comparators" {
                 config.power_comparators = parse_bool(value)?;
+                continue;
+            }
+            if key == "team_loot" {
+                config.team_loot = parse_bool(value)?;
                 continue;
             }
             if key == "blast_resistance" {

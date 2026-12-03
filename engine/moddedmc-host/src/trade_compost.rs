@@ -8,12 +8,17 @@ use pumpkin_core::{
     },
     entity::passive::wandering_trader::{RegisteredWanderingTrade, register_wandering_trades},
 };
+use pumpkin_data::{
+    item::Item,
+    item_stack::{VanillaItemOverride, register_vanilla_item_override},
+};
 
 use crate::{content, native::staging};
 
 #[derive(Default)]
 pub struct Registration {
     compost: Vec<(String, f32)>,
+    vanilla_overrides: Vec<(&'static Item, VanillaItemOverride)>,
     trades: Vec<RegisteredWanderingTrade>,
     villager_trades: Vec<RegisteredVillagerTrade>,
 }
@@ -22,6 +27,69 @@ pub static COMPOSTABILITY: abi::CompostabilityV1 = abi::CompostabilityV1 {
     size: size_of::<abi::CompostabilityV1>(),
     register: stage_compost,
 };
+
+pub static VANILLA_ITEM_OVERRIDES: abi::VanillaItemOverridesV1 = abi::VanillaItemOverridesV1 {
+    size: size_of::<abi::VanillaItemOverridesV1>(),
+    compost: stage_vanilla_compost,
+    fuel: stage_vanilla_fuel,
+    remainder: stage_vanilla_remainder,
+};
+
+fn vanilla_item(id: &str) -> Option<&'static Item> {
+    if !id.starts_with("minecraft:") {
+        return None;
+    }
+    Item::from_registry_key(id)
+        .filter(|item| item.id < Item::VANILLA_COUNT && item.id != Item::AIR.id)
+}
+
+fn stage_override(reg: &mut Registration, item: &str, value: VanillaItemOverride) -> i32 {
+    let Some(item) = vanilla_item(item) else {
+        return code::INVALID_DEFINITION;
+    };
+    reg.vanilla_overrides.push((item, value));
+    code::OK
+}
+
+unsafe extern "C" fn stage_vanilla_compost(reg: Reg, item: Str, chance: f32) -> i32 {
+    if !(0.0..=1.0).contains(&chance) {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the ABI borrows the registrar and identifier for registration.
+    let (stage, item) = unsafe { (staging(reg), item.str()) };
+    stage_override(
+        &mut stage.trade_compost,
+        item,
+        VanillaItemOverride::Compost(chance),
+    )
+}
+
+unsafe extern "C" fn stage_vanilla_fuel(reg: Reg, item: Str, ticks: u16) -> i32 {
+    // SAFETY: the ABI borrows the registrar and identifier for registration.
+    let (stage, item) = unsafe { (staging(reg), item.str()) };
+    stage_override(
+        &mut stage.trade_compost,
+        item,
+        VanillaItemOverride::Fuel(ticks),
+    )
+}
+
+unsafe extern "C" fn stage_vanilla_remainder(reg: Reg, item: Str, remainder: Str) -> i32 {
+    // SAFETY: the ABI borrows the registrar and identifiers for registration.
+    let (stage, item, remainder) = unsafe { (staging(reg), item.str(), remainder.str()) };
+    let remainder = if remainder.is_empty() {
+        None
+    } else if let Some(item) = vanilla_item(remainder) {
+        Some(item)
+    } else {
+        return code::INVALID_DEFINITION;
+    };
+    stage_override(
+        &mut stage.trade_compost,
+        item,
+        VanillaItemOverride::Remainder(remainder),
+    )
+}
 
 pub static WANDERING_TRADES: abi::WanderingTradesV1 = abi::WanderingTradesV1 {
     size: size_of::<abi::WanderingTradesV1>(),
@@ -132,6 +200,9 @@ unsafe extern "C" fn stage_villager_trade(
 }
 
 pub fn commit(reg: Registration) {
+    for (item, value) in reg.vanilla_overrides {
+        register_vanilla_item_override(item, value);
+    }
     for (item, chance) in reg.compost {
         register_compostability(item, chance);
     }
