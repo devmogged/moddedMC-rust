@@ -244,7 +244,7 @@ pub(crate) fn forget(id: i32) {
     }
 }
 
-pub(crate) fn hold_locked_raevyx(id: i32, rider: i32, now: u64) {
+pub(crate) fn hold_locked(id: i32, rider: i32, now: u64) {
     let mut lock = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(session) = lock.as_mut().and_then(|sessions| sessions.get_mut(&id))
         && session.rider == rider
@@ -1146,8 +1146,8 @@ mod tests {
                 ..Session::default()
             },
         );
-        hold_locked_raevyx(id, 1, 11);
-        hold_locked_raevyx(id, 1, 12);
+        hold_locked(id, 1, 11);
+        hold_locked(id, 1, 12);
         assert_eq!(dive_hold(id, 12), 57);
         assert_eq!(dive_hold(id, 14), 0);
         assert_eq!(roll(id, 12), 0.0);
@@ -1393,6 +1393,45 @@ mod tests {
         assert!(airborne(id, 5));
         assert!(motion(kind, id, 1, 6, [0.0; 3], input(false, false)).is_some());
         assert!(airborne(id, 6));
+        forget(id);
+    }
+
+    #[test]
+    fn ignivorus_locked_ride_preserves_ground_and_flight_state() {
+        let kind = "saintsdragons:ignivorus";
+        let id = -1967;
+        let input = |grounded, up| Input {
+            strafe: 0.0,
+            forward: 0.0,
+            yaw: 0.0,
+            pitch: 0.0,
+            sprint: false,
+            up,
+            down: false,
+            grounded,
+            launch_clear: up,
+            near_terrain: false,
+            terrain_altitude: f64::INFINITY,
+            raw_forward: 0.0,
+            raw_strafe: 0.0,
+            wet: false,
+            submerged: false,
+            key_pitch: false,
+            flight_speed: None,
+        };
+        assert!(motion(kind, id, 1, 1, [0.0; 3], input(true, false)).is_none());
+        for now in 2..=4 {
+            hold_locked(id, 1, now);
+        }
+        assert!(motion(kind, id, 1, 5, [0.0, -0.2, 0.0], input(false, false)).is_none());
+        assert!(!airborne(id, 5));
+        assert!(motion(kind, id, 1, 6, [0.0; 3], input(true, true)).is_some());
+        for now in 7..=9 {
+            hold_locked(id, 1, now);
+        }
+        assert!(motion(kind, id, 1, 10, [0.0; 3], input(false, false)).is_some());
+        assert!(airborne(id, 10));
+        assert_eq!(visual_clip(id, 10), Some("takeoff"));
         forget(id);
     }
 
