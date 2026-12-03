@@ -7,6 +7,51 @@ pub(super) const FIRST_PAGE: u8 = 48;
 pub(super) const ID: &str = "sophisticatedbackpacks:battery_upgrade";
 const KEY: &str = "sophisticatedbackpacks:battery";
 
+#[derive(Clone, Copy, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Config {
+    max_input_output: u32,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            max_input_output: 20,
+        }
+    }
+}
+
+impl Config {
+    fn valid(&self) -> bool {
+        (1..=1000).contains(&self.max_input_output)
+    }
+
+    fn rate(&self, bag: &Bag) -> u32 {
+        scaled(bag, self.max_input_output)
+    }
+}
+
+static CONFIG: std::sync::OnceLock<Config> = std::sync::OnceLock::new();
+
+pub(super) fn configure() {
+    CONFIG.get_or_init(
+        || match std::fs::read(moddedmc_api::data_dir().join("battery.json")) {
+            Ok(bytes) => serde_json::from_slice::<Config>(&bytes)
+                .ok()
+                .filter(Config::valid)
+                .unwrap_or_else(|| {
+                    moddedmc_api::warn("Backpacks: invalid battery.json; using release defaults");
+                    Config::default()
+                }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Config::default(),
+            Err(_) => {
+                moddedmc_api::warn("Backpacks: cannot read battery.json; using release defaults");
+                Config::default()
+            }
+        },
+    );
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 pub(super) struct Battery {
     pub stored: u32,
@@ -139,7 +184,7 @@ pub(super) fn capacity(bag: &Bag) -> u32 {
 }
 
 pub(super) fn rate(bag: &Bag) -> u32 {
-    scaled(bag, 20)
+    CONFIG.get().copied().unwrap_or_default().rate(bag)
 }
 
 // shortcut: carried backpacks need a world-aware transactional item energy
@@ -357,5 +402,25 @@ mod tests {
         bag.upgrades[0] = marker("sophisticatedbackpacks:stack_upgrade_starter_tier");
         assert_eq!(capacity(&bag), 150_000);
         assert_eq!(rate(&bag), 300);
+    }
+
+    #[test]
+    fn configured_transfer_rate_scales_without_changing_capacity() {
+        let mut bag = Bag::new(5);
+        let config: Config = serde_json::from_str(r#"{"maxInputOutput":100}"#).unwrap();
+        assert!(config.valid());
+        assert_eq!(config.rate(&bag), 1000);
+        assert_eq!(capacity(&bag), 100_000);
+        bag.upgrades[0] = marker("sophisticatedbackpacks:stack_upgrade_starter_tier");
+        assert_eq!(config.rate(&bag), 1500);
+        assert_eq!(capacity(&bag), 150_000);
+        for (value, valid) in [(0, false), (1, true), (1000, true), (1001, false)] {
+            let config = Config {
+                max_input_output: value,
+            };
+            assert_eq!(config.valid(), valid);
+        }
+        let empty: Config = serde_json::from_str("{}").unwrap();
+        assert_eq!(empty.rate(&bag), 300);
     }
 }

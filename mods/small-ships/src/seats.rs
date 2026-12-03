@@ -32,6 +32,14 @@ impl Seat {
         matches!(self.role, Role::Carriage(slot) if guns & (1 << slot) != 0)
     }
 
+    // Cannonable.java:110-133: per-cannon control belongs to its mapped gunner.
+    pub(crate) fn gunner_slot(self, guns: u16) -> Option<u8> {
+        match self.role {
+            Role::Gunner(slot) if guns & (1 << slot) != 0 => Some(slot),
+            _ => None,
+        }
+    }
+
     pub(crate) fn attachment(self) -> [f64; 3] {
         // Fabric ModEntityTypesImpl.java:68-109: hull height 1.25.
         [self.local[0], self.local[1] + 0.9, self.local[2]]
@@ -283,6 +291,16 @@ mod layout_tests {
         assert_eq!(choose(0, 1 << 5, 1, hit, 0., true, true), Some(0));
         assert_eq!(choose(0, 1 | (1 << 5), 1, hit, 0., true, true), Some(4));
         assert_eq!(choose(0, 0, 0, hit, 0., true, true), Some(0));
+    }
+
+    #[test]
+    fn only_installed_gunner_stations_grant_firing_control() {
+        // Seatable.java:309-315.
+        assert_eq!(by_id(0, 5).unwrap().gunner_slot(1), Some(0));
+        assert_eq!(by_id(0, 5).unwrap().gunner_slot(0), None);
+        assert_eq!(by_id(0, 6).unwrap().gunner_slot(1), None);
+        assert_eq!(by_id(0, 3).unwrap().gunner_slot(1), None);
+        assert_eq!(by_id(0, 0).unwrap().gunner_slot(1), None);
     }
 
     #[test]

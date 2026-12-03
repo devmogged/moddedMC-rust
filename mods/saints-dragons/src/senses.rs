@@ -218,7 +218,38 @@ fn forward(mob: Entity<'_>) -> Option<[f64; 3]> {
     Some([-sy * cp, -sp, cy * cp])
 }
 
-type ProjectilePressure = (u64, Vec<([u8; 16], u64)>);
+#[derive(Default)]
+struct ProjectilePressure {
+    started: Option<u64>,
+    last: Option<u64>,
+    impacts: u32,
+    recent: Vec<([u8; 16], u64)>,
+}
+
+impl ProjectilePressure {
+    // DragonAwarenessMemory.java:113-148: deduplication survives a pressure-window reset.
+    fn record(&mut self, id: Option<[u8; 16]>, now: u64) -> bool {
+        if let Some(id) = id {
+            self.recent.retain(|(_, at)| now.saturating_sub(*at) <= 60);
+            if self.recent.iter().any(|(other, _)| *other == id) {
+                return false;
+            }
+            self.recent.push((id, now));
+            if self.recent.len() > 8 {
+                self.recent.remove(0);
+            }
+        } else if self.last.is_some_and(|at| now.saturating_sub(at) <= 3) {
+            return false;
+        }
+        if self.started.is_none_or(|at| now.saturating_sub(at) > 60) {
+            self.started = Some(now);
+            self.impacts = 0;
+        }
+        self.last = Some(now);
+        self.impacts = self.impacts.saturating_add(1);
+        self.impacts >= 2
+    }
+}
 
 #[derive(Clone, Copy)]
 struct GroundTarget {
@@ -389,31 +420,20 @@ impl Memory {
         self.track = Some(candidate);
     }
 
-    fn projectile_pressure(&mut self, source: [u8; 16], id: [u8; 16], now: u64) {
+    fn projectile_pressure(&mut self, source: [u8; 16], id: Option<[u8; 16]>, now: u64) {
         self.pressure
-            .retain(|_, (start, _)| now.saturating_sub(*start) <= 60);
+            .retain(|_, record| record.last.is_some_and(|at| now.saturating_sub(at) <= 60));
         if self.pressure.len() >= 24
             && !self.pressure.contains_key(&source)
             && let Some(oldest) = self
                 .pressure
                 .iter()
-                .min_by_key(|(_, (start, _))| *start)
+                .min_by_key(|(_, record)| record.last)
                 .map(|(key, _)| *key)
         {
             self.pressure.remove(&oldest);
         }
-        let (_, recent) = self
-            .pressure
-            .entry(source)
-            .or_insert_with(|| (now, Vec::new()));
-        if recent.iter().any(|(other, _)| *other == id) {
-            return;
-        }
-        recent.push((id, now));
-        if recent.len() > 8 {
-            recent.remove(0);
-        }
-        if recent.len() >= 2 {
+        if self.pressure.entry(source).or_default().record(id, now) {
             if self
                 .projectile_threat
                 .is_none_or(|(uuid, until)| uuid == source || now >= until)
@@ -788,7 +808,7 @@ fn remember_projectile(
             tick: now,
         });
         if let Some(uuid) = source {
-            m.projectile_pressure(uuid, direct, now);
+            m.projectile_pressure(uuid, Some(direct), now);
         }
         if !m
             .projectile_observation
@@ -1947,10 +1967,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                         })
                         .unwrap_or(false)
                 });
-            if projectile_impact
-                && let Some(source) = source_uuid
-                && let Some((_, projectile)) = event.source.filter(|(_, uuid)| *uuid != source)
-            {
+            if projectile_impact && let Some(source) = source_uuid {
+                let projectile = event
+                    .source
+                    .filter(|(_, uuid)| *uuid != source)
+                    .map(|(_, uuid)| uuid);
                 memory(mob.id(), |m| m.projectile_pressure(source, projectile, now));
             }
             let recent_attacker = source.is_some_and(|(id, _)| {
@@ -3091,6 +3112,32 @@ mod tests {
         assert_eq!(m.attention.unwrap().expires, 120);
         assert_eq!(m.familiarity.get(&[1; 16]).unwrap().2, 710);
     }
+    #[test]
+    fn projectile_pressure_deduplication_outlives_the_counting_window() {
+        // DragonAwarenessMemory.java:118-148: reset the count after 60 ticks,
+        // but keep individual projectile IDs for 60 ticks after each impact.
+        let mut memory = Memory::default();
+        let source = [9; 16];
+        memory.projectile_pressure(source, Some([1; 16]), 100);
+        memory.projectile_pressure(source, Some([2; 16]), 160);
+        assert_eq!(memory.projectile_threat, Some((source, 360)));
+        memory.projectile_pressure(source, Some([2; 16]), 161);
+        memory.projectile_pressure(source, Some([3; 16]), 161);
+        assert_eq!(memory.projectile_threat, Some((source, 360)));
+        memory.projectile_pressure(source, Some([4; 16]), 162);
+        assert_eq!(memory.projectile_threat, Some((source, 362)));
+    }
+
+    #[test]
+    fn projectile_pressure_without_a_distinct_id_has_a_three_tick_cooldown() {
+        // DragonAwarenessMemory.java:130-133.
+        let mut pressure = ProjectilePressure::default();
+        assert!(!pressure.record(None, 100));
+        assert!(!pressure.record(None, 103));
+        assert!(pressure.record(None, 104));
+        assert!(!pressure.record(None, 107));
+    }
+
     #[test]
     fn hearing_resolves_nested_owners_with_the_java_depth_limit() {
         let entity = |id: i32| (id, [id as u8; 16]);

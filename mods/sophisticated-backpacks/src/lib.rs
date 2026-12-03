@@ -5285,6 +5285,7 @@ impl Mod for Backpacks {
         pump::configure();
         xp::configure();
         magnet::configure();
+        battery::configure();
         stack_effects::configure();
         Ok(())
     }
