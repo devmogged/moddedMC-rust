@@ -20,6 +20,7 @@ mod monitor;
 mod network;
 mod player_storage;
 mod processing;
+mod regulator;
 mod request;
 mod security_card;
 mod security_manager;
@@ -494,6 +495,7 @@ impl Mod for RefinedStorage {
                 "Stack Upgrade",
                 "minecraft:hopper",
             ),
+            (regulator::ID, "Regulator Upgrade", "minecraft:comparator"),
             (
                 constructor::AUTOCRAFTING_UPGRADE,
                 "Autocrafting Upgrade",
@@ -2654,9 +2656,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     } else {
                         "Filter unchanged"
                     });
-                } else if item.id == "refinedstorage:stack_upgrade"
-                    || item.id == "refinedstorage:speed_upgrade"
-                {
+                } else if transfer::Upgrade::from_item(&item.id).is_some() {
                     let prepared = transfer::prepare(ctx.world, ctx.position, exporter, |port| {
                         port.install_item(&item).then_some(())
                     });
@@ -3321,7 +3321,9 @@ fn use_pre_block(ctx: &mut interaction::UseOnBlock<'_>) -> interaction::UseResul
 }
 
 fn use_immediate_item(ctx: &mut interaction::UseItem<'_>) -> interaction::UseResult {
-    if security_card::is_card(ctx.item) {
+    if ctx.item == regulator::ID {
+        regulator::use_item(ctx)
+    } else if security_card::is_card(ctx.item) {
         security_card::use_item(ctx)
     } else if ctx.item == bridge::CARD {
         bridge::use_item(ctx)
@@ -3335,6 +3337,9 @@ fn action(ctx: Action<'_>) {
         return;
     };
     if security_card::action(api, &ctx) {
+        return;
+    }
+    if regulator::action(api, &ctx) {
         return;
     }
     if fluid_storage::action(api, &ctx) {
