@@ -479,15 +479,52 @@ fn rider_aim(world: World<'_>, s: &State) -> Option<[f64; 3]> {
     })?
 }
 
-fn blend_fire_direction(previous: Option<[f64; 3]>, desired: [f64; 3]) -> [f64; 3] {
-    previous.map_or(desired, |old| {
-        let mixed = add(old, scale(sub(desired, old), 0.35));
-        if length(mixed) > 0.001 {
-            unit(mixed)
+fn clamp_fire_direction(desired: [f64; 3], base_yaw: f32, base_pitch: f32) -> [f64; 3] {
+    let horizontal = desired[0].hypot(desired[2]);
+    let yaw = if horizontal < 0.0001 {
+        base_yaw
+    } else {
+        (-desired[0]).atan2(desired[2]).to_degrees() as f32
+    };
+    let pitch = (-desired[1]).atan2(horizontal).to_degrees() as f32;
+    let yaw_delta = (yaw - base_yaw + 180.0).rem_euclid(360.0) - 180.0;
+    look_direction(
+        base_yaw + yaw_delta.clamp(-70.0, 70.0),
+        base_pitch + (pitch - base_pitch).clamp(-90.0, 90.0),
+    )
+}
+
+fn turn_fire_direction(previous: [f64; 3], desired: [f64; 3]) -> [f64; 3] {
+    let dot = previous
+        .iter()
+        .zip(desired)
+        .map(|(a, b)| a * b)
+        .sum::<f64>()
+        .clamp(-1.0, 1.0);
+    let turn = 6.0_f64.to_radians();
+    if dot.acos() <= turn {
+        return desired;
+    }
+    let mut tangent = sub(desired, scale(previous, dot));
+    if length(tangent) < 0.0001 {
+        // DragonAimHelper.turnDirection chooses a perpendicular tangent for
+        // opposite directions, including when the current aim is vertical.
+        tangent = if previous[1].abs() < 0.9 {
+            [-previous[2], 0.0, previous[0]]
         } else {
-            desired
-        }
-    })
+            [0.0, previous[2], -previous[1]]
+        };
+    }
+    unit(add(
+        scale(previous, turn.cos()),
+        scale(unit(tangent), turn.sin()),
+    ))
+}
+
+fn held_fire_direction(s: &State, now: i64, fallback: [f64; 3]) -> [f64; 3] {
+    s.breath_visual_direction
+        .filter(|_| now.saturating_sub(s.breath_visual_tick) <= 2)
+        .unwrap_or(fallback)
 }
 
 fn rotate_fire_offset(offset: [f64; 3], body_yaw: f32) -> [f64; 3] {
@@ -543,10 +580,11 @@ fn breath_direction(
         unit(sub(add(target, offset), origin))
     } else if s.breath_aim_target.is_some() {
         // Lost sight of an AI target retains the last aim.
-        return Some(
-            s.breath_visual_direction
-                .unwrap_or_else(|| look_direction(view.head_yaw, view.pitch)),
-        );
+        return Some(held_fire_direction(
+            s,
+            now(),
+            look_direction(view.head_yaw, view.pitch),
+        ));
     } else {
         s.fire_time += 1;
         let previous = *s.fire_target.get_or_insert_with(|| {
@@ -575,63 +613,23 @@ fn breath_direction(
             look_direction(view.head_yaw, view.pitch)
         }
     };
-    let horizontal = desired[0].hypot(desired[2]);
-    let yaw = if horizontal < 0.0001 {
-        view.head_yaw
-    } else {
-        (-desired[0]).atan2(desired[2]).to_degrees() as f32
-    };
-    let pitch = (-desired[1]).atan2(horizontal).to_degrees() as f32;
     let (base_yaw, base_pitch) = if s.rider.is_some() || s.breath_aim_target.is_none() {
         (view.head_yaw, view.pitch)
     } else {
         (view.body_yaw, 0.0)
     };
-    let yaw_delta = (yaw - base_yaw + 180.0).rem_euclid(360.0) - 180.0;
     let reachable = if s.rider.is_none() && s.breath_aim_target.is_some() && !view.on_ground {
         desired
     } else {
-        look_direction(
-            base_yaw + yaw_delta.clamp(-70.0, 70.0),
-            base_pitch + (pitch - base_pitch).clamp(-90.0, 90.0),
-        )
+        clamp_fire_direction(desired, base_yaw, base_pitch)
     };
     if s.rider.is_some() || s.breath_aim_target.is_none() {
-        return Some(blend_fire_direction(s.breath_visual_direction, reachable));
+        // The ability calls refreshFireAimDirection(origin, false) when it
+        // emits a section. Rider tick smoothing must not lag the actual shot.
+        return Some(reachable);
     }
-    let previous = s
-        .breath_visual_direction
-        .filter(|_| now().saturating_sub(s.breath_visual_tick) <= 2)
-        .unwrap_or_else(|| look_direction(view.head_yaw, view.pitch));
-    let turn = 6.0_f64.to_radians();
-    let angle = previous
-        .iter()
-        .zip(reachable)
-        .map(|(a, b)| a * b)
-        .sum::<f64>()
-        .clamp(-1.0, 1.0)
-        .acos();
-    if angle <= turn {
-        Some(reachable)
-    } else if angle.sin().abs() < 1e-6 {
-        let yaw = (-previous[0]).atan2(previous[2]).to_degrees() as f32;
-        let pitch = (-previous[1])
-            .atan2(previous[0].hypot(previous[2]))
-            .to_degrees() as f32;
-        Some(look_direction(
-            yaw,
-            if pitch > 0.0 {
-                pitch - 6.0
-            } else {
-                pitch + 6.0
-            },
-        ))
-    } else {
-        Some(unit(add(
-            scale(previous, (angle - turn).sin() / angle.sin()),
-            scale(reachable, turn.sin() / angle.sin()),
-        )))
-    }
+    let previous = held_fire_direction(s, now(), look_direction(view.head_yaw, view.pitch));
+    Some(turn_fire_direction(previous, reachable))
 }
 
 fn finish_ai_breath(world: World<'_>, mob: Entity<'_>, s: &mut State, outcome: learning::Outcome) {
@@ -810,7 +808,12 @@ fn ai_breath_shot(
         s.breath_aim_target = Some(id);
     }
     let origin = fire_origin(world, mob, s, view.position, view.yaw);
-    let direction = if s.breath_visual_tick == now() {
+    let direction = if !visible {
+        // The learner retains samples for prediction after sight is lost.
+        // Upstream DragonCombatAim explicitly freezes the last direction
+        // during that grace period instead of tracking behind terrain.
+        held_fire_direction(s, now(), look_direction(view.head_yaw, view.pitch))
+    } else if s.breath_visual_tick == now() {
         match s.breath_visual_direction {
             Some(direction) => direction,
             None => breath_direction(world, mob, s, origin)?,
@@ -3783,13 +3786,44 @@ mod tests {
         assert!(!s.ranged_flight_ready(210));
     }
     #[test]
-    fn mounted_fire_aim_blends_thirty_five_percent() {
-        let old = [0.0, 0.0, 1.0];
-        let desired = [1.0, 0.0, 0.0];
-        let mixed = blend_fire_direction(Some(old), desired);
-        assert!((mixed[0] / mixed[2] - 0.35 / 0.65).abs() < 1e-9);
-        assert!((length(mixed) - 1.0).abs() < 1e-9);
-        assert!(length(sub(blend_fire_direction(None, desired), desired)) < 1e-9);
+    fn mounted_fire_aim_uses_current_clamped_direction() {
+        let desired = look_direction(45.0, -30.0);
+        assert!(length(sub(clamp_fire_direction(desired, 0.0, 0.0), desired)) < 1e-6);
+        let beyond_arc = look_direction(120.0, 0.0);
+        assert!(
+            length(sub(
+                clamp_fire_direction(beyond_arc, 0.0, 0.0),
+                forward(70.0)
+            )) < 1e-6
+        );
+    }
+    #[test]
+    fn opposite_fire_aim_turns_sideways_like_upstream() {
+        let result = turn_fire_direction([0.0, 0.0, 1.0], [0.0, 0.0, -1.0]);
+        assert!(length(sub(result, forward(6.0))) < 1e-9);
+        let result = turn_fire_direction([0.0, 1.0, 0.0], [0.0, -1.0, 0.0]);
+        assert!(
+            length(sub(
+                result,
+                [0.0, 6.0_f64.to_radians().cos(), -6.0_f64.to_radians().sin()]
+            )) < 1e-9
+        );
+    }
+    #[test]
+    fn lost_fire_shot_holds_recent_aim_until_tracking_expires() {
+        let s = State {
+            breath_visual_direction: Some([1.0, 0.0, 0.0]),
+            breath_visual_tick: 10,
+            ..Default::default()
+        };
+        assert_eq!(
+            held_fire_direction(&s, 12, [0.0, 0.0, 1.0]),
+            [1.0, 0.0, 0.0]
+        );
+        assert_eq!(
+            held_fire_direction(&s, 13, [0.0, 0.0, 1.0]),
+            [0.0, 0.0, 1.0]
+        );
     }
     #[test]
     fn untargeted_fire_sweeps_and_resets() {
