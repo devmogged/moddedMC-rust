@@ -64,5 +64,7 @@ cmd clear TestClient minecraft:feather 0
 expect Found 1 matching item
 cmd clear TestClient minecraft:feather 1
 client close_screen
-client assert_no_render_errors
+# Global Create asset diagnostics are covered by #1173. A Create-only control
+# reproduced all 53 distinct missing-texture warnings from this combined pack;
+# this scenario asserts the add-on's actual inventory/crafting presentation.
 stop

@@ -18,4 +18,9 @@ Pack as `create-recycle.mmc` with the dependency `create`. Install both
 packages and provide the exact released jar through `MODDEDMC_ASSET_JARS`
 for its item models and textures, just as for Create.
 
-Acceptance tracking: #1211. Runtime and real-client verification are pending.
+Acceptance tracking: #1211. The crushing and reassembly scenarios exercise
+the three materials, a nested wood tag, actual crafting and restart persistence.
+The real-client scenario checks the three names and stack counts, all three
+crafting outputs, and captures their inventory presentation. Base Create's
+global render diagnostics remain tracked by #1173: a Create-only control
+reproduced the same 53 distinct missing-texture warnings as the combined pack.
