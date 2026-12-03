@@ -38,9 +38,10 @@ A player can select a floor and the platform resumes the call across restart. Th
 checks that a selection sent from outside the released interaction range leaves the call alone.
 Matching Redstone Contacts placed on an assembled column become Elevator Contacts. Added stops
 receive default names and enter the onboard selector. Removing a stop invalidates its pending
-selector action. The scenario adds the stop in Survival after restart. The live survey covers
-the pulley's reachable range while assembled. Column discovery after disassembly, the original
-scroll selector and the onboard floor label remain.
+selector action. Matching contacts still join the column and receive a default name after
+disassembly and a server restart. The deck and the original stops survive both restarts in the
+scenario. The assembled elevator currently surveys its reachable range. The original scroll
+selector and onboard floor label remain.
 
 Stone slabs, stairs and walls move on contraptions and retain their stock-client models. Stair corners and wall arms update against their new neighbors on disassembly.
 
