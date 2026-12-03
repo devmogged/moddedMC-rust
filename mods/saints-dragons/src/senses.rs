@@ -1422,6 +1422,22 @@ fn hearing_source(
     source
 }
 
+// DragonInvestigation.java:139-158 distinguishes visibility from recognition
+// and allows a visible recent attacker or projectile to trigger a search.
+fn audible_investigation(
+    sound: Sound,
+    investigate: bool,
+    confidence: f64,
+    visible: bool,
+    recent_attacker: bool,
+    has_source: bool,
+) -> bool {
+    investigate
+        && confidence >= 0.15
+        && (!visible || recent_attacker || sound == Sound::Projectile)
+        && (sound != Sound::Block || has_source)
+}
+
 fn random_fraction() -> f64 {
     ai::random(10_000) as f64 / 10_000.0
 }
@@ -1787,17 +1803,19 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             }) {
                 continue;
             }
-            let (player, ignored, recognized) = source
+            let (player, ignored, recognized, seen) = source
                 .and_then(|(id, _)| {
                     entities.with_entity(world, id, |e| {
+                        let contact = visual_contact(mob, e);
                         (
                             e.view().is_some_and(|v| v.kind & ENTITY_PLAYER != 0),
                             mobs.game_mode(e) == Some(3),
-                            recognizes(mob, e),
+                            contact.is_some_and(|c| c.recognized),
+                            contact.is_some(),
                         )
                     })
                 })
-                .unwrap_or((false, false, false));
+                .unwrap_or((false, false, false, false));
             if ignored {
                 continue;
             }
@@ -1916,11 +1934,13 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             {
                 memory(mob.id(), |m| m.projectile_pressure(source, projectile, now));
             }
+            let recent_attacker = source.is_some_and(|(id, _)| {
+                mobs.last_hurt_by_mob(mob)
+                    .is_some_and(|(attacker, _)| attacker == id)
+            });
             let threatening = source.is_some_and(|(id, uuid)| {
                 ai_api.target(mob) == Some(id)
-                    || mobs
-                        .last_hurt_by_mob(mob)
-                        .is_some_and(|(attacker, _)| attacker == id)
+                    || recent_attacker
                     || memory(mob.id(), |m| {
                         m.projectile_threat
                             .is_some_and(|(source, until)| source == uuid && now < until)
@@ -1998,11 +2018,15 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                         },
                         false,
                     );
-                } else if investigate
-                    && c >= 0.15
-                    && ai_api.target(mob).is_none()
-                    && (!recognized || sound == Sound::Projectile)
-                    && !(sound == Sound::Block && source_uuid.is_none())
+                } else if ai_api.target(mob).is_none()
+                    && audible_investigation(
+                        sound,
+                        investigate,
+                        c,
+                        seen,
+                        recent_attacker,
+                        source_uuid.is_some(),
+                    )
                 {
                     m.remember_track(Track {
                         source: source_uuid,
@@ -3061,6 +3085,66 @@ mod tests {
         );
         assert_eq!(hearing_source(entity(1), |_| Some(entity(1))), entity(1));
         assert_eq!(hearing_source(entity(1), |_| None), entity(1));
+    }
+
+    #[test]
+    fn ambient_sound_uses_visibility_and_exempts_attackers_and_projectiles() {
+        assert!(!audible_investigation(
+            Sound::Combat,
+            true,
+            0.8,
+            true,
+            false,
+            true
+        ));
+        assert!(audible_investigation(
+            Sound::Combat,
+            true,
+            0.8,
+            true,
+            true,
+            true
+        ));
+        assert!(audible_investigation(
+            Sound::Combat,
+            true,
+            0.8,
+            false,
+            false,
+            true
+        ));
+        assert!(audible_investigation(
+            Sound::Projectile,
+            true,
+            0.8,
+            true,
+            false,
+            false
+        ));
+        assert!(!audible_investigation(
+            Sound::Block,
+            true,
+            0.8,
+            false,
+            false,
+            false
+        ));
+        assert!(!audible_investigation(
+            Sound::Combat,
+            true,
+            0.14,
+            false,
+            false,
+            true
+        ));
+        assert!(!audible_investigation(
+            Sound::Block,
+            false,
+            0.8,
+            false,
+            false,
+            true
+        ));
     }
 
     #[test]

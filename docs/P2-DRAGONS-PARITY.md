@@ -915,6 +915,8 @@ Ground AI follow-up: ground wander ranks each ten-candidate sample by the inheri
 
 Hearing resolves up to three native projectile-owner links, stopping at a living source or unresolved owner as in `DragonHearingListener.java:162-181` (0.9.88). This lets nested projectiles share the correct source identity for recognition, owner filtering and awareness. Non-projectile traceable/ownable entities without a host owner query remain a limitation.
 
+Ambient sound investigation now uses current visual contact rather than recognition, and still permits projectile sounds and sounds from the last attacker to trigger a search (`DragonInvestigation.java:139-158`). This prevents redundant searches for an already visible but unfamiliar source.
+
 ## Ranked remaining parity work (source audit at `f07c64d`)
 
 Mounted Cindervane, Ignivorus and Raevyx now retain their species throttle,
