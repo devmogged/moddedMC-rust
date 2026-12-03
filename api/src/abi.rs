@@ -2574,6 +2574,43 @@ pub type UseBlockFn = unsafe extern "C" fn(
 
 pub const EFFECTS: &str = "moddedmc:effects";
 pub const LIGHTNING: &str = "moddedmc:lightning";
+pub const PRIVATE_MESH: &str = "moddedmc:private_mesh";
+
+/// Four textured vertices in winding order: local x, y, z, u, v.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct PrivateMeshQuad {
+    pub vertices: [[f32; 5]; 4],
+}
+
+#[repr(C)]
+pub struct PrivateMeshV1 {
+    pub size: usize,
+    /// Replace one viewer-local mesh. TTL zero clears the named lease.
+    pub show: unsafe extern "C" fn(
+        WorldRef,
+        i32,
+        Str,
+        Str,
+        Vec3,
+        u32,
+        u8,
+        bool,
+        *const PrivateMeshQuad,
+        usize,
+    ) -> bool,
+}
+
+#[cfg(test)]
+#[test]
+fn private_mesh_v1_layout() {
+    assert_eq!(std::mem::size_of::<PrivateMeshQuad>(), 80);
+    assert_eq!(
+        std::mem::offset_of!(PrivateMeshV1, show),
+        size_of::<usize>()
+    );
+    assert_eq!(size_of::<PrivateMeshV1>(), 2 * size_of::<usize>());
+}
 
 pub type RodVisit = unsafe extern "C" fn(*mut c_void, Pos);
 /// Marker presence is separate from its value: every u64, including zero, is valid.

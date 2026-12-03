@@ -150,6 +150,22 @@ is read-only with respect to the server. Refresh after datapack reloads.
 
 ### Version 1 tables
 
+`moddedmc:private_mesh` v1 provides a 2-pointer table with
+`show(world, player_id, key, texture, origin, argb, ttl, first_person_only, quads, count)`.
+It replaces a single viewer's named lease without creating any world entity.
+Use a mod-namespaced key and a namespaced resource-pack `textures/...png` ID.
+The origin is three world-space doubles; each 80-byte quad contains four
+vertices of five floats (origin-relative x/y/z, u/v), with consistent winding.
+Coordinates and UVs must be finite and within ±256, the origin must be within
+256 blocks of the recipient, and at most 128 quads may be sent per update.
+TTL is 1–40 client ticks; zero with no quads clears the key. The companion
+retains at most eight concurrent leases, clears them on disconnect/level change,
+and suppresses first-person-only geometry in third person. Geometry is fullbright
+and translucent with the supplied ARGB tint; no gameplay or collision is implied.
+A true host return means a packet was sent to the named loaded player, not that
+the client accepted or rendered it. SDK: `private_mesh::require()`,
+`PrivateMeshes::show/clear`, `Mesh` and `Quad`.
+
 | Interface | Function | Contract |
 | --- | --- | --- |
 | `moddedmc:lightning` | `dimension_flags(world)` | Effective dimension flags: bit 0 skylight, bit 1 ceiling. |

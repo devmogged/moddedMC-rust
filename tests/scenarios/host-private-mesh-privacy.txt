@@ -1,0 +1,27 @@
+# A private mesh must never create a tracked entity or send a packet to the other viewer.
+mods target\fixtures\host_filtered_outline_fixture.dll
+start
+cmd difficulty peaceful
+botstart viewer
+await 20 \[bot\] joined as viewer
+botstart observer
+await 20 \[bot\] joined as observer
+cmd tp viewer 0.5 149 -2.5
+cmd tp observer 1.5 149 -2.5
+cmd fill -3 148 -5 3 148 5 minecraft:stone
+wait 2
+botselect viewer
+bot cmd abi_mesh_show
+wait 2
+reject \[bot\] private mesh for observer
+expect \[bot\] private mesh for viewer
+botselect observer
+bot expect entity minecraft:item_display 0
+botselect viewer
+bot expect entity minecraft:item_display 0
+bot cmd abi_mesh_clear
+wait 2
+reject \[bot\] private mesh for observer
+expect private mesh command 2 passed=true
+reject (?i)panicked|trapped|\[bot\] error
+stop

@@ -3,22 +3,96 @@ use moddedmc_api::{
     abi::{Pos, Vec3},
     content::{self, WorldExtension},
     entities::{self, EntitiesExtension},
+    private_mesh::{self, Mesh, Quad},
 };
+use std::sync::atomic::{AtomicI32, Ordering};
+
+static VIEWER: AtomicI32 = AtomicI32::new(0);
+const QUAD: Quad = Quad {
+    vertices: [
+        [-1., -0.7, 0., 0., 1.],
+        [-1., 0.7, 0., 0., 0.],
+        [1., 0.7, 0., 1., 0.],
+        [1., -0.7, 0., 1., 1.],
+    ],
+};
+
+fn show(world: content::World<'_>, player: i32) -> bool {
+    private_mesh::require().unwrap().show(
+        world,
+        player,
+        "abi_outline:private",
+        &Mesh {
+            texture: "minecraft:textures/block/white_wool.png",
+            origin: [0.5, 150.62, 0.5],
+            color: 0xffff00ff,
+            ttl: 20,
+            first_person_only: true,
+            quads: &[QUAD],
+        },
+    )
+}
+
+fn tick(world: content::World<'_>, time: u64, _: &[content::ContentEvent]) {
+    let viewer = VIEWER.load(Ordering::Relaxed);
+    if viewer != 0 && time.is_multiple_of(5) {
+        let _ = show(world, viewer);
+    }
+}
 
 struct Fixture;
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
-        entities::require()?.require_extension(EntitiesExtension::Player)?;
+        let entities = entities::require()?;
+        entities.require_extension(EntitiesExtension::Player)?;
+        entities.require_extension(EntitiesExtension::Movement)?;
         let content = content::require()?;
         content.require_extension(WorldExtension::FilteredOutline)?;
-        content.require_extension(WorldExtension::Outline)
+        content.require_extension(WorldExtension::Outline)?;
+        private_mesh::require()?;
+        Ok(())
     }
 
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
-        reg.add_command("abi_outline_check", "Check filtered outline", 0)
+        reg.add_command("abi_outline_check", "Check filtered outline", 0)?;
+        reg.add_command("abi_mesh_show", "Refresh a private test mesh", 1)?;
+        reg.add_command("abi_mesh_clear", "Clear a private test mesh", 2)?;
+        reg.add_command("abi_mesh_expire", "Stop refreshing a private test mesh", 3)?;
+        content::require().unwrap().on_tick(reg, tick)
     }
 
-    fn command(&self, _: u64, command: Command<'_>) -> i32 {
+    fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        if tag != 0 {
+            let result = command
+                .player
+                .and_then(|player| {
+                    player.with_entity_context(|world, entity| {
+                        let viewer = entity.id();
+                        match tag {
+                            1 => {
+                                VIEWER.store(viewer, Ordering::Relaxed);
+                                show(world, viewer)
+                            }
+                            2 => {
+                                VIEWER.store(0, Ordering::Relaxed);
+                                private_mesh::require().unwrap().clear(
+                                    world,
+                                    viewer,
+                                    "abi_outline:private",
+                                )
+                            }
+                            3 => {
+                                VIEWER.store(0, Ordering::Relaxed);
+                                true
+                            }
+                            _ => false,
+                        }
+                    })
+                })
+                .unwrap_or(false);
+            moddedmc_api::info(&format!("private mesh command {tag} passed={result}"));
+            return i32::from(result);
+        }
         let passed = command.player.and_then(|player| player.with_entity_context(|world, _| {
             let ray = |from, to, tag| world.filtered_outline(from, to, tag);
             let from = [3200.5, 300.5, 3200.5];

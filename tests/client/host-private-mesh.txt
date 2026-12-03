@@ -1,0 +1,31 @@
+seed 12345
+area -3 145 -5 3 155 5
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -3 148 -5 3 148 5 minecraft:smooth_stone
+cmd fill -3 149 -5 3 155 5 minecraft:air
+client join
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":0}
+client screenshot {"name":"private-mesh-before","hide_hud":true}
+cmd execute as TestClient run abi_mesh_show
+client wait_ticks {"ticks":5}
+client screenshot {"name":"private-mesh-visible","hide_hud":true,"wait_chunks":false}
+client key_press {"mapping":"key.togglePerspective"}
+client wait_ticks {"ticks":5}
+client screenshot {"name":"private-mesh-third-person","hide_hud":true,"wait_chunks":false}
+client key_press {"mapping":"key.togglePerspective"}
+client key_press {"mapping":"key.togglePerspective"}
+client wait_ticks {"ticks":5}
+client screenshot {"name":"private-mesh-first-person-restored","hide_hud":true,"wait_chunks":false}
+cmd execute as TestClient run abi_mesh_expire
+client wait_ticks {"ticks":30}
+client screenshot {"name":"private-mesh-expired","hide_hud":true,"wait_chunks":false}
+cmd execute as TestClient run abi_mesh_show
+client wait_ticks {"ticks":5}
+cmd execute as TestClient run abi_mesh_clear
+client wait_ticks {"ticks":5}
+client screenshot {"name":"private-mesh-cleared","hide_hud":true,"wait_chunks":false}
+client assert_no_render_errors
+stop
