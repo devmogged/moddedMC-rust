@@ -30,6 +30,7 @@ struct Appearance {
     kind: usize,
     wood: usize,
     sail: u8,
+    sail_condition: crate::damage::SailCondition,
     cargo: u8,
     mount: Mount,
 }
@@ -48,6 +49,7 @@ impl Appearance {
             kind: ship.kind,
             wood: ship.wood,
             sail: ship.sail,
+            sail_condition: crate::damage::sail_condition(ship),
             mount,
             cargo: [0.15, 0.30, 0.60, 0.90]
                 .into_iter()
@@ -58,7 +60,12 @@ impl Appearance {
 
     fn stack(self, sail: bool) -> Vec<u8> {
         let (part, stage, texture) = if sail {
-            ("sail", self.sail, "white")
+            let texture = if self.sail_condition == crate::damage::SailCondition::Torn {
+                "white_damaged"
+            } else {
+                "white"
+            };
+            ("sail", self.sail, texture)
         } else {
             ("hull", self.cargo, WOODS[self.wood])
         };
@@ -184,6 +191,12 @@ impl LiveRig {
         };
         for index in 0..2 {
             let is_sail = index == 1;
+            if is_sail && appearance.sail_condition == crate::damage::SailCondition::Destroyed {
+                if let Some(id) = self.ids[index].take() {
+                    displays.remove(world, id);
+                }
+                continue;
+            }
             if let Some(id) = self.ids[index].filter(|&id| displays.update(world, id, &frame)) {
                 if self.appearance != Some(appearance)
                     && !displays.set_item(world, id, &appearance.stack(is_sail))

@@ -67,8 +67,18 @@ coordinator owns packaging and live scenario execution.
   laceration with a server-side max-health modifier. Bonus calculations
   approximate source mitigation using armor, toughness and resistance;
   enchantment protection, absorption consumption and custom damage sources
-  are not reproduced. Laceration lasts for its calculated duration; the
-  source's conditional tick removal and custom client icon are not reproduced.
+  are not reproduced. Exact piercing needs a source-aware native mitigation
+  calculation (including invulnerability and enchantments), read/write access
+  to current absorption, and a melee hook that can replace the original hit
+  with the release damage source instead of adding damage before native
+  mitigation. Silver additionally needs the ability to apply the source-specific
+  mitigated bonus before scaling it and preserve the source's replacement-hit
+  semantics (without mitigating the bonus again). Laceration lasts for its
+  calculated duration. Reproducing the source's conditional tick requires
+  direct health clamping for arbitrary living entities (including players and
+  vanilla mobs), without a damage or healing event; the existing
+  `mob_health.set_health` accepts registered mod mobs only. The custom client
+  icon also requires client effect registry synchronization.
   Lances use right-click raised/lowered state, mounted forward speed and mass
   for charge damage, impact motion, dismount and attack-period cooldowns.
   A direct player strike substitutes for the source's automatic collision
