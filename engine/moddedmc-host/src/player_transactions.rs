@@ -902,6 +902,52 @@ fn give_trial(
     remaining == 0
 }
 
+/// Plan the same insertion against a complete checkpoint, without touching
+/// either the source owner or live player inventory.
+fn give_edits(image: &Image, source: &ItemStack) -> Option<Vec<Edit>> {
+    let mut main: [ItemStack; PlayerInventory::MAIN_SIZE] =
+        image.slots.get(..PlayerInventory::MAIN_SIZE)?.to_vec().try_into().ok()?;
+    let mut offhand = image.slots.get(PlayerInventory::OFF_HAND_SLOT)?.clone();
+    if !give_trial(&mut main, &mut offhand, usize::from(image.selected), source) {
+        return None;
+    }
+    Some(main.into_iter()
+        .enumerate()
+        .chain(std::iter::once((PlayerInventory::OFF_HAND_SLOT, offhand)))
+        .filter_map(|(slot, replacement)| {
+            let expected = &image.slots[slot];
+            (!same(expected, &replacement)).then(|| Edit {
+                slot,
+                expected: expected.clone(),
+                replacement,
+            })
+        })
+        .collect())
+}
+
+#[test]
+fn journaled_give_plans_all_slots_or_none() {
+    let stone = ItemStack::new(64, &pumpkin_data::item::Item::STONE);
+    let diamond = |count| ItemStack::new(count, &pumpkin_data::item::Item::DIAMOND);
+    let mut slots = vec![stone; 41];
+    slots[5] = diamond(63);
+    slots[40] = diamond(63);
+    let image = Image {
+        player: Uuid::nil(),
+        revision: 0,
+        selected: 5,
+        slots,
+        cursor: ItemStack::EMPTY.clone(),
+    };
+    assert!(give_edits(&image, &diamond(3)).is_none());
+    let edits = give_edits(&image, &diamond(2));
+    assert!(edits.is_some_and(|edits| edits.len() == 2
+        && edits.iter().all(|edit| edit.expected.item_count == 63
+            && edit.replacement.item_count == 64)));
+    assert_eq!(image.slots[5].item_count, 63);
+    assert_eq!(image.slots[40].item_count, 63);
+}
+
 fn give_inventory(
     inventory: &PlayerInventory,
     source: &ItemStack,
