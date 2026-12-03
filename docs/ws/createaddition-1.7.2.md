@@ -1136,3 +1136,18 @@ to produce one netherrack. All four outputs and the residual 25 mB persisted
 on restart. Log `run/ca-processing-recipes-v1/scenario.log`.
 The lava fixture tests recipe execution rather than fluid acquisition.
 No production changes or new states.
+
+Crushing override variants: fresh/restart
+`ws4-createaddition-crushing-variants.txt` passed three independent native
+crusher stations, each with a blocked depot and 64 inputs: raw ochrum,
+cut ochrum (recycling tag), and cut tuff (recycling tag). The observed
+electrum nugget counts were 12, 13 and 7 respectively. Both ochrum
+stations also produced raw crushed gold and gold nuggets; the cut tuff
+station produced flint and gold, copper, zinc and iron nuggets. The
+complete observed inventories were identical after restart. Same previously
+packaged Create/Additions artifacts and server as the release-loot test;
+log `run/ca-crushing-variants-v1/scenario.log`, port 25610, seed 20261126.
+Together with the earlier diamond and tuff scenario this samples all five
+active crushing recipes. These samples establish output identities and
+restart retention, not probability distributions or Java-oracle parity.
+No production changes or new states.
