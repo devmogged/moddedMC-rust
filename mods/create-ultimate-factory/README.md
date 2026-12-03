@@ -11,6 +11,10 @@ fluid amounts are converted exactly from 81,000 droplets per bucket to
 1,000 mB per bucket. Create supplies the processing machinery. No original
 code or assets are distributed.
 
+The archive's generated event/mixin scaffolding has no registered gameplay
+listeners in this release; the initializer schedules only queued work and
+the client initializer is empty. The recipe files are the gameplay payload.
+
 Four recipes target optional Aeronautics, The Factory Must Grow and Wither
 Skeleton Tweaks content. The original Fabric load-condition metadata is
 preserved. These dependencies are not present in the native BUJA pack;
@@ -18,6 +22,16 @@ Create's registered-output/input checks keep their compatibility recipes
 unavailable, leaving the three normal fallback recipes. Exact Fabric
 mod-presence condition evaluation with those optional dependencies installed
 is not established by this port.
+
+The brown and red mushroom block crushing inputs also occur in Recycle
+Everything. The native Create recipe service selects the first registered
+matching recipe in resource ID order; the standalone scenarios exercise the
+Ultimate Factory recipes independently. The combined-pack diagnostic
+`tests/scenarios/create-ultimate-factory-recycle-overlap.txt` verifies that
+Recycle's fixed two-mushroom output wins for both colors and persists on
+restart. This is native behavior, not a Java parity claim: the pinned
+originals target Forge 1.20.1 and Fabric 26.2 respectively and cannot be
+loaded together on a single reference server.
 
 Pack as `create-ultimate-factory.mmc` with dependency `create`. See #1210
 for validation and evidence.
