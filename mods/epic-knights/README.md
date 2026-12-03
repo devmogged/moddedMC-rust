@@ -72,7 +72,10 @@ coordinator owns packaging and live scenario execution.
   Lances use right-click raised/lowered state, mounted forward speed and mass
   for charge damage, impact motion, dismount and attack-period cooldowns.
   A direct player strike substitutes for the source's automatic collision
-  packet and five-tick click window; nonqualifying living-target strikes
+  packet and five-tick click window (the host has no lance collision or
+  attack-click timing hook for this mechanic); a qualifying direct strike
+  always attempts dismount. Targets sharing the attacker's root vehicle
+  are excluded. Nonqualifying living-target strikes
   deal zero damage. Native swing/durability handling still applies, and
   lance-specific armor/blocking wear, break drops, and model animation are
   pending. Nonplayer melee, sword blocking, exact shield overflow and

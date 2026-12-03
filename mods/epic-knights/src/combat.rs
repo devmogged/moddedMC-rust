@@ -233,13 +233,13 @@ fn extra_damage(
     }
 }
 
-fn mass(entity: Entity<'_>) -> f64 {
+fn mass(entity: Entity<'_>) -> f32 {
     let volume = entity.body().map_or(0.0, |b| {
         (b.max[0] - b.min[0]) * (b.max[1] - b.min[1]) * (b.max[2] - b.min[2])
     });
-    volume
+    (f64::from(volume as f32)
         + (attribute(entity, "minecraft:armor") + attribute(entity, "minecraft:armor_toughness"))
-            / 20.0
+            / 20.0) as f32
 }
 
 #[derive(Clone, Copy)]
@@ -249,16 +249,11 @@ struct Mount {
     minimum: f64,
 }
 
-fn mass_and_mount(world: World<'_>, entity: Entity<'_>) -> (f64, Option<Mount>) {
+fn mass_and_mount(world: World<'_>, entity: Entity<'_>) -> (f32, Option<Mount>) {
     let Some(entities) = ENTITIES.get() else {
         return (mass(entity), None);
     };
     let mut total = mass(entity);
-    if let Ok(mobs) = mobs::require() {
-        for id in mobs.passengers(entity) {
-            total += entities.with_entity(world, id, mass).unwrap_or(0.0);
-        }
-    }
     let mut vehicle = entity.vehicle();
     let mut root = None;
     let mut visited = vec![entity.id()];
@@ -285,7 +280,13 @@ fn mass_and_mount(world: World<'_>, entity: Entity<'_>) -> (f64, Option<Mount>) 
         root = mount;
         vehicle = next;
     }
-    (total, root)
+    if let Ok(mobs) = mobs::require() {
+        for id in mobs.passengers(entity) {
+            total += entities.with_entity(world, id, mass).unwrap_or(0.0);
+        }
+    }
+    // An incomplete vehicle chain cannot identify the root reliably.
+    (total, if vehicle.is_none() { root } else { None })
 }
 
 fn direction(yaw: f32, pitch: f32) -> [f64; 3] {
@@ -293,12 +294,18 @@ fn direction(yaw: f32, pitch: f32) -> [f64; 3] {
     [-y.sin() * p.cos(), -p.sin(), y.cos() * p.cos()]
 }
 
-fn charge_bonus(speed: f64, minimum: f64, mass: f64, base: f32) -> f32 {
-    if speed < minimum || speed <= 0.0 {
-        0.0
-    } else {
-        (3.0 * mass * speed).clamp(0.0, f64::from(base) * 0.7) as f32
+// LanceItem.java:108-118, 233-237, 250-298 (10.18).
+fn charge_bonus(speed: f64, minimum: f64, mass: f32, base: f32) -> f32 {
+    let speed = speed as f32;
+    if f64::from(speed) < minimum || speed <= 0.0 {
+        return 0.0;
     }
+    (3.0 * mass * speed).clamp(0.0, 0.7 * base)
+}
+
+fn charge_target_allowed(attacker_root: i32, target_root: i32) -> bool {
+    // ClientEvents.java:35-39 excludes living targets sharing the root vehicle.
+    attacker_root != target_root
 }
 
 fn roll_dismount(scale: f32, roll: u8) -> bool {
@@ -369,11 +376,16 @@ fn before_hit(
         if let Some(mount) = mount {
             let dir = direction(view.yaw, view.pitch);
             let speed = dir.iter().zip(mount.motion).map(|(d, v)| d * v).sum();
+            let (target_mass, target_mount) = mass_and_mount(world, target);
+            if (target.vehicle().is_some() && target_mount.is_none())
+                || !charge_target_allowed(mount.id, target_mount.map_or(target.id(), |m| m.id))
+            {
+                return 0.0;
+            }
             bonus = charge_bonus(speed, mount.minimum, weight, weapon.damage(tier));
             if bonus > 0.0 {
-                let target_mass = mass_and_mount(world, target).0;
-                let strength = (speed * weight / target_mass.max(f64::EPSILON)).min(1.0);
-                impulse = Some(dir.map(|d| d * strength));
+                let strength = (speed as f32 * weight / target_mass.max(f32::EPSILON)).min(1.0);
+                impulse = Some(dir.map(|d| d * f64::from(strength)));
             }
         }
         if impulse.is_none() {
@@ -466,6 +478,7 @@ fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<
 }
 
 #[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
     #[test]
@@ -495,11 +508,34 @@ mod tests {
     }
     #[test]
     fn charge_threshold_cap_and_direction() {
+        // LanceItem.java:108-118, 233-237: float projection, double minimum, 70% cap.
         assert_eq!(charge_bonus(0.232, 0.233, 3.0, 10.0), 0.0);
-        assert!((charge_bonus(0.233, 0.233, 3.0, 10.0) - 2.097).abs() < 0.001);
+        assert_eq!(charge_bonus(0.233, 0.233, 3.0, 10.0), 0.0);
+        assert!((charge_bonus(0.233_001, 0.233, 3.0, 10.0) - 2.097).abs() < 0.001);
         assert_eq!(charge_bonus(1.0, 0.233, 10.0, 10.0), 7.0);
         assert_eq!(charge_bonus(-1.0, 0.233, 10.0, 10.0), 0.0);
+        assert_eq!(charge_bonus(0.25, 0.25, 2.0, 10.0), 1.5);
         assert_eq!(direction(0.0, 0.0), [0.0, 0.0, 1.0]);
+    }
+    #[test]
+    fn lance_excludes_own_mount_and_other_passengers() {
+        // ClientEvents.java:35-39.
+        assert!(!charge_target_allowed(42, 42));
+        assert!(charge_target_allowed(42, 43));
+    }
+
+    #[test]
+    fn lance_uses_mount_specific_minimum_and_forward_speed() {
+        // LanceItem.java:110-114, 250-264.
+        let forward = direction(90.0, 0.0);
+        let projected: f64 = forward
+            .iter()
+            .zip([-0.3, 0.0, 0.0])
+            .map(|(d, v)| d * v)
+            .sum();
+        assert!(charge_bonus(projected, 0.25, 2.0, 10.0) > 1.79);
+        assert_eq!(charge_bonus(projected, 0.35, 2.0, 10.0), 0.0);
+        assert_eq!(charge_bonus(-projected, 0.233, 2.0, 10.0), 0.0);
     }
     #[test]
     fn halberd_roll_and_laceration_refresh() {
