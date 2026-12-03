@@ -915,7 +915,13 @@ Volitans poison-ball release counts the shoot animation and sound trigger as the
 
 Volitans ultimate impact retains the `slammed` flight-controller trigger for the full 34-tick released clip, independently of the 20-tick combat recovery, allowing locomotion to resume without truncating the impact animation (`VolitansUltimateAbility.java:154-184`, `VolitansAnimationHandler.java:95-99`, `volitans.animation.json`, `animation.volitans.slammed`: 1.6667 seconds). Unit regression coverage; CI and real-client verification pending.
 
+Nulljaw bite starts the released moving sound at the accepted ability startup for both AI and rider, with volume 1.0, pitch 1.0 and a 40-tick lifetime (NulljawBiteAbility.java:42-50). The shared entity-audio path replaces the one-shot packet (unit regression coverage; CI pending).
+
+Varasuchus first-phase dash now starts its tail swipe as a moving entity sound with volume 1.0, pitch 1.0 and a 100-tick lifetime, independent of the 47-tick dash movement (Varasuchus.java:519-527). The second-phase dash retains its moving cue for the leap duration (unit regression coverage; CI pending).
+
 Volitans burrow exit now emits the release's rising dust column, radial terrain debris, trails and late dust at the corresponding recovery ticks; native body/eye water contact suppresses the damaging exit. Mounted dash admission respects ability movement locks, while compatible attacks can start during a dash. [Burrow scenario](../tests/scenarios/w1-sd-volitans-burrow.txt) (coordinator run pending).
+
+Volitans mounted fall recovery now requires ascend input during a dry fall after an established ground or swim ride, rather than automatically entering flight off a ledge. It accepts the released one-block fall distance or -0.08 vertical velocity threshold, uses the 20-tick recovery takeoff with the species' 15-tick lift delay and 0.11 upward floor, and respects the existing ability input locks (DragonFallRecovery.java:36-62; RideableFlyingDragon.java:1280-1357; DragonTakeoff.java:47-95,110-124; Volitans.java:219,449-451,803-805). Initial airborne ride state is still inferred; the host's mounted fall-distance resets and existing delayed-lift movement approximation limit exact parity. CI and live verification remain pending.
 
 Issue #196 remaining differences against 0.9.88: Volitans still uses vanilla cloud dust and lacks the animated mound, ground chunks, falling block renderer and simultaneous animation layers. Ignivorus mounted bite now exclusively uses its nearest-first body sweep, even when it misses (IgnivorusBiteAbility.java:117-134); bite reach and impulse follow the active rider or autonomous flight controller rather than physical ground contact (IgnivorusBiteAbility.java:99-100,112-115). A continuous grounded Ignivorus ride no longer enters flight merely by falling off a ledge (IgnivorusRiderController.java:45-65; Ignivorus.java:1450-1460). Ability movement locks now retain the current rider's explicit ground or flight state, matching the controller's use of `dragon.isFlying()` for movement (IgnivorusRiderController.java:45-65,150-172). Flight state on a new or otherwise interrupted rider session is still inferred; exact animated multipart collision and native knockback synchronization remain. Raevyx beam uses the available mouth locator/fallback rather than the original client animation transform; exact key-pitch flight control remains pending. Non-movement ability sound keys still use server timing instead of the original animation callbacks.
 
@@ -939,9 +945,14 @@ the dragon's explicit flying flag (CindervaneRiderController.java:41-42,71-72;
 RaevyxRiderController.java:35-36,48-50; IgnivorusRiderController.java:45-46,155-156);
 mount preparation clears landing without forcing flight
 (RideableFlyingDragon.java:1088-1092). The port uses native ground/fluid contact
-as an initial-state approximation; explicit midair fall recovery
-(DragonFallRecovery.java:36-63; RideableFlyingDragon.java:1293-1297) remains
-separate. Regression coverage includes rider replacement and locked starts.
+as an initial-state approximation. Cindervane now recovers a dry non-flying
+rider fall on held ascend at one block of fall distance or vertical velocity
+at or below -0.08, without the ground takeoff clearance check. Recovery uses
+the 20-tick takeoff clip and 0.11 upward velocity floor instead of the standard
+rider takeoff boost (DragonFallRecovery.java:36-63;
+RideableFlyingDragon.java:567-571,1293-1297,1351-1357;
+DragonTakeoff.java:47-62,91-92,110-124). Raevyx and Ignivorus fall recovery
+remain separate. Regression coverage includes rider replacement and locked starts.
 
 Cindervane rider combat now dispatches the owner's first-seat left-click, X melee toggle, R double bite, H volley, G hold/release Fire Body and Ctrl+4 flex through the companion. The released timings, cooldowns, forward bite sweep, slash grab motion and animated grab locator, rider-aimed volleys, fire aura protection, landing/forward crash blast and flex movement lock are implemented. Remaining gaps: exact flight transitions, native projectile entity and physics, complete elemental immunity, custom crash explosion and exact custom visuals. [Registration and manual companion scenario](../tests/scenarios/p2c-cindervane-rider.txt).
 

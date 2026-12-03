@@ -200,7 +200,7 @@ fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
     }
 }
 
-// Raise the selected lance on the next inventory tick.
+// LanceItem.java:164-168,218-223 (10.18): raise on impact and while cooling down.
 pub fn sync_lance(world: World<'_>, player: Entity<'_>) {
     let Some(slot) = player.player_selected_slot() else {
         return;
@@ -213,16 +213,26 @@ pub fn sync_lance(world: World<'_>, player: Entity<'_>) {
     {
         return;
     }
+    raise_lance(world, player, slot, &item);
+}
+
+fn raised_lance_replacement(before: &[u8], item: &str) -> Option<Vec<u8>> {
+    let stack = fastnbt::from_bytes::<StackNbt>(before).ok()?;
+    if !matches!(stack.get("id"), Some(fastnbt::Value::String(id)) if id == item)
+        || stack_marker(&stack, RAISED) != Some(0)
+    {
+        return None;
+    }
+    set_raised(stack, true)
+}
+
+fn raise_lance(world: World<'_>, player: Entity<'_>, slot: u32, item: &str) {
     let Some(before) = player.player_inventory_stack(slot) else {
         return;
     };
-    let Ok(stack) = fastnbt::from_bytes::<StackNbt>(&before) else {
-        return;
-    };
-    if stack_marker(&stack, RAISED) != Some(0) {
-        return;
-    }
-    if let (Some(after), Some(transactions)) = (set_raised(stack, true), TRANSACTIONS.get()) {
+    if let (Some(after), Some(transactions)) =
+        (raised_lance_replacement(&before, item), TRANSACTIONS.get())
+    {
         transactions.compare(
             world,
             player,
@@ -627,6 +637,10 @@ fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<
                 drop_broken_lance(world, attacker, tier);
             }
         }
+        // Raise the surviving lance before the player can switch slots.
+        if let Some(slot) = attacker.player_selected_slot() {
+            raise_lance(world, attacker, slot, item);
+        }
     }
 }
 
@@ -874,6 +888,32 @@ mod tests {
         assert_eq!(laceration(4.0, Some((300, 1))), (300, 2));
         assert_eq!(laceration(0.5, Some((10, 2))), (25, 2));
         assert_eq!(laceration(0.0, Some((80, 1))), (80, 1));
+    }
+
+    #[test]
+    fn impact_raises_only_the_surviving_lance_and_preserves_wear() {
+        use fastnbt::Value;
+        let item = "magistuarmory:iron_chivalrylance";
+        let before = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": item,
+            "count": 1i32,
+            "components": {
+                "minecraft:damage": 17i32,
+                "minecraft:custom_data": { "other": 42i32 }
+            }
+        }))
+        .unwrap();
+        let after = raised_lance_replacement(&before, item).unwrap();
+        let stack: StackNbt = fastnbt::from_bytes(&after).unwrap();
+        assert_eq!(stack_marker(&stack, RAISED), Some(1));
+        assert_eq!(stack_marker(&stack, "other"), Some(42));
+        let Some(Value::Compound(components)) = stack.get("components") else {
+            panic!("missing components");
+        };
+        assert_eq!(components.get("minecraft:damage"), Some(&Value::Int(17)));
+        assert!(raised_lance_replacement(&after, item).is_none());
+        assert!(raised_lance_replacement(&before, "minecraft:stick").is_none());
+        assert!(raised_lance_replacement(&[], item).is_none());
     }
 
     #[test]

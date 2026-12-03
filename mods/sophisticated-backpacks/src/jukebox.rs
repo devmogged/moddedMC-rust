@@ -414,7 +414,9 @@ impl Jukebox {
             .active
             .is_some_and(|i| !super::same_stack(&slots[i], &self.discs[i]))
         {
-            self.stop();
+            // A disc edit invalidates native playback, but is not an
+            // explicit stop. Keep the remaining playlist and history.
+            self.clear_playing();
         }
         // The source processes inventory changes even while not playing.
         for (i, (new, old)) in slots.iter().zip(&self.discs).enumerate() {
@@ -1208,5 +1210,25 @@ mod tests {
         assert_eq!(state.playback, Playback::Stopped);
         assert_eq!(state.active, None);
         assert_eq!(state.discs[1], slots[1]);
+    }
+
+    #[test]
+    fn removing_active_disc_preserves_pending_playlist_and_history() {
+        let (raw, mut state) = playlist();
+        state.start(42).unwrap();
+        state.next(true, 42).unwrap();
+        assert_eq!(state.active, Some(3));
+
+        let mut slots = state.discs.clone();
+        slots[3] = None;
+        assert!(state.replace_discs(&slots));
+        assert_eq!(state.playback, Playback::Stopped);
+        assert_eq!(state.active, None);
+
+        let mut restored = Jukebox::load(&state.save(&raw).unwrap()).unwrap();
+        restored.start(42).unwrap();
+        assert_eq!(restored.active, Some(9));
+        restored.previous().unwrap();
+        assert_eq!(restored.active, Some(0));
     }
 }

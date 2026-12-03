@@ -394,7 +394,11 @@ fn strike(world: World<'_>, mob: Entity<'_>, target: Entity<'_>, offset: f64) {
             ],
         );
     }
-    target.hurt_by(mob.id(), "minecraft:mob_attack", 2.);
+    let damage = mobs::require_lifecycle()
+        .ok()
+        .and_then(|l| l.attribute_base(mob, "minecraft:attack_damage"))
+        .unwrap_or(2.) as f32;
+    target.hurt_by(mob.id(), "minecraft:mob_attack", damage);
 }
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(m), Ok(ai), Ok(es), Some(v)) = (

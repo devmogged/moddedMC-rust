@@ -253,6 +253,28 @@ impl Tank {
             else {
                 continue;
             };
+            let output = input + 2;
+            // A single completed exchange can remain in its input when the
+            // result slot is blocked. Recover it without exchanging fluid again.
+            if container.contents().is_some() == (input == 1) {
+                let existing = match self.slots[output].as_deref() {
+                    None => 0,
+                    Some(raw) => match container_stack(raw) {
+                        Some((kind, count)) if kind == container => count,
+                        _ => continue,
+                    },
+                };
+                let moved = count.min(container.limit() - existing);
+                if moved != 0 {
+                    self.slots[output] = container.stack(existing + moved);
+                    self.slots[input] = if moved == count {
+                        None
+                    } else {
+                        container.stack(count - moved)
+                    };
+                }
+                continue;
+            }
             let mut next = self.clone();
             let Some(single) = container.stack(1) else {
                 continue;
@@ -263,7 +285,6 @@ impl Tank {
             let Some((result_kind, _)) = container_stack(&result) else {
                 continue;
             };
-            let output = input + 2;
             let existing = match next.slots[output].as_deref() {
                 None => Some(0),
                 Some(raw) => container_stack(raw)
@@ -808,6 +829,36 @@ mod tests {
         assert_eq!(tank.amount, before.amount + 1000);
         assert!(same_stack(&tank.slots[0], &bucket("minecraft:bucket", 1)));
         assert_eq!(tank.slots[2], before.slots[2]);
+    }
+
+    #[test]
+    fn completed_containers_recover_after_result_slots_clear_without_fluid_exchange() {
+        let raw = marker(ID).unwrap();
+        let mut tank = Tank::default();
+        tank.slots[0] = Container::WaterBucket.stack(1);
+        tank.slots[2] = Container::Bucket.stack(16);
+        tank.slots[1] = Container::Bottle.stack(1);
+        tank.slots[3] = Container::ExperienceBottle.stack(1);
+        assert!(tank.process(12_000));
+        assert_eq!(tank.amount, 750);
+        assert!(same_stack(&tank.slots[0], &Container::Bucket.stack(1)));
+        assert!(same_stack(&tank.slots[1], &Container::WaterBottle.stack(1)));
+
+        let mut tank = Tank::decode(&tank.encode(&raw).unwrap()).unwrap();
+        let before = tank.clone();
+        assert!(!tank.process(12_000));
+        assert_eq!(tank, before);
+
+        tank.slots[2] = Container::Bucket.stack(15);
+        tank.slots[3] = None;
+        assert!(tank.process(12_000));
+        assert_eq!(tank.amount, 750);
+        assert_eq!(tank.fluid.as_deref(), Some("minecraft:water"));
+        assert!(tank.slots[0].is_none());
+        assert!(tank.slots[1].is_none());
+        assert!(same_stack(&tank.slots[2], &Container::Bucket.stack(16)));
+        assert!(same_stack(&tank.slots[3], &Container::WaterBottle.stack(1)));
+        assert!(!tank.process(12_000));
     }
 
     #[test]

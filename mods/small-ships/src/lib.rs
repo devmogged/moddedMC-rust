@@ -66,6 +66,7 @@ struct Live {
     health: f32,
     wreck: damage::Wreck,
     sunken_ticks: u32,
+    ram_rearm_pos: Option<[f64; 3]>,
     displays: [Option<i32>; 4],
     rig: visuals::LiveRig,
     banner: banner::LiveBanner,
@@ -149,6 +150,7 @@ impl Mod for SmallShips {
             EntitiesExtension::PlayerInventory,
             EntitiesExtension::MayBuild,
             EntitiesExtension::MobGeometry,
+            EntitiesExtension::Damage,
         ] {
             entities.require_extension(extension)?;
         }
@@ -306,30 +308,43 @@ fn aimed_water(world: World<'_>, player: Entity<'_>) -> Option<[f64; 3]> {
     }
     None
 }
-fn clear_hull(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
-    let Some(pr) = profile(ship.kind) else {
-        return false;
-    };
+fn hull_samples(ship: &Ship, p: [f64; 3]) -> Option<[[f64; 3]; 9]> {
+    let pr = profile(ship.kind)?;
     let yaw = f64::from(ship.yaw).to_radians();
-    for x in [-1., 0., 1.] {
-        for z in [-1., 0., 1.] {
-            let x = x * f64::from(pr.width) * 0.5;
-            let z = z * f64::from(pr.length) * 0.5;
-            let at = [
-                p[0] + x * yaw.cos() - z * yaw.sin(),
-                p[1],
-                p[2] + x * yaw.sin() + z * yaw.cos(),
-            ];
-            if !water(world, [at[0], at[1] - 0.25, at[2]])
-                || !world
+    Some(std::array::from_fn(|i| {
+        let x = (i / 3) as f64 - 1.;
+        let z = (i % 3) as f64 - 1.;
+        let x = x * f64::from(pr.width) * 0.5;
+        let z = z * f64::from(pr.length) * 0.5;
+        [
+            p[0] + x * yaw.cos() - z * yaw.sin(),
+            p[1],
+            p[2] + x * yaw.sin() + z * yaw.cos(),
+        ]
+    }))
+}
+
+fn clear_hull(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
+    hull_samples(ship, p).is_some_and(|samples| {
+        samples.into_iter().all(|at| {
+            water(world, [at[0], at[1] - 0.25, at[2]])
+                && world
                     .collision_shape(block_pos(at))
                     .is_some_and(|b| b.is_empty())
-            {
-                return false;
-            }
-        }
-    }
-    true
+        })
+    })
+}
+
+// Missing terrain data or lack of water prevents movement but is not evidence
+// of a solid impact.
+fn solid_hull_obstacle(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
+    hull_samples(ship, p).is_some_and(|samples| {
+        samples.into_iter().any(|at| {
+            world
+                .collision_shape(block_pos(at))
+                .is_some_and(|b| !b.is_empty())
+        })
+    })
 }
 
 fn launch(world: World<'_>, player: Entity<'_>, item: &str, point: [f64; 3]) -> bool {
@@ -544,6 +559,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     health: ship.health.max(0.),
                     wreck: ship.wreck,
                     sunken_ticks: 0,
+                    ram_rearm_pos: None,
                     displays: [None; 4],
                     rig: visuals::LiveRig::default(),
                     banner: banner::LiveBanner::default(),
@@ -723,7 +739,18 @@ fn actor_event(event: Event<'_>) -> bool {
                     ship.yaw = view.yaw;
                     // A rejected turn or tow is not a propulsion impact.
                     if !leashed && ship.speed != 0. && !clear_hull(event.world, &ship, next) {
+                        let impact_speed = ship.speed;
                         ship.stop_against_obstacle();
+                        if solid_hull_obstacle(event.world, &ship, next) {
+                            damage::grounding_hit(
+                                api,
+                                event.world,
+                                actor.entity,
+                                &mut ship,
+                                impact_speed,
+                                view.position,
+                            );
+                        }
                     } else {
                         ship.speed = 0.;
                         ship.rudder = 0.;
@@ -739,7 +766,9 @@ fn actor_event(event: Event<'_>) -> bool {
             if old_yaw != ship.yaw {
                 damage::publish_regions(api, actor.entity, &ship);
             }
-            discharge(api, event.world, actor.entity, &ship);
+            if ship.wreck.afloat() {
+                discharge(api, event.world, actor.entity, &ship);
+            }
         }
         _ => {}
     }

@@ -582,6 +582,16 @@ Regression coverage checks all hull widths and animation durations.
 CI and real-client particle verification remain pending; grounding damage
 and sinking pose rendering remain outstanding.
 
+### Configurable cannon propulsion modifier
+
+`SmallShipsConfig.java:277-279`, `Cannonable.java:213-215` and
+`Ship.java:843-848` define the per-mounted-cannon percentage and its
+multiplication with the other speed factors. Server JSON now accepts
+`shipGeneralCannonModifier` (-500 to 500, default 2.5); galleons retain
+their exemption. Saved speed validation accounts for the maximum configured
+cannon boost. Regression coverage checks configured propulsion, the exemption
+and boosted saved speed; CI and live verification remain pending.
+
 ### Directional obstacle stop
 
 `Ship.java:260,1058-1064,2190-2213,2232-2236` stops speed and rudder
@@ -590,6 +600,19 @@ ticks, leaving opposite-direction manoeuvring available. The existing
 sampled hull movement check now records the hold when translation is
 blocked, excluding turn-only rejection and towing. Older payloads default
 to no hold; the countdown is saved with the actor. Exact swept collision,
-partial displacement and grounding damage remain outstanding. Regression
+partial displacement remain outstanding. Regression
 coverage checks the countdown, reverse escape and astern impacts; CI and
 live verification remain pending.
+
+### Grounding damage
+
+`Ship.java:217-231,1984-1988,2112-2120,2216-2229` and
+`Kalkuel.java:74-75` apply 7 damage plus 2 per km/h above 16 km/h
+on a terrain stop, with a 10-block positional rearm gate and 15% crew
+damage from fly-into-wall. `GalleyEntity.java:194-207` exempts its hull
+and crew. Confirmed solid terrain in the existing hull sampler now uses
+the same thresholds and transient rearm position, normal shield reduction
+and sinking logic; missing cells or dry water samples alone cannot deal
+damage. Exact swept geometry, shared ship-to-ship ram rearm and collision
+audio remain outstanding. Regression coverage checks speed, direction,
+distance, damage and immunity; CI and live verification remain pending.
