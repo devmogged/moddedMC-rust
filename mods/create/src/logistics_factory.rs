@@ -461,10 +461,10 @@ fn reconcile_support_links(world: World<'_>, pos: Pos) {
                 })
             })
     });
-    if old != panels {
-        if !put_list(&mut fields, "LinkedGauges", &panels) || !save(world, pos, &before, &fields) {
-            return;
-        }
+    if old != panels
+        && (!put_list(&mut fields, "LinkedGauges", &panels) || !save(world, pos, &before, &fields))
+    {
+        return;
     }
     if panels.is_empty() {
         SUPPORTS
@@ -803,11 +803,10 @@ fn linked_panel(
 fn reconcile_panel_links(world: World<'_>, pos: Pos, fields: &mut Compound) {
     let self_positions: [PanelPosition; 4] =
         std::array::from_fn(|slot| PanelPosition::new(pos, slot));
-    for slot in 0..4 {
+    for (slot, self_position) in self_positions.iter().enumerate() {
         let Some(mut panel) = slot_fields(fields, slot) else {
             continue;
         };
-        let self_position = &self_positions[slot];
         if let Some(mut outgoing) = list::<PanelPosition>(&panel, "Targeting") {
             outgoing.retain(|target| {
                 let Some((target_pos, _)) = target.location() else {
