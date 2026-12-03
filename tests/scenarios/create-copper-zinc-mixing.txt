@@ -1,0 +1,32 @@
+# Create: Copper and Zinc 2.0.0 water/lava basin recipes survive restart.
+mods target\mods\create.mmc target\mods\create-copper-zinc.mmc
+start
+cmd difficulty peaceful
+cmd fill 1018 99 1020 1036 106 1032 minecraft:air
+cmd fill 1018 98 1020 1036 98 1032 minecraft:stone
+cmd setblock 1027 100 1026 create:basin
+cmd setblock 1027 102 1026 create:mechanical_mixer
+cmd setblock 1026 101 1026 create:creative_motor[facing=up]
+cmd setblock 1026 102 1026 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 1031 100 1026 create:basin
+cmd setblock 1031 102 1026 create:mechanical_mixer
+cmd setblock 1030 101 1026 create:creative_motor[facing=up]
+cmd setblock 1030 102 1026 create:cogwheel[axis=y,waterlogged=false]
+cmd data merge block 1027 100 1026 {InputItems:{Size:9,Items:[{Slot:0b,id:"minecraft:clay_ball",count:3},{Slot:1b,id:"minecraft:flint",count:1}]},InputTanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:250}}},{TankContent:{}}]}
+cmd data merge block 1031 100 1026 {InputItems:{Size:9,Items:[{Slot:0b,id:"minecraft:clay_ball",count:3},{Slot:1b,id:"minecraft:flint",count:1}]},InputTanks:[{TankContent:{Fluid:{id:"minecraft:lava",amount:50}}},{TankContent:{}}]}
+cmd kinetics 1026 101 1026 128
+cmd kinetics 1030 101 1026 128
+await-cmd 30 block data: "create:asurine"$ && data get block 1027 100 1026 OutputItems.Items[0].id
+await-cmd 30 block data: "create:veridium"$ && data get block 1031 100 1026 OutputItems.Items[0].id
+await-cmd 5 block data: 250$ && data get block 1027 100 1026 InputTanks[0].TankContent.Fluid.amount
+await-cmd 5 block data: 50$ && data get block 1031 100 1026 InputTanks[0].TankContent.Fluid.amount
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+await-cmd 10 block data: "create:asurine"$ && data get block 1027 100 1026 OutputItems.Items[0].id
+await-cmd 10 block data: "create:veridium"$ && data get block 1031 100 1026 OutputItems.Items[0].id
+await-cmd 5 block data: 250$ && data get block 1027 100 1026 InputTanks[0].TankContent.Fluid.amount
+await-cmd 5 block data: 50$ && data get block 1031 100 1026 InputTanks[0].TankContent.Fluid.amount
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
