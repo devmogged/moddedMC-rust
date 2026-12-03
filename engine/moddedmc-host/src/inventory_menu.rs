@@ -757,6 +757,7 @@ mod registration_tests {
             item_explosion_immunity: None,
             item_pickup: None,
             block_pick: None,
+            journaled_block_pick: None,
             disabled_structure_sets: Vec::new(),
             loot_pools: None,
             loot_tables: None,

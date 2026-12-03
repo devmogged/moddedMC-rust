@@ -586,6 +586,10 @@ mod layout {
             size_of::<ItemTransferHooksV1>()
         );
         assert_eq!(
+            offset_of!(ItemTransferHooksV1Journaled, on_block_pick_journaled),
+            size_of::<ItemTransferHooksV1>() + size_of::<usize>()
+        );
+        assert_eq!(
             offset_of!(MobStorageV1Transfer, transfer),
             size_of::<MobStorageV1>()
         );
@@ -3084,12 +3088,39 @@ pub struct ContainerArchiveInsertV1 {
 pub const ITEM_TRANSFER_HOOKS: &str = "moddedmc:item_transfer_hooks";
 pub type ItemPickupFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str) -> bool;
 pub type BlockPickFn = unsafe extern "C" fn(WorldRef, EntityRef, Str) -> bool;
+/// A journaled block-pick callback may submit one exact archive/player plan.
+/// The context and commit function are valid only during the callback.
+pub type BlockPickCommitFn =
+    unsafe extern "C" fn(*mut std::ffi::c_void, *const ArchiveItemEdit) -> bool;
+pub type JournaledBlockPickFn = unsafe extern "C" fn(
+    WorldRef,
+    EntityRef,
+    Str,
+    *mut std::ffi::c_void,
+    BlockPickCommitFn,
+) -> bool;
 
 #[repr(C)]
 pub struct ItemTransferHooksV1 {
     pub size: usize,
     pub on_pickup: unsafe extern "C" fn(Reg, ItemPickupFn) -> i32,
     pub on_block_pick: unsafe extern "C" fn(Reg, BlockPickFn) -> i32,
+}
+
+#[cfg(test)]
+#[test]
+fn item_transfer_hooks_journaled_block_pick_appends_to_v1() {
+    #[repr(C)]
+    struct Prefix {
+        size: usize,
+        on_pickup: unsafe extern "C" fn(Reg, ItemPickupFn) -> i32,
+        on_block_pick: unsafe extern "C" fn(Reg, BlockPickFn) -> i32,
+    }
+
+    assert_eq!(
+        std::mem::size_of::<ItemTransferHooksV1>(),
+        std::mem::size_of::<Prefix>()
+    );
 }
 
 /// A read-only pickup proposal returning a registered saved-data key, or zero
@@ -3100,6 +3131,8 @@ pub type JournaledItemPickupFn = unsafe extern "C" fn(WorldRef, EntityRef, Str) 
 pub struct ItemTransferHooksV1Journaled {
     pub base: ItemTransferHooksV1,
     pub on_journaled_pickup: unsafe extern "C" fn(Reg, JournaledItemPickupFn) -> i32,
+    /// Appended opt-in callback whose archive/player edit is committed by the host journal.
+    pub on_block_pick_journaled: unsafe extern "C" fn(Reg, JournaledBlockPickFn) -> i32,
 }
 
 pub const ARCHIVE_ITEM_TRANSFER: &str = "moddedmc:archive_item_transfer";
