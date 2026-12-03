@@ -3115,6 +3115,35 @@ pub struct AtomicGiveV1 {
     pub give: unsafe extern "C" fn(WorldRef, EntityRef, Str) -> bool,
 }
 
+/// Owner-aware insertion. The original live-only give remains at offset zero.
+#[repr(C)]
+pub struct AtomicGiveV2 {
+    pub base: AtomicGiveV1,
+    /// Debit a registered saved-data owner and credit the entire stack in
+    /// one durable decision. The caller accounts for the opaque owner bytes.
+    pub give_archive:
+        unsafe extern "C" fn(WorldRef, EntityRef, Str, *const OutputArchiveEdit) -> bool,
+    /// Debit the exact native actor payload and credit the entire stack in
+    /// one durable decision. The caller accounts for the opaque payload.
+    pub give_actor: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        Str,
+        EntityRef,
+        *const [u8; 16],
+        *const ActorPayloadEdit,
+    ) -> bool,
+}
+
+#[test]
+fn atomic_give_v2_layout() {
+    assert_eq!(std::mem::offset_of!(AtomicGiveV2, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(AtomicGiveV2, give_archive),
+        size_of::<AtomicGiveV1>()
+    );
+}
+
 /// Active structure-set membership, independent of a dimension's enabled placements.
 pub const WORLDGEN_STRUCTURE_GROUPS: &str = "moddedmc:worldgen_structure_groups";
 
