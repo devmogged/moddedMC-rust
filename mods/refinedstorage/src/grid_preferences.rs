@@ -69,6 +69,7 @@ impl Preferences {
                 Value::Byte(0) => Sort::Quantity,
                 Value::Byte(1) => Sort::Name,
                 Value::Byte(2) => Sort::LastModified,
+                Value::Byte(3) => Sort::Id,
                 _ => return None,
             },
             direction: match fields.get("direction")? {
@@ -95,6 +96,7 @@ impl Preferences {
                     Sort::Quantity => 0,
                     Sort::Name => 1,
                     Sort::LastModified => 2,
+                    Sort::Id => 3,
                 }),
             ),
             (
@@ -164,6 +166,7 @@ mod tests {
         };
         let b = Preferences {
             view: ViewType::NonAutocraftable,
+            sort: Sort::Id,
             ..Preferences::default()
         };
         let root = Compound::from([("a".into(), a.encode()), ("b".into(), b.encode())]);
