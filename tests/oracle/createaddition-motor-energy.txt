@@ -1,0 +1,45 @@
+# Exact NeoForge Additions 1.7.2 reference fixture; native uses the stationary FE service.
+# At default 32 RPM, a motor consumes 60 FE/t and starts only above 120 FE.
+# Pre-stage the corresponding Create and Additions mods; omit -Fresh.
+start
+cmd forceload add 0 0 15 15
+await-cmd 30 Test passed && execute if loaded 2 150 2 if loaded 6 150 2
+cmd tick freeze
+await 8 The game is frozen
+cmd setblock 2 150 2 createaddition:electric_motor[facing=east,powered=false]
+cmd setblock 6 150 2 createaddition:electric_motor[facing=east,powered=false]
+cmd setblock 3 150 2 create:shaft[axis=x,waterlogged=false]
+cmd setblock 7 150 2 create:shaft[axis=x,waterlogged=false]
+cmd tick step 4
+wait 1
+# The release reads energy/active but only writes them through writeSafe;
+# ordinary block data does not expose them. Observe both connected shafts.
+cmd data merge block 2 150 2 {energy:120,ScrollValue:32,active:0b}
+cmd data merge block 6 150 2 {energy:121,ScrollValue:32,active:0b}
+wait 1
+await-cmd 5 3, 150, 2 has the following block data: 0(?:\.0)?f?$ && data get block 3 150 2 Speed
+await-cmd 5 7, 150, 2 has the following block data: 0(?:\.0)?f?$ && data get block 7 150 2 Speed
+cmd tick step 1
+wait 1
+await-cmd 5 3, 150, 2 has the following block data: 0(?:\.0)?f?$ && data get block 3 150 2 Speed
+await-cmd 5 7, 150, 2 has the following block data: 32(?:\.0)?f?$ && data get block 7 150 2 Speed
+cmd tick step 1
+wait 1
+await-cmd 5 7, 150, 2 has the following block data: 32(?:\.0)?f?$ && data get block 7 150 2 Speed
+cmd tick step 1
+wait 1
+await-cmd 5 7, 150, 2 has the following block data: 32(?:\.0)?f?$ && data get block 7 150 2 Speed
+cmd tick step 1
+wait 1
+await-cmd 5 7, 150, 2 has the following block data: 0(?:\.0)?f?$ && data get block 7 150 2 Speed
+await-cmd 5 3, 150, 2 has the following block data: 0(?:\.0)?f?$ && data get block 3 150 2 Speed
+cmd save-all flush
+stop
+start
+cmd forceload add 0 0 15 15
+await-cmd 30 Test passed && execute if loaded 2 150 2 if loaded 6 150 2
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 5 3, 150, 2 has the following block data: 0(?:\.0)?f?$ && data get block 3 150 2 Speed
+await-cmd 5 7, 150, 2 has the following block data: 0(?:\.0)?f?$ && data get block 7 150 2 Speed
+stop
