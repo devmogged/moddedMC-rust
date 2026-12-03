@@ -166,9 +166,7 @@ pub fn pickup_stack(
     let Some((id, p)) = nearest(world, mob, range, |e| {
         e.view()
             .is_some_and(|v| v.kind & entities::ENTITY_ITEM != 0)
-            && stacks
-                .entity_stack(e)
-                .is_some_and(|b| accept(&b))
+            && stacks.entity_stack(e).is_some_and(|b| accept(&b))
     }) else {
         return false;
     };

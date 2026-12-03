@@ -100,7 +100,10 @@ pub fn seagull_stealing() -> bool {
 }
 
 fn seagull_item_allowed(settings: &Settings, item: &str) -> bool {
-    !settings.seagull_stealing_blacklist.iter().any(|id| id == item)
+    !settings
+        .seagull_stealing_blacklist
+        .iter()
+        .any(|id| id == item)
 }
 
 pub fn seagull_can_steal_item(item: &str) -> bool {

@@ -736,7 +736,12 @@ fn rattle_due(counter: &mut u8) -> bool {
 fn rattle_tick(world: World<'_>, mob: Entity<'_>, state: &mut State) {
     if rattle_due(&mut state.rattle_ticks) {
         if let (Ok(api), Some(view)) = (effects::require(), mob.view()) {
-            api.emit_game_event(world, "minecraft:entity_roar", view.position, Some(mob.id()));
+            api.emit_game_event(
+                world,
+                "minecraft:entity_roar",
+                view.position,
+                Some(mob.id()),
+            );
         }
         mob_sound(world, mob, "alexsmobs:rattlesnake_loop", 0.5);
     }
