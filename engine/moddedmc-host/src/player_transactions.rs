@@ -293,7 +293,7 @@ fn complete_archive(outcome: TransferOutcome) -> Option<()> {
 /// A death claim retires all native inventory slots (including vanishing
 /// stacks), but preserves the cursor and selected slot. The archive record
 /// and this player image share a single durable transfer decision.
-fn death_claim_transfer(
+pub(crate) fn death_claim_transfer(
     before: &Image,
     drops: &[pumpkin_core::entity::player::PlayerInventoryDrop],
     key: String,
@@ -361,40 +361,46 @@ pub fn commit_death_claim(
     {
         return None;
     }
-    server.player_data_storage.with_transfer_save(player, |save| {
-        let mut prepared = prepare(player.inventory(), &[])?;
-        let id = player.gameprofile.id;
-        let before = Image::from_nbt(id, &save.nbt)?;
-        if !prepared.matches_image(&before)
-            || menu_checkpoint::metadata(&save.nbt)? != save.predecessor
-        {
-            return None;
-        }
-        let (transfer, after) = death_claim_transfer(&before, drops, key, expected, replacement)?;
-        let mut nbt = save.nbt.clone();
-        after.write_nbt(&mut nbt)?;
-        let metadata = menu_checkpoint::metadata(&nbt)?;
-        let persisted = server
-            .player_data_storage
-            .save_menu_preimage(&id, save.before_order, save.nbt.clone())
-            .ok()?;
-        if Image::from_nbt(id, &persisted)?.encode()? != before.encode()? {
-            return None;
-        }
-        complete_archive(saved_data::commit_transfer(
-            &saved_data::world_save_path(world),
-            &transfer,
-            &mut menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
-        ))?;
-        // Nothing fallible remains after the durable decision. Keep the save
-        // fence until the live inventory and its checkpoint match disk.
-        player.menu_checkpoint.store(metadata);
-        prepared.main.fill(ItemStack::EMPTY.clone());
-        for slot in PlayerInventory::MAIN_SIZE..=PlayerInventory::OFF_HAND_SLOT {
-            prepared.equipment.equipment.remove(&prepared.inventory.equipment_slots[&slot]);
-        }
-        Some(())
-    })
+    server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            let mut prepared = prepare(player.inventory(), &[])?;
+            let id = player.gameprofile.id;
+            let before = Image::from_nbt(id, &save.nbt)?;
+            if !prepared.matches_image(&before)
+                || menu_checkpoint::metadata(&save.nbt)? != save.predecessor
+            {
+                return None;
+            }
+            let (transfer, after) =
+                death_claim_transfer(&before, drops, key, expected, replacement)?;
+            let mut nbt = save.nbt.clone();
+            after.write_nbt(&mut nbt)?;
+            let metadata = menu_checkpoint::metadata(&nbt)?;
+            let persisted = server
+                .player_data_storage
+                .save_menu_preimage(&id, save.before_order, save.nbt.clone())
+                .ok()?;
+            if Image::from_nbt(id, &persisted)?.encode()? != before.encode()? {
+                return None;
+            }
+            complete_archive(saved_data::commit_transfer(
+                &saved_data::world_save_path(world),
+                &transfer,
+                &mut menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
+            ))?;
+            // Nothing fallible remains after the durable decision. Keep the save
+            // fence until the live inventory and its checkpoint match disk.
+            player.menu_checkpoint.store(metadata);
+            prepared.main.fill(ItemStack::EMPTY.clone());
+            for slot in PlayerInventory::MAIN_SIZE..=PlayerInventory::OFF_HAND_SLOT {
+                prepared
+                    .equipment
+                    .equipment
+                    .remove(&prepared.inventory.equipment_slots[&slot]);
+            }
+            Some(())
+        })
 }
 
 struct ArchiveCommit {
