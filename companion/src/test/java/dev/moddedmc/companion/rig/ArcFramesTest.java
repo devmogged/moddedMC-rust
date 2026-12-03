@@ -6,6 +6,26 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ArcFramesTest {
     @Test
+    void fissureGrowsFromSeventyTwoPercentInFiveTicks() {
+        assertEquals(6.48f, ArcFrames.decalWindow(9, 140, 0).size(), 1e-5);
+        assertEquals(7.74f, ArcFrames.decalWindow(9, 140, 2.5f).size(), 1e-5);
+        assertEquals(9, ArcFrames.decalWindow(9, 140, 5).size(), 1e-5);
+        assertEquals(9, ArcFrames.decalWindow(9, 140, 130).size(), 1e-5);
+        assertEquals(0.5f, ArcFrames.decalWindow(0.1f, 140, 5).size(), 1e-6);
+    }
+
+    @Test
+    void fissureFadesOnlyInFinalEighteenPercentAndExpires() {
+        assertEquals(1, ArcFrames.decalWindow(9, 140, 0).alpha(), 1e-6);
+        assertEquals(1, ArcFrames.decalWindow(9, 140, 114.8f).alpha(), 1e-6);
+        assertEquals(0.5f, ArcFrames.decalWindow(9, 140, 127.4f).alpha(), 1e-6);
+        assertNotNull(ArcFrames.decalWindow(9, 140, 139.99f));
+        assertNull(ArcFrames.decalWindow(9, 140, 140));
+        assertNull(ArcFrames.decalWindow(9, 1, 1));
+        assertNull(ArcFrames.decalWindow(9, 0, 0));
+    }
+
+    @Test
     void beamTilesFadeAtSeamsAndReachFullOpacityInside() {
         assertEquals(0, ArcFrames.edgeFade(0, 0.28f), 1e-6);
         assertEquals(0, ArcFrames.edgeFade(1, 0.28f), 1e-6);
