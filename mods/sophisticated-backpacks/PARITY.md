@@ -44,6 +44,12 @@ survival crafting recipe upstream.
 | Loot and entity backpacks | All nine release chest injections use native exclusive weighted rolls, including empty outcomes, and fresh carriers without copied identities. `config/sophisticated-backpacks/loot.json` supports `{"chestLootEnabled":false}` (default true; reread after datapack reload). Mob equipment, generated contents and drop ownership remain blocked on durable-transfer and native spawn/equipment integration. | Deterministic configured loot fixture, tagged entity drop with contents, no duplicate identity; coordinator live verification pending. |
 | Dyeing and presentation | backpacks-dye: custom variable-grid dye recipe, distinct body/trim colors, worn/placed model and client display controls. | Dye with multiple inputs, preserve identity/components, verify two colors survive upgrades and restart. |
 
+XP pump exchange considers later installed pumps when an earlier pump is off,
+already at its target or unable to transfer. Manual controls still address the
+selected upgrade slot (Core XpPumpUpgradeWrapper.java:48–67,132–146,180–196).
+The port commits at most one successful automatic XP exchange per carrier tick;
+independent successful exchanges by multiple pumps and live verification remain.
+
 Advanced pump filter slots are configurable at startup through
 `config/sophisticated-backpacks/pump.json` (`{"filterSlots":20}`, default 4,
 range 1–20). The configured slots govern the menu, cursor edits and fluid
