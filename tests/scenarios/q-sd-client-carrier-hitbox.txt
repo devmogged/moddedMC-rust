@@ -2,6 +2,7 @@
 mods target\mods\saints-dragons.mmc
 start
 botstart tester
+await 30 tester joined the game
 cmd gamerule minecraft:spawn_mobs false
 cmd time set midnight
 cmd gamemode creative tester
@@ -19,7 +20,7 @@ reject \[bot\] entity dimensions
 # Java 0.9.88 ModEntities: 3.2 x 4.75. Atroxiia applies 0.30 to vanilla's half-size juvenile.
 cmd saintsdragons spawn atroxiia 1028 105 1027
 await 20 \[bot\] entity dimensions (?:minecraft:)?ravager [0-9a-f-]+: 3\.2000 4\.7500 4\.0375
-cmd kill @e[type=minecraft:ravager,tag=!vanilla_hitbox,limit=1]
+cmd kill @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}},limit=1]
 cmd setblock 1031 105 1027 saintsdragons:atroxiia_egg
 wait 0.5
 cmd data merge block 1031 105 1027 {HatchProgress:0.99999d}
