@@ -197,6 +197,7 @@ pub fn hex(bytes: &[u8]) -> String {
     result
 }
 
+#[allow(clippy::too_many_lines)]
 fn build_pack(
     mut pack: Pack,
     blocks: &[BlockAssets],

@@ -621,15 +621,20 @@ commits 602b4f1b9 and 2b66d5d13.
 Block repros use Java 26.3 and seed 20261120 unless specified. Box corners
 are inclusive X/Z coordinates. Use matched decoration order for feature comparisons.
 
-- **Structure registry order.** Incendium 5.5.4, Nether box (1024, 352) to
-  (1103, 431), Y 0 to 127. Pumpkin had air at 4,297 Java nether bricks and
-  was missing 49 Java fences. Another 14 fences had differing states. All
-  100 fortress piece bounds for start (67, 16) matched. In chunk (67, 22) Java
-  places the tower before the fortress. Java's `ResourceManagerRegistryLoadTask`
-  sorts the merged resources by `Identifier` (path, then namespace) before
-  registration. The winning pack supplies each definition. Pumpkin appends
-  pack IDs after vanilla IDs and derives decoration indexes from that list.
-  The local fix did not reach a verified build.
+- **Structure registry order (#3).** The fix in Pumpkin `928aae114` sorts
+  merged structure resource file identifiers by path then namespace, retaining
+  winning pack definitions and custom keys. Fresh Java 26.3 and Pumpkin
+  Incendium 5.5.4 worlds, seed 20261120, box (1024, 352) to (1103, 431),
+  Y 0 to 127: 4,634 differences before and 303 after across 819,200 blocks.
+  Missing nether bricks fell from 4,297 to 109, missing fences from 49 to 0,
+  and differing fence states from 14 to 2. The remaining 109 missing and
+  54 extra bricks are in two fortress corridor stair pieces; Java's ceiling
+  calculation uses `max` where Pumpkin uses `min` (follow-up #1107).
+  Other residual terrain and decoration differences are not claimed fixed.
+  Evidence: PR #1100, engine `928aae114`, tested root `17df4997f`,
+  pack SHA256 `1848061CABAFBADB9272F279F5E1AC9097AA3310E7045CC245F03DB4D1D40599`;
+  server-console scenario `run/3-incendium-candidate/scenario.log` and
+  saved-region `moddedmc-harness compare-blocks`, no real client yet.
 - **Fortress bridge ends.** The stock fortress box (-48, -32) to (143, 159)
   had 32 Java nether bricks where Pumpkin had air. Matched-order Nether wastes
   (1008, 1072) to (1071, 1135) and soul sand valley (1072, 1072) to

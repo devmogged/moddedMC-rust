@@ -1,0 +1,109 @@
+package dev.moddedmc.testkit;
+
+import com.google.gson.JsonObject;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.entity.state.DisplayEntityRenderState;
+import net.minecraft.client.renderer.entity.state.ItemDisplayEntityRenderState;
+import net.minecraft.client.renderer.item.MissingItemModel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.Entity;
+import java.util.*;
+
+/** Queries the real renderer's extracted state. No companion changes or server NBT reads. */
+final class RenderProbes {
+    private RenderProbes() {}
+
+    static Entity entity(Minecraft mc, String uuid, Integer id) {
+        if (id != null) return mc.level.getEntity(id);
+        UUID wanted = UUID.fromString(uuid);
+        for (Entity entity : mc.level.entitiesForRendering())
+            if (entity.getUUID().equals(wanted)) return entity;
+        return null;
+    }
+
+    static JsonObject renderer(Minecraft mc, Entity entity) throws ReflectiveOperationException {
+        var dispatcher = mc.getEntityRenderDispatcher();
+        var renderer = dispatcher.getRenderer(entity);
+        if (renderer == null) return null;
+        var state = dispatcher.extractEntity(entity, 1f);
+        String carrier = renderer.getClass().getName(), identity = carrier;
+        String texture = null;
+        try {
+            Class<?> holder = Class.forName("dev.moddedmc.companion.MobModels$Holder");
+            if (holder.isInstance(state)) {
+                Object frame = holder.getMethod("moddedmc$mobFrame").invoke(state);
+                if (frame != null) {
+                    Class<?> presentation = Class.forName("dev.moddedmc.companion.MobPresentation");
+                    Object mob = presentation.getMethod("state", Entity.class).invoke(null, entity);
+                    if (mob == null) return null;
+                    identity = mob.getClass().getMethod("kind").invoke(mob).toString();
+                    texture = frame.getClass().getMethod("texture").invoke(frame).toString();
+                }
+            }
+        } catch (ClassNotFoundException ignored) {
+            // Vanilla renderer; do not treat a carrier as a custom model.
+        }
+        return Wire.object("entity", entity.getUUID().toString(), "runtime_id", entity.getId(),
+            "renderer", identity, "carrier_renderer", carrier, "texture", texture, "missing", false);
+    }
+
+    static JsonObject displayModel(Minecraft mc, BlockPos pos, String expected) {
+        for (Entity entity : mc.level.entitiesForRendering()) {
+            if (!(entity instanceof Display.ItemDisplay display) || !entity.blockPosition().equals(pos)) continue;
+            var item = display.itemRenderState();
+            if (item == null) continue;
+            var id = item.itemStack().get(DataComponents.ITEM_MODEL);
+            if (id == null || !id.toString().equals(expected)) continue;
+            if (mc.getModelManager().getItemModel(id) instanceof MissingItemModel) return null;
+            var extracted = mc.getEntityRenderDispatcher().extractEntity(entity, 1f);
+            if (!(extracted instanceof ItemDisplayEntityRenderState state) || state.item.isEmpty()) return null;
+            var material = state.item.pickParticleMaterial(RandomSource.create(0));
+            if (material == null || material.sprite().contents().name().toString().equals("minecraft:missingno"))
+                return null;
+            return Wire.object("model", id.toString(), "models", List.of(id.toString()),
+                "entity", entity.getUUID().toString(), "particle_sprite", material.sprite().contents().name().toString(),
+                "missing", false);
+        }
+        return null;
+    }
+
+    static Map<String, List<Float>> rotations(Minecraft mc, BlockPos pos) {
+        Map<String, List<Float>> result = new TreeMap<>();
+        for (Entity entity : mc.level.entitiesForRendering()) {
+            if (!(entity instanceof Display) || !entity.blockPosition().equals(pos)) continue;
+            var extracted = mc.getEntityRenderDispatcher().extractEntity(entity, 1f);
+            if (!(extracted instanceof DisplayEntityRenderState state) || state.renderState == null || !state.hasSubState())
+                continue;
+            var transformation = state.renderState.transformation().get(state.interpolationProgress);
+            var left = transformation.leftRotation();
+            var right = transformation.rightRotation();
+            result.put(entity.getUUID().toString(), List.of(left.x(), left.y(), left.z(), left.w(),
+                right.x(), right.y(), right.z(), right.w(), state.entityYRot, state.entityXRot));
+        }
+        return result;
+    }
+
+    static boolean changed(Map<String, List<Float>> before, Map<String, List<Float>> after) {
+        for (var entry : before.entrySet()) {
+            var current = after.get(entry.getKey());
+            if (current == null) continue;
+            var old = entry.getValue();
+            // Quaternion sign flips represent the same rotation.
+            for (int q = 0; q < 8; q += 4) {
+                double dot = 0, a = 0, b = 0;
+                for (int i = q; i < q + 4; i++) {
+                    dot += old.get(i) * current.get(i);
+                    a += old.get(i) * old.get(i);
+                    b += current.get(i) * current.get(i);
+                }
+                if (a > 0 && b > 0 && Math.abs(dot) / Math.sqrt(a*b) < 0.999999) return true;
+            }
+            for (int i = 8; i < 10; i++)
+                if (Math.abs(Math.IEEEremainder(current.get(i) - old.get(i), 360)) > 0.01) return true;
+        }
+        return false;
+    }
+}

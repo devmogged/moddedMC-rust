@@ -24,6 +24,13 @@ use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava, t
 use pumpkin_util::math::vector3::Vector3;
 
 use crate::content::{entity, shared, world};
+use crate::{
+    menu_checkpoint::{
+        self,
+        transfer::{Edit, Storage, Target, Transfer, block::wait, entity as records},
+    },
+    saved_data::{self, TransferOutcome},
+};
 
 /// Vanilla `Display.TELEPORT_DURATION` is clamped to this.
 const MAX_TELEPORT_DURATION: i32 = 59;
@@ -337,6 +344,183 @@ pub unsafe extern "C" fn take_one(raw: EntityRef, expected: Str, out: Sink) -> b
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
 }
+
+fn stack_image(stack: &ItemStack) -> Option<Vec<u8>> {
+    Some(Nbt::from(stack.to_nbt()?).write_canonical().to_vec())
+}
+
+/// Derive both sides from the exact source record and destination preimage.
+pub fn ground_take_transfer(
+    dimension: &str,
+    id: uuid::Uuid,
+    record: &NbtCompound,
+    owner: String,
+    expected: &[u8],
+    destination: &[u8],
+) -> Option<(Transfer, ItemStack)> {
+    let before = ItemStack::read_item_stack(record.get_compound("Item")?)?;
+    if before.is_empty() || stack_image(&before)?.as_slice() != expected {
+        return None;
+    }
+    let mut remaining = before.clone();
+    remaining.decrement(1);
+    let after_record =
+        crate::player_transactions::debit_record(record, id, &before, &remaining, true).ok()?;
+    let single = before.copy_with_count(1);
+    let credit = if destination.is_empty() {
+        single
+    } else {
+        let mut stack = read_stack(Str::new(destination))?;
+        if stack.is_empty()
+            || stack.item_count >= stack.get_max_stack_size()
+            || !stack.are_items_and_components_equal(&single)
+            || stack_image(&stack)?.as_slice() != destination
+        {
+            return None;
+        }
+        stack.set_count(stack.item_count + 1);
+        stack
+    };
+    let after = stack_image(&credit)?;
+    if after.len() > abi::MAX_STACK_BYTES {
+        return None;
+    }
+    let entity_after = match after_record.as_ref() {
+        Some(record) => Some(records::encode(dimension, id, record)?),
+        None => None,
+    };
+    Some((
+        Transfer {
+            id: uuid::Uuid::new_v4(),
+            edits: vec![
+                Edit {
+                    target: Target::Entity(id),
+                    before: Some(records::encode(dimension, id, record)?),
+                    after: entity_after,
+                },
+                Edit {
+                    target: Target::Archive(owner),
+                    before: Some(destination.to_vec()),
+                    after: Some(after),
+                },
+            ],
+        },
+        remaining,
+    ))
+}
+
+pub fn commit_ground_take(
+    path: &std::path::Path,
+    transfer: &Transfer,
+    storage: &mut impl Storage,
+) -> TransferOutcome {
+    saved_data::commit_persisted_archive_transfer(path, transfer, storage)
+}
+
+fn journal_take(raw: EntityRef, key: u64, expected: &[u8], destination: &[u8]) -> Option<()> {
+    let owner = saved_data::output_archive_key(key)?;
+    let item = item_entity(raw)?;
+    let base = item.get_entity();
+    let world = base.world.load_full();
+    let server = world.server.upgrade()?;
+    let root = &world.level.level_folder.root_folder;
+    let gate = world.try_entity_checkpoint()?;
+    let mutation = base.try_checkpoint_mutation()?;
+    let id = base.entity_uuid;
+    let pos = base.chunk_pos.load();
+    if base.is_removed()
+        || base.get_vehicle().is_some()
+        || !std::ptr::eq(world.as_ref(), base.world.load().as_ref())
+    {
+        return None;
+    }
+    for candidate in server
+        .worlds
+        .load()
+        .iter()
+        .filter(|candidate| candidate.level.level_folder.root_folder == *root)
+    {
+        let (live, dormant) = candidate.entity_uuid_locations(id)?;
+        if !dormant.is_empty()
+            || if std::ptr::eq(world.as_ref(), candidate.as_ref()) {
+                live.as_slice() != [pos]
+            } else {
+                !live.is_empty()
+            }
+        {
+            return None;
+        }
+    }
+    wait(&server, world.flush_entity_checkpoint(&gate, pos)).ok()?;
+    let record = world.checkpointed_entity_record(&gate, pos, id)?;
+    let dimension = menu_checkpoint::dimension_key(&world)?;
+    let (transfer, remaining) =
+        ground_take_transfer(&dimension, id, &record, owner, expected, destination)?;
+    let mut live = item.get_item_stack().try_lock().ok()?;
+    if stack_image(&live)?.as_slice() != expected {
+        return None;
+    }
+    let mut storage = records::LiveEntityStorage {
+        server: &server,
+        world: &world,
+        gate: &gate,
+        pos,
+        id,
+        dimension,
+    };
+    match commit_ground_take(
+        &saved_data::world_save_path(&world),
+        &transfer,
+        &mut storage,
+    ) {
+        TransferOutcome::Rejected(_) => return None,
+        TransferOutcome::CommittedPending(_) => {
+            saved_data::fail_stop("ground item pickup requires recovery")
+        }
+        TransferOutcome::Applied => {}
+    }
+    let empty = remaining.is_empty();
+    *live = remaining;
+    drop(live);
+    drop(mutation);
+    if empty {
+        base.remove();
+    } else {
+        item.init_data_tracker();
+    }
+    drop(gate);
+    Some(())
+}
+
+unsafe extern "C" fn take_one_journaled(
+    raw: EntityRef,
+    key: u64,
+    expected: Str,
+    destination: Str,
+) -> bool {
+    if expected.len == 0
+        || expected.ptr.is_null()
+        || expected.len > abi::MAX_STACK_BYTES
+        || destination.len > abi::MAX_STACK_BYTES
+        || (destination.len != 0 && destination.ptr.is_null())
+    {
+        return false;
+    }
+    // SAFETY: both bounded inputs are borrowed for the synchronous call.
+    let expected = unsafe { expected.bytes() };
+    let destination = if destination.len == 0 {
+        &[]
+    } else {
+        // SAFETY: nonempty input was checked for a null pointer above.
+        unsafe { destination.bytes() }
+    };
+    journal_take(raw, key, expected, destination).is_some()
+}
+
+pub static JOURNALED_TAKE: abi::JournaledGroundTakeV1 = abi::JournaledGroundTakeV1 {
+    size: size_of::<abi::JournaledGroundTakeV1>(),
+    take_one: take_one_journaled,
+};
 
 fn effective_components_equal(a: &ItemStack, b: &ItemStack) -> bool {
     // Compare the effective maps, not the serialized patches. Explicit removal

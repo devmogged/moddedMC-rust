@@ -11,8 +11,16 @@ import net.minecraft.client.gui.screens.inventory.*;
 import net.minecraft.client.multiplayer.*;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.util.RandomSource;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.Slot;
+import dev.moddedmc.testkit.mixin.ContainerScreenAccess;
 import net.minecraft.world.phys.Vec3;
 import java.io.IOException;
 import java.nio.file.*;
@@ -23,11 +31,14 @@ public final class Testkit implements FabricClientGameTest {
     private static final List<String> CAPABILITIES = List.of("hello", "ping", "join",
         "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "open_screen",
-        "close_screen", "read_screen", "scroll", "screenshot", "assert_model",
+        "close_screen", "read_screen", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model",
+        "wait_resource_pack", "assert_sound", "assert_particle", "frame_stats",
+        "assert_renderer", "assert_render_state_changes", "assert_no_render_errors",
         "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
-    private long ticks;
+    private long previousCommandTick;
+    private long sincePreviousCommand;
     private int lastPort;
 
     @Override public void runTest(ClientGameTestContext context) {
@@ -48,12 +59,18 @@ public final class Testkit implements FabricClientGameTest {
                 mc.options.enableVsync().set(false);
                 mc.options.framerateLimit().set(uncapped ? 260 : 60);
             });
+            if (!Observations.safeWindow())
+                throw new IllegalStateException("BLOCKED: native non-activating window could not be verified");
             try (Transport transport = new Transport(port, token, "26.3", "fabric", CAPABILITIES)) {
                 transport.start(runDir, ctx.computeOnClient(mc -> mc.getUser().getName()));
                 while (!transport.isClosed()) {
+                    if (!Observations.safeWindow())
+                        throw new IllegalStateException("BLOCKED: native test window acquired focus");
                     Wire.Request request = transport.poll();
                     if (request == null) { tick(); continue; }
                     try {
+                        sincePreviousCommand = previousCommandTick;
+                        previousCommandTick = Observations.clientTick();
                         check(request);
                         request.reply().complete(Wire.pass(request.id(), execute(request)));
                     } catch (Failure e) {
@@ -77,10 +94,15 @@ public final class Testkit implements FabricClientGameTest {
     }
     private static Failure blocked(String code, String message) { return new Failure("BLOCKED", code, message); }
     private static Failure fail(String code, String message) { return new Failure("FAIL", code, message); }
+    private void checkActive(Wire.Request request) {
+        if (request.reply().isCancelled()) throw fail("IO", "Controller disconnected");
+        if (!Observations.safeWindow()) throw blocked("PREREQUISITE", "Native test window acquired focus");
+    }
     private void check(Wire.Request request) {
+        checkActive(request);
         if (System.nanoTime() >= request.deadline()) throw fail("TIMEOUT", "Deadline elapsed");
     }
-    private void tick() { ctx.waitTick(); ticks++; }
+    private void tick() { ctx.waitTick(); }
     private void waitTicks(Wire.Request r, int count) {
         for (int i = 0; i < count; i++) { check(r); tick(); }
     }
@@ -88,7 +110,8 @@ public final class Testkit implements FabricClientGameTest {
     private void requireConnected() { if (!connected()) throw blocked("NOT_CONNECTED", "No play connection"); }
     private JsonObject state() {
         return ctx.computeOnClient(mc -> Wire.object("connected", mc.level != null && mc.player != null,
-            "client_tick", ticks, "username", mc.getUser().getName(),
+            "client_tick", Observations.clientTick(), "username", mc.getUser().getName(),
+            "native_window_unfocused", Observations.safeWindow(),
             "dimension", mc.level == null ? null : mc.level.dimension().identifier().toString()));
     }
     private void disconnect() {
@@ -120,6 +143,55 @@ public final class Testkit implements FabricClientGameTest {
     private static int integer(JsonObject a, String key, int min, int max, int defaultValue) {
         return a.has(key) ? Wire.integer(a, key, min, max) : defaultValue;
     }
+    private static boolean bool(JsonObject a, String key, boolean defaultValue) {
+        if (!a.has(key)) return defaultValue;
+        var value = a.get(key);
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean())
+            throw new IllegalArgumentException("Expected boolean: " + key);
+        return value.getAsBoolean();
+    }
+    private JsonObject waitResourcePack(Wire.Request r) {
+        requireConnected();
+        JsonObject a = r.args();
+        boolean required = bool(a, "required", true);
+        UUID id = a.has("id") ? UUID.fromString(Wire.string(a, "id")) : null;
+        while (true) {
+            checkActive(r);
+            JsonObject result;
+            try { result = ctx.computeOnClient(mc -> ResourcePacks.observe(mc, id, required)); }
+            catch (ReflectiveOperationException e) {
+                throw blocked("UNSUPPORTED", "Pinned pack-manager observation unavailable");
+            }
+            if (result.get("satisfied").getAsBoolean()) { result.remove("satisfied"); return result; }
+            if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", "Required resource pack not active after reload");
+            tick();
+        }
+    }
+    private JsonObject assertEvent(Wire.Request r, String kind) {
+        requireConnected();
+        String id = Wire.string(r.args(), "id");
+        net.minecraft.resources.Identifier.parse(id);
+        long since = r.args().has("since_tick")
+            ? Wire.integer(r.args(), "since_tick", 0, Integer.MAX_VALUE) : sincePreviousCommand;
+        if (since > Observations.clientTick()) throw new IllegalArgumentException("Future observation tick");
+        while (true) {
+            checkActive(r);
+            JsonObject result = Observations.eventStats(kind, id, since);
+            if (result == null) throw blocked("PREREQUISITE", "Observation history expired");
+            if (result.get("count").getAsLong() > 0) return result;
+            if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", kind + " not observed: " + id);
+            tick();
+        }
+    }
+    private JsonObject frameStats(Wire.Request r) {
+        int frames = Wire.integer(r.args(), "frames", 1, 100000);
+        Observations.startFrames(frames);
+        try {
+            JsonObject result;
+            while ((result = Observations.frameStats()) == null) { check(r); tick(); }
+            return result;
+        } finally { Observations.stopFrames(); }
+    }
     private static double number(JsonElement value) {
         if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
             throw new IllegalArgumentException("Expected number");
@@ -137,8 +209,22 @@ public final class Testkit implements FabricClientGameTest {
             if (mc.player == null) return new JsonObject();
             var camera = mc.gameRenderer.mainCamera();
             Vec3 pos = camera.position();
-            return Wire.object("pos", List.of(pos.x, pos.y, pos.z),
-                "yaw", camera.yRot(), "pitch", camera.xRot());
+            JsonObject result = Wire.object("pos", List.of(pos.x, pos.y, pos.z),
+                "yaw", camera.yRot(), "pitch", camera.xRot(), "target", null);
+            if (mc.hitResult != null && mc.hitResult.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
+                var hit = mc.hitResult;
+                var location = hit.getLocation();
+                JsonObject target = Wire.object("type", hit.getType().name().toLowerCase(Locale.ROOT),
+                    "pos", List.of(location.x, location.y, location.z));
+                if (hit instanceof net.minecraft.world.phys.BlockHitResult block) {
+                    BlockPos p = block.getBlockPos();
+                    target.add("block_pos", Wire.GSON.toJsonTree(List.of(p.getX(), p.getY(), p.getZ())));
+                } else if (hit instanceof net.minecraft.world.phys.EntityHitResult entity) {
+                    target.addProperty("entity", entity.getEntity().getUUID().toString());
+                }
+                result.add("target", target);
+            }
+            return result;
         });
     }
     private JsonObject playerPosition() {
@@ -196,6 +282,82 @@ public final class Testkit implements FabricClientGameTest {
             return info;
         });
     }
+    private static AbstractContainerScreen<?> container(Minecraft mc) {
+        if (!(mc.gui.screen() instanceof AbstractContainerScreen<?> screen))
+            throw blocked("PREREQUISITE", "No open container screen");
+        return screen;
+    }
+    private static Slot slot(AbstractContainerScreen<?> screen, int index) {
+        if (index < 0 || index >= screen.getMenu().slots.size())
+            throw new IllegalArgumentException("Slot index out of range");
+        Slot slot = screen.getMenu().slots.get(index);
+        if (!slot.isActive()) throw blocked("PREREQUISITE", "Slot is not active");
+        return slot;
+    }
+    private JsonObject slotClick(Wire.Request r) {
+        var a = r.args();
+        int index = Wire.integer(a, "slot", 0, Integer.MAX_VALUE);
+        int button = Wire.integer(a, "button", 0, 1);
+        ContainerInput mode = switch (a.has("mode") ? Wire.string(a, "mode") : "pickup") {
+            case "pickup" -> ContainerInput.PICKUP;
+            case "quick_move" -> ContainerInput.QUICK_MOVE;
+            case "swap" -> ContainerInput.SWAP;
+            case "throw" -> ContainerInput.THROW;
+            default -> throw new IllegalArgumentException("Unsupported click mode");
+        };
+        check(r);
+        ctx.runOnClient(mc -> {
+            var screen = container(mc);
+            Slot slot = slot(screen, index);
+            ((ContainerScreenAccess)screen).testkitClick(slot, index, button, mode);
+        });
+        waitTicks(r, 1);
+        return readScreen(a);
+    }
+    private JsonObject slotDrag(Wire.Request r) {
+        var a = r.args();
+        int button = Wire.integer(a, "button", 0, 1);
+        JsonArray slots = a.getAsJsonArray("slots");
+        if (slots == null || slots.isEmpty() || slots.size() > 1024)
+            throw new IllegalArgumentException("Expected 1-1024 slot indices");
+        Set<Integer> indices = new LinkedHashSet<>();
+        for (JsonElement element : slots) {
+            int index = Wire.integer(Wire.object("slot", element), "slot", 0, Integer.MAX_VALUE);
+            if (!indices.add(index)) throw new IllegalArgumentException("Duplicate slot");
+        }
+        check(r);
+        ctx.runOnClient(mc -> {
+            var screen = container(mc);
+            var access = (ContainerScreenAccess)screen;
+            List<Slot> targets = indices.stream().map(i -> slot(screen, i)).toList();
+            if (screen.getMenu().getCarried().isEmpty())
+                throw blocked("PREREQUISITE", "Quick-craft requires a carried stack");
+            int type = button == 0 ? AbstractContainerMenu.QUICKCRAFT_TYPE_CHARITABLE
+                : AbstractContainerMenu.QUICKCRAFT_TYPE_GREEDY;
+            access.testkitClick(null, -999, AbstractContainerMenu.getQuickcraftMask(
+                AbstractContainerMenu.QUICKCRAFT_HEADER_START, type), ContainerInput.QUICK_CRAFT);
+            for (Slot target : targets)
+                access.testkitClick(target, target.index, AbstractContainerMenu.getQuickcraftMask(
+                    AbstractContainerMenu.QUICKCRAFT_HEADER_CONTINUE, type), ContainerInput.QUICK_CRAFT);
+            access.testkitClick(null, -999, AbstractContainerMenu.getQuickcraftMask(
+                AbstractContainerMenu.QUICKCRAFT_HEADER_END, type), ContainerInput.QUICK_CRAFT);
+        });
+        waitTicks(r, 1);
+        return readScreen(a);
+    }
+    private void targetSlot(int index) {
+        double[] xy = ctx.computeOnClient(mc -> {
+            var screen = container(mc);
+            var access = (ContainerScreenAccess)screen;
+            Slot target = slot(screen, index);
+            var window = mc.getWindow();
+            return new double[]{
+                (access.testkitLeft() + target.x + 8.0) * window.getScreenWidth() / window.getGuiScaledWidth(),
+                (access.testkitTop() + target.y + 8.0) * window.getScreenHeight() / window.getGuiScaledHeight()
+            };
+        });
+        ctx.getInput().setCursorPos(xy[0], xy[1]);
+    }
     private JsonObject screenshot(Wire.Request r) throws IOException {
         JsonObject a = r.args();
         String name = Wire.string(a, "name");
@@ -219,6 +381,11 @@ public final class Testkit implements FabricClientGameTest {
         BlockPos pos = BlockPos.containing(v);
         return ctx.computeOnClient(mc -> {
             if (!mc.level.hasChunkAt(pos)) throw blocked("PREREQUISITE", "Chunk not loaded");
+            if (a.has("expected")) {
+                String expected = net.minecraft.resources.Identifier.parse(Wire.string(a, "expected")).toString();
+                var display = RenderProbes.displayModel(mc, pos, expected);
+                if (display != null) return display;
+            }
             var state = mc.level.getBlockState(pos);
             var set = mc.getModelManager().getBlockStateModelSet();
             var model = set.get(state);
@@ -226,9 +393,77 @@ public final class Testkit implements FabricClientGameTest {
             String particle = model.particleMaterial().sprite().contents().name().toString();
             if (state.isAir() || model == set.missingModel() || particle.equals("minecraft:missingno"))
                 throw fail("ASSERTION", "Missing/empty block model at position: " + block);
-            if (a.has("expected")) throw blocked("UNSUPPORTED", "Exact baked model identity is not exposed by this adapter yet");
-            return Wire.object("block", block, "particle_sprite", particle, "missing", false);
+            List<BlockStateModelPart> parts = new ArrayList<>();
+            model.collectParts(RandomSource.create(state.getSeed(pos)), parts);
+            Set<String> identities = new TreeSet<>(), sprites = new TreeSet<>();
+            int quads = 0;
+            List<Direction> faces = new ArrayList<>(Arrays.asList(Direction.values()));
+            faces.add(null);
+            for (var part : parts) {
+                identities.addAll(Observations.modelIds(part));
+                for (var face : faces) {
+                    for (var quad : part.getQuads(face)) {
+                        quads++;
+                        sprites.add(quad.materialInfo().sprite().contents().name().toString());
+                    }
+                }
+            }
+            if (quads == 0 || sprites.contains("minecraft:missingno"))
+                throw fail("ASSERTION", "No baked geometry or missing texture at " + block);
+            if (a.has("expected")) {
+                String expected = net.minecraft.resources.Identifier.parse(Wire.string(a, "expected")).toString();
+                if (identities.isEmpty()) throw blocked("UNSUPPORTED", "Baked model identity unavailable for this model type");
+                if (!identities.contains(expected))
+                    throw fail("ASSERTION", "Expected baked model " + expected + "; observed " + identities);
+            }
+            return Wire.object("block", block, "models", identities, "particle_sprite", particle,
+                "quad_sprites", sprites, "quads", quads, "missing", false);
         });
+    }
+    private JsonObject assertRenderer(Wire.Request r) {
+        requireConnected();
+        JsonElement key = r.args().get("entity");
+        if (key == null || !key.isJsonPrimitive()) throw new IllegalArgumentException("Expected entity id");
+        Integer id = key.getAsJsonPrimitive().isNumber()
+            ? Wire.integer(r.args(), "entity", 0, Integer.MAX_VALUE) : null;
+        String uuid = id == null ? UUID.fromString(Wire.string(r.args(), "entity")).toString() : null;
+        String expected = r.args().has("expected") ? Wire.string(r.args(), "expected") : null;
+        while (true) {
+            checkActive(r);
+            JsonObject observed;
+            try {
+                observed = ctx.computeOnClient(mc -> {
+                    Entity entity = RenderProbes.entity(mc, uuid, id);
+                    return entity == null ? null : RenderProbes.renderer(mc, entity);
+                });
+            } catch (ReflectiveOperationException e) {
+                throw blocked("UNSUPPORTED", "Companion renderer observation unavailable");
+            }
+            if (observed != null && (expected == null || expected.equals(observed.get("renderer").getAsString())))
+                return observed;
+            if (System.nanoTime() >= r.deadline())
+                throw fail("ASSERTION", "Renderer did not match: " + expected + "; observed " + observed);
+            tick();
+        }
+    }
+    private JsonObject assertRenderStateChanges(Wire.Request r) {
+        requireConnected();
+        Vec3 v = position(r.args());
+        if (v.x != Math.floor(v.x) || v.y != Math.floor(v.y) || v.z != Math.floor(v.z))
+            throw new IllegalArgumentException("Block coordinates must be integers");
+        BlockPos pos = BlockPos.containing(v);
+        if (!Wire.string(r.args(), "property").equals("rotation"))
+            throw blocked("UNSUPPORTED", "Only extracted display rotation is exposed");
+        int ticks = Wire.integer(r.args(), "ticks", 1, 100000);
+        var before = ctx.computeOnClient(mc -> RenderProbes.rotations(mc, pos));
+        if (before.isEmpty()) throw blocked("PREREQUISITE", "No extracted display render state at position");
+        for (int i = 0; i < ticks; i++) {
+            waitTicks(r, 1);
+            var after = ctx.computeOnClient(mc -> RenderProbes.rotations(mc, pos));
+            if (RenderProbes.changed(before, after))
+                return Wire.object("before", before, "after", after, "observed_change", true);
+        }
+        throw fail("ASSERTION", "Display rotation did not change within requested ticks");
     }
     private JsonObject execute(Wire.Request r) throws IOException {
         JsonObject a = r.args();
@@ -243,6 +478,7 @@ public final class Testkit implements FabricClientGameTest {
                 disconnect(); yield join(r, lastPort);
             }
             case "disconnect" -> { disconnect(); yield state(); }
+            case "wait_resource_pack" -> waitResourcePack(r);
             case "wait_ticks" -> {
                 int n = Wire.integer(a, "ticks", 0, 100000); waitTicks(r, n);
                 yield Wire.object("elapsed_ticks", n);
@@ -253,6 +489,7 @@ public final class Testkit implements FabricClientGameTest {
                 double tolerance = a.has("tolerance") ? number(a.get("tolerance")) : 0.1;
                 if (tolerance < 0) throw new IllegalArgumentException("Invalid tolerance");
                 while (!ctx.computeOnClient(mc -> mc.player != null && mc.player.position().distanceTo(target) <= tolerance)) {
+                    checkActive(r);
                     if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", "Position did not match");
                     tick();
                 }
@@ -303,16 +540,35 @@ public final class Testkit implements FabricClientGameTest {
             }
             case "close_screen" -> {
                 ctx.runOnClient(mc -> { if (mc.gui.screen() != null) mc.gui.screen().onClose(); });
-                yield readScreen(a);
+                JsonObject result = readScreen(a);
+                if (!result.get("class").isJsonNull()) throw fail("ASSERTION", "Screen did not close");
+                result.add("screen", JsonNull.INSTANCE);
+                yield result;
             }
             case "read_screen" -> readScreen(a);
+            case "slot_click" -> slotClick(r);
+            case "slot_drag" -> slotDrag(r);
             case "scroll" -> {
-                if (a.has("slot")) throw blocked("UNSUPPORTED", "Slot-targeted scroll not implemented");
+                if (a.has("slot")) targetSlot(Wire.integer(a, "slot", 0, Integer.MAX_VALUE));
                 double amount = number(a.get("amount")); ctx.getInput().scroll(amount);
                 waitTicks(r, 1); yield Wire.object("amount", amount);
             }
             case "screenshot" -> screenshot(r);
             case "assert_model" -> model(a);
+            case "assert_renderer" -> assertRenderer(r);
+            case "assert_render_state_changes" -> assertRenderStateChanges(r);
+            case "assert_sound" -> assertEvent(r, "sound");
+            case "assert_particle" -> assertEvent(r, "particle");
+            case "assert_no_render_errors" -> {
+                long since = integer(a, "since_tick", 0, Integer.MAX_VALUE, 0);
+                if (since > Observations.clientTick()) throw new IllegalArgumentException("Future observation tick");
+                var errors = Observations.renderErrors(since);
+                if (errors == null) throw blocked("PREREQUISITE", "Render diagnostic history unavailable");
+                if (!errors.isEmpty()) throw fail("ASSERTION", "Render diagnostics: " +
+                    errors.stream().limit(8).toList());
+                yield Wire.object("errors", errors, "scope", "renderer/reload ERROR and missing/failed asset WARN", "since_tick", since);
+            }
+            case "frame_stats" -> frameStats(r);
             case "jvm_stats" -> {
                 Runtime vm = Runtime.getRuntime();
                 yield Wire.object("heap_used_bytes", vm.totalMemory()-vm.freeMemory(),
