@@ -925,24 +925,28 @@ fn give_trial(
 /// Plan the same insertion against a complete checkpoint, without touching
 /// either the source owner or live player inventory.
 fn give_edits(image: &Image, source: &ItemStack) -> Option<Vec<Edit>> {
-    let mut main: [ItemStack; PlayerInventory::MAIN_SIZE] =
-        image.slots.get(..PlayerInventory::MAIN_SIZE)?.to_vec().try_into().ok()?;
+    let main: &[ItemStack; PlayerInventory::MAIN_SIZE] = image
+        .slots
+        .get(..PlayerInventory::MAIN_SIZE)?
+        .try_into()
+        .ok()?;
+    let mut main = main.clone();
     let mut offhand = image.slots.get(PlayerInventory::OFF_HAND_SLOT)?.clone();
     if !give_trial(&mut main, &mut offhand, usize::from(image.selected), source) {
         return None;
     }
-    Some(main.into_iter()
-        .enumerate()
-        .chain(std::iter::once((PlayerInventory::OFF_HAND_SLOT, offhand)))
-        .filter_map(|(slot, replacement)| {
-            let expected = &image.slots[slot];
-            (!same(expected, &replacement)).then(|| Edit {
+    Some(
+        main.into_iter()
+            .enumerate()
+            .chain(std::iter::once((PlayerInventory::OFF_HAND_SLOT, offhand)))
+            .filter(|(slot, replacement)| !same(&image.slots[*slot], replacement))
+            .map(|(slot, replacement)| Edit {
                 slot,
-                expected: expected.clone(),
+                expected: image.slots[slot].clone(),
                 replacement,
             })
-        })
-        .collect())
+            .collect(),
+    )
 }
 
 #[cfg(test)]
@@ -957,9 +961,16 @@ pub(super) fn fixture_give_transfer(
         image.slots[edit.slot] = edit.replacement;
     }
     image.revision = image.revision.checked_add(1)?;
-    let expected = pumpkin_nbt::Nbt::from(source.to_nbt()?).write_canonical().to_vec();
+    let expected = pumpkin_nbt::Nbt::from(source.to_nbt()?)
+        .write_canonical()
+        .to_vec();
     Some(archive_player_transfer(
-        key.to_owned(), Some(expected), Vec::new(), image.player, before, image.encode()?,
+        key.to_owned(),
+        Some(expected),
+        Vec::new(),
+        image.player,
+        before,
+        image.encode()?,
     ))
 }
 
@@ -979,9 +990,12 @@ fn journaled_give_plans_all_slots_or_none() {
     };
     assert!(give_edits(&image, &diamond(3)).is_none());
     let edits = give_edits(&image, &diamond(2));
-    assert!(edits.is_some_and(|edits| edits.len() == 2
-        && edits.iter().all(|edit| edit.expected.item_count == 63
-            && edit.replacement.item_count == 64)));
+    assert!(edits.is_some_and(|edits| {
+        edits.len() == 2
+            && edits
+                .iter()
+                .all(|edit| edit.expected.item_count == 63 && edit.replacement.item_count == 64)
+    }));
     assert_eq!(image.slots[5].item_count, 63);
     assert_eq!(image.slots[40].item_count, 63);
 }
@@ -1067,6 +1081,7 @@ unsafe extern "C" fn atomic_give_archive(
     if !std::ptr::eq(world, player.world().as_ref())
         || crate::interaction::has_staged_hand_use(player)
         || saved_data::external_checkpoint().is_some()
+        || player.get_entity().is_removed()
         || !archive.expected_present
         || archive.expected.len == 0
         || archive.expected.len > abi::MAX_SAVED_DATA_BYTES
@@ -1085,23 +1100,38 @@ unsafe extern "C" fn atomic_give_archive(
     };
     // SAFETY: the bounded archive images remain borrowed until return.
     let (expected, replacement) = unsafe {
-        (archive.expected.bytes().to_vec(), archive.replacement.bytes().to_vec())
+        (
+            archive.expected.bytes().to_vec(),
+            archive.replacement.bytes().to_vec(),
+        )
     };
     if expected == replacement {
         return false;
     }
-    let result = server.player_data_storage.with_transfer_cursor(
-        player,
-        |save, live_cursor, selection| {
-            let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
-            let edits = give_edits(&image, &stack)?;
-            commit_archive_items(
-                world, player, save, live_cursor, key, Some(expected), replacement,
-                &edits, Some(image.selected), None, selection, None, None, None,
-            )?;
-            Some(edits)
-        },
-    );
+    let result =
+        server
+            .player_data_storage
+            .with_transfer_cursor(player, |save, live_cursor, selection| {
+                let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
+                let edits = give_edits(&image, &stack)?;
+                commit_archive_items(
+                    world,
+                    player,
+                    save,
+                    live_cursor,
+                    key,
+                    Some(expected),
+                    replacement,
+                    &edits,
+                    Some(image.selected),
+                    None,
+                    selection,
+                    None,
+                    None,
+                    None,
+                )?;
+                Some(edits)
+            });
     sync_give(player, result)
 }
 
@@ -1128,6 +1158,9 @@ unsafe extern "C" fn atomic_give_actor(
     if *uuid == [0; 16]
         || actor.entity_uuid.as_bytes() != uuid
         || !std::ptr::eq(world, player.world().as_ref())
+        || player.get_entity().is_removed()
+        || actor.is_removed()
+        || !std::ptr::eq(world, actor.world.load().as_ref())
         || crate::interaction::has_staged_hand_use(player)
         || saved_data::external_checkpoint().is_some()
     {
@@ -1144,15 +1177,24 @@ unsafe extern "C" fn atomic_give_actor(
     if before == after || payload.expected.len == 0 {
         return false;
     }
-    let result = server.player_data_storage.with_transfer_save(player, |save| {
-        let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
-        let edits = give_edits(&image, &stack)?;
-        durable_actor_compare(
-            world, actor, Some(player), &edits, Some((before, after)),
-            Vec::new(), Some(save), None, None,
-        )?;
-        Some(edits)
-    });
+    let result = server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
+            let edits = give_edits(&image, &stack)?;
+            durable_actor_compare(
+                world,
+                actor,
+                Some(player),
+                &edits,
+                Some((before, after)),
+                Vec::new(),
+                Some(save),
+                None,
+                None,
+            )?;
+            Some(edits)
+        });
     sync_give(player, result)
 }
 
