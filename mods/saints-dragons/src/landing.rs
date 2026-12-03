@@ -12,7 +12,7 @@ use moddedmc_api::{
     tick_count,
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{LazyLock, Mutex, PoisonError},
 };
 
@@ -21,8 +21,10 @@ const TOUCHDOWN_HEIGHT: f64 = 3.0;
 #[derive(Default)]
 struct Search {
     anchor: Point,
+    origin: Point,
     separation: f64,
     sample: usize,
+    columns: HashSet<(i32, i32)>,
     best: Option<(Point, f64)>,
     water: Option<(Point, f64)>,
     selected: Option<Point>,
@@ -169,6 +171,41 @@ pub(crate) fn search_exhausted(id: i32) -> bool {
 }
 
 impl Search {
+    fn new(anchor: Point, origin: Point, separation: f64, now: u64) -> Self {
+        Self {
+            anchor,
+            origin,
+            separation,
+            touched: now,
+            ..Default::default()
+        }
+    }
+
+    // DragonLandingSites.java:74-94: score every distinct column, with dry
+    // ground always preferred and ties retaining the first candidate.
+    fn consider(&mut self, point: Point, is_water: bool) {
+        let delta = offset(point, self.anchor);
+        let score = (delta[0].hypot(delta[2]) - self.separation).abs() * 2.0
+            + length_squared(offset(point, self.origin)).sqrt() * 0.1;
+        let best = if is_water {
+            &mut self.water
+        } else {
+            &mut self.best
+        };
+        if best.is_none_or(|(_, old)| score < old) {
+            *best = Some((point, score));
+        }
+    }
+
+    fn finish(&mut self) -> Option<Point> {
+        self.selected = self.best.or(self.water).map(|(p, _)| p);
+        if self.selected.is_none() {
+            self.sample = 0;
+            self.columns.clear();
+        }
+        self.selected
+    }
+
     fn exhausted(&self, now: u64) -> bool {
         self.touched == now && self.sample == 0 && self.selected.is_none()
     }
@@ -230,12 +267,10 @@ fn site(
     mob: Entity<'_>,
     body: EntityBody,
     at: Point,
+    col: Pos,
     anchor: Point,
-    dx: f64,
-    dz: f64,
     water: bool,
 ) -> Option<(Point, bool)> {
-    let col = cell(add(anchor, [dx, 0.0, dz]));
     let top = world.surface_height(col.x, col.z, heightmap::MOTION_BLOCKING)?;
     let y = top.min(anchor[1].max(at[1]).ceil() as i32);
     for height in (y - 96..=y).rev() {
@@ -289,51 +324,44 @@ pub(crate) fn choose(
     if now.is_multiple_of(100) {
         searches.retain(|_, s| now.saturating_sub(s.touched) <= 100);
     }
-    let s = searches.entry(mob.id()).or_default();
+    let s = searches
+        .entry(mob.id())
+        .or_insert_with(|| Search::new(anchor, v.position, separation, now));
     if length_squared(offset(s.anchor, anchor)) > 16.0
         || s.separation != separation
         || now.saturating_sub(s.touched) > 2
     {
-        *s = Search {
-            anchor,
-            separation,
-            ..Default::default()
-        };
+        *s = Search::new(anchor, v.position, separation, now);
+    }
+    if s.sample == 0 && s.selected.is_none() {
+        *s = Search::new(anchor, v.position, separation, now);
     }
     s.touched = now;
     if let Some(point) = s.selected {
         if !now.is_multiple_of(20) || valid(world, mob, body, v.position, point, water).is_some() {
             return Some(point);
         }
-        *s = Search {
-            anchor,
-            separation,
-            touched: now,
-            ..Default::default()
-        };
+        *s = Search::new(anchor, v.position, separation, now);
     }
     for _ in 0..4 {
         let Some((x, z)) = sample(s.sample) else {
-            s.selected = s.best.or(s.water).map(|(p, _)| p);
-            if s.selected.is_none() {
-                s.sample = 0;
-            }
-            return s.selected;
+            return s.finish();
         };
         s.sample += 1;
-        if let Some((point, is_water)) = site(world, mob, body, v.position, anchor, x, z, water) {
-            let delta = offset(point, anchor);
-            let score = (delta[0].hypot(delta[2]) - separation).abs() * 2.0
-                + length_squared(offset(point, v.position)).sqrt() * 0.1;
-            let best = if is_water { &mut s.water } else { &mut s.best };
-            if best.is_none_or(|(_, old)| score < old) {
-                *best = Some((point, score));
-            }
-            // A dry point in the desired ring is already a useful touchdown.
-            if !is_water && (delta[0].hypot(delta[2]) - separation).abs() < 1.0 {
-                s.selected = Some(point);
-                return s.selected;
-            }
+        let col = cell(add(s.anchor, [x, 0.0, z]));
+        if !s.columns.insert((col.x, col.z)) {
+            continue;
+        }
+        if let Some((point, is_water)) = site(
+            world,
+            mob,
+            body,
+            v.position,
+            col,
+            s.anchor,
+            water && s.best.is_none(),
+        ) {
+            s.consider(point, is_water);
         }
     }
     None
@@ -419,6 +447,28 @@ pub fn motion(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn landing_scores_the_whole_ring_and_prefers_dry_ground() {
+        // DragonLandingSites.java:61-94: no early return for a near-perfect ring.
+        let mut search = Search::new([0.0; 3], [10.0, 10.0, 0.0], 5.0, 1);
+        let first = [-5.0, 0.0, 0.0];
+        let closer = [5.0, 0.0, 0.0];
+        search.consider(first, false);
+        assert!(search.selected.is_none());
+        search.consider(closer, false);
+        search.consider([5.0, 10.0, 0.0], true);
+        assert_eq!(search.finish(), Some(closer));
+    }
+
+    #[test]
+    fn water_is_a_fallback_and_score_ties_keep_first_column() {
+        // DragonLandingSites.java:74-94: strict comparison and dry-first result.
+        let mut search = Search::new([0.0; 3], [0.0; 3], 5.0, 1);
+        search.consider([5.0, 0.0, 0.0], true);
+        search.consider([-5.0, 0.0, 0.0], true);
+        assert_eq!(search.finish(), Some([5.0, 0.0, 0.0]));
+    }
 
     #[test]
     fn only_completed_unsuccessful_landing_search_needs_reposition() {

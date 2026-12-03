@@ -941,6 +941,8 @@ Volitans and Varasuchus swim follow now scale their released 0.24/0.25 follow mo
 
 ## Ranked remaining parity work (source audit at `f07c64d`)
 
+Landing-site scoring (`DragonLandingSites.java:61-94`): the shared autonomous/pack/combat search now ranks every distinct sampled column using the released separation and distance weights, retains the first tie, and uses water only as a fallback. The Rust search still spreads the 32-block scan across ticks with a fixed scoring origin; purpose-specific scan bounds, retry timing and complete native route state transitions remain outstanding.
+
 Mounted Cindervane, Ignivorus and Raevyx now retain their species throttle,
 takeoff/landing locks, dive momentum and barrel-roll visual state during a ride.
 Rescue start also respects Cindervane flex and Ignivorus combat/recovery locks;
