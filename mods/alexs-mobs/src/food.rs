@@ -193,6 +193,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = mob_ai::require().map_err(missing)?;
     for (kind, priority) in [
         (super::bison::KIND, 4),
+        (super::moose::KIND, 7),
         (super::GAZELLE, 4),
         (super::desert::ROADRUNNER, 4),
         ("alexsmobs:elephant", 4),
@@ -229,6 +230,7 @@ fn food_tags(kind: &str) -> &'static [&'static str] {
     match kind {
         super::anteater::KIND => &["alexsmobs:anteater_foodstuffs"],
         super::bison::KIND => &["alexsmobs:bison_breedables"],
+        super::moose::KIND => &["alexsmobs:moose_breedables"],
         super::GAZELLE => &["alexsmobs:gazelle_breedables"],
         super::desert::ROADRUNNER => &["alexsmobs:roadrunner_breedables"],
         "alexsmobs:hummingbird" => &["alexsmobs:hummingbird_breedables"],

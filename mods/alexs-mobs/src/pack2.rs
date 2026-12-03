@@ -260,6 +260,7 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
         Some(super::snow_leopard::KIND) => super::snow_leopard::interact(click),
         Some(super::tiger::KIND) => super::tiger::interact(click),
         Some(super::bison::KIND) => super::bison::interact(click),
+        Some(super::moose::KIND) => super::moose::interact(click),
         Some(super::rhinoceros::KIND) => super::rhinoceros::interact(click),
         Some(super::tusklin::KIND) => super::tusklin::interact(click),
         Some(super::laviathan::KIND) => super::laviathan::interact(click),

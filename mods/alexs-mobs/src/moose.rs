@@ -1,0 +1,821 @@
+//! Moose from Alex's Mobs 1.22.9 (EntityMoose and MooseAIJostle).
+use super::{pack2_items, random};
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
+    content::{self, World},
+    effects,
+    entities::{self, Entity, EntityChange},
+    interaction::{self, UseMob, UseResult},
+    mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind as native},
+    mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
+    stacks, tags,
+};
+use serde::{Deserialize, Serialize};
+
+pub const KIND: &str = "alexsmobs:moose";
+pub const TARGET: u64 = 640204;
+pub const MELEE: u64 = 640205;
+pub const JOSTLE: u64 = 640206;
+const FOOD: &str = "alexsmobs:moose_breedables";
+const DAY: u32 = 24000;
+// DefaultBiomes.java:259-277. Modern snowy tags and explicit stock equivalents.
+const BIOMES: &str = "#minecraft:is_overworld&#forge:is_snowy&#forge:is_wasteland|#minecraft:is_overworld&#forge:is_snowy&#minecraft:is_taiga|minecraft:snowy_plains|minecraft:ice_spikes|minecraft:snowy_taiga|biomesoplenty:snowy_coniferous_forest|biomesoplenty:snowy_fir_clearing|minecraft:snowy_maple_woods|terralith:alpine_grove|terralith:snowy_badlands|terralith:snowy_maple_forest|terralith:snowy_shield|terralith:wintry_forest|terralith:wintry_lowlands|terralith:gravel_desert|terralith:skylands_winter|biomesoplenty:snowblossom_grove";
+type Identity = (i32, [u8; 16]);
+
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct State {
+    antlered: bool,
+    antler_ticks: u32,
+    cooldown: u32,
+    snowy: bool,
+    permanent_snow: bool,
+    snow_ticks: u32,
+    attack_frame: u8,
+    grass_frame: u8,
+    last_hit: Option<i32>,
+    target: Option<Identity>,
+    partner: Option<Identity>,
+    jostle_ticks: u32,
+    direction: bool,
+}
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            antlered: true,
+            antler_ticks: 0,
+            cooldown: 0,
+            snowy: false,
+            permanent_snow: false,
+            snow_ticks: 0,
+            attack_frame: 0,
+            grass_frame: 0,
+            last_hit: None,
+            target: None,
+            partner: None,
+            jostle_ticks: 0,
+            direction: false,
+        }
+    }
+}
+impl State {
+    fn load(mob: Entity<'_>) -> Self {
+        mobs::require()
+            .ok()
+            .and_then(|m| m.state(mob))
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_else(|| Self {
+                antler_ticks: antler_delay(true, random(3) as u32),
+                cooldown: 100 + random(40) as u32,
+                ..Default::default()
+            })
+    }
+    fn save(&self, mob: Entity<'_>) -> bool {
+        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+    }
+    // EntityMoose.java:206-218. Returns true only when the antler is shed.
+    fn advance_antlers(&mut self, roll: u32) -> bool {
+        self.antler_ticks = self.antler_ticks.saturating_sub(1);
+        if self.antler_ticks != 0 {
+            return false;
+        }
+        self.antlered = !self.antlered;
+        self.antler_ticks = antler_delay(self.antlered, roll);
+        !self.antlered
+    }
+}
+fn antler_delay(antlered: bool, roll: u32) -> u32 {
+    (if antlered { 7 } else { 2 } + roll) * DAY
+}
+fn position(p: [f64; 3]) -> Pos {
+    Pos {
+        x: p[0].floor() as i32,
+        y: p[1].floor() as i32,
+        z: p[2].floor() as i32,
+    }
+}
+fn block(world: World<'_>, p: Pos) -> Option<String> {
+    let mut state = [0];
+    if !world.read(&[p], &mut state) {
+        return None;
+    }
+    content::require().ok()?.describe_state(state[0])
+}
+fn floor_allowed(id: &str, light: u8) -> bool {
+    matches!(id, "minecraft:grass_block" | "minecraft:snow")
+        || (id == "minecraft:snow_block" && light > 8)
+}
+pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    // EntityMoose.java:83-94: brightness applies only to snow blocks.
+    block(
+        world,
+        Pos {
+            y: check.position.y - 1,
+            ..check.position
+        },
+    )
+    .is_some_and(|s| {
+        floor_allowed(
+            s.split('[').next().unwrap_or(&s),
+            world.raw_brightness(check.position, 0).unwrap_or(0),
+        )
+    })
+}
+fn baby(mob: Entity<'_>) -> bool {
+    mobs::require()
+        .ok()
+        .and_then(|m| m.age(mob))
+        .is_some_and(|a| a < 0)
+}
+fn identity(mob: Entity<'_>) -> Option<Identity> {
+    Some((mob.id(), mobs::require().ok()?.uuid(mob)?))
+}
+fn predator(e: Entity<'_>) -> bool {
+    e.type_id() == "minecraft:wolf"
+        || mobs::require().is_ok_and(|m| m.kind(e) == Some(super::pack6a::ORCA))
+}
+fn attack_damage(base: f32, antlered: bool, predator: bool) -> f32 {
+    if predator {
+        2.
+    } else if antlered {
+        base
+    } else {
+        3.
+    }
+}
+pub fn hurt(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
+    // EntityMoose.java:255-264: wolf and orca damage is amplified before mitigation.
+    if let (Ok(ai), Ok(es)) = (mob_ai::require(), entities::require())
+        && let Some((id, _)) = ai.damage_source()
+        && es.with_entity(world, id, predator).unwrap_or(false)
+    {
+        mob.set_incoming_damage((amount + 1.) * 3.);
+    }
+    true
+}
+fn valid_target(mob: Entity<'_>, e: Entity<'_>) -> bool {
+    e.id() != mob.id()
+        && e.flags() & entities::ENTITY_ALIVE != 0
+        && !mobs::require().is_ok_and(|m| m.allied(mob, e) || matches!(m.game_mode(e), Some(1 | 3)))
+        && mob_ai::require_goal_control().is_ok_and(|g| {
+            g.target_predicates(mob, e.id()) & abi::native_target_predicate::CAN_ATTACK != 0
+        })
+}
+fn select_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
+    let (Ok(ai), Ok(es), Ok(m), Some(v)) = (
+        mob_ai::require(),
+        entities::require(),
+        mobs::require(),
+        mob.view(),
+    ) else {
+        return;
+    };
+    if let Some((id, hit)) = ai.last_hurt_by(mob)
+        && s.last_hit != Some(hit)
+    {
+        s.last_hit = Some(hit);
+        if let Some(attacker) = es
+            .with_entity(world, id, |e| {
+                valid_target(mob, e).then(|| identity(e)).flatten()
+            })
+            .flatten()
+        {
+            // AnimalAIHurtByTargetNotBaby.java:17-29.
+            if baby(mob) {
+                for other in es.entities_matching(
+                    world,
+                    [
+                        v.position[0] - 32.,
+                        v.position[1] - 10.,
+                        v.position[2] - 32.,
+                    ],
+                    [
+                        v.position[0] + 32.,
+                        v.position[1] + 10.,
+                        v.position[2] + 32.,
+                    ],
+                    mob.id(),
+                    0,
+                ) {
+                    es.with_entity(world, other, |e| {
+                        if m.kind(e) == Some(KIND) && !baby(e) && ai.target(e).is_none() {
+                            let mut other = State::load(e);
+                            other.target = Some(attacker);
+                            if other.save(e) {
+                                ai.set_target(world, e, Some(id));
+                            }
+                        }
+                    });
+                }
+            } else {
+                s.target = Some(attacker);
+            }
+        }
+    }
+    if baby(mob)
+        || s.target.is_some_and(|(id, uuid)| {
+            !es.with_entity(world, id, |e| {
+                identity(e) == Some((id, uuid))
+                    && valid_target(mob, e)
+                    && e.view()
+                        .is_some_and(|t| pack2_items::distance(v.position, t.position) <= 32.)
+            })
+            .unwrap_or(false)
+        })
+    {
+        s.target = None;
+    }
+    ai.set_target(world, mob, s.target.map(|(id, _)| id));
+}
+fn push(e: Entity<'_>, from: [f64; 3], strength: f64, vertical: f64) {
+    let Some(v) = e.view() else {
+        return;
+    };
+    let dx = v.position[0] - from[0];
+    let dz = v.position[2] - from[2];
+    let d = dx.hypot(dz);
+    if d > 0. {
+        e.change(&EntityChange {
+            mask: entities::SET_MOTION,
+            motion: [
+                v.motion[0] / 2. + dx / d * strength,
+                vertical,
+                v.motion[2] / 2. + dz / d * strength,
+            ],
+            ..Default::default()
+        });
+    }
+}
+fn eligible(mob: Entity<'_>, s: &State) -> bool {
+    !baby(mob)
+        && s.antlered
+        && s.cooldown == 0
+        && s.attack_frame == 0
+        && s.grass_frame == 0
+        && mob.flags() & entities::ENTITY_ALIVE != 0
+        && mob_ai::require().is_ok_and(|ai| ai.target(mob).is_none())
+}
+fn find_partner(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
+    if !eligible(mob, s) {
+        return false;
+    }
+    let (Ok(es), Ok(m), Some(v), Some(me)) = (
+        entities::require(),
+        mobs::require(),
+        mob.view(),
+        identity(mob),
+    ) else {
+        return false;
+    };
+    if let Some((id, uuid)) = s.partner {
+        if es
+            .with_entity(world, id, |e| {
+                let other = State::load(e);
+                identity(e) == Some((id, uuid)) && eligible(e, &other) && other.partner == Some(me)
+            })
+            .unwrap_or(false)
+        {
+            return true;
+        }
+        s.partner = None;
+    }
+    if random(30) != 0 {
+        return false;
+    }
+    let mut nearest = 16.;
+    for id in es.entities_matching(
+        world,
+        v.position.map(|p| p - 16.),
+        v.position.map(|p| p + 16.),
+        mob.id(),
+        0,
+    ) {
+        if let Some(Some((d, partner))) = es.with_entity(world, id, |e| {
+            if m.kind(e) != Some(KIND) {
+                return None;
+            }
+            let other = State::load(e);
+            if !eligible(e, &other) || other.partner.is_some() {
+                return None;
+            }
+            Some((
+                pack2_items::distance(v.position, e.view()?.position),
+                identity(e)?,
+            ))
+        }) && d <= nearest
+        {
+            nearest = d;
+            s.partner = Some(partner);
+        }
+    }
+    let Some((id, _)) = s.partner else {
+        return false;
+    };
+    s.direction = random(2) == 0;
+    es.with_entity(world, id, |e| {
+        let mut other = State::load(e);
+        other.partner = Some(me);
+        other.direction = s.direction;
+        other.save(e)
+    })
+    .unwrap_or(false)
+}
+fn end_jostle(world: World<'_>, mob: Entity<'_>, s: &mut State, finished: bool) {
+    if let (Some((id, uuid)), Ok(es)) = (s.partner, entities::require()) {
+        es.with_entity(world, id, |e| {
+            if identity(e) == Some((id, uuid)) {
+                let mut other = State::load(e);
+                if other.partner == identity(mob) {
+                    other.partner = None;
+                    other.jostle_ticks = 0;
+                    if finished {
+                        other.cooldown = 500 + random(2000) as u32;
+                    }
+                    other.save(e);
+                }
+            }
+        });
+    }
+    s.partner = None;
+    s.jostle_ticks = 0;
+    if finished {
+        s.cooldown = 500 + random(2000) as u32;
+    }
+}
+pub fn owns(key: u64) -> bool {
+    matches!(key, TARGET | MELEE | JOSTLE)
+}
+pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    let mut s = State::load(mob);
+    if key == TARGET {
+        if phase == goal_phase::TICK {
+            select_target(world, mob, &mut s);
+            s.save(mob);
+        }
+        return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
+    }
+    let (Ok(ai), Ok(es), Some(v)) = (mob_ai::require(), entities::require(), mob.view()) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        ai.stop(mob);
+        if key == JOSTLE {
+            end_jostle(world, mob, &mut s, false);
+            s.save(mob);
+        }
+        return false;
+    }
+    if key == JOSTLE {
+        if phase == goal_phase::CAN_START {
+            let yes = find_partner(world, mob, &mut s);
+            s.save(mob);
+            return yes;
+        }
+        let Some((id, uuid)) = s.partner else {
+            return false;
+        };
+        if !eligible(mob, &s) {
+            return false;
+        }
+        let mut finished = false;
+        let valid = es
+            .with_entity(world, id, |e| {
+                let mut other = State::load(e);
+                if identity(e) != Some((id, uuid))
+                    || !eligible(e, &other)
+                    || other.partner != identity(mob)
+                {
+                    return false;
+                }
+                let Some(t) = e.view() else {
+                    return false;
+                };
+                if phase == goal_phase::TICK {
+                    // MooseAIJostle.java:77-132. Navigation substitutes for native MoveControl.strafe.
+                    ai.look_at(mob, t.position);
+                    let dx = v.position[0] - t.position[0];
+                    let dz = v.position[2] - t.position[2];
+                    let d = dx.hypot(dz);
+                    if d > 4.5 {
+                        ai.walk_to(mob, t.position, 1.);
+                    } else if d > 0. {
+                        ai.stop(mob);
+                        if d < 4. {
+                            ai.walk_to(
+                                mob,
+                                [
+                                    v.position[0] + dx / d,
+                                    v.position[1],
+                                    v.position[2] + dz / d,
+                                ],
+                                0.5,
+                            );
+                        } else {
+                            let side = if s.direction { -1. } else { 1. };
+                            ai.walk_to(
+                                mob,
+                                [
+                                    v.position[0] - dz / d * side,
+                                    v.position[1],
+                                    v.position[2] + dx / d * side,
+                                ],
+                                0.2,
+                            );
+                            if random(55) == 0 && v.on_ground {
+                                push(mob, t.position, 0.2, 0.3);
+                            }
+                            if random(25) == 0
+                                && v.on_ground
+                                && let Ok(fx) = effects::require()
+                            {
+                                fx.play_sound(
+                                    world,
+                                    v.position,
+                                    "alexsmobs:moose_jostle",
+                                    0,
+                                    1.,
+                                    1.,
+                                );
+                            }
+                            if s.jostle_ticks.is_multiple_of(60) || random(80) == 0 {
+                                s.direction = !s.direction;
+                                other.direction = s.direction;
+                            }
+                            s.jostle_ticks += 1;
+                            other.jostle_ticks += 1;
+                            other.save(e);
+                            finished =
+                                s.jostle_ticks > 1000 || (v.position[1] - t.position[1]).abs() > 2.;
+                            if finished {
+                                if v.on_ground {
+                                    push(mob, t.position, 0.9, 0.3);
+                                }
+                                if t.on_ground {
+                                    push(e, v.position, 0.9, 0.3);
+                                }
+                            }
+                        }
+                    }
+                }
+                true
+            })
+            .unwrap_or(false);
+        if finished {
+            end_jostle(world, mob, &mut s, true);
+        }
+        s.save(mob);
+        return valid && !finished;
+    }
+    let Some(id) = ai.target(mob) else {
+        return false;
+    };
+    if baby(mob) {
+        return false;
+    }
+    es.with_entity(world, id, |e| {
+        if !valid_target(mob, e) {
+            return false;
+        }
+        if phase == goal_phase::TICK
+            && let Some(t) = e.view()
+        {
+            ai.look_at(mob, t.position);
+            ai.walk_to(mob, t.position, 1.1);
+            // Native MeleeAttackGoal's reach is approximated by the carrier distance.
+            if s.attack_frame == 0
+                && s.grass_frame == 0
+                && pack2_items::distance(v.position, t.position) < 2.7
+            {
+                s.attack_frame = 1;
+                s.save(mob);
+            }
+        }
+        true
+    })
+    .unwrap_or(false)
+}
+pub fn tick(world: World<'_>, mob: Entity<'_>) {
+    let (Ok(ai), Ok(es), Some(v)) = (mob_ai::require(), entities::require(), mob.view()) else {
+        return;
+    };
+    let mut s = State::load(mob);
+    mob.set_step_height(1.1);
+    if mob.age() == Some(1)
+        && let Ok(g) = mob_ai::require_goal_control()
+    {
+        for (kind, priority, speed, target) in [
+            (native::SWIM, 1, 1., ""),
+            (native::FOLLOW_PARENT, 6, 1.1, ""),
+            (native::WANDER, 7, 1., ""),
+            (native::LOOK_AT_ENTITY, 8, 15., "minecraft:player"),
+            (native::LOOK_AROUND, 8, 1., ""),
+        ] {
+            g.add(mob, kind, priority, speed, target);
+        }
+        if baby(mob) {
+            g.add(mob, native::ESCAPE_DANGER, 3, 1.25, "");
+        }
+    }
+    if !baby(mob)
+        && mob.age().is_some_and(|a| a % 20 == 0)
+        && let Ok(g) = mob_ai::require_goal_control()
+    {
+        g.remove(mob, native::ESCAPE_DANGER, Some(3));
+    }
+    s.cooldown = s.cooldown.saturating_sub(1);
+    if s.advance_antlers(if s.antler_ticks <= 1 {
+        random(3) as u32
+    } else {
+        0
+    }) {
+        let nbt = super::MobNbt::from([
+            (
+                "id".into(),
+                fastnbt::Value::String("alexsmobs:moose_antler".into()),
+            ),
+            ("count".into(), fastnbt::Value::Int(1)),
+        ]);
+        if let (Ok(st), Ok(bytes)) = (stacks::require(), fastnbt::to_bytes(&nbt)) {
+            st.spawn(world, v.position, [0.; 3], &bytes);
+        }
+    }
+    if let Some(id) = ai.target(mob) {
+        if s.partner.is_some() {
+            end_jostle(world, mob, &mut s, false);
+        }
+        if s.attack_frame == 8 {
+            es.with_entity(world, id, |e| {
+                if valid_target(mob, e) {
+                    let amount = attack_damage(7.5, s.antlered, predator(e));
+                    // EntityMoose.java:223-232 passes target-minus-self into vanilla knockback,
+                    // whose subtraction pulls the target toward the moose.
+                    if let Some(t) = e.view() {
+                        let resistance = e
+                            .attribute_value("minecraft:knockback_resistance")
+                            .unwrap_or(0.)
+                            .clamp(0., 1.);
+                        let dx = v.position[0] - t.position[0];
+                        let dz = v.position[2] - t.position[2];
+                        let d = dx.hypot(dz);
+                        if d > 0. && resistance < 1. {
+                            let strength = 1. - resistance;
+                            e.change(&EntityChange {
+                                mask: entities::SET_MOTION,
+                                motion: [
+                                    t.motion[0] / 2. + dx / d * strength,
+                                    if t.on_ground {
+                                        (t.motion[1] / 2. + strength).min(0.4)
+                                    } else {
+                                        t.motion[1]
+                                    },
+                                    t.motion[2] / 2. + dz / d * strength,
+                                ],
+                                ..Default::default()
+                            });
+                        }
+                    }
+                    e.hurt_by(mob.id(), "minecraft:mob_attack", amount);
+                }
+            });
+        }
+    } else if s.grass_frame == 0 && s.attack_frame == 0 && s.partner.is_none() && random(120) == 0 {
+        let p = position(v.position);
+        if block(world, Pos { y: p.y - 1, ..p })
+            .is_some_and(|b| b.split('[').next() == Some("minecraft:grass_block"))
+            && random(3) == 0
+        {
+            s.grass_frame = 1;
+        }
+    }
+    if s.attack_frame > 0 {
+        s.attack_frame = if s.attack_frame >= 15 {
+            0
+        } else {
+            s.attack_frame + 1
+        };
+    }
+    if s.grass_frame > 0 {
+        s.grass_frame = if s.grass_frame >= 30 {
+            0
+        } else {
+            s.grass_frame + 1
+        };
+    }
+    s.snow_ticks = s.snow_ticks.saturating_sub(1);
+    if s.snow_ticks == 0 {
+        s.snow_ticks = 200 + random(400) as u32;
+        if s.snowy {
+            if !s.permanent_snow {
+                s.snowy = false;
+            } // Source's server-side condition is unconditional.
+        } else {
+            // shortcut: cold biome and sky exposure substitute for native position-dependent snowfall.
+            let p = position(v.position);
+            s.snowy=world.weather_state().is_some_and(|w|w.raining) && world.can_see_sky(p)
+                && world.in_biome(p,"#forge:is_snowy|minecraft:snowy_plains|minecraft:ice_spikes|minecraft:snowy_taiga|minecraft:grove|minecraft:snowy_slopes|minecraft:frozen_peaks|minecraft:jagged_peaks")==Some(true);
+        }
+    }
+    s.save(mob);
+}
+pub fn interact(click: &mut UseMob<'_>) -> UseResult {
+    let (Some(mob), Some(player), Ok(m), Some(raw)) =
+        (click.mob, click.player, mobs::require(), click.stack.read())
+    else {
+        return UseResult::Pass;
+    };
+    let item = pack2_items::item(&raw).unwrap_or_default();
+    let mut s = State::load(mob);
+    let Some(v) = mob.view() else {
+        return UseResult::Pass;
+    };
+    if pack2_items::tagged(FOOD, &item) {
+        // EntityMoose.java:129-139: only eligible adults have a one-in-five feeding success.
+        if m.age(mob) == Some(0) && m.is_in_love(mob) == Some(false) {
+            if random(5) == 0 {
+                return if m.feed_breeding(mob, player, &mut click.stack) {
+                    UseResult::Success
+                } else {
+                    UseResult::Fail
+                };
+            }
+            if let Ok(fx) = effects::require() {
+                fx.particles(
+                    click.world,
+                    "minecraft:smoke",
+                    v.position,
+                    [0.85, 1.2, 0.85],
+                    0.02,
+                    7,
+                );
+            }
+        }
+        return UseResult::Fail;
+    }
+    let shovel = tags::require().is_ok_and(|t| t.contains("item", "minecraft:shovels", &item));
+    let sound = if item == "minecraft:snow" && !s.snowy {
+        s.snowy = true;
+        s.permanent_snow = true;
+        if !s.save(mob) {
+            return UseResult::Fail;
+        }
+        if !click.creative {
+            click.stack.shrink(1);
+        }
+        "minecraft:block.snow.place"
+    } else if shovel && s.snowy {
+        s.snowy = false;
+        s.permanent_snow = false;
+        if !s.save(mob) {
+            return UseResult::Fail;
+        }
+        if !click.creative
+            && let Ok(st) = stacks::require()
+            && let Some(worn) = st.damage(&raw, 1)
+        {
+            if worn.is_empty() {
+                click.stack.shrink(1);
+            } else {
+                click.stack.write(&worn);
+            }
+        }
+        "minecraft:block.snow.break"
+    } else if item == "minecraft:bucket" || item == "minecraft:wheat" {
+        return UseResult::Fail; // Suppress cow-specific interaction.
+    } else {
+        return UseResult::Pass;
+    };
+    if let Ok(fx) = effects::require() {
+        fx.play_sound(click.world, v.position, sound, 0, 1., 1.);
+        fx.emit_game_event(
+            click.world,
+            "minecraft:entity_interact",
+            v.position,
+            Some(mob.id()),
+        );
+    }
+    UseResult::Success
+}
+fn death(_: World<'_>, mob: Entity<'_>) {
+    if let Ok(loot) = mobs::require_loot() {
+        loot.select_default(mob, "alexsmobs:entities/moose");
+    }
+}
+pub fn require() -> Result<(), InterfaceUnavailable> {
+    entities::require()?.require_extension(entities::EntitiesExtension::IncomingDamage)?;
+    mobs::require_loot()?.require_select_default()?;
+    stacks::require()?.require_damage()?;
+    effects::require()?.require_mob_sounds()?;
+    effects::require()?.require_game_events()?;
+    Ok(())
+}
+pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let missing = |_| RegistrationError::InvalidDefinition;
+    let m = mobs::require().map_err(missing)?;
+    m.add_mob(
+        reg,
+        &Mob {
+            id: KIND,
+            carrier: "minecraft:cow",
+            attributes: &[
+                ("minecraft:max_health", 55.),
+                ("minecraft:attack_damage", 7.5),
+                ("minecraft:movement_speed", 0.25),
+                ("minecraft:knockback_resistance", 0.5),
+                ("minecraft:follow_range", 32.),
+            ],
+        },
+    )?;
+    entities::require().map_err(missing)?.mob_geometry(
+        reg,
+        KIND,
+        [1.7, 2.4, 2.4 * 0.85],
+        false,
+        "",
+    )?;
+    m.add_spawn(
+        reg,
+        &Spawn {
+            kind: KIND,
+            biomes: BIOMES,
+            category: SpawnCategory::Creature,
+            weight: 9,
+            min_count: 3,
+            max_count: 4,
+            location: SpawnLocation::OnGround,
+            carrier_rules: false,
+        },
+        super::spawn_rule,
+    )?;
+    let ai = mob_ai::require().map_err(missing)?;
+    ai.replace_goals(reg, KIND)?;
+    for (key, priority, controls) in [
+        (TARGET, 1, goal_control::TARGET),
+        (MELEE, 4, goal_control::MOVE | goal_control::LOOK),
+        // TARGET would put this in the host's separate target selector.
+        // Retaliation independently cancels jostling, as in EntityMoose.tick.
+        (JOSTLE, 2, goal_control::MOVE | goal_control::LOOK),
+    ] {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind: KIND,
+                key,
+                priority,
+                controls,
+            },
+        )?;
+    }
+    m.add_breeding_goal(reg, KIND, 5, 1.)?;
+    m.on_death(reg, KIND, death)?;
+    ai.on_hurt(reg, KIND, super::hurt_veto)?;
+    interaction::require()
+        .map_err(missing)?
+        .on_use_mob(reg, KIND, super::pack2::use_mob)?;
+    mobs::require_lifecycle().map_err(missing)?.configure(
+        reg,
+        KIND,
+        0,
+        Some(super::pack5::lifecycle_tick),
+        None,
+    )?;
+    effects::require().map_err(missing)?.mob_sounds(
+        reg,
+        KIND,
+        "alexsmobs:moose_idle",
+        "alexsmobs:moose_hurt",
+        "alexsmobs:moose_hurt",
+        "minecraft:entity.cow.step",
+    )
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn antlers_shed_then_regrow_on_release_intervals() {
+        let mut s = State {
+            antler_ticks: 2,
+            ..Default::default()
+        };
+        assert!(!s.advance_antlers(0));
+        assert!(s.advance_antlers(2));
+        assert!(!s.antlered);
+        assert_eq!(s.antler_ticks, 4 * DAY);
+        s.antler_ticks = 1;
+        assert!(!s.advance_antlers(0));
+        assert!(s.antlered);
+        assert_eq!(s.antler_ticks, 7 * DAY);
+        assert_eq!(antler_delay(true, 2), 9 * DAY);
+    }
+    #[test]
+    fn spawn_precedence_and_damage_match_release() {
+        assert!(floor_allowed("minecraft:grass_block", 0));
+        assert!(floor_allowed("minecraft:snow", 0));
+        assert!(!floor_allowed("minecraft:snow_block", 8));
+        assert!(floor_allowed("minecraft:snow_block", 9));
+        assert!(!floor_allowed("minecraft:dirt", 15));
+        assert_eq!(attack_damage(7.5, true, false), 7.5);
+        assert_eq!(attack_damage(7.5, false, false), 3.);
+        assert_eq!(attack_damage(7.5, true, true), 2.);
+        assert_eq!(attack_damage(7.5, false, true), 2.);
+    }
+}
