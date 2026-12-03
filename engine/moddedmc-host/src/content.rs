@@ -5728,6 +5728,7 @@ mod tests {
     use super::{block_item, describe_state, state};
 
     #[tokio::test]
+    #[allow(clippy::too_many_lines)]
     async fn native_neighbor_shape_breaks_unsupported_block_with_loot() -> std::io::Result<()> {
         use moddedmc_api::abi::NeighborShape;
         use pumpkin_config::world::LevelConfig;
