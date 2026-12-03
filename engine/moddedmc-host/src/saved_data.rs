@@ -3460,6 +3460,118 @@ mod tests {
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     #[allow(clippy::too_many_lines)]
+    fn item_use_archive_recovers_both_hands_without_duplication() -> std::io::Result<()> {
+        use crate::menu_checkpoint::transfer::player::PlayerStorage;
+        use moddedmc_api::abi::{PlayerSlotEdit, Str};
+
+        struct Interrupted<'a>(PlayerStorage<'a>);
+        impl Storage for Interrupted<'_> {
+            fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+                self.0.read(target)
+            }
+            fn apply(&mut self, _: &TransferEdit) -> Result<(), ReplayError> {
+                Err(ReplayError::Unavailable)
+            }
+        }
+
+        for phased in [false, true] {
+            let root = std::env::temp_dir().join(format!("mmc-item-use-{}", Uuid::new_v4()));
+            let path = root.join("moddedmc").join("saved_data.nbt");
+            let player = Uuid::new_v4();
+            let owner = "fixture:item_use";
+            let (_, mut nbt) = fixture_journal(player, owner, b"");
+            let mut before = Image::from_nbt(player, &nbt).unwrap();
+            before.selected = 4;
+            before.slots[4] = ItemStack::new(7, &Item::DIAMOND);
+            before.slots[40] = ItemStack::new(3, &Item::DIAMOND);
+            before.revision = 1;
+            before.write_nbt(&mut nbt).unwrap();
+            let storage = death_player_storage(&root);
+            storage.save_menu_snapshot(&player, None, nbt).unwrap();
+            let bytes = |count| {
+                Nbt::from(ItemStack::new(count, &Item::DIAMOND).to_nbt().unwrap()).write_canonical()
+            };
+            let (seven, two, three, six) = (bytes(7), bytes(2), bytes(3), bytes(6));
+            let mut edits = vec![PlayerSlotEdit {
+                slot: 4,
+                expected: Str::new(&seven),
+                replacement: Str::new(&two),
+            }];
+            if phased {
+                edits.push(PlayerSlotEdit {
+                    slot: 40,
+                    expected: Str::new(&three),
+                    replacement: Str::new(&six),
+                });
+            }
+            let offhand = if phased { 6 } else { 3 };
+            let archive_after = if phased { 10 } else { 13 };
+            let transfer = crate::player_transactions::fixture_item_use_compare_transfer(
+                before,
+                owner,
+                &edits,
+                vec![8],
+                vec![archive_after],
+                phased,
+            )
+            .unwrap();
+            persist(&path, &HashMap::from([(owner.to_owned(), vec![8])]))?;
+            assert_eq!(
+                super::commit_transfer(&path, &transfer, &mut Interrupted(PlayerStorage(&storage))),
+                TransferOutcome::CommittedPending(ReplayError::Unavailable)
+            );
+            let disk = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(disk[owner], vec![archive_after]);
+            assert_eq!(
+                Transfer::decode(transfer.id, &disk[&super::transfer_key(transfer.id)]),
+                Some(transfer.clone())
+            );
+            assert_eq!(
+                PlayerStorage(&storage)
+                    .read(&Target::Player(player))
+                    .unwrap(),
+                transfer.edits[1].before
+            );
+            saves().remove(&path);
+            drop(storage);
+
+            let restarted = death_player_storage(&root);
+            let mut adapter = PlayerStorage(&restarted);
+            for _ in 0..2 {
+                assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+                let image = Image::decode(
+                    player,
+                    &adapter.read(&Target::Player(player)).unwrap().unwrap(),
+                )
+                .unwrap();
+                let disk = decode(&std::fs::read(&path)?).unwrap();
+                assert_eq!(image.slots[4].item_count, 2);
+                assert_eq!(image.slots[40].item_count, offhand);
+                assert_eq!(
+                    image.slots[4].item_count + image.slots[40].item_count + disk[owner][0],
+                    18
+                );
+                assert_eq!(image.selected, 4);
+                assert_eq!(image.revision, 2);
+                assert_eq!(
+                    disk,
+                    HashMap::from([(owner.to_owned(), vec![archive_after])])
+                );
+            }
+            assert_eq!(
+                super::commit_transfer(&path, &transfer, &mut adapter),
+                TransferOutcome::Rejected(ReplayError::Stale)
+            );
+            saves().remove(&path);
+            drop(restarted);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
     fn overflow_give_recovers_player_credit_and_one_ground_publication() -> std::io::Result<()> {
         use crate::menu_checkpoint::{Image, transfer::player::PlayerStorage};
         use pumpkin_core::data::player_server::ServerPlayerData;
