@@ -1464,13 +1464,18 @@ mod tests {
             let owner = "fixture:atomic_give";
             let (_, nbt) = fixture_journal(player, owner, b"");
             let storage = ServerPlayerData::new(player_path.clone(), Duration::from_secs(60), true);
-            storage.save_menu_snapshot(&player, None, nbt.clone()).unwrap();
+            storage
+                .save_menu_snapshot(&player, None, nbt.clone())
+                .unwrap();
             let image = Image::from_nbt(player, &nbt).unwrap();
             let stack = ItemStack::new(7, &Item::DIAMOND);
-            let transfer = crate::player_transactions::fixture_give_transfer(image, owner, &stack)
-                .unwrap();
+            let transfer =
+                crate::player_transactions::fixture_give_transfer(image, owner, &stack).unwrap();
             let journal_key = super::transfer_key(transfer.id);
-            persist(&path, &HashMap::from([(owner.to_owned(), transfer.edits[0].before.clone().unwrap())]))?;
+            persist(
+                &path,
+                &HashMap::from([(owner.to_owned(), transfer.edits[0].before.clone().unwrap())]),
+            )?;
             let outcome = if interrupted {
                 super::commit_transfer(&path, &transfer, &mut Interrupted(PlayerStorage(&storage)))
             } else {
@@ -1479,9 +1484,20 @@ mod tests {
             let disk = decode(&std::fs::read(&path)?).unwrap();
             assert_eq!(disk.get(owner), Some(&Vec::new()));
             if interrupted {
-                assert_eq!(outcome, TransferOutcome::CommittedPending(ReplayError::Unavailable));
-                assert_eq!(Transfer::decode(transfer.id, &disk[&journal_key]), Some(transfer.clone()));
-                assert_eq!(PlayerStorage(&storage).read(&Target::Player(player)).unwrap(), transfer.edits[1].before);
+                assert_eq!(
+                    outcome,
+                    TransferOutcome::CommittedPending(ReplayError::Unavailable)
+                );
+                assert_eq!(
+                    Transfer::decode(transfer.id, &disk[&journal_key]),
+                    Some(transfer.clone())
+                );
+                assert_eq!(
+                    PlayerStorage(&storage)
+                        .read(&Target::Player(player))
+                        .unwrap(),
+                    transfer.edits[1].before
+                );
             } else {
                 assert_eq!(outcome, TransferOutcome::Applied);
                 assert!(!disk.contains_key(&journal_key));
@@ -1496,11 +1512,24 @@ mod tests {
             let after = adapter.read(&Target::Player(player)).unwrap().unwrap();
             assert_eq!(Some(&after), transfer.edits[1].after.as_ref());
             let image = Image::decode(player, &after).unwrap();
-            assert_eq!(image.slots.iter().filter(|slot| slot.are_items_and_components_equal(&stack))
-                .map(|slot| u32::from(slot.item_count)).sum::<u32>(), 7);
+            assert_eq!(
+                image
+                    .slots
+                    .iter()
+                    .filter(|slot| slot.are_items_and_components_equal(&stack))
+                    .map(|slot| u32::from(slot.item_count))
+                    .sum::<u32>(),
+                7
+            );
             assert_eq!(image.revision, 1);
-            assert_eq!(decode(&std::fs::read(&path)?).unwrap(), HashMap::from([(owner.to_owned(), Vec::new())]));
-            assert_eq!(super::commit_transfer(&path, &transfer, &mut adapter), TransferOutcome::Rejected(ReplayError::Stale));
+            assert_eq!(
+                decode(&std::fs::read(&path)?).unwrap(),
+                HashMap::from([(owner.to_owned(), Vec::new())])
+            );
+            assert_eq!(
+                super::commit_transfer(&path, &transfer, &mut adapter),
+                TransferOutcome::Rejected(ReplayError::Stale)
+            );
             saves().remove(&path);
             drop(restarted);
             std::fs::remove_dir_all(root)?;
