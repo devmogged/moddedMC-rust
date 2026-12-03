@@ -1973,6 +1973,7 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
     fn equipped_compare_recovers_armor_swap_once() -> std::io::Result<()> {
         use crate::menu_checkpoint::transfer::player::PlayerStorage;
         use moddedmc_api::abi::{PlayerSlotEdit, Str};
