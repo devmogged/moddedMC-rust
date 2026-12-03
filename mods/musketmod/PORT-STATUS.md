@@ -21,7 +21,7 @@ Successful player shots emit the ten forward-moving poof particles from `GunItem
 
 Remaining parity:
 - Full-inventory atomic cartridge debit remains unavailable; partial reloads preserve completed stages through the timed-use callback but consume cartridges from the other hand only. Resuming at the final cocking stage starts a one-tick use and completes without another cartridge, following `GunItem.java:196-204,365-371`. Source reload audio and client cocking animation remain incomplete.
-- Player damage uses the host's effective PvP and friendly-fire query and the configured PvP multiplier; non-PvP damage uses native team admission.
+- Projectile damage uses the host's effective PvP and friendly-fire query and the configured PvP multiplier; non-PvP damage uses native team admission. The shared impact path now also applies the configured mob multiplier for non-player owners against either player or non-player targets (`BulletEntity.java:308-343`, 1.5.4). Live mob firing still requires host support.
 - Swept water entry uses the host's actual fluid surface clip and applies fractional-tick drag, extinguishing and energy attenuation; lava entry stops a projectile. Initial water contact scans the source bullet's 0.5-block bounding box against native fluid heights, including neighboring cells.
 - Previous-frame hitbox fallback, TNT priming, mob equipment/AI, dispenser cartridges, scoped zoom, source audio and client model predicates remain incomplete.
 - Live projectile state is process-local, not restart-persistent. Firing and ammo mutation are not a durable cross-world transaction. The host owns the controlled carrier lifecycle.

@@ -245,6 +245,17 @@ fn plan(bag: &mut Bag, requested: i32, automatic: bool) -> i32 {
     if requested < 0 { -moved } else { moved }
 }
 
+fn requests(bag: &Bag, only: Option<usize>, balance: i32, tag: Option<u64>) -> Vec<i32> {
+    bag.upgrades
+        .iter()
+        .enumerate()
+        .filter(|(slot, _)| only.is_none_or(|wanted| wanted == *slot))
+        .filter_map(|(_, raw)| Pump::decode(raw.as_deref()?))
+        .map(|pump| pump.requested(balance, tag))
+        .filter(|&requested| requested != 0)
+        .collect()
+}
+
 pub(super) fn controls(pump: Pump) -> Vec<(u8, u64, &'static str, String)> {
     let mut controls = vec![
         (
@@ -413,31 +424,23 @@ fn exchange_at(
                 continue;
             }
             let bag = store.bags.get(&upgrade)?;
-            let Some(pump) = bag
-                .upgrades
-                .iter()
-                .enumerate()
-                .filter(|(slot, _)| only.is_none_or(|wanted| wanted == *slot))
-                .find_map(|(_, raw)| Pump::decode(raw.as_deref()?))
-            else {
-                continue;
-            };
-            let requested = pump.requested(balance, tag);
-            let mut delta = 0;
-            for source in
-                inception::ordered(&store, upgrade, &members, inception::upgrades_enabled())
-            {
-                delta += plan(
-                    store.bags.get_mut(&source)?,
-                    requested - delta,
-                    tag.is_none(),
-                );
-                if delta == requested {
-                    break;
+            for requested in requests(bag, only, balance, tag) {
+                let mut delta = 0;
+                for source in
+                    inception::ordered(&store, upgrade, &members, inception::upgrades_enabled())
+                {
+                    delta += plan(
+                        store.bags.get_mut(&source)?,
+                        requested - delta,
+                        tag.is_none(),
+                    );
+                    if delta == requested {
+                        break;
+                    }
                 }
-            }
-            if delta != 0 {
-                return Some((before, store, delta));
+                if delta != 0 {
+                    return Some((before, store, delta));
+                }
             }
         }
         None
@@ -647,6 +650,23 @@ pub(super) fn tick_placed(world: World<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inactive_pump_does_not_mask_a_later_pump() {
+        let mut bag = Bag::new(3);
+        let raw = marker(ID).unwrap();
+        bag.upgrades[0] = Pump {
+            direction: Direction::Off,
+            ..Pump::default()
+        }
+        .encode(&raw);
+        bag.upgrades[1] = Pump::default().encode(&raw);
+        bag.upgrades[2] = marker(tank::ID);
+        assert_eq!(requests(&bag, None, 200, None), vec![-40]);
+        assert!(requests(&bag, Some(0), 200, None).is_empty());
+        assert_eq!(requests(&bag, Some(0), 200, Some(STORE_ALL)), vec![-200]);
+        assert_eq!(plan(&mut bag, -40, true), -40);
+    }
 
     #[test]
     fn vanilla_level_boundaries_and_direction() {

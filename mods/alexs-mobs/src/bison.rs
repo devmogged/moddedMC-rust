@@ -397,24 +397,25 @@ fn find_partner(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
     })
     .unwrap_or(false)
 }
+fn jostle_motion(motion: [f64; 3], position: [f64; 3], from: [f64; 3], strength: f64) -> [f64; 3] {
+    let dx = position[0] - from[0];
+    let dz = position[2] - from[2];
+    let d = dx.hypot(dz);
+    let scale = if d < 1e-4 { 0. } else { strength / d };
+    [
+        motion[0] / 2. + dx * scale,
+        0.3,
+        motion[2] / 2. + dz * scale,
+    ]
+}
 fn jostle(e: Entity<'_>, from: [f64; 3], strength: f64) -> bool {
     let Some(v) = e.view() else { return false };
     if !v.on_ground {
         return false;
     }
-    let dx = v.position[0] - from[0];
-    let dz = v.position[2] - from[2];
-    let d = dx.hypot(dz);
-    if d == 0. {
-        return false;
-    }
     e.change(&EntityChange {
         mask: entities::SET_MOTION,
-        motion: [
-            v.motion[0] / 2. + dx / d * strength,
-            0.3,
-            v.motion[2] / 2. + dz / d * strength,
-        ],
+        motion: jostle_motion(v.motion, v.position, from, strength),
         ..Default::default()
     });
     true
@@ -845,6 +846,18 @@ mod tests {
         let launch = launch_motion([0.; 3], 0., 0.5, true);
         assert!((launch[2] - 2.).abs() < 1e-6);
         assert!((launch[1] - 1.).abs() < 1e-6);
+    }
+    #[test]
+    fn jostle_lifts_overlapping_bison_and_halves_horizontal_motion() {
+        let motion = jostle_motion([0.4, -0.2, -0.6], [0.; 3], [0.; 3], 0.9);
+        assert!((motion[0] - 0.2).abs() < 1e-6);
+        assert!((motion[1] - 0.3).abs() < 1e-6);
+        assert!((motion[2] + 0.3).abs() < 1e-6);
+
+        let motion = jostle_motion([0.; 3], [3., 0., 4.], [0.; 3], 0.9);
+        assert!((motion[0] - 0.54).abs() < 1e-6);
+        assert!((motion[1] - 0.3).abs() < 1e-6);
+        assert!((motion[2] - 0.72).abs() < 1e-6);
     }
     #[test]
     fn snow_and_shearing_state_persist() {
