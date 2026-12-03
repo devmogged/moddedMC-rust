@@ -216,6 +216,9 @@ pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &R
     let Some(consumed) = next.debit_arrow(crate::config::require_arrows(), infinity) else {
         return;
     };
+    let Some(worn) = crate::units::wear_main_hand(&mut next) else {
+        return;
+    };
     let base_damage = base_damage(state.class, difficulty, 0, &mut seed);
     let Some(velocity) = aim(
         state.class,
@@ -233,7 +236,7 @@ pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &R
     else {
         return;
     };
-    if consumed && !mobs.set_state(shooter, &next.encode()) {
+    if (consumed || worn) && !mobs.set_state(shooter, &next.encode()) {
         let _ = entities.with_entity(world, id, |arrow| arrow.discard());
         return;
     }

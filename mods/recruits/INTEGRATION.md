@@ -27,7 +27,11 @@ The source module contains:
   owner-only direct orders, aggression, group horn/bell, banner group
   assignment, map/compass, feed/heal, emerald wages, dismissal with preserved
   original villager restoration, death salvage, six persistent equipment slots
-  with owner-only handoff and vanilla armor/toughness attributes. Native `/recruits` commands
+  with owner-only handoff and vanilla armor/toughness attributes. Main-hand
+  attacks and accepted armor-applicable hits wear the persisted stacks through
+  the host item-damage operation; broken equipment is removed. See
+  AbstractRecruitEntity.java:1420–1430,1685–1760, BowmanEntity.java:195 and
+  CrossbowWeapon.java:159. Native `/recruits` commands
   offer loaded-96-block army status, follow/hold/return/wander/protect/work,
   aggression choices and optional `<color>` group order, each entity checked
   against the invoking player's server UUID. No global unloaded army claim.
@@ -98,8 +102,11 @@ Do not report any tests run until their actual output is inspected.
 4. Add generic **villager trade generation and registration**, unlock new
    source profession worksite sales and native recruitment UI.
 5. Add **durable player-to-mob equipment transactions**, visible armor/weapon
-   rendering, item durability/shield blocking and the source's 15-slot recruit
-   inventory. The six equipment slots and armor/weapon gameplay values now
+   rendering, shield blocking and the source's 15-slot recruit inventory for
+   replacement equipment. Expose an armor-damage callback before lethal-hit
+   drops and a shield-block callback identifying the blocking equipment slot
+   and durability cost, so wear is applied before salvage. The six equipment
+   slots and armor/weapon gameplay values now
    persist in mob state; the held-stack handoff still needs the host journal
    to be crash-atomic.
 6. Add **army-wide ownership and population ledger** across unloaded chunks,
@@ -133,7 +140,7 @@ Do not report any tests run until their actual output is inspected.
   tolerance remains wider than the source's 0.3 squared distance threshold.
 - Equipment records encode full stack NBT, not just armor values; their six
   slots and original-villager snapshot fit within the 64 KiB host state limit
-  (60,000 + 6 × 512 + 97 bytes). The crash scenario now verifies an equipped
+  (60,000 + 6 × 512 + 98 bytes). The crash scenario now verifies an equipped
   item with a damage component can be returned intact after reloading.
 - Reproduction of the generic save barrier issue: on the integration base
   `14e55057`, `recruits-recruit-crash-checkpoint.txt` confirmed recruitment,

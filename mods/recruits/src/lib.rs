@@ -66,6 +66,7 @@ impl Mod for Recruits {
             EntitiesExtension::Carriers,
             EntitiesExtension::Player,
             EntitiesExtension::MobGeometry,
+            EntitiesExtension::DamageAccepted,
         ] {
             entities.require_extension(extension)?;
         }
@@ -117,6 +118,10 @@ impl Mod for Recruits {
                 },
             )?;
             interaction.on_use_mob(reg, profile.id, units::used)?;
+            ENTITIES
+                .get()
+                .ok_or(RegistrationError::InvalidDefinition)?
+                .on_damage_accepted(reg, profile.id, units::wear_armor)?;
             ai.replace_goals(reg, profile.id)?;
             ai::register(ai, reg, profile.id)?;
             mobs.on_death(reg, profile.id, units::died)?;
