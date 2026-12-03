@@ -1,0 +1,43 @@
+# Directional count-zero flame packets: 20 burst particles per nearby viewer,
+# ambient smoke/flame after heating, no delivery beyond the 32-block range.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+botstart tester
+botstart distant
+wait 3
+cmd tp tester 2319.5 100 2317.5 0 0
+cmd tp distant 2359.5 100 2317.5 0 0
+await-cmd 30 Test passed && execute if loaded 2316 99 2316 if loaded 2324 104 2324
+cmd fill 2316 99 2316 2324 99 2324 minecraft:stone
+cmd fill 2316 100 2316 2324 104 2324 minecraft:air
+cmd setblock 2319 100 2319 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:coal
+wait 0.5
+botselect distant
+bot particles-clear
+botselect tester
+bot particles-clear
+wait 0.25
+bot use 2319 100 2319 north
+await-cmd 8 Test passed && execute if block 2319 100 2319 createaddition:liquid_blaze_burner[blaze=kindled,facing=north]
+wait 2
+# Burst velocity has magnitude 1/32; ambient flame over empty space has 1/16.
+bot expect particle minecraft:flame near 2319.5 100.625 2319.5 within 0.626 count 0 offset 0 0 0 speed 1 1 1 within 0.032 packets 20
+bot expect particle minecraft:flame near 2319.5 101 2319.5 within 0.376 count 0 offset 0 0.0625 0 speed 1 1 1 within 0.0001
+bot expect particle minecraft:large_smoke near 2319.5 100.5 2319.5 within 0.18 count 0 offset 0 0 0 speed 1 1 1 within 0.0001
+botselect distant
+bot expect particle minecraft:flame near 2319.5 100.8 2319.5 within 1 count 0 packets 0
+bot expect particle minecraft:large_smoke near 2319.5 100.5 2319.5 within 1 count 0 packets 0
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 8 Test passed && execute if block 2319 100 2319 createaddition:liquid_blaze_burner[blaze=kindled,facing=north]
+bot particles-clear
+wait 2
+bot expect particle minecraft:flame near 2319.5 101 2319.5 within 0.376 count 0 offset 0 0.0625 0 speed 1 1 1 within 0.0001
+bot expect particle minecraft:large_smoke near 2319.5 100.5 2319.5 within 0.18 count 0 offset 0 0 0 speed 1 1 1 within 0.0001
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

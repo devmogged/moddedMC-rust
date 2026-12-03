@@ -968,9 +968,9 @@ of client-local effects, not identical Java RNG or client particle settings.
 Two unit tests cover burst geometry, counts, heat gating, probabilities,
 collision motion and viewer distance. Fresh/restart visual V3 passed head
 Y 100.44327001 and 100.55787390 plus the existing rod/decoration lifecycle;
-the ordinary solid/liquid/creative fuel scenario also passed. Actual packet
-receipt/count/velocity and rendered particles remain pending #923 and client
-acceptance, respectively; the headless bot does not decode CParticle.
+the ordinary solid/liquid/creative fuel scenario also passed. At this
+checkpoint actual packet receipt/count/velocity and rendered particles were
+pending #923 and client acceptance, respectively.
 Base 743b32607, shared server 1239af46ea86, port 25610, seed 20261126.
 Create SHA-256 AC7FE5DFE8E6C991CF4BA26F11626DCFD660EC9F87349B0B886A1AE13A4899F1;
 Additions SHA-256 184E128738EAC19DC1DEDDEEC799A412A08646C5F7CB1DDB8B9D436EF8B526B9.
@@ -985,6 +985,21 @@ so this is a local regression check, not a definitive performance comparison.
 Logs `run/ca-burner-perf-{before,after}-v1/scenario.log`, fixture
 `tests/scenarios/ws4-createaddition-burner-effects-perf.txt` (baseline uses
 the previous Additions artifact with the same Create artifact). No new states.
+
+With the #923 packet observer, `ws4-createaddition-burner-particles.txt`
+passed fresh and after restart on shared server `63e5c645faa7`, port 25610,
+seed 20261126. Coal refueling emitted exactly 20 count-zero flame packets
+within the released burst radius, distinguished from empty-above ambient
+flame by the motion tolerance. The nearby bot received 4 ambient flame and
+4 smoke packets before restart, 23 flame and 11 smoke after restart; the
+bot 40 blocks away received zero of either. The observations establish
+packet delivery, not rendered particles or the exact Java client RNG.
+Create SHA-256 `DB2F4B5E04CF6455D4087FC34C04C7F219A6FD9E47E90FE5F5DFED824624EFD3`;
+Additions SHA-256 `93CDE252A3B9C48B4329BCA7AF1313F45B9380EDBB1B7BCB4C05BFDC9644CBB4`;
+server SHA-256 `E2323ED6341DE8C0F0DBF8257638B4BDD43DAE61CB8F1336E844CFBFFEB60A5D`;
+bot SHA-256 `3C001C9B7A38F21080151950E71C78CFF3FBCC66B954032084AC82DC17B491D1`.
+Log `run/ca-burner-packets-v1/scenario.log`. No implementation, ABI or
+state changes; client appearance remains open.
 
 Rolling mill stationary upper shaft: the release `RollingMillVisual` uses a
 second shaft raised four pixels and driven at the negative signed speed of
