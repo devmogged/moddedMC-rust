@@ -1455,8 +1455,7 @@ fn apply_geometry(entity: &pumpkin_core::entity::Entity, geometry: &Geometry) {
             .or_else(|| pumpkin_data::content::block(&geometry.pass_through))
             .map(|block| block.id.as_u16()),
     );
-    entity.native_dimensions.store(Some(geometry.dimensions));
-    entity.refresh_dimensions();
+    entity.set_native_dimensions(geometry.dimensions);
 }
 
 pub fn restore_geometry(entity: &pumpkin_core::entity::Entity, kind: &str) {

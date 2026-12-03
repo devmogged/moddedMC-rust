@@ -291,6 +291,12 @@ static SEATS: OnceLock<&'static abi::NativeEntitiesV1Seats> = OnceLock::new();
 static COMBAT: OnceLock<&'static abi::NativeEntitiesV1Combat> = OnceLock::new();
 static DAMAGE_DETAILS: OnceLock<&'static abi::NativeEntitiesV1DamageDetails> = OnceLock::new();
 static JOURNALED_SPAWN: OnceLock<&'static abi::NativeEntitiesV1JournaledSpawn> = OnceLock::new();
+static ITEM_SPAWN: OnceLock<&'static abi::NativeEntitiesV1ItemSpawn> = OnceLock::new();
+static ITEM_SPAWN_CALLBACK: OnceLock<OnItemSpawn> = OnceLock::new();
+
+/// Plan a replacement using the exact saved stack, including its count and components.
+/// Return None to keep the drop. The payload must account for the entire stack.
+pub type OnItemSpawn = fn(&[u8]) -> Option<Vec<u8>>;
 static DAMAGE: OnceLock<OnDamage> = OnceLock::new();
 
 /// The native damage event is delivered synchronously to the actor's owner.
@@ -459,6 +465,36 @@ pub fn require() -> Result<Actors, InterfaceUnavailable> {
 }
 
 impl Actors {
+    /// Require conversion of newly spawned drops belonging to this mod.
+    pub fn require_item_spawn(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: the published extension appends item spawn conversion.
+        let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = ITEM_SPAWN.set(table);
+        Ok(())
+    }
+
+    /// Register a pure conversion planner after registering the actor kind.
+    /// The callback must not mutate the world or debit the original stack.
+    pub fn on_item_spawn(
+        self,
+        registry: &mut Registry<'_>,
+        width: f32,
+        height: f32,
+        physics: bool,
+        callback: OnItemSpawn,
+    ) -> Result<(), RegistrationError> {
+        let table = ITEM_SPAWN
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        ITEM_SPAWN_CALLBACK
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: registration and callback are valid for this mod.
+        RegistrationError::from_code(unsafe {
+            (table.on_item_spawn)(registry.reg, width, height, physics, dispatch_item_spawn)
+        })
+    }
+
     /// Require durable source-to-actor inventory transfer at startup.
     pub fn require_journaled_spawn(self) -> Result<(), InterfaceUnavailable> {
         // SAFETY: the published extension appends journaled actor spawning.
@@ -688,6 +724,24 @@ impl Actors {
         // SAFETY: the world, settings and data are borrowed for the call.
         unsafe { (self.0.spawn)(&raw const spawn) }
     }
+}
+
+unsafe extern "C" fn dispatch_item_spawn(stack: abi::Str, sink: abi::Sink) -> bool {
+    guard("native actor item spawn", false, || {
+        let Some(callback) = ITEM_SPAWN_CALLBACK.get() else {
+            return false;
+        };
+        // SAFETY: the host borrows the complete stack through this callback.
+        let Some(payload) = callback(unsafe { stack.bytes() }) else {
+            return false;
+        };
+        if payload.is_empty() || payload.len() > abi::MAX_ENTITY_DATA_BYTES {
+            return false;
+        }
+        // SAFETY: the sink copies the payload synchronously.
+        unsafe { (sink.put)(sink.ctx, 0, abi::Str::new(&payload)) };
+        true
+    })
 }
 
 unsafe extern "C" fn dispatch(context: *const abi::NativeEntityContext) -> bool {

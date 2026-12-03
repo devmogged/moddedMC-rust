@@ -653,6 +653,7 @@ mod tests {
             display_name: "Settlement cell".into(),
             entity: Some("test:settlement_cell".into()),
             item_carrier: &Item::STONE,
+            item_alias: None,
             item_components: vec![],
             material: None,
             fire: None,

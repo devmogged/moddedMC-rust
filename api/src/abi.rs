@@ -557,6 +557,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, set_glass_render), 104);
         assert_eq!(offset_of!(ContentV1, on_can_survive), 112);
         assert_eq!(offset_of!(ContentV1, set_state_shapes), 120);
+        assert_eq!(offset_of!(ContentV1, set_block_itemless), 128);
+        assert_eq!(size_of::<ContentV1>(), 136);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -721,7 +723,9 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, stack_write_journaled), 272);
         assert_eq!(offset_of!(InteractionV1, compare_hand_entity), 280);
         assert_eq!(offset_of!(InteractionV1, on_use_living), 288);
-        assert_eq!(size_of::<InteractionV1>(), 296);
+        assert_eq!(offset_of!(InteractionV1, on_block_item_placed), 296);
+        assert_eq!(offset_of!(InteractionV1, on_item_use_stages), 304);
+        assert_eq!(size_of::<InteractionV1>(), 312);
         assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
         assert_eq!(
             offset_of!(EquippedArchiveTransactionV1, compare_item_use),
@@ -1225,6 +1229,8 @@ pub struct ContentV1 {
         outline_count: usize,
         callback: Option<ContentCollisionShape>,
     ) -> i32,
+    /// Suppress the staged block's generated item; empty alias means air.
+    pub set_block_itemless: unsafe extern "C" fn(reg: Reg, block: Str, alias: Str) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -2221,6 +2227,7 @@ pub type UseOnBlockFn = unsafe extern "C" fn(
 pub const ITEM_USE_START: u8 = 0;
 pub const ITEM_USE_FINISH: u8 = 1;
 pub const ITEM_USE_RELEASE: u8 = 2;
+pub const ITEM_USE_TICK: u8 = 3;
 
 /// The held item and ray hit from a normal item-use action.
 #[repr(C)]
@@ -2239,6 +2246,17 @@ pub type ItemUseFn = unsafe extern "C" fn(
     stack: StackRef,
     other_hand: StackRef,
     context: *const ItemUseContext,
+) -> i32;
+
+/// Opt-in lifecycle callback, including every use tick and elapsed ticks since start.
+/// Tick 1 is the first server tick after start. Only START can begin a timer.
+pub type ItemUseStagesFn = unsafe extern "C" fn(
+    world: WorldRef,
+    player: EntityRef,
+    stack: StackRef,
+    other_hand: StackRef,
+    context: *const ItemUseContext,
+    elapsed_ticks: u16,
 ) -> i32;
 
 #[repr(C)]
@@ -2351,6 +2369,10 @@ pub struct InteractionV1 {
     ) -> bool,
     /// Right-click with this mod's content item on a living entity, before target interaction.
     pub on_use_living: unsafe extern "C" fn(reg: Reg, callback: UseMobFn) -> i32,
+    /// Successful placement of an owned block item, after decrement and before hand sync.
+    pub on_block_item_placed: unsafe extern "C" fn(reg: Reg, callback: BlockItemPlacedFn) -> i32,
+    /// Alternative to on_item_use; legacy callbacks never receive TICK.
+    pub on_item_use_stages: unsafe extern "C" fn(reg: Reg, callback: ItemUseStagesFn) -> i32,
 }
 
 /// The actor is null for dispenser use. True skips vanilla growth.
@@ -2384,6 +2406,10 @@ pub struct UseItem {
 }
 
 pub type PlayerPlacedFn = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32);
+
+/// The original stack is saved NBT; the mutable stack is the remaining hand stack.
+pub type BlockItemPlacedFn =
+    unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, StackRef, Str, bool);
 
 pub type UseItemFn = unsafe extern "C" fn(
     world: WorldRef,
@@ -5154,6 +5180,16 @@ pub struct NativeEntitiesV1JournaledSpawn {
     ) -> bool,
 }
 
+/// Pure conversion plan: receives the complete saved stack and emits one
+/// nonempty actor payload at sink key zero. False leaves the item unchanged.
+pub type NativeActorItemSpawnFn = unsafe extern "C" fn(Str, Sink) -> bool;
+
+#[repr(C)]
+pub struct NativeEntitiesV1ItemSpawn {
+    pub base: NativeEntitiesV1JournaledSpawn,
+    pub on_item_spawn: unsafe extern "C" fn(Reg, f32, f32, bool, NativeActorItemSpawnFn) -> i32,
+}
+
 #[test]
 fn native_entities_journaled_spawn_layout() {
     assert_eq!(
@@ -5163,6 +5199,15 @@ fn native_entities_journaled_spawn_layout() {
     assert_eq!(
         std::mem::offset_of!(NativeEntitiesV1JournaledSpawn, spawn_journaled),
         size_of::<NativeEntitiesV1JournaledData>()
+    );
+    assert_eq!(std::mem::offset_of!(NativeEntitiesV1ItemSpawn, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(NativeEntitiesV1ItemSpawn, on_item_spawn),
+        size_of::<NativeEntitiesV1JournaledSpawn>()
+    );
+    assert_eq!(
+        size_of::<NativeEntitiesV1ItemSpawn>(),
+        size_of::<NativeEntitiesV1JournaledSpawn>() + size_of::<usize>()
     );
 }
 

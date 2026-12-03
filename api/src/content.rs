@@ -1165,6 +1165,39 @@ impl Content {
         })
     }
 
+    /// Require itemless block registration before staging blocks.
+    pub fn require_block_itemless(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_block_itemless))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_block_itemless",
+                version: 1,
+            })
+    }
+
+    /// Suppress the generated item for a staged block. Pick-block and asItem
+    /// return the existing alias item, or air when no alias is supplied.
+    pub fn set_block_itemless(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+        alias: Option<&str>,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_block_itemless))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the field is size checked and the registration and ids are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_block_itemless).read())(
+                reg.reg,
+                s(id),
+                s(alias.unwrap_or_default()),
+            )
+        })
+    }
+
     /// Set a staged block's material independently of its physical state shapes.
     pub fn set_block_material(
         self,
