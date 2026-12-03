@@ -49,6 +49,7 @@ abstract class CameraImpulseMixin {
             shift = At.Shift.AFTER))
     private void moddedmc$seatPivot(float partial, CallbackInfo ci) {
         Entity rider = entity();
+        if (rider != null) RiderSeats.prepare(rider.getVehicle(), rider, partial);
         moddedmc$cameraFrame = moddedmc$dragonCamera.update(rider, partial, isDetached());
         if (rider == null) return;
         Vec3 seat = RiderSeats.eyePosition(rider.getVehicle(), rider, partial);

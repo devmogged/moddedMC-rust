@@ -2,6 +2,8 @@ package dev.moddedmc.companion.rig;
 
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -23,6 +25,16 @@ class RiderSeatsTest {
         assertEquals(0, turned.x, 1e-6);
         assertEquals(3, turned.y, 1e-6);
         assertEquals(2, turned.z, 1e-6);
+    }
+
+    @Test
+    void animatedYawSurvivesReprojectionToTheMount() {
+        var boneYaw = new Quaternionf().rotationY((float) Math.toRadians(30));
+        var local = RiderSeats.rotateWithYaw(boneYaw, -90);
+        var facing = RiderSeats.rotateWithYaw(local, 180).transform(new Vector3f(0, 0, 1));
+        assertEquals(-Math.sqrt(3) / 2, facing.x, 1e-6);
+        assertEquals(0, facing.y, 1e-6);
+        assertEquals(.5, facing.z, 1e-6);
     }
 
     @Test

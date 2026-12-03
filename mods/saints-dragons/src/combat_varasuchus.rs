@@ -13,7 +13,7 @@ use moddedmc_api::{
         SET_HEAD_YAW, SET_MOTION, SET_YAW,
     },
     mob_ai::goal_phase,
-    mobs::PLAYER_INPUT_JUMP,
+    mobs::{PLAYER_INPUT_JUMP, PLAYER_INPUT_SPRINT},
     player_actions::{ACTION_PRESSED, ACTION_RELEASED},
     tick_count,
 };
@@ -954,7 +954,7 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
     let saved = Saved::load(mob);
     let in_water = wet(world, mob, view.position);
     if action == "moddedmc:mounted_use" {
-        state(mob, |s| s.key_pitch = phase == ACTION_PRESSED);
+        state(mob, |s| s.key_pitch = phase != ACTION_RELEASED);
         return;
     }
     if matches!(action, "ascend" | "descend" | "accelerate") {
@@ -1299,6 +1299,8 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     }
     let now = tick_count();
     let in_water = wet(world, mob, view.position);
+    let keys = mobs.player_input(rider).unwrap_or(0);
+    let space_down = keys & PLAYER_INPUT_JUMP != 0;
     let mut s = snapshot(mob);
     if let Some(g) = s.guard {
         state(mob, |s| {
@@ -1342,11 +1344,14 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             view.on_ground,
             in_water,
             !locked && s.dash.is_none(),
-            mobs.player_input(rider).unwrap_or(0) & PLAYER_INPUT_JUMP != 0,
+            space_down,
         );
     });
     s = snapshot(mob);
-    let accelerating = s.accelerate;
+    let barrage = s
+        .active
+        .is_some_and(|r| r.attack == Attack::Barrage && now < r.end);
+    let accelerating = !barrage && (s.accelerate || keys & PLAYER_INPUT_SPRINT != 0);
     let happiness = taming::happiness(mob).unwrap_or(100);
     let multiplier = match happiness {
         61.. => 1.0,
@@ -1375,19 +1380,15 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     } else if locked {
         [0.0; 3]
     } else if in_water {
+        let up = s.ascend || space_down;
         let speed = crate::dragon_config::extra("varasuchus", "swim_speed", 1.45).max(0.0)
             * if accelerating { 1.6 } else { 1.0 };
-        let pitch = f64::from(rider_swim_pitch(
-            s.key_pitch,
-            s.ascend,
-            s.descend,
-            look.pitch,
-        ))
-        .to_radians();
+        let pitch =
+            f64::from(rider_swim_pitch(s.key_pitch, up, s.descend, look.pitch)).to_radians();
         state(mob, |s| {
             let raw = swim_visual_target(
                 s.key_pitch,
-                s.ascend,
+                up,
                 s.descend,
                 look.pitch,
                 input.input[0].abs() > 0.01 || input.input[2].abs() > 0.01,
@@ -1410,7 +1411,7 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             (view.motion[i] + (desired[i] - view.motion[i]) * 0.28)
                 * if i == 1 { 0.96 } else { 0.94 }
         });
-        if s.ascend {
+        if up {
             result[1] = (result[1] + 0.12 * speed).min(speed * 0.8);
         } else if s.descend {
             result[1] = (result[1] - 0.12 * speed).max(-speed * 0.8);
@@ -1540,35 +1541,41 @@ pub(crate) fn visual_angles(
     view: EntityView,
 ) -> (f64, f64, f64) {
     let swimming = wet(world, mob, view.position);
-    let passenger = MOBS
-        .get()
-        .and_then(|mobs| mobs.passengers(mob).first().copied());
+    let mobs = MOBS.get();
+    let passenger = mobs.and_then(|mobs| mobs.passengers(mob).first().copied());
     let player = passenger.and_then(|id| {
         ENTITIES
             .get()?
             .with_entity(world, id, |other| {
                 let look = other.view()?;
-                (look.kind & ENTITY_PLAYER != 0)
-                    .then_some((look.pitch, taming::is_owner(mob, other)))
+                (look.kind & ENTITY_PLAYER != 0).then(|| {
+                    let keys = mobs.and_then(|mobs| mobs.player_input(other)).unwrap_or(0);
+                    (
+                        look.pitch,
+                        taming::is_owner(mob, other),
+                        keys & PLAYER_INPUT_JUMP != 0,
+                    )
+                })
             })
             .flatten()
     });
     let mut pitch = 0.0;
     state(mob, |s| {
         let locked = s.controls_locked(tick_count());
+        let up = s.ascend || player.is_some_and(|(_, _, space_down)| space_down);
         s.swim_visual.orientation(
             view.yaw,
             swimming,
             locked,
-            player.is_some_and(|(_, owner)| owner),
-            s.ascend,
+            player.is_some_and(|(_, owner, _)| owner),
+            up,
             s.descend,
         );
         if swimming && !locked {
-            if let Some((mouse, _)) = player {
+            if let Some((mouse, _, _)) = player {
                 let raw = swim_visual_target(
                     s.key_pitch,
-                    s.ascend,
+                    up,
                     s.descend,
                     mouse,
                     s.last_forward.abs() > 0.01 || s.last_strafe.abs() > 0.01,

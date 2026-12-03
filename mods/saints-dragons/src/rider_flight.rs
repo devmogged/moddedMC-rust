@@ -124,6 +124,7 @@ struct Session {
     tick: u64,
     throttle: Throttle,
     airborne: bool,
+    ascend_down: bool,
     diving: bool,
     water_flight: WaterFlight,
     takeoff_until: u64,
@@ -429,12 +430,15 @@ pub(crate) fn motion(
         session.landing_blend_until = 0;
     }
     if now < session.landing_lock_until {
+        session.ascend_down = false;
         return Some(if kind == "saintsdragons:raevyx" {
             [0.0; 3]
         } else {
             [0.0, current[1].min(0.0), 0.0]
         });
     }
+    let takeoff_pressed = input.up && !session.ascend_down;
+    session.ascend_down = input.up;
     if kind == "saintsdragons:ignivorus" && input.wet {
         let mut input = input;
         if !session.airborne {
@@ -519,9 +523,9 @@ pub(crate) fn motion(
         return Some(rider_swim(current, &swim_input, session.airborne));
     }
     if !session.airborne {
-        if input.up
+        if takeoff_pressed
             && input.launch_clear
-            && (!raevyx || input.grounded)
+            && input.grounded
             && session
                 .last_landing
                 .is_none_or(|last| now.saturating_sub(last) >= cooldown)
@@ -1180,16 +1184,17 @@ mod tests {
             )
         };
         assert!(tick(1, true, true, false).is_none());
-        assert!((tick(2, true, true, true).unwrap()[1] - 1.475).abs() < 1e-9);
-        for now in 3..31 {
+        assert!(tick(2, true, false, true).is_none());
+        assert!((tick(3, true, true, true).unwrap()[1] - 1.475).abs() < 1e-9);
+        for now in 4..32 {
             assert_eq!(tick(now, false, false, false).unwrap()[1], 1.2);
         }
-        assert_eq!(tick(31, false, false, false).unwrap()[1], 0.0);
-        for now in 32..62 {
+        assert_eq!(tick(32, false, false, false).unwrap()[1], 0.0);
+        for now in 33..63 {
             assert_eq!(tick(now, true, true, true), Some([0.0; 3]));
-            assert_eq!(landed_this_tick(-101, now), now == 32);
+            assert_eq!(landed_this_tick(-101, now), now == 33);
         }
-        assert!(tick(62, true, true, true).unwrap()[1] > 0.0);
+        assert!(tick(63, true, true, true).unwrap()[1] > 0.0);
         forget(-101);
     }
     #[test]
@@ -1230,6 +1235,40 @@ mod tests {
         assert!(!landed_this_tick(-1902, 3));
         assert!(tick(4, true, true, true).unwrap()[1] > 0.0);
         forget(-1902);
+    }
+
+    #[test]
+    fn grounded_takeoff_does_not_retry_until_ascend_is_pressed_again() {
+        let input = Input {
+            strafe: 0.0,
+            forward: 0.0,
+            yaw: 0.0,
+            pitch: 0.0,
+            sprint: false,
+            up: true,
+            down: false,
+            grounded: true,
+            launch_clear: false,
+            near_terrain: false,
+            terrain_altitude: f64::INFINITY,
+            raw_forward: 0.0,
+            raw_strafe: 0.0,
+            wet: false,
+            submerged: false,
+            key_pitch: false,
+            flight_speed: None,
+        };
+        let id = -799;
+        for now in 1..=4 {
+            let input = Input {
+                launch_clear: now > 1,
+                up: now != 3,
+                ..input
+            };
+            let next = motion(crate::CINDERVANE, id, 1, now, [0.0; 3], input);
+            assert_eq!(next.is_some(), now == 4);
+        }
+        forget(id);
     }
 
     #[test]

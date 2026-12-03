@@ -13,8 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class RiderRenderMixin {
     @Inject(method = "extractRenderState(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/entity/state/EntityRenderState;F)V", at = @At("TAIL"))
     private void moddedmc$animatedSeat(Entity rider, EntityRenderState state, float delta, CallbackInfo ci) {
-        RiderSeats.updateRiderTilt(rider, state, delta);
-        var seat = RiderSeats.position(rider.getVehicle(), rider, delta);
+        var seat = RiderSeats.renderPosition(rider, state, delta);
         if (seat != null) {
             state.x = seat.x;
             state.y = seat.y;

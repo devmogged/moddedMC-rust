@@ -24,14 +24,18 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.Display.ItemDisplay;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.phys.Vec3;
 
 public final class PlayerActions {
@@ -50,6 +54,7 @@ public final class PlayerActions {
     private static boolean confirmedVehicle;
     private static boolean mountReplyReceived;
     private static int queryTicks;
+    private static SneakAction sneakAction;
     private static int boostTicks;
     private static int boostGrace;
     private static int lastBoneReportTick = Integer.MIN_VALUE;
@@ -130,6 +135,8 @@ public final class PlayerActions {
 
     private record Definition(String id, String translation, String key, int phases) {}
 
+    private record SneakAction(Entity vehicle, int tick, String id) {}
+
     private static List<Definition> decode(byte[] bytes) {
         try {
             var data = ByteBuffer.wrap(bytes);
@@ -193,12 +200,46 @@ public final class PlayerActions {
         confirmedVehicle = false;
         mountReplyReceived = false;
         queryTicks = 0;
+        sneakAction = null;
         mountedInput.reset();
     }
 
     private static int vehicleId(Minecraft client) {
         if (client.player == null || !client.player.isAlive() || client.player.getVehicle() == null) return 0;
         return client.player.getVehicle().getId();
+    }
+
+    private static String mountedSneakAction(LocalPlayer player) {
+        Entity mount = player.getVehicle();
+        if (!enabled || mount == null || mount.getFirstPassenger() != player) return "";
+        if (sneakAction == null || sneakAction.vehicle() != mount || sneakAction.tick() != player.tickCount) {
+            var action = displaySneakAction(mount);
+            sneakAction = new SneakAction(mount, player.tickCount, active.containsKey(action) ? action : "");
+        }
+        return sneakAction.id();
+    }
+
+    /** A rig can route the controlling passenger's sneak key to a mounted action. */
+    private static String displaySneakAction(Entity mount) {
+        var level = Minecraft.getInstance().level;
+        if (level == null || mount.level() != level) return "";
+        for (Entity entity : level.entitiesForRendering()) {
+            if (!(entity instanceof ItemDisplay display) || display.isRemoved() || display.itemRenderState() == null) continue;
+            var data = display.itemRenderState().itemStack().get(DataComponents.CUSTOM_DATA);
+            if (data == null) continue;
+            var tag = data.copyTag();
+            if (tag.getIntOr("moddedmc:rig_mount", -1) == mount.getId()) {
+                var action = tag.getStringOr("moddedmc:rig_sneak_action", "");
+                if (!action.isEmpty()) return action;
+            }
+        }
+        return "";
+    }
+
+    public static Input ridingInput(LocalPlayer player, Input input) {
+        if (!input.shift() || mountedSneakAction(player).isEmpty()) return input;
+        return new Input(input.forward(), input.backward(), input.left(), input.right(),
+                input.jump(), false, input.sprint());
     }
 
     private static boolean mountedEligible(Minecraft client) {
@@ -301,12 +342,14 @@ public final class PlayerActions {
                 boostTicks = 0;
             }
         }
+        if (sneakAction != null && sneakAction.vehicle() != client.player.getVehicle()) sneakAction = null;
+        String sneak = client.player.input.keyPresses.shift() ? mountedSneakAction(client.player) : "";
         for (var binding : active.values()) {
             boolean clicked = binding.mapping.consumeClick();
             while (binding.mapping.consumeClick()) {}
             boolean eligible = client.gui.screen() == null && client.player.isAlive()
                     && (!binding.ctrl || client.hasControlDown());
-            boolean down = eligible && binding.mapping.isDown();
+            boolean down = eligible && (binding.mapping.isDown() || binding.definition.id.equals(sneak));
             if (!binding.down && (down || (eligible && clicked))) {
                 send(client, binding.definition, PRESSED);
                 binding.ticks = 0;
