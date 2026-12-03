@@ -1375,3 +1375,11 @@ Logs: `run/ca-oracle-pump-energy-v1/scenario.log` and
 `run/ca-native-pump-energy-v1/scenario.log`. No production or state
 allocation changes; this establishes the energy/activation sequence,
 not the pump's graphical animation or the timing of fluid transfer.
+Native v2 repeated the complete sequence on newly gated development
+packages built from `2c0e35552`, using shared server `4b37bb0e192b`.
+Create SHA-256 `A16EF433537952D93177A2385AB2126474DBFEF22CD2178643073D2D7028C134`;
+Additions `B36BE27ABED472F37CC9A058D92F93CDB07189D25986D346A3FC7BC789A9B1D0`;
+server `5578FF1084440D8B5BBD75F43938C6FE88F2AF6B7A21949C00E4B1D60FF94D61`;
+same independent FE fixture hash as v1. All assertions passed
+(`run/ca-native-pump-energy-v2/scenario.log`). The full workspace gate
+also printed `check: passed` on the rebased `2c0e35552` head.
