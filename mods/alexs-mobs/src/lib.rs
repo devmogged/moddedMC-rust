@@ -11,6 +11,7 @@ mod cachalot_echo;
 mod cachalot_whale;
 mod caiman;
 mod catfish;
+mod centipede;
 mod comb_jelly;
 pub mod config;
 mod cosmaw;
@@ -846,6 +847,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == moose::KIND {
         return moose::spawn_rule(world, check);
     }
+    if check.kind == centipede::KIND {
+        return centipede::spawn_rule(world, check);
+    }
     if check.kind == tusklin::KIND {
         return tusklin::spawn_rule(world, check);
     }
@@ -1103,6 +1107,7 @@ impl Mod for AlexsMobs {
         tiger::require()?;
         bison::require()?;
         moose::require()?;
+        centipede::require()?;
         tusklin::require()?;
         laviathan::require()?;
         froststalker::require()?;
@@ -1235,6 +1240,7 @@ impl Mod for AlexsMobs {
         tiger::register(reg)?;
         bison::register(reg)?;
         moose::register(reg)?;
+        centipede::register(reg)?;
         tusklin::register(reg)?;
         laviathan::register(reg)?;
         froststalker::register(reg)?;
