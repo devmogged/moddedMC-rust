@@ -189,9 +189,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     // ServerEvents.java adds a separate priority-3 non-scared goal, not a breeding food.
-    mob_ai::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .add_vanilla_tempt(reg, "minecraft:rabbit", RABBIT_TEMPT_ITEM, 3, 1.0, false)?;
+    if super::config::bunfungus_transformation() {
+        mob_ai::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .add_vanilla_tempt(reg, "minecraft:rabbit", RABBIT_TEMPT_ITEM, 3, 1.0, false)?;
+    }
     let defaults = super::straddlite::fireproof_defaults()?;
     let fireproof = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
     // Filling glass bottles in source lava and lava-vision brewing require
