@@ -293,7 +293,7 @@ fn complete_archive(outcome: TransferOutcome) -> Option<()> {
 /// A death claim retires all native inventory slots (including vanishing
 /// stacks), but preserves the cursor and selected slot. The archive record
 /// and this player image share a single durable transfer decision.
-pub(crate) fn death_claim_transfer(
+pub fn death_claim_transfer(
     before: &Image,
     drops: &[pumpkin_core::entity::player::PlayerInventoryDrop],
     key: String,
@@ -354,7 +354,7 @@ pub fn commit_death_claim(
     replacement: Vec<u8>,
 ) -> Option<()> {
     let server = world.server.upgrade()?;
-    if server.player_data_storage.save_root()? != &world.level.level_folder.root_folder
+    if *server.player_data_storage.save_root()? != world.level.level_folder.root_folder
         || player.get_entity().is_removed()
         || !std::ptr::eq(world, player.world().as_ref())
         || crate::interaction::has_staged_hand_use(player)
