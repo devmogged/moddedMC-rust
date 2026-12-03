@@ -21,6 +21,7 @@ struct Settings {
     skreechers_summon_warden: bool,
     bunfungus_transformation: bool,
     warped_mosco_transformation: bool,
+    warped_mosco_mob_triggers: Vec<String>,
     #[serde(deserialize_with = "underminer_distance")]
     underminer_disappear_distance: f64,
     #[serde(deserialize_with = "probability")]
@@ -44,6 +45,7 @@ impl Default for Settings {
             skreechers_summon_warden: true,
             bunfungus_transformation: true,
             warped_mosco_transformation: true,
+            warped_mosco_mob_triggers: Vec::new(),
             underminer_disappear_distance: 8.,
             emu_pants_dodge_chance: 0.45,
             mungus_biome_transformation_type: 2,
@@ -114,8 +116,13 @@ pub fn bunfungus_transformation() -> bool {
     with_settings(|s| s.bunfungus_transformation)
 }
 
-pub fn warped_mosco_transformation() -> bool {
-    with_settings(|s| s.warped_mosco_transformation)
+pub fn warped_mosco_transformation() -> (bool, Vec<String>) {
+    with_settings(|s| {
+        (
+            s.warped_mosco_transformation,
+            s.warped_mosco_mob_triggers.clone(),
+        )
+    })
 }
 
 pub fn underminer_disappear_distance() -> f64 {
