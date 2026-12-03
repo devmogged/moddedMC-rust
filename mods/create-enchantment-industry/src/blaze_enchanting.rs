@@ -92,7 +92,7 @@ fn candidate_pool(data: &Tag, item: &Tag, special: bool) -> Option<modern_regist
 fn next_seed() -> i64 {
     RandomState::new().build_hasher().finish() as i64
 }
-fn result(data: &Tag, input: &Tag, seed: i64, special: bool) -> Option<(i32, Tag)> {
+fn result(data: &Tag, input: &Tag, seed: i64, special: bool, blocked: bool) -> Option<(i32, Tag)> {
     let pool = candidate_pool(data, input, special)?;
     let level = level(data).min(max_level(special));
     let (adjusted, candidates) = pool.available(level, special);
@@ -118,9 +118,7 @@ fn result(data: &Tag, input: &Tag, seed: i64, special: bool) -> Option<(i32, Tag
     if book || template {
         enchanting::remove_book_choice(&mut rng, &mut selected);
     }
-    // This path is only entered for proven blocked lightning. Exposed-sky
-    // strikes need the host capability requested in #883.
-    if special {
+    if special && blocked {
         enchanting::apply_penalty_curses(
             &mut rng,
             &mut selected,
@@ -575,9 +573,11 @@ pub(super) fn tick(
             Some(Value::Byte(1)) => 1,
             _ => return Idle,
         };
-        if active.get("StrikeLightning") != Some(&Value::Byte(0)) {
-            return Idle;
-        }
+        let strike = match active.get("StrikeLightning") {
+            Some(Value::Byte(0)) => false,
+            Some(Value::Byte(1)) => true,
+            _ => return Idle,
+        };
         let Some(cost) = int(&active, "Cost")
             .and_then(|n| u32::try_from(n).ok())
             .filter(|n| *n > 0)
@@ -606,26 +606,23 @@ pub(super) fn tick(
             data.insert(HELD.into(), Value::Compound(output));
             data.insert("Seed".into(), Value::Long(next_seed()));
             cancel(data);
-            return Completed;
+            return if strike { Strike } else { Completed };
         }
         return Changed;
     }
     let special = heat == 3;
-    if special && !blocked {
-        return Idle;
-    }
     let seed = match data.get("Seed") {
         Some(Value::Long(seed)) => *seed,
         _ => next_seed(),
     };
-    let Some((cost, output)) = result(data, &input, seed, special) else {
+    let Some((cost, output)) = result(data, &input, seed, special, blocked) else {
         return Idle;
     };
     if !(creative && (heat == 2 || special)) && amounts[usize::from(special)] < cost as u32 {
         return Idle;
     }
     data.insert("Seed".into(), Value::Long(seed));
-    data.insert(ACTIVE.into(),fastnbt::nbt!({"Input":Value::Compound(input),"Result":Value::Compound(output),"Cost":cost,"Special":i8::from(special),"StrikeLightning":0i8}));
+    data.insert(ACTIVE.into(),fastnbt::nbt!({"Input":Value::Compound(input),"Result":Value::Compound(output),"Cost":cost,"Special":i8::from(special),"StrikeLightning":i8::from(special && !blocked)}));
     data.insert(TIME.into(), Value::Int(200));
     Changed
 }
@@ -702,7 +699,6 @@ mod tests {
         let mut amounts = [4000, 2156];
         assert!(!tick(&mut data, &mut amounts, 3, false, true).changed());
         amounts[1] = 2157;
-        assert!(!tick(&mut data, &mut amounts, 3, false, false).changed());
         assert!(tick(&mut data, &mut amounts, 3, false, true).changed());
         let active = compound(data.get(ACTIVE)).unwrap();
         assert_eq!(int(active, "Cost"), Some(2157));
@@ -724,6 +720,44 @@ mod tests {
             crate::blaze_cues::TickOutcome::Completed
         );
         assert_eq!(amounts, [4000, 0]);
+        assert!(!data.contains_key(ACTIVE));
+    }
+
+    #[test]
+    fn exposed_super_enchanting_freezes_strike_without_penalty() {
+        let mut data = Tag::from([
+            (LEVEL.into(), Value::Int(60)),
+            ("Seed".into(), Value::Long(7)),
+            (
+                HELD.into(),
+                fastnbt::nbt!({"id":"minecraft:diamond_pickaxe","count":1}),
+            ),
+        ]);
+        let mut amounts = [3000, 4000];
+        assert_eq!(
+            tick(&mut data, &mut amounts, 3, false, false),
+            crate::blaze_cues::TickOutcome::Changed
+        );
+        let active = compound(data.get(ACTIVE)).unwrap();
+        assert_eq!(active["StrikeLightning"], Value::Byte(1));
+        let cost = int(active, "Cost").unwrap() as u32;
+        let output = compound(active.get("Result")).unwrap();
+        let enchants = compound(compound(output.get("components")).unwrap().get(APPLIED)).unwrap();
+        assert_eq!(int(enchants, "minecraft:efficiency"), Some(6));
+        assert!(!enchants.contains_key("minecraft:vanishing_curse"));
+        data = fastnbt::from_bytes(&fastnbt::to_bytes(&data).unwrap()).unwrap();
+        for _ in 0..200 {
+            assert_eq!(
+                tick(&mut data, &mut amounts, 3, false, true),
+                crate::blaze_cues::TickOutcome::Changed
+            );
+        }
+        assert_eq!(amounts, [3000, 4000]);
+        assert_eq!(
+            tick(&mut data, &mut amounts, 3, false, true),
+            crate::blaze_cues::TickOutcome::Strike
+        );
+        assert_eq!(amounts, [3000, 4000 - cost]);
         assert!(!data.contains_key(ACTIVE));
     }
 }

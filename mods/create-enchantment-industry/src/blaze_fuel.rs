@@ -3,6 +3,7 @@ use crate::{blaze_automation::Machine, blaze_cues, blaze_display, classic_enchan
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
+    block_output::{self, BlockOutputs, CellEdit},
     content::{
         self, Block, BlockMaterial, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
         State, World, WorldExtension,
@@ -23,6 +24,7 @@ const FACES: [&str; 4] = ["north", "east", "south", "west"];
 const HEATS: [&str; 4] = ["smouldering", "fading", "kindled", "seething"];
 type Tag = HashMap<String, Value>;
 static CONTENT: OnceLock<Content> = OnceLock::new();
+static DROPS: OnceLock<BlockOutputs> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, (Machine, usize, usize)>> = OnceLock::new();
 type Loaded = HashMap<Pos, blaze_display::FloatingStacks>;
 static LOADED: LazyLock<Mutex<HashMap<usize, Loaded>>> = LazyLock::new(Mutex::default);
@@ -78,6 +80,9 @@ pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     moddedmc_api::stacks::require()?
         .require_extension(moddedmc_api::stacks::StacksExtension::Component)?;
     moddedmc_api::player_transactions::require()?;
+    let drops = block_output::require()?;
+    drops.require_break_drops()?;
+    let _ = DROPS.set(drops);
     classic_enchanting::load_settings();
     let _ = CONTENT.set(c);
     Ok(())
@@ -396,6 +401,49 @@ fn commit(world: World<'_>, pos: Pos, old: &EntitySnapshot, data: &Tag, heat: us
         world.compare_replace_entity(pos, old, target, Some(&bytes))
     }
 }
+
+/// The unredirected strike destroys the machine without its block-item loot.
+/// Drop its original inventory, never the proposed (unpaid) processing output.
+fn abort_without_rod(world: World<'_>, pos: Pos, old: &EntitySnapshot, machine: Machine) -> bool {
+    let Some(destination) = CONTENT
+        .get()
+        .and_then(|c| c.state("create:lit_blaze_burner[flame_type=regular]"))
+    else {
+        // The exact itemless block is a separate Create dependency (#1255).
+        return false;
+    };
+    let Ok(data) = fastnbt::from_bytes::<Tag>(&old.nbt) else {
+        return false;
+    };
+    let keys: &[&str] = if machine == Machine::Forger {
+        &["Input0", "Input1", "Output0", "Output1"]
+    } else {
+        &["HeldItem"]
+    };
+    let Ok(stacks) = keys
+        .iter()
+        .filter_map(|key| data.get(*key))
+        .map(fastnbt::to_bytes)
+        .collect::<Result<Vec<_>, _>>()
+    else {
+        return false;
+    };
+    let stacks: Vec<_> = stacks.iter().map(Vec::as_slice).collect();
+    DROPS.get().is_some_and(|drops| {
+        drops.break_drops(
+            world,
+            CellEdit {
+                position: pos,
+                state: old.state,
+                incarnation: old.incarnation,
+                expected: Some(&old.nbt),
+                replacement_state: destination,
+                replacement: None,
+            },
+            &stacks,
+        )
+    })
+}
 pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some((machine, _, current)) = kind(ctx.state) else {
         return BlockUseResult::Pass;
@@ -524,21 +572,21 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
             && let Some(mut amounts) = amounts(&data, capacity(machine))
         {
             let is_creative = creative(&data);
-            // Only the vanilla dimensions have known skylight/ceiling semantics.
-            // Do not guess for custom dimensions or unavailable heightmaps.
-            let blocked = current == 3
+            // Use effective dimension flags and the loaded motion-blocking heightmap.
+            let needs_lightning = current == 3
                 && (if machine == Machine::Forger {
                     crate::blaze_forger::needs_lightning_check(&data)
                 } else {
                     data.contains_key("HeldItem") && !data.contains_key("ActiveEnchanting")
-                })
-                && match world.dimension_id() {
-                    Some("minecraft:the_nether" | "minecraft:the_end") => true,
-                    Some("minecraft:overworld") => world
-                        .surface_height(pos.x, pos.z, moddedmc_api::abi::heightmap::MOTION_BLOCKING)
-                        .is_some_and(|top| top - 1 > pos.y),
-                    _ => false,
+                });
+            let blocked = if needs_lightning {
+                let Some(target) = crate::lightning_charge::strike_target(world, pos) else {
+                    return true;
                 };
+                target != Some(pos)
+            } else {
+                false
+            };
             let outcome = match machine {
                 Machine::Forger => crate::blaze_forger::tick(
                     &mut data,
@@ -572,11 +620,46 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
                 classic_enchanting::track_output(world, pos, candidate.then_some(old.incarnation));
             }
             let committed = if outcome.changed() || next != current {
-                store(&mut data, amounts).is_some() && commit(world, pos, &old, &data, next)
+                if store(&mut data, amounts).is_none() {
+                    false
+                } else if outcome == blaze_cues::TickOutcome::Strike {
+                    match crate::lightning_charge::strike_target(world, pos) {
+                        Some(Some(target)) => {
+                            let Some(rod) = crate::lightning_charge::redirect(world, target) else {
+                                return true;
+                            };
+                            if let Some(rod) = rod {
+                                let committed = commit(world, pos, &old, &data, next);
+                                if committed && !crate::lightning_charge::spawn(world, rod) {
+                                    moddedmc_api::warn("CEI committed special processing but the lightning target became unavailable");
+                                }
+                                committed
+                            } else {
+                                if abort_without_rod(world, pos, &old, machine) {
+                                    if !crate::lightning_charge::spawn(world, target) {
+                                        moddedmc_api::warn("CEI committed special processing but the lightning target became unavailable");
+                                    }
+                                    displays.clear(world);
+                                    if machine == Machine::Classic {
+                                        classic_enchanting::track_output(world, pos, None);
+                                    }
+                                    return false;
+                                }
+                                false
+                            }
+                        }
+                        Some(None) => commit(world, pos, &old, &data, next),
+                        None => false,
+                    }
+                } else {
+                    commit(world, pos, &old, &data, next)
+                }
             } else {
                 true
             };
-            if committed && outcome == blaze_cues::TickOutcome::Completed {
+            if committed
+                && matches!(outcome, blaze_cues::TickOutcome::Completed | blaze_cues::TickOutcome::Strike)
+            {
                 blaze_cues::completed(world, pos, machine);
             }
             if viewers && committed {

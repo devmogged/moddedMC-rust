@@ -509,7 +509,17 @@ pub(super) fn tick(
             Some(Value::Byte(1)) => 1,
             _ => return Idle,
         };
-        let Some(cost) = int(active.get("Cost")).and_then(|n| u32::try_from(n).ok()) else {
+        let strike = match active.get("StrikeLightning") {
+            // Pre-lightning Forger snapshots only supported covered operations.
+            // Preserve their completion after upgrading the mod.
+            None | Some(Value::Byte(0)) => false,
+            Some(Value::Byte(1)) => true,
+            _ => return Idle,
+        };
+        let Some(cost) = int(active.get("Cost"))
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|n| *n > 0)
+        else {
             return Idle;
         };
         let unlimited = creative
@@ -543,15 +553,12 @@ pub(super) fn tick(
             data.insert(SLOTS[3].into(), secondary);
         }
         cancel(data);
-        return Completed;
+        return if strike { Strike } else { Completed };
     }
     if !inputs_ready(data) {
         return Idle;
     }
     let special = heat == 3;
-    if special && !blocked {
-        return Idle;
-    }
     let first = compound(data.get(SLOTS[0])).unwrap();
     let second = compound(data.get(SLOTS[1])).unwrap();
     let mode = mode(data);
@@ -573,6 +580,10 @@ pub(super) fn tick(
         (SLOTS[2].into(), Value::Compound(result.primary)),
         ("Cost".into(), Value::Int(result.cost)),
         ("Special".into(), Value::Byte(i8::from(special))),
+        (
+            "StrikeLightning".into(),
+            Value::Byte(i8::from(special && !blocked)),
+        ),
     ]);
     if let Some(secondary) = result.secondary {
         active.insert(SLOTS[3].into(), Value::Compound(secondary));
