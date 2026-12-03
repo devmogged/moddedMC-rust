@@ -1080,6 +1080,29 @@ fn tracked_rider_input(input: f64, locked: bool) -> f64 {
     }
 }
 
+// RideableGroundDragon.queueRiderJump / executeRiderJump and AtroxiiaStatProfile.
+fn charged_jump_motion(
+    mut motion: [f64; 3],
+    yaw: f64,
+    forward: f64,
+    power: i32,
+    block_jump_factor: f64,
+    jump_boost: f64,
+) -> [f64; 3] {
+    let charge = if power >= 90 {
+        1.0
+    } else {
+        f64::from(0.4_f32 + 0.4_f32 * power.max(0) as f32 / 90.0)
+    };
+    motion[1] = 1.15 * charge * block_jump_factor + jump_boost;
+    if forward > 0.0 {
+        let (sin, cos) = yaw.to_radians().sin_cos();
+        motion[0] -= 0.7 * sin * charge;
+        motion[2] += 0.7 * cos * charge;
+    }
+    motion
+}
+
 pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let (Some(v), Some(look), Some(body), Some(mobs)) =
         (mob.view(), rider.view(), rider.body(), MOBS.get())
@@ -1143,11 +1166,7 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         s.track_landing(v.on_ground, time);
         // The native input exposes a jump key, not Java's charged jump packet.
         if jumping && !s.jump_held && v.on_ground && s.active.is_none() {
-            motion[1] = 1.15;
-            if forward > 0.0 {
-                motion[0] -= sin * 0.7;
-                motion[2] += cos * 0.7;
-            }
+            motion = charged_jump_motion(motion, f64::from(yaw), forward, 100, 1.0, 0.0);
             s.jump_started = Some(time);
             s.airborne_ticks = 0;
             s.landed_until = 0;
@@ -2401,6 +2420,32 @@ fn execute_impact(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn charged_jump_uses_java_power_curve_and_forward_boost() {
+        let close = |actual: f64, expected: f64| {
+            assert!((actual - expected).abs() < 1e-6, "{actual} != {expected}");
+        };
+        for (power, charge) in [
+            (-1, 0.4),
+            (0, 0.4),
+            (45, 0.6),
+            (89, 0.4 + 0.4 * 89.0 / 90.0),
+            (90, 1.0),
+            (100, 1.0),
+        ] {
+            let motion = charged_jump_motion([0.2, -0.5, 0.3], 90.0, 1.0, power, 0.5, 0.2);
+            close(motion[0], 0.2 - 0.7 * charge);
+            close(motion[1], 1.15 * charge * 0.5 + 0.2);
+            close(motion[2], 0.3);
+        }
+        for forward in [0.0, -1.0] {
+            assert_eq!(
+                charged_jump_motion([0.2, 0.0, 0.3], 0.0, forward, 100, 1.0, 0.0),
+                [0.2, 1.15, 0.3]
+            );
+        }
+    }
 
     #[test]
     fn vertical_keys_clear_on_land_and_during_control_lock() {
