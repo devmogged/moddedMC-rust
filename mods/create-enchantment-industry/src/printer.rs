@@ -185,10 +185,68 @@ fn template_valid(template: &Tag) -> bool {
         || written_book(template).is_some()
         || copy_template(template)
         || banner_pattern(template).is_some()
+        || package(template)
 }
 
 fn component<'a>(stack: &'a Tag, key: &str) -> Option<&'a Value> {
     compound(stack.get("components"))?.get(key)
+}
+
+// The exact Fabric package IDs are also registered by Create's native
+// logistics_package.rs. Its saved payload lives under minecraft:custom_data.
+const PACKAGE_STYLES: [&str; 14] = [
+    "cardboard_package_12x12",
+    "cardboard_package_10x12",
+    "cardboard_package_10x8",
+    "cardboard_package_12x10",
+    "rare_creeper_package",
+    "rare_darcy_package",
+    "rare_evan_package",
+    "rare_jinx_package",
+    "rare_kryppers_package",
+    "rare_simi_package",
+    "rare_starlotte_package",
+    "rare_thunder_package",
+    "rare_up_package",
+    "rare_vector_package",
+];
+const PACKAGE_DATA: &str = "create:package";
+const PACKAGE_ADDRESS: &str = "package_address";
+const CUSTOM_DATA: &str = "minecraft:custom_data";
+
+fn package(stack: &Tag) -> bool {
+    let Some(Value::String(id)) = stack.get("id") else {
+        return false;
+    };
+    id.strip_prefix("create:")
+        .is_some_and(|style| PACKAGE_STYLES.contains(&style))
+}
+
+fn package_address(stack: &Tag) -> &str {
+    let Some(Value::String(address)) = compound(component(stack, CUSTOM_DATA))
+        .and_then(|custom| compound(custom.get(PACKAGE_DATA)))
+        .and_then(|data| data.get(PACKAGE_ADDRESS))
+    else {
+        return "";
+    };
+    address
+}
+
+fn set_package_address(components: &mut Tag, address: &str) -> Option<()> {
+    let Value::Compound(custom) = components
+        .entry(CUSTOM_DATA.into())
+        .or_insert_with(|| Value::Compound(Tag::new()))
+    else {
+        return None;
+    };
+    let Value::Compound(data) = custom
+        .entry(PACKAGE_DATA.into())
+        .or_insert_with(|| Value::Compound(Tag::new()))
+    else {
+        return None;
+    };
+    data.insert(PACKAGE_ADDRESS.into(), Value::String(address.into()));
+    Some(())
 }
 
 fn written_book(template: &Tag) -> Option<(i32, Tag)> {
@@ -361,6 +419,23 @@ fn output(template: &Tag, input: &Tag, fluid_id: &str) -> Option<(i32, Tag)> {
     else {
         return None;
     };
+    // AddressPrintingBehaviour wins over PackagePatternPrintingBehaviour
+    // when the ghost package has a nonempty address.
+    if package(template) {
+        if !package(input) || !black_ink(fluid_id) {
+            return None;
+        }
+        let address = package_address(template);
+        if !address.is_empty() {
+            set_package_address(components, address)?;
+            return Some((10, result));
+        }
+        if input.get("id") == template.get("id") {
+            return None;
+        }
+        result.insert("id".into(), template.get("id")?.clone());
+        return Some((100, result));
+    }
     if copy_template(template) {
         if !black_ink(fluid_id) || input.get("id") != template.get("id") || has_item_data(input) {
             return None;
@@ -800,6 +875,75 @@ mod tests {
 
     fn banner_layer(pattern: &str, color: &str) -> Value {
         fastnbt::nbt!({"pattern": pattern, "color": color})
+    }
+
+    #[test]
+    fn package_address_printing_preserves_style_contents_and_order() {
+        let template = stack(
+            "create:rare_creeper_package",
+            tag(fastnbt::nbt!({
+                "minecraft:custom_data": {"create:package": {"package_address": "Depot B"}}
+            })),
+        );
+        let input = stack(
+            "create:cardboard_package_10x12",
+            tag(fastnbt::nbt!({
+                "minecraft:custom_data": {"create:package": {
+                    "package_address": "Depot A",
+                    "package_contents": [{"slot": 3, "item": {"id": "minecraft:diamond", "count": 7}}],
+                    "package_order_data": {"OrderId": 42}
+                }, "Marker": 7},
+                "minecraft:custom_name": "Cargo"
+            })),
+        );
+        assert!(template_valid(&template));
+        assert!(output(&template, &input, XP).is_none());
+        assert!(output(&template, &stack("minecraft:paper", Tag::new()), BLACK_DYE).is_none());
+        assert!(plan(&machine(&template, BLACK_DYE, 9), &input).is_none());
+        let (cost, result) = output(&template, &input, BLACK_DYE).unwrap();
+        assert_eq!(cost, 10);
+        assert_eq!(package_address(&result), "Depot B");
+        let mut expected = input.clone();
+        let Value::Compound(parts) = expected.get_mut("components").unwrap() else {
+            panic!("expected components");
+        };
+        set_package_address(parts, "Depot B").unwrap();
+        assert_eq!(result, expected);
+        // The released address mode accepts any package, even already addressed.
+        assert!(output(&template, &result, BLACK_DYE).is_some());
+    }
+
+    #[test]
+    fn package_pattern_printing_transmutes_only_style() {
+        let template = stack(
+            "create:rare_vector_package",
+            tag(fastnbt::nbt!({
+                "minecraft:custom_data": {"create:package": {
+                    "package_contents": [{"slot": 0, "item": {"id": "minecraft:paper", "count": 1}}]
+                }}
+            })),
+        );
+        let input = stack(
+            "create:cardboard_package_10x8",
+            tag(fastnbt::nbt!({
+                "minecraft:custom_data": {"create:package": {
+                    "package_address": "Factory A",
+                    "package_contents": [{"slot": 8, "item": {"id": "minecraft:iron_ingot", "count": 2}}],
+                    "package_order_data": {"OrderId": 43}
+                }}
+            })),
+        );
+        assert!(template_valid(&template));
+        assert!(output(&template, &template, BLACK_DYE).is_none());
+        assert!(output(&template, &input, "create_dragons_plus:red_dye").is_none());
+        assert!(plan(&machine(&template, BLACK_DYE, 99), &input).is_none());
+        let mut data = machine(&template, BLACK_DYE, 100);
+        let active = plan(&data, &input).unwrap();
+        let mut expected = input;
+        expected.insert("id".into(), template["id"].clone());
+        assert_eq!(compound(active.get("Result")), Some(&expected));
+        debit(&mut data, compound(active.get("Fluid")).unwrap()).unwrap();
+        assert!(fluid(&data).is_none());
     }
 
     #[test]
