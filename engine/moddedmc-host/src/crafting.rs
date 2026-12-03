@@ -400,7 +400,7 @@ fn emit_selected_placement(
     input: &CraftingInventory,
     provider: Option<&dyn RecipeProvider>,
     manager: Option<&DatapackManager>,
-    selected: SelectedRecipe<'_>,
+    selected: &SelectedRecipe<'_>,
     out: &Sink,
 ) -> bool {
     if selected.id.is_empty()
@@ -486,7 +486,7 @@ unsafe extern "C" fn match_selected_placement(
         &input,
         Some(server.recipe_manager.as_ref()),
         Some(&server.datapack_manager),
-        SelectedRecipe {
+        &SelectedRecipe {
             id,
             serializer,
             result,
@@ -1426,7 +1426,7 @@ mod placement_tests {
                 &input,
                 Some(provider),
                 None,
-                SelectedRecipe {
+                &SelectedRecipe {
                     id,
                     serializer,
                     result,
@@ -1452,7 +1452,7 @@ mod placement_tests {
                 "minecraft:crafting_shaped",
                 result.as_slice(),
             ),
-            ("test:selected", serializer, &[1_u8][..]),
+            ("test:selected", serializer, &[1u8][..]),
         ] {
             let (found, out) = lookup(&provider, id, kind, saved);
             assert!(!found && out.is_empty());
