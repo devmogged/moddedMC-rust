@@ -195,6 +195,9 @@ fn poison_allowed(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
 }
 
 const BREATH_STARTUP: u64 = 17;
+const ORB_READY_TICKS: u64 = 13;
+// VolitansPoisonBallAbility.java:104-123 counts the shoot cue tick as release tick 1.
+const ORB_RELEASE_TICK_OFFSET: u64 = 7;
 const BURROW_STARTUP: u64 = 14;
 const BURROW_ACTIVE_MAX: u64 = 300;
 const BURROW_RECOVERY: u64 = 52;
@@ -746,9 +749,7 @@ impl Action {
             Attack::Gore => "horn_gore",
             Attack::Breath if age < BREATH_STARTUP => "breath_start",
             Attack::Breath => "breathing",
-            Attack::Orb if age < 13 => "poison_ball_ready",
-            Attack::Orb if age + 8 < self.duration => "poison_ball_hold",
-            Attack::Orb => "poison_ball_shoot",
+            Attack::Orb => orb_animation_clip(age, self.duration, self.released),
             Attack::Roar if self.medium != Medium::Ground => "roar_air_water",
             Attack::Roar | Attack::Flex => "roar",
             Attack::Burrow if self.exit.is_some() => "burrow_exit",
@@ -2272,14 +2273,14 @@ fn run_action(
                 };
                 !in_range || !clear_line(world, aim(mob, v), center)
             });
-            if release && !a.released && age + 8 <= a.duration {
+            if release && !a.released && age + ORB_RELEASE_TICK_OFFSET <= a.duration {
                 a.duration = a.duration.min(orb_release_end(age));
             }
-            if !a.released && (release || age + 8 >= a.duration) {
+            if !a.released && (release || age + ORB_RELEASE_TICK_OFFSET >= a.duration) {
                 a.released = true;
                 block_orb_takeoff(&mut rt.rider, tick_count(), 24);
             }
-            if age + 8 == a.duration {
+            if age + ORB_RELEASE_TICK_OFFSET == a.duration {
                 sound(world, mob, "poison_ball_shoot", 2.0);
             }
             if age == a.duration {
@@ -2987,7 +2988,18 @@ fn block_orb_takeoff(rider: &mut RiderRuntime, tick: u64, duration: u64) {
 }
 
 fn orb_release_end(age: u64) -> u64 {
-    age.max(13) + 8
+    // A release during charging must wait for all 13 ready ticks to finish.
+    age.max(ORB_READY_TICKS + 1) + ORB_RELEASE_TICK_OFFSET
+}
+
+fn orb_animation_clip(age: u64, end: u64, released: bool) -> &'static str {
+    if age < ORB_READY_TICKS || (age == ORB_READY_TICKS && released) {
+        "poison_ball_ready"
+    } else if age + ORB_RELEASE_TICK_OFFSET < end {
+        "poison_ball_hold"
+    } else {
+        "poison_ball_shoot"
+    }
 }
 
 fn orb_velocity(
@@ -3297,7 +3309,7 @@ fn run_rider_action(
     match a.kind {
         Attack::Bite | Attack::Claw | Attack::Gore => rider_melee(world, mob, a, v, age),
         Attack::Orb => {
-            if a.released && age >= 13 && a.duration == u64::MAX {
+            if a.released && age > ORB_READY_TICKS && a.duration == u64::MAX {
                 a.duration = orb_release_end(age);
                 sound(world, mob, "poison_ball_shoot", 2.0);
             }
@@ -4627,10 +4639,20 @@ mod tests {
 
     #[test]
     fn poison_orb_early_release_waits_for_ready_and_blocks_takeoff() {
+        // VolitansPoisonBallAbility.java:90-123: 13 charge ticks, then
+        // shoot and advance releaseTicks on the same tick.
         assert_eq!(orb_release_end(0), 21);
         assert_eq!(orb_release_end(12), 21);
         assert_eq!(orb_release_end(13), 21);
-        assert_eq!(orb_release_end(30), 38);
+        assert_eq!(orb_release_end(14), 21);
+        assert_eq!(orb_release_end(30), 37);
+        assert_eq!(orb_animation_clip(12, u64::MAX, false), "poison_ball_ready");
+        assert_eq!(orb_animation_clip(13, u64::MAX, false), "poison_ball_hold");
+        assert_eq!(orb_animation_clip(13, 21, true), "poison_ball_ready");
+        assert_eq!(orb_animation_clip(14, 21, true), "poison_ball_shoot");
+        assert_eq!(orb_animation_clip(29, 37, false), "poison_ball_hold");
+        assert_eq!(orb_animation_clip(30, 37, true), "poison_ball_shoot");
+        assert_eq!(orb_animation_clip(36, 37, true), "poison_ball_shoot");
         let mut rider = RiderRuntime {
             ascend: true,
             descend: true,
