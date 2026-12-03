@@ -107,6 +107,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_block_itemless,
     allow_sneak_use,
     on_comparator_output,
+    set_model_position_noise_tint,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -2751,6 +2752,99 @@ fn register_model_tint(
             kind,
             rgb,
             item_rgb,
+            position_noise: None,
+        },
+    );
+    code::OK
+}
+
+unsafe extern "C" fn set_model_position_noise_tint(
+    reg: Reg,
+    id: Str,
+    index: u8,
+    definition: *const abi::ContentModelPositionNoiseTint,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging; both borrowed inputs are used only during this call.
+    let (staging, id, Some(definition)) =
+        (unsafe { (native::staging(reg), id.str(), definition.as_ref()) })
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    let Some(position_noise) = model_tint_position_noise(definition) else {
+        return code::INVALID_DEFINITION;
+    };
+    register_model_position_noise_tint(&mut staging.content, id, index, position_noise)
+}
+
+fn model_tint_position_noise(
+    definition: &abi::ContentModelPositionNoiseTint,
+) -> Option<content_pack::ModelTintPositionNoise> {
+    let count = usize::from(definition.octave_count);
+    if count == 0
+        || count > abi::MODEL_TINT_NOISE_MAX_OCTAVES
+        || definition.item_fallback > 1
+        || definition.item_rgb > 0xFF_FFFF
+        || !definition.position_scale.is_finite()
+        || !(0.0..=4.0).contains(&definition.position_scale)
+        || definition.position_scale == 0.0
+        || !definition.domain_warp.is_finite()
+        || definition.domain_warp.abs() > 16.0
+        || !definition.vertical_phase.is_finite()
+        || definition.vertical_phase.abs() > 100.0
+        || !definition.hue_scale.is_finite()
+        || definition.hue_scale.abs() > 4.0
+        || !definition.hue_offset.is_finite()
+        || definition.hue_offset.abs() > 4.0
+        || !definition.saturation.is_finite()
+        || !(0.0..=1.0).contains(&definition.saturation)
+        || !definition.brightness.is_finite()
+        || !(0.0..=1.0).contains(&definition.brightness)
+    {
+        return None;
+    }
+    let octaves = definition.octaves[..count].to_vec();
+    if octaves.iter().any(|octave| !(-12..=12).contains(octave))
+        || octaves.windows(2).any(|pair| pair[0] >= pair[1])
+    {
+        return None;
+    }
+    Some(content_pack::ModelTintPositionNoise {
+        seed: definition.seed,
+        octaves,
+        position_scale: definition.position_scale,
+        domain_warp: definition.domain_warp,
+        vertical_phase: definition.vertical_phase,
+        hue_scale: definition.hue_scale,
+        hue_offset: definition.hue_offset,
+        saturation: definition.saturation,
+        brightness: definition.brightness,
+        item_fallback: definition.item_fallback,
+        item_rgb: definition.item_rgb,
+    })
+}
+
+fn register_model_position_noise_tint(
+    blocks: &mut [Registration],
+    id: &str,
+    index: u8,
+    position_noise: content_pack::ModelTintPositionNoise,
+) -> i32 {
+    let Some(block) = blocks.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.model_tints.contains_key(&index) {
+        return code::DUPLICATE_ID;
+    }
+    block.model_tints.insert(
+        index,
+        content_pack::ModelTint {
+            kind: 4,
+            rgb: 0,
+            item_rgb: position_noise.item_rgb,
+            position_noise: Some(position_noise),
         },
     );
     code::OK
@@ -8950,6 +9044,42 @@ mod tests {
             serde_json::to_value(&registrations[0].model_tints)?,
             serde_json::json!({"2": {"kind": 1, "rgb": 0, "item_rgb": 0x123456}})
         );
+        let mut noise_definition = super::abi::ContentModelPositionNoiseTint {
+            seed: 4_543_543,
+            octave_count: 9,
+            octaves: [-4, -3, -2, -1, 0, 1, 2, 3, 4, 0, 0, 0, 0, 0, 0, 0],
+            position_scale: 0.15,
+            domain_warp: 2.0,
+            vertical_phase: std::f32::consts::FRAC_PI_4,
+            hue_scale: 0.15,
+            hue_offset: -0.25,
+            saturation: 0.7,
+            brightness: 0.8,
+            item_fallback: 1,
+            item_rgb: 0x123456,
+        };
+        let noise = super::model_tint_position_noise(&noise_definition)
+            .ok_or_else(|| std::io::Error::other("valid position noise rejected"))?;
+        assert_eq!(noise.octaves, [-4, -3, -2, -1, 0, 1, 2, 3, 4]);
+        assert_eq!(
+            super::register_model_position_noise_tint(&mut registrations, "test:brown", 3, noise,),
+            code::OK
+        );
+        let catalog = serde_json::to_value(&registrations[0].model_tints)?;
+        assert_eq!(catalog["3"]["kind"], 4);
+        assert_eq!(catalog["3"]["position_noise"]["seed"], 4_543_543i64);
+        assert_eq!(
+            catalog["3"]["position_noise"]["octaves"],
+            serde_json::json!([-4, -3, -2, -1, 0, 1, 2, 3, 4])
+        );
+        noise_definition.octaves[2] = -4;
+        assert!(super::model_tint_position_noise(&noise_definition).is_none());
+        noise_definition.octaves[2] = -2;
+        noise_definition.position_scale = f32::NAN;
+        assert!(super::model_tint_position_noise(&noise_definition).is_none());
+        noise_definition.position_scale = 0.15;
+        noise_definition.item_fallback = 2;
+        assert!(super::model_tint_position_noise(&noise_definition).is_none());
         let mut blocks: Vec<_> = registrations.into_iter().map(|block| (0, block)).collect();
         let definitions = super::block_definitions(&mut blocks)?;
         let carriers: std::collections::HashSet<_> = definitions

@@ -1,0 +1,15 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:diamond"
+    }
+  ],
+  "results": [
+    {
+      "count": 2,
+      "id": "create_crush_everything:diamond_shard"
+    }
+  ],
+  "processing_time": 100
+}

@@ -133,6 +133,17 @@ impl Ammo {
             }
     }
 
+    /// A dry block impact uses the block damage factor, not crew damage.
+    pub fn block_blast_power(self, destruction: f32, in_water: bool) -> Option<f32> {
+        let power = destruction
+            * match self {
+                Self::Ball => 1.5,
+                Self::Chain => 1.,
+                Self::Grape => 0.5,
+            };
+        (!in_water && power > 0. && power <= 64.).then_some(power)
+    }
+
     fn speed(self) -> f64 {
         2.6 * match self {
             Self::Ball => 1.,
@@ -547,6 +558,18 @@ mod tests {
             }
         }
         assert_eq!(Ammo::from_item("minecraft:iron_nugget"), None);
+    }
+
+    #[test]
+    fn block_impacts_use_ammunition_destruction_factors_only_when_dry() {
+        for (ammo, factor) in [(Ammo::Ball, 1.5), (Ammo::Chain, 1.), (Ammo::Grape, 0.5)] {
+            assert_eq!(ammo.block_blast_power(1., false), Some(factor));
+            assert_eq!(ammo.block_blast_power(2., false), Some(2. * factor));
+            assert_eq!(ammo.block_blast_power(1., true), None);
+            assert_eq!(ammo.block_blast_power(0., false), None);
+        }
+        assert_eq!(Ammo::Chain.block_blast_power(64., false), Some(64.));
+        assert_eq!(Ammo::Ball.block_blast_power(100., false), None);
     }
 
     #[test]

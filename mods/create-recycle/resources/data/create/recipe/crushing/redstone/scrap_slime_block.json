@@ -1,0 +1,15 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:slime_block"
+    }
+  ],
+  "results": [
+    {
+      "count": 9,
+      "id": "minecraft:slime_ball"
+    }
+  ],
+  "processing_time": 100
+}

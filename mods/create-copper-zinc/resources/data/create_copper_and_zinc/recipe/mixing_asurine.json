@@ -1,0 +1,11 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    { "item": "minecraft:clay_ball" },
+    { "item": "minecraft:clay_ball" },
+    { "item": "minecraft:clay_ball" },
+    { "item": "minecraft:flint" },
+    { "type": "fluid_stack", "amount": 250, "fluid": "minecraft:water" }
+  ],
+  "results": [{ "id": "create:asurine" }]
+}

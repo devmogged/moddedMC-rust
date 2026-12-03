@@ -1,0 +1,24 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:blast_furnace"
+    }
+  ],
+  "results": [
+    {
+      "count": 1,
+      "id": "minecraft:iron_ingot"
+    },
+    {
+      "chance": 0.25,
+      "count": 1,
+      "id": "minecraft:iron_ingot"
+    },
+    {
+      "count": 4,
+      "id": "minecraft:cobblestone"
+    }
+  ],
+  "processing_time": 100
+}

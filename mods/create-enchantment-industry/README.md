@@ -42,7 +42,10 @@ disables its interactions by default. To enable it, set
 `{"classicBlazeEnchanter":true}` in the server's
 `config/create-enchantment-industry/classic.json` before startup. The same
 file accepts the release's normal/super cost coefficient keys and
-`classicBlazeEnchanterSuperEnchantingCurseLevelDroppingRate`.
+`classicBlazeEnchanterSuperEnchantingCurseLevelDroppingRate` and
+`classicBlazeEnchanterFluidCapacity` (default 4,000 mB, minimum 1,000 mB).
+The configured capacity applies independently to both tanks and is shared by
+the block's fuel handling and Create pipe transfers.
 
 Set a filled ordinary or super enchanting template on the ghost filter.
 Compatible equipment can enter by hand, direct belt input or Mechanical Arm.
@@ -55,8 +58,8 @@ Ordinary processing, disabled-default behavior, direct belt input, arm
 extraction, automatic neighbor and pulling-funnel output, manual fuel,
 bottom pipe transfer and covered super processing passed headless scenarios
 with restarts. A blocked pulling funnel prevents adjacent export, and a
-completed item never ejects into free air. Exposed lightning, nondefault tank
-capacity, the dependency-gated smithing recipe, advancement, sounds, renderer
+completed item never ejects into free air. Exposed lightning, the
+dependency-gated smithing recipe, advancement, sounds, renderer
 and exact client feedback are still outstanding.
 
 ## Printer (Fabric 2.5.4)
@@ -82,6 +85,27 @@ modes; test matching red dye and incorrect color for banner printing.
 The release's 250 mB dye custom-name/RGB style mode has a default data-map
 transformation and focused test; live registered dye remains unverified. Injecting unregistered fluid IDs
 does not establish live acceptance.
+
+Single-item grindstone disenchanting and enchanted-book printing resolve
+minimum costs and curse membership from the host's effective enchantment
+registry, including datapack changes. The snapshot is cached per datapack
+generation and unknown definitions fail closed. The CEI algorithms remain
+those of Fabric 2.5.4; the definitions come from the native server's loaded
+registry. Custom registry metadata has unit coverage; the live
+`cei-effective-enchantments.txt` reload/restart scenario requires a server
+containing #642. Blaze selection and forging still use the pinned legacy
+metadata table.
+
+Natural lightning charges Create experience blocks, including the support
+block opposite a tagged lightning rod's facing. The released random walk
+uses three to five branches of one to eight steps, sampling up to ten
+neighbor positions per step. Configure the natural-strike probability in
+`config/create-enchantment-industry/processing.json` with
+`regularLightningStrikeTransformXpBlockChance` (0–1, default 1).
+The direct, vertical-rod and horizontal-rod conversions and restart are
+covered by `cei-lightning-charge.txt`. The exact level-event particles
+are not exposed by the current effects interface; the native port emits
+electric sparks instead. Machine-triggered strikes are a separate slice.
 
 The schematic copying transformation preserves the original stack's
 components (including owner/file, anchor, rotation, mirror and bounds),

@@ -1,0 +1,15 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:netherite_block"
+    }
+  ],
+  "results": [
+    {
+      "count": 9,
+      "id": "minecraft:netherite_ingot"
+    }
+  ],
+  "processing_time": 100
+}

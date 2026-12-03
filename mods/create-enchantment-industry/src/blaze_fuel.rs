@@ -176,7 +176,7 @@ fn compound(v: &Value) -> Option<&Tag> {
         None
     }
 }
-fn amounts(data: &Tag) -> Option<[u32; 2]> {
+fn amounts(data: &Tag, capacity: u32) -> Option<[u32; 2]> {
     let Some(tanks) = data.get("Tanks") else {
         return Some([0; 2]);
     };
@@ -199,7 +199,7 @@ fn amounts(data: &Tag) -> Option<[u32; 2]> {
         let Value::Int(amount) = fluid.get("amount")? else {
             return None;
         };
-        amounts[i] = u32::try_from(*amount).ok().filter(|n| *n <= CAPACITY)?;
+        amounts[i] = u32::try_from(*amount).ok().filter(|n| *n <= capacity)?;
     }
     Some(amounts)
 }
@@ -235,13 +235,20 @@ fn store(data: &mut Tag, amounts: [u32; 2]) -> Option<()> {
     }
     Some(())
 }
-fn heat([ordinary, special]: [u32; 2]) -> usize {
+fn capacity(machine: Machine) -> u32 {
+    if machine == Machine::Classic {
+        classic_enchanting::capacity()
+    } else {
+        CAPACITY
+    }
+}
+fn heat([ordinary, special]: [u32; 2], capacity: u32) -> usize {
     // In Fabric the released comparison divides mB by raw tank capacity (81 units/mB).
     if special > 0 {
         3
     } else if ordinary == 0 {
         0
-    } else if f64::from(ordinary) / f64::from(CAPACITY * 81) < 0.0125 {
+    } else if f64::from(ordinary) / (f64::from(capacity) * 81.) < 0.0125 {
         1
     } else {
         2
@@ -254,13 +261,19 @@ fn creative(data: &Tag) -> bool {
 // The Fabric implementation swaps only the selected tank's handler. A live
 // kindled -> seething transition therefore leaves the normal tank creative,
 // until a fresh block entity is constructed from its saved data.
-fn creative_tanks(data: &mut Tag, amounts: &mut [u32; 2], heat: usize, reload: bool) {
+fn creative_tanks(
+    data: &mut Tag,
+    amounts: &mut [u32; 2],
+    heat: usize,
+    capacity: u32,
+    reload: bool,
+) {
     if reload {
         data.remove("CreativeNormal");
     }
     match heat {
-        2 => amounts[0] = CAPACITY,
-        3 => amounts[1] = CAPACITY,
+        2 => amounts[0] = capacity,
+        3 => amounts[1] = capacity,
         _ => {
             data.remove("CreativeNormal");
             *amounts = [0, 0];
@@ -280,8 +293,14 @@ fn fuel(id: &str) -> Option<(usize, u32)> {
         _ => return None,
     })
 }
-fn insert(amounts: &mut [u32; 2], index: usize, quantity: u32, partial: bool) -> bool {
-    let available = CAPACITY - amounts[index];
+fn insert(
+    amounts: &mut [u32; 2],
+    index: usize,
+    quantity: u32,
+    capacity: u32,
+    partial: bool,
+) -> bool {
+    let available = capacity - amounts[index];
     if available == 0 || (!partial && available < quantity) {
         return false;
     }
@@ -289,13 +308,15 @@ fn insert(amounts: &mut [u32; 2], index: usize, quantity: u32, partial: bool) ->
     true
 }
 fn refuel(
+    machine: Machine,
     data: &mut Tag,
     current: usize,
     creative_fuel: bool,
     ordinary_fuel: Option<(usize, u32)>,
     partial: bool,
 ) -> Option<usize> {
-    let mut amounts = amounts(data)?;
+    let capacity = capacity(machine);
+    let mut amounts = amounts(data, capacity)?;
     let next = if creative_fuel {
         let next = match current {
             0 | 1 => 2,
@@ -306,17 +327,17 @@ fn refuel(
             data.insert("CreativeNormal".into(), Value::Byte(1));
         }
         data.insert("isCreative".into(), Value::Byte(1));
-        creative_tanks(data, &mut amounts, next, false);
+        creative_tanks(data, &mut amounts, next, capacity, false);
         next
     } else {
         if creative(data) {
             return None;
         }
         let (index, quantity) = ordinary_fuel?;
-        if !insert(&mut amounts, index, quantity, partial) {
+        if !insert(&mut amounts, index, quantity, capacity, partial) {
             return None;
         }
-        heat(amounts)
+        heat(amounts, capacity)
     };
     store(data, amounts)?;
     Some(next)
@@ -332,7 +353,13 @@ pub(super) enum ArmFuel {
 }
 
 /// Unlike hand fuelling, arm fuelling must accept the entire fuel value.
-pub(super) fn arm_fuel(data: &mut Tag, current: usize, id: &str, count: i32) -> ArmFuel {
+pub(super) fn arm_fuel(
+    machine: Machine,
+    data: &mut Tag,
+    current: usize,
+    id: &str,
+    count: i32,
+) -> ArmFuel {
     let creative_fuel = id == "create:creative_blaze_cake";
     let bucket = id == "create_enchantment_industry:experience_bucket";
     let ordinary_fuel = if bucket { Some((0, 1000)) } else { fuel(id) };
@@ -342,7 +369,7 @@ pub(super) fn arm_fuel(data: &mut Tag, current: usize, id: &str, count: i32) -> 
     if count <= 0 || (bucket && count != 1) {
         return ArmFuel::Rejected;
     }
-    match refuel(data, current, creative_fuel, ordinary_fuel, false) {
+    match refuel(machine, data, current, creative_fuel, ordinary_fuel, false) {
         Some(heat) => ArmFuel::Accepted {
             heat,
             returned: bucket.then_some("minecraft:bucket"),
@@ -401,10 +428,17 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Ok(mut data) = fastnbt::from_bytes::<Tag>(&old.nbt) else {
         return BlockUseResult::Fail;
     };
-    if amounts(&data).is_none() {
+    if amounts(&data, capacity(machine)).is_none() {
         return BlockUseResult::Fail;
     }
-    let Some(next) = refuel(&mut data, current, creative_fuel, ordinary_fuel, true) else {
+    let Some(next) = refuel(
+        machine,
+        &mut data,
+        current,
+        creative_fuel,
+        ordinary_fuel,
+        true,
+    ) else {
         return BlockUseResult::Pass;
     };
     if !commit(ctx.world, ctx.position, &old, &data, next) {
@@ -453,9 +487,10 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                     && let Some((_, _, heat)) = kind(old.state)
                     && let Ok(mut data) = fastnbt::from_bytes::<Tag>(&old.nbt)
                     && creative(&data)
-                    && let Some(mut amounts) = amounts(&data)
+                    && let Some((machine, _, _)) = kind(old.state)
+                    && let Some(mut amounts) = amounts(&data, capacity(machine))
                 {
-                    creative_tanks(&mut data, &mut amounts, heat, true);
+                    creative_tanks(&mut data, &mut amounts, heat, capacity(machine), true);
                     if store(&mut data, amounts).is_some() {
                         commit(world, event.position, &old, &data, heat);
                     }
@@ -473,7 +508,7 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             return false;
         };
         if let Ok(mut data) = fastnbt::from_bytes::<Tag>(&old.nbt)
-            && let Some(mut amounts) = amounts(&data)
+            && let Some(mut amounts) = amounts(&data, capacity(machine))
         {
             let is_creative = creative(&data);
             // Only the vanilla dimensions have known skylight/ceiling semantics.
@@ -510,7 +545,11 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                     classic_enchanting::tick(&mut data, &mut amounts, current, is_creative, blocked)
                 }
             };
-            let next = if is_creative { current } else { heat(amounts) };
+            let next = if is_creative {
+                current
+            } else {
+                heat(amounts, capacity(machine))
+            };
             if machine == Machine::Classic {
                 // Data-command replacement may refresh the entity incarnation
                 // without changing its state. Publish only candidate outputs,
@@ -531,17 +570,39 @@ mod tests {
     use super::*;
     #[test]
     fn released_heat_and_partial_fuel() {
-        assert_eq!(heat([0, 0]), 0);
-        assert_eq!(heat([4000, 0]), 1);
-        assert_eq!(heat([0, 1]), 3);
+        assert_eq!(heat([0, 0], 4000), 0);
+        assert_eq!(heat([4000, 0], 4000), 1);
+        assert_eq!(heat([0, 1], 4000), 3);
         let mut amounts = [3999, 0];
-        assert!(!insert(&mut amounts, 0, 3, false));
-        assert!(insert(&mut amounts, 0, 3, true));
-        assert!(!insert(&mut amounts, 0, 3, true));
+        assert!(!insert(&mut amounts, 0, 3, 4000, false));
+        assert!(insert(&mut amounts, 0, 3, 4000, true));
+        assert!(!insert(&mut amounts, 0, 3, 4000, true));
         assert_eq!(amounts, [4000, 0]);
         let mut data = Tag::new();
         store(&mut data, amounts).unwrap();
-        assert_eq!(super::amounts(&data), Some(amounts));
+        assert_eq!(super::amounts(&data, 4000), Some(amounts));
+        assert_eq!(heat([5999, 0], 6000), 1);
+        assert_eq!(heat([6075, 0], 6000), 2);
+        let mut amounts = [5999, 0];
+        assert!(insert(&mut amounts, 0, 3, 6000, true));
+        assert_eq!(amounts, [6000, 0]);
+        assert!(
+            super::amounts(
+                &fastnbt::from_bytes(
+                    &fastnbt::to_bytes(&Tag::from([(
+                        "Tanks".into(),
+                        Value::List(vec![
+                            fastnbt::nbt!({"TankContent":{"Fluid":{"id":XP,"amount":6000}}}),
+                            fastnbt::nbt!({"TankContent":{}}),
+                        ])
+                    ),]))
+                    .unwrap()
+                )
+                .unwrap(),
+                6000
+            )
+            .is_some()
+        );
     }
 
     #[test]
@@ -550,16 +611,23 @@ mod tests {
         store(&mut data, [3999, 0]).unwrap();
         let old = data.clone();
         assert!(matches!(
-            arm_fuel(&mut data, 1, "create:experience_nugget", 2),
+            arm_fuel(
+                Machine::Enchanter,
+                &mut data,
+                1,
+                "create:experience_nugget",
+                2
+            ),
             ArmFuel::Rejected
         ));
         assert_eq!(data, old);
         assert!(matches!(
-            arm_fuel(&mut data, 1, "minecraft:stick", 1),
+            arm_fuel(Machine::Enchanter, &mut data, 1, "minecraft:stick", 1),
             ArmFuel::NotFuel
         ));
         assert!(matches!(
             arm_fuel(
+                Machine::Enchanter,
                 &mut data,
                 1,
                 "create_enchantment_industry:super_experience_nugget",
@@ -570,10 +638,11 @@ mod tests {
                 returned: None
             }
         ));
-        assert_eq!(amounts(&data), Some([3999, 3]));
+        assert_eq!(amounts(&data, 4000), Some([3999, 3]));
         let mut data = Tag::new();
         assert!(matches!(
             arm_fuel(
+                Machine::Enchanter,
                 &mut data,
                 0,
                 "create_enchantment_industry:experience_bucket",
@@ -584,20 +653,20 @@ mod tests {
                 ..
             }
         ));
-        assert_eq!(amounts(&data), Some([1000, 0]));
+        assert_eq!(amounts(&data, 4000), Some([1000, 0]));
     }
 
     #[test]
     fn creative_reload_reconstructs_only_selected_handler() {
         let mut data = Tag::from([("CreativeNormal".into(), Value::Byte(1))]);
         let mut amounts = [4000, 0];
-        creative_tanks(&mut data, &mut amounts, 3, false);
+        creative_tanks(&mut data, &mut amounts, 3, 4000, false);
         assert_eq!(amounts, [4000, 4000]);
         assert!(data.contains_key("CreativeNormal"));
-        creative_tanks(&mut data, &mut amounts, 3, true);
+        creative_tanks(&mut data, &mut amounts, 3, 4000, true);
         assert_eq!(amounts, [4000, 4000]);
         assert!(!data.contains_key("CreativeNormal"));
-        creative_tanks(&mut data, &mut amounts, 0, true);
+        creative_tanks(&mut data, &mut amounts, 0, 4000, true);
         assert_eq!(amounts, [0, 0]);
     }
 }

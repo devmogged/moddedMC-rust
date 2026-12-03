@@ -1,0 +1,108 @@
+# Reassemble all three materials using actual crafting table clicks; verify restart inventory.
+mods target/mods/create.mmc target/mods/create-recycle.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2319.5 105 2317.5
+await-cmd 30 Test passed && execute if loaded 2316 99 2316 if loaded 2324 104 2324
+cmd fill 2316 99 2316 2324 99 2324 minecraft:stone
+cmd fill 2316 100 2316 2324 104 2324 minecraft:air
+cmd setblock 2319 100 2319 minecraft:crafting_table
+cmd tp tester 2319.5 100 2317.5
+cmd gamemode survival tester
+cmd clear tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_crush_everything:diamond_shard 1
+cmd item replace entity tester hotbar.1 with create_crush_everything:diamond_shard 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester minecraft:diamond 0
+await-cmd 5 No items were found && clear tester create_crush_everything:diamond_shard 0
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 5 Found 1 matching item && clear tester minecraft:diamond 0
+await-cmd 5 No items were found && clear tester create_crush_everything:diamond_shard 0
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_crush_everything:netherite_shard 1
+cmd item replace entity tester hotbar.1 with create_crush_everything:netherite_shard 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester minecraft:netherite_ingot 0
+await-cmd 5 No items were found && clear tester create_crush_everything:netherite_shard 0
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 5 Found 1 matching item && clear tester minecraft:netherite_ingot 0
+await-cmd 5 No items were found && clear tester create_crush_everything:netherite_shard 0
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_crush_everything:feather_fluff 1
+cmd item replace entity tester hotbar.1 with create_crush_everything:feather_fluff 1
+cmd item replace entity tester hotbar.2 with create_crush_everything:feather_fluff 1
+cmd item replace entity tester hotbar.3 with create_crush_everything:feather_fluff 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 3 left
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester minecraft:feather 0
+await-cmd 5 No items were found && clear tester create_crush_everything:feather_fluff 0
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 5 Found 1 matching item && clear tester minecraft:feather 0
+await-cmd 5 No items were found && clear tester create_crush_everything:feather_fluff 0
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

@@ -1,0 +1,29 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:totem_of_undying"
+    }
+  ],
+  "results": [
+    {
+      "count": 8,
+      "id": "minecraft:gold_ingot"
+    },
+    {
+      "chance": 0.5,
+      "count": 4,
+      "id": "minecraft:gold_ingot"
+    },
+    {
+      "count": 8,
+      "id": "minecraft:emerald"
+    },
+    {
+      "chance": 0.5,
+      "count": 4,
+      "id": "minecraft:emerald"
+    }
+  ],
+  "processing_time": 100
+}

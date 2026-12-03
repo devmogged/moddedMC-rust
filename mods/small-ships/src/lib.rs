@@ -146,6 +146,9 @@ impl Mod for SmallShips {
         ] {
             mobs.require_extension(extension)?;
         }
+        let effects = effects::require()?;
+        effects.require_mob_explosion()?;
+        effects.require_pvp()?;
         let _ = API.set(Interfaces {
             content,
             entities,
@@ -155,7 +158,7 @@ impl Mod for SmallShips {
             defaults: items::require_defaults()?,
             actors: native_entity::require()?,
             displays: block_displays::require()?,
-            effects: effects::require()?,
+            effects,
         });
         Ok(())
     }
@@ -975,6 +978,9 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
         }
         api.entities
             .with_entity(world, *id, |projectile| {
+                // The release explodes at the projectile's position before
+                // movement, and checks its current immersion before impact.
+                let before = projectile.view();
                 let result =
                     api.mobs
                         .step_controlled_projectile_hit(projectile, shot.velocity, |e| {
@@ -990,19 +996,46 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                         return true;
                     }
                 }
+                if let Some((ProjectileStep::Block(_), _)) = result
+                    && let Some(before) = before
+                    && let Some(power) = shot.ammo.block_blast_power(
+                        config::get().ship_general_cannon_destruction,
+                        water(world, before.position),
+                    )
+                {
+                    api.entities.with_entity(world, shot.owner, |owner| {
+                        if api.mobs.uuid(owner) == Some(shot.owner_uuid) {
+                            api.effects.mob_explosion(
+                                world,
+                                before.position,
+                                power,
+                                false,
+                                Some(owner.id()),
+                            );
+                        }
+                    });
+                }
                 if let Some((ProjectileStep::Entity(_), Some((target, _)))) = result {
                     api.entities.with_entity(world, shot.owner, |owner| {
                         if api.mobs.uuid(owner) != Some(shot.owner_uuid) {
                             return;
                         }
                         api.entities.with_entity(world, target, |target| {
+                            if !living_hit_allowed(
+                                api.effects
+                                    .teams_allow_damage(world, owner.id(), target.id()),
+                                target.as_player().is_some(),
+                                || api.effects.can_harm_player(world, owner.id(), target.id()),
+                            ) {
+                                return;
+                            }
                             api.mobs.hurt_from(
                                 target,
                                 projectile,
                                 owner,
                                 "minecraft:thrown",
                                 shot.ammo.damage(),
-                            )
+                            );
                         });
                     });
                 }
@@ -1013,11 +1046,30 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
     });
 }
 
+// Scoreboard allies with friendly fire disabled still intercept the shot,
+// but must not take damage. Player victims also obey the server PvP policy.
+fn living_hit_allowed(
+    teams_allow: bool,
+    target_is_player: bool,
+    pvp_allows: impl FnOnce() -> bool,
+) -> bool {
+    teams_allow && (!target_is_player || pvp_allows())
+}
+
 #[cfg(test)]
 mod content_tests {
     use super::*;
     use serde_json::Value;
     use std::{collections::BTreeMap, fs, path::Path};
+
+    #[test]
+    fn cannon_hits_obey_team_and_player_damage_rules() {
+        assert!(living_hit_allowed(true, false, || false));
+        assert!(!living_hit_allowed(false, false, || true));
+        assert!(living_hit_allowed(true, true, || true));
+        assert!(!living_hit_allowed(true, true, || false));
+        assert!(!living_hit_allowed(false, true, || true));
+    }
 
     #[test]
     fn dockyard_loot_returns_the_registered_item() {

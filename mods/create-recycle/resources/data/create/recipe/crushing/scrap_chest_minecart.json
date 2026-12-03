@@ -1,0 +1,29 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:chest_minecart"
+    }
+  ],
+  "results": [
+    {
+      "count": 1,
+      "id": "minecraft:iron_ingot"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:iron_ingot"
+    },
+    {
+      "count": 4,
+      "id": "minecraft:stick"
+    },
+    {
+      "chance": 0.5,
+      "count": 4,
+      "id": "minecraft:stick"
+    }
+  ],
+  "processing_time": 100
+}

@@ -1,0 +1,41 @@
+seed 12345
+area -2 145 -4 5 155 7
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -2 149 -4 5 155 7 minecraft:air
+cmd fill -2 148 -4 5 148 7 minecraft:smooth_stone
+cmd setblock 0 150 0 abi_tints:sample
+cmd setblock 1 150 0 abi_tints:sample
+cmd setblock 2 150 0 abi_tints:second
+client join
+client wait_resource_pack
+client assert_model {"pos":[0,150,0],"expected_rgb":9190860}
+client assert_model {"pos":[1,150,0],"expected_rgb":9059788}
+client assert_model {"pos":[2,150,0],"expected_rgb":8113213}
+cmd give TestClient abi_tints:sample 1
+client wait_ticks {"ticks":20}
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":2}
+client assert_item_tint {"expected_rgb":9190860}
+client screenshot {"name":"position-tints","hide_hud":false}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":-90}
+client assert_item_tint {"expected_rgb":8994252}
+client camera {"pos":[1.5,149,-2.5],"yaw":0,"pitch":2}
+client assert_item_tint {"expected_rgb":9059788}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client assert_model {"pos":[0,150,0],"expected_rgb":9190860}
+client assert_model {"pos":[1,150,0],"expected_rgb":9059788}
+client assert_model {"pos":[2,150,0],"expected_rgb":8113213}
+# The isolated graphical harness deliberately disables player data persistence.
+cmd give TestClient abi_tints:sample 1
+client wait_ticks {"ticks":20}
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":2}
+client assert_item_tint {"expected_rgb":9190860}
+client screenshot {"name":"position-tints-reloaded","hide_hud":false}
+stop

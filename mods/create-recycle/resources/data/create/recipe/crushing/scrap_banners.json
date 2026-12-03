@@ -1,0 +1,24 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "tag": "minecraft:banners"
+    }
+  ],
+  "results": [
+    {
+      "count": 1,
+      "id": "minecraft:stick"
+    },
+    {
+      "count": 1,
+      "id": "minecraft:string"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:string"
+    }
+  ],
+  "processing_time": 100
+}

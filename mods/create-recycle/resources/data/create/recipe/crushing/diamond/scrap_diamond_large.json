@@ -1,0 +1,25 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "tag": "create:scrap_diamond_large"
+    }
+  ],
+  "results": [
+    {
+      "count": 1,
+      "id": "minecraft:diamond"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "create_crush_everything:diamond_shard"
+    },
+    {
+      "chance": 0.25,
+      "count": 1,
+      "id": "create_crush_everything:diamond_shard"
+    }
+  ],
+  "processing_time": 100
+}

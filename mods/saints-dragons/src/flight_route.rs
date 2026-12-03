@@ -86,6 +86,76 @@ fn swarm_lookahead(
     points.drain(..selected);
     points.front().copied()
 }
+
+// AsyncSwimController.recoverPathProgress and getCurrentLookAhead. The
+// consumed predecessor remains in Route.anchor so a displaced swimmer can
+// recover its progress along the next six segments without backtracking.
+fn swim_lookahead(
+    route: &mut Route,
+    at: Point,
+    reached: f64,
+    lookahead: f64,
+    arrival: f64,
+    mut clear: impl FnMut(Point) -> bool,
+) -> Option<Point> {
+    if route.points.len() > 1 {
+        let mut start = route.anchor;
+        let mut best = (f64::INFINITY, 0);
+        for (index, &end) in route.points.iter().take(8).enumerate() {
+            let segment = offset(end, start);
+            let length = length_squared(segment);
+            let t = if length < 1e-8 {
+                0.0
+            } else {
+                (crate::combat::air::dot(offset(at, start), segment) / length).clamp(0.0, 1.0)
+            };
+            let gap = length_squared(offset(at, add(start, scale(segment, t))));
+            if gap < best.0 {
+                best = (gap, index);
+            }
+            start = end;
+        }
+        if best.1 > 0 && clear(route.points[best.1]) {
+            for _ in 0..best.1 {
+                if let Some(point) = route.points.pop_front() {
+                    route.anchor = point;
+                }
+            }
+        }
+    }
+    while route.points.len() > 1
+        && route
+            .points
+            .front()
+            .is_some_and(|&p| distance(at, p) <= reached)
+    {
+        if let Some(point) = route.points.pop_front() {
+            route.anchor = point;
+        }
+    }
+    let mut selected = 0;
+    for (index, &point) in route.points.iter().enumerate().skip(1) {
+        if distance(at, point) > lookahead || !clear(point) {
+            break;
+        }
+        selected = index;
+    }
+    for _ in 0..selected {
+        if let Some(point) = route.points.pop_front() {
+            route.anchor = point;
+        }
+    }
+    if route
+        .points
+        .front()
+        .is_some_and(|&point| distance(at, point) < arrival)
+        && let Some(point) = route.points.pop_front()
+    {
+        route.anchor = point;
+    }
+    route.points.front().copied()
+}
+
 fn scale(p: Point, n: f64) -> Point {
     p.map(|v| v * n)
 }
@@ -832,6 +902,85 @@ impl SwarmProgress {
     }
 }
 
+/// AsyncSwimController: sample movement every ten ticks, retry four times,
+/// then reject nearby requests for 100 ticks unless the target changes.
+#[derive(Clone, Copy)]
+struct SwimProgress {
+    target: Point,
+    origin: Point,
+    last_position: Point,
+    position: Point,
+    last_sample: u64,
+    stuck_ticks: u8,
+    retries: u8,
+    rejected: Option<(Point, u64)>,
+}
+
+impl SwimProgress {
+    fn new(at: Point, target: Point, now: u64) -> Self {
+        Self {
+            target,
+            origin: at,
+            last_position: at,
+            position: at,
+            last_sample: now,
+            stuck_ticks: 0,
+            retries: 0,
+            rejected: None,
+        }
+    }
+
+    fn reset_stuck(&mut self, at: Point, now: u64) {
+        self.last_position = at;
+        self.last_sample = now;
+        self.stuck_ticks = 0;
+    }
+
+    fn prepare(&mut self, at: Point, target: Point) {
+        self.position = at;
+        if distance(self.target, target) > 8.0 || distance(self.origin, at) >= 8.0 {
+            self.target = target;
+            self.origin = at;
+            self.retries = 0;
+        }
+    }
+
+    fn rejected(&self, target: Point, now: u64) -> bool {
+        self.rejected
+            .is_some_and(|(point, until)| now < until && distance(point, target) <= 4.0)
+    }
+
+    fn fail(&mut self, target: Point, at: Point, now: u64) -> bool {
+        self.prepare(at, target);
+        self.retries += 1;
+        if self.retries <= 4 {
+            return false;
+        }
+        self.rejected = Some((target, now + 100));
+        self.retries = 0;
+        self.origin = at;
+        true
+    }
+
+    fn sample(&mut self, at: Point, now: u64) -> bool {
+        if now.saturating_sub(self.last_sample) < 10 {
+            return false;
+        }
+        self.last_sample = now;
+        if length_squared(offset(at, self.last_position)) < 0.18 * 0.18 {
+            self.stuck_ticks += 10;
+        } else {
+            self.stuck_ticks = 0;
+            self.last_position = at;
+        }
+        if self.stuck_ticks >= 30 {
+            self.stuck_ticks = 0;
+            return true;
+        }
+        false
+    }
+}
+
 struct Request {
     dimension: &'static str,
     target: Point,
@@ -841,6 +990,7 @@ struct Request {
     swarm: bool,
     swim: bool,
     progress: Option<SwarmProgress>,
+    swim_progress: Option<SwimProgress>,
     air: Option<AirProgress>,
     descent: DescentSteering,
     replan: bool,
@@ -1008,6 +1158,29 @@ fn route_waypoint(
     let age = mob.age().map_or(now, |age| age as u64);
     let width = body.max[0] - body.min[0];
     let ordinary_air = !swarm && !swim;
+    if swim
+        && let Some(r) = planner.requests.get_mut(&id)
+        && r.dimension == dimension
+        && let Some(progress) = r.swim_progress.as_mut()
+    {
+        r.touched = now;
+        if progress.rejected(target, now) {
+            return (None, true);
+        }
+        progress.prepare(at, target);
+        if r.route
+            .as_ref()
+            .is_some_and(|route| !route.points.is_empty())
+            && progress.sample(at, now)
+        {
+            r.route = None;
+            r.replan = true;
+            if progress.fail(target, at, now) {
+                r.search = None;
+                return (None, true);
+            }
+        }
+    }
     if ordinary_air
         && let Some(r) = planner.requests.get_mut(&id)
         && r.dimension == dimension
@@ -1056,12 +1229,14 @@ fn route_waypoint(
             || (!swarm
                 && r.search.is_none()
                 && if swim {
-                    now.saturating_sub(r.submitted) >= 8 && distance(r.target, target) > 4.0
+                    r.replan
+                        || (now.saturating_sub(r.submitted) >= 20
+                            && distance(r.target, target) > 3.0)
                 } else {
                     now.saturating_sub(r.submitted) >= 6
                         && needs_new_flight_route(at, r.target, target)
                 })
-            || (!ordinary_air && distance(r.target, target) > 24.0)
+            || (swarm && distance(r.target, target) > 24.0)
             || (!swarm
                 && !ordinary_air
                 && r.search.is_none()
@@ -1069,9 +1244,8 @@ fn route_waypoint(
                 && r.route
                     .as_ref()
                     .is_none_or(|p| p.points.is_empty() && !p.reached))
-            || (!ordinary_air
-                && r.search.is_none()
-                && now.saturating_sub(r.submitted) >= if swarm { 35 } else { 100 })
+            || (swarm && r.search.is_none() && now.saturating_sub(r.submitted) >= 35)
+            || (swim && r.search.is_some() && distance(r.target, target) > 3.0)
     });
     if replace {
         let pending = planner
@@ -1096,8 +1270,8 @@ fn route_waypoint(
             // Continue following the old route while extending a useful partial path.
             let previous = planner.requests.get_mut(&id).and_then(|r| {
                 (r.dimension == dimension
-                    && !r.swim
-                    && ((swarm && r.swarm)
+                    && ((swim && r.swim)
+                        || (swarm && r.swarm)
                         || (ordinary_air
                             && r.air.is_some()
                             && r.route.as_ref().is_some_and(|p| {
@@ -1136,6 +1310,14 @@ fn route_waypoint(
                     .and_then(|r| r.progress)
                     .unwrap_or_else(|| SwarmProgress::new(at))
             });
+            let swim_progress = swim.then(|| {
+                planner
+                    .requests
+                    .get(&id)
+                    .filter(|r| r.dimension == dimension && r.swim)
+                    .and_then(|r| r.swim_progress)
+                    .unwrap_or_else(|| SwimProgress::new(at, target, now))
+            });
             planner.requests.insert(
                 id,
                 Request {
@@ -1147,6 +1329,7 @@ fn route_waypoint(
                     swarm,
                     swim,
                     progress,
+                    swim_progress,
                     air,
                     descent,
                     replan: false,
@@ -1202,6 +1385,33 @@ fn route_waypoint(
             false,
         );
     }
+    if swim {
+        let arrival = (width * 0.55).clamp(1.25, 2.5);
+        let reached = (width * 0.7).clamp(1.5, 3.5);
+        let lookahead = (width * 1.5).clamp(3.0, 7.0);
+        let clear = |point| {
+            let movement = offset(point, at);
+            let samples = (distance(point, at) / 0.5).ceil().max(1.0) as usize;
+            motion_clear(world, mob, body, at, movement)
+                && (1..=samples).all(|i| {
+                    crate::swim_route::wet(
+                        world,
+                        add(at, scale(movement, i as f64 / samples as f64)),
+                    )
+                })
+        };
+        let waypoint = swim_lookahead(route, at, reached, lookahead, arrival, clear);
+        if waypoint.is_none()
+            && route.points.is_empty()
+            && route.reached
+            && let Some(progress) = request.swim_progress.as_mut()
+        {
+            progress.retries = 0;
+            progress.target = target;
+            progress.origin = at;
+        }
+        return (waypoint, true);
+    }
     let arrival = 0.8;
     while route
         .points
@@ -1227,6 +1437,7 @@ pub fn blocked(id: i32) {
     let mut planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(request) = planner.requests.get_mut(&id)
         && !request.swarm
+        && !request.swim
         && request.search.is_none()
     {
         if request.air.is_some() {
@@ -1403,6 +1614,17 @@ fn advance(
                     air.fail(now);
                     r.route = None;
                 }
+            } else if let Some(progress) = r.swim_progress.as_mut() {
+                r.replan = false;
+                if !route.reached || route.points.is_empty() {
+                    if r.route.as_ref().is_none_or(|p| p.points.is_empty()) {
+                        progress.fail(r.target, progress.position, now);
+                        r.route = None;
+                    }
+                } else {
+                    progress.reset_stuck(progress.position, now);
+                    r.route = Some(route);
+                }
             } else {
                 r.route = Some(route);
             }
@@ -1441,6 +1663,66 @@ mod tests {
         assert!(!route.usable([18.0, 0.0, 0.0], 4.0));
         assert!(route.useful_result([0.0; 3], [30.0, 0.0, 0.0], 4.0));
         assert!(!route.useful_result([19.0, 0.0, 0.0], [30.0, 0.0, 0.0], 4.0));
+    }
+
+    #[test]
+    fn swim_stuck_detector_counts_thirty_ticks_and_resets_on_movement() {
+        let origin = [0.0; 3];
+        let target = [20.0, 0.0, 0.0];
+        let mut progress = SwimProgress::new(origin, target, 0);
+        assert!(!progress.sample(origin, 9));
+        assert!(!progress.sample(origin, 10));
+        assert!(!progress.sample([0.1, 0.0, 0.0], 20));
+        assert!(!progress.sample([0.18, 0.0, 0.0], 30));
+        assert!(!progress.sample([0.18, 0.0, 0.0], 40));
+        assert!(!progress.sample([0.18, 0.0, 0.0], 50));
+        assert!(progress.sample([0.18, 0.0, 0.0], 60));
+    }
+
+    #[test]
+    fn swim_retries_reject_nearby_targets_and_reset_after_progress() {
+        let at = [0.0; 3];
+        let target = [20.0, 0.0, 0.0];
+        let mut progress = SwimProgress::new(at, target, 0);
+        for i in 0..4 {
+            assert!(!progress.fail(target, at, i * 20));
+        }
+        assert!(progress.fail(target, at, 80));
+        assert!(progress.rejected([24.0, 0.0, 0.0], 179));
+        assert!(!progress.rejected([24.01, 0.0, 0.0], 179));
+        assert!(!progress.rejected(target, 180));
+        assert!(!progress.fail(target, at, 181));
+        assert!(!progress.fail([28.0, 0.0, 0.0], at, 182));
+        assert_eq!(progress.retries, 2);
+        progress.prepare(at, [28.01, 0.0, 0.0]);
+        assert_eq!(progress.retries, 0);
+        assert!(!progress.fail(target, at, 183));
+        progress.prepare([8.0, 0.0, 0.0], target);
+        assert_eq!(progress.retries, 0);
+    }
+
+    #[test]
+    fn swim_lookahead_recovers_displacement_without_skipping_obstruction() {
+        let mut route = Route {
+            anchor: [0.0; 3],
+            points: VecDeque::from([
+                [2.0, 0.0, 0.0],
+                [4.0, 0.0, 0.0],
+                [6.0, 0.0, 0.0],
+                [8.0, 0.0, 0.0],
+            ]),
+            reached: true,
+            direct: false,
+        };
+        assert_eq!(
+            swim_lookahead(&mut route, [4.4, 0.0, 0.0], 1.5, 7.0, 1.25, |p| p[0] < 8.0),
+            Some([6.0, 0.0, 0.0])
+        );
+        assert_eq!(
+            swim_lookahead(&mut route, [7.0, 0.0, 0.0], 1.5, 7.0, 1.25, |_| true),
+            None
+        );
+        assert!(route.points.is_empty());
     }
 
     #[test]
@@ -1642,6 +1924,7 @@ mod tests {
                     swarm: false,
                     swim: false,
                     progress: None,
+                    swim_progress: None,
                     air: Some(AirProgress::new(origin)),
                     descent: DescentSteering::default(),
                     replan: false,
