@@ -1,0 +1,84 @@
+# Existing-gauge relocation: reject occupied slot, move within one block,
+# then across blocks, preserving configuration, exact reciprocal links and items.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3264.5 104 3264.5
+wait 3
+cmd fill 3255 97 3255 3275 110 3275 minecraft:air
+cmd fill 3255 99 3255 3275 99 3275 minecraft:stone
+cmd setblock 3258 100 3265 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3260 100 3265 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3264 100 3265 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3268 100 3265 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3262 100 3265 create:display_link[facing=up,powered=false]
+wait 1
+cmd data merge block 3258 100 3265 {bottom_left:{Freq:[I;1,2,3,4],Filter:{id:"minecraft:iron_ingot",count:1},Targeting:[{pos:[I;3260,100,3265],slot:"bottom_left"}]}}
+cmd data merge block 3268 100 3265 {bottom_left:{Freq:[I;5,6,7,8],Filter:{id:"minecraft:diamond",count:1},TargetedBy:[{position:{pos:[I;3260,100,3265],slot:"bottom_left"},amount:3,arrow_bending:2}]}}
+cmd data merge block 3260 100 3265 {bottom_left:{Freq:[I;9,10,11,12],Filter:{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{Marker:7}}},FilterAmount:7,UpTo:1b,RecipeAddress:"Moved",RecipeOutput:4,PromiseClearingInterval:3,TargetedBy:[{position:{pos:[I;3258,100,3265],slot:"bottom_left"},amount:2,arrow_bending:1}],Targeting:[{pos:[I;3268,100,3265],slot:"bottom_left"}],TargetedByLinks:[{position:{pos:[I;3262,100,3265],slot:"top_left"},amount:1,arrow_bending:3}]}}
+cmd data merge block 3264 100 3265 {top_right:{Freq:[I;13,14,15,16],Filter:{id:"minecraft:emerald",count:1},FilterAmount:0}}
+cmd data merge block 3262 100 3265 {LinkedGauges:[{pos:[I;3260,100,3265],slot:"bottom_left"}]}
+cmd gamemode survival tester
+cmd clear tester
+cmd tp tester 3260.5 100 3267.5 180 30
+wait 0.5
+bot use 3260 100 3265 up main 0.25 0.125 0.75
+await 5 \[bot\] dialog button: Relocate gauge
+bot click-label Relocate gauge
+cmd tp tester 3264.5 100 3267.5 180 30
+wait 0.5
+bot use 3264 100 3265 up main 0.75 0.125 0.25
+await 5 Gauge relocation rejected
+await-cmd 5 following block data:.*minecraft:gold_ingot && data get block 3260 100 3265 bottom_left.Filter
+await-cmd 5 following block data:.*minecraft:emerald && data get block 3264 100 3265 top_right.Filter
+cmd tp tester 3260.5 100 3267.5 180 30
+wait 0.5
+bot use 3260 100 3265 up main 0.25 0.125 0.75
+await 5 \[bot\] dialog button: Relocate gauge
+bot click-label Relocate gauge
+wait 0.5
+bot use 3260 100 3265 up main 0.75 0.125 0.25
+await 5 \[bot\] sound: block\.copper\.break$
+await 5 Factory Gauge relocated
+await-cmd 5 Found no elements matching bottom_left && data get block 3260 100 3265 bottom_left
+await-cmd 5 following block data:.*3260, 100, 3265.*top_right && data get block 3258 100 3265 bottom_left.Targeting
+await-cmd 5 following block data:.*3260, 100, 3265.*top_right && data get block 3268 100 3265 bottom_left.TargetedBy
+await-cmd 5 following block data:.*3260, 100, 3265.*top_right && data get block 3262 100 3265 LinkedGauges
+bot use 3260 100 3265 up main 0.75 0.125 0.25
+await 5 \[bot\] dialog button: Relocate gauge
+bot click-label Relocate gauge
+cmd tp tester 3264.5 100 3267.5 180 30
+wait 0.5
+bot use 3264 100 3265 up main 0.25 0.125 0.75
+await 5 \[bot\] sound: block\.copper\.break$
+await 5 Factory Gauge relocated
+await-cmd 5 Test passed && execute if block 3260 100 3265 minecraft:air
+await-cmd 5 following block data:.*Marker: 7.*minecraft:gold_ingot && data get block 3264 100 3265 bottom_left.Filter
+await-cmd 5 following block data: 7$ && data get block 3264 100 3265 bottom_left.FilterAmount
+await-cmd 5 following block data: 4$ && data get block 3264 100 3265 bottom_left.RecipeOutput
+await-cmd 5 following block data: 3$ && data get block 3264 100 3265 bottom_left.PromiseClearingInterval
+await-cmd 5 following block data: "Moved" && data get block 3264 100 3265 bottom_left.RecipeAddress
+await-cmd 5 following block data:.*9, 10, 11, 12 && data get block 3264 100 3265 bottom_left.Freq
+await-cmd 5 following block data:.*3264, 100, 3265.*bottom_left && data get block 3258 100 3265 bottom_left.Targeting
+await-cmd 5 following block data:.*amount: 3.*arrow_bending: 2.*3264, 100, 3265.*bottom_left && data get block 3268 100 3265 bottom_left.TargetedBy
+await-cmd 5 following block data:.*3264, 100, 3265.*bottom_left && data get block 3262 100 3265 LinkedGauges
+await-cmd 5 following block data:.*minecraft:emerald && data get block 3264 100 3265 top_right.Filter
+await-cmd 5 following entity data: \[\]$ && data get entity tester Inventory
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3264.5 100 3267.5 180 30
+await-cmd 5 Test passed && execute if block 3260 100 3265 minecraft:air
+await-cmd 5 following block data:.*Marker: 7.*minecraft:gold_ingot && data get block 3264 100 3265 bottom_left.Filter
+await-cmd 5 following block data:.*3264, 100, 3265.*bottom_left && data get block 3258 100 3265 bottom_left.Targeting
+await-cmd 5 following block data:.*amount: 3.*arrow_bending: 2.*3264, 100, 3265.*bottom_left && data get block 3268 100 3265 bottom_left.TargetedBy
+await-cmd 5 following block data:.*3264, 100, 3265.*bottom_left && data get block 3262 100 3265 LinkedGauges
+await-cmd 5 following block data:.*minecraft:emerald && data get block 3264 100 3265 top_right.Filter
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

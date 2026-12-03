@@ -10,6 +10,7 @@ use crate::{
     processing_recipes::item_id,
 };
 mod connection_visual;
+mod relocation;
 mod visual;
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
@@ -1227,6 +1228,7 @@ struct Session {
 }
 static SESSIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Mutex::default);
 static CONNECTIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Mutex::default);
+static RELOCATIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Mutex::default);
 static NONCE: AtomicU64 = AtomicU64::new(1);
 fn show(player: &Player<'_>, mut session: Session, panel: &Compound, address: bool) {
     session.nonce = NONCE.fetch_add(1, Ordering::Relaxed);
@@ -1278,6 +1280,7 @@ fn show(player: &Player<'_>, mut session: Session, panel: &Compound, address: bo
         buttons.push(button("Expiry -1".into(), "expiry/-1"));
         buttons.push(button("Clear promises".into(), "clear_promises"));
         buttons.push(button("Reset gauge".into(), "reset"));
+        buttons.push(button("Relocate gauge".into(), "relocate"));
         if list::<Connection>(panel, "TargetedByLinks").is_some_and(|links| !links.is_empty()) {
             buttons.push(button("Disconnect all support links".into(), "reset_links"));
         }
@@ -1392,11 +1395,30 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             return;
         }
         if op == "connect" {
+            RELOCATIONS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(player.name());
             CONNECTIONS
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .insert(player.name().into(), session);
             player.action_bar("Click an ingredient gauge, redstone link or display link");
+            return;
+        }
+        if op == "relocate" {
+            if boolean(&fields, "Restocker") {
+                player.action_bar("Cannot relocate a restocker");
+                return;
+            }
+            CONNECTIONS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(player.name());
+            let mut moves = RELOCATIONS.lock().unwrap_or_else(PoisonError::into_inner);
+            moves.retain(|_, s| s.expires > moddedmc_api::tick_count());
+            moves.insert(player.name().into(), session);
+            player.action_bar("Click an empty slot on a matching Factory Gauge");
             return;
         }
         let mut disconnected = None;
@@ -1623,6 +1645,21 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     }
     let player = entity.as_player()?;
     let slot = s.slot(ctx.hit);
+    if ctx.main_hand
+        && let Some(source) = RELOCATIONS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(player.name())
+    {
+        if ctx.sneaking {
+            ctx.action_bar("Gauge relocation cancelled");
+        } else if relocation::move_panel(ctx.world, entity, &source, ctx.position, slot) {
+            ctx.action_bar("Factory Gauge relocated");
+        } else {
+            ctx.action_bar("Gauge relocation rejected");
+        }
+        return Some(BlockUseResult::Success);
+    }
     let held = ctx
         .stack
         .read()
