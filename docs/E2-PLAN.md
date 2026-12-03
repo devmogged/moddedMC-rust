@@ -635,6 +635,19 @@ are inclusive X/Z coordinates. Use matched decoration order for feature comparis
   pack SHA256 `1848061CABAFBADB9272F279F5E1AC9097AA3310E7045CC245F03DB4D1D40599`;
   server-console scenario `run/3-incendium-candidate/scenario.log` and
   saved-region `moddedmc-harness compare-blocks`, no real client yet.
+- **Fortress corridor stairs (#1107).** Java's stair ceiling formula uses
+  `min(13, max(j + 5, 14 - i))`. The fixed Pumpkin `e475b5eef` placed
+  all 1,400 blocks in the two previously discrepant corridors exactly like
+  Java 26.3 (84 differences per piece before, zero after). Both adjacent
+  north-facing fence connections also matched after restoring the walls.
+  Full same-seed Incendium box: 303 differences before, 128 after; no
+  nether-brick or nether-brick-fence mismatches remain. Residual terrain
+  and feature differences are separate. Runtime root `b532e1369`, pack
+  SHA256 `CFBDFD41AE04583E88297195DA04743975571AB1A0C02A69BB8A68DEDD07A00D`;
+  scenario `run/1107-incendium-candidate/scenario.log`, saved Anvil block
+  comparisons, 373 world unit tests, focused strict Clippy passed. PR #1127
+  requires matching upstream host/engine integration; no graphical client
+  check has been run.
 - **Fortress bridge ends.** The stock fortress box (-48, -32) to (143, 159)
   had 32 Java nether bricks where Pumpkin had air. Matched-order Nether wastes
   (1008, 1072) to (1071, 1135) and soul sand valley (1072, 1072) to
