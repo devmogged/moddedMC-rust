@@ -168,6 +168,23 @@ struct Memory {
 }
 
 impl Memory {
+    fn decay_disturbance(&mut self, resting: bool) {
+        self.disturbance = (self.disturbance - if resting { 0.05 } else { 0.20 }).max(0.0);
+    }
+
+    fn disturb(&mut self, now: u64, amount: f64) -> bool {
+        if amount <= 0.0
+            || self
+                .last_disturbance
+                .is_some_and(|at| now.saturating_sub(at) < 10)
+        {
+            return false;
+        }
+        self.last_disturbance = Some(now);
+        self.disturbance = (self.disturbance + amount).min(100.0);
+        self.disturbance >= 40.0
+    }
+
     fn clear_combat(&mut self) {
         self.ground_target = None;
         self.last_sight = None;
@@ -1136,7 +1153,8 @@ impl Sound {
             Self::Splash => 2.0 + c * 7.0,
             Self::Block => 3.0 + c * 9.0,
             Self::Teleport => 5.0 + c * 12.0,
-            _ => 4.0 + c * 10.0,
+            Self::Explosion | Self::Combat | Self::Projectile | Self::Roar => 4.0 + c * 10.0,
+            Self::Scent => 0.0,
         }
     }
 }
@@ -1411,6 +1429,10 @@ pub(crate) fn recognized_raider(
         .map(|(_, id)| id)
 }
 
+fn resting_for_disturbance(clip: Option<&str>) -> bool {
+    matches!(clip, Some("sit_down" | "fall_asleep" | "sleep"))
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     if !hunger::DRAGONS.contains(&name) {
         return;
@@ -1449,10 +1471,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         * 0.9)
         .round()
         .clamp(24.0, 48.0);
-    let sleeping = roost::sleep_clip(mob.id()).is_some();
+    let clip = roost::sleep_clip(mob.id());
+    let sleeping = clip.is_some();
     vision_tick(world, mob, name, now, sleeping);
     memory(mob.id(), |m| {
-        m.disturbance = (m.disturbance - if sleeping { 0.05 } else { 0.2 }).max(0.0)
+        m.decay_disturbance(resting_for_disturbance(clip))
     });
     if let Some((next, events)) = entities.game_events(world, mob, range, cursor) {
         memory(mob.id(), |m| m.cursor = next);
@@ -1540,7 +1563,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 m.heard = Some((observed, expires, c));
                 true
             });
-            let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0;
+            let wet = mob.water_contact().is_some_and(|(wet, _, _)| wet);
             let alert = if !player {
                 sound.dangerous() && c >= 0.12
             } else if !aggressive(name, mob) {
@@ -1639,24 +1662,21 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             } else {
                 1.0
             };
+            // DragonSleepComponent ignores the owner and creative/spectator players.
+            // Keep those observations available to the other sensory behaviours.
+            let ignore_sleep = source.is_some_and(|(id, uuid)| {
+                taming::owner(mob) == Some(uuid)
+                    || entities.with_entity(world, id, |e| matches!(mobs.game_mode(e), Some(1 | 3)))
+                        == Some(true)
+            });
             let disturbed = ambient_accepted
-                && sleeping
+                && !ignore_sleep
+                && resting_for_disturbance(roost::sleep_clip(mob.id()))
                 && !alert
                 && memory(mob.id(), |m| {
-                    let amount = sound.disturbance(c, wet) * multiplier;
-                    if amount <= 0.0 {
-                        return false;
-                    }
-                    if m.last_disturbance
-                        .is_some_and(|at| now.saturating_sub(at) < 10)
-                    {
-                        return false;
-                    }
-                    m.last_disturbance = Some(now);
-                    m.disturbance = (m.disturbance + amount).min(100.0);
-                    m.disturbance >= 40.0
+                    m.disturb(now, sound.disturbance(c, wet) * multiplier)
                 });
-            if (ambient_accepted && alert) || disturbed {
+            if (ambient_accepted && alert && !ignore_sleep) || disturbed {
                 roost::wake(mob, false, 400);
             }
             let at = uncertain(event.position, (1.0 - c) * 5.0);
@@ -2510,6 +2530,21 @@ mod tests {
         assert_eq!(Sound::Step.disturbance(0.17, false), 0.0);
         assert!(Sound::Impact.disturbance(0.7, false) > Sound::Step.disturbance(0.3, false));
         assert!(Sound::Splash.disturbance(0.5, true) > Sound::Splash.disturbance(0.5, false));
+    }
+
+    #[test]
+    fn disturbance_samples_and_decays_by_sleep_phase() {
+        let mut memory = Memory::default();
+        assert!(!memory.disturb(100, Sound::Impact.disturbance(1.0, false)));
+        assert!(!memory.disturb(109, 25.0));
+        assert!((memory.disturbance - 25.0).abs() < 1e-9);
+        memory.decay_disturbance(resting_for_disturbance(Some("fall_asleep")));
+        assert!((memory.disturbance - 24.95).abs() < 1e-9);
+        assert!(memory.disturb(110, 25.0));
+        memory.decay_disturbance(resting_for_disturbance(Some("wake_up")));
+        assert!((memory.disturbance - 49.75).abs() < 1e-9);
+        assert!(!resting_for_disturbance(Some("sit_up")));
+        assert_eq!(Sound::Scent.disturbance(1.0, false), 0.0);
     }
 
     #[test]

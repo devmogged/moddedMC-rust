@@ -948,6 +948,9 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
 /// an appearance.
 pub fn finalize_spawn(world: World<'_>, mob: Entity<'_>) {
     let kind = MOBS.get().and_then(|mobs| mobs.kind(mob));
+    if let Some(name) = kind.and_then(|kind| kind.strip_prefix("saintsdragons:")) {
+        crate::roost::on_load(world, mob, name);
+    }
     if kind == Some("saintsdragons:raevyx") {
         crate::combat_raevyx::on_load(mob);
     }
