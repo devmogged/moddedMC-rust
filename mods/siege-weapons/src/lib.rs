@@ -1725,7 +1725,7 @@ fn tick_projectile(
             }
             return true;
         }
-        projectile_impact(runtime, world, hit, impact, projectile, in_water);
+        projectile_impact(runtime, world, hit, previous, projectile, in_water);
         actor.entity.discard();
         return false;
     }
@@ -1906,27 +1906,49 @@ fn projectile_impact(
     runtime: Runtime,
     world: World<'_>,
     position: Pos,
-    center: [f64; 3],
+    previous: [f64; 3],
     projectile: &Projectile,
     in_water: bool,
+) {
+    block_impact_effects(
+        projectile,
+        previous,
+        in_water,
+        |radius| ignite_area(runtime, world, position, radius),
+        |center, power, fire, owner| {
+            let causing = runtime.apis.mobs.by_uuid(world, &owner);
+            let _ = runtime
+                .apis
+                .effects
+                .mob_explosion(world, center, power, fire, causing);
+        },
+    );
+}
+
+/// AbstractCatapultProjectile.java:74–94,166–189: resolve the hit before
+/// moving, ignite around the struck block, then explode at the old position.
+fn block_impact_effects(
+    projectile: &Projectile,
+    previous: [f64; 3],
+    in_water: bool,
+    ignite: impl FnOnce(u8),
+    explode: impl FnOnce([f64; 3], f32, bool, [u8; 16]),
 ) {
     if in_water {
         return;
     }
-    if projectile.ammunition == Ammunition::FirePot {
-        ignite_area(runtime, world, position, projectile.fire_radius);
+    let fire = projectile.ammunition == Ammunition::FirePot;
+    if fire {
+        ignite(projectile.fire_radius);
     }
+    // shortcut: the native MOB operation rejects zero power, unlike the
+    // upstream explosion invocation; retain the no-blast behavior at zero.
     if projectile.blast_power > 0.0 {
-        let causing = runtime
-            .apis
-            .mobs
-            .by_uuid(world, &projectile.causing_owner());
-        let _ = runtime.apis.effects.mob_explosion(
-            world,
-            center,
+        explode(
+            previous,
             projectile.blast_power,
-            projectile.ammunition == Ammunition::FirePot,
-            causing,
+            fire,
+            projectile.causing_owner(),
         );
     }
 }
@@ -2228,6 +2250,70 @@ moddedmc_api::export_mod!(SiegeWeapons);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn catapult_block_impact_dispatches_release_explosions() {
+        // FirePotProjectile.java:15–36; ExplosionPotProjectile.java:16–37;
+        // CatapultCobbleProjectile.java:21–42; CatapultCobbleClusterProjectile.java:21–29.
+        // AbstractCatapultProjectile.java:74–94,166–189,238–240: old position,
+        // water suppression, ignition before explosion and halved blast after contact.
+        let origin = [10.25, 64.5, -3.75];
+        let owner = [1; 16];
+        let launcher = [2; 16];
+        for (ammunition, power, fire) in [
+            (Ammunition::FirePot, 1.5, true),
+            (Ammunition::ExplosivePot, 3.5, false),
+            (Ammunition::Cobble, 2.5, false),
+            (Ammunition::Cluster, 0.0, false),
+        ] {
+            let mut projectile = Projectile::new(Shot {
+                ammunition,
+                origin,
+                velocity: [1.0, 0.0, 0.0],
+                owner,
+                team_owner: owner,
+                pellet_index: 0,
+                pellet_count: ammunition.pellets() as u8,
+            })
+            .unwrap();
+            projectile.source_machine = Some(launcher);
+            assert!(projectile.advance(false));
+            assert_ne!(projectile.position, origin);
+            for (wet, expected_power) in [(true, power), (false, power), (false, power / 2.0)] {
+                let ignition = std::cell::Cell::new(None);
+                let blast = std::cell::Cell::new(None);
+                block_impact_effects(
+                    &projectile,
+                    origin,
+                    wet,
+                    |radius| ignition.set(Some(radius)),
+                    |center, power, fire, source| {
+                        assert_eq!(ignition.get(), fire.then_some(2));
+                        blast.set(Some((center, power, fire, source)));
+                    },
+                );
+                assert_eq!(ignition.get(), (!wet && fire).then_some(2));
+                let source = if ammunition == Ammunition::Cobble {
+                    launcher
+                } else {
+                    owner
+                };
+                assert_eq!(
+                    blast.get(),
+                    (!wet && expected_power > 0.0).then_some((
+                        origin,
+                        expected_power,
+                        fire,
+                        source
+                    ))
+                );
+                if !wet && expected_power == power {
+                    let _ = projectile.damage_for_next_hit();
+                }
+            }
+        }
+    }
 
     #[test]
     fn projectile_team_target_uses_live_controller_and_living_owner_rules() {
