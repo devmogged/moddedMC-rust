@@ -1001,6 +1001,17 @@ bot SHA-256 `3C001C9B7A38F21080151950E71C78CFF3FBCC66B954032084AC82DC17B491D1`.
 Log `run/ca-burner-packets-v1/scenario.log`. No implementation, ABI or
 state changes; client appearance remains open.
 
+V2 extended the same scenario on the same artifacts and passed both
+restarts: 3 smouldering smoke packets and zero flame, 20 normal burst
+packets, 10 ambient flames and 4 smoke before restart, 22 flames and
+11 smoke afterward. The creative cake then emitted exactly 20 soul
+burst packets and 34 ambient soul flames; obstructing the space above
+the burner yielded 26 slow soul flames, zero fast soul flames and zero
+normal flames. After a second restart there were 33 slow soul flames
+and zero normal flames. Distant viewer checks still passed. Log
+`run/ca-burner-packets-v2/scenario.log`. The full root workspace gate
+passed on base `1d9f09a3d` (no Rust source changes).
+
 Rolling mill stationary upper shaft: the release `RollingMillVisual` uses a
 second shaft raised four pixels and driven at the negative signed speed of
 the primary shaft. The native transient item display uses that offset and

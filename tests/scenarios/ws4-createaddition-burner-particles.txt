@@ -18,6 +18,10 @@ botselect distant
 bot particles-clear
 botselect tester
 bot particles-clear
+wait 3
+bot expect particle minecraft:large_smoke near 2319.5 100.5 2319.5 within 0.18 count 0 offset 0 0 0 speed 1 1 1 within 0.0001
+bot expect particle minecraft:flame near 2319.5 100.8 2319.5 within 1 count 0 packets 0
+bot particles-clear
 wait 0.25
 bot use 2319 100 2319 north
 await-cmd 8 Test passed && execute if block 2319 100 2319 createaddition:liquid_blaze_burner[blaze=kindled,facing=north]
@@ -39,5 +43,32 @@ bot particles-clear
 wait 2
 bot expect particle minecraft:flame near 2319.5 101 2319.5 within 0.376 count 0 offset 0 0.0625 0 speed 1 1 1 within 0.0001
 bot expect particle minecraft:large_smoke near 2319.5 100.5 2319.5 within 0.18 count 0 offset 0 0 0 speed 1 1 1 within 0.0001
+cmd item replace entity tester weapon.mainhand with create:creative_blaze_cake
+wait 0.5
+bot particles-clear
+wait 0.25
+bot use 2319 100 2319 north
+await-cmd 8 Test passed && execute if block 2319 100 2319 createaddition:liquid_blaze_burner[blaze=seething,facing=north]
+wait 3
+bot expect particle minecraft:soul_fire_flame near 2319.5 100.625 2319.5 within 0.626 count 0 offset 0 0 0 speed 1 1 1 within 0.032 packets 20
+bot expect particle minecraft:soul_fire_flame near 2319.5 101 2319.5 within 0.376 count 0 offset 0 0.0625 0 speed 1 1 1 within 0.0001
+cmd setblock 2319 101 2319 minecraft:stone
+wait 0.5
+bot particles-clear
+wait 3
+# Obstructed space uses the source larger radius and upward velocity in [0,1/80].
+bot expect particle minecraft:soul_fire_flame near 2319.5 101 2319.5 within 0.626 count 0 offset 0 0 0 speed 1 1 1 within 0.01251
+bot expect particle minecraft:soul_fire_flame near 2319.5 101 2319.5 within 0.626 count 0 offset 0 0.0625 0 speed 1 1 1 within 0.0001 packets 0
+bot expect particle minecraft:flame near 2319.5 101 2319.5 within 1 count 0 packets 0
+cmd save-all flush
+stop
+start
+botstart tester
+wait 3
+await-cmd 8 Test passed && execute if block 2319 100 2319 createaddition:liquid_blaze_burner[blaze=seething,facing=north] if block 2319 101 2319 minecraft:stone
+bot particles-clear
+wait 3
+bot expect particle minecraft:soul_fire_flame near 2319.5 101 2319.5 within 0.626 count 0 offset 0 0 0 speed 1 1 1 within 0.01251
+bot expect particle minecraft:flame near 2319.5 101 2319.5 within 1 count 0 packets 0
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 stop

@@ -48,9 +48,10 @@ cleanup, with all four model definitions present in the pack. No new states.
 Head/hat/goggles share the source bobbing offset, and bounded nearby-viewer
 smoke, flame and refuel bursts are implemented. Unit emission tests and live
 head-motion/fuel fresh-restart scenarios pass. The new #923 packet observer
-also verifies exactly 20 directed normal refuel packets, ambient upward
-flames and smoke before and after restart, and zero packets at a distant
-viewer. Local 64-burner sprint samples remain below 50 ms/tick; client
+also verifies exactly 20 directed normal and soul refuel packets, ambient
+smoke/flames before and after restart, no flames while smouldering, the
+slower obstructed-space flame motion, and zero packets at a distant viewer.
+Local 64-burner sprint samples remain below 50 ms/tick; client
 visuals and exact performance remain separate checks.
 
 W1 rolling mill upper shaft: the released four-pixel offset and opposite
