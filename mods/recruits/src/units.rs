@@ -32,7 +32,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
     };
     let group = if let Some(color) = color {
         let Some(color) = banner_color(&format!("minecraft:{color}_banner")) else {
-            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|hold-here|return|wander|protect|passive|aggressive>");
+            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|hold-here|return|wander|protect|forward|backward|passive|aggressive>");
             return 0;
         };
         Some(color)
@@ -47,7 +47,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         "wander" => Some(Order::Wander),
         "protect" => Some(Order::Protect),
         "work" => Some(Order::Work),
-        "status" | "neutral" | "aggressive" | "raid" | "passive" => None,
+        "status" | "neutral" | "aggressive" | "raid" | "passive" | "forward" | "backward" => None,
         _ => {
             command.reply("Unknown Recruits order. Use /recruits for help");
             return 0;
@@ -60,13 +60,19 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         "passive" => Some(Aggression::Passive),
         _ => None,
     };
+    let advance = match requested {
+        "forward" => Some(10.0),
+        "backward" => Some(-10.0),
+        _ => None,
+    };
     let result = player
         .with_entity_context(|world, owner_entity| {
             let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
                 return None;
             };
             let owner = mobs.uuid(owner_entity)?;
-            let center = owner_entity.view()?.position;
+            let owner_view = owner_entity.view()?;
+            let center = owner_view.position;
             let min = center.map(|value| value - 96.0);
             let max = center.map(|value| value + 96.0);
             let mut owned = 0usize;
@@ -83,6 +89,30 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             return None;
                         }
                         let class = recruit.class.profile().id;
+                        if let Some(distance) = advance {
+                            let Some(anchor) = advance_post(
+                                mob.view()?.position,
+                                owner_view.yaw,
+                                owner_view.pitch,
+                                distance,
+                                |pos| {
+                                    world
+                                        .collision_shape(pos)
+                                        .is_some_and(|shape| shape.is_empty())
+                                },
+                                |x, z| {
+                                    world.surface_height(
+                                        x,
+                                        z,
+                                        moddedmc_api::abi::heightmap::WORLD_SURFACE,
+                                    )
+                                },
+                            ) else {
+                                return Some((class, false));
+                            };
+                            recruit.order = Order::Hold;
+                            recruit.anchor = anchor;
+                        }
                         if let Some(order) = order {
                             apply_movement(&mut recruit, order, mob.view()?.position, center);
                         }
@@ -90,8 +120,9 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             recruit.aggression = aggression;
                         }
                         let changed =
-                            (order.is_some() || aggression.is_some()) && write_state(mob, &recruit);
-                        if changed && order.is_some() {
+                            (order.is_some() || aggression.is_some() || advance.is_some())
+                                && write_state(mob, &recruit);
+                        if changed && (order.is_some() || advance.is_some()) {
                             clear_movement_target(world, mob);
                         }
                         Some((class, changed))
@@ -640,6 +671,53 @@ fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f
     }
 }
 
+// CommandEvents.java:147-175,201-205; FormationUtils.java:681-694.
+// Unmounted units advance relative to their own position and the owner's look.
+fn advance_post(
+    unit: [f64; 3],
+    yaw: f32,
+    pitch: f32,
+    distance: f64,
+    mut clear: impl FnMut(Pos) -> bool,
+    surface: impl FnOnce(i32, i32) -> Option<i32>,
+) -> Option<[f64; 3]> {
+    let (yaw, pitch) = (f64::from(yaw).to_radians(), f64::from(pitch).to_radians());
+    let [x, y, z] = [
+        unit[0] - yaw.sin() * pitch.cos() * distance,
+        unit[1] - pitch.sin() * distance,
+        unit[2] + yaw.cos() * pitch.cos() * distance,
+    ];
+    if ![x, y, z]
+        .iter()
+        .all(|n| n.is_finite() && n.abs() < 30_000_000.0)
+    {
+        return None;
+    }
+    let pos = Pos {
+        x: x.floor() as i32,
+        y: y.floor() as i32,
+        z: z.floor() as i32,
+    };
+    let clear_column = |clear: &mut dyn FnMut(Pos) -> bool, feet: Pos| {
+        (0..3).all(|dy| {
+            clear(Pos {
+                y: feet.y + dy,
+                ..feet
+            })
+        })
+    };
+    let height = if clear_column(&mut clear, pos) {
+        pos.y
+    } else {
+        let y = surface(pos.x, pos.z)?;
+        if !clear_column(&mut clear, Pos { y, ..pos }) {
+            return None;
+        }
+        y
+    };
+    Some([x, f64::from(height), z])
+}
+
 // CommandEvents.java:183-190: army movement orders clear the current target.
 fn clear_movement_target(world: World<'_>, mob: Entity<'_>) {
     if let Some(ai) = MOB_AI.get() {
@@ -1020,6 +1098,23 @@ mod tests {
         apply_movement(&mut recruit, Order::Follow, unit, owner);
         apply_movement(&mut recruit, Order::Return, unit, owner);
         assert_eq!((recruit.order, recruit.anchor), (Order::Return, owner));
+    }
+
+    #[test]
+    fn army_advance_uses_individual_posts_and_falls_back_to_surface() {
+        // CommandEvents.java:147-175,201-205; FormationUtils.java:681-694.
+        let unit = [4.5, 64.0, 8.5];
+        let forward = advance_post(unit, 0.0, 0.0, 10.0, |_| true, |_, _| None);
+        assert_eq!(forward, Some([4.5, 64.0, 18.5]));
+        let backward = advance_post(unit, 0.0, 0.0, -10.0, |_| true, |_, _| None);
+        assert_eq!(backward, Some([4.5, 64.0, -1.5]));
+        let raised =
+            advance_post(unit, 90.0, 0.0, 10.0, |pos| pos.y >= 70, |_, _| Some(70)).unwrap();
+        assert!((raised[0] + 5.5).abs() < 1e-9);
+        assert_eq!(raised[1], 70.0);
+        assert!((raised[2] - 8.5).abs() < 1e-9);
+        assert!(advance_post(unit, 0.0, 0.0, 10.0, |_| false, |_, _| None).is_none());
+        assert!(advance_post(unit, 0.0, 0.0, 10.0, |_| false, |_, _| Some(70)).is_none());
     }
 
     #[test]

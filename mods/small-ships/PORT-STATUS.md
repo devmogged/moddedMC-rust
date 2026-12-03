@@ -61,7 +61,7 @@ Controlled cannon sweeps now identify ship hull and mast regions. Optional
 companion hull models are described below. Hull dimensions
 and sampled collision are approximations, water-only placement omits vanilla
 land launch and full buoyancy; wind, biome speed penalties, automatic
-mob boarding, fixed seats, seat switching, individual gunner stations,
+mob boarding, exact seat and dismount behavior, companion gunner controls,
 hold-first ammo selection, hull/mast-specific ammo impacts, full block-impact parity, fine-grain powder,
 ground cannons, sail banners, heraldry rendering, sails/hull repair,
 leashing, ship upgrades, dockyard jobs, dockyard ship construction, loot,
@@ -544,3 +544,16 @@ with the release volume and pitch range. The living-hit sound follows the
 existing team and PvP admission checks. Water-cell sampling and stock sound
 substitutions remain approximations; the projectile latch regression and
 runtime audio verification are pending CI and coordinator checks.
+
+### Gunner stations
+
+`Cannonable.java:66-93`, `Seatable.java:309-315` and
+`ShipCannon.java:123-153` reserve each manned cannon for its gunner.
+Using held ammunition now fires the installed mount mapped to the player's
+live seat, even without a helm or when looking toward the other broadside.
+Helm volleys skip player-manned mounts, and normal passengers cannot fire.
+The existing independent fuse, reload, shooter UUID and held-stack debit
+are retained. Aim uses the rider's stock look relative to their own mount.
+The original aim packets, Space firing, hold-first debit and powder remain
+outstanding. Regression fixtures cover seat admission, reserved mounts,
+independent firing and cooldown; CI and live checks remain pending.
