@@ -1300,7 +1300,7 @@ impl World<'_> {
             ((&raw const (*api).has_named_structure_piece_at).read())(
                 self.raw,
                 pos,
-                abi::Str::new(structure),
+                abi::Str::new(structure.as_bytes()),
             )
         } {
             0 => Some(false),
