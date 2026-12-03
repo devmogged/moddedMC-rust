@@ -53,7 +53,7 @@ use moddedmc_api::{
     },
     items::{self, Item, Items},
     player_transactions::{self, Transactions},
-    stacks::{self, ItemStacks},
+    stacks::{self, ItemStacks, StacksExtension},
     tags::{self, Tags},
 };
 use network::{Network, Role};
@@ -347,6 +347,8 @@ impl Mod for RefinedStorage {
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Players)?;
+        let stacks = stacks::require()?;
+        stacks.require_extension(StacksExtension::RegistryId)?;
         let _ = EARLY.set(Early {
             content,
             containers: containers::require()?,
@@ -356,7 +358,7 @@ impl Mod for RefinedStorage {
             interaction,
             menus: inventory_menu::require_actions()?,
             cursor: inventory_menu::require_cursor()?,
-            stacks: stacks::require()?,
+            stacks,
             items: items::require()?,
             item_defaults: items::require_defaults()?,
             managed: inventory_menu::require_managed()?,
@@ -1865,6 +1867,7 @@ fn show_view(
                         sample: output.clone(),
                         total: 0,
                         last_modified: 0,
+                        registry_id: None,
                     });
                 }
             }
@@ -1886,6 +1889,11 @@ fn show_view(
                 )
             });
             let (sort, direction) = (preferences.sort, preferences.direction);
+            if sort == stack::Sort::Id {
+                for request in &mut requests {
+                    request.registry_id = api.stacks.registry_id(&request.sample.id);
+                }
+            }
             if sort == stack::Sort::LastModified {
                 let Some(targets) = storage_policy::targets(api, world, &net, true) else {
                     return false;
