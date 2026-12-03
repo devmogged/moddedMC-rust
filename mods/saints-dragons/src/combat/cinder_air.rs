@@ -210,6 +210,11 @@ impl Course {
             !diving,
             diving,
             0.0,
+            if diving {
+                air::AirPurpose::Dive
+            } else {
+                air::AirPurpose::Track
+            },
         );
         true
     }

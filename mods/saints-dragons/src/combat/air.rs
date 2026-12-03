@@ -9,6 +9,8 @@ use moddedmc_api::{
     entities::{Entity, EntityChange, EntityView, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW},
 };
 
+pub(crate) use crate::flight_route::AirPurpose;
+
 pub(crate) type Point = [f64; 3];
 pub(crate) fn scale(v: Point, n: f64) -> Point {
     v.map(|x| x * n)
@@ -725,6 +727,7 @@ pub(crate) fn route_motion(
     brake: bool,
     diving: bool,
     arrival_tolerance: f64,
+    purpose: AirPurpose,
 ) -> (Point, bool) {
     let Some(body) = mob.body() else {
         return ([0.0; 3], false);
@@ -732,19 +735,23 @@ pub(crate) fn route_motion(
     let width = body.max[0] - body.min[0];
     let tolerance = arrival_distance(width, arrival_tolerance);
     let clear = |motion| flight_route::motion_clear(world, mob, body, view.position, motion);
-    // Arrival is tested against the request, before following any route nodes.
-    // Cancel the outstanding search and settle with the released idle friction.
-    if reached_flight_target(view.position, dest, tolerance) {
-        if flight_route::exhausted(mob.id(), dest) {
-            return ([0.0; 3], false);
+    // AsyncFlightController.java:55-58,97-101,260-289. Arrival clears
+    // pathing without changing velocity; later idle ticks apply friction.
+    use flight_route::AirCommand;
+    match flight_route::request_air(
+        world,
+        mob.id(),
+        view.position,
+        dest,
+        purpose,
+        reached_flight_target(view.position, dest, tolerance),
+    ) {
+        AirCommand::Failed => return ([0.0; 3], false),
+        command @ (AirCommand::Arrived | AirCommand::Settling) => {
+            let motion = arrival_motion(view.motion, command);
+            return (if clear(motion) { motion } else { [0.0; 3] }, true);
         }
-        flight_route::forget(mob.id());
-        let motion = if length_squared(view.motion) > 1.0e-4 {
-            scale(view.motion, 0.85)
-        } else {
-            [0.0; 3]
-        };
-        return (if clear(motion) { motion } else { [0.0; 3] }, true);
+        AirCommand::Move => {}
     }
     let waypoint = flight_route::air_waypoint(world, mob, view.position, dest, tolerance);
     if flight_route::exhausted(mob.id(), dest) {
@@ -803,6 +810,16 @@ pub(crate) fn route_motion(
     ([0.0; 3], false)
 }
 
+fn arrival_motion(motion: Point, command: flight_route::AirCommand) -> Point {
+    match command {
+        flight_route::AirCommand::Arrived => motion,
+        flight_route::AirCommand::Settling if length_squared(motion) > 1.0e-4 => {
+            scale(motion, 0.85)
+        }
+        _ => [0.0; 3],
+    }
+}
+
 /// Java getFlightSpeed reads the current attribute, including hunger effects.
 pub(crate) fn flight_speed(mob: Entity<'_>, species: &str, fallback: f64) -> f64 {
     let base = mob
@@ -837,6 +854,7 @@ pub(crate) fn fit(world: World<'_>, mob: Entity<'_>, view: EntityView, p: Point)
         })
 }
 pub(crate) fn hold(mob: Entity<'_>) {
+    flight_route::forget(mob.id());
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
     }
@@ -891,6 +909,7 @@ pub(crate) fn steer_request(
         brake,
         false,
         0.0,
+        AirPurpose::Track,
     )
 }
 
@@ -906,6 +925,7 @@ pub(crate) fn steer_flight(
     brake: bool,
     diving: bool,
     arrival_tolerance: f64,
+    purpose: AirPurpose,
 ) -> bool {
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
@@ -922,6 +942,7 @@ pub(crate) fn steer_flight(
         brake,
         diving,
         arrival_tolerance,
+        purpose,
     );
     let heading = horizontal(
         aim.map_or(motion, |p| offset(p, view.position)),
@@ -996,6 +1017,25 @@ mod tests {
         assert!(!reached_flight_target(at, [0.0, 3.01, 0.0], 3.0));
         assert!(!reached_flight_target(at, [2.0, 2.0, 2.0], 3.0));
         assert!(reached_flight_target(at, [4.0, 0.0, 0.0], 6.0));
+    }
+
+    #[test]
+    fn arrival_preserves_velocity_until_the_next_idle_tick() {
+        // AsyncFlightController.java:55-58,260-289;
+        // AsyncFlightMovementExecutor.java:188-208.
+        use flight_route::AirCommand;
+        assert_eq!(
+            arrival_motion([1.0, 0.0, 0.0], AirCommand::Arrived),
+            [1.0, 0.0, 0.0]
+        );
+        assert_eq!(
+            arrival_motion([1.0, 0.0, 0.0], AirCommand::Settling),
+            [0.85, 0.0, 0.0]
+        );
+        assert_eq!(
+            arrival_motion([0.001, 0.0, 0.0], AirCommand::Settling),
+            [0.0; 3]
+        );
     }
 
     #[test]

@@ -257,6 +257,14 @@ impl Flight {
             !matches!(self.phase, Phase::BitePass | Phase::Egress),
             false,
             3.0,
+            if matches!(
+                self.phase,
+                Phase::Chase | Phase::Approach | Phase::FireballPass
+            ) {
+                shared::AirPurpose::Track
+            } else {
+                shared::AirPurpose::Maneuver
+            },
         );
     }
     fn steer_breath(
@@ -282,6 +290,7 @@ impl Flight {
                 false,
                 false,
                 3.0,
+                shared::AirPurpose::Maneuver,
             )
         });
         self.blocked = !clear;

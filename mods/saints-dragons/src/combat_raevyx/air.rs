@@ -1125,6 +1125,13 @@ fn tick_course(
             brake,
             diving,
             tolerance,
+            if diving {
+                f::AirPurpose::Dive
+            } else if c.phase == Phase::Chase || (c.phase == Phase::BeamSetup && !surface) {
+                f::AirPurpose::Track
+            } else {
+                f::AirPurpose::Maneuver
+            },
         ) {
             c.blocked = 0;
         } else {
