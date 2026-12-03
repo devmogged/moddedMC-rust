@@ -157,7 +157,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             )])),
         ),
     ]))
-    .map_err(missing)?;
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
     items::require_defaults().map_err(missing)?.add_item(
         reg,
         &Item {

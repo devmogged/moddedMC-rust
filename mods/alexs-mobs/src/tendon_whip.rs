@@ -64,7 +64,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         ("id".into(), text("minecraft:iron_sword")),
         ("components".into(), components()),
     ]))
-    .map_err(missing)?;
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
     items::require_defaults().map_err(missing)?.add_item(
         reg,
         &Item {
