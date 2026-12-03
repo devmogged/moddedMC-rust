@@ -522,7 +522,12 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `806EFF9635467C83342E173319C0A19D6061AB5963B02F6D1CCA8F26A398E897`:
   sufficient and insufficient inputs pulse simultaneously without a partial
   debit, then return to the base tint and reconstruct without a stale pulse.
-  Animated UV scrolling remains pending.
+  Ingredient paths now select the release's eight-frame animated connection
+  texture at its two-tick frame rate only while the address, network, satisfaction
+  and redstone states allow the renderer to scroll. Support links and dotted
+  display paths remain static. The generated pack contains the animated texture,
+  metadata and directional line/arrow aliases. The real-client capture below
+  still needs to run after the harness server-console fence is fixed (#1035).
   Actual client appearance, additive bulb glow and dynamic shapes remain pending.
   A fixed-camera real-client pulse capture is defined in
   `tests/client/create-logistics-factory-pulse.txt`; it is not yet run because

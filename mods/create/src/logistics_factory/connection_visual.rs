@@ -1,7 +1,7 @@
 //! Create 6.0.10 FactoryPanelConnection and FactoryPanelRenderer path projection.
 use super::{
     Compound, Connection, GaugeState, RequestFeedback, SLOTS, SupportState, boolean,
-    ingredient_status_color, integer, list, near, snapshot, support_state,
+    ingredient_status_color, integer, list, near, snapshot, string, support_state,
 };
 use crate::{
     belt_tunnel::read,
@@ -107,17 +107,33 @@ struct Status {
     amount: i32,
     satisfied: bool,
     promised: bool,
+    missing_address: bool,
     powered: bool,
     waiting: bool,
     color: u32,
 }
 
 impl Status {
+    fn scrolls(self, support: bool, dotted: bool) -> bool {
+        !support
+            && !dotted
+            && !self.missing_address
+            && !self.waiting
+            && !self.satisfied
+            && !self.powered
+    }
+
     fn read(panel: &Compound, restocker: bool) -> Self {
         Self {
             amount: integer(panel, "FilterAmount", 0),
             satisfied: boolean(panel, "Satisfied"),
             promised: boolean(panel, "PromisedSatisfied"),
+            missing_address: integer(panel, "FilterAmount", 0) != 0
+                && string(panel, "RecipeAddress").trim().is_empty()
+                && (restocker
+                    || !list::<Connection>(panel, "TargetedBy")
+                        .unwrap_or_default()
+                        .is_empty()),
             powered: boolean(panel, "RedstonePowered"),
             waiting: boolean(panel, "Waiting"),
             color: ingredient_status_color(panel, restocker),
@@ -387,7 +403,9 @@ impl PanelConnections {
                     Direction::East => "east",
                     Direction::West => "west",
                 };
-                let model = format!("{PREFIX}{kind}_{name}");
+                let animated = status.scrolls(path.support, style.dotted);
+                let suffix = if animated { "_animated" } else { "" };
+                let model = format!("{PREFIX}{kind}_{name}{suffix}");
                 let key = format!("{model}:{:06x}", style.color);
                 let height = (style.height + if step[0] != 0 { 0.125 } else { 0. }) / 512.;
                 let transform = ItemDisplay {
@@ -430,6 +448,50 @@ impl PanelConnections {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn path_scroll_matches_release_status_and_connection_modes() {
+        let status = Status {
+            amount: 1,
+            satisfied: false,
+            promised: false,
+            missing_address: false,
+            powered: false,
+            waiting: false,
+            color: 0x3D6EBD,
+        };
+        assert!(status.scrolls(false, false));
+        assert!(!status.scrolls(true, false));
+        assert!(!status.scrolls(false, true));
+        assert!(
+            !Status {
+                missing_address: true,
+                ..status
+            }
+            .scrolls(false, false)
+        );
+        assert!(
+            !Status {
+                waiting: true,
+                ..status
+            }
+            .scrolls(false, false)
+        );
+        assert!(
+            !Status {
+                satisfied: true,
+                ..status
+            }
+            .scrolls(false, false)
+        );
+        assert!(
+            !Status {
+                powered: true,
+                ..status
+            }
+            .scrolls(false, false)
+        );
+    }
 
     #[test]
     fn request_pulse_matches_release_colors_and_height() {
