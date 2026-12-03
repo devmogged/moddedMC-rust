@@ -3,13 +3,14 @@ package dev.moddedmc.companion.mixin;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.moddedmc.companion.EntityChatter;
 import java.util.WeakHashMap;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -32,9 +33,14 @@ abstract class EntityChatterRendererMixin {
                                          CameraRenderState camera, CallbackInfo ci) {
         var text = moddedmc$chatter.get(state);
         if (text != null) {
-            Vec3 anchor = state.nameTagAttachment == null ? new Vec3(0, state.boundingBoxHeight + 0.15, 0)
-                    : state.nameTagAttachment.add(0, 0.15, 0);
-            collector.submitNameTag(pose, anchor, 0, text, false, state.lightCoords, camera);
+            var font = Minecraft.getInstance().font;
+            pose.pushPose();
+            pose.translate(0.0, state.boundingBoxHeight + 0.65, 0.0);
+            pose.mulPose(new org.joml.Matrix4f().rotation(camera.orientation));
+            pose.scale(-0.025f, -0.025f, 0.025f);
+            collector.submitText(pose, -font.width(text) / 2.0f, 0.0f, text.getVisualOrderText(),
+                    false, Font.DisplayMode.NORMAL, state.lightCoords, 0xFFFFFFFF, 0, 0);
+            pose.popPose();
         }
     }
 }
