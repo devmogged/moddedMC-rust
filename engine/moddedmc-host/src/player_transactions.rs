@@ -1060,32 +1060,27 @@ fn plan_give(
     if !overflow {
         return Some((give_edits(image, source)?, Vec::new()));
     }
-    let (edits, mut remaining) = give_split(image, source)?;
+    let (edits, remaining) = give_split(image, source)?;
     let mut publications = Vec::new();
     if remaining != 0 {
         use pumpkin_core::plugin::api::events::entity::{
             entity_spawn::EntitySpawnEvent, item_spawn::ItemSpawnEvent,
         };
         let server = world.server.upgrade()?;
-        if server.plugin_manager.has_handlers::<EntitySpawnEvent>()
+        // The transfer journal reserves exactly one deferred publication.
+        if remaining > source.get_max_stack_size()
+            || server.plugin_manager.has_handlers::<EntitySpawnEvent>()
             || server.plugin_manager.has_handlers::<ItemSpawnEvent>()
             || !std::ptr::eq(world, player.world().as_ref())
         {
             return None;
         }
         let dimension = menu_checkpoint::dimension_key(world)?;
-        while remaining != 0 {
-            let count = remaining.min(source.get_max_stack_size());
-            let entity = player.prepare_drop_entity(Uuid::new_v4(), source.copy_with_count(count));
-            let mut record = NbtCompound::new();
-            entity.write_nbt(&mut record);
-            record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
-            publications.push(publication(&DropPlan {
-                dimension: dimension.clone(),
-                record,
-            })?);
-            remaining -= count;
-        }
+        let entity = player.prepare_drop_entity(Uuid::new_v4(), source.copy_with_count(remaining));
+        let mut record = NbtCompound::new();
+        entity.write_nbt(&mut record);
+        record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
+        publications.push(publication(&DropPlan { dimension, record })?);
     }
     Some((edits, publications))
 }
