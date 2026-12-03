@@ -128,7 +128,7 @@ Free workers take the first unclaimed, dependency-ready host request, then conti
 
 1. **Host API requests blocking ports — W7 and W2.** #543 remains with the engine worker; #563/#309 remain with Create. Skip issues with an active owner or PR.
    - [#43](https://github.com/devmogged/moddedMC-rust/issues/43) Expose native command words and player permission levels — doing (KaustuvMohapatra); idea still needs triage.
-   - [#304](https://github.com/devmogged/moddedMC-rust/issues/304) Expose position-dependent native block and item tint rendering — unclaimed; #1114 added fixed and biome tint declarations, position-dependent providers remain.
+   - [#304](https://github.com/devmogged/moddedMC-rust/issues/304) Expose position-dependent native block and item tint rendering — done (W2, #1249); generic seeded position tint and contextual item fallback, 38/38 real-client steps including restart.
    - [#332](https://github.com/devmogged/moddedMC-rust/issues/332) Expose cancellable player block-attack start for native items — unclaimed; awaiting maintainer acceptance.
    - [#347](https://github.com/devmogged/moddedMC-rust/issues/347) Opt native blocks into sneak-use with occupied hands — doing (sting-raider; PR #1181).
    - [#349](https://github.com/devmogged/moddedMC-rust/issues/349) Expose dynamic native comparator output from world state — doing (sting-raider; PR #1182).
