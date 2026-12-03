@@ -1,0 +1,15 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:deepslate"
+    }
+  ],
+  "results": [
+    {
+      "count": 1,
+      "id": "minecraft:cobbled_deepslate"
+    }
+  ],
+  "processing_time": 100
+}

@@ -1,0 +1,20 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "create:super_glue"
+    }
+  ],
+  "results": [
+    {
+      "count": 2,
+      "id": "minecraft:iron_nugget"
+    },
+    {
+      "chance": 0.25,
+      "count": 1,
+      "id": "minecraft:slime_ball"
+    }
+  ],
+  "processing_time": 100
+}

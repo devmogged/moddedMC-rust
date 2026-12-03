@@ -297,6 +297,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "create-recycle"
+version = "0.1.0"
+dependencies = [
+ "moddedmc-api",
+]
+
+[[package]]
 name = "createaddition"
 version = "0.1.0"
 dependencies = [

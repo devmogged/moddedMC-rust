@@ -1,0 +1,21 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "create:filter"
+    }
+  ],
+  "results": [
+    {
+      "chance": 0.25,
+      "count": 1,
+      "id": "minecraft:iron_nugget"
+    },
+    {
+      "chance": 0.25,
+      "count": 1,
+      "id": "minecraft:string"
+    }
+  ],
+  "processing_time": 100
+}

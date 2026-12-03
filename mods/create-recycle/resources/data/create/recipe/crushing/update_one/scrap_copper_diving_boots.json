@@ -1,0 +1,25 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "create:copper_diving_boots"
+    }
+  ],
+  "results": [
+    {
+      "count": 1,
+      "id": "minecraft:copper_ingot"
+    },
+    {
+      "chance": 0.5,
+      "count": 3,
+      "id": "create:copper_nugget"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "create:andesite_alloy"
+    }
+  ],
+  "processing_time": 100
+}

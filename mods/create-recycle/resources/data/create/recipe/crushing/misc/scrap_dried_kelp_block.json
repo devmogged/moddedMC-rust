@@ -1,0 +1,15 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:dried_kelp_block"
+    }
+  ],
+  "results": [
+    {
+      "count": 9,
+      "id": "minecraft:dried_kelp"
+    }
+  ],
+  "processing_time": 100
+}

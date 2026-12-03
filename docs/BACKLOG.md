@@ -95,7 +95,7 @@ the issue, that pin governs.
 | Create: Central Kitchen | unclaimed | todo | Unpacking planner and exact stack identity #225 merged; full Farmer's Delight/arm/deployer/transport hooks not accepted; no dedicated issue found. |
 | Create: Copper and Zinc | W6 | done (#1209) | Pinned 2.0.0; all six mixing/crushing/milling recipes, three survival/restart scenarios and real 26.3 client material models verified (#1248). |
 | Create: Enchantment Industry | W3 | doing (W3, #69) | 2.5.4 grindstone, XP fluids/hatch/basin and lantern #561; printer/Blaze Enchanter/hyper-enchanting, recipes and client remain. |
-| Create Recycle Everything | unclaimed | todo | No main crate or dedicated issue found; 1.0.2 recycling and three item types. |
+| Create Recycle Everything | W6 | done (#1211) | Pinned 1.0.2: 162 crushing recipes, three reassembly recipes, 45 source tags and three custom items; crushing/reassembly restart scenarios and 64-step real-client inventory/crafting scenario pass. Base Create diagnostics tracked by #1173. |
 | Create: Ultimate Factory | unclaimed | todo | No main crate or dedicated issue found; 2.2.4 recipe/automation compatibility. |
 | Create Crafts & Additions | W1 | doing (W1, #67) | Motor/alternator, wire/storage, servo, Tesla, liquid burner #575; native fluids #406, mod-side food/defaults/stuck integration (host #266 ready), advancements #543 and client parity remain. |
 | Easy Villagers | sting-raider | doing (sting-raider, #195) | Native merchant and editable inventory viewer, machine config and harvest data d124e07b; full workstation/trading/reputation/client acceptance. |

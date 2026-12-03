@@ -1,0 +1,15 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:feather"
+    }
+  ],
+  "results": [
+    {
+      "count": 4,
+      "id": "create_crush_everything:feather_fluff"
+    }
+  ],
+  "processing_time": 100
+}

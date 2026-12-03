@@ -1,0 +1,25 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:enchanted_book"
+    }
+  ],
+  "results": [
+    {
+      "count": 1,
+      "id": "minecraft:paper"
+    },
+    {
+      "chance": 0.25,
+      "count": 1,
+      "id": "minecraft:paper"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:leather"
+    }
+  ],
+  "processing_time": 100
+}

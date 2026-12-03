@@ -1,0 +1,23 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:heart_of_the_sea"
+    }
+  ],
+  "results": [
+    {
+      "count": 8,
+      "id": "minecraft:prismarine_crystals"
+    },
+    {
+      "count": 8,
+      "id": "minecraft:lapis_lazuli"
+    },
+    {
+      "count": 8,
+      "id": "create:experience_nugget"
+    }
+  ],
+  "processing_time": 100
+}

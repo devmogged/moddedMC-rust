@@ -1,0 +1,21 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "tag": "minecraft:candles"
+    }
+  ],
+  "results": [
+    {
+      "chance": 0.25,
+      "count": 1,
+      "id": "minecraft:string"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:honeycomb"
+    }
+  ],
+  "processing_time": 100
+}
