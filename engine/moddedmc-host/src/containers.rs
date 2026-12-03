@@ -760,6 +760,19 @@ pub static CONTAINERS: abi::ContainersV1 = abi::ContainersV1 {
 };
 
 #[cfg(test)]
+pub fn commit_journal_insert(
+    _path: &std::path::Path,
+    _owner: String,
+    _stack: &[u8],
+    _edit: crate::menu_checkpoint::transfer::Edit,
+    _storage: &mut impl crate::menu_checkpoint::transfer::Storage,
+) -> crate::saved_data::TransferOutcome {
+    crate::saved_data::TransferOutcome::Rejected(
+        crate::menu_checkpoint::transfer::ReplayError::Unavailable,
+    )
+}
+
+#[cfg(test)]
 mod tests {
     use std::sync::atomic::Ordering;
 
