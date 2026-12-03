@@ -666,8 +666,9 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, entity_horizontal_collision), 632);
         assert_eq!(offset_of!(EntitiesV1, entity_in_wall), 640);
         assert_eq!(offset_of!(EntitiesV1, teleport_with_passengers), 648);
+        assert_eq!(offset_of!(EntitiesV1, compare_data_archive), 664);
         assert_eq!(offset_of!(EntitiesV1, discard_journaled), 656);
-        assert_eq!(size_of::<EntitiesV1>(), 664);
+        assert_eq!(size_of::<EntitiesV1>(), 672);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -1886,6 +1887,8 @@ pub struct EntitiesV1 {
         *mut c_void,
         unsafe extern "C" fn(*mut c_void, Str, Sink) -> bool,
     ) -> bool,
+    /// Journal an exact custom compound replacement with a registered archive replacement.
+    pub compare_data_archive: unsafe extern "C" fn(EntityRef, Str, Str, Str, u64, Str, Str) -> bool,
 }
 
 #[repr(C)]
