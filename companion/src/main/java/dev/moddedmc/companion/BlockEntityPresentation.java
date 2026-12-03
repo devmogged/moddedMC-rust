@@ -19,7 +19,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Display.ItemDisplay;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -83,7 +83,7 @@ final class BlockEntityPresentation {
 
     private static final class PresentationDisplay extends ItemDisplay {
         PresentationDisplay(ClientLevel level) {
-            super(EntityType.ITEM_DISPLAY, level);
+            super(EntityTypes.ITEM_DISPLAY, level);
         }
 
         @Override public boolean isPickable() { return false; }
