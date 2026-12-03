@@ -191,6 +191,27 @@ pub struct RopePulley {
 }
 
 impl RopePulley {
+    pub(crate) fn is_in_elevator_column(&self, pos: Pos, facing: u8) -> bool {
+        self.data
+            .elevator
+            .as_ref()
+            .is_some_and(|motion| motion.is_in_column(pos, facing))
+    }
+
+    pub(crate) fn sync_elevator_floors(
+        &mut self,
+        world: World<'_>,
+        states: &StateIds,
+        pos: Pos,
+        changed: &[Pos],
+    ) -> bool {
+        let range = self.data.extension_range;
+        self.floor_motion_mut().is_some_and(|motion| {
+            let top = pos.y + motion.contact_y - 1;
+            motion.sync_floors(world, states, top - range..=top, changed)
+        })
+    }
+
     pub(crate) fn floor_motion_mut(&mut self) -> Option<&mut ElevatorMotion> {
         self.data.elevator.as_mut().filter(|_| self.data.running)
     }

@@ -1,0 +1,45 @@
+# A legacy native block entity ticks once per 20 simulation ticks, even when
+# the server spends many iterations frozen between steps. Console and player
+# actions must still work while frozen.
+mods target\mods\counter.mmc
+start
+wait 1
+expect registered block demo:counter
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd op tester
+cmd tp tester 1025.5 101 1023.5
+wait 3
+cmd fill 1020 99 1018 1030 106 1030 minecraft:air
+cmd setblock 1025 99 1025 minecraft:stone
+cmd tick freeze
+wait 1
+bot cmd counter
+wait 1
+bot use 1025 99 1025
+wait 3
+cmd moddedmc dump demo:counter
+wait 0.5
+expect demo:counter at 1025 100 1025 state=0000000000000000
+
+cmd tick step 20
+wait 2
+cmd moddedmc dump demo:counter
+wait 0.5
+expect demo:counter at 1025 100 1025 state=0100000000000000
+
+# Frozen server iterations must neither tick the counter nor consume its phase.
+wait 3
+cmd moddedmc dump demo:counter
+wait 0.5
+expect demo:counter at 1025 100 1025 state=0100000000000000
+cmd tick step 19
+wait 2
+cmd tick step 1
+wait 2
+cmd moddedmc dump demo:counter
+wait 0.5
+expect demo:counter at 1025 100 1025 state=0200000000000000
+reject (?i)panic|trapped|invalid tick batch
+stop

@@ -358,33 +358,30 @@ public final class DisplayRigs {
         @Override
         public void registerControllers(AnimatableManager.ControllerRegistrar registrar) {
             if (!still) registrar.add(new AnimationController<RigInstance>("display", renderer.definition.transitionTicks(), test -> test.setAndContinue(clip))
-                    .setSoundKeyframeHandler(event -> movementSound(event.keyframeData().getSound())));
+                    .setSoundKeyframeHandler(event -> animationSound(event.keyframeData().getSound())));
         }
 
         /** The released animation's sound keys, fired on the same timeline as its bones. */
-        private void movementSound(String key) {
-            // Action and vocal sounds still use the server's entity audio leases.
+        private void animationSound(String key) {
             // Never replay world sounds when a screen renders a separate preview.
-            if (preview || hidden || key == null || !renderer.definition.animations().getNamespace().equals("saintsdragons")) return;
-            String animationPath = renderer.definition.animations().getPath();
+            if (preview || hidden) return;
+            var animations = renderer.definition.animations();
+            String animationPath = animations.getPath();
+            String soundKey = RigSoundKey.resolve(animations.getNamespace(), animationPath, key);
+            if (soundKey == null) return;
+            var sound = Identifier.tryParse(soundKey);
+            if (sound == null) return;
             boolean babyCindervane = animationPath.contains("baby_cindervane");
-            if (animationPath.contains("cindervane")) {
-                key = CindervaneFlapSound.key(key, babyCindervane);
-                if (key == null) return;
-            }
-            if (!key.endsWith("_step") && !key.endsWith("_flap")) return;
-            if (key.equals("volitans_step") || key.equals("ignivorus_step")) return;
             var client = Minecraft.getInstance();
             var display = owner.get();
             if (display == null || client.level == null || client.isPaused() || display.isRemoved()) return;
-            var entity = client.level.getEntity(mountId);
+            var entity = client.level.getEntity(ownerId);
+            if (entity == null) entity = client.level.getEntity(mountId);
             if (entity == null) entity = display;
-            var sound = Identifier.tryParse("saintsdragons:" + key);
-            if (sound == null) return;
             float volume = 1f, pitch = 1f;
             float roll = entity.getRandom().nextFloat();
             float variation = (roll - 0.5f) * 0.1f;
-            switch (key) {
+            switch (sound.getNamespace().equals("saintsdragons") ? sound.getPath() : "") {
                 case "cindervane_flap" -> {
                     volume = CindervaneFlapSound.volume(babyCindervane);
                     pitch = CindervaneFlapSound.pitch(roll);

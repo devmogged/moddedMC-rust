@@ -36,7 +36,11 @@ checks both carriages close, stay disabled across restart and reopen when enable
 Mounted elevator consoles open a floor list using the surveyed contacts and their saved names.
 A player can select a floor and the platform resumes the call across restart. The scenario also
 checks that a selection sent from outside the released interaction range leaves the call alone.
-The released scroll selector and onboard floor label, plus contact discovery after assembly, remain.
+Matching Redstone Contacts placed on an assembled column become Elevator Contacts. Added stops
+receive default names and enter the onboard selector. Removing a stop invalidates its pending
+selector action. The scenario adds the stop in Survival after restart. The live survey covers
+the pulley's reachable range while assembled. Column discovery after disassembly, the original
+scroll selector and the onboard floor label remain.
 
 Stone slabs, stairs and walls move on contraptions and retain their stock-client models. Stair corners and wall arms update against their new neighbors on disassembly.
 
@@ -140,7 +144,7 @@ Max Enchanting Cost reads the enchanting table's two bookshelf rings, requires a
 
 Boiler Status reads live tank-controller size, water supply and heat levels from any member of the tank. The fresh/restart board scenario verifies the four-line idle status, separate label and wide pixel sections, heat changes and insufficient-space fallback. Sign bar components and active/passive level formatting are unit-covered; actual client glyphs, localized text and lectern book targets remain pending.
 
-Current Floor reads the last visited elevator contact's short name. The elevator initializes default floor numbers using the release naming rules and broadcasts intermediate and destination floors to all contacts, immediately refreshing attached display links. Fresh/restart scenario verifies a three-floor column, up/down travel and sign output. The elevator's custom floor-name editor and discovery of contacts added to an already assembled column remain separate elevator parity gaps.
+Current Floor reads the last visited elevator contact's short name. The elevator initializes default floor numbers using the release naming rules and broadcasts intermediate and destination floors to all contacts, immediately refreshing attached display links. Fresh/restart scenario verifies a three-floor column, up/down travel and sign output. The elevator's custom floor-name editor remains a separate parity gap.
 
 Entity Name reads the actual stationary seat passenger, not nearby mobs, and uses the host's plain display-name lookup. The fresh/restart Nixie-row scenario verifies a player's name, an empty seat, a named pig, the saved label, a live rename and clearing when the rider is removed. Placing a Display Link against the seat no longer mounts the player. Visible glyphs and localized default mob names remain to verify in a real client.
 

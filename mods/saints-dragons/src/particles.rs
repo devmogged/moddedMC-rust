@@ -161,15 +161,7 @@ pub fn rend(world: World<'_>, mob: Entity<'_>, view: EntityView, age: i32, direc
         _ => None,
     };
     if age == 1 {
-        // shortcut: the expanding/fading impact ring is approximated by a flat display.
-        crate::vfx::burst(
-            world,
-            [x, body.min[1] + 0.12, z],
-            1.61,
-            "shared/rings/impact_ring/impact_ring",
-            4,
-            true,
-        );
+        crate::vfx::impact_ring(world, [x, body.min[1], z], 0.35);
     }
     if let Some((count, radius_scale, speed)) = burst
         && !matches!(
@@ -405,14 +397,7 @@ fn rend_trail_accepts_waterlogged_blocks_and_ignores_liquid_and_air() {
 /// RaevyxDiveImpactAbility.spawnGroundDust: radial dust with released speed/count.
 pub fn dive_impact(world: World<'_>, at: [f64; 3], power: f64, yaw: f32) {
     crate::vfx::ground_crack(world, at, yaw);
-    crate::vfx::burst(
-        world,
-        [at[0], at[1] + 0.08, at[2]],
-        (2.0 + power * 2.0) as f32,
-        "shared/rings/impact_ring/impact_ring",
-        4,
-        true,
-    );
+    crate::vfx::impact_ring(world, at, (0.8 + power * 0.55) as f32);
     let Some(effects) = EFFECTS.get() else { return };
     let count = dive_dust_count(power);
     let speed = 0.18 + power * 0.22;

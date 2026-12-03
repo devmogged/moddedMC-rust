@@ -16,6 +16,28 @@ pub fn require() -> Result<BlockPhysics, InterfaceUnavailable> {
     .map(BlockPhysics)
 }
 
+/// The native reaction to a piston moving this exact state.
+#[derive(Clone, Copy, Debug)]
+#[repr(u8)]
+pub enum PistonReaction {
+    Normal = 0,
+    Destroy = 1,
+    Block = 2,
+    Ignore = 3,
+    PushOnly = 4,
+}
+
+/// Each absent value inherits its physical template independently.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct StatePredicates {
+    pub piston: Option<PistonReaction>,
+    pub opacity: Option<u8>,
+    pub solid: Option<bool>,
+    pub conductor: Option<bool>,
+    pub solid_render: Option<bool>,
+    pub can_occlude: Option<bool>,
+}
+
 impl BlockPhysics {
     pub fn set(
         self,
@@ -73,6 +95,63 @@ impl BlockPhysics {
                 registry.reg,
                 s(block),
                 multiplier,
+            )
+        })
+    }
+    pub fn require_state_predicates(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_state_predicates
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::BLOCK_PHYSICS,
+                version: 1,
+            })
+    }
+
+    /// Override predicates on one already staged exact state selector.
+    pub fn set_state_predicates(
+        self,
+        registry: &mut Registry<'_>,
+        state: &str,
+        predicates: StatePredicates,
+    ) -> Result<(), RegistrationError> {
+        if predicates.opacity.is_some_and(|value| value > 15) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_state_predicates
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let mut mask = 0;
+        let mut values = 0;
+        for (bit, value) in [
+            (1, predicates.solid),
+            (2, predicates.conductor),
+            (4, predicates.solid_render),
+            (8, predicates.can_occlude),
+        ] {
+            if let Some(enabled) = value {
+                mask |= bit;
+                if enabled {
+                    values |= bit;
+                }
+            }
+        }
+        // SAFETY: the appended field exists and the selector is borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).set_state_predicates).read())(
+                registry.reg,
+                s(state),
+                predicates.piston.map_or(255, |p| p as u8),
+                predicates.opacity.unwrap_or(255),
+                mask,
+                values,
             )
         })
     }
