@@ -68,6 +68,51 @@ impl Compostability {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct VanillaItemOverrides(&'static abi::VanillaItemOverridesV1);
+
+pub fn require_vanilla_overrides() -> Result<VanillaItemOverrides, InterfaceUnavailable> {
+    // SAFETY: this is the published table type for vanilla_item_overrides v1.
+    unsafe { require_interface(abi::VANILLA_ITEM_OVERRIDES, 1) }.map(VanillaItemOverrides)
+}
+
+impl VanillaItemOverrides {
+    /// Set an exact server-side compost probability for a vanilla item.
+    pub fn compost(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        chance: f32,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registrar and item ID are borrowed for the call.
+        RegistrationError::from_code(unsafe { (self.0.compost)(reg.reg, s(item), chance) })
+    }
+
+    /// Set normal furnace burn ticks; zero disables fuel use.
+    pub fn fuel(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        ticks: u16,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registrar and item ID are borrowed for the call.
+        RegistrationError::from_code(unsafe { (self.0.fuel)(reg.reg, s(item), ticks) })
+    }
+
+    /// Set a vanilla item's remainder, or explicitly suppress it with None.
+    pub fn remainder(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        remainder: Option<&str>,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registrar and item IDs are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            (self.0.remainder)(reg.reg, s(item), s(remainder.unwrap_or_default()))
+        })
+    }
+}
+
 impl ItemDefaults {
     pub fn add_item(
         self,
