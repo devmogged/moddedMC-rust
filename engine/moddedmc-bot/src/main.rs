@@ -525,6 +525,10 @@ async fn pump(
                 && let Ok(particle) = serde_json::from_slice::<serde_json::Value>(payload)
             {
                 println!("[bot] custom particle: {particle}");
+            } else if channel == Some("moddedmc:entity_audio")
+                && let Ok(audio) = serde_json::from_slice::<serde_json::Value>(payload)
+            {
+                println!("[bot] entity audio: {audio}");
             }
         } else if packet.id == SOUND.0 || packet.id == SOUND_ENTITY.0 {
             if let Err(error) = log_sound(payload, packet.id == SOUND_ENTITY.0) {

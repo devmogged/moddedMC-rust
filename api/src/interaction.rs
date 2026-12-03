@@ -117,6 +117,39 @@ impl PlayerExperience {
     }
 }
 
+/// Durable player experience and saved-data exchange.
+#[derive(Clone, Copy)]
+pub struct PlayerExperienceArchive(&'static abi::PlayerExperienceV3);
+
+pub fn require_player_experience_archive() -> Result<PlayerExperienceArchive, InterfaceUnavailable>
+{
+    // SAFETY: require the complete appended table before accessing its new field.
+    unsafe { crate::require_interface(abi::PLAYER_EXPERIENCE, 1) }.map(PlayerExperienceArchive)
+}
+
+impl PlayerExperienceArchive {
+    /// Replace the exact spendable point balance and archive together.
+    pub fn compare(
+        self,
+        player: &crate::Player<'_>,
+        expected: i32,
+        replacement: i32,
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        if expected < 0 || replacement < 0 || expected == replacement {
+            return false;
+        }
+        let edit = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: archive.expected.map_or(abi::Str::EMPTY, abi::Str::new),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: the player and archive bytes are borrowed for the synchronous call.
+        unsafe { (self.0.compare_archive)(player.raw, expected, replacement, &raw const edit) }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct PlayerStackData(&'static abi::PlayerStackDataV1);
 
@@ -244,6 +277,9 @@ pub enum UseResult {
     Success,
     Consume,
     Fail,
+    /// In a pre-use-on-block callback, skip block interaction and continue item use.
+    /// In other callbacks this behaves as Pass.
+    SkipBlockUse,
 }
 
 /// Vanilla `UseOnContext`, valid only during the callback.
@@ -560,7 +596,7 @@ unsafe extern "C" fn use_item(
             pitch: context.pitch,
         };
         match callback(&mut use_item) {
-            UseResult::Pass => abi::USE_PASS,
+            UseResult::Pass | UseResult::SkipBlockUse => abi::USE_PASS,
             UseResult::Success => abi::USE_SUCCESS,
             UseResult::Consume => abi::USE_CONSUME,
             UseResult::Fail => abi::USE_FAIL,
@@ -653,7 +689,7 @@ fn dispatch_entity_use(
             api,
         };
         match callback(&mut use_mob) {
-            UseResult::Pass => abi::USE_PASS,
+            UseResult::Pass | UseResult::SkipBlockUse => abi::USE_PASS,
             UseResult::Success => abi::USE_SUCCESS,
             UseResult::Consume => abi::USE_CONSUME,
             UseResult::Fail => abi::USE_FAIL,
@@ -1585,7 +1621,9 @@ impl Interaction {
     }
 
     /// Intercept a content item's click before the block handles it.
-    /// PASS proceeds through the ordinary block and item dispatch. A handled result ends it.
+    /// Pass proceeds through ordinary block and item dispatch. SkipBlockUse bypasses
+    /// the clicked block's interaction but continues ordinary item use and placement.
+    /// A handled result ends dispatch.
     pub fn on_pre_use_on_block(
         self,
         reg: &mut Registry<'_>,
@@ -1692,6 +1730,7 @@ unsafe fn dispatch_use(
             UseResult::Success => abi::USE_SUCCESS,
             UseResult::Consume => abi::USE_CONSUME,
             UseResult::Fail => abi::USE_FAIL,
+            UseResult::SkipBlockUse => abi::USE_SKIP_BLOCK_USE,
         }
     })
 }

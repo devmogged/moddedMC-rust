@@ -6,6 +6,7 @@
 
 use std::sync::OnceLock;
 
+mod abacus;
 mod bamboo_mats;
 mod bookshelves;
 mod celebratory_lamps;
@@ -335,6 +336,7 @@ impl Mod for Quark {
         thatch_landing::require()?;
         map_washing::require()?;
         renewable_spore_blossoms::require()?;
+        abacus::require()?;
         vertical_slabs::require()?;
         Ok(())
     }
@@ -393,6 +395,7 @@ impl Mod for Quark {
         )?;
         renewable_spore_blossoms::register(registry)?;
         endermosh::register(registry)?;
+        abacus::register(registry)?;
         map_washing::register(registry, vanilla_use_on_block)
     }
 }
