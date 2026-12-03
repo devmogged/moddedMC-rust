@@ -306,11 +306,20 @@ fn line_of_sight(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
     true
 }
 
-fn effective_ranged_damage(state: &Recruit) -> f32 {
-    (state.weapon_damage_bonus().max(4.0)
-        + state.class.profile().damage
-        + f32::from(state.level - 1) * 0.10)
-        * state.attack_multiplier()
+fn target_range(state: &Recruit) -> f64 {
+    if state.is_ranged_weapon() {
+        state.class.profile().follow_range
+    } else {
+        TARGET_RANGE
+    }
+}
+
+fn target_retention(state: &Recruit) -> f64 {
+    if state.is_ranged_weapon() {
+        crate::ranged::ABANDON_SQUARED.sqrt()
+    } else {
+        TARGET_RANGE * 2.
+    }
 }
 
 fn visible_target(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
@@ -372,7 +381,7 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
     let radius = if state.order == Order::Protect {
         12.
     } else {
-        TARGET_RANGE
+        target_range(state)
     };
     let min = search_center.map(|pos| pos - radius);
     let max = search_center.map(|pos| pos + radius);
@@ -438,7 +447,10 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                         .with_entity(world, target, |e| e.view().map(|v| v.position))
                         .flatten()
                 });
-                if center.zip(enemy).is_some_and(|(a, b)| near(a, b, 36.)) {
+                if center
+                    .zip(enemy)
+                    .is_some_and(|(a, b)| near(a, b, target_retention(state)))
+                {
                     return false;
                 }
             }
@@ -547,11 +559,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         .sum::<f64>()
         .sqrt();
     let ranged = state.is_ranged_weapon();
-    let attack_distance = if ranged {
-        state.class.profile().range
-    } else {
-        2.5
-    };
+    let attack_distance = 2.5;
     let mut eyes = pos;
     eyes[1] += mob.eye_height().unwrap_or(1.62);
     let mut target_eyes = enemy;
@@ -566,20 +574,29 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         return false;
     }
     match phase {
-        goal_phase::CAN_START | goal_phase::CONTINUE => distance <= TARGET_RANGE * 2.,
+        goal_phase::CAN_START | goal_phase::CONTINUE => distance < target_retention(state),
         goal_phase::TICK => {
             ai.look_at(mob, enemy);
-            if ranged && distance <= attack_distance && distance > 2.5 {
-                ai.stop(mob);
+            if ranged
+                && distance >= crate::ranged::STOP_RANGE
+                && distance * distance < crate::ranged::ABANDON_SQUARED
+            {
+                if distance * distance >= crate::ranged::FAR_SQUARED
+                    && state.order != Order::HoldHere
+                {
+                    let _ = ai.walk_to(mob, enemy, 1.15);
+                } else {
+                    ai.stop(mob);
+                }
                 let last = LAST_ATTACK.get_or_init(|| Mutex::new(HashMap::new()));
                 let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
                 let now = tick_count();
                 if last.get(&mob.id()).is_none_or(|previous| {
-                    now.saturating_sub(*previous) >= crate::ranged::interval(state.class)
+                    now.saturating_sub(*previous) >= crate::ranged::interval(state.class, distance)
                 }) {
                     last.insert(mob.id(), now);
                     drop(last);
-                    crate::ranged::fire(world, mob, target, state, effective_ranged_damage(state));
+                    crate::ranged::fire(world, mob, target, state);
                 }
             } else if distance > attack_distance {
                 let _ = ai.walk_to(mob, enemy, if distance > 8. { 1.2 } else { 1.0 });
@@ -595,8 +612,9 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     last.insert(mob.id(), now);
                     drop(last);
                     let amount = effective_melee_damage(state);
-                    if ai.attack(world, mob, target, amount) {
-                        let killed = ENTITIES
+                    let hit = ai.attack(world, mob, target, amount);
+                    let killed = hit
+                        && ENTITIES
                             .get()
                             .and_then(|entities| {
                                 entities.with_entity(world, target, |enemy| {
@@ -604,9 +622,14 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                                 })
                             })
                             .unwrap_or(false);
-                        if killed && let Some(mobs) = MOBS.get() {
-                            let mut next = state.clone();
+                    // AbstractRecruitEntity.java:1420-1430 wears the weapon
+                    // for an attempted melee attack, even when damage fails.
+                    if let (Some(mobs), Some(mut next)) = (MOBS.get(), self::state(mob)) {
+                        let worn = crate::units::wear_main_hand(&mut next).unwrap_or(false);
+                        if killed {
                             next.reward_kill();
+                        }
+                        if killed || worn {
                             let _ = mobs.set_state(mob, &next.encode());
                         }
                     }
@@ -715,6 +738,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 #[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
 

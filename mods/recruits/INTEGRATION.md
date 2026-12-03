@@ -11,9 +11,10 @@ or art is redistributed.
 The source module contains:
 
 - `src/model.rs`: all 12 active upstream entity IDs; six worksite IDs;
-  source default emerald hire prices; versioned binary record (`RC\x03`,
+  source default emerald hire prices; versioned binary record (`RC\x04`,
   85-byte base + bounded original villager NBT + six length-prefixed equipment
-  slots). Version-2 records remain readable. Owner/group, movement/combat
+  slots; version 4 adds one byte for the plain-arrow reserve). Version-2 and
+  version-3 records remain readable. Owner/group, movement/combat
   states, anchor, XP/levels, kills, morale, hunger, upkeep, banner color and
   complete item-stack NBT persist through restart. Known-invalid versions,
   enums, coordinates, equipment lengths and record lengths fail closed.
@@ -26,7 +27,11 @@ The source module contains:
   owner-only direct orders, aggression, group horn/bell, banner group
   assignment, map/compass, feed/heal, emerald wages, dismissal with preserved
   original villager restoration, death salvage, six persistent equipment slots
-  with owner-only handoff and vanilla armor/toughness attributes. Native `/recruits` commands
+  with owner-only handoff and vanilla armor/toughness attributes. Main-hand
+  attacks and accepted armor-applicable hits wear the persisted stacks through
+  the host item-damage operation; broken equipment is removed. See
+  AbstractRecruitEntity.java:1420–1430,1685–1760, BowmanEntity.java:195 and
+  CrossbowWeapon.java:159. Native `/recruits` commands
   offer loaded-96-block army status, follow/hold/return/wander/protect/work,
   aggression choices and optional `<color>` group order, each entity checked
   against the invoking player's server UUID. No global unloaded army claim.
@@ -39,8 +44,16 @@ The source module contains:
 - `src/ranged.rs`: controlled arrow entities, source launch speeds and base
   elevation, gravity, drag, swept block/entity collision, friendly interception,
   shooter-attributed arrow damage and kill credit. Crossbows use an 80-tick
-  firing interval. Default unlimited ammo matches upstream; configurable
-  ammunition, exact damage/spread, charge stages, recovery and wear are pending.
+  firing interval. Damage uses the mob-arrow base and impact speed, including
+  the source bowman/nomad base modifiers. Unlimited ammunition is the default.
+  Set `"RangedRecruitsNeedArrowsToShoot": true` in the mod data directory's
+  `server.json` to require arrows. Owners can supply plain arrows by using the
+  stack on the recruit; the reserve survives saves and drops on death/dismissal.
+  Bowman/crossbowman starter reserves follow the source's 24–55 arrow range.
+  Infinity prevents bow consumption but does not bypass the empty-reserve gate.
+  See RecruitsServerConfig.java:300–311, BowmanEntity.java:133–135,155–195,
+  CrossbowWeapon.java:154–159, AbstractInventoryEntity.java:375–392 and
+  RecruitsPatrolSpawn.java:572–575.
 - `resources/data/recruits/recipe/*.json`: six stock-client fallback
   profession table recipes. Unlike the source's merchant trade registration,
   recipes are an explicit compatibility approximation and not exact GUI parity.
@@ -75,8 +88,25 @@ Do not report any tests run until their actual output is inspected.
 1. Add **entity/player durable transfer transaction journal** to make
    conscription, dismissal and payment crash-atomic across saves. The mod's
    synchronous spawn→state→discard→emerald-shrink still has a crash window.
-2. Extend ballistic combat with target leads, exact range/accuracy/damage,
-   configurable ammunition consumption and recoverable arrows; add **mounted
+2. Extend ballistic combat with target leads, charge stages, full vanilla
+   enchantment and tipped/spectral arrow effects, and recoverable arrows.
+   BowmanEntity.java:185–190 and CrossbowWeapon.java:154–157 allow pickup
+   only when ammunition is consumed. The existing controlled-arrow lease
+   suppresses native flight and expires by discarding the arrow; the stock
+   projectile spawn has pickup disabled. Expose a host operation to finish a
+   controlled arrow on a real block contact: validate the live lease and
+   contact, initialize native in-ground position, support block, velocity,
+   pickup policy and exact ammunition stack, then release the lease without
+   replaying the impact. Native pickup, support removal and despawn must
+   resume, including after reload. Keep unlimited/Infinity shots disallowed
+   and preserve entity-hit removal. Do not substitute an item drop for an
+   embedded arrow. Until that operation exists, all controlled arrows are
+   discarded on contact, including those that consumed ammunition.
+   The current reserve holds one plain arrow type (up to 64); the upstream
+   15-slot inventory can hold multiple tagged arrow stacks. To support them,
+   expose a controlled projectile spawn that accepts the complete ammunition
+   and firing-weapon stacks and applies vanilla projectile components and
+   enchantment effects without relinquishing mod-controlled flight. Add **mounted
    entity/rider movement** for horsemen and siege operation. Controlled arrows
    and friendly interception use the existing host interfaces.
 3. Expose **host player/faction/party permissions** before permitting PvP and
@@ -84,8 +114,11 @@ Do not report any tests run until their actual output is inspected.
 4. Add generic **villager trade generation and registration**, unlock new
    source profession worksite sales and native recruitment UI.
 5. Add **durable player-to-mob equipment transactions**, visible armor/weapon
-   rendering, item durability/shield blocking and the source's 15-slot recruit
-   inventory. The six equipment slots and armor/weapon gameplay values now
+   rendering, shield blocking and the source's 15-slot recruit inventory for
+   replacement equipment. Expose an armor-damage callback before lethal-hit
+   drops and a shield-block callback identifying the blocking equipment slot
+   and durability cost, so wear is applied before salvage. The six equipment
+   slots and armor/weapon gameplay values now
    persist in mob state; the held-stack handoff still needs the host journal
    to be crash-atomic.
 6. Add **army-wide ownership and population ledger** across unloaded chunks,
@@ -119,7 +152,7 @@ Do not report any tests run until their actual output is inspected.
   tolerance remains wider than the source's 0.3 squared distance threshold.
 - Equipment records encode full stack NBT, not just armor values; their six
   slots and original-villager snapshot fit within the 64 KiB host state limit
-  (60,000 + 6 × 512 + 97 bytes). The crash scenario now verifies an equipped
+  (60,000 + 6 × 512 + 98 bytes). The crash scenario now verifies an equipped
   item with a damage component can be returned intact after reloading.
 - Reproduction of the generic save barrier issue: on the integration base
   `14e55057`, `recruits-recruit-crash-checkpoint.txt` confirmed recruitment,

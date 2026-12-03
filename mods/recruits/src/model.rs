@@ -337,6 +337,8 @@ pub struct Recruit {
     pub color: u8,
     /// Main hand, offhand, feet, legs, chest and head, matching the source inventory.
     pub equipment: [Option<Vec<u8>>; EQUIPMENT_SLOTS],
+    /// Plain vanilla arrows held in the recruit's reserve.
+    pub arrows: u8,
     /// Entire original villager snapshot preserved for lossless dismissal.
     pub original_villager: Option<Vec<u8>>,
 }
@@ -379,6 +381,14 @@ impl Recruit {
             upkeep_ticks: 0,
             color: 0,
             equipment,
+            arrows: if crate::config::require_arrows()
+                && matches!(class, Class::Bowman | Class::Crossbowman)
+            {
+                // RecruitsPatrolSpawn.java:572-575: 24 + nextInt(32).
+                24 + (seed.wrapping_mul(0x9e3779b97f4a7c15).rotate_right(32) % 32) as u8
+            } else {
+                0
+            },
             original_villager: None,
         }
     }
@@ -425,6 +435,45 @@ impl Recruit {
             .as_deref()
             .and_then(item_id)
             .is_some_and(|id| id == "minecraft:bow" || id == "minecraft:crossbow")
+    }
+
+    pub(crate) fn add_arrows(&mut self, count: u32) -> u32 {
+        let accepted = count.min(u32::from(64 - self.arrows));
+        self.arrows += accepted as u8;
+        accepted
+    }
+
+    // BowmanEntity.java:185-190; CrossbowWeapon.java:154-157.
+    // Infinity still requires an arrow in reserve, but only bows retain it.
+    pub(crate) fn debit_arrow(&mut self, required: bool, infinity: bool) -> Option<bool> {
+        if !required {
+            return Some(false);
+        }
+        if self.arrows == 0 {
+            return None;
+        }
+        if infinity && self.class != Class::Crossbowman {
+            return Some(false);
+        }
+        self.arrows -= 1;
+        Some(true)
+    }
+
+    pub(crate) fn arrow_stack(&self) -> Option<Vec<u8>> {
+        if self.arrows == 0 {
+            return None;
+        }
+        fastnbt::to_bytes(&std::collections::HashMap::from([
+            (
+                "id".to_owned(),
+                fastnbt::Value::String("minecraft:arrow".into()),
+            ),
+            (
+                "count".to_owned(),
+                fastnbt::Value::Int(i32::from(self.arrows)),
+            ),
+        ]))
+        .ok()
     }
 
     /// Armor points and toughness derived from the saved vanilla armor slots.
@@ -508,12 +557,12 @@ impl Recruit {
     // from player-created items. Deserialization checks the entire length.
     pub fn encode(&self) -> Vec<u8> {
         let mut bytes = Vec::with_capacity(
-            85 + 12
+            85 + 13
                 + self.original_villager.as_ref().map_or(0, Vec::len)
                 + self.equipment.iter().flatten().map(Vec::len).sum::<usize>(),
         );
         bytes.extend_from_slice(b"RC");
-        bytes.push(3);
+        bytes.push(4);
         bytes.push(self.class.serialized());
         bytes.push(u8::from(self.owner.is_some()));
         bytes.extend_from_slice(&self.owner.unwrap_or([0; 16]));
@@ -543,11 +592,12 @@ impl Recruit {
             bytes.extend_from_slice(&(item.len() as u16).to_le_bytes());
             bytes.extend_from_slice(item);
         }
+        bytes.push(self.arrows);
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2 | 3) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=4) {
             return None;
         }
         let version = raw[2];
@@ -588,6 +638,7 @@ impl Recruit {
         }
         let original_villager = (source_len != 0).then(|| raw[85..85 + source_len].to_vec());
         let mut equipment = [None, None, None, None, None, None];
+        let mut arrows = 0;
         if version == 2 {
             if raw.len() != 85 + source_len {
                 return None;
@@ -605,6 +656,13 @@ impl Recruit {
                 let bytes = raw.get(cursor..cursor + length)?;
                 cursor += length;
                 *slot = (length != 0).then(|| bytes.to_vec());
+            }
+            if version == 4 {
+                arrows = *raw.get(cursor)?;
+                cursor += 1;
+                if arrows > 64 {
+                    return None;
+                }
             }
             if cursor != raw.len() {
                 return None;
@@ -629,6 +687,7 @@ impl Recruit {
             upkeep_ticks,
             color,
             equipment,
+            arrows,
             original_villager,
         })
     }
@@ -698,7 +757,7 @@ mod tests {
             let serialized = recruit.encode();
             assert_eq!(
                 serialized.len(),
-                97 + recruit
+                98 + recruit
                     .equipment
                     .iter()
                     .flatten()
@@ -805,5 +864,26 @@ mod tests {
         assert_eq!(recruit.weapon_damage_bonus(), 7.0);
         recruit.equipment[0] = stack("minecraft:iron_axe");
         assert_eq!(recruit.weapon_damage_bonus(), 9.0);
+    }
+
+    #[test]
+    fn ammunition_is_bounded_persistent_and_only_consumed_when_required() {
+        let mut bowman = Recruit::new(Class::Bowman, [0.; 3]);
+        assert_eq!(bowman.debit_arrow(false, false), Some(false));
+        assert_eq!(bowman.debit_arrow(true, true), None);
+        assert_eq!(bowman.add_arrows(100), 64);
+        assert_eq!(bowman.debit_arrow(true, true), Some(false));
+        assert_eq!(bowman.debit_arrow(true, false), Some(true));
+        assert_eq!(bowman.arrows, 63);
+        assert_eq!(Recruit::decode(&bowman.encode()), Some(bowman.clone()));
+        let mut legacy = bowman.encode();
+        legacy.pop();
+        legacy[2] = 3;
+        bowman.arrows = 0;
+        assert_eq!(Recruit::decode(&legacy), Some(bowman));
+        let mut crossbowman = Recruit::new(Class::Crossbowman, [0.; 3]);
+        assert_eq!(crossbowman.add_arrows(1), 1);
+        assert_eq!(crossbowman.debit_arrow(true, true), Some(true));
+        assert_eq!(crossbowman.debit_arrow(true, false), None);
     }
 }

@@ -9,6 +9,7 @@
 //! Right-click a recruit to cycle orders; sneak-click cycles aggression.
 
 pub mod ai;
+mod config;
 pub mod model;
 mod ranged;
 pub mod units;
@@ -54,6 +55,7 @@ pub struct Recruits;
 
 impl Mod for Recruits {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        config::load();
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::ControlledProjectiles)?;
@@ -64,6 +66,7 @@ impl Mod for Recruits {
             EntitiesExtension::Carriers,
             EntitiesExtension::Player,
             EntitiesExtension::MobGeometry,
+            EntitiesExtension::DamageAccepted,
         ] {
             entities.require_extension(extension)?;
         }
@@ -74,6 +77,7 @@ impl Mod for Recruits {
         content.require_block_material()?;
         content.require_extension(WorldExtension::CollisionShape)?;
         content.require_extension(WorldExtension::Dimension)?;
+        content.require_extension(WorldExtension::MobWorldQueries)?;
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
         let mob_health = mobs::require_health()?;
@@ -114,6 +118,10 @@ impl Mod for Recruits {
                 },
             )?;
             interaction.on_use_mob(reg, profile.id, units::used)?;
+            ENTITIES
+                .get()
+                .ok_or(RegistrationError::InvalidDefinition)?
+                .on_damage_accepted(reg, profile.id, units::wear_armor)?;
             ai.replace_goals(reg, profile.id)?;
             ai::register(ai, reg, profile.id)?;
             mobs.on_death(reg, profile.id, units::died)?;
