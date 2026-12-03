@@ -169,6 +169,11 @@ pub struct Ship {
     pub wreck: Wreck,
 }
 
+pub struct ShipMotion {
+    pub motion: [f64; 3],
+    pub intermediate_sail: Option<u8>,
+}
+
 impl Ship {
     pub fn new(wood: usize, kind: usize, yaw: f32) -> Option<Self> {
         WOODS.get(wood)?;
@@ -263,6 +268,7 @@ impl Ship {
             None,
             &crate::config::Config::default(),
         )
+        .motion
     }
 
     pub fn advance_with_cargo(
@@ -273,7 +279,7 @@ impl Ship {
         wind: crate::wind::Wind,
         water_color: Option<u32>,
         config: &crate::config::Config,
-    ) -> [f64; 3] {
+    ) -> ShipMotion {
         let p = profile(self.kind).expect("validated ship");
         use moddedmc_api::abi::{
             PLAYER_INPUT_BACKWARD as BACK, PLAYER_INPUT_FORWARD as FORWARD,
@@ -345,20 +351,28 @@ impl Ship {
             self.rudder = (self.rudder - p.rotation_acceleration).max(-p.turn);
         }
         self.yaw = (self.yaw + self.rudder as f32).rem_euclid(360.);
+        let mut intermediate_sail = None;
         if self.sail > 0 {
             // Sailable.java:70-99 checks each direction independently.
             // A configured zero cooldown allows both changes in one tick.
+            let initial_sail = self.sail;
             if keys & FORWARD != 0 && self.sail < 4 && self.sail_cooldown == 0 {
                 self.sail += 1;
                 self.sail_cooldown = config.ship_general_sail_cooldown;
             }
             if keys & BACK != 0 && self.sail > 1 && self.sail_cooldown == 0 {
+                if self.sail != initial_sail {
+                    intermediate_sail = Some(self.sail);
+                }
                 self.sail -= 1;
                 self.sail_cooldown = config.ship_general_sail_cooldown;
             }
         }
         let yaw = f64::from(self.yaw).to_radians();
-        [-yaw.sin() * self.speed, 0., yaw.cos() * self.speed]
+        ShipMotion {
+            motion: [-yaw.sin() * self.speed, 0., yaw.cos() * self.speed],
+            intermediate_sail,
+        }
     }
 }
 
@@ -635,9 +649,14 @@ mod tests {
             ..Default::default()
         };
         let mut ship = Ship::new(0, 0, 0.).unwrap();
-        for (start, expected) in [(1, 1), (2, 2), (3, 3), (4, 3)] {
+        for (start, expected, intermediate) in [
+            (1, 1, Some(2)),
+            (2, 2, Some(3)),
+            (3, 3, Some(4)),
+            (4, 3, None),
+        ] {
             ship.sail = start;
-            ship.advance_with_cargo(
+            let step = ship.advance_with_cargo(
                 Some(PLAYER_INPUT_FORWARD | PLAYER_INPUT_BACKWARD),
                 0,
                 0.,
@@ -646,6 +665,7 @@ mod tests {
                 &config,
             );
             assert_eq!(ship.sail, expected);
+            assert_eq!(step.intermediate_sail, intermediate);
         }
     }
 

@@ -532,7 +532,10 @@ small cruise oscillation and the separate reverse acceleration ramp.
 configured zero sail cooldown permits both requests in the same tick.
 Regression cases check resistance crossing the setpoint, recovery, exact
 reverse and simultaneous input across all four sail stages. The port
-still publishes only the final sail stage (and its audio) per tick.
+publishes the final sail stage per tick but preserves both ordered sound
+cues when zero cooldown allows raising and lowering in the same tick
+(`Sailable.java:73-94,126-128`). Cues follow the successful actor save;
+the regression checks intermediate stages and the upper-stage boundary.
 CI and live verification remain pending.
 
 ### Cannon impact audio
