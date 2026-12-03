@@ -68,15 +68,18 @@ struct FlightBank {
     yaw: Option<f32>,
     smoothed_yaw: f64,
     angle: f64,
+    previous_angle: f64,
     tail: [f64; 4],
 }
 
 impl FlightBank {
     fn tick(&mut self, flying: bool, collided: bool, yaw: f32) {
+        self.previous_angle = self.angle;
         let previous = self.yaw.replace(yaw).unwrap_or(yaw);
         if !flying {
             self.smoothed_yaw = 0.0;
             self.angle = 0.0;
+            self.previous_angle = 0.0;
         } else if collided {
             self.smoothed_yaw *= 0.45;
             self.angle *= 0.45;
@@ -125,6 +128,10 @@ pub(crate) fn visual_bank(mob: Entity<'_>, view: moddedmc_api::entities::EntityV
 
 fn raevyx_bank_active(grounded: bool, flying: bool, landing: bool, hovering: bool) -> bool {
     !grounded && flying && !landing && !hovering
+}
+
+pub(crate) fn raevyx_bank_sample(mob: Entity<'_>) -> [f32; 2] {
+    with_combat(mob, |c| [c.bank.previous_angle as f32, c.bank.angle as f32])
 }
 
 fn raevyx_ai_pitch_target(motion: [f64; 3], landing: bool) -> f64 {
@@ -1366,6 +1373,10 @@ mod tests {
         bank.tick(raevyx_bank_active(false, true, false, false), false, 170.0);
         bank.tick(raevyx_bank_active(false, true, false, false), false, -170.0);
         assert!((bank.angle - 10.56).abs() < 1e-6);
+        assert_eq!(bank.previous_angle, 0.0);
+        bank.tick(true, true, -170.0);
+        assert!((bank.previous_angle - 10.56).abs() < 1e-6);
+        assert!((bank.angle - 4.752).abs() < 1e-6);
         for (grounded, flying, landing, hovering) in [
             (true, true, false, false),
             (false, false, false, false),
@@ -1378,6 +1389,7 @@ mod tests {
                 0.0,
             );
             assert_eq!(bank.angle, 0.0);
+            assert_eq!(bank.previous_angle, 0.0);
         }
     }
 
