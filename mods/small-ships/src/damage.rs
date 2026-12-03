@@ -627,7 +627,9 @@ mod tests {
             Some(25.)
         );
         assert_eq!(grounding_shares(2, 25.), (0., 0.));
-        assert_eq!(grounding_shares(0, 25.), (25., 3.75));
+        let (hull, crew) = grounding_shares(0, 25.);
+        assert_eq!(hull, 25.);
+        assert!((crew - 3.75).abs() < 1e-5);
         let mut ship = Ship::new(0, 0, 0.).unwrap();
         let health = ship.health;
         assert_eq!(hull_hit(&mut ship, 25., 0, 0), Some(HullResult::Damaged));
