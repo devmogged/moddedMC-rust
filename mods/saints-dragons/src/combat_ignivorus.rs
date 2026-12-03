@@ -114,6 +114,9 @@ struct State {
     fireball_aligned_ticks: i32,
     fireball_lost_ticks: i32,
     fireball_air: bool,
+    air_cadence_ready: i64,
+    air_major_ready: i64,
+    air_melee_ready: i64,
     fireball_direction: Option<[f64; 3]>,
     breath_used: f32,
     breath_depleted: bool,
@@ -303,6 +306,20 @@ impl State {
 
     fn can_start_ai_breath(&self) -> bool {
         !self.breath_depleted && self.breath_used <= 144.0
+    }
+
+    fn record_air_attack(&mut self, attack: Attack, tick: i64, favor: bool) {
+        let (cadence, cooldown, major, melee) = match attack {
+            Attack::Fireball => (12, if favor { 240 } else { 400 }, 60, 80),
+            Attack::Breath => (12, 0, 30, 0),
+            Attack::Bite => (30, 30, 0, 24),
+            Attack::Skyfall => (20, 140, 180, 100),
+            _ => return,
+        };
+        self.air_cadence_ready = self.air_cadence_ready.max(tick + cadence);
+        self.air_major_ready = self.air_major_ready.max(tick + major);
+        self.air_melee_ready = self.air_melee_ready.max(tick + melee);
+        self.ready[attack.index()] = self.ready[attack.index()].max(tick + cooldown);
     }
 
     fn drain_breath(&mut self) -> bool {

@@ -20,6 +20,26 @@ type Point = [f64; 3];
 const SPEED: f64 = 0.35;
 const FIRING_RANGE: f64 = 96.0 * 0.65;
 
+fn ranged_opening(
+    breath: bool,
+    fireball: bool,
+    airborne: bool,
+    favor: bool,
+    weights: [f64; 2],
+    roll: f64,
+) -> Option<Attack> {
+    let base = if favor { 0.50 } else { 0.35 };
+    let [breath_weight, fireball_weight] = weights;
+    let chance = base * fireball_weight / (base * fireball_weight + (1.0 - base) * breath_weight);
+    if fireball && (!breath || !airborne && roll < chance) {
+        Some(Attack::Fireball)
+    } else if breath {
+        Some(Attack::Breath)
+    } else {
+        None
+    }
+}
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Phase {
     #[default]
@@ -325,13 +345,24 @@ fn tick_flight(
     let favor = !prey
         && !f.target_air
         && !crate::combat_volitans::water::anchor(world, f.target).is_some_and(|a| a.wet);
-    let breath_ready = !prey && s.ready[Attack::Breath.index()] <= now() && s.can_start_ai_breath();
+    let breath_ready = !prey
+        && now() >= s.air_major_ready
+        && now() >= s.air_cadence_ready
+        && s.ready[Attack::Breath.index()] <= now()
+        && s.can_start_ai_breath();
     let fireball_ready = !prey
         && (s.phase_two || favor)
-        && s.ready[Attack::Fireball.index()] <= now()
-        && super::fireball_shot_ready(world, mob, s, f.target);
+        && now() >= s.air_major_ready
+        && now() >= s.air_cadence_ready
+        && s.ready[Attack::Fireball.index()] <= now();
     let ranged = breath_ready || fireball_ready;
-    if !prey && s.attack.is_none() && super::skyfall::wild_ready(mob, s) {
+    if visible
+        && !prey
+        && s.attack.is_none()
+        && now() >= s.air_major_ready
+        && now() >= s.air_cadence_ready
+        && super::skyfall::wild_ready(mob, s)
+    {
         super::begin_ai_attack(
             world,
             mob,
@@ -417,32 +448,40 @@ fn tick_flight(
     let heading = horizontal(view.motion, forward(view.body_yaw));
     let toward = horizontal(sub(focus, view.position), heading);
     let aligned = dot(forward(view.body_yaw), toward) >= 0.1;
+    let bite_aligned = dot(
+        super::look_direction(view.head_yaw, view.pitch),
+        unit(sub(focus, view.position)),
+    ) > 0.1;
     let breath_shot = s.attack.is_none()
         && visible
         && breath_ready
-        && super::breath_shot_ready(world, mob, s, f.target);
+        && super::ai_breath_shot(world, mob, s, f.target, true, FIRING_RANGE)
+            .is_some_and(|shot| shot.0);
+    let fireball_shot = s.attack.is_none()
+        && visible
+        && fireball_ready
+        && super::fireball_shot_ready(world, mob, s, f.target);
+    let bite_ready = now() >= s.air_cadence_ready
+        && now() >= s.air_melee_ready
+        && s.ready[Attack::Bite.index()] <= now();
     let mut start = None;
     let opening = |f: &mut Flight| {
-        if !visible || now() < f.next_attack || !aligned {
+        if !visible || now() < f.next_attack {
             return None;
         }
-        let breath =
-            breath_shot && gap >= 10.0 + expectation.spacing() && target_range <= FIRING_RANGE;
-        let fireball = fireball_ready && target_range <= 64.0;
-        if !breath && !fireball {
+        if !breath_shot && !fireball_shot {
             return None;
         }
         f.next_attack = now() + 16;
-        let base = if favor { 0.50 } else { 0.35 };
         let fw = learning::projectile_expectation(mob, true).weight();
         let bw = expectation.weight();
-        let chance = base * fw / (base * fw + (1.0 - base) * bw);
-        Some(
-            if fireball && (!breath || !f.target_air && random(10_000) as f64 / 10_000.0 < chance) {
-                Attack::Fireball
-            } else {
-                Attack::Breath
-            },
+        ranged_opening(
+            breath_shot,
+            fireball_shot,
+            f.target_air,
+            favor,
+            [bw, fw],
+            random(10_000) as f64 / 10_000.0,
         )
     };
     if let Some(attack) = s.attack {
@@ -552,7 +591,7 @@ fn tick_flight(
     }
     match f.phase {
         Phase::Chase => {
-            if f.target_air && gap >= 10.0 && ranged {
+            if f.target_air && gap >= 10.0 && target_range <= FIRING_RANGE && ranged {
                 start = opening(f);
             }
             if start.is_none() {
@@ -580,7 +619,7 @@ fn tick_flight(
                     f.run = Some(toward);
                     let dest = add(predicted(4.0), scale(toward, 14.0));
                     f.issue(f.fit(world, mob, view, dest, focus, 5.0), 3.5);
-                    if aligned && s.ready[Attack::Bite.index()] <= now() {
+                    if bite_aligned && bite_ready {
                         start = Some(Attack::Bite);
                     }
                 } else if !f.target_air
@@ -639,7 +678,7 @@ fn tick_flight(
             }
         }
         Phase::BitePass => {
-            if visible && gap <= 7.0 && aligned && s.ready[Attack::Bite.index()] <= now() {
+            if visible && gap <= 7.0 && bite_aligned && bite_ready {
                 start = Some(Attack::Bite);
             }
             if f.failed() || f.reached(view.position) || f.age() >= 32 {
@@ -649,6 +688,7 @@ fn tick_flight(
         _ => {}
     }
     if let Some(a) = start {
+        s.record_air_attack(a, now(), favor);
         super::begin_ai_attack(
             world,
             mob,
@@ -680,6 +720,33 @@ fn tick_flight(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn java_ranged_opening_uses_independent_shots_and_air_target_priority() {
+        assert_eq!(
+            ranged_opening(false, true, true, false, [1.0, 1.0], 0.99),
+            Some(Attack::Fireball)
+        );
+        assert_eq!(
+            ranged_opening(true, true, true, false, [1.0, 10.0], 0.0),
+            Some(Attack::Breath)
+        );
+        assert_eq!(
+            ranged_opening(true, true, false, true, [1.0, 1.0], 0.49),
+            Some(Attack::Fireball)
+        );
+        assert_eq!(
+            ranged_opening(true, true, false, true, [1.0, 1.0], 0.50),
+            Some(Attack::Breath)
+        );
+        assert_eq!(
+            ranged_opening(true, true, false, false, [1.0, 2.0], 0.50),
+            Some(Attack::Fireball)
+        );
+        assert_eq!(
+            ranged_opening(false, false, false, true, [1.0, 1.0], 0.0),
+            None
+        );
+    }
     #[test]
     fn air_course_turn_is_bounded() {
         let heading = [1.0, 0.0, 0.0];
