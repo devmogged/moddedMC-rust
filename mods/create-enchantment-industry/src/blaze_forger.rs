@@ -118,8 +118,9 @@ fn ordered(map: &Tag) -> Vec<&String> {
     ids.sort_by_key(|id| legacy::registry_order(id).unwrap_or(usize::MAX));
     ids
 }
-fn level_cost(anvil: i32, level: i32) -> i32 {
-    (anvil / 2).max(1) * level.max(1)
+fn level_cost(anvil: i32, level: i32, multiplier: f32) -> i32 {
+    let raw = (anvil / 2).max(1) * level.max(1);
+    ((f64::from(raw as f32 * multiplier) + 0.5).floor() as i32).max(1)
 }
 fn conflict(a: &str, b: &str) -> bool {
     a != b
@@ -149,6 +150,26 @@ pub(super) fn calculate(
     cursed: bool,
     max_damage: i32,
 ) -> Option<Result> {
+    calculate_with_settings(
+        first,
+        second,
+        mode,
+        special,
+        cursed,
+        max_damage,
+        crate::processing_config::settings(),
+    )
+}
+
+fn calculate_with_settings(
+    first: &Tag,
+    second: &Tag,
+    mode: Mode,
+    special: bool,
+    cursed: bool,
+    max_damage: i32,
+    settings: crate::processing_config::Settings,
+) -> Option<Result> {
     let a = id(first)?;
     let b = id(second)?;
     if [a, b]
@@ -162,6 +183,7 @@ pub(super) fn calculate(
     let mut primary = first.clone();
     let mut secondary = None;
     let mut levels = 0i32;
+    let multiplier = settings.forger_multiplier(special, mode);
     match mode {
         Mode::Extract => {
             if !template(b) || !right.is_empty() {
@@ -179,8 +201,17 @@ pub(super) fn calculate(
                 .clone();
             let (cap, anvil) = legacy::forging_metadata(&chosen)?;
             let level = int(left.remove(&chosen).as_ref())?;
-            let level = if special { level } else { level.min(cap) };
-            levels = level_cost(anvil, level);
+            let extended = if settings.extract_extension {
+                settings.extension(&chosen, true)
+            } else {
+                0
+            };
+            let level = if special {
+                level
+            } else {
+                level.min(cap.saturating_add(extended).min(255))
+            };
+            levels = level_cost(anvil, level, multiplier);
             if a == ENCHANTED_BOOK && left.is_empty() {
                 primary = HashMap::from([
                     ("id".into(), Value::String(BOOK.into())),
@@ -194,6 +225,7 @@ pub(super) fn calculate(
             secondary = Some(output);
         }
         Mode::Merge | Mode::Apply => {
+            let mut changed = false;
             let book = mode == Mode::Apply && a == BOOK && template(b);
             if mode == Mode::Merge {
                 if a != b || (template(a) && (left.is_empty() || right.is_empty())) {
@@ -209,7 +241,8 @@ pub(super) fn calculate(
                     if repaired < before {
                         components_mut(&mut primary)?
                             .insert("minecraft:damage".into(), Value::Int(repaired));
-                        levels += 2;
+                        levels = levels.wrapping_add(settings.repair_cost);
+                        changed = true;
                     }
                 }
             } else if right.is_empty()
@@ -233,14 +266,15 @@ pub(super) fn calculate(
                     continue;
                 }
                 let conflicts = left.keys().filter(|other| conflict(enchant, other)).count() as i32;
-                if conflicts > 0 && !special {
+                if conflicts > 0 && !(special && settings.ignore_compatibility) {
                     continue;
                 }
                 let old = int(left.get(enchant)).unwrap_or(0);
-                let extension = i32::from(
-                    special
-                        && !matches!(enchant.as_str(), "minecraft:infinity" | "minecraft:mending"),
-                );
+                let extension = if special {
+                    settings.extension(enchant, true).min(255 - cap)
+                } else {
+                    0
+                };
                 let proposed = if book {
                     incoming
                 } else {
@@ -255,9 +289,12 @@ pub(super) fn calculate(
                     continue;
                 }
                 left.insert(enchant.clone(), Value::Int(proposed));
-                levels += conflicts + level_cost(anvil, proposed);
+                changed = true;
+                levels = levels
+                    .wrapping_add(conflicts.wrapping_mul(settings.conflict_cost))
+                    .wrapping_add(level_cost(anvil, proposed, multiplier));
             }
-            if levels == 0 {
+            if !changed {
                 return None;
             }
             set_enchants(&mut primary, left)?;
@@ -267,7 +304,7 @@ pub(super) fn calculate(
         repair_penalty(&mut primary, secondary.as_ref())?;
     }
     let cost = get_experience_for_total_level(levels);
-    (cost > 0).then_some(Result {
+    (cost >= 0).then_some(Result {
         primary,
         secondary,
         cost,
@@ -439,10 +476,7 @@ pub(super) fn tick(
             Some(Value::Byte(1)) => 1,
             _ => return false,
         };
-        let Some(cost) = int(active.get("Cost"))
-            .and_then(|n| u32::try_from(n).ok())
-            .filter(|n| *n > 0)
-        else {
+        let Some(cost) = int(active.get("Cost")).and_then(|n| u32::try_from(n).ok()) else {
             return false;
         };
         let unlimited = creative

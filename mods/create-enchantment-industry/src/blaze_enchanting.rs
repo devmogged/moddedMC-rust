@@ -54,10 +54,10 @@ fn has_enchants(stack: &Tag, key: &str) -> bool {
         .is_some_and(|c| !c.is_empty())
 }
 fn max_level(special: bool) -> i32 {
-    if special { 60 } else { 30 }
+    crate::processing_config::settings().max_level(special)
 }
 fn level(data: &Tag) -> i32 {
-    int(data, LEVEL).unwrap_or(0).clamp(0, 60)
+    int(data, LEVEL).unwrap_or(0).clamp(0, max_level(true))
 }
 fn is_blank(stack: &Tag) -> bool {
     id(stack).is_some_and(legacy::enchantable)
@@ -91,9 +91,10 @@ fn candidates(
         }
         item
     };
-    let (adjusted, candidates) = legacy::available_mode(id(target)?, level(data), special)?;
+    let level = level(data).min(max_level(special));
+    let (adjusted, candidates) = legacy::available_mode(id(target)?, level, special)?;
     let selection_level = if template(data).is_some() {
-        level(data)
+        level
     } else {
         adjusted
     };
@@ -104,12 +105,13 @@ fn next_seed() -> i64 {
 }
 fn result(data: &Tag, input: &Tag, seed: i64, special: bool) -> Option<(i32, Tag)> {
     let (selection_level, candidates) = candidates(data, input, special)?;
+    let settings = crate::processing_config::settings();
     let mut rng = enchanting::LegacyRandom::new(seed);
     let mut selected = enchanting::select(
         &mut rng,
         selection_level,
         &candidates,
-        special,
+        special && settings.ignore_compatibility,
         legacy::compatible,
     );
     let book = id(input)? == "minecraft:book";
@@ -125,16 +127,21 @@ fn result(data: &Tag, input: &Tag, seed: i64, special: bool) -> Option<(i32, Tag
             &mut rng,
             &mut selected,
             &legacy::penalty_curses(id(target)?),
-            0.5,
-            1,
-            true,
+            settings.curse_chance,
+            settings.curse_count,
+            settings.ignore_compatibility,
             legacy::compatible,
         );
     }
     if selected.is_empty() {
         return None;
     }
-    let cost = enchanting::experience_cost(level(data), &candidates, &selected, |_| 1.);
+    let cost = enchanting::experience_cost(
+        level(data).min(max_level(special)),
+        &candidates,
+        &selected,
+        |_| settings.enchanter_multiplier(special, template),
+    );
     if cost <= 0 {
         return None;
     }
@@ -277,9 +284,13 @@ fn show(player: &Player<'_>, mut session: Session) {
     let buttons = match session.range {
         None => {
             let mut buttons = vec![button("Level 0".into(), "value", 0)];
-            buttons.extend((0..session.maximum / 10).map(|r| {
+            buttons.extend((0..session.maximum.div_ceil(10)).map(|r| {
                 button(
-                    format!("Levels {}-{}", r * 10 + 1, (r + 1) * 10),
+                    format!(
+                        "Levels {}-{}",
+                        r * 10 + 1,
+                        ((r + 1) * 10).min(session.maximum)
+                    ),
                     "range",
                     r,
                 )
@@ -287,7 +298,7 @@ fn show(player: &Player<'_>, mut session: Session) {
             buttons.push(button("Clear template".into(), "clear", 0));
             buttons
         }
-        Some(r) => (r * 10 + 1..=r * 10 + 10)
+        Some(r) => (r * 10 + 1..=(r * 10 + 10).min(session.maximum))
             .map(|v| button(format!("Level {v}"), "value", v))
             .collect(),
     };
@@ -320,9 +331,11 @@ pub(super) fn click(player: &Player<'_>, action: &str) {
             s.nonce == nonce
                 && s.expires > moddedmc_api::tick_count()
                 && match (op, s.range) {
-                    ("range", None) => value < s.maximum / 10,
+                    ("range", None) => value < s.maximum.div_ceil(10),
                     ("value" | "clear", None) => value == 0,
-                    ("value", Some(r)) => (r * 10 + 1..=r * 10 + 10).contains(&value),
+                    ("value", Some(r)) => {
+                        (r * 10 + 1..=(r * 10 + 10).min(s.maximum)).contains(&value)
+                    }
                     _ => false,
                 }
         }) {

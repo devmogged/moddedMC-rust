@@ -20,5 +20,6 @@ mod legacy_enchantments;
 mod lightning_charge;
 mod printer;
 mod printer_recipes;
+mod processing_config;
 
 moddedmc_api::export_mod!(content::EnchantmentIndustry);

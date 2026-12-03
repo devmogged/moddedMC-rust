@@ -100,6 +100,7 @@ impl Mod for EnchantmentIndustry {
         moddedmc_api::entities::require()?
             .require_extension(moddedmc_api::entities::EntitiesExtension::MayBuild)?;
         crate::effective_enchantments::require()?;
+        crate::processing_config::load();
         crate::disenchant::require()?;
         let _ = ITEMS_API.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);

@@ -245,9 +245,13 @@ fn choices<'a>(filter: &'a Tag, input: &Tag, special: bool) -> Option<Vec<Choice
         } else {
             *template_level
         };
-        let extension = i32::from(
-            special && !matches!(name.as_str(), "minecraft:infinity" | "minecraft:mending"),
-        );
+        let extension = if special {
+            crate::processing_config::settings()
+                .extension(name, false)
+                .min(255 - maximum)
+        } else {
+            0
+        };
         if proposed <= previous
             || proposed > maximum + extension
             || !legacy::supports(id(input)?, name)
