@@ -4,13 +4,15 @@ Native Rust port in progress from the published **2.5.4 Fabric beta** for **Mine
 
 ## Working passive content
 
-`create-enchantment-industry.mmc` registers `create_enchantment_industry:blazes_enchanting_handbook` and `create_enchantment_industry:experience_cake_base` as ordinary stackable items. The source defines both using `Item::new`, with no in-air or block-use processing behavior. It also ships only their applicable `create:upright_on_belt` tag, adapted from the Fabric release's plural `data/create/tags/items/upright_on_belt.json`; entries for not-yet-registered items were deliberately excluded.
+`create-enchantment-industry.mmc` registers `create_enchantment_industry:blazes_enchanting_handbook` and `create_enchantment_industry:experience_cake_base` as ordinary stackable items. The source defines both using `Item::new`, with no in-air or block-use processing behavior. The released material, beacon-base, pickaxe, belt-upright and fan catalyst tags are shipped using the current singular registry directory names, including optional references to uninstalled integrations. Tags requiring native world-fluid registration remain pending.
 
 Build: `powershell -NoProfile -File scripts/pack-mod.ps1 -Crate create-enchantment-industry`.
 
 The published release's original models and textures are loaded from the locally provided jar via `MODDEDMC_ASSET_JARS` and **not committed**. The original LGPL license text is bundled in `LICENSE.md` and inside the `.mmc`.
 
 Verification: `cargo test -p create-enchantment-industry` (1/1), `cargo fmt --package create-enchantment-industry -- --check`, `cargo clippy -p create-enchantment-industry --all-targets -- -D warnings`, and `tests/scenarios/ws4-enchantment-industry-items.txt`. The live scenario confirms both real registry IDs via `/give` and `/clear`, and both item stacks survive restart.
+
+`cei-ordinary-crafting.txt` verifies all five unconditional ordinary crafting recipes with real crafting-table clicks, exact ingredient consumption and a restart after each result. `cei-release-tags.txt` verifies selection of the two super-XP material item tags by Create's Attribute Filter, a functional level-one beacon on super-XP blocks, and smoking through all three Blaze machines with exact output counts retained across restart. The native `/clear #tag` predicate still uses static vanilla item membership (#1086); it is not the tag-consumer oracle.
 
 ## Pure experience arithmetic (not yet player-accessible)
 

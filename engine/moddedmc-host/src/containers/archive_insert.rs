@@ -31,6 +31,12 @@ pub static ARCHIVE_INSERT: abi::ContainerArchiveInsertV1 = abi::ContainerArchive
     insert,
 };
 
+pub static ARCHIVE_STACKED_INSERT: abi::ContainerArchiveStackedInsertV1 =
+    abi::ContainerArchiveStackedInsertV1 {
+        size: size_of::<abi::ContainerArchiveStackedInsertV1>(),
+        insert_stacked,
+    };
+
 // Only inventories with a stable, complete Items image and no independently
 // ticking saved fields are supported. Never call loot-generating handlers.
 fn supported(tag: &NbtCompound) -> bool {
@@ -91,6 +97,60 @@ fn insert_trial(
     let mut after = before.clone();
     after.put("Items", NbtTag::List(items(trial)));
     Some(after)
+}
+
+fn stacked_trial(
+    handler: &Handler,
+    offered: &ItemStack,
+    before: &NbtCompound,
+    current: &[ItemStack],
+    trial: &mut [ItemStack],
+) -> Option<NbtCompound> {
+    if !supported(before)
+        || before.get_list("Items") != Some(items(current).as_slice())
+        || offered.is_empty()
+    {
+        return None;
+    }
+    let slots = u32::try_from(handler.slots()).ok()?;
+    let mut rest = offered.clone();
+    // Match the legacy stacked order: merge compatible stacks before empty slots.
+    for empty in [false, true] {
+        if !empty && !offered.is_stackable() {
+            continue;
+        }
+        for logical in 0..slots {
+            let slot = handler.slot(logical)?;
+            let stack = trial.get(slot)?;
+            if stack.is_empty() != empty
+                || !handler
+                    .container
+                    .is_valid_slot_for_inventory(slot, &rest, trial)
+                || (handler.container.is_sided()
+                    && !handler
+                        .container
+                        .can_place_item_through_face(slot, &rest, handler.side))
+            {
+                continue;
+            }
+            let moved = handler.room(slot, stack, &rest);
+            if moved == 0 {
+                continue;
+            }
+            if empty {
+                trial[slot] = rest.copy_with_count(moved);
+            } else {
+                trial[slot].increment(moved);
+            }
+            rest.decrement(moved);
+            if rest.is_empty() {
+                let mut after = before.clone();
+                after.put("Items", NbtTag::List(items(trial)));
+                return Some(after);
+            }
+        }
+    }
+    None
 }
 
 // The inventory lock protects the real slot while the world checkpoint
@@ -179,6 +239,42 @@ unsafe extern "C" fn insert(
     } else {
         return false;
     };
+    // SAFETY: the caller borrows the world and archive descriptor for this call.
+    unsafe {
+        insert_native(
+            raw,
+            position,
+            face,
+            Some((slot, expected)),
+            offered,
+            archive,
+        )
+    }
+}
+
+unsafe extern "C" fn insert_stacked(
+    raw: WorldRef,
+    position: Pos,
+    face: u8,
+    offered: Str,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: the caller borrows the world and archive descriptor for this call.
+    unsafe { insert_native(raw, position, face, None, offered, archive) }
+}
+
+#[allow(clippy::too_many_lines)]
+unsafe fn insert_native(
+    raw: WorldRef,
+    position: Pos,
+    face: u8,
+    exact: Option<(u32, ItemStack)>,
+    offered: Str,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    if offered.len == 0 || offered.ptr.is_null() {
+        return false;
+    }
     let Some(offered) = read_stack(offered).filter(|stack| !stack.is_empty()) else {
         return false;
     };
@@ -197,7 +293,7 @@ unsafe extern "C" fn insert(
         root: &world.level.level_folder.root_folder,
     };
     insert_from(
-        world, &server, &gate, position, face, slot, &expected, &offered, archive, &mut other,
+        world, &server, &gate, position, face, exact, &offered, archive, &mut other,
     )
 }
 
@@ -209,8 +305,7 @@ pub(super) fn insert_from(
     gate: &tokio::sync::MutexGuard<'_, ()>,
     position: Pos,
     face: u8,
-    slot: u32,
-    expected: &ItemStack,
+    exact: Option<(u32, ItemStack)>,
     offered: &ItemStack,
     source: Edit,
     other: &mut impl Storage,
@@ -242,8 +337,13 @@ pub(super) fn insert_from(
         return false;
     };
     let handler = Handler { container, side };
-    let Some(slot) = handler.slot(slot) else {
-        return false;
+    let exact = if let Some((slot, expected)) = exact {
+        let Some(slot) = handler.slot(slot) else {
+            return false;
+        };
+        Some((slot, expected))
+    } else {
+        None
     };
     let chunk_pos = pos.chunk_position();
     let Some(chunk) = world.level.read_chunk_sync(&chunk_pos, Arc::clone) else {
@@ -284,9 +384,12 @@ pub(super) fn insert_from(
             let changed = handler
                 .container
                 .try_update_inventory(&mut |current, trial| {
-                    let Some(after) =
-                        insert_trial(&handler, slot, expected, offered, &before, current, trial)
-                    else {
+                    let after = if let Some((slot, expected)) = &exact {
+                        insert_trial(&handler, *slot, expected, offered, &before, current, trial)
+                    } else {
+                        stacked_trial(&handler, offered, &before, current, trial)
+                    };
+                    let Some(after) = after else {
                         return false;
                     };
                     let decision = transfer(source.clone(), target.clone(), before.clone(), after);
@@ -383,5 +486,37 @@ mod tests {
         assert!(changed);
         assert_eq!(chest.get_stack(0).item_count, 64);
         assert_eq!(chest.get_stack(1).item_count, 9);
+    }
+
+    #[test]
+    fn native_stacked_insert_plans_matching_then_empty_slots() {
+        let chest = Arc::new(ChestBlockEntity::new(BlockPos::new(1, 64, 2)));
+        chest.set_stack(0, ItemStack::new(60, &Item::DIAMOND));
+        chest.set_stack(2, ItemStack::new(62, &Item::DIAMOND));
+        chest.set_stack(3, ItemStack::new(9, &Item::IRON_INGOT));
+        let mut before = NbtCompound::new();
+        chest.write_internal(&mut before);
+        let handler = Handler {
+            container: chest.clone(),
+            side: None,
+        };
+        assert!(chest.try_update_inventory(&mut |current, trial| {
+            let Some(after) = stacked_trial(
+                &handler,
+                &ItemStack::new(10, &Item::DIAMOND),
+                &before,
+                current,
+                trial,
+            ) else {
+                return false;
+            };
+            assert_eq!(after.get_list("Items"), Some(items(trial).as_slice()));
+            assert_eq!(trial[0].item_count, 64);
+            assert_eq!(trial[1].item_count, 4);
+            assert_eq!(trial[2].item_count, 64);
+            assert_eq!(trial[3].item_count, 9);
+            true
+        }));
+        assert_eq!(chest.get_stack(1).item_count, 4);
     }
 }

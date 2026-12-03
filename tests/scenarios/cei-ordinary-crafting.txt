@@ -1,0 +1,232 @@
+# All five unconditional Fabric 2.5.4 crafting recipes using real crafting table clicks.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2319.5 105 2317.5
+await-cmd 30 Test passed && execute if loaded 2316 99 2316 if loaded 2324 104 2324
+cmd fill 2316 99 2316 2324 99 2324 minecraft:stone
+cmd fill 2316 100 2316 2324 104 2324 minecraft:air
+cmd setblock 2319 100 2319 minecraft:crafting_table
+cmd tp tester 2319.5 100 2317.5
+cmd gamemode survival tester
+# experience_lantern
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:experience_block 1
+cmd item replace entity tester hotbar.1 with minecraft:sponge 1
+cmd item replace entity tester hotbar.2 with create:copper_casing 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 7 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_enchantment_industry:experience_lantern 0
+await-cmd 5 No items were found && clear tester create:copper_casing 0
+await-cmd 5 No items were found && clear tester create:experience_block 0
+await-cmd 5 No items were found && clear tester minecraft:sponge 0
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 5 Found 1 matching item && clear tester create_enchantment_industry:experience_lantern 0
+# mechanical_grindstone
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:andesite_alloy 1
+cmd item replace entity tester hotbar.1 with create:andesite_alloy 1
+cmd item replace entity tester hotbar.2 with create:andesite_alloy 1
+cmd item replace entity tester hotbar.3 with create:andesite_alloy 1
+cmd item replace entity tester hotbar.4 with create:shaft 1
+cmd item replace entity tester hotbar.5 with create:andesite_alloy 1
+cmd item replace entity tester hotbar.6 with create:andesite_alloy 1
+cmd item replace entity tester hotbar.7 with create:andesite_alloy 1
+cmd item replace entity tester hotbar.8 with create:andesite_alloy 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 3 left
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 41 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+bot inventory-click 42 left
+wait 0.2
+bot inventory-click 6 left
+wait 0.2
+bot inventory-click 43 left
+wait 0.2
+bot inventory-click 7 left
+wait 0.2
+bot inventory-click 44 left
+wait 0.2
+bot inventory-click 8 left
+wait 0.2
+bot inventory-click 45 left
+wait 0.2
+bot inventory-click 9 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_enchantment_industry:mechanical_grindstone 0
+await-cmd 5 No items were found && clear tester create:andesite_alloy 0
+await-cmd 5 No items were found && clear tester create:shaft 0
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 5 Found 1 matching item && clear tester create_enchantment_industry:mechanical_grindstone 0
+# printer
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:brass_sheet 1
+cmd item replace entity tester hotbar.1 with create:spout 1
+cmd item replace entity tester hotbar.2 with minecraft:iron_block 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 7 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_enchantment_industry:printer 0
+await-cmd 5 No items were found && clear tester create:brass_sheet 0
+await-cmd 5 No items were found && clear tester create:spout 0
+await-cmd 5 No items were found && clear tester minecraft:iron_block 0
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 5 Found 1 matching item && clear tester create_enchantment_industry:printer 0
+# super_experience_block
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_enchantment_industry:super_experience_nugget 1
+cmd item replace entity tester hotbar.1 with create_enchantment_industry:super_experience_nugget 1
+cmd item replace entity tester hotbar.2 with create_enchantment_industry:super_experience_nugget 1
+cmd item replace entity tester hotbar.3 with create_enchantment_industry:super_experience_nugget 1
+cmd item replace entity tester hotbar.4 with create_enchantment_industry:super_experience_nugget 1
+cmd item replace entity tester hotbar.5 with create_enchantment_industry:super_experience_nugget 1
+cmd item replace entity tester hotbar.6 with create_enchantment_industry:super_experience_nugget 1
+cmd item replace entity tester hotbar.7 with create_enchantment_industry:super_experience_nugget 1
+cmd item replace entity tester hotbar.8 with create_enchantment_industry:super_experience_nugget 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 3 left
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 41 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+bot inventory-click 42 left
+wait 0.2
+bot inventory-click 6 left
+wait 0.2
+bot inventory-click 43 left
+wait 0.2
+bot inventory-click 7 left
+wait 0.2
+bot inventory-click 44 left
+wait 0.2
+bot inventory-click 8 left
+wait 0.2
+bot inventory-click 45 left
+wait 0.2
+bot inventory-click 9 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_enchantment_industry:super_experience_block 0
+await-cmd 5 No items were found && clear tester create_enchantment_industry:super_experience_nugget 0
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 5 Found 1 matching item && clear tester create_enchantment_industry:super_experience_block 0
+# super_experience_nugget
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create_enchantment_industry:super_experience_block 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 9 matching item && clear tester create_enchantment_industry:super_experience_nugget 0
+await-cmd 5 No items were found && clear tester create_enchantment_industry:super_experience_block 0
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 5 Found 9 matching item && clear tester create_enchantment_industry:super_experience_nugget 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

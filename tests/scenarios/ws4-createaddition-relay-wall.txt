@@ -1,0 +1,77 @@
+# Wall-mounted north-facing relay: east tip is input, west tip output.
+# Horizontal redstone must be ignored; either vertical neighbor may power it.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1028.5 100 1027.5
+await-cmd 30 Test passed && execute if loaded 1020 99 1018 if loaded 1033 108 1033
+cmd fill 1020 99 1018 1033 99 1033 minecraft:stone
+cmd fill 1020 100 1018 1033 108 1033 minecraft:air
+cmd setblock 1023 100 1025 create:creative_motor[facing=east]
+cmd setblock 1024 100 1025 createaddition:alternator[facing=east]
+await-cmd 8 rpm=16 && createaddition_energy 1024 100 1025
+cmd kinetics 1023 100 1025 256
+await-cmd 20 energy=5000 .*rpm=256 && createaddition_energy 1024 100 1025
+cmd setblock 1023 100 1025 minecraft:air
+await-cmd 8 energy=5000 .*rpm=0 && createaddition_energy 1024 100 1025
+cmd setblock 1032 100 1025 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 1032 100 1025 {energy:0}
+await-cmd 5 block data: 0$ && data get block 1032 100 1025 energy
+cmd setblock 1025 100 1025 createaddition:connector[facing=west,mode=pull,variant=default,rotation=none]
+cmd setblock 1028 100 1024 minecraft:stone
+cmd setblock 1028 100 1025 createaddition:redstone_relay[facing=north,vertical=true,powered=false,rotation=none]
+cmd setblock 1031 100 1025 createaddition:connector[facing=east,mode=push,variant=default,rotation=none]
+cmd item replace entity tester weapon.mainhand with createaddition:copper_spool
+wait 0.5
+bot use 1025 100 1025
+wait 0.5
+bot use 1028 100 1025 south main 0.8125 0.5 0.4375
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 1025 100 1025
+bot use 1028 100 1025 south main 0.1875 0.5 0.4375
+wait 0.5
+bot use 1031 100 1025
+await-cmd 8 nodes=1 healthy=true && createaddition_wire 1031 100 1025
+await-cmd 8 nodes=2 healthy=true && createaddition_wire 1028 100 1025
+cmd setblock 1029 100 1025 minecraft:redstone_block
+wait 2
+await-cmd 5 Test passed && execute if block 1028 100 1025 createaddition:redstone_relay[vertical=true,powered=false]
+await-cmd 5 block data: 0$ && data get block 1032 100 1025 energy
+cmd setblock 1029 100 1025 minecraft:air
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1028.5 100 1027.5
+await-cmd 8 nodes=2 healthy=true && createaddition_wire 1028 100 1025
+await-cmd 5 Test passed && execute if block 1028 100 1025 createaddition:redstone_relay[vertical=true,powered=false]
+await-cmd 5 block data: 0$ && data get block 1032 100 1025 energy
+cmd setblock 1028 101 1025 minecraft:redstone_block
+await-cmd 8 Test passed && execute if block 1028 100 1025 createaddition:redstone_relay[vertical=true,powered=true]
+await-cmd 30 block data: 5000$ && data get block 1032 100 1025 energy
+await-cmd 8 energy=0 .*rpm=0 && createaddition_energy 1024 100 1025
+await-cmd 8 nodes=1 healthy=true input=0 output=0 && createaddition_wire 1025 100 1025
+await-cmd 8 nodes=1 healthy=true input=0 output=0 && createaddition_wire 1031 100 1025
+cmd setblock 1028 101 1025 minecraft:air
+await-cmd 8 Test passed && execute if block 1028 100 1025 createaddition:redstone_relay[vertical=true,powered=false]
+cmd setblock 1028 99 1025 minecraft:redstone_block
+await-cmd 8 Test passed && execute if block 1028 100 1025 createaddition:redstone_relay[vertical=true,powered=true]
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1028.5 100 1027.5
+await-cmd 8 Test passed && execute if block 1028 100 1025 createaddition:redstone_relay[vertical=true,powered=true]
+await-cmd 8 nodes=2 healthy=true && createaddition_wire 1028 100 1025
+await-cmd 8 block data: 5000$ && data get block 1032 100 1025 energy
+cmd setblock 1028 99 1025 minecraft:stone
+await-cmd 8 Test passed && execute if block 1028 100 1025 createaddition:redstone_relay[vertical=true,powered=false]
+reject (?i)panicked|trapped|reservation refund failed|failed to register|dependencies missing
+bot quit
+stop

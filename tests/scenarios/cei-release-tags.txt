@@ -1,0 +1,93 @@
+# Released super-XP material tags and all three Blaze machines as smoking catalysts.
+# CDP's BlazeBlock uses its own blaze property (excluding NONE), so Create's
+# native BlazeBurnerBlock.HEAT_LEVEL guard does not exclude these machines.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2174.5 105 2176.5
+await-cmd 30 Test passed && execute if loaded 2168 99 2168 if loaded 2184 106 2184
+cmd fill 2168 99 2168 2184 99 2184 minecraft:stone
+cmd fill 2168 100 2168 2184 106 2184 minecraft:air
+cmd tp tester 2174.5 100 2175.5
+cmd clear tester
+cmd setblock 2180 100 2175 create_enchantment_industry:super_experience_block
+await-cmd 5 Test passed && execute if block 2180 100 2175 #c:storage_blocks
+await-cmd 5 Test passed && execute if block 2180 100 2175 #minecraft:beacon_base_blocks
+# Use Create's live tag registry, not /clear's static vanilla item predicate.
+cmd item replace entity tester hotbar.0 with create:attribute_filter[minecraft:custom_data={"create:attribute_filter":{Selection:"#c:storage_blocks"}}]
+cmd item replace entity tester weapon.offhand with create_enchantment_industry:super_experience_block
+bot hotbar 0
+wait 0.5
+bot use-item main
+await 5 Added #c:storage_blocks - Allow any - 1 rules
+cmd item replace entity tester hotbar.1 with create:attribute_filter[minecraft:custom_data={"create:attribute_filter":{Selection:"#c:nuggets"}}]
+cmd item replace entity tester weapon.offhand with create_enchantment_industry:super_experience_nugget
+bot hotbar 1
+wait 0.5
+bot use-item main
+await 5 Added #c:nuggets - Allow any - 1 rules
+cmd item replace entity tester weapon.offhand with minecraft:air
+# Real beacon base, not just the dynamic command tag.
+cmd fill 2179 99 2179 2181 99 2181 create_enchantment_industry:super_experience_block
+cmd setblock 2180 100 2180 minecraft:beacon
+await-cmd 15 block data: 1$ && data get block 2180 100 2180 Levels
+cmd setblock 2170 101 2170 create:creative_motor[facing=east]
+cmd setblock 2171 101 2170 create:encased_fan[facing=east]
+cmd setblock 2172 101 2170 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=north]
+cmd setblock 2174 100 2170 create:depot
+cmd setblock 2170 101 2174 create:creative_motor[facing=east]
+cmd setblock 2171 101 2174 create:encased_fan[facing=east]
+cmd setblock 2172 101 2174 create_enchantment_industry:blaze_forger[blaze=smouldering,facing=north]
+cmd data merge block 2172 101 2174 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:1}}},{TankContent:{}}]}
+cmd setblock 2174 100 2174 create:depot
+cmd setblock 2170 101 2178 create:creative_motor[facing=east]
+cmd setblock 2171 101 2178 create:encased_fan[facing=east]
+cmd setblock 2172 101 2178 create_enchantment_industry:classic_blaze_enchanter[blaze=smouldering,facing=north]
+cmd setblock 2174 100 2178 create:depot
+await-cmd 5 Test passed && execute if block 2172 101 2170 #create:fan_transparent if block 2172 101 2170 #create:fan_processing_catalysts/smoking
+await-cmd 5 Test passed && execute if block 2172 101 2174 #create:fan_transparent if block 2172 101 2174 #create:fan_processing_catalysts/smoking
+await-cmd 5 Test passed && execute if block 2172 101 2178 #create:fan_transparent if block 2172 101 2178 #create:fan_processing_catalysts/smoking
+await-cmd 5 Test passed && execute if block 2172 101 2174 create_enchantment_industry:blaze_forger[blaze=fading,facing=north]
+await-cmd 5 Speed=16\b && kinetics 2170 101 2170
+await-cmd 5 Speed=16\b && kinetics 2170 101 2174
+await-cmd 5 Speed=16\b && kinetics 2170 101 2178
+cmd kinetics 2170 101 2170 64
+cmd kinetics 2170 101 2174 64
+cmd kinetics 2170 101 2178 64
+await-cmd 5 Speed=64\b && kinetics 2171 101 2170
+await-cmd 5 Speed=64\b && kinetics 2171 101 2174
+await-cmd 5 Speed=64\b && kinetics 2171 101 2178
+cmd summon minecraft:item 2174.5 101.5 2170.5 {Item:{id:"minecraft:potato",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 2174.5 101.5 2174.5 {Item:{id:"minecraft:potato",count:2},PickupDelay:32767s}
+cmd summon minecraft:item 2174.5 101.5 2178.5 {Item:{id:"minecraft:potato",count:3},PickupDelay:32767s}
+await-cmd 10 block data: "minecraft:potato" && data get block 2174 100 2170 HeldItem.Item.id
+await-cmd 10 block data: "minecraft:potato" && data get block 2174 100 2174 HeldItem.Item.id
+await-cmd 10 block data: "minecraft:potato" && data get block 2174 100 2178 HeldItem.Item.id
+await-cmd 20 block data: "minecraft:baked_potato" && data get block 2174 100 2170 HeldItem.Item.id
+await-cmd 20 block data: "minecraft:baked_potato" && data get block 2174 100 2174 HeldItem.Item.id
+await-cmd 20 block data: "minecraft:baked_potato" && data get block 2174 100 2178 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2174 100 2170 HeldItem.Item.count
+await-cmd 5 block data: 2$ && data get block 2174 100 2174 HeldItem.Item.count
+await-cmd 5 block data: 3$ && data get block 2174 100 2178 HeldItem.Item.count
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 5 Test passed && execute if block 2180 100 2175 #minecraft:beacon_base_blocks
+await-cmd 5 Attribute: "#c:storage_blocks" && data get entity tester Inventory[{Slot:0b}].components
+await-cmd 5 Attribute: "#c:nuggets" && data get entity tester Inventory[{Slot:1b}].components
+await-cmd 15 block data: 1$ && data get block 2180 100 2180 Levels
+await-cmd 5 block data: "minecraft:baked_potato" && data get block 2174 100 2170 HeldItem.Item.id
+await-cmd 5 block data: "minecraft:baked_potato" && data get block 2174 100 2174 HeldItem.Item.id
+await-cmd 5 block data: "minecraft:baked_potato" && data get block 2174 100 2178 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2174 100 2170 HeldItem.Item.count
+await-cmd 5 block data: 2$ && data get block 2174 100 2174 HeldItem.Item.count
+await-cmd 5 block data: 3$ && data get block 2174 100 2178 HeldItem.Item.count
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

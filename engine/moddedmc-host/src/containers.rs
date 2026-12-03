@@ -36,9 +36,9 @@ use crate::{
 
 mod archive_insert;
 mod ground_insert;
-pub use archive_insert::ARCHIVE_INSERT;
 #[cfg(test)]
 pub use archive_insert::transfer as native_insert_transfer;
+pub use archive_insert::{ARCHIVE_INSERT, ARCHIVE_STACKED_INSERT};
 pub use ground_insert::GROUND_INSERT;
 #[cfg(test)]
 pub use ground_insert::debit;
@@ -939,6 +939,190 @@ pub static JOURNALED_INSERT: abi::JournaledContainerInsertV1 = abi::JournaledCon
     size: size_of::<abi::JournaledContainerInsertV1>(),
     register: crate::content::add_item_insert_plan,
     insert: insert_journaled,
+};
+
+pub fn commit_journal_extract(
+    path: &Path,
+    owner: String,
+    expected: &[u8],
+    item: &[u8],
+    edit: Edit,
+    storage: &mut impl Storage,
+) -> TransferOutcome {
+    let Some(offered) = read_stack(Str::new(item)) else {
+        return TransferOutcome::Rejected(ReplayError::Stale);
+    };
+    if offered.is_empty() || offered.item_count != 1 {
+        return TransferOutcome::Rejected(ReplayError::Stale);
+    }
+    let credited = if expected.is_empty() {
+        offered
+    } else {
+        let Some(mut current) = read_stack(Str::new(expected)) else {
+            return TransferOutcome::Rejected(ReplayError::Stale);
+        };
+        if current.is_empty()
+            || !current.are_items_and_components_equal(&offered)
+            || current.item_count >= current.get_max_stack_size()
+        {
+            return TransferOutcome::Rejected(ReplayError::Stale);
+        }
+        current.increment(1);
+        current
+    };
+    let Some(saved) = credited.to_nbt() else {
+        return TransferOutcome::Rejected(ReplayError::Stale);
+    };
+    let after = Nbt::from(saved).write_canonical().to_vec();
+    if after.len() > abi::MAX_STACK_BYTES {
+        return TransferOutcome::Rejected(ReplayError::Stale);
+    }
+    let transfer = Transfer {
+        id: uuid::Uuid::new_v4(),
+        edits: vec![
+            Edit {
+                target: Target::Archive(owner),
+                before: Some(expected.to_vec()),
+                after: Some(after),
+            },
+            edit,
+        ],
+    };
+    saved_data::commit_persisted_archive_transfer(path, &transfer, storage)
+}
+
+#[derive(Default)]
+struct PlannedExtraction {
+    entity: PlannedEntity,
+    stack: Option<Vec<u8>>,
+}
+
+unsafe extern "C" fn collect_extract_plan(ctx: *mut c_void, key: u64, bytes: Str) {
+    // SAFETY: the caller supplies a live PlannedExtraction for this synchronous sink.
+    let plan = unsafe { &mut *ctx.cast::<PlannedExtraction>() };
+    if key == 0 {
+        // SAFETY: the entity collector borrows the live nested plan.
+        unsafe { collect_plan((&raw mut plan.entity).cast(), key, bytes) };
+    } else if key != 1
+        || plan.stack.is_some()
+        || bytes.len == 0
+        || bytes.ptr.is_null()
+        || bytes.len > abi::MAX_STACK_BYTES
+    {
+        plan.entity.invalid = true;
+    } else {
+        // SAFETY: the bounded payload is borrowed until the sink returns.
+        plan.stack = Some(unsafe { bytes.bytes() }.to_vec());
+    }
+}
+
+fn journal_extract(
+    raw: WorldRef,
+    position: Pos,
+    face: u8,
+    slot: u32,
+    key: u64,
+    stack: Str,
+) -> Option<()> {
+    if stack.len > abi::MAX_STACK_BYTES || (stack.len != 0 && stack.ptr.is_null()) {
+        return None;
+    }
+    // SAFETY: the bounded destination preimage is borrowed for the ABI call.
+    let expected = unsafe { stack.bytes() };
+    let owner = saved_data::output_archive_key(key)?;
+    let handler = content_handler(raw, position, face)?;
+    if slot >= handler.outputs {
+        return None;
+    }
+    let callback = crate::content::item_extract_plan(Block::from_state_id(handler.state))?;
+    let world = &handler.world;
+    let server = world.server.upgrade()?;
+    let root = &world.level.level_folder.root_folder;
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let gate = world.try_entity_checkpoint()?;
+    let (before, _) =
+        world.with_block_checkpoint(&gate, handler.position, |checkpoint| checkpoint.snapshot())?;
+    drop(gate);
+    if before.state != handler.state || before.incarnation == 0 {
+        return None;
+    }
+    let image = Nbt::from(before.entity.clone()?).write_canonical();
+    if image.len() > abi::MAX_BLOCK_ENTITY_BYTES {
+        return None;
+    }
+    let mut plan = PlannedExtraction::default();
+    let sink = Sink {
+        ctx: (&raw mut plan).cast(),
+        put: collect_extract_plan,
+    };
+    // SAFETY: the pure callback borrows only these images and synchronous sink.
+    let accepted = dispatch_content(|| unsafe {
+        callback(
+            handler.state.as_u32(),
+            handler.face.to_index(),
+            slot,
+            Str::new(&image),
+            sink,
+        )
+    });
+    if !accepted || plan.entity.invalid {
+        return None;
+    }
+    let after = crate::content::read_nbt(&plan.entity.bytes?)?;
+    let item = plan.stack?;
+    let pos = [position.x, position.y, position.z];
+    let gate = world.try_entity_checkpoint()?;
+    let ((), change) = world.with_block_checkpoint(&gate, handler.position, |checkpoint| {
+        let (mut storage, edit) = LiveCellStorage::prepare(
+            &server,
+            checkpoint,
+            dimension,
+            pos,
+            before,
+            handler.state,
+            Some(after),
+            BlockStorage {
+                server: &server,
+                root,
+            },
+        )?;
+        match commit_journal_extract(
+            &saved_data::world_save_path(world),
+            owner,
+            expected,
+            &item,
+            edit?,
+            &mut storage,
+        ) {
+            TransferOutcome::Rejected(_) => None,
+            TransferOutcome::Applied => Some(()),
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("mod container extraction requires recovery")
+            }
+        }
+    })?;
+    drop(gate);
+    if let Some(change) = change {
+        change.publish(world);
+    }
+    Some(())
+}
+
+unsafe extern "C" fn extract_journaled(
+    raw: WorldRef,
+    position: Pos,
+    face: u8,
+    slot: u32,
+    key: u64,
+    stack: Str,
+) -> bool {
+    journal_extract(raw, position, face, slot, key, stack).is_some()
+}
+
+pub static JOURNALED_EXTRACT: abi::JournaledContainerExtractV1 = abi::JournaledContainerExtractV1 {
+    size: size_of::<abi::JournaledContainerExtractV1>(),
+    register: crate::content::add_item_extract_plan,
+    extract: extract_journaled,
 };
 
 #[cfg(test)]
