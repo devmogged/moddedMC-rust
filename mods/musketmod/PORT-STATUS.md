@@ -16,8 +16,9 @@ Implemented in code:
 
 Remaining parity:
 - No elapsed use progress callbacks or full-inventory atomic cartridge debit: partial reloads cancel rather than preserving source stages.
-- Player damage and allied damage are conservatively suppressed because the existing damage ABI does not check PvP/friendly-fire permissions. Mob damage is implemented; server runtime validation is pending.
-- Exact water entry, previous-frame hitbox fallback, deferred combined pellet damage, TNT priming, mob equipment/AI, dispenser cartridges, scoped zoom, source audio and client model predicates remain incomplete.
+- Player damage uses the native scoreboard friendly-fire admission and the world `minecraft:pvp` gamerule, failing closed if either permission is unavailable. Pumpkin's separate advanced server PvP configuration is not exposed by the mod ABI.
+- Swept water entry now applies the source fractional-tick drag, extinguishing and energy attenuation and cancels impacts beyond the shortened reach. Fluid clipping follows Pumpkin's full-cell fluid geometry; exact vanilla fluid surface height and lava entry remain incomplete.
+- Previous-frame hitbox fallback, deferred combined pellet damage (separate PR #1195), TNT priming, mob equipment/AI, dispenser cartridges, scoped zoom, source audio and client model predicates remain incomplete.
 - Live projectile state is process-local, not restart-persistent. Firing and ammo mutation are not a durable cross-world transaction. The host owns the controlled carrier lifecycle.
 - Source configuration overrides and full enchantment/loot parity remain incomplete. Native enchanting must use resolved supported/primary item tags and the per-enchantment additions instead of static vanilla item IDs; see HOST-REQUIREMENTS.md.
 
