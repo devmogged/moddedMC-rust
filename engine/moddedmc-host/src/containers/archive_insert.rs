@@ -233,7 +233,16 @@ unsafe extern "C" fn insert(
         return false;
     };
     // SAFETY: the caller borrows the world and archive descriptor for this call.
-    unsafe { insert_native(raw, position, face, Some((slot, expected)), offered, archive) }
+    unsafe {
+        insert_native(
+            raw,
+            position,
+            face,
+            Some((slot, expected)),
+            offered,
+            archive,
+        )
+    }
 }
 
 unsafe extern "C" fn insert_stacked(
