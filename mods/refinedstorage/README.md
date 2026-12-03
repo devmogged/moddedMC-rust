@@ -62,6 +62,12 @@ Disk Drives and Storage Blocks expose the v3.2.1 digital storage configuration:
 independent insertion and extraction priorities, insert/extract access modes,
 allow/block lists, fuzzy item matching, overflow voiding and ignore/high/low
 redstone operation. The nine filter slots copy the cursor without consuming it.
+Slot 50 switches between item ghosts and the fluid alternative for plain
+water/lava buckets. A fluid ghost matches its fluid ID and components (or just
+its ID in fuzzy mode), never the bucket item. Existing legacy bucket ghosts
+retain their previous dual matching until individually edited or cleared.
+Typed filters, selector mode and legacy compatibility survive restart and
+Configuration Card copying.
 Insertion checks the filter, while extraction checks access mode but not the
 insertion filter; insert-only resources remain visible. Higher priorities are
 visited first in each direction. Overflow voiding is effective only in allow-list
@@ -469,7 +475,7 @@ one exact-preimage player/block transaction. A bucket must fit entirely
 in one drive or storage block; cross-block partial transfers are pending
 #541. Other fluids' exact identifiers and component data are retained in
 storage, but their containers,
-external fluid providers, full fluid filtering and graphics remain pending.
+external fluid providers, additional fluid container types and graphics remain pending.
 Wireless deposit selection exchanges a supported filled bucket when the
 network has fluid capacity; wireless extraction uses the same whole-bucket
 operation. The exact remote slot, bucket edits and storage owner are committed

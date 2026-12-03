@@ -101,6 +101,7 @@ const STORAGE_EXTRACT_UP: u64 = 1607;
 const STORAGE_EXTRACT_DOWN: u64 = 1608;
 const STORAGE_CLEAR: u64 = 1609;
 const STORAGE_REMOVE: u64 = 1610;
+const STORAGE_RESOURCE: u64 = STORAGE_REMOVE + storage_policy::SLOTS as u64;
 const REMOVE_UPGRADE: u64 = 1500;
 const DETECTOR_STEP: u64 = 1510;
 const EXTERNAL_ALLOW: u64 = 600;
@@ -761,7 +762,22 @@ fn storage_controls(
         return false;
     };
     for (index, filter) in policy.filters.iter().enumerate() {
-        slots[9 + index] = filter.as_ref().map(|filter| filter.raw.clone());
+        slots[9 + index] = if let Some(fluid) = &policy.fluid_filters[index] {
+            let label = format!("Fluid: {}", fluid.id);
+            Stack::of(fluid_storage::bucket_item(fluid).unwrap_or("minecraft:bucket"))
+                .and_then(|item| decorated(&item, Some(&label), &[], false))
+        } else if policy.legacy_bucket(index) {
+            filter.as_ref().and_then(|item| {
+                decorated(
+                    item,
+                    Some("Legacy item/fluid bucket ghost (edit to select one type)"),
+                    &[],
+                    false,
+                )
+            })
+        } else {
+            filter.as_ref().map(|filter| filter.raw.clone())
+        };
         controls.push(Control {
             slot: (9 + index) as u8,
             tag: STORAGE_REMOVE + index as u64,
@@ -855,6 +871,17 @@ fn storage_controls(
             policy.redstone.name().into(),
         ),
         (
+            50,
+            STORAGE_RESOURCE,
+            "minecraft:bucket",
+            if policy.fluid_edit {
+                "Ghost input: fluid alternative"
+            } else {
+                "Ghost input: item"
+            }
+            .into(),
+        ),
+        (
             53,
             STORAGE_CLEAR,
             "minecraft:barrier",
@@ -873,7 +900,7 @@ fn storage_controls(
 
 fn storage_action(api: Runtime, ctx: &Action<'_>, site: Pos) -> bool {
     let tag = ctx.tag;
-    if !(STORAGE_ACCESS..STORAGE_REMOVE + storage_policy::SLOTS as u64).contains(&tag) {
+    if !(STORAGE_ACCESS..=STORAGE_RESOURCE).contains(&tag) {
         return false;
     }
     if (STORAGE_REMOVE..STORAGE_REMOVE + storage_policy::SLOTS as u64).contains(&tag) {
@@ -901,7 +928,8 @@ fn storage_action(api: Runtime, ctx: &Action<'_>, site: Pos) -> bool {
             STORAGE_EXTRACT_DOWN => {
                 policy.extract_priority = policy.extract_priority.saturating_sub(1)
             }
-            STORAGE_CLEAR => return policy.filters.clear(),
+            STORAGE_CLEAR => return policy.clear_filters(),
+            STORAGE_RESOURCE => policy.fluid_edit = !policy.fluid_edit,
             _ => return false,
         }
         true
