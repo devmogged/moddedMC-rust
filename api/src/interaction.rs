@@ -704,7 +704,7 @@ unsafe extern "C" fn use_item(
     })
 }
 
-/// A player right-clicking a mod mob or native actor, valid only during the callback.
+/// A player right-clicking an entity, valid only during the callback.
 pub struct UseMob<'a> {
     pub world: World<'a>,
     pub player: Option<Entity<'a>>,
@@ -1665,6 +1665,8 @@ impl Interaction {
     }
 
     /// Use this mod's content items on living entities, including vanilla mobs.
+    /// Call [crate::content::require] and [crate::entities::require] in the mod's startup
+    /// to make the world and entity handles available.
     /// The target is in `UseMob::mob`. Return Pass without side effects to allow
     /// the target's interaction. Success and Consume publish the changed hand.
     pub fn on_use_living(

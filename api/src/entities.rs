@@ -1265,7 +1265,7 @@ impl Entity<'_> {
 
     // The rest need `EntitiesExtension::Carriers`.
 
-    /// Vanilla `Entity.discard()`.
+    /// Vanilla `Entity.discard()`. Returns true only if this call claimed the removal.
     pub fn discard(self) -> bool {
         let Some(api) = self
             .api
