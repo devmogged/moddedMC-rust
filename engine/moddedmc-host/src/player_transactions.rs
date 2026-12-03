@@ -2396,7 +2396,7 @@ fn compare_block(
 ) -> Option<()> {
     let block = actor_block_edit(block)?;
     let server = world.server.upgrade()?;
-    if server.player_data_storage.save_root()? != &world.level.level_folder.root_folder
+    if *server.player_data_storage.save_root()? != world.level.level_folder.root_folder
         || player.get_entity().is_removed()
         || saved_data::external_checkpoint().is_some()
     {
