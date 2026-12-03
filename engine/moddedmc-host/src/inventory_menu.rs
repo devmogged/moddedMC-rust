@@ -745,6 +745,7 @@ mod registration_tests {
             mob_ai: std::collections::BTreeMap::default(),
             saved_keys: Vec::new(),
             player_death: None,
+            player_damage: None,
             brewed_potion: None,
             pre_actions: crate::interaction::PreActions::default(),
             projectile_impact: None,

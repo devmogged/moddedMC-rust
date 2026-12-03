@@ -1025,6 +1025,20 @@ Create content-tick callback). Do not read a world in `Mod::start`; do not persi
 handles across restarts. Use SDK `saved_data::{require, SavedData, Key}`. A server lacking
 the named table fails the mod's `start` requirement without changing ABI major 1.
 
+## Player damage (`moddedmc:player_damage` v1)
+
+Require `player_damage::require()` during mod start. The independent 64-bit
+table is 24 bytes: size at byte 0, `on_pre_damage` at byte 8, and
+`last_damage_type` at byte 16. A mod may register one global synchronous
+callback with a borrowed world, player and exact incoming damage registry key
+(including datapack types). Returning true rejects the hit before health,
+armor wear and hurt cooldown change; dispatch stops at the first veto.
+The callback is independent of equipped items and applies to unarmored players.
+`last_damage_type` copies the player's previous damage registry key through
+the supplied sink, returning false if absent or expired (40 ticks).
+During a pre-damage callback this is still the previous hit, not the incoming
+key; a veto does not replace it.
+
 ## Player death drops (`moddedmc:player_death` v1)
 
 `on_drops(reg, callback)` stages one callback per mod. Call it through

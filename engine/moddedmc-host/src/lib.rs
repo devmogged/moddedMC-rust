@@ -47,6 +47,7 @@ mod native;
 mod native_entity;
 mod pack_screen;
 mod player_actions;
+mod player_damage;
 mod player_death;
 mod player_transactions;
 mod resources;
@@ -179,6 +180,7 @@ pub struct Staging<'a> {
     mob_ai: std::collections::BTreeMap<String, mob_ai::TypeAi>,
     saved_keys: Vec<(u64, String)>,
     player_death: Option<abi::PlayerDeathCallback>,
+    player_damage: Option<abi::PlayerPreDamageFn>,
     brewed_potion: Option<abi::BrewedPotionFn>,
     pre_actions: interaction::PreActions,
     projectile_impact: Option<abi::ProjectileImpactFn>,
@@ -620,6 +622,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         ai,
         saved_keys,
         player_death_callback,
+        player_damage_callback,
         brewed_potion_callback,
         pre_actions,
         projectile_impact_callback,
@@ -659,6 +662,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             mob_ai: std::collections::BTreeMap::new(),
             saved_keys: Vec::new(),
             player_death: None,
+            player_damage: None,
             brewed_potion: None,
             pre_actions: interaction::PreActions::default(),
             projectile_impact: None,
@@ -697,6 +701,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.mob_ai,
             staging.saved_keys,
             staging.player_death,
+            staging.player_damage,
             staging.brewed_potion,
             staging.pre_actions,
             staging.projectile_impact,
@@ -757,6 +762,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     mob_ai::register(ai);
     saved_data::register(module.id, saved_keys);
     player_death::register(module.id, player_death_callback);
+    player_damage::register(player_damage_callback);
     interaction::register_brewed_potion(brewed_potion_callback);
     interaction::register_pre_actions(&pre_actions);
     entities::register_projectile_impact(projectile_impact_callback);
