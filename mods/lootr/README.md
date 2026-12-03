@@ -57,10 +57,17 @@ must leave the original block and its table untouched. The source explicitly
 clears the table before replacement to avoid duplicate generated drops.
 Scanning every position on every tick is not a substitute.
 
-The mod callback now maps vanilla chest, trapped chest, barrel and both
-waxed/unwaxed copper states to their matching Lootr state. The engine
-transaction currently covers single ordinary chests; other variants need
+The mod callback consults the released `lootr:convert/*` block tags in
+provider priority order (trapped chest +10, ordinary chest -10, other
+providers 0 in Fabric service order). Datapacks can remove a candidate
+from its default provider or select another supported chest provider.
+The selected state preserves facing and the same-family flag; an unsupported
+destination or cross-family mapping is declined without touching the source.
+The engine transaction currently covers single ordinary chests; other variants need
 the corresponding host-side eligible-container support and live verification.
+The released block-entity blacklist data is included, but its registry is
+not yet queryable by the host (#977). Structure-tag evaluation requires
+structure identity and bounding-box queries (#974).
 Team UUIDs, full lock predicates, richer text components, actual opener
 signals, visuals, structure/table filtering and break rules remain pending.
 

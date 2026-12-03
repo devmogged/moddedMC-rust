@@ -921,7 +921,7 @@ fn convert(candidate: Candidate<'_>) -> Decision {
     let Some(api) = API.get() else {
         return Decision::Defer;
     };
-    let Some(state) = variants::converted(api.content, candidate.state) else {
+    let Some(state) = variants::converted(api.content, api.tags, candidate.state) else {
         return Decision::Pass;
     };
     let Ok(metadata) = fastnbt::from_bytes::<ChestData>(candidate.nbt) else {
