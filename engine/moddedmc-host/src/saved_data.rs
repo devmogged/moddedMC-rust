@@ -1919,7 +1919,7 @@ mod tests {
         record.put_compound("Item", stack);
         let image = crate::menu_checkpoint::transfer::entity::encode("", id, &record).unwrap();
         let mut disk = DiskImages {
-            values: HashMap::from([(target.clone(), image.clone())]),
+            values: HashMap::from([(target.clone(), image)]),
             fail_after: Some(0),
             ..DiskImages::default()
         };
