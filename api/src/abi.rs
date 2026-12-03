@@ -567,7 +567,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, set_block_itemless), 128);
         assert_eq!(offset_of!(ContentV1, allow_sneak_use), 136);
         assert_eq!(offset_of!(ContentV1, on_comparator_output), 144);
-        assert_eq!(size_of::<ContentV1>(), 152);
+        assert_eq!(offset_of!(ContentV1, set_model_position_noise_tint), 152);
+        assert_eq!(size_of::<ContentV1>(), 160);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1194,6 +1195,28 @@ pub struct ContentMaterialDefinition {
     pub override_hardness: bool,
 }
 
+/// Maximum octave count accepted by `set_model_position_noise_tint`.
+pub const MODEL_TINT_NOISE_MAX_OCTAVES: usize = 16;
+
+/// Declarative position-noise-to-HSB model tint evaluated by the companion.
+/// `item_fallback`: 0 uses `item_rgb`; 1 samples the targeted block, then the
+/// local player's block position, and finally `item_rgb` when no position exists.
+#[repr(C)]
+pub struct ContentModelPositionNoiseTint {
+    pub seed: i64,
+    pub octave_count: u8,
+    pub octaves: [i8; MODEL_TINT_NOISE_MAX_OCTAVES],
+    pub position_scale: f32,
+    pub domain_warp: f32,
+    pub vertical_phase: f32,
+    pub hue_scale: f32,
+    pub hue_offset: f32,
+    pub saturation: f32,
+    pub brightness: f32,
+    pub item_fallback: u8,
+    pub item_rgb: u32,
+}
+
 #[repr(C)]
 pub struct ContentV1 {
     pub size: usize,
@@ -1251,6 +1274,13 @@ pub struct ContentV1 {
     /// Enable live comparator output for every state of a staged block.
     pub on_comparator_output:
         unsafe extern "C" fn(reg: Reg, block: Str, callback: ContentComparatorOutput) -> i32,
+    /// Appended. Register a generic position-noise HSB model tint for one index.
+    pub set_model_position_noise_tint: unsafe extern "C" fn(
+        reg: Reg,
+        block: Str,
+        index: u8,
+        definition: *const ContentModelPositionNoiseTint,
+    ) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);

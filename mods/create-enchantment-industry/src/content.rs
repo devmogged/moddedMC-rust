@@ -99,6 +99,8 @@ impl Mod for EnchantmentIndustry {
             .require_extension(moddedmc_api::entities::EntitiesExtension::Player)?;
         moddedmc_api::entities::require()?
             .require_extension(moddedmc_api::entities::EntitiesExtension::MayBuild)?;
+        crate::effective_enchantments::require()?;
+        crate::processing_config::load();
         crate::disenchant::require()?;
         let _ = ITEMS_API.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
@@ -109,6 +111,7 @@ impl Mod for EnchantmentIndustry {
         crate::experience_lantern::require(content)?;
         crate::printer::require(content)?;
         crate::blaze_fuel::require(content)?;
+        crate::lightning_charge::require(content)?;
         let _ = CONTENT.set(content);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
@@ -184,6 +187,7 @@ impl Mod for EnchantmentIndustry {
             *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
             registry,
         )?;
+        crate::lightning_charge::register(registry)?;
         INTERACTION
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?

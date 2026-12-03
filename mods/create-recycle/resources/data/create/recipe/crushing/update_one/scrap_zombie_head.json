@@ -1,0 +1,29 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:zombie_head"
+    }
+  ],
+  "results": [
+    {
+      "count": 2,
+      "id": "minecraft:rotten_flesh"
+    },
+    {
+      "chance": 0.5,
+      "count": 2,
+      "id": "minecraft:rotten_flesh"
+    },
+    {
+      "count": 6,
+      "id": "minecraft:bone_meal"
+    },
+    {
+      "chance": 0.5,
+      "count": 6,
+      "id": "minecraft:bone_meal"
+    }
+  ],
+  "processing_time": 100
+}

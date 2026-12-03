@@ -1,0 +1,21 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:end_crystal"
+    }
+  ],
+  "results": [
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:ghast_tear"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:ender_eye"
+    }
+  ],
+  "processing_time": 100
+}

@@ -1,0 +1,16 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "tag": "create:scrap_banner_patterns"
+    }
+  ],
+  "results": [
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:paper"
+    }
+  ],
+  "processing_time": 100
+}

@@ -107,7 +107,8 @@ impl Config {
     pub fn blast(self, ammo: Ammunition) -> f32 {
         match ammo {
             Ammunition::Cobble => self.catapult_cobble_destruction,
-            Ammunition::ExplosivePot => self.explosion_pot_destruction,
+            // The release's owner-taking constructor (used by the catapult)
+            // fixes explosive pots at 3.5; only its entity factory reads config.
             _ => ammo.blast_power(),
         }
     }
@@ -135,7 +136,7 @@ mod tests {
         assert_eq!(config.damage(Ammunition::Cobble), 100.0);
         assert_eq!(config.damage(Ammunition::BallistaBolt), 30.0);
         assert_eq!(config.blast(Ammunition::Cobble), 64.0);
-        assert_eq!(config.blast(Ammunition::ExplosivePot), 7.0);
+        assert_eq!(config.blast(Ammunition::ExplosivePot), 3.5);
         assert_eq!(config.fire_radius(Ammunition::FirePot), 0);
         for invalid in [
             r#"{"catapultHealth":-1}"#,

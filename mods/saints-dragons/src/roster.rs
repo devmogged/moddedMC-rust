@@ -220,6 +220,36 @@ pub fn melee_base(name: &str, juvenile: bool) -> Option<f64> {
 }
 
 impl Species {
+    /// DragonHappinessComponent.updateSpeedModifiers uses a permanent
+    /// MULTIPLY_TOTAL modifier, removing it for wild or happy dragons.
+    fn flight_happiness_modifier(&self, happiness: Option<u8>) -> Option<f64> {
+        self.flight?;
+        crate::hunger::DRAGONS
+            .contains(&self.name)
+            .then(|| crate::hunger::speed_multiplier(happiness.unwrap_or(100)) - 1.0)
+    }
+
+    fn apply_flight_happiness(&self, mob: Entity<'_>) {
+        if let Some(modifiers) = crate::ATTRIBUTE_MODIFIERS.get()
+            && let Some(amount) = self.flight_happiness_modifier(taming::happiness(mob))
+        {
+            const ATTRIBUTE: &str = "minecraft:flying_speed";
+            const ID: &str = "saintsdragons:happiness_slow_fly";
+            if amount == 0.0 {
+                modifiers.remove(mob, ATTRIBUTE, ID);
+            } else {
+                modifiers.set(
+                    mob,
+                    ATTRIBUTE,
+                    ID,
+                    amount,
+                    moddedmc_api::mobs::AttributeOperation::AddMultipliedTotal,
+                    true,
+                );
+            }
+        }
+    }
+
     /// Release createAttributes and dragon_attribute config defaults. A carrier can have
     /// attributes the Java creature lacks; explicitly neutralize those instead of inheriting
     /// the ravager/spider's combat statistics.
@@ -1092,6 +1122,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             crate::wild::tick_state(world, mob);
         }
         crate::hunger::tick(world, mob, species.speed, None, name);
+        species.apply_flight_happiness(mob);
     }
     if crate::hunger::DRAGONS.contains(&name) {
         taming::regrow(mob);
@@ -1340,6 +1371,31 @@ fn stegonaut_baby_clip(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn happiness_modifies_every_roster_dragon_flying_attribute() {
+        for species in SPECIES {
+            let flying = matches!(
+                species.name,
+                "raevyx" | "ignivorus" | "volitans" | "nulljaw"
+            );
+            for (happiness, amount) in [
+                (None, 0.0),
+                (Some(100), 0.0),
+                (Some(60), 0.0),
+                (Some(45), -0.25),
+                (Some(30), -0.5),
+                (Some(0), -0.5),
+            ] {
+                assert_eq!(
+                    species.flight_happiness_modifier(happiness),
+                    flying.then_some(amount),
+                    "{}: {happiness:?}",
+                    species.name
+                );
+            }
+        }
+    }
 
     #[test]
     fn nulljaw_movement_uses_three_axis_threshold_and_mounted_pose() {

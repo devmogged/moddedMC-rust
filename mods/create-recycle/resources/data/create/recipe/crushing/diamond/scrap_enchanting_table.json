@@ -1,0 +1,25 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:enchanting_table"
+    }
+  ],
+  "results": [
+    {
+      "count": 2,
+      "id": "minecraft:obsidian"
+    },
+    {
+      "chance": 0.25,
+      "count": 1,
+      "id": "create_crush_everything:diamond_shard"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:book"
+    }
+  ],
+  "processing_time": 100
+}

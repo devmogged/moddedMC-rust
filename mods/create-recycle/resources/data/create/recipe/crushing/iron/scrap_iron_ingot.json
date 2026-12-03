@@ -1,0 +1,15 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:iron_ingot"
+    }
+  ],
+  "results": [
+    {
+      "count": 9,
+      "id": "minecraft:iron_nugget"
+    }
+  ],
+  "processing_time": 100
+}

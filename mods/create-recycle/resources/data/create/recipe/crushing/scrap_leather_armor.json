@@ -1,0 +1,20 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "tag": "create:scrap_leather_armor"
+    }
+  ],
+  "results": [
+    {
+      "count": 1,
+      "id": "minecraft:leather"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:leather"
+    }
+  ],
+  "processing_time": 200
+}

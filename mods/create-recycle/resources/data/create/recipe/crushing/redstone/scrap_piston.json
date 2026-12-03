@@ -1,0 +1,28 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:piston"
+    }
+  ],
+  "results": [
+    {
+      "count": 2,
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "count": 2,
+      "id": "minecraft:stick"
+    },
+    {
+      "count": 2,
+      "id": "minecraft:iron_nugget"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:redstone"
+    }
+  ],
+  "processing_time": 100
+}

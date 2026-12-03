@@ -13,7 +13,7 @@ use crate::{EFFECTS, ENTITIES, MOBS, taming};
 
 pub const MAX: i32 = 100;
 const DATA: &str = "saintsdragons:hunger";
-/// Happiness and periodic attribute refresh keep their existing cadence.
+/// Periodic attribute refresh cadence, independent of care timers.
 const HAPPINESS_STEP: i32 = 20;
 const DECAY_INTERVAL: i32 = 4800;
 const STARVE_INTERVAL: i32 = 80;
@@ -101,6 +101,25 @@ impl Hunger {
             }
         }
     }
+
+    // DragonHappinessComponent.tick: use the current hunger on each loaded
+    // tick and retain accumulated decay while happiness is zero.
+    fn tick_happiness(&mut self, enabled: bool, happiness: u8) -> i32 {
+        if !enabled {
+            self.happiness_decay = 0;
+            return 0;
+        }
+        let step = match self.hunger {
+            ..=30 => 4,
+            31..=60 => 2,
+            _ => 1,
+        };
+        self.happiness_decay = self.happiness_decay.saturating_add(step);
+        let cycles = (self.happiness_decay / HAPPINESS_INTERVAL)
+            .min(i32::from(happiness.div_ceil(HAPPINESS_DECAY as u8)));
+        self.happiness_decay -= cycles * HAPPINESS_INTERVAL;
+        cycles * HAPPINESS_DECAY
+    }
 }
 
 // The happiness each dragon's speed was last set for; keeps attribute writes to changes.
@@ -186,31 +205,16 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, speed: f64, flying: Option<f64>, 
     let refresh = tick_count()
         .wrapping_add(mob.id() as u64)
         .is_multiple_of(HAPPINESS_STEP as u64);
-    if refresh {
-        let happiness = if taming::is_tamed(mob) {
-            if crate::config::gameplay("happinessDecayEnabled") {
-                state.happiness_decay += HAPPINESS_STEP
-                    * match state.hunger {
-                        ..=30 => 4,
-                        31..=60 => 2,
-                        _ => 1,
-                    };
-            } else {
-                state.happiness_decay = 0;
-            }
-            let mut drop = 0;
-            while state.happiness_decay >= HAPPINESS_INTERVAL {
-                state.happiness_decay -= HAPPINESS_INTERVAL;
-                drop += HAPPINESS_DECAY;
-            }
-            if drop > 0 {
-                taming::add_happiness(mob, -drop)
-            } else {
-                taming::happiness(mob)
-            }
+    let happiness = taming::happiness(mob).map(|happiness| {
+        let drop =
+            state.tick_happiness(crate::config::gameplay("happinessDecayEnabled"), happiness);
+        if drop > 0 {
+            taming::add_happiness(mob, -drop).unwrap_or(happiness)
         } else {
-            None
-        };
+            happiness
+        }
+    });
+    if refresh {
         // An untamed dragon runs at full speed (`clearSpeedModifiers`).
         let flying = flying
             .map(|base| crate::dragon_config::attribute(species, "minecraft:flying_speed", base));
@@ -370,5 +374,39 @@ mod tests {
         assert_eq!(speed_multiplier(100), 1.0);
         assert_eq!(speed_multiplier(45), 0.75);
         assert_eq!(speed_multiplier(10), 0.5);
+    }
+
+    #[test]
+    fn happiness_decay_counts_each_loaded_tick_at_its_actual_hunger() {
+        let mut state = Hunger {
+            happiness_decay: HAPPINESS_INTERVAL - 7,
+            ..Hunger::default()
+        };
+        assert_eq!(state.tick_happiness(true, 100), 0);
+        state.hunger = 60;
+        assert_eq!(state.tick_happiness(true, 100), 0);
+        state.hunger = 30;
+        assert_eq!(state.tick_happiness(true, 100), 2);
+        assert_eq!(state.happiness_decay, 0);
+        assert_eq!(state.tick_happiness(true, 98), 0);
+        assert_eq!(state.happiness_decay, 4);
+        assert_eq!(state.tick_happiness(false, 98), 0);
+        assert_eq!(state.happiness_decay, 0);
+    }
+
+    #[test]
+    fn zero_happiness_preserves_decay_until_happiness_returns() {
+        let mut state = Hunger {
+            happiness_decay: HAPPINESS_INTERVAL * 3 - 1,
+            ..Hunger::default()
+        };
+        assert_eq!(state.tick_happiness(true, 0), 0);
+        assert_eq!(state.happiness_decay, HAPPINESS_INTERVAL * 3);
+        assert_eq!(state.tick_happiness(true, 3), 4);
+        assert_eq!(state.happiness_decay, HAPPINESS_INTERVAL + 1);
+        assert_eq!(state.tick_happiness(true, 0), 0);
+        assert_eq!(state.happiness_decay, HAPPINESS_INTERVAL + 2);
+        assert_eq!(state.tick_happiness(true, 8), 2);
+        assert_eq!(state.happiness_decay, 3);
     }
 }

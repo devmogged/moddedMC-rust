@@ -228,7 +228,7 @@ fn clear(world: World<'_>, body: EntityBody, shift: [f64; 3], travel: [f64; 3]) 
 }
 
 /// DragonFlightSpace.corridorClear: exact swept block shapes every four blocks.
-fn corridor(world: World<'_>, body: EntityBody, from: [f64; 3], to: [f64; 3]) -> bool {
+pub(super) fn corridor(world: World<'_>, body: EntityBody, from: [f64; 3], to: [f64; 3]) -> bool {
     let delta = offset(to, from);
     if !delta.iter().all(|v| v.is_finite()) || length_squared(delta) > 256.0 * 256.0 {
         return false;

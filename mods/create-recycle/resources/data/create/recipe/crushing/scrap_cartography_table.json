@@ -1,0 +1,25 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:cartography_table"
+    }
+  ],
+  "results": [
+    {
+      "count": 2,
+      "id": "minecraft:stick"
+    },
+    {
+      "chance": 0.5,
+      "count": 2,
+      "id": "minecraft:stick"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:paper"
+    }
+  ],
+  "processing_time": 100
+}

@@ -20,9 +20,7 @@ cmd item replace entity tester hotbar.0 with create:oak_window
 wait 0.5
 bot place 2720 100 2720 up
 await-cmd 8 ^Test passed$ && execute if block 2720 101 2720 create:oak_window
-bot expect entity minecraft:item_display near 2720.5 101.5 2720.5 within 0.05 count 1
-wait 0.4
-expect \[bot\] expect entity ok minecraft:item_display
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2720.5,y=101.5,z=2720.5,distance=..0.05,limit=1]
 cmd recipe give tester create:oak_window
 wait 0.3
 expect Unlocked 1 recipe

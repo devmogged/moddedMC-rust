@@ -154,6 +154,7 @@ struct State {
     breath_lost_ticks: i32,
     breath_alignment_ticks: i32,
     breath_blocked_ticks: i32,
+    breath_grace_tick: Option<i64>,
 }
 #[derive(Default, Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
 #[serde(default)]
@@ -388,6 +389,7 @@ impl State {
         self.breath_lost_ticks = 0;
         self.breath_alignment_ticks = 0;
         self.breath_blocked_ticks = 0;
+        self.breath_grace_tick = None;
         self.breath_visual_direction = None;
         self.breath_aim_target = None;
         self.fire_target = None;
@@ -395,22 +397,25 @@ impl State {
         self.breath_opening_emitted = false;
     }
 
-    fn breath_grace(&mut self, aligned: bool, blocked: bool) -> bool {
-        self.breath_lost_ticks = if aligned {
-            0
-        } else {
-            self.breath_lost_ticks + 1
-        };
-        self.breath_alignment_ticks = if !aligned && !blocked {
-            self.breath_alignment_ticks + 1
-        } else {
-            0
-        };
-        self.breath_blocked_ticks = if blocked {
-            self.breath_blocked_ticks + 1
-        } else {
-            0
-        };
+    fn breath_grace(&mut self, aligned: bool, blocked: bool, tick: i64) -> bool {
+        if self.breath_grace_tick != Some(tick) {
+            self.breath_grace_tick = Some(tick);
+            self.breath_lost_ticks = if aligned {
+                0
+            } else {
+                self.breath_lost_ticks + 1
+            };
+            self.breath_alignment_ticks = if !aligned && !blocked {
+                self.breath_alignment_ticks + 1
+            } else {
+                0
+            };
+            self.breath_blocked_ticks = if blocked {
+                self.breath_blocked_ticks + 1
+            } else {
+                0
+            };
+        }
         self.breath_alignment_ticks < 20
             && self.breath_blocked_ticks < 12
             && self.breath_lost_ticks < 32
@@ -730,7 +735,7 @@ fn ai_breath_outcome(
         }
     }
     let shot = ai_breath_shot(world, mob, s, id, visible, 96.0)?;
-    if s.breath_grace(shot.0, shot.1) {
+    if s.breath_grace(shot.0, shot.1, now()) {
         None
     } else if shot.1 && !shot.2 {
         Some(Outcome::Blocked)
@@ -3909,20 +3914,35 @@ mod tests {
         s.breath_used = 144.1;
         assert!(!s.can_start_ai_breath());
         s.breath_used = 0.0;
-        for _ in 0..11 {
-            assert!(s.breath_grace(false, true));
+        for tick in 0..11 {
+            assert!(s.breath_grace(false, true, tick));
         }
-        assert!(!s.breath_grace(false, true));
-        assert!(s.breath_grace(true, false));
-        for _ in 0..19 {
-            assert!(s.breath_grace(false, false));
+        assert!(!s.breath_grace(false, true, 11));
+        assert!(s.breath_grace(true, false, 12));
+        for tick in 13..32 {
+            assert!(s.breath_grace(false, false, tick));
         }
-        assert!(!s.breath_grace(false, false));
-        assert!(s.breath_grace(true, false));
-        for _ in 0..31 {
-            assert!(s.breath_grace(false, s.breath_lost_ticks % 2 == 0));
+        assert!(!s.breath_grace(false, false, 32));
+        assert!(s.breath_grace(true, false, 33));
+        for tick in 34..65 {
+            assert!(s.breath_grace(false, s.breath_lost_ticks % 2 == 0, tick));
         }
-        assert!(!s.breath_grace(false, true));
+        assert!(!s.breath_grace(false, true, 65));
+    }
+
+    #[test]
+    fn repeated_breath_assessments_only_consume_grace_once_per_tick() {
+        let mut s = State::default();
+        for tick in 0..11 {
+            assert!(s.breath_grace(false, true, tick));
+            assert!(s.breath_grace(false, false, tick));
+            assert!(s.breath_grace(true, false, tick));
+        }
+        assert_eq!(s.breath_blocked_ticks, 11);
+        assert_eq!(s.breath_alignment_ticks, 0);
+        assert!(!s.breath_grace(false, true, 11));
+        assert!(!s.breath_grace(true, false, 11));
+        assert!(s.breath_grace(true, false, 12));
     }
     #[test]
     fn breath_readiness_uses_mouth_range_and_covered_target_edge() {
