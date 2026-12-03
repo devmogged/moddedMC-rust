@@ -3045,6 +3045,8 @@ pub const EQUIPPED_ARCHIVE_TRANSACTION: &str = "moddedmc:equipped_archive_transa
 pub struct EquippedArchiveTransactionV1 {
     pub size: usize,
     pub compare: unsafe extern "C" fn(WorldRef, EntityRef, *const ArchiveItemEdit) -> bool,
+    /// Opt-in compare during legacy or phased content item-use callbacks.
+    pub compare_item_use: unsafe extern "C" fn(WorldRef, EntityRef, *const ArchiveItemEdit) -> bool,
 }
 
 #[repr(C)]

@@ -697,18 +697,19 @@ impl ItemBehaviour for ItemUse {
             pitch,
         };
         // SAFETY: the stack is a local copy and the world, player and context outlive the call.
-        let result = with_borrowed_hand(player, || unsafe {
-            callback(
-                ptr::from_ref(world.as_ref()).cast(),
-                ptr::from_ref(&entity).cast(),
-                ptr::from_mut(&mut stack).cast(),
-                &raw const context,
-            )
-        });
-        if matches!(result, abi::USE_SUCCESS | abi::USE_CONSUME) {
+        let (result, committed) =
+            with_item_hands(player, hand, &mut stack, None, |stack, _| unsafe {
+                callback(
+                    ptr::from_ref(world.as_ref()).cast(),
+                    ptr::from_ref(&entity).cast(),
+                    stack.cast(),
+                    &raw const context,
+                )
+            });
+        if !committed && matches!(result, abi::USE_SUCCESS | abi::USE_CONSUME) {
             inventory.set_stack_in_hand(hand, stack);
         }
-        result != abi::USE_PASS
+        committed || result != abi::USE_PASS
     }
 
     fn content_use(
@@ -782,25 +783,33 @@ impl ItemBehaviour for ItemUse {
         };
         let entity: &dyn EntityBase = player;
         // SAFETY: both stacks are disjoint locals and the other values are borrowed for this call.
-        let result = with_borrowed_hand(player, || unsafe {
-            callback(
-                ptr::from_ref(world.as_ref()).cast(),
-                ptr::from_ref(&entity).cast(),
-                ptr::from_mut(&mut held).cast(),
-                ptr::from_mut(&mut other).cast(),
-                &raw const context,
-            )
-        });
+        let (result, committed) = with_item_hands(
+            player,
+            hand,
+            &mut held,
+            Some(&mut other),
+            |held, other| unsafe {
+                callback(
+                    ptr::from_ref(world.as_ref()).cast(),
+                    ptr::from_ref(&entity).cast(),
+                    held.cast(),
+                    other.cast(),
+                    &raw const context,
+                )
+            },
+        );
         if result == 0 {
-            return false;
+            return committed;
         }
-        if !other.are_items_and_components_equal(&other_before)
-            || other.item_count != other_before.item_count
+        if !committed
+            && (!other.are_items_and_components_equal(&other_before)
+                || other.item_count != other_before.item_count)
         {
             inventory.set_stack_in_hand(other_hand, other);
         }
-        if !held.are_items_and_components_equal(&held_before)
-            || held.item_count != held_before.item_count
+        if !committed
+            && (!held.are_items_and_components_equal(&held_before)
+                || held.item_count != held_before.item_count)
         {
             inventory.set_stack_in_hand(hand, held.clone());
         }
@@ -1146,6 +1155,7 @@ impl TransactionHand {
 
 thread_local! {
     static HAND_USE: Cell<Option<HandUse>> = const { Cell::new(None) };
+    static ITEM_HANDS: Cell<Option<ItemHands>> = const { Cell::new(None) };
     // Track every pending hand writeback, including callbacks that do not
     // use the offer-or-drop hand-copy bridge and nested callbacks.
     static BORROWED_HANDS: RefCell<Vec<BorrowedHand>> = const { RefCell::new(Vec::new()) };
@@ -1188,9 +1198,105 @@ impl Drop for BorrowedHandGuard {
     }
 }
 
-fn with_borrowed_hand<R>(player: &Player, callback: impl FnOnce() -> R) -> R {
+#[derive(Clone, Copy)]
+pub struct ItemHands {
+    player: *const Player,
+    held: TransactionHand,
+    other: Option<TransactionHand>,
+}
+
+impl ItemHands {
+    pub fn contains(self, slot: usize) -> bool {
+        self.held.slot == slot || self.other.is_some_and(|hand| hand.slot == slot)
+    }
+
+    pub fn matches(self, player: &Player, slot: usize, expected: &ItemStack) -> bool {
+        self.held.matches(player, slot, expected)
+            && self
+                .other
+                .is_none_or(|hand| hand.matches(player, slot, expected))
+    }
+
+    pub fn mirror(self, slot: usize, replacement: &ItemStack) {
+        self.held.mirror(slot, replacement);
+        if let Some(other) = self.other {
+            other.mirror(slot, replacement);
+        }
+    }
+
+    fn matches_live(self, player: &Player) -> bool {
+        [Some(self.held), self.other]
+            .into_iter()
+            .flatten()
+            .all(|hand| {
+                hand.matches(
+                    player,
+                    hand.slot,
+                    &player.inventory().get_stack_in_hand(hand.hand),
+                )
+            })
+    }
+}
+
+fn with_item_hands<R>(
+    player: &Player,
+    hand: Hand,
+    held: &mut ItemStack,
+    other: Option<&mut ItemStack>,
+    callback: impl FnOnce(*mut ItemStack, *mut ItemStack) -> R,
+) -> (R, bool) {
     let _guard = BorrowedHandGuard::new(player);
-    callback()
+    let committed = Cell::new(false);
+    let selected = usize::from(player.inventory().get_selected_slot());
+    let transaction = |hand, stack| TransactionHand {
+        slot: match hand {
+            Hand::Right => selected,
+            Hand::Left => {
+                pumpkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT
+            }
+        },
+        hand,
+        stack,
+        committed: &raw const committed,
+    };
+    let held = ptr::from_mut(held);
+    let other = other.map(ptr::from_mut);
+    let previous = ITEM_HANDS.replace(Some(ItemHands {
+        player: ptr::from_ref(player),
+        held: transaction(hand, held),
+        other: other.map(|stack| {
+            transaction(
+                match hand {
+                    Hand::Right => Hand::Left,
+                    Hand::Left => Hand::Right,
+                },
+                stack,
+            )
+        }),
+    }));
+    let result = callback(held, other.unwrap_or(ptr::null_mut()));
+    ITEM_HANDS.set(previous);
+    (result, committed.get())
+}
+
+/// Only the new journal opt-in may consume the staged item-use hands.
+pub fn transaction_item_hands(player: &Player) -> Option<ItemHands> {
+    let hands = ITEM_HANDS
+        .get()
+        .filter(|hands| ptr::eq(hands.player, player))?;
+    if hands.held.committed()
+        || !BORROWED_HANDS.with_borrow(|borrowed| {
+            borrowed
+                .iter()
+                .filter(|entry| ptr::eq(entry.player, player))
+                .count()
+                == 1
+        })
+        || !hands.matches_live(player)
+    {
+        return None;
+    }
+    Some(hands)
 }
 
 pub fn has_staged_hand_use(player: &Player) -> bool {
@@ -1200,6 +1306,7 @@ pub fn has_staged_hand_use(player: &Player) -> bool {
 pub enum TransactionAccess {
     Live,
     Block(TransactionHand),
+    Item(ItemHands),
     Disjoint(usize),
 }
 
@@ -1208,6 +1315,7 @@ impl TransactionAccess {
         match self {
             Self::Live => true,
             Self::Block(hand) => hand.matches(player, slot, expected),
+            Self::Item(hands) => hands.matches(player, slot, expected),
             Self::Disjoint(selected) => usize::from(player.inventory().get_selected_slot())
                 == *selected
                 && slot != *selected
@@ -1217,8 +1325,10 @@ impl TransactionAccess {
     }
 
     pub fn mirror(&self, slot: usize, replacement: &ItemStack) {
-        if let Self::Block(hand) = self {
-            hand.mirror(slot, replacement);
+        match self {
+            Self::Block(hand) => hand.mirror(slot, replacement),
+            Self::Item(hands) => hands.mirror(slot, replacement),
+            _ => {}
         }
     }
 }
@@ -1247,7 +1357,13 @@ pub fn transaction_hand(player: &Player) -> Result<TransactionAccess, ()> {
 }
 
 fn committed_stack(raw: abi::StackRef) -> bool {
-    HAND_USE.get().is_some_and(|used| {
+    ITEM_HANDS.get().is_some_and(|hands| {
+        hands.held.committed()
+            && (ptr::eq(hands.held.stack, raw.cast::<ItemStack>())
+                || hands
+                    .other
+                    .is_some_and(|hand| ptr::eq(hand.stack, raw.cast::<ItemStack>())))
+    }) || HAND_USE.get().is_some_and(|used| {
         ptr::eq(used.stack, raw.cast::<ItemStack>())
             && used.transaction.is_some_and(TransactionHand::committed)
     })
