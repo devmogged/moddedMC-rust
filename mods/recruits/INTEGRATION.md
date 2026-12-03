@@ -271,6 +271,11 @@ Do not report any tests run until their actual output is inspected.
   acquisition and pursuit stay strictly within squared distance 400 of the
   saved hold position (`RecruitMeleeAttackGoal.java:134–143`); targets crossing
   that boundary are released. Return retains its separate 1.5-block tolerance.
+  Melee combat (including the ranged unit's melee fallback) yields to an
+  active move destination, so a nearby hostile cannot repeatedly interrupt
+  the move goal. Melee becomes eligible again when the destination is cleared
+  (`RecruitMeleeAttackGoal.java:44,70–74`, Recruits 1.15.2). Ranged combat
+  eligibility is unchanged.
 - Equipment records encode full stack NBT, not just armor values; their six
   slots and original-villager snapshot fit within the 64 KiB host state limit
   (60,000 + 6 × 512 + 112 bytes). The crash scenario now verifies an equipped
