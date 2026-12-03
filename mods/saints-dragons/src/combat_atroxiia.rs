@@ -545,6 +545,7 @@ pub(crate) fn interrupt_for_stun(world: World<'_>, mob: Entity<'_>) {
     let mut rider = RiderState::load(mob);
     rider.end(now());
     rider.tertiary = None;
+    rider.jump_charge_started = None;
     rider.jump_started = None;
     rider.landed_until = 0;
     rider.save(mob);
@@ -668,6 +669,8 @@ struct RiderState {
     key_pitch: bool,
     jump_held: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    jump_charge_started: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     jump_started: Option<i64>,
     airborne_ticks: u8,
     landed_until: i64,
@@ -743,6 +746,7 @@ impl RiderState {
         self.accelerate = false;
         self.key_pitch = false;
         self.jump_held = false;
+        self.jump_charge_started = None;
         self.jump_started = None;
         self.airborne_ticks = 0;
         self.landed_until = 0;
@@ -1158,21 +1162,21 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     );
     let jumping = keys & PLAYER_INPUT_JUMP != 0;
     let time = now();
+    let released_power = mobs.take_riding_jump(mob, rider);
     if in_water {
         s.jump_started = None;
         s.airborne_ticks = 0;
         s.landed_until = 0;
     } else {
         s.track_landing(v.on_ground, time);
-        // The native input exposes a jump key, not Java's charged jump packet.
-        if jumping && !s.jump_held && v.on_ground && s.active.is_none() {
-            motion = charged_jump_motion(motion, f64::from(yaw), forward, 100, 1.0, 0.0);
-            s.jump_started = Some(time);
-            s.airborne_ticks = 0;
-            s.landed_until = 0;
-        }
     }
-    s.jump_held = jumping;
+    let can_jump = !in_water && v.on_ground && s.active.is_none() && s.jump_started.is_none();
+    if let Some(power) = s.released_jump(jumping, can_jump, released_power, time) {
+        motion = charged_jump_motion(motion, f64::from(yaw), forward, power, 1.0, 0.0);
+        s.jump_started = Some(time);
+        s.airborne_ticks = 0;
+        s.landed_until = 0;
+    }
     s.save(mob);
     let yaw = if locked { v.yaw } else { yaw };
     mob.change(&EntityChange {
@@ -1317,6 +1321,40 @@ fn swim_motion(
 }
 
 impl RiderState {
+    fn released_jump(
+        &mut self,
+        held: bool,
+        eligible: bool,
+        packet: Option<i32>,
+        time: i64,
+    ) -> Option<i32> {
+        let pressed = held && !self.jump_held;
+        self.jump_held = held;
+        if !eligible {
+            self.jump_charge_started = None;
+            return None;
+        }
+        if let Some(power) = packet {
+            self.jump_charge_started = None;
+            return Some(power);
+        }
+        // A ravager carrier does not advertise horse jumping to vanilla clients.
+        // Estimate the client charge curve from the observed jump-key duration.
+        if pressed {
+            self.jump_charge_started = Some(time);
+        }
+        if held {
+            return None;
+        }
+        let started = self.jump_charge_started.take()?;
+        let ticks = time.saturating_sub(started).saturating_sub(1).max(0);
+        Some(if ticks < 10 {
+            (ticks * 10) as i32
+        } else {
+            (80 + 20 / (ticks - 9)) as i32
+        })
+    }
+
     fn track_landing(&mut self, grounded: bool, time: i64) {
         if let Some(started) = self.jump_started {
             if !grounded {
@@ -1446,6 +1484,7 @@ pub fn rider_clip(mob: Entity<'_>) -> Option<&'static str> {
             || s.accelerate
             || s.key_pitch
             || s.jump_held
+            || s.jump_charge_started.is_some()
             || s.jump_started.is_some()
             || s.landed_until != 0
         {
@@ -2503,6 +2542,23 @@ mod tests {
         assert_eq!(swim_clip([0.0; 3], [0.0; 2]), "swim_idle");
         assert_eq!(swim_clip([0.0, 0.051, 0.0], [0.0; 2]), "swim");
         assert_eq!(swim_clip([0.0; 3], [0.0, 0.021]), "swim");
+    }
+
+    #[test]
+    fn released_jump_prefers_packet_and_handles_key_only_carriers() {
+        let mut s = RiderState::default();
+        assert_eq!(s.released_jump(true, true, None, 10), None);
+        assert_eq!(s.released_jump(false, true, None, 15), Some(40));
+        assert_eq!(s.released_jump(false, true, None, 16), None);
+        assert_eq!(s.released_jump(true, true, None, 20), None);
+        assert_eq!(s.released_jump(false, true, None, 31), Some(100));
+        assert_eq!(s.released_jump(true, true, None, 40), None);
+        assert_eq!(s.released_jump(false, true, Some(0), 45), Some(0));
+        assert_eq!(s.released_jump(false, true, None, 46), None);
+        assert_eq!(s.released_jump(true, true, None, 50), None);
+        assert_eq!(s.released_jump(true, false, None, 51), None);
+        assert_eq!(s.released_jump(false, true, None, 52), None);
+        assert_eq!(s.released_jump(false, false, Some(90), 53), None);
     }
 
     #[test]
