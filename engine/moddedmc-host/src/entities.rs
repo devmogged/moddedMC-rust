@@ -1808,6 +1808,168 @@ pub unsafe extern "C" fn discard(raw: abi::EntityRef) -> bool {
     true
 }
 
+/// Journal an opaque caller-owned inventory replacement with a root entity removal.
+pub fn commit_journal_discard(
+    path: &std::path::Path,
+    archive: crate::menu_checkpoint::transfer::Edit,
+    id: Uuid,
+    before: Vec<u8>,
+    storage: &mut impl crate::menu_checkpoint::transfer::Storage,
+) -> crate::saved_data::TransferOutcome {
+    use crate::menu_checkpoint::transfer::{Edit, Target, Transfer};
+    let transfer = Transfer {
+        id: Uuid::new_v4(),
+        edits: vec![
+            archive,
+            Edit {
+                target: Target::Entity(id),
+                before: Some(before),
+                after: None,
+            },
+        ],
+    };
+    crate::saved_data::commit_persisted_archive_transfer(path, &transfer, storage)
+}
+
+#[derive(Default)]
+struct DiscardPlan {
+    replacement: Option<Vec<u8>>,
+    invalid: bool,
+}
+
+unsafe extern "C" fn collect_discard_plan(ctx: *mut c_void, key: u64, bytes: Str) {
+    // SAFETY: the host provides this live synchronous sink context.
+    let plan = unsafe { &mut *ctx.cast::<DiscardPlan>() };
+    if key != 0
+        || plan.replacement.is_some()
+        || bytes.len > abi::MAX_SAVED_DATA_BYTES
+        || (bytes.len != 0 && bytes.ptr.is_null())
+    {
+        plan.invalid = true;
+        return;
+    }
+    // SAFETY: the bounded bytes are borrowed for the sink call.
+    plan.replacement = Some(unsafe { bytes.bytes() }.to_vec());
+}
+
+fn journal_discard(
+    world: &pumpkin_core::world::World,
+    actor: &Entity,
+    key: u64,
+    expected: Option<&[u8]>,
+    plan: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
+) -> Option<()> {
+    use crate::menu_checkpoint::{self, transfer::entity::{self as image, LiveEntityStorage}};
+    use crate::saved_data::{self, TransferOutcome};
+
+    let server = world.server.upgrade()?;
+    let gate = world.try_entity_checkpoint()?;
+    let mutation = actor.try_checkpoint_mutation()?;
+    if actor.is_removed()
+        || actor.get_vehicle().is_some()
+        || !std::ptr::eq(world, actor.world.load().as_ref())
+    {
+        return None;
+    }
+    let id = actor.entity_uuid;
+    let pos = actor.chunk_pos.load();
+    let root = &world.level.level_folder.root_folder;
+    for candidate in server.worlds.load().iter().filter(|candidate| {
+        candidate.level.level_folder.root_folder == *root
+    }) {
+        let (live, dormant) = candidate.entity_uuid_locations(id)?;
+        if !dormant.is_empty()
+            || if std::ptr::eq(world, candidate.as_ref()) {
+                live.as_slice() != [pos]
+            } else {
+                !live.is_empty()
+            }
+        {
+            return None;
+        }
+    }
+    menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
+        .ok()?;
+    let record = world.checkpointed_entity_record(&gate, pos, id)?;
+    if record.get_list("Passengers").is_some_and(|list| !list.is_empty()) {
+        return None;
+    }
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let before = image::encode(&dimension, id, &record)?;
+    let record_bytes = Nbt::from(record).write_canonical();
+    if record_bytes.len() > abi::MAX_BLOCK_ENTITY_BYTES {
+        return None;
+    }
+    let replacement = plan(&record_bytes)?;
+    let archive = crate::block_output::archive_edit(&abi::OutputArchiveEdit {
+        key,
+        expected_present: expected.is_some(),
+        expected: Str::new(expected.unwrap_or_default()),
+        replacement: Str::new(&replacement),
+    })?;
+    let mut storage = LiveEntityStorage {
+        server: &server,
+        world,
+        gate: &gate,
+        pos,
+        id,
+        dimension,
+    };
+    match commit_journal_discard(&saved_data::world_save_path(world), archive, id, before, &mut storage) {
+        TransferOutcome::Rejected(_) => return None,
+        TransferOutcome::CommittedPending(_) => saved_data::fail_stop("entity discard requires recovery"),
+        TransferOutcome::Applied => {}
+    }
+    // Mark the actor unavailable before releasing its exclusive mutation fence.
+    // Normal removal reacquires that fence and publishes the discard to clients.
+    actor.removed.store(true, Ordering::Release);
+    drop(mutation);
+    actor.remove();
+    Some(())
+}
+
+pub unsafe extern "C" fn discard_journaled(
+    raw_world: WorldRef,
+    raw: abi::EntityRef,
+    key: u64,
+    expected_present: bool,
+    expected: Str,
+    ctx: *mut c_void,
+    plan: unsafe extern "C" fn(*mut c_void, Str, abi::Sink) -> bool,
+) -> bool {
+    if !crate::content::in_world_tick(raw_world)
+        || expected.len > abi::MAX_SAVED_DATA_BYTES
+        || (!expected_present && expected.len != 0)
+        || (expected.len != 0 && expected.ptr.is_null())
+    {
+        return false;
+    }
+    // SAFETY: the world, entity and expected archive bytes are borrowed for this call.
+    let (Some(world), Some(base)) = (unsafe { world(raw_world) }, unsafe { entity(raw) }) else {
+        return false;
+    };
+    if base.get_player().is_some() {
+        return false;
+    }
+    // SAFETY: the expected descriptor was checked above.
+    let expected = expected_present.then(|| unsafe { expected.bytes() });
+    journal_discard(world, base.get_entity(), key, expected, |record| {
+        let mut result = DiscardPlan::default();
+        let sink = abi::Sink {
+            ctx: (&raw mut result).cast(),
+            put: collect_discard_plan,
+        };
+        // SAFETY: the pure planner and sink borrow only the checkpointed image.
+        let accepted = unsafe { plan(ctx, Str::new(record), sink) };
+        if accepted && !result.invalid {
+            result.replacement
+        } else {
+            None
+        }
+    })
+    .is_some()
+}
+
 /// Vanilla `Entity.startRiding(vehicle, force)`. Pumpkin handles mount admission, events and
 /// detaching the previous vehicle.
 pub unsafe extern "C" fn start_riding(raw: abi::EntityRef, vehicle: i32, force: bool) -> bool {
