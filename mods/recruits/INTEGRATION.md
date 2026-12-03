@@ -148,8 +148,12 @@ Do not report any tests run until their actual output is inspected.
   uses a 20-block land restriction and chooses new destinations every 200–249
   ticks. The port retains a separate transient wander origin and the saved
   hold/return anchor. Its deterministic planar destinations are a fallback
-  for the source's terrain-aware random positions, and the 1.5-block hold
-  tolerance remains wider than the source's 0.3 squared distance threshold.
+  for the source's terrain-aware random positions. Hold orders reserve the
+  movement goal at the post and correct displacement at the source's squared
+  distance threshold of 0.3 (`RecruitHoldPosGoal.java:26–46`). Melee target
+  acquisition and pursuit stay strictly within squared distance 400 of the
+  saved hold position (`RecruitMeleeAttackGoal.java:134–143`); targets crossing
+  that boundary are released. Return retains its separate 1.5-block tolerance.
 - Equipment records encode full stack NBT, not just armor values; their six
   slots and original-villager snapshot fit within the 64 KiB host state limit
   (60,000 + 6 × 512 + 98 bytes). The crash scenario now verifies an equipped
