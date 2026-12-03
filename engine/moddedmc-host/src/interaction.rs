@@ -852,6 +852,7 @@ impl ItemBehaviour for ItemUse {
             face,
             cursor_pos,
             callback.into_iter(),
+            true,
         )
     }
 
@@ -866,7 +867,7 @@ impl ItemBehaviour for ItemUse {
         _server: &Server,
     ) -> BlockActionResult {
         let callbacks = use_on_block_callbacks(item.item.id);
-        dispatch_use_on_block(item, player, location, face, cursor_pos, callbacks)
+        dispatch_use_on_block(item, player, location, face, cursor_pos, callbacks, false)
     }
 
     fn modify_melee_damage(
@@ -902,6 +903,7 @@ fn dispatch_use_on_block(
     face: BlockDirection,
     cursor_pos: Vector3<f32>,
     callbacks: impl Iterator<Item = abi::UseOnBlockFn>,
+    pre_use: bool,
 ) -> BlockActionResult {
     let mut callbacks = callbacks.peekable();
     if callbacks.peek().is_none() {
@@ -940,6 +942,7 @@ fn dispatch_use_on_block(
             abi::USE_SUCCESS => return BlockActionResult::Success,
             abi::USE_CONSUME => return BlockActionResult::Consume,
             abi::USE_FAIL => return BlockActionResult::Fail,
+            abi::USE_SKIP_BLOCK_USE if pre_use => return BlockActionResult::SkipBlockUse,
             _ => {}
         }
     }
