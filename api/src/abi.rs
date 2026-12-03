@@ -737,6 +737,35 @@ pub struct WanderingTradesV1 {
     pub register: unsafe extern "C" fn(Reg, *const WanderingTradeDefinition) -> i32,
 }
 
+pub const VILLAGER_TRADES: &str = "moddedmc:villager_trades";
+
+#[repr(C)]
+pub struct VillagerTradeDefinition {
+    pub profession: Str,
+    pub cost: Str,
+    pub result: Str,
+    /// Native career level, from 1 (novice) to 5 (master).
+    pub level: u8,
+    pub cost_count: u8,
+    pub result_count: u8,
+    pub max_uses: i32,
+    pub xp: i32,
+    pub price_multiplier: f32,
+}
+
+#[repr(C)]
+pub struct VillagerTradesV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, *const VillagerTradeDefinition) -> i32,
+}
+
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    assert!(std::mem::offset_of!(VillagerTradesV1, size) == 0);
+    assert!(std::mem::offset_of!(VillagerTradesV1, register) == 8);
+    assert!(std::mem::size_of::<VillagerTradesV1>() == 16);
+};
+
 pub const WEATHERING_COPPER: &str = "moddedmc:weathering_copper";
 
 #[repr(C)]
