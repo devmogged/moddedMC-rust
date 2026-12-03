@@ -32,9 +32,15 @@ The source module contains:
   the host item-damage operation; broken equipment is removed. See
   AbstractRecruitEntity.java:1420–1430,1685–1760, BowmanEntity.java:195 and
   CrossbowWeapon.java:159. Native `/recruits` commands
-  offer loaded-96-block army status, follow/hold/return/wander/protect/work,
+  offer loaded-96-block army status, follow/hold/hold-here/return/wander/protect/work,
   aggression choices and optional `<color>` group order, each entity checked
   against the invoking player's server UUID. No global unloaded army claim.
+  `hold` (and the group bell) records each recruit's own post, while
+  `hold-here` records the invoking player's position. Army movement orders
+  clear the current combat target after saving the new order; normal target
+  acquisition can resume afterward. See `CommandEvents.java:61–67,115–127,183–190`.
+  Formation-specific hold offsets and native retaliation-memory clearing are
+  not implemented by these commands.
 - `src/ai.rs`: source-order-driven patrol/hold/follow/return/protect,
   owner lookup, stable ring formation, hostile mob targeting with player and
   friendly-fire refusal, native melee attack with cooldown, eye-level line of
