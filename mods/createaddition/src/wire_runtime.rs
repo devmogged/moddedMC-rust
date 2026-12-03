@@ -324,6 +324,7 @@ fn actual(world: World<'_>, p: Pos) -> Option<u32> {
 }
 pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     api.require_extension(content::WorldExtension::Dimension)?;
+    api.require_extension(content::WorldExtension::GameTime)?;
     api.require_extension(content::WorldExtension::Signal)?;
     api.require_extension(content::WorldExtension::FaceSturdy)?;
     api.require_extension(content::WorldExtension::Destroy)?;
@@ -552,7 +553,6 @@ fn restore(world: World<'_>, p: BlockPos, old: &Endpoint, expected: &Vertex) -> 
 struct Runtime {
     graph: WireGraph,
     loaded: BTreeMap<BlockPos, Spec>,
-    pending_relay: HashMap<BlockPos, u64>,
     saved: Vec<u8>,
     healthy: bool,
 }
@@ -1328,6 +1328,12 @@ fn redstone(world: World<'_>, p: Pos, s: Spec) -> bool {
                 })
     })
 }
+
+// The release's scheduled tick is not cancelled when a short input pulse
+// ends. An unpowered relay always turns on when that tick executes.
+fn relay_tick_power(powered: bool, input: bool) -> bool {
+    !powered || input
+}
 // A loaded air block cannot provide either the release's connector arm
 // support or relay center support. Do not mistake an unloaded neighbor
 // or a partial support shape for air; exact support geometry is #389.
@@ -1350,6 +1356,9 @@ fn support_lost(world: World<'_>, p: Pos, spec: Spec) -> bool {
         })
 }
 pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
+    // The host dispatches content callbacks even while /tick freeze is
+    // active. Scheduled redstone transitions follow the world game clock.
+    let game_time = world.game_time();
     // Destruction invokes replacement and disconnect callbacks, so do this
     // before taking the wire graph lock.
     for event in events {
@@ -1380,7 +1389,22 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             if event.reason == content::UNLOADED {
                 r.loaded.remove(&p);
                 r.graph.unload(p);
-                r.pending_relay.remove(&p);
+                continue;
+            }
+            if event.reason == content::NEIGHBOR_CHANGED {
+                if let Some(now) = game_time
+                    && let Some(spec) = actual(world, event.position)
+                        .and_then(|state| states().get(&state).copied())
+                    && spec.block == 3
+                    && redstone(world, event.position, spec) != spec.powered
+                {
+                    if r.graph.vertex(p).is_none()
+                        && let Some(ep) = endpoint(world, p)
+                    {
+                        r.observe(p, &ep);
+                    }
+                    r.graph.schedule_relay(p, now.saturating_add(2));
+                }
                 continue;
             }
             if !matches!(
@@ -1392,11 +1416,27 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             if !states().contains_key(&event.previous) && !states().contains_key(&event.state) {
                 continue;
             }
+            if states()
+                .get(&event.previous)
+                .is_some_and(|old| old.block == 3)
+                && states().get(&event.state).is_none_or(|new| new.block != 3)
+            {
+                r.graph.clear_relay_tick(p);
+            }
             if let Some(ep) = endpoint(world, p) {
                 r.observe(p, &ep);
+                if event.reason == content::STATE_CHANGED
+                    && ep.spec.block == 3
+                    && states()
+                        .get(&event.previous)
+                        .is_none_or(|old| old.block != 3)
+                    && let Some(now) = game_time
+                    && redstone(world, event.position, ep.spec) != ep.spec.powered
+                {
+                    r.graph.schedule_relay(p, now.saturating_add(1));
+                }
             } else if actual(world, event.position).is_some_and(|id| !states().contains_key(&id)) {
                 r.loaded.remove(&p);
-                r.pending_relay.remove(&p);
                 r.graph.mark_missing(p);
             }
         }
@@ -1428,26 +1468,23 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         let active = with_runtime(world, |r| {
             let s = r.loaded.get_mut(&p)?;
             if s.block == 3 {
-                let powered = redstone(world, pos(p), *s);
-                if powered != s.powered {
-                    let due = r.pending_relay.entry(p).or_insert(tick + 2);
-                    if tick >= *due {
-                        let mut next = *s;
-                        next.powered = powered;
-                        if let Some(state) = next.state()
-                            && world.write(&[BlockUpdate {
+                if game_time.is_some_and(|now| r.graph.relay_due(p).is_some_and(|due| now >= due)) {
+                    let powered = relay_tick_power(s.powered, redstone(world, pos(p), *s));
+                    let mut next = *s;
+                    next.powered = powered;
+                    if next == *s
+                        || next.state().is_some_and(|state| {
+                            world.write(&[BlockUpdate {
                                 position: pos(p),
                                 state,
                                 flags: content::UPDATE_CLIENTS,
                             }]) == 1
-                        {
-                            *s = next;
-                            r.graph.set_powered(p, powered);
-                            r.pending_relay.remove(&p);
-                        }
+                        })
+                    {
+                        *s = next;
+                        r.graph.set_powered(p, powered);
+                        r.graph.clear_relay_tick(p);
                     }
-                } else {
-                    r.pending_relay.remove(&p);
                 }
                 return None;
             }
@@ -1694,7 +1731,6 @@ pub(crate) fn admin(world: World<'_>, tag: u64, command: &moddedmc_api::Command<
                     return 0;
                 }
                 r.loaded = loaded;
-                r.pending_relay.clear();
                 if !r.persist_checked(world) {
                     command.reply("Rebuilt the wire graph, but could not save it");
                     return 0;
@@ -1710,6 +1746,13 @@ pub(crate) fn admin(world: World<'_>, tag: u64, command: &moddedmc_api::Command<
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn scheduled_relay_tick_preserves_release_short_pulse_behavior() {
+        assert!(relay_tick_power(false, false));
+        assert!(relay_tick_power(false, true));
+        assert!(!relay_tick_power(true, false));
+        assert!(relay_tick_power(true, true));
+    }
     #[test]
     fn stable_state_budget_and_relay_selection() {
         assert_eq!((0..4).map(|i| specs(i).len()).sum::<usize>(), 208);
