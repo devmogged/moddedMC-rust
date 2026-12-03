@@ -67,6 +67,12 @@ coordinator owns packaging and live scenario execution.
   laceration with a server-side max-health modifier. Bonus calculations
   approximate source mitigation using armor, toughness and resistance;
   enchantment protection, absorption consumption and custom damage sources
+  are not reproduced. Halberd dismount rolls use a uniform integer from 0
+  through 19 scaled by incoming damage relative to the active weapon damage
+  modifier; the SDK has no access to the world's seeded random stream, so
+  the mod uses its own random generator. The player hit hooks do not expose
+  nonplayer attackers. Laceration lasts for its calculated duration; the
+  source's conditional tick removal and custom client icon are not reproduced.
   are not reproduced. Exact piercing needs a source-aware native mitigation
   calculation (including invulnerability and enchantments), read/write access
   to current absorption, and a melee hook that can replace the original hit
@@ -82,7 +88,10 @@ coordinator owns packaging and live scenario execution.
   Lances use right-click raised/lowered state, mounted forward speed and mass
   for charge damage, impact motion, dismount and attack-period cooldowns.
   A direct player strike substitutes for the source's automatic collision
-  packet and five-tick click window; nonqualifying living-target strikes
+  packet and five-tick click window (the host has no lance collision or
+  attack-click timing hook for this mechanic); a qualifying direct strike
+  always attempts dismount. Targets sharing the attacker's root vehicle
+  are excluded. Nonqualifying living-target strikes
   deal zero damage. Native swing/durability handling still applies, and
   lance-specific armor/blocking wear, break drops, and model animation are
   pending. Nonplayer melee, sword blocking, exact shield overflow and
