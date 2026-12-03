@@ -1975,13 +1975,29 @@ fn actor_block_edit(block: &abi::ContentEntityEdit) -> Option<ActorBlockEdit> {
     })
 }
 
+pub fn commit_actor_transfer(
+    path: &std::path::Path,
+    transfer: &Transfer,
+    storage: &mut impl Storage,
+) -> TransferOutcome {
+    if transfer
+        .edits
+        .iter()
+        .any(|edit| matches!(edit.target, Target::Archive(_)))
+    {
+        saved_data::commit_persisted_archive_transfer(path, transfer, storage)
+    } else {
+        saved_data::commit_transfer(path, transfer, storage)
+    }
+}
+
 fn commit_actor_decision(
     path: &std::path::Path,
     transfer: &Transfer,
     storage: &mut impl Storage,
 ) -> Option<()> {
     if !transfer.edits.is_empty() {
-        match saved_data::commit_transfer(path, transfer, storage) {
+        match commit_actor_transfer(path, transfer, storage) {
             TransferOutcome::Rejected(_) => return None,
             TransferOutcome::CommittedPending(_) => {
                 saved_data::fail_stop("actor transfer requires recovery")
@@ -1990,6 +2006,76 @@ fn commit_actor_decision(
         }
     }
     Some(())
+}
+
+pub unsafe extern "C" fn set_actor_data_journaled(
+    raw: WorldRef,
+    actor: EntityRef,
+    uuid: *const [u8; 16],
+    payload: *const abi::ActorPayloadEdit,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: the handles and descriptors are borrowed for the synchronous call.
+    let (Some(world), Some(actor), Some(uuid), Some(payload), Some(archive)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(actor)
+                .and_then(|base| base.cast_any().downcast_ref::<InteractionEntity>()),
+            uuid.as_ref(),
+            payload.as_ref(),
+            archive.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let actor = &actor.entity;
+    if *uuid == [0; 16]
+        || actor.entity_uuid.as_bytes() != uuid
+        || saved_data::external_checkpoint().is_some()
+        || (!archive.expected_present && archive.expected.len != 0)
+        || archive.expected.len > abi::MAX_SAVED_DATA_BYTES
+        || archive.replacement.len > abi::MAX_SAVED_DATA_BYTES
+        || (archive.expected.len != 0 && archive.expected.ptr.is_null())
+        || (archive.replacement.len != 0 && archive.replacement.ptr.is_null())
+    {
+        return false;
+    }
+    let (Some(before), Some(after), Some(key)) = (
+        payload_tag(payload.expected),
+        payload_tag(payload.replacement),
+        saved_data::transfer_key_name(archive.key),
+    ) else {
+        return false;
+    };
+    // SAFETY: the bounded archive images are borrowed through the call.
+    let (expected, replacement) = unsafe {
+        (
+            archive
+                .expected_present
+                .then(|| archive.expected.bytes().to_vec()),
+            Some(archive.replacement.bytes().to_vec()),
+        )
+    };
+    if before == after || expected == replacement {
+        return false;
+    }
+    durable_actor_compare(
+        world,
+        actor,
+        None,
+        &[],
+        Some((before, after)),
+        Vec::new(),
+        None,
+        None,
+        None,
+        vec![TransferEdit {
+            target: Target::Archive(key),
+            before: expected,
+            after: replacement,
+        }],
+    )
+    .is_some()
 }
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]

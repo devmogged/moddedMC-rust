@@ -4534,6 +4534,28 @@ pub struct NativeEntitiesV1DamageDetails {
     pub on_damage_details: unsafe extern "C" fn(Reg, NativeEntityDamageDetailsFn) -> i32,
 }
 
+#[repr(C)]
+pub struct NativeEntitiesV1JournaledData {
+    pub base: NativeEntitiesV1DamageDetails,
+    /// Exact opaque actor payload and registered archive replacement in one durable decision.
+    pub set_data_journaled: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const [u8; 16],
+        *const ActorPayloadEdit,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+#[test]
+fn native_actor_journaled_data_layout() {
+    assert_eq!(std::mem::offset_of!(NativeEntitiesV1JournaledData, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(NativeEntitiesV1JournaledData, set_data_journaled),
+        size_of::<NativeEntitiesV1DamageDetails>()
+    );
+}
+
 #[test]
 #[cfg(target_pointer_width = "64")]
 fn native_actor_combat_preserves_original_table_prefix() {
