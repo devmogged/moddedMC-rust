@@ -396,12 +396,18 @@ pub struct CommandsV1 {
 }
 
 pub type StopCallback = unsafe extern "C" fn();
+/// The UUID, world and player are borrowed for this callback only.
+pub type PlayerJoinCallback = unsafe extern "C" fn(WorldRef, PlayerRef, *const [u8; 16]);
 
 #[repr(C)]
 pub struct LifecycleV1 {
     pub size: usize,
     /// Register one callback, run on a blocking thread at shutdown before worlds save.
     pub on_stopping: unsafe extern "C" fn(reg: Reg, callback: StopCallback) -> i32,
+    /// Register one callback for players entering the server after login.
+    pub on_player_join: unsafe extern "C" fn(reg: Reg, callback: PlayerJoinCallback) -> i32,
+    /// Send a modern Minecraft JSON text component; false for invalid input.
+    pub send_component: unsafe extern "C" fn(PlayerRef, Str, bool) -> bool,
 }
 
 /// A mod, as seen by the server. Returned by `moddedmc_mod`; lives for the whole process. Calls
@@ -531,7 +537,9 @@ mod layout {
 
         assert_eq!(offset_of!(LifecycleV1, size), 0);
         assert_eq!(offset_of!(LifecycleV1, on_stopping), 8);
-        assert!(size_of::<LifecycleV1>() >= 16);
+        assert_eq!(offset_of!(LifecycleV1, on_player_join), 16);
+        assert_eq!(offset_of!(LifecycleV1, send_component), 24);
+        assert!(size_of::<LifecycleV1>() >= 32);
 
         assert_eq!(offset_of!(ContentV1, size), 0);
         assert_eq!(offset_of!(ContentV1, add_block), 8);
@@ -688,6 +696,7 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_pre_mine), 248);
         assert_eq!(offset_of!(InteractionV1, on_pre_attack), 256);
         assert_eq!(offset_of!(InteractionV1, compare_hand_block), 264);
+        assert_eq!(offset_of!(InteractionV1, stack_write_journaled), 272);
         assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
         assert_eq!(
             offset_of!(EquippedArchiveTransactionV1, compare_item_use),
@@ -1376,6 +1385,9 @@ pub struct BlockWorldV1 {
     /// Durable raw custom entity write paired with a registered saved-data archive edit.
     pub write_entity_archive:
         unsafe extern "C" fn(WorldRef, Pos, Str, *const OutputArchiveEdit) -> bool,
+    /// Whether a loaded position is in a piece of the specified registered structure.
+    /// Returns 1 for inside, 0 for outside, -1 for unavailable or unknown structure.
+    pub has_named_structure_piece_at: unsafe extern "C" fn(WorldRef, Pos, Str) -> i32,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1500,7 +1512,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, write_entity_archive) + size_of::<usize>()
+            offset_of!(BlockWorldV1, has_named_structure_piece_at) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -1512,6 +1524,7 @@ mod block_world_layout {
             512
         );
         assert_eq!(offset_of!(BlockWorldV1, write_entity_archive), 520);
+        assert_eq!(offset_of!(BlockWorldV1, has_named_structure_piece_at), 528);
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
@@ -2131,6 +2144,15 @@ pub struct InteractionV1 {
         expected: Str,
         replacement: Str,
         cell: *const ContentEntityEdit,
+    ) -> bool,
+    /// Durable replacement of the active borrowed hand and a saved-data owner.
+    pub stack_write_journaled: unsafe extern "C" fn(
+        world: WorldRef,
+        player: EntityRef,
+        stack: StackRef,
+        expected: Str,
+        replacement: Str,
+        archive: *const OutputArchiveEdit,
     ) -> bool,
 }
 
@@ -3314,6 +3336,22 @@ pub struct ContentEntityEdit {
     pub replacement: Str,
 }
 
+pub const MULTI_ENTITY_CAS: &str = "moddedmc:multi_entity_cas";
+pub const MAX_MULTI_ENTITY_CAS_PARTICIPANTS: usize = 8;
+
+#[repr(C)]
+pub struct MultiEntityCasV1 {
+    pub size: usize,
+    /// Durably compare and replace 1–8 distinct loaded content block entities
+    /// in one world. False means no decision committed. State and incarnation
+    /// are preserved; expected and replacement are complete saved entity NBT.
+    pub compare: unsafe extern "C" fn(
+        world: WorldRef,
+        entities: *const ContentEntityEdit,
+        count: usize,
+    ) -> bool,
+}
+
 #[repr(C)]
 pub struct PlayerItemTransactionV1 {
     pub size: usize,
@@ -3981,6 +4019,8 @@ pub struct MobsV1 {
     pub take_riding_jump: unsafe extern "C" fn(EntityRef, EntityRef) -> i32,
     /// Select native ground-side dismount search using the live passenger and vehicle bounds.
     pub set_ground_side_dismount: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Journal an exact mod mob state replacement with a registered archive replacement.
+    pub compare_state_archive: unsafe extern "C" fn(EntityRef, Str, Str, u64, Str, Str) -> bool,
 }
 
 #[repr(C)]
@@ -4359,8 +4399,12 @@ mod mobs_layout {
             offset_of!(MobsV1, take_riding_jump) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, compare_state_archive),
             offset_of!(MobsV1, set_ground_side_dismount) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, compare_state_archive) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

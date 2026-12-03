@@ -219,6 +219,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     write_entity_archive,
     compare_replace_content_entity_archive,
     compare_content_entity_archive,
+    has_named_structure_piece_at,
 };
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
@@ -392,6 +393,27 @@ fn structure_piece_query_rejects_missing_world() {
         unsafe { has_structure_piece_at(ptr::null(), Pos::default()) },
         -1
     );
+}
+
+unsafe extern "C" fn has_named_structure_piece_at(raw: WorldRef, pos: Pos, name: Str) -> i32 {
+    use pumpkin_data::structures::StructureKeys;
+
+    // SAFETY: the world and name are borrowed for this call.
+    let (Some(world), Some(key)) = (unsafe { (world(raw), StructureKeys::from_name(name.str())) })
+    else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    if world.get_block_state_id_if_loaded(&pos).is_none() {
+        return -1;
+    }
+    i32::from(
+        world
+            .level
+            .world_gen
+            .load()
+            .has_structure_piece_at(pos, &[key]),
+    )
 }
 
 unsafe extern "C" fn biome_water_color(raw: WorldRef, pos: Pos) -> i32 {
@@ -4732,6 +4754,13 @@ unsafe extern "C" fn content_entity_snapshot(
     else {
         return false;
     };
+    if world.level.cancel_token.is_cancelled()
+        || world
+            .get_block_state_id_if_loaded(&block_pos(pos))
+            .is_none()
+    {
+        return false;
+    }
     let Some((current, identity, nbt)) = world.content_entity_snapshot(&block_pos(pos)) else {
         return false;
     };
@@ -4767,8 +4796,17 @@ unsafe extern "C" fn compare_content_entity(
     };
     let state = BlockStateId::from_runtime_id(state);
     match (world, state, expected, replacement) {
-        (Some(world), Some(state), Some(expected), Some(replacement)) => world
-            .compare_content_entity(&block_pos(pos), state, incarnation, &expected, &replacement),
+        (Some(world), Some(state), Some(expected), Some(replacement))
+            if !world.level.cancel_token.is_cancelled() =>
+        {
+            world.compare_content_entity(
+                &block_pos(pos),
+                state,
+                incarnation,
+                &expected,
+                &replacement,
+            )
+        }
         _ => false,
     }
 }
@@ -4877,6 +4915,9 @@ unsafe extern "C" fn compare_replace_content_entity(
     else {
         return false;
     };
+    if world.level.cancel_token.is_cancelled() {
+        return false;
+    }
     let replacement = if replacement.len == 0 {
         None
     } else {

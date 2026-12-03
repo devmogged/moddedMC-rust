@@ -294,6 +294,7 @@ struct State {
     next: u64,
     ready: [u64; 7],
     last_hurt: Option<i32>,
+    next_roost_poll: u64,
     linger: u16,
     water_history: WaterHistory,
     left_claw: bool,
@@ -1807,8 +1808,75 @@ fn target_at(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<([f64; 3], f6
     })?
 }
 
+const ROOST_DEFENSE: u8 = 4;
+
+fn roost_intruder_eligible(player: bool, game_mode: Option<i32>, inside: bool) -> bool {
+    player && matches!(game_mode, Some(0 | 2)) && inside
+}
+
+fn roost_intruder(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
+    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
+        return false;
+    };
+    entities.with_entity(world, id, |other| {
+        enemy(world, mob, other)
+            && other.view().is_some_and(|view| {
+                roost_intruder_eligible(
+                    view.kind & ENTITY_PLAYER != 0,
+                    mobs.game_mode(other),
+                    crate::roost::inside_structure(world, mob, view.position),
+                )
+            })
+    }) == Some(true)
+}
+
+fn recent_attacker(mob: Entity<'_>, id: i32) -> bool {
+    MOB_AI
+        .get()
+        .and_then(|ai| ai.last_hurt_by(mob))
+        .is_some_and(|(attacker, stamp)| {
+            attacker == id
+                && stamp > 0
+                && mob
+                    .age()
+                    .is_some_and(|now| (0..600).contains(&now.saturating_sub(stamp)))
+        })
+}
+
+fn roost_retains(priority: u8, suspended: bool, recent: bool, intruder: bool) -> bool {
+    if priority == ROOST_DEFENSE {
+        intruder
+    } else {
+        !suspended || (priority == 3 && recent)
+    }
+}
+
+#[test]
+fn roost_defense_filters_players_and_retains_only_valid_defense() {
+    assert!(roost_intruder_eligible(true, Some(0), true));
+    assert!(roost_intruder_eligible(true, Some(2), true));
+    assert!(!roost_intruder_eligible(true, Some(1), true));
+    assert!(!roost_intruder_eligible(true, Some(3), true));
+    assert!(!roost_intruder_eligible(false, Some(0), true));
+    assert!(!roost_intruder_eligible(true, Some(0), false));
+    assert!(roost_retains(ROOST_DEFENSE, true, false, true));
+    assert!(!roost_retains(ROOST_DEFENSE, false, false, false));
+    assert!(roost_retains(3, true, true, false));
+    assert!(!roost_retains(3, true, false, false));
+    assert!(!roost_retains(7, true, true, true));
+    assert!(roost_retains(7, false, false, false));
+}
+
 fn retained(world: World<'_>, mob: Entity<'_>, id: i32, at: [f64; 3], target: [f64; 3]) -> bool {
     let priority = crate::senses::ground_target_priority(mob);
+    if !roost_retains(
+        priority,
+        crate::roost::suspends_wandering(world, mob),
+        priority == 3 && recent_attacker(mob, id),
+        priority == ROOST_DEFENSE && wild_aggression(mob) && roost_intruder(world, mob, id),
+    ) {
+        return false;
+    }
     let range = mob
         .attribute_value("minecraft:follow_range")
         .unwrap_or(32.0)
@@ -1875,6 +1943,7 @@ fn nearest(
 }
 
 /// VarasuchusTargetingBehaviour: owner defense, retaliation, wild baby defense and hunting.
+#[allow(clippy::too_many_lines)]
 pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
@@ -1922,14 +1991,17 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && let Some((id, stamp)) = ai.last_hurt_by(mob)
         && s.last_hurt != Some(stamp)
         && usable(id)
-        && (!defending_roost
-            || (stamp > 0
-                && mob
-                    .age()
-                    .is_some_and(|now| (0..600).contains(&now.saturating_sub(stamp)))))
+        && (!defending_roost || recent_attacker(mob, id))
     {
         state(mob, |s| s.last_hurt = Some(stamp));
         found = Some((id, 3, true));
+    }
+    if found.is_none() && wild_aggression(mob) && tick_count() >= s.next_roost_poll {
+        state(mob, |s| s.next_roost_poll = tick_count() + 11);
+        found = crate::senses::recognized_player(world, mob, |id| {
+            usable(id) && roost_intruder(world, mob, id)
+        })
+        .map(|id| (id, ROOST_DEFENSE, false));
     }
     if found.is_none()
         && !defending_roost
@@ -1967,7 +2039,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 s.baby_protection_target = marked;
             });
         }
-    } else if protecting {
+    } else if protecting && crate::senses::ground_target_priority(mob) != ROOST_DEFENSE {
         ai.set_target(world, mob, None);
         clear_baby_protection(mob);
     } else if !defending_roost
@@ -1978,7 +2050,12 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         let at = view.position;
         if hunger::level(mob) <= 60
             && (tick_count() / 10).is_multiple_of(8)
-            && let Some(id) = nearest(world, mob, at, 32.0, is_prey)
+            && let Some(id) = nearest(world, mob, at, 32.0, |other| {
+                is_prey(other)
+                    && other
+                        .view()
+                        .is_some_and(|v| crate::roost::allows_wander_target(world, mob, v.position))
+            })
             && crate::senses::choose_ground_target(world, mob, id, 7, false, s.active.is_some())
         {
             state(mob, |s| {
@@ -2224,6 +2301,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     // The upstream brain runs pursuit independently of its 32-block attack
     // behaviour. Keep moving while a committed target remains retained.
     let valid = eligible(mob)
+        && !crate::roost::outside_territory(world, mob)
         && target.is_some_and(|(id, (p, _, _))| retained(world, mob, id, view.position, p));
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => {

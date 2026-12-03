@@ -23,13 +23,14 @@ import net.minecraft.world.inventory.Slot;
 import dev.moddedmc.testkit.mixin.ContainerScreenAccess;
 import net.minecraft.world.phys.Vec3;
 import java.io.IOException;
+import javax.imageio.ImageIO;
 import java.nio.file.*;
 import java.util.*;
 
 /** One long-lived Fabric gametest; its own thread drives only Fabric's in-client input. */
 public final class Testkit implements FabricClientGameTest {
     private static final List<String> CAPABILITIES = List.of("hello", "ping", "join",
-        "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "move",
+        "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "open_screen",
         "close_screen", "read_screen", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model",
         "wait_resource_pack", "assert_sound", "assert_particle", "frame_stats",
@@ -58,6 +59,17 @@ public final class Testkit implements FabricClientGameTest {
                 mc.options.renderDistance().set(6);
                 mc.options.enableVsync().set(false);
                 mc.options.framerateLimit().set(uncapped ? 260 : 60);
+                mc.options.bobView().set(false);
+                mc.options.fovEffectScale().set(0.0);
+                mc.options.fov().set(70);
+                mc.options.narrator().set(NarratorStatus.OFF);
+                mc.options.narratorHotkey().set(false);
+                mc.options.realmsNotifications().set(false);
+                mc.options.telemetryOptInExtra().set(false);
+                mc.options.inGameNotification().set(false);
+                mc.options.musicToast().set(MusicToastDisplayState.NEVER);
+                mc.getTutorial().setStep(net.minecraft.client.tutorial.TutorialSteps.NONE);
+                mc.gui.toastManager().clear();
             });
             if (!Observations.safeWindow())
                 throw new IllegalStateException("BLOCKED: native non-activating window could not be verified");
@@ -255,6 +267,51 @@ public final class Testkit implements FabricClientGameTest {
         try { waitTicks(r, duration); }
         finally { ctx.getInput().releaseKey(key); }
     }
+    private JsonObject fixedCamera(Wire.Request r) {
+        requireConnected();
+        Vec3 feet = position(r.args());
+        double yaw = number(r.args().get("yaw")), pitch = number(r.args().get("pitch"));
+        if (pitch < -90 || pitch > 90) throw new IllegalArgumentException("Invalid pitch");
+        double tolerance = r.args().has("tolerance") ? number(r.args().get("tolerance")) : 0.01;
+        if (tolerance <= 0 || tolerance > 0.1) throw new IllegalArgumentException("Invalid camera tolerance");
+        // The harness must teleport through the server console; never fake a player move.
+        ctx.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+        while (!ctx.computeOnClient(mc -> mc.player != null && mc.player.position().distanceTo(feet) <= tolerance)) {
+            check(r); tick();
+        }
+        ctx.getInput().lookAt((float)(yaw % 360), (float)pitch);
+        int stable = 0;
+        while (stable < 3) {
+            checkActive(r);
+            if (System.nanoTime() >= r.deadline())
+                throw fail("TIMEOUT", "Camera did not settle: feet=" + playerPosition() + ", camera=" + camera());
+            tick();
+            boolean matches = ctx.computeOnClient(mc -> {
+                if (mc.player == null || !mc.player.isAlive()) return false;
+                var cam = mc.gameRenderer.mainCamera();
+                return mc.player.position().distanceTo(feet) <= tolerance &&
+                    cam.position().distanceTo(feet.add(0, mc.player.getEyeHeight(), 0)) <= tolerance &&
+                    Math.abs(Math.IEEEremainder(cam.yRot() - yaw, 360)) < 0.05 &&
+                    Math.abs(cam.xRot() - pitch) < 0.05;
+            });
+            stable = matches ? stable + 1 : 0;
+        }
+        return camera();
+    }
+    private JsonObject waitChunks(Wire.Request r) {
+        requireConnected();
+        JsonObject observed = new JsonObject();
+        int stable = 0;
+        while (stable < 3) {
+            checkActive(r);
+            if (System.nanoTime() >= r.deadline())
+                throw fail("TIMEOUT", "Terrain did not become ready: " + observed);
+            observed = ctx.computeOnClient(CaptureState::terrain);
+            stable = observed.get("ready").getAsBoolean() ? stable + 1 : 0;
+            if (stable < 3) tick();
+        }
+        return observed;
+    }
     private static JsonObject stack(ItemStack s) {
         return Wire.object("item", BuiltInRegistries.ITEM.getKey(s.getItem()).toString(), "count", s.getCount());
     }
@@ -366,12 +423,29 @@ public final class Testkit implements FabricClientGameTest {
         Files.createDirectories(dir);
         if (!dir.toRealPath().equals(dir) || Files.exists(dir.resolve(name + ".png"), LinkOption.NOFOLLOW_LINKS))
             throw new IllegalArgumentException("Unsafe or existing screenshot path");
+        requireConnected();
         if (a.has("pos") || a.has("yaw")) { look(a); waitTicks(r, 2); }
-        check(r);
-        Path path = ctx.takeScreenshot(TestScreenshotOptions.of(name).disableCounterPrefix()
-            .withSize(1280, 720).withDestinationDir(dir));
-        return Wire.object("path", runDir.relativize(path.toAbsolutePath()).toString().replace('\\','/'),
-            "width", 1280, "height", 720, "camera", camera());
+        boolean hideHud = bool(a, "hide_hud", false);
+        CaptureState.hideHud = hideHud;
+        try {
+            waitTicks(r, 2);
+            JsonObject terrain = bool(a, "wait_chunks", true) ? waitChunks(r) : Wire.object("skipped", true);
+            check(r);
+            if (!ctx.computeOnClient(mc -> mc.player != null && mc.player.isAlive()))
+                throw fail("ASSERTION", "Cannot capture a gameplay screenshot of a dead player");
+            Path path = ctx.takeScreenshot(TestScreenshotOptions.of(name).disableCounterPrefix()
+                .withSize(1280, 720).withDestinationDir(dir));
+            var png = ImageIO.read(path.toFile());
+            if (png == null || png.getWidth() != 1280 || png.getHeight() != 720)
+                throw fail("ASSERTION", "Invalid screenshot dimensions or PNG");
+            var quality = CaptureQuality.sample(png);
+            if (quality.blank())
+                throw fail("ASSERTION", "Blank framebuffer: " + quality + " (retained " + name + ".png)");
+            return Wire.object("path", runDir.relativize(path.toAbsolutePath()).toString().replace('\\','/'),
+                "width", png.getWidth(), "height", png.getHeight(), "camera", camera(),
+                "hide_hud", hideHud, "terrain", terrain, "pixel_deviation", quality.deviation(),
+                "bright_fraction", quality.brightFraction());
+        } finally { CaptureState.hideHud = false; }
     }
     private JsonObject model(JsonObject a) {
         requireConnected();
@@ -496,6 +570,8 @@ public final class Testkit implements FabricClientGameTest {
                 yield playerPosition();
             }
             case "look_at" -> { look(a); waitTicks(r, 1); yield camera(); }
+            case "camera" -> fixedCamera(r);
+            case "wait_chunks" -> waitChunks(r);
             case "move", "jump", "sneak", "use", "attack", "key_press" -> {
                 requireConnected();
                 KeyMapping key = ctx.computeOnClient(mc -> switch (r.command()) {

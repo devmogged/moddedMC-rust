@@ -323,6 +323,7 @@ pub enum InteractionExtension {
     /// Global player start-dig and direct attack observers.
     PreActions,
     HandBlockTransaction,
+    HandArchiveTransaction,
 }
 
 /// Called before vanilla block growth; a true result handles the application.
@@ -1207,6 +1208,10 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, compare_hand_block),
                 "moddedmc:interaction.compare_hand_block",
             ),
+            InteractionExtension::HandArchiveTransaction => (
+                std::mem::offset_of!(abi::InteractionV1, stack_write_journaled),
+                "moddedmc:interaction.stack_write_journaled",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1645,6 +1650,47 @@ impl UseOnBlock<'_> {
 }
 
 impl Stack<'_> {
+    /// Replace this physical hand and a registered saved-data owner in one
+    /// durable decision. Supported during content block use with a hand and
+    /// immediate or phased content item use. Both full images must change.
+    /// Plan from the original stack without mutating it first; empty stack
+    /// bytes clear the hand. The host mirrors the committed hand and consumes
+    /// the callback. Do not write either participant separately.
+    pub fn write_journaled(
+        &mut self,
+        world: World<'_>,
+        player: Entity<'_>,
+        stack: crate::player_transactions::StackEdit<'_>,
+        key: crate::saved_data::Key,
+        expected_archive: Option<&[u8]>,
+        replacement_archive: &[u8],
+    ) -> bool {
+        if Interaction(self.api)
+            .require_extension(InteractionExtension::HandArchiveTransaction)
+            .is_err()
+        {
+            return false;
+        }
+        let archive = abi::OutputArchiveEdit {
+            key: key.0,
+            expected_present: expected_archive.is_some(),
+            expected: abi::Str::new(expected_archive.unwrap_or_default()),
+            replacement: abi::Str::new(replacement_archive),
+        };
+        // SAFETY: the appended field is size checked; the handles and images
+        // are borrowed for this synchronous call.
+        unsafe {
+            ((&raw const (*self.api.ptr).stack_write_journaled).read())(
+                world.raw(),
+                player.raw(),
+                self.raw,
+                abi::Str::new(stack.expected),
+                abi::Str::new(stack.replacement),
+                &raw const archive,
+            )
+        }
+    }
+
     pub(crate) const fn raw(&mut self) -> abi::StackRef {
         self.raw
     }

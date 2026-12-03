@@ -287,7 +287,28 @@ pub(crate) struct TacticalFlight {
     landing_progress: Option<(u64, Point)>,
     landing_retry: u64,
     recovery_until: u64,
+    maternal_anchor: Option<Point>,
 }
+// An action owns movement before the maternal request; a maternal request
+// precedes ordinary combat pursuit, even when the target is not visible.
+fn maternal_tactic(locked: bool, protecting: bool, aerial: bool) -> Option<Tactic> {
+    if locked || !protecting {
+        None
+    } else if aerial {
+        Some(Tactic::Land)
+    } else {
+        Some(Tactic::Ground)
+    }
+}
+
+#[test]
+fn maternal_landing_precedes_pursuit_but_not_action_lock() {
+    assert_eq!(maternal_tactic(true, true, true), None);
+    assert_eq!(maternal_tactic(false, false, true), None);
+    assert_eq!(maternal_tactic(false, true, true), Some(Tactic::Land));
+    assert_eq!(maternal_tactic(false, true, false), Some(Tactic::Ground));
+}
+
 impl TacticalFlight {
     pub(crate) fn target_air(&self) -> bool {
         self.medium.airborne
@@ -296,7 +317,22 @@ impl TacticalFlight {
         self.tactic == Tactic::Land
     }
 
-    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn land(
+        &self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        view: EntityView,
+        target: Point,
+        speed: f64,
+    ) {
+        if let Some(anchor) = self.maternal_anchor {
+            land_at(world, mob, view, anchor, 0.0, speed);
+        } else {
+            land(world, mob, view, target, speed);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
     pub(crate) fn plan(
         &mut self,
         world: World<'_>,
@@ -346,6 +382,26 @@ impl TacticalFlight {
             && !water(world, target.position)
             && (separation[1] > 4.5 || above_floor(world, target.position, 2.5));
         let target_air = self.medium.observe(now, separated, visible);
+        let protecting = crate::family::protecting(mob.id());
+        if let Some(tactic) = maternal_tactic(locked, protecting, aerial) {
+            if aerial {
+                if self.maternal_anchor.is_none() && self.tactic != Tactic::Land {
+                    crate::landing::forget(mob.id());
+                    self.maternal_anchor = Some(view.position);
+                }
+            } else {
+                self.maternal_anchor = None;
+            }
+            if self.tactic != tactic {
+                self.tactic = tactic;
+                self.tactic_since = now;
+                flight_route::forget(mob.id());
+            }
+            return tactic;
+        }
+        if !protecting {
+            self.maternal_anchor = None;
+        }
         if !visible || locked {
             return if aerial { Tactic::Air } else { Tactic::Ground };
         }
@@ -497,15 +553,26 @@ impl TacticalFlight {
 }
 
 pub(crate) fn land(world: World<'_>, mob: Entity<'_>, view: EntityView, target: Point, speed: f64) {
+    let separation = mob
+        .body()
+        .map_or(5.0, |b| ((b.max[0] - b.min[0]) * 0.5 + 3.0).max(5.0));
+    land_at(world, mob, view, target, separation, speed);
+}
+
+pub(crate) fn land_at(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    target: Point,
+    separation: f64,
+    speed: f64,
+) {
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
     }
     if let Some(mobs) = MOBS.get() {
         mobs.set_no_gravity(mob, true);
     }
-    let separation = mob
-        .body()
-        .map_or(5.0, |b| ((b.max[0] - b.min[0]) * 0.5 + 3.0).max(5.0));
     let motion = crate::landing::motion(world, mob, view, target, separation, speed);
     update_pitch(mob, view, motion, false);
     mob.reset_fall_distance();

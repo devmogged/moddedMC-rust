@@ -362,6 +362,14 @@ pub fn depth_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 
 static ACTIVE: Mutex<Option<HashMap<i32, Return>>> = Mutex::new(None);
 static SUPPRESSED: Mutex<Option<HashMap<i32, u64>>> = Mutex::new(None);
+// The Java component retries discovering a containing structure ten times, every 20 ticks.
+static HOME_LOOKUPS: Mutex<Option<HashMap<i32, HomeLookup>>> = Mutex::new(None);
+#[derive(Default)]
+struct HomeLookup {
+    next: u64,
+    attempts: u8,
+    seen: u64,
+}
 static OWNER_SLEEP: Mutex<Option<HashMap<i32, OwnerSleep>>> = Mutex::new(None);
 
 struct OwnerSleep {
@@ -454,6 +462,7 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         return;
     };
     let now = tick_count();
+    discover_home(world, mob, now);
     let is_night = night(world);
     let preferred = preferred_time(name, is_night);
     let health = health_ratio(mob);
@@ -789,6 +798,81 @@ fn horizontal_distance(position: [f64; 3], home: [i32; 3]) -> f64 {
     (position[0] - (f64::from(home[0]) + 0.5)).hypot(position[2] - (f64::from(home[2]) + 0.5))
 }
 
+fn within_territory(position: [f64; 3], home: [i32; 3], radius: f64) -> bool {
+    let dx = position[0] - (f64::from(home[0]) + 0.5);
+    let dz = position[2] - (f64::from(home[2]) + 0.5);
+    dx * dx + dz * dz <= radius * radius
+}
+
+fn structure_name(mob: Entity<'_>) -> Option<&'static str> {
+    match MOBS.get()?.kind(mob)? {
+        "saintsdragons:ignivorus" => Some("saintsdragons:ignivorus_roost"),
+        "saintsdragons:varasuchus" => Some("saintsdragons:varasuchus_roost"),
+        _ => None,
+    }
+}
+
+fn discover_home(world: World<'_>, mob: Entity<'_>, now: u64) {
+    let Some(structure) = structure_name(mob) else {
+        return;
+    };
+    if taming::is_tamed(mob)
+        || mob.data(DATA).is_some()
+        || world.dimension_id() != Some("minecraft:overworld")
+    {
+        return;
+    }
+    let Some(view) = mob.view() else { return };
+    {
+        let mut lock = HOME_LOOKUPS.lock().unwrap_or_else(PoisonError::into_inner);
+        let state = lock.get_or_insert_default().entry(mob.id()).or_default();
+        state.seen = now;
+        if state.attempts >= 10 || now < state.next {
+            return;
+        }
+        state.next = now + 21;
+        state.attempts += 1;
+    }
+    if world.has_named_structure_piece_at(flight::cell(view.position), structure) == Some(true) {
+        set_home(mob, view.position);
+    }
+}
+
+fn resident(world: World<'_>, mob: Entity<'_>) -> Option<(Roost, Profile)> {
+    if world.dimension_id() != Some("minecraft:overworld") || taming::is_tamed(mob) {
+        return None;
+    }
+    fastnbt::from_bytes::<Roost>(&mob.data(DATA)?)
+        .ok()
+        .zip(Profile::for_mob(mob))
+}
+
+/// Activity selection returns to idle if a wild Varasuchus leaves its territory.
+pub(crate) fn outside_territory(world: World<'_>, mob: Entity<'_>) -> bool {
+    resident(world, mob).is_some_and(|(roost, profile)| {
+        mob.view()
+            .is_some_and(|v| !within_territory(v.position, roost.home, profile.territory))
+    })
+}
+
+pub(crate) fn inside_structure(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) -> bool {
+    resident(world, mob).is_some_and(|(roost, profile)| {
+        within_territory(position, roost.home, profile.territory)
+            && structure_name(mob).is_some_and(|name| {
+                world.has_named_structure_piece_at(flight::cell(position), name) == Some(true)
+            })
+    })
+}
+
+#[test]
+fn territory_is_inclusive_horizontal_and_centered_on_home_block() {
+    let home = [-10, 64, 20];
+    assert!(within_territory([38.5, -200.0, 20.5], home, 48.0));
+    assert!(!within_territory([38.51, 64.0, 20.5], home, 48.0));
+    assert!(!within_territory([30.5, 64.0, 60.5], home, 48.0));
+    assert!(within_territory([-9.5, 1000.0, 20.5], home, 48.0));
+}
+
 fn night(world: World<'_>) -> bool {
     world
         .day_time()
@@ -822,30 +906,16 @@ fn sleep_pressure_follows_java_day_time_and_rates() {
 
 /// A wild resident returning to its territory or entering its normal sleep period.
 pub(crate) fn suspends_wandering(world: World<'_>, mob: Entity<'_>) -> bool {
-    if world.dimension_id() != Some("minecraft:overworld") || taming::is_tamed(mob) {
-        return false;
-    }
-    let Some((roost, profile)) = mob
-        .data(DATA)
-        .and_then(|nbt| fastnbt::from_bytes::<Roost>(&nbt).ok())
-        .zip(Profile::for_mob(mob))
-    else {
+    let Some((roost, profile)) = resident(world, mob) else {
         return false;
     };
     mob.view().is_some_and(|view| {
-        horizontal_distance(view.position, roost.home) > profile.territory || night(world)
+        !within_territory(view.position, roost.home, profile.territory) || night(world)
     })
 }
 
 pub(crate) fn allows_wander_target(world: World<'_>, mob: Entity<'_>, target: [f64; 3]) -> bool {
-    if world.dimension_id() != Some("minecraft:overworld") || taming::is_tamed(mob) {
-        return true;
-    }
-    let Some((roost, profile)) = mob
-        .data(DATA)
-        .and_then(|nbt| fastnbt::from_bytes::<Roost>(&nbt).ok())
-        .zip(Profile::for_mob(mob))
-    else {
+    let Some((roost, profile)) = resident(world, mob) else {
         return true;
     };
     let radius = if MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:ignivorus") {
@@ -853,7 +923,7 @@ pub(crate) fn allows_wander_target(world: World<'_>, mob: Entity<'_>, target: [f
     } else {
         profile.territory
     };
-    horizontal_distance(target, roost.home) <= radius
+    within_territory(target, roost.home, radius)
 }
 
 pub fn set_home(mob: Entity<'_>, position: [f64; 3]) {
@@ -862,6 +932,9 @@ pub fn set_home(mob: Entity<'_>, position: [f64; 3]) {
         anchor: None,
     }
     .save(mob);
+    if let Some(mobs) = MOBS.get() {
+        mobs.make_persistent(mob);
+    }
 }
 
 pub fn sleep_clip(id: i32) -> Option<&'static str> {
@@ -929,6 +1002,13 @@ fn suppressed(id: i32, now: u64) -> bool {
 }
 
 pub fn forget(id: i32) {
+    if let Some(all) = HOME_LOOKUPS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+    {
+        all.remove(&id);
+    }
     if let Some(all) = DEPTHS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -961,6 +1041,14 @@ pub fn forget(id: i32) {
 
 pub fn sweep() {
     let now = tick_count();
+    if now.is_multiple_of(200)
+        && let Some(all) = HOME_LOOKUPS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_mut()
+    {
+        all.retain(|_, state| now.saturating_sub(state.seen) < 400);
+    }
     if now.is_multiple_of(200)
         && let Some(all) = DEPTHS
             .lock()
@@ -1031,7 +1119,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 .as_ref()
                 .is_some_and(|p| p.value >= CRITICAL_PRESSURE));
     if phase == goal_phase::CAN_START {
-        if ai.target(mob).is_some() || suppressed(id, now) {
+        if (ai.target(mob).is_some() || suppressed(id, now))
+            && !(varasuchus && outside_territory(world, mob))
+        {
             return false;
         }
         let Some((mut roost, profile)) = mob
@@ -1113,7 +1203,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 state.sleep_since = None;
                 state.exhaustion = false;
             }
-            if target || suppressed(id, now) {
+            if (target || suppressed(id, now)) && !(varasuchus && outside_territory(world, mob)) {
                 return false;
             }
             crate::swim_route::wet(world, view.position)
