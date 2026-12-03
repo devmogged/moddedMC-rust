@@ -537,6 +537,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if moose::owns(key) {
         return moose::goal(phase, key, world, mob);
     }
+    if centipede::owns(key) {
+        return centipede::goal(phase, key, world, mob);
+    }
     if tusklin::owns(key) {
         return tusklin::goal(phase, key, world, mob);
     }
@@ -984,6 +987,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
         Some(moose::KIND) => moose::hurt(world, mob, amount),
+        Some(centipede::KIND) => damage != "minecraft:in_wall",
         Some(rain_frog::KIND) => rain_frog::hurt(world, mob, damage, amount),
         Some(anteater::KIND) => anteater::hurt_allowed(world),
         Some(cachalot_whale::KIND) => cachalot_whale::hurt_allowed(damage),
@@ -1566,6 +1570,9 @@ mod tests {
             moose::TARGET,
             moose::MELEE,
             moose::JOSTLE,
+            centipede::TARGET,
+            centipede::MELEE,
+            centipede::FLEE_LIGHT,
             tusklin::TARGET,
             tusklin::MELEE,
             laviathan::PANIC,
