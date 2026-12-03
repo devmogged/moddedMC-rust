@@ -25,7 +25,7 @@ import org.joml.Vector3f;
 
 /** Ephemeral local geometry; never inserts an entity into the client or server level. */
 public final class PrivateMeshes {
-    private static final int MAX_PACKET = 11000, MAX_QUADS = 128, MAX_LEASES = 8;
+    private static final int MAX_PACKET = 11200, MAX_QUADS = 128, MAX_LEASES = 8;
     private static final Map<Identifier, Lease> leases = new LinkedHashMap<>();
     // Published from the client thread; rendering consumes only immutable snapshots.
     private static volatile List<Geometry> visible = List.of();
@@ -35,7 +35,7 @@ public final class PrivateMeshes {
     record Vertex(float x, float y, float z, float u, float v) {}
     record Quad(List<Vertex> vertices, float nx, float ny, float nz) {}
     record Geometry(Identifier texture, Vec3 origin, int color, boolean firstPersonOnly, List<Quad> quads) {}
-    record Update(Identifier key, int ttl, Geometry geometry) {}
+    record Update(Identifier key, Identifier dimension, int ttl, Geometry geometry) {}
     private record Lease(Geometry geometry, long deadline) {}
 
     private PrivateMeshes() {}
@@ -47,7 +47,7 @@ public final class PrivateMeshes {
             if (!Companion.negotiated() || client.level == null) return;
             resetWorld(client);
             Update update = decode(packet.bytes());
-            if (update == null) return;
+            if (update == null || !update.dimension().equals(client.level.dimension().identifier())) return;
             if (update.ttl() == 0) {
                 leases.remove(update.key());
             } else {
@@ -111,8 +111,9 @@ public final class PrivateMeshes {
             ByteBuffer in = ByteBuffer.wrap(packet);
             if (in.get() != 1) return null;
             Identifier key = identifier(in);
+            Identifier dimension = identifier(in);
             int ttl = Byte.toUnsignedInt(in.get());
-            if (ttl == 0) return in.hasRemaining() ? null : new Update(key, 0, null);
+            if (ttl == 0) return in.hasRemaining() ? null : new Update(key, dimension, 0, null);
             if (ttl > 40) return null;
             int flags = Byte.toUnsignedInt(in.get());
             if (flags > 1) return null;
@@ -140,7 +141,7 @@ public final class PrivateMeshes {
                 normal.normalize();
                 quads.add(new Quad(List.copyOf(vertices), normal.x(), normal.y(), normal.z()));
             }
-            return new Update(key, ttl, new Geometry(texture, origin, color, flags == 1, List.copyOf(quads)));
+            return new Update(key, dimension, ttl, new Geometry(texture, origin, color, flags == 1, List.copyOf(quads)));
         } catch (RuntimeException invalid) {
             return null;
         }

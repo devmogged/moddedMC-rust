@@ -16,12 +16,12 @@ wait 2
 reject \[bot\] private mesh for observer
 expect \[bot\] private mesh for viewer
 botselect observer
-bot expect entity minecraft:item_display 0
+bot expect entity minecraft:item_display near 0.5 150.62 0.5 within 8 count 0
 botselect viewer
-bot expect entity minecraft:item_display 0
+bot expect entity minecraft:item_display near 0.5 150.62 0.5 within 8 count 0
 bot cmd abi_mesh_clear
 wait 2
 reject \[bot\] private mesh for observer
-expect private mesh command 2 passed=true
+expect-all private mesh command 2 passed=true && \[bot\] private mesh for viewer \(44 bytes\)
 reject (?i)panicked|trapped|\[bot\] error
 stop

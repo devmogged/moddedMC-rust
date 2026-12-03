@@ -16,6 +16,7 @@ class PrivateMeshesTest {
         ByteBuffer buffer = ByteBuffer.allocate(512);
         buffer.put((byte) 1);
         id(buffer, "test:preview");
+        id(buffer, "minecraft:overworld");
         buffer.put((byte) ttl);
         if (ttl != 0) {
             buffer.put((byte) flags);
@@ -33,6 +34,7 @@ class PrivateMeshesTest {
         var update = PrivateMeshes.decode(packet(3, 1, "test:textures/wire.png", 1));
         assertNotNull(update);
         assertEquals("test:preview", update.key().toString());
+        assertEquals("minecraft:overworld", update.dimension().toString());
         assertEquals(3, update.ttl());
         assertTrue(update.geometry().firstPersonOnly());
         assertEquals(0xffaabbcc, update.geometry().color());

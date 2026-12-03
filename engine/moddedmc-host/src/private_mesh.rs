@@ -38,6 +38,7 @@ fn valid_quad(quad: &PrivateMeshQuad) -> bool {
 
 struct Mesh<'a> {
     key: &'a str,
+    dimension: &'a str,
     texture: &'a str,
     origin: [f64; 3],
     color: u32,
@@ -47,7 +48,11 @@ struct Mesh<'a> {
 }
 
 fn encode(mesh: &Mesh<'_>) -> Option<Vec<u8>> {
-    if !valid_id(mesh.key) || mesh.ttl > MAX_TTL || mesh.quads.len() > MAX_QUADS {
+    if !valid_id(mesh.key)
+        || !valid_id(mesh.dimension)
+        || mesh.ttl > MAX_TTL
+        || mesh.quads.len() > MAX_QUADS
+    {
         return None;
     }
     if mesh.ttl == 0 {
@@ -68,10 +73,12 @@ fn encode(mesh: &Mesh<'_>) -> Option<Vec<u8>> {
     {
         return None;
     }
-    let mut payload = Vec::with_capacity(552 + mesh.quads.len() * 80);
+    let mut payload = Vec::with_capacity(810 + mesh.quads.len() * 80);
     payload.push(1); // format version
     payload.extend_from_slice(&u16::try_from(mesh.key.len()).ok()?.to_be_bytes());
     payload.extend_from_slice(mesh.key.as_bytes());
+    payload.extend_from_slice(&u16::try_from(mesh.dimension.len()).ok()?.to_be_bytes());
+    payload.extend_from_slice(mesh.dimension.as_bytes());
     payload.push(mesh.ttl);
     if mesh.ttl == 0 {
         return Some(payload);
@@ -135,6 +142,7 @@ unsafe extern "C" fn show(
     let (key, texture) = unsafe { (key.str(), texture.str()) };
     let Some(payload) = encode(&Mesh {
         key,
+        dimension: world.dimension.minecraft_name,
         texture,
         origin: origin.0,
         color,
@@ -164,6 +172,7 @@ mod tests {
         };
         let mut mesh = Mesh {
             key: "test:preview",
+            dimension: "minecraft:overworld",
             texture: "test:textures/wire.png",
             origin: [10., 20., 30.],
             color: 0xffaabbcc,
@@ -172,8 +181,14 @@ mod tests {
             quads: &[quad],
         };
         let packet = encode(&mesh).unwrap();
-        assert_eq!(&packet[..16], b"\x01\x00\x0ctest:preview\x03");
-        assert_eq!(packet.len(), 1 + 2 + 12 + 1 + 1 + 2 + 22 + 4 + 24 + 2 + 80);
+        assert_eq!(
+            &packet[..37],
+            b"\x01\x00\x0ctest:preview\x00\x13minecraft:overworld\x03"
+        );
+        assert_eq!(
+            packet.len(),
+            1 + 2 + 12 + 2 + 19 + 1 + 1 + 2 + 22 + 4 + 24 + 2 + 80
+        );
         let invalid = PrivateMeshQuad {
             vertices: [[0.; 5]; 4],
         };
@@ -186,7 +201,10 @@ mod tests {
         mesh.ttl = 0;
         assert!(encode(&mesh).is_none());
         mesh.quads = &[];
-        assert_eq!(encode(&mesh).unwrap(), b"\x01\x00\x0ctest:preview\x00");
+        assert_eq!(
+            encode(&mesh).unwrap(),
+            b"\x01\x00\x0ctest:preview\x00\x13minecraft:overworld\x00"
+        );
         mesh.key = "test:../escape";
         assert!(encode(&mesh).is_none());
     }

@@ -6,6 +6,16 @@ cmd difficulty peaceful
 botstart tester
 await 15 \[bot\] joined as tester
 cmd gamemode creative tester
+await-cmd 5 ^The value of attribute Block Interaction Range for entity tester is 5(?:\.0)?$ && attribute tester minecraft:block_interaction_range get
+await-cmd 5 ^The value of attribute Entity Interaction Range for entity tester is 5(?:\.0)?$ && attribute tester minecraft:entity_interaction_range get
+cmd attribute tester minecraft:block_interaction_range base set 8
+cmd attribute tester minecraft:block_interaction_range modifier add abi_outline:multiplier 0.5 add_multiplied_total
+await-cmd 5 ^The value of attribute Block Interaction Range for entity tester is 12\.75$ && attribute tester minecraft:block_interaction_range get
+cmd gamemode survival tester
+await-cmd 5 ^The value of attribute Block Interaction Range for entity tester is 12(?:\.0)?$ && attribute tester minecraft:block_interaction_range get
+await-cmd 5 ^The value of attribute Entity Interaction Range for entity tester is 3(?:\.0)?$ && attribute tester minecraft:entity_interaction_range get
+cmd gamemode creative tester
+await-cmd 5 ^The value of attribute Block Interaction Range for entity tester is 12\.75$ && attribute tester minecraft:block_interaction_range get
 cmd tp tester 3202.5 300 3202.5
 wait 4
 cmd fill 3199 299 3199 3206 299 3206 minecraft:stone
@@ -24,6 +34,8 @@ start
 botstart tester
 await 15 \[bot\] joined as tester
 wait 4
+await-cmd 5 ^The value of attribute Block Interaction Range for entity tester is 12\.75$ && attribute tester minecraft:block_interaction_range get
+await-cmd 5 ^The value of attribute Entity Interaction Range for entity tester is 5(?:\.0)?$ && attribute tester minecraft:entity_interaction_range get
 bot cmd abi_outline_check
 await abi outline passed=true
 reject (?i)panicked|trapped|\[bot\] error

@@ -160,7 +160,8 @@ Coordinates and UVs must be finite and within ±256, the origin must be within
 256 blocks of the recipient, and at most 128 quads may be sent per update.
 TTL is 1–40 client ticks; zero with no quads clears the key. The companion
 retains at most eight concurrent leases, clears them on disconnect/level change,
-and suppresses first-person-only geometry in third person. Geometry is fullbright
+and rejects packets for a different dimension, even if delivered after a transfer.
+It suppresses first-person-only geometry in third person. Geometry is fullbright
 and translucent with the supplied ARGB tint; no gameplay or collision is implied.
 A true host return means a packet was sent to the named loaded player, not that
 the client accepted or rendered it. SDK: `private_mesh::require()`,

@@ -5,9 +5,9 @@ use moddedmc_api::{
     entities::{self, EntitiesExtension},
     private_mesh::{self, Mesh, Quad},
 };
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::Mutex;
 
-static VIEWER: AtomicI32 = AtomicI32::new(0);
+static VIEWER: Mutex<i32> = Mutex::new(0);
 const QUAD: Quad = Quad {
     vertices: [
         [-1., -0.7, 0., 0., 1.],
@@ -34,9 +34,11 @@ fn show(world: content::World<'_>, player: i32) -> bool {
 }
 
 fn tick(world: content::World<'_>, time: u64, _: &[content::ContentEvent]) {
-    let viewer = VIEWER.load(Ordering::Relaxed);
-    if viewer != 0 && time.is_multiple_of(5) {
-        let _ = show(world, viewer);
+    if time.is_multiple_of(5) {
+        let viewer = VIEWER.lock().unwrap();
+        if *viewer != 0 {
+            let _ = show(world, *viewer);
+        }
     }
 }
 
@@ -68,13 +70,14 @@ impl Mod for Fixture {
                 .and_then(|player| {
                     player.with_entity_context(|world, entity| {
                         let viewer = entity.id();
+                        let mut active = VIEWER.lock().unwrap();
                         match tag {
                             1 => {
-                                VIEWER.store(viewer, Ordering::Relaxed);
+                                *active = viewer;
                                 show(world, viewer)
                             }
                             2 => {
-                                VIEWER.store(0, Ordering::Relaxed);
+                                *active = 0;
                                 private_mesh::require().unwrap().clear(
                                     world,
                                     viewer,
@@ -82,7 +85,7 @@ impl Mod for Fixture {
                                 )
                             }
                             3 => {
-                                VIEWER.store(0, Ordering::Relaxed);
+                                *active = 0;
                                 true
                             }
                             _ => false,
