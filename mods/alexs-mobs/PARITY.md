@@ -272,8 +272,12 @@ Stink Bottle: successful residue placement now plays the frogspawn placement sou
 
 Rain frog: stopping the burrow goal replaces any existing burrow cooldown with the release's fresh 120–1319 tick delay, rather than retaining a longer delay from prior disturbance or feeding (EntityRainFrog.java:187–189,307,337–341,459–463). Regression coverage checks replacement, goal-state cleanup and countdown expiry; live verification remains pending.
 
+Jerboa seed gifts: item particles sample the upper half of the registered body instead of clustering at its feet; the Fleet-Footed award uses the release's inclusive 24-bit float roll (EntityJerboa.java:232–245). Regression coverage checks the particle bounds and adjacent probability thresholds. Particle count sampling, carrier scaling, exact sound pitch and live verification remain approximate or pending.
+
 Skunk: the avoidance goal uses the released far speed 1.3 and near speed 1.1 (EntitySkunk.java:86–101), switching below seven blocks as in vanilla AvoidEntityGoal. Panic retains its separate 1.5 speed (EntitySkunk.java:74–79). Regression coverage checks the speed boundary; exact native path selection and live verification remain pending.
 
 Banana slug: the priority-2 non-scared temptation goal now waits 100 ticks after stopping before it can reacquire food (EntityBananaSlug.java:157–163; vanilla TemptGoal.stop/canUse). The saved lifecycle countdown approximates the native selector's reduced tick delay and defaults to zero for existing saves. Regression coverage checks cooldown admission and expiry; native selector timing and live verification remain pending.
 
 Potoo: the priority-1 non-scared temptation goal waits 100 ticks after stopping before it can reacquire breeding food (EntityPotoo.java:89–97; vanilla TemptGoal.stop/canUse). The saved lifecycle countdown approximates native selector timing and defaults to zero for existing saves. Regression coverage checks cooldown admission and expiry; live verification remains pending.
+
+Bison: grounded sparring partners with coincident horizontal positions still halve their horizontal velocity and receive the 0.3 upward impulse, allowing the charge cooldown to reset (EntityBison.java:447–469,521–535). Regression coverage checks overlapping and separated partners; Forge knockback event hooks and live verification remain pending.

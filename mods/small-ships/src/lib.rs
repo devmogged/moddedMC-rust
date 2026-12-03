@@ -704,7 +704,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 })
             });
             let (leashed, pull) = leash::tick(api, event.world, actor.entity);
-            let motion = if leashed {
+            let (motion, intermediate_sail) = if leashed {
                 // Ship.java:860: neither sail nor oars propel a leashed ship.
                 ship.speed = 0.;
                 ship.rudder = 0.;
@@ -713,16 +713,17 @@ fn actor_event(event: Event<'_>) -> bool {
                 if input.is_none() {
                     ship.sail = 0;
                 }
-                pull
+                (pull, None)
             } else {
-                ship.advance_with_cargo(
+                let step = ship.advance_with_cargo(
                     input,
                     installed,
                     cargo_fill,
                     wind::current(event.world),
                     water_color,
                     config::get(),
-                )
+                );
+                (step.motion, step.intermediate_sail)
             };
             if let Some(view) = view {
                 let next = std::array::from_fn(|i| view.position[i] + motion[i]);
@@ -759,9 +760,13 @@ fn actor_event(event: Event<'_>) -> bool {
             }
             if let Ok(bytes) = serde_json::to_vec(&ship)
                 && actor.set_data(&bytes)
-                && old_sail != ship.sail
             {
-                audio::sail(api.effects, event.world, actor.entity, ship.sail);
+                if let Some(stage) = intermediate_sail {
+                    audio::sail(api.effects, event.world, actor.entity, stage);
+                }
+                if intermediate_sail.unwrap_or(old_sail) != ship.sail {
+                    audio::sail(api.effects, event.world, actor.entity, ship.sail);
+                }
             }
             if old_yaw != ship.yaw {
                 damage::publish_regions(api, actor.entity, &ship);

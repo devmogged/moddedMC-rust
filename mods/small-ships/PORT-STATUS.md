@@ -532,7 +532,10 @@ small cruise oscillation and the separate reverse acceleration ramp.
 configured zero sail cooldown permits both requests in the same tick.
 Regression cases check resistance crossing the setpoint, recovery, exact
 reverse and simultaneous input across all four sail stages. The port
-still publishes only the final sail stage (and its audio) per tick.
+publishes the final sail stage per tick but preserves both ordered sound
+cues when zero cooldown allows raising and lowering in the same tick
+(`Sailable.java:73-94,126-128`). Cues follow the successful actor save;
+the regression checks intermediate stages and the upper-stage boundary.
 CI and live verification remain pending.
 
 ### Cannon impact audio
@@ -613,6 +616,19 @@ damage from fly-into-wall. `GalleyEntity.java:194-207` exempts its hull
 and crew. Confirmed solid terrain in the existing hull sampler now uses
 the same thresholds and transient rearm position, normal shield reduction
 and sinking logic; missing cells or dry water samples alone cannot deal
-damage. Exact swept geometry, shared ship-to-ship ram rearm and collision
-audio remain outstanding. Regression coverage checks speed, direction,
+damage. Exact swept geometry and shared ship-to-ship ram rearm remain
+outstanding. Regression coverage checks speed, direction,
 distance, damage and immunity; CI and live verification remain pending.
+
+### Terrain collision audio
+
+`Ship.java:223-225,2216-2229,2419-2424` plays an impact at hull height
+plus one, silent below 4 km/h and scaled to full volume at 15 km/h.
+Confirmed terrain stops now play that cue (maximum volume 1.6, pitch
+0.6–0.8), with a second cue (volume 2, pitch 0.6) after an admitted
+grounding ram. Reverse impacts use absolute speed; the first cue is
+independent of the damage rearm distance. The existing authorized audio
+manifest selects the release ship-hit sound, otherwise the stock wood
+hit is used. Ship-to-ship audio and exact swept collision remain pending.
+Regression coverage checks the threshold, scaling, reverse speed, cap
+and independence from the damage rearm; CI and live audio checks remain pending.

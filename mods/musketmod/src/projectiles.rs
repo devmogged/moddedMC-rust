@@ -504,7 +504,8 @@ fn damage_multiplier(
     target: Entity<'_>,
 ) -> Option<f32> {
     let (shooter, victim) = (owner.view()?, target.view()?);
-    let pvp = shooter.kind & ENTITY_PLAYER != 0 && victim.kind & ENTITY_PLAYER != 0;
+    let shooter_is_player = shooter.kind & ENTITY_PLAYER != 0;
+    let pvp = shooter_is_player && victim.kind & ENTITY_PLAYER != 0;
     let allowed = if pvp {
         host.effects.can_harm_player(world, owner.id(), target.id())
     } else {
@@ -512,14 +513,28 @@ fn damage_multiplier(
             .teams_allow_damage(world, owner.id(), target.id())
     };
     admitted_damage(
-        pvp,
+        shooter_is_player,
+        victim.kind & ENTITY_PLAYER != 0,
         allowed,
         crate::config::get().pvp_damage_multiplier as f32,
+        crate::config::get().mob_damage_multiplier as f32,
     )
 }
 
-fn admitted_damage(pvp: bool, allowed: bool, pvp_multiplier: f32) -> Option<f32> {
-    allowed.then_some(if pvp { pvp_multiplier } else { 1.0 })
+fn admitted_damage(
+    shooter_is_player: bool,
+    target_is_player: bool,
+    allowed: bool,
+    pvp_multiplier: f32,
+    mob_multiplier: f32,
+) -> Option<f32> {
+    allowed.then_some(if !shooter_is_player {
+        mob_multiplier
+    } else if target_is_player {
+        pvp_multiplier
+    } else {
+        1.0
+    })
 }
 
 fn is_water(fluid: &str) -> bool {
@@ -672,11 +687,17 @@ mod tests {
         }
     }
     #[test]
-    fn damage_admission_respects_host_permissions_and_pvp_multiplier() {
-        assert_eq!(admitted_damage(true, false, 0.5), None);
-        assert_eq!(admitted_damage(false, false, 0.5), None);
-        assert_eq!(admitted_damage(true, true, 0.5), Some(0.5));
-        assert_eq!(admitted_damage(false, true, 0.5), Some(1.0));
+    fn damage_admission_respects_permissions_and_shooter_type() {
+        for (shooter, target, expected) in [
+            (true, true, 0.75),
+            (true, false, 1.0),
+            (false, true, 0.25),
+            (false, false, 0.25),
+        ] {
+            assert!(admitted_damage(shooter, target, false, 0.75, 0.25).is_none());
+            let actual = admitted_damage(shooter, target, true, 0.75, 0.25).unwrap();
+            assert!((actual - expected).abs() < 1e-6);
+        }
     }
     #[test]
     fn water_crossing_slows_a_fast_bullet_before_a_distant_hit() {

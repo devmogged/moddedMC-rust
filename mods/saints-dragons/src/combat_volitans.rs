@@ -2879,7 +2879,7 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
                 || crate::taming::order_name(mob) == "stay"
                 || crate::roost::sleep_clip(mob.id()).is_some()
                 || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0)
-        || kind == Attack::Ultimate && m != Medium::Air
+        || kind == Attack::Ultimate && !can_start_ultimate(m, rt.rider.movement.aerial())
     {
         return;
     }
@@ -3694,6 +3694,11 @@ fn impact_ring(wave: u32) -> SpineRing {
         jitter: 0.10,
         speed_jitter: 0.18,
     }
+}
+
+// VolitansUltimateAbility.tryAbility: falling without flight is not a slam.
+fn can_start_ultimate(medium: Medium, flying: bool) -> bool {
+    medium == Medium::Air && flying
 }
 
 fn slam_motion(current: [f64; 3], age: u64) -> [f64; 3] {
@@ -4633,6 +4638,14 @@ mod tests {
         assert_eq!(roar_rings(true, 2)[0].angle, 0.0);
         assert_eq!(roar_stats(true), (10.0, 1200, 2));
         assert_eq!(roar_stats(false), (7.0, 200, 1));
+    }
+
+    #[test]
+    fn ultimate_requires_explicit_flight_not_just_airborne_position() {
+        assert!(!can_start_ultimate(Medium::Air, false));
+        assert!(can_start_ultimate(Medium::Air, true));
+        assert!(!can_start_ultimate(Medium::Ground, true));
+        assert!(!can_start_ultimate(Medium::Water, true));
     }
 
     #[test]

@@ -55,7 +55,8 @@ The source module contains:
   Formation-specific hold offsets and native retaliation-memory clearing are
   not implemented by these commands.
   `/recruits move` and `/recruits group <color> move` select the first
-  collider block within 100 blocks of the owner's eyes. A miss leaves orders
+  collider or intersected fluid shape within 100 blocks of the owner's eyes.
+  The first hit wins; a miss leaves orders
   unchanged. The destination persists separately from the previous hold post;
   recruits navigate toward it at speed 1.05, retry every ten ticks, and hold
   their actual arrival position once squared horizontal distance is below 10.
@@ -63,7 +64,10 @@ The source module contains:
   `CommandEvents.java:134–145,183–190`,
   `RecruitMoveToPosGoal.java:23–48` and
   `AbstractRecruitEntity.java:236–239,467–471,547–552,993–1035`.
-  The host collider ray approximates the source fluid-inclusive pick;
+  The source uses `player.pick(100, 1F, true)` (CommandEvents.java:134–145).
+  The port combines the host collider ray with native fluid-shape clipping,
+  including flowing and waterlogged fluid. Solid outline shapes without
+  collision remain a limitation of the host collider ray;
   mounted movement, collision-triggered jumping and inventory-driven upkeep
   interruption remain unsupported.
 - `src/ai.rs`: source-order-driven patrol/hold/follow/return/protect,
@@ -267,6 +271,11 @@ Do not report any tests run until their actual output is inspected.
   acquisition and pursuit stay strictly within squared distance 400 of the
   saved hold position (`RecruitMeleeAttackGoal.java:134–143`); targets crossing
   that boundary are released. Return retains its separate 1.5-block tolerance.
+  Melee combat (including the ranged unit's melee fallback) yields to an
+  active move destination, so a nearby hostile cannot repeatedly interrupt
+  the move goal. Melee becomes eligible again when the destination is cleared
+  (`RecruitMeleeAttackGoal.java:44,70–74`, Recruits 1.15.2). Ranged combat
+  eligibility is unchanged.
 - Equipment records encode full stack NBT, not just armor values; their six
   slots and original-villager snapshot fit within the 64 KiB host state limit
   (60,000 + 6 × 512 + 112 bytes). The crash scenario now verifies an equipped
