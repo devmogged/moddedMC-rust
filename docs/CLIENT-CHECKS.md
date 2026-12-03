@@ -306,6 +306,12 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   Reset a configured panel and disconnect all support links; the bot scenario
   verifies loaded reciprocal cleanup, retained network/other slots and restart.
   Check actual client feedback and panel redraw.
+  Choose Relocate gauge, click an occupied destination slot (expect rejection),
+  then relocate into an empty slot on the same gauge and on another matching
+  gauge. Verify the copper break sound, exact filter, settings and rewired
+  ingredient/support paths; the last moved panel leaves no old gauge block.
+  Bot checks pass across restart. The target outline, bare-support placement
+  (#622) and actual client redraw remain pending.
   Survival floor placement, reciprocal links, restart, wrench removal and actual package
   restocking pass. Normal survival block breaking also passes: two installed
   panels drop two gauges and the loaded peer loses its connection, including

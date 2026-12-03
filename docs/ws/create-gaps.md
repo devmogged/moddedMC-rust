@@ -444,6 +444,16 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   retaining its network identity and the other active slots. Bulk support
   disconnection preserves ingredient connections and target amount. Unloaded
   peer cleanup remains a separate gap.
+  The relocation dialog moves a configured panel to an empty slot of an existing
+  matching gauge on the same surface. It retains the exact filter, frequency,
+  recipe settings and loaded reciprocal ingredient/support links, removes the
+  old block when the last slot moves, and emits the released copper break sound.
+  Fresh/restart `create-logistics-factory-relocation.txt` passed on SHA-256
+  `E912E0D18CA130DBEA31A756B38FA87C02534DEB88BBC010B1D0ACD63DFC1B96`,
+  including occupied-slot rejection, in-block and cross-block moves, preserved
+  neighboring panel and empty player inventory. Moves involving unloaded peers
+  are rejected; placement against an empty vanilla support face needs #622.
+  Separate guarded block writes are not a durable multi-block transaction.
   Individual panel models, active/passive and restocker variants, red/white
   bulbs and exact filter item projections are implemented. The fresh/restart
   `create-logistics-factory-visual.txt` log (`run/70-factory-visual-first`)
