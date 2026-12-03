@@ -1,0 +1,33 @@
+# Dropbear timed melee reads the current base attack damage.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+cmd fill 1019 104 1019 1031 104 1031 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1019 105 1019 1031 110 1031 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd tick freeze
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_dropbear
+bot use 1024 104 1026 up
+cmd tag @e[type=minecraft:husk,nbt={data:{moddedmc:{mob:"alexsmobs:dropbear"}}},x=1024.5,y=105,z=1026.5,distance=..1,limit=1] add dropbear_fixture
+await 5 Added tag
+cmd tick step 20
+wait 2
+cmd attribute @e[tag=dropbear_fixture,limit=1] minecraft:attack_damage base set 13
+cmd execute at @e[tag=dropbear_fixture,limit=1] run summon minecraft:pig ~1 ~ ~ {NoAI:1b,Tags:["dropbear_melee_target"]}
+cmd attribute @e[tag=dropbear_melee_target,limit=1] minecraft:max_health base set 100
+cmd data merge entity @e[tag=dropbear_melee_target,limit=1] {Health:100.0f}
+await-cmd 5 following entity data: 100(?:\.0)?f$ && data get entity @e[tag=dropbear_melee_target,limit=1] Health
+cmd damage @e[tag=dropbear_fixture,limit=1] 2 minecraft:mob_attack by @e[tag=dropbear_melee_target,limit=1]
+cmd tick unfreeze
+# Odd health values distinguish the first and third 13-damage strikes from hardcoded 2.
+await-cmd 10 following entity data: (87|61)(?:\.0)?f$ && data get entity @e[tag=dropbear_melee_target,limit=1] Health
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
