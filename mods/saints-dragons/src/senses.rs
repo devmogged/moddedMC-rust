@@ -1408,6 +1408,36 @@ fn confidence(loudness: f64, range: f64, distance: f64, sneaking: bool, obstruct
         * if obstructed { 0.45 } else { 1.0 }
 }
 
+// DragonHearingListener.java:162-181 follows at most three owner links.
+fn hearing_source(
+    mut source: (i32, [u8; 16]),
+    mut owner: impl FnMut(i32) -> Option<(i32, [u8; 16])>,
+) -> (i32, [u8; 16]) {
+    for _ in 0..3 {
+        match owner(source.0) {
+            Some(next) if next.0 != source.0 => source = next,
+            _ => break,
+        }
+    }
+    source
+}
+
+// DragonInvestigation.java:139-158 distinguishes visibility from recognition
+// and allows a visible recent attacker or projectile to trigger a search.
+fn audible_investigation(
+    sound: Sound,
+    investigate: bool,
+    confidence: f64,
+    visible: bool,
+    recent_attacker: bool,
+    has_source: bool,
+) -> bool {
+    investigate
+        && confidence >= 0.15
+        && (!visible || recent_attacker || sound == Sound::Projectile)
+        && (sound != Sound::Block || has_source)
+}
+
 fn random_fraction() -> f64 {
     ai::random(10_000) as f64 / 10_000.0
 }
@@ -1750,37 +1780,42 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             {
                 continue;
             }
-            let source = event
-                .source
-                .and_then(|(id, uuid)| {
-                    entities.with_entity(world, id, |e| {
-                        let resolved = e.projectile_owner().and_then(|owner| {
+            let source = event.source.map(|source| {
+                hearing_source(source, |id| {
+                    entities
+                        .with_entity(world, id, |e| {
+                            if e.view().is_some_and(|v| {
+                                v.kind & (moddedmc_api::entities::ENTITY_LIVING | ENTITY_PLAYER)
+                                    != 0
+                            }) {
+                                return None;
+                            }
+                            let owner = e.projectile_owner()?;
                             entities
-                                .with_entity(world, owner, |owner| {
-                                    (owner.id(), mobs.uuid(owner)?).into()
-                                })
+                                .with_entity(world, owner, |e| Some((e.id(), mobs.uuid(e)?)))
                                 .flatten()
-                        });
-                        resolved.unwrap_or((id, uuid))
-                    })
+                        })
+                        .flatten()
                 })
-                .or(event.source);
+            });
             if source.is_some_and(|(id, _)| {
                 id == mob.id() || mob.has_indirect_passenger(id) || mob.vehicle() == Some(id)
             }) {
                 continue;
             }
-            let (player, ignored, recognized) = source
+            let (player, ignored, recognized, seen) = source
                 .and_then(|(id, _)| {
                     entities.with_entity(world, id, |e| {
+                        let contact = visual_contact(mob, e);
                         (
                             e.view().is_some_and(|v| v.kind & ENTITY_PLAYER != 0),
                             mobs.game_mode(e) == Some(3),
-                            recognizes(mob, e),
+                            contact.is_some_and(|c| c.recognized),
+                            contact.is_some(),
                         )
                     })
                 })
-                .unwrap_or((false, false, false));
+                .unwrap_or((false, false, false, false));
             if ignored {
                 continue;
             }
@@ -1899,11 +1934,13 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             {
                 memory(mob.id(), |m| m.projectile_pressure(source, projectile, now));
             }
+            let recent_attacker = source.is_some_and(|(id, _)| {
+                mobs.last_hurt_by_mob(mob)
+                    .is_some_and(|(attacker, _)| attacker == id)
+            });
             let threatening = source.is_some_and(|(id, uuid)| {
                 ai_api.target(mob) == Some(id)
-                    || mobs
-                        .last_hurt_by_mob(mob)
-                        .is_some_and(|(attacker, _)| attacker == id)
+                    || recent_attacker
                     || memory(mob.id(), |m| {
                         m.projectile_threat
                             .is_some_and(|(source, until)| source == uuid && now < until)
@@ -1981,11 +2018,15 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                         },
                         false,
                     );
-                } else if investigate
-                    && c >= 0.15
-                    && ai_api.target(mob).is_none()
-                    && (!recognized || sound == Sound::Projectile)
-                    && !(sound == Sound::Block && source_uuid.is_none())
+                } else if ai_api.target(mob).is_none()
+                    && audible_investigation(
+                        sound,
+                        investigate,
+                        c,
+                        seen,
+                        recent_attacker,
+                        source_uuid.is_some(),
+                    )
                 {
                     m.remember_track(Track {
                         source: source_uuid,
@@ -3031,6 +3072,81 @@ mod tests {
         assert_eq!(m.attention.unwrap().expires, 120);
         assert_eq!(m.familiarity.get(&[1; 16]).unwrap().2, 710);
     }
+    #[test]
+    fn hearing_resolves_nested_owners_with_the_java_depth_limit() {
+        let entity = |id: i32| (id, [id as u8; 16]);
+        assert_eq!(
+            hearing_source(entity(1), |id| (id < 3).then(|| entity(id + 1))),
+            entity(3)
+        );
+        assert_eq!(
+            hearing_source(entity(1), |id| Some(entity(id + 1))),
+            entity(4)
+        );
+        assert_eq!(hearing_source(entity(1), |_| Some(entity(1))), entity(1));
+        assert_eq!(hearing_source(entity(1), |_| None), entity(1));
+    }
+
+    #[test]
+    fn ambient_sound_uses_visibility_and_exempts_attackers_and_projectiles() {
+        assert!(!audible_investigation(
+            Sound::Combat,
+            true,
+            0.8,
+            true,
+            false,
+            true
+        ));
+        assert!(audible_investigation(
+            Sound::Combat,
+            true,
+            0.8,
+            true,
+            true,
+            true
+        ));
+        assert!(audible_investigation(
+            Sound::Combat,
+            true,
+            0.8,
+            false,
+            false,
+            true
+        ));
+        assert!(audible_investigation(
+            Sound::Projectile,
+            true,
+            0.8,
+            true,
+            false,
+            false
+        ));
+        assert!(!audible_investigation(
+            Sound::Block,
+            true,
+            0.8,
+            false,
+            false,
+            false
+        ));
+        assert!(!audible_investigation(
+            Sound::Combat,
+            true,
+            0.14,
+            false,
+            false,
+            true
+        ));
+        assert!(!audible_investigation(
+            Sound::Block,
+            false,
+            0.8,
+            false,
+            false,
+            true
+        ));
+    }
+
     #[test]
     fn hearing_attenuates_with_distance_and_cover() {
         let clear = confidence(0.3, 24.0, 3.0, false, false);
