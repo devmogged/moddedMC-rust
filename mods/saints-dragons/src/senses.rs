@@ -882,9 +882,13 @@ fn vision_tick(world: World<'_>, mob: Entity<'_>, name: &str, now: u64, sleeping
     if sleeping {
         return;
     }
-    let (Some(entities), Some(ai), Some(body), Some(origin)) =
-        (ENTITIES.get(), MOB_AI.get(), mob.body(), eye(mob))
-    else {
+    let (Some(entities), Some(ai), Some(body), Some(origin), Some(view)) = (
+        ENTITIES.get(),
+        MOB_AI.get(),
+        mob.body(),
+        eye(mob),
+        mob.view(),
+    ) else {
         return;
     };
     let profile = Vision::for_species(name);
@@ -914,21 +918,21 @@ fn vision_tick(world: World<'_>, mob: Entity<'_>, name: &str, now: u64, sleeping
                     }
                     let b = target.body()?;
                     let center = std::array::from_fn(|i| (b.min[i] + b.max[i]) * 0.5);
-                    let d = distance(origin, center);
-                    (d <= profile.range).then_some((
+                    let target_view = target.view()?;
+                    vision_candidate(
                         id,
-                        target.view()?.kind & ENTITY_PLAYER == 0,
-                        d,
-                    ))
+                        target_view.kind & ENTITY_PLAYER != 0,
+                        origin,
+                        center,
+                        view.position,
+                        target_view.position,
+                        profile.range,
+                    )
                 })
                 .flatten()
         })
         .collect();
-    candidates.sort_by(|a, b| {
-        a.1.cmp(&b.1)
-            .then_with(|| a.2.total_cmp(&b.2))
-            .then_with(|| a.0.cmp(&b.0))
-    });
+    sort_vision_candidates(&mut candidates);
     let priority = candidates.len().min(2);
     let rest = candidates.len() - priority;
     let count = rest.min(8 - priority);
@@ -944,6 +948,28 @@ fn vision_tick(world: World<'_>, mob: Entity<'_>, name: &str, now: u64, sleeping
             sample_contact(world, mob, target, now, profile)
         });
     }
+}
+
+// DragonVision.tick filters by eye-to-box distance but ranks by entity position.
+fn vision_candidate(
+    id: i32,
+    player: bool,
+    eye: [f64; 3],
+    center: [f64; 3],
+    dragon_position: [f64; 3],
+    target_position: [f64; 3],
+    range: f64,
+) -> Option<(i32, bool, f64)> {
+    (flight::length_squared(flight::offset(center, eye)) <= range * range).then_some((
+        id,
+        !player,
+        flight::length_squared(flight::offset(target_position, dragon_position)),
+    ))
+}
+
+fn sort_vision_candidates(candidates: &mut [(i32, bool, f64)]) {
+    // Stable sort preserves the query's order for exact distance ties.
+    candidates.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.2.total_cmp(&b.2)));
 }
 
 fn sample_projectiles(world: World<'_>, mob: Entity<'_>, profile: Vision, now: u64) {
@@ -2429,6 +2455,30 @@ fn catch_intersects(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vision_scan_prioritizes_players_by_feet_distance_with_stable_ties() {
+        let dragon = [0.0, 0.0, 0.0];
+        let eye = [0.0, 6.0, 0.0];
+        let candidate = |id, player, feet, center| {
+            vision_candidate(id, player, eye, center, dragon, feet, 10.0)
+        };
+        let mut candidates: Vec<_> = [
+            candidate(8, true, [3.0, 5.0, 0.0], [3.0, 6.0, 0.0]),
+            candidate(9, true, [3.0, 0.0, 0.0], [3.0, 1.0, 0.0]),
+            candidate(2, true, [-3.0, 0.0, 0.0], [-3.0, 1.0, 0.0]),
+            candidate(1, false, [1.0, 0.0, 0.0], [1.0, 5.0, 0.0]),
+            candidate(3, true, [0.0, 0.0, 0.0], [0.0, 17.0, 0.0]),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        sort_vision_candidates(&mut candidates);
+        assert_eq!(
+            candidates.iter().map(|c| c.0).collect::<Vec<_>>(),
+            vec![9, 2, 8, 1]
+        );
+    }
 
     #[test]
     fn rescue_catch_requires_actual_overlap() {
