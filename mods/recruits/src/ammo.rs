@@ -55,6 +55,11 @@ fn selected(state: &Recruit) -> (ArrowKind, Option<&[u8]>) {
     (ArrowKind::Plain, None)
 }
 
+/// The draw gate and debit use the same ammunition selection.
+pub(crate) fn available(state: &Recruit, required: bool) -> bool {
+    !required || state.arrows > 0 || selected(state).1.is_some()
+}
+
 /// The port's offhand holds one arrow. Debit that slot before the plain
 /// reserve when ammunition is required, preserving the source Infinity rule.
 pub(crate) fn debit(state: &mut Recruit, required: bool, infinity: bool) -> Option<bool> {

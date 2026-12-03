@@ -88,7 +88,7 @@ Do not report any tests run until their actual output is inspected.
 1. Add **entity/player durable transfer transaction journal** to make
    conscription, dismissal and payment crash-atomic across saves. The mod's
    synchronous spawn→state→discard→emerald-shrink still has a crash window.
-2. Extend ballistic combat with target leads, charge stages, full vanilla
+2. Extend ballistic combat with target leads, native item-use animation, crossbow charge stages, full vanilla
    enchantment and tipped/spectral arrow effects, and recoverable arrows.
    BowmanEntity.java:185–190 and CrossbowWeapon.java:154–157 allow pickup
    only when ammunition is consumed. The existing controlled-arrow lease
@@ -171,6 +171,13 @@ Do not report any tests run until their actual output is inspected.
   do not add a delay before the crash in the scenario.
 
 ### Shield and typed ammunition parity
+
+- Bowmen and nomads now wait a full 20 ticks before their first shot and
+  after each distance-dependent cooldown (`RecruitRangedBowAttackGoal.java:98–105,140–156`,
+  `NomadAttackAI.java:126–137`). The draw is transient and cancelled on
+  goal stop, target changes, melee fallback or lost ammunition. Native bow
+  draw animation still requires synchronized hand-stack/item-use support;
+  crossbows retain their existing 80-tick interval.
 
 - Shield policy follows `UseShield.java:26-96`: forced blocking ignores
   following, move orders and cooldown, but still requires a shield and no
