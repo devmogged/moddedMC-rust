@@ -245,15 +245,19 @@ fn owned_filter(item: &Value) -> bool {
         .is_some_and(|id| matches!(id, crate::list_filter::ID | crate::attribute_filter::ID))
 }
 
-/// Release shift-use deposits only the 27 main inventory slots, never the
-/// hotbar or equipment. Debit the exact live stack before inserting into the
-/// container; return failed insertions after the scan, as in ItemHatchBlock.
-fn deposit_bulk(context: &UseBlock<'_>, target: &Container<'_>, filter: &Filter) -> Option<bool> {
+/// Debit exact live inventory stacks before inserting into the container;
+/// return failed insertions after the scan, as in ItemHatchBlock.
+fn deposit_slots(
+    context: &UseBlock<'_>,
+    target: &Container<'_>,
+    filter: &Filter,
+    slots: impl IntoIterator<Item = u32>,
+) -> Option<bool> {
     let player = context.player?;
     let transactions = player_transactions::require().ok()?;
     let mut inserted = false;
     let mut failed = Vec::new();
-    for slot in 9..36 {
+    for slot in slots {
         let Some(before) = player.player_inventory_stack(slot) else {
             continue;
         };
@@ -315,9 +319,6 @@ pub(crate) fn use_block(
     state: Hatch,
     active: &mut Active,
 ) -> BlockUseResult {
-    if !context.main_hand {
-        return BlockUseResult::Pass;
-    }
     let world = context.world;
     let pos = context.position;
     let Some(mut data) = Data::load(world, pos) else {
@@ -331,7 +332,10 @@ pub(crate) fn use_block(
     if held.as_ref().and_then(item_id) == Some(WRENCH) {
         return BlockUseResult::Pass;
     }
-    if state.filter_hit(context.hit) && context.player.is_some_and(|p| p.may_build()) {
+    if !context.sneaking
+        && state.filter_hit(context.hit)
+        && context.player.is_some_and(|p| p.may_build())
+    {
         let previous = data.filter.stack.take();
         data.filter.stack = held.as_ref().map(|item| with_count(item, 1));
         if !data.save(world, pos) {
@@ -357,7 +361,23 @@ pub(crate) fn use_block(
         return BlockUseResult::Fail;
     };
     if context.sneaking {
-        match deposit_bulk(context, &target, &data.filter) {
+        // Shift-use deposits only the 27 non-hotbar inventory slots.
+        match deposit_slots(context, &target, &data.filter, 9..36) {
+            Some(true) => {}
+            Some(false) => return BlockUseResult::Success,
+            None => return BlockUseResult::Fail,
+        }
+    } else if !context.main_hand {
+        // ItemHatchBlock reads Inventory.selected even when useItemOn was
+        // invoked for the offhand; the interacting offhand stack stays intact.
+        let Some(slot) = context
+            .player
+            .and_then(|player| player.player_selected_slot())
+            .filter(|slot| *slot < 9)
+        else {
+            return BlockUseResult::Fail;
+        };
+        match deposit_slots(context, &target, &data.filter, [slot]) {
             Some(true) => {}
             Some(false) => return BlockUseResult::Success,
             None => return BlockUseResult::Fail,
