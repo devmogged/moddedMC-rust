@@ -155,8 +155,15 @@ Do not report any tests run until their actual output is inspected.
   (AbstractRecruitEntity.java:891–903,1421–1430,1630–1642,1806–1845).
   Each attempted melee swing also costs 0.1 hunger and adds 0.25 morale,
   including failed damage attempts. Both fractions survive reloads
-  (AbstractRecruitEntity.java:1425–1429). Level attribute buffs, cost
-  recalculation and native level-up sound remain unported.
+  (AbstractRecruitEntity.java:1425–1429). Level bonuses add two maximum
+  health per advance; the first ten advances also add 0.03 attack damage,
+  0.0012 knockback resistance and 0.0025 movement speed each. The bonuses
+  derive from the persisted level and are reconciled through the existing
+  attribute API before level-up healing and during the owned guard tick.
+  This implements the cumulative intent of AbstractRecruitEntity.java:891–903,
+  1433–1443; the source reuses modifier IDs, so literal duplicate-modifier
+  behavior is not reproduced. Cost recalculation and native level-up sound
+  remain unported.
 
 - Owned recruits now lose morale when unsaturated (hunger below 90 and
   morale above 35), lose two additional points when starving (hunger at most
