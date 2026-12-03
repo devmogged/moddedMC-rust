@@ -525,13 +525,21 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   Ingredient paths now select the release's eight-frame animated connection
   texture at its two-tick frame rate only while the address, network, satisfaction
   and redstone states allow the renderer to scroll. Support links and dotted
-  display paths remain static. The generated pack contains the animated texture,
-  metadata and directional line/arrow aliases. The real-client capture below
-  still needs to run after the harness server-console fence is fixed (#1035).
+  display paths remain static. The mod ships the animated texture, metadata and
+  directional line/arrow models. Issue #1383 found that the original generated
+  pack omitted all eight animated models. Explicit asset dependencies restore
+  8/8 models and the texture in a generated pack on server SHA-256
+  `88B49902ED44E9670455EBEF2D7F16E9FF74D01D870E08B4713C83320C57B250`,
+  using a manifest-only diagnostic package SHA-256
+  `FD2899F880B9401BF2EE50D3872C802301498A397DC0D9FDA3C45776FB81EF2A`.
+  The exact release PNG animation metadata is still missing from the generated
+  pack; the host dependency is requested on #1173. The headless pulse retry
+  preserved stock and passed decay/restart, but missed the transient peak
+  colors; full visual and fresh-build acceptance remain pending.
   Actual client appearance, additive bulb glow and dynamic shapes remain pending.
   A fixed-camera real-client pulse capture is defined in
-  `tests/client/create-logistics-factory-pulse.txt`; it is not yet run because
-  the harness server-console fence is incompatible with current Pumpkin (#1035).
+  `tests/client/create-logistics-factory-pulse.txt`; the latest attempt was
+  blocked by the graphical slot. The earlier tick-freeze fence issue is #1035.
   Global table and stock observation performance need improvement; no crash-atomic claim.
 - Stock identity/cache slice: canonical vanilla double-chest identity for summaries,
   request allocation, restock exclusion and observation; save-global decoded network

@@ -374,8 +374,12 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   requests; support links and dotted Display Link paths stay static. The
   fixed-capture real-client case is
   [create-logistics-factory-pulse.txt](../tests/client/create-logistics-factory-pulse.txt)
-  and remains unrun. Current harness/server tick-freeze synchronization is
-  tracked under #1035, so no visual appearance pass is claimed.
+  and remains unverified; the latest attempt was blocked by the graphical slot.
+  #1383 tracks missing animated models: the Create dependency declarations
+  restore eight model JSONs and their texture in the generated pack, but the
+  host still omits the release animation metadata. Verify that the actual
+  paths scroll at the two-tick frame rate and that render diagnostics are
+  clean. No visual appearance pass is claimed.
   Connect two panels to a Display Link on the same surface. Check ordered status
   rows, absence of gauge inhibition when the Display Link receives redstone,
   and removal of connections on either endpoint's destruction. The ordered
