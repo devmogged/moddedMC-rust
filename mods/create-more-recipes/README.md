@@ -19,7 +19,7 @@ powershell -NoProfile -File scripts/pack-mod.ps1 -Crate create-more-recipes -Dep
 
 Install both `create.mmc` and `create-more-recipes.mmc` in the server's `mods/`. The package includes the released MIT-licensed assets and data; see `THIRD-PARTY-NOTICES.md`. Actual companion-client rendering still needs verification.
 
-For custom fan recipes, pack with `-Dependencies create` and install Create as well. The regression scenario is `tests/scenarios/cmr-custom-fan.txt`. Component-bearing results and arbitrary NeoForge ingredient codecs are not yet supported; runtime validation of this new slice is pending.
+For custom fan recipes, pack with `-Dependencies create` and install Create as well. `tests/scenarios/cmr-custom-fan.txt` passed on fresh packages and after restart, including loose items, depots, belts, priority and the liquid/waterlogged distinction. Component-bearing results and arbitrary NeoForge ingredient codecs are not yet supported.
 
 Run unit tests and checks:
 

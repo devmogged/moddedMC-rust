@@ -1,0 +1,30 @@
+# Sixty-four powered fans, native catalysts and depots with CMR loaded.
+# Compare identical seed, server binary, scenario and mod sets before/after.
+mods target/mods/create.mmc target/mods/create-more-recipes.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+botstart bench
+await 10 \[bot\] joined as bench
+cmd gamemode creative bench
+cmd tp bench 2232.5 110 2192.5
+await-cmd 45 Test passed && execute if loaded 2198 109 2188 if loaded 2265 114 2197
+cmd fill 2198 110 2188 2265 114 2197 minecraft:air
+cmd fill 2198 109 2188 2265 109 2197 minecraft:stone
+cmd fill 2200 111 2190 2263 111 2190 create:creative_motor[facing=south]
+cmd fill 2200 111 2191 2263 111 2191 create:encased_fan[facing=south]
+cmd fill 2200 111 2192 2263 111 2192 minecraft:soul_campfire[lit=true]
+cmd fill 2200 110 2193 2263 110 2193 create:depot
+await-cmd 15 create:encased_fan.*at 2200 111 2191 Speed=16 && kinetics 2200 111 2191
+await-cmd 15 create:encased_fan.*at 2263 111 2191 Speed=16 && kinetics 2263 111 2191
+cmd tick sprint 200t
+await 45 \[bot\].*commands.tick.sprint.report
+cmd tick sprint 400t
+await 45 \[bot\].*commands.tick.sprint.report
+cmd tick sprint 400t
+await 45 \[bot\].*commands.tick.sprint.report
+cmd tick sprint 400t
+await 45 \[bot\].*commands.tick.sprint.report
+reject (?i)panicked|trapped|\[bot\] error
+bot quit
+stop
