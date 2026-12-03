@@ -2031,6 +2031,104 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn raw_entity_write_archive_recovers_both_directions() -> std::io::Result<()> {
+        let owner = "fixture:raw_entity_write";
+        let target = Target::Cell {
+            dimension: "world".into(),
+            pos: [1, 64, 2],
+        };
+        let inventory = |count| {
+            Nbt::from(ItemStack::new(count, &Item::DIAMOND).to_nbt().unwrap())
+                .write_canonical()
+                .to_vec()
+        };
+        let cell = |count| {
+            let mut entity = NbtCompound::new();
+            entity.put_string("id", "fixture:container".into());
+            entity.put_int("x", 1);
+            entity.put_int("y", 64);
+            entity.put_int("z", 2);
+            entity.put_compound(
+                "stack",
+                ItemStack::new(count, &Item::DIAMOND).to_nbt().unwrap(),
+            );
+            let mut state = NbtCompound::new();
+            state.put_string("Name", "fixture:container".into());
+            let mut image = NbtCompound::new();
+            image.put_compound("state", state);
+            image.put_compound("entity", entity);
+            Nbt::from(image).write_canonical().to_vec()
+        };
+        for (archive_before, cell_before, archive_after, cell_after) in [(7, 2, 4, 5), (2, 7, 5, 4)]
+        {
+            let root =
+                std::env::temp_dir().join(format!("mmc-raw-entity-write-{}", Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            persist(
+                &path,
+                &HashMap::from([(owner.into(), inventory(archive_before))]),
+            )?;
+            let mut disk = DiskImages {
+                values: HashMap::from([(target.clone(), cell(cell_before))]),
+                fail_after: Some(0),
+                ..DiskImages::default()
+            };
+            let archive_edit = || TransferEdit {
+                target: Target::Archive(owner.into()),
+                before: Some(inventory(archive_before)),
+                after: Some(inventory(archive_after)),
+            };
+            let cell_edit = || TransferEdit {
+                target: target.clone(),
+                before: Some(cell(cell_before)),
+                after: Some(cell(cell_after)),
+            };
+            assert_eq!(
+                crate::content::commit_entity_write_archive(
+                    &path,
+                    archive_edit(),
+                    cell_edit(),
+                    &mut disk
+                ),
+                TransferOutcome::CommittedPending(ReplayError::Unavailable)
+            );
+            assert_eq!(disk.writes, 0);
+            assert_eq!(
+                decode(&std::fs::read(&path)?).unwrap()[owner],
+                inventory(archive_after)
+            );
+            assert_eq!(disk.read(&target), Ok(Some(cell(cell_before))));
+            // Restart with the committed archive and the old durable cell.
+            for _ in 0..2 {
+                saves().remove(&path);
+                disk.fail_after = None;
+                assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+                assert_eq!(disk.read(&target), Ok(Some(cell(cell_after))));
+                assert_eq!(
+                    decode(&std::fs::read(&path)?).unwrap(),
+                    HashMap::from([(owner.into(), inventory(archive_after))])
+                );
+                assert_eq!(archive_before + cell_before, archive_after + cell_after);
+                assert_eq!(disk.writes, 1);
+            }
+            assert_eq!(
+                crate::content::commit_entity_write_archive(
+                    &path,
+                    archive_edit(),
+                    cell_edit(),
+                    &mut disk
+                ),
+                TransferOutcome::Rejected(ReplayError::Stale)
+            );
+            assert_eq!(disk.writes, 1);
+            saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn plain_compare_archive_recovers_both_owners_once() -> std::io::Result<()> {
         struct Interrupted<'a>(PlayerStorage<'a>);
         impl Storage for Interrupted<'_> {

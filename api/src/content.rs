@@ -1271,7 +1271,10 @@ impl World<'_> {
         WorldExtension::ContentEntityArchiveWrite.available(self.api)
             && unsafe {
                 ((&raw const (*self.api.ptr).write_entity_archive).read())(
-                    self.raw, pos, abi::Str::new(nbt), &archive,
+                    self.raw,
+                    pos,
+                    abi::Str::new(nbt),
+                    &archive,
                 )
             }
     }
