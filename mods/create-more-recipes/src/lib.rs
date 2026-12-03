@@ -1002,7 +1002,12 @@ fn center(pos: Pos) -> [f64; 3] {
 }
 
 fn projectile_impact(impact: ProjectileImpact<'_>) -> bool {
-    if impact.world_border || impact.projectile.type_id() != "minecraft:snowball" {
+    if impact.world_border
+        || !matches!(
+            impact.projectile.type_id(),
+            "snowball" | "minecraft:snowball"
+        )
+    {
         return false;
     }
     let Some(pos) = impact.block else {
