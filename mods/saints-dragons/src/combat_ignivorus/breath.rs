@@ -44,6 +44,22 @@ fn cross(a: Vec3, b: Vec3) -> Vec3 {
 fn half(distance: f64) -> f64 {
     (0.6 + 0.3 * distance).min(8.0)
 }
+// ExpandingBreathSection.java:116-131 uses Minecraft's BlockCollisions,
+// which also visits adjacent cells whose collision shapes can protrude into the sweep.
+fn terrain_cells(bounds: CollisionBox) -> impl Iterator<Item = (Pos, bool)> {
+    let lo = crate::flight::cell(bounds.min);
+    let hi = crate::flight::cell(bounds.max);
+    (lo.x - 1..=hi.x + 1).flat_map(move |x| {
+        (lo.y - 1..=hi.y + 1).flat_map(move |y| {
+            (lo.z - 1..=hi.z + 1).map(move |z| {
+                let inside = (lo.x..=hi.x).contains(&x)
+                    && (lo.y..=hi.y).contains(&y)
+                    && (lo.z..=hi.z).contains(&z);
+                (Pos { x, y, z }, inside)
+            })
+        })
+    })
+}
 fn key(world: World<'_>, mob: Entity<'_>) -> Option<Key> {
     Some((world.id(), MOBS.get()?.uuid(mob)?))
 }
@@ -164,32 +180,28 @@ impl Section {
             min: std::array::from_fn(|i| start[i].min(end[i]) - extent[i]),
             max: std::array::from_fn(|i| start[i].max(end[i]) + extent[i]),
         };
-        let lo = crate::flight::cell(bounds.min);
-        let hi = crate::flight::cell(bounds.max);
         let mut obstacles = Vec::new();
-        for x in lo.x..=hi.x {
-            for y in lo.y..=hi.y {
-                for z in lo.z..=hi.z {
-                    let pos = Pos { x, y, z };
-                    let Some(shapes) = cache
-                        .entry(pos)
-                        .or_insert_with(|| world.collision_shape(pos))
-                    else {
-                        self.open.fill(false);
-                        return None;
-                    };
-                    let offset = [f64::from(x), f64::from(y), f64::from(z)];
-                    obstacles.extend(shapes.iter().map(|b| {
-                        (
-                            pos,
-                            CollisionBox {
-                                min: add(b.min, offset),
-                                max: add(b.max, offset),
-                            },
-                        )
-                    }));
+        for (pos, inside) in terrain_cells(bounds) {
+            let Some(shapes) = cache
+                .entry(pos)
+                .or_insert_with(|| world.collision_shape(pos))
+            else {
+                if inside {
+                    self.open.fill(false);
+                    return None;
                 }
-            }
+                continue;
+            };
+            let offset = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
+            obstacles.extend(shapes.iter().filter_map(|b| {
+                let shape = CollisionBox {
+                    min: add(b.min, offset),
+                    max: add(b.max, offset),
+                };
+                (0..3)
+                    .all(|i| shape.min[i] <= bounds.max[i] && shape.max[i] >= bounds.min[i])
+                    .then_some((pos, shape))
+            }));
         }
         let from = self.extent(half(self.distance) / 5.0);
         let to = self.extent(half(next) / 5.0);
@@ -471,6 +483,37 @@ fn ignite_impact(world: World<'_>, point: Vec3) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn breath_queries_protruding_terrain_from_adjacent_cells() {
+        // ExpandingBreathSection.java:116-131, 242-245: the terrain query
+        // includes protruding shapes, and terrain wins ties with entity hits.
+        let bounds = CollisionBox {
+            min: [0., 1.2, 0.],
+            max: [4., 1.4, 0.9],
+        };
+        let fence = Pos { x: 2, y: 0, z: 0 };
+        assert!(terrain_cells(bounds).any(|(pos, inside)| pos == fence && !inside));
+        assert!(
+            terrain_cells(bounds).any(|(pos, inside)| pos == Pos { x: 2, y: 1, z: 0 } && inside)
+        );
+        let sweep = Sweep {
+            start: [0., 1.3, 0.5],
+            end: [4., 1.3, 0.5],
+            from: [0.1; 3],
+            to: [0.1; 3],
+            stop: f64::INFINITY,
+            impact: None,
+        };
+        let stop = sweep.contact(CollisionBox {
+            min: [2.375, 0., 0.375],
+            max: [2.625, 1.5, 0.625],
+        });
+        let target = sweep.contact(CollisionBox {
+            min: [3., 1.2, 0.4],
+            max: [3.5, 1.4, 0.6],
+        });
+        assert!(stop.is_finite() && stop < target && target <= 1.0);
+    }
     #[test]
     fn breath_excludes_village_defenders_and_only_ignivorus_hatchlings() {
         for kind in [
