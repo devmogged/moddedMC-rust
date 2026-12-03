@@ -661,8 +661,12 @@ fn banner_color(id: &str) -> Option<u8> {
         .map(|index| index as u8)
 }
 
-// CommandEvents.java:61-67, 115-127: distinguish the unit's post from the owner's post.
+// CommandEvents.java:115-127 skips an already active state 2.
+// AbstractRecruitEntity.java:1021-1028 converts state 4 to 3, so hold-here can refresh.
 fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f64; 3]) {
+    if order == Order::Hold && recruit.order == Order::Hold {
+        return;
+    }
     recruit.order = order;
     match order {
         Order::Hold => recruit.anchor = unit,
@@ -1098,6 +1102,27 @@ mod tests {
         apply_movement(&mut recruit, Order::Follow, unit, owner);
         apply_movement(&mut recruit, Order::Return, unit, owner);
         assert_eq!((recruit.order, recruit.anchor), (Order::Return, owner));
+    }
+
+    #[test]
+    fn repeated_army_hold_orders_preserve_the_saved_post() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.0; 3]);
+        let unit = [10.0, 64.0, 12.0];
+        let owner = [20.0, 65.0, 22.0];
+        let displaced = [30.0, 64.0, 32.0];
+        let moved_owner = [40.0, 65.0, 42.0];
+        apply_movement(&mut recruit, Order::Follow, unit, owner);
+        apply_movement(&mut recruit, Order::Hold, unit, owner);
+        apply_movement(&mut recruit, Order::Hold, displaced, moved_owner);
+        assert_eq!((recruit.order, recruit.anchor), (Order::Hold, unit));
+        apply_movement(&mut recruit, Order::HoldHere, displaced, owner);
+        apply_movement(&mut recruit, Order::HoldHere, displaced, moved_owner);
+        assert_eq!(
+            (recruit.order, recruit.anchor),
+            (Order::HoldHere, moved_owner)
+        );
+        apply_movement(&mut recruit, Order::Hold, displaced, moved_owner);
+        assert_eq!((recruit.order, recruit.anchor), (Order::Hold, displaced));
     }
 
     #[test]

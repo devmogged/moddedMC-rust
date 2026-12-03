@@ -37,8 +37,11 @@ The source module contains:
   offer loaded-96-block army status, follow/hold/hold-here/return/wander/protect/work,
   aggression choices, forward/backward and optional `<color>` group order, each entity checked
   against the invoking player's server UUID. No global unloaded army claim.
-  `hold` (and the group bell) records each recruit's own post, while
-  `hold-here` records the invoking player's position. Army movement orders
+  Entering `hold` (including via the group bell) records each recruit's own post,
+  while `hold-here` records the invoking player's position. Repeating an active
+  `hold` preserves the saved post; `hold-here` can refresh it because the source
+  converts state 4 to 3 (`CommandEvents.java:115–127`;
+  `AbstractRecruitEntity.java:1007–1029`, Recruits 1.15.2). Army movement orders
   clear the current combat target after saving the new order; normal target
   acquisition can resume afterward. See `CommandEvents.java:61–67,115–127,183–190`.
   Forward/backward shift each unit's saved hold post ten blocks along the
