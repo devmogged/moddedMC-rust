@@ -4465,6 +4465,32 @@ pub struct NativeEntitiesV1DamageDetails {
     pub on_damage_details: unsafe extern "C" fn(Reg, NativeEntityDamageDetailsFn) -> i32,
 }
 
+#[repr(C)]
+pub struct NativeEntitiesV1JournaledSpawn {
+    pub base: NativeEntitiesV1DamageDetails,
+    /// Exactly one source: player slots, registered archive, or mod block entity.
+    pub spawn_journaled: unsafe extern "C" fn(
+        *const NativeEntitySpawn,
+        EntityRef,
+        *const PlayerSlotEdit,
+        usize,
+        *const OutputArchiveEdit,
+        *const ContentEntityEdit,
+    ) -> bool,
+}
+
+#[test]
+fn native_entities_journaled_spawn_layout() {
+    assert_eq!(
+        std::mem::offset_of!(NativeEntitiesV1JournaledSpawn, base),
+        0
+    );
+    assert_eq!(
+        std::mem::offset_of!(NativeEntitiesV1JournaledSpawn, spawn_journaled),
+        size_of::<NativeEntitiesV1DamageDetails>()
+    );
+}
+
 #[test]
 #[cfg(target_pointer_width = "64")]
 fn native_actor_combat_preserves_original_table_prefix() {
