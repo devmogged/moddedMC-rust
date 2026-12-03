@@ -26,6 +26,10 @@ coordinator owns packaging and live scenario execution.
   melee weapons, armor pieces, bows, crossbows, horse armor, and crafting
   materials. Melee damage, attack speed, reach, durability, repair tags and
   enchantability follow source defaults across all 228 melee weapons.
+  Melee modifiers use the release's vanilla base attack damage and speed
+  identifiers and shared reach identifier, including during two-handed
+  penalties, so stock tooltips can recognize the base attack stats
+  (MedievalWeaponItem.java:36,62-76).
   Netherite weapons retain fire resistance. Both ranged weapons have the
   release durability, enchantability and lack of a repair ingredient.
   Weapon lore records release weight, two-handed level, and reach, and labels
@@ -50,7 +54,9 @@ coordinator owns packaging and live scenario execution.
   All 100 shields use native directional blocking, five-tick activation,
   vanilla disable cooldown and block wear, material repair tags, and their
   release damage limits (including fractional material bonuses). Netherite
-  shields are fire resistant. Excess damage remains part of the original hit
+  shields are fire resistant. Shields retain the native shield carrier's lack
+  of enchanting-table enchantability (MedievalShieldItem.java:46-48,63-71;
+  ShieldsSupply.java:26-28). Excess damage remains part of the original hit
   rather than being dealt as a separate release damage source. Native wear
   uses the blocked amount; the release's additional attacker-dependent wear
   and weight-dependent maximum use duration require host support.
@@ -109,6 +115,10 @@ coordinator owns packaging and live scenario execution.
   icon also requires client effect registry synchronization.
   Lances use right-click raised/lowered state, mounted forward speed and mass
   for charge damage, impact motion, dismount and attack-period cooldowns.
+  A successful charge immediately raises the surviving lance, before a player
+  can switch slots; the inventory tick also raises a selected lance during
+  cooldown (LanceItem.java:164-168,218-223). Guarded edits preserve impact wear
+  and other stack data.
   A direct player strike substitutes for the source's automatic collision
   packet and five-tick click window (the host has no lance collision or
   attack-click timing hook for this mechanic); a qualifying direct strike

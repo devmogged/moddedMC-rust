@@ -15,7 +15,8 @@ The source module contains:
   85-byte base + bounded original villager NBT + six length-prefixed equipment
   slots; version 4 adds one byte for the plain-arrow reserve, version 5 adds
   fractional hunger and morale bytes; version 6 stores hunger in sixtieths
-  instead of tenths). Versions 2–5 remain readable.
+  instead of tenths; version 7 adds a separate 12-byte active move destination).
+  Versions 2–6 remain readable; records without a move retain version 6.
   Owner/group, movement/combat
   states, anchor, XP/levels, kills, morale, hunger, upkeep, banner color and
   complete item-stack NBT persist through restart. Known-invalid versions,
@@ -53,12 +54,32 @@ The source module contains:
   `FormationUtils.java:681–694`).
   Formation-specific hold offsets and native retaliation-memory clearing are
   not implemented by these commands.
+  `/recruits move` and `/recruits group <color> move` select the first
+  collider block within 100 blocks of the owner's eyes. A miss leaves orders
+  unchanged. The destination persists separately from the previous hold post;
+  recruits navigate toward it at speed 1.05, retry every ten ticks, and hold
+  their actual arrival position once squared horizontal distance is below 10.
+  Other movement orders cancel the destination. See
+  `CommandEvents.java:134–145,183–190`,
+  `RecruitMoveToPosGoal.java:23–48` and
+  `AbstractRecruitEntity.java:236–239,467–471,547–552,993–1035`.
+  The host collider ray approximates the source fluid-inclusive pick;
+  mounted movement, collision-triggered jumping and inventory-driven upkeep
+  interruption remain unsupported.
 - `src/ai.rs`: source-order-driven patrol/hold/follow/return/protect,
   owner lookup, stable ring formation, hostile mob targeting with player and
   friendly-fire refusal, native melee attack with cooldown, eye-level line of
   sight and ballistic attacks for equipped Bowman/Crossbowman/Nomad at the
   current compatibility ranges (15/13/13 blocks), and equipment-derived armor
   attributes.
+  The `/recruits face` and `/recruits group <color> face` orders refresh
+  each owned recruit's current hold post and capture the issuing player's yaw.
+  The guard applies body, head and entity yaw for 40 idle goal ticks, pausing
+  while navigation is active; rotation is transient and does not survive
+  restart (Recruits 1.15.2, `CommandEvents.java:241–258`,
+  `AbstractRecruitEntity.java:192–198,260–267`). This covers the no-formation
+  branch; rotating selected formation layouts around their saved center and
+  rotating ships or siege weapons remain unsupported.
 - `src/ranged.rs`: controlled arrow entities, source launch speeds and base
   elevation, gravity, drag, swept block/entity collision, friendly interception,
   shooter-attributed arrow damage and kill credit. Crossbows use transient
@@ -248,7 +269,7 @@ Do not report any tests run until their actual output is inspected.
   that boundary are released. Return retains its separate 1.5-block tolerance.
 - Equipment records encode full stack NBT, not just armor values; their six
   slots and original-villager snapshot fit within the 64 KiB host state limit
-  (60,000 + 6 × 512 + 100 bytes). The crash scenario now verifies an equipped
+  (60,000 + 6 × 512 + 112 bytes). The crash scenario now verifies an equipped
   item with a damage component can be returned intact after reloading.
 - Reproduction of the generic save barrier issue: on the integration base
   `14e55057`, `recruits-recruit-crash-checkpoint.txt` confirmed recruitment,
