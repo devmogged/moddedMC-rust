@@ -188,6 +188,11 @@ impl Promises {
         self.list.retain(|p| p.promised_stack.count > 0);
     }
 
+    pub(crate) fn clear(&mut self, item: &Value) {
+        self.list
+            .retain(|p| !same_item(&p.promised_stack.item_stack, item, true));
+    }
+
     pub(crate) fn add(&mut self, item: &Value, count: i32, now: i64) {
         if count > 0 {
             self.list.push(Promise {
@@ -408,6 +413,16 @@ pub(crate) fn exists(world: World<'_>, freq: Frequency) -> bool {
     inspect(world, |d| d.find(freq).is_some()).unwrap_or(false)
 }
 
+/// Force-clear only the requested exact item from the network's promises.
+pub(crate) fn clear_promises(world: World<'_>, freq: Frequency, item: &Value) -> bool {
+    access(world, |d| {
+        if let Some(n) = d.find_mut(freq) {
+            n.promises.clear(item);
+        }
+    })
+    .is_some()
+}
+
 pub(crate) fn promise(world: World<'_>, freq: Frequency, item: &Value, count: i32) -> bool {
     let Some(now) = world.game_time() else {
         return false;
@@ -490,5 +505,17 @@ mod tests {
         assert_eq!(p.expire(&item, 199, 100), 1);
         assert_eq!(p.expire(&item, 200, 100), 0);
         assert_eq!(p.expire(&other, 1000, -1), 4);
+    }
+    #[test]
+    fn force_clear_is_component_exact() {
+        let item = fastnbt::nbt!({"id":"minecraft:stone","count":1i32});
+        let other = fastnbt::nbt!({"id":"minecraft:stone","count":1i32,"components":{"minecraft:custom_data":{"test":1i32}}});
+        let mut promises = Promises::default();
+        promises.add(&item, 3, 100);
+        promises.add(&item, 7, 200);
+        promises.add(&other, 4, 200);
+        promises.clear(&item);
+        assert_eq!(promises.expire(&item, 300, -1), 0);
+        assert_eq!(promises.expire(&other, 300, -1), 4);
     }
 }

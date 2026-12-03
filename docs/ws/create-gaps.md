@@ -426,8 +426,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `logistics_factory::linked_gauge_status` exposes ordered exact filter stacks,
   quantities, demand, promises, satisfaction and release status colors to #71;
   display formatting and official-client verification remain separate. Unloaded-peer
-  cleanup, crafting UI, exact indicator animation
+  cleanup, crafting UI (live recipe discovery dependency #1017), exact indicator animation
   and exact promise accounting across aliased inventories/unloads remain pending.
+  The editor now exposes the released promise expiration range (never, 30 seconds,
+  1–30 minutes) and force-clearing of exact-filter network and local promises.
+  Fresh/restart `create-logistics-factory-promises.txt` passed on SHA-256
+  `E0BCE8C0AEF08C86654FEE25EAAE23D8FAFE434E6A5D34268109A786E5CC2CEC`:
+  real dialog actions persist the expiry selection, clear the network promise
+  without debiting stock again, clear local promises while preserving a
+  component-distinct item, and survive a second restart.
   Individual panel models, active/passive and restocker variants, red/white
   bulbs and exact filter item projections are implemented. The fresh/restart
   `create-logistics-factory-visual.txt` log (`run/70-factory-visual-first`)
