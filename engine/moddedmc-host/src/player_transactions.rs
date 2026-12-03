@@ -94,6 +94,7 @@ pub static EQUIPPED_ARCHIVE_TRANSACTIONS: abi::EquippedArchiveTransactionV1 =
     abi::EquippedArchiveTransactionV1 {
         size: size_of::<abi::EquippedArchiveTransactionV1>(),
         compare: compare_equipped_archive,
+        compare_item_use: compare_item_use_archive,
     };
 
 unsafe extern "C" fn foreign_player_clear(
@@ -524,6 +525,30 @@ fn fixture_compare_transfer(
     ))
 }
 
+fn changes_staged_hand(slots: &[Edit], contains: impl Fn(usize) -> bool) -> bool {
+    slots
+        .iter()
+        .any(|edit| contains(edit.slot) && !same(&edit.expected, &edit.replacement))
+}
+
+#[cfg(test)]
+pub fn fixture_item_use_compare_transfer(
+    image: Image,
+    key: &str,
+    slots: &[abi::PlayerSlotEdit],
+    expected: Vec<u8>,
+    replacement: Vec<u8>,
+    phased: bool,
+) -> Option<Transfer> {
+    let selected = usize::from(image.selected);
+    if !changes_staged_hand(&parse_edits(slots, true)?, |slot| {
+        slot == selected || (phased && slot == PlayerInventory::OFF_HAND_SLOT)
+    }) {
+        return None;
+    }
+    fixture_equipped_compare_transfer(image, key, slots, expected, replacement)
+}
+
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn commit_archive_items(
     world: &World,
@@ -767,7 +792,14 @@ fn compare_archive_impl(
     cell: Option<ArchiveCell>,
     allow_finite_delay: bool,
 ) -> bool {
-    compare_archive_with_hand(raw, player, edit, cell, allow_finite_delay, false)
+    compare_archive_with_hand(
+        raw,
+        player,
+        edit,
+        cell,
+        allow_finite_delay,
+        ArchiveHandMode::Reject,
+    )
 }
 
 unsafe extern "C" fn compare_equipped_archive(
@@ -786,7 +818,33 @@ unsafe extern "C" fn compare_equipped_archive(
     {
         return false;
     }
-    compare_archive_with_hand(raw, player, edit, None, false, true)
+    compare_archive_with_hand(raw, player, edit, None, false, ArchiveHandMode::Block)
+}
+
+unsafe extern "C" fn compare_item_use_archive(
+    raw: WorldRef,
+    player: EntityRef,
+    edit: *const abi::ArchiveItemEdit,
+) -> bool {
+    // SAFETY: the descriptor is borrowed for this synchronous call.
+    let Some(edit) = (unsafe { edit.as_ref() }) else {
+        return false;
+    };
+    if !(1..=41).contains(&edit.slot_count)
+        || edit.selected_after != -1
+        || !edit.cursor.is_null()
+        || !edit.item.is_null()
+    {
+        return false;
+    }
+    compare_archive_with_hand(raw, player, edit, None, false, ArchiveHandMode::Item)
+}
+
+#[derive(Clone, Copy)]
+enum ArchiveHandMode {
+    Reject,
+    Block,
+    Item,
 }
 
 #[allow(clippy::too_many_lines)] // Keep archive preimage validation and commit together.
@@ -796,7 +854,7 @@ fn compare_archive_with_hand(
     edit: *const abi::ArchiveItemEdit,
     cell: Option<ArchiveCell>,
     allow_finite_delay: bool,
-    allow_staged: bool,
+    hand_mode: ArchiveHandMode,
 ) -> bool {
     // SAFETY: ABI borrows the descriptors, world and entities for this call.
     let (Some(world), Some(player), Some(edit)) = (
@@ -817,7 +875,8 @@ fn compare_archive_with_hand(
         || (edit.replacement.len != 0 && edit.replacement.ptr.is_null())
         || (!edit.expected_present && edit.expected.len != 0)
         || (cell.is_some() && !edit.item.is_null())
-        || (!allow_staged && crate::interaction::has_staged_hand_use(player))
+        || (matches!(hand_mode, ArchiveHandMode::Reject)
+            && crate::interaction::has_staged_hand_use(player))
         || !std::ptr::eq(world, player.world().as_ref())
     {
         return false;
@@ -845,7 +904,15 @@ fn compare_archive_with_hand(
     let Some(slots) = parse_edits(slots, true) else {
         return false;
     };
-    let staged = if allow_staged {
+    let staged = if matches!(hand_mode, ArchiveHandMode::Item) {
+        let Some(hands) = crate::interaction::transaction_item_hands(player) else {
+            return false;
+        };
+        if !changes_staged_hand(&slots, |slot| hands.contains(slot)) {
+            return false;
+        }
+        Some(crate::interaction::TransactionAccess::Item(hands))
+    } else if matches!(hand_mode, ArchiveHandMode::Block) {
         let Ok(staged) = crate::interaction::transaction_hand(player) else {
             return false;
         };

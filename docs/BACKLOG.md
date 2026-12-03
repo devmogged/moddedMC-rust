@@ -109,7 +109,7 @@ the issue, that pin governs.
 | Musket Mod | sting-raider | doing (sting-raider, #191) | Native port on main; #249 Quick Charge over-level timing, projectile/reload and client acceptance. |
 | Nature's Compass | W8 | doing (W8, #34) | Paid biome search and persistent wear #433; #43/#432 and graphical checks. |
 | Polymorph | unclaimed (held in separate 63-polymorph worktree) | doing (Noel-Alex, #63) | Real player/Crafter recipe selection 83d1ade7/0c6c1caa; furnace/smithing/persistent player IDs and graphical recipe widgets. |
-| Quark | W6 (25660 worktree; roster inferred) | doing (Noel-Alex, #270) | 4.1-489 pinned in issue; compressed/wood/stone palette, paper walls #459; 163 source modules, 144,098 measured release states; host properties #279/#644 and directional placement #293/#912 (12 orientation placements, merge/water/copper/restart fixture) available; vertical slab mod rules, #408/#400 and remaining mechanics. |
+| Quark | W6 (25660 worktree; roster inferred) | doing (Noel-Alex, #270) | 4.1-489 pinned in issue; compressed/wood/stone palette, paper walls #459; 163 source modules, 144,098 measured release states; host properties #279/#644, directional placement #293/#912 and native biome-scoped generation #302/#924 (94-block radius, seeded replay, native entity restart fixture) available; consuming mod rules, #408/#400 and remaining mechanics. |
 | Recruits | sting-raider | doing (sting-raider, #205) | Native recruitment, equipment and combat code on main; full orders, AI, config and release/client acceptance. |
 | Refined Storage | W8 | doing (W8, #46) | 3.2.1 grids/autocrafting, controller #556, security #559, mixed fluid disks #562 (87 tests); network bridge, automation, Constructor #542 and #540/#541. |
 | Siege Weapons | sting-raider | doing (sting-raider, #202) | Native projectiles/ignition 39ca697b and release sound/inventory; complete equipment/impact/restart/client verification. |
@@ -155,7 +155,6 @@ Do not start another port while holding an unfinished implementation job.
    not just this snapshot.
    - [#43](https://github.com/devmogged/moddedMC-rust/issues/43) Expose native command words and player permission levels - held by KaustuvMohapatra, skip unless released
    - [#248](https://github.com/devmogged/moddedMC-rust/issues/248) fix(host): validate simple particle types and packet spread - held by sting-raider, skip unless released
-   - [#302](https://github.com/devmogged/moddedMC-rust/issues/302) Expose native biome-scoped world generation feature registration
    - [#303](https://github.com/devmogged/moddedMC-rust/issues/303) Expose additive native trades on vanilla villager professions
    - [#304](https://github.com/devmogged/moddedMC-rust/issues/304) Expose position-dependent native block and item tint rendering
    - [#317](https://github.com/devmogged/moddedMC-rust/issues/317) Prevent native blocks from inheriting incorrect carrier mining tags

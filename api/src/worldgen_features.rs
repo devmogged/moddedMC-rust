@@ -1,0 +1,151 @@
+//! Deterministic native decoration in freshly generated noise-world chunks.
+//! Callbacks can execute concurrently on generation threads; keep source
+//! selection pure and do not use live-world APIs from either callback.
+use std::{ffi::c_void, marker::PhantomData, sync::OnceLock};
+
+use crate::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry, abi, guard, require_interface, s,
+};
+
+pub use abi::{WorldgenPlacement as Placement, WorldgenSource as Source};
+
+pub const MAX_RADIUS: u16 = 128;
+pub const MAX_SOURCES: usize = 64;
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug)]
+pub enum Step {
+    RawGeneration = 0,
+    Lakes = 1,
+    LocalModifications = 2,
+    UndergroundStructures = 3,
+    SurfaceStructures = 4,
+    Strongholds = 5,
+    UndergroundOres = 6,
+    UndergroundDecoration = 7,
+    FluidSprings = 8,
+    VegetalDecoration = 9,
+    TopLayerModification = 10,
+}
+
+pub struct Feature<'a> {
+    pub id: &'a str,
+    pub dimensions: &'a [&'a str],
+    pub biomes: &'a [&'a str],
+    pub tag: u64,
+    pub order: i32,
+    pub radius: u16,
+    pub step: Step,
+    pub column_biome: bool,
+    pub below_base_surface: bool,
+}
+
+pub type Sources = fn(Source) -> Vec<Pos>;
+pub type Generate = fn(&mut Region<'_>, Placement);
+
+static TABLE: OnceLock<&'static abi::WorldgenFeaturesV1> = OnceLock::new();
+static SOURCES: OnceLock<Sources> = OnceLock::new();
+static GENERATE: OnceLock<Generate> = OnceLock::new();
+
+#[derive(Clone, Copy)]
+pub struct Features(&'static abi::WorldgenFeaturesV1);
+
+pub fn require() -> Result<Features, InterfaceUnavailable> {
+    // SAFETY: this is the named version-one interface.
+    let table = unsafe { require_interface(abi::WORLDGEN_FEATURES, 1)? };
+    let _ = TABLE.set(table);
+    Ok(Features(table))
+}
+
+impl Features {
+    /// Register a feature and its callback pair. One pair per mod; dispatch on tag.
+    /// The radius is a horizontal maximum extent in blocks (0..=128).
+    /// Empty dimension/biome lists match all. Call require in Mod::start.
+    pub fn register(
+        self,
+        reg: &mut Registry<'_>,
+        feature: &Feature<'_>,
+        sources: Sources,
+        generate: Generate,
+    ) -> Result<(), RegistrationError> {
+        if !std::ptr::fn_addr_eq(*SOURCES.get_or_init(|| sources), sources)
+            || !std::ptr::fn_addr_eq(*GENERATE.get_or_init(|| generate), generate)
+        {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        let dimensions: Vec<_> = feature.dimensions.iter().map(|id| s(id)).collect();
+        let biomes: Vec<_> = feature.biomes.iter().map(|id| s(id)).collect();
+        let definition = abi::WorldgenFeatureDefinition {
+            id: s(feature.id),
+            dimensions: dimensions.as_ptr(),
+            dimension_count: dimensions.len(),
+            biomes: biomes.as_ptr(),
+            biome_count: biomes.len(),
+            tag: feature.tag,
+            order: feature.order,
+            radius: feature.radius,
+            step: feature.step as u8,
+            flags: u8::from(feature.column_biome) | (u8::from(feature.below_base_surface) << 1),
+            sources: source_callback,
+            generate: generate_callback,
+        };
+        // SAFETY: definition and its borrowed strings live for this call.
+        RegistrationError::from_code(unsafe { (self.0.register)(reg.reg, &raw const definition) })
+    }
+}
+
+unsafe extern "C" fn source_callback(source: Source, out: *mut Pos, capacity: usize) -> usize {
+    guard("worldgen sources", 0, || {
+        let Some(callback) = SOURCES.get() else {
+            return 0;
+        };
+        let anchors = callback(source);
+        if anchors.len() > capacity || anchors.is_empty() || out.is_null() {
+            return 0;
+        }
+        // SAFETY: host provides capacity writable positions; vectors do not overlap.
+        unsafe { std::ptr::copy_nonoverlapping(anchors.as_ptr(), out, anchors.len()) };
+        anchors.len()
+    })
+}
+
+unsafe extern "C" fn generate_callback(raw: *mut c_void, placement: Placement) {
+    guard("worldgen feature", (), || {
+        if let (Some(table), Some(callback)) = (TABLE.get(), GENERATE.get())
+            && !raw.is_null()
+        {
+            let mut region = Region {
+                raw,
+                table,
+                scope: PhantomData,
+            };
+            callback(&mut region, placement);
+        }
+    });
+}
+
+/// A synchronous, non-Send generation borrow, distinct from the live world.
+pub struct Region<'a> {
+    raw: *mut c_void,
+    table: &'static abi::WorldgenFeaturesV1,
+    scope: PhantomData<&'a mut c_void>,
+}
+
+impl Region<'_> {
+    pub fn read(&self, pos: Pos) -> Option<u32> {
+        // SAFETY: the region is live only for the synchronous callback.
+        let state = unsafe { (self.table.read)(self.raw, pos) };
+        (state != abi::UNLOADED_STATE).then_some(state)
+    }
+
+    pub fn replace(&mut self, pos: Pos, expected: u32, next: u32) -> bool {
+        // SAFETY: the region is exclusively borrowed during this callback.
+        unsafe { (self.table.replace)(self.raw, pos, expected, next) }
+    }
+
+    pub fn surface_height(&self, x: i32, z: i32) -> Option<i32> {
+        // SAFETY: the region is live only for the synchronous callback.
+        let height = unsafe { (self.table.surface_height)(self.raw, x, z) };
+        (height != i32::MIN).then_some(height)
+    }
+}

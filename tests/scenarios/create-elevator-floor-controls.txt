@@ -1,0 +1,56 @@
+# The onboard console selects a floor for the clicking player and keeps its call across restart.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2392.5 106 2394.5 180 0
+await-cmd 25 ^Test passed$ && execute if loaded 2386 96 2386 if loaded 2396 111 2397
+cmd fill 2386 96 2386 2396 112 2397 minecraft:stone hollow
+cmd setblock 2389 108 2390 create:creative_motor[facing=east]
+await-cmd 8 Speed=16\b && kinetics 2389 108 2390
+cmd kinetics 2389 108 2390 8
+cmd setblock 2390 108 2390 create:elevator_pulley[facing=north]
+cmd setblock 2390 100 2390 minecraft:slime_block
+cmd setblock 2390 101 2390 create:contraption_controls[facing=north,open=false,virtual=false,waterlogged=false]
+cmd setblock 2391 100 2390 create:redstone_contact[facing=east,powered=false]
+cmd setblock 2392 100 2390 create:redstone_contact[facing=west,powered=false]
+cmd setblock 2392 104 2390 create:redstone_contact[facing=west,powered=false]
+cmd setblock 2393 100 2390 minecraft:redstone_lamp
+cmd setblock 2393 104 2390 minecraft:redstone_lamp
+cmd tp tester 2390.5 107 2393.5 180 0
+await 6 \[bot\] teleported to .*2390\.5.*2393\.5
+bot use 2390 108 2390
+await-cmd 10 ^Test passed$ && execute if block 2393 100 2390 minecraft:redstone_lamp[lit=true] if block 2390 101 2390 minecraft:air
+await-cmd 8 following block data: "1"$ && data get block 2392 104 2390 ShortName
+
+cmd tp tester 2390.5 103.25 2390.5 0 90
+await 6 \[bot\] teleported to .*2390\.5.*2390\.5
+bot use-display 2390.5 107.5 2390.5 offset -0.5 -6.5 -0.5
+await 8 \[bot\] dialog: .*Elevator Floors
+cmd tp tester 2445.5 110 2396.5
+await 6 \[bot\] teleported to .*2445\.5.*2396\.5
+bot click-label 1
+await 5 \[bot\] did: click-label 1
+wait 0.4
+await-cmd 8 following block data: 100$ && data get block 2390 108 2390 Pulley.Elevator.Target
+
+cmd tp tester 2390.5 103.25 2390.5 0 90
+await 6 \[bot\] teleported to .*2390\.5.*2390\.5
+bot use-display 2390.5 107.5 2390.5 offset -0.5 -6.5 -0.5
+await 8 \[bot\] dialog: .*Elevator Floors
+bot click-label 1
+await-cmd 8 following block data: 104$ && data get block 2390 108 2390 Pulley.Elevator.Target
+await-cmd 8 ^Test passed$ && execute if block 2393 104 2390 minecraft:redstone_lamp[lit=false]
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tp tester 2390.5 107 2393.5 180 0
+await-cmd 14 ^Test passed$ && execute if block 2393 104 2390 minecraft:redstone_lamp[lit=true] if block 2393 100 2390 minecraft:redstone_lamp[lit=false]
+await-cmd 8 following block data: 104$ && data get block 2390 108 2390 Pulley.Elevator.Target
+bot expect block 2393 104 2390 minecraft:redstone_lamp[lit=true]
+await 8 ^\[bot\] expect block ok 2393 104 2390
+reject (?i)panicked|trapped|could not save|\[bot\] error
+stop

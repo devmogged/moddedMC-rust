@@ -2139,6 +2139,202 @@ pub unsafe extern "C" fn set_data(raw: abi::EntityRef, key: Str, nbt: Str) -> bo
     unsafe { entity(raw) }.is_some_and(|base| unsafe { store_data(base.get_entity(), key, nbt) })
 }
 
+/// Commit both opaque owners under the same durable archive decision.
+pub fn commit_journal_data(
+    path: &std::path::Path,
+    archive: crate::menu_checkpoint::transfer::Edit,
+    entity: crate::menu_checkpoint::transfer::Edit,
+    storage: &mut impl crate::menu_checkpoint::transfer::Storage,
+) -> crate::saved_data::TransferOutcome {
+    crate::saved_data::commit_persisted_archive_transfer(
+        path,
+        &crate::menu_checkpoint::transfer::Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![archive, entity],
+        },
+        storage,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn compare_data_archive(
+    raw: abi::EntityRef,
+    key: Str,
+    expected: Str,
+    replacement: Str,
+    archive_key: u64,
+    archive_expected: Str,
+    archive_replacement: Str,
+) -> bool {
+    // SAFETY: the entity is borrowed for the callback.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| base.get_player().is_none()) else {
+        return false;
+    };
+    let Some(key) = data_key(key) else {
+        return false;
+    };
+    let parse = |value: Str| {
+        if value.len == 0 {
+            return Some(None);
+        }
+        if value.ptr.is_null() || value.len > abi::MAX_ENTITY_DATA_BYTES {
+            return None;
+        }
+        // SAFETY: the bounded input is borrowed for the synchronous ABI call.
+        let bytes = unsafe { value.bytes() };
+        let tag = crate::content::read_nbt(bytes)?;
+        Some(Some(tag))
+    };
+    let (Some(expected), Some(replacement)) = (parse(expected), parse(replacement)) else {
+        return false;
+    };
+    let archive_bytes = |value: Str| {
+        if value.len == 0 {
+            return Some(Vec::new());
+        }
+        if value.ptr.is_null() || value.len > abi::MAX_SAVED_DATA_BYTES {
+            return None;
+        }
+        // SAFETY: the bounded input is borrowed for the synchronous ABI call.
+        Some(unsafe { value.bytes() }.to_vec())
+    };
+    let (Some(owner), Some(before), Some(after)) = (
+        crate::saved_data::output_archive_key(archive_key),
+        archive_bytes(archive_expected),
+        archive_bytes(archive_replacement),
+    ) else {
+        return false;
+    };
+    journal_data(
+        base.get_entity(),
+        key,
+        expected.as_ref(),
+        replacement,
+        owner,
+        before,
+        after,
+    )
+    .is_some()
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+fn journal_data(
+    actor: &Entity,
+    key: &str,
+    expected: Option<&pumpkin_nbt::compound::NbtCompound>,
+    replacement: Option<pumpkin_nbt::compound::NbtCompound>,
+    owner: String,
+    before: Vec<u8>,
+    after: Vec<u8>,
+) -> Option<()> {
+    use crate::{
+        menu_checkpoint::{
+            self,
+            transfer::{
+                Edit, Target,
+                entity::{self, LiveEntityStorage},
+            },
+        },
+        saved_data::{self, TransferOutcome},
+    };
+    let world = actor.world.load_full();
+    let server = world.server.upgrade()?;
+    let gate = world.try_entity_checkpoint()?;
+    let _mutation = actor.try_checkpoint_mutation()?;
+    if actor.is_removed()
+        || !std::ptr::eq(world.as_ref(), actor.world.load().as_ref())
+        || actor.get_vehicle().is_some()
+    {
+        return None;
+    }
+    let id = actor.entity_uuid;
+    let pos = actor.chunk_pos.load();
+    let root = &world.level.level_folder.root_folder;
+    for candidate in server
+        .worlds
+        .load()
+        .iter()
+        .filter(|candidate| candidate.level.level_folder.root_folder == *root)
+    {
+        let (live, dormant) = candidate.entity_uuid_locations(id)?;
+        if !dormant.is_empty()
+            || if std::ptr::eq(world.as_ref(), candidate.as_ref()) {
+                live.as_slice() != [pos]
+            } else {
+                !live.is_empty()
+            }
+        {
+            return None;
+        }
+    }
+    menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
+        .ok()?;
+    let record = world.checkpointed_entity_record(&gate, pos, id)?;
+    let mut saved = actor.custom_data.lock().ok()?;
+    let saved_matches = if saved.is_empty() {
+        !record.child_tags.contains_key("data")
+    } else {
+        record.get_compound("data") == Some(&*saved)
+    };
+    if saved.get_compound(key) != expected
+        || (expected.is_none() && saved.child_tags.contains_key(key))
+        || !saved_matches
+        || record
+            .get_list("Passengers")
+            .is_some_and(|list| !list.is_empty())
+    {
+        return None;
+    }
+    let mut next = saved.clone();
+    match replacement {
+        Some(replacement) => next.put_compound(key, replacement),
+        None => {
+            next.child_tags.remove(key);
+        }
+    }
+    if next == *saved || before == after {
+        return None;
+    }
+    let mut record_after = record.clone();
+    if next.is_empty() {
+        record_after.child_tags.remove("data");
+    } else {
+        record_after.put_compound("data", next.clone());
+    }
+    let dimension = menu_checkpoint::dimension_key(&world)?;
+    let edit = Edit {
+        target: Target::Entity(id),
+        before: Some(entity::encode(&dimension, id, &record)?),
+        after: Some(entity::encode(&dimension, id, &record_after)?),
+    };
+    let mut storage = LiveEntityStorage {
+        server: &server,
+        world: &world,
+        gate: &gate,
+        pos,
+        id,
+        dimension,
+    };
+    match commit_journal_data(
+        &saved_data::world_save_path(&world),
+        Edit {
+            target: Target::Archive(owner),
+            before: Some(before),
+            after: Some(after),
+        },
+        edit,
+        &mut storage,
+    ) {
+        TransferOutcome::Rejected(_) => return None,
+        TransferOutcome::CommittedPending(_) => {
+            saved_data::fail_stop("entity custom data transfer requires recovery")
+        }
+        TransferOutcome::Applied => {}
+    }
+    *saved = next;
+    Some(())
+}
+
 /// Stores Java named-root NBT under a mod data key, or removes the key for empty NBT.
 ///
 /// # Safety

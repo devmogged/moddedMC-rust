@@ -6,7 +6,7 @@ use crate::{
 use std::sync::OnceLock;
 
 #[derive(Clone, Copy)]
-pub struct BlockOutputs(InterfacePrefix<abi::BlockOutputV1Protected>);
+pub struct BlockOutputs(InterfacePrefix<abi::BlockOutputV1BreakDrops>);
 
 pub fn require() -> Result<BlockOutputs, InterfaceUnavailable> {
     // SAFETY: the whole published v1 table is required.
@@ -63,7 +63,7 @@ impl BlockOutputs {
             .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: the full appended field and registration are valid.
         RegistrationError::from_code(unsafe {
-            ((&raw const (*table).protect).read())(reg.reg, protected_break)
+            ((&raw const (*table).base.protect).read())(reg.reg, protected_break)
         })
     }
     /// Move ownership to one persistent item entity at the cell. On success,
@@ -99,13 +99,65 @@ impl BlockOutputs {
         });
         // SAFETY: world, descriptors and every borrowed byte live for the call.
         unsafe {
-            ((&raw const (*self.0.ptr).base.item).read())(
+            ((&raw const (*self.0.ptr).base.base.item).read())(
                 world.raw(),
                 &cell,
                 archive
                     .as_ref()
                     .map_or(std::ptr::null(), std::ptr::from_ref),
                 abi::Str::new(stack),
+            )
+        }
+    }
+
+    pub fn require_break_drops(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::BlockOutputV1BreakDrops,
+                break_drops
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::BLOCK_OUTPUT,
+                version: 1,
+            })
+    }
+
+    /// Durably remove the exact custom cell and queue every supplied saved
+    /// stack at its position. The mod must account for all contents and block
+    /// drops in the list; do not spawn or debit them separately.
+    pub fn break_drops(self, world: World<'_>, cell: CellEdit<'_>, stacks: &[&[u8]]) -> bool {
+        if cell.incarnation == 0
+            || cell.expected.is_none_or(<[u8]>::is_empty)
+            || cell.state == cell.replacement_state
+            || cell.replacement.is_some()
+            || stacks.len() > abi::MAX_BLOCK_BREAK_DROPS
+            || stacks.iter().any(|stack| stack.is_empty())
+        {
+            return false;
+        }
+        let Some(table) = self.0.upto(std::mem::offset_of!(
+            abi::BlockOutputV1BreakDrops,
+            break_drops
+        )) else {
+            return false;
+        };
+        let cell = abi::OutputCellEdit {
+            position: cell.position,
+            state: cell.state,
+            incarnation: cell.incarnation,
+            expected: abi::Str::new(cell.expected.unwrap_or_default()),
+            replacement_state: cell.replacement_state,
+            replacement: abi::Str::EMPTY,
+        };
+        let stacks: Vec<_> = stacks.iter().map(|stack| abi::Str::new(stack)).collect();
+        // SAFETY: the checked callback borrows the world, cell and stack slices.
+        unsafe {
+            ((&raw const (*table).break_drops).read())(
+                world.raw(),
+                &cell,
+                stacks.as_ptr(),
+                stacks.len(),
             )
         }
     }
