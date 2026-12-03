@@ -40,11 +40,15 @@ pub(super) fn crash_explosion(world: World<'_>, mob: Entity<'_>, position: [f64;
                 .unwrap_or(false)
         })
         .collect();
-    effects.custom_explosion(
+    let destroy = griefing(world);
+    let _ = effects.custom_explosion_with_fire(
         mob,
         add(position, [0.0, 0.2, 0.0]),
         15.0,
-        griefing(world),
+        moddedmc_api::effects::CustomExplosionOptions {
+            destroy,
+            fire: destroy && crate::config::gameplay("fireDragonBlockIgnitionEnabled"),
+        },
         &immune,
         &protected,
     );

@@ -1393,6 +1393,33 @@ unsafe extern "C" fn custom_explosion(
     protected: *const i32,
     protected_count: usize,
 ) -> bool {
+    // SAFETY: the same borrowed source and slices are forwarded unchanged.
+    unsafe {
+        custom_explosion_with_fire(
+            source,
+            position,
+            power,
+            destroy,
+            false,
+            immune_states,
+            immune_count,
+            protected,
+            protected_count,
+        )
+    }
+}
+
+unsafe extern "C" fn custom_explosion_with_fire(
+    source: abi::EntityRef,
+    position: abi::Vec3,
+    power: f32,
+    destroy: bool,
+    fire: bool,
+    immune_states: *const u32,
+    immune_count: usize,
+    protected: *const i32,
+    protected_count: usize,
+) -> bool {
     if !power.is_finite()
         || power <= 0.0
         || power > 64.0
@@ -1431,6 +1458,7 @@ unsafe extern "C" fn custom_explosion(
             BlockInteraction::Keep
         },
     )
+    .with_fire(fire)
     .with_source(source)
     .with_damage_calculator(Arc::new(calculator));
     world.run_explosion(&explosion);
@@ -1593,6 +1621,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     projectile_can_hit,
     ignite_at,
     absorb_experience_orb,
+    custom_explosion_with_fire,
 };
 
 #[cfg(test)]
