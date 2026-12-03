@@ -1,7 +1,6 @@
-# A real adjacent mod fluid capability consumer: backpack tank and basic pump.
-mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/sophisticated-backpacks.mmc
+# Separate DLL calls the actual host handler API; no private burner access.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/createaddition_fluid_fixture.mmc
 start
-cmd difficulty peaceful
 botstart tester
 wait 3
 cmd gamemode creative tester
@@ -10,67 +9,43 @@ await-cmd 30 Test passed && execute if loaded 2420 99 2420 if loaded 2435 103 24
 cmd fill 2420 100 2420 2435 104 2435 minecraft:air
 cmd fill 2420 99 2420 2435 99 2435 minecraft:stone
 cmd setblock 2422 100 2422 createaddition:liquid_blaze_burner[blaze=smouldering,facing=east]
-cmd setblock 2430 100 2430 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
-cmd setblock 2433 100 2433 createaddition:liquid_blaze_burner[blaze=smouldering,facing=west]
-await-cmd 8 Tank\(empty 0/1000 mB\) && fluidpipe 2422 100 2422
-cmd data merge block 2422 100 2422 {TankContent:{Fluid:{id:"minecraft:water",amount:650}}}
-cmd data merge block 2430 100 2430 {TankContent:{Fluid:{id:"minecraft:water",amount:700}}}
+await-cmd 8 fixture face=0 empty 0/1000 && burnerfluidfixture 2422 100 2422 0 0 0
+cmd burnerfluidfixture 2422 100 2422 1 1 650
+await 5 fixture face=1 op=1 moved=650
+await-cmd 5 fixture face=2 empty 0/1000 && burnerfluidfixture 2422 100 2422 2 0 0
+cmd burnerfluidfixture 2422 100 2422 2 2 650
+await 5 fixture face=2 op=2 moved=650
 await-cmd 5 Tank\(minecraft:water 650/1000 mB\) && fluidpipe 2422 100 2422
-await-cmd 5 Tank\(minecraft:water 700/1000 mB\) && fluidpipe 2430 100 2430
-cmd gamemode survival tester
-cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
-cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:tank_upgrade
-cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:pump_upgrade
-bot hotbar 0
-wait 1
-bot use-item main
-wait 1
-bot inventory-click 49 left
-wait 1
-bot inventory-click 82 shift-left
-wait 0.5
-bot inventory-click 83 shift-left
-wait 0.5
-bot expect slot 0 minecraft:paper 1
-bot expect slot 1 minecraft:paper 1
-bot inventory-close
-wait 1
-# Drain a partial tank through its east face, then restart with the 650 mB in the backpack.
-cmd tp tester 2423.5 100 2422.5
-await-cmd 15 Tank\(empty 0/1000 mB\) && fluidpipe 2422 100 2422
-cmd tp tester 2424.5 100 2424.5
+cmd burnerfluidfixture 2422 100 2422 3 5 100
+await 5 fixture face=3 op=5 moved=0
+cmd burnerfluidfixture 2422 100 2422 3 3 300
+await 5 fixture face=3 op=3 moved=300
+await-cmd 5 fixture face=4 minecraft:water 650/1000 && burnerfluidfixture 2422 100 2422 4 0 0
+cmd burnerfluidfixture 2422 100 2422 4 2 700
+await 5 fixture face=4 op=2 moved=350
+await-cmd 5 fixture face=5 minecraft:water 1000/1000 && burnerfluidfixture 2422 100 2422 5 0 0
+await-cmd 5 fixture face=6 no handler && burnerfluidfixture 2422 100 2422 6 0 0
+await-cmd 5 fixture face=0 no handler && burnerfluidfixture 2424 100 2424 0 0 0
+cmd save-all flush
 bot quit
 stop
 start
 botstart tester
 wait 3
-await-cmd 8 Tank\(empty 0/1000 mB\) && fluidpipe 2422 100 2422
-bot hotbar 0
-bot use-item main
-wait 1
-bot inventory-click 49 left
-wait 1
-bot inventory-click 10 left
-wait 1
-bot expect slot 10 minecraft:comparator 1
-bot inventory-click 10 left
-wait 0.5
-bot inventory-close
-wait 1
-# The full destination only accepts 300 mB; the remaining 350 must survive in the bag.
-cmd tp tester 2430.5 100 2429.5
-await-cmd 15 Tank\(minecraft:water 1000/1000 mB\) && fluidpipe 2430 100 2430
-cmd tp tester 2433.5 100 2434.5
-await-cmd 15 Tank\(minecraft:water 350/1000 mB\) && fluidpipe 2433 100 2433
-cmd tp tester 2424.5 100 2424.5
+await-cmd 10 fixture face=0 minecraft:water 1000/1000 && burnerfluidfixture 2422 100 2422 0 0 0
+cmd burnerfluidfixture 2422 100 2422 5 4 650
+await 5 fixture face=5 op=4 moved=650
+await-cmd 5 Tank\(minecraft:water 350/1000 mB\) && fluidpipe 2422 100 2422
+cmd burnerfluidfixture 2422 100 2422 0 4 1000
+await 5 fixture face=0 op=4 moved=350
+await-cmd 5 fixture face=1 empty 0/1000 && burnerfluidfixture 2422 100 2422 1 0 0
+cmd save-all flush
 bot quit
 stop
 start
 botstart tester
 wait 3
-await-cmd 8 Tank\(empty 0/1000 mB\) && fluidpipe 2422 100 2422
-await-cmd 8 Tank\(minecraft:water 1000/1000 mB\) && fluidpipe 2430 100 2430
-await-cmd 8 Tank\(minecraft:water 350/1000 mB\) && fluidpipe 2433 100 2433
+await-cmd 10 fixture face=5 empty 0/1000 && burnerfluidfixture 2422 100 2422 5 0 0
 reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
 bot quit
 stop
