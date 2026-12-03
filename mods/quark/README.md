@@ -77,8 +77,8 @@ The first `UtilityRecipesModule` slice copies 35 default-enabled recipes byte-fo
 eleven miscellaneous crafting recipes (including dispenser, hopper, sticks and minecarts),
 bone smelting and six raw-metal-block furnace/blast furnace recipes. Together the package
 contains 94 recipe files. The three Quark woodset chest boats, raw ore brick recipes,
-variant-dependent log-to-chest recipes and stone-tool material tags remain open. Torch fuel,
-compostable toxins and dragon-breath crafting remainder changes require host support.
+variant-dependent log-to-chest recipes remain open. Torch fuel,
+compostable toxins and dragon-breath crafting remainder changes require host support (#897).
 
 `quark-utility-recipes.txt` passed on base `b3770181f46ab3e19f5a4789d3bb2403c8f38984`,
 engine tree `0ac7362375342fc4e32be64e96c58092f003bc25`: survival bent bread, 16 sticks from
@@ -89,6 +89,24 @@ DLL `EECA02EFCC54341786DB8A149597FC8D8F9F2B11C70B5CB0647AEF9760C3DB1B`, MMC
 `33A1CFE62B2CF5D843598BB69E49ED7DF19B82E3FEECEC875EFC8179EE3D6773`, log
 `F39405393DB7DC982B6FDFDFB1090A4439BCCB764C7B14EEC2EBA8BEA411D4C6`. Other recipes
 in this slice have release-data coverage; they have not each been individually crafted.
+
+Better stone tools adds the five released recipes and their five tick-triggered
+recipe advancements. The source's stone material tag includes `#c:stones`,
+`#c:cobblestones`, flint, sandstone, blackstone, calcite and the four released
+Quark stones, excluding infested cobblestone. The native loader does not yet
+implement NeoForge `remove`; use the three non-infested cobblestone subtags as
+an equivalent projection for the current registered material set. Direct
+additions to the parent tag are not covered until #1012 lands.
+
+Fresh `quark-better-stone-tools-01` passed on base `a575c3300`, engine tree
+`c08190672687e9776cee14916177a7b7cb44bb38`: all five tools in survival,
+limestone, calcite, jasper, flint, mossy cobblestone, shale and permafrost,
+exact input consumption, infested cobblestone/dirt rejection with unchanged
+inputs, vanilla cobblestone control and tool persistence after restart.
+SHA-256: DLL `54319D0DA4BB7AFAD412CFE46415FB44079965C9CD4E5E66579E31CD39080A25`,
+MMC `104D5A6D84CA01A539944D72F9255B469DF17F38226F800306DE1CD49157347A`,
+scenario `76CAB726573CD24B266905797EAC15BF765B0CBC8F344C60EAC1A5A48C883A0A`,
+log `A6901958EC65A242A546276834D307C0C893BDD3311E92F531D0E9D81D580F23`.
 
 Vertical slab parity is pending the native placement/replacement, directional shape and water
 behavior requested in #293.

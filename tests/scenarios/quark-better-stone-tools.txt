@@ -1,0 +1,327 @@
+# Quark 4.1-489 better stone tools, exact release recipe patterns.
+mods target/mods/quark.mmc
+start
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 2710.5 105 2705.5 0 0
+await 10 \[bot\] teleported to .*2710\.5.*2705\.5
+wait 2
+cmd fill 2706 104 2701 2715 104 2711 minecraft:stone
+cmd fill 2706 105 2701 2715 110 2711 minecraft:air
+cmd setblock 2710 105 2707 minecraft:crafting_table
+cmd gamemode survival tester
+
+# quark:limestone -> pickaxe; accepted=True
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:limestone 3
+cmd item replace entity tester hotbar.1 with minecraft:stick 2
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 8 right
+wait 0.25
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:stone_pickaxe 0
+await 5 Found 1 matching item
+cmd clear tester quark:limestone 0
+await 5 No items were found
+cmd clear tester minecraft:stick 0
+await 5 No items were found
+
+# minecraft:calcite -> axe; accepted=True
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:calcite 3
+cmd item replace entity tester hotbar.1 with minecraft:stick 2
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 8 right
+wait 0.25
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:stone_axe 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:calcite 0
+await 5 No items were found
+cmd clear tester minecraft:stick 0
+await 5 No items were found
+
+# quark:jasper -> hoe; accepted=True
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:jasper 2
+cmd item replace entity tester hotbar.1 with minecraft:stick 2
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 8 right
+wait 0.25
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:stone_hoe 0
+await 5 Found 1 matching item
+cmd clear tester quark:jasper 0
+await 5 No items were found
+cmd clear tester minecraft:stick 0
+await 5 No items were found
+
+# minecraft:flint -> shovel; accepted=True
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:flint 1
+cmd item replace entity tester hotbar.1 with minecraft:stick 2
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:stone_shovel 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:flint 0
+await 5 No items were found
+cmd clear tester minecraft:stick 0
+await 5 No items were found
+
+# minecraft:mossy_cobblestone -> sword; accepted=True
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:mossy_cobblestone 2
+cmd item replace entity tester hotbar.1 with minecraft:stick 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:stone_sword 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:mossy_cobblestone 0
+await 5 No items were found
+cmd clear tester minecraft:stick 0
+await 5 No items were found
+
+# quark:shale -> shovel; accepted=True
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:shale 1
+cmd item replace entity tester hotbar.1 with minecraft:stick 2
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:stone_shovel 0
+await 5 Found 1 matching item
+cmd clear tester quark:shale 0
+await 5 No items were found
+cmd clear tester minecraft:stick 0
+await 5 No items were found
+
+# quark:permafrost -> shovel; accepted=True
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:permafrost 1
+cmd item replace entity tester hotbar.1 with minecraft:stick 2
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:stone_shovel 0
+await 5 Found 1 matching item
+cmd clear tester quark:permafrost 0
+await 5 No items were found
+cmd clear tester minecraft:stick 0
+await 5 No items were found
+
+# minecraft:infested_cobblestone -> shovel; accepted=False
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:infested_cobblestone 1
+cmd item replace entity tester hotbar.1 with minecraft:stick 2
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:stone_shovel 0
+await 5 No items were found
+cmd clear tester minecraft:infested_cobblestone 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:stick 0
+await 5 Found 2 matching item
+
+# minecraft:dirt -> shovel; accepted=False
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:dirt 1
+cmd item replace entity tester hotbar.1 with minecraft:stick 2
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:stone_shovel 0
+await 5 No items were found
+cmd clear tester minecraft:dirt 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:stick 0
+await 5 Found 2 matching item
+
+# minecraft:cobblestone -> shovel; accepted=True
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:cobblestone 1
+cmd item replace entity tester hotbar.1 with minecraft:stick 2
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:stone_shovel 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:cobblestone 0
+await 5 No items were found
+cmd clear tester minecraft:stick 0
+await 5 No items were found
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+wait 2
+cmd clear tester minecraft:stone_shovel 0
+await 5 Found 1 matching item
+bot quit
+stop
+reject ERROR
