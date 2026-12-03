@@ -116,7 +116,7 @@ struct State {
     fireball_air: bool,
     air_cadence_ready: i64,
     air_major_ready: i64,
-    air_melee_ready: i64,
+    air_attack: Option<Attack>,
     fireball_direction: Option<[f64; 3]>,
     breath_used: f32,
     breath_depleted: bool,
@@ -309,7 +309,7 @@ impl State {
     }
 
     fn record_air_attack(&mut self, attack: Attack, tick: i64, favor: bool) {
-        let (cadence, cooldown, major, melee) = match attack {
+        let (cadence, cooldown, major, repeat) = match attack {
             Attack::Fireball => (12, if favor { 240 } else { 400 }, 60, 80),
             Attack::Breath => (12, 0, 30, 0),
             Attack::Bite => (30, 30, 0, 24),
@@ -318,8 +318,21 @@ impl State {
         };
         self.air_cadence_ready = self.air_cadence_ready.max(tick + cadence);
         self.air_major_ready = self.air_major_ready.max(tick + major);
-        self.air_melee_ready = self.air_melee_ready.max(tick + melee);
+        self.air_attack = Some(attack);
+        self.ready[attack.index()] = self.ready[attack.index()].max(tick + cooldown.max(repeat));
+    }
+
+    fn finish_ai_cooldown(&mut self, attack: Attack, tick: i64) {
+        let airborne = self.air_attack.take() == Some(attack);
+        let cooldown = if airborne && matches!(attack, Attack::Bite | Attack::Fireball) {
+            20
+        } else {
+            i64::from(attack.cooldown())
+        };
         self.ready[attack.index()] = self.ready[attack.index()].max(tick + cooldown);
+        if airborne {
+            self.air_cadence_ready = self.air_cadence_ready.max(tick + 10);
+        }
     }
 
     fn drain_breath(&mut self) -> bool {
@@ -348,6 +361,10 @@ impl State {
     fn ranged_flight_ready(&self, tick: i64) -> bool {
         !self.skyfall_wait_landing
             && tick >= self.ranged_flight_deferred_until
+            && tick >= self.air_cadence_ready
+            && tick >= self.air_major_ready
+            && tick >= self.locked_until
+            && self.attack.is_none()
             && self.ready[Attack::Breath.index()] <= tick
             && self.can_start_ai_breath()
     }
@@ -637,6 +654,9 @@ fn finish_ai_breath(world: World<'_>, mob: Entity<'_>, s: &mut State, outcome: l
         400 + crate::ai::random(201) as i64
     };
     s.ready[Attack::Breath.index()] = now() + cooldown;
+    if s.air_attack.take() == Some(Attack::Breath) {
+        s.air_cadence_ready = s.air_cadence_ready.max(now() + 10);
+    }
     s.attack = None;
     s.reset_fire_target();
     s.hit.clear();
@@ -1828,7 +1848,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if let Some(attack) = s.attack {
                 if attack == Attack::Slam && !view.on_ground {
                     s.attack = None;
-                    s.ready[attack.index()] = now() + i64::from(attack.cooldown());
+                    s.finish_ai_cooldown(attack, now());
                     s.save(mob);
                     return false;
                 }
@@ -1836,7 +1856,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     && !advance_ai_fireball(world, mob, &mut s, view, target, observation.is_some())
                 {
                     s.attack = None;
-                    s.ready[attack.index()] = now() + i64::from(attack.cooldown());
+                    s.finish_ai_cooldown(attack, now());
                     s.save(mob);
                     return false;
                 }
@@ -1862,7 +1882,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             skyfall::finish_ai(mob, &mut s);
                         }
                         s.attack = None;
-                        s.ready[attack.index()] = now() + i64::from(attack.cooldown());
+                        s.finish_ai_cooldown(attack, now());
                     }
                     s.hit.clear();
                 }
@@ -1886,10 +1906,12 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             });
             let breath_ready = !prey
                 && observation.is_some()
+                && now() >= s.air_major_ready
                 && s.can_start_ai_breath()
                 && s.ready[Attack::Breath.index()] <= now();
             let fireball_ready = !prey
                 && observation.is_some()
+                && now() >= s.air_major_ready
                 && s.phase_two
                 && s.ready[Attack::Fireball.index()] <= now()
                 && fireball_shot_ready(world, mob, &s, id);
@@ -1912,7 +1934,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             } else {
                 ai.stop(mob);
             }
-            if now() < s.next_decision {
+            if now() < s.next_decision || now() < s.air_cadence_ready {
                 if breath_ready {
                     breath_shot_ready(world, mob, &mut s, id);
                     s.save(mob);
@@ -1925,7 +1947,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 .and_then(|e| e.with_entity(world, id, |t| t.view().map(|v| length(v.motion))))
                 .flatten()
                 .unwrap_or(0.0);
-            let ultimate = !prey && skyfall::wild_ready(mob, &s);
+            let ultimate = !prey && now() >= s.air_major_ready && skyfall::wild_ready(mob, &s);
             let breath_shot = breath_ready && breath_shot_ready(world, mob, &mut s, id);
             if let Some(attack) = if ultimate {
                 Some(Attack::Skyfall)
@@ -1997,6 +2019,7 @@ fn begin_ai_attack(
 ) {
     s.previous = s.last;
     s.last = Some(attack);
+    s.air_attack = None;
     s.attack = Some(attack);
     s.target = id;
     s.age = 0;
