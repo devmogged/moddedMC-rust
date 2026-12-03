@@ -545,6 +545,7 @@ pub enum MobsExtension {
     OffspringInitialization,
     ControlledProjectileContact,
     DeathTicks,
+    RidingJump,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1110,6 +1111,10 @@ impl Mobs {
             MobsExtension::DeathTicks => (
                 std::mem::offset_of!(abi::MobsV1, on_death_tick),
                 "moddedmc:mobs.death_ticks",
+            ),
+            MobsExtension::RidingJump => (
+                std::mem::offset_of!(abi::MobsV1, take_riding_jump),
+                "moddedmc:mobs.riding_jump",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -2158,6 +2163,17 @@ impl Mobs {
         // SAFETY: the entity is live for this callback.
         let bits = unsafe { ((&raw const (*api).player_input).read())(player.raw()) };
         (bits >= 0).then_some(bits)
+    }
+
+    /// Consume the first player's released jump charge for this mount.
+    pub fn take_riding_jump(self, mob: Entity<'_>, rider: Entity<'_>) -> Option<i32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, take_riding_jump))?;
+        // SAFETY: both entities are live for this callback and the table has this field.
+        let power =
+            unsafe { ((&raw const (*api).take_riding_jump).read())(mob.raw(), rider.raw()) };
+        (0..=100).contains(&power).then_some(power)
     }
 
     /// 0 survival, 1 creative, 2 adventure, 3 spectator.
