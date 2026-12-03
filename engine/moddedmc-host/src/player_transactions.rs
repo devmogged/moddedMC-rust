@@ -950,7 +950,7 @@ fn give_edits(image: &Image, source: &ItemStack) -> Option<Vec<Edit>> {
 }
 
 #[cfg(test)]
-pub(super) fn fixture_give_transfer(
+pub fn fixture_give_transfer(
     mut image: Image,
     key: &str,
     source: &ItemStack,
