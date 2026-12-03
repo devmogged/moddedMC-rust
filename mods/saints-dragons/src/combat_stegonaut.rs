@@ -1305,7 +1305,8 @@ fn slam_pillars(position: [f64; 3], yaw: f32) -> [([f64; 3], [f64; 3]); 16] {
 
 fn slam(world: World<'_>, mob: Entity<'_>, second: bool) {
     if let Some(effects) = EFFECTS.get() {
-        effects.screen_shake(
+        crate::config::screen_shake(
+            effects,
             world,
             mob.id(),
             24.0,

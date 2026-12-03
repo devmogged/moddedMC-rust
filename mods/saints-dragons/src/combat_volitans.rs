@@ -2410,7 +2410,7 @@ fn run_action(
                 && age == begin
                 && let Some(effects) = crate::EFFECTS.get()
             {
-                effects.screen_shake(world, mob.id(), 20.0, 0.85, 40, 0.0);
+                crate::config::screen_shake(effects, world, mob.id(), 20.0, 0.85, 40, 0.0);
             }
             if (begin..end).contains(&age) {
                 let (damage, duration, amplifier) = roar_stats(ground);
@@ -3373,7 +3373,7 @@ fn run_rider_action(
                 motion(mob, [0.0; 3]);
                 sound(world, mob, "slammed", 1.9);
                 if let Some(effects) = crate::EFFECTS.get() {
-                    effects.screen_shake(world, mob.id(), 20.0, 1.2, 12, 0.0);
+                    crate::config::screen_shake(effects, world, mob.id(), 20.0, 1.2, 12, 0.0);
                 }
                 let ground = [
                     v.position[0],
@@ -4188,7 +4188,7 @@ pub(crate) fn ambient(world: World<'_>, mob: Entity<'_>) -> VisualAnimation {
     if (shake > 0.0 || was_shaking)
         && let Some(effects) = EFFECTS.get()
     {
-        effects.screen_shake(world, mob.id(), 20.0, shake, 0, 0.0);
+        crate::config::screen_shake(effects, world, mob.id(), 20.0, shake, 0, 0.0);
     }
     // Reactive ground movement is independent of the combat goal (including stay).
     if rider.is_none()

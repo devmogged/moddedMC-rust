@@ -2110,7 +2110,7 @@ fn begin_ai_attack(
     if attack == Attack::Roar
         && let Some(effects) = EFFECTS.get()
     {
-        effects.screen_shake(world, mob.id(), 30.0, 1.8, 0, 0.025);
+        crate::config::screen_shake(effects, world, mob.id(), 30.0, 1.8, 0, 0.025);
     }
 }
 
@@ -2725,7 +2725,7 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
     if a == Attack::Roar
         && let Some(effects) = EFFECTS.get()
     {
-        effects.screen_shake(world, mob.id(), 30.0, 1.8, 0, 0.025);
+        crate::config::screen_shake(effects, world, mob.id(), 30.0, 1.8, 0, 0.025);
     }
     true
 }

@@ -219,7 +219,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, s: &mut State, at: [f64; 3
     let center = add(at, [0.0, 1.0, 0.0]);
     crate::effect_actors::skyfall::spawn_nova(world, mob, at, s.skyfall_air);
     if let Some(effects) = EFFECTS.get() {
-        effects.screen_shake(world, mob.id(), 30.0, 3.5, 0, 0.025);
+        crate::config::screen_shake(effects, world, mob.id(), 30.0, 3.5, 0, 0.025);
     }
     let ids = viewers(world, base);
     emit(

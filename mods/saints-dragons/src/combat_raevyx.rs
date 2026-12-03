@@ -1685,7 +1685,7 @@ fn tick_attack(
     if attack == Attack::Roar
         && let Some(effects) = EFFECTS.get()
     {
-        effects.screen_shake(world, mob.id(), 25.0, 1.0, 0, 0.34);
+        crate::config::screen_shake(effects, world, mob.id(), 25.0, 1.0, 0, 0.34);
     }
     let id = state.target;
     let dir = state.direction;
@@ -2183,7 +2183,8 @@ fn impact_stats(speed: f64) -> (f64, f32, f64, f64) {
 fn impact(world: World<'_>, mob: Entity<'_>, state: &mut State, speed: f64) {
     let (power, damage, radius, knockback) = impact_stats(speed);
     if let Some(effects) = EFFECTS.get() {
-        effects.screen_shake(
+        crate::config::screen_shake(
+            effects,
             world,
             mob.id(),
             25.0,
@@ -3801,10 +3802,10 @@ fn tick_storm(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<&'
     state.storm_age = Some(age);
     if let Some(effects) = EFFECTS.get() {
         if !state.storm_air && age == 38 {
-            effects.screen_shake(world, mob.id(), 25.0, 1.8, 0, 0.34);
+            crate::config::screen_shake(effects, world, mob.id(), 25.0, 1.8, 0, 0.34);
         }
         if age >= if state.storm_air { 35 } else { 49 } && age < cast {
-            effects.screen_shake(world, mob.id(), 25.0, 1.5, 0, 0.34);
+            crate::config::screen_shake(effects, world, mob.id(), 25.0, 1.5, 0, 0.34);
         }
     }
     if age == charge
