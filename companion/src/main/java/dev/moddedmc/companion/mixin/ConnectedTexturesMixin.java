@@ -38,6 +38,16 @@ abstract class ConnectedTexturesMixin {
     @ModifyVariable(method = "putQuadWithTint", at = @At("HEAD"), argsOnly = true)
     private BakedQuad moddedmc$replaceSprite(BakedQuad quad, BlockQuadOutput output, float x, float y, float z,
             BlockAndTintGetter level, BlockState state, BlockPos pos) {
+        var layer = Companion.glassLayer(state);
+        if (layer != null) {
+            var m = quad.materialInfo();
+            if (m.layer() == layer) return quad;
+            var material = new BakedQuad.MaterialInfo(m.sprite(), layer, m.itemRenderType(),
+                    m.itemGlintRenderType(), m.itemGlintSpecialRenderType(), m.tintIndex(),
+                    m.shadeDirectionOverride(), m.lightEmission());
+            return new BakedQuad(quad.position0(), quad.position1(), quad.position2(), quad.position3(),
+                    quad.packedUV0(), quad.packedUV1(), quad.packedUV2(), quad.packedUV3(), quad.direction(), material);
+        }
         if (moddedmc$scaffold != null) {
             return ScaffoldingConnectedTextures.apply(quad, level, pos, moddedmc$scaffold, moddedmc$tiles);
         }

@@ -18,6 +18,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.color.block.BlockTintSource;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -44,6 +45,7 @@ public final class Companion implements ClientModInitializer {
         private volatile TrapdoorCatalog trapdoors = TrapdoorCatalog.EMPTY;
         private volatile SlidingDoorShapes slidingDoors = SlidingDoorShapes.EMPTY;
         private volatile CarrierShapes carrierShapes = CarrierShapes.EMPTY;
+        private volatile Map<BlockState, ChunkSectionLayer> glassRendering = Map.of();
         private volatile Map<BlockState, Integer> beaconColors = Map.of();
         private volatile Map<BlockState, List<BlockTintSource>> modelTints = Map.of();
 
@@ -132,6 +134,16 @@ public final class Companion implements ClientModInitializer {
         return current == null ? null : current.carrierShapes.shapes().get(state);
     }
 
+    public static ChunkSectionLayer glassLayer(BlockState state) {
+        var current = session;
+        return current == null ? null : current.glassRendering.get(state);
+    }
+
+    public static Boolean glassSkipRendering(BlockState state, BlockState neighbor) {
+        var current = session;
+        return current == null ? null : GlassRendering.skipRendering(current.glassRendering, state, neighbor);
+    }
+
     public static List<BlockTintSource> modelTints(BlockState state) {
         var current = session;
         return current == null ? null : current.modelTints.get(state);
@@ -186,6 +198,7 @@ public final class Companion implements ClientModInitializer {
         current.trapdoors = TrapdoorCatalog.load(local);
         current.slidingDoors = SlidingDoorShapes.load(local);
         current.carrierShapes = CarrierShapes.load(local);
+        current.glassRendering = GlassRendering.load(local);
         current.beaconColors = BeaconColors.load(local);
         current.modelTints = ModelTints.load(local);
         LOGGER.info("Loaded verified moddedMC asset pack {}", current.offer.manifest());

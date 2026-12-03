@@ -1049,6 +1049,34 @@ impl Content {
         })
     }
 
+    /// Require glass-like native rendering before registering content.
+    pub fn require_glass_render(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_glass_render))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_glass_render",
+                version: 1,
+            })
+    }
+
+    /// Use cutout (false) or translucent (true) glass rendering for a staged block.
+    pub fn set_glass_render(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+        translucent: bool,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_glass_render))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field is size checked; registration and id are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_glass_render).read())(reg.reg, s(id), u8::from(translucent))
+        })
+    }
+
     /// Set a staged block's material independently of its physical state shapes.
     pub fn set_block_material(
         self,

@@ -554,6 +554,7 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_native_block_loot), 80);
         assert_eq!(offset_of!(ContentV1, on_neighbor_shape), 88);
         assert_eq!(offset_of!(ContentV1, set_model_tint), 96);
+        assert_eq!(offset_of!(ContentV1, set_glass_render), 104);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1140,6 +1141,8 @@ pub struct ContentV1 {
         rgb: u32,
         item_rgb: u32,
     ) -> i32,
+    /// Glass-like rendering for a staged block: 0=cutout, 1=translucent.
+    pub set_glass_render: unsafe extern "C" fn(reg: Reg, block: Str, layer: u8) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
