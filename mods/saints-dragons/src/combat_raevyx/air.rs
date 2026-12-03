@@ -604,7 +604,7 @@ pub(super) fn tick(
         return Control::Ground;
     }
     if tactic == f::Tactic::Land {
-        f::land(world, mob, view, anchor.position, 0.65);
+        course.tactic.land(world, mob, view, anchor.position, 0.65);
         course.enter(Phase::Chase, now);
         COURSES
             .lock()

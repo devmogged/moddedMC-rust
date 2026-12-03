@@ -219,6 +219,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     write_entity_archive,
     compare_replace_content_entity_archive,
     compare_content_entity_archive,
+    has_named_structure_piece_at,
 };
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
@@ -392,6 +393,27 @@ fn structure_piece_query_rejects_missing_world() {
         unsafe { has_structure_piece_at(ptr::null(), Pos::default()) },
         -1
     );
+}
+
+unsafe extern "C" fn has_named_structure_piece_at(raw: WorldRef, pos: Pos, name: Str) -> i32 {
+    use pumpkin_data::structures::StructureKeys;
+
+    // SAFETY: the world and name are borrowed for this call.
+    let (Some(world), Some(key)) = (unsafe { (world(raw), StructureKeys::from_name(name.str())) })
+    else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    if world.get_block_state_id_if_loaded(&pos).is_none() {
+        return -1;
+    }
+    i32::from(
+        world
+            .level
+            .world_gen
+            .load()
+            .has_structure_piece_at(pos, &[key]),
+    )
 }
 
 unsafe extern "C" fn biome_water_color(raw: WorldRef, pos: Pos) -> i32 {

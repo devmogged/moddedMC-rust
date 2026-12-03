@@ -162,6 +162,7 @@ impl Mod for SaintsDragons {
         content.require_extension(WorldExtension::Destroy)?;
         content.require_extension(WorldExtension::EntityBlockBreak)?;
         content.require_extension(WorldExtension::StructurePieces)?;
+        content.require_extension(WorldExtension::NamedStructurePieces)?;
         spawners::require()?;
         content.require_comparator_output()?;
         content.require_block_material()?;
