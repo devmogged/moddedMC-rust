@@ -10,9 +10,8 @@ cmd setblock 0 150 0 minecraft:crafting_table
 tick 5
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client teleport {"pos":[0.5,150,-2.5]}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":34.1}
 client hotbar_select {"slot":8}
-client look_at {"pos":[0.5,150.5,0.5]}
 
 # bent-bread
 cmd clear TestClient
