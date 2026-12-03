@@ -313,7 +313,8 @@ Block and fluid ticks now survive proto-chunk promotion and relighting. A loaded
 with queued ticks enters the world's active scheduler, and `simple_block` honors its
 `schedule_tick` field. In the tree fixture, the number of block differences after four
 steps dropped from 34 to 12. After eight steps, all 2,816 states matched. The four-tick
-leaf-distance timing gap remains open.
+  leaf-distance timing gap was deferred to issue #5 (see the verified
+  result in Deferred parity below).
 
 The stock pack-profile benchmark against the tree slice used seed 42, CPU mask
 `0x54` and 20 samples. Criterion slope estimates were 10.725 and 10.688 ms for full
@@ -675,7 +676,7 @@ are inclusive X/Z coordinates. Use matched decoration order for feature comparis
   full-height box. The reconstructed generated oak matches Java at frozen
   tick 0 and after 4 and 8 ticks; a separate seven-assertion leaf chain checks
   scheduled updates across a chunk boundary. The isolated companion client
-  passed all 33 steps, including the natural litter and oak model checks,
+  passed all 35 steps, including the natural litter and oak model checks,
   two inspected terrain-ready screenshots and no rendering errors. See
   `tests/fixtures/worldgen-leaf-parity/README.md` for reproduction.
   The noise-stage benchmark measured 4.9402 ms before and 4.4046 ms after
