@@ -286,6 +286,16 @@ fn column_floors(
     pos: Pos,
     facing: u8,
 ) -> impl Iterator<Item = Pos> {
+    column_contacts(world, states, pos, facing)
+        .filter_map(|(at, contact)| contact.elevator.then_some(at))
+}
+
+fn column_contacts(
+    world: World<'_>,
+    states: &StateIds,
+    pos: Pos,
+    facing: u8,
+) -> impl Iterator<Item = (Pos, Contact)> {
     let positions: Vec<_> = moddedmc_api::worldgen_lookup::require()
         .ok()
         .and_then(|lookup| lookup.height_bounds(world))
@@ -298,11 +308,8 @@ fn column_floors(
         .into_iter()
         .zip(ids)
         .filter_map(move |(at, state)| {
-            states
-                .contacts
-                .get(&state)
-                .filter(|contact| contact.elevator && contact.facing == facing)?;
-            Some(at)
+            let contact = *states.contacts.get(&state)?;
+            (contact.facing == facing).then_some((at, contact))
         })
 }
 
@@ -329,14 +336,14 @@ fn has_valid_contact(world: World<'_>, states: &StateIds, position: Pos, facing:
         .is_some_and(|contact| contact.facing == facing ^ 1)
 }
 
-fn write_contact(world: World<'_>, position: Pos, contact: Contact, flags: u8) {
-    if let Some(state) = contact.state() {
+fn write_contact(world: World<'_>, position: Pos, contact: Contact, flags: u8) -> bool {
+    contact.state().is_some_and(|state| {
         world.write(&[BlockUpdate {
             position,
             state,
             flags,
-        }]);
-    }
+        }]) == 1
+    })
 }
 
 pub fn event(world: World<'_>, states: &StateIds, event: &content::ContentEvent) {
@@ -395,7 +402,7 @@ pub(crate) fn sync_floors(
             continue;
         };
         if let Some(pulley) = &mut be.pulley {
-            be.dirty |= pulley.sync_elevator_floors(world, states, pos, &changed);
+            be.dirty |= pulley.sync_elevator_floors(world, states, &changed);
         }
     }
     for pos in changed {
@@ -453,6 +460,8 @@ pub struct ElevatorMotion {
     pub contact_y: i32,
     side: u8,
     floors: Vec<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reachable: Option<[i32; 2]>,
     pub target: i32,
     pub arrived: bool,
     #[serde(default)]
@@ -470,7 +479,6 @@ impl ElevatorMotion {
         &mut self,
         world: World<'_>,
         states: &StateIds,
-        reachable: std::ops::RangeInclusive<i32>,
         changed: &[Pos],
     ) -> bool {
         let mut dirty = false;
@@ -479,9 +487,8 @@ impl ElevatorMotion {
             if [pos.x, pos.z] != self.column {
                 continue;
             }
-            let valid = reachable.contains(&pos.y)
-                && read_contact(world, states, pos)
-                    .is_some_and(|contact| contact.elevator && contact.facing == self.side);
+            let valid = read_contact(world, states, pos)
+                .is_some_and(|contact| contact.elevator && contact.facing == self.side);
             match self.floors.binary_search(&pos.y) {
                 Ok(index) if !valid => {
                     self.floors.remove(index);
@@ -518,6 +525,7 @@ impl ElevatorMotion {
             contact_y: local[1],
             side: facing as u8 ^ 1,
             floors: Vec::new(),
+            reachable: None,
             target: contact.y,
             arrived: true,
             door_moved: false,
@@ -534,23 +542,45 @@ impl ElevatorMotion {
         Pos { x, y, z }
     }
 
-    pub fn gather_all(&mut self, world: World<'_>, states: &StateIds, top: i32, range: i32) {
-        // shortcut: gather within the pulley's reachable shaft until the ABI exposes build bounds.
-        for y in top - range..=top {
-            let pos = self.at(y);
-            let Some(mut contact) = read_contact(world, states, pos) else {
-                continue;
-            };
-            if self.side != contact.facing {
-                continue;
-            }
-            if !contact.elevator {
-                contact.elevator = true;
-                write_contact(world, pos, contact, content::UPDATE_ALL);
-            }
-            self.floors.push(y);
+    pub fn gather_all(
+        &mut self,
+        world: World<'_>,
+        states: &StateIds,
+        top: i32,
+        range: i32,
+    ) -> bool {
+        let mut state = [UNLOADED_STATE];
+        world.read(&[self.at(self.target)], &mut state);
+        if state[0] == UNLOADED_STATE {
+            return false;
         }
+        self.reachable = Some([top - range, top]);
+        self.floors = column_contacts(world, states, self.at(top), self.side)
+            .filter_map(|(pos, mut contact)| {
+                if contact.elevator {
+                    return Some(pos.y);
+                }
+                contact.elevator = true;
+                contact.powering = contact.powered;
+                contact.powered = world.has_neighbor_signal(pos);
+                write_contact(world, pos, contact, content::UPDATE_ALL).then_some(pos.y)
+            })
+            .collect();
         self.init_floor_names(world, states);
+        true
+    }
+
+    pub(crate) fn needs_survey(&self) -> bool {
+        self.reachable.is_none()
+    }
+
+    fn can_reach(&self, y: i32) -> bool {
+        self.reachable
+            .is_some_and(|[low, high]| (low..=high).contains(&y))
+    }
+
+    pub(crate) fn reachable_target(&self) -> Option<i32> {
+        self.can_reach(self.target).then_some(self.target)
     }
 
     fn init_floor_names(&self, world: World<'_>, states: &StateIds) {
@@ -648,6 +678,7 @@ impl ElevatorMotion {
 
     pub(crate) fn request_floor(&mut self, world: World<'_>, states: &StateIds, y: i32) -> bool {
         if y == self.target
+            || !self.can_reach(y)
             || !self.floors.contains(&y)
             || contact_data(world, states, self.at(y), self.side).is_none()
         {
@@ -661,7 +692,7 @@ impl ElevatorMotion {
         &self,
         world: World<'_>,
         states: &StateIds,
-    ) -> Vec<(i32, String, String)> {
+    ) -> Vec<(i32, String, String, bool)> {
         self.floors
             .iter()
             .filter_map(|&y| {
@@ -674,13 +705,19 @@ impl ElevatorMotion {
                     Some(Value::String(name)) => name.clone(),
                     _ => String::new(),
                 };
-                Some((y, short, long))
+                let reachable = self.can_reach(y);
+                let long = if reachable {
+                    long
+                } else {
+                    "Unreachable".into()
+                };
+                Some((y, short, long, reachable))
             })
             .collect()
     }
 
-    pub(crate) fn door_control(&self, world: World<'_>, states: &StateIds) -> DoorControl {
-        let pos = self.at(self.target);
+    pub(crate) fn door_control(&self, world: World<'_>, states: &StateIds, y: i32) -> DoorControl {
+        let pos = self.at(y);
         if read_contact(world, states, pos)
             .is_some_and(|contact| contact.elevator && contact.facing == self.side)
         {
@@ -690,8 +727,8 @@ impl ElevatorMotion {
         }
     }
 
-    pub fn trigger_contact(&self, world: World<'_>, states: &StateIds, powered: bool) {
-        let pos = self.at(self.target);
+    pub fn trigger_contact(&self, world: World<'_>, states: &StateIds, y: i32, powered: bool) {
+        let pos = self.at(y);
         if let Some(mut contact) = read_contact(world, states, pos)
             && contact.elevator
             && contact.facing == self.side

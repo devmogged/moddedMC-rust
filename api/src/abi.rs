@@ -555,6 +555,7 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_neighbor_shape), 88);
         assert_eq!(offset_of!(ContentV1, set_model_tint), 96);
         assert_eq!(offset_of!(ContentV1, set_glass_render), 104);
+        assert_eq!(offset_of!(ContentV1, on_can_survive), 112);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -597,6 +598,15 @@ mod layout {
         assert_eq!(
             offset_of!(ItemStacksV1Match, registry_name),
             offset_of!(ItemStacksV1Match, registry_id) + size_of::<usize>()
+        );
+        assert_eq!(offset_of!(FluidWorldV1Registry, base), 0);
+        assert_eq!(
+            offset_of!(FluidWorldV1Registry, registry_id),
+            size_of::<FluidWorldV1Flow>()
+        );
+        assert_eq!(
+            offset_of!(FluidWorldV1Registry, registry_name),
+            size_of::<FluidWorldV1Flow>() + size_of::<usize>()
         );
         assert_eq!(offset_of!(GroundArchiveSpawnV1, spawn), size_of::<usize>());
         assert_eq!(
@@ -1108,6 +1118,9 @@ pub struct NeighborShape {
 /// Return the new state, or the original state to keep it.
 pub type ContentNeighborShape = unsafe extern "C" fn(query: *const NeighborShape) -> u32;
 
+/// Inspect the candidate state and its surroundings without mutating the world.
+pub type ContentCanSurvive = unsafe extern "C" fn(world: WorldRef, pos: Pos, state: u32) -> bool;
+
 #[repr(C)]
 pub struct ContentMaterialDefinition {
     pub template: Str,
@@ -1153,6 +1166,8 @@ pub struct ContentV1 {
     ) -> i32,
     /// Glass-like rendering for a staged block: 0=cutout, 1=translucent.
     pub set_glass_render: unsafe extern "C" fn(reg: Reg, block: Str, layer: u8) -> i32,
+    /// Register one survival predicate per mod.
+    pub on_can_survive: unsafe extern "C" fn(reg: Reg, callback: ContentCanSurvive) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -1601,8 +1616,17 @@ pub struct FluidWorldV1Flow {
 }
 
 #[repr(C)]
-pub struct FluidWorldV1Registration {
+pub struct FluidWorldV1Registry {
     pub base: FluidWorldV1Flow,
+    /// Live numeric registry ID of a canonical fluid identifier; -1 if unknown.
+    pub registry_id: unsafe extern "C" fn(Str) -> i32,
+    /// Canonical namespaced fluid identifier for a live numeric ID; false if unknown.
+    pub registry_name: unsafe extern "C" fn(u32, Sink) -> bool,
+}
+
+#[repr(C)]
+pub struct FluidWorldV1Registration {
+    pub base: FluidWorldV1Registry,
     /// Declare source and flowing registry names for a staged filled bucket item.
     pub register_pair:
         unsafe extern "C" fn(reg: Reg, source: Str, flowing: Str, bucket: Str) -> i32,
@@ -1615,10 +1639,10 @@ fn fluid_world_registration_layout() {
     assert_eq!(std::mem::offset_of!(FluidWorldV1Registration, base), 0);
     assert_eq!(
         std::mem::offset_of!(FluidWorldV1Registration, register_pair),
-        56
+        72
     );
-    assert_eq!(std::mem::offset_of!(FluidWorldV1Registration, identity), 64);
-    assert_eq!(size_of::<FluidWorldV1Registration>(), 72);
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Registration, identity), 80);
+    assert_eq!(size_of::<FluidWorldV1Registration>(), 88);
 }
 
 pub const ENTITIES: &str = "moddedmc:entities";
