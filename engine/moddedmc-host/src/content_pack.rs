@@ -595,7 +595,15 @@ fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant
     if let Some((model, y)) = crate::content_doors::stock_model(block, state) {
         return json!({"model": model, "y": y});
     }
-    if block == crate::content_trapdoors::CARRIER {
+    let trapdoor_model = if block == crate::content_trapdoors::CARRIER {
+        Some("oxidized_copper_trapdoor")
+    } else {
+        crate::content_ladders::CARRIERS
+            .iter()
+            .find(|(carrier, _)| *carrier == block)
+            .map(|(_, stock)| stock.name)
+    };
+    if let Some(trapdoor_model) = trapdoor_model {
         use pumpkin_data::block_properties::{Half, HorizontalFacing, OakTrapdoorLikeProperties};
         let props = OakTrapdoorLikeProperties::from_state_id(state);
         let part = if props.open {
@@ -615,7 +623,7 @@ fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant
         } else {
             0
         };
-        return json!({"model": format!("minecraft:block/oxidized_copper_trapdoor_{part}"), "y": y});
+        return json!({"model": format!("minecraft:block/{trapdoor_model}_{part}"), "y": y});
     }
     if let Some(model) = crate::content_slab::carrier_model(block, variant) {
         return json!({"model": model});
@@ -2417,6 +2425,47 @@ mod face_uv_tests {
         assert_eq!(faces["south"]["uv"], json!([16.0, 10.0, 10.0, 4.0]));
         assert_eq!(faces["east"]["uv"], json!([1.0, 0.0, 5.0, 6.0]));
         assert_eq!(faces["west"]["uv"], json!([0, 0, 16, 16]));
+    }
+}
+
+#[cfg(test)]
+mod stock_carrier_model_tests {
+    use super::{Block, block_variant, stock_carrier_model};
+    use pumpkin_data::block_properties::{Half, HorizontalFacing, OakTrapdoorLikeProperties};
+
+    #[test]
+    fn unused_copper_trapdoor_carriers_keep_vanilla_models() {
+        for (carrier, model) in [
+            (&Block::WAXED_COPPER_TRAPDOOR, "copper_trapdoor"),
+            (
+                &Block::WAXED_EXPOSED_COPPER_TRAPDOOR,
+                "exposed_copper_trapdoor",
+            ),
+            (
+                &Block::WAXED_WEATHERED_COPPER_TRAPDOOR,
+                "weathered_copper_trapdoor",
+            ),
+            (
+                &Block::WAXED_OXIDIZED_COPPER_TRAPDOOR,
+                "oxidized_copper_trapdoor",
+            ),
+        ] {
+            for state in carrier.states {
+                let props = OakTrapdoorLikeProperties::from_state_id(state.id);
+                let (part, y) = match (props.open, props.half, props.facing) {
+                    (true, _, HorizontalFacing::North) => ("open", 0),
+                    (true, _, HorizontalFacing::East) => ("open", 90),
+                    (true, _, HorizontalFacing::South) => ("open", 180),
+                    (true, _, HorizontalFacing::West) => ("open", 270),
+                    (false, Half::Top, _) => ("top", 0),
+                    (false, Half::Bottom, _) => ("bottom", 0),
+                };
+                let variant = block_variant(carrier, state.id).unwrap();
+                let actual = stock_carrier_model(carrier, state.id, &variant);
+                assert_eq!(actual["model"], format!("minecraft:block/{model}_{part}"));
+                assert_eq!(actual["y"], y);
+            }
+        }
     }
 }
 
