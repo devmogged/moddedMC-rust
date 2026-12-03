@@ -336,14 +336,17 @@ pub fn valid_checkpoint_participant(name: &str) -> bool {
         .is_some_and(|(owner, name)| crate::valid_namespace(owner) && valid_name(name))
 }
 
-pub static SAVED_DATA: abi::SavedDataV1Commit = abi::SavedDataV1Commit {
+pub static SAVED_DATA: abi::SavedDataV1Transfer = abi::SavedDataV1Transfer {
+    base: abi::SavedDataV1Commit {
     base: abi::SavedDataV1 {
-        size: size_of::<abi::SavedDataV1Commit>(),
+        size: size_of::<abi::SavedDataV1Transfer>(),
         register_key,
         read,
         write,
     },
     commit,
+},
+    compare_transfer,
 };
 
 unsafe extern "C" fn register_key(reg: Reg, name: Str, out: *mut u64) -> i32 {
@@ -547,6 +550,75 @@ unsafe extern "C" fn write(raw: WorldRef, handle: u64, value: Str) -> bool {
 unsafe extern "C" fn commit(raw: WorldRef, handle: u64, value: Str) -> bool {
     // SAFETY: the ABI borrows the value for this call.
     unsafe { write_value(raw, handle, value, None, true) }
+}
+
+/// No external owners participate: both records live in the same durable archive.
+struct ArchiveOnlyStorage;
+
+impl Storage for ArchiveOnlyStorage {
+    fn read(&mut self, _: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        Err(ReplayError::Unavailable)
+    }
+
+    fn apply(&mut self, _: &TransferEdit) -> Result<(), ReplayError> {
+        Err(ReplayError::Unavailable)
+    }
+}
+
+fn archive_pair(edits: [TransferEdit; 2]) -> Option<Transfer> {
+    if edits[0].target == edits[1].target
+        || edits.iter().any(|edit| edit.before == edit.after)
+    {
+        return None;
+    }
+    Some(Transfer {
+        id: Uuid::new_v4(),
+        edits: Vec::from(edits),
+    })
+}
+
+fn archive_edit(handle: u64, before: Str, after: Str) -> Option<TransferEdit> {
+    if [before, after].iter().any(|value| {
+        value.len > abi::MAX_SAVED_DATA_BYTES || (value.len != 0 && value.ptr.is_null())
+    }) {
+        return None;
+    }
+    // SAFETY: the ABI caller borrows both bounded byte images for this call.
+    let (before, after) = unsafe { (before.bytes(), after.bytes()) };
+    Some(TransferEdit {
+        target: Target::Archive(transfer_key_name(handle)?),
+        before: Some(before.to_vec()),
+        after: Some(after.to_vec()),
+    })
+}
+
+unsafe extern "C" fn compare_transfer(
+    raw: WorldRef,
+    source: u64,
+    source_before: Str,
+    source_after: Str,
+    destination: u64,
+    destination_before: Str,
+    destination_after: Str,
+) -> bool {
+    let (Some(path), Some(source), Some(destination)) = (
+        data_path(raw),
+        archive_edit(source, source_before, source_after),
+        archive_edit(destination, destination_before, destination_after),
+    ) else {
+        return false;
+    };
+    let Some(transfer) = archive_pair([source, destination]) else {
+        return false;
+    };
+    match commit_persisted_archive_transfer(&path, &transfer, &mut ArchiveOnlyStorage) {
+        TransferOutcome::Rejected(_) => false,
+        TransferOutcome::Applied => true,
+        TransferOutcome::CommittedPending(error) => {
+            tracing::error!("moddedmc: archive transfer requires restart recovery: {error:?}");
+            true
+        }
+    }
 }
 
 unsafe fn write_value(
