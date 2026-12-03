@@ -1,4 +1,4 @@
-//! Create 6.0.10's Portable Fluid Interface.
+//! Create 6.0.10's Portable Fluid and Storage Interfaces.
 
 use std::{collections::HashMap, f32::consts::FRAC_1_SQRT_2, sync::OnceLock};
 
@@ -9,47 +9,68 @@ use moddedmc_api::{
 };
 
 use crate::{
-    CONTENT, DIRECTIONS, FACES,
+    CONTENT, DIRECTIONS, FACES, STONE,
     contraption::{PaletteEntry, StructureTransform},
     display_model::ModelDisplay,
     face_axis,
-    kinetics::positive,
+    kinetics::{Be, positive},
     nearest_looking_direction,
 };
 
 pub(crate) const FLUID: &str = "create:portable_fluid_interface";
+pub(crate) const STORAGE: &str = "create:portable_storage_interface";
 
 const ROTATIONS: [(i16, i16); 6] = [(180, 0), (0, 0), (90, 0), (90, 180), (90, 270), (90, 90)];
 
 pub(crate) fn is_interface(id: &str) -> bool {
-    id == FLUID
+    matches!(id, FLUID | STORAGE)
 }
 
-pub(crate) fn is_fluid(state: u32) -> bool {
-    Interface::from_state(state).is_some()
+pub(crate) fn is_storage(state: u32) -> bool {
+    Interface::from_state(state).is_some_and(|port| port.kind == Kind::Storage)
 }
 
 pub(crate) fn same_port(a: u32, b: u32) -> bool {
     Interface::from_state(a)
         .zip(Interface::from_state(b))
-        .is_some_and(|(a, b)| a.face == b.face)
+        .is_some_and(|(a, b)| a.kind == b.kind && a.face == b.face)
 }
 
 pub(crate) fn fluid_states(content: Content) -> impl Iterator<Item = u32> {
-    variants().filter_map(move |interface| interface.state(content))
+    Kind::Fluid
+        .variants()
+        .filter_map(move |interface| interface.state(content))
 }
 
-fn variants() -> impl Iterator<Item = Interface> {
-    [false, true]
-        .into_iter()
-        .flat_map(|connected| (0..6).map(move |face| Interface { face, connected }))
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Fluid,
+    Storage,
+}
+
+impl Kind {
+    fn id(self) -> &'static str {
+        match self {
+            Self::Fluid => FLUID,
+            Self::Storage => STORAGE,
+        }
+    }
+
+    fn variants(self) -> impl Iterator<Item = Interface> {
+        [false, true].into_iter().flat_map(move |connected| {
+            (0..6).map(move |face| Interface {
+                kind: self,
+                face,
+                connected,
+            })
+        })
+    }
 }
 
 pub(crate) fn register(
     content: Content,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    let properties: Vec<_> = variants().map(Interface::properties).collect();
     let shapes: [[ShapeBox; 1]; 6] = std::array::from_fn(|face| {
         let axis = usize::from(face_axis(face as u8));
         let mut shape = ShapeBox {
@@ -63,57 +84,79 @@ pub(crate) fn register(
         }
         [shape]
     });
-    let states: Vec<_> = variants()
-        .zip(&properties)
-        .map(|(interface, properties)| {
-            let face = usize::from(interface.face);
-            let (x, y) = ROTATIONS[face];
-            State {
-                properties,
-                physical: "minecraft:copper_block",
-                model: "create:block/portable_fluid_interface/block",
-                rotating_model: "",
-                x,
-                y,
-                orientation: [0.0, 0.0, 0.0, 1.0],
-                shape: &shapes[face],
-            }
-        })
-        .collect();
-    content.add_block(
-        registry,
-        &Block {
-            id: FLUID,
-            display_name: "Portable Fluid Interface",
-            entity: FLUID,
-            item_model: "create:item/portable_fluid_interface",
-            states: &states,
-        },
-        Some(crate::placed_state),
-    )?;
-    for (interface, properties) in variants().zip(&properties) {
-        content.set_comparator_output(
+    for (kind, name, physical, model, item_model) in [
+        (
+            Kind::Fluid,
+            "Portable Fluid Interface",
+            "minecraft:copper_block",
+            "create:block/portable_fluid_interface/block",
+            "create:item/portable_fluid_interface",
+        ),
+        (
+            Kind::Storage,
+            "Portable Storage Interface",
+            STONE,
+            "create:block/portable_storage_interface/block",
+            "create:item/portable_storage_interface",
+        ),
+    ] {
+        let id = kind.id();
+        let properties: Vec<_> = kind.variants().map(Interface::properties).collect();
+        let states: Vec<_> = kind
+            .variants()
+            .zip(&properties)
+            .map(|(interface, properties)| {
+                let face = usize::from(interface.face);
+                let (x, y) = ROTATIONS[face];
+                State {
+                    properties,
+                    physical,
+                    model,
+                    rotating_model: "",
+                    x,
+                    y,
+                    orientation: [0.0, 0.0, 0.0, 1.0],
+                    shape: &shapes[face],
+                }
+            })
+            .collect();
+        content.add_block(
             registry,
-            &format!("{FLUID}[{properties}]"),
-            if interface.connected { 15 } else { 0 },
+            &Block {
+                id,
+                display_name: name,
+                entity: id,
+                item_model,
+                states: &states,
+            },
+            Some(crate::placed_state),
         )?;
+        for (interface, properties) in kind.variants().zip(&properties) {
+            content.set_comparator_output(
+                registry,
+                &format!("{id}[{properties}]"),
+                if interface.connected { 15 } else { 0 },
+            )?;
+        }
     }
     Ok(())
 }
 
 pub(crate) fn placed(args: &Placement<'_>) -> Option<u32> {
-    Interface::from_state(args.state)?;
+    let interface = Interface::from_state(args.state)?;
     let look = nearest_looking_direction(args.yaw, args.pitch);
     let face = if args.sneak { look } else { look ^ 1 };
     Interface {
         face,
         connected: false,
+        ..interface
     }
     .state(*CONTENT.get()?)
 }
 
 #[derive(Clone, Copy)]
 struct Interface {
+    kind: Kind,
     face: u8,
     connected: bool,
 }
@@ -131,14 +174,16 @@ impl Interface {
     }
 
     fn state(self, content: Content) -> Option<u32> {
-        content.state(&format!("{FLUID}[{}]", self.properties()))
+        content.state(&format!("{}[{}]", self.kind.id(), self.properties()))
     }
 
     fn from_state(state: u32) -> Option<Self> {
         let content = CONTENT.get()?;
         STATES
             .get_or_init(|| {
-                variants()
+                [Kind::Fluid, Kind::Storage]
+                    .into_iter()
+                    .flat_map(Kind::variants)
                     .filter_map(|interface| Some((interface.state(*content)?, interface)))
                     .collect()
             })
@@ -175,10 +220,23 @@ impl Parts {
         interpolation: i32,
         transform: impl Fn(ItemDisplay) -> ItemDisplay,
     ) {
-        let middle = if interface.connected {
-            "create:moddedmc/parts/portable_fluid_interface/middle_powered"
-        } else {
-            "create:moddedmc/parts/portable_fluid_interface/middle"
+        let (middle, top) = match (interface.kind, interface.connected) {
+            (Kind::Fluid, true) => (
+                "create:moddedmc/parts/portable_fluid_interface/middle_powered",
+                "create:moddedmc/parts/portable_fluid_interface/top",
+            ),
+            (Kind::Fluid, false) => (
+                "create:moddedmc/parts/portable_fluid_interface/middle",
+                "create:moddedmc/parts/portable_fluid_interface/top",
+            ),
+            (Kind::Storage, true) => (
+                "create:moddedmc/parts/portable_storage_interface/middle_powered",
+                "create:moddedmc/parts/portable_storage_interface/top",
+            ),
+            (Kind::Storage, false) => (
+                "create:moddedmc/parts/portable_storage_interface/middle",
+                "create:moddedmc/parts/portable_storage_interface/top",
+            ),
         };
         let center = local.map(|value| f64::from(value) + 0.5);
         let direction = FACES[usize::from(interface.face)];
@@ -197,11 +255,8 @@ impl Parts {
             middle,
             &transform(pose(shifted(0.375 + extension * 0.5))),
         );
-        self.top.show(
-            world,
-            "create:moddedmc/parts/portable_fluid_interface/top",
-            &transform(pose(shifted(extension))),
-        );
+        self.top
+            .show(world, top, &transform(pose(shifted(extension))));
     }
 
     fn clear(&mut self, world: World<'_>) {
@@ -212,13 +267,55 @@ impl Parts {
 
 #[derive(Default)]
 pub(crate) struct Stationary {
-    parts: HashMap<Pos, Parts>,
-    connected: HashMap<Pos, f64>,
+    parts: HashMap<Pos, (Kind, Parts)>,
+    connected: HashMap<Pos, Connection>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Controller {
+    Actuator(Pos),
+    Train(i32),
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Connection {
+    pub(crate) controller: Option<Controller>,
+    pub(crate) extension: f64,
+}
+
+pub(crate) fn actuator_bodies(
+    be: &mut Be,
+) -> impl Iterator<Item = &mut crate::contraption::Blocks> {
+    be.bearing
+        .as_mut()
+        .into_iter()
+        .flat_map(|bearing| bearing.data.dock_bodies())
+        .chain(
+            be.piston
+                .as_mut()
+                .and_then(|piston| piston.mounted_blocks()),
+        )
+        .chain(
+            be.pulley
+                .as_mut()
+                .and_then(|pulley| pulley.mounted_blocks()),
+        )
+        .chain(be.gantries.iter_mut().map(|gantry| gantry.mounted_blocks()))
 }
 
 impl Stationary {
     pub(crate) fn has_loaded(&self) -> bool {
         !self.parts.is_empty()
+    }
+
+    pub(crate) fn storage_at(&self, pos: Pos) -> bool {
+        self.parts
+            .get(&pos)
+            .is_some_and(|(kind, _)| *kind == Kind::Storage)
+    }
+
+    pub(crate) fn controller(&self, pos: Pos) -> Option<Controller> {
+        self.connected.get(&pos)?.controller
     }
 
     pub(crate) fn event(&mut self, world: World<'_>, event: &ContentEvent) {
@@ -236,32 +333,42 @@ impl Stationary {
                 return;
             }
             if event.reason == content::LOADED && interface.connected {
-                self.connected.entry(pos).or_insert(0.0);
+                self.connected.entry(pos).or_insert(Connection {
+                    controller: None,
+                    extension: 0.0,
+                });
             }
-            self.parts.entry(pos).or_default().show(
+            let (kind, parts) = self
+                .parts
+                .entry(pos)
+                .or_insert_with(|| (interface.kind, Parts::default()));
+            *kind = interface.kind;
+            parts.show(
                 world,
                 [pos.x, pos.y, pos.z],
                 interface,
-                self.connected.get(&pos).copied().unwrap_or(0.0),
+                self.connected
+                    .get(&pos)
+                    .map_or(0.0, |connection| connection.extension),
                 0,
                 |shown| shown,
             );
         } else {
-            if let Some(mut parts) = self.parts.remove(&pos) {
+            if let Some((_, mut parts)) = self.parts.remove(&pos) {
                 parts.clear(world);
             }
             self.connected.remove(&pos);
         }
     }
 
-    pub(crate) fn sync(&mut self, world: World<'_>, next: HashMap<Pos, f64>) {
+    pub(crate) fn sync(&mut self, world: World<'_>, next: HashMap<Pos, Connection>) {
         let Some(&content) = CONTENT.get() else {
             return;
         };
         for (pos, extension) in next
             .iter()
-            .filter(|(pos, extension)| self.connected.get(pos) != Some(extension))
-            .map(|(&pos, &extension)| (pos, Some(extension)))
+            .filter(|(pos, connection)| self.connected.get(pos) != Some(connection))
+            .map(|(&pos, connection)| (pos, Some(connection.extension)))
             .chain(
                 self.connected
                     .keys()
@@ -269,7 +376,7 @@ impl Stationary {
                     .map(|&pos| (pos, None)),
             )
         {
-            let Some(parts) = self.parts.get_mut(&pos) else {
+            let Some((_, parts)) = self.parts.get_mut(&pos) else {
                 continue;
             };
             let Some(snapshot) = world.entity_snapshot(pos) else {
@@ -306,6 +413,7 @@ pub(crate) struct Mounted {
     index: usize,
     local: [i32; 3],
     face: u8,
+    kind: Kind,
     parts: Parts,
 }
 
@@ -316,6 +424,11 @@ impl Mounted {
             index,
             local,
             face: entry.facing()?,
+            kind: if entry.name == FLUID {
+                Kind::Fluid
+            } else {
+                Kind::Storage
+            },
             parts: Parts::default(),
         })
     }
@@ -332,7 +445,7 @@ impl Mounted {
             blocks
                 .docks
                 .get(&self.index)?
-                .fluid_target(world, now)
+                .native_target(world, now)
                 .map(|(_, extension)| extension)
         });
         self.parts.show(
@@ -341,6 +454,7 @@ impl Mounted {
             Interface {
                 face: self.face,
                 connected: extension.is_some(),
+                kind: self.kind,
             },
             extension.unwrap_or(0.0),
             interpolation,

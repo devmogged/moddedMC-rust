@@ -370,7 +370,7 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
             continue;
         };
         if snapshot.incarnation != session.incarnation
-            || snapshot.state != session.state
+            || !crate::blocks::same_view_state(api.content, session.state, snapshot.state)
             || !current_block(api, world, session.site, session.block)
         {
             continue;

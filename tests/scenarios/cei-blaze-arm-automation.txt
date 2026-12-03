@@ -1,0 +1,75 @@
+# Fabric 2.5.4 arm-only automation; requires Create addon arm interaction provider.
+# One item is admitted, saved while waiting for fuel, processed and extracted.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 4
+cmd tp tester 2052.5 105 2012.5
+await-cmd 30 Test passed && execute if loaded 2045 99 2005 if loaded 2056 109 2020
+cmd fill 2045 100 2005 2056 109 2020 minecraft:air
+cmd fill 2045 99 2005 2056 99 2020 minecraft:stone
+cmd tp tester 2052.5 100 2012.5
+cmd gamemode survival tester
+cmd clear tester
+cmd setblock 2049 99 2012 create:creative_motor[facing=up]
+cmd setblock 2049 100 2012 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2049 100 2013 create:depot
+cmd setblock 2051 100 2013 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=west]
+cmd data merge block 2051 100 2013 {Seed:0L,EnchantingLevel:30,Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:320}}},{TankContent:{}}]}
+wait 1
+cmd kinetics 2049 99 2012 128
+cmd item replace entity tester hotbar.0 with create:mechanical_arm
+wait 0.5
+bot use 2049 100 2013 up
+wait 0.5
+expect Take items here
+bot use 2051 100 2013 up
+wait 0.5
+expect Take items here
+bot use 2051 100 2013 up
+wait 0.5
+expect Deposit items here
+bot use 2050 99 2012 up
+await-cmd 10 create:mechanical_arm.*Speed=-128 && kinetics 2050 100 2012
+cmd item replace entity tester hotbar.0 with minecraft:book 2
+wait 0.5
+bot use 2049 100 2013 up
+await-cmd 15 block data: "minecraft:book" && data get block 2051 100 2013 HeldItem.id
+await-cmd 5 block data: 1$ && data get block 2051 100 2013 HeldItem.count
+await-cmd 5 block data: 1$ && data get block 2049 100 2013 HeldItem.Item.count
+await-cmd 5 Found no elements matching ActiveEnchanting && data get block 2051 100 2013 ActiveEnchanting
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 2052.5 100 2012.5
+wait 3
+await-cmd 5 block data: "minecraft:book" && data get block 2051 100 2013 HeldItem.id
+await-cmd 5 block data: 1$ && data get block 2049 100 2013 HeldItem.Item.count
+cmd setblock 2050 100 2012 minecraft:air
+await-cmd 5 Test passed && execute if block 2050 100 2012 minecraft:air
+cmd setblock 2052 100 2013 create:depot
+cmd data merge block 2051 100 2013 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:400}}},{TankContent:{}}]}
+await-cmd 20 block data: "minecraft:enchanted_book" && data get block 2051 100 2013 HeldItem.id
+await-cmd 5 block data: 79$ && data get block 2051 100 2013 Tanks[0].TankContent.Fluid.amount
+cmd item replace entity tester hotbar.0 with create:mechanical_arm
+wait 0.5
+bot use 2051 100 2013 up
+wait 0.5
+expect Take items here
+bot use 2052 100 2013 up
+wait 0.5
+expect Take items here
+bot use 2052 100 2013 up
+wait 0.5
+expect Deposit items here
+bot use 2050 99 2012 up
+await-cmd 10 create:mechanical_arm.*Speed=-128 && kinetics 2050 100 2012
+await-cmd 15 block data: "minecraft:enchanted_book" && data get block 2052 100 2013 HeldItem.Item.id
+await-cmd 5 minecraft:sharpness: 4 && data get block 2052 100 2013 HeldItem.Item.components
+await-cmd 5 Found no elements matching HeldItem && data get block 2051 100 2013 HeldItem
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

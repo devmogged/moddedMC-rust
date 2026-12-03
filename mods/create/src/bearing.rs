@@ -357,7 +357,7 @@ impl MechanicalBearing {
         {
             minute.blocks.detach_glue(world);
         }
-        crate::contraption::detach_moved_belts(world, &remove, kinetics);
+        crate::contraption::detach_moved_inventories(world, &remove, kinetics);
         self.data = saved;
         true
     }

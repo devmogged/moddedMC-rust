@@ -21,6 +21,7 @@ use moddedmc_api::{
 use serde_json::Value as Json;
 
 mod particles;
+mod shared_tank;
 mod visuals;
 
 pub const ID: &str = "createaddition:liquid_blaze_burner";
@@ -382,6 +383,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = RESOURCES.set(resources::require()?);
     let _ = HEAT_SOURCES.set(create_heat::require()?);
     let _ = FLUID_TANKS.set(create_fluid_tanks::require()?);
+    shared_tank::require()?;
     let _ = EFFECTS.set(effects::require()?);
     visuals::require(api)?;
     particles::require(api)?;
@@ -472,6 +474,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     interaction::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .on_pre_use_on_block(reg, convert)?;
+    shared_tank::publish(reg)?;
     Ok(())
 }
 
