@@ -745,6 +745,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn cursor_lookup_requires_the_exact_legacy_or_managed_view() {
         use super::super::{INVENTORIES, LiveInventory, cursor_for_view, legacy_inventory};
         use super::{ManagedScreen, Rule, VIEWS, view};

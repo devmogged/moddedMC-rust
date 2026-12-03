@@ -149,6 +149,7 @@ pub struct Vertex {
     loaded: bool,
     relay_demand: i32,
     throughput: i32,
+    relay_due: Option<i64>,
 }
 
 impl Vertex {
@@ -161,6 +162,7 @@ impl Vertex {
             loaded: true,
             relay_demand: 0,
             throughput: 0,
+            relay_due: None,
         }
     }
 
@@ -435,7 +437,10 @@ impl WireGraph {
     pub(crate) fn rebuild_loaded(&mut self, vertices: Vec<(BlockPos, Vertex)>) -> bool {
         self.rebuild();
         let mut next = Self::default();
-        for (p, vertex) in vertices {
+        for (p, mut vertex) in vertices {
+            if vertex.kind == NodeKind::Relay {
+                vertex.relay_due = self.relay_due(p);
+            }
             next.observe(p, vertex, true);
         }
         next.rebuild();
@@ -490,6 +495,9 @@ impl WireGraph {
             }
             vertex.relay_demand = old.relay_demand;
             vertex.throughput = old.throughput;
+            if old.kind == NodeKind::Relay && vertex.kind == NodeKind::Relay {
+                vertex.relay_due = old.relay_due;
+            }
         }
         self.remove_vertex(pos);
         self.persistent_dirty = true;
@@ -558,6 +566,28 @@ impl WireGraph {
         if let Some(v) = self.vertices.get_mut(&pos) {
             self.persistent_dirty |= v.kind == NodeKind::Relay && v.powered != powered;
             v.powered = powered;
+        }
+    }
+
+    pub fn relay_due(&self, pos: BlockPos) -> Option<i64> {
+        self.vertices.get(&pos).and_then(|v| v.relay_due)
+    }
+
+    pub fn schedule_relay(&mut self, pos: BlockPos, due: i64) {
+        if let Some(v) = self.vertices.get_mut(&pos)
+            && v.kind == NodeKind::Relay
+            && v.relay_due.is_none()
+        {
+            v.relay_due = Some(due);
+            self.persistent_dirty = true;
+        }
+    }
+
+    pub fn clear_relay_tick(&mut self, pos: BlockPos) {
+        if let Some(v) = self.vertices.get_mut(&pos)
+            && v.relay_due.take().is_some()
+        {
+            self.persistent_dirty = true;
         }
     }
 
@@ -917,6 +947,7 @@ impl WireGraph {
                 }
                 .to_owned(),
                 powered: (v.kind == NodeKind::Relay).then_some(i8::from(v.powered)),
+                relay_due: v.relay_due,
                 slots: v
                     .slots
                     .iter()
@@ -973,6 +1004,9 @@ impl WireGraph {
                 _ => continue,
             };
             let mut v = Vertex::new(kind, vertex.powered.unwrap_or(0) != 0);
+            if kind == NodeKind::Relay {
+                v.relay_due = vertex.relay_due;
+            }
             v.loaded = false;
             v.verified = false;
             for slot in vertex.slots {
@@ -1024,6 +1058,8 @@ struct SavedVertex {
     kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     powered: Option<i8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    relay_due: Option<i64>,
     slots: Vec<SavedSlot>,
 }
 #[derive(Serialize, Deserialize)]
@@ -1226,6 +1262,25 @@ mod tests {
         g.tick();
         assert_eq!(g.relay_throughput(p(1)), Some(0));
         assert_eq!(g.network(port(2)).unwrap().pull(100, false), 100);
+    }
+
+    #[test]
+    fn pending_relay_tick_survives_observation_unload_and_save() {
+        let mut g = WireGraph::default();
+        g.observe(p(1), Vertex::new(NodeKind::Relay, false), true);
+        g.schedule_relay(p(1), 102);
+        g.schedule_relay(p(1), 104);
+        g.unload(p(1));
+        let mut restored = WireGraph::load(&g.save().unwrap()).unwrap();
+        assert_eq!(restored.relay_due(p(1)), Some(102));
+        restored.observe(p(1), Vertex::new(NodeKind::Relay, false), true);
+        assert_eq!(restored.relay_due(p(1)), Some(102));
+        restored.clear_relay_tick(p(1));
+        assert!(restored.needs_save());
+        assert_eq!(restored.relay_due(p(1)), None);
+        restored.schedule_relay(p(1), 105);
+        restored.mark_missing(p(1));
+        assert_eq!(restored.relay_due(p(1)), None);
     }
 
     #[test]
