@@ -1,0 +1,50 @@
+# First-five native Refined Storage Grid interaction; fixture based on
+# tests/scenarios/refinedstorage-disk-grid-restart.txt. Supply refinedstorage.mmc.
+# Console provisions the inputs; the actual client installs, deposits, opens,
+# clicks the real menu and reads the returned stack from its own inventory.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+start
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock 0 150 1 refinedstorage:creative_controller
+cmd setblock 1 150 1 refinedstorage:disk_drive
+cmd setblock 0 150 0 refinedstorage:grid
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client teleport {"pos":[2.5,150,-1.5]}
+cmd item replace entity @p hotbar.0 with refinedstorage:1k_storage_disk 1
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"pos":[1.5,150.5,1.5]}
+client-step 10 use {"ticks":1}
+expect Storage disk installed
+client teleport {"pos":[0.5,150,-2.5]}
+cmd item replace entity @p hotbar.0 with minecraft:diamond 10
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,150.5,0.5]}
+client-step 10 use {"ticks":1}
+expect Stored 10 items
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":10}
+client screenshot {"name":"grid-before-withdrawal"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+expect Requested 10 minecraft:diamond
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/36/count","equals":10}
+client screenshot {"name":"inventory-after-withdrawal"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop
