@@ -617,7 +617,6 @@ fn can_be_affected(
 
 fn tick(world: content::World<'_>, time: u64, events: &[content::ContentEvent]) {
     debug::tick(world, time);
-    wiki_reminder::tick(world);
     taming::cargo::tick_reopen(world);
     flight_route::tick(world, moddedmc_api::tick_count());
     vfx::tick(world);

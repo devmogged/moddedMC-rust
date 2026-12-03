@@ -396,12 +396,18 @@ pub struct CommandsV1 {
 }
 
 pub type StopCallback = unsafe extern "C" fn();
+/// The UUID, world and player are borrowed for this callback only.
+pub type PlayerJoinCallback = unsafe extern "C" fn(WorldRef, PlayerRef, *const [u8; 16]);
 
 #[repr(C)]
 pub struct LifecycleV1 {
     pub size: usize,
     /// Register one callback, run on a blocking thread at shutdown before worlds save.
     pub on_stopping: unsafe extern "C" fn(reg: Reg, callback: StopCallback) -> i32,
+    /// Register one callback for players entering the server after login.
+    pub on_player_join: unsafe extern "C" fn(reg: Reg, callback: PlayerJoinCallback) -> i32,
+    /// Send a modern Minecraft JSON text component; false for invalid input.
+    pub send_component: unsafe extern "C" fn(PlayerRef, Str, bool) -> bool,
 }
 
 /// A mod, as seen by the server. Returned by `moddedmc_mod`; lives for the whole process. Calls
@@ -531,7 +537,9 @@ mod layout {
 
         assert_eq!(offset_of!(LifecycleV1, size), 0);
         assert_eq!(offset_of!(LifecycleV1, on_stopping), 8);
-        assert!(size_of::<LifecycleV1>() >= 16);
+        assert_eq!(offset_of!(LifecycleV1, on_player_join), 16);
+        assert_eq!(offset_of!(LifecycleV1, send_component), 24);
+        assert!(size_of::<LifecycleV1>() >= 32);
 
         assert_eq!(offset_of!(ContentV1, size), 0);
         assert_eq!(offset_of!(ContentV1, add_block), 8);
