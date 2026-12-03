@@ -1239,6 +1239,7 @@ pub struct Registration {
     item_extract_plan: Option<abi::ContainerExtractPlanFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
+    item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     random_tick: Option<abi::ContentRandomTick>,
     physics: Option<content::BlockPhysics>,
     landing_damage_multiplier: Option<f32>,
@@ -1302,6 +1303,7 @@ struct RuntimeBlock {
     item_extract_plan: Option<abi::ContainerExtractPlanFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
+    item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     landing_damage_multiplier: Option<f32>,
 }
 
@@ -1653,6 +1655,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         item_extract_plan: None,
         item_output: None,
         item_output_candidates: None,
+        item_output_view: None,
         physics: None,
         landing_damage_multiplier: None,
         fire: None,
@@ -1769,11 +1772,36 @@ unsafe extern "C" fn add_item_output_candidates(
     code::OK
 }
 
+unsafe extern "C" fn add_item_output_view(
+    reg: Reg,
+    block: Str,
+    page: abi::ItemOutputPageFn,
+    limit: abi::ItemOutputLimitFn,
+) -> i32 {
+    if reg.is_null() || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and block id are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), block.str()) };
+    let Some(block) = staging.content.iter_mut().find(|entry| entry.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.item_output_candidates.is_none() {
+        return code::INVALID_DEFINITION;
+    }
+    if block.item_output_view.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.item_output_view = Some((page, limit));
+    code::OK
+}
+
 pub static ITEM_INPUT: abi::ItemInputV1 = abi::ItemInputV1 {
     size: size_of::<abi::ItemInputV1>(),
     add: add_item_input,
     add_output: add_item_output,
     add_output_candidates: add_item_output_candidates,
+    add_output_view: add_item_output_view,
 };
 
 unsafe extern "C" fn collect_item_output_candidate(ctx: *mut c_void, key: u64, _: Str) {
@@ -3545,6 +3573,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 item_extract_plan: block.item_extract_plan,
                 item_output: block.item_output,
                 item_output_candidates: block.item_output_candidates,
+                item_output_view: block.item_output_view,
                 landing_damage_multiplier: block.landing_damage_multiplier,
             },
         );
@@ -3827,6 +3856,10 @@ pub fn item_insert_plan(block: &Block) -> Option<abi::ContainerInsertPlanFn> {
 
 pub fn item_extract_plan(block: &Block) -> Option<abi::ContainerExtractPlanFn> {
     runtime_block(block.id)?.item_extract_plan
+}
+
+pub fn item_output_view(block: &Block) -> Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)> {
+    runtime_block(block.id)?.item_output_view
 }
 
 fn runtime_block(id: BlockId) -> Option<&'static RuntimeBlock> {
@@ -7781,6 +7814,7 @@ mod tests {
             item_extract_plan: None,
             item_output: None,
             item_output_candidates: None,
+            item_output_view: None,
             random_tick: None,
             physics: None,
             fire: None,
@@ -8091,6 +8125,7 @@ mod tests {
                     item_extract_plan: None,
                     item_output: None,
                     item_output_candidates: None,
+                    item_output_view: None,
                     random_tick: None,
                     physics: None,
                     landing_damage_multiplier: None,

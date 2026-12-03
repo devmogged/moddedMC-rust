@@ -3150,7 +3150,12 @@ pub struct ContainersV1 {
         min_lit: u16,
         out: *mut FurnaceHeat,
     ) -> bool,
+    /// Read at most MAX_CONTAINER_PAGE_SLOTS logical slots, emitting occupied
+    /// slot IDs and complete saved stacks. Returns the next slot, or -1 if unavailable.
+    pub page: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u32, Sink) -> i32,
 }
+
+pub const MAX_CONTAINER_PAGE_SLOTS: u32 = 256;
 
 #[test]
 fn containers_v1_heat_layout() {
@@ -3161,8 +3166,9 @@ fn containers_v1_heat_layout() {
     );
     assert_eq!(
         size_of::<ContainersV1>(),
-        offset_of!(ContainersV1, furnace_heat) + size_of::<usize>()
+        offset_of!(ContainersV1, page) + size_of::<usize>()
     );
+    assert_eq!(offset_of!(ContainersV1, page), 64);
     assert_eq!(size_of::<FurnaceHeat>(), 10);
 }
 
@@ -3762,6 +3768,13 @@ pub type ItemOutputFn = unsafe extern "C" fn(
 pub type ItemOutputCandidatesFn =
     unsafe extern "C" fn(world: WorldRef, position: Pos, state: u32, face: u8, out: Sink);
 
+/// Read-only physical output view. Emit complete saved stacks for occupied slots
+/// within [start, start + max); return the current physical slot count (zero is valid).
+/// A zero max requests only the count. Return -1 when the view is unavailable.
+pub type ItemOutputPageFn = unsafe extern "C" fn(WorldRef, Pos, u32, u8, u32, u32, Sink) -> i32;
+/// Read-only physical slot limit, or zero for an invalid slot.
+pub type ItemOutputLimitFn = unsafe extern "C" fn(WorldRef, Pos, u32, u8, u32) -> u32;
+
 /// Sparse slot IDs are bounded to keep one enumeration below 1 MiB.
 pub const MAX_SPARSE_ITEM_OUTPUT_SLOTS: u32 = 1 << 18;
 
@@ -3774,6 +3787,8 @@ pub struct ItemInputV1 {
         unsafe extern "C" fn(reg: Reg, block: Str, slots: u32, take: ItemOutputFn) -> i32,
     pub add_output_candidates:
         unsafe extern "C" fn(reg: Reg, block: Str, candidates: ItemOutputCandidatesFn) -> i32,
+    /// Extend an existing sparse output with its live physical view.
+    pub add_output_view: unsafe extern "C" fn(Reg, Str, ItemOutputPageFn, ItemOutputLimitFn) -> i32,
 }
 
 pub const TAGS: &str = "moddedmc:tags";

@@ -282,9 +282,16 @@ pub fn require() -> Result<Containers, InterfaceUnavailable> {
 #[derive(Clone, Copy)]
 pub struct Container<'a> {
     api: *const abi::ContainersV1,
+    page_api: Option<*const abi::ContainersV1>,
     world: World<'a>,
     position: Pos,
     face: u8,
+}
+
+/// A bounded scan of a container's logical slots.
+pub struct ContainerPage {
+    pub next: u32,
+    pub stacks: Vec<(u32, Vec<u8>)>,
 }
 
 /// Runs a host call that answers through a byte sink.
@@ -298,6 +305,16 @@ fn collect(call: impl FnOnce(abi::Sink) -> bool) -> Option<Vec<u8>> {
 }
 
 impl Containers {
+    pub fn require_pages(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContainersV1, page))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::CONTAINERS,
+                version: 1,
+            })
+    }
+
     pub fn require_furnace_heat(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::ContainersV1, furnace_heat))
@@ -332,6 +349,7 @@ impl Containers {
             api: self
                 .0
                 .upto(std::mem::offset_of!(abi::ContainersV1, extract))?,
+            page_api: self.0.upto(std::mem::offset_of!(abi::ContainersV1, page)),
             world,
             position,
             face,
@@ -341,6 +359,24 @@ impl Containers {
 }
 
 impl Container<'_> {
+    /// Read occupied slots and the next logical slot to visit. A page scans at
+    /// most MAX_CONTAINER_PAGE_SLOTS slots; empty slots are omitted.
+    pub fn page(&self, start: u32, max: u32) -> Option<ContainerPage> {
+        let api = self.page_api?;
+        let mut entries = Vec::<(u32, Vec<u8>)>::new();
+        let out = abi::Sink {
+            ctx: (&raw mut entries).cast(),
+            put: collect_page,
+        };
+        // SAFETY: the appended field is present and the sink borrows entries for this call.
+        let next =
+            unsafe { ((*api).page)(self.world.raw(), self.position, self.face, start, max, out) };
+        Some(ContainerPage {
+            next: u32::try_from(next).ok()?,
+            stacks: entries,
+        })
+    }
+
     /// `getSlots`; `None` once the container is gone.
     pub fn slots(&self) -> Option<u32> {
         // SAFETY: the world is live for the call.
@@ -409,6 +445,12 @@ impl Container<'_> {
             )
         })
     }
+}
+
+unsafe extern "C" fn collect_page(ctx: *mut std::ffi::c_void, key: u64, bytes: abi::Str) {
+    let Ok(slot) = u32::try_from(key) else { return };
+    // SAFETY: the synchronous sink borrows the entries vector and stack bytes.
+    unsafe { (&mut *ctx.cast::<Vec<(u32, Vec<u8>)>>()).push((slot, bytes.bytes().to_vec())) };
 }
 
 /// Live atomic vanilla-container transactions.
