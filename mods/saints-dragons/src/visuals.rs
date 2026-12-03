@@ -1339,6 +1339,7 @@ mod tests {
             RigLink {
                 owner: 42,
                 mount: 42,
+                sneak_descends: false,
                 dying: false,
                 pitch_key: None,
                 dive_hold: None,

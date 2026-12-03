@@ -315,6 +315,10 @@ public final class DisplayRigs {
             }
             return DataResult.success(playback);
         });
+
+        CompoundTag layerClips(CompoundTag tag) {
+            return tag == null || controllers.isEmpty() ? null : tag.getCompound("moddedmc:rig_clips").orElse(null);
+        }
     }
 
     record Layer(String name, int transitionTicks) {
@@ -387,8 +391,7 @@ public final class DisplayRigs {
             equipment = tag == null ? 0 : tag.getIntOr("moddedmc:rig_equipment", 0);
             clip = tag == null ? renderer.defaultClip : renderer.clips.getOrDefault(
                     tag.getStringOr("moddedmc:rig_clip", ""), renderer.defaultClip);
-            layerClips = tag == null || renderer.definition.playback().controllers().isEmpty() ? null
-                    : tag.getCompound("moddedmc:rig_clips").orElse(null);
+            layerClips = preview ? null : renderer.definition.playback().layerClips(tag);
             texture = tag == null ? renderer.definition.texture() : renderer.textures.getOrDefault(
                     tag.getStringOr("moddedmc:rig_texture", ""), renderer.definition.texture());
         }

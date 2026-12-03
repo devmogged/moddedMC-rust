@@ -43,6 +43,24 @@ class RigAnimationLayersTest {
     }
 
     @Test
+    void namedControllersRequireBothDescriptorAndCompoundOptIn() {
+        var legacy = new DisplayRigs.Playback(3, List.of());
+        var layered = new DisplayRigs.Playback(3, List.of(new DisplayRigs.Layer("movement", 2)));
+        var tag = new CompoundTag();
+        tag.putString("moddedmc:rig_clip", "idle");
+        assertNull(legacy.layerClips(tag));
+        assertNull(layered.layerClips(tag));
+
+        tag.putString("moddedmc:rig_clips", "wrong NBT type");
+        assertNull(layered.layerClips(tag));
+
+        var clips = new CompoundTag();
+        tag.put("moddedmc:rig_clips", clips);
+        assertEquals(clips, layered.layerClips(tag));
+        assertNull(legacy.layerClips(tag));
+    }
+
+    @Test
     void clipSlotsResolveIndependentlyAndStopWhenRemoved() {
         var movement = new DisplayRigs.Layer("movement", 3);
         var attack = new DisplayRigs.Layer("attack", 1);
