@@ -339,8 +339,7 @@ pub fn configure(
     );
     let zip_url = std::env::var("MODDEDMC_PACK_URL")
         .unwrap_or_else(|_| format!("http://{{host}}:{port}{path}"));
-    let mut offered_manifest = None;
-    if let Some((manifest, blobs)) = pack.catalog(&pack_version)? {
+    let offered_manifest = if let Some((manifest, blobs)) = pack.catalog(&pack_version)? {
         let manifest_hash: [u8; 32] = Sha256::digest(&manifest).into();
         let manifest = Bytes::from(manifest);
         let blobs = Arc::new(blobs);
@@ -355,8 +354,10 @@ pub fn configure(
                     blobs.get(&hash).cloned().ok_or(StatusCode::NOT_FOUND)
                 }),
             );
-        offered_manifest = Some(manifest_hash);
-    }
+        Some(manifest_hash)
+    } else {
+        None
+    };
     let _ = CATALOG.set(Catalog {
         manifest: offered_manifest,
         zip_sha1,
@@ -591,10 +592,7 @@ fn block_variant(block: &Block, state: pumpkin_data::BlockStateId) -> Option<Str
     )
 }
 
-fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant: &str) -> Value {
-    if let Some((model, y)) = crate::content_doors::stock_model(block, state) {
-        return json!({"model": model, "y": y});
-    }
+fn stock_trapdoor_model(block: &Block, state: pumpkin_data::BlockStateId) -> Option<Value> {
     let trapdoor_model = if block == crate::content_trapdoors::CARRIER {
         Some("oxidized_copper_trapdoor")
     } else {
@@ -623,7 +621,17 @@ fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant
         } else {
             0
         };
-        return json!({"model": format!("minecraft:block/{trapdoor_model}_{part}"), "y": y});
+        return Some(json!({"model": format!("minecraft:block/{trapdoor_model}_{part}"), "y": y}));
+    }
+    None
+}
+
+fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant: &str) -> Value {
+    if let Some((model, y)) = crate::content_doors::stock_model(block, state) {
+        return json!({"model": model, "y": y});
+    }
+    if let Some(model) = stock_trapdoor_model(block, state) {
+        return model;
     }
     if let Some(model) = crate::content_slab::carrier_model(block, variant) {
         return json!({"model": model});
@@ -2471,7 +2479,7 @@ mod stock_carrier_model_tests {
     use pumpkin_data::block_properties::{Half, HorizontalFacing, OakTrapdoorLikeProperties};
 
     #[test]
-    fn unused_copper_trapdoor_carriers_keep_vanilla_models() {
+    fn unused_copper_trapdoor_carriers_keep_vanilla_models() -> std::io::Result<()> {
         for (carrier, model) in [
             (&Block::WAXED_COPPER_TRAPDOOR, "copper_trapdoor"),
             (
@@ -2497,12 +2505,14 @@ mod stock_carrier_model_tests {
                     (false, Half::Top, _) => ("top", 0),
                     (false, Half::Bottom, _) => ("bottom", 0),
                 };
-                let variant = block_variant(carrier, state.id).unwrap();
+                let variant = block_variant(carrier, state.id)
+                    .ok_or_else(|| std::io::Error::other("missing carrier properties"))?;
                 let actual = stock_carrier_model(carrier, state.id, &variant);
                 assert_eq!(actual["model"], format!("minecraft:block/{model}_{part}"));
                 assert_eq!(actual["y"], y);
             }
         }
+        Ok(())
     }
 
     #[test]
@@ -2698,7 +2708,10 @@ mod sound_volume_tests {
             (format!("{entity}.mcmeta"), metadata.to_vec()),
         ] {
             let file = root.join(path);
-            fs::create_dir_all(file.parent().unwrap())?;
+            fs::create_dir_all(
+                file.parent()
+                    .ok_or_else(|| std::io::Error::other("missing asset parent"))?,
+            )?;
             fs::write(file, bytes)?;
         }
         add_asset_root(root.clone());
