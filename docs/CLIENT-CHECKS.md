@@ -1286,3 +1286,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 - **[review]** Place Contraption Controls alongside a mounted drill. Right-click the recessed filter slot while holding a drill item and expect its preview to appear without taking the item. Press the console button and expect it to depress, return and switch indicators. Repeat with a redstone edge.
 - **[review]** Assemble a bearing carrying the disabled console. Restart, aim at the console and press Use. Expect the indicator to switch while the console is moving. Stop the bearing and confirm the console keeps the filter and enabled state after disassembly. [Scenario](../tests/scenarios/create-contraption-controls.txt)
 - **[review]** Drive identical piston drills into separate wooden blocks with their console enabled and disabled. Expect the disabled drill to leave its block intact and the enabled drill to break its block before continuing. [Scenario](../tests/scenarios/create-contraption-controls-drill.txt)
+
+## Create train door filters (09fc9bf6a)
+
+- **[review]** Assemble a two-carriage train with the same door on each carriage and a Contraption Controls console filtered to that door on the first carriage. Dock at a station set to open all doors and expect both doors to open. Press the console once and expect both sets of doors to close and the indicator to switch. Restart while still docked, confirm both doors stay closed, then press again and expect both doors to reopen. [Scenario](../tests/scenarios/create-train-actor-controls.txt)
