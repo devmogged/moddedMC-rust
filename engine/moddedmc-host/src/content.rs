@@ -99,6 +99,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     on_native_block_loot,
     on_neighbor_shape,
     set_model_tint,
+    set_glass_render,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -1520,6 +1521,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
                 wall: None,
                 pane: false,
                 beacon_color: None,
+                glass_render: None,
             },
         });
     }
@@ -2066,6 +2068,38 @@ fn register_model_tint(
             item_rgb,
         },
     );
+    code::OK
+}
+
+unsafe extern "C" fn set_glass_render(reg: Reg, id: Str, layer: u8) -> i32 {
+    if RUNTIME.get().is_some() || layer > 1 {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the id is borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.states.iter().any(|state| {
+        state.physical.is_solid_render()
+            || state.physical.collision_shapes != Block::GLASS.default_state.collision_shapes
+            || state.physical.outline_shapes != Block::GLASS.default_state.outline_shapes
+            || !state.shape.is_empty()
+            || state.visual.model.is_empty()
+            || !state.visual.rotating_model.is_empty()
+    }) {
+        return code::INVALID_DEFINITION;
+    }
+    if block
+        .states
+        .iter()
+        .any(|state| state.visual.glass_render.is_some())
+    {
+        return code::DUPLICATE_ID;
+    }
+    for state in &mut block.states {
+        state.visual.glass_render = Some(layer);
+    }
     code::OK
 }
 
@@ -2862,6 +2896,18 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let overflow = carriers
         .pop()
         .ok_or_else(|| io::Error::other("no stock block carriers"))?;
+    // Only the initial pool consists of full cubes. Reserve glass identities from
+    // its tail so adding glass does not shift the existing ordinary carrier order.
+    let glass_count = blocks
+        .iter()
+        .flat_map(|(_, block)| &block.states)
+        .filter(|state| state.visual.glass_render.is_some())
+        .count();
+    let split = carriers
+        .len()
+        .checked_sub(glass_count)
+        .ok_or_else(|| io::Error::other("custom glass carrier slots exhausted"))?;
+    let mut glass_carriers = carriers.split_off(split).into_iter();
     let mut carriers = carriers
         .into_iter()
         .chain(tripwire)
@@ -2962,7 +3008,12 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 visual.beacon_color,
                 block.model_tints.clone(),
             );
-            let (carrier, replacement) = if let Some(carrier) = ladder_carrier {
+            let (carrier, replacement) = if visual.glass_render.is_some() {
+                // Each native state needs its own wire identity for face suppression.
+                glass_carriers
+                    .next()
+                    .ok_or_else(|| io::Error::other("custom glass carrier slots exhausted"))?
+            } else if let Some(carrier) = ladder_carrier {
                 crate::content_ladders::allocate(state.physical.id, carrier)
             } else if let Some(carrier) = scaffold_carrier {
                 let (carrier, replacement, bottom) =
@@ -7266,6 +7317,7 @@ mod tests {
                         wall: None,
                         pane: false,
                         beacon_color: None,
+                        glass_render: None,
                     },
                 })
                 .collect(),
@@ -7566,6 +7618,7 @@ mod tests {
                         wall: None,
                         pane: false,
                         beacon_color: None,
+                        glass_render: None,
                     },
                 };
                 let registration = super::Registration {
