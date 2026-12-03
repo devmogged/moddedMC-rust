@@ -396,12 +396,18 @@ pub struct CommandsV1 {
 }
 
 pub type StopCallback = unsafe extern "C" fn();
+/// The UUID, world and player are borrowed for this callback only.
+pub type PlayerJoinCallback = unsafe extern "C" fn(WorldRef, PlayerRef, *const [u8; 16]);
 
 #[repr(C)]
 pub struct LifecycleV1 {
     pub size: usize,
     /// Register one callback, run on a blocking thread at shutdown before worlds save.
     pub on_stopping: unsafe extern "C" fn(reg: Reg, callback: StopCallback) -> i32,
+    /// Register one callback for players entering the server after login.
+    pub on_player_join: unsafe extern "C" fn(reg: Reg, callback: PlayerJoinCallback) -> i32,
+    /// Send a modern Minecraft JSON text component; false for invalid input.
+    pub send_component: unsafe extern "C" fn(PlayerRef, Str, bool) -> bool,
 }
 
 /// A mod, as seen by the server. Returned by `moddedmc_mod`; lives for the whole process. Calls
@@ -531,7 +537,9 @@ mod layout {
 
         assert_eq!(offset_of!(LifecycleV1, size), 0);
         assert_eq!(offset_of!(LifecycleV1, on_stopping), 8);
-        assert!(size_of::<LifecycleV1>() >= 16);
+        assert_eq!(offset_of!(LifecycleV1, on_player_join), 16);
+        assert_eq!(offset_of!(LifecycleV1, send_component), 24);
+        assert!(size_of::<LifecycleV1>() >= 32);
 
         assert_eq!(offset_of!(ContentV1, size), 0);
         assert_eq!(offset_of!(ContentV1, add_block), 8);
@@ -546,11 +554,13 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_native_block_loot), 80);
         assert_eq!(offset_of!(ContentV1, on_neighbor_shape), 88);
         assert_eq!(offset_of!(ContentV1, set_model_tint), 96);
+        assert_eq!(offset_of!(ContentV1, set_glass_render), 104);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
             16
         );
+        assert_eq!(offset_of!(BlockPhysicsV1, set_state_predicates), 24);
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
@@ -688,6 +698,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_pre_mine), 248);
         assert_eq!(offset_of!(InteractionV1, on_pre_attack), 256);
         assert_eq!(offset_of!(InteractionV1, compare_hand_block), 264);
+        assert_eq!(offset_of!(InteractionV1, stack_write_journaled), 272);
+        assert_eq!(offset_of!(InteractionV1, compare_hand_entity), 280);
         assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
         assert_eq!(
             offset_of!(EquippedArchiveTransactionV1, compare_item_use),
@@ -1130,6 +1142,8 @@ pub struct ContentV1 {
         rgb: u32,
         item_rgb: u32,
     ) -> i32,
+    /// Glass-like rendering for a staged block: 0=cutout, 1=translucent.
+    pub set_glass_render: unsafe extern "C" fn(reg: Reg, block: Str, layer: u8) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -1376,6 +1390,9 @@ pub struct BlockWorldV1 {
     /// Durable raw custom entity write paired with a registered saved-data archive edit.
     pub write_entity_archive:
         unsafe extern "C" fn(WorldRef, Pos, Str, *const OutputArchiveEdit) -> bool,
+    /// Whether a loaded position is in a piece of the specified registered structure.
+    /// Returns 1 for inside, 0 for outside, -1 for unavailable or unknown structure.
+    pub has_named_structure_piece_at: unsafe extern "C" fn(WorldRef, Pos, Str) -> i32,
     /// Current difficulty: 0 peaceful, 1 easy, 2 normal, 3 hard; -1 unavailable.
     pub difficulty: unsafe extern "C" fn(WorldRef) -> i32,
     /// Generator sea level; i32::MIN if unavailable.
@@ -1518,9 +1535,10 @@ mod block_world_layout {
             512
         );
         assert_eq!(offset_of!(BlockWorldV1, write_entity_archive), 520);
-        assert_eq!(offset_of!(BlockWorldV1, difficulty), 528);
-        assert_eq!(offset_of!(BlockWorldV1, sea_level), 536);
-        assert_eq!(offset_of!(BlockWorldV1, block_can_occlude), 544);
+        assert_eq!(offset_of!(BlockWorldV1, has_named_structure_piece_at), 528);
+        assert_eq!(offset_of!(BlockWorldV1, difficulty), 536);
+        assert_eq!(offset_of!(BlockWorldV1, sea_level), 544);
+        assert_eq!(offset_of!(BlockWorldV1, block_can_occlude), 552);
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
@@ -2142,6 +2160,24 @@ pub struct InteractionV1 {
         expected: Str,
         replacement: Str,
         cell: *const ContentEntityEdit,
+    ) -> bool,
+    /// Durable replacement of the active borrowed hand and a saved-data owner.
+    pub stack_write_journaled: unsafe extern "C" fn(
+        world: WorldRef,
+        player: EntityRef,
+        stack: StackRef,
+        expected: Str,
+        replacement: Str,
+        archive: *const OutputArchiveEdit,
+    ) -> bool,
+    /// Durable compare of the active entity-use hand and clicked entity's opaque payload.
+    pub compare_hand_entity: unsafe extern "C" fn(
+        player: EntityRef,
+        stack: StackRef,
+        target: EntityRef,
+        expected: Str,
+        replacement: Str,
+        payload: *const ActorPayloadEdit,
     ) -> bool,
 }
 
@@ -3635,6 +3671,8 @@ pub struct BlockPhysicsV1 {
     pub set: unsafe extern "C" fn(Reg, Str, f32, f32, bool, Str) -> i32,
     /// Set a staged block's native landing damage multiplier, after the safe-fall distance.
     pub set_landing_damage_multiplier: unsafe extern "C" fn(Reg, Str, f32) -> i32,
+    /// Exact-state predicate overrides; 255 inherits piston/opacity, masks select boolean flags.
+    pub set_state_predicates: unsafe extern "C" fn(Reg, Str, u8, u8, u8, u8) -> i32,
 }
 
 /// A hopper or dropper offers saved stack NBT. Return the accepted item count.
@@ -4008,6 +4046,8 @@ pub struct MobsV1 {
     pub set_ground_side_dismount: unsafe extern "C" fn(EntityRef) -> bool,
     /// Journal an exact mod mob state replacement with a registered archive replacement.
     pub compare_state_archive: unsafe extern "C" fn(EntityRef, Str, Str, u64, Str, Str) -> bool,
+    /// Register a pure plan for durable mod-owned inventory drops from a dying mob.
+    pub on_death_drops_journaled: unsafe extern "C" fn(Reg, Str, MobDeathDropsFn) -> i32,
 }
 
 #[repr(C)]
@@ -4049,6 +4089,9 @@ pub type MerchantCloseFn =
 /// A mod mob dying; the entity is still in the world.
 pub type MobDeathFn = unsafe extern "C" fn(world: WorldRef, mob: EntityRef);
 pub type MobDeathTickFn = unsafe extern "C" fn(world: WorldRef, mob: EntityRef, tick: u8);
+/// The saved root entity image and logical kind are borrowed. Emit each saved
+/// stack at consecutive sink keys starting at zero; false rejects the plan.
+pub type MobDeathDropsFn = unsafe extern "C" fn(kind: Str, record: Str, drops: Sink) -> bool;
 
 /// `SpawnDefinition.location`: vanilla `SpawnPlacementTypes`.
 pub mod spawn_location {
@@ -4390,8 +4433,12 @@ mod mobs_layout {
             offset_of!(MobsV1, set_ground_side_dismount) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, on_death_drops_journaled),
             offset_of!(MobsV1, compare_state_archive) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, on_death_drops_journaled) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

@@ -99,6 +99,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     on_native_block_loot,
     on_neighbor_shape,
     set_model_tint,
+    set_glass_render,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -222,6 +223,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     block_can_occlude,
     compare_replace_content_entity_archive,
     compare_content_entity_archive,
+    has_named_structure_piece_at,
 };
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
@@ -395,6 +397,27 @@ fn structure_piece_query_rejects_missing_world() {
         unsafe { has_structure_piece_at(ptr::null(), Pos::default()) },
         -1
     );
+}
+
+unsafe extern "C" fn has_named_structure_piece_at(raw: WorldRef, pos: Pos, name: Str) -> i32 {
+    use pumpkin_data::structures::StructureKeys;
+
+    // SAFETY: the world and name are borrowed for this call.
+    let (Some(world), Some(key)) = (unsafe { (world(raw), StructureKeys::from_name(name.str())) })
+    else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    if world.get_block_state_id_if_loaded(&pos).is_none() {
+        return -1;
+    }
+    i32::from(
+        world
+            .level
+            .world_gen
+            .load()
+            .has_structure_piece_at(pos, &[key]),
+    )
 }
 
 unsafe extern "C" fn biome_water_color(raw: WorldRef, pos: Pos) -> i32 {
@@ -1195,6 +1218,7 @@ pub struct RegisteredState {
     comparator_output: Option<u8>,
     luminance: Option<u8>,
     face_support: Option<u8>,
+    predicates: Option<content::StatePredicates>,
     water_fill: Option<bool>,
     pub physical: &'static BlockState,
     pub(crate) shape: Vec<pumpkin_util::math::boundingbox::BoundingBox>,
@@ -1524,6 +1548,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
             comparator_output: None,
             luminance: None,
             face_support: None,
+            predicates: None,
             water_fill: None,
             physical,
             shape,
@@ -1542,6 +1567,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
                 wall: None,
                 pane: false,
                 beacon_color: None,
+                glass_render: None,
             },
         });
     }
@@ -1795,7 +1821,79 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     size: size_of::<abi::BlockPhysicsV1>(),
     set: set_block_physics,
     set_landing_damage_multiplier,
+    set_state_predicates,
 };
+
+fn decode_state_predicates(
+    piston: u8,
+    opacity: u8,
+    mask: u8,
+    values: u8,
+) -> Option<content::StatePredicates> {
+    use pumpkin_data::block_state::PistonBehavior;
+    if (opacity > 15 && opacity != 255) || mask & !15 != 0 || values & !mask != 0 {
+        return None;
+    }
+    let piston = match piston {
+        0 => Some(PistonBehavior::Normal),
+        1 => Some(PistonBehavior::Destroy),
+        2 => Some(PistonBehavior::Block),
+        3 => Some(PistonBehavior::Ignore),
+        4 => Some(PistonBehavior::PushOnly),
+        255 => None,
+        _ => return None,
+    };
+    let flag = |bit| (mask & bit != 0).then_some(values & bit != 0);
+    Some(content::StatePredicates {
+        piston,
+        opacity: (opacity != 255).then_some(opacity),
+        solid: flag(1),
+        conductor: flag(2),
+        solid_render: flag(4),
+        can_occlude: flag(8),
+    })
+}
+
+#[test]
+fn state_predicate_abi_validates_independent_values() -> Result<(), &'static str> {
+    let predicates = decode_state_predicates(1, 15, 15, 13).ok_or("valid predicates rejected")?;
+    assert_eq!(
+        predicates.piston,
+        Some(pumpkin_data::block_state::PistonBehavior::Destroy)
+    );
+    assert_eq!(predicates.opacity, Some(15));
+    assert_eq!(predicates.solid, Some(true));
+    assert_eq!(predicates.conductor, Some(false));
+    assert_eq!(predicates.solid_render, Some(true));
+    assert_eq!(predicates.can_occlude, Some(true));
+    assert!(decode_state_predicates(5, 15, 0, 0).is_none());
+    assert!(decode_state_predicates(255, 16, 0, 0).is_none());
+    assert!(decode_state_predicates(255, 255, 16, 0).is_none());
+    assert!(decode_state_predicates(255, 255, 0, 1).is_none());
+    Ok(())
+}
+unsafe extern "C" fn set_state_predicates(
+    reg: Reg,
+    id: Str,
+    piston: u8,
+    opacity: u8,
+    mask: u8,
+    values: u8,
+) -> i32 {
+    let Some(predicates) = decode_state_predicates(piston, opacity, mask, values) else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: registration and selector are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(state) = staged_exact_state(&mut staging.content, id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if state.predicates.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    state.predicates = Some(predicates);
+    code::OK
+}
 
 unsafe extern "C" fn set_landing_damage_multiplier(reg: Reg, id: Str, multiplier: f32) -> i32 {
     if RUNTIME.get().is_some() {
@@ -2088,6 +2186,38 @@ fn register_model_tint(
             item_rgb,
         },
     );
+    code::OK
+}
+
+unsafe extern "C" fn set_glass_render(reg: Reg, id: Str, layer: u8) -> i32 {
+    if RUNTIME.get().is_some() || layer > 1 {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the id is borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.states.iter().any(|state| {
+        state.physical.is_solid_render()
+            || state.physical.collision_shapes != Block::GLASS.default_state.collision_shapes
+            || state.physical.outline_shapes != Block::GLASS.default_state.outline_shapes
+            || !state.shape.is_empty()
+            || state.visual.model.is_empty()
+            || !state.visual.rotating_model.is_empty()
+    }) {
+        return code::INVALID_DEFINITION;
+    }
+    if block
+        .states
+        .iter()
+        .any(|state| state.visual.glass_render.is_some())
+    {
+        return code::DUPLICATE_ID;
+    }
+    for state in &mut block.states {
+        state.visual.glass_render = Some(layer);
+    }
     code::OK
 }
 
@@ -2884,6 +3014,18 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let overflow = carriers
         .pop()
         .ok_or_else(|| io::Error::other("no stock block carriers"))?;
+    // Only the initial pool consists of full cubes. Reserve glass identities from
+    // its tail so adding glass does not shift the existing ordinary carrier order.
+    let glass_count = blocks
+        .iter()
+        .flat_map(|(_, block)| &block.states)
+        .filter(|state| state.visual.glass_render.is_some())
+        .count();
+    let split = carriers
+        .len()
+        .checked_sub(glass_count)
+        .ok_or_else(|| io::Error::other("custom glass carrier slots exhausted"))?;
+    let mut glass_carriers = carriers.split_off(split).into_iter();
     let mut carriers = carriers
         .into_iter()
         .chain(tripwire)
@@ -2984,7 +3126,12 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 visual.beacon_color,
                 block.model_tints.clone(),
             );
-            let (carrier, replacement) = if let Some(carrier) = ladder_carrier {
+            let (carrier, replacement) = if visual.glass_render.is_some() {
+                // Each native state needs its own wire identity for face suppression.
+                glass_carriers
+                    .next()
+                    .ok_or_else(|| io::Error::other("custom glass carrier slots exhausted"))?
+            } else if let Some(carrier) = ladder_carrier {
                 crate::content_ladders::allocate(state.physical.id, carrier)
             } else if let Some(carrier) = scaffold_carrier {
                 let (carrier, replacement, bottom) =
@@ -3078,6 +3225,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 physical: state.physical,
                 luminance: state.luminance,
                 face_support: state.face_support,
+                predicates: state.predicates.clone().unwrap_or_default(),
                 water_fill: state.water_fill,
                 random_ticks: block.random_tick.is_some()
                     || matches!(block.copper_stage, Some(0..=2)),
@@ -4369,19 +4517,17 @@ pub fn tick(server: &Arc<Server>, time: u64) {
             for (owner, event) in w.events.drain(..) {
                 events.entry(owner).or_default().push(event);
             }
-            if server.tick_rate_manager.runs_normally() {
-                w.door_motions.retain(|&pos, motion| {
-                    if !motion.tick() {
-                        return true;
-                    }
-                    if !motion.open
-                        && let Some(&state) = w.blocks.get(&pos)
-                    {
-                        closed_doors.push((pos, state));
-                    }
-                    false
-                });
-            }
+            w.door_motions.retain(|&pos, motion| {
+                if !motion.tick() {
+                    return true;
+                }
+                if !motion.open
+                    && let Some(&state) = w.blocks.get(&pos)
+                {
+                    closed_doors.push((pos, state));
+                }
+                false
+            });
         }
         for (pos, state) in closed_doors {
             content_doors::finish_close(world, pos, state);
@@ -6455,6 +6601,7 @@ mod tests {
                 physical: Block::STONE.default_state,
                 luminance: None,
                 face_support: None,
+                predicates: pumpkin_data::content::StatePredicates::default(),
                 water_fill: None,
                 random_ticks: false,
                 carrier: Block::NOTE_BLOCK.default_state.id,
@@ -7320,6 +7467,7 @@ mod tests {
                     physical,
                     shape: Vec::new(),
                     face_support: None,
+                    predicates: None,
                     water_fill: None,
                     visual: crate::content_pack::StateAssets {
                         model: "test:block/glass".into(),
@@ -7336,6 +7484,7 @@ mod tests {
                         wall: None,
                         pane: false,
                         beacon_color: None,
+                        glass_render: None,
                     },
                 })
                 .collect(),
@@ -7618,6 +7767,7 @@ mod tests {
                     comparator_output: None,
                     luminance: None,
                     face_support: None,
+                    predicates: None,
                     water_fill: None,
                     physical: Block::STONE.default_state,
                     shape: Vec::new(),
@@ -7636,6 +7786,7 @@ mod tests {
                         wall: None,
                         pane: false,
                         beacon_color: None,
+                        glass_render: None,
                     },
                 };
                 let registration = super::Registration {

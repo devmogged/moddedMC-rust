@@ -665,6 +665,7 @@ mod tests {
                 random_ticks: false,
                 carrier: Block::NOTE_BLOCK.default_state.id,
                 carrier_replacement: None,
+                predicates: pumpkin_data::content::StatePredicates::default(),
                 shape: vec![],
             }],
         };

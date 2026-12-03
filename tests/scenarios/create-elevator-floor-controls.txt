@@ -52,5 +52,32 @@ await-cmd 14 ^Test passed$ && execute if block 2393 104 2390 minecraft:redstone_
 await-cmd 8 following block data: 104$ && data get block 2390 108 2390 Pulley.Elevator.Target
 bot expect block 2393 104 2390 minecraft:redstone_lamp[lit=true]
 await 8 ^\[bot\] expect block ok 2393 104 2390
+
+# Add a stop from Survival after the elevator has assembled.
+cmd setblock 2392 101 2390 minecraft:stone
+cmd setblock 2393 102 2390 minecraft:redstone_lamp
+cmd tp tester 2391.5 103 2392.5 -90 0
+await 6 \[bot\] teleported to .*2391\.5.*2392\.5
+bot look -90 0
+await 6 did: look -90 0
+cmd item replace entity tester weapon.mainhand with create:redstone_contact
+cmd gamemode survival tester
+bot place 2392 101 2390 up
+await-cmd 8 ^Test passed$ && execute if block 2392 102 2390 create:elevator_contact[facing=west]
+await-cmd 8 following block data: "1"$ && data get block 2392 102 2390 ShortName
+cmd item replace entity tester weapon.mainhand with minecraft:air
+await-cmd 8 following block data: 2(?:\.0)?f$ && data get block 2390 108 2390 Pulley.Offset
+cmd tp tester 2390.5 104 2393.5 180 0
+await 6 \[bot\] teleported to .*2390\.5.*2393\.5
+bot look 180 0
+await 6 did: look 180 0
+bot use-display 2390.5 107.5 2390.5 offset -0.5 -2.5 -0.5
+await 8 \[bot\] dialog: .*Elevator Floors
+cmd setblock 2392 102 2390 minecraft:air
+await-cmd 8 Found no elements matching && data get block 2390 108 2390 Pulley.Elevator.Floors[2]
+bot click-match create:elevator_floor/ /floor/102
+await 5 \[bot\] did: click-match create:elevator_floor/ /floor/102
+wait 0.4
+await-cmd 8 following block data: 104$ && data get block 2390 108 2390 Pulley.Elevator.Target
 reject (?i)panicked|trapped|could not save|\[bot\] error
 stop

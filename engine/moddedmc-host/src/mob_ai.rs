@@ -610,6 +610,7 @@ pub struct TypeAi {
     use_mob: Option<abi::UseMobFn>,
     death: Option<abi::MobDeathFn>,
     death_tick: Option<abi::MobDeathTickFn>,
+    death_drops: Option<abi::MobDeathDropsFn>,
     merchant_close: Option<abi::MerchantCloseFn>,
 }
 
@@ -988,20 +989,113 @@ pub unsafe extern "C" fn on_death_tick(reg: Reg, kind: Str, callback: abi::MobDe
     code::OK
 }
 
+pub unsafe extern "C" fn on_death_drops_journaled(
+    reg: Reg,
+    kind: Str,
+    callback: abi::MobDeathDropsFn,
+) -> i32 {
+    // SAFETY: registration and kind are live for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.death_drops.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.death_drops = Some(callback);
+    code::OK
+}
+
+struct PendingDeathDrop {
+    world: Arc<World>,
+    entity_id: i32,
+    uuid: uuid::Uuid,
+    kind: &'static str,
+    plan: abi::MobDeathDropsFn,
+    last_attempt: bool,
+}
+
+static DEATH_DROP_QUEUE: Mutex<Vec<PendingDeathDrop>> = Mutex::new(Vec::new());
+
+/// Run outside the entity tick's shared mutation guard, before ordinary world ticks.
+pub fn journal_pending_deaths() {
+    let pending = std::mem::take(
+        &mut *DEATH_DROP_QUEUE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner),
+    );
+    for drop in pending {
+        let Some(entity) = drop.world.get_entity_by_id(drop.entity_id) else {
+            // A corpse unloaded before this tick is queued again on its next death tick.
+            continue;
+        };
+        let actor = entity.get_entity();
+        if actor.entity_uuid != drop.uuid
+            || actor.is_removed()
+            || mobs::registered_kind(entity.as_ref()) != Some(drop.kind)
+            || entity
+                .get_living_entity()
+                .is_none_or(|living| living.health.load() > 0.0)
+        {
+            continue;
+        }
+        if crate::entities::journal_death_drops(&drop.world, actor, drop.kind, drop.plan).is_none()
+            && drop.last_attempt
+        {
+            crate::saved_data::fail_stop("mob death inventory could not be journaled");
+        }
+    }
+}
+
 pub fn death_tick(base: &dyn EntityBase, tick: u8) {
-    let Some(callback) =
-        mobs::registered_kind(base).and_then(|kind| types().get(kind).and_then(|ai| ai.death_tick))
-    else {
+    let Some(kind) = mobs::registered_kind(base) else {
         return;
     };
+    let (callback, drops) = {
+        let types = types();
+        let Some(ai) = types.get(kind) else { return };
+        (ai.death_tick, ai.death_drops)
+    };
+    if callback.is_none() && drops.is_none() {
+        return;
+    }
     let world = base.get_entity().world.load_full();
-    // SAFETY: world and entity remain alive for the synchronous callback.
-    unsafe {
-        callback(
-            ptr::from_ref(world.as_ref()).cast(),
-            ptr::from_ref(&base).cast(),
-            tick,
-        );
+    if let Some(callback) = callback {
+        // SAFETY: world and entity remain alive for the synchronous callback.
+        unsafe {
+            callback(
+                ptr::from_ref(world.as_ref()).cast(),
+                ptr::from_ref(&base).cast(),
+                tick,
+            );
+        }
+    }
+    if let Some(plan) = drops
+        && let Some(living) = base.get_living_entity()
+    {
+        use std::sync::atomic::Ordering::Relaxed;
+        if tick == u8::MAX {
+            crate::saved_data::fail_stop("mob death inventory reached the removal limit");
+        }
+        // Pumpkin holds a shared mutation guard throughout this callback. Defer
+        // removal until the next serial server tick can obtain the exclusive gate.
+        living.death_animation_ticks.store(u8::MAX, Relaxed);
+        let last_attempt = tick == u8::MAX - 1;
+        if last_attempt {
+            // Keep a checkpoint from this final attempt retryable after restart.
+            living.death_time.store(0, Relaxed);
+        }
+        let actor = base.get_entity();
+        DEATH_DROP_QUEUE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(PendingDeathDrop {
+                world,
+                entity_id: actor.entity_id,
+                uuid: actor.entity_uuid,
+                kind,
+                plan,
+                last_attempt,
+            });
     }
 }
 
@@ -1060,14 +1154,27 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
             let world = player.world();
             let hand = event.hand;
             let inventory = player.inventory();
-            let before = inventory.get_stack_in_hand(hand);
+            // Bind the copied hand to its physical slot under the selection fence.
+            // A busy fence only disables the optional durable operation.
+            let (before, slot) = inventory.try_selection_gate().map_or_else(
+                || (inventory.get_stack_in_hand(hand), None),
+                |_selection| {
+                    let slot = match hand {
+                        pumpkin_util::Hand::Right => usize::from(inventory.get_selected_slot()),
+                        pumpkin_util::Hand::Left => {
+                            pumpkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT
+                        }
+                    };
+                    (inventory.get_stack_in_hand(hand), Some(slot))
+                },
+            );
             let mut stack = before.clone();
             let context = abi::UseMob {
                 sneaking: event.sneaking,
                 creative: player.is_creative(),
                 main_hand: hand == pumpkin_util::Hand::Right,
             };
-            let result = crate::native_entity::with_clicked_hit(
+            let (result, committed) = crate::native_entity::with_clicked_hit(
                 event.target.as_ref(),
                 event.target_position,
                 || {
@@ -1075,16 +1182,16 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
                         callback,
                         &world,
                         &player,
-                        (&mut stack, hand),
+                        (&mut stack, hand, slot),
                         event.target.as_ref(),
                         &context,
                     )
                 },
             );
-            if !stack.are_equal(&before) {
+            if !committed && !stack.are_equal(&before) {
                 inventory.set_stack_in_hand(hand, stack);
             }
-            if result != abi::USE_PASS {
+            if committed || result != abi::USE_PASS {
                 event.set_cancelled(true);
             }
         })
@@ -1146,6 +1253,7 @@ pub fn register(staged: BTreeMap<String, TypeAi>) {
         entry.use_mob = entry.use_mob.or(ai.use_mob);
         entry.death = entry.death.or(ai.death);
         entry.death_tick = entry.death_tick.or(ai.death_tick);
+        entry.death_drops = entry.death_drops.or(ai.death_drops);
         entry.merchant_close = entry.merchant_close.or(ai.merchant_close);
     }
 }
