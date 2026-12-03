@@ -8,23 +8,38 @@ pub mod smithing_press;
 
 use std::{
     collections::HashMap,
-    sync::{Mutex, OnceLock, PoisonError},
+    sync::{Arc, Mutex, OnceLock, PoisonError},
 };
 
+use block_spout::{BlockSpout, Fluid as SpoutFluid, Random as SpoutRandom, Recipe, RecipeBook};
 use cooler::{Cooler, Fuel, Heat};
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
-    content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
+    content::{
+        self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State,
+        UNLOADED_STATE, UPDATE_ALL, World,
+    },
+    effects::{self, Effects, ParticleOption},
     interaction::{self, BlockUseResult, Interaction, InteractionExtension, UseBlock},
     items::{self, Item, Items},
+    resources::{self, Resources},
+    services::{
+        create_fluid_tanks,
+        create_heat::{self, Heat as CreateHeat},
+    },
+    stacks::{self, ItemStacks},
     tags::{self, Tags},
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value as JsonValue;
 
 const COOLER: &str = "cmr:snowman_cooler";
 const EMPTY_COOLER: &str = "cmr:empty_snowman_cooler";
 const ENTITY: &str = "cmr:blaze_heater";
+const BLOCK_SPOUT: &str = "cmr:block_spout";
+const BLOCK_SPOUT_ENTITY: &str = "cmr:block_spout";
+const SPOUT_TANK_FIELD: &str = "Tanks[0].TankContent";
 const FACES: [&str; 4] = ["north", "east", "south", "west"];
 const HEATS: [&str; 4] = ["idle", "fading", "cooling", "freezing"];
 const FROZEN_CAKE: &str = "cmr:frozen_cake";
@@ -34,8 +49,24 @@ static CONTENT: OnceLock<Content> = OnceLock::new();
 static ITEMS: OnceLock<Items> = OnceLock::new();
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
+static RESOURCES: OnceLock<Resources> = OnceLock::new();
+static STACKS: OnceLock<ItemStacks> = OnceLock::new();
+static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static STATES: OnceLock<CoolerStates> = OnceLock::new();
-static WORLDS: Mutex<Option<HashMap<usize, HashMap<Pos, CoolerEntry>>>> = Mutex::new(None);
+static BLOCK_SPOUT_STATES: OnceLock<BlockSpoutStates> = OnceLock::new();
+static RECIPE_BOOK: Mutex<Option<Arc<RecipeBook>>> = Mutex::new(None);
+static WORLDS: Mutex<Option<HashMap<usize, WorldEntries>>> = Mutex::new(None);
+
+const BLOCK_SPOUT_SHAPE: [ShapeBox; 2] = [
+    ShapeBox {
+        min: [1, 2, 1],
+        max: [15, 14, 15],
+    },
+    ShapeBox {
+        min: [2, 0, 2],
+        max: [14, 16, 14],
+    },
+];
 
 struct CreateMoreRecipes;
 
@@ -43,6 +74,11 @@ impl Mod for CreateMoreRecipes {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let _ = CONTENT.set(content::require()?);
         let _ = ITEMS.set(items::require()?);
+        let _ = RESOURCES.set(resources::require()?);
+        let _ = STACKS.set(stacks::require()?);
+        let effects = effects::require()?;
+        effects.require_particle_options()?;
+        let _ = EFFECTS.set(effects);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         let _ = INTERACTION.set(interaction);
@@ -132,12 +168,101 @@ impl Mod for CreateMoreRecipes {
             },
             None,
         )?;
+        register_block_spout(content, registry)?;
+        let basin_heat =
+            create_heat::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        for face in FACES {
+            for (index, level) in HEATS.into_iter().enumerate() {
+                content.set_comparator_output(
+                    registry,
+                    &format!("{COOLER}[facing={face},snowman={level}]"),
+                    index.saturating_sub(1) as u8,
+                )?;
+            }
+            for (level, heat) in [
+                ("cooling", CreateHeat::Cooled),
+                ("freezing", CreateHeat::Frozen),
+            ] {
+                let selector = format!("{COOLER}[facing={face},snowman={level}]");
+                if !basin_heat.declare_state(&selector, heat) {
+                    return Err(RegistrationError::InvalidDefinition);
+                }
+            }
+        }
         INTERACTION
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
             .on_use_block(registry, use_block)?;
         content.on_tick(registry, tick)
     }
+}
+
+fn register_block_spout(
+    content: Content,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    let tanks = create_fluid_tanks::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let properties: Vec<_> = (0..=15).map(|signal| format!("signal={signal}")).collect();
+    let states: Vec<_> = properties
+        .iter()
+        .map(|properties| State {
+            properties,
+            physical: "minecraft:copper_block",
+            model: "create:block/spout/block",
+            rotating_model: "",
+            x: 0,
+            y: 0,
+            orientation: [0.0, 0.0, 0.0, 1.0],
+            shape: &BLOCK_SPOUT_SHAPE,
+        })
+        .collect();
+    content.add_block(
+        registry,
+        &Block {
+            id: BLOCK_SPOUT,
+            display_name: "Block Spout",
+            entity: BLOCK_SPOUT_ENTITY,
+            item_model: "cmr:item/block_spout",
+            states: &states,
+        },
+        None,
+    )?;
+    content
+        .require_comparator_output()
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    for (signal, properties) in properties.iter().enumerate() {
+        let selector = format!("{BLOCK_SPOUT}[{properties}]");
+        content.set_comparator_output(registry, &selector, signal as u8)?;
+        if !tanks.declare_state(&selector, block_spout::CAPACITY_MB, 0x3e, SPOUT_TANK_FIELD) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+struct BlockSpoutStates {
+    by_id: HashMap<u32, u8>,
+    by_signal: [Option<u32>; 16],
+}
+
+impl BlockSpoutStates {
+    fn resolve(content: Content) -> Option<Self> {
+        let mut states = Self::default();
+        for signal in 0..=15u8 {
+            let selector = format!("{BLOCK_SPOUT}[signal={signal}]");
+            let id = content.state(&selector)?;
+            states.by_id.insert(id, signal);
+            states.by_signal[signal as usize] = Some(id);
+        }
+        Some(states)
+    }
+}
+
+#[derive(Default)]
+struct WorldEntries {
+    coolers: HashMap<Pos, CoolerEntry>,
+    spouts: HashMap<Pos, BlockSpoutEntry>,
 }
 
 #[derive(Default)]
@@ -286,24 +411,43 @@ impl CoolerEntry {
     }
 }
 
-fn tick(world: World<'_>, _time: u64, events: &[ContentEvent]) {
+fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let map = states();
+    let Some(content) = CONTENT.get() else {
+        return;
+    };
+    let spout_states =
+        BLOCK_SPOUT_STATES.get_or_init(|| BlockSpoutStates::resolve(*content).unwrap_or_default());
     let mut locked = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
     let worlds = locked.get_or_insert_with(HashMap::new);
-    let coolers = worlds.entry(world.id()).or_default();
+    let entries = worlds.entry(world.id()).or_default();
     for event in events {
-        let after = map.by_id.get(&event.state).copied();
-        if event.reason == content::UNLOADED || after.is_none() {
-            coolers.remove(&event.position);
-        } else if let Some((facing, heat)) = after {
-            let entry = coolers
+        if event.reason == content::UNLOADED {
+            entries.coolers.remove(&event.position);
+            entries.spouts.remove(&event.position);
+            continue;
+        }
+        if let Some((facing, heat)) = map.by_id.get(&event.state).copied() {
+            let entry = entries
+                .coolers
                 .entry(event.position)
                 .or_insert_with(|| CoolerEntry::load(world, event.position, facing, heat));
             entry.facing = facing;
             entry.state_heat = heat;
+        } else {
+            entries.coolers.remove(&event.position);
+        }
+        if let Some(signal) = spout_states.by_id.get(&event.state).copied() {
+            let entry = entries
+                .spouts
+                .entry(event.position)
+                .or_insert_with(|| BlockSpoutEntry::load(world, event.position, signal));
+            entry.signal = signal;
+        } else {
+            entries.spouts.remove(&event.position);
         }
     }
-    for (&pos, entry) in coolers.iter_mut() {
+    for (&pos, entry) in entries.coolers.iter_mut() {
         let before = entry.cooler;
         entry.cooler.tick();
         // A failed save or block write is retried every tick until it lands.
@@ -311,6 +455,312 @@ fn tick(world: World<'_>, _time: u64, events: &[ContentEvent]) {
             entry.save(world, pos);
         }
         entry.update_state(world, pos);
+    }
+    if entries.spouts.is_empty() {
+        return;
+    }
+    let (Some(&resources), Some(&content), Some(&tags), Some(&stacks), Some(&effects)) = (
+        RESOURCES.get(),
+        CONTENT.get(),
+        TAGS.get(),
+        STACKS.get(),
+        EFFECTS.get(),
+    ) else {
+        return;
+    };
+    let Some(recipes) = current_recipes(resources, content) else {
+        return;
+    };
+    for (&pos, entry) in entries.spouts.iter_mut() {
+        entry.tick(
+            world,
+            pos,
+            time,
+            spout_states,
+            content,
+            tags,
+            stacks,
+            effects,
+            &recipes.recipes,
+        );
+    }
+}
+
+fn current_recipes(resources: Resources, content: Content) -> Option<Arc<RecipeBook>> {
+    let generation = resources.generation();
+    let mut book = RECIPE_BOOK.lock().unwrap_or_else(PoisonError::into_inner);
+    if book
+        .as_ref()
+        .is_none_or(|current| current.generation != generation)
+    {
+        *book = RecipeBook::load(resources, content).map(Arc::new);
+    }
+    book.clone()
+}
+
+struct BlockSpoutEntry {
+    spout: BlockSpout,
+    signal: u8,
+}
+
+impl BlockSpoutEntry {
+    fn load(world: World<'_>, pos: Pos, signal: u8) -> Self {
+        let spout = world
+            .entity_snapshot(pos)
+            .and_then(|snapshot| fastnbt::from_bytes::<block_spout::SpoutSave>(&snapshot.nbt).ok())
+            .map(BlockSpout::load)
+            .unwrap_or_default();
+        Self { spout, signal }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn tick(
+        &mut self,
+        world: World<'_>,
+        pos: Pos,
+        time: u64,
+        states: &BlockSpoutStates,
+        content: Content,
+        tags: Tags,
+        stacks: ItemStacks,
+        effects: Effects,
+        recipes: &[Recipe],
+    ) {
+        let Some(snapshot) = world.entity_snapshot(pos) else {
+            return;
+        };
+        let Ok(mut entity) = fastnbt::from_bytes::<Value>(&snapshot.nbt) else {
+            return;
+        };
+        let mut fluid = read_spout_fluid(&entity);
+        let previous_fluid = fluid.clone();
+        let target = Pos {
+            x: pos.x,
+            y: pos.y.saturating_sub(2),
+            z: pos.z,
+        };
+        let mut target_state = [UNLOADED_STATE];
+        if !world.read(&[target], &mut target_state) {
+            return;
+        }
+        let mut block_below = content
+            .block_item(target_state[0])
+            .unwrap_or_else(|| "minecraft:air".to_owned());
+        let previous_spout = self.spout.clone();
+        let mut random = SpoutRandom::new(spout_seed(world.id(), time, pos));
+        let effect = self.spout.tick(
+            &mut block_below,
+            &mut fluid,
+            recipes,
+            |registry, tag, id| tags.contains(registry, tag, id),
+            &mut random,
+        );
+        let changed = previous_spout.processing_ticks != self.spout.processing_ticks
+            || previous_fluid != fluid;
+        if changed {
+            if !write_spout_nbt(&mut entity, self.spout.processing_ticks, &fluid) {
+                self.spout = previous_spout;
+                return;
+            }
+            let Ok(replacement) = fastnbt::to_bytes(&entity) else {
+                self.spout = previous_spout;
+                return;
+            };
+            if !world.compare_entity(pos, &snapshot, &replacement) {
+                self.spout = previous_spout;
+                return;
+            }
+        }
+
+        if effect.splash
+            && self.spout.take_client_splash()
+            && let Some(state) = content.state(&fluid.id)
+        {
+            let _ = effects.particles_with_options(
+                world,
+                "minecraft:block",
+                [pos.x as f64 + 0.5, pos.y as f64 - 1.0, pos.z as f64 + 0.5],
+                [0.2, 0.2, 0.2],
+                0.0,
+                4,
+                ParticleOption::Block(state),
+                None,
+            );
+        }
+
+        if let Some(completed) = effect.completed {
+            let output_state = completed
+                .block
+                .as_deref()
+                .and_then(|id| content.state(id))
+                .or_else(|| content.state("minecraft:air"));
+            if let Some(state) = output_state {
+                let _ = world.write(&[BlockUpdate {
+                    position: target,
+                    state,
+                    flags: UPDATE_ALL,
+                }]);
+            }
+            for output in completed.drops {
+                let Some(stack) = output_stack_bytes(&output) else {
+                    continue;
+                };
+                let motion = [
+                    random.next_float() as f64 * 0.1 - 0.05,
+                    0.1,
+                    random.next_float() as f64 * 0.1 - 0.05,
+                ];
+                let _ = stacks.spawn(
+                    world,
+                    [
+                        target.x as f64 + 0.5,
+                        target.y as f64 + 0.5,
+                        target.z as f64 + 0.5,
+                    ],
+                    motion,
+                    &stack,
+                );
+            }
+        }
+
+        let signal = if fluid.amount_mb == 0 {
+            0
+        } else {
+            (1 + 14 * fluid.amount_mb.min(block_spout::CAPACITY_MB) / block_spout::CAPACITY_MB)
+                as u8
+        };
+        if signal != self.signal
+            && let Some(state) = states.by_signal[signal as usize]
+            && world.write(&[BlockUpdate {
+                position: pos,
+                state,
+                flags: UPDATE_ALL,
+            }]) == 1
+        {
+            self.signal = signal;
+        }
+    }
+}
+
+fn read_spout_fluid(entity: &Value) -> SpoutFluid {
+    let Value::Compound(root) = entity else {
+        return SpoutFluid::empty();
+    };
+    let Some(Value::List(tanks)) = root.get("Tanks") else {
+        return SpoutFluid::empty();
+    };
+    let Some(Value::Compound(segment)) = tanks.first() else {
+        return SpoutFluid::empty();
+    };
+    let Some(Value::Compound(content)) = segment.get("TankContent") else {
+        return SpoutFluid::empty();
+    };
+    let Some(Value::Compound(fluid)) = content.get("Fluid") else {
+        return SpoutFluid::empty();
+    };
+    let Some(Value::String(id)) = fluid.get("id") else {
+        return SpoutFluid::empty();
+    };
+    let amount = match fluid.get("amount") {
+        Some(Value::Int(amount)) => (*amount).max(0) as u32,
+        Some(Value::Long(amount)) => (*amount).clamp(0, u32::MAX as i64) as u32,
+        Some(Value::Short(amount)) => (*amount).max(0) as u32,
+        Some(Value::Byte(amount)) => (*amount).max(0) as u32,
+        _ => 0,
+    };
+    if amount == 0 {
+        SpoutFluid::empty()
+    } else {
+        SpoutFluid {
+            id: id.clone(),
+            amount_mb: amount,
+        }
+    }
+}
+
+fn write_spout_nbt(entity: &mut Value, ticks: i32, fluid: &SpoutFluid) -> bool {
+    let Value::Compound(root) = entity else {
+        return false;
+    };
+    root.insert("ProcessingTicks".into(), Value::Int(ticks));
+    let Some(Value::List(tanks)) = root.get_mut("Tanks") else {
+        return fluid.amount_mb == 0;
+    };
+    let Some(Value::Compound(segment)) = tanks.first_mut() else {
+        return fluid.amount_mb == 0;
+    };
+    let Some(Value::Compound(content)) = segment.get_mut("TankContent") else {
+        return fluid.amount_mb == 0;
+    };
+    if fluid.amount_mb == 0 {
+        content.remove("Fluid");
+        return true;
+    }
+    let tank_fluid = content
+        .entry("Fluid".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()));
+    let Value::Compound(tank_fluid) = tank_fluid else {
+        return false;
+    };
+    tank_fluid.insert("id".into(), Value::String(fluid.id.clone()));
+    tank_fluid.insert("amount".into(), Value::Int(fluid.amount_mb as i32));
+    true
+}
+
+fn spout_seed(world: usize, tick: u64, pos: Pos) -> u64 {
+    tick ^ (world as u64).rotate_left(17)
+        ^ (pos.x as u32 as u64).rotate_left(7)
+        ^ (pos.y as u32 as u64).rotate_left(29)
+        ^ (pos.z as u32 as u64).rotate_left(43)
+}
+
+fn output_stack_bytes(output: &block_spout::OutputStack) -> Option<Vec<u8>> {
+    let mut stack = HashMap::new();
+    stack.insert("id".into(), Value::String(output.id.clone()));
+    stack.insert(
+        "count".into(),
+        Value::Int(i32::try_from(output.count).ok()?),
+    );
+    if let Some(components) = &output.components {
+        stack.insert("components".into(), json_to_nbt(components)?);
+    }
+    fastnbt::to_bytes(&Value::Compound(stack)).ok()
+}
+
+fn json_to_nbt(value: &JsonValue) -> Option<Value> {
+    match value {
+        JsonValue::Null => None,
+        JsonValue::Bool(value) => Some(Value::Byte(i8::from(*value))),
+        JsonValue::Number(value) => {
+            if let Some(value) = value.as_i64() {
+                Some(if let Ok(value) = i32::try_from(value) {
+                    Value::Int(value)
+                } else {
+                    Value::Long(value)
+                })
+            } else if let Some(value) = value.as_u64() {
+                Some(if let Ok(value) = i32::try_from(value) {
+                    Value::Int(value)
+                } else {
+                    Value::Long(i64::try_from(value).ok()?)
+                })
+            } else {
+                value.as_f64().map(Value::Double)
+            }
+        }
+        JsonValue::String(value) => Some(Value::String(value.clone())),
+        JsonValue::Array(values) => Some(Value::List(
+            values.iter().map(json_to_nbt).collect::<Option<Vec<_>>>()?,
+        )),
+        JsonValue::Object(values) => {
+            let mut compound = HashMap::new();
+            for (key, value) in values {
+                if let Some(value) = json_to_nbt(value) {
+                    compound.insert(key.clone(), value);
+                }
+            }
+            Some(Value::Compound(compound))
+        }
     }
 }
 
@@ -354,7 +804,7 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
 
     let mut locked = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
     let worlds = locked.get_or_insert_with(HashMap::new);
-    let coolers = worlds.entry(context.world.id()).or_default();
+    let coolers = &mut worlds.entry(context.world.id()).or_default().coolers;
     let entry = coolers
         .entry(context.position)
         .or_insert_with(|| CoolerEntry::load(context.world, context.position, facing, heat));

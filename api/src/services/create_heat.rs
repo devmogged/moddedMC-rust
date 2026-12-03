@@ -7,11 +7,20 @@ pub const VERSION: u32 = 1;
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Heat {
+    /// No basin heat requirement or a cold block.
     None = 0,
+    /// A weak burner heat level.
     Smouldering = 1,
+    /// A fading burner or heat source.
     Fading = 2,
+    /// A normal active burner.
     Kindled = 3,
+    /// A superheated burner.
     Seething = 4,
+    /// A basin cooling source (also satisfied by frozen sources).
+    Cooled = 5,
+    /// A basin freezing source.
+    Frozen = 6,
 }
 
 impl Heat {
@@ -22,6 +31,8 @@ impl Heat {
             2 => Some(Self::Fading),
             3 => Some(Self::Kindled),
             4 => Some(Self::Seething),
+            5 => Some(Self::Cooled),
+            6 => Some(Self::Frozen),
             _ => None,
         }
     }

@@ -11,8 +11,8 @@ use serde_json::Value as Json;
 use crate::{
     RESOURCES, STACKS, TAGS,
     basin::Basin,
+    basin_heat::Heat,
     belt_inventory::{TransportedItemStack, count, next_int, with_count},
-    blaze_burner::Heat,
     deployer,
     fluids::pipe_connection::FluidStack,
     kinetics::Kinetics,
@@ -398,8 +398,10 @@ impl RecipeBook {
     ) {
         let minimum_heat = match raw.heat_requirement.as_deref() {
             None | Some("none") => Heat::None,
-            Some("heated") => Heat::Fading,
-            Some("superheated") => Heat::Seething,
+            Some("heated") => Heat::Heated,
+            Some("superheated") => Heat::Superheated,
+            Some("cooled") => Heat::Cooled,
+            Some("frozen") => Heat::Frozen,
             _ => return,
         };
         if !(1..=11).contains(&raw.ingredients.len()) || raw.results.is_empty() {
@@ -469,7 +471,12 @@ impl RecipeBook {
         });
     }
 
-    pub fn matching_basin(&self, process: BasinProcess, basin: &Basin, heat: Heat) -> Option<&str> {
+    pub(crate) fn matching_basin(
+        &self,
+        process: BasinProcess,
+        basin: &Basin,
+        heat: Heat,
+    ) -> Option<&str> {
         self.basin.iter().find_map(|recipe| {
             (recipe.process == process && Self::can_process_basin(recipe, basin, heat))
                 .then_some(recipe.id.as_str())
@@ -477,7 +484,7 @@ impl RecipeBook {
     }
 
     fn can_process_basin(recipe: &BasinRecipe, basin: &Basin, heat: Heat) -> bool {
-        if heat < recipe.minimum_heat {
+        if !heat.allows(recipe.minimum_heat) {
             return false;
         }
         let mut staged = basin.clone();
@@ -491,18 +498,18 @@ impl RecipeBook {
             .map(|recipe| recipe.recipe.duration)
     }
 
-    pub fn can_continue_basin(&self, id: &str, basin: &Basin, heat: Heat) -> bool {
+    pub(crate) fn can_continue_basin(&self, id: &str, basin: &Basin, heat: Heat) -> bool {
         self.basin
             .iter()
             .find(|recipe| recipe.id == id)
             .is_some_and(|recipe| Self::can_process_basin(recipe, basin, heat))
     }
 
-    pub fn apply_basin(&self, id: &str, basin: &Basin, heat: Heat) -> Option<Basin> {
+    pub(crate) fn apply_basin(&self, id: &str, basin: &Basin, heat: Heat) -> Option<Basin> {
         let recipe = self
             .basin
             .iter()
-            .find(|recipe| recipe.id == id && heat >= recipe.minimum_heat)?;
+            .find(|recipe| recipe.id == id && heat.allows(recipe.minimum_heat))?;
         let mut staged = basin.clone();
         (recipe.consume(&mut staged)
             && recipe.store_results(&mut staged, &recipe.recipe.roll_results(1)))

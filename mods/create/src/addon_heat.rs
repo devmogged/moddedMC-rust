@@ -113,7 +113,10 @@ pub(crate) fn declared_heat(state: u32) -> Option<Heat> {
 
 unsafe extern "C" fn heat_for_state(state: u32) -> u8 {
     catch_unwind(AssertUnwindSafe(|| {
-        crate::blaze_burner::heat_for_state(state).map_or(u8::MAX, |heat| heat as u8)
+        declared_heat(state)
+            .map(|heat| heat as u8)
+            .or_else(|| crate::blaze_burner::heat_for_state(state).map(|heat| heat as u8))
+            .unwrap_or(u8::MAX)
     }))
     .unwrap_or(u8::MAX)
 }

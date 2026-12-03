@@ -1,0 +1,41 @@
+# CMR 1.2.1-fix1: exact water threshold, target two blocks below, debit and restart.
+mods target\mods\create.mmc target\mods\create-more-recipes.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1027.5 101 1024.5
+wait 3
+cmd fill 1020 97 1018 1034 108 1031 minecraft:air
+cmd fill 1020 97 1018 1034 97 1031 minecraft:stone
+cmd setblock 1027 100 1026 cmr:block_spout[signal=0]
+cmd setblock 1027 98 1026 minecraft:dirt
+cmd data merge block 1027 100 1026 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:499}},Custom:7}]}
+wait 6
+await-cmd 5 Test passed && execute if block 1027 98 1026 minecraft:dirt
+await-cmd 5 block data: 499$ && data get block 1027 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 Test passed && execute if block 1027 100 1026 cmr:block_spout[signal=7]
+cmd data merge block 1027 100 1026 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}},Custom:7}]}
+await-cmd 12 Test passed && execute if block 1027 98 1026 minecraft:grass_block
+await-cmd 5 block data: 500$ && data get block 1027 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 block data: 7$ && data get block 1027 100 1026 Tanks[0].Custom
+await-cmd 5 Test passed && execute if block 1027 100 1026 cmr:block_spout[signal=8]
+await-cmd 5 Test passed && execute if block 1027 99 1026 minecraft:air
+# Start another cycle, restart before its completion, and prove exactly one debit.
+cmd setblock 1027 98 1026 minecraft:dirt
+wait 1
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1027.5 101 1024.5
+await-cmd 15 Test passed && execute if block 1027 98 1026 minecraft:grass_block
+await-cmd 5 Found no elements matching Tanks && data get block 1027 100 1026 Tanks[0].TankContent.Fluid
+await-cmd 5 Test passed && execute if block 1027 100 1026 cmr:block_spout[signal=0]
+await-cmd 5 block data: 7$ && data get block 1027 100 1026 Tanks[0].Custom
+wait 6
+await-cmd 5 Test passed && execute if block 1027 98 1026 minecraft:grass_block
+reject (?i)panicked|trapped|failed to register|registration failed|dependencies missing
+bot quit
+stop

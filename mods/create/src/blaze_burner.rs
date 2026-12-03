@@ -167,12 +167,6 @@ pub fn placed(args: &Placement<'_>) -> Option<u32> {
         .state(&format!("{ID}[{}]", properties(Heat::Smouldering, facing)))
 }
 
-pub fn heat_at(world: World<'_>, pos: Pos) -> Heat {
-    let mut state = [content::UNLOADED_STATE];
-    world.read(&[pos], &mut state);
-    heat_for_state(state[0]).unwrap_or(Heat::None)
-}
-
 pub(crate) fn heat_for_state(state: u32) -> Option<Heat> {
     states()
         .and_then(|states| states.get(&state))
@@ -185,6 +179,7 @@ pub(crate) fn heat_for_state(state: u32) -> Option<Heat> {
                 Shared::Fading => Heat::Fading,
                 Shared::Kindled => Heat::Kindled,
                 Shared::Seething => Heat::Seething,
+                Shared::Cooled | Shared::Frozen => Heat::None,
             })
         })
 }

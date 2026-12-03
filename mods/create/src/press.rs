@@ -358,7 +358,7 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
                         recipes.apply_basin(
                             recipe,
                             &basin,
-                            crate::blaze_burner::heat_at(world, above(below, -1)),
+                            crate::basin_heat::at(world, above(below, -1)),
                         )
                     })
                 {
@@ -393,7 +393,7 @@ fn start_basin(
     press: &mut PressingBehaviour,
     recipes: &RecipeBook,
 ) -> bool {
-    let heat = crate::blaze_burner::heat_at(world, above(pos, -1));
+    let heat = crate::basin_heat::at(world, above(pos, -1));
     let Some(recipe) = basin::Basin::load(world, pos)
         .and_then(|basin| recipes.matching_basin(BasinProcess::Compacting, &basin, heat))
     else {
