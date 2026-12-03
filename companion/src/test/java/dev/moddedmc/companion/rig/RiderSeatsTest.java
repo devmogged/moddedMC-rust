@@ -51,6 +51,23 @@ class RiderSeatsTest {
     }
 
     @Test
+    void cachedRiderRotationUpdatesBodyYawAfterAnimatedPitch() {
+        // DragonRiderAttachments.java:111-115: bone rotation precedes body yaw.
+        var bone = new Quaternionf().rotationX((float) Math.PI / 2);
+        var sampled = new Quaternionf(bone).rotateY((float) Math.PI / 6);
+        var local = RiderSeats.localRiderRotation(sampled, 0, 30);
+        var facing = RiderSeats.worldRiderRotation(local, 0, 90).transform(new Vector3f(0, 0, 1));
+        assertEquals(1, facing.x, 1e-6);
+        assertEquals(0, facing.y, 1e-6);
+        assertEquals(0, facing.z, 1e-6);
+
+        var turned = RiderSeats.worldRiderRotation(local, 90, 90).transform(new Vector3f(0, 0, 1));
+        assertEquals(0, turned.x, 1e-6);
+        assertEquals(0, turned.y, 1e-6);
+        assertEquals(1, turned.z, 1e-6);
+    }
+
+    @Test
     void groundLocatorsExpireAfterTwoTicks() {
         assertTrue(RiderSeats.fresh(10, 10, 2));
         assertTrue(RiderSeats.fresh(10, 12, 2));
