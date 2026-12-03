@@ -213,7 +213,17 @@ fn roll_from(root: &Json, rng: &mut dyn FnMut(u64) -> u64) -> Option<Vec<Value>>
             recipes.push(offer(entry.get("trade").unwrap_or(entry), rng)?);
         }
     }
+    // IvyTradeRegistry.java:105-117,225-232 adds even an empty rolled result in 1.20.1.
+    // Java 26.3 ItemStack.STREAM_CODEC cannot encode it; omit that offer, without rerolling.
+    recipes.retain(|recipe| {
+        matches!(recipe, Value::Compound(fields) if !empty_stack(&fields["sell"]))
+    });
     Some(recipes)
+}
+
+fn empty_stack(stack: &Value) -> bool {
+    matches!(stack, Value::Compound(fields) if fields.get("count") == Some(&Value::Int(0))
+        || matches!(fields.get("id"), Some(Value::String(id)) if id == "minecraft:air"))
 }
 
 fn offer(trade: &Json, rng: &mut dyn FnMut(u64) -> u64) -> Option<Value> {
@@ -221,9 +231,7 @@ fn offer(trade: &Json, rng: &mut dyn FnMut(u64) -> u64) -> Option<Value> {
     // Java creates the optional second stack first and omits it when empty.
     if let Some(cost_b) = trade.get("cost_b") {
         let stack = stack(cost_b, rng)?;
-        if !matches!(&stack, Value::Compound(fields) if fields.get("count") == Some(&Value::Int(0))
-            || matches!(fields.get("id"), Some(Value::String(id)) if id == "minecraft:air"))
-        {
+        if !empty_stack(&stack) {
             recipe.push(("buyB".to_owned(), stack));
         }
     }
@@ -348,6 +356,31 @@ fn stack(spec: &Json, rng: &mut dyn FnMut(u64) -> u64) -> Option<Value> {
 mod tests {
     use super::{roll_from, valid_source};
     use fastnbt::Value;
+
+    #[test]
+    fn empty_rolled_results_are_omitted_without_rerolling() {
+        let root = serde_json::json!({"trades": [
+            {"cost_a": {"item": "minecraft:egg"},
+             "result": {"item": "minecraft:diamond", "count": 0}},
+            {"cost_a": {"item": "minecraft:egg"},
+             "result": {"item": "minecraft:air"}},
+            {"cost_a": {"item": "minecraft:egg"},
+             "results": [{"item": "minecraft:coal", "count": {"min": 0, "max": 1}},
+                         {"item": "minecraft:diamond"}]},
+            {"cost_a": {"item": "minecraft:egg"}, "result": {"item": "minecraft:book"}}
+        ]});
+        assert!(valid_source(&root, |_| true, |_| true));
+        let recipes = roll_from(&root, &mut |_| 0).unwrap();
+        assert_eq!(recipes.len(), 1);
+        let Value::Compound(recipe) = &recipes[0] else {
+            panic!()
+        };
+        let Value::Compound(sell) = &recipe["sell"] else {
+            panic!()
+        };
+        assert_eq!(sell["id"], Value::String("minecraft:book".into()));
+        assert_eq!(roll_from(&root, &mut |bound| bound - 1).unwrap().len(), 2);
+    }
 
     #[test]
     fn invalid_unselected_result_rejects_entire_file() {
