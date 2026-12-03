@@ -1,0 +1,269 @@
+//! Assets reachable from the jukebox song definitions in loaded native mods.
+
+use super::{
+    BTreeMap, BTreeSet, HashMap, HashSet, Pack, PathBuf, Value, io, read_shipped_asset,
+    shipped_asset, sound_id, sound_references,
+};
+
+impl Pack {
+    pub(super) fn jukebox_assets(&mut self, roots: &[PathBuf]) -> io::Result<()> {
+        let songs = mod_songs(roots);
+        let mut sounds = Vec::new();
+        let mut descriptions = BTreeMap::<_, HashSet<_>>::new();
+        for ((namespace, _), song) in &songs {
+            let sound = &song["sound_event"];
+            if let Some(id) = sound.as_str().or_else(|| sound["sound_id"].as_str()) {
+                sounds.push(id.to_owned());
+            }
+            translation_keys(
+                &song["description"],
+                descriptions.entry(namespace).or_default(),
+            );
+        }
+        self.jukebox_sounds(sounds)?;
+        for (namespace, keys) in descriptions {
+            self.translations(namespace, &keys, true);
+        }
+        Ok(())
+    }
+
+    fn jukebox_sounds(&mut self, mut sounds: Vec<String>) -> io::Result<()> {
+        use serde_json::Map;
+
+        let mut definitions = HashMap::<_, Map<String, Value>>::new();
+        let mut selected = BTreeMap::<_, Map<String, Value>>::new();
+        while let Some(id) = sounds.pop() {
+            let Some((namespace, name)) = sound_id(&id) else {
+                continue;
+            };
+            let path = format!("assets/{namespace}/sounds.json");
+            let entries = definitions.entry(namespace.to_owned()).or_insert_with(|| {
+                // The client already has vanilla events. Read shipped overrides, if any.
+                let mut entries: Map<String, Value> = if namespace == "minecraft" {
+                    Map::new()
+                } else {
+                    self.read_jar_asset(namespace, &path)
+                        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+                        .unwrap_or_default()
+                };
+                if let Some(shipped) = shipped_asset(&path)
+                    .and_then(|file| read_shipped_asset(&file))
+                    .and_then(|bytes| serde_json::from_slice::<Map<String, Value>>(&bytes).ok())
+                {
+                    entries.extend(shipped);
+                }
+                entries
+            });
+            // Consume each definition once, including when sound events refer to each other.
+            let Some(event) = entries.remove(name) else {
+                continue;
+            };
+            for (reference, is_event) in sound_references(&event) {
+                if is_event {
+                    sounds.push(reference.to_owned());
+                } else {
+                    self.sound_file(reference, true);
+                }
+            }
+            selected
+                .entry(path.clone())
+                .or_insert_with(|| {
+                    self.files
+                        .get(&path)
+                        .and_then(|bytes| serde_json::from_slice(bytes).ok())
+                        .unwrap_or_default()
+                })
+                .insert(name.to_owned(), event);
+        }
+        for (path, entries) in selected {
+            self.json(&path, &Value::Object(entries))?;
+        }
+        Ok(())
+    }
+}
+
+fn mod_songs(roots: &[PathBuf]) -> BTreeMap<(String, String), Value> {
+    let mut songs = BTreeMap::new();
+    // Match Pumpkin's directory aliases and last-pack-wins order.
+    for root in roots {
+        for directory in ["jukebox_song", "jukebox_songs"] {
+            let mut ids = BTreeSet::new();
+            crate::resources::list_in_root(root, directory, &mut ids);
+            for id in ids {
+                let Some((namespace, path)) = id.split_once(':') else {
+                    continue;
+                };
+                let Some(name) = path
+                    .strip_prefix(directory)
+                    .and_then(|p| p.strip_suffix(".json"))
+                else {
+                    continue;
+                };
+                let file = root.join("data").join(namespace).join(path);
+                if let Some(song) =
+                    read_shipped_asset(&file).and_then(|bytes| serde_json::from_slice(&bytes).ok())
+                {
+                    songs.insert((namespace.to_owned(), name.to_owned()), song);
+                }
+            }
+        }
+    }
+    songs
+}
+
+fn translation_keys<'a>(text: &'a Value, keys: &mut HashSet<&'a str>) {
+    if let Some(key) = text["translate"].as_str() {
+        keys.insert(key);
+    }
+    if let Some(children) = text.as_array() {
+        for child in children {
+            translation_keys(child, keys);
+        }
+    } else if let Some(component) = text.as_object() {
+        for child in ["extra", "with", "separator"]
+            .into_iter()
+            .filter_map(|field| component.get(field))
+        {
+            translation_keys(child, keys);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::super::{
+        ASSET_ROOTS, Cursor, File, Pack, PoisonError, Read, SimpleFileOptions, Value, Write,
+        ZipArchive, ZipWriter, add_asset_root, fs, json,
+    };
+
+    #[test]
+    fn jukebox_pack_selects_release_jar_dependencies() -> Result<(), Box<dyn std::error::Error>> {
+        let root = std::env::temp_dir().join(format!("jukebox-pack-{}", uuid::Uuid::new_v4()));
+        let song_dir = root.join("data/disc_fixture/jukebox_song/album");
+        let lang_dir = root.join("assets/disc_fixture/lang");
+        fs::create_dir_all(&song_dir)?;
+        fs::create_dir_all(&lang_dir)?;
+        fs::write(
+            song_dir.join("single.json"),
+            br#"{
+            "sound_event":{"sound_id":"disc_fixture:music.single"},
+            "description":{"translate":"disc.title","with":[{"translate":"disc.artist"}]},
+            "length_in_seconds":5,"comparator_output":3
+        }"#,
+        )?;
+        fs::write(
+            song_dir.join("extra.json"),
+            br#"{"sound_event":"disc_fixture:music.extra","description":"Extra",
+                "length_in_seconds":5,"comparator_output":3}"#,
+        )?;
+        let audio_dir = root.join("assets/disc_audio/sounds");
+        fs::create_dir_all(&audio_dir)?;
+        fs::write(audio_dir.join("shipped.ogg"), b"shipped track")?;
+        fs::write(
+            lang_dir.join("en_us.json"),
+            br#"{"disc.title":"Shipped title"}"#,
+        )?;
+        fs::write(
+            root.join("assets/disc_fixture/sounds.json"),
+            br#"{
+            "music.extra":{"sounds":["disc_audio:shipped"]}
+        }"#,
+        )?;
+        let event = json!({"sounds":[{"name":"disc_audio:single","type":"event","stream":true}]});
+        let alias = json!({"sounds":[{"name":"disc_audio:tracks/single","stream":true}]});
+        let jar = root.join("release.jar");
+        write_release_jar(&jar, &event, &alias)?;
+
+        let mut pack = Pack::default();
+        for namespace in ["disc_fixture", "disc_audio"] {
+            pack.jars
+                .insert(namespace.into(), Some(ZipArchive::new(File::open(&jar)?)?));
+        }
+        add_asset_root(root.clone());
+        pack.sounds("disc_fixture");
+        let result = pack.jukebox_assets(std::slice::from_ref(&root));
+        ASSET_ROOTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|path| path != &root);
+        let bytes = pack.zip()?;
+        drop(pack);
+        fs::remove_dir_all(root)?;
+        result?;
+
+        let mut zip = ZipArchive::new(Cursor::new(bytes))?;
+        let mut json_file = |path: &str| -> Result<Value, Box<dyn std::error::Error>> {
+            Ok(serde_json::from_reader(zip.by_name(path)?)?)
+        };
+        assert_eq!(
+            json_file("assets/disc_fixture/sounds.json")?,
+            json!({
+                "music.single":event,
+                "music.extra":{"sounds":["disc_audio:shipped"]}
+            })
+        );
+        assert_eq!(
+            json_file("assets/disc_audio/sounds.json")?,
+            json!({"single":alias})
+        );
+        assert_eq!(
+            json_file("assets/disc_fixture/lang/en_us.json")?,
+            json!({
+                "disc.title":"Shipped title","disc.artist":"Jar artist"
+            })
+        );
+        assert_eq!(
+            json_file("assets/disc_fixture/lang/de_de.json")?,
+            json!({"disc.title":"Jar German title"})
+        );
+        let mut audio = Vec::new();
+        zip.by_name("assets/disc_audio/sounds/tracks/single.ogg")?
+            .read_to_end(&mut audio)?;
+        assert_eq!(audio, b"fixture track");
+        audio.clear();
+        zip.by_name("assets/disc_audio/sounds/shipped.ogg")?
+            .read_to_end(&mut audio)?;
+        assert_eq!(audio, b"shipped track");
+        assert!(zip.by_name("assets/disc_audio/sounds/other.ogg").is_err());
+        Ok(())
+    }
+
+    fn write_release_jar(
+        jar: &Path,
+        event: &Value,
+        alias: &Value,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let mut zip = ZipWriter::new(File::create(jar)?);
+        let sounds = serde_json::to_vec(&json!({
+            "music.single":event,
+            "music.extra":{"sounds":["disc_audio:other"]},
+            "unrelated":{"sounds":["disc_audio:other"]}
+        }))?;
+        let aliases = serde_json::to_vec(&json!({"single":alias}))?;
+        for (path, bytes) in [
+            ("assets/disc_fixture/sounds.json", sounds.as_slice()),
+            ("assets/disc_audio/sounds.json", aliases.as_slice()),
+            (
+                "assets/disc_fixture/lang/en_us.json",
+                br#"{"disc.title":"Jar title","disc.artist":"Jar artist","unrelated":"Omit"}"#,
+            ),
+            (
+                "assets/disc_fixture/lang/de_de.json",
+                br#"{"disc.title":"Jar German title"}"#,
+            ),
+            (
+                "assets/disc_audio/sounds/tracks/single.ogg",
+                b"fixture track",
+            ),
+            ("assets/disc_audio/sounds/other.ogg", b"unrelated track"),
+            ("assets/disc_audio/sounds/shipped.ogg", b"jar track"),
+        ] {
+            zip.start_file(path, SimpleFileOptions::default())?;
+            zip.write_all(bytes)?;
+        }
+        zip.finish()?;
+        Ok(())
+    }
+}

@@ -11,6 +11,7 @@ mod cachalot_echo;
 mod cachalot_whale;
 mod caiman;
 mod catfish;
+mod centipede;
 mod comb_jelly;
 pub mod config;
 mod cosmaw;
@@ -92,6 +93,7 @@ mod rocky_roller;
 mod sculk_boomer;
 mod sea_bear;
 mod seagull;
+mod seal;
 mod shoebill;
 mod skelewag;
 mod skreecher;
@@ -273,6 +275,10 @@ fn hurt(
         platypus::poison(world, mob);
         return;
     }
+    if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(seal::KIND) {
+        seal::hurt(world, mob);
+        return;
+    }
     insects::roach_hurt(mob);
     let (Ok(mobs), Ok(ai), Ok(entities), Ok(health), Some(view), Some(now)) = (
         mobs::require(),
@@ -436,6 +442,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if mudskipper::owns(key) {
         return mudskipper::goal(phase, key, world, mob);
     }
+    if seal::owns(key) {
+        return seal::goal(phase, key, world, mob);
+    }
     if devils_hole_pupfish::owns(key) {
         return devils_hole_pupfish::goal(phase, key, world, mob);
     }
@@ -535,6 +544,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if moose::owns(key) {
         return moose::goal(phase, key, world, mob);
+    }
+    if centipede::owns(key) {
+        return centipede::goal(phase, key, world, mob);
     }
     if tusklin::owns(key) {
         return tusklin::goal(phase, key, world, mob);
@@ -846,6 +858,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == moose::KIND {
         return moose::spawn_rule(world, check);
     }
+    if check.kind == centipede::KIND {
+        return centipede::spawn_rule(world, check);
+    }
     if check.kind == tusklin::KIND {
         return tusklin::spawn_rule(world, check);
     }
@@ -881,6 +896,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     }
     if check.kind == platypus::KIND {
         return platypus::spawn_rule(world, check);
+    }
+    if check.kind == seal::KIND {
+        return seal::spawn_rule(world, check);
     }
     if check.kind == terrapin::KIND {
         return terrapin::spawn_rule(world, check);
@@ -980,6 +998,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
         Some(moose::KIND) => moose::hurt(world, mob, amount),
+        Some(centipede::KIND) => damage != "minecraft:in_wall",
         Some(rain_frog::KIND) => rain_frog::hurt(world, mob, damage, amount),
         Some(anteater::KIND) => anteater::hurt_allowed(world),
         Some(cachalot_whale::KIND) => cachalot_whale::hurt_allowed(damage),
@@ -1103,6 +1122,7 @@ impl Mod for AlexsMobs {
         tiger::require()?;
         bison::require()?;
         moose::require()?;
+        centipede::require()?;
         tusklin::require()?;
         laviathan::require()?;
         froststalker::require()?;
@@ -1117,6 +1137,7 @@ impl Mod for AlexsMobs {
         straddler::require()?;
         stradpole::require()?;
         platypus::require()?;
+        seal::require()?;
         terrapin::require()?;
         devils_hole_pupfish::require()?;
         catfish::require()?;
@@ -1235,6 +1256,7 @@ impl Mod for AlexsMobs {
         tiger::register(reg)?;
         bison::register(reg)?;
         moose::register(reg)?;
+        centipede::register(reg)?;
         tusklin::register(reg)?;
         laviathan::register(reg)?;
         froststalker::register(reg)?;
@@ -1249,6 +1271,7 @@ impl Mod for AlexsMobs {
         straddler::register(reg)?;
         stradpole::register(reg)?;
         platypus::register(reg)?;
+        seal::register(reg)?;
         terrapin::register(reg)?;
         devils_hole_pupfish::register(reg)?;
         catfish::register(reg)?;
@@ -1560,6 +1583,9 @@ mod tests {
             moose::TARGET,
             moose::MELEE,
             moose::JOSTLE,
+            centipede::TARGET,
+            centipede::MELEE,
+            centipede::FLEE_LIGHT,
             tusklin::TARGET,
             tusklin::MELEE,
             laviathan::PANIC,
@@ -1700,6 +1726,13 @@ mod tests {
             mudskipper::TEMPT,
             mudskipper::DISPLAY,
             mudskipper::WANDER,
+            seal::BASK,
+            seal::WATER,
+            seal::PANIC,
+            seal::AVOID,
+            seal::TEMPT,
+            seal::DIVE,
+            seal::PICKUP,
             mungus::TEMPT,
             mungus::BEAM,
             mungus::ITEMS,

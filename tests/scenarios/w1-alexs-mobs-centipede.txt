@@ -1,0 +1,34 @@
+# Cave centipede egg, attributes, suffocation immunity and successful poison bite.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+cmd fill 1015 104 1015 1035 104 1035 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1015 105 1015 1035 110 1035 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd gamemode survival tester
+cmd tick freeze
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_centipede
+await-cmd 10 following entity data: "alexsmobs:spawn_egg_centipede" && data get entity tester Inventory[{Slot:0b}].id
+bot use 1024 104 1026 up
+await-cmd 10 following entity data: "alexsmobs:centipede_head" && data get entity @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"alexsmobs:centipede_head"}}},limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"alexsmobs:centipede_head"}}},limit=1] add centipede_fixture
+await 5 Added tag
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36
+await-cmd 5 following entity data: 35f$ && data get entity @e[tag=centipede_fixture,limit=1] Health
+cmd damage @e[tag=centipede_fixture,limit=1] 5 minecraft:in_wall
+await-cmd 5 following entity data: 35f$ && data get entity @e[tag=centipede_fixture,limit=1] Health
+cmd damage @e[tag=centipede_fixture,limit=1] 1 minecraft:mob_attack by tester
+cmd tick unfreeze
+await-cmd 15 following entity data: .*minecraft:poison.* && data get entity tester active_effects
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

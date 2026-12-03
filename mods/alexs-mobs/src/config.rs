@@ -220,6 +220,7 @@ pub fn spawn_allowed(kind: &str) -> bool {
             super::spectre::KIND => 5,
             super::stradpole::KIND => 3,
             super::dropbear::KIND => 1,
+            super::centipede::KIND => 1,
             super::enderiophage::KIND => 2,
             super::catfish::KIND => 2,
             super::murmur::KIND => 1,

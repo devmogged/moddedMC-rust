@@ -32,11 +32,14 @@ const PATROL_DISTANCE: f64 = 20.0;
 // Java compares squared distance directly to 9 and 7.
 const FOLLOW_START_SQUARED: f64 = 9.0;
 const FOLLOW_STOP_SQUARED: f64 = 7.0;
-const HOLD_DISTANCE: f64 = 1.5;
+// RecruitHoldPosGoal.java:38–46 compares squared distance to 0.3.
+const HOLD_DISTANCE_SQUARED: f64 = 0.3;
+const RETURN_DISTANCE: f64 = 1.5;
 const TARGET_RANGE: f64 = 18.0;
 const MAX_ATTACK_INTERVAL: u64 = 20;
 
 static LAST_ATTACK: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
+static BOW_DRAW: OnceLock<Mutex<HashMap<i32, BowDraw>>> = OnceLock::new();
 static WANDER_MEMORY: OnceLock<Mutex<HashMap<i32, WanderMemory>>> = OnceLock::new();
 
 struct WanderMemory {
@@ -95,6 +98,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
 }
 
 pub fn clear(id: i32) {
+    clear_bow_draw(id);
     if let Some(map) = LAST_ATTACK.get() {
         map.lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -128,6 +132,22 @@ fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
         .zip(b)
         .map(|(left, right)| (left - right).powi(2))
         .sum::<f64>()
+}
+
+fn at_order_anchor(state: &Recruit, position: [f64; 3]) -> bool {
+    if state.order == Order::Return {
+        near(position, state.anchor, RETURN_DISTANCE)
+    } else {
+        distance_squared(position, state.anchor) < HOLD_DISTANCE_SQUARED
+    }
+}
+
+// RecruitMeleeAttackGoal.java:134–143 limits hold-position melee targets
+// to strictly less than 20 blocks from the saved post.
+fn within_melee_post(state: &Recruit, target: [f64; 3]) -> bool {
+    state.is_ranged_weapon()
+        || !matches!(state.order, Order::Hold | Order::HoldHere)
+        || distance_squared(state.anchor, target) < 400.0
 }
 
 /// Spread a squad into a deterministic low-density ring around its leader.
@@ -322,7 +342,7 @@ fn target_retention(state: &Recruit) -> f64 {
     }
 }
 
-fn visible_target(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
+fn visible_target(world: World<'_>, mob: Entity<'_>, state: &Recruit, id: i32) -> bool {
     let Some(mut eyes) = mob.view().map(|view| view.position) else {
         return false;
     };
@@ -333,6 +353,9 @@ fn visible_target(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
                 let Some(mut target_eyes) = enemy.view().map(|view| view.position) else {
                     return false;
                 };
+                if !within_melee_post(state, target_eyes) {
+                    return false;
+                }
                 target_eyes[1] += enemy.eye_height().unwrap_or(1.62);
                 line_of_sight(world, eyes, target_eyes)
             })
@@ -353,7 +376,7 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
     }
     if let Some((attacker, _)) = ai.last_hurt_by(mob)
         && can_attack(state, world, attacker)
-        && visible_target(world, mob, attacker)
+        && visible_target(world, mob, state, attacker)
     {
         return Some(attacker);
     }
@@ -364,7 +387,7 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
             .with_entity(world, owner_id, |e| ai.last_hurt_by(e).map(|(id, _)| id))
             .flatten()
         && can_attack(state, world, attacker)
-        && visible_target(world, mob, attacker)
+        && visible_target(world, mob, state, attacker)
     {
         return Some(attacker);
     }
@@ -395,7 +418,7 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
                 .flatten()
         })
         .filter(|(_, pos)| near(search_center, *pos, radius))
-        .filter(|(id, _)| visible_target(world, mob, *id))
+        .filter(|(id, _)| visible_target(world, mob, state, *id))
         .min_by(|(_, a), (_, b)| {
             let d = |pos: &[f64; 3]| {
                 pos.iter()
@@ -447,10 +470,9 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                         .with_entity(world, target, |e| e.view().map(|v| v.position))
                         .flatten()
                 });
-                if center
-                    .zip(enemy)
-                    .is_some_and(|(a, b)| near(a, b, target_retention(state)))
-                {
+                if center.zip(enemy).is_some_and(|(a, b)| {
+                    near(a, b, target_retention(state)) && within_melee_post(state, b)
+                }) {
                     return false;
                 }
             }
@@ -524,11 +546,53 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
     }
 }
 
+// RecruitRangedBowAttackGoal.java:140–156: wait the distance-based interval,
+// then draw for at least 20 ticks before releasing a shot.
+#[derive(Default)]
+struct BowDraw {
+    target: Option<i32>,
+    next_draw: u64,
+    started: Option<u64>,
+}
+
+impl BowDraw {
+    fn tick(&mut self, target: i32, now: u64, interval: u64, has_ammo: bool) -> bool {
+        if self.target != Some(target) {
+            *self = Self {
+                target: Some(target),
+                ..Self::default()
+            };
+        }
+        if let Some(started) = self.started {
+            if !has_ammo {
+                self.started = None;
+            } else if now.saturating_sub(started) >= 20 {
+                self.started = None;
+                self.next_draw = now.saturating_add(interval);
+                return true;
+            }
+        } else if now >= self.next_draw && has_ammo {
+            self.started = Some(now);
+        }
+        false
+    }
+}
+
+fn clear_bow_draw(id: i32) {
+    if let Some(draws) = BOW_DRAW.get() {
+        draws
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
+}
+
 fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
     };
     if phase == goal_phase::STOP {
+        clear_bow_draw(mob.id());
         ai.stop(mob);
         return false;
     }
@@ -552,6 +616,13 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     let Some((enemy, enemy_eye)) = enemy_pos else {
         return false;
     };
+    if !within_melee_post(state, enemy) {
+        let _ = ai.set_target(world, mob, None);
+        if phase == goal_phase::TICK {
+            ai.stop(mob);
+        }
+        return false;
+    }
     let distance = pos
         .iter()
         .zip(enemy)
@@ -588,19 +659,39 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 } else {
                     ai.stop(mob);
                 }
-                let last = LAST_ATTACK.get_or_init(|| Mutex::new(HashMap::new()));
-                let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
                 let now = tick_count();
-                if last.get(&mob.id()).is_none_or(|previous| {
-                    now.saturating_sub(*previous) >= crate::ranged::interval(state.class, distance)
-                }) {
-                    last.insert(mob.id(), now);
-                    drop(last);
+                let interval = crate::ranged::interval(state.class, distance);
+                let ready = if state.class == Class::Crossbowman {
+                    clear_bow_draw(mob.id());
+                    let last = LAST_ATTACK.get_or_init(|| Mutex::new(HashMap::new()));
+                    let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+                    if last
+                        .get(&mob.id())
+                        .is_none_or(|previous| now.saturating_sub(*previous) >= interval)
+                    {
+                        last.insert(mob.id(), now);
+                        true
+                    } else {
+                        false
+                    }
+                } else {
+                    let has_ammo = crate::ammo::available(state, crate::config::require_arrows());
+                    BOW_DRAW
+                        .get_or_init(|| Mutex::new(HashMap::new()))
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .entry(mob.id())
+                        .or_default()
+                        .tick(target, now, interval - 20, has_ammo)
+                };
+                if ready {
                     crate::ranged::fire(world, mob, target, state);
                 }
             } else if distance > attack_distance {
+                clear_bow_draw(mob.id());
                 let _ = ai.walk_to(mob, enemy, if distance > 8. { 1.2 } else { 1.0 });
             } else {
+                clear_bow_draw(mob.id());
                 ai.stop(mob);
                 let last = LAST_ATTACK.get_or_init(|| Mutex::new(HashMap::new()));
                 let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
@@ -689,11 +780,9 @@ fn wander(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
     }
     let home = state.anchor;
     match phase {
-        goal_phase::CAN_START | goal_phase::CONTINUE => {
-            state.order == Order::Return
-                || !near(current, home, HOLD_DISTANCE)
-                || (phase == goal_phase::CONTINUE && ai.navigating(mob))
-        }
+        // Hold owns the movement goal even when already at the post, as in
+        // RecruitHoldPosGoal.java:26–36; lower-priority wandering must wait.
+        goal_phase::CAN_START | goal_phase::CONTINUE => true,
         goal_phase::START | goal_phase::TICK => {
             if let Some(memory) = WANDER_MEMORY.get() {
                 memory
@@ -701,7 +790,7 @@ fn wander(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
                     .unwrap_or_else(PoisonError::into_inner)
                     .remove(&mob.id());
             }
-            if !near(current, home, HOLD_DISTANCE) {
+            if !at_order_anchor(state, current) {
                 if phase == goal_phase::START || tick_count().is_multiple_of(10) {
                     let _ = ai.walk_to(mob, home, 1.0);
                 }
@@ -741,6 +830,33 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bow_draw_waits_for_full_charge_and_distance_delay() {
+        // RecruitRangedBowAttackGoal.java:145–156; NomadAttackAI.java:126–137.
+        let mut draw = BowDraw::default();
+        let delay = crate::ranged::interval(Class::Bowman, 44.) - 20;
+        for now in 100..120 {
+            assert!(!draw.tick(1, now, delay, true));
+        }
+        assert!(draw.tick(1, 120, delay, true));
+        for now in 121..160 {
+            assert!(!draw.tick(1, now, delay, true));
+        }
+        assert!(draw.tick(1, 160, delay, true));
+    }
+
+    #[test]
+    fn bow_draw_restarts_after_ammunition_loss_or_target_change() {
+        // RecruitRangedBowAttackGoal.java:98–105,145–156.
+        let mut draw = BowDraw::default();
+        assert!(!draw.tick(1, 0, 10, true));
+        assert!(!draw.tick(1, 19, 10, false));
+        assert!(!draw.tick(1, 20, 10, true));
+        assert!(!draw.tick(2, 39, 10, true));
+        assert!(!draw.tick(2, 58, 10, true));
+        assert!(draw.tick(2, 59, 10, true));
+    }
 
     #[test]
     fn aggression_never_flags_passive_villagers_or_players_as_hostile() {
@@ -804,6 +920,26 @@ mod tests {
             FOLLOW_START_SQUARED
         );
         assert!(distance_squared([0., 64., 0.], [2.5, 64., 0.]) < FOLLOW_STOP_SQUARED);
+    }
+
+    #[test]
+    fn hold_orders_correct_small_displacements_and_bound_melee_pursuit() {
+        let home = [0., 64., 0.];
+        let mut soldier = Recruit::new(Class::Recruit, home);
+        for order in [Order::Hold, Order::HoldHere] {
+            soldier.order = order;
+            // RecruitHoldPosGoal.java:38–46 uses a squared 0.3 threshold.
+            assert!(at_order_anchor(&soldier, [0.5, 64., 0.]));
+            assert!(!at_order_anchor(&soldier, [0.6, 64., 0.]));
+            // RecruitMeleeAttackGoal.java:134–143 uses a strict squared 400 leash.
+            assert!(within_melee_post(&soldier, [19.99, 64., 0.]));
+            assert!(!within_melee_post(&soldier, [20., 64., 0.]));
+            assert!(!within_melee_post(&soldier, [0., 84., 0.]));
+        }
+        soldier.order = Order::Follow;
+        assert!(within_melee_post(&soldier, [21., 64., 0.]));
+        soldier.order = Order::Return;
+        assert!(at_order_anchor(&soldier, [1., 64., 0.]));
     }
 
     #[test]

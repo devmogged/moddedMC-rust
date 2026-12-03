@@ -133,7 +133,8 @@ action in `free_text_actions` and validate each value before committing the edit
 The elevator contact uses this to save both floor names and the door setting
 together. Layouts may crop their background with `backgroundU`, `backgroundV`,
 `backgroundWidth` and `backgroundHeight`, and crop named atlases with `u`, `v`,
-`textureWidth` and `textureHeight`.
+`textureWidth` and `textureHeight`. Forms can draw up to four item model icons
+from the loaded pack, each with a `model` ID, `x`, `y` and square `size`.
 
 ## Pack wave overlays (version 3)
 

@@ -88,7 +88,7 @@ Do not report any tests run until their actual output is inspected.
 1. Add **entity/player durable transfer transaction journal** to make
    conscription, dismissal and payment crash-atomic across saves. The mod's
    synchronous spawn→state→discard→emerald-shrink still has a crash window.
-2. Extend ballistic combat with target leads, charge stages, full vanilla
+2. Extend ballistic combat with target leads, native item-use animation, crossbow charge stages, full vanilla
    enchantment and tipped/spectral arrow effects, and recoverable arrows.
    BowmanEntity.java:185–190 and CrossbowWeapon.java:154–157 allow pickup
    only when ammunition is consumed. The existing controlled-arrow lease
@@ -148,8 +148,12 @@ Do not report any tests run until their actual output is inspected.
   uses a 20-block land restriction and chooses new destinations every 200–249
   ticks. The port retains a separate transient wander origin and the saved
   hold/return anchor. Its deterministic planar destinations are a fallback
-  for the source's terrain-aware random positions, and the 1.5-block hold
-  tolerance remains wider than the source's 0.3 squared distance threshold.
+  for the source's terrain-aware random positions. Hold orders reserve the
+  movement goal at the post and correct displacement at the source's squared
+  distance threshold of 0.3 (`RecruitHoldPosGoal.java:26–46`). Melee target
+  acquisition and pursuit stay strictly within squared distance 400 of the
+  saved hold position (`RecruitMeleeAttackGoal.java:134–143`); targets crossing
+  that boundary are released. Return retains its separate 1.5-block tolerance.
 - Equipment records encode full stack NBT, not just armor values; their six
   slots and original-villager snapshot fit within the 64 KiB host state limit
   (60,000 + 6 × 512 + 98 bytes). The crash scenario now verifies an equipped
@@ -165,6 +169,61 @@ Do not report any tests run until their actual output is inspected.
   does not prove the entity region write was flushed to disk. Fix and verify
   that generic durability barrier before declaring crash recovery complete;
   do not add a delay before the crash in the scenario.
+
+### Shield and typed ammunition parity
+
+- Bowmen and nomads now wait a full 20 ticks before their first shot and
+  after each distance-dependent cooldown (`RecruitRangedBowAttackGoal.java:98–105,140–156`,
+  `NomadAttackAI.java:126–137`). The draw is transient and cancelled on
+  goal stop, target changes, melee fallback or lost ammunition. Native bow
+  draw animation still requires synchronized hand-stack/item-use support;
+  crossbows retain their existing 80-tick interval.
+
+- Shield policy follows `UseShield.java:26-96`: forced blocking ignores
+  following, move orders and cooldown, but still requires a shield and no
+  swing. Normal blocking requires a self-targeting threat; ranged distance
+  must exceed 1.5 times squared reach, melee distance must be strictly below
+  120 (70 for mounted horsemen). Native item-use start/tick/stop sets
+  movement speed to 0.12/0.16/0.3. Shield-disable cooldown is 100 ticks for
+  shieldmen and their horseman subclass (`RecruitShieldmanEntity.java:41-43`,
+  `HorsemanEntity.java:37`), 200 otherwise (`AbstractRecruitEntity.java:610-612`).
+  `AbstractRecruitEntity.java:1389,1777-1803,1850-1870` wears the offhand
+  shield one point per invocation (including the pre-hurt invocation),
+  replaces a broken shield from inventory, and stops use when disabled.
+  The pre-hurt callback delegates wear to native stack damage only if the
+  host reports actual blocking; it never cancels damage.
+- Missing host operation: expose mob hand-stack get/set and synchronized
+  native start/stop use, swing/active-hand/use-time observations, target
+  weapon/charged-crossbow and shield-block/disable capabilities, and
+  native shield-block resolution (direction, damage-type bypass, blocked
+  amount, disable and wear callbacks). The carrier must use the actual
+  persisted offhand stack with the vanilla shield delay, wear, break event
+  and cooldown; reconcile native changes atomically with recruit state.
+  Until then the raise/lower policy is unit-tested but not a live shield
+  goal; the pre-hurt callback cannot activate blocking itself. The source
+  forced order, second wear invocation and inventory replacement remain
+  blocked.
+- `BowmanEntity.java:155-163,216-224` passes the selected projectile stack
+  to vanilla, inherited by nomads (`NomadEntity.java:36`).
+  `CrossbowWeapon.java:58-60,136-155` explicitly constructs a plain arrow:
+  no separate bolt or firework projectile is fired. Bowmen/nomads can
+  receive one special arrow in their persisted offhand slot. Controlled
+  shots snapshot the effects at launch; spectral arrows apply 200 ticks
+  of Glowing, and timed tipped effects apply at reduced arrow duration
+  after an accepted hostile hit. The controlled carrier remains a plain
+  arrow. `AbstractInventoryEntity.java:375-392` consumes the first stack
+  tagged as arrows. With required ammunition, the port debits the single
+  offhand arrow before its plain reserve (except with Infinity); full
+  inventory selection and multiple typed stacks still need inventory support.
+- Missing host operation: extend controlled arrow spawn to accept complete
+  ammunition stack NBT and weapon context, select the native arrow entity
+  type/appearance and retain the controlled lease; expose native arrow
+  post-hurt effects (including instantaneous effects, undead reversal,
+  source attribution, custom effect flags and duration rules) for the
+  original stack only after accepted damage. The host's existing
+  `potion_effects` inspection exposes only id, duration and amplifier;
+  instant effects are not emulated. Native projectile impacts must remain
+  suppressed until recruit friendly-fire filtering has accepted the hit.
 
 Keep the module's Rust source and fixtures independent from unrelated
 workers; do not edit shared host code from this scope. Report exact Cargo

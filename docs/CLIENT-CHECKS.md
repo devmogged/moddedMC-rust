@@ -173,7 +173,7 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 ## Quark Endermosh record (issue #270; pending manual execution)
 
-- **[review]** Supply the Quark 4.1-489 release assets. Compare the record icon, rare tooltip, nonstacking behavior, song description and 189.4-second sound with the original. Insert in survival, expect one item consumed and comparator strength 14; restart, eject and recover the same record. The bot verified insertion, comparator, identity and ejection after restart. Audible playback and translated song description require #996; End City acquisition requires #991. Optional dragon-fight music is still unimplemented.
+- **[review]** Supply the Quark 4.1-489 release assets. Compare the record icon, rarity, nonstacking behavior and full 189.4-second track with the original. The bot verified insertion, comparator strength 14, exact record identity and ejection after restart. `tests/client/quark-endermosh.txt` checks the translated tooltip and playback start using the release jar (#996). End City acquisition requires #991. Optional dragon-fight music is still unimplemented.
 
 ## Quark permafrost (issue #270; pending manual execution)
 
