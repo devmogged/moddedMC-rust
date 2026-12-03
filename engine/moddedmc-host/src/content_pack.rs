@@ -49,7 +49,7 @@ pub fn add_asset_root(root: PathBuf) {
 }
 
 pub struct Catalog {
-    pub manifest: [u8; 32],
+    pub manifest: Option<[u8; 32]>,
     pub zip_sha1: [u8; 20],
     pub zip_url: String,
 }
@@ -339,6 +339,7 @@ pub fn configure(
     );
     let zip_url = std::env::var("MODDEDMC_PACK_URL")
         .unwrap_or_else(|_| format!("http://{{host}}:{port}{path}"));
+    let mut offered_manifest = None;
     if let Some((manifest, blobs)) = pack.catalog(&pack_version)? {
         let manifest_hash: [u8; 32] = Sha256::digest(&manifest).into();
         let manifest = Bytes::from(manifest);
@@ -354,12 +355,13 @@ pub fn configure(
                     blobs.get(&hash).cloned().ok_or(StatusCode::NOT_FOUND)
                 }),
             );
-        let _ = CATALOG.set(Catalog {
-            manifest: manifest_hash,
-            zip_sha1,
-            zip_url: zip_url.clone(),
-        });
+        offered_manifest = Some(manifest_hash);
     }
+    let _ = CATALOG.set(Catalog {
+        manifest: offered_manifest,
+        zip_sha1,
+        zip_url: zip_url.clone(),
+    });
     let listener = tokio::net::TcpListener::from_std(listener)?;
     tokio::spawn(async move {
         if let Err(error) = axum::serve(listener, app).await {
