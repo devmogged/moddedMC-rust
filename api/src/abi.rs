@@ -1628,6 +1628,27 @@ pub struct FluidWorldV1Registry {
     pub registry_name: unsafe extern "C" fn(u32, Sink) -> bool,
 }
 
+#[repr(C)]
+pub struct FluidWorldV1Registration {
+    pub base: FluidWorldV1Registry,
+    /// Declare source and flowing registry names for a staged filled bucket item.
+    pub register_pair:
+        unsafe extern "C" fn(reg: Reg, source: Str, flowing: Str, bucket: Str) -> i32,
+    /// Lookup committed identities. Sink keys 0, 1 and 2 are source, flowing and bucket.
+    pub identity: unsafe extern "C" fn(id: Str, by_bucket: bool, out: Sink) -> bool,
+}
+
+#[test]
+fn fluid_world_registration_layout() {
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Registration, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(FluidWorldV1Registration, register_pair),
+        72
+    );
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Registration, identity), 80);
+    assert_eq!(size_of::<FluidWorldV1Registration>(), 88);
+}
+
 pub const ENTITIES: &str = "moddedmc:entities";
 
 /// An entity borrowed for one callback.
