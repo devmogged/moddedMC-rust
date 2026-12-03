@@ -886,6 +886,16 @@ a vanilla carrier. Replacing the spawner with a vanilla egg clears the custom
 kind. Custom baby geometry beyond the carrier's own age support requires the
 age/dimensions extension.
 
+`spawn(world, pos, stack)` (offset 16 on 64-bit) uses the serialized item stack
+format of `moddedmc:item_stacks` to spawn one creature at the center of the
+given loaded block, at its base Y coordinate. Require `SpawnEggs::require_spawn`
+at startup. The host resolves native egg type overrides and custom bindings
+and applies the native spawn-item initialization, name, variants and entity
+data without a player. Invalid stacks, privileged entity data, unloaded or
+out-of-bounds positions, peaceful restrictions and cancelled spawns return
+false. The operation never debits the stack: consume one egg only on true.
+Older hosts still support the registration-only prefix.
+
 ## Structure mobs (`moddedmc:structure_mobs` v1)
 
 Structure templates can name any registered mob by its namespaced id. The host creates

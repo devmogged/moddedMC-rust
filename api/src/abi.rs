@@ -4193,6 +4193,8 @@ pub struct SpawnEggsV1 {
     pub size: usize,
     /// Bind a staged custom spawn-egg item to a staged mob.
     pub bind: unsafe extern "C" fn(reg: Reg, item: Str, mob: Str) -> i32,
+    /// Spawn one creature from a serialized stack at a loaded block; never debit the stack.
+    pub spawn: unsafe extern "C" fn(world: WorldRef, pos: Pos, stack: Str) -> bool,
 }
 
 pub const ARROW_AMMO: &str = "moddedmc:arrow_ammo";
@@ -4342,6 +4344,13 @@ mod mobs_layout {
     fn mob_presentation_v1() {
         assert_eq!(offset_of!(MobPresentationV1, set), 8);
         assert_eq!(size_of::<MobPresentationV1>(), 16);
+    }
+
+    #[test]
+    fn spawn_eggs_v1() {
+        assert_eq!(offset_of!(SpawnEggsV1, bind), 8);
+        assert_eq!(offset_of!(SpawnEggsV1, spawn), 16);
+        assert_eq!(size_of::<SpawnEggsV1>(), 24);
     }
 
     #[test]
