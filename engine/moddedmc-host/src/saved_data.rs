@@ -1544,6 +1544,7 @@ mod tests {
         use pumpkin_core::data::player_server::ServerPlayerData;
         use pumpkin_data::{item::Item, item_stack::ItemStack};
         use std::time::Duration;
+        use uuid::Uuid;
 
         struct StorageWithOutput<'a> {
             player: PlayerStorage<'a>,
@@ -1578,6 +1579,7 @@ mod tests {
             let mut image = Image::from_nbt(player, &nbt).unwrap();
             image.slots[..36].fill(ItemStack::new(64, &Item::STONE));
             image.slots[0] = ItemStack::new(61, &Item::DIAMOND);
+            image.revision = 1;
             image.write_nbt(&mut nbt).unwrap();
             let storage = ServerPlayerData::new(player_path.clone(), Duration::from_secs(60), true);
             storage.save_menu_snapshot(&player, None, nbt).unwrap();
@@ -1631,7 +1633,7 @@ mod tests {
             let after = adapter.read(&Target::Player(player)).unwrap().unwrap();
             let image = Image::decode(player, &after).unwrap();
             assert_eq!(image.slots[0].item_count, 64);
-            assert_eq!(image.revision, 1);
+            assert_eq!(image.revision, 2);
             let settled = decode(&std::fs::read(&path)?).unwrap();
             assert_eq!(settled.len(), 2);
             assert_eq!(settled.get(owner), Some(&Vec::new()));
