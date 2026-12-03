@@ -293,6 +293,8 @@ struct Runtime {
     engagement: u64,
     repath: u64,
     next_burrow: u64,
+    burrow_retreat_ticks: u64,
+    burrow_route_progress: Option<([f64; 3], u64)>,
     last_target: Option<i32>,
     opener_used: bool,
     water: water::Course,
@@ -1433,6 +1435,26 @@ fn burrow_arrival_radius(width: f64) -> f64 {
     (width * 0.75).max(1.5)
 }
 
+fn burrow_approach_chance(stalled: bool, pressured: bool, retreat_ticks: u64, gap: f64) -> u64 {
+    if stalled {
+        100
+    } else if pressured || retreat_ticks >= 20 {
+        70
+    } else if gap >= 16.0 {
+        30
+    } else {
+        0
+    }
+}
+
+fn burrow_retreat_ticks(previous: u64, away_speed: f64) -> u64 {
+    if away_speed >= 0.07 {
+        (previous + 1).min(60)
+    } else {
+        previous.saturating_sub(2)
+    }
+}
+
 // Return (burst exit, quiet exit). A hidden target can be pursued only
 // toward its last visible ground anchor.
 fn burrow_pursuit_exit(
@@ -1494,7 +1516,7 @@ fn melee_choice(m: Medium, gap: f64, prey: bool, retreat: bool, roll: u64) -> Op
 #[allow(clippy::too_many_arguments)]
 fn choose(
     s: &Saved,
-    rt: &Runtime,
+    rt: &mut Runtime,
     m: Medium,
     gap: f64,
     visible: bool,
@@ -1503,6 +1525,8 @@ fn choose(
     time: i64,
     poison_allowed: bool,
     burrow_target_grounded: bool,
+    burrow_pressured: bool,
+    burrow_route_stalled: bool,
 ) -> Option<Attack> {
     if time < s.cadence || !visible {
         return None;
@@ -1519,10 +1543,18 @@ fn choose(
         && (8.0..=40.0).contains(&gap)
         && tick_count() >= rt.next_burrow
         && ready(Attack::Burrow)
-        && (retreat || gap >= 16.0)
-        && crate::ai::random(100) < if retreat { 70 } else { 30 }
     {
-        return Some(Attack::Burrow);
+        rt.next_burrow = tick_count() + 20;
+        if crate::ai::random(100)
+            < burrow_approach_chance(
+                burrow_route_stalled,
+                burrow_pressured,
+                rt.burrow_retreat_ticks,
+                gap,
+            )
+        {
+            return Some(Attack::Burrow);
+        }
     }
     if (7.0..=37.0).contains(&gap)
         && ready(Attack::Breath)
@@ -1866,6 +1898,8 @@ fn tick_combat(
             rt.last_target = Some(id);
             rt.engagement = tick_count();
             rt.opener_used = false;
+            rt.burrow_retreat_ticks = 0;
+            rt.burrow_route_progress = None;
         }
         ai.look_at(mob, center);
         if m != Medium::Air {
@@ -1931,6 +1965,37 @@ fn tick_combat(
     let s = saved(mob);
     let poison_allowed = poison_allowed(world, mob, id);
     let anchor = crate::combat::air::movement_view(world, id, v);
+    let horizontal = unit([
+        anchor.position[0] - view.position[0],
+        0.0,
+        anchor.position[2] - view.position[2],
+    ]);
+    let away_speed = horizontal[0] * anchor.motion[0] + horizontal[2] * anchor.motion[2];
+    rt.burrow_retreat_ticks = if m == Medium::Ground && visible {
+        burrow_retreat_ticks(rt.burrow_retreat_ticks, away_speed)
+    } else {
+        0
+    };
+    // shortcut: use progress during requested ground pursuit until the host
+    // exposes the Java brain's unreachable-path memory.
+    let tick = tick_count();
+    let route_stalled = if m == Medium::Ground
+        && gap >= 8.0
+        && let Some(progress) = rt.burrow_route_progress.as_mut()
+    {
+        if distance(view.position, progress.0) > 1.5 {
+            *progress = (view.position, tick);
+        }
+        tick.saturating_sub(progress.1) >= 24
+    } else {
+        rt.burrow_route_progress = None;
+        false
+    };
+    let time = now(world);
+    let pressured = MOBS
+        .get()
+        .and_then(|m| m.last_hurt_by_mob(mob))
+        .is_some_and(|(_, stamp)| (0..40).contains(&time.saturating_sub(stamp)));
     let burrow_target_grounded = view.on_ground
         && !mob
             .water_contact()
@@ -1970,11 +2035,14 @@ fn tick_combat(
                 now(world),
                 poison_allowed,
                 burrow_target_grounded,
+                pressured,
+                route_stalled,
             )
         })
         .flatten()
     {
         start(world, mob, rt, a, id, m, view);
+        rt.burrow_route_progress = None;
         ai.stop(mob);
         if m == Medium::Water && a.melee() {
             rt.water.hold_melee();
@@ -2016,7 +2084,14 @@ fn tick_combat(
                 .water_entry
                 .tick(world, mob, view, id, visible, tick_count())
         {
+            rt.burrow_route_progress = None;
             return;
+        }
+        if m == Medium::Ground && chase_gap > stop_gap {
+            rt.burrow_route_progress
+                .get_or_insert((view.position, tick));
+        } else {
+            rt.burrow_route_progress = None;
         }
         chase(world, mob, rt, view, at, m, chase_gap, false, stop_gap);
     }
@@ -4323,6 +4398,19 @@ mod tests {
         assert_eq!(state.energy, 0.2);
         assert_eq!(breath_duration(), 257);
     }
+    #[test]
+    fn burrow_approach_decisions_match_java_pressure_and_retreat_thresholds() {
+        assert_eq!(burrow_approach_chance(false, false, 19, 15.99), 0);
+        assert_eq!(burrow_approach_chance(false, false, 19, 16.0), 30);
+        assert_eq!(burrow_approach_chance(false, false, 20, 8.0), 70);
+        assert_eq!(burrow_approach_chance(false, true, 0, 8.0), 70);
+        assert_eq!(burrow_approach_chance(true, true, 0, 8.0), 100);
+        assert_eq!(burrow_retreat_ticks(19, 0.07), 20);
+        assert_eq!(burrow_retreat_ticks(20, 0.069), 18);
+        assert_eq!(burrow_retreat_ticks(60, 0.07), 60);
+        assert_eq!(burrow_retreat_ticks(1, 0.0), 0);
+    }
+
     #[test]
     fn burrow_requires_dry_ground_and_exits_at_java_thresholds() {
         assert!(burrow_approach_grounded(true, false, -6.0));
