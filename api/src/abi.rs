@@ -732,7 +732,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_use_living), 288);
         assert_eq!(offset_of!(InteractionV1, on_block_item_placed), 296);
         assert_eq!(offset_of!(InteractionV1, on_item_use_stages), 304);
-        assert_eq!(size_of::<InteractionV1>(), 312);
+        assert_eq!(offset_of!(InteractionV1, on_block_attack_start), 312);
+        assert_eq!(size_of::<InteractionV1>(), 320);
         assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
         assert_eq!(
             offset_of!(EquippedArchiveTransactionV1, compare_item_use),
@@ -2385,6 +2386,24 @@ pub struct InteractionV1 {
     pub on_block_item_placed: unsafe extern "C" fn(reg: Reg, callback: BlockItemPlacedFn) -> i32,
     /// Alternative to on_item_use; legacy callbacks never receive TICK.
     pub on_item_use_stages: unsafe extern "C" fn(reg: Reg, callback: ItemUseStagesFn) -> i32,
+    /// Global Java start-dig callback. True handles the attack and prevents mining.
+    pub on_block_attack_start: unsafe extern "C" fn(Reg, BlockAttackStartFn) -> i32,
+}
+
+/// Borrowed world, player and canonical main-hand stack NBT (empty for an empty hand).
+/// Face is the validated vanilla direction index. True suppresses native mining.
+pub type BlockAttackStartFn = unsafe extern "C" fn(*const BlockAttackStartContext) -> bool;
+
+/// Borrowed context for synchronous block attack dispatch.
+#[repr(C)]
+pub struct BlockAttackStartContext {
+    pub world: WorldRef,
+    pub player: EntityRef,
+    pub position: Pos,
+    pub state: u32,
+    pub face: u8,
+    pub stack: Str,
+    pub sneaking: bool,
 }
 
 /// The actor is null for dispenser use. True skips vanilla growth.

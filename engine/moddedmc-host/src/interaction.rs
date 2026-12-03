@@ -11,7 +11,10 @@ use pumpkin_core::{
     block::registry::BlockActionResult,
     entity::{
         EntityBase,
-        player::{Player, install_brewed_potion_hook, install_player_pre_attack_hook},
+        player::{
+            Player, install_block_attack_start_hook, install_brewed_potion_hook,
+            install_player_pre_attack_hook,
+        },
     },
     item::{ContentItemUse, ItemBehaviour, registry::install_content_behaviour},
     plugin::{
@@ -78,6 +81,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_use_living: crate::content::on_use_living,
     on_block_item_placed: crate::content::on_block_item_placed,
     on_item_use_stages: crate::content::on_item_use_stages,
+    on_block_attack_start,
 };
 
 fn timed_use_matches(
@@ -127,10 +131,27 @@ fn timed_use_stages_track_elapsed_and_reject_replaced_hands() {
 pub struct PreActions {
     mine: Option<abi::PreMineFn>,
     attack: Option<abi::PreAttackFn>,
+    block_attack_start: Option<abi::BlockAttackStartFn>,
 }
 
 static PRE_MINE_CALLBACKS: Mutex<Vec<abi::PreMineFn>> = Mutex::new(Vec::new());
 static PRE_ATTACK_CALLBACKS: Mutex<Vec<abi::PreAttackFn>> = Mutex::new(Vec::new());
+static BLOCK_ATTACK_START_CALLBACKS: Mutex<Vec<abi::BlockAttackStartFn>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_block_attack_start(
+    reg: abi::Reg,
+    callback: abi::BlockAttackStartFn,
+) -> i32 {
+    // SAFETY: reg is the active mod registration.
+    let slot = &mut unsafe { crate::native::staging(reg) }
+        .pre_actions
+        .block_attack_start;
+    if slot.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    abi::code::OK
+}
 
 unsafe extern "C" fn on_pre_mine(reg: abi::Reg, callback: abi::PreMineFn) -> i32 {
     // SAFETY: reg is the active mod registration.
@@ -153,6 +174,14 @@ unsafe extern "C" fn on_pre_attack(reg: abi::Reg, callback: abi::PreAttackFn) ->
 }
 
 pub fn register_pre_actions(actions: &PreActions) {
+    if let Some(callback) = actions.block_attack_start {
+        let mut callbacks = crate::lock(&BLOCK_ATTACK_START_CALLBACKS);
+        if callbacks.is_empty() && !install_block_attack_start_hook(dispatch_block_attack_start) {
+            tracing::error!("moddedmc: block attack start hook is already installed");
+        } else {
+            callbacks.push(callback);
+        }
+    }
     if let Some(callback) = actions.mine {
         crate::lock(&PRE_MINE_CALLBACKS).push(callback);
     }
@@ -164,6 +193,57 @@ pub fn register_pre_actions(actions: &PreActions) {
         }
         callbacks.push(callback);
     }
+}
+
+fn dispatch_block_attack_start(
+    player: &Player,
+    position: BlockPos,
+    state: &pumpkin_data::BlockState,
+    face: BlockDirection,
+) -> bool {
+    let callbacks = crate::lock(&BLOCK_ATTACK_START_CALLBACKS).clone();
+    if callbacks.is_empty() {
+        return false;
+    }
+    let world = player.world();
+    let held = player.inventory().held_item();
+    let bytes = held.to_nbt().map_or_else(Vec::new, |saved| {
+        pumpkin_nbt::Nbt::from(saved).write_canonical().to_vec()
+    });
+    let sneaking = player
+        .get_entity()
+        .sneaking
+        .load(std::sync::atomic::Ordering::Relaxed);
+    let entity: &dyn EntityBase = player;
+    // SAFETY: the world, player and snapshot bytes outlive the synchronous callbacks.
+    unsafe {
+        dispatch_block_attack_start_callbacks(
+            &callbacks,
+            abi::BlockAttackStartContext {
+                world: Arc::as_ptr(&world).cast(),
+                player: ptr::from_ref(&entity).cast(),
+                position: abi::Pos {
+                    x: position.0.x,
+                    y: position.0.y,
+                    z: position.0.z,
+                },
+                state: state.id.as_u32(),
+                face: face.to_index(),
+                stack: Str::new(&bytes),
+                sneaking,
+            },
+        )
+    }
+}
+
+unsafe fn dispatch_block_attack_start_callbacks(
+    callbacks: &[abi::BlockAttackStartFn],
+    context: abi::BlockAttackStartContext,
+) -> bool {
+    callbacks.iter().any(|callback| {
+        // SAFETY: the caller keeps the borrowed handles and bytes live for every callback.
+        unsafe { callback(&raw const context) }
+    })
 }
 
 pub fn attach_pre_mine(server: &Arc<Server>) {
@@ -263,6 +343,48 @@ unsafe fn dispatch_pre_attack_callbacks(
 mod pre_action_tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn block_attack_start_stops_at_first_handler() {
+        unsafe extern "C" fn pass(context: *const abi::BlockAttackStartContext) -> bool {
+            // SAFETY: the fixture passes a live context and counter.
+            let context = unsafe { &*context };
+            // SAFETY: the fixture stores the counter in the world handle.
+            let calls = unsafe { &*context.world.cast::<AtomicUsize>() };
+            calls.fetch_add(1, Ordering::Relaxed);
+            false
+        }
+        unsafe extern "C" fn handle(context: *const abi::BlockAttackStartContext) -> bool {
+            // SAFETY: the fixture passes a live context.
+            let context = unsafe { &*context };
+            // SAFETY: the fixture keeps the stack bytes alive.
+            let stack = unsafe { context.stack.bytes() };
+            context.position == (abi::Pos { x: 4, y: 65, z: -3 })
+                && context.state == 42
+                && context.face == 3
+                && context.sneaking
+                && stack == b"stack"
+        }
+        let calls = AtomicUsize::new(0);
+        let context = || abi::BlockAttackStartContext {
+            world: ptr::from_ref(&calls).cast(),
+            player: ptr::null(),
+            position: abi::Pos { x: 4, y: 65, z: -3 },
+            state: 42,
+            face: 3,
+            stack: Str::new(b"stack"),
+            sneaking: true,
+        };
+        // SAFETY: the fixture keeps the counter and bytes alive for both calls.
+        unsafe {
+            assert!(!dispatch_block_attack_start_callbacks(&[pass], context()));
+            assert!(dispatch_block_attack_start_callbacks(
+                &[pass, handle, pass],
+                context()
+            ));
+        }
+        assert_eq!(calls.load(Ordering::Relaxed), 2);
+    }
 
     #[test]
     #[allow(clippy::semicolon_if_nothing_returned)] // conflicts with the denied semicolon_outside_block
