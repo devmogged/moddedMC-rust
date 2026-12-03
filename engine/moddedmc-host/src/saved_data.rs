@@ -1287,6 +1287,107 @@ mod tests {
         )
     }
 
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn managed_menu_replacement_replays_exactly_once() -> std::io::Result<()> {
+        use pumpkin_inventory::wide_stack::WideStack;
+
+        for wide in [false, true] {
+            let root = std::env::temp_dir().join(format!("mmc-menu-mutate-{}", Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            let count = if wide { 1024 } else { 32 };
+            let moved = if wide { 512 } else { 16 };
+            let stack = |count: u32| {
+                let item = ItemStack::new(1, &Item::DIAMOND);
+                let tag = if wide {
+                    WideStack::new(&item, count).unwrap().to_nbt().unwrap()
+                } else {
+                    item.copy_with_count(u8::try_from(count).unwrap())
+                        .to_nbt()
+                        .unwrap()
+                };
+                Nbt::from(tag).write_canonical().to_vec()
+            };
+            let read_count = |bytes: &[u8]| {
+                if wide {
+                    crate::menu_checkpoint::read_wide(bytes).unwrap().count()
+                } else {
+                    u32::from(
+                        crate::stacks::read_stack(moddedmc_api::abi::Str::new(bytes))
+                            .unwrap()
+                            .item_count,
+                    )
+                }
+            };
+            let key = "fixture:managed";
+            let cell = Target::Cell {
+                dimension: "world".into(),
+                pos: [1, 64, 2],
+            };
+            let before = stack(count);
+            let after = stack(count - moved);
+            let source = stack(moved);
+            let values = HashMap::from([(key.to_owned(), before.clone())]);
+            persist(&path, &values)?;
+            let transfer = Transfer {
+                id: Uuid::new_v4(),
+                edits: vec![
+                    TransferEdit {
+                        target: Target::Archive(key.into()),
+                        before: Some(before),
+                        after: Some(after.clone()),
+                    },
+                    TransferEdit {
+                        target: cell.clone(),
+                        before: Some(vec![]),
+                        after: Some(source.clone()),
+                    },
+                ],
+            };
+            let mut disk = DiskImages {
+                values: HashMap::from([(cell.clone(), vec![])]),
+                fail_after: Some(0),
+                ..DiskImages::default()
+            };
+            assert_eq!(
+                crate::inventory_menu::managed::replacement::commit_images(
+                    &path,
+                    transfer.id,
+                    Some(transfer.edits[0].clone()),
+                    Some(transfer.edits[1].clone()),
+                    &mut disk,
+                ),
+                TransferOutcome::CommittedPending(ReplayError::Unavailable)
+            );
+            let journal_key = super::transfer_key(transfer.id);
+            let staged = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(
+                Transfer::decode(transfer.id, &staged[&journal_key]),
+                Some(transfer)
+            );
+            assert_eq!(staged[key], after);
+            assert_eq!(disk.writes, 0);
+
+            saves().remove(&path);
+            disk.fail_after = None;
+            super::recover_transfers(&path, &mut disk).unwrap();
+            let settled = decode(&std::fs::read(&path)?).unwrap();
+            assert!(!settled.contains_key(&journal_key));
+            assert_eq!(disk.values[&cell], source);
+            assert_eq!(
+                read_count(&settled[key]) + read_count(&disk.values[&cell]),
+                count
+            );
+            saves().remove(&path);
+            super::recover_transfers(&path, &mut disk).unwrap();
+            assert_eq!(disk.writes, 1);
+            assert_eq!(decode(&std::fs::read(&path)?).unwrap(), settled);
+            saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
     fn death_player_storage(root: &Path) -> ServerPlayerData {
         ServerPlayerData::new(
             root.join("players").join("data"),

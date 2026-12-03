@@ -67,7 +67,7 @@ impl Storage for OutputAbsence<'_> {
     clippy::option_option,
     reason = "distinguishes invalid input from absent block entity"
 )]
-fn optional_entity(raw: Str) -> Option<Option<NbtCompound>> {
+pub fn optional_entity(raw: Str) -> Option<Option<NbtCompound>> {
     if raw.len == 0 {
         return Some(None);
     }
@@ -78,7 +78,7 @@ fn optional_entity(raw: Str) -> Option<Option<NbtCompound>> {
     content::read_nbt(unsafe { raw.bytes() }).map(Some)
 }
 
-fn archive_edit(raw: &abi::OutputArchiveEdit) -> Option<Edit> {
+pub fn archive_edit(raw: &abi::OutputArchiveEdit) -> Option<Edit> {
     if raw.expected.len > abi::MAX_SAVED_DATA_BYTES
         || raw.replacement.len > abi::MAX_SAVED_DATA_BYTES
         || (!raw.expected_present && raw.expected.len != 0)

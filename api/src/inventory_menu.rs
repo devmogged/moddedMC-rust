@@ -469,6 +469,92 @@ impl Managed {
         self.wide_api().map(|_| ())
     }
 
+    /// Require the append-only durable archive/cell replacement extension.
+    pub fn require_journal_replacement(self) -> Result<(), InterfaceUnavailable> {
+        self.journal_replacement_api().map(|_| ())
+    }
+
+    fn journal_replacement_api(
+        self,
+    ) -> Result<*const abi::InventoryMenuV1JournalReplacement, InterfaceUnavailable> {
+        if self.0.size >= size_of::<abi::InventoryMenuV1JournalReplacement>() {
+            Ok(self.0.ptr.cast())
+        } else {
+            Err(InterfaceUnavailable {
+                name: "moddedmc:inventory_menu.journal_replacement",
+                version: 1,
+            })
+        }
+    }
+
+    /// Compare and durably replace the backing archive and/or cell before
+    /// publishing the new shared slots. Pass capacities for a wide menu.
+    /// The caller owns the correspondence between slots and backing records.
+    #[allow(clippy::too_many_arguments)]
+    pub fn replace_journaled(
+        self,
+        world: World<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        access: &[Access],
+        stacks: &[Option<Vec<u8>>],
+        limits: Option<&[u32]>,
+        archive: Option<crate::block_output::ArchiveEdit<'_>>,
+        cell: Option<crate::block_output::CellEdit<'_>>,
+    ) -> bool {
+        let Ok(api) = self.journal_replacement_api() else {
+            return false;
+        };
+        if access.len() != stacks.len()
+            || limits.is_some_and(|limits| limits.len() != stacks.len())
+            || (archive.is_none() && cell.is_none())
+        {
+            return false;
+        }
+        if cell.as_ref().is_some_and(|cell| {
+            (cell.incarnation == 0) != cell.expected.is_none()
+                || cell.expected.is_some_and(<[u8]>::is_empty)
+                || cell.replacement.is_some_and(<[u8]>::is_empty)
+        }) {
+            return false;
+        }
+        let access: Vec<_> = access.iter().map(encode_access).collect();
+        let stacks: Vec<_> = stacks
+            .iter()
+            .map(|stack| stack.as_deref().map_or(abi::Str::EMPTY, abi::Str::new))
+            .collect();
+        let archive = archive.map(|edit| abi::OutputArchiveEdit {
+            key: edit.key.0,
+            expected_present: edit.expected.is_some(),
+            expected: abi::Str::new(edit.expected.unwrap_or_default()),
+            replacement: abi::Str::new(edit.replacement),
+        });
+        let cell = cell.map(|edit| abi::OutputCellEdit {
+            position: edit.position,
+            state: edit.state,
+            incarnation: edit.incarnation,
+            expected: abi::Str::new(edit.expected.unwrap_or_default()),
+            replacement_state: edit.replacement_state,
+            replacement: abi::Str::new(edit.replacement.unwrap_or_default()),
+        });
+        // SAFETY: the appended table field and every borrowed descriptor are live.
+        unsafe {
+            ((*api).replace_journaled)(&abi::InventoryMenuReplacement {
+                world: world.raw(),
+                kind: kind.0,
+                inventory,
+                stacks: stacks.as_ptr(),
+                access: access.as_ptr(),
+                count: stacks.len(),
+                limits: limits.map_or(std::ptr::null(), <[u32]>::as_ptr),
+                archive: archive
+                    .as_ref()
+                    .map_or(std::ptr::null(), std::ptr::from_ref),
+                cell: cell.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+            })
+        }
+    }
+
     fn wide_api(self) -> Result<*const abi::InventoryMenuV1Wide, InterfaceUnavailable> {
         if self.0.size >= size_of::<abi::InventoryMenuV1Wide>() {
             Ok(self.0.ptr.cast())
