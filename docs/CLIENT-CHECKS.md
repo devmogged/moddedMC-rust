@@ -370,11 +370,12 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   white/red pulses on their respective paths, then decays to the base tint.
   The bot verifies both peak colors, no partial debit, decay and restart
   reconstruction in [the pulse scenario](../tests/scenarios/create-logistics-factory-pulse.txt).
-  Compare the visible fade and offset to the released client; animated UV
-  scrolling remains pending. The fixed-capture real-client case is
-  [create-logistics-factory-pulse.txt](../tests/client/create-logistics-factory-pulse.txt);
-  execution is blocked until the harness server-console fence supports current
-  Pumpkin feedback (#1035).
+  Ingredient paths also use the release's animated UV texture during active
+  requests; support links and dotted Display Link paths stay static. The
+  fixed-capture real-client case is
+  [create-logistics-factory-pulse.txt](../tests/client/create-logistics-factory-pulse.txt)
+  and remains unrun. Current harness/server tick-freeze synchronization is
+  tracked under #1035, so no visual appearance pass is claimed.
   Connect two panels to a Display Link on the same surface. Check ordered status
   rows, absence of gauge inhibition when the Display Link receives redstone,
   and removal of connections on either endpoint's destruction. The ordered
