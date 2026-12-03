@@ -225,6 +225,10 @@ along the rider's look direction, stop at the first obstruction, and teleport to
 the last safe point 1–16 blocks away with a 40-tick cooldown. The mounted bite
 reuses the AI bite timeline, sound and damage, using the released body-facing
 sweep rather than a single AI target. The rider attack uses the vanilla attack mapping.
+For issue #196, an authorized rider of an untamed adult Nulljaw can now use
+bite as well as teleport; cloak remains owner-only. Java: `Nulljaw.java:1352-1370,1468-1472`,
+`RideableDragonBase.java:509-534`. Regression coverage checks the rider ability
+dispatch; live verification remains pending.
 Exact effect-presence checks, independent effect icons,
 direct damage source immunity, teleport world-border/entity collision and custom
 tracking packet, and strict-air navigation remain pending. The bot scenario
