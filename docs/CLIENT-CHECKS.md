@@ -781,6 +781,13 @@ All checks below are **pending owner real-client verification**. Native runtime 
 
 Pending real-client acceptance with the companion and exact release assets: compare motor and alternator shaft direction, scroll control and powered animations; rolling mill item insertion/output and moving rollers; all connector orientations, relay modes, wire sag/preview and survival spool refunds; accumulator seams, capacity and comparator; electric pump placement, waterlogging and rotating partials; Tesla light, discharge and charging. Repeat after restart and on moving contraptions where supported. Full-package headless regression scenarios now pass after #192; they do not verify rendering.
 
+Rolling mill rollers: place mills on both horizontal axes, drive them at
+64 RPM, reverse the drives, stop and restart. Check that the second shaft is
+four pixels above the first and turns in the opposite direction, without
+duplicate or lingering geometry after restart or removal. The fresh/restart
+scenario verifies display count, offset, orientation and powered motion;
+actual smooth rotation, light and processing particles remain client checks.
+
 Wire spool sound packets now pass the bot scenario for link, duplicate
 rejection, unlink and empty remover; compare xylophone pitch 1.0/0.5 and
 didgeridoo at volume 0.7 against the release, including the original
