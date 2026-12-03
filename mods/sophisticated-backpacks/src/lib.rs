@@ -1059,6 +1059,7 @@ enum Destination {
     SmithTake,
     StoneSelect(usize),
     StoneTake,
+    StoneRefill,
 }
 enum OpenRequest {
     Placed {
@@ -2367,7 +2368,7 @@ fn open(
                         .remove(&root_id);
                     Ok((context.bag, context.tier, processing::PAGE, None, true))
                 }
-                Destination::StoneSelect(_) | Destination::StoneTake => {
+                Destination::StoneSelect(_) | Destination::StoneTake | Destination::StoneRefill => {
                     let index = processing::stone_index(context.page)
                         .filter(|_| context.parent.is_none() && context.link.is_none())
                         .ok_or("Stonecutter menu is no longer active.")?;
@@ -2380,14 +2381,16 @@ fn open(
                             let expected = view.selector.as_ref()?.first()?.clone();
                             let choices = view.choices.as_ref()?;
                             let choice = match destination {
-                                Destination::StoneSelect(i) => choices.get(i)?,
-                                Destination::StoneTake => {
+                                Destination::StoneSelect(i) => Some(choices.get(i)?.clone()),
+                                Destination::StoneTake => Some(
                                     processing::Stonecutter::decode(expected.as_deref()?)?
                                         .preview(choices)?
-                                }
+                                        .clone(),
+                                ),
+                                Destination::StoneRefill => None,
                                 _ => unreachable!(),
                             };
-                            Some((expected, choice.clone()))
+                            Some((expected, choice))
                         })
                         .ok_or("Stonecutting recipe is no longer available.")?;
                     let bag = store
@@ -2399,7 +2402,7 @@ fn open(
                         bag,
                         index,
                         &expected,
-                        &choice,
+                        choice.as_ref(),
                         matches!(destination, Destination::StoneTake),
                     )?;
                     ACTIVE
@@ -3308,6 +3311,24 @@ fn open(
         }
     }
     if let Some(choices) = &stone_choices {
+        if let Some(state) = &stone_state {
+            stacks[1] = processing::icon(
+                if state.refill {
+                    "minecraft:lime_dye"
+                } else {
+                    "minecraft:gray_dye"
+                },
+                if state.refill {
+                    "Refill input: on"
+                } else {
+                    "Refill input: off"
+                },
+            );
+            controls.push(Control {
+                slot: 1,
+                tag: processing::STONE_REFILL,
+            });
+        }
         for (index, (slot, choice)) in (3..45).chain(46..49).zip(choices).enumerate() {
             stacks[slot] = Some(choice.result.clone());
             controls.push(Control {
@@ -3949,6 +3970,7 @@ fn action(event: Action<'_>) {
     } else if processing::stone_index(ctx.page).is_some() {
         match event.tag {
             processing::STONE_TAKE => Destination::StoneTake,
+            processing::STONE_REFILL => Destination::StoneRefill,
             tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
             tag if (processing::STONE_SELECT..processing::STONE_SELECT + 45).contains(&tag) => {
                 Destination::StoneSelect((tag - processing::STONE_SELECT) as usize)
