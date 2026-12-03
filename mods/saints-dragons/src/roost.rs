@@ -37,9 +37,9 @@ impl Pressure {
     fn initial(preferred: bool) -> Self {
         Self {
             value: if preferred {
-                READY_PRESSURE + crate::ai::random(10_000) as f32 / 1000.0
+                READY_PRESSURE + crate::ai::random(1 << 24) as f32 / (1 << 24) as f32 * 10.0
             } else {
-                crate::ai::random(20_000) as f32 / 1000.0
+                crate::ai::random(1 << 24) as f32 / (1 << 24) as f32 * 20.0
             },
             age: 0,
             command_snapshot: None,
@@ -52,7 +52,9 @@ impl Pressure {
     }
 
     fn read(mob: Entity<'_>) -> Option<Self> {
-        fastnbt::from_bytes(&mob.data(PRESSURE_DATA)?).ok()
+        let mut pressure: Self = fastnbt::from_bytes(&mob.data(PRESSURE_DATA)?).ok()?;
+        pressure.value = pressure.value.clamp(0.0, 100.0);
+        Some(pressure)
     }
 
     fn tick(&mut self, clip: Option<&str>, preferred: bool, hunger: i32, health: f32) {
@@ -748,7 +750,32 @@ fn horizontal_distance(position: [f64; 3], home: [i32; 3]) -> f64 {
 fn night(world: World<'_>) -> bool {
     world
         .day_time()
-        .is_some_and(|time| !time.fixed_time && time.ticks.rem_euclid(24000) >= 12000)
+        .is_some_and(|time| natural_night(time.ticks))
+}
+
+// DragonSleepPreferences.isNaturalDay uses day time even in fixed-time dimensions.
+fn natural_night(ticks: i64) -> bool {
+    ticks % 24000 >= 12000
+}
+
+#[test]
+fn sleep_pressure_follows_java_day_time_and_rates() {
+    assert!(!natural_night(11999));
+    assert!(natural_night(12000));
+    assert!(!natural_night(24000));
+    let mut pressure = Pressure {
+        value: 50.0,
+        age: 0,
+        delay: 0,
+        command_snapshot: None,
+    };
+    pressure.tick(None, true, 34, 0.25);
+    assert!((pressure.value - 50.0 - 100.0 / 18000.0 * 2.0 * 1.25 * 0.5).abs() < 0.00001);
+    let before = pressure.value;
+    pressure.tick(Some("wake_up"), true, 100, 1.0);
+    assert_eq!(pressure.value, before);
+    pressure.tick(Some("sit_down"), true, 100, 1.0);
+    assert!((before - pressure.value - 100.0 / 7200.0).abs() < 0.00001);
 }
 
 /// A wild resident returning to its territory or entering its normal sleep period.
