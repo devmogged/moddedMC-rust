@@ -361,6 +361,29 @@ impl Native for moddedmc_api::stacks::ItemStacks {
     }
 }
 
+/// StorageInventorySlot.java:16,31–37 uses the raw inventory handler, including
+/// memory-slot restrictions but without the external I/O wrapper.
+pub(super) fn manual_slot_allowed(
+    bag: &super::Bag,
+    slot: usize,
+    raw: &[u8],
+    native: &impl Native,
+) -> bool {
+    bag.settings.accepts(slot, raw, native)
+}
+
+/// InventoryModificationHandler.java:20–35 starts with raw storage, while
+/// InceptionInventoryHandler.java:45–54 wraps each child in its I/O handler.
+pub(super) fn processing_allowed(
+    bag: &super::Bag,
+    through_inception: bool,
+    raw: &[u8],
+    input: bool,
+    native: &impl Native,
+) -> bool {
+    !through_inception || io_allowed(&bag.upgrades, raw, input, &bag.items, &bag.settings, native)
+}
+
 /// Multiple enabled I/O filters: OR for all allowlists, AND if any blocklist.
 pub(super) fn io_allowed(
     upgrades: &[Stack],
@@ -472,6 +495,41 @@ mod tests {
         assert_eq!(advanced.templates.len(), 16);
         assert_eq!(advanced.templates[8], settings.templates[8]);
         assert_eq!(advanced.magnet, settings.magnet);
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn io_filters_apply_to_nested_io_not_manual_or_local_processing() {
+        for (id, slots) in [("filter_upgrade", 9), ("advanced_filter_upgrade", 16)] {
+            let raw = stack(&format!("sophisticatedbackpacks:{id}"));
+            let stone = stack("minecraft:stone");
+            let diamond = stack("minecraft:diamond");
+            let mut filter = Filter::read(&raw).unwrap();
+            assert_eq!(filter.templates.len(), slots);
+            assert_eq!(filter.direction, Direction::Both);
+            assert!(!filter.allow);
+            filter.set_template(slots - 1, Some(&stone));
+            let mut bag = super::super::Bag::new(0);
+            bag.upgrades[0] = filter.write(&raw);
+            assert!(manual_slot_allowed(&bag, 0, &stone, &Fake));
+            for input in [true, false] {
+                assert!(processing_allowed(&bag, false, &stone, input, &Fake));
+                assert!(!processing_allowed(&bag, true, &stone, input, &Fake));
+                assert!(processing_allowed(&bag, true, &diamond, input, &Fake));
+            }
+            // Manual insertion still honors remembered resources.
+            bag.settings.memory.insert(0, diamond.clone());
+            assert!(!manual_slot_allowed(&bag, 0, &stone, &Fake));
+            assert!(manual_slot_allowed(&bag, 0, &diamond, &Fake));
+            filter.direction = Direction::Input;
+            filter.allow = true;
+            bag.upgrades[0] = filter.write(&raw);
+            assert!(!processing_allowed(&bag, true, &diamond, true, &Fake));
+            assert!(processing_allowed(&bag, true, &diamond, false, &Fake));
+            filter.enabled = false;
+            bag.upgrades[0] = filter.write(&raw);
+            assert!(processing_allowed(&bag, true, &diamond, true, &Fake));
+        }
     }
 
     #[test]
