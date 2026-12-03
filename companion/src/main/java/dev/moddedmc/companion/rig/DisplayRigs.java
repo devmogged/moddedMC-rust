@@ -155,7 +155,10 @@ public final class DisplayRigs {
                 (float) Math.toRadians(-display.getYRot(delta)), (float) Math.toRadians(display.getXRot(delta)), 0));
         pose.mulPose(visual.transformation().get(display.calculateInterpolationProgress(delta)));
         var camera = new CameraRenderState();
-        camera.pos = display.getPosition(delta);
+        // EntityRenderer interpolates xOld rather than the entity's previous tick position.
+        camera.pos = new Vec3(Mth.lerp(delta, display.xOld, display.getX()),
+                Mth.lerp(delta, display.yOld, display.getY()),
+                Mth.lerp(delta, display.zOld, display.getZ()));
         var pass = RenderPassInfo.create(renderer, state, pose, camera, false);
         renderer.scaleModelForRender(pass, 1, 1);
         renderer.adjustRenderPose(pass);
