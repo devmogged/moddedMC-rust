@@ -463,19 +463,30 @@ impl Blocks {
         stalled
     }
 
-    fn toggle_actor_controls(&mut self, index: usize) -> Option<bool> {
+    fn toggle_actor_controls(&mut self, index: usize) -> Option<(bool, Option<Value>)> {
         let block = self.block_list.get(index)?;
         if self.palette.get(block.palette_index())?.name != crate::contraption_controls::ID {
             return None;
         }
         let data = crate::contraption_controls::Data::decode(block.nbt.as_ref()?)?;
-        Some(self.disabled_actors.toggle(
-            data.filter,
+        let disabled = self.toggle_actor_filter(data.filter.clone());
+        Some((disabled, data.filter))
+    }
+
+    fn toggle_actor_filter(&mut self, filter: Option<Value>) -> bool {
+        self.disabled_actors.toggle(
+            filter,
             self.block_list.iter().filter_map(|block| {
                 let id = self.palette.get(block.palette_index())?.name.as_str();
                 crate::contraption_controls::is_filterable(id).then_some(id)
             }),
-        ))
+        )
+    }
+
+    pub(crate) fn set_actor_filter_disabled(&mut self, filter: &Value, disabled: bool) {
+        if self.disabled_actors.contains(Some(filter)) != disabled {
+            self.toggle_actor_filter(Some(filter.clone()));
+        }
     }
 
     fn collect_or_drop_items(&mut self, world: World<'_>, position: Pos, drops: Vec<Vec<u8>>) {
@@ -1791,18 +1802,19 @@ impl ContraptionDisplays {
                     2
                 }
             };
-            let open = match mode {
-                DoorControl::All => true,
-                DoorControl::None => false,
-                direction => direction.matches(outward()),
-            };
             let lower = door.halves[0];
+            let entry = &blocks.palette[blocks.block_list[lower].palette_index()];
+            let open = !blocks.disabled_actors.disables(&entry.name)
+                && match mode {
+                    DoorControl::All => true,
+                    DoorControl::None => false,
+                    direction => direction.matches(outward()),
+                };
             if (first_movement && open)
                 || blocks.block_list[lower].door_requested_open == Some(open)
             {
                 continue;
             }
-            let entry = &blocks.palette[blocks.block_list[lower].palette_index()];
             let changes = sliding_door::is_open(entry) != Some(open);
             if changes {
                 let Some(updates) = blocks.set_door_open(door.halves.into_iter(), open) else {
@@ -1845,6 +1857,15 @@ impl ContraptionDisplays {
     }
 
     pub fn apply_clicks(&mut self, world: World<'_>, blocks: &mut Blocks) -> bool {
+        self.apply_clicks_with_door_toggles(world, blocks, None)
+    }
+
+    pub(crate) fn apply_clicks_with_door_toggles(
+        &mut self,
+        world: World<'_>,
+        blocks: &mut Blocks,
+        mut door_toggles: Option<&mut Vec<(Value, bool)>>,
+    ) -> bool {
         let (Some(frame), Some(displays)) = (self.frame, BLOCK_DISPLAYS.get()) else {
             return false;
         };
@@ -1857,7 +1878,7 @@ impl ContraptionDisplays {
                 {
                     continue;
                 }
-                if let Some(disabled) = blocks.toggle_actor_controls(index) {
+                if let Some((disabled, filter)) = blocks.toggle_actor_controls(index) {
                     let center = blocks.block_list[index]
                         .local_pos()
                         .map(|value| f64::from(value) + 0.5);
@@ -1873,6 +1894,11 @@ impl ContraptionDisplays {
                         .find(|control| control.index == index)
                     {
                         control.view.press(world);
+                    }
+                    if let Some(filter) = filter.filter(crate::contraption_controls::is_door_filter)
+                        && let Some(toggles) = &mut door_toggles
+                    {
+                        toggles.push((filter, disabled));
                     }
                     changed = true;
                     continue;
