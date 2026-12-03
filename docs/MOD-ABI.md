@@ -1374,6 +1374,10 @@ one actor kind per native mod. `Actors::spawn` creates a stock
 height, position, UUID and opaque state. Use a stable nonzero UUID to identify
 an actor across saves. Spawn rejects an already loaded UUID.
 
+| Extension | Operation | Contract |
+| --- | --- | --- |
+| Journaled spawn (appended at byte 128, after `set_data_journaled`) | `spawn_journaled(settings, player, slots, count, archive, block)` | Require `Actors::require_journaled_spawn()`. Select exactly one source via `SpawnSource`: player main/offhand slot debits, a registered persisted archive preimage and replacement, or a mod block entity preimage and replacement. The actor UUID must be new and its nonempty opaque payload must account for the removed inventory. The host journals the exact source and full actor record, retires the debit before publishing the actor, and recovers the same UUID after a restart. False means no decision was committed; after a committed decision an incomplete apply requires recovery. A true result may precede the actor's Loaded event. Never repeat the spawn or separately debit the source. Legacy spawn remains live-only. |
+
 Actor events borrow the world and actor. The host delivers `Loaded` when a
 carrier joins the world, `Tick` after the world's parallel entity workers
 have joined, and

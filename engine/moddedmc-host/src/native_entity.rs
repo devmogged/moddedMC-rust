@@ -56,34 +56,37 @@ type KindMap = HashMap<&'static str, Kind>;
 static NEXT_KIND: AtomicU64 = AtomicU64::new(1);
 static KINDS: LazyLock<Mutex<KindMap>> = LazyLock::new(Mutex::default);
 
-pub static NATIVE_ENTITIES: abi::NativeEntitiesV1JournaledData =
-    abi::NativeEntitiesV1JournaledData {
-        base: abi::NativeEntitiesV1DamageDetails {
-            base: abi::NativeEntitiesV1Combat {
-                base: abi::NativeEntitiesV1Seats {
-                    visual: abi::NativeEntitiesV1Visual {
-                        base: abi::NativeEntitiesV1 {
-                            size: size_of::<abi::NativeEntitiesV1JournaledData>(),
-                            register: stage,
-                            spawn,
-                            data,
-                            set_data,
+pub static NATIVE_ENTITIES: abi::NativeEntitiesV1JournaledSpawn =
+    abi::NativeEntitiesV1JournaledSpawn {
+        base: abi::NativeEntitiesV1JournaledData {
+            base: abi::NativeEntitiesV1DamageDetails {
+                base: abi::NativeEntitiesV1Combat {
+                    base: abi::NativeEntitiesV1Seats {
+                        visual: abi::NativeEntitiesV1Visual {
+                            base: abi::NativeEntitiesV1 {
+                                size: size_of::<abi::NativeEntitiesV1JournaledSpawn>(),
+                                register: stage,
+                                spawn,
+                                data,
+                                set_data,
+                            },
+                            player_profile: crate::actor_visual::player_profile,
+                            show_sleeping: crate::actor_visual::show_sleeping,
                         },
-                        player_profile: crate::actor_visual::player_profile,
-                        show_sleeping: crate::actor_visual::show_sleeping,
+                        configure_seats,
+                        mount_seat,
+                        passenger_seat,
+                        switch_seat,
+                        seat_dismounts,
+                        clicked_hit,
                     },
-                    configure_seats,
-                    mount_seat,
-                    passenger_seat,
-                    switch_seat,
-                    seat_dismounts,
-                    clicked_hit,
+                    on_damage,
                 },
-                on_damage,
+                on_damage_details,
             },
-            on_damage_details,
+            set_data_journaled: crate::player_transactions::set_actor_data_journaled,
         },
-        set_data_journaled: crate::player_transactions::set_actor_data_journaled,
+        spawn_journaled: crate::player_transactions::spawn_journaled,
     };
 
 type ClickedHit = Option<(i32, [f64; 3])>;
@@ -507,6 +510,15 @@ unsafe extern "C" fn spawn(settings: *const abi::NativeEntitySpawn) -> bool {
     let Some(settings) = (unsafe { settings.as_ref() }) else {
         return false;
     };
+    let Some((world, carrier)) = prepare_spawn(settings) else {
+        return false;
+    };
+    world.spawn_entity(carrier)
+}
+
+pub fn prepare_spawn(
+    settings: &abi::NativeEntitySpawn,
+) -> Option<(Arc<World>, Arc<InteractionEntity>)> {
     let id = Uuid::from_bytes(settings.uuid);
     let [x, y, z] = settings.position.0;
     let position = Vector3::new(x, y, z);
@@ -515,25 +527,21 @@ unsafe extern "C" fn spawn(settings: *const abi::NativeEntitySpawn) -> bool {
         || !(0.001..=16.0).contains(&settings.width)
         || !(0.001..=16.0).contains(&settings.height)
         || settings.data.len > abi::MAX_ENTITY_DATA_BYTES
+        || (settings.data.len != 0 && settings.data.ptr.is_null())
     {
-        return false;
+        return None;
     }
     // SAFETY: the world handle is borrowed during the spawn call.
-    let Some(world) = (unsafe { content::world(settings.world) }).and_then(content::shared) else {
-        return false;
-    };
-    let Some(kind) = lock(&KINDS)
+    let world = (unsafe { content::world(settings.world) }).and_then(content::shared)?;
+    let kind = lock(&KINDS)
         .values()
         .find(|kind| kind.id == settings.kind)
-        .copied()
-    else {
-        return false;
-    };
+        .copied()?;
     if !world
         .level
         .is_chunk_loaded(&BlockPos::floored_v(position).chunk_position())
     {
-        return false;
+        return None;
     }
     let carrier = InteractionEntity::new(Entity::from_uuid(
         id,
@@ -553,7 +561,7 @@ unsafe extern "C" fn spawn(settings: *const abi::NativeEntitySpawn) -> bool {
     );
     // SAFETY: the actor payload is borrowed during the spawn call.
     store_data(&carrier.entity, unsafe { settings.data.bytes() });
-    world.spawn_entity(carrier)
+    Some((world, carrier))
 }
 
 fn store_data(carrier: &Entity, data: &[u8]) {
