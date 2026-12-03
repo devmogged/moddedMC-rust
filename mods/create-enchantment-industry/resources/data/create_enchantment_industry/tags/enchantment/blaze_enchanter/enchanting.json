@@ -222,7 +222,7 @@
       "required": false
     },
     {
-      "id": "minecraft:sweeping",
+      "id": "minecraft:sweeping_edge",
       "required": false
     },
     {

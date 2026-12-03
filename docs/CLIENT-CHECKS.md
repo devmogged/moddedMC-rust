@@ -1006,8 +1006,15 @@ facing. Feed coal and a lava bucket in survival; compare the heat-dependent
 model, light, comparator, goggles, sound and particle feedback to the release.
 Restart with fuel left and break the burner for the original burner and straw.
 The full-package bot verified conversion, consumption, bucket return, saved
-fuel and loot. The full-package heat scenario also verified heated/superheated
-mixing and boiler heat across restart and removal. The pipe scenario verified
+fuel and loot. The itemless registration regression verifies absent direct
+item identity, the ordinary burner alias, straw consumption and released loot
+across restart. Actual creative pick-block is scripted in
+[createaddition-burner-itemless](../tests/client/createaddition-burner-itemless.txt);
+passed all 35 steps, including Creative mode and exact one ordinary burner
+before and after restart. Both inspected screenshots show the named burner
+in the hotbar. The cage still needs visual parity (#1173, #1254, #1260).
+The full-package heat scenario also verified heated/superheated mixing and
+boiler heat across restart and removal. The pipe scenario verified
 bidirectional transfer, default 1000 mB capacity, restart and pumped lava
 burning. For the non-default settings, set
 `liquid_blaze_burner_max_liquid_capacity = 2500` and
@@ -1251,9 +1258,9 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 - **[review]** Connect a pump to the bottom of the enchanter, fill the ordinary tank and reverse the pump to empty both tanks. The special tank cannot accept piped XP but can be extracted as ordinary XP; water and top-face connection must not fill an ordinary machine. Fresh/restart scenario verifies the 4350 mB total and heat transitions. Check bottom pipe fitting, fluid appearance and goggles in the stock client. Headless creative cycling and reload verify the live two-creative-handler behavior and finite normal tank after seething reload; compare tank goggles and piping visuals in the client.
 
-- **[review]** With ordinary XP and the Blaze Enchanter facing west, select level 30 using the settings plate, insert an unenchanted diamond pickaxe and retrieve the result into an empty hand. Use a pickaxe as the non-consuming ghost sample, insert a blank enchanting template from a stack of two, and inspect the filled template's stored enchantments and glint. Headless seeded scenario verifies the Efficiency IV result, exact 321 mB debit, paused operation across restart, retrieval, ghost sample, template persistence and held-item drop. Check actual interaction hit area, dialog, item rendering, animation, sounds and tooltip; the original Create scroll UI and special enchanting remain pending.
+- **[review]** With ordinary XP and the Blaze Enchanter facing west, select level 30 using the settings plate, insert an unenchanted diamond pickaxe and retrieve the result into an empty hand. Use a pickaxe as the non-consuming ghost sample, insert a blank enchanting template from a stack of two, and inspect the filled template's stored enchantments and glint. Headless seeded scenario verifies the Efficiency IV result, exact 321 mB debit, paused operation across restart, retrieval, ghost sample, template persistence and held-item drop. Check actual interaction hit area, dialog, item rendering, animation, sounds and tooltip; the original Create scroll UI remains pending. Effective tag/cap reload, refusal of an ineligible sword and frozen result across two restarts pass in [registry scenario](../tests/scenarios/cei-modern-registry.txt).
 
-- **[review]** Fuel the Blaze Enchanter with special XP and put a solid roof above it. Select level 60, insert a blank pickaxe, and compare the seething appearance, curse indication, animation, sound and over-level enchantment tooltip with Fabric 2.5.4. Headless seed 7 yields Efficiency VI, Unbreaking IV and Curse of Vanishing with a 2157 mB special debit, ordinary tank untouched, and persisted result and retrieval. Check the super template's presentation separately; uncovered lightning behavior remains #883.
+- **[review]** Fuel the Blaze Enchanter with special XP and put a solid roof above it. Select level 60, insert a blank pickaxe, and compare the seething appearance, curse indication, animation, sound and over-level enchantment tooltip with Fabric 2.5.4. Headless seed 7 yields Efficiency VI, Unbreaking IV and Curse of Vanishing with a 2157 mB special debit, ordinary tank untouched, and persisted result. Empty-hand retrieval fails on both previous and new packages on cached engine ffe2dafc9c4c (#1261). Check the super template's presentation separately; uncovered lightning behavior remains #883.
 
 ## CEI Blaze Forger (issue #69; pending manual execution)
 

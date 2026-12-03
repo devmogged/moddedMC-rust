@@ -1,5 +1,5 @@
-//! Immutable legacy vanilla fallback while the effective registry API is pending.
-//! Data extracted by querying the verified 1.20.1 executable registry.
+//! Pure test fixture extracted from the verified 1.20.1 executable registry.
+//! Runtime selection requires the effective host registry.
 use crate::enchanting::{Candidate, adjusted_level, available_level};
 use std::{collections::HashMap, sync::LazyLock};
 
@@ -108,6 +108,14 @@ pub fn enchantable(id: &str) -> bool {
         .and_then(|id| REGISTRY.1.get(id))
         .is_some_and(|i| i.enchantable)
 }
+pub fn test_enchantability(id: &str) -> Option<i32> {
+    let item = REGISTRY.1.get(id.strip_prefix("minecraft:")?)?;
+    Some(if item.enchantable {
+        item.enchantability
+    } else {
+        0
+    })
+}
 pub fn available_mode(
     id: &str,
     level: i32,
@@ -162,30 +170,6 @@ fn cost_at(enchantment: &Enchantment, level: i32) -> (i32, i32) {
             .wrapping_add((last.1 - previous.1).wrapping_mul(steps)),
     )
 }
-pub fn penalty_curses(id: &str) -> Vec<Candidate<'static>> {
-    let Some((id, item)) = id
-        .strip_prefix("minecraft:")
-        .and_then(|id| REGISTRY.1.get(id).map(|item| (id, item)))
-    else {
-        return Vec::new();
-    };
-    ["binding_curse", "vanishing_curse"]
-        .into_iter()
-        .filter_map(|enchant| {
-            if id != "book" && !item.supported.contains(&enchant) {
-                return None;
-            }
-            let e = REGISTRY.0.get(enchant)?;
-            let level = e.max.min(crate::processing_config::settings().curse_max);
-            Some(Candidate {
-                id: enchant,
-                level,
-                weight: e.weight,
-                anvil_cost: e.anvil,
-            })
-        })
-        .collect()
-}
 pub fn compatible(a: &str, b: &str) -> bool {
     REGISTRY.0.get(a).is_some_and(|e| !e.conflicts.contains(&b))
 }
@@ -230,7 +214,7 @@ pub fn native_id(id: &str) -> String {
 #[cfg(test)]
 pub(crate) fn test_registry(item: &str) -> std::sync::Arc<[moddedmc_api::enchantments::Entry]> {
     use moddedmc_api::{
-        abi::{ENCHANTMENT_CURSE, ENCHANTMENT_SUPPORTED, EnchantmentMetadata},
+        abi::{ENCHANTMENT_CURSE, ENCHANTMENT_PRIMARY, ENCHANTMENT_SUPPORTED, EnchantmentMetadata},
         enchantments::Entry,
     };
     let mut entries: Vec<_> = REGISTRY
@@ -255,7 +239,7 @@ pub(crate) fn test_registry(item: &str) -> std::sync::Arc<[moddedmc_api::enchant
                     } else {
                         0
                     }) | (if item == "minecraft:book" || supports(item, &native) {
-                        ENCHANTMENT_SUPPORTED
+                        ENCHANTMENT_SUPPORTED | ENCHANTMENT_PRIMARY
                     } else {
                         0
                     }),

@@ -357,8 +357,11 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                             .flatten();
                         if let Some(victim) = victim {
                             let level_reward = state.reward_kill(victim);
-                            if mobs.set_state(shooter, &state.encode()) && level_reward {
-                                let _ = mobs.heal(shooter, 10.);
+                            if mobs.set_state(shooter, &state.encode()) {
+                                crate::ai::apply_morale_effects(shooter, &state);
+                                if level_reward {
+                                    let _ = mobs.heal(shooter, 10.);
+                                }
                             }
                         }
                     });

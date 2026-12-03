@@ -1,0 +1,61 @@
+# Native gameplay counterpart to the 1.7.2 motor oracle.
+# At default 32 RPM, a motor consumes 60 FE/t and starts only above 120 FE.
+# Pre-stage Create, Additions and createaddition_motor_energy_fixture.mmc; omit -Fresh.
+start
+cmd forceload add 0 0 15 15
+await-cmd 30 Test passed && execute if loaded 2 150 2 if loaded 6 150 2
+cmd tick freeze
+await 8 The game is frozen
+cmd setblock 2 150 2 createaddition:electric_motor[facing=east,powered=false]
+cmd setblock 6 150 2 createaddition:electric_motor[facing=east,powered=false]
+cmd setblock 3 150 2 create:shaft[axis=x,waterlogged=false]
+cmd setblock 7 150 2 create:shaft[axis=x,waterlogged=false]
+cmd tick step 4
+wait 1
+# Inject through an independent stationary FE consumer, not cached NBT.
+# Simulated reception must not charge the motor.
+cmd motorenergyfixture 2 150 2 120 1
+await 5 motorfixture x=2 simulate=true moved=120
+await-cmd 5 energy=0 active=false && createaddition_energy 2 150 2
+cmd motorenergyfixture 2 150 2 120 0
+await 5 motorfixture x=2 simulate=false moved=120
+cmd motorenergyfixture 6 150 2 121 0
+await 5 motorfixture x=6 simulate=false moved=121
+await-cmd 5 energy=120 active=false && createaddition_energy 2 150 2
+await-cmd 5 energy=121 active=false && createaddition_energy 6 150 2
+wait 1
+await-cmd 5 motorfixture shaft x=3 rpm=0$ && motorkineticfixture 3 150 2
+await-cmd 5 motorfixture shaft x=7 rpm=0$ && motorkineticfixture 7 150 2
+cmd tick step 1
+wait 1
+await-cmd 5 motorfixture shaft x=3 rpm=0$ && motorkineticfixture 3 150 2
+await-cmd 5 motorfixture shaft x=7 rpm=32$ && motorkineticfixture 7 150 2
+await-cmd 5 energy=121 active=true && createaddition_energy 6 150 2
+cmd tick step 1
+wait 1
+await-cmd 5 motorfixture shaft x=7 rpm=32$ && motorkineticfixture 7 150 2
+await-cmd 5 energy=61 active=true && createaddition_energy 6 150 2
+cmd tick step 1
+wait 1
+await-cmd 5 motorfixture shaft x=7 rpm=32$ && motorkineticfixture 7 150 2
+await-cmd 5 energy=1 active=true && createaddition_energy 6 150 2
+cmd tick step 1
+wait 1
+await-cmd 5 motorfixture shaft x=7 rpm=0$ && motorkineticfixture 7 150 2
+await-cmd 5 motorfixture shaft x=3 rpm=0$ && motorkineticfixture 3 150 2
+await-cmd 5 energy=0 active=false && createaddition_energy 6 150 2
+await-cmd 5 energy=120 active=false && createaddition_energy 2 150 2
+cmd save-all flush
+stop
+start
+cmd forceload add 0 0 15 15
+await-cmd 30 Test passed && execute if loaded 2 150 2 if loaded 6 150 2
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 5 motorfixture shaft x=3 rpm=0$ && motorkineticfixture 3 150 2
+await-cmd 5 motorfixture shaft x=7 rpm=0$ && motorkineticfixture 7 150 2
+cmd tick step 4
+wait 1
+await-cmd 5 energy=120 active=false && createaddition_energy 2 150 2
+await-cmd 5 energy=0 active=false && createaddition_energy 6 150 2
+stop
