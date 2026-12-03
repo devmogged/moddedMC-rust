@@ -467,20 +467,53 @@ pub(super) fn initialize_slot(
     initialize(world, player, raw, tier, |_| Some(slot))
 }
 
-fn pickup_allowed(bag: &Bag, raw: &[u8], native: &impl filters::Native) -> bool {
-    bag.upgrades.iter().flatten().any(|upgrade| {
-        let Some((kind, _, _)) = filters::kind(upgrade) else {
-            return false;
-        };
-        if !matches!(kind, filters::Kind::Pickup | filters::Kind::Magnet) {
-            return false;
-        }
-        filters::Filter::read(upgrade).is_some_and(|filter| {
-            filter.enabled
-                && (kind != filters::Kind::Magnet || filter.magnet.items)
-                && filter.matches(raw, &bag.items, &bag.settings, native) == Some(true)
+fn pickup_response_allowed(
+    bag: &Bag,
+    slot: usize,
+    raw: &[u8],
+    native: &impl filters::Native,
+) -> bool {
+    bag.upgrades
+        .get(slot)
+        .and_then(Option::as_deref)
+        .is_some_and(|upgrade| {
+            let Some((kind, _, _)) = filters::kind(upgrade) else {
+                return false;
+            };
+            if !matches!(kind, filters::Kind::Pickup | filters::Kind::Magnet) {
+                return false;
+            }
+            filters::Filter::read(upgrade).is_some_and(|filter| {
+                filter.enabled
+                    && (kind != filters::Kind::Magnet || filter.magnet.items)
+                    && filter.matches(raw, &bag.items, &bag.settings, native) == Some(true)
+            })
         })
-    })
+}
+
+#[cfg(test)]
+fn pickup_allowed(bag: &Bag, raw: &[u8], native: &impl filters::Native) -> bool {
+    (0..bag.upgrades.len()).any(|slot| pickup_response_allowed(bag, slot, raw, native))
+}
+
+fn pickup_responses(
+    store: &mut Store,
+    id: u64,
+    raw: &[u8],
+    mut remaining: u32,
+    native: &impl filters::Native,
+    mut insert_response: impl FnMut(&mut Store, u32) -> Option<u32>,
+) -> Option<u32> {
+    let slots = store.bags.get(&id)?.upgrades.len();
+    for slot in 0..slots {
+        if remaining == 0 {
+            break;
+        }
+        if pickup_response_allowed(store.bags.get(&id)?, slot, raw, native) {
+            remaining = insert_response(store, remaining)?;
+        }
+    }
+    Some(remaining)
 }
 
 pub(super) fn pickup(world: World<'_>, player: Entity<'_>, entity: Entity<'_>, raw: &[u8]) -> bool {
@@ -510,26 +543,33 @@ fn pickup_inner(
         if !inception::upgrades_enabled() && store.nested(id) {
             continue;
         }
-        let bag = store.bags.get(&id)?;
-        let eligible = pickup_allowed(bag, raw, &host.stacks);
-        if eligible {
-            for target in inception::ordered(&store, id, &ids, inception::inventories_enabled()) {
-                let bag = store.bags.get_mut(&target)?;
-                if !filters::processing_allowed(bag, target != id, raw, true, &host.stacks) {
-                    continue;
+        remaining = pickup_responses(
+            &mut store,
+            id,
+            raw,
+            remaining,
+            &host.stacks,
+            |store, mut remaining| {
+                for target in inception::ordered(store, id, &ids, inception::inventories_enabled())
+                {
+                    let bag = store.bags.get_mut(&target)?;
+                    if !filters::processing_allowed(bag, target != id, raw, true, &host.stacks) {
+                        continue;
+                    }
+                    let previous = remaining;
+                    let before_items = bag.items.clone();
+                    remaining = insert_pickup(bag, raw, remaining, info.max_count, &host.stacks)?;
+                    if remaining < previous {
+                        processing::schedule_insert_compaction(bag, &before_items);
+                        processing::automatic_compaction(world, bag);
+                    }
+                    if remaining == 0 {
+                        break;
+                    }
                 }
-                let previous = remaining;
-                let before_items = bag.items.clone();
-                remaining = insert_pickup(bag, raw, remaining, info.max_count, &host.stacks)?;
-                if remaining < previous {
-                    processing::schedule_insert_compaction(bag, &before_items);
-                    processing::automatic_compaction(world, bag);
-                }
-                if remaining == 0 {
-                    break;
-                }
-            }
-        }
+                Some(remaining)
+            },
+        )?;
         if remaining == 0 {
             break;
         }
@@ -1029,6 +1069,40 @@ mod tests {
         assert!(pickup_allowed(&bag, &diamond, &Exact));
         assert_eq!(insert_pickup(&mut bag, &diamond, 7, 64, &Exact), Some(6));
         assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(64));
+    }
+
+    #[test]
+    fn pickup_responses_retry_after_compaction_without_reusing_collected_count() {
+        let ingot = marker("minecraft:iron_ingot").unwrap();
+        let block = marker("minecraft:iron_block").unwrap();
+        let mut bag = Bag::new(3);
+        bag.items.fill(marker("minecraft:stone"));
+        bag.items[0] = counted(&ingot, 63);
+        bag.items[1] = Some(block.clone());
+        bag.upgrades[0] = marker("sophisticatedbackpacks:pickup_upgrade");
+        bag.upgrades[1] = marker("sophisticatedbackpacks:advanced_magnet_upgrade");
+        bag.upgrades[2] = marker("sophisticatedbackpacks:advanced_pickup_upgrade");
+        let mut store = Store::default();
+        store.bags.insert(1, bag);
+        let mut offers = Vec::new();
+        let remaining = pickup_responses(&mut store, 1, &ingot, 7, &Exact, |store, offered| {
+            offers.push(offered);
+            let bag = store.bags.get_mut(&1)?;
+            let remaining = insert_pickup(bag, &ingot, offered, 64, &Exact)?;
+            if offers.len() == 1 {
+                // Model the native recipe step between pickup responses:
+                // 63 ingots become seven blocks, freeing space for the remainder.
+                assert_eq!(amount(bag.items[0].as_deref()?), Some(64));
+                bag.items[0] = counted(&ingot, 1);
+                bag.items[1] = counted(&block, 8);
+            }
+            Some(remaining)
+        });
+        assert_eq!(remaining, Some(0));
+        assert_eq!(offers, vec![7, 6]);
+        let bag = &store.bags[&1];
+        assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(7));
+        assert_eq!(amount(bag.items[1].as_deref().unwrap()), Some(8));
     }
 
     #[test]
