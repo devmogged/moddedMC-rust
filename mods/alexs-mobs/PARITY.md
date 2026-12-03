@@ -126,6 +126,8 @@ Juvenile riding: kangaroo and gorilla juveniles select the nearest unoccupied ad
 
 Kangaroo owner commands: ordinary non-food owner interaction cycles saved wander, follow and stay states; stay stops travel and combat targeting, follow uses the released priority 2, speed 1.2 and 5/2-block thresholds (EntityKangaroo.java:246–270,402). Sneaking still opens the adult pouch. Random sitting, non-meat food healing and native teleport following remain pending.
 
+Kangaroo taming: each accepted wild carrot feeding emits the kangaroo-sourced EAT game event and horse-eat sound with age-dependent pitch, including unsuccessful taming rolls (EntityKangaroo.java:225–235). A scenario checks the sound packet, sculk vibration and survival item debit; live verification remains pending.
+
 Gorilla foraging: adults without a pending meal seek loaded tagged leaves/bamboo within the source 32-horizontal/3-vertical search, approach at speed 1, look at the target, spend 20 ticks there, break it only when mob griefing is enabled, drop the block item and have the source one-in-30 jungle-leaves banana chance (GorillaAIForageLeaves.java). The search cadence and path choice approximate vanilla MoveToBlockGoal; animated standing and native actor-aware griefing events are pending.
 
 Banana compost/trade: native registration gives banana 65% and peel 100% compost chances and adds the default rare trader offer of two peels for one emerald, one use, one XP and 0.05 price multiplier (AMItemRegistry.java:406–407; ServerEvents.java:303,322; ItemsForEmeraldsTrade.java:32–46). The offer honors the default-enabled `wanderingTraderOffers` setting at registration (restart required). Native hand/hopper/trader validation belongs to the coordinator.
