@@ -205,7 +205,7 @@ struct ItemDebit<'a> {
     allow_finite_delay: bool,
 }
 
-fn pickup_delay_allowed(delay: i16, allow_finite_delay: bool) -> bool {
+const fn pickup_delay_allowed(delay: i16, allow_finite_delay: bool) -> bool {
     delay <= 0 || (allow_finite_delay && delay != i16::MAX)
 }
 
