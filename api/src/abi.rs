@@ -1266,6 +1266,8 @@ pub struct BlockWorldV1 {
     /// Replace all 64 quart-biome cells of the loaded section containing pos.
     /// IDs are in x-fastest, then z, then y order. No chunk is loaded.
     pub set_biome_section: unsafe extern "C" fn(WorldRef, Pos, *const Str, usize) -> bool,
+    /// Highest safe standing Y in one generated column; i32::MIN if unavailable or unsafe.
+    pub safe_landing_y: unsafe extern "C" fn(WorldRef, i32, i32) -> i32,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1377,12 +1379,16 @@ mod block_world_layout {
             offset_of!(BlockWorldV1, bonemeal) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<BlockWorldV1>(),
+            offset_of!(BlockWorldV1, set_biome_section),
+            offset_of!(BlockWorldV1, has_structure_piece_at) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(BlockWorldV1, safe_landing_y),
             offset_of!(BlockWorldV1, set_biome_section) + size_of::<usize>()
         );
         assert_eq!(
-            offset_of!(BlockWorldV1, set_biome_section),
-            offset_of!(BlockWorldV1, has_structure_piece_at) + size_of::<usize>()
+            size_of::<BlockWorldV1>(),
+            offset_of!(BlockWorldV1, safe_landing_y) + size_of::<usize>()
         );
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
