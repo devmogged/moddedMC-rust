@@ -16,7 +16,7 @@ client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":15.6}
 client-step 10 wait_ticks {"ticks":10}
 client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/display/shaft/2"}
 client-step 25 assert_render_state_changes {"pos":[0,150,0],"property":"rotation","ticks":20}
-client screenshot {"name":"shaft-before-restart"}
+client screenshot {"name":"shaft-before-restart","hide_hud":true}
 client disconnect
 restart
 client reconnect {"timeout_ms":60000}
@@ -25,7 +25,7 @@ client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":15.6}
 client-step 10 wait_ticks {"ticks":10}
 client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/display/shaft/2"}
 client-step 25 assert_render_state_changes {"pos":[0,150,0],"property":"rotation","ticks":20}
-client screenshot {"name":"shaft-after-restart"}
+client screenshot {"name":"shaft-after-restart","hide_hud":true}
 client assert_no_render_errors
 client disconnect
 stop

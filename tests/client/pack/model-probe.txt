@@ -13,7 +13,7 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":15.6}
 client-step 10 wait_ticks {"ticks":10}
 client assert_model {"pos":[0,150,0],"expected":"client_model_probe:block/probe"}
-client screenshot {"name":"model-probe"}
+client screenshot {"name":"model-probe","hide_hud":true}
 client assert_no_render_errors
 client disconnect
 stop

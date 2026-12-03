@@ -23,7 +23,7 @@ client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":9.3}
 client-step 40 wait_ticks {"ticks":40}
 client assert_renderer {"entity":"00000000-0000-0000-0000-000000000001","expected":"alexsmobs:gazelle"}
 client assert_renderer {"entity":"00000000-0000-0000-0000-000000000002","expected":"net.minecraft.client.renderer.entity.SheepRenderer"}
-client screenshot {"name":"gazelle-and-sheep"}
+client screenshot {"name":"gazelle-and-sheep","hide_hud":true}
 client assert_no_render_errors
 client disconnect
 stop
