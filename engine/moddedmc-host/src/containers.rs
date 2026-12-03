@@ -1,7 +1,7 @@
 //! `moddedmc:containers` v1: vanilla block containers with `NeoForge` `IItemHandler` semantics,
 //! from `InvWrapper`, `SidedInvWrapper` and `VanillaHopperItemHandler` (`NeoForge` 21.1).
 
-use std::{cell::Cell, sync::Arc};
+use std::{cell::Cell, ffi::c_void, path::Path, sync::Arc};
 
 use moddedmc_api::abi::{self, NO_FACE, Pos, Sink, Str, WorldRef};
 use pumpkin_core::block::entities::{
@@ -23,13 +23,21 @@ use pumpkin_util::math::position::BlockPos;
 
 use crate::{
     content::{block_pos, in_world_tick, shared, world},
+    menu_checkpoint::{
+        self,
+        transfer::{
+            Edit, ReplayError, Storage, Target, Transfer,
+            block::{BlockStorage, LiveCellStorage},
+        },
+    },
+    saved_data::{self, TransferOutcome},
     stacks::read_stack,
 };
 
 mod archive_insert;
-pub use archive_insert::ARCHIVE_STACKED_INSERT;
+pub use archive_insert::{ARCHIVE_INSERT, ARCHIVE_STACKED_INSERT};
 #[cfg(test)]
-pub use archive_insert::transfer as native_stacked_insert_transfer;
+pub use archive_insert::transfer as native_insert_transfer;
 
 /// The container behind `NeoForge`'s `Capabilities.ItemHandler.BLOCK` and the side it was asked for.
 struct Handler {
@@ -762,6 +770,171 @@ pub static CONTAINERS: abi::ContainersV1 = abi::ContainersV1 {
     insert_stacked,
     extract,
     furnace_heat,
+};
+
+pub fn commit_journal_insert(
+    path: &Path,
+    owner: String,
+    stack: &[u8],
+    edit: Edit,
+    storage: &mut impl Storage,
+) -> TransferOutcome {
+    let Some(mut remainder) = read_stack(Str::new(stack)) else {
+        return TransferOutcome::Rejected(ReplayError::Stale);
+    };
+    if remainder.is_empty() || remainder.item_count > remainder.get_max_stack_size() {
+        return TransferOutcome::Rejected(ReplayError::Stale);
+    }
+    remainder.decrement(1);
+    let after = remainder.to_nbt().map_or_else(Vec::new, |saved| {
+        Nbt::from(saved).write_canonical().to_vec()
+    });
+    let transfer = Transfer {
+        id: uuid::Uuid::new_v4(),
+        edits: vec![
+            Edit {
+                target: Target::Archive(owner),
+                before: Some(stack.to_vec()),
+                after: Some(after),
+            },
+            edit,
+        ],
+    };
+    saved_data::commit_persisted_archive_transfer(path, &transfer, storage)
+}
+
+#[derive(Default)]
+struct PlannedEntity {
+    bytes: Option<Vec<u8>>,
+    invalid: bool,
+}
+
+unsafe extern "C" fn collect_plan(ctx: *mut c_void, key: u64, bytes: Str) {
+    // SAFETY: the caller supplies a live PlannedEntity for this synchronous sink.
+    let plan = unsafe { &mut *ctx.cast::<PlannedEntity>() };
+    if key != 0
+        || plan.bytes.is_some()
+        || bytes.len == 0
+        || bytes.ptr.is_null()
+        || bytes.len > abi::MAX_BLOCK_ENTITY_BYTES
+    {
+        plan.invalid = true;
+        return;
+    }
+    // SAFETY: the bounded payload is borrowed until the sink returns.
+    plan.bytes = Some(unsafe { bytes.bytes() }.to_vec());
+}
+
+fn journal_insert(
+    raw: WorldRef,
+    position: Pos,
+    face: u8,
+    slot: u32,
+    key: u64,
+    stack: Str,
+) -> Option<()> {
+    if stack.len == 0 || stack.ptr.is_null() || stack.len > abi::MAX_STACK_BYTES {
+        return None;
+    }
+    // SAFETY: the bounded source preimage is borrowed for the ABI call.
+    let source = unsafe { stack.bytes() };
+    let offered = read_stack(stack)?;
+    if offered.is_empty() || offered.item_count > offered.get_max_stack_size() {
+        return None;
+    }
+    let offered = Nbt::from(offered.copy_with_count(1).to_nbt()?).write_canonical();
+    let owner = saved_data::output_archive_key(key)?;
+    let handler = content_handler(raw, position, face)?;
+    if !handler.input || (slot != u32::MAX && slot != handler.outputs) {
+        return None;
+    }
+    let callback = crate::content::item_insert_plan(Block::from_state_id(handler.state))?;
+    let world = &handler.world;
+    let server = world.server.upgrade()?;
+    let root = &world.level.level_folder.root_folder;
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let gate = world.try_entity_checkpoint()?;
+    let (before, _) =
+        world.with_block_checkpoint(&gate, handler.position, |checkpoint| checkpoint.snapshot())?;
+    drop(gate);
+    if before.state != handler.state || before.incarnation == 0 {
+        return None;
+    }
+    let image = Nbt::from(before.entity.clone()?).write_canonical();
+    if image.len() > abi::MAX_BLOCK_ENTITY_BYTES || offered.len() > abi::MAX_STACK_BYTES {
+        return None;
+    }
+    let mut plan = PlannedEntity::default();
+    let sink = Sink {
+        ctx: (&raw mut plan).cast(),
+        put: collect_plan,
+    };
+    // SAFETY: the pure callback borrows only these images and synchronous sink.
+    let accepted = dispatch_content(|| unsafe {
+        callback(
+            handler.state.as_u32(),
+            handler.face.to_index(),
+            Str::new(&image),
+            Str::new(&offered),
+            sink,
+        )
+    });
+    if !accepted || plan.invalid {
+        return None;
+    }
+    let after = crate::content::read_nbt(&plan.bytes?)?;
+    let pos = [position.x, position.y, position.z];
+    let gate = world.try_entity_checkpoint()?;
+    let ((), change) = world.with_block_checkpoint(&gate, handler.position, |checkpoint| {
+        let (mut storage, edit) = LiveCellStorage::prepare(
+            &server,
+            checkpoint,
+            dimension,
+            pos,
+            before,
+            handler.state,
+            Some(after),
+            BlockStorage {
+                server: &server,
+                root,
+            },
+        )?;
+        match commit_journal_insert(
+            &saved_data::world_save_path(world),
+            owner,
+            source,
+            edit?,
+            &mut storage,
+        ) {
+            TransferOutcome::Rejected(_) => None,
+            TransferOutcome::Applied => Some(()),
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("mod container insertion requires recovery")
+            }
+        }
+    })?;
+    drop(gate);
+    if let Some(change) = change {
+        change.publish(world);
+    }
+    Some(())
+}
+
+unsafe extern "C" fn insert_journaled(
+    raw: WorldRef,
+    position: Pos,
+    face: u8,
+    slot: u32,
+    key: u64,
+    stack: Str,
+) -> bool {
+    journal_insert(raw, position, face, slot, key, stack).is_some()
+}
+
+pub static JOURNALED_INSERT: abi::JournaledContainerInsertV1 = abi::JournaledContainerInsertV1 {
+    size: size_of::<abi::JournaledContainerInsertV1>(),
+    register: crate::content::add_item_insert_plan,
+    insert: insert_journaled,
 };
 
 #[cfg(test)]

@@ -1917,12 +1917,7 @@ fn direct_player_checkpoint(
     {
         return None;
     }
-    let before = image.encode()?;
-    for edit in slots {
-        image.slots[edit.slot] = edit.replacement.clone();
-    }
-    image.revision = image.revision.checked_add(1)?;
-    let after = image.encode()?;
+    let (before, after) = player_slot_images(&mut image, slots)?;
     let mut nbt = save.nbt.clone();
     image.write_nbt(&mut nbt)?;
     Some((
@@ -1936,6 +1931,19 @@ fn direct_player_checkpoint(
         },
         menu_checkpoint::metadata(&nbt)?,
     ))
+}
+
+fn player_slot_images(image: &mut Image, slots: &[Edit]) -> Option<(Vec<u8>, Vec<u8>)> {
+    let before = image.encode()?;
+    for edit in slots {
+        let slot = image.slots.get_mut(edit.slot)?;
+        if !same(slot, &edit.expected) {
+            return None;
+        }
+        *slot = edit.replacement.clone();
+    }
+    image.revision = image.revision.checked_add(1)?;
+    Some((before, image.encode()?))
 }
 
 struct ActorBlockEdit {
@@ -2345,29 +2353,123 @@ unsafe extern "C" fn compare_actor_with_block(
     false
 }
 
-fn compare_block<T>(
+fn player_block_transfer(
+    player: Uuid,
+    before: Vec<u8>,
+    after: Vec<u8>,
+    cell: Option<TransferEdit>,
+) -> Transfer {
+    let mut edits = vec![TransferEdit {
+        target: Target::Player(player),
+        before: Some(before),
+        after: Some(after),
+    }];
+    edits.extend(cell);
+    Transfer {
+        id: Uuid::new_v4(),
+        edits,
+    }
+}
+
+#[cfg(test)]
+pub fn fixture_block_compare_transfer(
+    mut image: Image,
+    slots: &[abi::PlayerSlotEdit],
+    cell: TransferEdit,
+) -> Option<Transfer> {
+    let slots = parse_edits(slots, true)?;
+    let (before, after) = player_slot_images(&mut image, &slots)?;
+    Some(player_block_transfer(
+        image.player,
+        before,
+        after,
+        Some(cell),
+    ))
+}
+
+fn compare_block(
     world: &World,
+    player: &Player,
     block: &abi::ContentEntityEdit,
-    prepare: impl Fn() -> Option<T>,
-) -> Option<T> {
-    if block.expected.len > abi::MAX_BLOCK_ENTITY_BYTES
-        || block.replacement.len > abi::MAX_BLOCK_ENTITY_BYTES
-        || block.expected.ptr.is_null()
-        || block.replacement.ptr.is_null()
+    edits: &[Edit],
+    staged: &crate::interaction::TransactionAccess,
+) -> Option<()> {
+    let block = actor_block_edit(block)?;
+    let server = world.server.upgrade()?;
+    if *server.player_data_storage.save_root()? != world.level.level_folder.root_folder
+        || player.get_entity().is_removed()
+        || saved_data::external_checkpoint().is_some()
     {
         return None;
     }
-    let state = BlockStateId::from_runtime_id(block.state)?;
-    // SAFETY: both NBT slices are borrowed by the caller for the ABI call.
-    let (expected, replacement) = unsafe { (block.expected.bytes(), block.replacement.bytes()) };
-    world.compare_content_entity_with(
-        &crate::content::block_pos(block.position),
-        state,
-        block.incarnation,
-        &crate::content::read_nbt(expected)?,
-        &crate::content::read_nbt(replacement)?,
-        prepare,
-    )
+    server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            let gate = world.try_entity_checkpoint()?;
+            if player.get_entity().is_removed() || !std::ptr::eq(world, player.world().as_ref()) {
+                return None;
+            }
+            let prepared = prepare(player.inventory(), edits)?;
+            if edits
+                .iter()
+                .any(|edit| !staged.matches(player, edit.slot, &edit.expected))
+            {
+                return None;
+            }
+            let path = saved_data::world_save_path(world);
+            let (checkpoint, metadata) =
+                direct_player_checkpoint(player, &prepared, save, edits, path.clone())?;
+            let persisted = server
+                .player_data_storage
+                .save_menu_preimage(
+                    &checkpoint.player,
+                    checkpoint.before_order,
+                    checkpoint.before_nbt,
+                )
+                .ok()?;
+            if Image::from_nbt(checkpoint.player, &persisted)?.encode()? != checkpoint.before {
+                return None;
+            }
+            let dimension = menu_checkpoint::dimension_key(world)?;
+            let position = block.position;
+            let pos = [position.0.x, position.0.y, position.0.z];
+            let state = block.before.state;
+            let ((), change) = world.with_block_checkpoint(&gate, position, |cell| {
+                let (mut storage, cell_edit) = LiveCellStorage::prepare(
+                    &server,
+                    cell,
+                    dimension,
+                    pos,
+                    block.before,
+                    state,
+                    Some(block.after),
+                    menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
+                )?;
+                let transfer = player_block_transfer(
+                    checkpoint.player,
+                    checkpoint.before,
+                    checkpoint.after,
+                    cell_edit,
+                );
+                match saved_data::commit_transfer(&path, &transfer, &mut storage) {
+                    TransferOutcome::Rejected(_) => return None,
+                    TransferOutcome::CommittedPending(_) => {
+                        saved_data::fail_stop("player block compare requires recovery")
+                    }
+                    TransferOutcome::Applied => {}
+                }
+                player.menu_checkpoint.store(metadata);
+                prepared.commit(edits);
+                for edit in edits {
+                    if !same(&edit.expected, &edit.replacement) {
+                        staged.mirror(edit.slot, &edit.replacement);
+                    }
+                }
+                Some(())
+            })?;
+            debug_assert!(change.is_none());
+            Some(())
+        })
 }
 
 unsafe extern "C" fn compare(
@@ -2467,18 +2569,19 @@ fn compare_impl(
         Some(prepared)
     };
     // SAFETY: a non-null optional participant is borrowed for this call.
-    let prepared = unsafe { entity.as_ref() }.map_or_else(prepare_player, |entity| {
-        compare_block(world, entity, prepare_player)
-    });
-    let Some(prepared) = prepared else {
-        return false;
-    };
-    prepared.commit(&edits);
-    // Both participants are now committed. Mirror any changed staged slot
-    // before notifying the client; the outer callback suppresses its writeback.
-    for edit in &edits {
-        if !same(&edit.expected, &edit.replacement) {
-            staged.mirror(edit.slot, &edit.replacement);
+    if let Some(entity) = unsafe { entity.as_ref() } {
+        if compare_block(world, player, entity, &edits, &staged).is_none() {
+            return false;
+        }
+    } else {
+        let Some(prepared) = prepare_player() else {
+            return false;
+        };
+        prepared.commit(&edits);
+        for edit in &edits {
+            if !same(&edit.expected, &edit.replacement) {
+                staged.mirror(edit.slot, &edit.replacement);
+            }
         }
     }
     for edit in edits {

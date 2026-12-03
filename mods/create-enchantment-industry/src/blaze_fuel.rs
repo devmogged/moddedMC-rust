@@ -160,6 +160,9 @@ pub fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationEr
                 if !crate::drain_processing::declare_direct_input(&selector, offer) {
                     return Err(RegistrationError::InvalidDefinition);
                 }
+                if !classic_enchanting::declare_direct_output(&selector) {
+                    return Err(RegistrationError::InvalidDefinition);
+                }
             }
         }
     }
@@ -427,10 +430,22 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
     for event in events {
         if event.reason == content::UNLOADED {
             loaded.remove(&event.position);
+            if kind(event.previous).is_some_and(|(machine, _, _)| machine == Machine::Classic)
+                || kind(event.state).is_some_and(|(machine, _, _)| machine == Machine::Classic)
+            {
+                classic_enchanting::track_output(world, event.position, None);
+            }
         } else if matches!(
             event.reason,
             content::LOADED | content::STATE_CHANGED | content::MOVED_STATE_CHANGED
         ) {
+            let classic =
+                kind(event.state).is_some_and(|(machine, _, _)| machine == Machine::Classic);
+            if !classic
+                && kind(event.previous).is_some_and(|(machine, _, _)| machine == Machine::Classic)
+            {
+                classic_enchanting::track_output(world, event.position, None);
+            }
             if is_state(event.state) {
                 loaded.insert(event.position);
                 if event.reason == content::LOADED
@@ -496,6 +511,14 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                 }
             };
             let next = if is_creative { current } else { heat(amounts) };
+            if machine == Machine::Classic {
+                // Data-command replacement may refresh the entity incarnation
+                // without changing its state. Publish only candidate outputs,
+                // using the live snapshot already read by this tick.
+                let candidate =
+                    data.contains_key("HeldItem") && !data.contains_key("ActiveEnchanting");
+                classic_enchanting::track_output(world, pos, candidate.then_some(old.incarnation));
+            }
             if (changed || next != current) && store(&mut data, amounts).is_some() {
                 commit(world, pos, &old, &data, next);
             }

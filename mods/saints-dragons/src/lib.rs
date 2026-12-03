@@ -176,6 +176,9 @@ impl Mod for SaintsDragons {
         effects.require_effect_flags()?;
         effects.require_arrow_lifecycle()?;
         effects.require_custom_explosion_fire()?;
+        if cfg!(feature = "original-assets") {
+            effects.require_mob_sounds()?;
+        }
         let _ = EFFECTS.set(effects);
         let commands = commands::require()?;
         commands.require_selectors()?;
@@ -201,6 +204,7 @@ impl Mod for SaintsDragons {
         entities.require_extension(EntitiesExtension::GlobalLookup)?;
         entities.require_extension(EntitiesExtension::IncomingDamage)?;
         entities.require_extension(EntitiesExtension::CollisionBox)?;
+        entities.require_extension(EntitiesExtension::MountedTeleport)?;
         entities.require_extension(EntitiesExtension::NativeMotion)?;
         entities.require_extension(EntitiesExtension::ProjectileIdentity)?;
         entities.require_extension(EntitiesExtension::DamageAccepted)?;

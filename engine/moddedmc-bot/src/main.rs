@@ -496,7 +496,13 @@ async fn pump(
             println!("[bot] dialog: {}", printable_text(&packet.payload));
         } else if packet.id == CUSTOM_PAYLOAD.0 {
             use pumpkin_protocol::ser::NetworkReadSliceExt as _;
-            if payload.get_str_borrowed().ok() == Some(SCREEN_CHANNEL)
+            let channel = payload.get_str_borrowed().ok();
+            if channel == Some("moddedmc:entity_teleport") {
+                let player = player.lock().await;
+                if let Err(error) = log_entity_teleport(payload, &player.entities) {
+                    println!("[bot] error: bad entity teleport packet: {error}");
+                }
+            } else if channel == Some(SCREEN_CHANNEL)
                 && let Some(body) = payload.strip_prefix(&[1, 1])
                 && let Ok(screen) = serde_json::from_slice::<serde_json::Value>(body)
             {
@@ -521,6 +527,37 @@ async fn pump(
             );
         }
     }
+}
+
+#[expect(clippy::print_stdout, reason = "scenario packet observation")]
+fn log_entity_teleport(
+    mut payload: &[u8],
+    tracked: &entities::Entities,
+) -> Result<(), pumpkin_protocol::ser::ReadingError> {
+    use pumpkin_protocol::ser::NetworkReadExt as _;
+
+    let id = payload.get_var_int()?.0;
+    let mut read_position = || -> Result<_, pumpkin_protocol::ser::ReadingError> {
+        Ok(Vector3::new(
+            payload.get_f64()?,
+            payload.get_f64()?,
+            payload.get_f64()?,
+        ))
+    };
+    let origin = read_position()?;
+    let destination = read_position()?;
+    for _ in 0..4 {
+        payload.get_f32()?; // yaw, pitch, width and height
+    }
+    let particles = payload.get_u8()?;
+    let synced = tracked
+        .get(id)
+        .is_some_and(|entity| (entity.position - destination).length_squared() < 1e-8);
+    println!(
+        "[bot] vehicle snap from {} {} {} to {} {} {}: {particles} portal particles, synced {synced}",
+        origin.x, origin.y, origin.z, destination.x, destination.y, destination.z
+    );
+    Ok(())
 }
 
 #[expect(clippy::print_stdout, reason = "scenario packet observation")]

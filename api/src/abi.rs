@@ -655,7 +655,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, on_item_explosion_immunity), 624);
         assert_eq!(offset_of!(EntitiesV1, entity_horizontal_collision), 632);
         assert_eq!(offset_of!(EntitiesV1, entity_in_wall), 640);
-        assert_eq!(size_of::<EntitiesV1>(), 648);
+        assert_eq!(offset_of!(EntitiesV1, teleport_with_passengers), 648);
+        assert_eq!(size_of::<EntitiesV1>(), 656);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -1796,6 +1797,15 @@ pub struct EntitiesV1 {
     pub entity_horizontal_collision: unsafe extern "C" fn(EntityRef) -> i32,
     /// Native suffocating wall overlap: 1 true, 0 false, -1 unknown.
     pub entity_in_wall: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Same-world mounted teleport with a companion snap and optional portal trail.
+    /// Calls the borrowed callback after vehicle sync, with the vehicle's silent flag.
+    pub teleport_with_passengers: unsafe extern "C" fn(
+        EntityRef,
+        Vec3,
+        u8,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, bool),
+    ) -> bool,
 }
 
 #[repr(C)]
@@ -2805,6 +2815,22 @@ pub struct ResourcesV1 {
 
 pub const CONTAINERS: &str = "moddedmc:containers";
 
+pub const JOURNALED_CONTAINER_INSERT: &str = "moddedmc:journaled_container_insert";
+
+/// Pure receiver plan: offer one item and the exact saved receiver image.
+/// Return true and emit one complete replacement entity NBT at key zero.
+pub type ContainerInsertPlanFn =
+    unsafe extern "C" fn(state: u32, face: u8, entity: Str, stack: Str, out: Sink) -> bool;
+
+#[repr(C)]
+pub struct JournaledContainerInsertV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, ContainerInsertPlanFn) -> i32,
+    /// Debit one item from the registered source key and update the receiver.
+    /// `u32::MAX` selects stacked insertion; otherwise select the ingress slot.
+    pub insert: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u64, Str) -> bool,
+}
+
 /// The side for a container lookup without one, NeoForge's `null` side: every slot, no face rules.
 pub const NO_FACE: u8 = 6;
 
@@ -2934,6 +2960,23 @@ pub struct ContainerArchiveStackedInsertV1 {
 }
 
 pub const PLAYER_ITEM_TRANSACTION: &str = "moddedmc:player_item_transaction";
+
+pub const CONTAINER_ARCHIVE_INSERT: &str = "moddedmc:container_archive_insert";
+
+/// Durable insertion of an exact offered stack from a registered archive.
+#[repr(C)]
+pub struct ContainerArchiveInsertV1 {
+    pub size: usize,
+    pub insert: unsafe extern "C" fn(
+        world: WorldRef,
+        destination: Pos,
+        face: u8,
+        slot: u32,
+        expected: Str,
+        offered: Str,
+        archive: *const OutputArchiveEdit,
+    ) -> bool,
+}
 
 /// Before native item pickup or a survival block pick with no matching slot.
 pub const ITEM_TRANSFER_HOOKS: &str = "moddedmc:item_transfer_hooks";
@@ -3073,8 +3116,9 @@ pub struct ContentEntityEdit {
 pub struct PlayerItemTransactionV1 {
     pub size: usize,
     /// Commit every player slot edit and, if non-null, the entity edit in
-    /// one live transaction. False means nothing changed. No cross-file
-    /// crash durability; the mod owns the interpretation of its entity NBT.
+    /// one transaction. False means nothing committed. Hosts with durable
+    /// block comparison journal both participants; slot-only calls remain live.
+    /// The mod owns the interpretation of its entity NBT.
     pub compare: unsafe extern "C" fn(
         world: WorldRef,
         player: EntityRef,

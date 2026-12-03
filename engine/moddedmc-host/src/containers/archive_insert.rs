@@ -1,5 +1,5 @@
 //! Journal a caller-owned archive debit with a native block inventory slot.
-use super::Handler;
+use super::{Handler, same_stack};
 use crate::{
     block_output::archive_edit,
     content::{block_pos, world},
@@ -22,6 +22,11 @@ use pumpkin_util::math::position::BlockPos;
 use pumpkin_world::level::SyncChunk;
 use std::sync::Arc;
 use uuid::Uuid;
+
+pub static ARCHIVE_INSERT: abi::ContainerArchiveInsertV1 = abi::ContainerArchiveInsertV1 {
+    size: size_of::<abi::ContainerArchiveInsertV1>(),
+    insert,
+};
 
 pub static ARCHIVE_STACKED_INSERT: abi::ContainerArchiveStackedInsertV1 =
     abi::ContainerArchiveStackedInsertV1 {
@@ -57,6 +62,38 @@ fn items(stacks: &[ItemStack]) -> Vec<NbtTag> {
             Some(NbtTag::Compound(tag))
         })
         .collect()
+}
+
+fn insert_trial(
+    handler: &Handler,
+    slot: usize,
+    expected: &ItemStack,
+    offered: &ItemStack,
+    before: &NbtCompound,
+    current: &[ItemStack],
+    trial: &mut [ItemStack],
+) -> Option<NbtCompound> {
+    if !supported(before)
+        || before.get_list("Items") != Some(items(current).as_slice())
+        || !current
+            .get(slot)
+            .is_some_and(|stack| same_stack(stack, expected))
+        || !handler
+            .container
+            .is_valid_slot_for_inventory(slot, offered, current)
+        || offered.is_empty()
+        || handler.room(slot, &current[slot], offered) != offered.item_count
+    {
+        return None;
+    }
+    if trial[slot].is_empty() {
+        trial[slot] = offered.clone();
+    } else {
+        trial[slot].increment(offered.item_count);
+    }
+    let mut after = before.clone();
+    after.put("Items", NbtTag::List(items(trial)));
+    Some(after)
 }
 
 fn stacked_trial(
@@ -176,11 +213,46 @@ pub fn transfer(
     }
 }
 
-#[allow(clippy::too_many_lines)]
+unsafe extern "C" fn insert(
+    raw: WorldRef,
+    position: Pos,
+    face: u8,
+    slot: u32,
+    expected: Str,
+    offered: Str,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    if (expected.len != 0 && expected.ptr.is_null()) || offered.len == 0 || offered.ptr.is_null() {
+        return false;
+    }
+    let expected = if expected.len == 0 {
+        ItemStack::EMPTY.clone()
+    } else if let Some(stack) = read_stack(expected) {
+        stack
+    } else {
+        return false;
+    };
+    // SAFETY: the caller borrows the world and archive descriptor for this call.
+    unsafe { insert_native(raw, position, face, Some((slot, expected)), offered, archive) }
+}
+
 unsafe extern "C" fn insert_stacked(
     raw: WorldRef,
     position: Pos,
     face: u8,
+    offered: Str,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: the caller borrows the world and archive descriptor for this call.
+    unsafe { insert_native(raw, position, face, None, offered, archive) }
+}
+
+#[allow(clippy::too_many_lines)]
+unsafe fn insert_native(
+    raw: WorldRef,
+    position: Pos,
+    face: u8,
+    exact: Option<(u32, ItemStack)>,
     offered: Str,
     archive: *const abi::OutputArchiveEdit,
 ) -> bool {
@@ -228,6 +300,14 @@ unsafe extern "C" fn insert_stacked(
         return false;
     };
     let handler = Handler { container, side };
+    let exact = if let Some((slot, expected)) = exact {
+        let Some(slot) = handler.slot(slot) else {
+            return false;
+        };
+        Some((slot, expected))
+    } else {
+        None
+    };
     let chunk_pos = pos.chunk_position();
     let Some(chunk) = world.level.read_chunk_sync(&chunk_pos, Arc::clone) else {
         return false;
@@ -267,8 +347,12 @@ unsafe extern "C" fn insert_stacked(
             let changed = handler
                 .container
                 .try_update_inventory(&mut |current, trial| {
-                    let Some(after) = stacked_trial(&handler, &offered, &before, current, trial)
-                    else {
+                    let after = if let Some((slot, expected)) = &exact {
+                        insert_trial(&handler, *slot, expected, &offered, &before, current, trial)
+                    } else {
+                        stacked_trial(&handler, &offered, &before, current, trial)
+                    };
+                    let Some(after) = after else {
                         return false;
                     };
                     let decision = transfer(archive.clone(), target.clone(), before.clone(), after);
@@ -292,9 +376,9 @@ unsafe extern "C" fn insert_stacked(
                     match saved_data::commit_transfer(&path, &decision, &mut storage) {
                         TransferOutcome::Rejected(_) => false,
                         TransferOutcome::Applied => true,
-                        TransferOutcome::CommittedPending(_) => saved_data::fail_stop(
-                            "native stacked container insert requires recovery",
-                        ),
+                        TransferOutcome::CommittedPending(_) => {
+                            saved_data::fail_stop("native container insert requires recovery")
+                        }
                     }
                 });
             if changed {
@@ -311,6 +395,60 @@ mod tests {
     use pumpkin_core::block::entities::{BlockEntity, chest::ChestBlockEntity};
     use pumpkin_data::item::Item;
     use pumpkin_inventory::inventory::Inventory;
+
+    #[test]
+    fn exact_native_insert_plans_only_matching_complete_preimages() {
+        let pos = BlockPos::new(1, 64, 2);
+        let chest = Arc::new(ChestBlockEntity::new(pos));
+        let expected = ItemStack::new(60, &Item::DIAMOND);
+        chest.set_stack(0, expected.clone());
+        chest.set_stack(1, ItemStack::new(9, &Item::IRON_INGOT));
+        let mut before = NbtCompound::new();
+        chest.write_internal(&mut before);
+        let handler = Handler {
+            container: chest.clone(),
+            side: None,
+        };
+        let offered = ItemStack::new(4, &Item::DIAMOND);
+        let changed = chest.try_update_inventory(&mut |current, trial| {
+            assert!(
+                insert_trial(
+                    &handler,
+                    0,
+                    &expected,
+                    &ItemStack::new(5, &Item::DIAMOND),
+                    &before,
+                    current,
+                    trial
+                )
+                .is_none()
+            );
+            assert!(
+                insert_trial(
+                    &handler,
+                    0,
+                    &ItemStack::new(59, &Item::DIAMOND),
+                    &offered,
+                    &before,
+                    current,
+                    trial
+                )
+                .is_none()
+            );
+            let Some(after) =
+                insert_trial(&handler, 0, &expected, &offered, &before, current, trial)
+            else {
+                return false;
+            };
+            assert_eq!(after.get_list("Items"), Some(items(trial).as_slice()));
+            assert_eq!(trial[0].item_count, 64);
+            assert_eq!(trial[1].item_count, 9);
+            true
+        });
+        assert!(changed);
+        assert_eq!(chest.get_stack(0).item_count, 64);
+        assert_eq!(chest.get_stack(1).item_count, 9);
+    }
 
     #[test]
     fn native_stacked_insert_plans_matching_then_empty_slots() {

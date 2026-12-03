@@ -49,11 +49,13 @@ reserves its exact result and cost across saves, and debits the XP on completion
 The input remains unavailable to arms until no eligible upgrades remain.
 Its two tanks share the Blaze machines' bottom pipe endpoint.
 
-Ordinary processing, disabled-default behavior, direct belt input and arm
-extraction passed headless restart scenarios. Covered super processing has
-unit coverage; exposed lightning, automatic belt-funnel/neighbor output,
-nondefault tank capacity, the dependency-gated smithing recipe, advancement,
-sounds, renderer and exact client feedback are still outstanding.
+Ordinary processing, disabled-default behavior, direct belt input, arm
+extraction, automatic neighbor and pulling-funnel output, manual fuel,
+bottom pipe transfer and covered super processing passed headless scenarios
+with restarts. A blocked pulling funnel prevents adjacent export, and a
+completed item never ejects into free air. Exposed lightning, nondefault tank
+capacity, the dependency-gated smithing recipe, advancement, sounds, renderer
+and exact client feedback are still outstanding.
 
 ## Printer (Fabric 2.5.4)
 

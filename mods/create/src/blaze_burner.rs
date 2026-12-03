@@ -188,6 +188,12 @@ pub fn is_burner(state: u32) -> bool {
     states().is_some_and(|states| states.contains_key(&state))
 }
 
+/// The native burner's head currently follows the block's facing.
+pub(crate) fn living_facing(state: u32) -> Option<u8> {
+    let &(heat, facing) = states()?.get(&state)?;
+    (heat != Heat::None).then_some(facing)
+}
+
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]
 pub struct Burner {
     #[serde(default, rename = "fuelLevel")]

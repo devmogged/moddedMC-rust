@@ -5,6 +5,100 @@ use crate::{InterfacePrefix, InterfaceUnavailable, Pos, abi, content::World};
 
 pub use abi::{FurnaceHeat, NO_FACE};
 
+/// Opt-in durable insertion from a registered saved-data stack key.
+#[derive(Clone, Copy)]
+pub struct JournaledInsert(&'static abi::JournaledContainerInsertV1);
+
+/// The complete receiver image and one offered item, both saved NBT.
+pub struct InsertPlan<'a> {
+    pub state: u32,
+    pub face: u8,
+    pub entity: &'a [u8],
+    pub stack: &'a [u8],
+}
+
+type Plan = fn(InsertPlan<'_>) -> Option<Vec<u8>>;
+static INSERT_PLAN: std::sync::OnceLock<Plan> = std::sync::OnceLock::new();
+
+pub fn require_journaled_insert() -> Result<JournaledInsert, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v1 table.
+    unsafe { crate::require_interface(abi::JOURNALED_CONTAINER_INSERT, 1) }.map(JournaledInsert)
+}
+
+impl JournaledInsert {
+    /// Register a pure plan for blocks that already registered a legacy input.
+    /// The callback must only compute replacement entity NBT, without effects.
+    pub fn register(
+        self,
+        registry: &mut crate::Registry<'_>,
+        blocks: &[&str],
+        plan: Plan,
+    ) -> Result<(), crate::RegistrationError> {
+        INSERT_PLAN
+            .set(plan)
+            .map_err(|_| crate::RegistrationError::DuplicateId)?;
+        for block in blocks {
+            // SAFETY: registration and the block id are borrowed for this call.
+            crate::RegistrationError::from_code(unsafe {
+                (self.0.register)(registry.reg, abi::Str::from(*block), plan_insert)
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Atomically debit one item from the key's exact stack NBT and insert it
+    /// into the receiver. None selects stacked insertion; Some selects a slot.
+    /// On success the key already contains the remainder (empty bytes if empty).
+    pub fn insert(
+        self,
+        container: &Container<'_>,
+        slot: Option<u32>,
+        source: crate::saved_data::Key,
+        expected: &[u8],
+    ) -> bool {
+        // SAFETY: the world and expected bytes are borrowed for this call.
+        unsafe {
+            (self.0.insert)(
+                container.world.raw(),
+                container.position,
+                container.face,
+                slot.unwrap_or(u32::MAX),
+                source.0,
+                abi::Str::new(expected),
+            )
+        }
+    }
+}
+
+unsafe extern "C" fn plan_insert(
+    state: u32,
+    face: u8,
+    entity: abi::Str,
+    stack: abi::Str,
+    out: abi::Sink,
+) -> bool {
+    let Some(plan) = INSERT_PLAN.get() else {
+        return false;
+    };
+    // SAFETY: both images are borrowed for the synchronous callback.
+    let (entity, stack) = unsafe { (entity.bytes(), stack.bytes()) };
+    let Some(replacement) = std::panic::catch_unwind(|| {
+        plan(InsertPlan {
+            state,
+            face,
+            entity,
+            stack,
+        })
+    })
+    .ok()
+    .flatten() else {
+        return false;
+    };
+    // SAFETY: the host copies the replacement before the sink returns.
+    unsafe { (out.put)(out.ctx, 0, abi::Str::new(&replacement)) };
+    true
+}
+
 #[derive(Clone, Copy)]
 pub struct Containers(InterfacePrefix<abi::ContainersV1>);
 
@@ -186,6 +280,51 @@ impl Transfers {
                 destination.1,
                 destination.2,
                 amount,
+            )
+        }
+    }
+}
+
+/// Opt-in durable insertion from a registered saved-data owner.
+#[derive(Clone, Copy)]
+pub struct ArchiveInsert(&'static abi::ContainerArchiveInsertV1);
+
+pub fn require_archive_insert() -> Result<ArchiveInsert, InterfaceUnavailable> {
+    // SAFETY: this is the published complete V1 table.
+    unsafe { crate::require_interface(abi::CONTAINER_ARCHIVE_INSERT, 1) }.map(ArchiveInsert)
+}
+
+impl ArchiveInsert {
+    /// Insert the entire offered stack into the exact destination preimage.
+    /// An empty expected slice denotes an empty slot. The archive replacement
+    /// must debit the offered stack; do not write the archive separately.
+    #[allow(clippy::too_many_arguments)]
+    pub fn insert(
+        self,
+        world: World<'_>,
+        destination: (Pos, u8, u32),
+        expected: &[u8],
+        offered: &[u8],
+        key: crate::saved_data::Key,
+        archive_before: Option<&[u8]>,
+        archive_after: &[u8],
+    ) -> bool {
+        let archive = abi::OutputArchiveEdit {
+            key: key.0,
+            expected_present: archive_before.is_some(),
+            expected: abi::Str::new(archive_before.unwrap_or_default()),
+            replacement: abi::Str::new(archive_after),
+        };
+        // SAFETY: the world, stack bytes and archive descriptor live through the call.
+        unsafe {
+            (self.0.insert)(
+                world.raw(),
+                destination.0,
+                destination.1,
+                destination.2,
+                abi::Str::new(expected),
+                abi::Str::new(offered),
+                &raw const archive,
             )
         }
     }

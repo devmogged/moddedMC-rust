@@ -127,6 +127,18 @@ fn route(
     {
         return accepted == 1;
     }
+    route_adjacent(world, kinetics, pos, side, item, simulate, true)
+}
+
+pub(crate) fn route_adjacent(
+    world: World<'_>,
+    kinetics: &mut Kinetics,
+    pos: Pos,
+    side: u8,
+    item: &TransportedItemStack,
+    simulate: bool,
+    allow_air: bool,
+) -> bool {
     let next = offset(pos, FACES[usize::from(side)]);
     let mut state = [content::UNLOADED_STATE];
     if !world.read(&[next], &mut state) || state[0] == content::UNLOADED_STATE {
@@ -163,7 +175,7 @@ fn route(
     }
     // Retain the existing conservative free-air rule; never eject into an
     // unloaded or occupied destination.
-    if crate::CONTENT.get().and_then(|c| c.state("minecraft:air")) != Some(state[0]) {
+    if !allow_air || crate::CONTENT.get().and_then(|c| c.state("minecraft:air")) != Some(state[0]) {
         return false;
     }
     if simulate {
