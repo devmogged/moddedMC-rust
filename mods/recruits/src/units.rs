@@ -265,6 +265,14 @@ fn equipment_slot(id: &str, bytes: &[u8]) -> Option<usize> {
     }
 }
 
+fn recruit_equipment_slot(class: Class, id: &str, bytes: &[u8]) -> Option<usize> {
+    if crate::ammo::accepts_special_arrow(class, id) {
+        Some(1)
+    } else {
+        equipment_slot(id, bytes)
+    }
+}
+
 fn single_item_stack(bytes: &[u8], count: u32) -> Option<Vec<u8>> {
     if count == 0 {
         return None;
@@ -300,7 +308,7 @@ fn equip(
     let Some(id) = item_id(&bytes) else {
         return UseResult::Pass;
     };
-    let Some(slot) = equipment_slot(&id, &bytes) else {
+    let Some(slot) = recruit_equipment_slot(state.class, &id, &bytes) else {
         return UseResult::Pass;
     };
     let Some(item) = single_item_stack(&bytes, ctx.stack.count()) else {
@@ -758,7 +766,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
 
     if let Some(bytes) = ctx.stack.read()
         && let Some(id) = item_id(&bytes)
-        && equipment_slot(&id, &bytes).is_some()
+        && recruit_equipment_slot(state.class, &id, &bytes).is_some()
     {
         return equip(ctx, mob, player, state);
     }
