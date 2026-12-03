@@ -466,7 +466,14 @@ fn reconcile_support_links(world: World<'_>, pos: Pos) {
             return;
         }
     }
-    index_support(world, pos, panels);
+    if panels.is_empty() {
+        SUPPORTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&(world.id(), pos));
+    } else {
+        index_support(world, pos, panels);
+    }
 }
 
 /// Ordered read-only projection of FactoryPanelSupportBehaviour.getLinkedPanels.
