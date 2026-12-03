@@ -338,7 +338,8 @@ final class ReferenceClientCommands {
                         throw failed("ASSERTION", "Expected " + expected + ", observed " + sample.model());
                     }
                     return obj("block", sample.block(), "model", sample.model(), "missing", false,
-                            "renderer", sample.renderer());
+                            "renderer", sample.renderer(), "degrees_per_second", sample.degreesPerSecond(),
+                            "render_seconds", sample.seconds(), "frame", sample.frame());
                 });
             }
             case "assert_render_state_changes" -> {
@@ -355,7 +356,10 @@ final class ReferenceClientCommands {
                     if (!first[0].model().equals(sample.model())) throw failed("ASSERTION", "Rendered model changed during rotation observation");
                     if (sample.frame() > first[0].frame() && Math.abs(first[0].rotation().dot(sample.rotation())) < .99999f) changed[0] = sample;
                     if (ticks - start[0] < duration) return null;
-                    if (changed[0] == null) throw failed("ASSERTION", "No rotation change in rendered frames");
+                    if (changed[0] == null) throw failed("ASSERTION", "No rotation change in rendered frames: speed "
+                            + first[0].degreesPerSecond() + " -> " + sample.degreesPerSecond()
+                            + " degrees/s, render seconds " + first[0].seconds() + " -> " + sample.seconds()
+                            + ", frames " + first[0].frame() + " -> " + sample.frame());
                     return obj("before", quaternion(first[0].rotation()), "after", quaternion(changed[0].rotation()),
                             "observed_change", true, "model", sample.model(), "frame_before", first[0].frame(),
                             "frame_after", changed[0].frame());
