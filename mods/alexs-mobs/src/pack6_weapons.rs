@@ -133,7 +133,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     super::pack6a::finish_fish_oil(ctx);
     super::cosmic_cod::finish_food(ctx);
-    if ctx.item == "alexsmobs:emu_egg" {
+    if matches!(
+        ctx.item,
+        "alexsmobs:emu_egg" | "alexsmobs:cockroach_ootheca"
+    ) {
         return throw_animal_egg(ctx);
     }
     if ctx.item == RAY

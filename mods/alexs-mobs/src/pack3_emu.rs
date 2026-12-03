@@ -64,10 +64,10 @@ fn dodge_vector(velocity: [f64; 3], left: bool) -> [f64; 3] {
 }
 
 fn projectile_impact(hit: ProjectileImpact<'_>) -> bool {
-    if state(hit.projectile, ANIMAL_EGG).get("Item")
-        == Some(&Value::String("alexsmobs:emu_egg".into()))
+    if let Some(Value::String(item)) = state(hit.projectile, ANIMAL_EGG).get("Item")
+        && let Some(kind) = egg_species(item)
     {
-        hatch_emu_egg(hit);
+        hatch_animal_egg(hit, kind);
         return true;
     }
     let (Some(mob), Ok(mobs), Some(now), Some(projectile)) = (
@@ -137,8 +137,30 @@ fn emu_hatch_count(hatch: u64, multiple: u64) -> usize {
     }
 }
 
-fn hatch_emu_egg(hit: ProjectileImpact<'_>) {
-    hit.projectile.broadcast_event(3);
+fn egg_species(item: &str) -> Option<&'static str> {
+    match item {
+        "alexsmobs:emu_egg" => Some(KIND),
+        "alexsmobs:cockroach_ootheca" => Some("alexsmobs:cockroach"),
+        _ => None,
+    }
+}
+
+// EntityCockroachEgg.java:60–67: zero, one or two newborn cockroaches.
+fn cockroach_hatch_count(roll: u64) -> usize {
+    (roll % 3) as usize
+}
+
+fn hatch_animal_egg(hit: ProjectileImpact<'_>, kind: &str) {
+    // Cockroach eggs broadcast before and after hatching in the release.
+    if kind != KIND {
+        let _ = hit.projectile.broadcast_event(3);
+    }
+    let count = if kind == KIND {
+        emu_hatch_count(super::random(8), super::random(32))
+    } else {
+        cockroach_hatch_count(super::random(3))
+    };
+    let _ = hit.projectile.broadcast_event(3);
     if !hit.projectile.discard() {
         return;
     }
@@ -149,11 +171,13 @@ fn hatch_emu_egg(hit: ProjectileImpact<'_>) {
     ) else {
         return;
     };
-    for _ in 0..emu_hatch_count(super::random(8), super::random(32)) {
-        if let Some(id) = mobs.spawn(hit.world, KIND, hit.position) {
+    for _ in 0..count {
+        if let Some(id) = mobs.spawn(hit.world, kind, hit.position) {
             entities.with_entity(hit.world, id, |baby| {
                 lifecycle.set_age(baby, -24000);
-                super::pack3::set_emu_egg_variant(baby);
+                if kind == KIND {
+                    super::pack3::set_emu_egg_variant(baby);
+                }
             });
         }
     }
@@ -435,6 +459,20 @@ mod tests {
         assert_eq!(counts.iter().filter(|&&n| n == 0).count(), 224);
         assert_eq!(counts.iter().filter(|&&n| n == 1).count(), 31);
         assert_eq!(counts.iter().filter(|&&n| n == 4).count(), 1);
+    }
+    #[test]
+    fn cockroach_ootheca_hatches_zero_to_two_cockroaches() {
+        // EntityCockroachEgg.java:60–67 and ItemAnimalEgg.java:33–36.
+        assert_eq!(
+            egg_species("alexsmobs:cockroach_ootheca"),
+            Some("alexsmobs:cockroach")
+        );
+        assert_eq!(egg_species("alexsmobs:emu_egg"), Some(KIND));
+        assert_eq!(egg_species("minecraft:egg"), None);
+        assert_eq!(
+            (0..3).map(cockroach_hatch_count).collect::<Vec<_>>(),
+            vec![0, 1, 2]
+        );
     }
     #[test]
     fn release_dodge_and_scratch_windows() {
