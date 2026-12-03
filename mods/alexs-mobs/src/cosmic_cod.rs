@@ -574,6 +574,7 @@ fn flu_duration(item: &str, phase: ItemUsePhase, roll: impl FnOnce() -> u64) -> 
 }
 
 pub(super) fn finish_food(ctx: &ItemUse<'_>) {
+    super::comb_jelly::finish_jelly(ctx);
     if let Some(player) = ctx.player
         && let Some(duration) = flu_duration(ctx.item, ctx.phase, || random(100))
     {

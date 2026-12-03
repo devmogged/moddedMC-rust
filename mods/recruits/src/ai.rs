@@ -360,20 +360,34 @@ fn hostile(id: &str) -> bool {
 }
 
 fn effective_melee_damage(state: &Recruit) -> f32 {
-    let equipped = state.weapon_damage_bonus();
-    let tool = if equipped > 0.0 {
-        equipped
-    } else {
-        match state.class {
-            Class::Recruit | Class::Shieldman | Class::PatrolLeader | Class::Captain => 4.0,
-            Class::Horseman => 5.0,
-            Class::SiegeEngineer | Class::Scout => 2.0,
-            Class::Bowman | Class::Crossbowman | Class::Nomad => 1.0,
-            Class::Messenger | Class::Noble => 0.0,
-        }
-    };
-    (state.class.profile().damage + tool + f32::from(state.level - 1) * 0.10)
+    (state.class.profile().damage + state.weapon_damage_bonus() + f32::from(state.level - 1) * 0.10)
         * state.attack_multiplier()
+}
+
+// AbstractRecruitEntity.java:1534-1560. Existing effects are left alone,
+// including effects from other sources or the previous morale band.
+fn morale_effects(morale: u8) -> &'static [(&'static str, u8)] {
+    match morale {
+        0..=19 => &[
+            ("minecraft:weakness", 3),
+            ("minecraft:slowness", 2),
+            ("minecraft:nausea", 1),
+        ],
+        20..=39 => &[("minecraft:weakness", 1), ("minecraft:slowness", 1)],
+        90..=100 => &[("minecraft:strength", 0), ("minecraft:resistance", 0)],
+        _ => &[],
+    }
+}
+
+pub(crate) fn apply_morale_effects(mob: Entity<'_>, state: &Recruit) {
+    let Some(effects) = crate::EFFECTS.get() else {
+        return;
+    };
+    for &(id, amplifier) in morale_effects(state.morale) {
+        if effects.has_effect(mob, id) == Some(false) {
+            let _ = effects.add_effect_with_flags(mob, id, 200, amplifier, false, false, true);
+        }
+    }
 }
 
 fn line_of_sight(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
@@ -521,17 +535,23 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             false
         }
         goal_phase::TICK => {
-            if tick_count().is_multiple_of(1200)
+            if tick_count().is_multiple_of(20)
                 && let Some(mobs) = MOBS.get()
             {
                 let mut next = state.clone();
                 // RecruitEatGoal.java:28–35 checks morale before hunger.
-                let healthy = mobs
-                    .health(mob)
-                    .is_some_and(|(health, maximum)| health >= maximum * 0.85);
-                let morale_changed = next.update_morale(healthy);
-                if next.needs_interval() || morale_changed {
-                    let _ = mobs.set_state(mob, &next.encode());
+                let morale_due = tick_count().is_multiple_of(1200);
+                let morale_changed = morale_due
+                    && next.update_morale(
+                        mobs.health(mob)
+                            .is_some_and(|(health, maximum)| health >= maximum * 0.85),
+                    );
+                let changed = next.needs_interval() || morale_changed;
+                if (!changed || mobs.set_state(mob, &next.encode()))
+                    && morale_due
+                    && state.class != Class::Noble
+                {
+                    apply_morale_effects(mob, &next);
                 }
             }
             if tick_count().is_multiple_of(50)
@@ -871,8 +891,17 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                         let kill_level = victim.is_some_and(|id| next.reward_kill(id));
                         let swing_level = next.reward_melee_attempt();
                         let _ = crate::units::wear_main_hand(&mut next);
-                        if mobs.set_state(mob, &next.encode()) && (kill_level || swing_level) {
-                            let _ = mobs.heal(mob, 10.);
+                        if mobs.set_state(mob, &next.encode()) {
+                            if next.morale < 100
+                                || state.morale < 100
+                                || victim.is_some()
+                                || swing_level
+                            {
+                                apply_morale_effects(mob, &next);
+                            }
+                            if kill_level || swing_level {
+                                let _ = mobs.heal(mob, 10.);
+                            }
                         }
                     }
                 }
@@ -1250,6 +1279,32 @@ mod tests {
     }
 
     #[test]
+    fn morale_effects_match_source_bands_and_amplifiers() {
+        // AbstractRecruitEntity.java:1534-1560.
+        assert_eq!(
+            morale_effects(0),
+            &[
+                ("minecraft:weakness", 3),
+                ("minecraft:slowness", 2),
+                ("minecraft:nausea", 1)
+            ]
+        );
+        assert_eq!(morale_effects(19), morale_effects(0));
+        assert_eq!(
+            morale_effects(20),
+            &[("minecraft:weakness", 1), ("minecraft:slowness", 1)]
+        );
+        assert_eq!(morale_effects(39), morale_effects(20));
+        assert!(morale_effects(40).is_empty());
+        assert!(morale_effects(89).is_empty());
+        assert_eq!(
+            morale_effects(90),
+            &[("minecraft:strength", 0), ("minecraft:resistance", 0)]
+        );
+        assert_eq!(morale_effects(100), morale_effects(90));
+    }
+
+    #[test]
     fn stock_carrier_fallback_weapon_damage_is_positive_and_tied_to_morale() {
         for class in crate::model::CLASSES {
             let mut soldier = Recruit::new(class, [0.0, 64.0, 0.0]);
@@ -1260,6 +1315,23 @@ mod tests {
             soldier.level = 20;
             assert!(effective_melee_damage(&soldier) > 0.0);
         }
+    }
+
+    #[test]
+    fn broken_weapon_and_ranged_weapon_do_not_grant_phantom_melee_damage() {
+        // AbstractRecruitEntity.java:1420-1430 delegates to native melee and
+        // damages the actual main-hand item; RecruitEntity.java:49 sets base 0.5.
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        recruit.morale = 60;
+        assert_eq!(effective_melee_damage(&recruit), 3.5);
+        recruit.equipment[0] = None;
+        assert_eq!(effective_melee_damage(&recruit), 0.5);
+        let mut bowman = Recruit::new(Class::Bowman, [0.; 3]);
+        bowman.morale = 60;
+        assert_eq!(effective_melee_damage(&bowman), 0.5);
+        let mut crossbowman = Recruit::new(Class::Crossbowman, [0.; 3]);
+        crossbowman.morale = 60;
+        assert_eq!(effective_melee_damage(&crossbowman), 1.5);
     }
 
     #[test]

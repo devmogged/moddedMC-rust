@@ -31,6 +31,7 @@ cmd item replace entity tester weapon.mainhand with create:steam_engine
 wait 0.4
 bot place 1027 105 1026 east
 wait 0.6
+await-cmd 6 ^Test passed && execute if entity @a[name=tester,advancements={create:steam_engine=false}]
 cmd execute if block 1028 105 1026 create:steam_engine[face=wall,facing=east,waterlogged=false] if block 1030 105 1026 create:powered_shaft[axis=z,waterlogged=false]
 wait 0.4
 expect Test passed
@@ -87,6 +88,7 @@ cmd kinetics 1030 105 1027
 cmd fluidpipe 1027 104 1026
 wait 0.4
 expect-all create:shaft.*Speed=-16 .*Capacity=2048 && shape=plain.*Tank\(empty 0/32000 mB\)
+await-cmd 6 ^Test passed && execute if entity @a[name=tester,advancements={create:steam_engine=true}]
 await 6 \[bot\] custom particle: .*"particle":"create:steam_jet".*"position":\[(?:1028\.99\d*|1029\.0\d*),105\.
 await 6 \[bot\] sound: create:steam$
 

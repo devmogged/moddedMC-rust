@@ -844,6 +844,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             if !write_state(mob, &state) {
                 return UseResult::Fail;
             }
+            crate::ai::apply_morale_effects(mob, &state);
             let _ = mobs.heal(mob, food.saturation);
             if !ctx.creative {
                 ctx.stack.shrink(1);
@@ -853,10 +854,11 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         }
         if id == "minecraft:emerald" {
             state.upkeep_ticks = 0;
-            state.morale = state.morale.saturating_add(20).min(100);
+            state.adjust_morale(80);
             if !write_state(mob, &state) {
                 return UseResult::Fail;
             }
+            crate::ai::apply_morale_effects(mob, &state);
             if !ctx.creative {
                 ctx.stack.shrink(1);
             }

@@ -232,6 +232,23 @@ impl State {
         self.vantage = None;
         self.jump_cooldown = 0;
     }
+    fn consume_hit(&mut self, hit: i32, age: i32) -> bool {
+        if hit == self.last_hit || age.saturating_sub(hit) > 100 {
+            return false;
+        }
+        self.last_hit = hit;
+        true
+    }
+    fn accept_alert(&mut self, attacker: (i32, [u8; 16]), juvenile: bool) -> bool {
+        if juvenile || self.target.is_some() {
+            return false;
+        }
+        self.target = Some(attacker);
+        self.unseen = 0;
+        self.reset_hunt();
+        self.wake();
+        true
+    }
     fn next_swipe(&mut self, close: bool, left: bool) -> u8 {
         if self.swipe == 0 {
             if close {
@@ -272,6 +289,63 @@ fn baby(mob: Entity<'_>) -> bool {
         .and_then(|m| m.age(mob))
         .is_some_and(|age| age < 0)
 }
+// AnimalAIHurtByTargetNotBaby.java:17-29: a juvenile alerts idle adults
+// of its own species, then stops its retaliation goal.
+fn alert_adults(world: World<'_>, mob: Entity<'_>, s: &mut State) {
+    let (Ok(m), Ok(e), Ok(ai), Some(v), Some(age)) = (
+        mobs::require(),
+        entities::require(),
+        mob_ai::require(),
+        mob.view(),
+        mob.age(),
+    ) else {
+        return;
+    };
+    let Some((id, hit)) = ai.last_hurt_by(mob) else {
+        return;
+    };
+    if !s.consume_hit(hit, age) {
+        return;
+    }
+    let Some(attacker) = e
+        .with_entity(world, id, |t| {
+            (valid(m, mob, t) && m.kind(t) != Some(KIND))
+                .then(|| m.uuid(t).map(|u| (id, u)))
+                .flatten()
+        })
+        .flatten()
+    else {
+        return;
+    };
+    let range = mob.attribute_value("minecraft:follow_range").unwrap_or(64.);
+    let (min, max) = mob
+        .body()
+        .map_or((v.position, v.position), |b| (b.min, b.max));
+    for other in e.entities_matching(
+        world,
+        [min[0] - range, min[1] - 10., min[2] - range],
+        [max[0] + range, max[1] + 10., max[2] + range],
+        mob.id(),
+        0,
+    ) {
+        e.with_entity(world, other, |adult| {
+            if m.kind(adult) != Some(KIND)
+                || adult.flags() & entities::ENTITY_ALIVE == 0
+                || ai.target(adult).is_some()
+                || !e
+                    .with_entity(world, id, |t| valid(m, adult, t))
+                    .unwrap_or(false)
+            {
+                return;
+            }
+            let mut state = State::load(adult);
+            if state.accept_alert(attacker, baby(adult)) {
+                state.save(adult);
+                ai.set_target(world, adult, Some(id));
+            }
+        });
+    }
+}
 fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     let (Ok(m), Ok(e), Ok(ai), Some(v)) = (
         mobs::require(),
@@ -284,10 +358,8 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     let range = mob.attribute_value("minecraft:follow_range").unwrap_or(64.);
     let mut selected = None;
     if let Some((id, hit)) = ai.last_hurt_by(mob)
-        && hit != s.last_hit
-        && mob.age().is_some_and(|age| age.saturating_sub(hit) <= 100)
+        && mob.age().is_some_and(|age| s.consume_hit(hit, age))
     {
-        s.last_hit = hit;
         selected = e
             .with_entity(world, id, |t| {
                 (valid(m, mob, t) && m.kind(t) != Some(KIND))
@@ -601,6 +673,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         TARGET => {
             if phase == goal_phase::TICK {
                 if baby(mob) {
+                    alert_adults(world, mob, &mut s);
                     s.target = None;
                     if let Ok(ai) = mob_ai::require() {
                         ai.set_target(world, mob, None);
@@ -777,6 +850,26 @@ pub fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn juvenile_alert_is_consumed_once_and_only_idle_adults_accept() {
+        // AnimalAIHurtByTargetNotBaby.java:17-29.
+        let mut cub = State::default();
+        let attacker = (42, [7; 16]);
+        assert!(cub.consume_hit(10, 11));
+        assert!(!cub.consume_hit(10, 12));
+        assert!(!cub.consume_hit(11, 112));
+        assert!(cub.consume_hit(112, 113));
+        assert!(!cub.accept_alert(attacker, true));
+        assert_eq!(cub.target, None);
+
+        let mut adult = State::default();
+        adult.begin_rest(false, 0);
+        assert!(adult.accept_alert(attacker, false));
+        assert_eq!(adult.target, Some(attacker));
+        assert_eq!(adult.rest, Rest::Awake);
+        assert!(!adult.accept_alert((43, [8; 16]), false));
+        assert_eq!(adult.target, Some(attacker));
+    }
     #[test]
     fn stalk_thresholds_and_leap_velocity() {
         let mut s = State::default();

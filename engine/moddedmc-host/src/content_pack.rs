@@ -26,6 +26,7 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 use crate::content_panes;
 use crate::content_walls::{self, WallSelector};
 
+mod advancements;
 mod jukebox;
 
 const EMPTY_MODEL: &str = "moddedmc:block/empty";
@@ -989,6 +990,7 @@ impl Pack {
         let mut seen = HashSet::new();
         for &namespace in &namespaces {
             self.sounds(namespace);
+            self.advancement_assets(namespace);
             self.sound_volume_catalog(namespace);
             self.model_merges(namespace)?;
             self.display_parts(namespace)?;

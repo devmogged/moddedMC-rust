@@ -901,6 +901,17 @@ struct Shot {
     velocity: [f64; 3],
     age: u16,
     ammo: Ammo,
+    entered_water: bool,
+}
+
+// AbstractCannonBall.java:173-177,209-215: the first water entry splashes;
+// leaving and reentering water does not reset the projectile's latch.
+fn first_water_entry(entered_water: &mut bool, in_water: bool) -> bool {
+    if !in_water || *entered_water {
+        return false;
+    }
+    *entered_water = true;
+    true
 }
 fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
     let Some(api) = API.get() else { return 0 };
@@ -1132,6 +1143,7 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
                     velocity,
                     age: 0,
                     ammo,
+                    entered_water: false,
                 },
             );
         }
@@ -1183,8 +1195,19 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                 );
                 if let Some(ProjectileContact::Miss(position)) = result {
                     shot.age += 1;
+                    let in_water = water(world, position);
+                    if first_water_entry(&mut shot.entered_water, in_water) {
+                        api.effects.play_sound(
+                            world,
+                            position,
+                            "minecraft:entity.generic.splash",
+                            moddedmc_api::abi::SOUND_BLOCKS,
+                            3.3,
+                            rand::random_range(0.8..1.2),
+                        );
+                    }
                     if !shot.ammo.expired(shot.age) {
-                        shot.velocity = next_velocity(shot.velocity, water(world, position));
+                        shot.velocity = next_velocity(shot.velocity, in_water);
                         return true;
                     }
                 }
@@ -1228,6 +1251,16 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                                 ) {
                                     return;
                                 }
+                                // AbstractCannonBall.java:297-307: admitted
+                                // living impacts play the explosion sound.
+                                api.effects.play_sound(
+                                    world,
+                                    [position[0], position[1] + 4., position[2]],
+                                    "minecraft:entity.generic.explode",
+                                    SOUND_NEUTRAL,
+                                    3.3,
+                                    rand::random_range(0.8..1.2),
+                                );
                                 api.mobs.hurt_from(
                                     target,
                                     projectile,
@@ -1268,6 +1301,18 @@ mod content_tests {
     use super::*;
     use serde_json::Value;
     use std::{collections::BTreeMap, fs, path::Path};
+
+    #[test]
+    fn cannon_splashes_once_even_after_leaving_water() {
+        // AbstractCannonBall.java:173-177,209-215.
+        let mut entered = false;
+        assert!(!first_water_entry(&mut entered, false));
+        assert!(first_water_entry(&mut entered, true));
+        assert!(!first_water_entry(&mut entered, true));
+        assert!(!first_water_entry(&mut entered, false));
+        assert!(!first_water_entry(&mut entered, true));
+        assert!(entered);
+    }
 
     #[test]
     fn cannon_hits_obey_team_and_player_damage_rules() {
