@@ -1007,13 +1007,18 @@ pub fn water_at(world: World<'_>, pos: Pos) -> bool {
 /// VolitansUnderwaterBreedBehaviour: nearest water block above a solid floor,
 /// within eight blocks horizontally and twelve down.
 fn underwater_spot(world: World<'_>, center: Pos) -> Option<Pos> {
-    nearest_underwater_spot(center, |floor, egg| {
-        // shortcut: sturdy top face approximates Java isSolidRender until the SDK exposes it.
-        world.face_sturdy(floor, 1) && water_at(world, egg)
-    })
+    nearest_underwater_spot(
+        center,
+        |floor| world.block_solid_render(floor),
+        |egg| water_at(world, egg),
+    )
 }
 
-fn nearest_underwater_spot(center: Pos, suitable: impl Fn(Pos, Pos) -> bool) -> Option<Pos> {
+fn nearest_underwater_spot(
+    center: Pos,
+    solid_render: impl Fn(Pos) -> Option<bool>,
+    water: impl Fn(Pos) -> bool,
+) -> Option<Pos> {
     let mut best: Option<(i32, Pos)> = None;
     for x in -8_i32..=8 {
         for z in -8_i32..=8 {
@@ -1027,7 +1032,7 @@ fn nearest_underwater_spot(center: Pos, suitable: impl Fn(Pos, Pos) -> bool) -> 
                     y: floor.y + 1,
                     ..floor
                 };
-                if suitable(floor, egg) {
+                if solid_render(floor) == Some(true) && water(egg) {
                     let distance = x.pow(2) + (1 - depth).pow(2) + z.pow(2);
                     if best.is_none_or(|(closest, _)| distance < closest) {
                         best = Some((distance, egg));
@@ -1150,15 +1155,47 @@ mod tests {
         let beyond_radius = Pos { x: 9, y: 20, z: 0 };
         let beyond_depth = Pos { x: 0, y: 7, z: 0 };
         assert_eq!(
-            nearest_underwater_spot(center, |floor, _| [near, far, beyond_radius, beyond_depth]
-                .contains(&floor)),
+            nearest_underwater_spot(
+                center,
+                |floor| Some([near, far, beyond_radius, beyond_depth].contains(&floor)),
+                |_| true,
+            ),
             Some(Pos { y: 19, ..near })
         );
         assert_eq!(
-            nearest_underwater_spot(center, |floor, _| [beyond_radius, beyond_depth]
-                .contains(&floor)),
+            nearest_underwater_spot(
+                center,
+                |floor| Some([beyond_radius, beyond_depth].contains(&floor)),
+                |_| true,
+            ),
             None
         );
+    }
+
+    #[test]
+    fn underwater_nest_requires_solid_render_and_water() {
+        let center = Pos { x: 0, y: 20, z: 0 };
+        let glass = Pos { x: 0, y: 19, z: 0 };
+        let dry = Pos { x: 1, y: 19, z: 0 };
+        let stone = Pos { x: 2, y: 19, z: 0 };
+        let stone_egg = Pos { y: 20, ..stone };
+        assert_eq!(
+            nearest_underwater_spot(
+                center,
+                |floor| {
+                    if floor == glass {
+                        Some(false)
+                    } else if floor == dry || floor == stone {
+                        Some(true)
+                    } else {
+                        None
+                    }
+                },
+                |egg| egg == center || egg == stone_egg,
+            ),
+            Some(stone_egg)
+        );
+        assert_eq!(nearest_underwater_spot(center, |_| None, |_| true), None);
     }
 
     #[test]
