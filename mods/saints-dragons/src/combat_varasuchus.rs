@@ -287,6 +287,7 @@ impl Guard {
 struct State {
     active: Option<Running>,
     claw: Option<Running>,
+    fast_animation: Option<(&'static str, u64)>,
     horn_hits: Vec<i32>,
     tail_hit_applied: bool,
     barrage_hits_applied: usize,
@@ -684,6 +685,42 @@ impl State {
         self.active
             .filter(|r| now < r.end)
             .or_else(|| self.claw.filter(|r| now < r.end))
+    }
+
+    fn movement_trigger(&self, now: u64, phase_two: bool) -> Option<&'static str> {
+        self.jump
+            .clip(now, phase_two)
+            .or_else(|| self.guard.map(Guard::clip))
+            .or_else(|| (now < self.flex_end).then_some(if phase_two { "flex2" } else { "flex" }))
+            .or_else(|| self.dash.map(|dash| dash.clip))
+    }
+
+    fn animation_layers(
+        &self,
+        now: u64,
+        phase_two: bool,
+        movement: Option<&'static str>,
+        wild_ride: bool,
+    ) -> crate::visuals::AnimationLayers {
+        let active = self.active.filter(|r| now < r.end);
+        crate::visuals::AnimationLayers {
+            movement: self
+                .movement_trigger(now, phase_two)
+                .or_else(|| active.filter(|r| r.attack == Attack::Shift).map(|r| r.clip))
+                .or_else(|| {
+                    (wild_ride || !self.controls_locked(now))
+                        .then_some(movement)
+                        .flatten()
+                }),
+            action: active
+                .filter(|r| matches!(r.attack, Attack::Bite | Attack::Bite2 | Attack::Horn))
+                .map(|r| r.clip),
+            fast_action: self
+                .fast_animation
+                .filter(|&(_, end)| now < end)
+                .map(|(clip, _)| clip),
+            ..Default::default()
+        }
     }
 
     fn can_start_attack(&self, attack: Attack, now: u64) -> bool {
@@ -2072,6 +2109,12 @@ fn start(world: World<'_>, mob: Entity<'_>, attack: Attack, phase_two: bool, wet
             s.active = running;
             s.horn_hits.clear();
         }
+        match attack {
+            // The triggered claw clip outlives its five-tick damage ability.
+            Attack::Claw => s.fast_animation = Some((clip, now + 12)),
+            Attack::Tail | Attack::Barrage => s.fast_animation = Some((clip, end)),
+            _ => {}
+        }
         if attack == Attack::Barrage {
             s.barrage_hits_applied = 0;
             s.accelerate = false;
@@ -2186,25 +2229,21 @@ pub(crate) fn ambient_blocks(mob: Entity<'_>) -> (bool, bool) {
 
 pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
     let s = snapshot(mob);
-    if let Some(clip) = s.jump.clip(tick_count(), Saved::load(mob).phase_two) {
-        return Some(clip);
-    }
-    if let Some(guard) = s.guard {
-        return Some(guard.clip());
-    }
-    if tick_count() < s.flex_end {
-        return Some(if Saved::load(mob).phase_two {
-            "flex2"
-        } else {
-            "flex"
-        });
-    }
-    if let Some(dash) = s.dash {
-        return Some(dash.clip);
-    }
-    // shortcut: the client clip protocol selects one animation; concurrent claw
-    // damage still runs, but cannot layer its fast-action controller over a bite.
-    s.running_attack(tick_count()).map(|r| r.clip)
+    let now = tick_count();
+    s.movement_trigger(now, Saved::load(mob).phase_two)
+        .or_else(|| s.running_attack(now).map(|r| r.clip))
+}
+
+pub(crate) fn animation_layers(
+    mob: Entity<'_>,
+    movement: Option<&'static str>,
+) -> crate::visuals::AnimationLayers {
+    snapshot(mob).animation_layers(
+        tick_count(),
+        Saved::load(mob).phase_two,
+        movement,
+        crate::wild::active(mob),
+    )
 }
 pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(view)) = (MOB_AI.get(), mob.view()) else {
@@ -2851,6 +2890,16 @@ mod tests {
             end: 10,
             clip: "claw_left",
         });
+        s.fast_animation = Some(("claw_left", 17));
+        let overlap = s.animation_layers(8, true, Some("run2"), false);
+        assert_eq!(overlap.movement, Some("run2"));
+        assert_eq!(overlap.action, Some("bite2"));
+        assert_eq!(overlap.fast_action, Some("claw_left"));
+        assert_eq!(
+            s.animation_layers(12, true, None, false).fast_action,
+            Some("claw_left")
+        );
+        assert_eq!(s.animation_layers(17, true, None, false).fast_action, None);
         s.ready[super::Attack::Claw as usize] = 13;
         assert!(!s.can_start_attack(super::Attack::Claw, 8));
         assert!(!s.can_start_attack(super::Attack::Claw, 12));

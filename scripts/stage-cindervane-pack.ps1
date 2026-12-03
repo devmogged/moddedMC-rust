@@ -145,6 +145,14 @@ foreach ($name in $species) {
         author = 'Leon Saint'
     }
     if ($name -eq 'nulljaw') { $rig.transition_ticks = 2 }
+    if ($name -eq 'varasuchus') {
+        $rig.controllers = @(
+            @{ name = 'movement'; transition_ticks = 2 }
+            @{ name = 'varasuchusAction'; transition_ticks = 4 }
+            @{ name = 'varasuchusFastAction'; transition_ticks = 1 }
+            @{ name = 'interaction'; transition_ticks = 1 }
+        )
+    }
     if ($name -in @('cindervane','atroxiia','stegonaut')) {
         $rig.mounted_inventory = $true
         $rig.equipment_layers = @()
@@ -201,7 +209,7 @@ foreach ($name in $species) {
             }
         }
     }
-    $files["$assets/moddedmc/rigs/${name}_display.json"] = $rig | ConvertTo-Json -Compress
+    $files["$assets/moddedmc/rigs/${name}_display.json"] = $rig | ConvertTo-Json -Depth 5 -Compress
     if ($name -notin @('moop', 'mossback')) {
         $baby = "entity/$name/baby_$name"
         $copies["$assets/geo/$baby.geo.json"] = "$assets/geckolib/models/$baby.geo.json"

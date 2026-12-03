@@ -55,7 +55,7 @@ struct Rig {
     last_refresh: u64,
     frames: [ItemDisplay; PARTS],
     pose: Pose,
-    clip: &'static str,
+    animation: RigAnimation,
     species: String,
     appearance: Option<Appearance>,
     mount_id: i32,
@@ -273,14 +273,37 @@ struct RigLink {
     beaming: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct AnimationLayers {
+    pub movement: Option<&'static str>,
+    pub action: Option<&'static str>,
+    pub fast_action: Option<&'static str>,
+    pub flight: Option<&'static str>,
+    pub air_action: Option<&'static str>,
+    pub interaction: Option<&'static str>,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct RigAnimation {
+    clip: &'static str,
+    layers: Option<AnimationLayers>,
+}
+
+impl From<&'static str> for RigAnimation {
+    fn from(clip: &'static str) -> Self {
+        Self { clip, layers: None }
+    }
+}
+
 fn body_stack(
     species: &str,
-    clip: &str,
+    animation: RigAnimation,
     appearance: &Appearance,
     link: RigLink,
     hidden: bool,
     equipment: u8,
 ) -> Vec<u8> {
+    let RigAnimation { clip, layers } = animation;
     let name = species.strip_prefix("baby_").unwrap_or(species);
     let clip = if species == "baby_mossback" {
         format!("baby_mossback.animation.{clip}")
@@ -309,6 +332,27 @@ fn body_stack(
             Value::Int(i32::from(equipment)),
         ),
     ]);
+    if let Some(layers) = layers {
+        let clips = [
+            ("movement".to_owned(), layers.movement),
+            (format!("{name}Action"), layers.action),
+            (format!("{name}FastAction"), layers.fast_action),
+            ("flight".to_owned(), layers.flight),
+            (format!("{name}AirAction"), layers.air_action),
+            ("interaction".to_owned(), layers.interaction),
+        ]
+        .into_iter()
+        .filter_map(|(controller, clip)| {
+            clip.map(|clip| {
+                (
+                    controller,
+                    Value::String(format!("animation.{name}.{clip}")),
+                )
+            })
+        })
+        .collect();
+        custom.insert("moddedmc:rig_clips".to_owned(), Value::Compound(clips));
+    }
     if let Some(requested) = link.pitch_key {
         custom.insert(
             "moddedmc:rig_pitch_key".to_owned(),
@@ -492,7 +536,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         tail_bank,
     );
     draw(world, mob, "cindervane", view, &descriptions, |pose| {
-        hurt_clip(mob.id(), now)
+        let clip = hurt_clip(mob.id(), now)
             .or_else(|| crate::baby::cindervane_eating_clip(mob.id()))
             .or_else(|| crate::roost::sleep_clip(mob.id()))
             .or_else(|| crate::combat::sit_clip(mob))
@@ -517,7 +561,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                         clip
                     }
                 }
-            })
+            });
+        clip.into()
     });
 }
 
@@ -574,6 +619,17 @@ pub fn tick_species(
     species: &str,
     view: EntityView,
     clip: &'static str,
+) {
+    tick_species_layered(world, mob, species, view, clip, None);
+}
+
+pub(crate) fn tick_species_layered(
+    world: World<'_>,
+    mob: Entity<'_>,
+    species: &str,
+    view: EntityView,
+    clip: &'static str,
+    mut layers: Option<AnimationLayers>,
 ) {
     if mob.flags() & ENTITY_ALIVE == 0 {
         return;
@@ -648,7 +704,14 @@ pub fn tick_species(
             } else {
                 None
             };
-        hurt_clip(mob.id(), now).or(eat).unwrap_or(clip)
+        let interaction = hurt_clip(mob.id(), now).or(eat);
+        if let Some(layers) = &mut layers {
+            layers.interaction = interaction.or(layers.interaction);
+        }
+        RigAnimation {
+            clip: interaction.unwrap_or(clip),
+            layers,
+        }
     });
 }
 
@@ -658,7 +721,7 @@ fn draw(
     species: &str,
     view: EntityView,
     descriptions: &[ItemDisplay],
-    select: impl FnOnce(&mut Pose) -> &'static str,
+    select: impl FnOnce(&mut Pose) -> RigAnimation,
 ) {
     let (Some(displays), Some(entities)) = (DISPLAYS.get(), ENTITIES.get()) else {
         return;
@@ -702,18 +765,17 @@ fn draw(
             if species_changed {
                 rig.pose = Pose::new(view);
             }
-            let clip = select(&mut rig.pose);
-            crate::audio::tick_clip(world, mob, species, view, clip, tick_count());
-            let clip = if species == "nulljaw" {
-                crate::audio::nulljaw_vocal_clip(mob.id(), tick_count(), clip)
-            } else {
-                clip
-            };
+            let mut animation = select(&mut rig.pose);
+            crate::audio::tick_clip(world, mob, species, view, animation.clip, tick_count());
+            if species == "nulljaw" {
+                animation.clip =
+                    crate::audio::nulljaw_vocal_clip(mob.id(), tick_count(), animation.clip);
+            }
             let appearance = rig
                 .appearance
                 .clone()
                 .unwrap_or_else(|| Appearance::load(mob));
-            if (clip != rig.clip
+            if (animation != rig.animation
                 || species_changed
                 || rig.appearance.is_none()
                 || rig.mount_id != mount_id
@@ -726,10 +788,10 @@ fn draw(
                 && displays.set_item(
                     world,
                     rig.ids[0],
-                    &body_stack(species, clip, &appearance, link, hidden, equipment),
+                    &body_stack(species, animation, &appearance, link, hidden, equipment),
                 )
             {
-                rig.clip = clip;
+                rig.animation = animation;
                 species.clone_into(&mut rig.species);
                 rig.appearance = Some(appearance.clone());
                 rig.mount_id = mount_id;
@@ -760,8 +822,14 @@ fn draw(
                         if rig.ids[i] == 0 || !displays.update(world, rig.ids[i], &description) {
                             let body;
                             let stack = if i == 0 {
-                                body =
-                                    body_stack(species, clip, &appearance, link, hidden, equipment);
+                                body = body_stack(
+                                    species,
+                                    animation,
+                                    &appearance,
+                                    link,
+                                    hidden,
+                                    equipment,
+                                );
                                 &body
                             } else {
                                 &STACKS[i]
@@ -771,7 +839,7 @@ fn draw(
                             };
                             rig.ids[i] = id;
                             if i == 0 {
-                                rig.clip = clip;
+                                rig.animation = animation;
                                 species.clone_into(&mut rig.species);
                                 rig.appearance = Some(appearance.clone());
                                 rig.mount_id = mount_id;
@@ -795,15 +863,14 @@ fn draw(
             }
         } else {
             let mut pose = Pose::new(view);
-            let clip = select(&mut pose);
-            crate::audio::tick_clip(world, mob, species, view, clip, tick_count());
-            let clip = if species == "nulljaw" {
-                crate::audio::nulljaw_vocal_clip(mob.id(), tick_count(), clip)
-            } else {
-                clip
-            };
+            let mut animation = select(&mut pose);
+            crate::audio::tick_clip(world, mob, species, view, animation.clip, tick_count());
+            if species == "nulljaw" {
+                animation.clip =
+                    crate::audio::nulljaw_vocal_clip(mob.id(), tick_count(), animation.clip);
+            }
             let appearance = Appearance::load(mob);
-            let body = body_stack(species, clip, &appearance, link, hidden, equipment);
+            let body = body_stack(species, animation, &appearance, link, hidden, equipment);
             let mut ids = [0; PARTS];
             for (i, description) in descriptions.iter().enumerate() {
                 if let Some(id) =
@@ -823,7 +890,7 @@ fn draw(
                 last_refresh: now,
                 frames: std::array::from_fn(|i| *descriptions.get(i).unwrap_or(&descriptions[0])),
                 pose,
-                clip,
+                animation,
                 species: species.to_owned(),
                 appearance: Some(appearance),
                 mount_id,
@@ -947,7 +1014,7 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
                 &species,
                 view,
                 &frames(view, display_tick(world), false, 0.0, 0.0),
-                |_| clip,
+                |_| clip.into(),
             );
         } else {
             let description = ItemDisplay {
@@ -959,7 +1026,7 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
                 context: 0,
                 interpolation: 2,
             };
-            draw(world, mob, &species, view, &[description], |_| clip);
+            draw(world, mob, &species, view, &[description], |_| clip.into());
         }
     }
     let mut all = RIGS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -993,9 +1060,16 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
     displays.set_item(
         world,
         rig.ids[0],
-        &body_stack(&rig.species, clip, &appearance, link, false, rig.equipment),
+        &body_stack(
+            &rig.species,
+            clip.into(),
+            &appearance,
+            link,
+            false,
+            rig.equipment,
+        ),
     );
-    rig.clip = clip;
+    rig.animation = clip.into();
     rig.hidden = false;
     mob.add_effect(
         "minecraft:invisibility",
@@ -1159,7 +1233,7 @@ mod tests {
     fn display_stack_keeps_the_body_item_and_companion_clip() {
         let stack: HashMap<String, Value> = fastnbt::from_bytes(&body_stack(
             "cindervane",
-            "takeoff",
+            "takeoff".into(),
             &Appearance::default(),
             RigLink {
                 owner: 42,
@@ -1185,6 +1259,7 @@ mod tests {
             custom["moddedmc:rig_clip"],
             Value::String("animation.cindervane.takeoff".to_owned())
         );
+        assert!(!custom.contains_key("moddedmc:rig_clips"));
         assert_eq!(custom["moddedmc:rig_mount"], Value::Int(42));
         assert_eq!(custom["moddedmc:rig_equipment"], Value::Int(3));
         assert_eq!(custom["moddedmc:rig_pitch_key"], Value::Byte(1));
@@ -1194,11 +1269,67 @@ mod tests {
     }
 
     #[test]
+    fn display_stack_syncs_concurrent_clips_with_the_legacy_fallback() {
+        let stack: HashMap<String, Value> = fastnbt::from_bytes(&body_stack(
+            "varasuchus",
+            RigAnimation {
+                clip: "bite2",
+                layers: Some(AnimationLayers {
+                    movement: Some("run2"),
+                    action: Some("bite2"),
+                    fast_action: Some("claw_left"),
+                    ..Default::default()
+                }),
+            },
+            &Appearance::default(),
+            RigLink {
+                owner: 42,
+                mount: 42,
+                dying: false,
+                pitch_key: None,
+                dive_hold: None,
+                bank: None,
+                beaming: false,
+            },
+            false,
+            0,
+        ))
+        .unwrap();
+        let Value::Compound(components) = &stack["components"] else {
+            panic!("display stack is missing its components");
+        };
+        let Value::Compound(custom) = &components["minecraft:custom_data"] else {
+            panic!("display stack is missing its custom data");
+        };
+        assert_eq!(
+            custom["moddedmc:rig_clip"],
+            Value::String("animation.varasuchus.bite2".into())
+        );
+        assert_eq!(
+            custom["moddedmc:rig_clips"],
+            Value::Compound(HashMap::from([
+                (
+                    "movement".into(),
+                    Value::String("animation.varasuchus.run2".into())
+                ),
+                (
+                    "varasuchusAction".into(),
+                    Value::String("animation.varasuchus.bite2".into())
+                ),
+                (
+                    "varasuchusFastAction".into(),
+                    Value::String("animation.varasuchus.claw_left".into())
+                ),
+            ]))
+        );
+    }
+
+    #[test]
     fn raevyx_beam_metadata_is_independent_of_animation() {
         for (clip, beaming) in [("hurt", true), ("lightning_beaming", false)] {
             let stack: HashMap<String, Value> = fastnbt::from_bytes(&body_stack(
                 "raevyx",
-                clip,
+                clip.into(),
                 &Appearance::default(),
                 RigLink {
                     owner: 42,
