@@ -1,0 +1,130 @@
+# CLIENT-CHECKS #270: Abacus crafting, two-click measurement and restart.
+# Real client input and screenshots of the inventory model/action bar; exact
+# custom-data assertions independently prove state and item isolation.
+# Original continuous HUD and animated model are still tracked in #1026.
+seed 12345
+area -8 145 -8 8 158 65
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -6 6 155 8 minecraft:air
+cmd fill -6 149 -6 6 149 8 minecraft:stone
+cmd fill -3 150 44 3 155 55 minecraft:air
+cmd fill -3 149 44 3 149 55 minecraft:stone
+cmd setblock 0 150 0 minecraft:crafting_table
+cmd setblock -1 150 3 minecraft:stone
+cmd setblock 2 150 3 minecraft:stone
+cmd setblock -1 150 51 minecraft:stone
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":34.1}
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_planks 6
+cmd item replace entity TestClient hotbar.1 with minecraft:stick 2
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_ingot
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/37/count","equals":6}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":3,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 slot_click {"slot":6,"button":1}
+client-step 10 slot_click {"slot":7,"button":1}
+client-step 10 slot_click {"slot":9,"button":1}
+client-step 10 slot_click {"slot":38,"button":0}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":8,"button":1}
+client-step 10 slot_click {"slot":39,"button":0}
+client-step 10 slot_click {"slot":5,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Abacus"}
+client screenshot {"name":"abacus-crafting"}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client assert_result {"pointer":"/slots/6/count","equals":0}
+client assert_result {"pointer":"/slots/7/count","equals":0}
+client assert_result {"pointer":"/slots/8/count","equals":0}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client close_screen
+cmd clear TestClient quark:abacus 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:oak_planks 0
+expect No items were found
+cmd clear TestClient minecraft:stick 0
+expect No items were found
+cmd clear TestClient minecraft:iron_ingot 0
+expect No items were found
+# Two marked items: only the selected stack may change.
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with quark:abacus[minecraft:custom_data={Marker:7}]
+cmd item replace entity TestClient hotbar.1 with quark:abacus[minecraft:custom_data={Marker:8}]
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":15}
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[-0.5,150.5,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,3]}
+client-step 10 use {"ticks":1}
+client screenshot {"name":"abacus-bound"}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:bounds_pos"
+expect \[I;\s*-1,\s*150,\s*3\]
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."quark:bounds_pos"
+expect Found no elements matching
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":15}
+client hotbar_select {"slot":0}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:bounds_pos"
+expect \[I;\s*-1,\s*150,\s*3\]
+client look_at {"pos":[2.5,150.5,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,3]}
+client-step 10 use {"ticks":1}
+client screenshot {"name":"abacus-four-blocks"}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:bounds_pos"
+expect \[I;\s*0,\s*-999,\s*0\]
+# Long-distance measurement after re-binding the first block.
+client look_at {"pos":[-0.5,150.5,3.5]}
+client-step 10 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:bounds_pos"
+expect \[I;\s*-1,\s*150,\s*3\]
+client camera {"pos":[-0.5,150,48.5],"yaw":0,"pitch":15}
+client look_at {"pos":[-0.5,150.5,51.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,51]}
+client-step 10 use {"ticks":1}
+client screenshot {"name":"abacus-48-plus"}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:bounds_pos"
+expect \[I;\s*0,\s*-999,\s*0\]
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+expect 7$
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".Marker
+expect 8$
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."quark:bounds_pos"
+expect Found no elements matching
+cmd clear TestClient quark:abacus 0
+expect Found 2 matching item
+client assert_no_render_errors
+client disconnect
+stop
