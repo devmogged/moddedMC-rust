@@ -33,6 +33,30 @@ mod extension_tests {
     use super::*;
 
     #[test]
+    fn beacon_color_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::ContentV1, set_beacon_color),
+        };
+        let world = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: 0,
+        };
+        assert!(Content(api, world).require_beacon_color().is_err());
+        assert!(
+            Content(
+                InterfacePrefix {
+                    size: size_of::<abi::ContentV1>(),
+                    ..api
+                },
+                world
+            )
+            .require_beacon_color()
+            .is_ok()
+        );
+    }
+
+    #[test]
     fn weather_and_raycast_are_unavailable_on_old_hosts() {
         let api = InterfacePrefix {
             ptr: std::ptr::null(),
@@ -707,6 +731,35 @@ impl Content {
                 name: "moddedmc:content.set_block_material",
                 version: 1,
             })
+    }
+
+    /// Require support for custom beacon beam colors.
+    pub fn require_beacon_color(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_beacon_color))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_beacon_color",
+                version: 1,
+            })
+    }
+
+    /// Give a staged native block or exact state selector a beacon beam color (0xRRGGBB).
+    /// A bare block id applies to every state.
+    pub fn set_beacon_color(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+        rgb: u32,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_beacon_color))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the field is size checked and the registration and id are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_beacon_color).read())(reg.reg, s(id), rgb)
+        })
     }
 
     /// Evaluate the player's breeding criteria for the supplied parent and child types.
