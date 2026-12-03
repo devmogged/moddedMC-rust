@@ -1,6 +1,9 @@
 # Released deposit-only point, bounded fuel and returned bucket, including restart.
 mods target/mods/create.mmc target/mods/createaddition.mmc
+datapack tests/fixtures/createaddition-arm-fuel-tag arm-fuel-tag
 start
+cmd datapack disable "file/arm-fuel-tag"
+await 10 Disabling data pack \[file/arm-fuel-tag\]
 botstart tester
 wait 3
 cmd difficulty peaceful
@@ -71,6 +74,15 @@ await-cmd 5 following entity data: 71$ && data get entity tester Inventory[{Slot
 cmd item replace entity tester hotbar.0 with create:blaze_cake
 wait 0.5
 bot use 2049 100 2013 up
+# The released 6.0.10 jar has a data map but no legacy special fuel tag.
+# Additions 1.7.2 checks that tag, so the default cake remains untouched.
+wait 3
+await-cmd 5 block data: "create:blaze_cake" && data get block 2049 100 2013 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2049 100 2013 HeldItem.Item.count
+await-cmd 5 block data: 1$ && data get block 2051 100 2013 fuelLevel
+cmd datapack enable "file/arm-fuel-tag" last
+await 10 Loaded datapack 'arm-fuel-tag'
+# With an explicit legacy tag the very same item must be accepted.
 await-cmd 12 block data: 2$ && data get block 2051 100 2013 fuelLevel
 await-cmd 5 Test passed && execute if block 2051 100 2013 createaddition:liquid_blaze_burner[blaze=seething,facing=east]
 # Replacing the burner keeps the saved point identity; one bucket enters the tank.
