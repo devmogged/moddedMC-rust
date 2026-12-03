@@ -15,9 +15,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class RiderPoseMixin {
     @Inject(method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/LivingEntityRenderer;setupRotations(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;FF)V"))
-    private void moddedmc$seatTilt(LivingEntityRenderState state, PoseStack pose, SubmitNodeCollector collector,
+    private void moddedmc$seatRotation(LivingEntityRenderState state, PoseStack pose, SubmitNodeCollector collector,
                                     CameraRenderState camera, CallbackInfo ci) {
-        var tilt = RiderSeats.riderTilt(state);
-        if (tilt != null) pose.mulPose(new org.joml.Matrix4f().rotation(tilt));
+        var rotation = RiderSeats.riderRotation(state);
+        if (rotation != null) pose.rotate(rotation);
     }
 }

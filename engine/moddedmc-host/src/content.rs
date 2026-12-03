@@ -214,6 +214,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     set_biome_section,
     safe_landing_y,
     block_solid_render,
+    break_block_as_entity,
 };
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
@@ -1128,6 +1129,7 @@ pub struct Registration {
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
     item_input: Option<abi::ItemInputFn>,
+    item_insert_plan: Option<abi::ContainerInsertPlanFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     random_tick: Option<abi::ContentRandomTick>,
@@ -1187,6 +1189,7 @@ struct RuntimeBlock {
     native_placement: Option<NativePlacement>,
     random_tick: Option<abi::ContentRandomTick>,
     item_input: Option<abi::ItemInputFn>,
+    item_insert_plan: Option<abi::ContainerInsertPlanFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     landing_damage_multiplier: Option<f32>,
@@ -1526,6 +1529,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         native_placement: None,
         random_tick: None,
         item_input: None,
+        item_insert_plan: None,
         item_output: None,
         item_output_candidates: None,
         physics: None,
@@ -1571,6 +1575,29 @@ unsafe extern "C" fn add_item_output(
         return code::DUPLICATE_ID;
     }
     block.item_output = Some((slots, take));
+    code::OK
+}
+
+pub unsafe extern "C" fn add_item_insert_plan(
+    reg: Reg,
+    block: Str,
+    plan: abi::ContainerInsertPlanFn,
+) -> i32 {
+    if reg.is_null() || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and the id are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), block.str()) };
+    let Some(block) = staging.content.iter_mut().find(|entry| entry.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.item_insert_plan.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    if block.item_input.is_none() {
+        return code::INVALID_DEFINITION;
+    }
+    block.item_insert_plan = Some(plan);
     code::OK
 }
 
@@ -3158,6 +3185,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 native_placement: block.native_placement,
                 random_tick: block.random_tick,
                 item_input: block.item_input,
+                item_insert_plan: block.item_insert_plan,
                 item_output: block.item_output,
                 item_output_candidates: block.item_output_candidates,
                 landing_damage_multiplier: block.landing_damage_multiplier,
@@ -3433,6 +3461,10 @@ fn placement_context(
 
 fn item_input(block: &Block) -> Option<abi::ItemInputFn> {
     RUNTIME.get()?.blocks.get(&block.id.as_u16())?.item_input
+}
+
+pub fn item_insert_plan(block: &Block) -> Option<abi::ContainerInsertPlanFn> {
+    runtime_block(block.id)?.item_insert_plan
 }
 
 fn runtime_block(id: BlockId) -> Option<&'static RuntimeBlock> {
@@ -4934,6 +4966,77 @@ unsafe extern "C" fn destroy(raw: WorldRef, pos: Pos, drop: bool) -> bool {
     world.break_block_naturally(&pos, None, true, flags)
 }
 
+unsafe extern "C" fn break_block_as_entity(
+    raw: WorldRef,
+    source: abi::EntityRef,
+    pos: Pos,
+    expected: u32,
+    drop: bool,
+) -> i32 {
+    use pumpkin_core::{
+        plugin::api::events::entity::entity_change_block::EntityChangeBlockEvent,
+        world::game_event::GameEventContext,
+    };
+    use pumpkin_data::game_event::GameEvent;
+
+    // SAFETY: the world is borrowed for this synchronous call.
+    let Some(borrowed) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    // SAFETY: the entity is borrowed for this synchronous call.
+    let Some(source) = (unsafe { entity(source) }) else {
+        return -1;
+    };
+    let actor = source.get_entity();
+    let world = actor.world.load_full();
+    if !actor.is_alive() || !ptr::eq(borrowed, world.as_ref()) {
+        return -1;
+    }
+    let Some(expected) = BlockStateId::from_runtime_id(expected) else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    let Some(state) = world.get_block_state_id_if_loaded(&pos) else {
+        return -1;
+    };
+    if state != expected
+        || BlockState::from_id(state).is_air()
+        || !world.level_info.load().game_rules.mob_griefing
+    {
+        return 0;
+    }
+    let Some(server) = world.server.upgrade() else {
+        return -1;
+    };
+    let event = server.plugin_manager.fire_blocking(
+        &server,
+        EntityChangeBlockEvent::new(actor.entity_id, pos, "minecraft:air".to_owned()),
+    );
+    if event.cancelled
+        || world.get_block_state_id_if_loaded(&pos) != Some(expected)
+        || !world.level_info.load().game_rules.mob_griefing
+    {
+        return 0;
+    }
+    let mut flags = BlockFlags::NOTIFY_ALL;
+    if !drop {
+        flags.insert(BlockFlags::SKIP_DROPS);
+    }
+    // Native destruction delegates protected cells to their transactional break hook;
+    // a rejected hook must never fall through to ordinary removal.
+    if !world.break_block_naturally(&pos, None, true, flags) {
+        return 0;
+    }
+    world.emit_game_event_with_context(
+        GameEvent::BlockDestroy.name(),
+        pos.to_f64(),
+        &GameEventContext {
+            source_entity: Some(source),
+        },
+    );
+    1
+}
+
 unsafe extern "C" fn face_sturdy(raw: WorldRef, pos: Pos, face: u8) -> bool {
     // SAFETY: the world is borrowed for this call.
     let (Some(world), Some(face)) = (
@@ -6000,6 +6103,117 @@ mod tests {
         Ok(())
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    #[allow(clippy::too_many_lines)]
+    async fn entity_break_honors_veto_and_exact_state() -> Result<(), Box<dyn std::error::Error>> {
+        use moddedmc_api::abi::Pos;
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{
+            data::VanillaData,
+            entity::{Entity, EntityBase, living::LivingEntity},
+            plugin::{
+                BoxFuture, EventPriority, EventRwHandler,
+                api::events::entity::entity_change_block::EntityChangeBlockEvent,
+            },
+            server::Server,
+        };
+        use pumpkin_data::{BlockStateId, entity::EntityType};
+        use pumpkin_util::math::{vector2::Vector2, vector3::Vector3};
+        use pumpkin_world::{chunk::ChunkData, world::BlockFlags};
+        use std::{ptr, sync::Arc};
+        use uuid::Uuid;
+
+        struct Gate(i32);
+        impl EventRwHandler<EntityChangeBlockEvent> for Gate {
+            fn handle<'a>(
+                &'a self,
+                server: &'a Arc<Server>,
+                event: &'a mut EntityChangeBlockEvent,
+            ) -> BoxFuture<'a, ()> {
+                Box::pin(async move {
+                    assert_eq!(event.entity_id, self.0);
+                    assert_eq!(event.new_block, "minecraft:air");
+                    match event.block_pos.0.x {
+                        8 => event.cancelled = true,
+                        9 => {
+                            server.worlds.load()[0].set_block_state(
+                                &event.block_pos,
+                                Block::GLASS.default_state.id,
+                                BlockFlags::FORCE_STATE,
+                            );
+                        }
+                        _ => {}
+                    }
+                })
+            }
+        }
+        let root = std::env::temp_dir().join(format!("mmc-entity-break-{}", Uuid::new_v4()));
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        let chunk = ChunkData::empty_sync(0, 0);
+        let stone = Block::STONE.default_state.id;
+        for x in 8..=10 {
+            chunk.set_block_absolute_y(x, 64, 8, stone);
+        }
+        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
+        let actor = LivingEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(8.5, 65.0, 8.5),
+            &EntityType::ZOMBIE,
+        ));
+        server
+            .plugin_manager
+            .register_blocking::<EntityChangeBlockEvent, _>(
+                Arc::new(Gate(actor.get_entity().entity_id)),
+                EventPriority::Normal,
+                None,
+            );
+        let source: &dyn EntityBase = &actor;
+        let raw = ptr::from_ref(world.as_ref()).cast();
+        for (x, result, state) in [
+            (8, 0, stone),
+            (9, 0, Block::GLASS.default_state.id),
+            (10, 1, BlockStateId::AIR),
+        ] {
+            let pos = Pos { x, y: 64, z: 8 };
+            assert_eq!(
+                // SAFETY: both handles remain live throughout the synchronous break.
+                unsafe {
+                    super::break_block_as_entity(
+                        raw,
+                        ptr::from_ref(&source).cast(),
+                        pos,
+                        stone.as_u32(),
+                        false,
+                    )
+                },
+                result
+            );
+            assert_eq!(
+                world.get_block_state_id_if_loaded(&super::block_pos(pos)),
+                Some(state)
+            );
+        }
+        drop(actor);
+        server.shutdown().await;
+        drop(world);
+        drop(server);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
     #[tokio::test]
     async fn entity_collision_queries_use_native_state() -> std::io::Result<()> {
         use pumpkin_config::world::LevelConfig;
@@ -6667,6 +6881,7 @@ mod tests {
             material: None,
             placement: None,
             item_input: None,
+            item_insert_plan: None,
             item_output: None,
             item_output_candidates: None,
             random_tick: None,
@@ -6956,6 +7171,7 @@ mod tests {
                     placement: None,
                     native_placement: None,
                     item_input: None,
+                    item_insert_plan: None,
                     item_output: None,
                     item_output_candidates: None,
                     random_tick: None,

@@ -1449,7 +1449,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     if mobs.kind(mob) == Some(crate::CINDERVANE) {
         key_pitch = crate::rider_actions::cinder_key_pitch(mob, rider);
         ground_speed = Some(cindervane_ground_speed(
-            accelerate,
+            sprint,
             happiness(mob).unwrap_or(100),
         ));
         if let Some(ai) = MOB_AI.get() {
@@ -1460,7 +1460,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     if mobs.kind(mob) == Some("saintsdragons:raevyx") {
         key_pitch = crate::combat_raevyx::rider_key_pitch(mob);
         ground_speed = Some(raevyx_ground_speed(
-            accelerate,
+            sprint,
             view.motion,
             happiness(mob).unwrap_or(100),
         ));
@@ -1541,11 +1541,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                 forward,
                 yaw: f64::from(yaw),
                 pitch: f64::from(look.pitch),
-                sprint: if wet && kind == "saintsdragons:raevyx" {
-                    accelerate
-                } else {
-                    sprint
-                },
+                sprint,
                 up: jump,
                 down: descend,
                 grounded: view.on_ground,

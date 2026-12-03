@@ -1,0 +1,70 @@
+# Remaining unconditional processing recipes: actual press/mixer execution and restart.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2190.5 106 2190.5
+await-cmd 30 ^Test passed && execute if loaded 2180 99 2180 if loaded 2200 108 2200
+cmd fill 2180 99 2180 2200 99 2200 minecraft:stone
+cmd fill 2180 100 2180 2200 108 2200 minecraft:air
+cmd setblock 2184 100 2184 create:depot
+cmd setblock 2184 102 2184 create:mechanical_press[facing=east]
+cmd setblock 2183 102 2184 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor.*Speed= && kinetics 2183 102 2184
+cmd kinetics 2183 102 2184 128
+cmd summon minecraft:item 2184.5 101.5 2184.5 {Item:{id:"createaddition:electrum_ingot",count:1},PickupDelay:32767s}
+await-cmd 20 block data: "createaddition:electrum_sheet"$ && data get block 2184 100 2184 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2184 100 2184 HeldItem.Item.count
+cmd setblock 2190 100 2184 create:depot
+cmd setblock 2190 102 2184 create:mechanical_press[facing=east]
+cmd setblock 2189 102 2184 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor.*Speed= && kinetics 2189 102 2184
+cmd kinetics 2189 102 2184 128
+cmd summon minecraft:item 2190.5 101.5 2184.5 {Item:{id:"create:zinc_ingot",count:1},PickupDelay:32767s}
+await-cmd 20 block data: "createaddition:zinc_sheet"$ && data get block 2190 100 2184 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2190 100 2184 HeldItem.Item.count
+cmd setblock 2184 100 2192 create:basin
+cmd setblock 2184 102 2192 create:mechanical_press[facing=east]
+cmd setblock 2183 102 2192 create:creative_motor[facing=east]
+await-cmd 15 ^create:creative_motor.*Speed= && kinetics 2183 102 2192
+cmd kinetics 2183 102 2192 128
+cmd summon minecraft:item 2184.5 101.6 2192.5 {Item:{id:"minecraft:egg",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 2184.5 101.6 2192.5 {Item:{id:"minecraft:sugar",count:2},PickupDelay:32767s}
+cmd summon minecraft:item 2184.5 101.6 2192.5 {Item:{id:"create:dough",count:1},PickupDelay:32767s}
+await-cmd 20 block data: "createaddition:cake_base"$ && data get block 2184 100 2192 OutputItems.Items[0].id
+await-cmd 5 block data: 1$ && data get block 2184 100 2192 OutputItems.Items[0].count
+await-cmd 5 Found no elements matching InputItems && data get block 2184 100 2192 InputItems.Items[0]
+cmd setblock 2192 100 2192 create:basin
+cmd setblock 2192 102 2192 create:mechanical_mixer
+cmd setblock 2191 101 2192 create:creative_motor[facing=up]
+cmd setblock 2191 102 2192 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 15 ^create:creative_motor.*Speed= && kinetics 2191 101 2192
+cmd kinetics 2191 101 2192 128
+cmd data merge block 2192 100 2192 {InputTanks:[{TankContent:{Fluid:{id:"minecraft:lava",amount:50}}},{TankContent:{}}]}
+cmd summon minecraft:item 2192.5 101.6 2192.5 {Item:{id:"minecraft:cobblestone",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 2192.5 101.6 2192.5 {Item:{id:"create:cinder_flour",count:1},PickupDelay:32767s}
+await-cmd 20 block data: "minecraft:netherrack"$ && data get block 2192 100 2192 OutputItems.Items[0].id
+await-cmd 5 block data: 1$ && data get block 2192 100 2192 OutputItems.Items[0].count
+await-cmd 5 block data: 25$ && data get block 2192 100 2192 InputTanks[0].TankContent.Fluid.amount
+await-cmd 5 Found no elements matching InputItems && data get block 2192 100 2192 InputItems.Items[0]
+cmd save-all flush
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2190.5 106 2190.5
+await-cmd 30 ^Test passed && execute if loaded 2180 99 2180 if loaded 2200 108 2200
+await-cmd 10 block data: "createaddition:electrum_sheet"$ && data get block 2184 100 2184 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2184 100 2184 HeldItem.Item.count
+await-cmd 10 block data: "createaddition:zinc_sheet"$ && data get block 2190 100 2184 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2190 100 2184 HeldItem.Item.count
+await-cmd 10 block data: "createaddition:cake_base"$ && data get block 2184 100 2192 OutputItems.Items[0].id
+await-cmd 5 block data: 1$ && data get block 2184 100 2192 OutputItems.Items[0].count
+await-cmd 10 block data: "minecraft:netherrack"$ && data get block 2192 100 2192 OutputItems.Items[0].id
+await-cmd 5 block data: 1$ && data get block 2192 100 2192 OutputItems.Items[0].count
+await-cmd 5 block data: 25$ && data get block 2192 100 2192 InputTanks[0].TankContent.Fluid.amount
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop

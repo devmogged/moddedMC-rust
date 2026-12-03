@@ -1305,6 +1305,9 @@ pub struct BlockWorldV1 {
     pub safe_landing_y: unsafe extern "C" fn(WorldRef, i32, i32) -> i32,
     /// Vanilla BlockState.isSolidRender; -1 for an unavailable position.
     pub block_solid_render: unsafe extern "C" fn(WorldRef, Pos) -> i32,
+    /// Entity-attributed cancellable destruction of an exact loaded state.
+    /// 1 broken, 0 vetoed or changed, -1 unavailable.
+    pub break_block_as_entity: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, bool) -> i32,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1429,8 +1432,9 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, block_solid_render) + size_of::<usize>()
+            offset_of!(BlockWorldV1, break_block_as_entity) + size_of::<usize>()
         );
+        assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
@@ -2801,6 +2805,22 @@ pub struct ResourcesV1 {
 
 pub const CONTAINERS: &str = "moddedmc:containers";
 
+pub const JOURNALED_CONTAINER_INSERT: &str = "moddedmc:journaled_container_insert";
+
+/// Pure receiver plan: offer one item and the exact saved receiver image.
+/// Return true and emit one complete replacement entity NBT at key zero.
+pub type ContainerInsertPlanFn =
+    unsafe extern "C" fn(state: u32, face: u8, entity: Str, stack: Str, out: Sink) -> bool;
+
+#[repr(C)]
+pub struct JournaledContainerInsertV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, ContainerInsertPlanFn) -> i32,
+    /// Debit one item from the registered source key and update the receiver.
+    /// `u32::MAX` selects stacked insertion; otherwise select the ingress slot.
+    pub insert: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u64, Str) -> bool,
+}
+
 /// The side for a container lookup without one, NeoForge's `null` side: every slot, no face rules.
 pub const NO_FACE: u8 = 6;
 
@@ -3071,8 +3091,9 @@ pub struct ContentEntityEdit {
 pub struct PlayerItemTransactionV1 {
     pub size: usize,
     /// Commit every player slot edit and, if non-null, the entity edit in
-    /// one live transaction. False means nothing changed. No cross-file
-    /// crash durability; the mod owns the interpretation of its entity NBT.
+    /// one transaction. False means nothing committed. Hosts with durable
+    /// block comparison journal both participants; slot-only calls remain live.
+    /// The mod owns the interpretation of its entity NBT.
     pub compare: unsafe extern "C" fn(
         world: WorldRef,
         player: EntityRef,
