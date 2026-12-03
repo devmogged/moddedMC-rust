@@ -11,6 +11,7 @@ mod actor_leashes;
 mod actor_visual;
 mod beam_wires;
 mod block_displays;
+mod block_entity_presentation;
 mod block_output;
 mod companion;
 mod console;
@@ -586,6 +587,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
             }
             effects::tick_display(event.tick as u64);
             mob_presentation::tick(server, event.tick as u64);
+            block_entity_presentation::tick(server);
         })
     }
 }
