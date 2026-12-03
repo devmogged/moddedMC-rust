@@ -4,6 +4,15 @@ The companion is a required Fabric mod for joining moddedMC servers with loaded 
 
 The companion implements shared client capabilities. A pack supplies rig descriptors, assets and state for the mods installed on that server. The animated display descriptor below is the existing example. A creative item catalog or new control bindings would also use shared code and per-pack definitions. A feature that needs its own client code can use an optional add-on.
 
+## Release JAR sound assets
+
+A mod with registered blocks or items can ship
+`assets/<namespace>/moddedmc/local_sounds.json`, a JSON array of sound event
+names in its namespace, such as `["machine.loop","machine.stop"]`. The host
+resolves these events and their aliases from the matching local release JAR,
+using its normal asset lookup. It includes referenced audio and available
+subtitle translations and gives shipped resources precedence.
+
 ## Pack-declared block sound volume
 
 A mod can supply `assets/<namespace>/moddedmc/sound_volumes.json`, an object

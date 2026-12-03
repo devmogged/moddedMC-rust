@@ -6,6 +6,23 @@ use super::{
 };
 
 impl Pack {
+    pub(super) fn local_sound_assets(&mut self, namespace: &str) -> io::Result<()> {
+        let path = format!("assets/{namespace}/moddedmc/local_sounds.json");
+        let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) else {
+            return Ok(());
+        };
+        let Ok(names) = serde_json::from_slice::<Vec<String>>(&bytes) else {
+            tracing::warn!("moddedmc: invalid local sound catalog {path}");
+            return Ok(());
+        };
+        self.referenced_sounds(
+            names
+                .into_iter()
+                .map(|name| format!("{namespace}:{name}"))
+                .collect(),
+        )
+    }
+
     pub(super) fn jukebox_assets(&mut self, roots: &[PathBuf]) -> io::Result<()> {
         let songs = mod_songs(roots);
         let mut sounds = Vec::new();
@@ -20,14 +37,14 @@ impl Pack {
                 descriptions.entry(namespace).or_default(),
             );
         }
-        self.jukebox_sounds(sounds)?;
+        self.referenced_sounds(sounds)?;
         for (namespace, keys) in descriptions {
             self.translations(namespace, &keys, true);
         }
         Ok(())
     }
 
-    fn jukebox_sounds(&mut self, mut sounds: Vec<String>) -> io::Result<()> {
+    fn referenced_sounds(&mut self, mut sounds: Vec<String>) -> io::Result<()> {
         use serde_json::Map;
 
         let mut definitions = HashMap::<_, Map<String, Value>>::new();
@@ -66,7 +83,7 @@ impl Pack {
                 }
             }
             selected
-                .entry(path.clone())
+                .entry(namespace.to_owned())
                 .or_insert_with(|| {
                     self.files
                         .get(&path)
@@ -75,8 +92,16 @@ impl Pack {
                 })
                 .insert(name.to_owned(), event);
         }
-        for (path, entries) in selected {
-            self.json(&path, &Value::Object(entries))?;
+        for (namespace, entries) in selected {
+            let subtitles = entries
+                .values()
+                .filter_map(|event| event.get("subtitle").and_then(Value::as_str))
+                .collect();
+            self.translations(&namespace, &subtitles, true);
+            self.json(
+                &format!("assets/{namespace}/sounds.json"),
+                &Value::Object(entries),
+            )?;
         }
         Ok(())
     }
@@ -134,8 +159,8 @@ mod tests {
     use std::path::Path;
 
     use super::super::{
-        ASSET_ROOTS, Cursor, File, Pack, PoisonError, Read, SimpleFileOptions, Value, Write,
-        ZipArchive, ZipWriter, add_asset_root, fs, json,
+        ASSET_ROOTS, Cursor, File, ItemAssets, Pack, PoisonError, Read, SimpleFileOptions, Value,
+        Write, ZipArchive, ZipWriter, add_asset_root, fs, json,
     };
 
     #[test]
@@ -143,8 +168,11 @@ mod tests {
         let root = std::env::temp_dir().join(format!("jukebox-pack-{}", uuid::Uuid::new_v4()));
         let song_dir = root.join("data/disc_fixture/jukebox_song/album");
         let lang_dir = root.join("assets/disc_fixture/lang");
+        let manifest_dir = root.join("assets/disc_fixture/moddedmc");
         fs::create_dir_all(&song_dir)?;
         fs::create_dir_all(&lang_dir)?;
+        fs::create_dir_all(&manifest_dir)?;
+        fs::write(manifest_dir.join("local_sounds.json"), br#"["machine"]"#)?;
         fs::write(
             song_dir.join("single.json"),
             br#"{
@@ -182,8 +210,15 @@ mod tests {
                 .insert(namespace.into(), Some(ZipArchive::new(File::open(&jar)?)?));
         }
         add_asset_root(root.clone());
-        pack.sounds("disc_fixture");
-        let result = pack.jukebox_assets(std::slice::from_ref(&root));
+        let result = pack
+            .namespace_assets(
+                &[],
+                &[ItemAssets {
+                    id: "disc_fixture:machine".into(),
+                    model: "minecraft:item/paper".into(),
+                }],
+            )
+            .and_then(|()| pack.jukebox_assets(std::slice::from_ref(&root)));
         ASSET_ROOTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -201,7 +236,8 @@ mod tests {
             json_file("assets/disc_fixture/sounds.json")?,
             json!({
                 "music.single":event,
-                "music.extra":{"sounds":["disc_audio:shipped"]}
+                "music.extra":{"sounds":["disc_audio:shipped"]},
+                "machine":{"sounds":["disc_fixture:machine"],"subtitle":"subtitle.machine"}
             })
         );
         assert_eq!(
@@ -211,21 +247,24 @@ mod tests {
         assert_eq!(
             json_file("assets/disc_fixture/lang/en_us.json")?,
             json!({
-                "disc.title":"Shipped title","disc.artist":"Jar artist"
+                "disc.title":"Shipped title","disc.artist":"Jar artist","subtitle.machine":"Machine runs"
             })
         );
         assert_eq!(
             json_file("assets/disc_fixture/lang/de_de.json")?,
             json!({"disc.title":"Jar German title"})
         );
-        let mut audio = Vec::new();
-        zip.by_name("assets/disc_audio/sounds/tracks/single.ogg")?
-            .read_to_end(&mut audio)?;
-        assert_eq!(audio, b"fixture track");
-        audio.clear();
-        zip.by_name("assets/disc_audio/sounds/shipped.ogg")?
-            .read_to_end(&mut audio)?;
-        assert_eq!(audio, b"shipped track");
+        let samples: [(&str, &[u8]); 3] = [
+            ("disc_audio/sounds/tracks/single.ogg", b"fixture track"),
+            ("disc_audio/sounds/shipped.ogg", b"shipped track"),
+            ("disc_fixture/sounds/machine.ogg", b"machine sound"),
+        ];
+        for (path, expected) in samples {
+            let mut audio = Vec::new();
+            zip.by_name(&format!("assets/{path}"))?
+                .read_to_end(&mut audio)?;
+            assert_eq!(audio, expected, "{path}");
+        }
         assert!(zip.by_name("assets/disc_audio/sounds/other.ogg").is_err());
         Ok(())
     }
@@ -239,7 +278,8 @@ mod tests {
         let sounds = serde_json::to_vec(&json!({
             "music.single":event,
             "music.extra":{"sounds":["disc_audio:other"]},
-            "unrelated":{"sounds":["disc_audio:other"]}
+            "unrelated":{"sounds":["disc_audio:other"]},
+            "machine":{"sounds":["disc_fixture:machine"],"subtitle":"subtitle.machine"}
         }))?;
         let aliases = serde_json::to_vec(&json!({"single":alias}))?;
         for (path, bytes) in [
@@ -247,7 +287,7 @@ mod tests {
             ("assets/disc_audio/sounds.json", aliases.as_slice()),
             (
                 "assets/disc_fixture/lang/en_us.json",
-                br#"{"disc.title":"Jar title","disc.artist":"Jar artist","unrelated":"Omit"}"#,
+                br#"{"disc.title":"Jar title","disc.artist":"Jar artist","subtitle.machine":"Machine runs","unrelated":"Omit"}"#,
             ),
             (
                 "assets/disc_fixture/lang/de_de.json",
@@ -259,6 +299,7 @@ mod tests {
             ),
             ("assets/disc_audio/sounds/other.ogg", b"unrelated track"),
             ("assets/disc_audio/sounds/shipped.ogg", b"jar track"),
+            ("assets/disc_fixture/sounds/machine.ogg", b"machine sound"),
         ] {
             zip.start_file(path, SimpleFileOptions::default())?;
             zip.write_all(bytes)?;

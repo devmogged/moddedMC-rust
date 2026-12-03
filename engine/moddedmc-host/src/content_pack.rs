@@ -987,7 +987,7 @@ impl Pack {
             .collect();
         let mut entries = Vec::new();
         let mut seen = HashSet::new();
-        for namespace in namespaces {
+        for &namespace in &namespaces {
             self.sounds(namespace);
             self.sound_volume_catalog(namespace);
             self.model_merges(namespace)?;
@@ -1017,6 +1017,9 @@ impl Pack {
         let catalog = encode_creative_catalog(&entries)?;
         if let Some(catalog) = catalog {
             self.files.insert(CREATIVE_CATALOG.to_owned(), catalog);
+        }
+        for namespace in namespaces {
+            self.local_sound_assets(namespace)?;
         }
         Ok(())
     }
