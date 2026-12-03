@@ -185,7 +185,7 @@ pub struct Staging<'a> {
     item_destroyed: Option<abi::ItemDestroyedFn>,
     item_loss: Option<abi::ItemLossFn>,
     item_explosion_immunity: Option<abi::ItemExplosionImmunityFn>,
-    item_pickup: Option<abi::ItemPickupFn>,
+    item_pickup: Option<player_transactions::PickupHook>,
     block_pick: Option<abi::BlockPickFn>,
     disabled_structure_sets: Vec<String>,
     loot_pools: Option<container_loot::PoolCallback>,
