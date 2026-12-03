@@ -27,6 +27,7 @@ const VERSION: i32 = 1;
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum Target {
     Player(Uuid),
+    PlayerExperience(Uuid),
     Block {
         dimension: String,
         pos: [i32; 3],
@@ -67,6 +68,10 @@ impl Target {
             (Self::Entity(a) | Self::Publication(a), Self::Entity(b) | Self::Publication(b)) => {
                 a == b
             }
+            (
+                Self::Player(a) | Self::PlayerExperience(a),
+                Self::Player(b) | Self::PlayerExperience(b),
+            ) => a == b,
             _ => self == other,
         }
     }
@@ -74,11 +79,15 @@ impl Target {
     fn encode(&self) -> Option<NbtCompound> {
         let mut tag = NbtCompound::new();
         match self {
-            Self::Player(id) | Self::Entity(id) | Self::Publication(id) => {
+            Self::Player(id)
+            | Self::PlayerExperience(id)
+            | Self::Entity(id)
+            | Self::Publication(id) => {
                 tag.put_string(
                     "kind",
                     match self {
                         Self::Player(_) => "player",
+                        Self::PlayerExperience(_) => "player_experience",
                         Self::Publication(_) => "publication",
                         _ => "entity",
                     }
@@ -118,6 +127,9 @@ impl Target {
     fn decode(tag: &NbtCompound) -> Option<Self> {
         let target = match tag.get_string("kind")? {
             "player" if tag.child_tags.len() == 2 => Self::Player(tag.get_uuid("id")?),
+            "player_experience" if tag.child_tags.len() == 2 => {
+                Self::PlayerExperience(tag.get_uuid("id")?)
+            }
             "entity" if tag.child_tags.len() == 2 => Self::Entity(tag.get_uuid("id")?),
             "publication" if tag.child_tags.len() == 2 => Self::Publication(tag.get_uuid("id")?),
             "block" if tag.child_tags.len() == 5 => Self::Block {
