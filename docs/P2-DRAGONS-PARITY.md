@@ -955,6 +955,14 @@ upward velocity floor, subject to existing rider movement and leap locks
 Initial flight inference and mounted fall-distance resets remain host-side
 limitations. Regression coverage includes rider replacement, locked starts,
 both recovery thresholds and lift expiry; CI and live verification remain pending.
+as an initial-state approximation. Cindervane now recovers a dry non-flying
+rider fall on held ascend at one block of fall distance or vertical velocity
+at or below -0.08, without the ground takeoff clearance check. Recovery uses
+the 20-tick takeoff clip and 0.11 upward velocity floor instead of the standard
+rider takeoff boost (DragonFallRecovery.java:36-63;
+RideableFlyingDragon.java:567-571,1293-1297,1351-1357;
+DragonTakeoff.java:47-62,91-92,110-124). Raevyx and Ignivorus fall recovery
+remain separate. Regression coverage includes rider replacement and locked starts.
 
 Cindervane rider combat now dispatches the owner's first-seat left-click, X melee toggle, R double bite, H volley, G hold/release Fire Body and Ctrl+4 flex through the companion. The released timings, cooldowns, forward bite sweep, slash grab motion and animated grab locator, rider-aimed volleys, fire aura protection, landing/forward crash blast and flex movement lock are implemented. Remaining gaps: exact flight transitions, native projectile entity and physics, complete elemental immunity, custom crash explosion and exact custom visuals. [Registration and manual companion scenario](../tests/scenarios/p2c-cindervane-rider.txt).
 

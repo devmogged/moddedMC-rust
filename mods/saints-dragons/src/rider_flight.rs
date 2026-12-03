@@ -129,6 +129,7 @@ struct Session {
     water_flight: WaterFlight,
     takeoff_until: u64,
     ignivorus_recovery_until: u64,
+    fall_recovery_until: u64,
     last_landing: Option<u64>,
     landing_lock_until: u64,
     airborne_ticks: u32,
@@ -385,6 +386,8 @@ pub(crate) fn motion(
     current: [f64; 3],
     input: Input,
     fall_distance: f32,
+    mut input: Input,
+    recovery_fall_distance: Option<f32>,
 ) -> Option<[f64; 3]> {
     let mut p = settings(kind)?;
     if let Some(speed) = input.flight_speed {
@@ -471,6 +474,7 @@ pub(crate) fn motion(
             session.airborne_ticks = 0;
             session.takeoff_until = 0;
             session.ignivorus_recovery_until = 0;
+            session.fall_recovery_until = 0;
             session.landing_blend_until = 0;
             session.throttle = Throttle::default();
             session.roll = Roll::default();
@@ -478,6 +482,7 @@ pub(crate) fn motion(
         if !session.airborne && input.up && !input.submerged && input.launch_clear {
             session.airborne = true;
             session.takeoff_until = now + duration;
+            session.fall_recovery_until = 0;
             current[1] = current[1].max(0.45);
         }
         return Some(rider_swim(current, &input, session.airborne));
@@ -514,6 +519,7 @@ pub(crate) fn motion(
             session.airborne = false;
             session.airborne_ticks = 0;
             session.takeoff_until = 0;
+            session.fall_recovery_until = 0;
             session.landing_blend_until = 0;
             session.throttle = Throttle::default();
             session.roll = Roll::default();
@@ -522,6 +528,7 @@ pub(crate) fn motion(
         if !session.airborne && input.up && !input.submerged && input.launch_clear {
             session.airborne = true;
             session.takeoff_until = now + duration;
+            session.fall_recovery_until = 0;
             current[1] = current[1].max(0.45);
         }
         // Swimming uses the ground-scaled rider input, including reverse movement.
@@ -550,6 +557,20 @@ pub(crate) fn motion(
             session.takeoff_until = now + 20;
             session.ignivorus_recovery_until = session.takeoff_until;
             current[1] = current[1].max(0.11);
+        // DragonFallRecovery.canRecoverTakeoffFromFall and
+        // RideableFlyingDragon.applyRiderVerticalInput: held ascend can
+        // recover a dry fall without the standard ground takeoff clearance.
+        if kind == crate::CINDERVANE
+            && input.up
+            && !input.grounded
+            && !input.wet
+            && recovery_fall_distance.is_some_and(|distance| distance >= 1.0 || current[1] <= -0.08)
+        {
+            session.airborne = true;
+            session.takeoff_until = now + 20;
+            session.fall_recovery_until = session.takeoff_until;
+            current[1] = current[1].max(0.11);
+            input.down = false;
         } else if takeoff_pressed
             && input.launch_clear
             && input.grounded
@@ -559,6 +580,7 @@ pub(crate) fn motion(
         {
             session.airborne = true;
             session.takeoff_until = now + duration;
+            session.fall_recovery_until = 0;
             current[1] = current[1].max(initial);
         } else {
             return None;
@@ -584,14 +606,18 @@ pub(crate) fn motion(
         now < session.landing_blend_until,
         crate::config::gameplay("barrelRollEnabled"),
     );
-    let takeoff =
-        (now < session.takeoff_until && (!requires_up || input.up)).then_some((boost, minimum));
+    let recovering = now < session.fall_recovery_until;
+    let takeoff = (now < session.takeoff_until && !recovering && (!requires_up || input.up))
+        .then_some((boost, minimum));
     let key_pitch = input.key_pitch;
     let flying = !input.grounded;
     session.diving = rider_diving(&input);
     let mut velocity =
         velocity_with_pitch_mode(p, &mut session.throttle, current, input, takeoff, key_pitch);
     if now < session.ignivorus_recovery_until {
+    if recovering {
+        // DragonTakeoff sustains its own lift floor, without the rider's
+        // standard ground-takeoff boost.
         velocity[1] = velocity[1].max(0.11);
     }
     if kind == "saintsdragons:raevyx" {
@@ -806,6 +832,7 @@ pub(crate) fn biased_pitch(mouse: f64, forward: f64, up: bool, down: bool) -> f6
 #[cfg(test)]
 mod tests {
     use super::*;
+
     fn motion(
         kind: &str,
         mob: i32,
@@ -815,6 +842,7 @@ mod tests {
         input: Input,
     ) -> Option<[f64; 3]> {
         super::motion(kind, mob, rider, now, current, input, 0.0)
+        super::motion(kind, mob, rider, now, current, input, Some(0.0))
     }
     #[test]
     fn cindervane_uses_configured_flight_speed() {
@@ -1425,6 +1453,7 @@ mod tests {
             assert!(motion(kind, id, 1, 2, [0.0, -0.2, 0.0], input(false, false)).is_none());
             assert!(!airborne(id, 2));
             assert!(motion(kind, id, 1, 3, [0.0, -0.4, 0.0], input(false, false)).is_none());
+            assert!(motion(kind, id, 1, 3, [0.0, -0.04, 0.0], input(false, true)).is_none());
             assert!(!airborne(id, 3));
             assert!(motion(kind, id, 1, 4, [0.0; 3], input(true, false)).is_none());
             assert!(motion(kind, id, 1, 5, [0.0; 3], input(true, true)).is_some());
@@ -1444,6 +1473,9 @@ mod tests {
     #[test]
     fn ignivorus_fall_recovery_accepts_held_ascend_and_sustains_lift() {
         let kind = "saintsdragons:ignivorus";
+    fn cindervane_held_ascend_recovers_dry_fall_without_ground_clearance() {
+        let kind = crate::CINDERVANE;
+        let id = -19601;
         let input = |grounded, up, wet| Input {
             strafe: 0.0,
             forward: 0.0,
@@ -1490,6 +1522,64 @@ mod tests {
             assert_ne!(visual_clip(id, 24), Some("takeoff"));
             forget(id);
         }
+        for (fall_distance, descent) in [(0.0, -0.08), (1.0, -0.01)] {
+            assert!(motion(kind, id, 1, 1, [0.0; 3], input(true, true, false)).is_none());
+            assert!(motion(kind, id, 1, 2, [0.0, -0.07, 0.0], input(false, true, false)).is_none());
+            let recovered = super::motion(
+                kind,
+                id,
+                1,
+                3,
+                [0.0, descent, 0.0],
+                input(false, true, false),
+                Some(fall_distance),
+            )
+            .unwrap();
+            assert!(recovered[1] >= 0.11 - 1e-9);
+            assert!(airborne(id, 3));
+            assert_eq!(visual_clip(id, 3), Some("takeoff"));
+            for tick in 4..23 {
+                let v = motion(
+                    kind,
+                    id,
+                    1,
+                    tick,
+                    [0.0, -0.2, 0.0],
+                    input(false, false, false),
+                )
+                .unwrap();
+                assert!((v[1] - 0.11).abs() < 1e-9);
+                assert_eq!(visual_clip(id, tick), Some("takeoff"));
+            }
+            let v = motion(
+                kind,
+                id,
+                1,
+                23,
+                [0.0, -0.2, 0.0],
+                input(false, false, false),
+            )
+            .unwrap();
+            assert!(v[1] < 0.11 - 1e-9);
+            assert_ne!(visual_clip(id, 23), Some("takeoff"));
+            forget(id);
+        }
+        assert!(motion(kind, id, 1, 1, [0.0; 3], input(true, false, false)).is_none());
+        assert!(
+            super::motion(
+                kind,
+                id,
+                1,
+                2,
+                [0.0, -0.2, 0.0],
+                input(false, true, false),
+                None
+            )
+            .is_none()
+        );
+        assert!(motion(kind, id, 1, 3, [0.0, -0.2, 0.0], input(false, true, true)).is_some());
+        assert!(!airborne(id, 3));
+        forget(id);
     }
 
     #[test]
