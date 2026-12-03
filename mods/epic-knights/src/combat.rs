@@ -273,6 +273,33 @@ struct Defenses {
     armor: f32,
     toughness: f32,
     resistance: f32,
+    protection: u32,
+}
+
+// Saved equipment may encode enchantments directly or under a levels map.
+fn protection_level(stack: &[u8]) -> u32 {
+    use fastnbt::Value;
+    let Ok(Value::Compound(root)) = fastnbt::from_bytes::<Value>(stack) else {
+        return 0;
+    };
+    let Some(Value::Compound(components)) = root.get("components") else {
+        return 0;
+    };
+    let Some(Value::Compound(enchantments)) = components.get("minecraft:enchantments") else {
+        return 0;
+    };
+    let levels = match enchantments.get("levels") {
+        Some(Value::Compound(levels)) => levels,
+        Some(_) => return 0,
+        None => enchantments,
+    };
+    let level = match levels.get("minecraft:protection") {
+        Some(Value::Byte(level)) => i32::from(*level),
+        Some(Value::Short(level)) => i32::from(*level),
+        Some(Value::Int(level)) => *level,
+        _ => 0,
+    };
+    level.clamp(0, 20) as u32
 }
 
 impl Defenses {
@@ -287,16 +314,24 @@ impl Defenses {
             armor: attribute(entity, "minecraft:armor").floor() as f32,
             toughness: attribute(entity, "minecraft:armor_toughness") as f32,
             resistance,
+            protection: (36..=39)
+                .filter_map(|slot| entity.player_inventory_stack(slot))
+                .map(|stack| protection_level(&stack))
+                .sum(),
         }
     }
 
-    // The native callback exposes armor and resistance, but not the complete
-    // source-specific enchantment/absorption calculation.
+    // CombatHelper.java:88-134 (10.18): enchantment protection follows
+    // armor and resistance. For ordinary melee, use player armor Protection;
+    // other enchantments and absorption still require native mitigation.
     fn remaining(self, damage: f32) -> f32 {
         let armor = (self.armor - damage / (2.0 + self.toughness / 4.0))
             .max(self.armor / 5.0)
             .min(20.0);
-        damage * (1.0 - armor / 25.0) * self.resistance
+        damage
+            * (1.0 - armor / 25.0)
+            * self.resistance
+            * (1.0 - self.protection.min(20) as f32 / 25.0)
     }
 }
 
@@ -765,6 +800,7 @@ mod tests {
             armor: 20.0,
             toughness: 0.0,
             resistance: 1.0,
+            protection: 0,
         };
         assert!((defenses.remaining(10.0) - 4.0).abs() < 0.001);
         // MedievalWeaponItem.java:118-119,282-285: only armored victims;
@@ -793,6 +829,7 @@ mod tests {
             armor: 20.0,
             toughness: 0.0,
             resistance: 1.0,
+            protection: 0,
         };
         let no_armor = Defenses {
             armor: 0.0,
@@ -811,6 +848,42 @@ mod tests {
         assert_eq!(extra_damage(weapon, iron, true, no_armor, 10.0, 1.0), 0.0);
         assert!((extra_damage(weapon, iron, true, defenses, 10.0, 1.0) - 0.9).abs() < 0.001);
     }
+    #[test]
+    fn melee_estimate_includes_worn_protection_after_resistance() {
+        use fastnbt::Value;
+        let enchantments = HashMap::from([
+            ("minecraft:protection".to_owned(), Value::Int(4)),
+            ("minecraft:projectile_protection".to_owned(), Value::Int(4)),
+        ]);
+        let stack = |enchantments| {
+            fastnbt::to_bytes(&crate::map([(
+                "components",
+                crate::map([("minecraft:enchantments", enchantments)]),
+            )]))
+            .unwrap()
+        };
+        let direct = stack(Value::Compound(enchantments.clone()));
+        let nested = stack(crate::map([("levels", Value::Compound(enchantments))]));
+        let protection = protection_level(&direct) + protection_level(&nested);
+        assert_eq!(protection, 8);
+        assert_eq!(protection_level(&[]), 0);
+        let defenses = Defenses {
+            armor: 20.0,
+            toughness: 0.0,
+            resistance: 0.8,
+            protection,
+        };
+        // 10 -> 4 after armor -> 3.2 after Resistance I -> 2.176 after Protection VIII.
+        assert!((defenses.remaining(10.0) - 2.176).abs() < 0.001);
+        let (weapon, tier) = weapon_profile("magistuarmory:iron_stylet").unwrap();
+        assert!((extra_damage(weapon, tier, false, defenses, 10.0, 1.0) - 1.1736).abs() < 0.001);
+        let capped = Defenses {
+            protection: 40,
+            ..defenses
+        };
+        assert!((capped.remaining(10.0) - 0.64).abs() < 0.001);
+    }
+
     #[test]
     fn charge_threshold_cap_and_direction() {
         // LanceItem.java:108-118, 233-237: float projection, double minimum, 70% cap.
