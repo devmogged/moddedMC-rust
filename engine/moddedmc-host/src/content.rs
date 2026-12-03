@@ -6860,7 +6860,11 @@ mod tests {
             world::World,
         };
         use pumpkin_data::{BlockStateId, dimension::Dimension, entity::EntityType};
-        use pumpkin_util::{Difficulty, math::vector2::Vector2, world_seed::Seed};
+        use pumpkin_util::{
+            Difficulty,
+            math::{vector2::Vector2, vector3::Vector3},
+            world_seed::Seed,
+        };
         use pumpkin_world::{chunk::ChunkData, level::Level, world_info::LevelData};
         use std::sync::{Arc, Weak};
 
@@ -6896,7 +6900,7 @@ mod tests {
             assert_eq!((super::WORLD.sea_level)(raw), 63);
             assert_eq!((super::WORLD.difficulty)(std::ptr::null()), -1);
             assert_eq!((super::WORLD.sea_level)(std::ptr::null()), i32::MIN);
-        }
+        };
         // SAFETY: the world stays alive for these synchronous queries.
         let query = |x| unsafe { (super::WORLD.block_can_occlude)(raw, Pos { x, y: 64, z: 8 }) };
         assert_eq!([8, 9, 10, 32].map(query), [1, 0, 0, -1]);
@@ -6908,16 +6912,13 @@ mod tests {
             ));
             let base: &dyn EntityBase = &mob;
             // SAFETY: the entity is borrowed for the query.
-            assert_eq!(
-                unsafe { (super::ENTITIES.is_arthropod)(std::ptr::from_ref(&base).cast()) },
-                expected
-            );
+            let arthropod =
+                unsafe { (super::ENTITIES.is_arthropod)(std::ptr::from_ref(&base).cast()) };
+            assert_eq!(arthropod, expected);
         }
         // SAFETY: null denotes an unavailable handle.
-        assert_eq!(
-            unsafe { (super::ENTITIES.is_arthropod)(std::ptr::null()) },
-            -1
-        );
+        let unavailable = unsafe { (super::ENTITIES.is_arthropod)(std::ptr::null()) };
+        assert_eq!(unavailable, -1);
         world.level.shutdown().await;
         drop(world);
         std::fs::remove_dir_all(folder)
