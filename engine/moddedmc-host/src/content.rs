@@ -221,6 +221,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     compare_replace_content_entity_archive,
     compare_content_entity_archive,
     has_named_structure_piece_at,
+    structure_bounds_at,
 };
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
@@ -415,6 +416,167 @@ unsafe extern "C" fn has_named_structure_piece_at(raw: WorldRef, pos: Pos, name:
             .load()
             .has_structure_piece_at(pos, &[key]),
     )
+}
+
+unsafe extern "C" fn structure_bounds_at(
+    raw: WorldRef,
+    pos: Pos,
+    name: Str,
+    index: usize,
+    start: *mut abi::StructureBounds,
+    pieces: *mut abi::StructureBounds,
+    capacity: usize,
+) -> i32 {
+    use pumpkin_data::structures::StructureKeys;
+    use pumpkin_world::generation::generator::WorldGenerator;
+
+    // SAFETY: the world and name are borrowed for this call.
+    let (Some(world), Some(key)) = (unsafe { (world(raw), StructureKeys::from_name(name.str())) })
+    else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    if start.is_null() || (capacity != 0 && pieces.is_null()) || !world.is_in_build_limit(pos) {
+        return -1;
+    }
+    if capacity > isize::MAX as usize / size_of::<abi::StructureBounds>() {
+        return -1;
+    }
+    world
+        .level
+        .read_chunk_sync(&pos.chunk_position(), |chunk| {
+            match &**world.level.world_gen.load() {
+                WorldGenerator::Noise(generator) if generator.enabled_structure_sets.is_empty() => {
+                    return -2;
+                }
+                WorldGenerator::Flat(_) => return -2,
+                WorldGenerator::Custom(_) => return -1,
+                WorldGenerator::Noise(_) => {}
+            }
+            let tags = chunk
+                .preserved_tags
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            // SAFETY: the caller provides a writable start and a non-overlapping piece buffer
+            // of capacity elements; zero capacity does not require a non-null pointer.
+            let (start, pieces) = unsafe {
+                (
+                    &mut *start,
+                    if capacity == 0 {
+                        &mut []
+                    } else {
+                        std::slice::from_raw_parts_mut(pieces, capacity)
+                    },
+                )
+            };
+            read_structure_bounds(&tags, key.to_name(), index, start, pieces)
+        })
+        .unwrap_or(-1)
+}
+
+fn read_structure_bounds(
+    tags: &NbtCompound,
+    name: &str,
+    index: usize,
+    start: &mut abi::StructureBounds,
+    pieces: &mut [abi::StructureBounds],
+) -> i32 {
+    use pumpkin_nbt::tag::NbtTag;
+    let Some(entries) = tags.get_list(pumpkin_world::chunk::STRUCTURE_BOUNDS_TAG) else {
+        return -1;
+    };
+    let Some(entry) = entries
+        .iter()
+        .filter_map(|tag| match tag {
+            NbtTag::Compound(entry) if entry.get_string("id") == Some(name) => Some(entry),
+            _ => None,
+        })
+        .nth(index)
+    else {
+        return -3;
+    };
+    let Some(boxes) = entry.get_int_array("boxes") else {
+        return -1;
+    };
+    if boxes.len() < 6 || !boxes.len().is_multiple_of(6) {
+        return -1;
+    }
+    let mut boxes = boxes.chunks_exact(6);
+    let Some(overall) = boxes.next() else {
+        return -1;
+    };
+    let Ok(count) = i32::try_from(boxes.len()) else {
+        return -1;
+    };
+    *start = decode_structure_bounds(overall);
+    for (output, coordinates) in pieces.iter_mut().zip(boxes) {
+        *output = decode_structure_bounds(coordinates);
+    }
+    count
+}
+
+fn decode_structure_bounds(coordinates: &[i32]) -> abi::StructureBounds {
+    abi::StructureBounds {
+        min: Pos {
+            x: coordinates[0],
+            y: coordinates[1],
+            z: coordinates[2],
+        },
+        max: Pos {
+            x: coordinates[3],
+            y: coordinates[4],
+            z: coordinates[5],
+        },
+    }
+}
+
+#[test]
+fn structure_bounds_query_filters_starts_and_caps_pieces() {
+    use pumpkin_nbt::tag::NbtTag;
+    let mut tags = NbtCompound::new();
+    let mut start = abi::StructureBounds::default();
+    let mut pieces = [abi::StructureBounds::default(); 1];
+    assert_eq!(
+        read_structure_bounds(&tags, "minecraft:igloo", 0, &mut start, &mut pieces),
+        -1
+    );
+    let entries = ["minecraft:monument", "minecraft:igloo"]
+        .into_iter()
+        .map(|id| {
+            let mut entry = NbtCompound::new();
+            entry.put_string("id", id.to_owned());
+            entry.put(
+                "boxes",
+                NbtTag::IntArray(vec![
+                    -8, 0, -8, 20, 40, 20, 0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15,
+                ]),
+            );
+            NbtTag::Compound(entry)
+        })
+        .collect();
+    tags.put_list(pumpkin_world::chunk::STRUCTURE_BOUNDS_TAG, entries);
+    assert_eq!(
+        read_structure_bounds(&tags, "minecraft:igloo", 0, &mut start, &mut pieces),
+        2
+    );
+    assert_eq!(start.min.x, -8);
+    assert_eq!(start.max.y, 40);
+    assert_eq!(pieces[0].min.z, 2);
+    assert_eq!(pieces[0].max.x, 3);
+    assert_eq!(
+        read_structure_bounds(&tags, "minecraft:igloo", 1, &mut start, &mut pieces),
+        -3
+    );
+    assert_eq!(
+        read_structure_bounds(
+            &tags,
+            "minecraft:village_plains",
+            0,
+            &mut start,
+            &mut pieces
+        ),
+        -3
+    );
 }
 
 unsafe extern "C" fn biome_water_color(raw: WorldRef, pos: Pos) -> i32 {
