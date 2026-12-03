@@ -29,6 +29,8 @@ const MAX_ATTEMPT_TICKS: u64 = 300;
 // DragonBreedBehaviour.java:39-40, 199-203.
 const MIN_RETRY_TICKS: u64 = 40;
 const MAX_RETRY_TICKS: u64 = 80;
+// DragonBreedBehaviour.java:33, 152-163. All six ground profiles use BREED_SPEED = 1.0.
+const GROUND_COURTSHIP_SPEED: f64 = 0.55;
 
 /// A species' `BREED_PARTNER_RANGE` and `BREED_DISTANCE_SQR`.
 struct Breeder {
@@ -142,6 +144,10 @@ impl State {
 
 fn retry_delay() -> u64 {
     MIN_RETRY_TICKS + random(MAX_RETRY_TICKS - MIN_RETRY_TICKS + 1)
+}
+
+fn ground_courtship_speed(speed_modifier: f64) -> f64 {
+    speed_modifier.min(GROUND_COURTSHIP_SPEED)
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -597,7 +603,7 @@ fn tick(world: World<'_>, mob: Entity<'_>, breeder: &Breeder, now: u64) {
             });
         }
     } else if (now + mob.id() as u64).is_multiple_of(10) {
-        ai.walk_to(mob, other, 1.0);
+        ai.walk_to(mob, other, ground_courtship_speed(1.0));
     }
     if close && now >= court.egg_at {
         entities.with_entity(world, court.partner, |partner| {
@@ -729,6 +735,13 @@ mod tests {
         assert!(coordinates(negative_low, zero));
         assert!(!coordinates(zero, negative_low));
         assert!(!coordinates(zero, zero));
+    }
+
+    #[test]
+    fn ground_courtship_caps_the_species_speed_without_speeding_up_slower_dragons() {
+        // DragonBreedBehaviour.java:33, 152-163.
+        assert_eq!(ground_courtship_speed(1.0), 0.55);
+        assert_eq!(ground_courtship_speed(0.4), 0.4);
     }
 
     #[test]
