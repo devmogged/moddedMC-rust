@@ -3581,6 +3581,23 @@ fn atomic_give_v3_layout() {
     );
 }
 
+/// Owner-aware give with an exact loaded content block entity debit.
+#[repr(C)]
+pub struct AtomicGiveV4 {
+    pub base: AtomicGiveV3,
+    pub give_block_or_drop:
+        unsafe extern "C" fn(WorldRef, EntityRef, Str, *const ContentEntityEdit) -> bool,
+}
+
+#[test]
+fn atomic_give_v4_layout() {
+    assert_eq!(std::mem::offset_of!(AtomicGiveV4, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(AtomicGiveV4, give_block_or_drop),
+        size_of::<AtomicGiveV3>()
+    );
+}
+
 /// Active structure-set membership, independent of a dimension's enabled placements.
 pub const WORLDGEN_STRUCTURE_GROUPS: &str = "moddedmc:worldgen_structure_groups";
 
