@@ -186,6 +186,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::CONTAINER_ARCHIVE_INSERT, 1) => {
             ptr::from_ref(&crate::containers::ARCHIVE_INSERT).cast()
         }
+        (abi::CONTAINER_ARCHIVE_STACKED_INSERT, 1) => {
+            ptr::from_ref(&crate::containers::ARCHIVE_STACKED_INSERT).cast()
+        }
         (abi::PLAYER_ITEM_TRANSACTION, 1) => {
             ptr::from_ref(&crate::player_transactions::TRANSACTIONS).cast()
         }
