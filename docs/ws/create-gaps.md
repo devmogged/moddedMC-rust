@@ -493,7 +493,13 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   and redstone/display links now reconcile every 40 ticks: loaded peers with a
   missing or nonreciprocal panel are pruned, while links to unloaded peers are
   retained. Support blocks reconcile their reverse links on load and while
-  loaded.
+  loaded. Fresh/restart `create-logistics-factory-reconcile.txt` passed on
+  debug package SHA-256 `ED99372FF5BA147BCFD5AF035D4BD2F893D3ACCFA73963369D72AB26D3306D3C`
+  using the cached server `4b37bb0e192b` (`run/70-factory-reconcile-v4/scenario.log`):
+  stale ingredient and support references are removed, valid reciprocal links
+  survive restart, and stale support-side references are pruned on reload. The
+  fixture does not unload a peer chunk, so runtime retention of the unloaded
+  sentinel remains unverified.
   The relocation dialog moves a configured panel to an empty slot of an existing
   matching gauge on the same surface. It retains the exact filter, frequency,
   recipe settings and loaded reciprocal ingredient/support links, removes the
