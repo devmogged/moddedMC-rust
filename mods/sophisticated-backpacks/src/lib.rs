@@ -1468,6 +1468,9 @@ fn everlasting(store: &Store, raw: &[u8]) -> bool {
 }
 
 fn item_loss(world: World<'_>, raw: &[u8], _cause: &str) -> bool {
+    item_explosion_immunity(world, raw)
+}
+fn item_explosion_immunity(world: World<'_>, raw: &[u8]) -> bool {
     if single_bag(raw).is_none() {
         return false;
     }
@@ -5216,6 +5219,7 @@ impl Mod for Backpacks {
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
         entities.require_extension(EntitiesExtension::ItemLoss)?;
+        entities.require_extension(EntitiesExtension::ItemExplosionImmunity)?;
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Data)?;
         entities.require_extension(EntitiesExtension::WaterContact)?;
@@ -5316,6 +5320,8 @@ impl Mod for Backpacks {
         hooks.on_pickup(reg, transfers::pickup)?;
         hooks.on_block_pick(reg, transfers::block_pick)?;
         host.entities.on_item_loss(reg, item_loss)?;
+        host.entities
+            .on_item_explosion_immunity(reg, item_explosion_immunity)?;
         let interaction =
             interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
         interaction.on_pre_mine(reg, tool_swapper::pre_mine)?;
@@ -5488,10 +5494,13 @@ mod tests {
         assert!(finish(&fresh, &result).is_none());
     }
     #[test]
-    fn everlasting_requires_a_valid_identified_bag_with_the_upgrade() {
+    fn everlasting_explosion_immunity_requires_a_valid_identified_bag_with_the_upgrade() {
         let mut store = Store::default();
         let raw = identified("sophisticatedbackpacks:backpack", 1);
         store.bags.insert(1, Bag::new(0));
+        assert!(!everlasting(&store, &raw));
+        store.bags.get_mut(&1).unwrap().upgrades[0] =
+            marker("sophisticatedbackpacks:magnet_upgrade");
         assert!(!everlasting(&store, &raw));
         store.bags.get_mut(&1).unwrap().upgrades[0] =
             marker("sophisticatedbackpacks:everlasting_upgrade");
