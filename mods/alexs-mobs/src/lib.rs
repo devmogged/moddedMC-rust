@@ -91,6 +91,7 @@ mod rocky_roller;
 mod sculk_boomer;
 mod sea_bear;
 mod seagull;
+mod seal;
 mod shoebill;
 mod skelewag;
 mod skreecher;
@@ -875,6 +876,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == platypus::KIND {
         return platypus::spawn_rule(world, check);
     }
+    if check.kind == seal::KIND {
+        return seal::spawn_rule(world, check);
+    }
     if check.kind == terrapin::KIND {
         return terrapin::spawn_rule(world, check);
     }
@@ -1108,6 +1112,7 @@ impl Mod for AlexsMobs {
         straddler::require()?;
         stradpole::require()?;
         platypus::require()?;
+        seal::require()?;
         terrapin::require()?;
         devils_hole_pupfish::require()?;
         catfish::require()?;
@@ -1239,6 +1244,7 @@ impl Mod for AlexsMobs {
         straddler::register(reg)?;
         stradpole::register(reg)?;
         platypus::register(reg)?;
+        seal::register(reg)?;
         terrapin::register(reg)?;
         devils_hole_pupfish::register(reg)?;
         catfish::register(reg)?;
