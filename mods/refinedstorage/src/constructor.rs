@@ -14,7 +14,7 @@ use moddedmc_api::{
     Player, Pos,
     content::{ContentEvent, EntitySnapshot, UNLOADED_STATE, World},
     interaction::{BlockUseResult, PlayerWillDestroy, UseBlock},
-    inventory_menu::{Access, Action, Control},
+    inventory_menu::{Action, Control},
 };
 use std::{
     collections::HashMap,
@@ -440,105 +440,6 @@ pub fn render(
         tag: crate::PORT_CLEAR,
     });
     Some("Constructor".into())
-}
-
-/// Status-only mutations keep the displayed filter/settings snapshot intact.
-/// A stale or replaced device is never refreshed into a different menu.
-pub fn refresh_views(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
-    if !now.is_multiple_of(10) {
-        return;
-    }
-    let Ok(_guard) = crate::OPERATIONS.try_lock() else {
-        return;
-    };
-    let views = {
-        let Ok(sessions) = crate::SESSIONS.lock() else {
-            return;
-        };
-        sessions
-            .iter()
-            .filter(|(_, session)| {
-                session.role == network::Role::Constructor
-                    && session.dimension == dimension
-                    && now.saturating_sub(session.created) <= crate::SESSION_TTL
-            })
-            .map(|(id, session)| (*id, session.clone()))
-            .collect::<Vec<_>>()
-    };
-    for (id, session) in views {
-        if !crate::security_manager::allowed_uuid(
-            api,
-            world,
-            session.site,
-            session.owner_uuid.as_deref(),
-            crate::security_manager::Permission::Open,
-        ) {
-            continue;
-        }
-        let Some(snapshot) = world.entity_snapshot(session.site) else {
-            continue;
-        };
-        if snapshot.incarnation != session.incarnation
-            || snapshot.state != session.state
-            || !crate::same_view(session.block, &session.snapshot, &snapshot.nbt)
-            || !crate::current_block(api, world, session.site, session.block)
-        {
-            continue;
-        }
-        let Some(config) = fastnbt::from_bytes(&snapshot.nbt)
-            .ok()
-            .and_then(|root| Constructor::decode(&root))
-        else {
-            continue;
-        };
-        let mut slots = session.shown.clone();
-        if slots.len() != crate::MENU_SLOTS {
-            continue;
-        }
-        display_indicators(
-            world,
-            session.site,
-            snapshot.incarnation,
-            &config.filters,
-            &mut slots,
-        );
-        // NBT serialization can change compound ordering, so compare parsed
-        // stack identities rather than their raw byte ordering.
-        if slots[9..18]
-            .iter()
-            .zip(&session.shown[9..18])
-            .all(|(a, b)| match (a, b) {
-                (None, None) => true,
-                (Some(a), Some(b)) => Stack::parse(a)
-                    .zip(Stack::parse(b))
-                    .is_some_and(|(a, b)| a.same_item(&b) && a.count == b.count),
-                _ => false,
-            })
-        {
-            continue;
-        }
-        if api.managed.mutate(
-            world,
-            api.matrix_kind,
-            id,
-            &[Access {
-                take: false,
-                insert: false,
-            }; crate::MENU_SLOTS],
-            &slots,
-            || {
-                world.entity_snapshot(session.site).is_some_and(|current| {
-                    current.incarnation == snapshot.incarnation
-                        && current.state == snapshot.state
-                        && crate::same_view(session.block, &snapshot.nbt, &current.nbt)
-                })
-            },
-        ) && let Ok(mut sessions) = crate::SESSIONS.lock()
-            && let Some(saved) = sessions.get_mut(&id)
-        {
-            saved.shown = slots;
-        }
-    }
 }
 
 pub fn menu_action(api: Runtime, ctx: &Action<'_>, site: Pos) -> bool {

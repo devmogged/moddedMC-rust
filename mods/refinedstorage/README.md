@@ -389,9 +389,10 @@ fluid placement and fireworks are still pending. Constructor task results
 have separate stock-menu indicators for resource missing, autocrafting started
 or already running, and autocrafting missing resources. Only attempted filters
 change their last result; unchanged compact filter indices retain it, while
-block replacement and restart reset it. Live menu updates preserve the ghost
-cursor and require the exact device incarnation and unchanged settings. The
-original sprite placement remains a graphical client parity task.
+block replacement and restart reset it. The status is refreshed on menu open
+and configuration actions. Live updates while the ghost editor stays open
+need managed-menu cursor actions (#362); the original sprite placement also
+remains a graphical client parity task.
 
 ## Current boundaries
 

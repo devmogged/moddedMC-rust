@@ -2331,8 +2331,6 @@ fn show_view(
     let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
     let is_matrix = shown_matrix.is_some();
     let is_monitor = role == Role::Monitor;
-    let is_constructor = role == Role::Constructor;
-    let managed_view = is_matrix || is_monitor || is_constructor;
     let session = Session {
         owner: player.name().into(),
         owner_uuid: security_manager::player_uuid(player),
@@ -2351,7 +2349,7 @@ fn show_view(
         deposit: shown_deposit,
         tasks,
         monitor_selected,
-        shown: if managed_view {
+        shown: if is_matrix || is_monitor {
             slots.clone()
         } else {
             Vec::new()
@@ -2367,7 +2365,7 @@ fn show_view(
     });
     sessions.insert(id, session);
     drop(sessions);
-    let opened = if managed_view {
+    let opened = if is_matrix || is_monitor {
         let access = if is_matrix {
             matrix_menu::access()
         } else {
@@ -2432,12 +2430,7 @@ fn show_view(
                     .contains(&control.tag))
         })
         .fold(0u64, |mask, control| mask | 1 << control.slot);
-    let menu_kind = if managed_view {
-        api.matrix_kind
-    } else {
-        api.kind
-    };
-    if ghost_slots != 0 && !api.cursor.accept(player, menu_kind, id, ghost_slots) {
+    if ghost_slots != 0 && !api.cursor.accept(player, api.kind, id, ghost_slots) {
         moddedmc_api::error("refinedstorage: grid ghost slots could not accept cursor clicks");
     }
     true
@@ -2445,17 +2438,7 @@ fn show_view(
 
 /// The held stack for a ghost-slot click: None without an open view, Some(None) when empty-handed.
 fn cursor_ghost(api: &Runtime, ctx: &Action<'_>) -> Option<Option<Stack>> {
-    let kind = if SESSIONS
-        .lock()
-        .ok()?
-        .get(&ctx.inventory)
-        .is_some_and(|session| session.role == Role::Constructor)
-    {
-        api.matrix_kind
-    } else {
-        api.kind
-    };
-    let raw = api.cursor.get(&ctx.player, kind, ctx.inventory)?;
+    let raw = api.cursor.get(&ctx.player, api.kind, ctx.inventory)?;
     if raw.is_empty() {
         return Some(None);
     }
@@ -5667,7 +5650,6 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
 fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[ContentEvent]) {
     matrix_menu::tick(api, world, dim);
     monitor::tick(api, world, dim, now);
-    constructor::refresh_views(api, world, dim, now);
     let sites = {
         let Ok(mut index) = PORTS.lock() else { return };
         let current = index.entry(dim.to_string()).or_default();
