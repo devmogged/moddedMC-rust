@@ -3157,6 +3157,31 @@ fn atomic_give_v2_layout() {
     );
 }
 
+/// Owner-aware give with durable publication of any inventory overflow.
+#[repr(C)]
+pub struct AtomicGiveV3 {
+    pub base: AtomicGiveV2,
+    pub give_archive_or_drop:
+        unsafe extern "C" fn(WorldRef, EntityRef, Str, *const OutputArchiveEdit) -> bool,
+    pub give_actor_or_drop: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        Str,
+        EntityRef,
+        *const [u8; 16],
+        *const ActorPayloadEdit,
+    ) -> bool,
+}
+
+#[test]
+fn atomic_give_v3_layout() {
+    assert_eq!(std::mem::offset_of!(AtomicGiveV3, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(AtomicGiveV3, give_archive_or_drop),
+        size_of::<AtomicGiveV2>()
+    );
+}
+
 /// Active structure-set membership, independent of a dimension's enabled placements.
 pub const WORLDGEN_STRUCTURE_GROUPS: &str = "moddedmc:worldgen_structure_groups";
 

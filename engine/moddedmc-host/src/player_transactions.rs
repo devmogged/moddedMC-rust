@@ -2,9 +2,9 @@
 use std::sync::{Mutex, MutexGuard, RwLockWriteGuard};
 
 use crate::menu_checkpoint::{
-    self, Image,
+    self, DropPlan, Image,
     transfer::{
-        Edit as TransferEdit, Storage, Target, Transfer,
+        Edit as TransferEdit, ReplayError, Storage, Target, Transfer,
         block::LiveCellStorage,
         entity::{self, LiveEntityStorage},
     },
@@ -335,6 +335,7 @@ fn commit_archive_items(
     cursor: Option<(ItemStack, ItemStack)>,
     source: Option<ItemDebit<'_>>,
     cell: Option<ArchiveCell>,
+    publications: Vec<TransferEdit>,
 ) -> Option<ArchiveCommit> {
     let server = world.server.upgrade()?;
     let root = &world.level.level_folder.root_folder;
@@ -344,7 +345,7 @@ fn commit_archive_items(
     {
         return None;
     }
-    let gate = if source.is_some() || cell.is_some() {
+    let gate = if source.is_some() || cell.is_some() || !publications.is_empty() {
         Some(world.try_entity_checkpoint()?)
     } else {
         None
@@ -442,6 +443,7 @@ fn commit_archive_items(
         return None;
     }
     let mut transfer = archive_player_transfer(key, expected, replacement, id, before, after);
+    transfer.edits.extend(publications);
     let path = saved_data::world_save_path(world);
     let publish = || {
         player.menu_checkpoint.store(metadata);
@@ -501,9 +503,11 @@ fn commit_archive_items(
         publish();
         None
     } else {
-        complete_archive(saved_data::commit_transfer(
+        complete_archive(commit_with_publications(
             &path,
             &transfer,
+            world,
+            &server,
             &mut menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
         ))?;
         publish();
@@ -672,6 +676,7 @@ fn compare_archive_impl(
                     cursor,
                     source,
                     cell,
+                    Vec::new(),
                 )
             });
     if let Some(commit) = result {
@@ -825,6 +830,19 @@ pub static ATOMIC_GIVE_V2: abi::AtomicGiveV2 = abi::AtomicGiveV2 {
     give_actor: atomic_give_actor,
 };
 
+pub static ATOMIC_GIVE_V3: abi::AtomicGiveV3 = abi::AtomicGiveV3 {
+    base: abi::AtomicGiveV2 {
+        base: abi::AtomicGiveV1 {
+            size: size_of::<abi::AtomicGiveV3>(),
+            give: atomic_give,
+        },
+        give_archive: atomic_give_archive,
+        give_actor: atomic_give_actor,
+    },
+    give_archive_or_drop,
+    give_actor_or_drop,
+};
+
 pub static ACTOR_TRANSACTIONS: abi::ActorTransactionV1 = abi::ActorTransactionV1 {
     size: size_of::<abi::ActorTransactionV1>(),
     compare: compare_actor,
@@ -891,9 +909,18 @@ fn give_trial(
     selected: usize,
     source: &ItemStack,
 ) -> bool {
+    give_remainder(main, offhand, selected, source) == Some(0)
+}
+
+fn give_remainder(
+    main: &mut [ItemStack; PlayerInventory::MAIN_SIZE],
+    offhand: &mut ItemStack,
+    selected: usize,
+    source: &ItemStack,
+) -> Option<u8> {
     let max = source.get_max_stack_size();
     if source.is_empty() || max == 0 || selected >= 9 {
-        return false;
+        return None;
     }
     let mut remaining = source.item_count;
     let merge = |slot: &mut ItemStack, remaining: &mut u8| {
@@ -919,12 +946,17 @@ fn give_trial(
         *slot = source.copy_with_count(amount);
         remaining -= amount;
     }
-    remaining == 0
+    Some(remaining)
 }
 
 /// Plan the same insertion against a complete checkpoint, without touching
 /// either the source owner or live player inventory.
 fn give_edits(image: &Image, source: &ItemStack) -> Option<Vec<Edit>> {
+    let (edits, remaining) = give_split(image, source)?;
+    (remaining == 0).then_some(edits)
+}
+
+fn give_split(image: &Image, source: &ItemStack) -> Option<(Vec<Edit>, u8)> {
     let main: &[ItemStack; PlayerInventory::MAIN_SIZE] = image
         .slots
         .get(..PlayerInventory::MAIN_SIZE)?
@@ -932,10 +964,8 @@ fn give_edits(image: &Image, source: &ItemStack) -> Option<Vec<Edit>> {
         .ok()?;
     let mut main = main.clone();
     let mut offhand = image.slots.get(PlayerInventory::OFF_HAND_SLOT)?.clone();
-    if !give_trial(&mut main, &mut offhand, usize::from(image.selected), source) {
-        return None;
-    }
-    Some(
+    let remaining = give_remainder(&mut main, &mut offhand, usize::from(image.selected), source)?;
+    Some((
         main.into_iter()
             .enumerate()
             .chain(std::iter::once((PlayerInventory::OFF_HAND_SLOT, offhand)))
@@ -946,7 +976,113 @@ fn give_edits(image: &Image, source: &ItemStack) -> Option<Vec<Edit>> {
                 replacement,
             })
             .collect(),
+        remaining,
+    ))
+}
+
+/// Publications are absent until the existing journal retires every source
+/// and player image. The caller holds the world's entity checkpoint gate.
+struct PublicationStorage<'a, S> {
+    world: &'a World,
+    server: &'a pumpkin_core::server::Server,
+    transfer: &'a Transfer,
+    inner: &'a mut S,
+}
+
+impl<S: Storage> Storage for PublicationStorage<'_, S> {
+    fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        if let Target::Entity(id) = target
+            && self
+                .transfer
+                .edits
+                .iter()
+                .any(|edit| edit.target == Target::Publication(*id))
+        {
+            let root = &self.world.level.level_folder.root_folder;
+            for world in self
+                .server
+                .worlds
+                .load()
+                .iter()
+                .filter(|world| world.level.level_folder.root_folder == *root)
+            {
+                let (live, dormant) = world
+                    .entity_uuid_locations(*id)
+                    .ok_or(ReplayError::Unavailable)?;
+                if !live.is_empty() || !dormant.is_empty() {
+                    return Err(ReplayError::Stale);
+                }
+            }
+            return Ok(None);
+        }
+        self.inner.read(target)
+    }
+
+    fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
+        self.inner.apply(edit)
+    }
+}
+
+fn commit_with_publications(
+    path: &std::path::Path,
+    transfer: &Transfer,
+    world: &World,
+    server: &pumpkin_core::server::Server,
+    storage: &mut impl Storage,
+) -> TransferOutcome {
+    saved_data::commit_transfer(
+        path,
+        transfer,
+        &mut PublicationStorage {
+            world,
+            server,
+            transfer,
+            inner: storage,
+        },
     )
+}
+
+fn publication(plan: &DropPlan) -> Option<TransferEdit> {
+    Some(TransferEdit {
+        target: Target::Publication(plan.id()?),
+        before: None,
+        after: Some(plan.encode()?),
+    })
+}
+
+fn plan_give(
+    world: &World,
+    player: &Player,
+    image: &Image,
+    source: &ItemStack,
+    overflow: bool,
+) -> Option<(Vec<Edit>, Vec<TransferEdit>)> {
+    if !overflow {
+        return Some((give_edits(image, source)?, Vec::new()));
+    }
+    let (edits, remaining) = give_split(image, source)?;
+    let mut publications = Vec::new();
+    if remaining != 0 {
+        use pumpkin_core::plugin::api::events::entity::{
+            entity_spawn::EntitySpawnEvent, item_spawn::ItemSpawnEvent,
+        };
+        let server = world.server.upgrade()?;
+        // The transfer journal reserves exactly one deferred publication.
+        if remaining > source.get_max_stack_size()
+            || server.plugin_manager.has_handlers::<EntitySpawnEvent>()
+            || server.plugin_manager.has_handlers::<ItemSpawnEvent>()
+            || !std::ptr::eq(world, player.world().as_ref())
+        {
+            return None;
+        }
+        let dimension = menu_checkpoint::dimension_key(world)?;
+        let entity = player.prepare_drop_entity(Uuid::new_v4(), source.copy_with_count(remaining));
+        let mut record = NbtCompound::new();
+        entity.write_nbt(&mut record);
+        record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
+        publications.push(publication(&DropPlan { dimension, record })?);
+    }
+    Some((edits, publications))
 }
 
 #[cfg(test)]
@@ -968,6 +1104,39 @@ pub fn fixture_give_transfer(mut image: Image, key: &str, source: &ItemStack) ->
         before,
         image.encode()?,
     ))
+}
+
+#[cfg(test)]
+pub fn fixture_give_overflow_transfer(
+    mut image: Image,
+    key: &str,
+    source: &ItemStack,
+) -> Option<Transfer> {
+    let before = image.encode()?;
+    let (edits, remaining) = give_split(&image, source)?;
+    for edit in edits {
+        image.slots[edit.slot] = edit.replacement;
+    }
+    image.revision = image.revision.checked_add(1)?;
+    let expected = pumpkin_nbt::Nbt::from(source.to_nbt()?)
+        .write_canonical()
+        .to_vec();
+    let mut transfer = archive_player_transfer(
+        key.to_owned(),
+        Some(expected),
+        Vec::new(),
+        image.player,
+        before,
+        image.encode()?,
+    );
+    if remaining != 0 {
+        let (mut journal, _, _) = menu_checkpoint::fixture_drop_journal(image.player);
+        let mut plan = journal.pending.drops.pop()?;
+        plan.record
+            .put_compound("Item", source.copy_with_count(remaining).to_nbt()?);
+        transfer.edits.push(publication(&plan)?);
+    }
+    Some(transfer)
 }
 
 #[test]
@@ -994,6 +1163,13 @@ fn journaled_give_plans_all_slots_or_none() {
     }));
     assert_eq!(image.slots[5].item_count, 63);
     assert_eq!(image.slots[40].item_count, 63);
+    let split = give_split(&image, &diamond(3));
+    assert!(split.is_some_and(|(edits, remaining)| edits.len() == 2 && remaining == 1));
+    let split = give_split(
+        &image,
+        &ItemStack::new(7, &pumpkin_data::item::Item::GOLD_INGOT),
+    );
+    assert!(split.is_some_and(|(edits, remaining)| edits.is_empty() && remaining == 7));
 }
 
 fn give_inventory(
@@ -1066,6 +1242,27 @@ unsafe extern "C" fn atomic_give_archive(
     source: Str,
     archive: *const abi::OutputArchiveEdit,
 ) -> bool {
+    // SAFETY: forward the same borrowed ABI descriptors.
+    unsafe { durable_give_archive(raw, player, source, archive, false) }
+}
+
+unsafe extern "C" fn give_archive_or_drop(
+    raw: WorldRef,
+    player: EntityRef,
+    source: Str,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: forward the same borrowed ABI descriptors.
+    unsafe { durable_give_archive(raw, player, source, archive, true) }
+}
+
+unsafe fn durable_give_archive(
+    raw: WorldRef,
+    player: EntityRef,
+    source: Str,
+    archive: *const abi::OutputArchiveEdit,
+    overflow: bool,
+) -> bool {
     // SAFETY: handles and source descriptor are borrowed for this call.
     let (Some(world), Some(player), Some(archive)) = (
         unsafe { crate::content::world(raw) },
@@ -1109,7 +1306,7 @@ unsafe extern "C" fn atomic_give_archive(
             .player_data_storage
             .with_transfer_cursor(player, |save, live_cursor, selection| {
                 let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
-                let edits = give_edits(&image, &stack)?;
+                let (edits, publications) = plan_give(world, player, &image, &stack, overflow)?;
                 commit_archive_items(
                     world,
                     player,
@@ -1125,6 +1322,7 @@ unsafe extern "C" fn atomic_give_archive(
                     None,
                     None,
                     None,
+                    publications,
                 )?;
                 Some(edits)
             });
@@ -1138,6 +1336,31 @@ unsafe extern "C" fn atomic_give_actor(
     actor: EntityRef,
     uuid: *const [u8; 16],
     payload: *const abi::ActorPayloadEdit,
+) -> bool {
+    // SAFETY: forward the same borrowed ABI descriptors.
+    unsafe { durable_give_actor(raw, player, source, actor, uuid, payload, false) }
+}
+
+unsafe extern "C" fn give_actor_or_drop(
+    raw: WorldRef,
+    player: EntityRef,
+    source: Str,
+    actor: EntityRef,
+    uuid: *const [u8; 16],
+    payload: *const abi::ActorPayloadEdit,
+) -> bool {
+    // SAFETY: forward the same borrowed ABI descriptors.
+    unsafe { durable_give_actor(raw, player, source, actor, uuid, payload, true) }
+}
+
+unsafe fn durable_give_actor(
+    raw: WorldRef,
+    player: EntityRef,
+    source: Str,
+    actor: EntityRef,
+    uuid: *const [u8; 16],
+    payload: *const abi::ActorPayloadEdit,
+    overflow: bool,
 ) -> bool {
     // SAFETY: all handles and descriptors are borrowed for the synchronous call.
     let (Some(world), Some(player), Some(actor), Some(uuid), Some(payload)) = (
@@ -1177,7 +1400,7 @@ unsafe extern "C" fn atomic_give_actor(
         .player_data_storage
         .with_transfer_save(player, |save| {
             let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
-            let edits = give_edits(&image, &stack)?;
+            let (edits, publications) = plan_give(world, player, &image, &stack, overflow)?;
             durable_actor_compare(
                 world,
                 actor,
@@ -1188,6 +1411,7 @@ unsafe extern "C" fn atomic_give_actor(
                 Some(save),
                 None,
                 None,
+                publications,
             )?;
             Some(edits)
         });
@@ -1490,6 +1714,7 @@ fn durable_actor_compare(
     save: Option<&MenuSave<'_>>,
     external: Option<ExternalCheckpoint>,
     block: Option<ActorBlockEdit>,
+    publications: Vec<TransferEdit>,
 ) -> Option<()> {
     let server = world.server.upgrade()?;
     let gate = world.try_entity_checkpoint()?;
@@ -1584,6 +1809,7 @@ fn durable_actor_compare(
             after: Some(checkpoint.after),
         });
     }
+    transfer.edits.extend(publications);
     let publish = || {
         if external_call {
             saved_data::acknowledge_external_checkpoint();
@@ -1629,6 +1855,12 @@ fn durable_actor_compare(
         debug_assert!(change.is_none());
     } else {
         let mut storage = storage;
+        let mut storage = PublicationStorage {
+            world,
+            server: &server,
+            transfer: &transfer,
+            inner: &mut storage,
+        };
         commit_actor_decision(&path, &transfer, &mut storage)?;
         publish();
     }
@@ -1802,6 +2034,7 @@ unsafe extern "C" fn compare_actor_with_block(
                     Some(save),
                     None,
                     block,
+                    Vec::new(),
                 )
             })
     } else {
@@ -1815,6 +2048,7 @@ unsafe extern "C" fn compare_actor_with_block(
             None,
             external.map(|(checkpoint, _)| checkpoint),
             block,
+            Vec::new(),
         )
     };
     if result.is_some() {

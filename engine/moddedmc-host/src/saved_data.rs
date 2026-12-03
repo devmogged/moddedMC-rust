@@ -1539,6 +1539,137 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
+    fn overflow_give_recovers_player_credit_and_one_ground_publication() -> std::io::Result<()> {
+        use crate::menu_checkpoint::{Image, transfer::player::PlayerStorage};
+        use pumpkin_core::data::player_server::ServerPlayerData;
+        use pumpkin_data::{item::Item, item_stack::ItemStack};
+        use std::time::Duration;
+        use uuid::Uuid;
+
+        struct StorageWithOutput<'a> {
+            player: PlayerStorage<'a>,
+            output: Uuid,
+            interrupted: bool,
+        }
+        impl Storage for StorageWithOutput<'_> {
+            fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+                if target == &Target::Entity(self.output) {
+                    Ok(None)
+                } else {
+                    self.player.read(target)
+                }
+            }
+
+            fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
+                if self.interrupted {
+                    Err(ReplayError::Unavailable)
+                } else {
+                    self.player.apply(edit)
+                }
+            }
+        }
+
+        for interrupted in [false, true] {
+            let root = std::env::temp_dir().join(format!("mmc-overflow-give-{}", Uuid::new_v4()));
+            let path = root.join("moddedmc").join("saved_data.nbt");
+            let player_path = root.join("players").join("data");
+            let player = Uuid::new_v4();
+            let owner = "fixture:overflow_give";
+            let (_, mut nbt) = fixture_journal(player, owner, b"");
+            let mut image = Image::from_nbt(player, &nbt).unwrap();
+            image.slots[..36].fill(ItemStack::new(64, &Item::STONE));
+            image.slots[0] = ItemStack::new(61, &Item::DIAMOND);
+            image.revision = 1;
+            image.write_nbt(&mut nbt).unwrap();
+            let storage = ServerPlayerData::new(player_path.clone(), Duration::from_secs(60), true);
+            storage.save_menu_snapshot(&player, None, nbt).unwrap();
+            let stack = ItemStack::new(7, &Item::DIAMOND);
+            let transfer =
+                crate::player_transactions::fixture_give_overflow_transfer(image, owner, &stack)
+                    .unwrap();
+            let Target::Publication(output) = transfer.edits[2].target else {
+                return Err(std::io::Error::other("missing overflow publication"));
+            };
+            let journal_key = super::transfer_key(transfer.id);
+            let output_key = super::drop_key(output);
+            persist(
+                &path,
+                &HashMap::from([(owner.to_owned(), transfer.edits[0].before.clone().unwrap())]),
+            )?;
+            let mut adapter = StorageWithOutput {
+                player: PlayerStorage(&storage),
+                output,
+                interrupted,
+            };
+            let outcome = super::commit_transfer(&path, &transfer, &mut adapter);
+            let disk = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(disk.get(owner), Some(&Vec::new()));
+            if interrupted {
+                assert_eq!(
+                    outcome,
+                    TransferOutcome::CommittedPending(ReplayError::Unavailable)
+                );
+                assert!(disk.contains_key(&journal_key));
+                assert!(!disk.contains_key(&output_key));
+                assert_eq!(
+                    adapter.read(&Target::Player(player)).unwrap(),
+                    transfer.edits[1].before
+                );
+            } else {
+                assert_eq!(outcome, TransferOutcome::Applied);
+                assert!(!disk.contains_key(&journal_key));
+                assert!(disk.contains_key(&output_key));
+            }
+            saves().remove(&path);
+            drop(storage);
+            let restarted = ServerPlayerData::new(player_path, Duration::from_secs(60), true);
+            let mut adapter = StorageWithOutput {
+                player: PlayerStorage(&restarted),
+                output,
+                interrupted: false,
+            };
+            assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+            assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+            let after = adapter.read(&Target::Player(player)).unwrap().unwrap();
+            let image = Image::decode(player, &after).unwrap();
+            assert_eq!(image.slots[0].item_count, 64);
+            assert_eq!(image.revision, 2);
+            let settled = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(settled.len(), 2);
+            assert_eq!(settled.get(owner), Some(&Vec::new()));
+            let pending = &settled[&output_key];
+            let plan = super::DropPlan::decode(output, pending).unwrap();
+            let item = plan.record.get_compound("Item").unwrap();
+            let item_bytes = pumpkin_nbt::Nbt::from(item.clone()).write_canonical();
+            let ground =
+                crate::stacks::read_stack(moddedmc_api::abi::Str::new(&item_bytes)).unwrap();
+            assert!(ground.are_items_and_components_equal(&stack));
+            assert_eq!(ground.item_count, 4);
+            assert_eq!(
+                u16::from(image.slots[0].item_count - 61) + u16::from(ground.item_count),
+                7
+            );
+            assert_eq!(
+                super::commit_transfer(&path, &transfer, &mut adapter),
+                TransferOutcome::Rejected(ReplayError::Stale)
+            );
+            assert!(super::acknowledge_drop(&path, &output_key, pending));
+            assert!(!super::acknowledge_drop(&path, &output_key, pending));
+            assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+            assert_eq!(
+                decode(&std::fs::read(&path)?).unwrap(),
+                HashMap::from([(owner.to_owned(), Vec::new())])
+            );
+            saves().remove(&path);
+            drop(restarted);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn item_routes_recover_at_each_external_publication_boundary() -> std::io::Result<()> {
         // Each image starts with a resource count; a second player byte
         // represents a checkpoint revision even for pickup-only transfers.
