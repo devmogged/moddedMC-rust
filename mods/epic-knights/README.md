@@ -107,9 +107,12 @@ coordinator owns packaging and live scenario execution.
   ordinary wear or randomized armor/blocking-dependent wear based on material,
   charge bonus and maximum durability. Native durability handling retains
   enchantment and creative behavior; the release directly edits damage.
-  Fully blocked or rejected hits, custom break drops and model animation
-  remain pending. Nonplayer melee, exact weapon parry and shield overflow, and
-  ranged draw/velocity remain pending. The release has no separate blunt
+  When impact wear actually breaks a lance, it drops two sticks plus the
+  release's material-specific recovery items. Native break handling prevents
+  duplicate recovery from the release's repeated pre-wear break callback;
+  ordinary wear and creative immunity are preserved. Fully blocked or rejected
+  hits and model animation remain pending. Nonplayer melee, exact weapon parry
+  and shield overflow, and ranged draw/velocity remain pending. The release has no separate blunt
   stun, generic mounted-target damage multiplier, or special sweep penalty.
 - Imported standard shaped, blasting and smithing transform recipes are available
   as local datapack resources. Tag ingredients use the object format accepted by
