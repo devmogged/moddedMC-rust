@@ -153,7 +153,7 @@ pub fn fire(
     let view = player.view()?;
     let mut origin = view.position;
     origin[1] += player.eye_height()?;
-    profile.base_damage += 0.5 * f64::from(power);
+    profile.base_damage += crate::config::get().damage_per_power_level * f64::from(power);
     let direction = aim(view.yaw, view.pitch);
     let mut seed = SEED.fetch_add(1, Ordering::Relaxed) ^ (player.id() as u64).rotate_left(32);
     let mut bullets = Vec::with_capacity(usize::from(profile.pellets));
