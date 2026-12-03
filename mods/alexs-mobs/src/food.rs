@@ -13,6 +13,11 @@ use std::collections::HashMap;
 
 pub const TEMPT: u64 = 6;
 const STATE: &str = "alexsmobs:tempt";
+// AMItemRegistry.java:408–409; the two banana entries live in pack3.
+const COMPOSTABLES: &[(&str, f32)] = &[
+    ("alexsmobs:acacia_blossom", 0.65),
+    ("alexsmobs:gongylidia", 0.9),
+];
 
 // ServerEvents.onWanderingTradeSetup: unconditional offers. The banana peel
 // offer is registered by pack3; spawn-weight-gated offers need the host's
@@ -149,6 +154,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
             &bytes,
         )?;
+    }
+    let compost = items::require_compostability().map_err(missing)?;
+    for &(item, chance) in COMPOSTABLES {
+        compost.register(reg, item, chance)?;
     }
     let ai = mob_ai::require().map_err(missing)?;
     for (kind, priority) in [
@@ -494,6 +503,14 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ingredients_compost_at_release_probabilities() {
+        let chances: HashMap<_, _> = COMPOSTABLES.iter().copied().collect();
+        assert_eq!(chances.len(), 2);
+        assert!((chances["alexsmobs:acacia_blossom"] - 0.65).abs() < f32::EPSILON);
+        assert!((chances["alexsmobs:gongylidia"] - 0.9).abs() < f32::EPSILON);
+    }
 
     #[test]
     fn desert_ingredients_have_release_wandering_offers() {
