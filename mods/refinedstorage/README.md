@@ -382,9 +382,17 @@ autocrafting calculator without duplicating an active request. The round-robin
 cursor persists across restart. The native item-drop path restores the guarded
 cell preimage if spawning fails, but cannot make world entity creation and
 storage changes crash-atomic. External sources are refused until their
-ownership can be transferred safely. Block placement, fluid placement,
-fireworks, export-status indicators and the released random dispense spread
-are still pending.
+ownership can be transferred safely. Drop position and triangular velocity
+follow the released vanilla dispenser behavior for all six directions, with
+an independent deterministic random stream per work tick. Block placement,
+fluid placement and fireworks are still pending. Constructor task results
+have separate stock-menu indicators for resource missing, autocrafting started
+or already running, and autocrafting missing resources. Only attempted filters
+change their last result; unchanged compact filter indices retain it, while
+block replacement and restart reset it. The status is refreshed on menu open
+and configuration actions. Live updates while the ghost editor stays open
+need managed-menu cursor actions (#362); the original sprite placement also
+remains a graphical client parity task.
 
 ## Current boundaries
 

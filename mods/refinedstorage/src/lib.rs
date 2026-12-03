@@ -5642,6 +5642,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         return;
     };
     bridge::index(api, dim, events);
+    constructor::observe_events(api, dim, events);
     tick_work(api, world, dim, now, events);
     energy::tick(api, world, dim, events);
 }
