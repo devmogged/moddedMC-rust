@@ -88,6 +88,50 @@ engine/target/pack/moddedmc-harness.exe run tests/harness-oracle/oak-boat.txt --
 
 Pass `--subject-mods <directory>` to link prebuilt `.mmc` packs into the subject's scratch `mods/` directory. Extraction and caches stay in that scratch directory. The oracle requires at least one console probe and rejects world, player and packet snapshots and bot steps. The two servers still freeze and verify exact tick deltas. Minecraft 1.20.1 lacks the required `/tick` controls, so the Saints Dragons reference needs a separately verified tick-control mechanism before it can run here. The runner uses the pre-1.21.11 gamerule names where applicable. [Minecraft 1.21.11 gamerule changes](https://www.minecraft.net/nl-nl/article/minecraft-java-edition-1-21-11)
 
+### Reference client bootstrap (Create)
+
+The separate `reference-client-testkit/` Gradle project pins Minecraft 1.21.1,
+NeoForge 21.1.219, Java 21, ModDevGradle 2.0.107 and Gradle 8.14.3. It loads
+the exact Create 6.0.10 release jar from the server oracle above (including
+its bundled dependencies), not a rebuilt Create source tree. Use the oracle
+descriptor's Java 21 JDK and the cached release jar. `-OracleDir` overrides
+the default shared `cache/harness-oracle/create-neoforge-1.21.1` installation.
+Mojang assets and NeoForm artifacts are cached by Gradle; game files, the
+test build output and screenshots stay under ignored `cache/`.
+
+```powershell
+# Download/compile without opening a graphical client:
+powershell -NoProfile -File scripts/reference-client.ps1 -RunDir cache/ref-preflight-01 -PrepareOnly
+# One isolated title-screen smoke, automatic screenshot and shutdown:
+powershell -NoProfile -File scripts/reference-client.ps1 -RunDir cache/ref-smoke-01 -BootstrapSmoke
+```
+
+Choose a new run directory each time. The graphical smoke acquires the
+shared machine-wide client slot, generates its own private token and starts
+the Gradle/JVM tree inside a Windows kill-on-close job. The test-only mod is
+not part of the companion or oracle server. It disables the NeoForge early
+splash window, sets the GLFW no-focus hints before window creation and
+prevents desktop mouse grabbing. The isolated game options set render
+distance 6, 1280x720, 60 FPS and no pause on lost focus; the smoke waits for
+the title controls to finish fading in, observes GLFW focus each rendered
+frame, writes `screenshots/bootstrap.png` and shuts down.
+
+On the Windows development machine the reference smoke captured the actual
+Minecraft 1.21.1 / NeoForge 21.1.219 title screen with six mods loaded; the
+log identified Create 6.0.10, Flywheel 1.0.6 and Ponder 1.0.82, and printed
+`REFERENCE BOOTSTRAP PASS: Create 6.0.10, 1280x720, focusObserved=false`.
+This is launch/render evidence, **not** a machinery, GUI or differential
+parity claim. Startup emitted the vanilla missing goat-horn sound and
+emissive shader sampler warnings. The wire adapter and comparison against
+the 26.3 subject remain tracked in #1039.
+
+Cross-version comparisons must keep equivalent camera positions, view angles
+and semantic assertions. Different lighting, UI layout, render pipelines and
+version-specific models mean exact pixels and screen class names are not
+portable assertions. Saints Dragons on 1.20.1 needs a separate pinned
+loader/JDK adapter and verified server-tick control; it is not part of this
+bootstrap.
+
 ## Running it
 
 ```

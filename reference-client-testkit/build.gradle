@@ -1,0 +1,35 @@
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev' version '2.0.107'
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+layout.buildDirectory = file('../cache/client-reference-bootstrap/build')
+
+def runDirectory = providers.gradleProperty('referenceGameDirectory')
+def username = providers.gradleProperty('referenceUsername').orElse('ReferenceTest')
+
+neoForge {
+    version = '21.1.219'
+    mods {
+        moddedmc_testkit { sourceSet(sourceSets.main) }
+    }
+    runs {
+        client {
+            client()
+            gameDirectory = file(runDirectory.getOrElse('../cache/client-reference-bootstrap/game'))
+            programArguments.addAll('--username', username.get(), '--width', '1280', '--height', '720')
+            jvmArgument('-Xmx2G')
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach { options.release = 21 }
+
+tasks.named('runClient').configure {
+    doFirst {
+        if (!runDirectory.isPresent() || !(System.getenv('MODDEDMC_TESTKIT_TOKEN') ==~ /[0-9a-fA-F]{64,}/)) {
+            throw new GradleException('Launch the isolated reference client through scripts/reference-client.ps1.')
+        }
+    }
+}
