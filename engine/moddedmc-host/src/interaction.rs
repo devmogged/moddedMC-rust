@@ -163,7 +163,7 @@ fn dispatch_block_attack_start(
     let world = player.world();
     let held = player.inventory().held_item();
     let bytes = held.to_nbt().map_or_else(Vec::new, |saved| {
-        pumpkin_nbt::Nbt::from(saved).write_canonical()
+        pumpkin_nbt::Nbt::from(saved).write_canonical().to_vec()
     });
     let sneaking = player
         .get_entity()
