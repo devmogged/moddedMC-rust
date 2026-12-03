@@ -550,6 +550,7 @@ mod layout {
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
             16
         );
+        assert_eq!(offset_of!(BlockPhysicsV1, set_state_predicates), 24);
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
@@ -3464,6 +3465,8 @@ pub struct BlockPhysicsV1 {
     pub set: unsafe extern "C" fn(Reg, Str, f32, f32, bool, Str) -> i32,
     /// Set a staged block's native landing damage multiplier, after the safe-fall distance.
     pub set_landing_damage_multiplier: unsafe extern "C" fn(Reg, Str, f32) -> i32,
+    /// Exact-state predicate overrides; 255 inherits piston/opacity, masks select boolean flags.
+    pub set_state_predicates: unsafe extern "C" fn(Reg, Str, u8, u8, u8, u8) -> i32,
 }
 
 /// A hopper or dropper offers saved stack NBT. Return the accepted item count.

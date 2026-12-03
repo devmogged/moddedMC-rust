@@ -1170,6 +1170,7 @@ pub struct RegisteredState {
     comparator_output: Option<u8>,
     luminance: Option<u8>,
     face_support: Option<u8>,
+    predicates: Option<content::StatePredicates>,
     water_fill: Option<bool>,
     pub physical: &'static BlockState,
     pub(crate) shape: Vec<pumpkin_util::math::boundingbox::BoundingBox>,
@@ -1499,6 +1500,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
             comparator_output: None,
             luminance: None,
             face_support: None,
+            predicates: None,
             water_fill: None,
             physical,
             shape,
@@ -1769,7 +1771,76 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     size: size_of::<abi::BlockPhysicsV1>(),
     set: set_block_physics,
     set_landing_damage_multiplier,
+    set_state_predicates,
 };
+
+fn decode_state_predicates(
+    piston: u8,
+    opacity: u8,
+    mask: u8,
+    values: u8,
+) -> Option<content::StatePredicates> {
+    use pumpkin_data::block_state::PistonBehavior;
+    if (opacity > 15 && opacity != 255) || mask & !15 != 0 || values & !mask != 0 {
+        return None;
+    }
+    let piston = match piston {
+        0 => Some(PistonBehavior::Normal),
+        1 => Some(PistonBehavior::Destroy),
+        2 => Some(PistonBehavior::Block),
+        3 => Some(PistonBehavior::Ignore),
+        4 => Some(PistonBehavior::PushOnly),
+        255 => None,
+        _ => return None,
+    };
+    let flag = |bit| (mask & bit != 0).then_some(values & bit != 0);
+    Some(content::StatePredicates {
+        piston,
+        opacity: (opacity != 255).then_some(opacity),
+        solid: flag(1),
+        conductor: flag(2),
+        solid_render: flag(4),
+        can_occlude: flag(8),
+    })
+}
+
+#[test]
+fn state_predicate_abi_validates_independent_values() -> Result<(), &'static str> {
+    let predicates = decode_state_predicates(1, 15, 15, 13).ok_or("valid predicates rejected")?;
+    assert_eq!(predicates.piston, Some(pumpkin_data::block_state::PistonBehavior::Destroy));
+    assert_eq!(predicates.opacity, Some(15));
+    assert_eq!(predicates.solid, Some(true));
+    assert_eq!(predicates.conductor, Some(false));
+    assert_eq!(predicates.solid_render, Some(true));
+    assert_eq!(predicates.can_occlude, Some(true));
+    assert!(decode_state_predicates(5, 15, 0, 0).is_none());
+    assert!(decode_state_predicates(255, 16, 0, 0).is_none());
+    assert!(decode_state_predicates(255, 255, 16, 0).is_none());
+    assert!(decode_state_predicates(255, 255, 0, 1).is_none());
+    Ok(())
+}
+unsafe extern "C" fn set_state_predicates(
+    reg: Reg,
+    id: Str,
+    piston: u8,
+    opacity: u8,
+    mask: u8,
+    values: u8,
+) -> i32 {
+    let Some(predicates) = decode_state_predicates(piston, opacity, mask, values) else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: registration and selector are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(state) = staged_exact_state(&mut staging.content, id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if state.predicates.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    state.predicates = Some(predicates);
+    code::OK
+}
 
 unsafe extern "C" fn set_landing_damage_multiplier(reg: Reg, id: Str, multiplier: f32) -> i32 {
     if RUNTIME.get().is_some() {
@@ -2986,6 +3057,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 physical: state.physical,
                 luminance: state.luminance,
                 face_support: state.face_support,
+                predicates: state.predicates.clone().unwrap_or_default(),
                 water_fill: state.water_fill,
                 random_ticks: block.random_tick.is_some()
                     || matches!(block.copper_stage, Some(0..=2)),
@@ -6236,6 +6308,7 @@ mod tests {
                 physical: Block::STONE.default_state,
                 luminance: None,
                 face_support: None,
+                predicates: pumpkin_data::content::StatePredicates::default(),
                 water_fill: None,
                 random_ticks: false,
                 carrier: Block::NOTE_BLOCK.default_state.id,
@@ -7067,6 +7140,7 @@ mod tests {
                     physical,
                     shape: Vec::new(),
                     face_support: None,
+                    predicates: None,
                     water_fill: None,
                     visual: crate::content_pack::StateAssets {
                         model: "test:block/glass".into(),
@@ -7348,6 +7422,7 @@ mod tests {
                     comparator_output: None,
                     luminance: None,
                     face_support: None,
+                    predicates: None,
                     water_fill: None,
                     physical: Block::STONE.default_state,
                     shape: Vec::new(),

@@ -649,6 +649,10 @@ block only; unregistered blocks and bounce behavior are unchanged. Require
 `block_physics::require()?.require_landing_damage_multiplier()?` at startup
 before using the extension.
 
+| Interface extension | Function | Contract |
+| --- | --- | --- |
+| `moddedmc:block_physics` v1, byte 24 (size 32) | `set_state_predicates(reg, exact_state, piston, opacity, mask, values)` | Piston: 0 normal, 1 destroy, 2 block, 3 ignore, 4 push-only; opacity: 0–15. 255 inherits either. Mask bits 0–3 select solid, redstone conductor, solid render and can occlude; values must be a subset of mask. Register once per staged exact state. Omitted values inherit the physical template. SDK: `block_physics::require()?.require_state_predicates()?` and `set_state_predicates`. Face and center support are independently set through `block_placement::set_face_support`. |
+
 For furnace fuel, use the native `minecraft:cooking_fuel` default component
 with its integer `burn_time` (ticks). Supply it through
 `items::require_defaults()` for standalone items or
