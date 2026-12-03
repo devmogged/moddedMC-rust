@@ -11,6 +11,115 @@ pub fn require() -> Result<WorldgenLookup, InterfaceUnavailable> {
     unsafe { require_interface(abi::WORLDGEN_LOOKUP, 1) }.map(WorldgenLookup)
 }
 
+#[derive(Clone, Copy)]
+pub struct RegistryLookup(&'static abi::WorldgenLookupRegistry);
+
+/// Require the appended global registry snapshot operation.
+pub fn require_registry() -> Result<RegistryLookup, InterfaceUnavailable> {
+    // SAFETY: the full extended table size is checked before reading it.
+    unsafe { require_interface(abi::WORLDGEN_LOOKUP, 1) }.map(RegistryLookup)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegistryEntry {
+    pub id: String,
+    pub generating_dimensions: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegistrySnapshot {
+    pub biomes: Vec<RegistryEntry>,
+    pub structures: Vec<RegistryEntry>,
+}
+
+impl RegistryLookup {
+    /// Read fresh metadata on each call. None means the snapshot is unavailable.
+    pub fn snapshot(self) -> Option<RegistrySnapshot> {
+        let (mut biomes, mut structures) = (Vec::new(), Vec::new());
+        // SAFETY: both sinks borrow live vectors for the synchronous call.
+        if !unsafe { (self.0.registry_snapshot)(sink(&mut biomes), sink(&mut structures)) } {
+            return None;
+        }
+        Some(RegistrySnapshot {
+            biomes: decode_registry(biomes)?,
+            structures: decode_registry(structures)?,
+        })
+    }
+}
+
+fn decode_registry(values: Vec<(u64, String)>) -> Option<Vec<RegistryEntry>> {
+    let mut entries: Vec<RegistryEntry> = Vec::new();
+    for (key, value) in values {
+        if value.is_empty() {
+            return None;
+        }
+        if key == entries.len() as u64 {
+            entries.push(RegistryEntry {
+                id: value,
+                generating_dimensions: Vec::new(),
+            });
+        } else if key.checked_add(1) == Some(entries.len() as u64) {
+            entries.last_mut()?.generating_dimensions.push(value);
+        } else {
+            return None;
+        }
+    }
+    Some(entries)
+}
+
+#[cfg(test)]
+mod registry_tests {
+    use super::*;
+
+    #[test]
+    fn registry_extension_preserves_v1_prefix() {
+        assert_eq!(std::mem::offset_of!(abi::WorldgenLookupRegistry, base), 0);
+        assert_eq!(
+            std::mem::offset_of!(abi::WorldgenLookupRegistry, registry_snapshot),
+            size_of::<abi::WorldgenLookupV1>(),
+        );
+    }
+
+    #[test]
+    fn registry_decoder_preserves_empty_sets_and_rejects_invalid_keys() {
+        let decode = |records: &[(u64, &str)]| {
+            decode_registry(
+                records
+                    .iter()
+                    .map(|(key, id)| (*key, (*id).into()))
+                    .collect(),
+            )
+        };
+        assert_eq!(
+            decode(&[
+                (0, "test:unused"),
+                (1, "minecraft:plains"),
+                (1, "minecraft:overworld"),
+                (1, "test:dimension"),
+            ]),
+            Some(vec![
+                RegistryEntry {
+                    id: "test:unused".into(),
+                    generating_dimensions: vec![],
+                },
+                RegistryEntry {
+                    id: "minecraft:plains".into(),
+                    generating_dimensions: vec![
+                        "minecraft:overworld".into(),
+                        "test:dimension".into()
+                    ],
+                },
+            ])
+        );
+        assert_eq!(decode(&[(1, "test:gap")]), None);
+        assert_eq!(
+            decode(&[(0, "test:a"), (1, "test:b"), (0, "test:late")]),
+            None
+        );
+        assert_eq!(decode(&[(0, "")]), None);
+    }
+}
+
 unsafe extern "C" fn collect(ctx: *mut c_void, key: u64, value: abi::Str) {
     // SAFETY: the synchronous host callback borrows this vector and the identifier.
     let entries = unsafe { &mut *ctx.cast::<Vec<(u64, String)>>() };
