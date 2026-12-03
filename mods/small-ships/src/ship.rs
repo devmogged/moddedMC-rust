@@ -275,12 +275,16 @@ impl Ship {
         } else {
             0.
         };
-        let accel = if self.speed > target && target >= 0. {
-            0.007 * 0.8
+        // Ship.java:1058-1084: accelerate toward a higher setpoint, ramp
+        // into reverse, otherwise apply resistance toward zero (even at the
+        // setpoint). Do not clamp the resistance step to the setpoint.
+        self.speed = if self.speed < target {
+            (self.speed + p.acceleration).min(target)
+        } else if target < 0. {
+            (self.speed - p.acceleration).max(target)
         } else {
-            p.acceleration
+            (self.speed - 0.007 * 0.8).max(0.)
         };
-        self.speed += (target - self.speed).clamp(-accel, accel);
         // The release applies the turning penalty to the previous rudder,
         // then changes the rudder, then changes the sail for the next tick.
         if keys & (LEFT | RIGHT) != 0 {
@@ -294,18 +298,15 @@ impl Ship {
             self.rudder = (self.rudder - p.rotation_acceleration).max(-p.turn);
         }
         self.yaw = (self.yaw + self.rudder as f32).rem_euclid(360.);
-        if self.sail > 0 && self.sail_cooldown == 0 {
-            // A saturated forward request does not consume the cooldown;
-            // backward can still reef the fully deployed sail that tick.
-            let next = if keys & FORWARD != 0 && self.sail < 4 {
-                self.sail + 1
-            } else if keys & BACK != 0 && self.sail > 1 {
-                self.sail - 1
-            } else {
-                self.sail
-            };
-            if next != self.sail {
-                self.sail = next;
+        if self.sail > 0 {
+            // Sailable.java:70-99 checks each direction independently.
+            // A configured zero cooldown allows both changes in one tick.
+            if keys & FORWARD != 0 && self.sail < 4 && self.sail_cooldown == 0 {
+                self.sail += 1;
+                self.sail_cooldown = config.ship_general_sail_cooldown;
+            }
+            if keys & BACK != 0 && self.sail > 1 && self.sail_cooldown == 0 {
+                self.sail -= 1;
                 self.sail_cooldown = config.ship_general_sail_cooldown;
             }
         }
@@ -318,6 +319,10 @@ impl Ship {
 mod tests {
     use super::*;
     use moddedmc_api::abi::{PLAYER_INPUT_BACKWARD, PLAYER_INPUT_FORWARD};
+
+    fn assert_cruising(speed: f64, target: f64) {
+        assert!(speed <= target + 1e-9 && speed >= target - 0.0056 - 1e-9);
+    }
 
     #[test]
     fn release_mounts_face_opposite_sides_and_follow_hull_heading() {
@@ -359,7 +364,7 @@ mod tests {
             ship.advance(Some(PLAYER_INPUT_FORWARD), 0);
         }
         assert_eq!(ship.sail, 4);
-        assert!((ship.speed - profile(0).unwrap().speed).abs() < 1e-8);
+        assert_cruising(ship.speed, profile(0).unwrap().speed);
         ship.advance(None, 0);
         assert_eq!(ship.sail, 0);
         for _ in 0..100 {
@@ -418,7 +423,7 @@ mod tests {
             } else {
                 1. - f64::from(p.cannons) * 0.025
             };
-            assert!((ship.speed - p.speed * factor).abs() < 1e-8);
+            assert_cruising(ship.speed, p.speed * factor);
         }
     }
 
@@ -443,14 +448,14 @@ mod tests {
         for _ in 0..200 {
             galleon.advance_with_cargo(Some(0), 0, 0., tail, None, &config);
         }
-        assert_eq!(galleon.speed, profile(6).unwrap().speed);
+        assert_cruising(galleon.speed, profile(6).unwrap().speed);
         let mut galley = Ship::new(0, 2, 0.).unwrap();
         galley.sail = 4;
         for _ in 0..200 {
             galley.advance_with_cargo(Some(PLAYER_INPUT_FORWARD), 0, 0., head, None, &config);
         }
         let p = profile(2).unwrap();
-        assert!((galley.speed - p.speed * p.oars).abs() < 1e-9);
+        assert_cruising(galley.speed, p.speed * p.oars);
         let mut cog = Ship::new(0, 0, 0.).unwrap();
         cog.sail = 1;
         let config = Config {
@@ -480,7 +485,45 @@ mod tests {
                 );
                 assert!(cog.valid());
             }
-            assert!((cog.speed - base * 0.95 * 0.95 * factor).abs() < 1e-9);
+            assert_cruising(cog.speed, base * 0.95 * 0.95 * factor);
+        }
+    }
+
+    #[test]
+    fn speed_resistance_crosses_setpoint_then_accelerates_back() {
+        // Ship.java:1058-1084,2287-2289: resistance is toward zero, not
+        // toward the requested speed, including when exactly at cruise.
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        ship.sail = 4;
+        let target = profile(0).unwrap().speed;
+        ship.speed = target + 0.002;
+        ship.advance(Some(0), 0);
+        assert!((ship.speed - (target - 0.0036)).abs() < 1e-9);
+        ship.advance(Some(0), 0);
+        assert_eq!(ship.speed, target);
+        ship.advance(Some(0), 0);
+        assert!((ship.speed - (target - 0.0056)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn zero_sail_cooldown_allows_both_direction_requests() {
+        // Sailable.java:70-99: forward and backward are separate checks.
+        let config = crate::config::Config {
+            ship_general_sail_cooldown: 0,
+            ..Default::default()
+        };
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        for (start, expected) in [(1, 1), (2, 2), (3, 3), (4, 3)] {
+            ship.sail = start;
+            ship.advance_with_cargo(
+                Some(PLAYER_INPUT_FORWARD | PLAYER_INPUT_BACKWARD),
+                0,
+                0.,
+                crate::wind::Wind::CALM,
+                None,
+                &config,
+            );
+            assert_eq!(ship.sail, expected);
         }
     }
 

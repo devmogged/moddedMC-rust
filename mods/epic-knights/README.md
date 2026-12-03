@@ -57,7 +57,10 @@ coordinator owns packaging and live scenario execution.
   damage-type filter allows ordinary melee attacks (including mace and spear)
   but excludes projectiles and explosions. This approximates the release's
   direct-hit check; unusual or custom direct damage types are not covered.
-  Attack-strength and shield-in-either-hand restrictions, random parry checks,
+  The server rejects weapon blocking when a vanilla or Epic Knights shield
+  is held in either hand. Client selection of the shield over the weapon
+  and shields supplied by unrelated mods are not reproduced.
+  Attack-strength restrictions, random parry checks,
   weight-dependent use duration, separate overflow damage and custom wear
   remain pending.
   Dyeable armor retains its release default color component. Standalone

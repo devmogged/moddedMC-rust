@@ -1,0 +1,41 @@
+# Observe Factory Gauge connection paths while separate ingredient sources succeed and fail.
+seed 12345
+area 3116 97 3116 3135 110 3135
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill 3116 97 3116 3135 110 3135 minecraft:air
+cmd fill 3116 99 3116 3135 99 3135 minecraft:stone
+cmd setblock 3120 100 3120 minecraft:chest
+cmd setblock 3120 100 3121 create:packager[facing=south,powered=false]
+cmd setblock 3120 101 3121 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3125 100 3120 minecraft:chest
+cmd setblock 3125 100 3121 create:packager[facing=south,powered=false]
+cmd setblock 3125 101 3121 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3130 100 3120 minecraft:chest
+cmd setblock 3130 100 3121 create:packager[facing=south,powered=false]
+cmd setblock 3130 101 3121 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd item replace block 3120 100 3120 container.0 with minecraft:iron_ingot 10
+cmd item replace block 3125 100 3120 container.0 with minecraft:gold_ingot 2
+cmd setblock 3120 100 3125 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3122 100 3125 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3124 100 3125 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+tick 1
+cmd data merge block 3120 101 3121 {Freq:[I;1,2,3,4]}
+cmd data merge block 3125 101 3121 {Freq:[I;5,6,7,8]}
+cmd data merge block 3130 101 3121 {Freq:[I;9,10,11,12]}
+cmd data merge block 3120 100 3125 {bottom_left:{Freq:[I;1,2,3,4],Filter:{id:"minecraft:iron_ingot",count:1},UpTo:1b,FilterAmount:0}}
+cmd data merge block 3122 100 3125 {bottom_left:{Freq:[I;5,6,7,8],Filter:{id:"minecraft:gold_ingot",count:1},UpTo:1b,FilterAmount:0}}
+cmd data merge block 3124 100 3125 {bottom_left:{Freq:[I;9,10,11,12],Filter:{id:"minecraft:diamond",count:1},UpTo:1b,FilterAmount:1,RecipeOutput:1,RecipeAddress:"Factory",Timer:100,TargetedBy:[{position:{pos:[I;3120,100,3125],slot:"bottom_left"},amount:2,arrow_bending:-1},{position:{pos:[I;3122,100,3125],slot:"bottom_left"},amount:3,arrow_bending:-1}]}}
+tick 4
+client join
+client wait_resource_pack
+client camera {"pos":[3122.5,100,3132.5],"yaw":180,"pitch":9}
+client screenshot {"name":"factory-paths-idle","hide_hud":true}
+cmd data merge block 3124 100 3125 {bottom_left:{Timer:0}}
+tick 1
+client screenshot {"name":"factory-paths-pulse","hide_hud":true}
+client assert_no_render_errors
+stop

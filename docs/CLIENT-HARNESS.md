@@ -124,7 +124,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `assert_renderer` | `entity` (UUID string or numeric runtime ID), optional `expected` (renderer class/resource ID) | resolved entity/renderer, missing=false; vanilla carrier alone is not custom renderer proof |
 | `assert_render_state_changes` | `pos`, `property` (adapter-exposed observable render state), `ticks` | before, after, observed_change; actual rendered state, not server NBT alone |
 | `assert_sound` | `id`, optional `since_tick` (default since previous command began) | observed count, tick; playback observation, not packet alone |
-| `assert_particle` | `id`, optional `since_tick` | observed count, tick; client particle creation, not packet alone |
+| `assert_particle` | `id`, optional `since_tick` | observed count and tick for vanilla particle creation or a pack-defined particle added to the client engine |
 | `assert_no_render_errors` | optional `since_tick` (default run start) | errors=[]; renderer/reload error evidence and observation scope |
 | `frame_stats` | `frames` | frames, p50_ms, p95_ms, p99_ms, fps; real frame intervals, exclude startup/warmup before request |
 | `jvm_stats` | none | heap_used_bytes, heap_committed_bytes, heap_max_bytes; optional GC counters |

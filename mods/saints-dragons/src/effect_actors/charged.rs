@@ -154,40 +154,21 @@ impl Charged {
         }
     }
 
-    fn eligible(world: World<'_>, target: Entity<'_>, owner: Option<i32>) -> bool {
-        if !target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
-            || target.flags() & ENTITY_ALIVE == 0
-        {
-            return false;
-        }
-        owner.is_none_or(|id| {
-            id != target.id()
-                && ENTITIES.get().is_some_and(|entities| {
-                    entities
-                        .with_entity(world, id, |mob| !crate::allies::is_ally(world, mob, target))
-                        .unwrap_or(true)
-                })
-        })
-    }
-
-    // DragonEntity overrides isAlliedTo to delegate to isAlly, including village
-    // defenders. Use the same filter for fireball flight and impact.
+    // VolitansPoisonOrbEntity.java:168-179,238-243,266-277 and
+    // DragonEntity.java:2425-2435: both dragon projectiles exclude village
+    // defenders and trusted targets when their owner resolves.
     fn target_eligible(&self, world: World<'_>, target: Entity<'_>, owner: Option<i32>) -> bool {
-        if !matches!(self.kind, Kind::Ignivorus) {
-            return Self::eligible(world, target, owner);
-        }
         target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
             && target.flags() & ENTITY_ALIVE != 0
-            && owner.is_none_or(|id| {
-                id != target.id()
-                    && !ENTITIES
-                        .get()
-                        .and_then(|entities| {
-                            entities.with_entity(world, id, |mob| {
-                                abilities::impact_ally(world, mob, target)
-                            })
+            && projectile_target(owner, target.id(), target.type_id(), |id| {
+                ENTITIES
+                    .get()
+                    .and_then(|entities| {
+                        entities.with_entity(world, id, |mob| {
+                            crate::allies::is_ally(world, mob, target)
                         })
-                        .unwrap_or(false)
+                    })
+                    .unwrap_or(false)
             })
     }
 
@@ -527,6 +508,36 @@ fn orb_trail_samples_follow_release_distance_and_caps() {
     assert_eq!(orb_trail_samples([0.0; 3]), 6);
     assert_eq!(orb_trail_samples([3.5, 0.0, 0.0]), 28);
     assert_eq!(orb_trail_samples([20.0, 0.0, 0.0]), 48);
+}
+
+fn projectile_target(
+    owner: Option<i32>,
+    target: i32,
+    kind: &str,
+    is_ally: impl FnOnce(i32) -> bool,
+) -> bool {
+    owner.is_none_or(|id| id != target && !abilities::village_defender(kind) && !is_ally(id))
+}
+
+#[test]
+fn charged_projectiles_protect_village_defenders_only_with_resolved_owner() {
+    // VolitansPoisonOrbEntity.java:168-179,238-243,266-277;
+    // DragonEntity.java:2425-2435.
+    for kind in [
+        "minecraft:iron_golem",
+        "minecraft:villager",
+        "minecraft:wandering_trader",
+    ] {
+        assert!(!projectile_target(Some(1), 2, kind, |_| false));
+        assert!(projectile_target(None, 2, kind, |_| panic!("no owner")));
+    }
+    assert!(!projectile_target(Some(1), 1, "minecraft:player", |_| {
+        false
+    }));
+    assert!(!projectile_target(Some(1), 2, "minecraft:player", |id| id == 1));
+    assert!(projectile_target(Some(1), 2, "minecraft:pillager", |_| {
+        false
+    }));
 }
 
 fn push(target: Entity<'_>, point: Vec3, strength: f64, lift: f64, vertical: bool) {

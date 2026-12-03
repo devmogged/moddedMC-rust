@@ -15,11 +15,14 @@ use std::collections::HashMap;
 const BOOTS: &str = "alexsmobs:roadrunner_boots";
 const SPEED_ATTRIBUTE: &str = "minecraft:movement_speed";
 const SAND_SPEED_MODIFIER: &str = "alexsmobs:roadrunner_speed_bonus";
+const FRONTIER_CAP: &str = "alexsmobs:frontier_cap";
+const SNEAK_SPEED_MODIFIER: &str = "alexsmobs:frontier_cap_speed_bonus";
 const CARRIER: &str = "minecraft:iron_boots";
 const MARACA: &str = "alexsmobs:maraca";
 const SHELL: &str = "alexsmobs:spiked_turtle_shell";
 const SHELL_CARRIER: &str = "minecraft:turtle_helmet";
 const FROST_HELMET: &str = "alexsmobs:froststalker_helmet";
+const MOOSE_HEADGEAR: &str = "alexsmobs:moose_headgear";
 const ROCKY: &str = "alexsmobs:rocky_chestplate";
 const ROLL_DATA: &str = "alexsmobs:rocky_roll";
 
@@ -29,6 +32,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::DescribeState)?;
     tags::require()?;
     interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
+    interaction::require()?.require_extension(InteractionExtension::PreActions)?;
     effects::require()?.require_effect_flags()?;
     effects::require()?.require_game_events()?;
     let entities = moddedmc_api::entities::require()?;
@@ -77,6 +81,52 @@ pub fn worn_hurt(
         -1.
     } else {
         amount
+    }
+}
+
+// ServerEvents.java:543-549 applies strength one before normal weapon damage.
+fn moose_attack_motion(
+    head: &str,
+    living: bool,
+    motion: [f64; 3],
+    yaw: f32,
+    resistance: f64,
+    grounded: bool,
+) -> Option<[f64; 3]> {
+    if head != MOOSE_HEADGEAR || !living {
+        return None;
+    }
+    Some(super::pack3::kangaroo_knockback(
+        motion, yaw, 1., resistance, grounded,
+    ))
+}
+
+fn pre_attack(_: World<'_>, player: Entity<'_>, target: Entity<'_>) {
+    let (Ok(equipment), Some(attacker), Some(victim)) = (
+        moddedmc_api::equipment::require(),
+        player.view(),
+        target.view(),
+    ) else {
+        return;
+    };
+    let Some(armor) = equipment.living_armor(player) else {
+        return;
+    };
+    if let Some(motion) = moose_attack_motion(
+        &armor[0],
+        victim.kind & (entities::ENTITY_LIVING | entities::ENTITY_PLAYER) != 0,
+        victim.motion,
+        attacker.yaw,
+        target
+            .attribute_value("minecraft:knockback_resistance")
+            .unwrap_or(0.),
+        victim.on_ground,
+    ) {
+        target.change(&EntityChange {
+            mask: entities::SET_MOTION,
+            motion,
+            ..Default::default()
+        });
     }
 }
 
@@ -353,6 +403,30 @@ fn tick_boots(world: World<'_>, player: Entity<'_>, worn: bool, now: u64) {
     }
 }
 
+// ServerEvents.java:108,637–646: a permanent additive bonus only while
+// the player sneaks with the cap in the head slot. Remove immediately otherwise.
+fn frontier_speed(head: &str, flags: u32) -> Option<f64> {
+    (head == FRONTIER_CAP && flags & entities::ENTITY_SNEAKING != 0).then_some(f64::from(0.1_f32))
+}
+
+fn tick_frontier_cap(player: Entity<'_>, head: &str) {
+    let Ok(modifiers) = mobs::require_attribute_modifiers() else {
+        return;
+    };
+    if let Some(amount) = frontier_speed(head, player.flags()) {
+        modifiers.set(
+            player,
+            SPEED_ATTRIBUTE,
+            SNEAK_SPEED_MODIFIER,
+            amount,
+            AttributeOperation::AddValue,
+            true,
+        );
+    } else {
+        modifiers.remove(player, SPEED_ATTRIBUTE, SNEAK_SPEED_MODIFIER);
+    }
+}
+
 pub fn tick_shells(world: World<'_>, now: u64) {
     let (Ok(entities), Ok(equipment), Ok(effects)) = (
         moddedmc_api::entities::require(),
@@ -367,6 +441,7 @@ pub fn tick_shells(world: World<'_>, now: u64) {
                 return;
             };
             tick_boots(world, player, armor[3] == BOOTS, now);
+            tick_frontier_cap(player, &armor[0]);
             tick_rocky(world, player, armor[1] == ROCKY, now as i64);
             if armor[0] == SHELL
                 && player
@@ -538,7 +613,77 @@ fn frost_helmet_components() -> Value {
     ])
 }
 
+fn moose_headgear_components() -> Value {
+    // AMItemRegistry.java:42,95,327; AMArmorMaterial.java:10,42-48.
+    // ItemModArmor.java:98-108,127-132 adds two attack knockback.
+    let attributes = [
+        ("minecraft:armor", "alexsmobs:moose_headgear/armor", 3.),
+        (
+            "minecraft:armor_toughness",
+            "alexsmobs:moose_headgear/toughness",
+            0.5,
+        ),
+        (
+            "minecraft:attack_knockback",
+            "alexsmobs:moose_headgear/knockback",
+            2.,
+        ),
+    ]
+    .map(|(kind, id, amount)| {
+        compound([
+            ("type", string(kind)),
+            ("id", string(id)),
+            ("amount", Value::Double(amount)),
+            ("operation", string("add_value")),
+            ("slot", string("head")),
+        ])
+    });
+    compound([
+        ("minecraft:max_stack_size", Value::Int(1)),
+        ("minecraft:max_damage", Value::Int(209)),
+        ("minecraft:damage", Value::Int(0)),
+        (
+            "minecraft:enchantable",
+            compound([("value", Value::Int(21))]),
+        ),
+        (
+            "minecraft:repairable",
+            compound([("items", string("alexsmobs:moose_antler"))]),
+        ),
+        (
+            "minecraft:attribute_modifiers",
+            Value::List(attributes.into()),
+        ),
+        (
+            "minecraft:equippable",
+            compound([
+                ("slot", string("head")),
+                ("equip_sound", string("minecraft:item.armor.equip_turtle")),
+                // Original wearable assets remain unavailable.
+                ("asset_id", string("minecraft:iron")),
+            ]),
+        ),
+    ])
+}
+
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let moose = fastnbt::to_bytes(&HashMap::from([
+        ("id", string("minecraft:paper")),
+        ("components", moose_headgear_components()),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    items::require_defaults()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .add_item(
+            reg,
+            &Item {
+                id: MOOSE_HEADGEAR,
+                display_name: "Moose Headgear",
+                carrier: "minecraft:paper",
+                model: "minecraft:item/iron_helmet",
+            },
+            &moose,
+        )?;
     let frost = fastnbt::to_bytes(&HashMap::from([
         ("id", string("minecraft:paper")),
         ("components", frost_helmet_components()),
@@ -606,7 +751,78 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     interaction::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_pre_attack(reg, pre_attack)?;
+    interaction::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
         .on_use_item(reg, use_maraca)
+}
+
+#[test]
+fn moose_headgear_knockback_requires_worn_headgear_and_living_target() {
+    // ServerEvents.java:543-549: use attacker yaw and strength one.
+    let motion = [0., 0., 0.];
+    assert_eq!(moose_attack_motion("", true, motion, 0., 0., true), None);
+    assert_eq!(
+        moose_attack_motion(MOOSE_HEADGEAR, false, motion, 0., 0., true),
+        None
+    );
+    assert_eq!(
+        moose_attack_motion(MOOSE_HEADGEAR, true, motion, 0., 0., true),
+        Some([0., 0.4, 1.])
+    );
+    assert_eq!(
+        moose_attack_motion(MOOSE_HEADGEAR, true, motion, 0., 0.75, false),
+        Some([0., 0., 0.25])
+    );
+    assert_eq!(
+        moose_attack_motion(MOOSE_HEADGEAR, true, motion, 0., 1., true),
+        Some(motion)
+    );
+    let east = moose_attack_motion(MOOSE_HEADGEAR, true, motion, -90., 0., false).unwrap();
+    assert!((east[0] - 1.).abs() < 1e-9 && east[2].abs() < 1e-9);
+}
+
+#[test]
+fn moose_headgear_has_release_equipped_attributes_and_recipe() {
+    // ItemModArmor.java:98-108,127-132; AMItemRegistry.java:42,327.
+    let Value::Compound(c) = moose_headgear_components() else {
+        panic!("missing components");
+    };
+    assert_eq!(c["minecraft:max_damage"], Value::Int(209));
+    assert_eq!(
+        c["minecraft:enchantable"],
+        compound([("value", Value::Int(21))])
+    );
+    assert_eq!(
+        c["minecraft:repairable"],
+        compound([("items", string("alexsmobs:moose_antler"))])
+    );
+    let Value::List(attrs) = &c["minecraft:attribute_modifiers"] else {
+        panic!("missing attributes");
+    };
+    assert_eq!(attrs.len(), 3);
+    for (attr, (kind, amount)) in attrs.iter().zip([
+        ("minecraft:armor", 3.),
+        ("minecraft:armor_toughness", 0.5),
+        ("minecraft:attack_knockback", 2.),
+    ]) {
+        let Value::Compound(attr) = attr else {
+            panic!("missing modifier");
+        };
+        assert_eq!(attr["type"], string(kind));
+        assert_eq!(attr["amount"], Value::Double(amount));
+        assert_eq!(attr["slot"], string("head"));
+        assert_eq!(attr["operation"], string("add_value"));
+    }
+    let recipe: serde_json::Value = serde_json::from_str(include_str!(
+        "../resources/data/alexsmobs/recipe/moose_headgear.json"
+    ))
+    .unwrap();
+    assert_eq!(recipe["result"]["id"], MOOSE_HEADGEAR);
+    assert_eq!(recipe["pattern"], serde_json::json!(["AIA", "S S"]));
+    assert_eq!(recipe["key"]["A"]["item"], "alexsmobs:moose_antler");
+    assert_eq!(recipe["key"]["I"]["item"], "minecraft:iron_ingot");
+    assert_eq!(recipe["key"]["S"]["item"], "minecraft:string");
 }
 
 #[test]
@@ -679,6 +895,20 @@ fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frontier_cap_bonus_requires_sneaking_and_head_slot() {
+        // ServerEvents.java:108,637–646: additive 0.1F; no removal delay.
+        let sneaking = entities::ENTITY_SNEAKING | entities::ENTITY_ALIVE;
+        assert_eq!(
+            frontier_speed(FRONTIER_CAP, sneaking),
+            Some(f64::from(0.1_f32))
+        );
+        assert_eq!(frontier_speed(FRONTIER_CAP, entities::ENTITY_ALIVE), None);
+        assert_eq!(frontier_speed("minecraft:leather_helmet", sneaking), None);
+        assert_eq!(frontier_speed("", sneaking), None);
+        assert_ne!(SNEAK_SPEED_MODIFIER, SAND_SPEED_MODIFIER);
+    }
 
     #[test]
     fn roadrunner_boots_search_at_most_three_air_blocks() {

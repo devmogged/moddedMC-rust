@@ -40,6 +40,7 @@ const MAX_ATTACK_INTERVAL: u64 = 20;
 
 static LAST_ATTACK: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static BOW_DRAW: OnceLock<Mutex<HashMap<i32, BowDraw>>> = OnceLock::new();
+static CROSSBOW_CHARGE: OnceLock<Mutex<HashMap<i32, CrossbowCharge>>> = OnceLock::new();
 static WANDER_MEMORY: OnceLock<Mutex<HashMap<i32, WanderMemory>>> = OnceLock::new();
 
 struct WanderMemory {
@@ -55,7 +56,7 @@ impl WanderMemory {
         }
     }
 
-    fn next_target(&mut self, current: [f64; 3], id: i32, now: u64) -> Option<[f64; 3]> {
+    fn next_seed(&mut self, id: i32, now: u64) -> Option<u64> {
         if now < self.next_move {
             return None;
         }
@@ -64,17 +65,70 @@ impl WanderMemory {
             .wrapping_add(now);
         // The source chooses a new ground destination every 200–249 ticks.
         self.next_move = now.saturating_add(200 + seed % 50);
-        if !near(current, self.home, PATROL_DISTANCE) {
-            return Some(self.home);
-        }
-        let offset = |step: u32| ((seed.rotate_left(step) % 21) as i32 - 10) as f64;
-        let target = [current[0] + offset(17), current[1], current[2] + offset(33)];
-        Some(if near(target, self.home, PATROL_DISTANCE) {
-            target
-        } else {
-            self.home
-        })
+        Some(seed)
     }
+}
+
+// RecruitWanderGoal.java:101–110 uses LandRandomPos with a horizontal
+// search radius of 10 and a home restriction of 20 on land.
+fn wander_destination(
+    home: [f64; 3],
+    current: [f64; 3],
+    seed: u64,
+    mut accept: impl FnMut(Pos) -> bool,
+) -> Option<[f64; 3]> {
+    let block = |point: [f64; 3]| Pos {
+        x: point[0].floor() as i32,
+        y: point[1].floor() as i32,
+        z: point[2].floor() as i32,
+    };
+    let center = |pos: Pos| {
+        [
+            f64::from(pos.x) + 0.5,
+            f64::from(pos.y),
+            f64::from(pos.z) + 0.5,
+        ]
+    };
+    let origin = block(current);
+    if near(current, home, PATROL_DISTANCE) {
+        for attempt in 0..10u64 {
+            let sample = seed.wrapping_add(attempt.wrapping_mul(0x9E3779B97F4A7C15));
+            let dx = (sample.rotate_left(17) % 21) as i32 - 10;
+            let dz = (sample.rotate_left(33) % 21) as i32 - 10;
+            if dx == 0 && dz == 0 {
+                continue;
+            }
+            // Prefer the current elevation, but permit a one-block step.
+            for dy in [0, 1, -1] {
+                let pos = Pos {
+                    x: origin.x + dx,
+                    y: origin.y + dy,
+                    z: origin.z + dz,
+                };
+                let target = center(pos);
+                if near(target, home, PATROL_DISTANCE) && accept(pos) {
+                    return Some(target);
+                }
+            }
+        }
+    }
+    let pos = block(home);
+    accept(pos).then(|| center(pos))
+}
+
+fn standable(
+    feet: Pos,
+    support: impl FnOnce(Pos) -> bool,
+    mut clear: impl FnMut(Pos) -> bool,
+) -> bool {
+    support(Pos {
+        y: feet.y - 1,
+        ..feet
+    }) && clear(feet)
+        && clear(Pos {
+            y: feet.y + 1,
+            ..feet
+        })
 }
 
 pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), RegistrationError> {
@@ -98,7 +152,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
 }
 
 pub fn clear(id: i32) {
-    clear_bow_draw(id);
+    clear_ranged_charge(id);
     if let Some(map) = LAST_ATTACK.get() {
         map.lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -578,9 +632,75 @@ impl BowDraw {
     }
 }
 
-fn clear_bow_draw(id: i32) {
+// CrossbowWeapon.java:44-46; RecruitRangedCrossbowAttackGoal.java:93-105,
+// 171-231. Visibility accumulates during reload as well as aiming.
+const CROSSBOW_LOAD_TICKS: u64 = 40;
+
+#[derive(Default)]
+enum CrossbowStage {
+    #[default]
+    Idle,
+    Reload(Option<u64>),
+    Aiming,
+    Shoot,
+}
+
+#[derive(Default)]
+struct CrossbowCharge {
+    target: Option<i32>,
+    stage: CrossbowStage,
+    see_time: u64,
+}
+
+impl CrossbowCharge {
+    fn tick(&mut self, target: i32, now: u64, has_ammo: bool) -> bool {
+        if !has_ammo {
+            *self = Self::default();
+            return false;
+        }
+        if self.target != Some(target) {
+            *self = Self {
+                target: Some(target),
+                ..Self::default()
+            };
+        }
+        self.see_time = self.see_time.saturating_add(1);
+        self.stage = match self.stage {
+            CrossbowStage::Idle => CrossbowStage::Reload(None),
+            CrossbowStage::Reload(None) => CrossbowStage::Reload(Some(now)),
+            CrossbowStage::Reload(Some(started))
+                if now.saturating_sub(started) >= CROSSBOW_LOAD_TICKS =>
+            {
+                CrossbowStage::Aiming
+            }
+            CrossbowStage::Reload(started) => CrossbowStage::Reload(started),
+            CrossbowStage::Aiming => {
+                self.see_time = self.see_time.saturating_add(1);
+                if self.see_time >= CROSSBOW_LOAD_TICKS {
+                    self.see_time = 0;
+                    CrossbowStage::Shoot
+                } else {
+                    CrossbowStage::Aiming
+                }
+            }
+            CrossbowStage::Shoot => {
+                self.stage = CrossbowStage::Idle;
+                return true;
+            }
+        };
+        false
+    }
+}
+
+fn clear_ranged_charge(id: i32) {
     if let Some(draws) = BOW_DRAW.get() {
         draws
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
+    if let Some(charges) = CROSSBOW_CHARGE.get() {
+        charges
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&id);
@@ -592,7 +712,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         return false;
     };
     if phase == goal_phase::STOP {
-        clear_bow_draw(mob.id());
+        clear_ranged_charge(mob.id());
         ai.stop(mob);
         return false;
     }
@@ -660,38 +780,37 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     ai.stop(mob);
                 }
                 let now = tick_count();
-                let interval = crate::ranged::interval(state.class, distance);
+                let has_ammo = crate::ammo::available(state, crate::config::require_arrows());
                 let ready = if state.class == Class::Crossbowman {
-                    clear_bow_draw(mob.id());
-                    let last = LAST_ATTACK.get_or_init(|| Mutex::new(HashMap::new()));
-                    let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
-                    if last
-                        .get(&mob.id())
-                        .is_none_or(|previous| now.saturating_sub(*previous) >= interval)
-                    {
-                        last.insert(mob.id(), now);
-                        true
-                    } else {
-                        false
-                    }
+                    CROSSBOW_CHARGE
+                        .get_or_init(|| Mutex::new(HashMap::new()))
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .entry(mob.id())
+                        .or_default()
+                        .tick(target, now, has_ammo)
                 } else {
-                    let has_ammo = crate::ammo::available(state, crate::config::require_arrows());
                     BOW_DRAW
                         .get_or_init(|| Mutex::new(HashMap::new()))
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner)
                         .entry(mob.id())
                         .or_default()
-                        .tick(target, now, interval - 20, has_ammo)
+                        .tick(
+                            target,
+                            now,
+                            crate::ranged::bow_interval(distance) - 20,
+                            has_ammo,
+                        )
                 };
                 if ready {
                     crate::ranged::fire(world, mob, target, state);
                 }
             } else if distance > attack_distance {
-                clear_bow_draw(mob.id());
+                clear_ranged_charge(mob.id());
                 let _ = ai.walk_to(mob, enemy, if distance > 8. { 1.2 } else { 1.0 });
             } else {
-                clear_bow_draw(mob.id());
+                clear_ranged_charge(mob.id());
                 ai.stop(mob);
                 let last = LAST_ATTACK.get_or_init(|| Mutex::new(HashMap::new()));
                 let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
@@ -732,7 +851,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     }
 }
 
-fn wander(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
+fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
     };
@@ -761,17 +880,40 @@ fn wander(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
             goal_phase::CONTINUE => true,
             goal_phase::START | goal_phase::TICK => {
                 let now = tick_count();
-                let target = {
+                let search = {
                     let memory = WANDER_MEMORY.get_or_init(|| Mutex::new(HashMap::new()));
                     let mut memory = memory.lock().unwrap_or_else(PoisonError::into_inner);
                     // Wander has its own transient origin, not the saved hold/return anchor.
-                    memory
+                    let entry = memory
                         .entry(mob.id())
-                        .or_insert_with(|| WanderMemory::new(current, now))
-                        .next_target(current, mob.id(), now)
+                        .or_insert_with(|| WanderMemory::new(current, now));
+                    entry
+                        .next_seed(mob.id(), now)
+                        .map(|seed| (entry.home, seed))
                 };
-                if let Some(target) = target {
-                    let _ = ai.walk_to(mob, target, 0.85);
+                if let Some((home, seed)) = search {
+                    // Unknown/unloaded cells, fluids and collisions cannot be
+                    // used as land destinations. Try another sample if navigation fails.
+                    let _ = wander_destination(home, current, seed, |pos| {
+                        standable(
+                            pos,
+                            |below| world.face_sturdy(below, 1),
+                            |cell| {
+                                world
+                                    .collision_shape(cell)
+                                    .is_some_and(|shape| shape.is_empty())
+                                    && world.fluid_id(cell).as_deref() == Some("minecraft:empty")
+                            },
+                        ) && ai.walk_to(
+                            mob,
+                            [
+                                f64::from(pos.x) + 0.5,
+                                f64::from(pos.y),
+                                f64::from(pos.z) + 0.5,
+                            ],
+                            0.85,
+                        )
+                    });
                 }
                 false
             }
@@ -821,7 +963,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         GUARD_TARGET => guard(phase, world, mob, &state),
         FIGHT => fight(phase, world, mob, &state),
         FOLLOW => follow(phase, world, mob, &state),
-        WANDER => wander(phase, mob, &state),
+        WANDER => wander(phase, world, mob, &state),
         _ => false,
     }
 }
@@ -835,7 +977,7 @@ mod tests {
     fn bow_draw_waits_for_full_charge_and_distance_delay() {
         // RecruitRangedBowAttackGoal.java:145–156; NomadAttackAI.java:126–137.
         let mut draw = BowDraw::default();
-        let delay = crate::ranged::interval(Class::Bowman, 44.) - 20;
+        let delay = crate::ranged::bow_interval(44.) - 20;
         for now in 100..120 {
             assert!(!draw.tick(1, now, delay, true));
         }
@@ -856,6 +998,39 @@ mod tests {
         assert!(!draw.tick(2, 39, 10, true));
         assert!(!draw.tick(2, 58, 10, true));
         assert!(draw.tick(2, 59, 10, true));
+    }
+
+    #[test]
+    fn crossbow_reloads_before_first_and_subsequent_shots() {
+        // CrossbowWeapon.java:44-46; RecruitRangedCrossbowAttackGoal.java:
+        // 102-105, 173-230. Reload starts on the tick after IDLE; aiming
+        // includes the visibility accumulated during reload.
+        let mut charge = CrossbowCharge::default();
+        for now in 0..43 {
+            assert!(!charge.tick(1, now, true));
+        }
+        assert!(charge.tick(1, 43, true));
+        for now in 44..87 {
+            assert!(!charge.tick(1, now, true));
+        }
+        assert!(charge.tick(1, 87, true));
+    }
+
+    #[test]
+    fn crossbow_cancels_charge_on_ammo_loss_and_target_change() {
+        // RecruitRangedCrossbowAttackGoal.java:40-78, 173-178, 245-247.
+        let mut charge = CrossbowCharge::default();
+        for now in 0..43 {
+            assert!(!charge.tick(1, now, true));
+        }
+        assert!(!charge.tick(1, 43, false));
+        for now in 44..87 {
+            assert!(!charge.tick(1, now, true));
+        }
+        for now in 87..130 {
+            assert!(!charge.tick(2, now, true));
+        }
+        assert!(charge.tick(2, 130, true));
     }
 
     #[test]
@@ -946,20 +1121,42 @@ mod tests {
     fn wandering_starts_at_current_position_and_keeps_its_own_leash_and_cadence() {
         let home = [100.5, 64.0, 100.5];
         let mut memory = WanderMemory::new(home, 20);
-        let first = memory.next_target(home, 123, 20).unwrap();
+        let seed = memory.next_seed(123, 20).unwrap();
+        let first = wander_destination(home, home, seed, |_| true).unwrap();
         assert!(near(first, home, PATROL_DISTANCE));
         assert!((220..270).contains(&memory.next_move));
-        assert!(memory.next_target(first, 123, 219).is_none());
+        assert!(memory.next_seed(123, 219).is_none());
 
         let outside = [121.5, 64.0, 100.5];
         let due = memory.next_move;
-        assert_eq!(memory.next_target(outside, 123, due), Some(home));
+        let seed = memory.next_seed(123, due).unwrap();
+        assert_eq!(
+            wander_destination(home, outside, seed, |_| true),
+            Some(home)
+        );
         let edge = [119.5, 64.0, 100.5];
         for _ in 0..50 {
             let due = memory.next_move;
-            let next = memory.next_target(edge, 123, due).unwrap();
+            let seed = memory.next_seed(123, due).unwrap();
+            let next = wander_destination(home, edge, seed, |_| true).unwrap();
             assert!(near(next, home, PATROL_DISTANCE));
         }
+    }
+
+    #[test]
+    fn wandering_rejects_unsafe_destinations_and_tries_a_step() {
+        // RecruitWanderGoal.java:101–110 chooses land positions and may return null.
+        let home = [0.5, 64., 0.5];
+        let next = wander_destination(home, home, 123, |pos| pos.y == 65).unwrap();
+        assert_eq!(next[1], 65.);
+        assert!(near(next, home, PATROL_DISTANCE));
+        assert_eq!(wander_destination(home, home, 123, |_| false), None);
+
+        let feet = Pos { x: 1, y: 64, z: 2 };
+        assert!(standable(feet, |below| below.y == 63, |_| true));
+        assert!(!standable(feet, |_| false, |_| true));
+        assert!(!standable(feet, |_| true, |cell| cell.y != 64));
+        assert!(!standable(feet, |_| true, |cell| cell.y != 65));
     }
 
     #[test]

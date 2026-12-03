@@ -1,7 +1,7 @@
 //! Per-slot projection of Create 6.0.10 FactoryPanelModel and its value-box filter.
 use super::{
-    Compound, GaugeState, SLOTS, boolean, connection_visual::PanelConnections, filter, integer,
-    string,
+    Compound, GaugeState, RequestFeedback, SLOTS, boolean, connection_visual::PanelConnections,
+    filter, integer, string,
 };
 use crate::{
     STACKS,
@@ -118,7 +118,7 @@ impl PanelVisual {
         state: GaugeState,
         slot: usize,
         panel: &Compound,
-        (restocker, refresh): (bool, bool),
+        (restocker, refresh, feedback): (bool, bool, &RequestFeedback),
     ) {
         let active = integer(panel, "FilterAmount", 0) > 0;
         let missing_address = active
@@ -132,8 +132,14 @@ impl PanelVisual {
             active,
             red: boolean(panel, "RedstonePowered") || missing_address,
         };
-        self.connections
-            .update(world, pos, state, slot, panel, (restocker, refresh));
+        self.connections.update(
+            world,
+            pos,
+            state,
+            slot,
+            panel,
+            (restocker, refresh, feedback),
+        );
         let sample = filter(panel);
         let sample_changed = sample != self.filter.as_ref().map(|item| &item.item);
         if sample_changed {
@@ -187,7 +193,14 @@ pub(super) fn clear(world: World<'_>, pos: Pos) {
     }
 }
 
-pub(super) fn update(world: World<'_>, pos: Pos, state: GaugeState, fields: &Compound, time: i64) {
+pub(super) fn update(
+    world: World<'_>,
+    pos: Pos,
+    state: GaugeState,
+    fields: &Compound,
+    time: i64,
+    feedback: &[RequestFeedback; 4],
+) {
     let mut visible = VISIBLE.lock().unwrap_or_else(PoisonError::into_inner);
     let slots = visible.entry((world.id(), pos)).or_default();
     let restocker = boolean(fields, "Restocker");
@@ -199,7 +212,7 @@ pub(super) fn update(world: World<'_>, pos: Pos, state: GaugeState, fields: &Com
                 state,
                 index,
                 panel,
-                (restocker, time.rem_euclid(20) == 0),
+                (restocker, time.rem_euclid(20) == 0, &feedback[index]),
             );
         } else {
             slot.clear(world);

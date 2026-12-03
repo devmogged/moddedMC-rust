@@ -20,7 +20,7 @@ Server configuration: edit the upstream-style `key = value` settings in `<server
 Remaining parity:
 - Full-inventory atomic cartridge debit remains unavailable; partial reloads now preserve completed stages through the timed-use callback but consume cartridges from the other hand only. Source reload audio and exact final cocking animation remain incomplete.
 - Player damage uses the host's effective PvP and friendly-fire query and the configured PvP multiplier; non-PvP damage uses native team admission.
-- Swept water entry uses the host's actual fluid surface clip and applies fractional-tick drag, extinguishing and energy attenuation; lava entry stops a projectile. Initial fluid contact samples the projectile position rather than its full bounding box.
+- Swept water entry uses the host's actual fluid surface clip and applies fractional-tick drag, extinguishing and energy attenuation; lava entry stops a projectile. Initial water contact scans the source bullet's 0.5-block bounding box against native fluid heights, including neighboring cells.
 - Previous-frame hitbox fallback, TNT priming, mob equipment/AI, dispenser cartridges, scoped zoom, source audio and client model predicates remain incomplete.
 - Live projectile state is process-local, not restart-persistent. Firing and ammo mutation are not a durable cross-world transaction. The host owns the controlled carrier lifecycle.
 - Native enchantment admission covers the bundled source tags; runtime changes to the independent gun enchantment tags and promotion of vanilla supported-only datapack additions to primary admission remain incomplete (see HOST-REQUIREMENTS.md).

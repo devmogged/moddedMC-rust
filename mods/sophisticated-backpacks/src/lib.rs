@@ -5262,6 +5262,7 @@ impl Mod for Backpacks {
         pump::configure();
         xp::configure();
         magnet::configure();
+        stack_effects::configure();
         Ok(())
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
