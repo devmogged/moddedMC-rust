@@ -722,7 +722,10 @@ impl Crafting {
     /// Whether any live smithing recipe accepts this saved stack in the given role.
     /// Returns false for invalid or empty stacks and hosts without this capability.
     pub fn smithing_ingredient(self, world: World<'_>, role: SmithingRole, stack: &[u8]) -> bool {
-        let Some(table) = self.0.upto(offset_of!(abi::CraftingV1, smithing_ingredient)) else {
+        let Some(table) = self
+            .0
+            .upto(offset_of!(abi::CraftingV1, smithing_ingredient))
+        else {
             return false;
         };
         // SAFETY: the size check covers the field; the world and stack live for the call.
