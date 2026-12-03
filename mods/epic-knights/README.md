@@ -32,7 +32,9 @@ coordinator owns packaging and live scenario execution.
   piercing, silver bonus, block limit, laceration,
   dismount and ranged draw/velocity properties as release values.
   Armor uses per-slot source defense,
-  toughness, knockback resistance and durability.
+  toughness, knockback resistance and durability. Equip sounds follow the
+  release's armor materials (including chain, leather and rusted variants);
+  stock carrier armor visuals are retained.
   All 70 humanoid armor pieces use the release defaults, including the
   singular gambeson repair tag. The release jar supplies only the plural
   tag, so gambeson has no default repair ingredient unless a datapack
