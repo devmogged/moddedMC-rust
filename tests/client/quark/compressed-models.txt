@@ -1,0 +1,88 @@
+# CLIENT-CHECKS: Quark compressed blocks, placed-model catalogue.
+# Source: the 19 BlockSpec entries in mods/quark/src/lib.rs.
+# This is a model identity and reconnect subset, not crafting/loot/UV parity.
+# Use Quark 4.1-489 permitted release assets. Screenshots require review.
+seed 12345
+area -10 145 -12 10 161 8
+properties gamemode=creative
+start
+cmd fill -8 150 -10 8 158 6 minecraft:air
+cmd fill -8 149 -10 8 149 6 minecraft:stone
+cmd setblock -4 150 0 quark:charcoal_block
+cmd setblock -2 150 0 quark:sugar_cane_block[axis=y]
+cmd setblock 0 150 0 quark:cactus_block[axis=y]
+cmd setblock 2 150 0 quark:chorus_fruit_block[axis=y]
+cmd setblock 4 150 0 quark:stick_block[axis=y]
+cmd setblock -4 152 0 quark:golden_apple_crate
+cmd setblock -2 152 0 quark:apple_crate
+cmd setblock 0 152 0 quark:potato_crate
+cmd setblock 2 152 0 quark:carrot_crate
+cmd setblock 4 152 0 quark:golden_carrot_crate
+cmd setblock -4 154 0 quark:beetroot_crate
+cmd setblock -2 154 0 quark:cocoa_beans_sack
+cmd setblock 0 154 0 quark:nether_wart_sack
+cmd setblock 2 154 0 quark:gunpowder_sack
+cmd setblock 4 154 0 quark:berry_sack
+cmd setblock -4 156 0 quark:glowberry_sack
+cmd setblock -2 156 0 quark:blaze_lantern
+cmd setblock 0 156 0 quark:bonded_leather
+cmd setblock 2 156 0 quark:bonded_rabbit_hide
+cmd setblock 4 156 0 minecraft:coal_block
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client teleport {"pos":[0.5,150,-8.5]}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[0.5,153.5,0.5]}
+client assert_model {"pos":[-4,150,0],"expected":"quark:block/charcoal_block"}
+client assert_model {"pos":[-2,150,0],"expected":"quark:block/sugar_cane_block"}
+client assert_model {"pos":[0,150,0],"expected":"quark:block/cactus_block"}
+client assert_model {"pos":[2,150,0],"expected":"quark:block/chorus_fruit_block"}
+client assert_model {"pos":[4,150,0],"expected":"quark:block/stick_block"}
+client assert_model {"pos":[-4,152,0],"expected":"quark:block/golden_apple_crate"}
+client assert_model {"pos":[-2,152,0],"expected":"quark:block/apple_crate"}
+client assert_model {"pos":[0,152,0],"expected":"quark:block/potato_crate"}
+client assert_model {"pos":[2,152,0],"expected":"quark:block/carrot_crate"}
+client assert_model {"pos":[4,152,0],"expected":"quark:block/golden_carrot_crate"}
+client assert_model {"pos":[-4,154,0],"expected":"quark:block/beetroot_crate"}
+client assert_model {"pos":[-2,154,0],"expected":"quark:block/cocoa_beans_sack"}
+client assert_model {"pos":[0,154,0],"expected":"quark:block/nether_wart_sack"}
+client assert_model {"pos":[2,154,0],"expected":"quark:block/gunpowder_sack"}
+client assert_model {"pos":[4,154,0],"expected":"quark:block/berry_sack"}
+client assert_model {"pos":[-4,156,0],"expected":"quark:block/glowberry_sack"}
+client assert_model {"pos":[-2,156,0],"expected":"quark:block/blaze_lantern"}
+client assert_model {"pos":[0,156,0],"expected":"quark:block/bonded_leather"}
+client assert_model {"pos":[2,156,0],"expected":"quark:block/bonded_rabbit_hide"}
+client assert_model {"pos":[4,156,0],"expected":"minecraft:block/coal_block"}
+client screenshot {"name":"compressed-catalogue"}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client teleport {"pos":[0.5,150,-8.5]}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[0.5,153.5,0.5]}
+client assert_model {"pos":[-4,150,0],"expected":"quark:block/charcoal_block"}
+client assert_model {"pos":[-2,150,0],"expected":"quark:block/sugar_cane_block"}
+client assert_model {"pos":[0,150,0],"expected":"quark:block/cactus_block"}
+client assert_model {"pos":[2,150,0],"expected":"quark:block/chorus_fruit_block"}
+client assert_model {"pos":[4,150,0],"expected":"quark:block/stick_block"}
+client assert_model {"pos":[-4,152,0],"expected":"quark:block/golden_apple_crate"}
+client assert_model {"pos":[-2,152,0],"expected":"quark:block/apple_crate"}
+client assert_model {"pos":[0,152,0],"expected":"quark:block/potato_crate"}
+client assert_model {"pos":[2,152,0],"expected":"quark:block/carrot_crate"}
+client assert_model {"pos":[4,152,0],"expected":"quark:block/golden_carrot_crate"}
+client assert_model {"pos":[-4,154,0],"expected":"quark:block/beetroot_crate"}
+client assert_model {"pos":[-2,154,0],"expected":"quark:block/cocoa_beans_sack"}
+client assert_model {"pos":[0,154,0],"expected":"quark:block/nether_wart_sack"}
+client assert_model {"pos":[2,154,0],"expected":"quark:block/gunpowder_sack"}
+client assert_model {"pos":[4,154,0],"expected":"quark:block/berry_sack"}
+client assert_model {"pos":[-4,156,0],"expected":"quark:block/glowberry_sack"}
+client assert_model {"pos":[-2,156,0],"expected":"quark:block/blaze_lantern"}
+client assert_model {"pos":[0,156,0],"expected":"quark:block/bonded_leather"}
+client assert_model {"pos":[2,156,0],"expected":"quark:block/bonded_rabbit_hide"}
+client assert_model {"pos":[4,156,0],"expected":"minecraft:block/coal_block"}
+client screenshot {"name":"compressed-catalogue-restart"}
+client assert_no_render_errors
+client disconnect
+stop
