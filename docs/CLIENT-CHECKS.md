@@ -303,6 +303,9 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   editor promise expiry (never, 30 seconds, 1–30 minutes) and exact-filter
   network/local promise clearing pass across restart. Verify the controls and
   status feedback visually, including a restocker with a pending delivery.
+  Reset a configured panel and disconnect all support links; the bot scenario
+  verifies loaded reciprocal cleanup, retained network/other slots and restart.
+  Check actual client feedback and panel redraw.
   Survival floor placement, reciprocal links, restart, wrench removal and actual package
   restocking pass. Normal survival block breaking also passes: two installed
   panels drop two gauges and the loaded peer loses its connection, including
