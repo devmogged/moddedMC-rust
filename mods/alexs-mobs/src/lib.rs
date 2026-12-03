@@ -4,6 +4,7 @@ mod anteater;
 mod bald_eagle;
 mod banana_slug;
 mod bison;
+mod blobfish;
 mod blue_jay;
 mod bunfungus;
 mod cachalot_echo;
@@ -425,6 +426,9 @@ fn burning(mob: Entity<'_>) -> bool {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if blobfish::owns(key) {
+        return blobfish::goal(phase, key, world, mob);
+    }
     if jerboa::owns(key) {
         return jerboa::goal(phase, key, world, mob);
     }
@@ -790,6 +794,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    if check.kind == blobfish::KIND {
+        return blobfish::spawn_rule(world, check);
+    }
     if check.kind == devils_hole_pupfish::KIND {
         return devils_hole_pupfish::spawn_rule(world, check);
     }
@@ -1139,6 +1146,7 @@ impl Mod for AlexsMobs {
         skelewag::require()?;
         rain_frog::require()?;
         comb_jelly::require()?;
+        blobfish::require()?;
         flying_fish::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
@@ -1269,6 +1277,7 @@ impl Mod for AlexsMobs {
         skelewag::register(reg)?;
         rain_frog::register(reg)?;
         comb_jelly::register(reg)?;
+        blobfish::register(reg)?;
         flying_fish::register(reg)?;
         void_worm::register(reg)?;
         eggs::register(reg)?;
@@ -1635,6 +1644,8 @@ mod tests {
             flying_fish::WATER,
             flying_fish::GLIDE,
             flying_fish::SWIM,
+            blobfish::WATER,
+            blobfish::BOTTOM,
             skunk::SPRAY,
             skunk::PANIC,
             skunk::TEMPT,

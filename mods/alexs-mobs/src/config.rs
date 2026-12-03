@@ -24,6 +24,7 @@ struct Settings {
     farseer_border_spawn_distance: u32,
     restrict_underminer_spawns: bool,
     murmur_spawn_height: i32,
+    blobfish_spawn_height: i32,
     skreechers_summon_warden: bool,
     bunfungus_transformation: bool,
     warped_mosco_transformation: bool,
@@ -54,6 +55,7 @@ impl Default for Settings {
             farseer_border_spawn_distance: 100,
             restrict_underminer_spawns: true,
             murmur_spawn_height: -30,
+            blobfish_spawn_height: 25,
             skreechers_summon_warden: true,
             bunfungus_transformation: true,
             warped_mosco_transformation: true,
@@ -150,6 +152,10 @@ pub fn restrict_underminer_spawns() -> bool {
 
 pub fn murmur_spawn_height() -> i32 {
     with_settings(|s| s.murmur_spawn_height.clamp(-64, 320))
+}
+
+pub fn blobfish_spawn_height() -> i32 {
+    with_settings(|s| s.blobfish_spawn_height.clamp(-64, 320))
 }
 
 pub fn skreechers_summon_warden() -> bool {

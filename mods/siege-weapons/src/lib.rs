@@ -1630,39 +1630,34 @@ fn tick_projectile(
         // Both release entity-hit overrides return early when their owner
         // cannot be resolved. This also applies to nonliving siege targets.
         let Some(shooter) = causing else { break };
-        let team_allowed = projectile_team_allows(runtime, world, shooter, target_entity);
-        if !team_allowed && projectile.ammunition != Ammunition::BallistaBolt {
-            continue;
-        }
-        let hurt = if team_allowed {
-            let damage = projectile.impact_damage(speed);
-            let damage_type = if projectile.ammunition == Ammunition::BallistaBolt {
-                "minecraft:arrow"
-            } else {
-                "minecraft:mob_projectile"
-            };
-            runtime
-                .apis
-                .entities
-                .with_entity(world, shooter, |owner| {
-                    runtime
-                        .apis
-                        .entities
-                        .with_entity(world, target_entity, |target| {
+        let damage_type = if projectile.ammunition == Ammunition::BallistaBolt {
+            "minecraft:arrow"
+        } else {
+            "minecraft:mob_projectile"
+        };
+        let hurt = runtime
+            .apis
+            .entities
+            .with_entity(world, shooter, |owner| {
+                runtime
+                    .apis
+                    .entities
+                    .with_entity(world, target_entity, |target| {
+                        let allowed =
+                            projectile_team_allows(runtime, world, shooter, target_entity);
+                        projectile_contact_damage(projectile.ammunition, allowed, || {
                             runtime.apis.mobs.hurt_from(
                                 target,
                                 actor.entity,
                                 owner,
                                 damage_type,
-                                damage,
+                                projectile.impact_damage(speed),
                             )
                         })
-                        .flatten()
-                })
-                .flatten()
-        } else {
-            Some(false)
-        };
+                    })
+                    .flatten()
+            })
+            .flatten();
         if hurt == Some(false) && projectile.ammunition == Ammunition::BallistaBolt {
             if !projectile.bounce(previous, incoming, fraction) {
                 if let Some(stack) = bolt_stack() {
@@ -1743,6 +1738,22 @@ fn tick_projectile(
         let _ = actor.set_data(&data);
     }
     true
+}
+
+/// A protected ally rejects a bolt (which bounces), but catapult rounds
+/// ignore the contact without consuming any damage or blast power.
+fn projectile_contact_damage(
+    ammunition: Ammunition,
+    team_allowed: bool,
+    hurt: impl FnOnce() -> Option<bool>,
+) -> Option<bool> {
+    if team_allowed {
+        hurt()
+    } else if ammunition == Ammunition::BallistaBolt {
+        Some(false)
+    } else {
+        None
+    }
 }
 
 fn bolt_stack() -> Option<Vec<u8>> {
@@ -2232,6 +2243,34 @@ mod tests {
         assert_eq!(team_check_target(true, 10, &[2, 3], true, kinds), Some(3));
         assert_eq!(team_check_target(true, 10, &[2], true, kinds), None);
         assert_eq!(team_check_target(true, 10, &[3, 2], true, kinds), Some(3));
+    }
+
+    #[test]
+    fn protected_allies_reject_bolts_without_damaging_or_spending_catapult_rounds() {
+        let mut damage_calls = 0;
+        for ammunition in [Ammunition::BallistaBolt, Ammunition::Cobble] {
+            let result = projectile_contact_damage(ammunition, false, || {
+                damage_calls += 1;
+                Some(true)
+            });
+            assert_eq!(
+                result,
+                if ammunition == Ammunition::BallistaBolt {
+                    Some(false)
+                } else {
+                    None
+                }
+            );
+        }
+        assert_eq!(damage_calls, 0);
+        assert_eq!(
+            projectile_contact_damage(Ammunition::BallistaBolt, true, || {
+                damage_calls += 1;
+                Some(true)
+            }),
+            Some(true)
+        );
+        assert_eq!(damage_calls, 1);
     }
 
     #[test]
