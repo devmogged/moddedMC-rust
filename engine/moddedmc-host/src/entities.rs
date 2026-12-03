@@ -2038,7 +2038,7 @@ pub unsafe extern "C" fn compare_data_archive(
     .is_some()
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn journal_data(
     actor: &Entity,
     key: &str,
