@@ -1267,10 +1267,16 @@ reuses the same UUID and record rather than generating another entity. Once
 published, the item follows ordinary world-entity persistence rules.
 Full-inventory closes still retain the cursor rather than spilling an unjournaled
 entity. `ManagedChange::commit_external` retains its live compare-and-write
-semantics, not this saved-data crash guarantee; it cannot commit world drops.
-External block/entity storage and cancellable external spawn hooks require their
-own durable participant protocol. Checkpoints require persistent player data
-and the server's shared save root.
+semantics and cannot commit world drops. On a persistent player in the shared
+save root, a successful callback that has not already acknowledged a combined
+durable transfer journals the exact player inventory and cursor before the
+host publishes the click. Recovery settles that player image exactly once,
+without calling the mod again. The boolean callback does not identify a
+durable backing participant: a crash during the callback or before the
+player decision is recorded, or a separately lost backing record, can still
+split item ownership. Full cross-owner durability requires an acknowledged
+combined transaction. Independent save roots and nonpersistent players
+retain the legacy behavior.
 
 The host's internal transfer journal extends the same save-global archive with
 checksummed, bounded exact before/after images of persistent player UUIDs,

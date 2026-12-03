@@ -163,6 +163,8 @@ impl ManagedChange<'_> {
 
     /// Write the backing record while the host holds the inventory transaction lock.
     /// A false return must leave the record unchanged.
+    /// A successful legacy callback can checkpoint the host-owned player image,
+    /// but does not guarantee atomic durability of the separate backing record.
     pub fn commit_external<F: FnOnce() -> bool>(&mut self, persist: F) -> bool {
         let mut persist = Some(persist);
         // SAFETY: the host calls the borrowed closure synchronously, at most once.
