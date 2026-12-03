@@ -256,6 +256,7 @@ impl Flight {
             6.0,
             !matches!(self.phase, Phase::BitePass | Phase::Egress),
             false,
+            3.0,
         );
     }
     fn steer_breath(
@@ -280,6 +281,7 @@ impl Flight {
                 self.route_speed * shared::flight_speed(mob, "ignivorus", SPEED),
                 false,
                 false,
+                3.0,
             )
         });
         self.blocked = !clear;

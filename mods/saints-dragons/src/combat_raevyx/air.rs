@@ -1128,6 +1128,7 @@ fn tick_course(
             12.0,
             brake,
             diving,
+            0.0,
         ) {
             c.blocked = 0;
         } else {

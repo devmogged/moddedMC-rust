@@ -1194,7 +1194,20 @@ pub fn forget(id: i32) {
 /// Request or consume a route. Until a result arrives, the caller retains its short
 /// local collision guard. A missing or exhausted partial route never authorizes motion.
 pub fn waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point, swarm: bool) -> Point {
-    route_waypoint(world, mob, at, target, swarm, false)
+    route_waypoint(world, mob, at, target, swarm, false, 0.0)
+        .0
+        .unwrap_or(at)
+}
+
+/// Ordinary flight with the request's actual arrival distance for stuck detection.
+pub(crate) fn air_waypoint(
+    world: World<'_>,
+    mob: Entity<'_>,
+    at: Point,
+    target: Point,
+    tolerance: f64,
+) -> Point {
+    route_waypoint(world, mob, at, target, false, false, tolerance)
         .0
         .unwrap_or(at)
 }
@@ -1207,7 +1220,7 @@ pub fn swarm_waypoint(
     at: Point,
     target: Point,
 ) -> (Option<Point>, bool) {
-    route_waypoint(world, mob, at, target, true, false)
+    route_waypoint(world, mob, at, target, true, false, 0.0)
 }
 
 /// Ordinary flight fails only after exhausting its recovery budget. An unfinished
@@ -1272,7 +1285,7 @@ pub(crate) fn guide_descent(
 
 /// Water routes use the same bounded search queue, but never cross a dry route cell.
 pub fn swim_waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point) -> Point {
-    route_waypoint(world, mob, at, target, false, true)
+    route_waypoint(world, mob, at, target, false, true, 0.0)
         .0
         .unwrap_or(at)
 }
@@ -1296,6 +1309,7 @@ fn route_waypoint(
     target: Point,
     swarm: bool,
     swim: bool,
+    arrival_tolerance: f64,
 ) -> (Option<Point>, bool) {
     let (Some(dimension), Some(body)) = (world.dimension_id(), mob.body()) else {
         return (if swim { None } else { Some(target) }, true);
@@ -1366,8 +1380,12 @@ fn route_waypoint(
             route.reached = false;
             r.replan = true;
         }
-        let following =
-            r.route.is_some() && distance(at, target) > 1.5 * (width * 2.0).sqrt().max(1.0);
+        let tolerance = if arrival_tolerance > 0.0 {
+            arrival_tolerance
+        } else {
+            1.5 * (width * 2.0).sqrt().max(1.0)
+        };
+        let following = r.route.is_some() && distance(at, target) > tolerance;
         if air.sample(now, at, following) {
             air.fail(now);
             r.route = None;
