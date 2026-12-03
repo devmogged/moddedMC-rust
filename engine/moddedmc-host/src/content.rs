@@ -98,6 +98,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_beacon_color,
     on_native_block_loot,
     on_neighbor_shape,
+    set_model_tint,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -215,6 +216,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     safe_landing_y,
     block_solid_render,
     break_block_as_entity,
+    write_entity_archive,
     compare_replace_content_entity_archive,
     compare_content_entity_archive,
 };
@@ -1141,6 +1143,7 @@ pub struct Registration {
     fire: Option<content::BlockFire>,
     copper_stage: Option<usize>,
     copper_ids: Option<[String; 8]>,
+    model_tints: std::collections::BTreeMap<u8, content_pack::ModelTint>,
 }
 
 pub struct ItemRegistration {
@@ -1542,6 +1545,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         fire: None,
         copper_stage: None,
         copper_ids: None,
+        model_tints: std::collections::BTreeMap::new(),
     });
     code::OK
 }
@@ -2018,6 +2022,50 @@ unsafe extern "C" fn set_block_material(
         hardness,
         map_color,
     });
+    code::OK
+}
+
+unsafe extern "C" fn set_model_tint(
+    reg: Reg,
+    id: Str,
+    index: u8,
+    kind: u8,
+    rgb: u32,
+    item_rgb: u32,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the id is borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    register_model_tint(&mut staging.content, id, index, kind, rgb, item_rgb)
+}
+
+fn register_model_tint(
+    blocks: &mut [Registration],
+    id: &str,
+    index: u8,
+    kind: u8,
+    rgb: u32,
+    item_rgb: u32,
+) -> i32 {
+    if kind > 3 || rgb > 0xFF_FFFF || item_rgb > 0xFF_FFFF {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(block) = blocks.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.model_tints.contains_key(&index) {
+        return code::DUPLICATE_ID;
+    }
+    block.model_tints.insert(
+        index,
+        content_pack::ModelTint {
+            kind,
+            rgb,
+            item_rgb,
+        },
+    );
     code::OK
 }
 
@@ -2833,6 +2881,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let mut corner_carriers = crate::content_stairs::corner_carriers();
     let mut assigned = HashMap::new();
     let mut beacon_carriers = HashMap::new();
+    let mut model_tint_carriers = HashMap::new();
     let mut definitions = Vec::with_capacity(blocks.len());
     let mut order: Vec<_> = (0..blocks.len()).collect();
     // Reserve distinct carriers for tinted states first. The roof cubes can supply
@@ -2911,6 +2960,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 visual.x.rem_euclid(360),
                 visual.y.rem_euclid(360),
                 visual.beacon_color,
+                block.model_tints.clone(),
             );
             let (carrier, replacement) = if let Some(carrier) = ladder_carrier {
                 crate::content_ladders::allocate(state.physical.id, carrier)
@@ -2981,6 +3031,26 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 return Err(io::Error::other("beacon color requires a reserved carrier"));
             }
             check_beacon_carrier(&mut beacon_carriers, carrier, visual.beacon_color)?;
+            if !block.model_tints.is_empty()
+                && (carrier == replacement
+                    || visual.model.is_empty()
+                    || !visual.rotating_model.is_empty()
+                    || visual.pane
+                    || visual.wall.is_some())
+            {
+                return Err(io::Error::other(
+                    "model tint requires a reserved block-model carrier",
+                ));
+            }
+            if model_tint_carriers
+                .entry(carrier)
+                .or_insert_with(|| block.model_tints.clone())
+                != &block.model_tints
+            {
+                return Err(io::Error::other(
+                    "custom model tints exceed distinct carrier slots",
+                ));
+            }
             states.push(StateDefinition {
                 properties: state.properties.clone(),
                 physical: state.physical,
@@ -3228,6 +3298,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         assets.push(content_pack::BlockAssets {
             id: block.id,
             item_model: block.item_model,
+            model_tints: block.model_tints,
             states: block.states.into_iter().map(|state| state.visual).collect(),
         });
     }
@@ -4840,6 +4911,90 @@ unsafe extern "C" fn compare_replace_content_entity_archive(
     journal_content_entity_replacement(world, cell, archive).is_some()
 }
 
+pub fn commit_entity_write_archive(
+    path: &Path,
+    archive: crate::menu_checkpoint::transfer::Edit,
+    cell: crate::menu_checkpoint::transfer::Edit,
+    storage: &mut impl crate::menu_checkpoint::transfer::Storage,
+) -> crate::saved_data::TransferOutcome {
+    let transfer = crate::menu_checkpoint::transfer::Transfer {
+        id: uuid::Uuid::new_v4(),
+        edits: vec![archive, cell],
+    };
+    crate::saved_data::commit_persisted_archive_transfer(path, &transfer, storage)
+}
+
+fn journal_entity_write(
+    world: &World,
+    pos: Pos,
+    nbt: Str,
+    archive: &abi::OutputArchiveEdit,
+) -> Option<()> {
+    use crate::menu_checkpoint::{
+        self,
+        transfer::block::{BlockStorage, LiveCellStorage},
+    };
+    use crate::saved_data::{self, TransferOutcome};
+
+    if nbt.len > MAX_STATE_BYTES || saved_data::external_checkpoint().is_some() {
+        return None;
+    }
+    let mut replacement = crate::block_output::optional_entity(nbt)??;
+    let archive = crate::block_output::archive_edit(archive)?;
+    let server = world.server.upgrade()?;
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let position = block_pos(pos);
+    let coordinates = [position.0.x, position.0.y, position.0.z];
+    let root = &world.level.level_folder.root_folder;
+    let path = saved_data::world_save_path(world);
+    let gate = world.try_entity_checkpoint()?;
+    let ((), change) = world.with_block_checkpoint(&gate, position, |checkpoint| {
+        let before = checkpoint.snapshot()?;
+        let entity = before.entity.as_ref()?;
+        let id = entity.get_string("id")?;
+        replacement.put_string("id", id.to_owned());
+        replacement.put_int("x", coordinates[0]);
+        replacement.put_int("y", coordinates[1]);
+        replacement.put_int("z", coordinates[2]);
+        let state = before.state;
+        let (mut storage, edit) = LiveCellStorage::prepare(
+            &server,
+            checkpoint,
+            dimension,
+            coordinates,
+            before,
+            state,
+            Some(replacement),
+            BlockStorage {
+                server: &server,
+                root,
+            },
+        )?;
+        match commit_entity_write_archive(&path, archive, edit?, &mut storage) {
+            TransferOutcome::Rejected(_) => None,
+            TransferOutcome::Applied => Some(()),
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("content entity write requires recovery")
+            }
+        }
+    })?;
+    debug_assert!(change.is_none());
+    Some(())
+}
+
+unsafe extern "C" fn write_entity_archive(
+    raw: WorldRef,
+    pos: Pos,
+    nbt: Str,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: the world and archive descriptor are borrowed for this call.
+    let (Some(world), Some(archive)) = (unsafe { (world(raw), archive.as_ref()) }) else {
+        return false;
+    };
+    journal_entity_write(world, pos, nbt, archive).is_some()
+}
+
 unsafe extern "C" fn write_entity(raw: WorldRef, pos: Pos, nbt: Str) -> bool {
     if nbt.len > MAX_STATE_BYTES {
         return false;
@@ -5652,6 +5807,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     entity_horizontal_collision,
     entity_in_wall,
     teleport_with_passengers: crate::entities::teleport_with_passengers,
+    compare_data_archive: crate::entities::compare_data_archive,
     discard_journaled: crate::entities::discard_journaled,
 };
 
@@ -7108,6 +7264,7 @@ mod tests {
             native_placement: None,
             copper_stage: None,
             copper_ids: None,
+            model_tints: std::collections::BTreeMap::new(),
         };
         let mut registrations = [
             make("test:brown", &Block::GLASS),
@@ -7146,6 +7303,22 @@ mod tests {
                 .states
                 .iter()
                 .all(|state| state.visual.beacon_color == Some(0x3f_1f_00))
+        );
+        assert_eq!(
+            super::register_model_tint(&mut registrations, "test:brown", 2, 1, 0, 0x123456),
+            code::OK
+        );
+        assert_eq!(
+            super::register_model_tint(&mut registrations, "test:brown", 2, 0, 0, 0),
+            code::DUPLICATE_ID
+        );
+        assert_eq!(
+            super::register_model_tint(&mut registrations, "test:brown", 1, 4, 0, 0),
+            code::INVALID_DEFINITION
+        );
+        assert_eq!(
+            serde_json::to_value(&registrations[0].model_tints)?,
+            serde_json::json!({"2": {"kind": 1, "rgb": 0, "item_rgb": 0x123456}})
         );
         let mut blocks: Vec<_> = registrations.into_iter().map(|block| (0, block)).collect();
         let definitions = super::block_definitions(&mut blocks)?;
@@ -7398,6 +7571,7 @@ mod tests {
                     fire: None,
                     copper_stage: None,
                     copper_ids: None,
+                    model_tints: std::collections::BTreeMap::new(),
                 };
                 (0, registration)
             })
