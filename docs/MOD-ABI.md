@@ -1222,6 +1222,14 @@ break event. The query returns false for non-players or null handles/outputs.
 Require `EntitiesExtension::PlayerActivity`; `Entity::player_activity()` returns
 `None` if the query is unavailable or the entity is not a player.
 
+`EntitiesV1::teleport_with_passengers` (offset 648) moves a vehicle in its
+current world and corrects each passenger to its existing seat. Require
+`EntitiesExtension::MountedTeleport` and check destination clearance before
+calling. The host sends a native absolute position to trackers and an immediate
+companion snap, with an optional client-side portal trail. The synchronous
+callback runs after those packets and before passenger corrections and receives
+the vehicle's silent flag for audio. Invalid or unmounted vehicles return false.
+
 A mod may register one legacy menu kind and one managed menu kind together.
 Their callbacks are independent. The v1 action registration attaches to the
 most recently registered kind; register each action immediately after its kind.

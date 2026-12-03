@@ -92,6 +92,7 @@ pub enum EntitiesExtension {
     ItemLoss,
     PlayerActivity,
     ItemExplosionImmunity,
+    MountedTeleport,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -592,6 +593,10 @@ impl Entities {
                 std::mem::offset_of!(abi::EntitiesV1, on_item_explosion_immunity),
                 "moddedmc:entities.on_item_explosion_immunity",
             ),
+            EntitiesExtension::MountedTeleport => (
+                std::mem::offset_of!(abi::EntitiesV1, teleport_with_passengers),
+                "moddedmc:entities.teleport_with_passengers",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1036,6 +1041,40 @@ impl Entity<'_> {
         };
         // SAFETY: the entity is live for this callback.
         unsafe { ((&raw const (*api).set_position).read())(self.raw, abi::Vec3(position)) }
+    }
+
+    /// Snap a vehicle and its passengers to a checked destination in their current world.
+    /// The optional portal trail uses `portal_particles` evenly spaced samples.
+    /// `after_vehicle` receives the vehicle's silent flag before passenger corrections.
+    pub fn teleport_with_passengers<F: FnOnce(bool)>(
+        self,
+        position: [f64; 3],
+        portal_particles: u8,
+        after_vehicle: F,
+    ) -> bool {
+        let Some(api) = self.api.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            teleport_with_passengers
+        )) else {
+            return false;
+        };
+        unsafe extern "C" fn visit<F: FnOnce(bool)>(ctx: *mut c_void, silent: bool) {
+            // SAFETY: ctx points to the live callback slot below.
+            if let Some(f) = unsafe { &mut *ctx.cast::<Option<F>>() }.take() {
+                guard("mounted teleport effects", (), || f(silent));
+            }
+        }
+        let mut callback = Some(after_vehicle);
+        // SAFETY: the field is size checked and the callback is borrowed synchronously.
+        unsafe {
+            ((&raw const (*api).teleport_with_passengers).read())(
+                self.raw,
+                abi::Vec3(position),
+                portal_particles,
+                (&raw mut callback).cast(),
+                visit::<F>,
+            )
+        }
     }
 
     pub fn body(self) -> Option<EntityBody> {
@@ -1815,6 +1854,7 @@ mod tests {
         assert_eq!(entity.flags(), 0);
         entity.move_by([1.0; 3]);
         entity.set_position([2.0; 3]);
+        assert!(!entity.teleport_with_passengers([2.0; 3], 128, |_| unreachable!()));
         assert!(entity.body().is_none());
         entity.reset_fall_distance();
         assert!(!entity.add_effect("minecraft:slowness", 20, 0, false, true));

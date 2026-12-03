@@ -16,7 +16,10 @@ use pumpkin_data::{
     attributes::Attributes, effect::StatusEffect, entity::EntityType, potion::Effect,
 };
 use pumpkin_nbt::{Nbt, deserializer::NbtReadHelperJava};
-use pumpkin_protocol::java::server::play::SPlayerInput;
+use pumpkin_protocol::{
+    java::{client::play::CCustomPayload, server::play::SPlayerInput},
+    ser::NetworkWriteExt,
+};
 use pumpkin_util::math::{boundingbox::BoundingBox, position::BlockPos, vector3::Vector3};
 use uuid::Uuid;
 
@@ -1327,6 +1330,48 @@ pub unsafe extern "C" fn set_position(raw: abi::EntityRef, position: abi::Vec3) 
     if let (Some(base), Some(position)) = (unsafe { entity(raw) }, finite(position)) {
         base.get_entity().set_pos(position);
     }
+}
+
+pub unsafe extern "C" fn teleport_with_passengers(
+    raw: abi::EntityRef,
+    position: abi::Vec3,
+    portal_particles: u8,
+    context: *mut c_void,
+    after_vehicle: unsafe extern "C" fn(*mut c_void, bool),
+) -> bool {
+    // SAFETY: the entity is borrowed for the call.
+    let (Some(vehicle), Some(position)) = (unsafe { entity(raw) }, finite(position)) else {
+        return false;
+    };
+    let base = vehicle.get_entity();
+    let origin = base.pos.load();
+    let world = base.world.load_full();
+    pumpkin_core::entity::teleport_with_passengers(vehicle, position, || {
+        let mut payload = Vec::with_capacity(70);
+        if payload.write_var_int(&base.entity_id.into()).is_ok() {
+            for coordinate in [
+                origin.x, origin.y, origin.z, position.x, position.y, position.z,
+            ] {
+                payload.extend_from_slice(&coordinate.to_be_bytes());
+            }
+            let dimensions = base.entity_dimension.load();
+            for value in [
+                base.yaw.load(),
+                base.pitch.load(),
+                dimensions.width,
+                dimensions.height,
+            ] {
+                payload.extend_from_slice(&value.to_be_bytes());
+            }
+            payload.push(portal_particles);
+            world.send_to_tracking_players(
+                base,
+                &CCustomPayload::new("moddedmc:entity_teleport", &payload),
+            );
+        }
+        // SAFETY: the caller supplied a live context for this synchronous callback.
+        unsafe { after_vehicle(context, base.is_silent()) };
+    })
 }
 
 /// The server never simulates a player's movement, so read `xxa` and `zza` off the keys their

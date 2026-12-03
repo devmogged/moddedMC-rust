@@ -473,6 +473,27 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
+pub(crate) fn teleport_body(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
+    let (Some(displays), Some(entities)) = (DISPLAYS.get(), ENTITIES.get()) else {
+        return;
+    };
+    let mut rigs = RIGS.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(rig) = rigs.get_mut(&mob.id()).and_then(|rigs| {
+        rigs.iter_mut().find(|rig| {
+            rig.mount_id == mob.id() && entities.with_entity(world, rig.ids[0], |_| ()).is_some()
+        })
+    }) else {
+        return;
+    };
+    let frame = ItemDisplay {
+        position,
+        ..rig.frames[0]
+    };
+    if displays.update(world, rig.ids[0], &frame) {
+        rig.frames[0] = frame;
+    }
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
     if mob.flags() & ENTITY_ALIVE == 0 {
         return;

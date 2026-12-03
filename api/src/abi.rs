@@ -655,7 +655,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, on_item_explosion_immunity), 624);
         assert_eq!(offset_of!(EntitiesV1, entity_horizontal_collision), 632);
         assert_eq!(offset_of!(EntitiesV1, entity_in_wall), 640);
-        assert_eq!(size_of::<EntitiesV1>(), 648);
+        assert_eq!(offset_of!(EntitiesV1, teleport_with_passengers), 648);
+        assert_eq!(size_of::<EntitiesV1>(), 656);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -1792,6 +1793,15 @@ pub struct EntitiesV1 {
     pub entity_horizontal_collision: unsafe extern "C" fn(EntityRef) -> i32,
     /// Native suffocating wall overlap: 1 true, 0 false, -1 unknown.
     pub entity_in_wall: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Same-world mounted teleport with a companion snap and optional portal trail.
+    /// Calls the borrowed callback after vehicle sync, with the vehicle's silent flag.
+    pub teleport_with_passengers: unsafe extern "C" fn(
+        EntityRef,
+        Vec3,
+        u8,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, bool),
+    ) -> bool,
 }
 
 #[repr(C)]
