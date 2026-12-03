@@ -86,6 +86,16 @@ The release's 250 mB dye custom-name/RGB style mode has a default data-map
 transformation and focused test; live registered dye remains unverified. Injecting unregistered fluid IDs
 does not establish live acceptance.
 
+Single-item grindstone disenchanting and enchanted-book printing resolve
+minimum costs and curse membership from the host's effective enchantment
+registry, including datapack changes. The snapshot is cached per datapack
+generation and unknown definitions fail closed. The CEI algorithms remain
+those of Fabric 2.5.4; the definitions come from the native server's loaded
+registry. Custom registry metadata has unit coverage; the live
+`cei-effective-enchantments.txt` reload/restart scenario requires a server
+containing #642. Blaze selection and forging still use the pinned legacy
+metadata table.
+
 The schematic copying transformation preserves the original stack's
 components (including owner/file, anchor, rotation, mirror and bounds),
 sets count to one and requires `create:empty_schematic` plus 10 mB black
