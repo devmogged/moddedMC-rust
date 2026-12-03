@@ -57,6 +57,14 @@ scenario passes motion, restart reconstruction and removal cleanup; the
 generated resource pack contains the referenced shaft model. No added states.
 Real-client appearance and processing particles remain #926/#923 checks.
 
+W1 liquid burner shared fluid capability: all six faces expose the same
+saved tank via `moddedmc:fluid_handlers` v1. An independent fixture DLL
+verified read-only quotes, partial insertion/extraction, capacity clipping,
+mixed-fluid rejection, and persistence after two restarts; Create pipe
+inspection agreed. The Backpacks consumer registration failure is tracked
+separately (#1010); component-bearing fluid exchange and native fluids
+remain limited by the host contract. No new states.
+
 Branch: `ws/create-addons`. Survey date: 2026-11-20. The target server is Java 26.3; versions below are the **mod's own latest available releases**, even when built for another Minecraft version. Work in a separate `.mmc` crate for each addon. The Create host is provided by `mods/create`, and WS-0 owns the shared ABI and inter-mod services.
 
 ## M0: addon inventory and dependencies
