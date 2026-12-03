@@ -5396,6 +5396,43 @@ pub struct InventoryMenuV1JournalReplacement {
     pub replace_journaled: unsafe extern "C" fn(*const InventoryMenuReplacement) -> bool,
 }
 
+pub const MENU_GHOST_PICKUP: u8 = 0;
+pub const MENU_GHOST_QUICK_MOVE: u8 = 1;
+pub const MENU_GHOST_DRAG: u8 = 2;
+
+#[repr(C)]
+pub struct InventoryMenuGhostClick {
+    pub player: PlayerRef,
+    pub world: WorldRef,
+    pub inventory: u64,
+    pub context: Str,
+    pub kind: u8,
+    /// Screen slot, or -1 for a completed drag.
+    pub slot: i32,
+    /// Native player inventory slot, or -1 for a container slot or drag.
+    pub player_slot: i32,
+    pub button: i32,
+    pub drag_slots: u64,
+    pub stack: Str,
+    pub cursor: Str,
+}
+
+pub type InventoryMenuGhostCallback = unsafe extern "C" fn(*const InventoryMenuGhostClick);
+
+#[repr(C)]
+pub struct InventoryMenuV1Ghost {
+    pub base: InventoryMenuV1JournalReplacement,
+    /// Open a private read-only editor with the selected player stack locked.
+    pub open_ghost: unsafe extern "C" fn(
+        *const InventoryMenuOpen,
+        WorldRef,
+        Str,
+        InventoryMenuValidityCallback,
+        u64,
+        InventoryMenuGhostCallback,
+    ) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {
@@ -5441,6 +5478,13 @@ fn inventory_menu_v1_managed_layout() {
         168
     );
     assert_eq!(size_of::<InventoryMenuV1JournalReplacement>(), 176);
+    assert_eq!(offset_of!(InventoryMenuV1Ghost, open_ghost), 176);
+    assert_eq!(size_of::<InventoryMenuV1Ghost>(), 184);
+    assert_eq!(offset_of!(InventoryMenuGhostClick, kind), 40);
+    assert_eq!(offset_of!(InventoryMenuGhostClick, slot), 44);
+    assert_eq!(offset_of!(InventoryMenuGhostClick, drag_slots), 56);
+    assert_eq!(offset_of!(InventoryMenuGhostClick, stack), 64);
+    assert_eq!(size_of::<InventoryMenuGhostClick>(), 96);
     assert_eq!(
         offset_of!(InventoryMenuManagedChange, context),
         size_of::<InventoryMenuChange>()

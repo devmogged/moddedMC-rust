@@ -24,6 +24,9 @@ pub struct Actions(&'static abi::InventoryMenuV1Actions);
 pub struct Validated(&'static abi::InventoryMenuV1Validity);
 
 #[derive(Clone, Copy)]
+pub struct Ghost(&'static abi::InventoryMenuV1Ghost);
+
+#[derive(Clone, Copy)]
 pub struct Managed(InterfacePrefix<abi::InventoryMenuV1Managed>);
 
 /// The cursor stack of a player's open menu view, for controls that take a held item.
@@ -76,6 +79,35 @@ pub struct ValiditySlots<'a> {
     pub world: World<'a>,
     pub access: &'a [Access],
     pub context: &'a [u8],
+}
+
+/// A private, immutable projection of an item's samples and controls.
+pub struct GhostSlots<'a> {
+    pub world: World<'a>,
+    pub rows: u8,
+    pub samples: u64,
+    pub context: &'a [u8],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GhostClickKind {
+    Pickup,
+    QuickMove,
+    Drag,
+}
+
+pub struct GhostClick<'a> {
+    pub player: Player<'a>,
+    pub world: World<'a>,
+    pub inventory: u64,
+    pub context: &'a [u8],
+    pub kind: GhostClickKind,
+    pub slot: Option<usize>,
+    pub player_slot: Option<usize>,
+    pub button: i32,
+    pub drag_slots: u64,
+    pub stack: Option<&'a [u8]>,
+    pub cursor: Option<&'a [u8]>,
 }
 
 pub struct ManagedSlots<'a> {
@@ -193,6 +225,8 @@ pub type OnAction = fn(Action<'_>);
 static ON_ACTION: OnceLock<OnAction> = OnceLock::new();
 pub type OnValidity = fn(Validity<'_>) -> bool;
 static ON_VALIDITY: OnceLock<OnValidity> = OnceLock::new();
+pub type OnGhostClick = fn(GhostClick<'_>);
+static ON_GHOST: OnceLock<(OnValidity, OnGhostClick)> = OnceLock::new();
 pub type OnManagedChange = fn(ManagedChange<'_>);
 pub type OnAccept = fn(&[u8], u8, &[u8]) -> bool;
 pub type OnRoute = fn(&[u8], &[u8]) -> u64;
@@ -218,6 +252,12 @@ pub fn require_validity() -> Result<Validated, InterfaceUnavailable> {
     content::require()?;
     // SAFETY: require the append-only table including the validity extension.
     unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(Validated)
+}
+
+/// Require private held-item ghost editing with immutable owner validation.
+pub fn require_ghost() -> Result<Ghost, InterfaceUnavailable> {
+    // SAFETY: this is the C layout for the size-gated inventory-menu suffix.
+    unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(Ghost)
 }
 
 pub fn require_managed() -> Result<Managed, InterfaceUnavailable> {
@@ -1044,6 +1084,62 @@ impl Validated {
     }
 }
 
+impl Ghost {
+    /// Bind the read-only validity and deferred click handlers for this mod.
+    /// The menu kind can be registered through the existing Menus API.
+    pub fn bind(self, validity: OnValidity, click: OnGhostClick) -> Result<(), RegistrationError> {
+        ON_GHOST
+            .set((validity, click))
+            .map_err(|_| RegistrationError::DuplicateId)
+    }
+
+    /// Each open loads a fresh display. Samples never take or insert real items.
+    /// The selected stack must be nonempty and stay equal to its opening preimage.
+    pub fn open<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: &str,
+        slots: GhostSlots<'_>,
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
+        if ON_GHOST.get().is_none()
+            || !(1..=6).contains(&slots.rows)
+            || slots.context.len() > abi::MAX_MENU_VALIDITY_CONTEXT
+        {
+            return false;
+        }
+        let count = usize::from(slots.rows) * 9;
+        if slots.samples == 0 || slots.samples >> count != 0 {
+            return false;
+        }
+        let access = vec![
+            Access {
+                take: false,
+                insert: false
+            };
+            count
+        ];
+        open_menu(player, kind, inventory, title, &access, load, |request| {
+            // SAFETY: the host copies the context and borrows the request until open returns.
+            unsafe {
+                (self.0.open_ghost)(
+                    request,
+                    slots.world.raw(),
+                    abi::Str::new(slots.context),
+                    dispatch_ghost_validity,
+                    slots.samples,
+                    dispatch_ghost_click,
+                )
+            }
+        })
+    }
+}
+
 impl Actions {
     pub const fn menus(self) -> Menus {
         Menus(&self.0.base)
@@ -1270,6 +1366,50 @@ fn dispatch_action_with(raw: *const abi::InventoryMenuAction, callback: Option<&
 
 unsafe extern "C" fn dispatch_validity(raw: *const abi::InventoryMenuValidity) -> bool {
     dispatch_validity_with(raw, ON_VALIDITY.get())
+}
+
+unsafe extern "C" fn dispatch_ghost_validity(raw: *const abi::InventoryMenuValidity) -> bool {
+    dispatch_validity_with(raw, ON_GHOST.get().map(|(validity, _)| validity))
+}
+
+unsafe extern "C" fn dispatch_ghost_click(raw: *const abi::InventoryMenuGhostClick) {
+    guard("inventory menu ghost click", (), || {
+        // SAFETY: the host borrows the complete event for this synchronous call.
+        let (Some(raw), Some((_, callback))) = (unsafe { raw.as_ref() }, ON_GHOST.get()) else {
+            return;
+        };
+        let (Some(player), Some(world)) = (Player::new(raw.player), World::borrowed(raw.world))
+        else {
+            return;
+        };
+        let kind = match raw.kind {
+            abi::MENU_GHOST_PICKUP => GhostClickKind::Pickup,
+            abi::MENU_GHOST_QUICK_MOVE => GhostClickKind::QuickMove,
+            abi::MENU_GHOST_DRAG => GhostClickKind::Drag,
+            _ => return,
+        };
+        // SAFETY: context and saved stacks remain borrowed until the callback returns.
+        let (context, stack, cursor) = unsafe {
+            (
+                raw.context.bytes(),
+                (raw.stack.len != 0).then(|| raw.stack.bytes()),
+                (raw.cursor.len != 0).then(|| raw.cursor.bytes()),
+            )
+        };
+        callback(GhostClick {
+            player,
+            world,
+            inventory: raw.inventory,
+            context,
+            kind,
+            slot: usize::try_from(raw.slot).ok(),
+            player_slot: usize::try_from(raw.player_slot).ok(),
+            button: raw.button,
+            drag_slots: raw.drag_slots,
+            stack,
+            cursor,
+        });
+    });
 }
 
 unsafe extern "C" fn dispatch_managed_validity(raw: *const abi::InventoryMenuValidity) -> bool {
