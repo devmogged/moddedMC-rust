@@ -7,11 +7,55 @@ use moddedmc_api::{
     items::{self, Item},
     mob_ai::{self, Goal, goal_control, goal_phase},
     mobs, tags,
+    wandering_trades::{self, Pool, Trade},
 };
 use std::collections::HashMap;
 
 pub const TEMPT: u64 = 6;
 const STATE: &str = "alexsmobs:tempt";
+// AMItemRegistry.java:408–409; the two banana entries live in pack3.
+const COMPOSTABLES: &[(&str, f32)] = &[
+    ("alexsmobs:acacia_blossom", 0.65),
+    ("alexsmobs:gongylidia", 0.9),
+];
+
+// ServerEvents.onWanderingTradeSetup: unconditional offers. The banana peel
+// offer is registered by pack3; spawn-weight-gated offers need the host's
+// effective spawn configuration (and the blobfish bucket is not yet ported).
+fn wandering_offers(enabled: bool) -> impl Iterator<Item = Trade<'static>> {
+    [
+        (Pool::Common, "alexsmobs:animal_dictionary", 4, 1, 2, 1),
+        (Pool::Common, "alexsmobs:acacia_blossom", 3, 2, 2, 1),
+        (Pool::Common, "alexsmobs:bear_fur", 1, 1, 2, 1),
+        (Pool::Common, "alexsmobs:crocodile_scute", 5, 1, 2, 1),
+        (Pool::Common, "alexsmobs:roadrunner_feather", 1, 2, 2, 2),
+        (Pool::Common, "alexsmobs:mosquito_larva", 1, 3, 5, 1),
+        (Pool::Uncommon, "alexsmobs:sombrero", 20, 1, 1, 1),
+        (Pool::Uncommon, "alexsmobs:blood_sac", 5, 2, 3, 1),
+    ]
+    .into_iter()
+    .filter(move |_| enabled)
+    .map(
+        |(pool, result, cost_count, result_count, max_uses, xp)| Trade {
+            pool,
+            cost: "minecraft:emerald",
+            cost_count,
+            result,
+            result_count,
+            max_uses,
+            xp,
+            price_multiplier: 0.05,
+        },
+    )
+}
+
+pub fn register_wandering_offers(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let trades = wandering_trades::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for offer in wandering_offers(super::config::wandering_trader_offers()) {
+        trades.register(reg, &offer)?;
+    }
+    Ok(())
+}
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     items::require_defaults()?;
@@ -110,6 +154,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
             &bytes,
         )?;
+    }
+    let compost = items::require_compostability().map_err(missing)?;
+    for &(item, chance) in COMPOSTABLES {
+        compost.register(reg, item, chance)?;
     }
     let ai = mob_ai::require().map_err(missing)?;
     for (kind, priority) in [
@@ -455,6 +503,39 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ingredients_compost_at_release_probabilities() {
+        let chances: HashMap<_, _> = COMPOSTABLES.iter().copied().collect();
+        assert_eq!(chances.len(), 2);
+        assert!((chances["alexsmobs:acacia_blossom"] - 0.65).abs() < f32::EPSILON);
+        assert!((chances["alexsmobs:gongylidia"] - 0.9).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn desert_ingredients_have_release_wandering_offers() {
+        assert_eq!(wandering_offers(false).count(), 0);
+        let offers: Vec<_> = wandering_offers(true).collect();
+        assert_eq!(offers.len(), 8);
+        for (item, price, count, uses) in [
+            ("alexsmobs:acacia_blossom", 3, 2, 2),
+            ("alexsmobs:mosquito_larva", 1, 3, 5),
+        ] {
+            let offer = offers.iter().find(|offer| offer.result == item).unwrap();
+            assert!(matches!(offer.pool, Pool::Common));
+            assert_eq!(offer.cost, "minecraft:emerald");
+            assert_eq!(
+                (
+                    offer.cost_count,
+                    offer.result_count,
+                    offer.max_uses,
+                    offer.xp
+                ),
+                (price, count, uses, 1)
+            );
+            assert!((offer.price_multiplier - 0.05).abs() < f32::EPSILON);
+        }
+    }
 
     #[test]
     fn released_tempt_goals_use_species_food_tags_and_speed() {
