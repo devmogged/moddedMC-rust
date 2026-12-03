@@ -137,6 +137,14 @@ Do not report any tests run until their actual output is inspected.
 
 ## Integration audit: movement, combat and persistence
 
+- Melee uses the class base damage and the actual persisted main-hand
+  weapon's default vanilla modifier. Bows, crossbows and empty hands grant
+  no weapon bonus, including after a weapon breaks. The source delegates to
+  native melee (AbstractRecruitEntity.java:1420–1430; RecruitEntity.java:49).
+  Custom item modifiers, enchantments, native knockback and the random
+  spawn attack modifier (AbstractRecruitEntity.java:332) remain approximations
+  or unsupported; the host does not expose native equipped-stack combat.
+
 - Melee attempts grant one XP even when damage is refused. Confirmed melee
   and controlled-arrow kills grant five XP and one morale point, with source
   bonuses for raiders, withers and ender dragons. Crossing 250 XP resets the

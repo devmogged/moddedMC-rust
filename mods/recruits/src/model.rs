@@ -397,36 +397,23 @@ impl Recruit {
         let Some(id) = self.equipment[0].as_deref().and_then(item_id) else {
             return 0.0;
         };
-        if id.ends_with("_sword") {
-            if id.contains("netherite") {
-                7.0
-            } else if id.contains("diamond") {
-                6.0
-            } else if id.contains("iron") {
-                5.0
-            } else if id.contains("stone") {
-                4.0
-            } else {
-                3.0
-            }
-        } else if id.ends_with("_axe") {
-            if id.contains("netherite") || id.contains("iron") {
-                9.0
-            } else if id.contains("stone") {
-                8.0
-            } else {
-                6.0
-            }
-        } else if id == "minecraft:bow" {
-            4.0
-        } else if id == "minecraft:crossbow" {
-            5.0
-        } else if id == "minecraft:trident" {
-            8.0
-        } else if id == "minecraft:mace" {
-            6.0
-        } else {
-            0.0
+        // Default vanilla main-hand attack-damage modifiers, excluding the
+        // player's own base attack damage. Bows have no melee modifier.
+        match id.as_str() {
+            "minecraft:wooden_sword" | "minecraft:golden_sword" => 3.0,
+            "minecraft:stone_sword" | "minecraft:copper_sword" => 4.0,
+            "minecraft:iron_sword" => 5.0,
+            "minecraft:diamond_sword" => 6.0,
+            "minecraft:netherite_sword" => 7.0,
+            "minecraft:wooden_axe" | "minecraft:golden_axe" => 6.0,
+            "minecraft:stone_axe"
+            | "minecraft:copper_axe"
+            | "minecraft:iron_axe"
+            | "minecraft:diamond_axe"
+            | "minecraft:trident" => 8.0,
+            "minecraft:netherite_axe" => 9.0,
+            "minecraft:mace" => 5.0,
+            _ => 0.0,
         }
     }
 
@@ -980,14 +967,20 @@ mod tests {
         assert!(bowman.is_ranged_weapon());
         assert!(crossbowman.is_ranged_weapon());
         assert!(nomad.is_ranged_weapon());
-        assert_eq!(bowman.weapon_damage_bonus(), 4.0);
-        assert_eq!(crossbowman.weapon_damage_bonus(), 5.0);
+        assert_eq!(bowman.weapon_damage_bonus(), 0.0);
+        assert_eq!(crossbowman.weapon_damage_bonus(), 0.0);
 
         let mut recruit = Recruit::new(Class::Recruit, [0.0, 64.0, 0.0]);
         recruit.equipment[0] = stack("minecraft:netherite_sword");
         assert_eq!(recruit.weapon_damage_bonus(), 7.0);
         recruit.equipment[0] = stack("minecraft:iron_axe");
-        assert_eq!(recruit.weapon_damage_bonus(), 9.0);
+        assert_eq!(recruit.weapon_damage_bonus(), 8.0);
+        recruit.equipment[0] = stack("minecraft:diamond_axe");
+        assert_eq!(recruit.weapon_damage_bonus(), 8.0);
+        recruit.equipment[0] = stack("minecraft:mace");
+        assert_eq!(recruit.weapon_damage_bonus(), 5.0);
+        recruit.equipment[0] = stack("example:netherite_sword");
+        assert_eq!(recruit.weapon_damage_bonus(), 0.0);
     }
 
     #[test]
