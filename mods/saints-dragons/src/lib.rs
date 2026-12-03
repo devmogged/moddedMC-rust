@@ -32,6 +32,7 @@ mod debug;
 mod discs;
 mod dragon_config;
 mod dragon_loot;
+mod dragon_variants;
 mod eggs;
 mod family;
 mod flight;

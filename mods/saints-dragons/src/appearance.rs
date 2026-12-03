@@ -31,14 +31,29 @@ fn variants(species: &str) -> Option<&'static [&'static str]> {
     })
 }
 
-fn spawn_variant(species: &str, in_end: bool, spawn_egg: bool, roll: u64) -> u8 {
-    u8::from(match species {
-        "cindervane" | "volitans" => roll >= 85,
-        "raevyx" => roll >= 90,
-        "ignivorus" => roll >= 95,
-        "varasuchus" => in_end && spawn_egg,
-        _ => false,
-    })
+fn spawn_variant(
+    species: &str,
+    in_end: bool,
+    spawn_egg: bool,
+    roll: impl FnOnce(u64) -> u64,
+) -> u8 {
+    if species == "varasuchus" && in_end && spawn_egg {
+        return 1;
+    }
+    let id = crate::dragon_variants::choose(
+        &crate::dragon_variants::DEFAULTS,
+        species,
+        0,
+        |_| false,
+        roll,
+    );
+    id.strip_prefix("saintsdragons:")
+        .and_then(|name| {
+            variants(species)?
+                .iter()
+                .position(|candidate| *candidate == name)
+        })
+        .unwrap_or_default() as u8
 }
 
 pub fn spawned_from_egg(mob: Entity<'_>, species: &str, in_end: bool) {
@@ -51,7 +66,7 @@ fn initialize(mob: Entity<'_>, species: &str, in_end: bool, spawn_egg: bool) {
     }
     let appearance = Appearance {
         female: random(2) == 1,
-        variant: spawn_variant(species, in_end, spawn_egg, random(100)),
+        variant: spawn_variant(species, in_end, spawn_egg, random),
     };
     if appearance.save(mob) {
         visuals::invalidate_appearance(mob.id());
@@ -284,18 +299,21 @@ mod tests {
             ("raevyx", 90),
             ("ignivorus", 95),
         ] {
-            assert_eq!(spawn_variant(species, false, true, rare_threshold - 1), 0);
-            assert_eq!(spawn_variant(species, false, true, rare_threshold), 1);
-            assert_eq!(spawn_variant(species, false, true, 99), 1);
+            assert_eq!(
+                spawn_variant(species, false, true, |_| rare_threshold - 1),
+                0
+            );
+            assert_eq!(spawn_variant(species, false, true, |_| rare_threshold), 1);
+            assert_eq!(spawn_variant(species, false, true, |_| 99), 1);
         }
-        assert_eq!(spawn_variant("varasuchus", false, true, 99), 0);
-        assert_eq!(spawn_variant("varasuchus", true, true, 0), 1);
-        assert_eq!(spawn_variant("stegonaut", true, true, 99), 0);
+        assert_eq!(spawn_variant("varasuchus", false, true, |_| 99), 0);
+        assert_eq!(spawn_variant("varasuchus", true, true, |_| 0), 1);
+        assert_eq!(spawn_variant("stegonaut", true, true, |_| 99), 0);
     }
 
     #[test]
     fn natural_varasuchus_in_end_is_not_void_kissed() {
-        assert_eq!(spawn_variant("varasuchus", true, false, 99), 0);
-        assert_eq!(spawn_variant("varasuchus", true, true, 99), 1);
+        assert_eq!(spawn_variant("varasuchus", true, false, |_| 99), 0);
+        assert_eq!(spawn_variant("varasuchus", true, true, |_| 99), 1);
     }
 }
