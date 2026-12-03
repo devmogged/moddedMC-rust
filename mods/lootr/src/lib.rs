@@ -1672,7 +1672,7 @@ mod tests {
         for invalid in [
             "decay_all=true",
             "decay_dimensions=minecraft:overworld",
-            "refresh_value=0",
+            "refresh_value=-1",
             "unknown=true",
         ] {
             assert!(refresh_config(Ok(invalid.into())).is_err());

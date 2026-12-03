@@ -242,7 +242,7 @@ impl Config {
                 "all" => policy.all = parse_bool(value)?,
                 "value" => {
                     let ticks = value.parse::<i64>().ok()?;
-                    if !(1..=i64::from(i32::MAX)).contains(&ticks) {
+                    if !(0..=i64::from(i32::MAX)).contains(&ticks) {
                         return None;
                     }
                     policy.ticks = ticks;
@@ -541,6 +541,24 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn zero_duration_deadlines_are_immediately_due_after_reload() {
+        let config = Config::parse("refresh_all=true\nrefresh_value=0").unwrap();
+        let mut schedule = Schedule::default();
+        assert!(schedule.begin(&config, 100, None, "minecraft:overworld", false));
+        let restored: Schedule =
+            fastnbt::from_bytes(&fastnbt::to_bytes(&schedule).unwrap()).unwrap();
+        assert_eq!(restored.active_menu_deadline(&config), Some(100));
+        assert_eq!(restored.due(&config, 100, true), Action::Refresh);
+
+        let config = Config::parse("decay_all=true\ndecay_value=0").unwrap();
+        let mut schedule = Schedule::default();
+        assert!(schedule.begin(&config, 100, None, "minecraft:overworld", false));
+        assert_eq!(schedule.due(&config, 100, false), Action::Decay);
+        assert!(Config::parse("decay_value=-1").is_none());
+    }
+
+    #[test]
     fn defaults_and_filters_match_source_policy() {
         let default = Config::default();
         assert!(!default.enabled());
@@ -552,7 +570,7 @@ mod tests {
         assert!(schedule.begin(&config, 5, None, "minecraft:the_nether", false));
         assert_eq!(schedule.due(&config, 6005, true), Action::Refresh);
         assert_eq!(schedule.due(&config, 6005, false), Action::Decay);
-        assert!(Config::parse("refresh_value=0").is_none());
+        assert!(Config::parse("refresh_value=-1").is_none());
         assert!(Config::parse("refresh_all=true\nrefresh_all=false").is_none());
         assert!(Config::parse("refresh_loot_tables=invalid").is_none());
     }
