@@ -26,6 +26,11 @@ use crate::{
     stacks::read_stack,
 };
 
+mod archive_insert;
+pub use archive_insert::ARCHIVE_STACKED_INSERT;
+#[cfg(test)]
+pub use archive_insert::transfer as native_stacked_insert_transfer;
+
 /// The container behind `NeoForge`'s `Capabilities.ItemHandler.BLOCK` and the side it was asked for.
 struct Handler {
     container: Arc<dyn Inventory>,

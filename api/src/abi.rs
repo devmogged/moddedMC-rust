@@ -2918,6 +2918,21 @@ pub struct ContainerTransferV1 {
     ) -> u32,
 }
 
+pub const CONTAINER_ARCHIVE_STACKED_INSERT: &str = "moddedmc:container_archive_stacked_insert";
+
+/// Durable insertion of an entire offered stack from a registered archive.
+#[repr(C)]
+pub struct ContainerArchiveStackedInsertV1 {
+    pub size: usize,
+    pub insert_stacked: unsafe extern "C" fn(
+        world: WorldRef,
+        destination: Pos,
+        face: u8,
+        offered: Str,
+        archive: *const OutputArchiveEdit,
+    ) -> bool,
+}
+
 pub const PLAYER_ITEM_TRANSACTION: &str = "moddedmc:player_item_transaction";
 
 /// Before native item pickup or a survival block pick with no matching slot.

@@ -190,3 +190,44 @@ impl Transfers {
         }
     }
 }
+
+/// Opt-in durable stacked insertion from a registered saved-data owner.
+#[derive(Clone, Copy)]
+pub struct ArchiveStackedInsert(&'static abi::ContainerArchiveStackedInsertV1);
+
+pub fn require_archive_stacked_insert() -> Result<ArchiveStackedInsert, InterfaceUnavailable> {
+    // SAFETY: this is the published complete V1 table.
+    unsafe { crate::require_interface(abi::CONTAINER_ARCHIVE_STACKED_INSERT, 1) }
+        .map(ArchiveStackedInsert)
+}
+
+impl ArchiveStackedInsert {
+    /// Insert the entire offered stack, matching existing stacks before empty slots.
+    /// The archive replacement must debit the offered stack; do not save it separately.
+    pub fn insert_stacked(
+        self,
+        world: World<'_>,
+        destination: (Pos, u8),
+        offered: &[u8],
+        key: crate::saved_data::Key,
+        archive_before: Option<&[u8]>,
+        archive_after: &[u8],
+    ) -> bool {
+        let archive = abi::OutputArchiveEdit {
+            key: key.0,
+            expected_present: archive_before.is_some(),
+            expected: abi::Str::new(archive_before.unwrap_or_default()),
+            replacement: abi::Str::new(archive_after),
+        };
+        // SAFETY: the world, stack bytes and archive descriptor live through the call.
+        unsafe {
+            (self.0.insert_stacked)(
+                world.raw(),
+                destination.0,
+                destination.1,
+                abi::Str::new(offered),
+                &raw const archive,
+            )
+        }
+    }
+}

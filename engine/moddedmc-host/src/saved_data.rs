@@ -2420,13 +2420,13 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "journaling not wired yet"]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn native_stacked_insert_crash_after_journal_replays_once() -> std::io::Result<()> {
         use pumpkin_data::{item::Item, item_stack::ItemStack};
         use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 
-        let root = std::env::temp_dir().join(format!("mmc-native-stacked-{}", uuid::Uuid::new_v4()));
+        let root =
+            std::env::temp_dir().join(format!("mmc-native-stacked-{}", uuid::Uuid::new_v4()));
         let path = root.join("data.nbt");
         let owner = "fixture:native_stacked";
         let target = Target::Block {
@@ -2439,11 +2439,15 @@ mod tests {
             tag.put_int("x", 1);
             tag.put_int("y", 64);
             tag.put_int("z", 2);
-            let items = counts.iter().enumerate().filter_map(|(slot, count)| {
-                let mut stack = ItemStack::new(*count, &Item::DIAMOND).to_nbt()?;
-                stack.put_byte("Slot", slot as i8);
-                Some(NbtTag::Compound(stack))
-            }).collect();
+            let items = counts
+                .iter()
+                .enumerate()
+                .filter_map(|(slot, count)| {
+                    let mut stack = ItemStack::new(*count, &Item::DIAMOND).to_nbt()?;
+                    stack.put_byte("Slot", slot as i8);
+                    Some(NbtTag::Compound(stack))
+                })
+                .collect();
             tag.put("Items", NbtTag::List(items));
             tag
         };
@@ -2451,21 +2455,16 @@ mod tests {
         let after_tag = image(&[64, 64, 4]);
         let before = Nbt::from(before_tag.clone()).write_canonical().to_vec();
         let after = Nbt::from(after_tag.clone()).write_canonical().to_vec();
-        let transfer = Transfer {
-            id: uuid::Uuid::new_v4(),
-            edits: vec![
-                TransferEdit {
-                    target: Target::Archive(owner.into()),
-                    before: Some(vec![13]),
-                    after: Some(vec![3]),
-                },
-                TransferEdit {
-                    target: target.clone(),
-                    before: Some(before.clone()),
-                    after: Some(after.clone()),
-                },
-            ],
-        };
+        let transfer = crate::containers::native_stacked_insert_transfer(
+            TransferEdit {
+                target: Target::Archive(owner.into()),
+                before: Some(vec![13]),
+                after: Some(vec![3]),
+            },
+            target.clone(),
+            before_tag,
+            after_tag,
+        );
         persist(&path, &HashMap::from([(owner.into(), vec![13])]))?;
         let mut disk = DiskImages {
             values: HashMap::from([(target.clone(), before.clone())]),
