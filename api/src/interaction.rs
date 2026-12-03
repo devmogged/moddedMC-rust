@@ -322,6 +322,9 @@ pub enum InteractionExtension {
     Bonemeal,
     /// Global player start-dig and direct attack observers.
     PreActions,
+    HandBlockTransaction,
+    HandEntityTransaction,
+    HandArchiveTransaction,
 }
 
 /// Called before vanilla block growth; a true result handles the application.
@@ -574,6 +577,7 @@ pub struct UseMob<'a> {
     pub creative: bool,
     pub main_hand: bool,
     raw_player: abi::EntityRef,
+    raw_mob: abi::EntityRef,
     api: InterfacePrefix<abi::InteractionV1>,
 }
 
@@ -632,6 +636,7 @@ fn dispatch_entity_use(
             creative: context.creative,
             main_hand: context.main_hand,
             raw_player: player,
+            raw_mob: mob,
             api,
         };
         match callback(&mut use_mob) {
@@ -644,6 +649,38 @@ fn dispatch_entity_use(
 }
 
 impl UseMob<'_> {
+    /// Atomically exchange the actual held stack and clicked actor payload or mod mob state.
+    /// Both replacements must change. Empty stack bytes represent an empty hand.
+    /// The mod plans item conservation; do not separately write either participant.
+    pub fn compare_hand_entity(
+        &self,
+        expected_hand: &[u8],
+        replacement_hand: &[u8],
+        expected_payload: &[u8],
+        replacement_payload: &[u8],
+    ) -> bool {
+        if self.api.size
+            < std::mem::offset_of!(abi::InteractionV1, compare_hand_entity) + size_of::<usize>()
+        {
+            return false;
+        }
+        let payload = abi::ActorPayloadEdit {
+            expected: abi::Str::new(expected_payload),
+            replacement: abi::Str::new(replacement_payload),
+        };
+        // SAFETY: the appended field is size checked and the handles and bytes are borrowed.
+        unsafe {
+            ((&raw const (*self.api.ptr).compare_hand_entity).read())(
+                self.raw_player,
+                self.stack.raw,
+                self.raw_mob,
+                abi::Str::new(expected_hand),
+                abi::Str::new(replacement_hand),
+                &raw const payload,
+            )
+        }
+    }
+
     /// Add a cooldown to the held item, using its registered ID.
     pub fn cooldown(&self, item: &str, ticks: u32) {
         // SAFETY: the player is live and the ID is borrowed for this call.
@@ -851,6 +888,43 @@ unsafe extern "C" fn use_block(
 }
 
 impl UseBlock<'_> {
+    /// Atomically exchange the actual held stack and the clicked custom block entity.
+    /// Both complete preimages must match and both replacements must change.
+    /// Empty stack bytes mean an empty hand. The mod owns item accounting in entity NBT.
+    /// On success the host mirrors the committed hand; do not separately write either participant.
+    /// Returns false for an older host, stale inputs or a callback without a physical hand.
+    pub fn compare_hand_block(
+        &self,
+        expected_hand: &[u8],
+        replacement_hand: &[u8],
+        expected_entity: &crate::content::EntitySnapshot,
+        replacement_entity: &[u8],
+    ) -> bool {
+        if !self.with_item
+            || self.api.size
+                < std::mem::offset_of!(abi::InteractionV1, compare_hand_block) + size_of::<usize>()
+        {
+            return false;
+        }
+        let cell = abi::ContentEntityEdit {
+            position: self.position,
+            state: expected_entity.state,
+            incarnation: expected_entity.incarnation,
+            expected: abi::Str::new(&expected_entity.nbt),
+            replacement: abi::Str::new(replacement_entity),
+        };
+        // SAFETY: the appended field is size checked and all arguments are borrowed for this call.
+        unsafe {
+            ((&raw const (*self.api.ptr).compare_hand_block).read())(
+                self.raw_player,
+                self.stack.raw,
+                abi::Str::new(expected_hand),
+                abi::Str::new(replacement_hand),
+                &cell,
+            )
+        }
+    }
+
     /// Add food exhaustion to the player who clicked the block.
     pub fn add_exhaustion(&self, amount: f32) {
         if self.api.size
@@ -1164,6 +1238,18 @@ impl Interaction {
             InteractionExtension::PreActions => (
                 std::mem::offset_of!(abi::InteractionV1, on_pre_attack),
                 "moddedmc:interaction.pre_actions",
+            ),
+            InteractionExtension::HandBlockTransaction => (
+                std::mem::offset_of!(abi::InteractionV1, compare_hand_block),
+                "moddedmc:interaction.compare_hand_block",
+            ),
+            InteractionExtension::HandEntityTransaction => (
+                std::mem::offset_of!(abi::InteractionV1, compare_hand_entity),
+                "moddedmc:interaction.compare_hand_entity",
+            ),
+            InteractionExtension::HandArchiveTransaction => (
+                std::mem::offset_of!(abi::InteractionV1, stack_write_journaled),
+                "moddedmc:interaction.stack_write_journaled",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1603,6 +1689,47 @@ impl UseOnBlock<'_> {
 }
 
 impl Stack<'_> {
+    /// Replace this physical hand and a registered saved-data owner in one
+    /// durable decision. Supported during content block use with a hand and
+    /// immediate or phased content item use. Both full images must change.
+    /// Plan from the original stack without mutating it first; empty stack
+    /// bytes clear the hand. The host mirrors the committed hand and consumes
+    /// the callback. Do not write either participant separately.
+    pub fn write_journaled(
+        &mut self,
+        world: World<'_>,
+        player: Entity<'_>,
+        stack: crate::player_transactions::StackEdit<'_>,
+        key: crate::saved_data::Key,
+        expected_archive: Option<&[u8]>,
+        replacement_archive: &[u8],
+    ) -> bool {
+        if Interaction(self.api)
+            .require_extension(InteractionExtension::HandArchiveTransaction)
+            .is_err()
+        {
+            return false;
+        }
+        let archive = abi::OutputArchiveEdit {
+            key: key.0,
+            expected_present: expected_archive.is_some(),
+            expected: abi::Str::new(expected_archive.unwrap_or_default()),
+            replacement: abi::Str::new(replacement_archive),
+        };
+        // SAFETY: the appended field is size checked; the handles and images
+        // are borrowed for this synchronous call.
+        unsafe {
+            ((&raw const (*self.api.ptr).stack_write_journaled).read())(
+                world.raw(),
+                player.raw(),
+                self.raw,
+                abi::Str::new(stack.expected),
+                abi::Str::new(stack.replacement),
+                &raw const archive,
+            )
+        }
+    }
+
     pub(crate) const fn raw(&mut self) -> abi::StackRef {
         self.raw
     }

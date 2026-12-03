@@ -12,6 +12,37 @@ use crate::{
 pub use abi::{FoodInfo, HungerInfo, ToolInfo};
 pub use abi::{ItemDisplay, MAX_STACK_BYTES, StackInfo};
 
+#[derive(Clone, Copy)]
+pub struct JournaledGroundTake(&'static abi::JournaledGroundTakeV1);
+
+pub fn require_journaled_ground_take() -> Result<JournaledGroundTake, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v1 table.
+    unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundTake)
+}
+
+impl JournaledGroundTake {
+    /// Transfer one item into a durable saved-data stack. Empty destination
+    /// bytes mean an initialized empty key. A successful call owns the credit;
+    /// read the key rather than applying a second increment locally.
+    pub fn take_one(
+        self,
+        entity: Entity<'_>,
+        destination: crate::saved_data::Key,
+        expected: &[u8],
+        expected_destination: &[u8],
+    ) -> bool {
+        // SAFETY: the entity and both preimages are borrowed for the call.
+        unsafe {
+            (self.0.take_one)(
+                entity.raw(),
+                destination.0,
+                abi::Str::new(expected),
+                abi::Str::new(expected_destination),
+            )
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PotionEffect {
     pub id: String,
@@ -118,6 +149,49 @@ pub fn require() -> Result<ItemStacks, InterfaceUnavailable> {
     // release are read only after `upto` checks the host's copy reaches them.
     unsafe { InterfacePrefix::require(abi::ITEM_STACKS, 1, abi::ITEM_STACKS_V1_BASE_SIZE) }
         .map(ItemStacks)
+}
+
+/// Opt-in durable ground drops from a registered saved-data owner.
+#[derive(Clone, Copy)]
+pub struct ArchiveSpawn(&'static abi::GroundArchiveSpawnV1);
+
+pub fn require_archive_spawn() -> Result<ArchiveSpawn, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v1 table.
+    unsafe { require_interface(abi::GROUND_ARCHIVE_SPAWN, 1) }.map(ArchiveSpawn)
+}
+
+impl ArchiveSpawn {
+    /// Commit the exact source archive debit and queue one persistent item entity.
+    /// The caller owns accounting in the opaque archive image. True means the
+    /// drop is durably queued, not necessarily visible yet. Do not debit again.
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        position: [f64; 3],
+        motion: [f64; 3],
+        offered: &[u8],
+        key: crate::saved_data::Key,
+        archive_before: &[u8],
+        archive_after: &[u8],
+    ) -> bool {
+        let archive = abi::OutputArchiveEdit {
+            key: key.0,
+            expected_present: true,
+            expected: abi::Str::new(archive_before),
+            replacement: abi::Str::new(archive_after),
+        };
+        // SAFETY: the world and borrowed stack and archive bytes live through the call.
+        unsafe {
+            (self.0.spawn)(
+                world.raw(),
+                abi::Vec3(position),
+                abi::Vec3(motion),
+                abi::Str::new(offered),
+                &raw const archive,
+            )
+        }
+    }
 }
 
 impl ItemStacks {

@@ -13,7 +13,7 @@ use moddedmc_api::{
         SET_HEAD_YAW, SET_MOTION, SET_YAW,
     },
     mob_ai::goal_phase,
-    mobs::PLAYER_INPUT_JUMP,
+    mobs::{PLAYER_INPUT_JUMP, PLAYER_INPUT_SPRINT},
     player_actions::{ACTION_PRESSED, ACTION_RELEASED},
     tick_count,
 };
@@ -295,6 +295,7 @@ struct State {
     next: u64,
     ready: [u64; 7],
     last_hurt: Option<i32>,
+    next_roost_poll: u64,
     linger: u16,
     water_history: WaterHistory,
     left_claw: bool,
@@ -991,7 +992,7 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
     let saved = Saved::load(mob);
     let in_water = wet(world, mob, view.position);
     if action == "moddedmc:mounted_use" {
-        state(mob, |s| s.key_pitch = phase == ACTION_PRESSED);
+        state(mob, |s| s.key_pitch = phase != ACTION_RELEASED);
         return;
     }
     if matches!(action, "ascend" | "descend" | "accelerate") {
@@ -1336,6 +1337,8 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     }
     let now = tick_count();
     let in_water = wet(world, mob, view.position);
+    let keys = mobs.player_input(rider).unwrap_or(0);
+    let space_down = keys & PLAYER_INPUT_JUMP != 0;
     let mut s = snapshot(mob);
     if let Some(g) = s.guard {
         state(mob, |s| {
@@ -1379,11 +1382,14 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             view.on_ground,
             in_water,
             !locked && s.dash.is_none(),
-            mobs.player_input(rider).unwrap_or(0) & PLAYER_INPUT_JUMP != 0,
+            space_down,
         );
     });
     s = snapshot(mob);
-    let accelerating = s.accelerate;
+    let barrage = s
+        .active
+        .is_some_and(|r| r.attack == Attack::Barrage && now < r.end);
+    let accelerating = !barrage && (s.accelerate || keys & PLAYER_INPUT_SPRINT != 0);
     let happiness = taming::happiness(mob).unwrap_or(100);
     let multiplier = match happiness {
         61.. => 1.0,
@@ -1412,19 +1418,15 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     } else if locked {
         [0.0; 3]
     } else if in_water {
+        let up = s.ascend || space_down;
         let speed = crate::dragon_config::extra("varasuchus", "swim_speed", 1.45).max(0.0)
             * if accelerating { 1.6 } else { 1.0 };
-        let pitch = f64::from(rider_swim_pitch(
-            s.key_pitch,
-            s.ascend,
-            s.descend,
-            look.pitch,
-        ))
-        .to_radians();
+        let pitch =
+            f64::from(rider_swim_pitch(s.key_pitch, up, s.descend, look.pitch)).to_radians();
         state(mob, |s| {
             let raw = swim_visual_target(
                 s.key_pitch,
-                s.ascend,
+                up,
                 s.descend,
                 look.pitch,
                 input.input[0].abs() > 0.01 || input.input[2].abs() > 0.01,
@@ -1447,7 +1449,7 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             (view.motion[i] + (desired[i] - view.motion[i]) * 0.28)
                 * if i == 1 { 0.96 } else { 0.94 }
         });
-        if s.ascend {
+        if up {
             result[1] = (result[1] + 0.12 * speed).min(speed * 0.8);
         } else if s.descend {
             result[1] = (result[1] - 0.12 * speed).max(-speed * 0.8);
@@ -1577,35 +1579,41 @@ pub(crate) fn visual_angles(
     view: EntityView,
 ) -> (f64, f64, f64) {
     let swimming = wet(world, mob, view.position);
-    let passenger = MOBS
-        .get()
-        .and_then(|mobs| mobs.passengers(mob).first().copied());
+    let mobs = MOBS.get();
+    let passenger = mobs.and_then(|mobs| mobs.passengers(mob).first().copied());
     let player = passenger.and_then(|id| {
         ENTITIES
             .get()?
             .with_entity(world, id, |other| {
                 let look = other.view()?;
-                (look.kind & ENTITY_PLAYER != 0)
-                    .then_some((look.pitch, taming::is_owner(mob, other)))
+                (look.kind & ENTITY_PLAYER != 0).then(|| {
+                    let keys = mobs.and_then(|mobs| mobs.player_input(other)).unwrap_or(0);
+                    (
+                        look.pitch,
+                        taming::is_owner(mob, other),
+                        keys & PLAYER_INPUT_JUMP != 0,
+                    )
+                })
             })
             .flatten()
     });
     let mut pitch = 0.0;
     state(mob, |s| {
         let locked = s.controls_locked(tick_count());
+        let up = s.ascend || player.is_some_and(|(_, _, space_down)| space_down);
         s.swim_visual.orientation(
             view.yaw,
             swimming,
             locked,
-            player.is_some_and(|(_, owner)| owner),
-            s.ascend,
+            player.is_some_and(|(_, owner, _)| owner),
+            up,
             s.descend,
         );
         if swimming && !locked {
-            if let Some((mouse, _)) = player {
+            if let Some((mouse, _, _)) = player {
                 let raw = swim_visual_target(
                     s.key_pitch,
-                    s.ascend,
+                    up,
                     s.descend,
                     mouse,
                     s.last_forward.abs() > 0.01 || s.last_strafe.abs() > 0.01,
@@ -1837,8 +1845,75 @@ fn target_at(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<([f64; 3], f6
     })?
 }
 
+const ROOST_DEFENSE: u8 = 4;
+
+fn roost_intruder_eligible(player: bool, game_mode: Option<i32>, inside: bool) -> bool {
+    player && matches!(game_mode, Some(0 | 2)) && inside
+}
+
+fn roost_intruder(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
+    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
+        return false;
+    };
+    entities.with_entity(world, id, |other| {
+        enemy(world, mob, other)
+            && other.view().is_some_and(|view| {
+                roost_intruder_eligible(
+                    view.kind & ENTITY_PLAYER != 0,
+                    mobs.game_mode(other),
+                    crate::roost::inside_structure(world, mob, view.position),
+                )
+            })
+    }) == Some(true)
+}
+
+fn recent_attacker(mob: Entity<'_>, id: i32) -> bool {
+    MOB_AI
+        .get()
+        .and_then(|ai| ai.last_hurt_by(mob))
+        .is_some_and(|(attacker, stamp)| {
+            attacker == id
+                && stamp > 0
+                && mob
+                    .age()
+                    .is_some_and(|now| (0..600).contains(&now.saturating_sub(stamp)))
+        })
+}
+
+fn roost_retains(priority: u8, suspended: bool, recent: bool, intruder: bool) -> bool {
+    if priority == ROOST_DEFENSE {
+        intruder
+    } else {
+        !suspended || (priority == 3 && recent)
+    }
+}
+
+#[test]
+fn roost_defense_filters_players_and_retains_only_valid_defense() {
+    assert!(roost_intruder_eligible(true, Some(0), true));
+    assert!(roost_intruder_eligible(true, Some(2), true));
+    assert!(!roost_intruder_eligible(true, Some(1), true));
+    assert!(!roost_intruder_eligible(true, Some(3), true));
+    assert!(!roost_intruder_eligible(false, Some(0), true));
+    assert!(!roost_intruder_eligible(true, Some(0), false));
+    assert!(roost_retains(ROOST_DEFENSE, true, false, true));
+    assert!(!roost_retains(ROOST_DEFENSE, false, false, false));
+    assert!(roost_retains(3, true, true, false));
+    assert!(!roost_retains(3, true, false, false));
+    assert!(!roost_retains(7, true, true, true));
+    assert!(roost_retains(7, false, false, false));
+}
+
 fn retained(world: World<'_>, mob: Entity<'_>, id: i32, at: [f64; 3], target: [f64; 3]) -> bool {
     let priority = crate::senses::ground_target_priority(mob);
+    if !roost_retains(
+        priority,
+        crate::roost::suspends_wandering(world, mob),
+        priority == 3 && recent_attacker(mob, id),
+        priority == ROOST_DEFENSE && wild_aggression(mob) && roost_intruder(world, mob, id),
+    ) {
+        return false;
+    }
     let range = mob
         .attribute_value("minecraft:follow_range")
         .unwrap_or(32.0)
@@ -1905,6 +1980,7 @@ fn nearest(
 }
 
 /// VarasuchusTargetingBehaviour: owner defense, retaliation, wild baby defense and hunting.
+#[allow(clippy::too_many_lines)]
 pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
@@ -1952,14 +2028,17 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && let Some((id, stamp)) = ai.last_hurt_by(mob)
         && s.last_hurt != Some(stamp)
         && usable(id)
-        && (!defending_roost
-            || (stamp > 0
-                && mob
-                    .age()
-                    .is_some_and(|now| (0..600).contains(&now.saturating_sub(stamp)))))
+        && (!defending_roost || recent_attacker(mob, id))
     {
         state(mob, |s| s.last_hurt = Some(stamp));
         found = Some((id, 3, true));
+    }
+    if found.is_none() && wild_aggression(mob) && tick_count() >= s.next_roost_poll {
+        state(mob, |s| s.next_roost_poll = tick_count() + 11);
+        found = crate::senses::recognized_player(world, mob, |id| {
+            usable(id) && roost_intruder(world, mob, id)
+        })
+        .map(|id| (id, ROOST_DEFENSE, false));
     }
     if found.is_none()
         && !defending_roost
@@ -1997,7 +2076,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 s.baby_protection_target = marked;
             });
         }
-    } else if protecting {
+    } else if protecting && crate::senses::ground_target_priority(mob) != ROOST_DEFENSE {
         ai.set_target(world, mob, None);
         clear_baby_protection(mob);
     } else if !defending_roost
@@ -2008,7 +2087,12 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         let at = view.position;
         if hunger::level(mob) <= 60
             && (tick_count() / 10).is_multiple_of(8)
-            && let Some(id) = nearest(world, mob, at, 32.0, is_prey)
+            && let Some(id) = nearest(world, mob, at, 32.0, |other| {
+                is_prey(other)
+                    && other
+                        .view()
+                        .is_some_and(|v| crate::roost::allows_wander_target(world, mob, v.position))
+            })
             && crate::senses::choose_ground_target(world, mob, id, 7, false, s.active.is_some())
         {
             state(mob, |s| {
@@ -2256,6 +2340,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     // The upstream brain runs pursuit independently of its 32-block attack
     // behaviour. Keep moving while a committed target remains retained.
     let valid = eligible(mob)
+        && !crate::roost::outside_territory(world, mob)
         && target.is_some_and(|(id, (p, _, _))| retained(world, mob, id, view.position, p));
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => {

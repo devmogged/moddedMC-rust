@@ -98,6 +98,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_beacon_color,
     on_native_block_loot,
     on_neighbor_shape,
+    set_model_tint,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -214,6 +215,11 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     set_biome_section,
     safe_landing_y,
     block_solid_render,
+    break_block_as_entity,
+    write_entity_archive,
+    compare_replace_content_entity_archive,
+    compare_content_entity_archive,
+    has_named_structure_piece_at,
 };
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
@@ -387,6 +393,27 @@ fn structure_piece_query_rejects_missing_world() {
         unsafe { has_structure_piece_at(ptr::null(), Pos::default()) },
         -1
     );
+}
+
+unsafe extern "C" fn has_named_structure_piece_at(raw: WorldRef, pos: Pos, name: Str) -> i32 {
+    use pumpkin_data::structures::StructureKeys;
+
+    // SAFETY: the world and name are borrowed for this call.
+    let (Some(world), Some(key)) = (unsafe { (world(raw), StructureKeys::from_name(name.str())) })
+    else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    if world.get_block_state_id_if_loaded(&pos).is_none() {
+        return -1;
+    }
+    i32::from(
+        world
+            .level
+            .world_gen
+            .load()
+            .has_structure_piece_at(pos, &[key]),
+    )
 }
 
 unsafe extern "C" fn biome_water_color(raw: WorldRef, pos: Pos) -> i32 {
@@ -1128,6 +1155,8 @@ pub struct Registration {
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
     item_input: Option<abi::ItemInputFn>,
+    item_insert_plan: Option<abi::ContainerInsertPlanFn>,
+    item_extract_plan: Option<abi::ContainerExtractPlanFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     random_tick: Option<abi::ContentRandomTick>,
@@ -1136,6 +1165,7 @@ pub struct Registration {
     fire: Option<content::BlockFire>,
     copper_stage: Option<usize>,
     copper_ids: Option<[String; 8]>,
+    model_tints: std::collections::BTreeMap<u8, content_pack::ModelTint>,
 }
 
 pub struct ItemRegistration {
@@ -1165,6 +1195,7 @@ pub struct RegisteredState {
     comparator_output: Option<u8>,
     luminance: Option<u8>,
     face_support: Option<u8>,
+    predicates: Option<content::StatePredicates>,
     water_fill: Option<bool>,
     pub physical: &'static BlockState,
     pub(crate) shape: Vec<pumpkin_util::math::boundingbox::BoundingBox>,
@@ -1187,6 +1218,8 @@ struct RuntimeBlock {
     native_placement: Option<NativePlacement>,
     random_tick: Option<abi::ContentRandomTick>,
     item_input: Option<abi::ItemInputFn>,
+    item_insert_plan: Option<abi::ContainerInsertPlanFn>,
+    item_extract_plan: Option<abi::ContainerExtractPlanFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     landing_damage_multiplier: Option<f32>,
@@ -1492,6 +1525,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
             comparator_output: None,
             luminance: None,
             face_support: None,
+            predicates: None,
             water_fill: None,
             physical,
             shape,
@@ -1526,6 +1560,8 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         native_placement: None,
         random_tick: None,
         item_input: None,
+        item_insert_plan: None,
+        item_extract_plan: None,
         item_output: None,
         item_output_candidates: None,
         physics: None,
@@ -1533,6 +1569,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         fire: None,
         copper_stage: None,
         copper_ids: None,
+        model_tints: std::collections::BTreeMap::new(),
     });
     code::OK
 }
@@ -1571,6 +1608,52 @@ unsafe extern "C" fn add_item_output(
         return code::DUPLICATE_ID;
     }
     block.item_output = Some((slots, take));
+    code::OK
+}
+
+pub unsafe extern "C" fn add_item_insert_plan(
+    reg: Reg,
+    block: Str,
+    plan: abi::ContainerInsertPlanFn,
+) -> i32 {
+    if reg.is_null() || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and the id are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), block.str()) };
+    let Some(block) = staging.content.iter_mut().find(|entry| entry.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.item_insert_plan.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    if block.item_input.is_none() {
+        return code::INVALID_DEFINITION;
+    }
+    block.item_insert_plan = Some(plan);
+    code::OK
+}
+
+pub unsafe extern "C" fn add_item_extract_plan(
+    reg: Reg,
+    block: Str,
+    plan: abi::ContainerExtractPlanFn,
+) -> i32 {
+    if reg.is_null() || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and the id are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), block.str()) };
+    let Some(block) = staging.content.iter_mut().find(|entry| entry.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.item_extract_plan.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    if block.item_output.is_none() {
+        return code::INVALID_DEFINITION;
+    }
+    block.item_extract_plan = Some(plan);
     code::OK
 }
 
@@ -1714,7 +1797,79 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     size: size_of::<abi::BlockPhysicsV1>(),
     set: set_block_physics,
     set_landing_damage_multiplier,
+    set_state_predicates,
 };
+
+fn decode_state_predicates(
+    piston: u8,
+    opacity: u8,
+    mask: u8,
+    values: u8,
+) -> Option<content::StatePredicates> {
+    use pumpkin_data::block_state::PistonBehavior;
+    if (opacity > 15 && opacity != 255) || mask & !15 != 0 || values & !mask != 0 {
+        return None;
+    }
+    let piston = match piston {
+        0 => Some(PistonBehavior::Normal),
+        1 => Some(PistonBehavior::Destroy),
+        2 => Some(PistonBehavior::Block),
+        3 => Some(PistonBehavior::Ignore),
+        4 => Some(PistonBehavior::PushOnly),
+        255 => None,
+        _ => return None,
+    };
+    let flag = |bit| (mask & bit != 0).then_some(values & bit != 0);
+    Some(content::StatePredicates {
+        piston,
+        opacity: (opacity != 255).then_some(opacity),
+        solid: flag(1),
+        conductor: flag(2),
+        solid_render: flag(4),
+        can_occlude: flag(8),
+    })
+}
+
+#[test]
+fn state_predicate_abi_validates_independent_values() -> Result<(), &'static str> {
+    let predicates = decode_state_predicates(1, 15, 15, 13).ok_or("valid predicates rejected")?;
+    assert_eq!(
+        predicates.piston,
+        Some(pumpkin_data::block_state::PistonBehavior::Destroy)
+    );
+    assert_eq!(predicates.opacity, Some(15));
+    assert_eq!(predicates.solid, Some(true));
+    assert_eq!(predicates.conductor, Some(false));
+    assert_eq!(predicates.solid_render, Some(true));
+    assert_eq!(predicates.can_occlude, Some(true));
+    assert!(decode_state_predicates(5, 15, 0, 0).is_none());
+    assert!(decode_state_predicates(255, 16, 0, 0).is_none());
+    assert!(decode_state_predicates(255, 255, 16, 0).is_none());
+    assert!(decode_state_predicates(255, 255, 0, 1).is_none());
+    Ok(())
+}
+unsafe extern "C" fn set_state_predicates(
+    reg: Reg,
+    id: Str,
+    piston: u8,
+    opacity: u8,
+    mask: u8,
+    values: u8,
+) -> i32 {
+    let Some(predicates) = decode_state_predicates(piston, opacity, mask, values) else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: registration and selector are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(state) = staged_exact_state(&mut staging.content, id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if state.predicates.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    state.predicates = Some(predicates);
+    code::OK
+}
 
 unsafe extern "C" fn set_landing_damage_multiplier(reg: Reg, id: Str, multiplier: f32) -> i32 {
     if RUNTIME.get().is_some() {
@@ -1963,6 +2118,50 @@ unsafe extern "C" fn set_block_material(
         hardness,
         map_color,
     });
+    code::OK
+}
+
+unsafe extern "C" fn set_model_tint(
+    reg: Reg,
+    id: Str,
+    index: u8,
+    kind: u8,
+    rgb: u32,
+    item_rgb: u32,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the id is borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    register_model_tint(&mut staging.content, id, index, kind, rgb, item_rgb)
+}
+
+fn register_model_tint(
+    blocks: &mut [Registration],
+    id: &str,
+    index: u8,
+    kind: u8,
+    rgb: u32,
+    item_rgb: u32,
+) -> i32 {
+    if kind > 3 || rgb > 0xFF_FFFF || item_rgb > 0xFF_FFFF {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(block) = blocks.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.model_tints.contains_key(&index) {
+        return code::DUPLICATE_ID;
+    }
+    block.model_tints.insert(
+        index,
+        content_pack::ModelTint {
+            kind,
+            rgb,
+            item_rgb,
+        },
+    );
     code::OK
 }
 
@@ -2778,6 +2977,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let mut corner_carriers = crate::content_stairs::corner_carriers();
     let mut assigned = HashMap::new();
     let mut beacon_carriers = HashMap::new();
+    let mut model_tint_carriers = HashMap::new();
     let mut definitions = Vec::with_capacity(blocks.len());
     let mut order: Vec<_> = (0..blocks.len()).collect();
     // Reserve distinct carriers for tinted states first. The roof cubes can supply
@@ -2856,6 +3056,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 visual.x.rem_euclid(360),
                 visual.y.rem_euclid(360),
                 visual.beacon_color,
+                block.model_tints.clone(),
             );
             let (carrier, replacement) = if let Some(carrier) = ladder_carrier {
                 crate::content_ladders::allocate(state.physical.id, carrier)
@@ -2926,11 +3127,32 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 return Err(io::Error::other("beacon color requires a reserved carrier"));
             }
             check_beacon_carrier(&mut beacon_carriers, carrier, visual.beacon_color)?;
+            if !block.model_tints.is_empty()
+                && (carrier == replacement
+                    || visual.model.is_empty()
+                    || !visual.rotating_model.is_empty()
+                    || visual.pane
+                    || visual.wall.is_some())
+            {
+                return Err(io::Error::other(
+                    "model tint requires a reserved block-model carrier",
+                ));
+            }
+            if model_tint_carriers
+                .entry(carrier)
+                .or_insert_with(|| block.model_tints.clone())
+                != &block.model_tints
+            {
+                return Err(io::Error::other(
+                    "custom model tints exceed distinct carrier slots",
+                ));
+            }
             states.push(StateDefinition {
                 properties: state.properties.clone(),
                 physical: state.physical,
                 luminance: state.luminance,
                 face_support: state.face_support,
+                predicates: state.predicates.clone().unwrap_or_default(),
                 water_fill: state.water_fill,
                 random_ticks: block.random_tick.is_some()
                     || matches!(block.copper_stage, Some(0..=2)),
@@ -3158,6 +3380,8 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 native_placement: block.native_placement,
                 random_tick: block.random_tick,
                 item_input: block.item_input,
+                item_insert_plan: block.item_insert_plan,
+                item_extract_plan: block.item_extract_plan,
                 item_output: block.item_output,
                 item_output_candidates: block.item_output_candidates,
                 landing_damage_multiplier: block.landing_damage_multiplier,
@@ -3171,6 +3395,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         assets.push(content_pack::BlockAssets {
             id: block.id,
             item_model: block.item_model,
+            model_tints: block.model_tints,
             states: block.states.into_iter().map(|state| state.visual).collect(),
         });
     }
@@ -3433,6 +3658,14 @@ fn placement_context(
 
 fn item_input(block: &Block) -> Option<abi::ItemInputFn> {
     RUNTIME.get()?.blocks.get(&block.id.as_u16())?.item_input
+}
+
+pub fn item_insert_plan(block: &Block) -> Option<abi::ContainerInsertPlanFn> {
+    runtime_block(block.id)?.item_insert_plan
+}
+
+pub fn item_extract_plan(block: &Block) -> Option<abi::ContainerExtractPlanFn> {
+    runtime_block(block.id)?.item_extract_plan
 }
 
 fn runtime_block(id: BlockId) -> Option<&'static RuntimeBlock> {
@@ -4266,6 +4499,7 @@ fn update_overlay_clip(overlay: &mut Overlay, clip: &str) {
     clip.clone_into(&mut overlay.clip);
 }
 
+#[allow(clippy::too_many_lines)]
 fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
     if world.players.load().is_empty() {
         let displays = lock(&WORLDS)
@@ -4334,14 +4568,21 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
                 // New trackers receive the initial non-default metadata when they pair.
                 display.get_entity().synched_data.clear_dirty();
             }
-            world.spawn_entity_non_save(display.clone());
-            Overlay {
+            let mut overlay = Overlay {
                 entity: display,
                 phase: 0.0,
                 state,
                 moving: true,
                 clip: String::new(),
-            }
+            };
+            // Initial trackers must receive the transition clip with the model,
+            // rather than briefly rendering the destination's idle pose.
+            update_overlay_clip(
+                &mut overlay,
+                animations.get(&pos).map_or("", String::as_str),
+            );
+            world.spawn_entity_non_save(overlay.entity.clone());
+            overlay
         });
         update_overlay_clip(overlay, animations.get(&pos).map_or("", String::as_str));
         if model.bounded {
@@ -4513,6 +4754,13 @@ unsafe extern "C" fn content_entity_snapshot(
     else {
         return false;
     };
+    if world.level.cancel_token.is_cancelled()
+        || world
+            .get_block_state_id_if_loaded(&block_pos(pos))
+            .is_none()
+    {
+        return false;
+    }
     let Some((current, identity, nbt)) = world.content_entity_snapshot(&block_pos(pos)) else {
         return false;
     };
@@ -4548,10 +4796,102 @@ unsafe extern "C" fn compare_content_entity(
     };
     let state = BlockStateId::from_runtime_id(state);
     match (world, state, expected, replacement) {
-        (Some(world), Some(state), Some(expected), Some(replacement)) => world
-            .compare_content_entity(&block_pos(pos), state, incarnation, &expected, &replacement),
+        (Some(world), Some(state), Some(expected), Some(replacement))
+            if !world.level.cancel_token.is_cancelled() =>
+        {
+            world.compare_content_entity(
+                &block_pos(pos),
+                state,
+                incarnation,
+                &expected,
+                &replacement,
+            )
+        }
         _ => false,
     }
+}
+
+pub fn commit_content_entity_archive(
+    path: &Path,
+    archive: crate::menu_checkpoint::transfer::Edit,
+    cell: crate::menu_checkpoint::transfer::Edit,
+    storage: &mut impl crate::menu_checkpoint::transfer::Storage,
+) -> crate::saved_data::TransferOutcome {
+    let transfer = crate::menu_checkpoint::transfer::Transfer {
+        id: uuid::Uuid::new_v4(),
+        edits: vec![archive, cell],
+    };
+    crate::saved_data::commit_persisted_archive_transfer(path, &transfer, storage)
+}
+
+fn journal_content_entity_archive(
+    world: &World,
+    cell: &abi::ContentEntityEdit,
+    archive: &abi::OutputArchiveEdit,
+) -> Option<()> {
+    use crate::menu_checkpoint::{
+        self,
+        transfer::block::{BlockStorage, LiveCellStorage},
+    };
+    use crate::saved_data::{self, TransferOutcome};
+    use pumpkin_core::world::BlockCellSnapshot;
+
+    if cell.incarnation == 0 || saved_data::external_checkpoint().is_some() {
+        return None;
+    }
+    let state = BlockStateId::from_runtime_id(cell.state)?;
+    let before = BlockCellSnapshot {
+        state,
+        incarnation: cell.incarnation,
+        entity: Some(crate::block_output::optional_entity(cell.expected)??),
+    };
+    let after = crate::block_output::optional_entity(cell.replacement)??;
+    let archive = crate::block_output::archive_edit(archive)?;
+    let server = world.server.upgrade()?;
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let position = block_pos(cell.position);
+    let pos = [position.0.x, position.0.y, position.0.z];
+    let root = &world.level.level_folder.root_folder;
+    let path = saved_data::world_save_path(world);
+    let gate = world.try_entity_checkpoint()?;
+    let ((), change) = world.with_block_checkpoint(&gate, position, |checkpoint| {
+        let (mut storage, edit) = LiveCellStorage::prepare(
+            &server,
+            checkpoint,
+            dimension,
+            pos,
+            before,
+            state,
+            Some(after),
+            BlockStorage {
+                server: &server,
+                root,
+            },
+        )?;
+        match commit_content_entity_archive(&path, archive, edit?, &mut storage) {
+            TransferOutcome::Rejected(_) => None,
+            TransferOutcome::Applied => Some(()),
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("content entity archive compare requires recovery")
+            }
+        }
+    })?;
+    debug_assert!(change.is_none());
+    Some(())
+}
+
+unsafe extern "C" fn compare_content_entity_archive(
+    raw: WorldRef,
+    cell: *const abi::ContentEntityEdit,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: the ABI borrows the world and both descriptors for this call.
+    let (Some(world), Some(cell), Some(archive)) =
+        (unsafe { (world(raw), cell.as_ref(), archive.as_ref()) })
+    else {
+        return false;
+    };
+    journal_content_entity_archive(world, cell, archive).is_some()
 }
 
 unsafe extern "C" fn compare_replace_content_entity(
@@ -4575,6 +4915,9 @@ unsafe extern "C" fn compare_replace_content_entity(
     else {
         return false;
     };
+    if world.level.cancel_token.is_cancelled() {
+        return false;
+    }
     let replacement = if replacement.len == 0 {
         None
     } else {
@@ -4592,6 +4935,180 @@ unsafe extern "C" fn compare_replace_content_entity(
         destination,
         replacement.as_ref(),
     )
+}
+
+pub fn commit_content_entity_replacement(
+    path: &Path,
+    archive: crate::menu_checkpoint::transfer::Edit,
+    cell: crate::menu_checkpoint::transfer::Edit,
+    storage: &mut impl crate::menu_checkpoint::transfer::Storage,
+) -> crate::saved_data::TransferOutcome {
+    let transfer = crate::menu_checkpoint::transfer::Transfer {
+        id: uuid::Uuid::new_v4(),
+        edits: vec![archive, cell],
+    };
+    crate::saved_data::commit_persisted_archive_transfer(path, &transfer, storage)
+}
+
+fn journal_content_entity_replacement(
+    world: &World,
+    cell: &abi::OutputCellEdit,
+    archive: &abi::OutputArchiveEdit,
+) -> Option<()> {
+    use crate::menu_checkpoint::{
+        self,
+        transfer::block::{BlockStorage, LiveCellStorage},
+    };
+    use crate::saved_data::{self, TransferOutcome};
+    use pumpkin_core::world::BlockCellSnapshot;
+
+    if cell.incarnation == 0 || saved_data::external_checkpoint().is_some() {
+        return None;
+    }
+    let state = BlockStateId::from_runtime_id(cell.state)?;
+    let destination = BlockStateId::from_runtime_id(cell.replacement_state)?;
+    if state == destination {
+        return None;
+    }
+    let before = BlockCellSnapshot {
+        state,
+        incarnation: cell.incarnation,
+        entity: Some(crate::block_output::optional_entity(cell.expected)??),
+    };
+    let after = crate::block_output::optional_entity(cell.replacement)?;
+    let archive = crate::block_output::archive_edit(archive)?;
+    let server = world.server.upgrade()?;
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let position = block_pos(cell.position);
+    let pos = [position.0.x, position.0.y, position.0.z];
+    let root = &world.level.level_folder.root_folder;
+    let path = saved_data::world_save_path(world);
+    let gate = world.try_entity_checkpoint()?;
+    let ((), change) = world.with_block_checkpoint(&gate, position, |checkpoint| {
+        let (mut storage, edit) = LiveCellStorage::prepare(
+            &server,
+            checkpoint,
+            dimension,
+            pos,
+            before,
+            destination,
+            after,
+            BlockStorage {
+                server: &server,
+                root,
+            },
+        )?;
+        match commit_content_entity_replacement(&path, archive, edit?, &mut storage) {
+            TransferOutcome::Rejected(_) => None,
+            TransferOutcome::Applied => Some(()),
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("content entity replacement requires recovery")
+            }
+        }
+    })?;
+    drop(gate);
+    if let Some(change) = change {
+        change.publish(world);
+    }
+    Some(())
+}
+
+unsafe extern "C" fn compare_replace_content_entity_archive(
+    raw: WorldRef,
+    cell: *const abi::OutputCellEdit,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: the ABI borrows the world and both descriptors for this call.
+    let (Some(world), Some(cell), Some(archive)) =
+        (unsafe { (world(raw), cell.as_ref(), archive.as_ref()) })
+    else {
+        return false;
+    };
+    journal_content_entity_replacement(world, cell, archive).is_some()
+}
+
+pub fn commit_entity_write_archive(
+    path: &Path,
+    archive: crate::menu_checkpoint::transfer::Edit,
+    cell: crate::menu_checkpoint::transfer::Edit,
+    storage: &mut impl crate::menu_checkpoint::transfer::Storage,
+) -> crate::saved_data::TransferOutcome {
+    let transfer = crate::menu_checkpoint::transfer::Transfer {
+        id: uuid::Uuid::new_v4(),
+        edits: vec![archive, cell],
+    };
+    crate::saved_data::commit_persisted_archive_transfer(path, &transfer, storage)
+}
+
+fn journal_entity_write(
+    world: &World,
+    pos: Pos,
+    nbt: Str,
+    archive: &abi::OutputArchiveEdit,
+) -> Option<()> {
+    use crate::menu_checkpoint::{
+        self,
+        transfer::block::{BlockStorage, LiveCellStorage},
+    };
+    use crate::saved_data::{self, TransferOutcome};
+
+    if nbt.len > MAX_STATE_BYTES || saved_data::external_checkpoint().is_some() {
+        return None;
+    }
+    let mut replacement = crate::block_output::optional_entity(nbt)??;
+    let archive = crate::block_output::archive_edit(archive)?;
+    let server = world.server.upgrade()?;
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let position = block_pos(pos);
+    let coordinates = [position.0.x, position.0.y, position.0.z];
+    let root = &world.level.level_folder.root_folder;
+    let path = saved_data::world_save_path(world);
+    let gate = world.try_entity_checkpoint()?;
+    let ((), change) = world.with_block_checkpoint(&gate, position, |checkpoint| {
+        let before = checkpoint.snapshot()?;
+        let entity = before.entity.as_ref()?;
+        let id = entity.get_string("id")?;
+        replacement.put_string("id", id.to_owned());
+        replacement.put_int("x", coordinates[0]);
+        replacement.put_int("y", coordinates[1]);
+        replacement.put_int("z", coordinates[2]);
+        let state = before.state;
+        let (mut storage, edit) = LiveCellStorage::prepare(
+            &server,
+            checkpoint,
+            dimension,
+            coordinates,
+            before,
+            state,
+            Some(replacement),
+            BlockStorage {
+                server: &server,
+                root,
+            },
+        )?;
+        match commit_entity_write_archive(&path, archive, edit?, &mut storage) {
+            TransferOutcome::Rejected(_) => None,
+            TransferOutcome::Applied => Some(()),
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("content entity write requires recovery")
+            }
+        }
+    })?;
+    debug_assert!(change.is_none());
+    Some(())
+}
+
+unsafe extern "C" fn write_entity_archive(
+    raw: WorldRef,
+    pos: Pos,
+    nbt: Str,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: the world and archive descriptor are borrowed for this call.
+    let (Some(world), Some(archive)) = (unsafe { (world(raw), archive.as_ref()) }) else {
+        return false;
+    };
+    journal_entity_write(world, pos, nbt, archive).is_some()
 }
 
 unsafe extern "C" fn write_entity(raw: WorldRef, pos: Pos, nbt: Str) -> bool {
@@ -4932,6 +5449,77 @@ unsafe extern "C" fn destroy(raw: WorldRef, pos: Pos, drop: bool) -> bool {
         flags.insert(BlockFlags::SKIP_DROPS);
     }
     world.break_block_naturally(&pos, None, true, flags)
+}
+
+unsafe extern "C" fn break_block_as_entity(
+    raw: WorldRef,
+    source: abi::EntityRef,
+    pos: Pos,
+    expected: u32,
+    drop: bool,
+) -> i32 {
+    use pumpkin_core::{
+        plugin::api::events::entity::entity_change_block::EntityChangeBlockEvent,
+        world::game_event::GameEventContext,
+    };
+    use pumpkin_data::game_event::GameEvent;
+
+    // SAFETY: the world is borrowed for this synchronous call.
+    let Some(borrowed) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    // SAFETY: the entity is borrowed for this synchronous call.
+    let Some(source) = (unsafe { entity(source) }) else {
+        return -1;
+    };
+    let actor = source.get_entity();
+    let world = actor.world.load_full();
+    if !actor.is_alive() || !ptr::eq(borrowed, world.as_ref()) {
+        return -1;
+    }
+    let Some(expected) = BlockStateId::from_runtime_id(expected) else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    let Some(state) = world.get_block_state_id_if_loaded(&pos) else {
+        return -1;
+    };
+    if state != expected
+        || BlockState::from_id(state).is_air()
+        || !world.level_info.load().game_rules.mob_griefing
+    {
+        return 0;
+    }
+    let Some(server) = world.server.upgrade() else {
+        return -1;
+    };
+    let event = server.plugin_manager.fire_blocking(
+        &server,
+        EntityChangeBlockEvent::new(actor.entity_id, pos, "minecraft:air".to_owned()),
+    );
+    if event.cancelled
+        || world.get_block_state_id_if_loaded(&pos) != Some(expected)
+        || !world.level_info.load().game_rules.mob_griefing
+    {
+        return 0;
+    }
+    let mut flags = BlockFlags::NOTIFY_ALL;
+    if !drop {
+        flags.insert(BlockFlags::SKIP_DROPS);
+    }
+    // Native destruction delegates protected cells to their transactional break hook;
+    // a rejected hook must never fall through to ordinary removal.
+    if !world.break_block_naturally(&pos, None, true, flags) {
+        return 0;
+    }
+    world.emit_game_event_with_context(
+        GameEvent::BlockDestroy.name(),
+        pos.to_f64(),
+        &GameEventContext {
+            source_entity: Some(source),
+        },
+    );
+    1
 }
 
 unsafe extern "C" fn face_sturdy(raw: WorldRef, pos: Pos, face: u8) -> bool {
@@ -5334,6 +5922,9 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     on_item_explosion_immunity: crate::entities::on_item_explosion_immunity,
     entity_horizontal_collision,
     entity_in_wall,
+    teleport_with_passengers: crate::entities::teleport_with_passengers,
+    compare_data_archive: crate::entities::compare_data_archive,
+    discard_journaled: crate::entities::discard_journaled,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -5925,6 +6516,7 @@ mod tests {
                 physical: Block::STONE.default_state,
                 luminance: None,
                 face_support: None,
+                predicates: pumpkin_data::content::StatePredicates::default(),
                 water_fill: None,
                 random_ticks: false,
                 carrier: Block::NOTE_BLOCK.default_state.id,
@@ -5993,6 +6585,117 @@ mod tests {
         );
         drop(inventory);
         drop(cart);
+        server.shutdown().await;
+        drop(world);
+        drop(server);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[allow(clippy::too_many_lines)]
+    async fn entity_break_honors_veto_and_exact_state() -> Result<(), Box<dyn std::error::Error>> {
+        use moddedmc_api::abi::Pos;
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{
+            data::VanillaData,
+            entity::{Entity, EntityBase, living::LivingEntity},
+            plugin::{
+                BoxFuture, EventPriority, EventRwHandler,
+                api::events::entity::entity_change_block::EntityChangeBlockEvent,
+            },
+            server::Server,
+        };
+        use pumpkin_data::{BlockStateId, entity::EntityType};
+        use pumpkin_util::math::{vector2::Vector2, vector3::Vector3};
+        use pumpkin_world::{chunk::ChunkData, world::BlockFlags};
+        use std::{ptr, sync::Arc};
+        use uuid::Uuid;
+
+        struct Gate(i32);
+        impl EventRwHandler<EntityChangeBlockEvent> for Gate {
+            fn handle<'a>(
+                &'a self,
+                server: &'a Arc<Server>,
+                event: &'a mut EntityChangeBlockEvent,
+            ) -> BoxFuture<'a, ()> {
+                Box::pin(async move {
+                    assert_eq!(event.entity_id, self.0);
+                    assert_eq!(event.new_block, "minecraft:air");
+                    match event.block_pos.0.x {
+                        8 => event.cancelled = true,
+                        9 => {
+                            server.worlds.load()[0].set_block_state(
+                                &event.block_pos,
+                                Block::GLASS.default_state.id,
+                                BlockFlags::FORCE_STATE,
+                            );
+                        }
+                        _ => {}
+                    }
+                })
+            }
+        }
+        let root = std::env::temp_dir().join(format!("mmc-entity-break-{}", Uuid::new_v4()));
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        let chunk = ChunkData::empty_sync(0, 0);
+        let stone = Block::STONE.default_state.id;
+        for x in 8..=10 {
+            chunk.set_block_absolute_y(x, 64, 8, stone);
+        }
+        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
+        let actor = LivingEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(8.5, 65.0, 8.5),
+            &EntityType::ZOMBIE,
+        ));
+        server
+            .plugin_manager
+            .register_blocking::<EntityChangeBlockEvent, _>(
+                Arc::new(Gate(actor.get_entity().entity_id)),
+                EventPriority::Normal,
+                None,
+            );
+        let source: &dyn EntityBase = &actor;
+        let raw = ptr::from_ref(world.as_ref()).cast();
+        for (x, result, state) in [
+            (8, 0, stone),
+            (9, 0, Block::GLASS.default_state.id),
+            (10, 1, BlockStateId::AIR),
+        ] {
+            let pos = Pos { x, y: 64, z: 8 };
+            assert_eq!(
+                // SAFETY: both handles remain live throughout the synchronous break.
+                unsafe {
+                    super::break_block_as_entity(
+                        raw,
+                        ptr::from_ref(&source).cast(),
+                        pos,
+                        stone.as_u32(),
+                        false,
+                    )
+                },
+                result
+            );
+            assert_eq!(
+                world.get_block_state_id_if_loaded(&super::block_pos(pos)),
+                Some(state)
+            );
+        }
+        drop(actor);
         server.shutdown().await;
         drop(world);
         drop(server);
@@ -6645,6 +7348,7 @@ mod tests {
                     physical,
                     shape: Vec::new(),
                     face_support: None,
+                    predicates: None,
                     water_fill: None,
                     visual: crate::content_pack::StateAssets {
                         model: "test:block/glass".into(),
@@ -6667,6 +7371,8 @@ mod tests {
             material: None,
             placement: None,
             item_input: None,
+            item_insert_plan: None,
+            item_extract_plan: None,
             item_output: None,
             item_output_candidates: None,
             random_tick: None,
@@ -6676,6 +7382,7 @@ mod tests {
             native_placement: None,
             copper_stage: None,
             copper_ids: None,
+            model_tints: std::collections::BTreeMap::new(),
         };
         let mut registrations = [
             make("test:brown", &Block::GLASS),
@@ -6714,6 +7421,22 @@ mod tests {
                 .states
                 .iter()
                 .all(|state| state.visual.beacon_color == Some(0x3f_1f_00))
+        );
+        assert_eq!(
+            super::register_model_tint(&mut registrations, "test:brown", 2, 1, 0, 0x123456),
+            code::OK
+        );
+        assert_eq!(
+            super::register_model_tint(&mut registrations, "test:brown", 2, 0, 0, 0),
+            code::DUPLICATE_ID
+        );
+        assert_eq!(
+            super::register_model_tint(&mut registrations, "test:brown", 1, 4, 0, 0),
+            code::INVALID_DEFINITION
+        );
+        assert_eq!(
+            serde_json::to_value(&registrations[0].model_tints)?,
+            serde_json::json!({"2": {"kind": 1, "rgb": 0, "item_rgb": 0x123456}})
         );
         let mut blocks: Vec<_> = registrations.into_iter().map(|block| (0, block)).collect();
         let definitions = super::block_definitions(&mut blocks)?;
@@ -6924,6 +7647,7 @@ mod tests {
                     comparator_output: None,
                     luminance: None,
                     face_support: None,
+                    predicates: None,
                     water_fill: None,
                     physical: Block::STONE.default_state,
                     shape: Vec::new(),
@@ -6956,6 +7680,8 @@ mod tests {
                     placement: None,
                     native_placement: None,
                     item_input: None,
+                    item_insert_plan: None,
+                    item_extract_plan: None,
                     item_output: None,
                     item_output_candidates: None,
                     random_tick: None,
@@ -6964,6 +7690,7 @@ mod tests {
                     fire: None,
                     copper_stage: None,
                     copper_ids: None,
+                    model_tints: std::collections::BTreeMap::new(),
                 };
                 (0, registration)
             })

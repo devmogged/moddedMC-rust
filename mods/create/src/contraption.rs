@@ -183,6 +183,7 @@ impl BlockMovementChecks {
             || crate::addon_mounted_energy::registered(&entry.name)
             || crate::addon_mounted_energy::interface(&entry.name)
             || crate::portable_interface::is_interface(&entry.name)
+            || entry.name == crate::contraption_controls::ID
             || entry.name == crate::depot::ID
             || seat::is_seat(&entry.name)
             || bogey::is_bogey(&entry.name)
@@ -377,6 +378,11 @@ pub struct Blocks {
     breakers: Vec<BlockBreakingMovementBehaviour>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bell_actors: Option<Vec<crate::mounted_bells::Actor>>,
+    #[serde(
+        default,
+        skip_serializing_if = "crate::contraption_controls::DisabledActors::is_empty"
+    )]
+    pub(crate) disabled_actors: crate::contraption_controls::DisabledActors,
 }
 
 fn mail_chest_slots(items: &[Value]) -> Option<HashSet<i8>> {
@@ -414,6 +420,7 @@ impl Blocks {
             before,
             after,
             elevator,
+            &self.disabled_actors,
         )
     }
 
@@ -421,7 +428,8 @@ impl Blocks {
         let mut harvests = Vec::new();
         for block in &self.block_list {
             let entry = &self.palette[block.palette_index()];
-            if let Some(face) = harvester::facing(entry)
+            if !self.disabled_actors.disables(&entry.name)
+                && let Some(face) = harvester::facing(entry)
                 && let Some(pos) = harvester::newly_visited(block.local_pos(), face, before, after)
                 && let Some(drops) = harvester::visit_new_position(world, pos)
             {
@@ -437,6 +445,10 @@ impl Blocks {
         let mut breakers = std::mem::take(&mut self.breakers);
         let mut stalled = crate::addon_mounted_energy::tick_docks(self, world, before, after);
         for actor in &mut breakers {
+            if self.disabled_actors.disables(actor.block_id()) {
+                actor.disable();
+                continue;
+            }
             match actor.tick(world, before, after) {
                 drill::Tick::Stalled => stalled = true,
                 drill::Tick::Broke(blocks) => {
@@ -449,6 +461,48 @@ impl Blocks {
         }
         self.breakers = breakers;
         stalled
+    }
+
+    fn toggle_actor_controls(&mut self, index: usize) -> Option<(bool, Option<Value>)> {
+        let block = self.block_list.get(index)?;
+        if self.palette.get(block.palette_index())?.name != crate::contraption_controls::ID {
+            return None;
+        }
+        let data = crate::contraption_controls::Data::decode(block.nbt.as_ref()?)?;
+        let disabled = self.toggle_actor_filter(data.filter.clone());
+        Some((disabled, data.filter))
+    }
+
+    fn toggle_actor_filter(&mut self, filter: Option<Value>) -> bool {
+        self.disabled_actors.toggle(
+            filter,
+            self.block_list.iter().filter_map(|block| {
+                let id = self.palette.get(block.palette_index())?.name.as_str();
+                crate::contraption_controls::is_filterable(id).then_some(id)
+            }),
+        )
+    }
+
+    pub(crate) fn set_actor_filter_disabled(&mut self, filter: &Value, disabled: bool) {
+        if self.disabled_actors.contains(Some(filter)) != disabled {
+            self.toggle_actor_filter(Some(filter.clone()));
+        }
+    }
+
+    pub(crate) fn prepare_elevator_controls(&mut self) {
+        self.disabled_actors = Default::default();
+        for block in &mut self.block_list {
+            if self.palette[block.palette_index()].name != crate::contraption_controls::ID {
+                continue;
+            }
+            if let Some(nbt) = &mut block.nbt {
+                nbt.remove("Filter");
+                if crate::contraption_controls::Data::decode(nbt).is_some_and(|data| data.disabled)
+                {
+                    self.disabled_actors.disable(None);
+                }
+            }
+        }
     }
 
     fn collect_or_drop_items(&mut self, world: World<'_>, position: Pos, drops: Vec<Vec<u8>>) {
@@ -926,6 +980,7 @@ impl Blocks {
         kinetics: &Kinetics,
     ) -> Option<()> {
         let mut moving_doors = Vec::new();
+        self.disabled_actors = Default::default();
         for (index, block) in self.block_list.iter_mut().enumerate() {
             let entry = &self.palette[block.palette_index()];
             let position = offset(anchor, block.local_pos());
@@ -998,6 +1053,17 @@ impl Blocks {
                 )?);
             } else if entry.name == crate::creative_crate::ID {
                 block.nbt = Some(crate::creative_crate::capture_mounted(world, position)?);
+            } else if entry.name == crate::contraption_controls::ID {
+                let bytes = world.block_entity(position)?;
+                let mut nbt: HashMap<String, Value> = fastnbt::from_bytes(&bytes).ok()?;
+                for coordinate in ["x", "y", "z"] {
+                    nbt.remove(coordinate);
+                }
+                let data = crate::contraption_controls::Data::decode(&nbt)?;
+                if data.disabled {
+                    self.disabled_actors.disable(data.filter);
+                }
+                block.nbt = Some(nbt);
             } else if crate::toolbox::blocks().any(|id| id == entry.name) {
                 block.nbt = Some(crate::toolbox::capture_mounted(world, position)?);
             } else if crate::addon_mounted_energy::registered(&entry.name) {
@@ -1279,7 +1345,10 @@ impl Blocks {
                         state.properties.insert("type".into(), "single".into());
                     }
                 }
-                if state.name == controls::ID {
+                if matches!(
+                    state.name.as_str(),
+                    controls::ID | crate::contraption_controls::ID
+                ) {
                     state.properties.insert("open".into(), "false".into());
                 }
                 if state.name == crate::redstone_link::ID {
@@ -1315,6 +1384,7 @@ impl Blocks {
                         | smart_pipe::ID
                         | valve::ID
                         | crate::redstone_link::ID
+                        | crate::contraption_controls::ID
                 ) {
                     flags |= content::UPDATE_MOVED;
                 }
@@ -1336,7 +1406,17 @@ impl Blocks {
                         block
                             .nbt
                             .as_ref()
-                            .map(|nbt| crate::bracket::moved_nbt(&entry.name, nbt, transform))
+                            .map(|nbt| {
+                                if entry.name == crate::contraption_controls::ID {
+                                    let mut nbt = nbt.clone();
+                                    let filter = nbt.get("Filter");
+                                    let disabled = self.disabled_actors.contains(filter);
+                                    nbt.insert("Disabled".into(), Value::Byte(i8::from(disabled)));
+                                    crate::bracket::moved_nbt(&entry.name, &nbt, transform)
+                                } else {
+                                    crate::bracket::moved_nbt(&entry.name, nbt, transform)
+                                }
+                            })
                             .transpose()
                             .ok()?,
                     ),
@@ -1372,6 +1452,7 @@ impl Blocks {
                     crate::creative_crate::ID => world.set_entity(update.position, &saved),
                     crate::depot::ID => world.set_entity(update.position, &saved),
                     crate::sequenced_gearshift::ID => world.set_entity(update.position, &saved),
+                    crate::contraption_controls::ID => world.set_entity(update.position, &saved),
                     name if crate::toolbox::blocks().any(|id| id == name) => {
                         world.set_entity(update.position, &saved)
                     }
@@ -1537,6 +1618,7 @@ pub struct ContraptionDisplays {
     >,
     windmill_timing: Option<WindmillDisplayTiming>,
     door_panels: Option<Vec<MountedDoor>>,
+    control_views: Option<Vec<crate::contraption_controls::MountedView>>,
 }
 
 #[derive(Clone, Debug)]
@@ -1736,18 +1818,19 @@ impl ContraptionDisplays {
                     2
                 }
             };
-            let open = match mode {
-                DoorControl::All => true,
-                DoorControl::None => false,
-                direction => direction.matches(outward()),
-            };
             let lower = door.halves[0];
+            let entry = &blocks.palette[blocks.block_list[lower].palette_index()];
+            let open = !blocks.disabled_actors.disables(&entry.name)
+                && match mode {
+                    DoorControl::All => true,
+                    DoorControl::None => false,
+                    direction => direction.matches(outward()),
+                };
             if (first_movement && open)
                 || blocks.block_list[lower].door_requested_open == Some(open)
             {
                 continue;
             }
-            let entry = &blocks.palette[blocks.block_list[lower].palette_index()];
             let changes = sliding_door::is_open(entry) != Some(open);
             if changes {
                 let Some(updates) = blocks.set_door_open(door.halves.into_iter(), open) else {
@@ -1790,16 +1873,117 @@ impl ContraptionDisplays {
     }
 
     pub fn apply_clicks(&mut self, world: World<'_>, blocks: &mut Blocks) -> bool {
+        self.apply_clicks_with_door_toggles(world, blocks, None)
+    }
+
+    pub(crate) fn apply_clicks_with_door_toggles(
+        &mut self,
+        world: World<'_>,
+        blocks: &mut Blocks,
+        door_toggles: Option<&mut Vec<(Value, bool)>>,
+    ) -> bool {
+        self.apply_clicks_inner(world, blocks, door_toggles, None)
+    }
+
+    pub(crate) fn apply_elevator_clicks(
+        &mut self,
+        world: World<'_>,
+        blocks: &mut Blocks,
+        pulley: Pos,
+        motion: &crate::elevator::ElevatorMotion,
+    ) -> bool {
+        self.apply_clicks_inner(world, blocks, None, Some((pulley, motion)))
+    }
+
+    pub(crate) fn has_console(&self, display: i32) -> bool {
+        self.control_views
+            .iter()
+            .flatten()
+            .any(|control| self.blocks.get(control.index) == Some(&display))
+    }
+
+    fn apply_clicks_inner(
+        &mut self,
+        world: World<'_>,
+        blocks: &mut Blocks,
+        mut door_toggles: Option<&mut Vec<(Value, bool)>>,
+        elevator: Option<(Pos, &crate::elevator::ElevatorMotion)>,
+    ) -> bool {
         let (Some(frame), Some(displays)) = (self.frame, BLOCK_DISPLAYS.get()) else {
             return false;
         };
         let mut changed = false;
         for &index in &self.clickable {
             let id = self.blocks[index];
-            while let Some(click) = displays.next_click(world, id) {
+            while let Some(event) = displays.next_click_with_player(world, id) {
+                let click = event.click;
                 if blocks.first_hit(frame.to_local(click.from), frame.to_local(click.to))
                     != Some(index)
                 {
+                    continue;
+                }
+                if let Some((pulley, motion)) = elevator
+                    && let Some(control) = self
+                        .control_views
+                        .iter_mut()
+                        .flatten()
+                        .find(|control| control.index == index)
+                {
+                    if event.player != 0 {
+                        crate::contraption_controls::floors::open(
+                            world,
+                            event.player,
+                            pulley,
+                            id,
+                            motion,
+                        );
+                        control.view.press(world);
+                        let local = blocks.block_list[index]
+                            .local_pos()
+                            .map(|coord| f64::from(coord) + 0.5);
+                        crate::contraption_controls::click_sound(
+                            world,
+                            frame.to_world(local),
+                            false,
+                        );
+                    }
+                    continue;
+                }
+                if let Some((disabled, filter)) = blocks.toggle_actor_controls(index) {
+                    let center = blocks.block_list[index]
+                        .local_pos()
+                        .map(|value| f64::from(value) + 0.5);
+                    crate::contraption_controls::click_sound(
+                        world,
+                        frame.to_world(center),
+                        disabled,
+                    );
+                    if let Some(control) = self
+                        .control_views
+                        .iter_mut()
+                        .flatten()
+                        .find(|control| control.index == index)
+                    {
+                        control.view.press(world);
+                    }
+                    if event.player != 0
+                        && let Some(entities) = crate::ENTITIES.get()
+                    {
+                        entities.with_entity(world, event.player, |entity| {
+                            if let Some(player) = entity.as_player() {
+                                player.action_bar(&crate::contraption_controls::status(
+                                    filter.as_ref(),
+                                    !disabled,
+                                ));
+                            }
+                        });
+                    }
+                    if let Some(filter) = filter.filter(crate::contraption_controls::is_door_filter)
+                        && let Some(toggles) = &mut door_toggles
+                    {
+                        toggles.push((filter, disabled));
+                    }
+                    changed = true;
                     continue;
                 }
                 if let Some((updates, open)) = blocks.toggle_sliding_door(index) {
@@ -1932,6 +2116,11 @@ impl ContraptionDisplays {
         if let Some(gearshifts) = self.gearshifts.take() {
             for (_, _, mut shafts) in gearshifts {
                 shafts.clear(world);
+            }
+        }
+        if let Some(controls) = self.control_views.take() {
+            for mut control in controls {
+                control.view.clear(world);
             }
         }
         if let Some(belts) = self.belts.take() {
@@ -2144,7 +2333,8 @@ impl ContraptionDisplays {
                 {
                     *id = displays.spawn(world, state, &shown).unwrap_or(0);
                     if (train_trapdoor::is_trapdoor(&entry.name)
-                        || sliding_door::is_door(&entry.name))
+                        || sliding_door::is_door(&entry.name)
+                        || entry.name == crate::contraption_controls::ID)
                         && displays.enable_use(world, *id)
                     {
                         self.clickable.insert(i);
@@ -2363,6 +2553,51 @@ impl ContraptionDisplays {
                 |shown| transform.item_display(shown, translation),
             );
         }
+        let controls = self.control_views.get_or_insert_with(|| {
+            blocks
+                .block_list
+                .iter()
+                .enumerate()
+                .filter_map(|(index, block)| {
+                    let entry = blocks.palette.get(block.palette_index())?;
+                    if entry.name != crate::contraption_controls::ID {
+                        return None;
+                    }
+                    let control = *states()?.contraption_controls.get(&entry.state()?)?;
+                    let data = crate::contraption_controls::Data::decode(block.nbt.as_ref()?)?;
+                    Some(crate::contraption_controls::MountedView {
+                        index,
+                        control,
+                        filter: data.filter,
+                        view: Default::default(),
+                    })
+                })
+                .collect()
+        });
+        for crate::contraption_controls::MountedView {
+            index,
+            control,
+            filter,
+            view,
+        } in controls
+        {
+            let disabled = blocks.disabled_actors.contains(filter.as_ref());
+            view.show(
+                world,
+                *control,
+                (disabled, filter.as_ref()),
+                ItemDisplay {
+                    position: blocks.block_list[*index]
+                        .local_pos()
+                        .map(|coord| f64::from(coord) + 0.5),
+                    rotation: [0.0, 0.0, 0.0, 1.0],
+                    scale: 1.0,
+                    context: 0,
+                    interpolation,
+                },
+                |shown| transform.item_display(shown, translation),
+            );
+        }
         if !self.clickable.is_empty() {
             self.frame = Some(
                 Frame::rotating(transform.anchor, transform.axis, transform.angle)
@@ -2517,6 +2752,7 @@ impl PaletteEntry {
                 | harvester::ID
                 | plough::ID
                 | controls::ID
+                | crate::contraption_controls::ID
                 | PIPE
                 | GLASS_PIPE
                 | PUMP

@@ -104,6 +104,8 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `wait_ticks` | `ticks` | elapsed client ticks; not server ticks |
 | `wait_position` | `pos`, optional `tolerance` (default 0.1) | actual pos; after harness-issued server teleport |
 | `look_at` | `pos` OR `yaw`, `pitch` | yaw, pitch, target if hit |
+| `camera` | `pos` (player feet), `yaw`, `pitch`, optional `tolerance` (default 0.01 blocks, max 0.1) | actual camera eye pos, yaw/pitch, target; requires prior server teleport; three stable ticks in first person |
+| `wait_chunks` | none | ready, terrain_complete, compile_queue, active_compiles, visible_sections, pending_sections, missing_nearby_chunks, unlit_nearby_chunks, light_work, overlay; stable terrain readiness |
 | `move` | `direction` (forward/back/left/right), `ticks` | actual pos; hold then release real mapping |
 | `jump`, `sneak`, `use`, `attack` | optional `ticks` (default 1) | actual action/ticks; through normal client input |
 | `hotbar_select` | `slot` (0–8) | selected slot |
@@ -114,7 +116,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `slot_click` | `slot`, `button` (0/1), optional `mode` (pickup/quick_move/swap/throw) | resulting screen/cursor; use native menu click path |
 | `slot_drag` | `slots` (array of indices), `button` (0/1) | resulting screen/cursor; normal quick-craft gesture |
 | `scroll` | `amount` (signed double), optional `slot` | actual scroll input; target slot if supplied |
-| `screenshot` | `name` (safe basename), optional `pos` look target OR `yaw`,`pitch` | path (relative to RunDir), width, height, camera pos/yaw/pitch; completed PNG of rendered frame |
+| `screenshot` | `name` (safe basename), optional `pos` look target OR `yaw`,`pitch`, optional `hide_hud` (default false), optional `wait_chunks` (default true) | path (relative to RunDir), width, height, camera pos/yaw/pitch, terrain diagnostics, pixel_deviation, bright_fraction; completed nonblank PNG |
 | `assert_model` | `pos`, optional `expected` (resource ID) | block/model identity, missing=false; query actual rendered model, not block registry existence |
 | `assert_renderer` | `entity` (UUID string or numeric runtime ID), optional `expected` (renderer class/resource ID) | resolved entity/renderer, missing=false; vanilla carrier alone is not custom renderer proof |
 | `assert_render_state_changes` | `pos`, `property` (adapter-exposed observable render state), `ticks` | before, after, observed_change; actual rendered state, not server NBT alone |
@@ -135,6 +137,14 @@ server, B must arrange server advancement concurrently with inputs/observations
 that require server simulation; do not block both sides waiting for each other.
 Scenario syntax and server-tick scheduling belong to B in docs/HARNESS.md.
 
+For deterministic captures, the harness's camera composite sends an exact
+server teleport to the specified **feet** coordinates and then calls the
+wire `camera` command. The client waits for first-person camera position
+and angles to settle; it returns the eye coordinates for comparison. Use
+explicit centered coordinates (e.g. 0.5,150,-3.5), a stationary player on a
+solid platform, fixed daylight/weather and equivalent world fixtures on both
+sides. A camera command never changes the player's local position.
+
 ## Evidence and launch constraints
 
 1280x720 framebuffer, render distance 6, 60 FPS default or uncapped, no shaders,
@@ -145,6 +155,18 @@ mark the run BLOCKED; never silently steal focus. The screenshot is produced
 from the game framebuffer, not a desktop capture. Safe screenshot names match
 `[A-Za-z0-9_-]{1,80}`; append `.png` in `screenshots/`. Reject traversal and
 existing output names, and do not allow arbitrary file paths from the wire.
+The subject screenshot waits for three stable terrain-ready ticks by default:
+vanilla's terrain-complete predicate and no active dispatcher workers, loaded and lit 3x3 camera chunks,
+compiled visible meshes with uploaded geometry, no pending light work or
+resource-reload overlay. A deadline without readiness fails with diagnostics.
+The saved PNG is checked for spatial RGB deviation and near-black coverage in
+its central region (deviation below 2 or bright fraction below 1% fails).
+Failed PNGs remain local for diagnosis. This is a blank-frame guard, not a
+visual-parity metric; intentionally uniform/dark scenes need other evidence.
+`hide_hud` temporarily suppresses the HUD and first-person hand, retaining
+intentional menu screens. Isolated test clients disable toasts, tutorial,
+onboarding, narrator, Realms notices, optional telemetry, view bob and dynamic
+FOV. Reference adapter capability support must be verified separately.
 Frame percentiles use sorted frame intervals and nearest-rank p50/p95/p99;
 FPS is frames divided by summed interval seconds. B collects process CPU/RAM
 and optional GPU/VRAM separately; unavailable metrics are null, not zero.
@@ -165,6 +187,46 @@ client-thread callback to join an external server via vanilla connection flow
 rather than replacing the test loop preemptively. The JAR's WindowMixin has
 event-cancellation and synthetic focus hooks; that is code evidence only,
 not proof of Windows unfocused rendering or absence of focus stealing.
-Loom is pinned to `1.19.6`; the client gametest run configuration, external
-join and Windows rendering behavior still need a live isolated launch.
-No on-screen result is claimed by this protocol-only change.
+Loom is pinned to `1.19.6`. The implemented `scripts/client.ps1` runs
+`runClientGameTest` using an isolated game directory, the companion jar, and
+the separate testkit. It uses the vanilla connection screen on the client
+thread to join a loopback server, without an account or launcher profile.
+
+## Subject adapter evidence and limits
+
+Hand-driven Windows runs on the real 26.3 client joined a main-built Rust
+server as `W9Test`. The framebuffer screenshot was inspected; it showed the
+world, HUD and join message. The native SDL window is created with
+`NOT_FOCUSABLE` and activation hints disabled; window creation and completed
+frames are sampled for input focus. The adapter refuses to continue if these
+checks fail. `ping` and `join` report `native_window_unfocused`.
+
+A subsequent run observed six baked stone quads with the actual
+`minecraft:block/stone_mirrored` model and stone sprite; an assertion expecting
+dirt failed. It observed a vanilla sheep renderer, one note-block sound,
+five flame particles, and a native inventory pickup/drag of eight items into
+two stacks of four. These are real-client checks, not visual parity claims
+for any port. The first frame sample included chunk loading and is not a
+performance baseline.
+
+The subject adapter reads activated server packs and pending reload state,
+actual baked variant identities, extracted mob/item-display render states,
+and display rotation (the currently supported render-state property).
+Sound and particle observations retain 6000 client ticks; older requests
+are BLOCKED. Render diagnostics include renderer/reload errors and failed
+asset warnings since startup, with bounded history. Actual required custom
+pack delivery, custom mob rendering and Create rotation need their own
+scenario results; the vanilla smoke does not establish them.
+
+The capture follow-up's Windows run `w9-capture-v3` settled at player feet
+`[0.5,100,0.5]`, camera eye `[0.5,101.61999988555908,0.5]`, yaw 0 and
+pitch 29.25. The terrain barrier reported 71 visible sections, zero pending
+compiles/uploads, zero missing/unlit nearby chunks and no light work.
+The inspected normal screenshot showed a lit stone block and terrain with
+no recipe or social-interactions toasts; the HUD-hidden capture omitted
+chat, crosshair, hotbar and hand, and the next normal capture restored them.
+Two HUD-hidden captures in the stationary scene had identical SHA-256
+`c347c788c8baf86b1c4b5b6366c020fd182883a91999a7465b433f08d5faf57f`.
+The same blank-frame detector rejected the original near-black V8 screenshot
+(bright fraction 0.00630) and accepted V3 (0.99681). This demonstrates
+capture repeatability in one fixed scene, not mod visual parity across runs.

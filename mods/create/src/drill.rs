@@ -299,6 +299,22 @@ pub struct BlockBreakingMovementBehaviour {
 }
 
 impl BlockBreakingMovementBehaviour {
+    pub(crate) fn block_id(&self) -> &'static str {
+        if self.plough {
+            crate::plough::ID
+        } else if self.saw {
+            crate::saw::ID
+        } else {
+            ID
+        }
+    }
+
+    pub(crate) fn disable(&mut self) {
+        self.moving = false;
+        self.breaking_pos = None;
+        self.breaker = BreakProgress::default();
+    }
+
     pub fn new(local: [i32; 3], facing: u8, saw: bool) -> Self {
         Self {
             local,

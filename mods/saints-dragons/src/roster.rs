@@ -357,6 +357,13 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
         mobs.on_death(registry, &kind, taming::death)?;
+        if cfg!(feature = "original-assets") && species.name == "nulljaw" {
+            // Replace the spider's sounds without muting Nulljaw's teleport.
+            crate::EFFECTS
+                .get()
+                .ok_or(missing)?
+                .mob_sounds(registry, &kind, "", "", "", "")?;
+        }
         if matches!(species.name, "raevyx" | "mossback") {
             mobs.on_spawned(registry, &kind, crate::family::spawned)?;
         }
@@ -971,6 +978,7 @@ pub fn finalize_spawn(world: World<'_>, mob: Entity<'_>) {
     {
         mobs.make_persistent(mob);
         if cfg!(feature = "original-assets")
+            && kind != "saintsdragons:nulljaw"
             && let Some(effects) = crate::EFFECTS.get()
         {
             effects.set_entity_silent(world, mob.id(), true);

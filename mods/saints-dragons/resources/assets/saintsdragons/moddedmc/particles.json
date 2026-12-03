@@ -1,0 +1,10 @@
+{
+  "atroxiia_ice_burst": {
+    "lifetime": 14,
+    "start_size": 5.0,
+    "end_size": 16.0,
+    "flat": true,
+    "fade_in_ticks": 0.5,
+    "fade_out_fraction": 0.45
+  }
+}

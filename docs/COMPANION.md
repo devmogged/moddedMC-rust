@@ -181,6 +181,8 @@ For an item model ID `example:hinge`, add `assets/example/moddedmc/rigs/hinge.js
 
 The geometry and animation IDs resolve to `assets/example/geckolib/models/hinge.geo.json` and `assets/example/geckolib/animations/hinge.animation.json`. The texture uses its full resource path. The default clip comes from the descriptor. A server can select another clip in the same animation file by setting the string `moddedmc:rig_clip` in the display item's `minecraft:custom_data`. An unknown clip uses the default. Without GeckoLib or a valid rig, the client renders the regular item model.
 
+Animation `sound_effects` keyframes play locally on the same GeckoLib controller clock as the bones. An effect such as `"click"` resolves in the animation resource's namespace; an explicit ID such as `"minecraft:block.lever.click"` keeps its namespace. The sound is positional and is not played in standalone previews. Mods should leave gameplay sounds on the server and avoid also declaring those cues as local keyframes. The Saints Dragons port preserves the original dragon profiles' server-owned action and vocal sounds while playing Ivy's client animation cues locally.
+
 Optional `scale`, `y_offset` and `yaw_offset` fields adjust the rig relative to the item display. `transition_ticks` (0–20, default 3) controls the animation controller's blending duration. `hide_parts` lists item model IDs used only by the multipart stock model. The companion suppresses those IDs while the replacement rig's resources are available.
 
 A rig can declare an ordered `controllers` array with up to 16 entries, such as
@@ -200,6 +202,10 @@ an unloaded or stored rig in a standalone screen. The pack includes this
 geometry with the ordinary rig resources.
 
 An optional `rider_seats` array describes passenger seats in passenger-list order. Each entry requires a `bone` name; optional `x`, `y`, `z` are bone-local offsets in model pixels, `height` is an additional world-space vertical offset in blocks, and `max_age` limits a sample's age in client ticks (default: unlimited). The server associates the body display with its living carrier by setting the integer `moddedmc:rig_mount` in the display stack's `minecraft:custom_data` to the carrier's network entity ID. Missing or negative IDs, missing bones, unloaded displays and expired samples leave normal passenger positioning intact. The companion samples the animated bone with the display's actual transform and updates both rider positioning and interpolated rendering; server mounting and collision remain authoritative.
+
+A seat can also declare `rider_transform` with `x`, `y`, `z` in bone-local blocks and `yaw` in degrees. This transform attaches the rendered rider to the full animated bone rotation and applies the mount body yaw plus the configured yaw correction. Client tick positioning still uses the rig locator in model pixels. Fixed displays evaluate the seat at the requested render time before camera alignment or rider extraction, including when the display is off screen.
+
+A body display can set `moddedmc:rig_sneak_action` to a registered companion key ID. While that display belongs to the local player's vehicle and the player is its first passenger, the companion combines sneak with that key binding and clears sneak in the vanilla input packet. Saint's Dragons sets this field during dry flight on species that require landing before dismount.
 
 An optional `report_bone` names an animated bone whose world position is sent by the local first rider at most once per client tick. The negotiated player-actions channel uses version 1, opcode 6, signed big-endian entity ID, one-byte ASCII name length (1–64), name, then three big-endian doubles. The server validates the reporting player, tracked carrier, rate, coordinates and freshness before exposing the position to mods; the mod supplies the fallback and any tighter bounds. Reports do not move entities by themselves.
 

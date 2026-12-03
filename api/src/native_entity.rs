@@ -12,6 +12,61 @@ use crate::{
 #[derive(Clone, Copy)]
 pub struct Actors(&'static abi::NativeEntitiesV1);
 
+/// Persistent inventory preimage and replacement for a journaled actor spawn.
+pub enum SpawnSource<'a> {
+    /// Debit one or more main inventory or offhand slots.
+    Player {
+        player: Entity<'a>,
+        slots: &'a [crate::player_transactions::SlotEdit<'a>],
+    },
+    /// Debit a registered and already persisted saved-data owner.
+    Archive {
+        key: crate::saved_data::Key,
+        expected: &'a [u8],
+        replacement: &'a [u8],
+    },
+    /// Debit a mod block entity's opaque inventory.
+    Block(crate::player_transactions::BlockEntityEdit<'a>),
+}
+
+#[derive(Clone, Copy)]
+pub struct JournaledData(&'static abi::NativeEntitiesV1JournaledData);
+
+impl JournaledData {
+    /// Exchange inventory ownership between a durable registered archive and
+    /// the actor's opaque payload. The caller plans both exact replacements
+    /// and must not write either owner separately.
+    pub fn set_data(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        uuid: [u8; 16],
+        payload: PayloadEdit<'_>,
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let payload = abi::ActorPayloadEdit {
+            expected: abi::Str::new(payload.expected),
+            replacement: abi::Str::new(payload.replacement),
+        };
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: both handles, descriptors and borrowed byte slices live for this call.
+        unsafe {
+            (self.0.set_data_journaled)(
+                world.raw(),
+                actor.raw(),
+                &raw const uuid,
+                &raw const payload,
+                &raw const archive,
+            )
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Leashes(&'static abi::ActorLeashesV1);
 
@@ -235,6 +290,7 @@ static VISUALS: OnceLock<&'static abi::NativeEntitiesV1Visual> = OnceLock::new()
 static SEATS: OnceLock<&'static abi::NativeEntitiesV1Seats> = OnceLock::new();
 static COMBAT: OnceLock<&'static abi::NativeEntitiesV1Combat> = OnceLock::new();
 static DAMAGE_DETAILS: OnceLock<&'static abi::NativeEntitiesV1DamageDetails> = OnceLock::new();
+static JOURNALED_SPAWN: OnceLock<&'static abi::NativeEntitiesV1JournaledSpawn> = OnceLock::new();
 static DAMAGE: OnceLock<OnDamage> = OnceLock::new();
 
 /// The native damage event is delivered synchronously to the actor's owner.
@@ -403,6 +459,115 @@ pub fn require() -> Result<Actors, InterfaceUnavailable> {
 }
 
 impl Actors {
+    /// Require durable source-to-actor inventory transfer at startup.
+    pub fn require_journaled_spawn(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: the published extension appends journaled actor spawning.
+        let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = JOURNALED_SPAWN.set(table);
+        Ok(())
+    }
+
+    /// Debit one persistent inventory and publish an actor with the supplied
+    /// nonempty payload. The mod accounts for the items in that payload.
+    /// On success the actor may appear asynchronously; do not spawn it again
+    /// or separately debit the source.
+    pub fn spawn_journaled(
+        self,
+        world: &World<'_>,
+        kind: ActorKind,
+        settings: &Spawn<'_>,
+        source: SpawnSource<'_>,
+    ) -> bool {
+        let Some(table) = JOURNALED_SPAWN.get() else {
+            return false;
+        };
+        let spawn = abi::NativeEntitySpawn {
+            world: world.raw(),
+            kind: kind.0,
+            uuid: settings.uuid,
+            position: abi::Vec3(settings.position),
+            width: settings.width,
+            height: settings.height,
+            physics: settings.physics,
+            data: abi::Str::new(settings.data),
+        };
+        match source {
+            SpawnSource::Player { player, slots } => {
+                if slots.is_empty() || slots.len() > 37 {
+                    return false;
+                }
+                let edits: Vec<_> = slots
+                    .iter()
+                    .map(|edit| abi::PlayerSlotEdit {
+                        slot: edit.slot,
+                        expected: abi::Str::new(edit.expected),
+                        replacement: abi::Str::new(edit.replacement),
+                    })
+                    .collect();
+                // SAFETY: the request, player and slot images are borrowed for the call.
+                unsafe {
+                    (table.spawn_journaled)(
+                        &raw const spawn,
+                        player.raw(),
+                        edits.as_ptr(),
+                        edits.len(),
+                        std::ptr::null(),
+                        std::ptr::null(),
+                    )
+                }
+            }
+            SpawnSource::Archive {
+                key,
+                expected,
+                replacement,
+            } => {
+                let edit = abi::OutputArchiveEdit {
+                    key: key.0,
+                    expected_present: true,
+                    expected: abi::Str::new(expected),
+                    replacement: abi::Str::new(replacement),
+                };
+                // SAFETY: the request and archive images are borrowed for the call.
+                unsafe {
+                    (table.spawn_journaled)(
+                        &raw const spawn,
+                        std::ptr::null(),
+                        std::ptr::null(),
+                        0,
+                        &raw const edit,
+                        std::ptr::null(),
+                    )
+                }
+            }
+            SpawnSource::Block(edit) => {
+                let edit = abi::ContentEntityEdit {
+                    position: edit.position,
+                    state: edit.expected.state,
+                    incarnation: edit.expected.incarnation,
+                    expected: abi::Str::new(&edit.expected.nbt),
+                    replacement: abi::Str::new(edit.replacement),
+                };
+                // SAFETY: the request and block images are borrowed for the call.
+                unsafe {
+                    (table.spawn_journaled)(
+                        &raw const spawn,
+                        std::ptr::null(),
+                        std::ptr::null(),
+                        0,
+                        std::ptr::null(),
+                        &raw const edit,
+                    )
+                }
+            }
+        }
+    }
+
+    /// Require the appended crash-durable payload/registered archive setter.
+    pub fn require_journaled_data(self) -> Result<JournaledData, InterfaceUnavailable> {
+        // SAFETY: the host publishes the full appended native entity table.
+        unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }.map(JournaledData)
+    }
+
     pub fn require_seats(self) -> Result<(), InterfaceUnavailable> {
         // SAFETY: the published seats extension starts with the original visual table.
         let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;

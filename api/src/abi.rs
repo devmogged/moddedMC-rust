@@ -396,12 +396,18 @@ pub struct CommandsV1 {
 }
 
 pub type StopCallback = unsafe extern "C" fn();
+/// The UUID, world and player are borrowed for this callback only.
+pub type PlayerJoinCallback = unsafe extern "C" fn(WorldRef, PlayerRef, *const [u8; 16]);
 
 #[repr(C)]
 pub struct LifecycleV1 {
     pub size: usize,
     /// Register one callback, run on a blocking thread at shutdown before worlds save.
     pub on_stopping: unsafe extern "C" fn(reg: Reg, callback: StopCallback) -> i32,
+    /// Register one callback for players entering the server after login.
+    pub on_player_join: unsafe extern "C" fn(reg: Reg, callback: PlayerJoinCallback) -> i32,
+    /// Send a modern Minecraft JSON text component; false for invalid input.
+    pub send_component: unsafe extern "C" fn(PlayerRef, Str, bool) -> bool,
 }
 
 /// A mod, as seen by the server. Returned by `moddedmc_mod`; lives for the whole process. Calls
@@ -531,7 +537,9 @@ mod layout {
 
         assert_eq!(offset_of!(LifecycleV1, size), 0);
         assert_eq!(offset_of!(LifecycleV1, on_stopping), 8);
-        assert!(size_of::<LifecycleV1>() >= 16);
+        assert_eq!(offset_of!(LifecycleV1, on_player_join), 16);
+        assert_eq!(offset_of!(LifecycleV1, send_component), 24);
+        assert!(size_of::<LifecycleV1>() >= 32);
 
         assert_eq!(offset_of!(ContentV1, size), 0);
         assert_eq!(offset_of!(ContentV1, add_block), 8);
@@ -545,11 +553,13 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, set_beacon_color), 72);
         assert_eq!(offset_of!(ContentV1, on_native_block_loot), 80);
         assert_eq!(offset_of!(ContentV1, on_neighbor_shape), 88);
+        assert_eq!(offset_of!(ContentV1, set_model_tint), 96);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
             16
         );
+        assert_eq!(offset_of!(BlockPhysicsV1, set_state_predicates), 24);
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
@@ -579,6 +589,15 @@ mod layout {
         assert_eq!(
             offset_of!(ItemStacksV1Match, registry_id),
             offset_of!(ItemStacksV1Match, in_tag) + size_of::<usize>()
+        );
+        assert_eq!(offset_of!(GroundArchiveSpawnV1, spawn), size_of::<usize>());
+        assert_eq!(
+            offset_of!(ItemTransferHooksV1Journaled, on_journaled_pickup),
+            size_of::<ItemTransferHooksV1>()
+        );
+        assert_eq!(
+            offset_of!(ItemTransferHooksV1Journaled, on_block_pick_journaled),
+            size_of::<ItemTransferHooksV1>() + size_of::<usize>()
         );
         assert_eq!(
             offset_of!(MobStorageV1Transfer, transfer),
@@ -655,7 +674,10 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, on_item_explosion_immunity), 624);
         assert_eq!(offset_of!(EntitiesV1, entity_horizontal_collision), 632);
         assert_eq!(offset_of!(EntitiesV1, entity_in_wall), 640);
-        assert_eq!(size_of::<EntitiesV1>(), 648);
+        assert_eq!(offset_of!(EntitiesV1, teleport_with_passengers), 648);
+        assert_eq!(offset_of!(EntitiesV1, compare_data_archive), 664);
+        assert_eq!(offset_of!(EntitiesV1, discard_journaled), 656);
+        assert_eq!(size_of::<EntitiesV1>(), 672);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -673,6 +695,15 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_bonemeal), 240);
         assert_eq!(offset_of!(InteractionV1, on_pre_mine), 248);
         assert_eq!(offset_of!(InteractionV1, on_pre_attack), 256);
+        assert_eq!(offset_of!(InteractionV1, compare_hand_block), 264);
+        assert_eq!(offset_of!(InteractionV1, stack_write_journaled), 272);
+        assert_eq!(offset_of!(InteractionV1, compare_hand_entity), 280);
+        assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
+        assert_eq!(
+            offset_of!(EquippedArchiveTransactionV1, compare_item_use),
+            16
+        );
+        assert_eq!(size_of::<EquippedArchiveTransactionV1>(), 24);
         assert_eq!(size_of::<NativeEntitiesV1>(), 40);
         assert_eq!(size_of::<NativeEntitiesV1Visual>(), 56);
         assert_eq!(offset_of!(NativeEntitiesV1Seats, configure_seats), 56);
@@ -734,6 +765,35 @@ pub struct WanderingTradesV1 {
     pub size: usize,
     pub register: unsafe extern "C" fn(Reg, *const WanderingTradeDefinition) -> i32,
 }
+
+pub const VILLAGER_TRADES: &str = "moddedmc:villager_trades";
+
+#[repr(C)]
+pub struct VillagerTradeDefinition {
+    pub profession: Str,
+    pub cost: Str,
+    pub result: Str,
+    /// Native career level, from 1 (novice) to 5 (master).
+    pub level: u8,
+    pub cost_count: u8,
+    pub result_count: u8,
+    pub max_uses: i32,
+    pub xp: i32,
+    pub price_multiplier: f32,
+}
+
+#[repr(C)]
+pub struct VillagerTradesV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, *const VillagerTradeDefinition) -> i32,
+}
+
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    assert!(std::mem::offset_of!(VillagerTradesV1, size) == 0);
+    assert!(std::mem::offset_of!(VillagerTradesV1, register) == 8);
+    assert!(std::mem::size_of::<VillagerTradesV1>() == 16);
+};
 
 pub const WEATHERING_COPPER: &str = "moddedmc:weathering_copper";
 
@@ -1071,6 +1131,15 @@ pub struct ContentV1 {
     pub on_native_block_loot: unsafe extern "C" fn(reg: Reg, callback: NativeBlockLoot) -> i32,
     /// Appended. Register one synchronous neighbor-shape callback per mod.
     pub on_neighbor_shape: unsafe extern "C" fn(reg: Reg, callback: ContentNeighborShape) -> i32,
+    /// Register one model tint index on a staged block; kind 0=fixed, 1=grass, 2=foliage, 3=water.
+    pub set_model_tint: unsafe extern "C" fn(
+        reg: Reg,
+        block: Str,
+        index: u8,
+        kind: u8,
+        rgb: u32,
+        item_rgb: u32,
+    ) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -1305,6 +1374,21 @@ pub struct BlockWorldV1 {
     pub safe_landing_y: unsafe extern "C" fn(WorldRef, i32, i32) -> i32,
     /// Vanilla BlockState.isSolidRender; -1 for an unavailable position.
     pub block_solid_render: unsafe extern "C" fn(WorldRef, Pos) -> i32,
+    /// Entity-attributed cancellable destruction of an exact loaded state.
+    /// 1 broken, 0 vetoed or changed, -1 unavailable.
+    pub break_block_as_entity: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, bool) -> i32,
+    /// Durable exact compare of a custom entity and registered archive together.
+    pub compare_content_entity_archive:
+        unsafe extern "C" fn(WorldRef, *const ContentEntityEdit, *const OutputArchiveEdit) -> bool,
+    /// Durable no-drop custom cell replacement with a saved-data owner.
+    pub compare_replace_content_entity_archive:
+        unsafe extern "C" fn(WorldRef, *const OutputCellEdit, *const OutputArchiveEdit) -> bool,
+    /// Durable raw custom entity write paired with a registered saved-data archive edit.
+    pub write_entity_archive:
+        unsafe extern "C" fn(WorldRef, Pos, Str, *const OutputArchiveEdit) -> bool,
+    /// Whether a loaded position is in a piece of the specified registered structure.
+    /// Returns 1 for inside, 0 for outside, -1 for unavailable or unknown structure.
+    pub has_named_structure_piece_at: unsafe extern "C" fn(WorldRef, Pos, Str) -> i32,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1429,8 +1513,19 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, block_solid_render) + size_of::<usize>()
+            offset_of!(BlockWorldV1, has_named_structure_piece_at) + size_of::<usize>()
         );
+        assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
+        assert_eq!(
+            offset_of!(BlockWorldV1, compare_content_entity_archive),
+            504
+        );
+        assert_eq!(
+            offset_of!(BlockWorldV1, compare_replace_content_entity_archive),
+            512
+        );
+        assert_eq!(offset_of!(BlockWorldV1, write_entity_archive), 520);
+        assert_eq!(offset_of!(BlockWorldV1, has_named_structure_piece_at), 528);
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
@@ -1792,6 +1887,29 @@ pub struct EntitiesV1 {
     pub entity_horizontal_collision: unsafe extern "C" fn(EntityRef) -> i32,
     /// Native suffocating wall overlap: 1 true, 0 false, -1 unknown.
     pub entity_in_wall: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Same-world mounted teleport with a companion snap and optional portal trail.
+    /// Calls the borrowed callback after vehicle sync, with the vehicle's silent flag.
+    pub teleport_with_passengers: unsafe extern "C" fn(
+        EntityRef,
+        Vec3,
+        u8,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, bool),
+    ) -> bool,
+    /// Atomically discard a saved root entity and credit a registered archive.
+    /// The pure planner receives the complete saved entity NBT and emits one
+    /// replacement archive value at sink key zero.
+    pub discard_journaled: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        u64,
+        bool,
+        Str,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, Str, Sink) -> bool,
+    ) -> bool,
+    /// Journal an exact custom compound replacement with a registered archive replacement.
+    pub compare_data_archive: unsafe extern "C" fn(EntityRef, Str, Str, Str, u64, Str, Str) -> bool,
 }
 
 #[repr(C)]
@@ -2019,6 +2137,33 @@ pub struct InteractionV1 {
     pub on_pre_mine: unsafe extern "C" fn(reg: Reg, callback: PreMineFn) -> i32,
     /// Observe a direct player attack before the held weapon is evaluated.
     pub on_pre_attack: unsafe extern "C" fn(reg: Reg, callback: PreAttackFn) -> i32,
+    /// Durable exact compare of the active block-use hand and clicked custom block entity.
+    /// Only valid during useItemOn; empty stack bytes represent an empty hand.
+    pub compare_hand_block: unsafe extern "C" fn(
+        player: EntityRef,
+        stack: StackRef,
+        expected: Str,
+        replacement: Str,
+        cell: *const ContentEntityEdit,
+    ) -> bool,
+    /// Durable replacement of the active borrowed hand and a saved-data owner.
+    pub stack_write_journaled: unsafe extern "C" fn(
+        world: WorldRef,
+        player: EntityRef,
+        stack: StackRef,
+        expected: Str,
+        replacement: Str,
+        archive: *const OutputArchiveEdit,
+    ) -> bool,
+    /// Durable compare of the active entity-use hand and clicked entity's opaque payload.
+    pub compare_hand_entity: unsafe extern "C" fn(
+        player: EntityRef,
+        stack: StackRef,
+        target: EntityRef,
+        expected: Str,
+        replacement: Str,
+        payload: *const ActorPayloadEdit,
+    ) -> bool,
 }
 
 /// The actor is null for dispenser use. True skips vanilla growth.
@@ -2362,6 +2507,10 @@ pub struct EffectsV1 {
         *const i32,
         usize,
     ) -> bool,
+    /// Spawn a vanilla lightning bolt with its visual-only flag (no damage or fire).
+    pub spawn_visual_lightning: unsafe extern "C" fn(WorldRef, Vec3) -> bool,
+    /// Force a resource-pack custom particle on viewers within the given radius.
+    pub custom_particles: unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3, f32, u32, f32) -> bool,
 }
 
 #[repr(C)]
@@ -2465,7 +2614,15 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, custom_explosion_with_fire),
         projectile_prefix + 6 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 7 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, spawn_visual_lightning),
+        projectile_prefix + 7 * pointer
+    );
+    assert_eq!(
+        offset_of!(EffectsV1, custom_particles),
+        projectile_prefix + 8 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 9 * pointer);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
@@ -2478,6 +2635,16 @@ fn effects_v1_layout() {
 pub const MAX_STACK_DATA: usize = 1024;
 
 pub const ITEM_STACKS: &str = "moddedmc:item_stacks";
+
+pub const JOURNALED_GROUND_TAKE: &str = "moddedmc:journaled_ground_take";
+
+#[repr(C)]
+pub struct JournaledGroundTakeV1 {
+    pub size: usize,
+    /// Debit one item from the exact entity stack and credit a registered
+    /// saved-data key whose current stack equals the destination preimage.
+    pub take_one: unsafe extern "C" fn(EntityRef, u64, Str, Str) -> bool,
+}
 
 /// Longest saved stack the host accepts.
 pub const MAX_STACK_BYTES: usize = 64 * 1024;
@@ -2612,6 +2779,15 @@ pub struct ItemStacksV1Match {
     pub in_tag: unsafe extern "C" fn(Str, Str) -> i32,
     /// Live numeric registry ID of a canonical namespaced item identifier; -1 if unknown.
     pub registry_id: unsafe extern "C" fn(Str) -> i32,
+}
+
+pub const GROUND_ARCHIVE_SPAWN: &str = "moddedmc:ground_archive_spawn";
+
+/// Durable archive debit and deferred item entity publication.
+#[repr(C)]
+pub struct GroundArchiveSpawnV1 {
+    pub size: usize,
+    pub spawn: unsafe extern "C" fn(WorldRef, Vec3, Vec3, Str, *const OutputArchiveEdit) -> bool,
 }
 
 #[repr(C)]
@@ -2801,6 +2977,43 @@ pub struct ResourcesV1 {
 
 pub const CONTAINERS: &str = "moddedmc:containers";
 
+pub const JOURNALED_CONTAINER_INSERT: &str = "moddedmc:journaled_container_insert";
+
+/// Pure receiver plan: offer one item and the exact saved receiver image.
+/// Return true and emit one complete replacement entity NBT at key zero.
+pub type ContainerInsertPlanFn =
+    unsafe extern "C" fn(state: u32, face: u8, entity: Str, stack: Str, out: Sink) -> bool;
+
+#[repr(C)]
+pub struct JournaledContainerInsertV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, ContainerInsertPlanFn) -> i32,
+    /// Debit one item from the registered source key and update the receiver.
+    /// `u32::MAX` selects stacked insertion; otherwise select the ingress slot.
+    pub insert: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u64, Str) -> bool,
+}
+
+pub const JOURNALED_CONTAINER_EXTRACT: &str = "moddedmc:journaled_container_extract";
+
+/// Pure source plan: return the replacement entity at sink key zero and
+/// exactly one saved item at key one, or reject without effects.
+pub type ContainerExtractPlanFn =
+    unsafe extern "C" fn(state: u32, face: u8, slot: u32, entity: Str, out: Sink) -> bool;
+
+#[repr(C)]
+pub struct JournaledContainerExtractV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, ContainerExtractPlanFn) -> i32,
+    /// Credit one item to the registered destination key and update the source.
+    pub extract: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u64, Str) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(JournaledContainerExtractV1, size) == 0);
+    assert!(std::mem::offset_of!(JournaledContainerExtractV1, register) == size_of::<usize>());
+    assert!(std::mem::offset_of!(JournaledContainerExtractV1, extract) == 2 * size_of::<usize>());
+};
+
 /// The side for a container lookup without one, NeoForge's `null` side: every slot, no face rules.
 pub const NO_FACE: u8 = 6;
 
@@ -2914,18 +3127,99 @@ pub struct ContainerTransferV1 {
     ) -> u32,
 }
 
+pub const CONTAINER_ARCHIVE_STACKED_INSERT: &str = "moddedmc:container_archive_stacked_insert";
+
+/// Durable insertion of an entire offered stack from a registered archive.
+#[repr(C)]
+pub struct ContainerArchiveStackedInsertV1 {
+    pub size: usize,
+    pub insert_stacked: unsafe extern "C" fn(
+        world: WorldRef,
+        destination: Pos,
+        face: u8,
+        offered: Str,
+        archive: *const OutputArchiveEdit,
+    ) -> bool,
+}
+
 pub const PLAYER_ITEM_TRANSACTION: &str = "moddedmc:player_item_transaction";
+
+pub const CONTAINER_ARCHIVE_INSERT: &str = "moddedmc:container_archive_insert";
+
+pub const GROUND_CONTAINER_INSERT: &str = "moddedmc:ground_container_insert";
+
+/// Atomic ground item debit and exact container credit.
+#[repr(C)]
+pub struct GroundContainerInsertV1 {
+    pub size: usize,
+    pub native: unsafe extern "C" fn(WorldRef, Pos, u8, u32, EntityRef, Str, Str, u32) -> bool,
+    pub custom: unsafe extern "C" fn(WorldRef, Pos, u8, u32, EntityRef, Str, u32) -> bool,
+}
+
+/// Durable insertion of an exact offered stack from a registered archive.
+#[repr(C)]
+pub struct ContainerArchiveInsertV1 {
+    pub size: usize,
+    pub insert: unsafe extern "C" fn(
+        world: WorldRef,
+        destination: Pos,
+        face: u8,
+        slot: u32,
+        expected: Str,
+        offered: Str,
+        archive: *const OutputArchiveEdit,
+    ) -> bool,
+}
 
 /// Before native item pickup or a survival block pick with no matching slot.
 pub const ITEM_TRANSFER_HOOKS: &str = "moddedmc:item_transfer_hooks";
 pub type ItemPickupFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str) -> bool;
 pub type BlockPickFn = unsafe extern "C" fn(WorldRef, EntityRef, Str) -> bool;
+/// A journaled block-pick callback may submit one exact archive/player plan.
+/// The context and commit function are valid only during the callback.
+pub type BlockPickCommitFn =
+    unsafe extern "C" fn(*mut std::ffi::c_void, *const ArchiveItemEdit) -> bool;
+pub type JournaledBlockPickFn = unsafe extern "C" fn(
+    WorldRef,
+    EntityRef,
+    Str,
+    *mut std::ffi::c_void,
+    BlockPickCommitFn,
+) -> bool;
 
 #[repr(C)]
 pub struct ItemTransferHooksV1 {
     pub size: usize,
     pub on_pickup: unsafe extern "C" fn(Reg, ItemPickupFn) -> i32,
     pub on_block_pick: unsafe extern "C" fn(Reg, BlockPickFn) -> i32,
+}
+
+#[cfg(test)]
+#[test]
+fn item_transfer_hooks_journaled_block_pick_appends_to_v1() {
+    #[repr(C)]
+    struct Prefix {
+        size: usize,
+        on_pickup: unsafe extern "C" fn(Reg, ItemPickupFn) -> i32,
+        on_block_pick: unsafe extern "C" fn(Reg, BlockPickFn) -> i32,
+    }
+
+    assert_eq!(
+        std::mem::size_of::<ItemTransferHooksV1>(),
+        std::mem::size_of::<Prefix>()
+    );
+}
+
+/// A read-only pickup proposal returning a registered saved-data key, or zero
+/// to decline. The host transfers the entire offered stack into that key.
+pub type JournaledItemPickupFn = unsafe extern "C" fn(WorldRef, EntityRef, Str) -> u64;
+
+#[repr(C)]
+pub struct ItemTransferHooksV1Journaled {
+    pub base: ItemTransferHooksV1,
+    pub on_journaled_pickup: unsafe extern "C" fn(Reg, JournaledItemPickupFn) -> i32,
+    /// Appended opt-in callback whose archive/player edit is committed by the host journal.
+    pub on_block_pick_journaled: unsafe extern "C" fn(Reg, JournaledBlockPickFn) -> i32,
 }
 
 pub const ARCHIVE_ITEM_TRANSFER: &str = "moddedmc:archive_item_transfer";
@@ -2939,6 +3233,8 @@ pub const EQUIPPED_ARCHIVE_TRANSACTION: &str = "moddedmc:equipped_archive_transa
 pub struct EquippedArchiveTransactionV1 {
     pub size: usize,
     pub compare: unsafe extern "C" fn(WorldRef, EntityRef, *const ArchiveItemEdit) -> bool,
+    /// Opt-in compare during legacy or phased content item-use callbacks.
+    pub compare_item_use: unsafe extern "C" fn(WorldRef, EntityRef, *const ArchiveItemEdit) -> bool,
 }
 
 #[repr(C)]
@@ -3050,12 +3346,29 @@ pub struct ContentEntityEdit {
     pub replacement: Str,
 }
 
+pub const MULTI_ENTITY_CAS: &str = "moddedmc:multi_entity_cas";
+pub const MAX_MULTI_ENTITY_CAS_PARTICIPANTS: usize = 8;
+
+#[repr(C)]
+pub struct MultiEntityCasV1 {
+    pub size: usize,
+    /// Durably compare and replace 1–8 distinct loaded content block entities
+    /// in one world. False means no decision committed. State and incarnation
+    /// are preserved; expected and replacement are complete saved entity NBT.
+    pub compare: unsafe extern "C" fn(
+        world: WorldRef,
+        entities: *const ContentEntityEdit,
+        count: usize,
+    ) -> bool,
+}
+
 #[repr(C)]
 pub struct PlayerItemTransactionV1 {
     pub size: usize,
     /// Commit every player slot edit and, if non-null, the entity edit in
-    /// one live transaction. False means nothing changed. No cross-file
-    /// crash durability; the mod owns the interpretation of its entity NBT.
+    /// one transaction. False means nothing committed. Hosts with durable
+    /// block comparison journal both participants; slot-only calls remain live.
+    /// The mod owns the interpretation of its entity NBT.
     pub compare: unsafe extern "C" fn(
         world: WorldRef,
         player: EntityRef,
@@ -3126,12 +3439,28 @@ pub struct BlockOutputV1Protected {
     pub protect: unsafe extern "C" fn(Reg, ProtectedBreakFn) -> i32,
 }
 
+/// Maximum number of saved item stacks in one durable block break.
+pub const MAX_BLOCK_BREAK_DROPS: usize = 64;
+
+#[repr(C)]
+pub struct BlockOutputV1BreakDrops {
+    pub base: BlockOutputV1Protected,
+    /// Remove a custom cell and queue all its saved item outputs atomically.
+    pub break_drops:
+        unsafe extern "C" fn(WorldRef, *const OutputCellEdit, *const Str, usize) -> bool,
+}
+
 #[test]
 fn block_output_protected_layout() {
     assert_eq!(std::mem::offset_of!(BlockOutputV1Protected, base), 0);
     assert_eq!(
         std::mem::offset_of!(BlockOutputV1Protected, protect),
         size_of::<BlockOutputV1>()
+    );
+    assert_eq!(std::mem::offset_of!(BlockOutputV1BreakDrops, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(BlockOutputV1BreakDrops, break_drops),
+        size_of::<BlockOutputV1Protected>()
     );
 }
 
@@ -3327,6 +3656,8 @@ pub struct BlockPhysicsV1 {
     pub set: unsafe extern "C" fn(Reg, Str, f32, f32, bool, Str) -> i32,
     /// Set a staged block's native landing damage multiplier, after the safe-fall distance.
     pub set_landing_damage_multiplier: unsafe extern "C" fn(Reg, Str, f32) -> i32,
+    /// Exact-state predicate overrides; 255 inherits piston/opacity, masks select boolean flags.
+    pub set_state_predicates: unsafe extern "C" fn(Reg, Str, u8, u8, u8, u8) -> i32,
 }
 
 /// A hopper or dropper offers saved stack NBT. Return the accepted item count.
@@ -3441,6 +3772,14 @@ pub struct BlockDisplayClick {
 }
 
 #[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BlockDisplayClickWithPlayer {
+    pub click: BlockDisplayClick,
+    /// Player entity ID from the server that received the click.
+    pub player: i32,
+}
+
+#[repr(C)]
 pub struct BlockDisplaysV1Use {
     pub base: BlockDisplaysV1,
     /// Start accepting use packets for this transient display.
@@ -3448,6 +3787,12 @@ pub struct BlockDisplaysV1Use {
     /// Read the oldest pending click. The mod checks the ray against its current local shapes.
     pub next_click:
         unsafe extern "C" fn(world: WorldRef, id: i32, click: *mut BlockDisplayClick) -> bool,
+    /// Read the same queue with the authenticated player ID.
+    pub next_click_with_player: unsafe extern "C" fn(
+        world: WorldRef,
+        id: i32,
+        click: *mut BlockDisplayClickWithPlayer,
+    ) -> bool,
 }
 
 pub const MOBS: &str = "moddedmc:mobs";
@@ -3684,6 +4029,8 @@ pub struct MobsV1 {
     pub take_riding_jump: unsafe extern "C" fn(EntityRef, EntityRef) -> i32,
     /// Select native ground-side dismount search using the live passenger and vehicle bounds.
     pub set_ground_side_dismount: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Journal an exact mod mob state replacement with a registered archive replacement.
+    pub compare_state_archive: unsafe extern "C" fn(EntityRef, Str, Str, u64, Str, Str) -> bool,
 }
 
 #[repr(C)]
@@ -4062,8 +4409,12 @@ mod mobs_layout {
             offset_of!(MobsV1, take_riding_jump) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, compare_state_archive),
             offset_of!(MobsV1, set_ground_side_dismount) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, compare_state_archive) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
@@ -4162,6 +4513,8 @@ pub struct MobAiV1 {
     pub add_vanilla_tempt: unsafe extern "C" fn(Reg, Str, Str, u8, f64, bool) -> i32,
     /// Stage a native navigation goal for a registered mod mob type.
     pub add_navigation_goal: unsafe extern "C" fn(Reg, Str, u32, u8, f64) -> i32,
+    /// Stage a native random swimming goal with its vanilla tick interval.
+    pub add_random_swimming: unsafe extern "C" fn(Reg, Str, u8, f64, i32) -> i32,
 }
 
 pub type ArmorWearCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
@@ -4209,7 +4562,8 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, on_armor_wear), 120);
         assert_eq!(offset_of!(MobAiV1, add_vanilla_tempt), 128);
         assert_eq!(offset_of!(MobAiV1, add_navigation_goal), 136);
-        assert_eq!(size_of::<MobAiV1>(), 144);
+        assert_eq!(offset_of!(MobAiV1, add_random_swimming), 144);
+        assert_eq!(size_of::<MobAiV1>(), 152);
         assert_eq!(offset_of!(GoalDefinition, key), 16);
         assert_eq!(offset_of!(GoalDefinition, controls), 28);
         assert_eq!(offset_of!(GoalDefinition, callback), 32);
@@ -4245,6 +4599,21 @@ pub struct SavedDataV1Commit {
     /// previous in-memory value intact. Does not commit chunk or player data.
     pub commit: unsafe extern "C" fn(world: WorldRef, key: u64, value: Str) -> bool,
 }
+/// Append-only extension for durable exchanges between two registered archive records.
+#[repr(C)]
+pub struct SavedDataV1Transfer {
+    pub base: SavedDataV1Commit,
+    /// Compare both present preimages and atomically persist both replacements.
+    pub compare_transfer: unsafe extern "C" fn(WorldRef, u64, Str, Str, u64, Str, Str) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(SavedDataV1Transfer, base) == 0);
+    assert!(
+        std::mem::offset_of!(SavedDataV1Transfer, compare_transfer)
+            == size_of::<SavedDataV1Commit>()
+    );
+};
 
 #[cfg(all(test, target_pointer_width = "64"))]
 mod saved_data_layout {
@@ -4415,6 +4784,54 @@ pub type NativeEntityDamageDetailsFn =
 pub struct NativeEntitiesV1DamageDetails {
     pub base: NativeEntitiesV1Combat,
     pub on_damage_details: unsafe extern "C" fn(Reg, NativeEntityDamageDetailsFn) -> i32,
+}
+
+#[repr(C)]
+pub struct NativeEntitiesV1JournaledData {
+    pub base: NativeEntitiesV1DamageDetails,
+    /// Exact opaque actor payload and registered archive replacement in one durable decision.
+    pub set_data_journaled: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const [u8; 16],
+        *const ActorPayloadEdit,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+#[test]
+fn native_actor_journaled_data_layout() {
+    assert_eq!(std::mem::offset_of!(NativeEntitiesV1JournaledData, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(NativeEntitiesV1JournaledData, set_data_journaled),
+        size_of::<NativeEntitiesV1DamageDetails>()
+    );
+}
+
+#[repr(C)]
+pub struct NativeEntitiesV1JournaledSpawn {
+    pub base: NativeEntitiesV1JournaledData,
+    /// Exactly one source: player slots, registered archive, or mod block entity.
+    pub spawn_journaled: unsafe extern "C" fn(
+        *const NativeEntitySpawn,
+        EntityRef,
+        *const PlayerSlotEdit,
+        usize,
+        *const OutputArchiveEdit,
+        *const ContentEntityEdit,
+    ) -> bool,
+}
+
+#[test]
+fn native_entities_journaled_spawn_layout() {
+    assert_eq!(
+        std::mem::offset_of!(NativeEntitiesV1JournaledSpawn, base),
+        0
+    );
+    assert_eq!(
+        std::mem::offset_of!(NativeEntitiesV1JournaledSpawn, spawn_journaled),
+        size_of::<NativeEntitiesV1JournaledData>()
+    );
 }
 
 #[test]
@@ -4819,6 +5236,67 @@ pub struct WorldgenLookupRegistry {
 
 /// Dimension-specific structure placement and deterministic start lookup.
 pub const WORLDGEN_STRUCTURES: &str = "moddedmc:worldgen_structures";
+
+/// Native noise-world decoration, registered before worlds load.
+pub const WORLDGEN_FEATURES: &str = "moddedmc:worldgen_features";
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct WorldgenSource {
+    pub world_seed: u64,
+    pub seed: u64,
+    pub chunk_x: i32,
+    pub chunk_z: i32,
+    pub bottom_y: i32,
+    pub top_y: i32,
+    pub tag: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct WorldgenPlacement {
+    pub source: WorldgenSource,
+    pub anchor: Pos,
+    pub target_seed: u64,
+    pub chunk_x: i32,
+    pub chunk_z: i32,
+}
+
+/// Produce at most capacity anchor positions in the source chunk; the return
+/// count must not exceed capacity. Source selection must be pure and deterministic.
+pub type WorldgenSourcesFn = unsafe extern "C" fn(WorldgenSource, *mut Pos, usize) -> usize;
+/// Region is an exclusive borrow for this callback, not a WorldRef.
+pub type WorldgenGenerateFn = unsafe extern "C" fn(*mut c_void, WorldgenPlacement);
+
+#[repr(C)]
+pub struct WorldgenFeatureDefinition {
+    pub id: Str,
+    pub dimensions: *const Str,
+    pub dimension_count: usize,
+    pub biomes: *const Str,
+    pub biome_count: usize,
+    pub tag: u64,
+    pub order: i32,
+    pub radius: u16,
+    pub step: u8,
+    /// Bit 0: sample noise biome at the top of the dimension. Bit 1: reject
+    /// anchors above the base noise surface. Other bits must be zero.
+    pub flags: u8,
+    pub sources: WorldgenSourcesFn,
+    pub generate: WorldgenGenerateFn,
+}
+
+#[repr(C)]
+pub struct WorldgenFeaturesV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, *const WorldgenFeatureDefinition) -> i32,
+    /// Unavailable (including outside the bounded generation region): UNLOADED_STATE.
+    pub read: unsafe extern "C" fn(*mut c_void, Pos) -> u32,
+    /// Exact-state replacement in the fresh target chunk within the anchor radius.
+    pub replace: unsafe extern "C" fn(*mut c_void, Pos, u32, u32) -> bool,
+    /// Post-carver WORLD_SURFACE_WG height (exclusive), or i32::MIN if unavailable.
+    pub surface_height: unsafe extern "C" fn(*mut c_void, i32, i32) -> i32,
+}
 
 /// Generate a container's loot using the active world's datapacks and player context.
 pub const CONTAINER_LOOT: &str = "moddedmc:container_loot";

@@ -1,5 +1,5 @@
 # Real generated desert pyramid, -Seed 42; no setblock or data-merged test loot.
-# The source vanilla unopened chest and LootTableSeed were surveyed independently.
+# The source unopened chest and LootTableSeed were surveyed on Java 26.3.
 mods target\mods\lootr.mmc
 start
 expect moddedmc: loaded lootr
@@ -14,7 +14,7 @@ wait 0.5
 expect Test passed
 cmd data get block -1366 61 -1748
 wait 0.5
-expect-all minecraft:chests/desert_pyramid && -8773423429453596889 && LootrId && lootr:chest
+expect-all minecraft:chests/desert_pyramid && -7998302341382694282 && LootrId && lootr:chest
 bot quit
 stop
 start
@@ -25,7 +25,7 @@ wait 0.5
 expect Test passed
 cmd data get block -1366 61 -1748
 wait 0.5
-expect-all minecraft:chests/desert_pyramid && -8773423429453596889 && LootrId && lootr:chest
+expect-all minecraft:chests/desert_pyramid && -7998302341382694282 && LootrId && lootr:chest
 reject \[bot\] error:|panicked
 bot quit
 stop

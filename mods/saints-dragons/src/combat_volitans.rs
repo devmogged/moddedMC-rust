@@ -768,6 +768,10 @@ const DASH_CLIPS: [&str; 4] = [
 ];
 static RUNTIME: Mutex<Option<HashMap<i32, Runtime>>> = Mutex::new(None);
 
+pub(crate) fn rider_airborne(mob: Entity<'_>) -> bool {
+    with_runtime(mob, |rt| rt.rider.movement.aerial())
+}
+
 pub(crate) fn rescue_blocked(mob: Entity<'_>) -> bool {
     with_runtime(mob, |r| {
         r.action.is_some()
@@ -1960,7 +1964,7 @@ fn tick_combat(
         && !exiting
         && m != Medium::Water
         && let Some((id, (v, _, center, prey))) = target
-        && !water::anchor(world, id).is_some_and(|a| a.wet)
+        && (crate::family::protecting(mob.id()) || !water::anchor(world, id).is_some_and(|a| a.wet))
     {
         use crate::combat::air::Tactic;
         let tactic = rt
@@ -1968,7 +1972,7 @@ fn tick_combat(
             .plan(world, mob, view, id, v, center, prey, rt.action.is_some());
         if tactic == Tactic::Land {
             let anchor = crate::combat::air::movement_view(world, id, v);
-            crate::combat::air::land(world, mob, view, anchor.position, 0.45);
+            rt.air.land(world, mob, view, anchor.position, 0.45);
             return;
         }
         if m == Medium::Ground && tactic == Tactic::Air {

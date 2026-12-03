@@ -105,6 +105,10 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         .insert(mob.id(), moddedmc_api::tick_count());
     if phase == goal_phase::START && matches!(key, AMBIENT | crate::roster::AMBIENT) {
         crate::roster::finalize_spawn(world, mob);
+        crate::codex::track(world, mob, true);
+    }
+    if phase == goal_phase::TICK && matches!(key, AMBIENT | crate::roster::AMBIENT) {
+        crate::codex::track(world, mob, false);
     }
     if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         && !matches!(
@@ -173,7 +177,6 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::cindervane_wild::DRINK => crate::cindervane_wild::drink(phase, world, mob),
 
         crate::mossback::FLOAT => crate::mossback::goal(phase, world, mob),
-        crate::moop::SWIM | crate::moop::PANIC => crate::moop::goal(phase, key, world, mob),
         AMBIENT => match phase {
             goal_phase::CAN_START | goal_phase::CONTINUE => true,
             goal_phase::TICK => {

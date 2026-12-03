@@ -160,7 +160,9 @@ impl Mod for SaintsDragons {
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::BlockEntities)?;
         content.require_extension(WorldExtension::Destroy)?;
+        content.require_extension(WorldExtension::EntityBlockBreak)?;
         content.require_extension(WorldExtension::StructurePieces)?;
+        content.require_extension(WorldExtension::NamedStructurePieces)?;
         spawners::require()?;
         content.require_comparator_output()?;
         content.require_block_material()?;
@@ -175,6 +177,10 @@ impl Mod for SaintsDragons {
         effects.require_effect_flags()?;
         effects.require_arrow_lifecycle()?;
         effects.require_custom_explosion_fire()?;
+        effects.require_custom_particles()?;
+        if cfg!(feature = "original-assets") {
+            effects.require_mob_sounds()?;
+        }
         let _ = EFFECTS.set(effects);
         let commands = commands::require()?;
         commands.require_selectors()?;
@@ -200,6 +206,7 @@ impl Mod for SaintsDragons {
         entities.require_extension(EntitiesExtension::GlobalLookup)?;
         entities.require_extension(EntitiesExtension::IncomingDamage)?;
         entities.require_extension(EntitiesExtension::CollisionBox)?;
+        entities.require_extension(EntitiesExtension::MountedTeleport)?;
         entities.require_extension(EntitiesExtension::NativeMotion)?;
         entities.require_extension(EntitiesExtension::ProjectileIdentity)?;
         entities.require_extension(EntitiesExtension::DamageAccepted)?;
@@ -254,6 +261,7 @@ impl Mod for SaintsDragons {
         ai.require_extension(MobAiExtension::Heal)?;
         ai.require_extension(MobAiExtension::ArmorWear)?;
         ai.require_extension(MobAiExtension::NavigationGoals)?;
+        ai.require_extension(MobAiExtension::RandomSwimming)?;
         let _ = MOB_AI.set(ai);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::MobUse)?;
@@ -610,7 +618,6 @@ fn can_be_affected(
 
 fn tick(world: content::World<'_>, time: u64, events: &[content::ContentEvent]) {
     debug::tick(world, time);
-    wiki_reminder::tick(world);
     taming::cargo::tick_reopen(world);
     flight_route::tick(world, moddedmc_api::tick_count());
     vfx::tick(world);

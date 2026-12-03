@@ -6,6 +6,7 @@ use crate::rider_flight::{Input, Throttle, volitans_velocity};
 pub(super) struct Movement {
     throttle: Throttle,
     flying: bool,
+    ascend_down: bool,
     lift_at: u64,
     takeoff_until: u64,
     landing_until: u64,
@@ -131,16 +132,20 @@ impl Movement {
             let landed = touchdown(self.landing_blend, self.airborne_ticks, v.motion[1]);
             *self = Self {
                 landing_until: if landed { now + 20 } else { 0 },
+                ascend_down: self.ascend_down,
                 ..Self::default()
             };
         }
         if now < self.landing_until {
+            self.ascend_down = false;
             self.clip = Some("landed");
             return [0.0, v.motion[1].min(0.0), 0.0];
         }
+        let takeoff_pressed = c.up && !self.ascend_down;
+        self.ascend_down = c.up;
         if !self.flying
             && takeoff_surface(v.on_ground, wet, contact)
-            && c.up
+            && if wet { c.up } else { takeoff_pressed }
             && !c.burrowing
             && mob.body().is_some_and(|body| {
                 crate::flight_route::motion_clear(

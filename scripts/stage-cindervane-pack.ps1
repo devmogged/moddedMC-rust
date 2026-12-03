@@ -62,11 +62,13 @@ if ($AllDragons) {
     # The ordinary registered effect item references each pack texture so the
     # host's existing item-model dependency collector delivers them unchanged.
     $vfxTextures = [ordered]@{ layer0 = 'minecraft:item/paper' }
+    $copies["$assets/particles/atroxiia_ice_burst.json"] = "$assets/particles/atroxiia_ice_burst.json"
     foreach ($series in @(
         @{ path = 'raevyx/beam/lightning_beam'; frames = 1 },
         @{ path = 'raevyx/beam/lightning_beam_aura'; frames = 1 },
         @{ path = 'raevyx/beam/lightning_beam_swirl'; frames = 1 },
         @{ path = 'raevyx/beam/lightning_beam_second_swirl'; frames = 1 },
+        @{ path = 'raevyx/default/lightning_storm_'; frames = 8 },
         @{ path = 'shared/stars/star'; frames = 1 },
         @{ path = 'shared/lightning/lightning_zap/lightning_zap'; frames = 16 },
         @{ path = 'shared/fire/fire/fire'; frames = 17 },
@@ -191,10 +193,24 @@ foreach ($name in $species) {
     if ($name -notin @('moop', 'mossback')) {
         $copies["$assets/geo/${entity}_baked.geo.json"] = "$assets/geckolib/models/${entity}_baked.geo.json"
         $rig.preview_geometry = "saintsdragons:${entity}_baked"
-        # Released renderer locator offsets are in model pixels; Nulljaw hangs 1.65 blocks below.
-        $seat = @{ bone = 'passengerBone'; y = -3 }
+        # Renderer locators use pixels. RiderConfig positions the unscaled rider in blocks.
+        $rider = switch ($name) {
+            'atroxiia'   { @{ x = 0; y = -0.66875; z = 0.2625; yaw = -180 } }
+            'cindervane' { @{ x = 0; y = -0.5194225; z = 0.45941937; yaw = -180 } }
+            'ignivorus'  { @{ x = -0.004126875; y = -0.703125; z = 0.690625; yaw = -180 } }
+            'nulljaw'    { @{ x = 0; y = -0.9; z = 0.14375; yaw = -180 } }
+            'raevyx'     { @{ x = 0; y = -0.595; z = 0.59375; yaw = -180 } }
+            'stegonaut'  { @{ x = 0; y = -0.575; z = 0.0625; yaw = -180 } }
+            'varasuchus' { @{ x = 0; y = -0.568065; z = 0.231365; yaw = -180 } }
+            'volitans'   { @{ x = 0; y = -0.5375; z = 0.725; yaw = -180 } }
+        }
+        $seat = @{ bone = 'passengerBone'; y = -3; rider_transform = $rider }
         if ($name -eq 'cindervane') {
-            $rig.rider_seats = @(@{ bone = 'passengerBone1'; y = -3 }, @{ bone = 'passengerBone2'; y = -3 })
+            $seat.bone = 'passengerBone1'
+            $rig.rider_seats = @($seat, @{
+                bone = 'passengerBone2'; y = -3
+                rider_transform = @{ x = 0; y = -0.5194225; z = 0.9131694; yaw = -180 }
+            })
             $rig.report_bone = 'automountBoneRight'
         } else {
             if ($name -eq 'nulljaw') {

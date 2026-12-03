@@ -361,14 +361,18 @@ pub fn cloak_tick(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
-fn controlling_owner(mob: Entity<'_>, player: Entity<'_>) -> bool {
+fn controlling_rider(mob: Entity<'_>, player: Entity<'_>) -> bool {
     mob.flags() & ENTITY_ALIVE != 0
         && !crate::eggs::is_juvenile(mob)
         && player.vehicle() == Some(mob.id())
-        && taming::is_owner(mob, player)
-        && MOBS
-            .get()
-            .is_some_and(|m| m.passengers(mob).first() == Some(&player.id()))
+        && MOBS.get().is_some_and(|m| {
+            m.passengers(mob).first() == Some(&player.id())
+                && if taming::is_tamed(mob) {
+                    taming::is_owner(mob, player)
+                } else {
+                    matches!(m.game_mode(player), Some(1 | 3))
+                }
+        })
 }
 
 /// Nulljaw.toggleCloak: secondary press toggles configured invisibility.
@@ -437,77 +441,46 @@ fn forward_teleport(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) {
     if !brain(mob.id(), |b| b.can_teleport(now)) {
         return;
     }
-    let (Some(view), Some(rider), Some(dimension), Some(p)) = (
-        mob.view(),
-        player.view(),
-        world.dimension_id(),
-        player.as_player(),
-    ) else {
+    let (Some(view), Some(rider)) = (mob.view(), player.view()) else {
         return;
     };
     let look = direction(rider.yaw, rider.pitch);
+    let length_squared = flight::length_squared(look);
+    if !length_squared.is_finite() || length_squared < 1.0e-6 {
+        return;
+    }
+    let look = scale(look, length_squared.sqrt().recip());
     let distance =
         teleport_distance(|d| clear_shell(mob, flight::add(view.position, scale(look, d))));
     let Some(distance) = brain(mob.id(), |b| b.begin_teleport(now, distance)) else {
         return;
     };
-    let delta = scale(look, distance);
-    let destination = flight::add(view.position, delta);
+    let destination = flight::add(view.position, scale(look, distance));
     if !clear_shell(mob, destination) {
-        return;
-    }
-    let [x, y, z] = flight::add(rider.position, delta);
-    if !p.teleport(dimension, x, y, z, None) {
         return;
     }
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
     }
-    // shortcut: ordinary carrier position sync and player teleport replace the release's
-    // dedicated mounted-teleport tracking packet.
-    mob.set_position(destination);
-    if let Some(effects) = EFFECTS.get() {
-        effects.emit_game_event(world, "minecraft:teleport", view.position, Some(mob.id()));
-        // MessageMountedTeleport draws 128 portal particles along the actual traversed path.
-        // The host broadcasts the same cue until the dedicated tracking packet is available.
-        let (width, height) = mob.body().map_or((WIDTH, 1.15), |body| {
-            (body.max[0] - body.min[0], body.max[1] - body.min[1])
-        });
-        for i in 0..128 {
-            let progress = f64::from(i) / 127.0;
-            let random = || crate::ai::random(1 << 24) as f64 / (1 << 24) as f64;
-            let at = flight::add(
-                flight::add(view.position, scale(delta, progress)),
-                [
-                    (random() - 0.5) * width * 2.0,
-                    random() * height,
-                    (random() - 0.5) * width * 2.0,
-                ],
-            );
-            effects.particles(
-                world,
-                "minecraft:portal",
-                at,
-                [
-                    (random() - 0.5) * 0.2,
-                    (random() - 0.5) * 0.2,
-                    (random() - 0.5) * 0.2,
-                ],
-                1.0,
-                0,
-            );
+    crate::flight_route::forget(mob.id());
+    mob.teleport_with_passengers(destination, 128, |silent| {
+        crate::visuals::teleport_body(world, mob, destination);
+        if let Some(effects) = EFFECTS.get() {
+            effects.emit_game_event(world, "minecraft:teleport", view.position, Some(mob.id()));
+            if !silent {
+                for at in [view.position, destination] {
+                    effects.play_sound(
+                        world,
+                        at,
+                        "minecraft:entity.enderman.teleport",
+                        SOUND_NEUTRAL,
+                        1.0,
+                        1.0,
+                    );
+                }
+            }
         }
-        for at in [view.position, destination] {
-            effects.play_sound(
-                world,
-                at,
-                "minecraft:entity.enderman.teleport",
-                SOUND_NEUTRAL,
-                1.0,
-                1.0,
-            );
-        }
-    }
+    });
 }
 
 pub fn rider_action(
@@ -517,13 +490,15 @@ pub fn rider_action(
     action: &str,
     phase: u8,
 ) {
-    if phase != moddedmc_api::player_actions::ACTION_PRESSED || !controlling_owner(mob, player) {
+    if phase != moddedmc_api::player_actions::ACTION_PRESSED || !controlling_rider(mob, player) {
         return;
     }
     match action {
         "saintsdragons:ability_primary" => forward_teleport(world, mob, player),
-        "saintsdragons:ability_secondary" => toggle_cloak(world, mob, player),
-        "moddedmc:mounted_attack" => {
+        "saintsdragons:ability_secondary" if taming::is_owner(mob, player) => {
+            toggle_cloak(world, mob, player);
+        }
+        "moddedmc:mounted_attack" if taming::is_owner(mob, player) => {
             start_bite(world, mob, tick_count());
         }
         _ => {}

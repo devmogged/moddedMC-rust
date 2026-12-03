@@ -216,16 +216,22 @@ async fn use_display(
     writer: &Writer,
     parts: &[&str],
 ) -> Result<(), String> {
-    let (coords, state) = match parts {
-        [coords @ .., state] if parts.len() == 4 => (coords, Some(*state)),
-        _ => (parts, None),
+    let id = {
+        let player = player.lock().await;
+        match parts {
+            [x, y, z, "offset", dx, dy, dz] => player
+                .entities
+                .target_display_offset(vector(&[*x, *y, *z])?, vector(&[*dx, *dy, *dz])?)?,
+            [coords @ .., state] if parts.len() == 4 => player.entities.target_state(
+                "minecraft:block_display",
+                vector(coords)?,
+                Some(*state),
+            )?,
+            _ => player
+                .entities
+                .target_state("minecraft:block_display", vector(parts)?, None)?,
+        }
     };
-    let anchor = vector(coords)?;
-    let id = player
-        .lock()
-        .await
-        .entities
-        .target_state("minecraft:block_display", anchor, state)?;
     send(
         writer,
         &SCustomPayload {

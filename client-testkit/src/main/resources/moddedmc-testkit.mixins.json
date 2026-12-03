@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.moddedmc.testkit.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["WindowMixin", "ClientObservationMixin", "SoundObservationMixin", "ParticleObservationMixin", "ContainerScreenAccess", "VariantObservationMixin", "ModelReloadObservationMixin", "GameTestOptionsMixin", "CaptureHudMixin", "CaptureHandMixin", "ToastSuppressionMixin", "CompileObservationMixin"],
+  "injectors": { "defaultRequire": 1 }
+}
