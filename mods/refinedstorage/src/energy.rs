@@ -26,6 +26,44 @@ static USAGE: OnceLock<Usage> = OnceLock::new();
 static CONTROLLERS: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+/// ControllerNetworkNode.getState(double), from the released 3.2.1 jar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DisplayState {
+    Off,
+    NearlyOff,
+    NearlyOn,
+    On,
+}
+
+impl DisplayState {
+    pub const ALL: [Self; 4] = [Self::Off, Self::NearlyOff, Self::NearlyOn, Self::On];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::NearlyOff => "nearly_off",
+            Self::NearlyOn => "nearly_on",
+            Self::On => "on",
+        }
+    }
+
+    fn from_charge(active: bool, stored: i64, capacity: i64) -> Self {
+        if !active || capacity <= 0 {
+            return Self::Off;
+        }
+        let fraction = stored as f64 / capacity as f64;
+        if fraction >= 0.4 {
+            Self::On
+        } else if fraction >= 0.3 {
+            Self::NearlyOn
+        } else if fraction >= 0.01 {
+            Self::NearlyOff
+        } else {
+            Self::Off
+        }
+    }
+}
+
 /// Keys and defaults from the released Fabric ConfigImpl and DefaultEnergyUsage.
 const COSTS: [(&str, &str, i64); 44] = [
     ("cable", "energyUsage", 0),
@@ -331,6 +369,7 @@ pub fn tick(
     api: Runtime,
     world: World<'_>,
     dimension: &str,
+    now: u64,
     events: &[moddedmc_api::content::ContentEvent],
 ) {
     let sites = {
@@ -342,7 +381,8 @@ pub fn tick(
             current.remove(&event.position);
             if event.reason != moddedmc_api::content::UNLOADED
                 && event.reason != moddedmc_api::content::MOVED_STATE_CHANGED
-                && ordinary_state(api, event.state)
+                && blocks::kind(api.content, event.state)
+                    .is_some_and(|(definition, _)| definition.role == Role::Controller)
             {
                 current.insert(event.position);
             }
@@ -353,6 +393,13 @@ pub fn tick(
         return;
     };
     for site in sites {
+        if now.is_multiple_of(20) {
+            refresh_display(api, world, site);
+        }
+        let mut current = [moddedmc_api::content::UNLOADED_STATE];
+        if !world.read(&[site], &mut current) || !ordinary_state(api, current[0]) {
+            continue;
+        }
         let Some((stored, _)) = status(api, world, site) else {
             continue;
         };
@@ -388,6 +435,26 @@ pub fn tick(
         if ordinary_state(api, before.state) {
             world.compare_entity(site, &before, &replacement);
         }
+    }
+}
+
+fn refresh_display(api: Runtime, world: World<'_>, site: Pos) {
+    let Some(snapshot) = world.entity_snapshot(site) else {
+        return;
+    };
+    let Some((definition, _)) = blocks::kind(api.content, snapshot.state) else {
+        return;
+    };
+    if definition.role != Role::Controller {
+        return;
+    }
+    let display = status(api, world, site).map_or(DisplayState::Off, |(stored, capacity)| {
+        DisplayState::from_charge(crate::raw_graph(api, world, site).is_ok(), stored, capacity)
+    });
+    if let Some(next) = blocks::controller_state(api.content, definition.id, display)
+        && next != snapshot.state
+    {
+        world.compare_state(site, snapshot.state, next);
     }
 }
 
@@ -575,6 +642,31 @@ pub fn register() -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn released_charge_display_thresholds_and_inactive_override() {
+        for (stored, state) in [
+            (0, DisplayState::Off),
+            (9, DisplayState::Off),
+            (10, DisplayState::NearlyOff),
+            (299, DisplayState::NearlyOff),
+            (300, DisplayState::NearlyOn),
+            (399, DisplayState::NearlyOn),
+            (400, DisplayState::On),
+            (1000, DisplayState::On),
+        ] {
+            assert_eq!(DisplayState::from_charge(true, stored, 1000), state);
+            assert_eq!(
+                DisplayState::from_charge(false, stored, 1000),
+                DisplayState::Off
+            );
+        }
+        assert_eq!(
+            DisplayState::from_charge(true, i64::MAX, i64::MAX),
+            DisplayState::On
+        );
+        assert_eq!(DisplayState::from_charge(true, 1, 0), DisplayState::Off);
+    }
 
     #[test]
     fn released_usage_defaults_overrides_and_nonnegative_costs() {

@@ -36,6 +36,14 @@ struct DirectInput {
 }
 
 static DIRECT_INPUT: OnceLock<&'static DirectInput> = OnceLock::new();
+
+pub(super) fn declare_direct_input(selector: &str, offer: Offer) -> bool {
+    let Some(input) = DIRECT_INPUT.get() else {
+        return false;
+    };
+    // SAFETY: selector and function pointer are valid for synchronous declaration.
+    unsafe { (input.declare)(abi::Str::from(selector), offer) }
+}
 type Output = unsafe extern "C" fn(u32, u32, f32, f32, abi::Str, abi::Sink, abi::Sink) -> u8;
 
 #[repr(C)]

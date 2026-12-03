@@ -883,7 +883,8 @@ pub fn action(api: Runtime, ctx: &Action<'_>) -> bool {
             .world
             .entity_snapshot(view.site)
             .is_some_and(|snapshot| {
-                snapshot.incarnation == view.incarnation && snapshot.state == view.state
+                snapshot.incarnation == view.incarnation
+                    && crate::blocks::same_view_state(api.content, view.state, snapshot.state)
             })
         || !security_manager::allowed(api, ctx.world, view.site, &ctx.player, Permission::Open)
     {
