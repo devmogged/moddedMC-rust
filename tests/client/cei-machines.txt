@@ -1,0 +1,61 @@
+# Fabric CEI 2.5.4 static geometry, heat-state transitions and persisted fuel.
+# Use asset-complete Create and CEI packages; compare screenshots with the release separately.
+seed 20261126
+area -8 145 -8 8 160 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 157 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock -3 149 2 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=north]
+cmd setblock 0 149 2 create_enchantment_industry:blaze_forger[blaze=smouldering,facing=north]
+cmd setblock 3 149 2 create_enchantment_industry:classic_blaze_enchanter[blaze=smouldering,facing=north]
+cmd setblock -3 149 5 create_enchantment_industry:mechanical_grindstone[axis=x]
+cmd setblock 0 149 5 create_enchantment_industry:grindstone_drain[facing=north]
+cmd setblock 3 149 5 create_enchantment_industry:printer[facing=north]
+cmd setblock -5 149 0 create:fluid_tank
+cmd setblock -5 149 -1 create_enchantment_industry:experience_hatch[facing=south,waterlogged=false]
+cmd setblock 5 149 0 create_enchantment_industry:experience_lantern[facing=up,light=0]
+cmd setblock 5 149 3 create_enchantment_industry:super_experience_block
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-5.5],"yaw":0,"pitch":12}
+client-step 40 wait_ticks {"ticks":40}
+client wait_chunks
+client screenshot {"name":"cei-cold-machines","hide_hud":true}
+client assert_model {"pos":[-3,149,2],"expected":"create_enchantment_industry:moddedmc/display/blaze_enchanter/0"}
+client assert_model {"pos":[0,149,2],"expected":"create_enchantment_industry:moddedmc/display/blaze_forger/0"}
+client assert_model {"pos":[3,149,2],"expected":"create_enchantment_industry:moddedmc/display/classic_blaze_enchanter/0"}
+client camera {"pos":[0.5,149,1.5],"yaw":0,"pitch":20}
+client screenshot {"name":"cei-processing-machines","hide_hud":true}
+client assert_model {"pos":[-3,149,5],"expected":"create_enchantment_industry:moddedmc/display/mechanical_grindstone/0"}
+client assert_model {"pos":[0,149,5],"expected":"create_enchantment_industry:moddedmc/display/grindstone_drain/0"}
+client assert_model {"pos":[3,149,5],"expected":"create_enchantment_industry:moddedmc/display/printer/0"}
+client assert_model {"pos":[-5,149,-1],"expected":"create_enchantment_industry:moddedmc/display/experience_hatch/2"}
+client assert_model {"pos":[5,149,0],"expected":"create_enchantment_industry:moddedmc/display/experience_lantern/16"}
+client assert_model {"pos":[5,149,3]}
+cmd data merge block -3 149 2 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:27}}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:250}}}]}
+tick 10
+cmd execute if block -3 149 2 create_enchantment_industry:blaze_enchanter[blaze=seething,facing=north]
+expect Test passed
+client camera {"pos":[-2.5,149,-1.5],"yaw":0,"pitch":18}
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"cei-seething-enchanter","hide_hud":true}
+client assert_model {"pos":[-3,149,2],"expected":"create_enchantment_industry:moddedmc/display/blaze_enchanter/3"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get block -3 149 2 Tanks[0].TankContent.Fluid.amount
+expect block data: 27
+cmd data get block -3 149 2 Tanks[1].TankContent.Fluid.amount
+expect block data: 250
+client camera {"pos":[-2.5,149,-1.5],"yaw":0,"pitch":18}
+client-step 40 wait_ticks {"ticks":40}
+client screenshot {"name":"cei-seething-enchanter-restarted","hide_hud":true}
+client assert_model {"pos":[-3,149,2],"expected":"create_enchantment_industry:moddedmc/display/blaze_enchanter/3"}
+client assert_no_render_errors
+stop
