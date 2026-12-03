@@ -1,4 +1,5 @@
-//! Item regulator configuration and exact-slot, nonce-bound stock-menu editing.
+//! Typed regulator configuration and exact-slot, nonce-bound stock-menu editing.
+use crate::fluid_storage::{self, Resource};
 use crate::{NEXT_SESSION, OPERATIONS, RUNTIME, Runtime, SESSION_TTL, Stack, decorated};
 use fastnbt::Value;
 use moddedmc_api::{
@@ -22,6 +23,9 @@ type Compound = HashMap<String, Value>;
 pub struct State {
     pub amount: u64,
     pub resource: Option<Stack>,
+    fraction: u16,
+    fluid: Option<Resource>,
+    fluid_edit: bool,
     nonce: u64,
 }
 
@@ -30,6 +34,9 @@ impl Default for State {
         Self {
             amount: 1,
             resource: None,
+            fraction: 0,
+            fluid: None,
+            fluid_edit: false,
             nonce: 0,
         }
     }
@@ -73,6 +80,31 @@ impl State {
             }
             _ => return None,
         };
+        let fluid = match state.get("fluid") {
+            None => None,
+            Some(raw @ Value::Compound(_)) => {
+                if resource.is_some() {
+                    return None;
+                }
+                let record =
+                    fluid_storage::decode_records(&Value::List(vec![raw.clone()]))?.pop()?;
+                if record.amount != fluid_storage::BUCKET {
+                    return None;
+                }
+                Some(record.resource)
+            }
+            _ => return None,
+        };
+        let fraction = match state.get("fraction") {
+            None => 0,
+            Some(Value::Short(value)) if (0..1000).contains(value) => *value as u16,
+            _ => return None,
+        };
+        let fluid_edit = match state.get("fluid_edit") {
+            None | Some(Value::Byte(0)) => false,
+            Some(Value::Byte(1)) => true,
+            _ => return None,
+        };
         let nonce = match state.get("nonce") {
             None => 0,
             Some(Value::Long(nonce)) => *nonce as u64,
@@ -81,6 +113,9 @@ impl State {
         Some(Self {
             amount,
             resource,
+            fraction,
+            fluid,
+            fluid_edit,
             nonce,
         })
     }
@@ -112,9 +147,76 @@ impl State {
             raw.insert("count".into(), Value::Int(1));
             state.insert("resource".into(), Value::Compound(raw));
         }
+        if let Some(resource) = &self.fluid {
+            if self.resource.is_some() || !resource.valid() {
+                return None;
+            }
+            let Value::List(mut entries) =
+                fluid_storage::encode_records(&[fluid_storage::Record {
+                    resource: resource.clone(),
+                    amount: fluid_storage::BUCKET,
+                }])
+            else {
+                return None;
+            };
+            state.insert("fluid".into(), entries.pop()?);
+        }
+        if self.fraction >= 1000 {
+            return None;
+        }
+        if self.fraction != 0 {
+            state.insert("fraction".into(), Value::Short(self.fraction as i16));
+        }
+        if self.fluid_edit {
+            state.insert("fluid_edit".into(), Value::Byte(1));
+        }
         data.insert(KEY.into(), Value::Compound(state));
         let bytes = fastnbt::to_bytes(&root).ok()?;
         (bytes.len() <= moddedmc_api::abi::MAX_STACK_BYTES).then_some(bytes)
+    }
+
+    fn set_filter(&mut self, item: Option<Stack>) -> Option<()> {
+        self.fluid = None;
+        self.resource = None;
+        if let Some(item) = item {
+            if self.fluid_edit {
+                self.fluid = fluid_storage::from_bucket(&item);
+            }
+            if self.fluid.is_none() {
+                self.resource = Some(Stack::parse(&item.with_count(1)?)?);
+            }
+        }
+        Some(())
+    }
+
+    fn normalized_amount(&self) -> u64 {
+        if self.fluid.is_some() {
+            self.amount
+                .saturating_mul(fluid_storage::BUCKET)
+                .saturating_add(u64::from(self.fraction))
+                .min(MAX_AMOUNT)
+        } else {
+            self.amount
+        }
+    }
+
+    fn adjust(&mut self, thousandths: i128) {
+        let amount = i128::from(self.amount) * 1000 + i128::from(self.fraction);
+        // The source's minimum is one normalized unit of the configured resource.
+        let min = if self.fluid.is_some() { 1 } else { 1000 };
+        let next = (amount + thousandths).clamp(min, i128::from(MAX_AMOUNT) * 1000);
+        self.amount = (next / 1000) as u64;
+        self.fraction = (next % 1000) as u16;
+    }
+
+    fn display_amount(&self) -> String {
+        if self.fraction == 0 {
+            self.amount.to_string()
+        } else {
+            format!("{}.{:03}", self.amount, self.fraction)
+                .trim_end_matches('0')
+                .to_owned()
+        }
     }
 }
 
@@ -129,7 +231,7 @@ pub fn desired(upgrades: &[Stack], resource: &Stack) -> u64 {
                     .resource
                     .as_ref()
                     .is_some_and(|item| item.same_item(resource)))
-            .then_some(state.amount)
+            .then_some(state.normalized_amount())
         })
         .unwrap_or(0)
 }
@@ -145,7 +247,9 @@ static VIEWS: LazyLock<Mutex<HashMap<u64, View>>> = LazyLock::new(|| Mutex::new(
 const FILTER: u64 = 1;
 const MINUS: u64 = 10;
 const PLUS: u64 = 20;
-const STEPS: [u64; 5] = [1, 10, 100, 1000, 10000];
+const RESOURCE_TYPE: u64 = 30;
+const DECIMAL: u64 = 40;
+const STEPS: [u64; 6] = [1, 10, 100, 1000, 10000, 64];
 
 fn show(
     api: Runtime,
@@ -164,6 +268,28 @@ fn show(
         slot: 4,
         tag: FILTER,
     }];
+    if let Some(resource) = &state.fluid {
+        slots[4] = Stack::of(fluid_storage::bucket_item(resource).unwrap_or("minecraft:bucket"))
+            .and_then(|item| {
+                decorated(&item, Some(&format!("Fluid: {}", resource.id)), &[], false)
+            });
+    }
+    slots[5] = Stack::of("minecraft:bucket").and_then(|item| {
+        decorated(
+            &item,
+            Some(if state.fluid_edit {
+                "Ghost input: fluid alternative"
+            } else {
+                "Ghost input: item"
+            }),
+            &[],
+            false,
+        )
+    });
+    controls.push(Control {
+        slot: 5,
+        tag: RESOURCE_TYPE,
+    });
     for (i, step) in STEPS.iter().enumerate() {
         for (slot, tag, icon, sign) in [
             (18 + i, MINUS + i as u64, "minecraft:red_dye", "-"),
@@ -177,10 +303,27 @@ fn show(
             });
         }
     }
+    for (i, step) in crate::detector::DECIMAL_STEPS.iter().enumerate() {
+        let icon = if *step < 0 {
+            "minecraft:red_dye"
+        } else {
+            "minecraft:lime_dye"
+        };
+        let label = format!("{:+.3}", *step as f64 / 1000.0);
+        slots[36 + i] = Stack::of(icon).and_then(|item| decorated(&item, Some(&label), &[], false));
+        controls.push(Control {
+            slot: (36 + i) as u8,
+            tag: DECIMAL + i as u64,
+        });
+    }
     slots[13] = Stack::of("minecraft:paper").and_then(|item| {
         decorated(
             &item,
-            Some(&format!("Desired amount: {}", state.amount)),
+            Some(&format!(
+                "Desired amount: {}{}",
+                state.display_amount(),
+                if state.fluid.is_some() { " B" } else { "" }
+            )),
             &[],
             false,
         )
@@ -319,19 +462,21 @@ pub fn action(api: Runtime, ctx: &Action<'_>) -> bool {
             let mut state = State::decode(&stack)?;
             match ctx.tag {
                 FILTER => {
-                    state.resource = crate::cursor_ghost(&api, ctx)?
-                        .and_then(|item| item.with_count(1))
-                        .as_deref()
-                        .and_then(Stack::parse)
+                    state.set_filter(crate::cursor_ghost(&api, ctx)?)?;
                 }
+                RESOURCE_TYPE => state.fluid_edit = !state.fluid_edit,
                 tag if (MINUS..MINUS + STEPS.len() as u64).contains(&tag) => {
-                    state.amount = state.amount.saturating_sub(STEPS[(tag - MINUS) as usize])
+                    state.adjust(-i128::from(STEPS[(tag - MINUS) as usize]) * 1000)
                 }
                 tag if (PLUS..PLUS + STEPS.len() as u64).contains(&tag) => {
-                    state.amount = state
-                        .amount
-                        .saturating_add(STEPS[(tag - PLUS) as usize])
-                        .min(MAX_AMOUNT)
+                    state.adjust(i128::from(STEPS[(tag - PLUS) as usize]) * 1000)
+                }
+                tag if (DECIMAL..DECIMAL + crate::detector::DECIMAL_STEPS.len() as u64)
+                    .contains(&tag) =>
+                {
+                    state.adjust(i128::from(
+                        crate::detector::DECIMAL_STEPS[(tag - DECIMAL) as usize],
+                    ))
                 }
                 _ => return None,
             }
@@ -372,6 +517,7 @@ mod tests {
                     amount,
                     resource: Some(resource),
                     nonce: 42,
+                    ..State::default()
                 }
                 .encode(&regulator)
                 .unwrap(),
@@ -386,5 +532,30 @@ mod tests {
         assert_eq!(desired(&upgrades, &diamond), 11);
         assert_eq!(desired(&upgrades, &emerald), 0);
         assert_eq!(State::decode(&upgrades[1]).unwrap().nonce, 42);
+    }
+
+    #[test]
+    fn fluid_regulator_is_distinct_from_bucket_item_and_retains_fraction() {
+        let regulator = Stack::of(ID).unwrap();
+        let bucket = Stack::of("minecraft:water_bucket").unwrap();
+        let mut state = State {
+            fluid_edit: true,
+            ..Default::default()
+        };
+        state.set_filter(Some(bucket.clone())).unwrap();
+        state.adjust(101);
+        let encoded = Stack::parse(&state.encode(&regulator).unwrap()).unwrap();
+        let mut state = State::decode(&encoded).unwrap();
+        assert_eq!(state.fluid, Some(Resource::vanilla("minecraft:water")));
+        assert_eq!(state.display_amount(), "1.101");
+        assert_eq!(state.normalized_amount(), 1101);
+        assert_eq!(desired(&[encoded], &bucket), 0);
+        state.fluid_edit = false;
+        state.set_filter(Some(bucket.clone())).unwrap();
+        assert_eq!(state.normalized_amount(), 1);
+        let encoded = Stack::parse(&state.encode(&regulator).unwrap()).unwrap();
+        assert_eq!(desired(&[encoded], &bucket), 1);
+        state.adjust(-10000);
+        assert_eq!(state.display_amount(), "1");
     }
 }
