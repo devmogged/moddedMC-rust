@@ -201,6 +201,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | --- | --- | --- |
 | `moddedmc:content` v1 | `add_block(reg, definition)` | Stage the block, its item, its block entity name and 1 to 1,024 ordered states. The first state is the default. States provide exact property strings, a vanilla physics template, optional collision and outline boxes in sixteenths, model resource locations, and a display orientation. |
 | | `set_block_material(reg, block, material)` | Copy a vanilla block's hardness, blast resistance, place and step sounds, note instrument, tool requirement, and map color to a staged content block. Geometry and waterlogging come from its physical states. The definition can override hardness and set a named vanilla map color. Appended: check `Content::require_block_material()`. |
+| | `set_beacon_color(reg, selector, rgb)` | Give a previously staged native block or exact state selector an optional beacon beam multiplier (packed 0xRRGGBB, including black). A bare block id applies to all states. Omit the call for ordinary behavior. Duplicate registrations and values outside 24 bits are rejected. Appended: check `Content::require_beacon_color()`. The companion reads the color from the verified pack and uses vanilla beam mixing. Different colors must have distinct reserved carrier states; exhausted carrier slots are rejected at startup. Unmodified clients cannot render arbitrary RGB beam colors. |
 | | `trigger_bred_animals(player, parent, partner, child)` | Evaluate breeding criteria with the two adult entity type IDs and an optional juvenile type (empty for egg-laying). Appended, offset 64; missing on older hosts. |
 | | `set_comparator_output(reg, selector, strength)` | Assign a fixed analog output (0 to 15) to an exact state of a block already staged by this mod. Zero is a readable signal. Unknown states and duplicate assignments are rejected. Appended: require with `Content::require_comparator_output()`. |
 | | `state(selector)` | Resolve a block name or exact `namespace:path[key=value,...]` after registration. Missing definitions return `UNLOADED_STATE`. |
@@ -256,7 +257,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | `moddedmc:loaded_volume` v1 | `inspect(world, bounds, ignored_blocks, ignored_count, out)` | Inspect native block collision and water intersecting an absolute world-space box. False means invalid bounds, an unknown excluded block, or unavailable terrain, including the margin needed for overhanging collision shapes. Never loads a chunk. Use `loaded_volume::require()` and `inspect` in the SDK. |
 | `moddedmc:loaded_volume` v2 | `inspect_rotated(world, bounds, yaw_degrees, ignored_blocks, ignored_count, out)` | Same guarantees as v1, with exact horizontal footprint clipping against native collision shapes and fluid heights. Bounds describe the box before rotation about its vertical center axis; positive yaw rotates +X toward +Z. Retains the v1 query. Require with `loaded_volume::require_rotated()`. |
 | `moddedmc:volume_contacts` v1 | `blocks(world, volume, blocks, block_count, out, capacity)`, `entities(world, volume, except, out, capacity)` | Exact positive-volume intersections with matching block cells (including non-solid plants) or native live non-spectator entity bodies. Returns total count, or `usize::MAX` for invalid/unavailable input; never loads terrain. SDK `loaded_volume::require_contacts()` rejects incomplete results. Caller owns any additional multipart or custom hull geometry and chooses effects such as ice replacement. |
-| `moddedmc:loaded_cell_replace` v1 | `replace(world, observed_cell, next_state)` | Atomic loaded-cell replacement across block types, e.g. ice to water. Rejects stale, invalid, unloaded or unchanged state; normal neighbor/listener notifications, no mining loot. SDK `loaded_volume::require_cell_replace()`. |
+| `moddedmc:loaded_cell_replace` v1 | `replace(world, observed_cell, next_state)` | Atomic loaded-cell replacement across block types, e.g. ice to water. Rejects stale, invalid, unloaded or unchanged state; normal neighbor/listener notifications, no mining loot. SDK `loaded_volume::require_cell_replace()`. `CellReplace::replace_state(world, pos, expected, next)` uses exact runtime state IDs directly without a volume query, e.g. an empty cauldron to `minecraft:water_cauldron[level=1]`. A stale preimage leaves the block unchanged. `World::compare_state` remains restricted to the same block type. |
 | `moddedmc:actor_leashes` v1 | `holder(actor)`, `attach(actor, expected, holder)`, `attach_fence(actor, expected, pos)`, `detach(actor, expected, drop_lead)` | Native leash connections for managed nonliving actors; uses vanilla leash events, link packets and fence knots. Initial attach, transfer and detach compare the observed connection; a stale holder can be detached independently. Fence placement requires loaded fence terrain. SDK `native_entity::require_leashes()`. The mod owns rope persistence, pulling physics, snap thresholds and item consumption; restore using its saved holder UUID or fence position. |
 | `moddedmc:actor_controls` v1 | `submit(actor, rider, keys)`, `input(actor, rider)` | Native player keys or transient NPC key frames on a managed actor. Submission requires a live living non-player direct rider and known PLAYER_INPUT_* bits; frames expire after the next world tick, and are never saved. Reads validate current direct rider and return -1 if unavailable. SDK `native_entity::require_controls()`; owning mod still selects an eligible helm/driver and applies game-specific controls. |
 | | `water_evaporates(world, position)` | Read the world's 26.3 water evaporation setting for a loaded position. |
@@ -329,7 +330,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `player_afterimage(world, entity, profile, origin, destination)` | Append at offset 224. Broadcast a transient player echo trail to its trackers and self. Profile 0 captures six ticks of motion, profile 1 interpolates five fixed echoes along the segment. Both fade over eight ticks. |
 | | `custom_explosion(source, position, power, destroy, immune_states, immune_count, protected, protected_count)` | Append at offset 232; table size 240. Native source-attributed explosion. Default block state IDs in the borrowed immune slice resist and survive the explosion; all other blocks have zero resistance. Listed entity IDs skip explosion damage but retain native knockback. The destroy flag chooses destroy or keep. Native explosion fire remains unsupported. |
 | | `register_custom_effect(reg, id, category, color, modifiers, count, tick)` / `effect_instance(entity, id, out)` | Append at offsets 240/248; table size 256. Register a namespaced server-only effect during pre-world mod registration, with native effect stacking, amplifier-scaled attribute modifiers, duration, milk/removal and saved NBT. Category: 0 beneficial, 1 harmful, 2 neutral. Callback receives the active instance before decrement (duration -1 means infinite); false ends the effect. Existing add/remove/has and enumeration APIs accept registered ids; query works for vanilla and custom effects. No custom effect registry id or icon is sent to stock clients; normal colored particles and attribute updates still work. SDK: `Effects::require_custom_effects()`, `register_custom_effect`, `effect_instance`. |
-| | `emit_game_event(world, event, position, source)` | Append at offset 256; table size 264. Dispatch a vanilla game event through native listeners and plugin cancellation, with a loaded source entity ID in the same world or -1 for no source. False for unknown event, nonfinite position, invalid world or missing source. True means dispatch was requested, not that a listener accepted it. SDK: `Effects::require_game_events()`, `emit_game_event`. |
+| | `emit_game_event(world, event, position, source)` | Append at offset 256; table size 264. Dispatch a vanilla game event through native listeners and plugin cancellation, with a loaded source entity ID in the same world or -1 for no source. False for unknown event, nonfinite position, invalid world or missing source. True means dispatch was requested, not that a listener accepted it. SDK: `Effects::require_game_events()`, `Effects::emit_game_event`, or `World::emit_game_event(event_id, pos, source)` using the same ABI field (no new table entries). The SDK position is `[f64; 3]` and source is `Option<i32>`. |
 | | `mob_sounds(reg, kind, ambient, hurt, death, step)` | Append at offset 264; table size 272. During registration, replace the four native sounds of a mob staged by the same mod with namespaced vanilla or resource-pack sound keys. An empty key suppresses that sound; omitting registration leaves carrier behavior unchanged. Native timing and the entity's silent flag still apply, including after reload. SDK: `Effects::require_mob_sounds()`, `mob_sounds`. |
 | | `play_player_sound(player, position, sound, source, volume, pitch)` | Append at offset 272; table size 280. Queue a native positional sound packet only for the borrowed player, including resource-pack sound IDs. Reject invalid category, nonfinite position/volume/pitch or a nonplayer. SDK: `Effects::require_player_sound()` and `play_player_sound`. |
 | | `mob_explosion(world, position, power, fire, source)` / `teams_allow_damage(world, owner, target)` | Append at offsets 280/288; table size 296. Run a native mob explosion using resistance, exposure, knockback, mob-griefing and drop-decay rules. Power must be finite and in (0,64]; center must be loaded; source is a loaded entity ID or -1. True means requested, subject to native cancellation. Team admission uses authoritative native scoreboard names and friendly-fire options; missing entities fail closed. SDK: `Effects::require_mob_explosion()`. |
@@ -446,6 +447,34 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 
 Require the tables from `Mod::start` and register definitions in `Mod::register`. Requesting `moddedmc:content` or `moddedmc:items` during startup moves that mod's registration before world load. Legacy mods continue to register on the first tick. State numbers are runtime handles. Store names and properties in mod-owned data. Mods with a placement hook can choose one of the placing block's states from the clicked face, look direction, sneak state and loaded neighbors.
 
+For precise player placement, require `moddedmc_api::content::placement::require()` (interface
+`moddedmc:block_placement` v1). After staging a block with no legacy placement
+callback, register one selector and one replacement predicate. The context
+includes the original clicked block, original clicked face, local hit XYZ
+relative to that block, candidate position, existing and default state IDs,
+player yaw/pitch/sneak, same-block replacement and source-water flags. The
+replacement predicate runs only for the same native block item, first on the
+clicked block and then on the adjacent candidate when appropriate. Compare
+`position` and `clicked_position` to distinguish the two queries; do not infer
+the original face from the engine's opposite-facing placement direction.
+Callbacks must not mutate the world or debit items. The selector returns an
+owned state ID, or `None` to reject the placement before collision, world mutation
+or item consumption. Invalid IDs and callback panics reject rather than falling
+back to the default state. Existing legacy placement callbacks are unchanged.
+
+Optional exact-state face support flags are down, up, north, south, west, east
+in bits 0–5 and down/up center support in bits 6–7. They affect native pane/wall
+connections and sturdy-face queries independently of the collision/outline boxes
+registered in `State`. For waterloggable shapes, stage corresponding dry/wet
+states with matching physical fluid flags, set water-fill eligibility for each
+state, and opt into water ticks on wet neighbor-shape updates. A dry state
+without a wet counterpart cannot accept water even when its override allows it.
+The mod chooses the result of a same-block merge (including whether it remains
+wet). These native server properties do not establish stock-client collision or
+render-model parity; validate those separately. Custom copper families preserve
+exact raw property maps on matching state transitions, including non-vanilla
+enum values.
+
 The Rust SDK exposes them through `moddedmc_api::content`, `moddedmc_api::items`, `moddedmc_api::stacks`, `moddedmc_api::interaction`, `moddedmc_api::effects`, `moddedmc_api::mobs` and `moddedmc_api::mob_ai`. See `mods/create` for registration, placement, loading saved NBT and processing batches, and `mods/saints-dragons` for mob types.
 
 Native carrier goal control is an optional append-only ABI 1 suffix at
@@ -493,6 +522,14 @@ scraping and unwaxing paths, preserving matching state properties. The family is
 rebuilt from the registration before each world opens.
 
 ## Item defaults (`moddedmc:item_defaults` v1)
+
+`moddedmc:items` v1 appends `crafting_remainder(Reg, Str, Str) -> i32`.
+Set the remainder of an already staged standalone item to a known non-air
+vanilla or registered custom item ID. Unknown items and duplicate declarations
+fail. Each consumed crafting ingredient returns one remainder using native
+crafting-grid handling. Omission leaves custom items without a remainder.
+Require `Items::require_crafting_remainder()` at startup. The original
+unversioned item-definition pointer layout is unchanged for existing packages.
 
 This pre-world interface starts with its byte size and exposes
 `add_item(Reg, *const ContentItemDefinition, Str) -> i32`. The last argument

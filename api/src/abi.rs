@@ -538,6 +538,7 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_random_tick), 48);
         assert_eq!(offset_of!(ContentV1, set_block_material), 56);
         assert_eq!(offset_of!(ContentV1, trigger_bred_animals), 64);
+        assert_eq!(offset_of!(ContentV1, set_beacon_color), 72);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1029,6 +1030,8 @@ pub struct ContentV1 {
     /// Trigger breeding criteria with two adult types and an optional juvenile type (empty for eggs).
     pub trigger_bred_animals:
         unsafe extern "C" fn(player: EntityRef, parent: Str, partner: Str, child: Str) -> bool,
+    /// Set the 0xRRGGBB beacon color of a staged block or an exact state selector.
+    pub set_beacon_color: unsafe extern "C" fn(reg: Reg, selector: Str, rgb: u32) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -1049,6 +1052,8 @@ pub struct ItemsV1 {
     pub add_item: unsafe extern "C" fn(reg: Reg, def: *const ContentItemDefinition) -> i32,
     /// Set the maximum damage on a registered standalone, single-stack item.
     pub item_durability: unsafe extern "C" fn(reg: Reg, item: Str, max_damage: u16) -> i32,
+    /// Set the crafting remainder of an already staged standalone item.
+    pub crafting_remainder: unsafe extern "C" fn(reg: Reg, item: Str, remainder: Str) -> i32,
 }
 
 pub const ITEMS_V1_BASE_SIZE: usize = std::mem::offset_of!(ItemsV1, item_durability);
@@ -3095,6 +3100,43 @@ pub struct BlockFireV1 {
     pub size: usize,
     /// Set block-wide spread and burn odds, lava ignition, and infinite burning.
     pub set: unsafe extern "C" fn(Reg, Str, u16, u16, bool, bool) -> i32,
+}
+
+pub const BLOCK_PLACEMENT: &str = "moddedmc:block_placement";
+
+/// Player placement context. The hit coordinates are local to the original clicked block.
+/// Replacement queries are only issued for the same native block item.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct PlacementContext {
+    pub world: WorldRef,
+    pub default_state: u32,
+    pub existing_state: u32,
+    pub position: Pos,
+    pub clicked_position: Pos,
+    pub hit: [f32; 3],
+    /// Original clicked face, down/up/north/south/west/east (0..=5).
+    pub clicked_face: u8,
+    pub sneak: bool,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub replacing_same: bool,
+    pub water_source: bool,
+}
+
+/// Return a state of the placed block, or UNLOADED_STATE to reject without spending the item.
+pub type SelectPlacementFn = unsafe extern "C" fn(*const PlacementContext) -> u32;
+pub type CanReplaceFn = unsafe extern "C" fn(*const PlacementContext) -> bool;
+
+#[repr(C)]
+pub struct BlockPlacementV1 {
+    pub size: usize,
+    /// Install callbacks on a staged block; optionally schedule water ticks on wet neighbor updates.
+    pub set: unsafe extern "C" fn(Reg, Str, SelectPlacementFn, CanReplaceFn, bool) -> i32,
+    /// Six full-face support bits in direction order, then down/up center support bits.
+    pub set_face_support: unsafe extern "C" fn(Reg, Str, u8) -> i32,
+    /// Override whether a dry exact state can accept a water bucket.
+    pub set_water_fill: unsafe extern "C" fn(Reg, Str, bool) -> i32,
 }
 
 #[repr(C)]

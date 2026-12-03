@@ -169,6 +169,34 @@ pub fn penalty_curses(id: &str) -> Vec<Candidate<'static>> {
 pub fn compatible(a: &str, b: &str) -> bool {
     REGISTRY.0.get(a).is_some_and(|e| !e.conflicts.contains(&b))
 }
+pub(crate) fn legacy_id(id: &str) -> Option<&str> {
+    let id = id.strip_prefix("minecraft:")?;
+    let id = if id == "sweeping_edge" {
+        "sweeping"
+    } else {
+        id
+    };
+    REGISTRY.0.contains_key(id).then_some(id)
+}
+pub(crate) fn forging_metadata(id: &str) -> Option<(i32, i32)> {
+    let e = REGISTRY.0.get(legacy_id(id)?)?;
+    Some((e.max, e.anvil))
+}
+pub(crate) fn supports(item: &str, enchantment: &str) -> bool {
+    let Some(enchantment) = legacy_id(enchantment) else {
+        return false;
+    };
+    item.strip_prefix("minecraft:")
+        .and_then(|id| REGISTRY.1.get(id))
+        .is_some_and(|item| item.supported.contains(&enchantment))
+}
+pub(crate) fn registry_order(id: &str) -> Option<usize> {
+    let id = legacy_id(id)?;
+    include_str!("legacy_enchantments.tsv")
+        .lines()
+        .filter(|line| line.starts_with("E\t"))
+        .position(|line| line.split('\t').nth(1) == Some(id))
+}
 pub fn native_id(id: &str) -> String {
     format!(
         "minecraft:{}",

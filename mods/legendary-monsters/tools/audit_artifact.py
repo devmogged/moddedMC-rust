@@ -51,7 +51,7 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
     equipment = (MOD / "src/equipment.rs").read_text(encoding="utf-8")
     equipment_names = re.findall(r'register_item\(\s*defaults,\s*registry,\s*"([a-z0-9_]+)"', equipment)
     assert set(equipment_names) == {
-        "void_sword", "knights_sword", "annihilator_upgrade_smithing_template",
+        "void_sword", "knights_sword", "somber_key", "anchor_handle", "annihilator_upgrade_smithing_template",
         "annihilator_helmet", "annihilator_chestplate", "annihilator_leggings", "annihilator_boots",
         "enderitium_sword", "enderitium_pickaxe", "enderitium_axe",
         "enderitium_shovel", "enderitium_hoe", "enderitium_upgrade_smithing_template"
@@ -204,9 +204,9 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
         "enderstone_bricks", "chiseled_enderstone_bricks", "enderstone_pillar",
         "chiseled_enderstone_pillar", "enderstone", "cobbled_enderstone",
         "smooth_enderstone", "annihilation_lantern", "polished_diorite_pillar",
-        "chiseled_diorite", "indestructible_block",
+        "chiseled_diorite", "indestructible_block", "somber_trapdoor",
     ]
-    no_source_loot = {"ancient_dripstone_brick_pillar", "cloud_block", "cloud_bricks", "indestructible_block"}
+    no_source_loot = {"ancient_dripstone_brick_pillar", "cloud_block", "cloud_bricks", "indestructible_block", "somber_trapdoor"}
     slab_bases = {
         "ancient_dripstone_brick": "ancient_dripstone_bricks",
         "ancient_dripstone_tile": "ancient_dripstone_tiles",
@@ -270,7 +270,7 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
                 assert f"assets/{NAMESPACE}/models/block/{base}_wall_{suffix}.json" in archive
         # The original models and textures are intentionally never copied.
         recipes = sorted((MOD / "resources/data/legendary_monsters/recipe").glob("*.json"))
-        assert len(recipes) == 99, f"unexpected locally shipped recipes: {len(recipes)}"
+        assert len(recipes) == 101, f"unexpected locally shipped recipes: {len(recipes)}"
         for recipe in recipes:
             archive_name = "data/legendary_monsters/recipe/" + recipe.name
             assert archive_name in archive, f"unknown source recipe {archive_name}"

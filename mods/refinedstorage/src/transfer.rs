@@ -246,6 +246,7 @@ pub struct Port {
 pub enum Upgrade {
     Speed,
     Stack,
+    Regulator,
 }
 
 impl Upgrade {
@@ -253,6 +254,7 @@ impl Upgrade {
         match id {
             "refinedstorage:speed_upgrade" => Some(Self::Speed),
             "refinedstorage:stack_upgrade" => Some(Self::Stack),
+            crate::regulator::ID => Some(Self::Regulator),
             _ => None,
         }
     }
@@ -260,6 +262,7 @@ impl Upgrade {
         match self {
             Self::Speed => "refinedstorage:speed_upgrade",
             Self::Stack => "refinedstorage:stack_upgrade",
+            Self::Regulator => crate::regulator::ID,
         }
     }
 }
@@ -285,6 +288,7 @@ impl Port {
         };
         if self.upgrades.len() >= 4
             || (upgrade == Upgrade::Stack && self.upgrades.iter().any(|u| u.id == upgrade.id()))
+            || (upgrade == Upgrade::Regulator && crate::regulator::State::decode(item).is_none())
         {
             return false;
         }
@@ -362,6 +366,9 @@ impl Port {
             for entry in entries {
                 let item = crate::upgrade::decode_installed(entry)?;
                 let upgrade = Upgrade::from_item(&item.id)?;
+                if upgrade == Upgrade::Regulator {
+                    crate::regulator::State::decode(&item)?;
+                }
                 if upgrade == Upgrade::Stack
                     && upgrades.iter().any(|u: &Stack| u.id == upgrade.id())
                 {
@@ -589,6 +596,23 @@ fn move_to(
     moved
 }
 
+fn exact_amount(io: &mut impl Slots, endpoint: Endpoint, resource: &Stack) -> Option<u64> {
+    let slots = io.size(endpoint)?;
+    if slots > 256 {
+        return None;
+    }
+    let mut amount = 0u64;
+    for slot in 0..slots {
+        if let Some(raw) = io.stack(endpoint, slot) {
+            let item = Stack::parse(&raw)?;
+            if item.same_item(resource) {
+                amount = amount.saturating_add(u64::from(item.count));
+            }
+        }
+    }
+    Some(amount)
+}
+
 /// `route_configured` with unrestricted destinations.
 #[cfg(test)]
 pub fn route(io: &mut impl Slots, source: Endpoint, destinations: &[Endpoint], port: &Port) -> u32 {
@@ -628,7 +652,14 @@ pub fn route_configured(
         {
             continue;
         }
-        let quota = port.rate().min(item.count);
+        let desired = crate::regulator::desired(&port.upgrades, &item);
+        let mut quota = port.rate().min(item.count);
+        if desired > 0 && source_policy.is_none() {
+            let Some(current) = exact_amount(io, source, &item) else {
+                continue;
+            };
+            quota = quota.min(u32::try_from(current.saturating_sub(desired)).unwrap_or(u32::MAX));
+        }
         let mut moved = 0u32;
         for (target, policy) in destinations {
             if moved >= quota {
@@ -637,7 +668,15 @@ pub fn route_configured(
             if !policy.can_insert || !policy.allows(&item) {
                 continue;
             }
-            moved += move_to(io, source, slot, *target, &item, quota - moved);
+            let mut limit = quota - moved;
+            if desired > 0 && source_policy.is_some() {
+                let Some(current) = exact_amount(io, *target, &item) else {
+                    continue;
+                };
+                limit =
+                    limit.min(u32::try_from(desired.saturating_sub(current)).unwrap_or(u32::MAX));
+            }
+            moved += move_to(io, source, slot, *target, &item, limit);
         }
         if moved > 0 {
             return moved;
@@ -670,10 +709,22 @@ pub fn export_configured(
         });
     }
     let tasks: Vec<_> = port.filters.iter().flatten().collect();
-    let quota = port.rate();
+    let base_quota = port.rate();
     port.scheduling
         .execute(&mut port.index, tasks.len(), seed, |index| {
             let filter = tasks[index];
+            let desired = crate::regulator::desired(&port.upgrades, filter);
+            let quota = if desired > 0 {
+                let Some(current) = exact_amount(io, target, filter) else {
+                    return false;
+                };
+                base_quota.min(u32::try_from(desired.saturating_sub(current)).unwrap_or(u32::MAX))
+            } else {
+                base_quota
+            };
+            if quota == 0 {
+                return false;
+            }
             let mut selected: Option<Stack> = None;
             let mut moved = 0u32;
             for (source, policy) in sources {
@@ -829,6 +880,65 @@ mod tests {
             ("count".into(), Value::Int(count)),
         ]))
         .unwrap()
+    }
+    #[test]
+    fn item_regulators_cap_import_and_export_across_slots() {
+        let diamond = Stack::of("minecraft:diamond").unwrap();
+        let make = |amount| {
+            Stack::parse(
+                &fastnbt::to_bytes(&Compound::from([
+                    ("id".into(), Value::String(crate::regulator::ID.into())),
+                    ("count".into(), Value::Int(1)),
+                    (
+                        "components".into(),
+                        Value::Compound(Compound::from([(
+                            "minecraft:custom_data".into(),
+                            Value::Compound(Compound::from([(
+                                crate::regulator::ID.into(),
+                                Value::Compound(Compound::from([
+                                    ("amount".into(), Value::Long(amount)),
+                                    (
+                                        "resource".into(),
+                                        fastnbt::from_bytes::<Value>(&diamond.raw).unwrap(),
+                                    ),
+                                ])),
+                            )])),
+                        )])),
+                    ),
+                ]))
+                .unwrap(),
+            )
+            .unwrap()
+        };
+        let a = Endpoint { pos: p(1), face: 0 };
+        let b = Endpoint { pos: p(2), face: 0 };
+        let c = Endpoint { pos: p(3), face: 0 };
+        let mut f = Fake::default();
+        f.bins.insert(
+            a.pos,
+            vec![
+                Some(item("minecraft:diamond", 20)),
+                Some(item("minecraft:diamond", 6)),
+            ],
+        );
+        f.bins.insert(b.pos, vec![None, None]);
+        f.bins
+            .insert(c.pos, vec![Some(item("minecraft:diamond", 2)), None]);
+        let mut importer = Port::defaults(false);
+        assert!(importer.install_item(&make(11)));
+        assert!(importer.install(Upgrade::Stack));
+        assert_eq!(route(&mut f, a, &[b], &importer), 15);
+        assert_eq!(route(&mut f, a, &[b], &importer), 0);
+        assert_eq!(exact_amount(&mut f, a, &diamond), Some(11));
+        let mut exporter = Port::defaults(true);
+        assert!(exporter.install_item(&make(5)));
+        assert!(exporter.install(Upgrade::Stack));
+        assert!(exporter.add(&diamond));
+        let sources = [(b, External::default())];
+        assert!(export_configured(&mut f, &sources, c, &mut exporter, 0));
+        assert!(!export_configured(&mut f, &sources, c, &mut exporter, 1));
+        assert_eq!(exact_amount(&mut f, c, &diamond), Some(5));
+        assert_eq!(exact_amount(&mut f, b, &diamond), Some(12));
     }
     #[test]
     fn exporter_schedules_filter_order_and_accumulates_one_resource_across_providers() {

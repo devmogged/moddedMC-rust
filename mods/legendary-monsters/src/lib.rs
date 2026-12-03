@@ -18,6 +18,7 @@ mod fractured;
 mod fractured_apostle;
 mod haunted_guard;
 mod haunted_knight;
+mod somber_trapdoor;
 mod wandering_eye;
 mod warped_fungussus;
 mod warper;
@@ -175,6 +176,7 @@ impl Mod for LegendaryMonsters {
         let content = moddedmc_api::content::require()?;
         content.require_block_material()?;
         content.require_extension(moddedmc_api::content::WorldExtension::Dimension)?;
+        content.require_extension(moddedmc_api::content::WorldExtension::GameTime)?;
         content.require_extension(moddedmc_api::content::WorldExtension::CollisionShape)?;
         content.require_extension(moddedmc_api::content::WorldExtension::FluidId)?;
         content.require_extension(moddedmc_api::content::WorldExtension::MonsterSpawnDark)?;
@@ -193,12 +195,18 @@ impl Mod for LegendaryMonsters {
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::Player)?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::IncomingDamage)?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::Players)?;
+        entities.require_extension(moddedmc_api::entities::EntitiesExtension::Movement)?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::PlayerInventory)?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::CombatEffects)?;
         let _ = ENTITIES.set(entities);
         let _ = COMMANDS.set(moddedmc_api::commands::require()?);
         let interaction = moddedmc_api::interaction::require()?;
         interaction.require_extension(moddedmc_api::interaction::InteractionExtension::BlockUse)?;
+        interaction
+            .require_extension(moddedmc_api::interaction::InteractionExtension::PlayerPlaced)?;
+        interaction.require_extension(
+            moddedmc_api::interaction::InteractionExtension::PlayerWillDestroy,
+        )?;
         interaction
             .require_extension(moddedmc_api::interaction::InteractionExtension::ImmediateItemUse)?;
         let _ = INTERACTION.set(interaction);
@@ -241,7 +249,10 @@ impl Mod for LegendaryMonsters {
         CONTENT
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
-            .on_tick(registry, equipment::tick)?;
+            .on_tick(registry, |world, tick, events| {
+                equipment::tick(world, tick, events);
+                somber_trapdoor::tick(world, tick, events);
+            })?;
         chorus_blade::register(*defaults, registry)?;
         warper::register(*defaults, registry)?;
         discs::register(*defaults, registry)?;
@@ -258,6 +269,13 @@ impl Mod for LegendaryMonsters {
             *PHYSICS.get().ok_or(RegistrationError::InvalidDefinition)?,
             registry,
         )?;
+        somber_trapdoor::register(registry)?;
+        let interaction = INTERACTION
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        interaction.on_player_placed(registry, somber_trapdoor::placed)?;
+        interaction.on_player_will_destroy(registry, somber_trapdoor::destroy)?;
+        interaction.on_use_block(registry, somber_trapdoor::use_block)?;
         encounters::register(registry)?;
         INTERACTION
             .get()

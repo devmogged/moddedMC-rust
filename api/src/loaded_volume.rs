@@ -42,6 +42,20 @@ pub fn require_cell_replace() -> Result<CellReplace, InterfaceUnavailable> {
 }
 
 impl CellReplace {
+    /// Atomically replace the loaded block at `pos` if its exact state still
+    /// equals `expected`. Block types may differ; normal replacement and
+    /// neighbor notifications run without mining loot.
+    pub fn replace_state(self, world: World<'_>, pos: abi::Pos, expected: u32, next: u32) -> bool {
+        self.replace(
+            world,
+            abi::VolumeCell {
+                pos,
+                state: expected,
+            },
+            next,
+        )
+    }
+
     /// Replaces exactly the state observed by a contact query, even across
     /// block types (e.g. ice to water). A stale or unloaded cell returns false.
     pub fn replace(self, world: World<'_>, cell: abi::VolumeCell, next_state: u32) -> bool {

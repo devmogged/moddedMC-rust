@@ -73,6 +73,66 @@ Configured runtime scenario v1 (damage multiplier 2, speed multiplier 0.5)
 passed the same checks at 9.85 damage / 4 speed. Both used shared server
 `3c624f9697de` and package SHA-256
 `D3032301AE88B4371029C1176B734766FECB9432B172C467307E02F481E397A0`.
+The Somber Key uses the released `GOLDEN_HALBERD` tier (the older public
+Java source names `GOLD` instead). Its explicit durability is 350, rarity
+Epic, enchantability 15, repair ingredient Gold Block, and its shapeless
+recipe consumes one key ring and one key blade. Both mainhand modifiers
+target attack damage: +6.5 and -2.5, with separate source modifier IDs.
+`config/legendary-monsters/somber_key.txt` accepts the same independent
+0–1000 damage and speed multipliers as the Knight's Sword. The Somber
+Trapdoor's lock interaction is a separate remaining mechanic.
+Both Somber Key scenarios passed on shared server `708ecbb610b4`, seed
+20261126, with debug package SHA-256
+`FFDCBAE94B502AE4BEFDE5382F0E47CFA149AC385126A64E05AEF169D8D635E2`.
+The fresh/restart scenario (`run/w9-legendary-somber-key-v3/scenario.log`)
+checks crafting, the 5 damage / 4 speed attributes, anvil rejection of Gold
+Ingot and acceptance of one Gold Block (100 to 13 damage), retained item
+identity and wear, survival at damage 349, and breakage at 350. The configured
+scenario (`run/w9-legendary-somber-key-config-v1/scenario.log`) checks 12.75
+damage / 4 speed before and after restart and the unaffected Knight's Sword.
+The first run incorrectly inspected immutable defaults in saved stack NBT;
+the second had a duplicate ravager target. Both fixture errors were corrected.
+Epic rarity and original model/tooltip presentation still need a graphical
+client; the component test checks the encoded defaults.
+The Anchor Handle uses the release's iron sword tier and separate +5/-3
+mainhand attack-damage modifiers, with `anchor_handle.txt` accepting independent
+damage and speed multipliers. The original 600-tick smelting recipe produces
+one Molten Metal Ingot and specifies one experience. Fresh/restart scenario
+`run/w9-legendary-anchor-handle-v2/scenario.log` verified default 3 damage,
+4 speed, iron ingot repair from 100 to 38 wear, smelting, persisted output
+and held stack, and breakage at 250 wear. The configured scenario
+`run/w9-legendary-anchor-handle-config-v1/scenario.log` verified 9.5 damage,
+4 speed and independent Knight's Sword attributes across restart. Both passed
+on server `708ecbb610b4`, package SHA-256
+`9C35BA245089184B1A2F3ACDF286DD6E79A13922CD1D7C695084959C7BD1DFBA`.
+The first wear fixture spawned a hostile mob in peaceful difficulty; v2
+corrected that setup. Original model, exact furnace XP collection and
+NeoForge primary-enchantment override remain to be checked.
+
+The Somber Trapdoor now registers all 96 released property combinations
+(four facings, two parts, occupied/open flags, and lock values 0–2). Successful
+player placement writes the eight surrounding parts with the clockwise facing.
+Only the closed center accepts a Somber Key, consuming one in survival and
+none in creative; the nine cells stay solid for 22 game ticks and become
+non-colliding with `locks_unlocked=2` on tick 23. The source proximity text
+and chain sound are sent; creative center destruction clears the other cells
+when the facing-adjacent UP part exists. No source loot table exists.
+`run/w9-legendary-somber-trapdoor-v3/scenario.log` and
+`run/w9-legendary-somber-resume-v1/scenario.log` passed on server
+`708ecbb610b4`, package SHA-256
+`B7E3948F7ED61A91A714C854C2D46610C171776451EFB6C6488C5AF1A63224A0`.
+They prove nine-cell placement, wrong item/side rejection, 22/23-tick
+boundary, survival debit, creative retention, solid/open collision (armor
+stand Y=106/105), completed and interrupted opening across graceful restart,
+and creative removal. The first run counted network callbacks during freeze
+and attempted creative destruction with a sword; game-time gating and an
+empty hand corrected those failures. Persisted pending animation resumes
+after restart instead of depending on the release's volatile animation flag.
+The original animated model, lightning/ring particles, styled localized
+action bar, tooltip and exact open outline remain graphical/client gaps;
+the open structure-void carrier has empty collision. Multi-cell writes and
+key consumption are not a crash-atomic transaction. Original assets stay
+outside git.
 `chorus_blade.rs`: source Chorus Blade 10-candidate short-range teleport,
 60-tick cooldown, Enderman sound and VOID-tier sword. It uses generic
 `InteractionExtension::ImmediateItemUse`, `EntitiesExtension::Player` and

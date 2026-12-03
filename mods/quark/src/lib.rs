@@ -16,6 +16,7 @@ mod map_washing;
 mod paper_decor;
 mod renewable_spore_blossoms;
 mod stone_palette;
+mod thatch_landing;
 mod vertical_planks;
 
 use moddedmc_api::{
@@ -328,6 +329,7 @@ impl Mod for Quark {
         let _ = ITEMS.set(items);
         compressed_properties::require()?;
         celebratory_lamps::require()?;
+        thatch_landing::require()?;
         map_washing::require()?;
         renewable_spore_blossoms::require()?;
         Ok(())
@@ -370,6 +372,7 @@ impl Mod for Quark {
         compressed_properties::register(registry)?;
         vertical_planks::register(content, registry)?;
         stone_palette::register(content, physics, registry)?;
+        thatch_landing::register(registry)?;
         paper_decor::register(content, physics, registry)?;
         register_solid(content, physics, registry, &STONE_LAMP)?;
         register_solid(content, physics, registry, &STONE_BRICK_LAMP)?;
