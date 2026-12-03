@@ -2308,7 +2308,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "journaling not wired yet"]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn native_container_insert_crash_after_journal_replays_once() -> std::io::Result<()> {
         use pumpkin_data::{item::Item, item_stack::ItemStack};
@@ -2330,25 +2329,22 @@ mod tests {
             let mut stack = ItemStack::new(count, &Item::DIAMOND).to_nbt().unwrap();
             stack.put_byte("Slot", 0);
             tag.put("Items", NbtTag::List(vec![NbtTag::Compound(stack)]));
-            Nbt::from(tag).write_canonical().to_vec()
+            tag
         };
-        let before = image(60);
-        let after = image(64);
-        let transfer = Transfer {
-            id: uuid::Uuid::new_v4(),
-            edits: vec![
-                TransferEdit {
-                    target: Target::Archive(owner.into()),
-                    before: Some(vec![7]),
-                    after: Some(vec![3]),
-                },
-                TransferEdit {
-                    target: target.clone(),
-                    before: Some(before.clone()),
-                    after: Some(after.clone()),
-                },
-            ],
-        };
+        let before_tag = image(60);
+        let after_tag = image(64);
+        let before = Nbt::from(before_tag.clone()).write_canonical().to_vec();
+        let after = Nbt::from(after_tag.clone()).write_canonical().to_vec();
+        let transfer = crate::containers::native_insert_transfer(
+            TransferEdit {
+                target: Target::Archive(owner.into()),
+                before: Some(vec![7]),
+                after: Some(vec![3]),
+            },
+            target.clone(),
+            before_tag,
+            after_tag,
+        );
         persist(&path, &HashMap::from([(owner.into(), vec![7])]))?;
         let mut disk = DiskImages {
             values: HashMap::from([(target.clone(), before.clone())]),
@@ -2369,6 +2365,10 @@ mod tests {
         assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
         assert_eq!(disk.read(&target).unwrap(), Some(after));
         assert_eq!(disk.writes, 1);
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut disk),
+            TransferOutcome::Rejected(ReplayError::Stale)
+        );
         let settled = decode(&std::fs::read(&path)?).unwrap();
         assert_eq!(settled, HashMap::from([(owner.into(), vec![3])]));
         assert_eq!(3 + 64, 7 + 60);

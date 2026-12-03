@@ -1,0 +1,277 @@
+//! Journal a caller-owned archive debit with a native block inventory slot.
+use super::{Handler, same_stack};
+use crate::{
+    block_output::archive_edit,
+    content::{block_pos, world},
+    menu_checkpoint::{
+        dimension_key,
+        transfer::{Edit, ReplayError, Storage, Target, Transfer, block::wait},
+    },
+    saved_data::{self, TransferOutcome},
+    stacks::read_stack,
+};
+use moddedmc_api::abi::{self, NO_FACE, Pos, Str, WorldRef};
+use pumpkin_core::{server::Server, world::BlockCellCheckpoint};
+use pumpkin_data::{
+    Block, BlockDirection,
+    block_properties::{ChestLikeProperties, ChestType},
+    item_stack::ItemStack,
+};
+use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
+use pumpkin_util::math::position::BlockPos;
+use pumpkin_world::level::SyncChunk;
+use std::sync::Arc;
+use uuid::Uuid;
+
+pub static ARCHIVE_INSERT: abi::ContainerArchiveInsertV1 = abi::ContainerArchiveInsertV1 {
+    size: size_of::<abi::ContainerArchiveInsertV1>(),
+    insert,
+};
+
+// Only inventories with a stable, complete Items image and no independently
+// ticking saved fields are supported. Never call loot-generating handlers.
+fn supported(tag: &NbtCompound) -> bool {
+    matches!(
+        tag.get_string("id"),
+        Some(
+            "minecraft:chest"
+                | "minecraft:trapped_chest"
+                | "minecraft:barrel"
+                | "minecraft:shulker_box"
+                | "minecraft:dispenser"
+                | "minecraft:dropper"
+        )
+    ) && tag.get("LootTable").is_none()
+        && tag.get("PumpkinCustomData").is_none()
+        && tag.get("BukkitValues").is_none()
+}
+
+fn items(stacks: &[ItemStack]) -> Vec<NbtTag> {
+    stacks
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, stack)| {
+            let mut tag = stack.to_nbt()?;
+            tag.put_byte("Slot", slot as i8);
+            Some(NbtTag::Compound(tag))
+        })
+        .collect()
+}
+
+// The inventory lock protects the real slot while the world checkpoint
+// excludes replacement and snapshots. Flush the complete block preimage
+// before deciding; publish the private inventory trial only after retirement.
+struct NativeStorage<'a, 'b> {
+    server: &'a Server,
+    checkpoint: &'a BlockCellCheckpoint<'b>,
+    chunk: &'a SyncChunk,
+    position: BlockPos,
+    target: Target,
+}
+
+impl Storage for NativeStorage<'_, '_> {
+    fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        if target != &self.target {
+            return Err(ReplayError::Unavailable);
+        }
+        let records = self
+            .chunk
+            .pending_block_entities
+            .lock()
+            .map_err(|_| ReplayError::Unavailable)?;
+        Ok(records
+            .get(&self.position)
+            .map(|tag| Nbt::from(tag.clone()).write_canonical().to_vec()))
+    }
+
+    fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
+        if edit.target != self.target || self.read(&edit.target)? != edit.before {
+            return Err(ReplayError::Stale);
+        }
+        let after = edit
+            .after
+            .as_deref()
+            .and_then(crate::content::read_nbt)
+            .ok_or(ReplayError::Stale)?;
+        self.chunk
+            .pending_block_entities
+            .lock()
+            .map_err(|_| ReplayError::Unavailable)?
+            .insert(self.position, after);
+        wait(self.server, self.checkpoint.flush()).map_err(|_| ReplayError::Unavailable)
+    }
+}
+
+pub fn transfer(
+    archive: Edit,
+    target: Target,
+    before: NbtCompound,
+    after: NbtCompound,
+) -> Transfer {
+    Transfer {
+        id: Uuid::new_v4(),
+        edits: vec![
+            archive,
+            Edit {
+                target,
+                before: Some(Nbt::from(before).write_canonical().to_vec()),
+                after: Some(Nbt::from(after).write_canonical().to_vec()),
+            },
+        ],
+    }
+}
+
+#[allow(clippy::too_many_lines)]
+unsafe extern "C" fn insert(
+    raw: WorldRef,
+    position: Pos,
+    face: u8,
+    slot: u32,
+    expected: Str,
+    offered: Str,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    if (expected.len != 0 && expected.ptr.is_null()) || offered.len == 0 || offered.ptr.is_null() {
+        return false;
+    }
+    let expected = if expected.len == 0 {
+        ItemStack::EMPTY.clone()
+    } else if let Some(stack) = read_stack(expected) {
+        stack
+    } else {
+        return false;
+    };
+    let Some(offered) = read_stack(offered).filter(|stack| !stack.is_empty()) else {
+        return false;
+    };
+    // SAFETY: the caller borrows the world and archive descriptor for this call.
+    let (Some(world), Some(archive)) = (unsafe { world(raw) }, unsafe { archive.as_ref() }) else {
+        return false;
+    };
+    let Some(archive) = archive_edit(archive) else {
+        return false;
+    };
+    let side = if face == NO_FACE {
+        None
+    } else if let Some(side) = BlockDirection::all().get(usize::from(face)) {
+        Some(*side)
+    } else {
+        return false;
+    };
+    let pos = block_pos(position);
+    let (Some(server), Some(dimension), Some(gate)) = (
+        world.server.upgrade(),
+        dimension_key(world),
+        world.try_entity_checkpoint(),
+    ) else {
+        return false;
+    };
+    let Some(state) = world.get_block_state_id_if_loaded(&pos) else {
+        return false;
+    };
+    let block = Block::from_state_id(state);
+    if ChestLikeProperties::handles_block_id(block.id)
+        && ChestLikeProperties::from_state_id(state).r#type != ChestType::Single
+    {
+        return false;
+    }
+    let Some(entity) = world.get_block_entity(&pos) else {
+        return false;
+    };
+    let Some(container) = entity.clone().get_container() else {
+        return false;
+    };
+    let handler = Handler { container, side };
+    let Some(slot) = handler.slot(slot) else {
+        return false;
+    };
+    let chunk_pos = pos.chunk_position();
+    let Some(chunk) = world.level.read_chunk_sync(&chunk_pos, Arc::clone) else {
+        return false;
+    };
+    let target = Target::Block {
+        dimension,
+        pos: [pos.0.x, pos.0.y, pos.0.z],
+    };
+    let path = saved_data::world_save_path(world);
+    world
+        .with_block_checkpoint(&gate, pos, |checkpoint| {
+            // The entity lifecycle gate prevents unload; the block gate prevents
+            // replacement or a competing block snapshot while we edit this chunk.
+            let (_, relative) = pos.chunk_and_chunk_relative_position();
+            if chunk.section.get_block_absolute_y(
+                relative.x as usize,
+                relative.y,
+                relative.z as usize,
+            ) != Some(state)
+                || !world
+                    .block_entities
+                    .get(&chunk_pos)
+                    .and_then(|entities| entities.get(&pos).cloned())
+                    .is_some_and(|live| Arc::ptr_eq(&live, &entity))
+                || world
+                    .custom_block_entity_data
+                    .get(&pos)
+                    .is_some_and(|data| !data.is_empty())
+            {
+                return None;
+            }
+            let mut before = NbtCompound::new();
+            entity.write_internal(&mut before);
+            if !supported(&before) {
+                return None;
+            }
+            let changed = handler
+                .container
+                .try_update_inventory(&mut |current, trial| {
+                    if before.get_list("Items") != Some(items(current).as_slice())
+                        || !current
+                            .get(slot)
+                            .is_some_and(|stack| same_stack(stack, &expected))
+                        || !handler
+                            .container
+                            .is_valid_slot_for_inventory(slot, &offered, current)
+                        || handler.room(slot, &current[slot], &offered) != offered.item_count
+                    {
+                        return false;
+                    }
+                    if trial[slot].is_empty() {
+                        trial[slot] = offered.clone();
+                    } else {
+                        trial[slot].increment(offered.item_count);
+                    }
+                    let mut after = before.clone();
+                    after.put("Items", NbtTag::List(items(trial)));
+                    let decision = transfer(archive.clone(), target.clone(), before.clone(), after);
+                    // Refresh the pending record under both fences, then force it to disk
+                    // before the archive decision. No live inventory write has occurred.
+                    let Ok(mut records) = chunk.pending_block_entities.lock() else {
+                        return false;
+                    };
+                    records.insert(pos, before.clone());
+                    drop(records);
+                    if wait(&server, checkpoint.flush()).is_err() {
+                        return false;
+                    }
+                    let mut storage = NativeStorage {
+                        server: &server,
+                        checkpoint,
+                        chunk: &chunk,
+                        position: pos,
+                        target: target.clone(),
+                    };
+                    match saved_data::commit_transfer(&path, &decision, &mut storage) {
+                        TransferOutcome::Rejected(_) => false,
+                        TransferOutcome::Applied => true,
+                        TransferOutcome::CommittedPending(_) => {
+                            saved_data::fail_stop("native container insert requires recovery")
+                        }
+                    }
+                });
+            if changed {
+                handler.container.mark_dirty();
+            }
+            changed.then_some(())
+        })
+        .is_some()
+}
