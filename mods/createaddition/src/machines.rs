@@ -1487,7 +1487,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     crate::accumulator::tick(world, tick, events);
     crate::wire_runtime::tick(world, tick, events);
     crate::tesla::tick(world, events);
-    crate::liquid_burner::tick(world, events);
+    crate::liquid_burner::tick(world, tick, events);
     crate::cake::tick(world, events);
     crate::amulet::tick(world, tick);
 }

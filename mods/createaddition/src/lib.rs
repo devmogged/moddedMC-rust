@@ -21,6 +21,7 @@ mod rolling_runtime;
 pub mod servo;
 mod shocking;
 mod tesla;
+mod threshold_observables;
 pub mod wire_graph;
 mod wire_runtime;
 mod wire_visuals;

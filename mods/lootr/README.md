@@ -132,6 +132,29 @@ refresh_start_while_ticking=false
 # refresh_dimensions=minecraft:overworld
 ```
 
+The released `break_mode` values are `default`, `always`, and `never`.
+For the seven supported container blocks, a loot table or data-reference
+inventory triggers protection: default requires sneaking in survival and
+creative; always permits destruction; never permits only sneaking creative
+players. Unconfigured containers are unaffected. The native pre-destruction
+permission callback does not generate loot or assign identities on a denied
+attempt. It requires the shared player block permission extension (#540).
+Datapack `prevent_break`/`enable_break` tag overrides, fake-player overrides,
+`break_to_drop_loot`, source mining-progress cancellation, styled/localized
+messages, and minecart protection are not covered by this slice. Denials use
+the released English message text and leave the block and its loot intact.
+All three fresh/restart scenarios passed on shared server `708ecbb610b4`
+with seed 20261126 and package SHA-256
+`D64231ADEEA3278CC0DBECFF1E63F5C01D531B629E74C4CDA5B1B85E16C5C611`:
+`run/w9-lootr-break-default-v4/scenario.log`,
+`run/w9-lootr-break-never-v1/scenario.log`, and
+`run/w9-lootr-break-always-v1/scenario.log`. They check denied survival
+destruction and warnings, permitted ordinary and sneaking destruction,
+creative reference protection, and configuration persistence across restart.
+The initial default fixtures failed to reach the survival permission callback
+reliably; the corrected fixture uses haste to overcome the bot's mining
+speed penalty and verifies that a denial actually emits its warning.
+
 `/lootr refresh` is permission level 2, targets the block at the player’s
 feet or one below, and resets its persisted deadline to the configured
 delay. Tick expiry requires a prior private claim; opening an already-due

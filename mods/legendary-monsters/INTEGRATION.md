@@ -73,6 +73,41 @@ Configured runtime scenario v1 (damage multiplier 2, speed multiplier 0.5)
 passed the same checks at 9.85 damage / 4 speed. Both used shared server
 `3c624f9697de` and package SHA-256
 `D3032301AE88B4371029C1176B734766FECB9432B172C467307E02F481E397A0`.
+The Somber Key uses the released `GOLDEN_HALBERD` tier (the older public
+Java source names `GOLD` instead). Its explicit durability is 350, rarity
+Epic, enchantability 15, repair ingredient Gold Block, and its shapeless
+recipe consumes one key ring and one key blade. Both mainhand modifiers
+target attack damage: +6.5 and -2.5, with separate source modifier IDs.
+`config/legendary-monsters/somber_key.txt` accepts the same independent
+0–1000 damage and speed multipliers as the Knight's Sword. The Somber
+Trapdoor's lock interaction is a separate remaining mechanic.
+Both Somber Key scenarios passed on shared server `708ecbb610b4`, seed
+20261126, with debug package SHA-256
+`FFDCBAE94B502AE4BEFDE5382F0E47CFA149AC385126A64E05AEF169D8D635E2`.
+The fresh/restart scenario (`run/w9-legendary-somber-key-v3/scenario.log`)
+checks crafting, the 5 damage / 4 speed attributes, anvil rejection of Gold
+Ingot and acceptance of one Gold Block (100 to 13 damage), retained item
+identity and wear, survival at damage 349, and breakage at 350. The configured
+scenario (`run/w9-legendary-somber-key-config-v1/scenario.log`) checks 12.75
+damage / 4 speed before and after restart and the unaffected Knight's Sword.
+The first run incorrectly inspected immutable defaults in saved stack NBT;
+the second had a duplicate ravager target. Both fixture errors were corrected.
+Epic rarity and original model/tooltip presentation still need a graphical
+client; the component test checks the encoded defaults.
+The Anchor Handle uses the release's iron sword tier and separate +5/-3
+mainhand attack-damage modifiers, with `anchor_handle.txt` accepting independent
+damage and speed multipliers. The original 600-tick smelting recipe produces
+one Molten Metal Ingot and specifies one experience. Fresh/restart scenario
+`run/w9-legendary-anchor-handle-v2/scenario.log` verified default 3 damage,
+4 speed, iron ingot repair from 100 to 38 wear, smelting, persisted output
+and held stack, and breakage at 250 wear. The configured scenario
+`run/w9-legendary-anchor-handle-config-v1/scenario.log` verified 9.5 damage,
+4 speed and independent Knight's Sword attributes across restart. Both passed
+on server `708ecbb610b4`, package SHA-256
+`9C35BA245089184B1A2F3ACDF286DD6E79A13922CD1D7C695084959C7BD1DFBA`.
+The first wear fixture spawned a hostile mob in peaceful difficulty; v2
+corrected that setup. Original model, exact furnace XP collection and
+NeoForge primary-enchantment override remain to be checked.
 `chorus_blade.rs`: source Chorus Blade 10-candidate short-range teleport,
 60-tick cooldown, Enderman sound and VOID-tier sword. It uses generic
 `InteractionExtension::ImmediateItemUse`, `EntitiesExtension::Player` and
@@ -128,6 +163,24 @@ restores attack damage and movement speed, unrelated night vision remains,
 and the ability persists across restart and stops when the boots are removed.
 The other three special abilities, exact wearable geometry, tooltip styles
 and projectile behavior remain open.
+
+`indestructible_block` copies Netherite's finite hardness 50 and blast
+resistance 1200, with Stone sound and an explicit BLOCK piston reaction.
+The original release has no mining tags, recipe or loot table for this
+block; the native empty loot table avoids carrier drops. The v1 scenario
+on `cc03fe596d06` (package DCDEDEFC5081965C1BABFAB7F63FD96AF0C63EF89BA0CE909616E951B89867BB,
+PIDs 3064 and 32116, `run/w9-legendary-indestructible-v1/scenario.log`)
+passed placement and blast checks but failed four piston/persistence
+assertions: bedrock has a Normal reaction and relies on hardness -1.
+After #351 landed, reinforced deepslate supplies an explicit BLOCK
+reaction and opaque cube, without the wrong pickaxe tags. The revised
+v2 package SHA-256
+`C3198D745ABB8FC39CB0468442839EEA89813B0C9FD50412B779FBA155A108E3`
+passed every fresh/restart check on the same server (PIDs 22344 and
+15152), including survival placement, no pickaxe/diamond tags or loot,
+ordinary stone push/pull controls, blocked push/pull, re-power after
+restart and TNT resistance. Exact mining duration and presentation
+remain real-client checks.
 Warped Fungussus: native 100-health fire-immune Wither Skeleton carrier,
 source player/golem target priority; inherited 20-tick melee and scripted
 15/30-tick seven-damage hit at literal 18-block distance; 50% post-hit

@@ -1,4 +1,5 @@
 mod blaze_enchanting;
+mod blaze_forger;
 mod blaze_fuel;
 mod content;
 mod disenchant;

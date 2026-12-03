@@ -1,6 +1,7 @@
 //! Real block registration, ordered events, and batched access to loaded worlds.
 
 pub mod loaded_worlds;
+pub mod placement;
 
 use std::{ffi::c_void, marker::PhantomData, sync::OnceLock};
 

@@ -1,0 +1,116 @@
+# JapanesePaletteModule fire behavior from Quark 4.1-489 and Zeta 1.1-41.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3004.5 300 3004.5
+await-cmd 60 ^Test passed$ && execute if loaded 2998 300 3000 if loaded 3015 300 3010
+cmd weather clear 100000
+cmd gamerule minecraft:fire_spread_radius_around_player 128
+wait 3
+# Independent sealed chambers: test each sample before lava is introduced.
+# Netherrack under each target keeps successfully lit fire alive even after its neighbor burns.
+cmd tp tester 3028.5 305 3005.5
+await-cmd 60 ^Test passed$ && execute if loaded 2998 300 3000 if loaded 3060 300 3010
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill 2998 299 3003 3004 302 3007 minecraft:stone
+cmd setblock 3001 301 3005 quark:paper_lantern
+cmd setblock 3000 300 3005 minecraft:netherrack
+cmd setblock 3000 301 3005 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 3001 301 3005 quark:paper_lantern if block 3000 301 3005 minecraft:air
+cmd fill 3006 299 3003 3012 302 3007 minecraft:stone
+cmd setblock 3009 301 3005 quark:paper_lantern_sakura
+cmd setblock 3008 300 3005 minecraft:netherrack
+cmd setblock 3008 301 3005 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 3009 301 3005 quark:paper_lantern_sakura if block 3008 301 3005 minecraft:air
+cmd fill 3014 299 3003 3020 302 3007 minecraft:stone
+cmd setblock 3017 301 3005 quark:paper_wall
+cmd setblock 3016 300 3005 minecraft:netherrack
+cmd setblock 3016 301 3005 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 3017 301 3005 quark:paper_wall if block 3016 301 3005 minecraft:air
+cmd fill 3022 299 3003 3028 302 3007 minecraft:stone
+cmd setblock 3025 301 3005 quark:paper_wall_big
+cmd setblock 3024 300 3005 minecraft:netherrack
+cmd setblock 3024 301 3005 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 3025 301 3005 quark:paper_wall_big if block 3024 301 3005 minecraft:air
+cmd fill 3030 299 3003 3036 302 3007 minecraft:stone
+cmd setblock 3033 301 3005 quark:paper_wall_sakura
+cmd setblock 3032 300 3005 minecraft:netherrack
+cmd setblock 3032 301 3005 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 3033 301 3005 quark:paper_wall_sakura if block 3032 301 3005 minecraft:air
+cmd fill 3038 299 3003 3044 302 3007 minecraft:stone
+cmd setblock 3041 301 3005 quark:bamboo_mat
+cmd setblock 3040 300 3005 minecraft:netherrack
+cmd setblock 3040 301 3005 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 3041 301 3005 quark:bamboo_mat if block 3040 301 3005 minecraft:air
+cmd fill 3046 299 3003 3052 302 3007 minecraft:stone
+cmd setblock 3049 301 3005 quark:bamboo_mat_carpet
+cmd setblock 3048 300 3005 minecraft:netherrack
+cmd setblock 3048 301 3005 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 3049 301 3005 quark:bamboo_mat_carpet if block 3048 301 3005 minecraft:air
+cmd fill 3054 299 3003 3060 302 3007 minecraft:stone
+cmd setblock 3057 301 3005 minecraft:stone
+cmd setblock 3056 300 3005 minecraft:netherrack
+cmd setblock 3056 301 3005 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 3057 301 3005 minecraft:stone if block 3056 301 3005 minecraft:air
+cmd setblock 2999 300 3005 minecraft:lava
+cmd setblock 3000 300 3004 minecraft:lava
+cmd setblock 3000 300 3006 minecraft:lava
+cmd setblock 3007 300 3005 minecraft:lava
+cmd setblock 3008 300 3004 minecraft:lava
+cmd setblock 3008 300 3006 minecraft:lava
+cmd setblock 3015 300 3005 minecraft:lava
+cmd setblock 3016 300 3004 minecraft:lava
+cmd setblock 3016 300 3006 minecraft:lava
+cmd setblock 3023 300 3005 minecraft:lava
+cmd setblock 3024 300 3004 minecraft:lava
+cmd setblock 3024 300 3006 minecraft:lava
+cmd setblock 3031 300 3005 minecraft:lava
+cmd setblock 3032 300 3004 minecraft:lava
+cmd setblock 3032 300 3006 minecraft:lava
+cmd setblock 3039 300 3005 minecraft:lava
+cmd setblock 3040 300 3004 minecraft:lava
+cmd setblock 3040 300 3006 minecraft:lava
+cmd setblock 3047 300 3005 minecraft:lava
+cmd setblock 3048 300 3004 minecraft:lava
+cmd setblock 3048 300 3006 minecraft:lava
+cmd setblock 3055 300 3005 minecraft:lava
+cmd setblock 3056 300 3004 minecraft:lava
+cmd setblock 3056 300 3006 minecraft:lava
+cmd gamerule minecraft:random_tick_speed 128
+# All seven samples are live simultaneously; flame persists on netherrack.
+await-cmd 180 ^Test passed$ && execute if block 3000 301 3005 minecraft:fire if block 3008 301 3005 minecraft:fire if block 3016 301 3005 minecraft:fire if block 3024 301 3005 minecraft:fire if block 3032 301 3005 minecraft:fire if block 3040 301 3005 minecraft:fire if block 3048 301 3005 minecraft:fire
+await-cmd 5 ^Test passed$ && execute if block 3056 301 3005 minecraft:air if block 3057 301 3005 minecraft:stone
+cmd gamerule minecraft:random_tick_speed 3
+cmd tp tester 3004.5 300 3004.5
+# Burning controls: a dry paper lantern and bamboo mat burn next to lasting fire.
+cmd fill 2998 299 3010 3015 299 3015 minecraft:stone
+cmd fill 2998 300 3010 3015 304 3015 minecraft:air
+cmd setblock 3000 299 3011 minecraft:netherrack
+cmd setblock 3000 300 3011 minecraft:fire
+cmd setblock 3001 300 3011 quark:paper_lantern
+cmd setblock 3008 299 3011 minecraft:netherrack
+cmd setblock 3008 300 3011 minecraft:fire
+cmd setblock 3009 300 3011 quark:bamboo_mat
+await-cmd 90 Test passed && execute unless block 3001 300 3011 quark:paper_lantern
+await-cmd 90 Test passed && execute unless block 3009 300 3011 quark:bamboo_mat
+# A waterlogged wall should survive near fire and remain waterlogged.
+cmd setblock 3013 299 3014 minecraft:netherrack
+cmd setblock 3013 300 3014 minecraft:fire
+cmd setblock 3014 300 3014 quark:paper_wall[waterlogged=true]
+wait 10
+await-cmd 5 Test passed && execute if block 3014 300 3014 quark:paper_wall[waterlogged=true]
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 3004.5 300 3004.5
+await-cmd 60 Test passed && execute if loaded 3014 300 3014 if block 3014 300 3014 quark:paper_wall[waterlogged=true] unless block 3001 300 3011 quark:paper_lantern unless block 3009 300 3011 quark:bamboo_mat
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|some content pack assets are missing|\[bot\] error
+bot quit
+stop

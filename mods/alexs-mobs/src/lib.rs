@@ -31,6 +31,7 @@ mod food;
 mod frilled_shark;
 mod froststalker;
 mod gelada_monkey;
+mod ghostly_pickaxe;
 mod giant_squid;
 mod grizzly;
 mod gust;
@@ -69,10 +70,12 @@ mod pack6a;
 mod pack6a_combat;
 mod pack6f_blocks;
 mod pack6f_extras;
+mod pack6h_lasso;
 mod pack6h_pollen;
 mod pack6j_blocks;
 mod pack6j_items;
 mod pack6k_items;
+mod pack6m_blocks;
 mod platypus;
 mod potoo;
 mod raccoon;
@@ -80,6 +83,7 @@ mod rain_frog;
 mod rainbow_glass;
 mod rhinoceros;
 mod rocky_roller;
+mod sculk_boomer;
 mod sea_bear;
 mod seagull;
 mod shoebill;
@@ -1044,6 +1048,7 @@ impl Mod for AlexsMobs {
         equipment::require()?;
         pack6_weapons::require()?;
         pack6_ingredients::require()?;
+        pack6h_lasso::require()?;
         pack2::require()?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
@@ -1133,7 +1138,9 @@ impl Mod for AlexsMobs {
         flying_fish::require()?;
         void_worm::require()?;
         pack6f_blocks::require()?;
+        sculk_boomer::require()?;
         pack6j_blocks::require()?;
+        pack6m_blocks::require()?;
         Ok(())
     }
 
@@ -1266,9 +1273,13 @@ impl Mod for AlexsMobs {
         pack6_ingredients::register(reg)?;
         pack6_patterns::register(reg)?;
         pack6_weapons::register(reg)?;
+        pack6h_lasso::register(reg)?;
         pack6f_extras::register(reg)?;
+        ghostly_pickaxe::register(reg)?;
         pack6k_items::register(reg)?;
+        pack6m_blocks::register(reg)?;
         pack6f_blocks::register(reg)?;
+        sculk_boomer::register(reg)?;
         rainbow_glass::register(reg)?;
         pack6j_blocks::register(reg)?;
         pack6j_items::register(reg)?;
