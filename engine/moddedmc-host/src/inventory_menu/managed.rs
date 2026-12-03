@@ -798,7 +798,7 @@ mod tests {
         )
         .unwrap();
         let lookup = |screen: &dyn ScreenHandler, id| {
-            cursor_for_view(screen, id, legacy_inventory(id).as_ref())
+            cursor_for_view(screen, id, legacy_inventory(id).as_ref(), None)
         };
         for (screen, id) in [
             (&legacy as &dyn ScreenHandler, legacy_id),

@@ -1259,6 +1259,31 @@ archive preimage/replacement to journal both owners together. Reopening a view
 from a native menu keeps the held stack on the new view instead of
 returning it to the inventory, since mods refresh a view by reopening it.
 
+The ghost editor extension appends `open_ghost` at byte 176 (184 bytes total).
+Call `inventory_menu::require_ghost()` during startup and bind a validity and
+click callback with `Ghost::bind`. Open using a registered legacy menu kind,
+one to six rows, a bit mask of sample slots and immutable context (at most
+4096 bytes). Every container slot is read-only and each open loads a private,
+fresh projection of the samples and controls. The host captures the selected
+hotbar slot and its exact stack (including count and components); it rejects
+clicks and invalidates the view when either changes. The owner slot cannot
+participate in native inventory clicks, swaps or pick-all.
+
+The deferred `GhostClick` handler runs outside screen and inventory locks,
+after rechecking validity. `Pickup` reports left/right clicks on container
+slots, `QuickMove` reports shift-clicks on samples or unlocked player slots,
+and `Drag` reports all visited sample slots in one mask at drag completion.
+The event carries the clicked screen slot, native player slot when applicable,
+button, saved clicked stack and cursor (empty descriptors for empty stacks).
+For drag, both slot indices are absent, the stack is empty and the button is
+the drag mode (0 left, 1 right, 2 creative middle). Copy or clear samples in
+the owner using its exact preimage, then reopen with the updated context and
+projection; the host preserves the cursor on reopen. Ghost actions never
+debit player items or the cursor. Throw and swap on sample slots are rejected;
+clone uses the normal creative-only native cursor rules. Mixed drags visiting
+samples copy to those samples without distributing real items into player
+slots. `Cursor::get` works on the matching valid ghost view.
+
 The v1 table appends `before_slots` at offset 112 (120 bytes total).
 Call `inventory_menu::require_before_slots()` during startup if the mod
 requires exact preimages. `Change::before_slots()` returns the complete
