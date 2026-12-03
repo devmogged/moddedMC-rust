@@ -1972,6 +1972,104 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "equipped compare does not yet record a durable transfer"]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn equipped_compare_recovers_armor_swap_once() -> std::io::Result<()> {
+        use crate::menu_checkpoint::transfer::player::PlayerStorage;
+
+        struct SwapStorage<'a> {
+            player: PlayerStorage<'a>,
+            block: DiskImages,
+        }
+        impl Storage for SwapStorage<'_> {
+            fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+                if matches!(target, Target::Player(_)) {
+                    self.player.read(target)
+                } else {
+                    self.block.read(target)
+                }
+            }
+            fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
+                if matches!(edit.target, Target::Player(_)) {
+                    self.player.apply(edit)
+                } else {
+                    self.block.apply(edit)
+                }
+            }
+        }
+
+        let root = std::env::temp_dir().join(format!("mmc-equipped-{}", Uuid::new_v4()));
+        let path = root.join("moddedmc").join("saved_data.nbt");
+        let player = Uuid::new_v4();
+        let (_, mut nbt) = fixture_journal(player, "fixture:equipped", b"");
+        let mut before = Image::from_nbt(player, &nbt).unwrap();
+        let iron = ItemStack::new(1, &Item::IRON_CHESTPLATE);
+        let diamond = ItemStack::new(1, &Item::DIAMOND_CHESTPLATE);
+        before.slots[38] = iron.clone();
+        before.write_nbt(&mut nbt).unwrap();
+        let storage = death_player_storage(&root);
+        storage.save_menu_snapshot(&player, None, nbt).unwrap();
+        let mut after = before.clone();
+        after.slots[38] = diamond.clone();
+        after.revision += 1;
+        let block = Target::Block {
+            dimension: "world".into(),
+            pos: [1, 64, 2],
+        };
+        let bytes = |item: &ItemStack| Nbt::from(item.to_nbt().unwrap()).write_canonical().to_vec();
+        let transfer = Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![
+                TransferEdit {
+                    target: Target::Player(player),
+                    before: Some(before.encode().unwrap()),
+                    after: Some(after.encode().unwrap()),
+                },
+                TransferEdit {
+                    target: block.clone(),
+                    before: Some(bytes(&diamond)),
+                    after: Some(bytes(&iron)),
+                },
+            ],
+        };
+        let mut adapter = SwapStorage {
+            player: PlayerStorage(&storage),
+            block: DiskImages {
+                values: HashMap::from([(block.clone(), bytes(&diamond))]),
+                fail_after: Some(0),
+                ..DiskImages::default()
+            },
+        };
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut adapter),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        assert_eq!(adapter.read(&Target::Player(player)).unwrap(), transfer.edits[0].after);
+        assert_eq!(adapter.read(&block).unwrap(), Some(bytes(&diamond)));
+        let mut block_disk = adapter.block;
+        block_disk.fail_after = None;
+        saves().remove(&path);
+        drop(storage);
+        let restarted = death_player_storage(&root);
+        let mut adapter = SwapStorage {
+            player: PlayerStorage(&restarted),
+            block: block_disk,
+        };
+        assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+        assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+        assert_eq!(adapter.block.writes, 1);
+        let image = Image::decode(player, &adapter.read(&Target::Player(player)).unwrap().unwrap()).unwrap();
+        assert_eq!(bytes(&image.slots[38]), bytes(&diamond));
+        assert_eq!(adapter.read(&block).unwrap(), Some(bytes(&iron)));
+        assert_eq!(image.revision, after.revision);
+        assert!(!decode(&std::fs::read(&path)?).unwrap().contains_key(&super::transfer_key(transfer.id)));
+        saves().remove(&path);
+        drop(restarted);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     #[allow(clippy::too_many_lines)]
     fn overflow_give_recovers_player_credit_and_one_ground_publication() -> std::io::Result<()> {
