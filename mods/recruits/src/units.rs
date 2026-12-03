@@ -16,7 +16,7 @@ use moddedmc_api::{
 };
 
 use crate::{
-    CONTENT, ENTITIES, MOBS, ai,
+    CONTENT, ENTITIES, MOB_AI, MOBS, ai,
     model::{Aggression, Class, Order, Recruit},
 };
 
@@ -32,7 +32,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
     };
     let group = if let Some(color) = color {
         let Some(color) = banner_color(&format!("minecraft:{color}_banner")) else {
-            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|return|wander|protect|passive|aggressive>");
+            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|hold-here|return|wander|protect|passive|aggressive>");
             return 0;
         };
         Some(color)
@@ -41,7 +41,8 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
     };
     let order = match requested {
         "follow" => Some(Order::Follow),
-        "hold" => Some(Order::HoldHere),
+        "hold" => Some(Order::Hold),
+        "hold-here" => Some(Order::HoldHere),
         "return" => Some(Order::Return),
         "wander" => Some(Order::Wander),
         "protect" => Some(Order::Protect),
@@ -83,16 +84,16 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                         }
                         let class = recruit.class.profile().id;
                         if let Some(order) = order {
-                            recruit.order = order;
-                            if matches!(order, Order::HoldHere | Order::Hold) {
-                                recruit.anchor = mob.view()?.position;
-                            }
+                            apply_movement(&mut recruit, order, mob.view()?.position, center);
                         }
                         if let Some(aggression) = aggression {
                             recruit.aggression = aggression;
                         }
                         let changed =
                             (order.is_some() || aggression.is_some()) && write_state(mob, &recruit);
+                        if changed && order.is_some() {
+                            clear_movement_target(world, mob);
+                        }
                         Some((class, changed))
                     })
                     .flatten();
@@ -629,6 +630,23 @@ fn banner_color(id: &str) -> Option<u8> {
         .map(|index| index as u8)
 }
 
+// CommandEvents.java:61-67, 115-127: distinguish the unit's post from the owner's post.
+fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f64; 3]) {
+    recruit.order = order;
+    match order {
+        Order::Hold => recruit.anchor = unit,
+        Order::HoldHere => recruit.anchor = owner,
+        _ => {}
+    }
+}
+
+// CommandEvents.java:183-190: army movement orders clear the current target.
+fn clear_movement_target(world: World<'_>, mob: Entity<'_>) {
+    if let Some(ai) = MOB_AI.get() {
+        let _ = ai.set_target(world, mob, None);
+    }
+}
+
 fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: Order) -> usize {
     let (Some(owner), Some(group), Some(entities)) = (state.owner, state.group, ENTITIES.get())
     else {
@@ -649,13 +667,15 @@ fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: O
                 if other.owner != Some(owner) || other.group != Some(group) {
                     return false;
                 }
-                other.order = command;
-                if matches!(command, Order::HoldHere | Order::Hold)
-                    && let Some(location) = entity.view().map(|view| view.position)
-                {
-                    other.anchor = location;
+                let Some(location) = entity.view().map(|view| view.position) else {
+                    return false;
+                };
+                apply_movement(&mut other, command, location, position);
+                if !write_state(entity, &other) {
+                    return false;
                 }
-                write_state(entity, &other)
+                clear_movement_target(world, entity);
+                true
             })
             .unwrap_or(false);
         if updated {
@@ -781,7 +801,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             return UseResult::Success;
         }
         if id == "minecraft:bell" && !ctx.sneaking {
-            let changed = order_group(ctx.world, mob, &state, Order::HoldHere);
+            let changed = order_group(ctx.world, mob, &state, Order::Hold);
             notify(
                 Some(player),
                 &format!("Ordered {changed} nearby formation members to hold"),
@@ -983,6 +1003,21 @@ mod tests {
             ("count".into(), Value::Int(count)),
         ]))
         .unwrap()
+    }
+
+    #[test]
+    fn army_hold_orders_distinguish_unit_and_owner_posts() {
+        // CommandEvents.java:61-67, 115-127: movement states 2 and 4.
+        let mut recruit = Recruit::new(Class::Recruit, [0.0; 3]);
+        let unit = [10.0, 64.0, 12.0];
+        let owner = [20.0, 65.0, 22.0];
+        apply_movement(&mut recruit, Order::Hold, unit, owner);
+        assert_eq!((recruit.order, recruit.anchor), (Order::Hold, unit));
+        apply_movement(&mut recruit, Order::HoldHere, unit, owner);
+        assert_eq!((recruit.order, recruit.anchor), (Order::HoldHere, owner));
+        apply_movement(&mut recruit, Order::Follow, unit, owner);
+        apply_movement(&mut recruit, Order::Return, unit, owner);
+        assert_eq!((recruit.order, recruit.anchor), (Order::Return, owner));
     }
 
     #[test]
