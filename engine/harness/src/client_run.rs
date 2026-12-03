@@ -166,8 +166,11 @@ pub struct RunArtifacts {
 impl RunArtifacts {
     pub fn new(scenario: &Path, target_root: &Path, cache_root: &Path) -> Result<Self, String> {
         let scenario = scenario.canonicalize().map_err(|error| error.to_string())?;
-        let mut key = String::with_capacity(64);
-        for byte in Sha256::digest(scenario.as_os_str().as_encoded_bytes()) {
+        // Keep the generated components short enough for the Windows Java
+        // launcher (which cannot open relative @argfiles past MAX_PATH).
+        // A 128-bit scenario key and a full random UUID retain isolation.
+        let mut key = String::with_capacity(32);
+        for byte in &Sha256::digest(scenario.as_os_str().as_encoded_bytes())[..16] {
             write!(key, "{byte:02x}").map_err(|error| error.to_string())?;
         }
         let scenario_root = target_root.join(&key);
@@ -180,10 +183,10 @@ impl RunArtifacts {
         let timestamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|error| error.to_string())?
-            .as_nanos();
-        let id = format!("run-{timestamp:039}-{}", Uuid::new_v4().simple());
+            .as_millis();
+        let id = format!("run-{timestamp:016x}-{}", Uuid::new_v4().simple());
         let directory = scenario_root.join(&id);
-        let client_directory = cache_root.join(format!("{key}-{id}"));
+        let client_directory = cache_root.join(&id);
         fs::create_dir(&directory).map_err(|error| error.to_string())?;
         Ok(Self {
             directory,
@@ -282,8 +285,8 @@ fn run_name(name: &str) -> bool {
     name.strip_prefix("run-")
         .and_then(|rest| rest.split_once('-'))
         .is_some_and(|(time, id)| {
-            time.len() == 39
-                && time.bytes().all(|byte| byte.is_ascii_digit())
+            time.len() == 16
+                && time.bytes().all(|byte| byte.is_ascii_hexdigit())
                 && id.len() == 32
                 && id.bytes().all(|byte| byte.is_ascii_hexdigit())
         })
@@ -395,6 +398,14 @@ mod tests {
         let target = dir.path().join("target");
         let cache = dir.path().join("cache");
         let run = RunArtifacts::new(&scenario, &target, &cache).unwrap();
+        assert_eq!(run.scenario_root.file_name().unwrap().len(), 32);
+        let run_id = run.directory.file_name().unwrap().to_str().unwrap();
+        assert_eq!(run_id.len(), 53);
+        assert!(run_name(run_id));
+        assert_eq!(run.client_directory.file_name(), run.directory.file_name());
+        let second = RunArtifacts::new(&scenario, &target, &cache).unwrap();
+        assert_ne!(run.directory, second.directory);
+        fs::remove_dir(&second.directory).unwrap();
         assert!(!run.client_directory.exists());
         for (name, data) in [
             ("game/logs/latest.log", "client started"),
@@ -417,7 +428,7 @@ mod tests {
         assert!(!run.client_directory.exists());
 
         for n in 0..5 {
-            fs::create_dir(run.scenario_root.join(format!("run-{n:039}-{n:032x}"))).unwrap();
+            fs::create_dir(run.scenario_root.join(format!("run-{n:016x}-{n:032x}"))).unwrap();
         }
         fs::create_dir(run.scenario_root.join("unrelated")).unwrap();
         run.prune().unwrap();

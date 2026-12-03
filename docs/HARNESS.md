@@ -175,6 +175,10 @@ while retaining the reference's actual observed IDs in its report.
 
 The subject and reference reports are retained separately under
 `target/client-differential/subject` and `target/client-differential/reference`.
+The graphical runner uses compact scenario and run directory names to leave
+room for NeoForge's relative Java argument file on Windows. Keep the repository
+checkout and any custom `--run-root` reasonably short; legacy long-name report
+directories remain readable but are not pruned with the new layout.
 The subject run's `differential/comparison.json` includes semantic checks and
 metrics from both clients, plus a labeled side-by-side PNG for each retained
 frame pair. Recompare existing reports without starting clients with
