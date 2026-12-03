@@ -1,0 +1,577 @@
+//! Hull damage, rigging damage and wreck lifecycle from Small Ships 2.0.2.
+use crate::{
+    API, Interfaces, LIVE, SHIP_ACTION_LOCK,
+    ammo::Ammo,
+    audio, cargo, config, dockyard,
+    ship::{Ship, profile},
+};
+use moddedmc_api::{
+    abi::{MultipartRegion, SOUND_NEUTRAL},
+    content::World,
+    entities::{ENTITY_SNEAKING, Entity},
+    native_entity::DamageEvent,
+};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Wreck {
+    #[default]
+    Afloat,
+    Sinking {
+        animation: u8,
+        ticks: u16,
+    },
+    Sunken {
+        animation: u8,
+    },
+}
+
+impl Wreck {
+    pub fn afloat(self) -> bool {
+        self == Self::Afloat
+    }
+
+    pub fn sunken(self) -> bool {
+        matches!(self, Self::Sunken { .. })
+    }
+
+    pub fn valid(self) -> bool {
+        match self {
+            Self::Afloat => true,
+            Self::Sinking { animation, ticks } => animation < 4 && ticks < duration(animation),
+            Self::Sunken { animation } => animation < 4,
+        }
+    }
+
+    // SinkingAnimation#getSinkSpeed: each variant uses a quadratic descent.
+    pub fn descend(&mut self) -> Option<(f64, bool)> {
+        let Self::Sinking { animation, ticks } = *self else {
+            return None;
+        };
+        let progress = f32::from(ticks) / f32::from(duration(animation));
+        let max_speed = [0.050_f32, 0.050, 0.055, 0.040][usize::from(animation)];
+        let speed = 0.003 + progress * progress * (max_speed - 0.003);
+        let finished = ticks + 1 >= duration(animation);
+        *self = if finished {
+            Self::Sunken { animation }
+        } else {
+            Self::Sinking {
+                animation,
+                ticks: ticks + 1,
+            }
+        };
+        Some((f64::from(speed), finished))
+    }
+}
+
+fn duration(animation: u8) -> u16 {
+    [260, 260, 240, 300][usize::from(animation)]
+}
+
+fn expired(ticks: u32, minutes: f64) -> bool {
+    f64::from(ticks) > minutes * 20. * 60.
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum HullResult {
+    Damaged,
+    StartedSinking,
+    BreakWreck,
+}
+
+fn hull_hit(ship: &mut Ship, amount: f32, sunken_ticks: u32, animation: u8) -> Option<HullResult> {
+    if !amount.is_finite() || amount < 0. {
+        return None;
+    }
+    let max = profile(ship.kind)?.health;
+    let damage = ship.hull_damage.unwrap_or(max - ship.health) + amount;
+    if !damage.is_finite() {
+        return None;
+    }
+    ship.hull_damage = Some(damage);
+    ship.health = max - damage;
+    if damage > max {
+        if ship.wreck.sunken() && sunken_ticks > 200 {
+            return Some(HullResult::BreakWreck);
+        }
+        if ship.wreck.afloat() {
+            ship.wreck = Wreck::Sinking {
+                animation,
+                ticks: 0,
+            };
+            ship.speed = 0.;
+            ship.rudder = 0.;
+            ship.sail = 0;
+            return Some(HullResult::StartedSinking);
+        }
+    }
+    Some(HullResult::Damaged)
+}
+
+// Fore, vertical, lateral, width, height. Each original mast (not each
+// split hitbox entity) contributes 100 canvas HP.
+fn mast_parts(kind: usize) -> &'static [[f64; 5]] {
+    match kind {
+        0 => &[[0., 0., 0., 0.3, 9.]],
+        1 => &[[2.1, 0., 0., 0.3, 10.5], [-1.4, 0., 0., 0.3, 11.7]],
+        2 => &[[-0.275, 0., 0., 0.3, 8.5]],
+        3 => &[[2.2, 0., 0., 0.3, 8.5], [-2.3, 0., 0., 0.3, 9.5]],
+        4 => &[[-0.1, 0., 0., 0.3, 9.]],
+        5 => &[[2.2, 0., 0., 0.3, 10.75], [-2., 0., 0., 0.3, 9.5]],
+        6 => &[
+            [4.2, 0., 0., 0.3, 12.8],
+            [-0.2, 0., 0., 0.3, 15.25],
+            [-4.6, 0., 0., 0.3, 11.],
+        ],
+        _ => &[],
+    }
+}
+
+pub fn sail_max_health(kind: usize) -> f32 {
+    100. * mast_parts(kind).len().max(1) as f32
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SailCondition {
+    Intact,
+    Torn,
+    Destroyed,
+}
+
+pub fn sail_condition(ship: &Ship) -> SailCondition {
+    if ship.sail_hp() <= 0. {
+        SailCondition::Destroyed
+    } else if ship.sail_hp() <= sail_max_health(ship.kind) * 0.5 {
+        SailCondition::Torn
+    } else {
+        SailCondition::Intact
+    }
+}
+
+pub fn sail_speed_factor(ship: &Ship, enabled: bool) -> f64 {
+    if !enabled {
+        return 1.;
+    }
+    match sail_condition(ship) {
+        SailCondition::Intact => 1.,
+        SailCondition::Torn => 0.75,
+        SailCondition::Destroyed => 0.,
+    }
+}
+
+// Cannon shots explicitly target canvas even when it is already shredded.
+// Ordinary mast damage instead falls through to Ship#hurt in that case.
+fn sail_hit(ship: &mut Ship, amount: f32, enabled: bool) -> bool {
+    if !enabled || !amount.is_finite() || amount <= 0. {
+        return false;
+    }
+    let before = sail_condition(ship);
+    ship.sail_health = Some((ship.sail_hp() - amount).max(0.));
+    before != sail_condition(ship)
+}
+
+fn regions(kind: usize, yaw: f32) -> Vec<MultipartRegion> {
+    let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+    dockyard::hull_parts(kind)
+        .iter()
+        .chain(mast_parts(kind))
+        .map(|&[fore, vertical, lateral, width, height]| {
+            let x = -fore * sin - lateral * cos;
+            let z = fore * cos - lateral * sin;
+            let half = width / 2.;
+            MultipartRegion {
+                min: [x - half, vertical, z - half],
+                max: [x + half, vertical + height, z + half],
+                damage_multiplier: 1.,
+            }
+        })
+        .collect()
+}
+
+fn is_mast(kind: usize, region: Option<usize>) -> bool {
+    let hull = dockyard::hull_parts(kind).len();
+    region.is_some_and(|i| (hull..hull + mast_parts(kind).len()).contains(&i))
+}
+
+pub fn publish_regions(api: &Interfaces, actor: Entity<'_>, ship: &Ship) {
+    api.mobs
+        .set_multipart_regions(actor, &regions(ship.kind, ship.yaw));
+}
+
+fn cannon_damage(ammo: Ammo, roll: u32, mast: bool) -> f32 {
+    // AbstractCannonBall rolls 10..19 before both ammunition factors.
+    let (damage, hull, sail) = match ammo {
+        Ammo::Ball => (1.5, 1.5, 0.33),
+        Ammo::Chain => (1., 0.33, 1.),
+        Ammo::Grape => (0.5, 0.25, 0.75),
+    };
+    (roll as f32 * damage) * if mast { sail } else { hull }
+}
+
+fn is_crew(api: &Interfaces, world: World<'_>, actor: Entity<'_>, owner: Entity<'_>) -> bool {
+    let mut parent = owner.vehicle();
+    let mut visited = HashSet::new();
+    while let Some(id) = parent {
+        if id == actor.id() {
+            return true;
+        }
+        if !visited.insert(id) {
+            break;
+        }
+        parent = api
+            .entities
+            .with_entity(world, id, |e| e.vehicle())
+            .flatten();
+    }
+    false
+}
+
+fn play_hit(
+    api: &Interfaces,
+    world: World<'_>,
+    position: [f64; 3],
+    mast: bool,
+    volume: f32,
+    pitch: f32,
+) {
+    api.effects.play_sound(
+        world,
+        position,
+        audio::damage_sound(mast),
+        SOUND_NEUTRAL,
+        volume,
+        pitch,
+    );
+}
+
+fn saved_ship(api: &Interfaces, actor: Entity<'_>) -> Option<Ship> {
+    let uuid = api.mobs.uuid(actor)?;
+    if !LIVE
+        .lock()
+        .unwrap()
+        .get(&actor.id())
+        .is_some_and(|l| l.uuid == uuid)
+    {
+        return None;
+    }
+    api.actors
+        .data(actor)
+        .and_then(|bytes| serde_json::from_slice::<Ship>(&bytes).ok())
+        .filter(Ship::valid)
+}
+
+fn save(api: &Interfaces, actor: Entity<'_>, ship: &Ship) -> bool {
+    if !serde_json::to_vec(ship).is_ok_and(|bytes| api.actors.set_data(actor, &bytes)) {
+        return false;
+    }
+    if let Some(live) = LIVE.lock().unwrap().get_mut(&actor.id()) {
+        live.health = ship.health.max(0.);
+        live.wreck = ship.wreck;
+    }
+    true
+}
+
+// A wreck returns cargo (the existing destructive-removal callback) and one
+// cannon per occupied carriage, but never a replacement ship kit.
+fn break_wreck(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &Ship) -> bool {
+    let Some(view) = actor.view() else {
+        return false;
+    };
+    let count = crate::cannons(actor)
+        .and_then(|mut guns| {
+            guns.normalize(profile(ship.kind)?.cannons)
+                .then_some(guns.installed)
+        })
+        .unwrap_or(0);
+    let drops = api.mobs.boolean_gamerule(world, "minecraft:entity_drops") == Some(true);
+    if !actor.discard() {
+        return false;
+    }
+    if drops {
+        cargo::drop_cannons(world, view.position, count);
+    }
+    true
+}
+
+fn apply_hull_hit(
+    api: &Interfaces,
+    world: World<'_>,
+    actor: Entity<'_>,
+    mut ship: Ship,
+    owner: Option<Entity<'_>>,
+    amount: f32,
+    projectile: bool,
+) -> bool {
+    if owner.is_some_and(|owner| is_crew(api, world, actor, owner)) {
+        return false;
+    }
+    let Some(view) = actor.view() else {
+        return false;
+    };
+    let ticks = LIVE
+        .lock()
+        .unwrap()
+        .get(&actor.id())
+        .map_or(0, |l| l.sunken_ticks);
+    let Some(outcome) = hull_hit(&mut ship, amount, ticks, rand::random_range(0..4)) else {
+        return false;
+    };
+    if !save(api, actor, &ship) {
+        return false;
+    }
+    api.effects.emit_game_event(
+        world,
+        "minecraft:entity_damage",
+        view.position,
+        owner.map(|e| e.id()),
+    );
+    let [x, y, z] = view.position;
+    if amount > 10. && !projectile {
+        play_hit(
+            api,
+            world,
+            [x, y + 4., z],
+            false,
+            3.3,
+            rand::random_range(0.8..1.2),
+        );
+    }
+    if outcome == HullResult::StartedSinking {
+        play_hit(api, world, [x, y + 1., z], false, 4., 0.6);
+    }
+    if outcome == HullResult::BreakWreck {
+        break_wreck(api, world, actor, &ship);
+    } else if owner.is_some_and(|owner| {
+        api.mobs.game_mode(owner) == Some(1) && owner.flags() & ENTITY_SNEAKING != 0
+    }) {
+        // Creative crouch discards even a healthy hull; no ship or cannon drop.
+        actor.discard();
+    }
+    true
+}
+
+pub fn native_hit(event: DamageEvent<'_>) -> bool {
+    let Some(api) = API.get() else { return false };
+    let _guard = SHIP_ACTION_LOCK.lock().unwrap();
+    let Some(ship) = saved_ship(api, event.actor) else {
+        return false;
+    };
+    // The native callback does not supply the struck multipart region. Its
+    // position is damage-source position, so it cannot safely identify a mast.
+    let projectile = event
+        .source
+        .is_some_and(|source| event.cause.is_some_and(|cause| source.id() != cause.id()));
+    apply_hull_hit(
+        api,
+        event.world,
+        event.actor,
+        ship,
+        event.cause,
+        event.amount,
+        projectile,
+    )
+}
+
+pub fn cannon_hit(
+    api: &Interfaces,
+    world: World<'_>,
+    actor: Entity<'_>,
+    owner: Entity<'_>,
+    ammo: Ammo,
+    region: Option<usize>,
+    position: [f64; 3],
+) {
+    let _guard = SHIP_ACTION_LOCK.lock().unwrap();
+    let Some(mut ship) = saved_ship(api, actor) else {
+        return;
+    };
+    if is_crew(api, world, actor, owner) {
+        return;
+    }
+    let passengers = api.mobs.passengers(actor);
+    if let Some(helm) =
+        crate::current_seats(api, world, actor, &passengers).and_then(|(_, driver)| driver)
+        && ship.wreck.afloat()
+        && !api.effects.teams_allow_damage(world, owner.id(), helm)
+    {
+        return;
+    }
+    let mast = is_mast(ship.kind, region);
+    let amount = cannon_damage(ammo, rand::random_range(10..20), mast);
+    if mast {
+        let changed = sail_hit(&mut ship, amount, config::get().sail_damage_enable);
+        if !save(api, actor, &ship) {
+            return;
+        }
+        if changed && let Some(view) = actor.view() {
+            let [x, y, z] = view.position;
+            play_hit(
+                api,
+                world,
+                [x, y + 4., z],
+                true,
+                3.,
+                rand::random_range(0.9..1.1),
+            );
+        }
+    } else {
+        apply_hull_hit(api, world, actor, ship, Some(owner), amount, true);
+    }
+    play_hit(
+        api,
+        world,
+        position,
+        mast,
+        3.3,
+        rand::random_range(0.8..1.2),
+    );
+}
+
+// Returns false once the wreck is removed; called under the ship action lock.
+pub fn tick_wreck(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &mut Ship) -> bool {
+    if let Some((descent, finished)) = ship.wreck.descend() {
+        if !save(api, actor, ship) {
+            return true;
+        }
+        if let Some(view) = actor.view() {
+            let [x, y, z] = view.position;
+            actor.set_position([x, y - descent, z]);
+        }
+        if finished {
+            for id in api.mobs.passengers(actor) {
+                api.entities
+                    .with_entity(world, id, |passenger| passenger.stop_riding());
+            }
+        }
+    } else if ship.wreck.sunken() {
+        let ticks = {
+            let mut live = LIVE.lock().unwrap();
+            let Some(live) = live.get_mut(&actor.id()) else {
+                return true;
+            };
+            live.sunken_ticks = live.sunken_ticks.saturating_add(1);
+            live.sunken_ticks
+        };
+        if expired(ticks, config::get().ship_general_despawn_time_sunken) {
+            return !break_wreck(api, world, actor, ship);
+        }
+        actor.move_by([0., -0.2, 0.]);
+    }
+    true
+}
+
+#[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "fixture assertions")]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hull_damage_accumulates_and_sinks_strictly_above_health() {
+        for kind in 0..7 {
+            let mut ship = Ship::new(0, kind, 0.).unwrap();
+            let max = ship.health;
+            ship.sail = 4;
+            ship.speed = 0.1;
+            ship.rudder = 0.1;
+            assert_eq!(hull_hit(&mut ship, max, 0, 0), Some(HullResult::Damaged));
+            assert_eq!(ship.health, 0.);
+            assert!(ship.wreck.afloat());
+            assert_eq!(
+                hull_hit(&mut ship, 1., 0, 0),
+                Some(HullResult::StartedSinking)
+            );
+            assert_eq!(
+                (ship.health, ship.sail, ship.speed, ship.rudder),
+                (-1., 0, 0., 0.)
+            );
+            assert!(ship.valid());
+            let mut restored: Ship =
+                serde_json::from_slice(&serde_json::to_vec(&ship).unwrap()).unwrap();
+            assert!(restored.valid());
+            assert_eq!(restored.wreck, ship.wreck);
+            assert_eq!(
+                hull_hit(&mut restored, 1., 999, 2),
+                Some(HullResult::Damaged)
+            );
+        }
+    }
+
+    #[test]
+    fn exact_sinking_curves_and_wreck_destruction_boundaries() {
+        for (animation, expected_ticks) in [260, 260, 240, 300].into_iter().enumerate() {
+            let animation = animation as u8;
+            let mut ship = Ship::new(0, 0, 0.).unwrap();
+            hull_hit(&mut ship, 401., 0, animation);
+            for tick in 0..expected_ticks {
+                let (speed, finished) = ship.wreck.descend().unwrap();
+                assert!(speed >= f64::from(0.003_f32));
+                assert_eq!(finished, tick == expected_ticks - 1);
+                assert!(ship.valid());
+            }
+            assert!(ship.wreck.sunken());
+            assert_eq!(hull_hit(&mut ship, 1., 200, 0), Some(HullResult::Damaged));
+            assert_eq!(
+                hull_hit(&mut ship, 1., 201, 0),
+                Some(HullResult::BreakWreck)
+            );
+        }
+        assert!(!expired(18_000, 15.));
+        assert!(expired(18_001, 15.));
+        assert!(expired(1, 0.));
+    }
+
+    #[test]
+    fn release_canvas_counts_thresholds_and_migration() {
+        for (kind, max) in [100., 200., 100., 200., 100., 200., 300.]
+            .into_iter()
+            .enumerate()
+        {
+            let mut ship = Ship::new(0, kind, 0.).unwrap();
+            assert_eq!(ship.sail_hp(), max);
+            assert!(!sail_hit(&mut ship, max, false));
+            assert_eq!(sail_speed_factor(&ship, true), 1.);
+            assert!(sail_hit(&mut ship, max / 2., true));
+            assert_eq!(sail_speed_factor(&ship, true), 0.75);
+            assert!(!sail_hit(&mut ship, 1., true));
+            assert!(sail_hit(&mut ship, max, true));
+            assert_eq!(ship.sail_hp(), 0.);
+            assert_eq!(sail_speed_factor(&ship, true), 0.);
+            assert_eq!(sail_speed_factor(&ship, false), 1.);
+            assert!(!sail_hit(&mut ship, max, true));
+            assert_eq!(ship.health, profile(kind).unwrap().health);
+        }
+        let legacy: Ship = serde_json::from_str(r#"{"wood":0,"kind":1,"yaw":0,"speed":0,"rudder":0,"sail":0,"sail_cooldown":0,"health":500}"#).unwrap();
+        assert!(legacy.valid());
+        assert_eq!(legacy.sail_hp(), 200.);
+        assert!(legacy.wreck.afloat());
+    }
+
+    #[test]
+    fn projectile_damage_and_region_order_match_release() {
+        for (ammo, hull, mast) in [
+            (Ammo::Ball, 22.5, 4.95),
+            (Ammo::Chain, 3.3, 10.),
+            (Ammo::Grape, 1.25, 3.75),
+        ] {
+            for roll in [10, 19] {
+                let factor = roll as f32 / 10.;
+                assert!((cannon_damage(ammo, roll, false) - hull * factor).abs() < 0.00001);
+                assert!((cannon_damage(ammo, roll, true) - mast * factor).abs() < 0.00001);
+            }
+        }
+        for kind in 0..7 {
+            let hull = dockyard::hull_parts(kind).len();
+            let parts = regions(kind, 90.);
+            assert_eq!(parts.len(), hull + mast_parts(kind).len());
+            assert!(!is_mast(kind, None));
+            assert!(!is_mast(kind, Some(hull - 1)));
+            assert!(is_mast(kind, Some(hull)));
+            assert!(!is_mast(kind, Some(parts.len())));
+            let [fore, _, lateral, width, height] = mast_parts(kind)[0];
+            assert!((parts[hull].min[0] - (-fore - width / 2.)).abs() < 1e-9);
+            assert!((parts[hull].max[2] - (-lateral + width / 2.)).abs() < 1e-9);
+            assert_eq!(parts[hull].max[1], height);
+        }
+    }
+}

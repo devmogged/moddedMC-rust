@@ -4,6 +4,7 @@ mod audio;
 mod cargo;
 mod config;
 mod construction;
+mod damage;
 mod dockyard;
 mod rider_actions;
 mod seats;
@@ -27,7 +28,7 @@ use moddedmc_api::{
         UseResult,
     },
     items::{self, Item, ItemDefaults, Items},
-    mobs::{self, Mobs, MobsExtension, ProjectileStep},
+    mobs::{self, Mobs, MobsExtension, ProjectileContact},
     native_entity::{self, ActorKind, Actors, Event, Phase, Spawn},
 };
 use seats::Seats;
@@ -56,6 +57,8 @@ struct Live {
     uuid: [u8; 16],
     wood: usize,
     health: f32,
+    wreck: damage::Wreck,
+    sunken_ticks: u32,
     displays: [Option<i32>; 4],
     rig: visuals::LiveRig,
     cargo_fills: [f64; 4],
@@ -143,10 +146,15 @@ impl Mod for SmallShips {
             MobsExtension::Taming,
             MobsExtension::ControlledProjectiles,
             MobsExtension::ControlledProjectileHit,
+            MobsExtension::ControlledProjectileContact,
+            MobsExtension::MultipartRegions,
         ] {
             mobs.require_extension(extension)?;
         }
+        let actors = native_entity::require()?;
+        actors.require_damage_details()?;
         let effects = effects::require()?;
+        effects.require_game_events()?;
         effects.require_mob_explosion()?;
         effects.require_pvp()?;
         let _ = API.set(Interfaces {
@@ -156,7 +164,7 @@ impl Mod for SmallShips {
             interaction,
             items: items::require()?,
             defaults: items::require_defaults()?,
-            actors: native_entity::require()?,
+            actors,
             displays: block_displays::require()?,
             effects,
         });
@@ -195,6 +203,7 @@ impl Mod for SmallShips {
             )?;
         }
         let _ = KIND.set(api.actors.register(registry, actor_event)?);
+        api.actors.on_damage(registry, damage::native_hit)?;
         visuals::register(api.items, registry)?;
         cargo::register(registry)?;
         dockyard::register(api.content, registry)?;
@@ -442,13 +451,19 @@ fn actor_event(event: Event<'_>) -> bool {
             return false;
         }
         if let Some(player) = event.player.as_ref() {
-            let kind = LIVE.lock().unwrap().get(&id).map(|live| live.kind);
-            if let Some(kind) = kind {
+            let live = LIVE
+                .lock()
+                .unwrap()
+                .get(&id)
+                .map(|live| (live.kind, live.wreck));
+            if let Some((kind, wreck)) = live {
                 let wants_hold = player
                     .with_entity_context(|_, rider| {
-                        api.mobs
-                            .player_input(rider)
-                            .is_some_and(|i| i & PLAYER_INPUT_SNEAK != 0)
+                        !wreck.afloat()
+                            || api
+                                .mobs
+                                .player_input(rider)
+                                .is_some_and(|i| i & PLAYER_INPUT_SNEAK != 0)
                             || (rider.vehicle() != Some(id)
                                 && profile(kind).is_some_and(|pr| {
                                     cannons(actor.entity).is_some_and(|mut data| {
@@ -489,15 +504,18 @@ fn actor_event(event: Event<'_>) -> bool {
                     kind: ship.kind,
                     uuid: actor.uuid,
                     wood: ship.wood,
-                    health: ship.health,
+                    health: ship.health.max(0.),
+                    wreck: ship.wreck,
+                    sunken_ticks: 0,
                     displays: [None; 4],
                     rig: visuals::LiveRig::default(),
                     cargo_fills,
                 },
             );
+            damage::publish_regions(api, actor.entity, &ship);
         }
         Phase::Used => {
-            if dockyard::working(event.world, actor.entity) {
+            if !ship.wreck.afloat() || dockyard::working(event.world, actor.entity) {
                 return false;
             }
             let Some(mut guns) = cannons(actor.entity) else {
@@ -552,8 +570,14 @@ fn actor_event(event: Event<'_>) -> bool {
                 })
                 .unwrap_or(false);
         }
+        Phase::Tick if !ship.wreck.afloat() => {
+            if !damage::tick_wreck(api, event.world, actor.entity, &mut ship) {
+                return true;
+            }
+        }
         Phase::Tick => {
             let old_sail = ship.sail;
+            let old_yaw = ship.yaw;
             let passengers = api.mobs.passengers(actor.entity);
             let driver = current_seats(api, event.world, actor.entity, &passengers)
                 .and_then(|(_, driver)| driver);
@@ -610,6 +634,9 @@ fn actor_event(event: Event<'_>) -> bool {
                 && old_sail != ship.sail
             {
                 audio::sail(api.effects, event.world, actor.entity, ship.sail);
+            }
+            if old_yaw != ship.yaw {
+                damage::publish_regions(api, actor.entity, &ship);
             }
             discharge(api, event.world, actor.entity, &ship);
         }
@@ -698,7 +725,13 @@ fn draw(api: &Interfaces, world: World<'_>, ship: &Ship, position: [f64; 3], liv
             [pr.width, 0.3, 0.35],
         ),
     ];
-    for (slot, (block, offset, scale)) in live.displays.iter_mut().zip(parts) {
+    for (index, (slot, (block, offset, scale))) in live.displays.iter_mut().zip(parts).enumerate() {
+        if index == 2 && damage::sail_condition(ship) == damage::SailCondition::Destroyed {
+            if let Some(id) = slot.take() {
+                api.displays.remove(world, id);
+            }
+            continue;
+        }
         let Some(state) = api.content.state(block) else {
             continue;
         };
@@ -743,13 +776,19 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
     let Some(vehicle) = player.vehicle() else {
         return 0;
     };
-    let Some((kind, uuid)) = LIVE.lock().unwrap().get(&vehicle).map(|l| (l.kind, l.uuid)) else {
+    let _guard = SHIP_ACTION_LOCK.lock().unwrap();
+    let Some((kind, uuid)) = LIVE
+        .lock()
+        .unwrap()
+        .get(&vehicle)
+        .filter(|l| l.wreck.afloat())
+        .map(|l| (l.kind, l.uuid))
+    else {
         return 0;
     };
     let Some(pr) = profile(kind) else {
         return 0;
     };
-    let _guard = SHIP_ACTION_LOCK.lock().unwrap();
     api.entities
         .with_entity(ctx.world, vehicle, |entity| {
             if api.mobs.uuid(entity) != Some(uuid) {
@@ -972,31 +1011,44 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
     let (Some(api), Some(dimension)) = (API.get(), world.dimension_id()) else {
         return;
     };
-    SHOTS.lock().unwrap().retain(|id, shot| {
-        if shot.dimension != dimension {
-            return true;
-        }
-        api.entities
-            .with_entity(world, *id, |projectile| {
+    // Actor ticks acquire the ship lock before publishing new shots. Do not
+    // hold the shot map lock while damage acquires the ship lock.
+    let shots: Vec<_> = SHOTS
+        .lock()
+        .unwrap()
+        .extract_if(|_, shot| shot.dimension == dimension)
+        .collect();
+    for (id, mut shot) in shots {
+        let keep = api
+            .entities
+            .with_entity(world, id, |projectile| {
                 // The release explodes at the projectile's position before
                 // movement, and checks its current immersion before impact.
                 let before = projectile.view();
-                let result =
-                    api.mobs
-                        .step_controlled_projectile_hit(projectile, shot.velocity, |e| {
-                            e.id() != shot.owner
-                                && e.id() != shot.ship
-                                && e.vehicle() != Some(shot.ship)
-                                && e.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
-                        });
-                if let Some((ProjectileStep::Miss(position), _)) = result {
+                let result = api.mobs.step_controlled_projectile_contact(
+                    projectile,
+                    shot.velocity,
+                    false,
+                    |e| {
+                        e.id() != shot.owner
+                            && e.id() != shot.ship
+                            && e.vehicle() != Some(shot.ship)
+                            && (e.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0)
+                                || LIVE
+                                    .lock()
+                                    .unwrap()
+                                    .get(&e.id())
+                                    .is_some_and(|l| api.mobs.uuid(e) == Some(l.uuid)))
+                    },
+                );
+                if let Some(ProjectileContact::Miss(position)) = result {
                     shot.age += 1;
                     if !shot.ammo.expired(shot.age) {
                         shot.velocity = next_velocity(shot.velocity, water(world, position));
                         return true;
                     }
                 }
-                if let Some((ProjectileStep::Block(_), _)) = result
+                if let Some(ProjectileContact::Block { .. }) = result
                     && let Some(before) = before
                     && let Some(power) = shot.ammo.block_blast_power(
                         config::get().ship_general_cannon_destruction,
@@ -1015,35 +1067,50 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                         }
                     });
                 }
-                if let Some((ProjectileStep::Entity(_), Some((target, _)))) = result {
+                if let Some(ProjectileContact::Entity {
+                    target,
+                    region,
+                    position,
+                    ..
+                }) = result
+                {
                     api.entities.with_entity(world, shot.owner, |owner| {
                         if api.mobs.uuid(owner) != Some(shot.owner_uuid) {
                             return;
                         }
                         api.entities.with_entity(world, target, |target| {
-                            if !living_hit_allowed(
-                                api.effects
-                                    .teams_allow_damage(world, owner.id(), target.id()),
-                                target.as_player().is_some(),
-                                || api.effects.can_harm_player(world, owner.id(), target.id()),
-                            ) {
-                                return;
+                            if target.view().is_some_and(|v| v.kind & ENTITY_LIVING != 0) {
+                                if !living_hit_allowed(
+                                    api.effects
+                                        .teams_allow_damage(world, owner.id(), target.id()),
+                                    target.as_player().is_some(),
+                                    || api.effects.can_harm_player(world, owner.id(), target.id()),
+                                ) {
+                                    return;
+                                }
+                                api.mobs.hurt_from(
+                                    target,
+                                    projectile,
+                                    owner,
+                                    "minecraft:thrown",
+                                    shot.ammo.damage(),
+                                );
+                            } else {
+                                damage::cannon_hit(
+                                    api, world, target, owner, shot.ammo, region, position,
+                                );
                             }
-                            api.mobs.hurt_from(
-                                target,
-                                projectile,
-                                owner,
-                                "minecraft:thrown",
-                                shot.ammo.damage(),
-                            );
                         });
                     });
                 }
                 projectile.discard();
                 false
             })
-            .unwrap_or(false)
-    });
+            .unwrap_or(false);
+        if keep {
+            SHOTS.lock().unwrap().insert(id, shot);
+        }
+    }
 }
 
 // Scoreboard allies with friendly fire disabled still intercept the shot,

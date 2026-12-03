@@ -4,11 +4,16 @@ use moddedmc_api::{
     enchantments::{self, Enchantments, Entry},
     resources::{self, Resources},
 };
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, OnceLock, PoisonError},
+};
 
 type Entries = Arc<[Entry]>;
 static API: OnceLock<(Enchantments, Resources)> = OnceLock::new();
 static CACHE: Mutex<Option<(u64, Entries)>> = Mutex::new(None);
+type ItemCache = (u64, HashMap<String, Entries>);
+static ITEMS: Mutex<Option<ItemCache>> = Mutex::new(None);
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = API.set((enchantments::require()?, resources::require()?));
@@ -42,6 +47,38 @@ pub fn entries() -> Option<Entries> {
 
 pub fn get<'a>(entries: &'a [Entry], id: &str) -> Option<&'a Entry> {
     entries.iter().find(|entry| entry.id == id)
+}
+
+/// Resolve the registry and item support predicates from one generation.
+/// Bound the cache so arbitrary modded item IDs cannot grow it indefinitely.
+pub fn for_item(item: &str) -> Option<Entries> {
+    #[cfg(test)]
+    if API.get().is_none() {
+        return Some(crate::legacy_enchantments::test_registry(item));
+    }
+    let (enchantments, resources) = *API.get()?;
+    let generation = resources.generation();
+    if generation == 0 {
+        return None;
+    }
+    let mut cache = ITEMS.lock().unwrap_or_else(PoisonError::into_inner);
+    let (cached_generation, entries) = cache.get_or_insert_with(|| (generation, HashMap::new()));
+    if *cached_generation != generation {
+        *cached_generation = generation;
+        entries.clear();
+    }
+    if let Some(found) = entries.get(item) {
+        return Some(Arc::clone(found));
+    }
+    let found: Entries = enchantments.snapshot(Some(item))?.entries().into();
+    if resources.generation() != generation {
+        return None;
+    }
+    if entries.len() >= 64 {
+        entries.clear();
+    }
+    entries.insert(item.to_owned(), Arc::clone(&found));
+    Some(found)
 }
 
 pub fn minimum_cost(entry: &Entry, level: i32) -> i32 {

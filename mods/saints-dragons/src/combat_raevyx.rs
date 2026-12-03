@@ -3512,11 +3512,21 @@ fn raevyx_flex_vocal_pitch_matches_release() {
 }
 
 pub(crate) fn rescue_blocked(mob: Entity<'_>) -> bool {
+    rescue_state(mob).0
+}
+
+pub(crate) fn rescue_state(mob: Entity<'_>) -> (bool, bool) {
     let state = State::load(mob);
-    state.active.is_some()
+    let blocked = state.active.is_some()
         || state.flex_ticks > 0
         || state.storm_age.is_some()
         || state.landing_recovery_active(moddedmc_api::tick_count())
+        || air::rider_dodging(mob)
+        || crate::stun::raevyx_stunned(mob);
+    (
+        blocked,
+        state.saved_flying || air::course_landing(mob).is_some(),
+    )
 }
 
 /// Operator command bridge for the custom rider key, which the stock client cannot send.
