@@ -368,6 +368,8 @@ pub enum InteractionExtension {
     ItemUseStages,
     /// `Interaction::on_block_attack_start`.
     BlockAttackStart,
+    /// `Interaction::on_pre_use_living`.
+    PreLivingUse,
 }
 
 /// The server-side start of a block attack, before native mining begins.
@@ -722,6 +724,7 @@ pub type UseMobCallback = fn(&mut UseMob<'_>) -> UseResult;
 static USE_MOB: OnceLock<UseMobCallback> = OnceLock::new();
 static USE_ACTOR: OnceLock<UseMobCallback> = OnceLock::new();
 static USE_LIVING: OnceLock<UseMobCallback> = OnceLock::new();
+static PRE_USE_LIVING: OnceLock<UseMobCallback> = OnceLock::new();
 
 unsafe extern "C" fn use_mob(
     world: abi::WorldRef,
@@ -751,6 +754,16 @@ unsafe extern "C" fn use_living(
     context: *const abi::UseMob,
 ) -> i32 {
     dispatch_entity_use(&USE_LIVING, world, player, stack, target, context)
+}
+
+unsafe extern "C" fn pre_use_living(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    target: abi::EntityRef,
+    context: *const abi::UseMob,
+) -> i32 {
+    dispatch_entity_use(&PRE_USE_LIVING, world, player, stack, target, context)
 }
 
 fn dispatch_entity_use(
@@ -1483,6 +1496,10 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_block_attack_start),
                 "moddedmc:interaction.block_attack_start",
             ),
+            InteractionExtension::PreLivingUse => (
+                std::mem::offset_of!(abi::InteractionV1, on_pre_use_living),
+                "moddedmc:interaction.pre_living_use",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1663,6 +1680,25 @@ impl Interaction {
         // SAFETY: extension size was checked and registration is live.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_use_living).read())(reg.reg, use_living)
+        })
+    }
+
+    /// Observe right-clicks on any living target, including with an empty hand.
+    /// Runs before item and target owner callbacks. Pass without side effects to
+    /// continue ordinary interaction; Success, Consume and Fail end the click.
+    pub fn on_pre_use_living(
+        self,
+        reg: &mut Registry<'_>,
+        callback: UseMobCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::PreLivingUse)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        PRE_USE_LIVING
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: extension size was checked and registration is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_pre_use_living).read())(reg.reg, pre_use_living)
         })
     }
 

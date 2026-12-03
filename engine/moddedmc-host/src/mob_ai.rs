@@ -1146,7 +1146,7 @@ impl Drop for LivingUseGuard {
     }
 }
 
-/// Dispatch item-owner interaction first, followed by the target's own mod callback.
+/// Dispatch global pre-use, item-owner and then target-owner interaction.
 pub struct UseMobHandler;
 
 impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
@@ -1156,7 +1156,11 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
         event: &'a mut PlayerInteractEntityEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            dispatch_entity_use(event, crate::content::use_living_callback);
+            dispatch_entity_use(
+                event,
+                crate::content::pre_use_living_callbacks(),
+                crate::content::use_living_callback,
+            );
         })
     }
 }
@@ -1164,6 +1168,7 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
 #[allow(clippy::too_many_lines)]
 fn dispatch_entity_use(
     event: &mut PlayerInteractEntityEvent,
+    pre_callbacks: impl IntoIterator<Item = abi::UseMobFn>,
     item_callback: impl FnOnce(u16) -> Option<abi::UseMobFn>,
 ) {
     use pumpkin_protocol::java::server::play::ActionType;
@@ -1198,10 +1203,15 @@ fn dispatch_entity_use(
         creative: player.is_creative(),
         main_hand: hand == pumpkin_util::Hand::Right,
     };
-    if !before.is_empty()
-        && event.target.get_living_entity().is_some()
-        && let Some(callback) = item_callback(before.item.id)
-    {
+    let mut callbacks = pre_callbacks
+        .into_iter()
+        .chain(
+            (!before.is_empty())
+                .then(|| item_callback(before.item.id))
+                .flatten(),
+        )
+        .peekable();
+    if event.target.get_living_entity().is_some() && callbacks.peek().is_some() {
         let Some(_claim) = LivingUseGuard::claim(event.target.get_entity().entity_id) else {
             event.set_cancelled(true);
             return;
@@ -1221,36 +1231,38 @@ fn dispatch_entity_use(
             event.set_cancelled(true);
             return;
         }
-        let (result, committed) = crate::interaction::use_mob(
-            callback,
-            &world,
-            &player,
-            (&mut stack, hand, slot),
-            event.target.as_ref(),
-            &context,
-        );
-        if committed || result != abi::USE_PASS {
-            if !committed
-                && matches!(result, abi::USE_SUCCESS | abi::USE_CONSUME)
-                && !stack.are_equal(&before)
-                && let Some(slot) = slot
-            {
-                inventory.set_slot(slot, stack.clone());
-                player.sync_hand_slot(slot, stack);
+        for callback in callbacks {
+            let (result, committed) = crate::interaction::use_mob(
+                callback,
+                &world,
+                &player,
+                (&mut stack, hand, slot),
+                event.target.as_ref(),
+                &context,
+            );
+            if committed || result != abi::USE_PASS {
+                if !committed
+                    && matches!(result, abi::USE_SUCCESS | abi::USE_CONSUME)
+                    && !stack.are_equal(&before)
+                    && let Some(slot) = slot
+                {
+                    inventory.set_slot(slot, stack.clone());
+                    player.sync_hand_slot(slot, stack);
+                }
+                event.set_cancelled(true);
+                return;
             }
-            event.set_cancelled(true);
-            return;
-        }
-        // Pass leaves the target's normal interaction and original hand intact.
-        stack = before.clone();
-        if event
-            .target
-            .get_entity()
-            .removed
-            .load(std::sync::atomic::Ordering::Acquire)
-        {
-            event.set_cancelled(true);
-            return;
+            // Pass leaves the next callback and the original hand intact.
+            stack = before.clone();
+            if event
+                .target
+                .get_entity()
+                .removed
+                .load(std::sync::atomic::Ordering::Acquire)
+            {
+                event.set_cancelled(true);
+                return;
+            }
         }
     }
     let Some(callback) = target_callback else {
@@ -1320,6 +1332,21 @@ mod living_item_tests {
         abi::USE_CONSUME
     }
 
+    unsafe extern "C" fn handle_empty(
+        _: WorldRef,
+        _: EntityRef,
+        stack: abi::StackRef,
+        _: EntityRef,
+        _: *const abi::UseMob,
+    ) -> i32 {
+        // SAFETY: the callback borrows the live hand copy.
+        if unsafe { crate::interaction::stack(stack) }.is_some_and(|stack| stack.is_empty()) {
+            abi::USE_CONSUME
+        } else {
+            abi::USE_PASS
+        }
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn item_owner_handles_vanilla_living_entity_before_native_interaction()
     -> Result<(), Box<dyn std::error::Error>> {
@@ -1385,21 +1412,35 @@ mod living_item_tests {
                 .with_hand(hand)
             };
             let mut unrelated = make_event(other);
-            dispatch_entity_use(&mut unrelated, owner);
+            dispatch_entity_use(&mut unrelated, [handle_empty as abi::UseMobFn], owner);
             assert!(!unrelated.cancelled());
+            player
+                .inventory()
+                .set_stack_in_hand(hand, ItemStack::EMPTY.clone());
+            let mut general = make_event(hand);
+            general.action = ActionType::Interact;
+            dispatch_entity_use(&mut general, [handle_empty as abi::UseMobFn], owner);
+            assert!(!general.cancelled());
+            let mut empty = make_event(hand);
+            dispatch_entity_use(&mut empty, [handle_empty as abi::UseMobFn], owner);
+            assert!(empty.cancelled());
+            assert!(player.inventory().get_stack_in_hand(hand).is_empty());
+            player
+                .inventory()
+                .set_stack_in_hand(hand, ItemStack::new(3, &Item::STICK));
             let claim = LivingUseGuard::claim(target.get_entity().entity_id).ok_or("claim")?;
             let mut busy = make_event(hand);
-            dispatch_entity_use(&mut busy, owner);
+            dispatch_entity_use(&mut busy, [], owner);
             assert!(busy.cancelled());
             assert!(LivingUseGuard::claim(target.get_entity().entity_id).is_none());
             drop(claim);
             let mut click = make_event(hand);
-            dispatch_entity_use(&mut click, owner);
+            dispatch_entity_use(&mut click, [handle_empty as abi::UseMobFn], owner);
             assert!(click.cancelled());
             assert_eq!(player.inventory().get_stack_in_hand(hand).item_count, 2);
             assert_eq!(player.inventory().get_stack_in_hand(other).item_count, 5);
             let mut stale = make_event(hand);
-            dispatch_entity_use(&mut stale, owner);
+            dispatch_entity_use(&mut stale, [], owner);
             assert!(stale.cancelled());
             assert_eq!(player.inventory().get_stack_in_hand(hand).item_count, 2);
         }

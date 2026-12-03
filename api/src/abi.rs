@@ -734,7 +734,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_block_item_placed), 296);
         assert_eq!(offset_of!(InteractionV1, on_item_use_stages), 304);
         assert_eq!(offset_of!(InteractionV1, on_block_attack_start), 312);
-        assert_eq!(size_of::<InteractionV1>(), 320);
+        assert_eq!(offset_of!(InteractionV1, on_pre_use_living), 320);
+        assert_eq!(size_of::<InteractionV1>(), 328);
         assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
         assert_eq!(
             offset_of!(EquippedArchiveTransactionV1, compare_item_use),
@@ -2391,6 +2392,8 @@ pub struct InteractionV1 {
     pub on_item_use_stages: unsafe extern "C" fn(reg: Reg, callback: ItemUseStagesFn) -> i32,
     /// Global Java start-dig callback. True handles the attack and prevents mining.
     pub on_block_attack_start: unsafe extern "C" fn(Reg, BlockAttackStartFn) -> i32,
+    /// Global right-click on a living target, before item and target ownership dispatch.
+    pub on_pre_use_living: unsafe extern "C" fn(reg: Reg, callback: UseMobFn) -> i32,
 }
 
 /// Borrowed world, player and canonical main-hand stack NBT (empty for an empty hand).

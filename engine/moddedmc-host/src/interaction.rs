@@ -82,6 +82,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_block_item_placed: crate::content::on_block_item_placed,
     on_item_use_stages: crate::content::on_item_use_stages,
     on_block_attack_start,
+    on_pre_use_living: crate::content::on_pre_use_living,
 };
 
 fn timed_use_matches(
