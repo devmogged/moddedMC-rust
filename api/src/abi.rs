@@ -653,7 +653,9 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, on_item_loss), 608);
         assert_eq!(offset_of!(EntitiesV1, player_activity), 616);
         assert_eq!(offset_of!(EntitiesV1, on_item_explosion_immunity), 624);
-        assert_eq!(size_of::<EntitiesV1>(), 632);
+        assert_eq!(offset_of!(EntitiesV1, entity_horizontal_collision), 632);
+        assert_eq!(offset_of!(EntitiesV1, entity_in_wall), 640);
+        assert_eq!(size_of::<EntitiesV1>(), 648);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -1790,6 +1792,10 @@ pub struct EntitiesV1 {
     pub player_activity: unsafe extern "C" fn(EntityRef, *mut PlayerActivity) -> bool,
     /// True skips both explosion damage and knockback for the dropped stack.
     pub on_item_explosion_immunity: unsafe extern "C" fn(Reg, ItemExplosionImmunityFn) -> i32,
+    /// Native horizontal collision flag: 1 true, 0 false, -1 unknown.
+    pub entity_horizontal_collision: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Native suffocating wall overlap: 1 true, 0 false, -1 unknown.
+    pub entity_in_wall: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]
@@ -3330,6 +3336,13 @@ pub type ItemOutputFn = unsafe extern "C" fn(
     out: Sink,
 ) -> bool;
 
+/// Emit each occupied output slot ID as the sink key with an empty payload.
+pub type ItemOutputCandidatesFn =
+    unsafe extern "C" fn(world: WorldRef, position: Pos, state: u32, face: u8, out: Sink);
+
+/// Sparse slot IDs are bounded to keep one enumeration below 1 MiB.
+pub const MAX_SPARSE_ITEM_OUTPUT_SLOTS: u32 = 1 << 18;
+
 #[repr(C)]
 pub struct ItemInputV1 {
     pub size: usize,
@@ -3337,6 +3350,8 @@ pub struct ItemInputV1 {
     pub add: unsafe extern "C" fn(reg: Reg, block: Str, receive: ItemInputFn) -> i32,
     pub add_output:
         unsafe extern "C" fn(reg: Reg, block: Str, slots: u32, take: ItemOutputFn) -> i32,
+    pub add_output_candidates:
+        unsafe extern "C" fn(reg: Reg, block: Str, candidates: ItemOutputCandidatesFn) -> i32,
 }
 
 pub const TAGS: &str = "moddedmc:tags";

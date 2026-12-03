@@ -157,10 +157,18 @@ fn check(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
                 && dry_ground(world, spawn.position)
                 && natural_density(world, spawn)
         }
-        "saintsdragons:atroxiia" | "saintsdragons:raevyx" | "saintsdragons:stegonaut" => {
+        "saintsdragons:atroxiia" => {
             dry_ground(world, spawn.position) && natural_density(world, spawn)
         }
+        "saintsdragons:raevyx" => {
+            raevyx_spawn_space(world, spawn.position, true) && natural_density(world, spawn)
+        }
+        "saintsdragons:stegonaut" => {
+            stegonaut_spawn_space(world, spawn.position) && natural_density(world, spawn)
+        }
         "saintsdragons:volitans" => {
+            // The ON_GROUND placement already checks the same vanilla spawn floor
+            // as TamableAnimal.checkMobSpawnRules for this non-fire-immune type.
             let below = down(spawn.position);
             dry(world, spawn.position) && dry(world, below) && world.face_sturdy(below, UP)
         }
@@ -179,8 +187,30 @@ fn check(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
                 ))
         }
         "saintsdragons:mossback" => mossback_ground(world, spawn.position),
-        _ => true,
+        // The cod carrier supplies WaterAnimal.checkSurfaceWaterAnimalSpawnRules.
+        "saintsdragons:moop" => true,
+        _ => false,
     }
+}
+
+/// Raevyx.canSpawnHere: the storm gate applies only to natural wild spawns with
+/// the custom spawner enabled, never to EVENT pack members or the fallback pool.
+pub fn raevyx_spawn_space(world: World<'_>, pos: Pos, natural: bool) -> bool {
+    storm_gate(
+        crate::config::custom_spawning("saintsdragons:raevyx"),
+        natural,
+        || crate::raevyx_weather::allows_wild_spawns(world),
+    ) && dry_ground(world, pos)
+}
+
+fn storm_gate(custom: bool, natural: bool, storm: impl FnOnce() -> bool) -> bool {
+    !custom || !natural || storm()
+}
+
+/// Stegonaut.canSpawnHere: the custom spawner additionally requires cave cover.
+pub fn stegonaut_spawn_space(world: World<'_>, pos: Pos) -> bool {
+    dry_ground(world, pos)
+        && (!crate::config::custom_spawning("saintsdragons:stegonaut") || !world.can_see_sky(pos))
 }
 
 /// Nulljaw's release allows a candidate when at most four wild Nulljaws are nearby.
@@ -310,6 +340,36 @@ pub fn dragons_near(world: World<'_>, pos: Pos, radius: f64) -> Vec<(&'static st
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn raevyx_storm_is_required_only_for_custom_natural_spawns() {
+        assert!(!storm_gate(true, true, || false));
+        assert!(storm_gate(true, true, || true));
+        assert!(storm_gate(true, false, || panic!("event ignores storm")));
+        assert!(storm_gate(false, true, || panic!("fallback ignores storm")));
+    }
+
+    #[test]
+    fn biome_pool_uses_java_placements_and_only_moop_uses_carrier_rules() {
+        for spawn in SPAWNS {
+            let expected = match spawn.kind {
+                "saintsdragons:stegonaut" | "saintsdragons:nulljaw" => SpawnLocation::Unrestricted,
+                "saintsdragons:moop" => SpawnLocation::InWater,
+                _ => SpawnLocation::OnGround,
+            };
+            assert_eq!(
+                std::mem::discriminant(&spawn.location),
+                std::mem::discriminant(&expected)
+            );
+            assert_eq!(spawn.carrier_rules, spawn.kind == "saintsdragons:moop");
+        }
+        // Varasuchus and Ignivorus have Java placement registrations but no
+        // natural biome pool entries; do not invent natural spawns for them.
+        assert!(!SPAWNS.iter().any(|s| matches!(
+            s.kind,
+            "saintsdragons:varasuchus" | "saintsdragons:ignivorus"
+        )));
+    }
 
     #[test]
     fn nulljaw_cap_counts_only_wild_nulljaws_and_is_inclusive() {

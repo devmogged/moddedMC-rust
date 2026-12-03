@@ -505,6 +505,16 @@ impl Mod for Create {
                     .chain(toolbox::blocks().map(|block| (block, toolbox::SLOTS as u32))),
                 extract_item,
             )?;
+        let item_input = ITEM_INPUT
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        if item_input.require_output_candidates().is_ok() {
+            item_input.register_output_candidates(
+                registry,
+                &[portable_interface::STORAGE],
+                portable_storage::output_candidates,
+            )?;
+        }
         depot::register(*content, registry)?;
         deployer::register(*content, registry)?;
         chute::register(*content, registry)?;

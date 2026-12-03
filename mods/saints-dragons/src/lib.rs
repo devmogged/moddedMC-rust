@@ -155,6 +155,7 @@ impl Mod for SaintsDragons {
         content.require_extension(WorldExtension::PlayingJukebox)?;
         content.require_extension(WorldExtension::MonsterSpawnDark)?;
         content.require_extension(WorldExtension::RawBrightness)?;
+        content.require_extension(WorldExtension::FaceSturdy)?;
         content.require_extension(WorldExtension::DescribeState)?;
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::BlockEntities)?;
