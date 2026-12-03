@@ -40,4 +40,13 @@ class RigSoundKeyTest {
         assertEquals("minecraft:entity.generic.eat",
                 RigSoundKey.resolve("saintsdragons", "entity/ignivorus", "minecraft:entity.generic.eat"));
     }
+
+    @Test
+    void releasedIgnivorusAndVolitansFootstepsAreLocal() {
+        // Both keys are registered sound events in 0.9.88, not vocal callbacks.
+        assertEquals("saintsdragons:ignivorus_step",
+                RigSoundKey.resolve("saintsdragons", "entity/ignivorus", "ignivorus_step"));
+        assertEquals("saintsdragons:volitans_step",
+                RigSoundKey.resolve("saintsdragons", "entity/volitans", "volitans_step"));
+    }
 }

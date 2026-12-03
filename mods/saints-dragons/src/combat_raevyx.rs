@@ -2920,16 +2920,43 @@ fn beam_fallback(view: EntityView) -> [f64; 3] {
     )
 }
 
+#[test]
+fn beam_origin_uses_released_head_rotation_and_model_offsets() {
+    let position = [10.0, 20.0, 30.0];
+    let neutral = EntityView {
+        position,
+        ..Default::default()
+    };
+    assert_eq!(
+        beam_fallback(neutral),
+        [
+            10.0 - 0.5 / 16.0,
+            20.0 + 47.26875 / 16.0,
+            30.0 + 98.75 / 16.0
+        ]
+    );
+    let turned = EntityView {
+        head_yaw: 90.0,
+        pitch: 90.0,
+        ..neutral
+    };
+    let expected = [
+        10.0 - 47.26875 / 16.0,
+        20.0 - 98.75 / 16.0,
+        30.0 - 0.5 / 16.0,
+    ];
+    assert!(distance(beam_fallback(turned), expected) < 1e-9);
+}
+
 fn rider_beam(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &State) {
     let Some(entities) = ENTITIES.get() else {
         return;
     };
     let dir = state.direction;
-    let fallback = beam_fallback(view);
-    let from = taming::owner(mob)
-        .and_then(|owner| MOBS.get()?.rig_bone_position(mob, "beamBone", Some(&owner)))
-        .filter(|point| distance(*point, fallback) <= 3.0)
-        .unwrap_or(fallback);
+    // The Java server has no client-rendered locator cache. Both AI and ridden
+    // damage originate at the head-rotation fallback; the client renders the
+    // animated beamBone separately.
+    let from = beam_fallback(view);
     let to = clipped_beam(world, mob, from, dir);
     let radius = 1.2;
     beam_wires(world, mob, from, to, radius);
