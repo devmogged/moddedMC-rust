@@ -140,7 +140,12 @@ coordinator owns packaging and live scenario execution.
   stun, generic mounted-target damage multiplier, or special sweep penalty.
 - Imported standard shaped, blasting and smithing transform recipes are available
   as local datapack resources. Tag ingredients use the object format accepted by
-  Pumpkin's dynamic recipe loader. Dye recipes accept one target and multiple dyes, preserving saved components.
+  Pumpkin's dynamic recipe loader. Darkening and gilding templates display
+  their armor and ingredient instructions using stock lore, without the
+  unrelated netherite upgrade tooltip; the smithing template icon and custom
+  recipe IDs are retained. The release's template descriptions are defined in
+  `ModItems.java:239-252` and `en_us.json:845-854`.
+  Dye recipes accept one target and multiple dyes, preserving saved components.
   The local importer also generates a native-module-scoped heraldry recipe:
   a crafting finisher transfers the banner base color and layers onto eligible
   paintable shields, chest equipment and body-slot equipment while retaining
