@@ -24,9 +24,8 @@ cmd summon minecraft:rabbit 5.5 150 2.5 {UUID:[I;0,0,0,16],PersistenceRequired:1
 tick 10
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client teleport {"pos":[0.5,150,-5.5]}
+client camera {"pos":[0.5,150,-5.5],"yaw":0,"pitch":9.3}
 client-step 40 wait_ticks {"ticks":40}
-client look_at {"pos":[0.5,151,2]}
 client assert_renderer {"entity":"00000000-0000-0000-0000-00000000000b","expected":"alexsmobs:gazelle"}
 client assert_result {"pointer":"/texture","equals":"alexsmobs:textures/entity/gazelle.png"}
 client assert_renderer {"entity":"00000000-0000-0000-0000-00000000000c","expected":"net.minecraft.client.renderer.entity.SheepRenderer"}
@@ -36,19 +35,16 @@ client assert_renderer {"entity":"00000000-0000-0000-0000-00000000000e","expecte
 client assert_renderer {"entity":"00000000-0000-0000-0000-00000000000f","expected":"alexsmobs:rattlesnake"}
 client assert_result {"pointer":"/texture","equals":"alexsmobs:textures/entity/rattlesnake.png"}
 client assert_renderer {"entity":"00000000-0000-0000-0000-000000000010","expected":"net.minecraft.client.renderer.entity.RabbitRenderer"}
-client teleport {"pos":[-4.5,150,-3.5]}
-client look_at {"pos":[-4.5,150.8,2]}
+client camera {"pos":[-4.5,150,-3.5],"yaw":0,"pitch":9.3}
 client screenshot {"name":"gazelle-control"}
-client teleport {"pos":[0.5,150,-3.5]}
-client look_at {"pos":[0.5,150.8,2]}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":9.3}
 client screenshot {"name":"meep-control"}
-client teleport {"pos":[4.5,150,-3.5]}
-client look_at {"pos":[4.5,150.6,2]}
+client camera {"pos":[4.5,150,-3.5],"yaw":0,"pitch":9.3}
 client screenshot {"name":"rattlesnake-control"}
 client disconnect
 client reconnect {"timeout_ms":60000}
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client teleport {"pos":[0.5,150,-5.5]}
+client camera {"pos":[0.5,150,-5.5],"yaw":0,"pitch":9.3}
 client-step 40 wait_ticks {"ticks":40}
 client assert_renderer {"entity":"00000000-0000-0000-0000-00000000000b","expected":"alexsmobs:gazelle"}
 client assert_result {"pointer":"/texture","equals":"alexsmobs:textures/entity/gazelle.png"}
@@ -59,7 +55,6 @@ client assert_renderer {"entity":"00000000-0000-0000-0000-00000000000e","expecte
 client assert_renderer {"entity":"00000000-0000-0000-0000-00000000000f","expected":"alexsmobs:rattlesnake"}
 client assert_result {"pointer":"/texture","equals":"alexsmobs:textures/entity/rattlesnake.png"}
 client assert_renderer {"entity":"00000000-0000-0000-0000-000000000010","expected":"net.minecraft.client.renderer.entity.RabbitRenderer"}
-client look_at {"pos":[0.5,151,2]}
 client screenshot {"name":"desert-reconnect"}
 client assert_no_render_errors
 client disconnect
