@@ -3102,3 +3102,10 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[test]
+#[ignore = "journaled actor payload setter pending"]
+fn journal_actor_payload_set_restart_conserves_inventory() {
+    todo!()
+}
