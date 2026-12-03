@@ -33,24 +33,20 @@ cmd data merge block 3122 100 3125 {bottom_left:{Freq:[I;5,6,7,8],Filter:{id:"mi
 wait 2
 cmd data merge block 3124 100 3125 {bottom_left:{Freq:[I;9,10,11,12],Filter:{id:"minecraft:diamond",count:1},UpTo:1b,FilterAmount:1,RecipeOutput:1,RecipeAddress:"Factory",Timer:100,TargetedBy:[{position:{pos:[I;3120,100,3125],slot:"bottom_left"},amount:2,arrow_bending:-1},{position:{pos:[I;3122,100,3125],slot:"bottom_left"},amount:3,arrow_bending:-1}]}}
 wait 4
-cmd tick freeze
-wait 0.5
+cmd tick rate 1
+await 5 Set the target tick rate to 1
 cmd data merge block 3124 100 3125 {bottom_left:{Timer:0}}
-cmd tick step 1t
-wait 1
-expect Stepping 1 tick
-await-cmd 5 ^Test passed\. Count: [1-9][0-9]*$ && execute if entity @e[type=minecraft:item_display,x=3124.5,y=100.5,z=3125.5,distance=..10,nbt={item:{components:{"minecraft:custom_model_data":{colors:[15397612]}}}}]
-await-cmd 5 ^Test passed\. Count: [1-9][0-9]*$ && execute if entity @e[type=minecraft:item_display,x=3124.5,y=100.5,z=3125.5,distance=..10,nbt={item:{components:{"minecraft:custom_model_data":{colors:[15033675]}}}}]
+await-cmd 8 ^Test passed\. Count: [1-9][0-9]*$ && execute if entity @e[type=minecraft:item_display,x=3124.5,y=100.5,z=3125.5,distance=..10,nbt={item:{components:{"minecraft:custom_model_data":{colors:[15397612]}}}}] if entity @e[type=minecraft:item_display,x=3124.5,y=100.5,z=3125.5,distance=..10,nbt={item:{components:{"minecraft:custom_model_data":{colors:[15033675]}}}}]
 cmd data get block 3120 100 3120 Items
 cmd data get block 3125 100 3120 Items
 wait 0.5
 expect-all 3120, 100, 3120 has the following block data:.*count: 10 && 3125, 100, 3120 has the following block data:.*count: 2
-cmd tick step 45t
-wait 4
+cmd tick rate 20
+await 5 Set the target tick rate to 20
+wait 2.5
 await-cmd 5 ^Test passed\. Count: [1-9][0-9]*$ && execute if entity @e[type=minecraft:item_display,x=3124.5,y=100.5,z=3125.5,distance=..10,nbt={item:{components:{"minecraft:custom_model_data":{colors:[4026045]}}}}]
 await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3124.5,y=100.5,z=3125.5,distance=..10,nbt={item:{components:{"minecraft:custom_model_data":{colors:[15397612]}}}}]
 await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3124.5,y=100.5,z=3125.5,distance=..10,nbt={item:{components:{"minecraft:custom_model_data":{colors:[15033675]}}}}]
-cmd tick unfreeze
 cmd data merge block 3124 100 3125 {bottom_left:{Timer:100}}
 cmd save-all flush
 await 10 Saved the game

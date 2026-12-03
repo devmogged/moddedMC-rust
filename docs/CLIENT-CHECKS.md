@@ -366,7 +366,12 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   redstone arrows and dotted Display Link paths are also bot-tested across restart.
   Generated pack contains their tinted definitions, models and release textures.
   Verify actual arrow geometry, tint appearance and feedback in the client;
-  animated UV scrolling and pulsing tints remain pending.
+  a request with one sufficient and one insufficient ingredient now projects
+  white/red pulses on their respective paths, then decays to the base tint.
+  The bot verifies both peak colors, no partial debit, decay and restart
+  reconstruction in [the pulse scenario](../tests/scenarios/create-logistics-factory-pulse.txt).
+  Compare the visible fade and offset to the released client; animated UV
+  scrolling remains pending.
   Connect two panels to a Display Link on the same surface. Check ordered status
   rows, absence of gauge inhibition when the Display Link receives redstone,
   and removal of connections on either endpoint's destruction. The ordered
