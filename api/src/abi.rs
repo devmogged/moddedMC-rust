@@ -555,6 +555,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_neighbor_shape), 88);
         assert_eq!(offset_of!(ContentV1, set_model_tint), 96);
         assert_eq!(offset_of!(ContentV1, set_glass_render), 104);
+        assert_eq!(offset_of!(ContentV1, allow_sneak_use), 112);
+        assert!(size_of::<ContentV1>() >= 120);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1143,6 +1145,8 @@ pub struct ContentV1 {
     ) -> i32,
     /// Glass-like rendering for a staged block: 0=cutout, 1=translucent.
     pub set_glass_render: unsafe extern "C" fn(reg: Reg, block: Str, layer: u8) -> i32,
+    /// Opt a staged block into use while sneaking with either hand occupied.
+    pub allow_sneak_use: unsafe extern "C" fn(reg: Reg, block: Str) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);

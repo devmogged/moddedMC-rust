@@ -100,6 +100,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     on_neighbor_shape,
     set_model_tint,
     set_glass_render,
+    allow_sneak_use,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -1163,6 +1164,7 @@ pub struct Registration {
     random_tick: Option<abi::ContentRandomTick>,
     physics: Option<content::BlockPhysics>,
     landing_damage_multiplier: Option<f32>,
+    allows_sneak_use: bool,
     fire: Option<content::BlockFire>,
     copper_stage: Option<usize>,
     copper_ids: Option<[String; 8]>,
@@ -1224,6 +1226,7 @@ struct RuntimeBlock {
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     landing_damage_multiplier: Option<f32>,
+    allows_sneak_use: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -1568,6 +1571,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         item_output_candidates: None,
         physics: None,
         landing_damage_multiplier: None,
+        allows_sneak_use: false,
         fire: None,
         copper_stage: None,
         copper_ids: None,
@@ -2196,6 +2200,19 @@ unsafe extern "C" fn set_glass_render(reg: Reg, id: Str, layer: u8) -> i32 {
     for state in &mut block.states {
         state.visual.glass_render = Some(layer);
     }
+    code::OK
+}
+
+unsafe extern "C" fn allow_sneak_use(reg: Reg, id: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the id is borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    block.allows_sneak_use = true;
     code::OK
 }
 
@@ -3436,6 +3453,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 item_output: block.item_output,
                 item_output_candidates: block.item_output_candidates,
                 landing_damage_multiplier: block.landing_damage_multiplier,
+                allows_sneak_use: block.allows_sneak_use,
             },
         );
         tracing::info!(
@@ -3753,6 +3771,10 @@ fn land_on_content(args: OnLandedUponArgs<'_>, multiplier: Option<f32>) {
 }
 
 impl BlockBehaviour for Behaviour {
+    fn allows_sneak_use(&self, block: &Block) -> bool {
+        runtime_block(block.id).is_some_and(|block| block.allows_sneak_use)
+    }
+
     fn on_landed_upon(&self, args: OnLandedUponArgs<'_>) {
         let multiplier =
             runtime_block(args.block.id).and_then(|block| block.landing_damage_multiplier);
@@ -7429,6 +7451,7 @@ mod tests {
             physics: None,
             fire: None,
             landing_damage_multiplier: None,
+            allows_sneak_use: false,
             native_placement: None,
             copper_stage: None,
             copper_ids: None,
@@ -7738,6 +7761,7 @@ mod tests {
                     random_tick: None,
                     physics: None,
                     landing_damage_multiplier: None,
+                    allows_sneak_use: false,
                     fire: None,
                     copper_stage: None,
                     copper_ids: None,
