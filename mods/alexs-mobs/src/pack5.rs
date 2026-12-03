@@ -1184,6 +1184,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::skelewag::KIND) => super::skelewag::tick(world, mob),
         Some(super::rain_frog::KIND) => super::rain_frog::tick(world, mob),
         Some(super::comb_jelly::KIND) => super::comb_jelly::tick(world, mob),
+        Some(super::blobfish::KIND) => super::blobfish::tick(world, mob),
         Some(super::flying_fish::KIND) => super::flying_fish::tick(world, mob),
         Some(super::void_worm::KIND) => super::void_worm::tick(world, mob),
         Some(super::insects::FLY) => super::insects::fly_tick(world, mob),
