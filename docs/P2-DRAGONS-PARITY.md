@@ -463,6 +463,10 @@ temporary entity IDs. The pair
 court for three to five seconds, then lay their species' egg on the nearest open
 ground between them. The egg belongs to the mother's owner and holds a random
 baby gender. Both parents then wait 6,000 ticks before they can breed again. The
+courtship goal waits a random 40–80 ticks after stopping before it can retry;
+both reservations are released and both participants wait before pairing again.
+This uses a shared reservation rather than Java's independently started brains.
+The
 scenario breeds two Raevyx, finds the egg and checks the cooldown message.
 [Breeding scenario](../tests/scenarios/p2ao-saints-dragons-breeding.txt)
 

@@ -26,6 +26,9 @@ const LOVE_TICKS: u64 = 600;
 const COOLDOWN_TICKS: u64 = 6000;
 const FEED_COOLDOWN: u64 = 61;
 const MAX_ATTEMPT_TICKS: u64 = 300;
+// DragonBreedBehaviour.java:39-40, 199-203.
+const MIN_RETRY_TICKS: u64 = 40;
+const MAX_RETRY_TICKS: u64 = 80;
 
 /// A species' `BREED_PARTNER_RANGE` and `BREED_DISTANCE_SQR`.
 struct Breeder {
@@ -107,6 +110,38 @@ struct Courtship {
 struct State {
     fed: HashMap<i32, u64>,
     courting: HashMap<i32, Courtship>,
+    retry_until: HashMap<i32, u64>,
+}
+
+impl State {
+    fn retry_ready(&mut self, id: i32, now: u64) -> bool {
+        if self.retry_until.get(&id).is_some_and(|&until| now < until) {
+            return false;
+        }
+        self.retry_until.remove(&id);
+        true
+    }
+
+    // The host pair reservation is shared. Lock both participants before releasing it
+    // so neither can be reserved again in the gap between their STOP callbacks.
+    fn stop_courtship(&mut self, id: i32, now: u64, delays: [u64; 2]) {
+        self.retry_until.entry(id).or_insert(now + delays[0]);
+        if let Some(court) = self.courting.get(&id)
+            && self
+                .courting
+                .get(&court.partner)
+                .is_some_and(|other| other.partner == id)
+        {
+            self.retry_until
+                .entry(court.partner)
+                .or_insert(now + delays[1]);
+        }
+        release(self, id);
+    }
+}
+
+fn retry_delay() -> u64 {
+    MIN_RETRY_TICKS + random(MAX_RETRY_TICKS - MIN_RETRY_TICKS + 1)
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -183,6 +218,7 @@ pub fn breeds(species: &str) -> bool {
 pub fn forget(id: i32) {
     with(|state| {
         state.fed.remove(&id);
+        state.retry_until.remove(&id);
         release(state, id);
     });
 }
@@ -345,6 +381,7 @@ fn find_mate(world: World<'_>, mob: Entity<'_>, breeder: &Breeder) -> Option<i32
     let at = position(mob)?;
     let female = Appearance::is_female(mob);
     let body = mob.body()?;
+    let now = tick_count();
     let mut best: Option<(f64, i32)> = None;
     // DragonBreedBehaviour.java:227-232 inflates the entire body on all axes.
     for id in entities.entities_in(
@@ -361,10 +398,11 @@ fn find_mate(world: World<'_>, mob: Entity<'_>, breeder: &Breeder) -> Option<i32
                 && Appearance::is_female(other) != female
                 && ready(world, other, breeder)
                 && with(|state| {
-                    state
-                        .courting
-                        .get(&id)
-                        .is_none_or(|court| court.partner == mob.id())
+                    state.retry_ready(id, now)
+                        && state
+                            .courting
+                            .get(&id)
+                            .is_none_or(|court| court.partner == mob.id())
                 });
             fits.then(|| position(other)).flatten()
         });
@@ -393,7 +431,7 @@ fn close_enough(distance: f64, limit: f64, body: EntityBody, other: EntityBody) 
 
 /// Whether a ready dragon has a mate to court, so it gets up from sitting.
 pub fn wants_mate(world: World<'_>, mob: Entity<'_>) -> bool {
-    if Breeding::load(mob).love == 0 {
+    if Breeding::load(mob).love == 0 || !with(|state| state.retry_ready(mob.id(), tick_count())) {
         return false;
     }
     with(|state| state.courting.contains_key(&mob.id()))
@@ -427,7 +465,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     match phase {
         goal_phase::CAN_START => {
-            if !ready(world, mob, breeder) {
+            if !ready(world, mob, breeder) || !with(|state| state.retry_ready(mob.id(), now)) {
                 return false;
             }
             if courtship(mob).is_some() {
@@ -496,7 +534,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         goal_phase::STOP => {
-            with(|state| release(state, mob.id()));
+            // DragonBehaviour.java:118-124 sets cooldown when a behavior stops.
+            with(|state| state.stop_courtship(mob.id(), now, [retry_delay(), retry_delay()]));
             if let Some(ai) = MOB_AI.get() {
                 ai.stop(mob);
             }
@@ -779,6 +818,29 @@ mod tests {
         // A one-sided claim stays until its own dragon lets go.
         assert!(state.courting.contains_key(&3));
         assert!(breeds("raevyx") && breeds("volitans") && breeds("nulljaw"));
+    }
+
+    #[test]
+    fn interrupted_pair_cannot_restart_during_retry_cooldown() {
+        // DragonBreedBehaviour.java:39-40, 199-203; DragonBehaviour.java:118-124.
+        let mut state = State::default();
+        let court = |partner| Courtship {
+            partner,
+            egg_at: 160,
+            ends: 400,
+        };
+        state.courting.insert(1, court(2));
+        state.courting.insert(2, court(1));
+        state.stop_courtship(1, 100, [MIN_RETRY_TICKS, MAX_RETRY_TICKS]);
+        assert!(state.courting.is_empty());
+        // The other goal's delayed STOP must not extend its existing cooldown.
+        state.stop_courtship(2, 101, [MAX_RETRY_TICKS, MAX_RETRY_TICKS]);
+        assert!(!state.retry_ready(1, 139));
+        assert!(state.retry_ready(1, 140));
+        assert!(!state.retry_ready(2, 179));
+        assert!(state.retry_ready(2, 180));
+        assert!(state.retry_ready(3, 100));
+        assert!(state.retry_until.is_empty());
     }
 
     #[test]
