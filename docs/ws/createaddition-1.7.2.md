@@ -1126,3 +1126,13 @@ unchanged. The conditional AE2 certus recipe is not exercised. Same packages
 and shared server as the preceding loot test; log
 `run/ca-all-charging-v1/scenario.log`. This checks cost, result and persistence,
 not exact processing latency or graphical feedback. No new states.
+
+Remaining ordinary Create processing: `ws4-createaddition-processing-recipes.txt`
+passed on the same packages and shared server. Native presses produced one
+electrum sheet and one zinc sheet from their ingots; the basin press consumed
+one egg, two sugar and one dough for one cake base. A driven mixer consumed
+cobblestone, cinder flour and exactly 25 mB from a seeded 50 mB lava tank
+to produce one netherrack. All four outputs and the residual 25 mB persisted
+on restart. Log `run/ca-processing-recipes-v1/scenario.log`.
+The lava fixture tests recipe execution rather than fluid acquisition.
+No production changes or new states.
