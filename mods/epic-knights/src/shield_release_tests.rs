@@ -47,6 +47,10 @@ fn all_release_shields_have_native_blocking_and_material_properties() {
             };
             let (profile, tier) = shield_profile(&id).unwrap();
             let components = shield_components(profile, tier);
+            assert!(
+                !components.contains_key("minecraft:enchantable"),
+                "{id} must retain the shield carrier's lack of table enchantability"
+            );
             assert_eq!(
                 components["minecraft:max_damage"],
                 Value::Int((base as f32 + factor * uses as f32) as i32),
