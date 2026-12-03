@@ -1,4 +1,7 @@
 # Actual Create processing and client collection of Ultimate Factory outputs.
+# Strict model/render assertions require the shared Create rendering fix #1173
+# (PR #1384). Validated with its corrected candidate; unfixed main is not
+# a passing visual baseline. Do not weaken these assertions to accommodate it.
 seed 12345
 area -8 145 -5 18 157 8
 gamerules deterministic
