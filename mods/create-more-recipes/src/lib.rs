@@ -7,6 +7,7 @@ pub mod block_spout;
 pub mod cooler;
 mod custom_fan;
 pub mod smithing_press;
+mod smithing_runtime;
 
 use std::{
     collections::HashMap,
@@ -97,9 +98,11 @@ impl Mod for CreateMoreRecipes {
         let _ = MOBS.set(mobs);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
         let _ = INTERACTION.set(interaction);
         let _ = TAGS.set(tags::require()?);
         custom_fan::start()?;
+        smithing_runtime::require(*CONTENT.get().expect("content initialized"))?;
         Ok(())
     }
 
@@ -207,6 +210,12 @@ impl Mod for CreateMoreRecipes {
                 }
             }
         }
+        smithing_runtime::register(content, registry)?;
+        content.on_replaced(registry, smithing_runtime::replaced)?;
+        INTERACTION
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .on_player_block_permission(registry, smithing_runtime::permission)?;
         INTERACTION
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
@@ -340,6 +349,9 @@ fn facing_for_yaw(yaw: f32) -> usize {
 }
 
 fn placed(context: Placement<'_>) -> Option<u32> {
+    if smithing_runtime::is_state(context.state) {
+        return smithing_runtime::place(context);
+    }
     states().lookup(facing_for_yaw(context.yaw), Heat::Idle)
 }
 
@@ -465,6 +477,7 @@ impl CoolerEntry {
 }
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    smithing_runtime::tick(world, events);
     let map = states();
     let Some(content) = CONTENT.get() else {
         return;
@@ -830,6 +843,9 @@ fn held_id(context: &UseBlock<'_>) -> Option<String> {
 }
 
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
+    if smithing_runtime::is_state(context.state) {
+        return smithing_runtime::use_block(context);
+    }
     let Some(&(facing, heat)) = states().by_id.get(&context.state) else {
         return BlockUseResult::Pass;
     };
