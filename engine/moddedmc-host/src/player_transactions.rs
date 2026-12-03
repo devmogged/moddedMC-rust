@@ -840,6 +840,83 @@ unsafe extern "C" fn compare_item_use_archive(
     compare_archive_with_hand(raw, player, edit, None, false, ArchiveHandMode::Item)
 }
 
+fn borrowed_stack_edit(
+    slot: usize,
+    expected: Str,
+    replacement: Str,
+) -> Option<abi::PlayerSlotEdit> {
+    let before = parse_stack(expected)?;
+    let after = parse_stack(replacement)?;
+    if same(&before, &after) {
+        return None;
+    }
+    Some(abi::PlayerSlotEdit {
+        slot: u32::try_from(slot).ok()?,
+        expected,
+        replacement,
+    })
+}
+
+pub unsafe extern "C" fn compare_borrowed_stack_archive(
+    raw: WorldRef,
+    entity: EntityRef,
+    stack: abi::StackRef,
+    expected: Str,
+    replacement: Str,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: the player handle and archive descriptor are borrowed for this call.
+    let (Some(player), Some(archive)) = (
+        unsafe { crate::content::entity(entity) }.and_then(EntityBase::get_player),
+        unsafe { archive.as_ref() },
+    ) else {
+        return false;
+    };
+    let Some((slot, item_use)) = crate::interaction::borrowed_stack_slot(player, stack) else {
+        return false;
+    };
+    let Some(slot) = borrowed_stack_edit(slot, expected, replacement) else {
+        return false;
+    };
+    let edit = abi::ArchiveItemEdit {
+        key: archive.key,
+        expected_present: archive.expected_present,
+        expected: archive.expected,
+        replacement: archive.replacement,
+        slots: &raw const slot,
+        slot_count: 1,
+        selected: -1,
+        selected_after: -1,
+        cursor: std::ptr::null(),
+        item: std::ptr::null(),
+    };
+    compare_archive_with_hand(
+        raw,
+        entity,
+        &raw const edit,
+        None,
+        false,
+        if item_use {
+            ArchiveHandMode::Item
+        } else {
+            ArchiveHandMode::Block
+        },
+    )
+}
+
+#[cfg(test)]
+pub fn fixture_borrowed_stack_archive_transfer(
+    image: Image,
+    key: &str,
+    slot: usize,
+    stack: (Str, Str),
+    expected: Vec<u8>,
+    replacement: Vec<u8>,
+) -> Option<Transfer> {
+    let edit = borrowed_stack_edit(slot, stack.0, stack.1)?;
+    fixture_equipped_compare_transfer(image, key, &[edit], expected, replacement)
+}
+
 #[derive(Clone, Copy)]
 enum ArchiveHandMode {
     Reject,

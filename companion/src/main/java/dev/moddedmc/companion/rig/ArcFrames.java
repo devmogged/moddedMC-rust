@@ -116,16 +116,21 @@ public final class ArcFrames {
         String prefix = data.getStringOr("texture", "");
         if (prefix.isEmpty() || prefix.length() > 256) return HIDDEN;
         boolean linearGrowth = data.getIntOr("linear_growth", 0) != 0;
+        boolean quadraticFade = data.getIntOr("quadratic_fade", 0) != 0;
+        float startRadius = data.getFloatOr("start_radius", -1);
+        if (!Float.isFinite(startRadius) || (startRadius != -1 && (startRadius < 0 || startRadius > 100))) return HIDDEN;
         boolean fixedBillboard = data.getIntOr("fixed_billboard", 0) != 0;
-        int frame = linearGrowth ? (initialAge + display.tickCount) * frames / lifetime : (int)(age / ticks);
+        int frame = linearGrowth || quadraticFade ? (initialAge + display.tickCount) * frames / lifetime : (int)(age / ticks);
         Identifier texture = Identifier.tryParse(prefix + Math.clamp(frame, 0, frames - 1) + ".png");
         if (texture == null || !texture.getPath().startsWith("textures/")) return HIDDEN;
         float progress = clamp(age / lifetime);
         float fade = clamp((progress - 0.6f) / 0.4f);
-        float radius = size * (fixedBillboard ? 1 : linearGrowth ? progress : 0.75f + 0.5f * progress);
+        float radius = startRadius >= 0 ? expandingRadius(startRadius, size, progress)
+                : size * (fixedBillboard ? 1 : linearGrowth ? progress : 0.75f + 0.5f * progress);
         boolean flat = data.getIntOr("flat", 0) != 0, orange = data.getIntOr("orange", 0) != 0;
-        float alpha = fixedBillboard ? 1 : linearGrowth ? 0.8f * (1 - progress * progress) : 1 - fade * fade * (3 - 2 * fade);
-        if (linearGrowth && alpha <= 0.001f) return HIDDEN;
+        float alpha = quadraticFade ? quadraticOpacity(progress)
+                : fixedBillboard ? 1 : linearGrowth ? 0.8f * (1 - progress * progress) : 1 - fade * fade * (3 - 2 * fade);
+        if ((linearGrowth || quadraticFade) && alpha <= 0.001f) return HIDDEN;
         TextureLayer layer = new TextureLayer(texture, radius, alpha,
                 1, 1, orange ? 0.48f : 1, orange ? 0.08f : 1, false, 0, 0, 0);
         return (pose, collector, camera) -> {
@@ -145,6 +150,15 @@ public final class ArcFrames {
                 texturedVertex(matrix, vertices, right.subtract(up), fixedBillboard ? 0 : 1, flat ? 0 : 1, layer);
             });
         };
+    }
+
+    static float expandingRadius(float start, float end, float progress) {
+        return start + (end - start) * clamp(progress);
+    }
+
+    static float quadraticOpacity(float progress) {
+        float t = clamp(progress);
+        return 1 - t * t;
     }
 
     /** A double-sided oriented ring, with the released SonicRingParticle size and alpha curves. */

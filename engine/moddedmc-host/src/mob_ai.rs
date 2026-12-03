@@ -1062,17 +1062,18 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
             let inventory = player.inventory();
             // Bind the copied hand to its physical slot under the selection fence.
             // A busy fence only disables the optional durable operation.
-            let (before, slot) = if let Some(_selection) = inventory.try_selection_gate() {
-                let slot = match hand {
-                    pumpkin_util::Hand::Right => usize::from(inventory.get_selected_slot()),
-                    pumpkin_util::Hand::Left => {
-                        pumpkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT
-                    }
-                };
-                (inventory.get_stack_in_hand(hand), Some(slot))
-            } else {
-                (inventory.get_stack_in_hand(hand), None)
-            };
+            let (before, slot) = inventory.try_selection_gate().map_or_else(
+                || (inventory.get_stack_in_hand(hand), None),
+                |_selection| {
+                    let slot = match hand {
+                        pumpkin_util::Hand::Right => usize::from(inventory.get_selected_slot()),
+                        pumpkin_util::Hand::Left => {
+                            pumpkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT
+                        }
+                    };
+                    (inventory.get_stack_in_hand(hand), Some(slot))
+                },
+            );
             let mut stack = before.clone();
             let context = abi::UseMob {
                 sneaking: event.sneaking,

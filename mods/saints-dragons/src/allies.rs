@@ -311,14 +311,13 @@ fn update(world: World<'_>, change: impl FnOnce(&mut Vec<Entry>) -> bool) -> boo
 }
 
 /// Only a currently online, named player can be added; recheck the UUID on click.
-pub fn online(world: World<'_>) -> Vec<Ally> {
+pub fn online(_world: World<'_>) -> Vec<Ally> {
     let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
         return Vec::new();
     };
-    let mut players: Vec<_> = entities
-        .players(world)
-        .into_iter()
-        .filter_map(|id| {
+    let mut players = Vec::new();
+    crate::codex::loaded_worlds(|world| {
+        players.extend(entities.players(world).into_iter().filter_map(|id| {
             entities
                 .with_entity(world, id, |entity| {
                     let name = entity.as_player()?.name().to_owned();
@@ -328,8 +327,10 @@ pub fn online(world: World<'_>) -> Vec<Ally> {
                     })
                 })
                 .flatten()
-        })
-        .collect();
+        }));
+    });
+    players.sort_by_key(|ally| ally.uuid);
+    players.dedup_by_key(|ally| ally.uuid);
     players.sort_by_key(|ally| ally.name.to_ascii_lowercase());
     players
 }

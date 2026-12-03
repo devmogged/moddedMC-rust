@@ -477,7 +477,7 @@ fn tick_flight(
         }
     }
     if tactic == shared::Tactic::Land && !view.on_ground && s.attack.is_none() {
-        shared::land(
+        f.tactic.land(
             world,
             mob,
             view,

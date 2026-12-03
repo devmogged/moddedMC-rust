@@ -74,6 +74,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_pre_attack,
     compare_hand_block,
     compare_hand_entity,
+    stack_write_journaled: crate::player_transactions::compare_borrowed_stack_archive,
 };
 
 #[derive(Default)]
@@ -1318,6 +1319,28 @@ pub fn transaction_item_hands(player: &Player) -> Option<ItemHands> {
         return None;
     }
     Some(hands)
+}
+
+/// Resolve the exact borrowed stack to a physical slot, never a caller-selected
+/// slot. Only callbacks with a journal-aware writeback may participate.
+pub fn borrowed_stack_slot(player: &Player, stack: abi::StackRef) -> Option<(usize, bool)> {
+    if stack.is_null() {
+        return None;
+    }
+    if let Some(hands) = transaction_item_hands(player) {
+        return [Some(hands.held), hands.other]
+            .into_iter()
+            .flatten()
+            .find(|hand| ptr::eq(hand.stack, stack.cast::<ItemStack>()))
+            .map(|hand| (hand.slot, true));
+    }
+    let Ok(TransactionAccess::Block(hand)) = transaction_hand(player) else {
+        return None;
+    };
+    (!hand.committed()
+        && ptr::eq(hand.stack, stack.cast::<ItemStack>())
+        && ptr::eq(hand.world, player.world().as_ref()))
+    .then_some((hand.slot, false))
 }
 
 pub fn has_staged_hand_use(player: &Player) -> bool {

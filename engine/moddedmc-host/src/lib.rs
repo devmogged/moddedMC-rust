@@ -86,7 +86,10 @@ use pumpkin_core::{
                 entity_death::EntityDeathEvent,
                 entity_potion_effect::EntityPotionEffectEvent,
             },
-            player::player_interact_entity_event::PlayerInteractEntityEvent,
+            player::{
+                player_interact_entity_event::PlayerInteractEntityEvent,
+                player_join::PlayerJoinEvent,
+            },
         },
         block::block_break::BlockBreakEvent,
         dialog::dialog_click_action::DialogClickActionEvent,
@@ -168,6 +171,7 @@ pub struct Staging<'a> {
     commands: Vec<(String, String, u64)>,
     command_trees: Vec<interfaces::CommandTree>,
     on_stopping: Option<abi::StopCallback>,
+    on_player_join: Option<abi::PlayerJoinCallback>,
     content: Vec<content::Registration>,
     content_items: Vec<content::ItemRegistration>,
     content_hooks: content::Hooks,
@@ -298,6 +302,7 @@ pub fn attach(server: &Arc<Server>) {
     let _ = pumpkin_core::item::items::bone_meal::install_bonemeal_hook(content::dispatch_bonemeal);
     pack_screen::attach(server);
     let pm = &server.plugin_manager;
+    pm.register_blocking::<PlayerJoinEvent, _>(Arc::new(JoinHandler), EventPriority::Normal, None);
     pm.register_blocking::<ServerTickStartEvent, _>(
         Arc::new(TickHandler),
         EventPriority::Normal,
@@ -607,6 +612,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         commands,
         command_trees,
         on_stopping,
+        on_player_join,
         definitions,
         content_items,
         content_hooks,
@@ -645,6 +651,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             commands: Vec::new(),
             command_trees: Vec::new(),
             on_stopping: None,
+            on_player_join: None,
             content: Vec::new(),
             content_items: Vec::new(),
             content_hooks: content::Hooks::default(),
@@ -682,6 +689,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.commands,
             staging.command_trees,
             staging.on_stopping,
+            staging.on_player_join,
             staging.content,
             staging.content_items,
             staging.content_hooks,
@@ -740,6 +748,9 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     drop(registry);
     if let Some(callback) = on_stopping {
         interfaces::register_stopping(callback);
+    }
+    if let Some(callback) = on_player_join {
+        interfaces::register_join(callback);
     }
     content::register(mod_idx, definitions, content_items, content_hooks);
     mobs::register(module.id, mobs);
@@ -1209,6 +1220,20 @@ fn block_item(block: &BlockType) -> Option<ItemStack> {
     );
     stack.set_custom_name(block.display_name.clone());
     Some(stack)
+}
+
+struct JoinHandler;
+
+impl EventRwHandler<PlayerJoinEvent> for JoinHandler {
+    fn handle<'a>(
+        &'a self,
+        _server: &'a Arc<Server>,
+        event: &'a mut PlayerJoinEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            interfaces::player_join(&event.player);
+        })
+    }
 }
 
 struct UseHandler;
