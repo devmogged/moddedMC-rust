@@ -2291,3 +2291,24 @@ preimage unchanged. A discarded stack stops the chain.
 All inputs are borrowed for the synchronous call. Do not reenter loot
 generation, change the breaking block or retain borrowed handles. SDK
 panics fall back to keeping the current stack.
+
+## Block entity presentation (`moddedmc:block_entity_presentation` v1)
+
+The standalone size-prefixed table exposes `publish(world, position,
+max_distance, snapshot) -> bool` (offset 8, table size 16 on 64-bit hosts).
+The mod supplies its viewing distance limit in blocks (1–128) and an UTF-8
+JSON object of at most 4096 bytes containing only public visual fields. Empty
+bytes clear the presentation. Unknown, unloaded or non-mod block entities and
+invalid snapshots are rejected. The host copies the snapshot; no saved block
+entity data is exposed automatically or modified.
+
+The existing companion custom-payload transport sends version 1 JSON on
+`moddedmc:block_entity_presentation`: `x`, `y`, `z`, `kind` (registered block
+ID), and `snapshot` (object or null to clear). Only players holding the chunk
+and within the supplied three-dimensional distance receive snapshot data.
+Changes and newly eligible viewers receive the current snapshot; repeated
+identical publishes do not resend it. A null snapshot clears presentation for
+previous viewers still tracking the chunk when they leave range, the block
+entity is removed or the mod clears it. Clients discard state on chunk or world
+unload. Snapshots are transient; mods republish when their block entities load.
+Client rendering is independent of this interface.
