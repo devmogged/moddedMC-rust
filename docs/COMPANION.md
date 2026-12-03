@@ -133,7 +133,8 @@ action in `free_text_actions` and validate each value before committing the edit
 The elevator contact uses this to save both floor names and the door setting
 together. Layouts may crop their background with `backgroundU`, `backgroundV`,
 `backgroundWidth` and `backgroundHeight`, and crop named atlases with `u`, `v`,
-`textureWidth` and `textureHeight`.
+`textureWidth` and `textureHeight`. Forms can draw up to four item model icons
+from the loaded pack, each with a `model` ID, `x`, `y` and square `size`.
 
 ## Pack wave overlays (version 3)
 
@@ -268,20 +269,6 @@ renderer, expires state after 60 ticks without refresh, and clears the
 catalog on disconnect or dimension change. Stock clients ignore the
 channel. No Java source model or animation code is transferred by it.
 
-### Carrier dimensions
-
-The play channel `moddedmc:entity_dimensions` sends the effective dimensions
-of a mob registered with `mob_geometry` after its spawn packet and when its
-size changes. Version 1 is 33 bytes in network byte order. It contains a u8
-version, an i32 network entity ID, the two u64 halves of its UUID, and f32
-width, height and eye height. All dimensions are in blocks and already
-include the server's age and attribute scaling.
-
-The negotiated companion applies each update to the living entity with that
-ID and UUID and rebuilds its bounding box immediately. The dimensions follow
-the entity's lifetime and apply to picking, interaction reach and the hitbox
-debug view. A carrier still uses its usual attachment points.
-
 ### Worn armor
 
 A pack may supply `assets/<namespace>/moddedmc/armor.json`, an object keyed by armor set.
@@ -351,41 +338,6 @@ animated geometry as the body.
 ## Item display parts
 
 A mod can put an object mapping part paths to block or item models in `assets/<namespace>/moddedmc/display_parts.json`. For example, `{"hinge/arm": "example:block/hinge_arm"}` supplies the item model `example:moddedmc/parts/hinge/arm`. Put that ID in a vanilla item's `minecraft:item_model` component and show it with the existing item display interface. The generated resource pack includes the referenced model and textures. This works in stock clients and requires no additional registry entries.
-
-### Textured display meshes
-
-An item display can replace its item geometry with a pack-defined mesh, without GeckoLib.
-For item model `example:moddedmc/parts/hinge/arm`, ship
-`assets/example/moddedmc/meshes/moddedmc/parts/hinge/arm.json`:
-
-```json
-{
-  "version": 1,
-  "layers": [{
-    "texture": "example:textures/block/arm.png",
-    "full_bright": true,
-    "rotation": {"axis": "y", "pivot": [0.5,0,0.5], "degrees_per_tick": 12},
-    "uv_scroll": [0.125,0],
-    "quads": [[[0,0,0,0,1], [1,0,0,1,1], [1,1,0,1,0], [0,1,0,0,0]]]
-  }]
-}
-```
-
-Each quad contains four ordered vertices, each `[x,y,z,u,v]`. Positions are in
-display-local blocks and UVs are normalized texture coordinates. Winding determines
-the face normal. Layers select a full PNG resource ID and optionally full brightness
-(default false). The display's ordinary transform and light apply. The host copies
-descriptors and textures for declared display parts, standalone items and generated
-block overlays. The client reloads definitions with the pack and ignores invalid or
-missing resources. Limits are 2 MiB per descriptor, 32 layers and 8192 quads.
-Optional layer rotation uses a local positive X, Y or Z axis (`"x"`, `"y"`, `"z"`),
-a pivot in display-local blocks (each component within ±256), and signed degrees
-per tick (within ±360). Optional `uv_scroll` supplies signed U and V texture
-repeats per tick (within ±1); use a repeating standalone texture. Both sample
-the display's client age including partial ticks; they require no server animation
-packets and restart when the display is recreated. Each layer can animate separately.
-Mods can select different mesh descriptors by changing the item model. Viewer-local
-tracking, smoothed state transitions and particles are not yet part of this contract.
 
 ## Scaffolding shapes
 
