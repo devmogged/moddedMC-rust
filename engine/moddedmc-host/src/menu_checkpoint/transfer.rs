@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use moddedmc_api::abi::MAX_SAVED_DATA_BYTES;
+use moddedmc_api::abi::{MAX_BLOCK_BREAK_DROPS, MAX_SAVED_DATA_BYTES};
 use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use uuid::Uuid;
 
@@ -18,7 +18,8 @@ mod recovery;
 pub use recovery::recover_startup;
 pub mod player;
 
-const MAX_PARTICIPANTS: usize = 16;
+const MAX_SOURCE_PARTICIPANTS: usize = 16;
+const MAX_PARTICIPANTS: usize = MAX_SOURCE_PARTICIPANTS + MAX_BLOCK_BREAK_DROPS;
 const VERSION: i32 = 1;
 
 /// Persistent identities only: never journal a runtime entity ID, block-state
@@ -182,12 +183,11 @@ impl Transfer {
         let mut seen = HashSet::new();
         let mut list = Vec::with_capacity(self.edits.len());
         let mut image_bytes = 0usize;
-        let mut publication = false;
+        let mut publications = 0;
         for edit in &self.edits {
             if let Target::Publication(id) = &edit.target {
-                // One output replaces the journal key at retirement, so other
-                // committed transfers cannot consume its reserved key budget.
-                if publication
+                publications += 1;
+                if publications > MAX_BLOCK_BREAK_DROPS
                     || edit.before.is_some()
                     || edit
                         .after
@@ -197,7 +197,6 @@ impl Transfer {
                 {
                     return None;
                 }
-                publication = true;
             }
             if seen
                 .iter()
@@ -221,6 +220,9 @@ impl Transfer {
                 }
             }
             list.push(NbtTag::Compound(tag));
+        }
+        if self.edits.len() - publications > MAX_SOURCE_PARTICIPANTS {
+            return None;
         }
         let mut tag = NbtCompound::new();
         tag.put_int("version", VERSION);

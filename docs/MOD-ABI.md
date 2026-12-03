@@ -142,6 +142,10 @@ The Rust SDK checks the host's size before reading `get_interface` and checks th
 | | `noise_biomes(world, positions, count, out)` | Sample up to 256 quart-coordinate positions; the sink key is the input index. False on invalid input or unsupported generator. |
 | | `height_bounds(world, bottom, top)` | Dimension's minimum block Y and exclusive maximum block Y. |
 | | `registry_snapshot(biomes, structures)` | Appended at the end of worldgen lookup v1. Require `worldgen_lookup::require_registry()`; SDK returns an owned `RegistrySnapshot` or `None` on failure. Each sink receives the full loaded registry, including entries with no eligible dimensions. Consecutive keys start at zero; the first value for each key is the namespaced registry ID, subsequent values for that key are its eligible dimension IDs. Both outputs must be discarded if the call returns false. Biomes use the active generator's possible biome set; structures use their allowed biome set intersected with that generator's biome set, independently of enabled placements. Unknown generators or unavailable worlds fail the entire snapshot. Does not load chunks. Read a fresh snapshot after generator or registry changes; the host does not cache results. |
+| `moddedmc:worldgen_features` v1 | `register(reg, definition)` | Startup-only registration of a native noise-world decoration feature. Dimension and biome identifiers are allowlists (empty means all); step 0–10 selects the vanilla decoration step. Features run after vanilla work at that step, ordered by signed order then identifier. |
+| | `read(region, pos)` | Exact runtime state in an available carver-or-later chunk (including completed neighbors) in the 3×3 generation neighborhood, or `UNLOADED_STATE`. Does not load terrain. |
+| | `replace(region, pos, expected, next)` | Exact-state compare-and-replace within the fresh target chunk and declared horizontal source radius. Rejects invalid states, out-of-bounds coordinates, unchanged states and vanilla block entity creation/removal. Initializes default native content entity NBT and removes obsolete native records; preserves same-type native entity data. Updates generation heightmaps and post-processing. |
+| | `surface_height(region, x, z)` | Frozen post-carver world-surface height (exclusive) of an available proto chunk, or `i32::MIN` for unavailable columns (including completed chunks without that snapshot). |
 | `moddedmc:worldgen_structures` | `structures(world, out)` | Enumerate locatable structures with enabled placements in the current generator. |
 | | `placements(world, target, out)` | Sink key is the placement index; value is a little-endian signed 32-bit spacing in chunks (zero for concentric rings). Indices refer to the active registry. |
 | | `spread_candidate(world, placement, x, z, out)` | Resolve a random-spread placement candidate from a chunk position. The output is a chunk position, not a confirmed structure start. |
@@ -177,6 +181,27 @@ In Rust, require `content::loaded_worlds::require()` in `Mod::start` and use
 returns `None` if the visitor was skipped or panicked. Keep owned results such as a copied block
 state or the dimension ID.
 
+### Native world generation features
+
+Use `worldgen_features::require()` in `Mod::start` and
+`Features::register` in the registration callback. The source callback is pure:
+it receives the world seed, a stable feature-ID/source-chunk seed, source chunk
+coordinates, inclusive bottom and exclusive top Y, and the registration tag.
+Return at most 64 block-coordinate anchors belonging to that source chunk.
+Invalid anchors are ignored. The host replays source selection for all source
+chunks whose declared radius (0–128 blocks) can intersect the current target
+chunk, without loading those source chunks. Biome filtering samples the source
+anchor's uncached noise biome; `column_biome` samples at top Y minus one instead.
+`below_base_surface` tests the deterministic base noise column, not the final
+carved or decorated surface. Use the generation-region height and state reads
+for local terrain predicates. The placement callback receives the source data,
+anchor, target coordinates and independent target seed. All callbacks can run
+concurrently on generation threads: use only the borrowed generation region,
+not live-world operations. The host neither advances vanilla RNG streams nor
+replays features in existing full chunks. Source geometry is deterministic;
+callbacks that inspect neighboring decoration may observe generation order or
+existing player edits. Flat and plugin-provided generators are not affected.
+
 ## Packaging
 
 A `.mmc` is a zip with
@@ -200,6 +225,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 
 | Interface | Function | Contract |
 | --- | --- | --- |
+| `moddedmc:content` v1 (appended at offset 96) | `set_model_tint(reg, block, index, kind, rgb, item_rgb)` | Declare a model tint index for a staged block. Kind 0 is fixed RGB; 1, 2 and 3 use biome grass, foliage and water respectively. The item fallback is RGB; undeclared item indices default to white. |
 | `moddedmc:content` v1 | `add_block(reg, definition)` | Stage the block, its item, its block entity name and 1 to 1,024 ordered states. The first state is the default. States provide exact property strings, a vanilla physics template, optional collision and outline boxes in sixteenths, model resource locations, and a display orientation. |
 | `moddedmc:block_physics` v1 | `set(reg, block, hardness, blast_resistance, tool_required, sound_from)` | Override physical properties on an already staged custom block. Blast resistance must be finite and nonnegative; the native explosion calculator uses it together with fluid resistance. SDK: `block_physics::require()?.set(...)`. |
 | | `set_block_material(reg, block, material)` | Copy a vanilla block's hardness, blast resistance, place and step sounds, note instrument, tool requirement, and map color to a staged content block. Geometry and waterlogging come from its physical states. The definition can override hardness and set a named vanilla map color. Appended: check `Content::require_block_material()`. |
@@ -286,6 +312,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `entities_in(world, min, max, except, out, capacity)` | Ids of the entities and players whose boxes intersect the box. |
 | | `has_indirect_passenger(entity, other)` | Vanilla `hasIndirectPassenger`. |
 | | `data(entity, key, out)`, `set_data(entity, key, nbt)` | A mod compound saved with the entity under `key` (Pumpkin's entity `data`; NeoForge `getPersistentData()`), Java named-root NBT up to 64 KiB, empty removes. Keys use the `ResourceLocation` charset, at most 64 bytes. Appended: require `EntitiesExtension::Data`. |
+| | `compare_data_archive(entity, key, expected, replacement, archive_key, archive_expected, archive_replacement)` | Appended at byte 664; require `EntitiesExtension::JournaledData`. Journal the exact custom compound and a registered, already durably saved archive together. Empty entity NBT denotes absence; empty archive bytes denote a present empty value. Both owners must change. Supported loaded non-player root entities without passengers; stale, unavailable or unsupported images return false before a decision. After a committed apply failure the host stops for restart recovery. The caller owns conservation in its opaque images and must not separately write either replacement. Legacy `set_data` remains live-only. |
 | | `may_build(entity)` | Vanilla `Player.mayBuild()`: false for other entities and for Adventure and Spectator players. Appended: require `EntitiesExtension::MayBuild`. |
 | | `spawn_carrier(world, kind, position, key, nbt)` | A saved, non-living carrier with mod data `nbt` under `key` set before it's added: `CARRIER_MARKER` is a vanilla marker (never sent to clients, for Super Glue selections and similar), `CARRIER_SEAT` an empty, invisible `item_display` whose passenger seat is its own position (clients draw the rider sitting there). Returns the id or -1. Appended: require `EntitiesExtension::Carriers` (this row and the next five, plus the `ENTITY_NO_PHYSICS` and `ENTITY_PASSENGER` flags). |
 | | `discard(entity)` | Vanilla `Entity.discard()`: removed without drops or a save, riders dismounted. False for players and removed entities. |
@@ -482,7 +509,8 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `on_heal(reg, kind, callback)` | Appended at offset 112; require `MobAiExtension::Heal`. Receives the proposed healing amount before ordinary healing, returns false to consume/cancel it. |
 | | `on_armor_wear(reg, kind, callback)` | Appended at offset 120. Requires `MobAiExtension::ArmorWear`. Observes accepted non-armor-bypassing damage after cooldown adjustment, before armor and toughness are read. |
 | | `add_vanilla_tempt(reg, kind, item, priority, speed, can_scare)` | Appended at offset 128. Require `MobAiExtension::VanillaTempt`. During registration, add a separate native temptation goal to a vanilla mob type (spawned or loaded), with an exact registered item ID, positive finite speed multiplier and vanilla scare behavior. Both hands are checked by the native goal. Does not change breeding food or apply to registered mod mobs using that vanilla carrier. |
-| | `add_navigation_goal(reg, kind, goal, priority, speed)` | Appended at offset 136; table size 144 on 64-bit hosts. Require `MobAiExtension::NavigationGoals`. Stage native `ESCAPE_DANGER`, `WANDER` or `WATER_AVOIDING_WANDER` (13) on a registered mod mob type, including loaded mobs. Uses native position sampling, stability, path malus and walk-target scoring; speed must be positive and finite. |
+| | `add_navigation_goal(reg, kind, goal, priority, speed)` | Appended at offset 136. Require `MobAiExtension::NavigationGoals`. Stage native `ESCAPE_DANGER`, `WANDER` or `WATER_AVOIDING_WANDER` (13) on a registered mod mob type, including loaded mobs. Uses native position sampling, stability, path malus and walk-target scoring; speed must be positive and finite. |
+| | `add_random_swimming(reg, kind, priority, speed, interval)` | Appended at offset 144; table size 152 on 64-bit hosts. Require `MobAiExtension::RandomSwimming`. Stage native random swimming for a registered mod mob type, including loaded mobs. Positive finite speed and positive interval in game ticks; uses the carrier's navigator, native random position scoring and water pathfindability. |
 
 Require the tables from `Mod::start` and register definitions in `Mod::register`. Requesting `moddedmc:content` or `moddedmc:items` during startup moves that mod's registration before world load. Legacy mods continue to register on the first tick. State numbers are runtime handles. Store names and properties in mod-owned data. Mods with a placement hook can choose one of the placing block's states from the clicked face, look direction, sneak state and loaded neighbors.
 
@@ -1361,6 +1389,10 @@ writes and piston movement are refused; break and explosion paths delegate
 to the owning mod before ordinary drops. The callback returns true only
 after the exact cell transition is durably committed; false retains the cell.
 The SDK requires the appended field with `require_protection`.
+
+| Appended field | Contract |
+| --- | --- |
+| `break_drops(world, cell, stacks, count)` | Atomically removes an exact loaded custom block entity and queues up to 64 saved native item stacks at the block position, each with its own durable UUID. The destination state must differ and have no block entity. The mod owns accounting for the contents and any block item; do not spawn or debit them separately. A zero-length list removes the cell without drops. Stale, invalid, unavailable or contended inputs reject before commit; committed pending decisions require restart recovery. Use `BlockOutputs::require_break_drops` and `break_drops` in an opted-in protected break callback. Ordinary breaks and the single-item output API retain their existing behavior. |
 
 `tests/scenarios/abi-inventory-menu.txt` exercises taking and quick moves,
 two viewers, rejected changes, and equipment restoration with overflow.

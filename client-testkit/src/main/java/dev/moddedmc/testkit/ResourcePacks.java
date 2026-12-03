@@ -8,14 +8,14 @@ import java.lang.reflect.Field;
 import java.util.*;
 
 /** Read the pinned vanilla pack manager on the client thread after its reload callback. */
-final class ResourcePacks {
+public final class ResourcePacks {
     private ResourcePacks() {}
     private static Field field(Class<?> owner, String name) throws ReflectiveOperationException {
         Field field = owner.getDeclaredField(name);
         field.setAccessible(true);
         return field;
     }
-    static JsonObject observe(Minecraft mc, UUID expected, boolean required) throws ReflectiveOperationException {
+    public static JsonObject observe(Minecraft mc, UUID expected, boolean required) throws ReflectiveOperationException {
         var source = mc.getDownloadedPackSource();
         Object manager = field(DownloadedPackSource.class, "manager").get(source);
         boolean complete = field(DownloadedPackSource.class, "pendingReload").get(source) == null;

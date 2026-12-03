@@ -58,6 +58,7 @@ pub mod villager_trades;
 pub mod wandering_trades;
 pub mod weathering_copper;
 pub mod world;
+pub mod worldgen_features;
 mod worldgen_groups;
 pub mod worldgen_lookup;
 

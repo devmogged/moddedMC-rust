@@ -1,0 +1,192 @@
+//! Native decoration registrations are committed with their owning mod, then
+//! frozen before worlds load. Generation callbacks have no live world handle.
+use std::{ffi::c_void, sync::Mutex};
+
+use moddedmc_api::abi::{self, Pos, Reg, Str, code};
+use pumpkin_util::math::vector3::Vector3;
+use pumpkin_world::generation::native_features::{
+    self, Feature, Handler, Placement, Region, Source,
+};
+
+static PENDING: Mutex<Vec<Feature>> = Mutex::new(Vec::new());
+
+pub static TABLE: abi::WorldgenFeaturesV1 = abi::WorldgenFeaturesV1 {
+    size: size_of::<abi::WorldgenFeaturesV1>(),
+    register,
+    read,
+    replace,
+    surface_height,
+};
+
+struct Callbacks {
+    tag: u64,
+    sources: abi::WorldgenSourcesFn,
+    generate: abi::WorldgenGenerateFn,
+}
+
+impl Callbacks {
+    const fn source(&self, source: Source) -> abi::WorldgenSource {
+        abi::WorldgenSource {
+            world_seed: source.world_seed,
+            seed: source.seed,
+            chunk_x: source.chunk_x,
+            chunk_z: source.chunk_z,
+            bottom_y: source.bottom_y,
+            top_y: source.top_y,
+            tag: self.tag,
+        }
+    }
+}
+
+impl Handler for Callbacks {
+    fn sources(&self, source: Source) -> Vec<Vector3<i32>> {
+        let mut anchors = [Pos::default(); native_features::MAX_SOURCES];
+        // SAFETY: the registered mod remains loaded and the output array is live.
+        let count =
+            unsafe { (self.sources)(self.source(source), anchors.as_mut_ptr(), anchors.len()) };
+        anchors
+            .get(..count)
+            .unwrap_or_default()
+            .iter()
+            .copied()
+            .map(vector)
+            .collect()
+    }
+
+    fn generate(&self, region: &mut Region<'_>, placement: Placement) {
+        let context = abi::WorldgenPlacement {
+            source: self.source(placement.source),
+            anchor: Pos {
+                x: placement.anchor.x,
+                y: placement.anchor.y,
+                z: placement.anchor.z,
+            },
+            target_seed: placement.target_seed,
+            chunk_x: placement.chunk_x,
+            chunk_z: placement.chunk_z,
+        };
+        // SAFETY: region is exclusive, live for this synchronous callback, and
+        // the mod library stays loaded for the process lifetime.
+        unsafe { (self.generate)(std::ptr::from_mut(region).cast(), context) };
+    }
+}
+
+const fn vector(pos: Pos) -> Vector3<i32> {
+    Vector3::new(pos.x, pos.y, pos.z)
+}
+
+fn resource_id(id: &str) -> bool {
+    id.len() <= 256
+        && id.split_once(':').is_some_and(|(ns, path)| {
+            !ns.is_empty()
+                && !path.is_empty()
+                && ns
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-".contains(&c))
+                && path
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-/".contains(&c))
+        })
+}
+
+unsafe fn identifiers(ptr: *const Str, len: usize) -> Option<Vec<String>> {
+    if len > 256 || (len != 0 && ptr.is_null()) {
+        return None;
+    }
+    if len == 0 {
+        return Some(Vec::new());
+    }
+    // SAFETY: registration caller supplies len readable strings.
+    let entries = unsafe { std::slice::from_raw_parts(ptr, len) };
+    let mut result = Vec::with_capacity(len);
+    for entry in entries {
+        // SAFETY: the strings are borrowed for the registration call.
+        let id = unsafe { entry.str() };
+        if !resource_id(id) || result.iter().any(|value| value == id) {
+            return None;
+        }
+        result.push(id.to_owned());
+    }
+    Some(result)
+}
+
+unsafe extern "C" fn register(reg: Reg, raw: *const abi::WorldgenFeatureDefinition) -> i32 {
+    if crate::native::SERVER.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the definition and registration handle are live for the call.
+    let Some(def) = (unsafe { raw.as_ref() }) else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: the definition's identifier is borrowed for this registration call.
+    let id = unsafe { def.id.str() };
+    if id.len() > 256
+        || !crate::valid_id(id)
+        || def.flags & !3 != 0
+        || usize::from(def.step) >= native_features::STEPS
+        || def.radius > native_features::MAX_RADIUS
+    {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registrar refers to the current mod's live staging context.
+    let staging = unsafe { crate::native::staging(reg) };
+    if staging.worldgen_features.iter().any(|f| f.id == id)
+        || crate::lock(&PENDING).iter().any(|f| f.id == id)
+    {
+        return code::DUPLICATE_ID;
+    }
+    // SAFETY: both arrays are supplied by the caller for this registration.
+    let (Some(dimensions), Some(biomes)) = (
+        unsafe { identifiers(def.dimensions, def.dimension_count) },
+        unsafe { identifiers(def.biomes, def.biome_count) },
+    ) else {
+        return code::INVALID_DEFINITION;
+    };
+    staging.worldgen_features.push(Feature {
+        id: id.to_owned(),
+        step: def.step,
+        order: def.order,
+        radius: def.radius,
+        dimensions,
+        biomes,
+        column_biome: def.flags & 1 != 0,
+        below_base_surface: def.flags & 2 != 0,
+        handler: Box::new(Callbacks {
+            tag: def.tag,
+            sources: def.sources,
+            generate: def.generate,
+        }),
+    });
+    code::OK
+}
+
+pub fn commit(features: Vec<Feature>) {
+    crate::lock(&PENDING).extend(features);
+}
+
+pub fn install() {
+    let features = std::mem::take(&mut *crate::lock(&PENDING));
+    if let Err(error) = native_features::install(features) {
+        tracing::error!("moddedmc: could not install native worldgen features: {error}");
+    }
+}
+
+unsafe extern "C" fn read(raw: *mut c_void, pos: Pos) -> u32 {
+    // SAFETY: caller borrows the region supplied to its generation callback.
+    unsafe { raw.cast::<Region<'_>>().as_ref() }
+        .and_then(|region| region.read(vector(pos)))
+        .map_or(abi::UNLOADED_STATE, pumpkin_data::BlockStateId::as_u32)
+}
+
+unsafe extern "C" fn replace(raw: *mut c_void, pos: Pos, expected: u32, next: u32) -> bool {
+    // SAFETY: region is an exclusive synchronous generation borrow.
+    unsafe { raw.cast::<Region<'_>>().as_mut() }
+        .is_some_and(|region| region.replace(vector(pos), expected, next))
+}
+
+unsafe extern "C" fn surface_height(raw: *mut c_void, x: i32, z: i32) -> i32 {
+    // SAFETY: caller borrows the region supplied to its generation callback.
+    unsafe { raw.cast::<Region<'_>>().as_ref() }
+        .and_then(|region| region.surface_height(x, z))
+        .unwrap_or(i32::MIN)
+}
