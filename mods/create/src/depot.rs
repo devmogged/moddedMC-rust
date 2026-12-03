@@ -94,12 +94,13 @@ impl Default for OutputBufferData {
 }
 
 impl DepotBehaviour {
-    pub fn fan_process(
+    pub(crate) fn fan_process(
         &mut self,
         world: World<'_>,
         pos: Pos,
-        kind: FanProcessingType,
+        kind: &FanProcessingType,
         recipes: &RecipeBook,
+        catalyst: &impl Fn() -> Option<crate::addon_fan::Catalyst>,
     ) {
         let Some(item) = &mut self.held_item else {
             return;
@@ -107,8 +108,8 @@ impl DepotBehaviour {
         if 0.5 - item.pos > 0.51 {
             return;
         }
-        let old = item.fan_processing;
-        let products = fan::process_transported(kind, recipes, item);
+        let old = item.fan_processing.clone();
+        let products = fan::process_transported(kind, recipes, catalyst, item);
         self.dirty |= old != item.fan_processing;
         let Some(products) = products else { return };
         if matches!(products.as_slice(), [product] if *product == item.item) {

@@ -1,0 +1,8 @@
+{
+  "type": "cmr:custom_fan",
+  "ingredients": [
+    {"tag": "cmr_test:fan_inputs"},
+    {"type": "neoforge:single", "fluid": "minecraft:water", "amount": 1}
+  ],
+  "results": [{"id": "minecraft:gold_ingot"}]
+}

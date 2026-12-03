@@ -904,6 +904,27 @@ impl ResultStack {
 }
 
 impl Recipe {
+    pub(crate) fn from_fan_results(bytes: &[u8]) -> Option<Self> {
+        let results: Vec<ResultStack> = serde_json::from_slice(bytes).ok()?;
+        if !(1..=12).contains(&results.len())
+            || results
+                .iter()
+                .any(|result| !(0.0..=1.0).contains(&result.chance))
+        {
+            return None;
+        }
+        let chances = results.iter().map(|result| result.chance).collect();
+        let outputs: Vec<_> = results
+            .into_iter()
+            .map(ResultStack::into_nbt)
+            .collect::<Option<_>>()?;
+        outputs.iter().all(is_registered_output).then_some(Self {
+            outputs,
+            chances,
+            duration: 0,
+        })
+    }
+
     pub fn outputs(&self) -> Vec<Value> {
         self.outputs.clone()
     }
