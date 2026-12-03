@@ -511,14 +511,40 @@ impl Recruit {
         }
     }
 
-    pub fn reward_kill(&mut self) {
+    /// AbstractRecruitEntity.java:1806-1845. Only targets permitted by the
+    /// current combat policy reach this path.
+    pub fn reward_kill(&mut self, victim: &str) -> bool {
         self.kills = self.kills.saturating_add(1);
-        self.xp = self.xp.saturating_add(10);
-        while self.xp >= 250 && self.level < 20 {
-            self.xp -= 250;
-            self.level += 1;
+        let (xp, morale) = match victim.strip_prefix("minecraft:").unwrap_or(victim) {
+            "pillager" | "vindicator" | "evoker" | "illusioner" | "ravager" | "witch" => (10, 3),
+            "wither" => (104, 10),
+            "ender_dragon" => (1004, 50),
+            "iron_golem" => (54, 1),
+            _ => (5, 1),
+        };
+        self.morale = self.morale.saturating_add(morale).min(100);
+        if matches!(victim, "minecraft:iron_golem" | "iron_golem") {
+            self.morale = self.morale.saturating_sub(1);
         }
-        self.xp = self.xp.min(250);
+        self.gain_xp(xp)
+    }
+
+    /// AbstractRecruitEntity.java:1421-1430 grants XP even on a failed swing.
+    pub fn reward_melee_attempt(&mut self) -> bool {
+        self.gain_xp(1)
+    }
+
+    /// AbstractRecruitEntity.java:891-903,1630-1642: reset XP (including
+    /// overflow), cap the level, and reward every completed XP threshold.
+    fn gain_xp(&mut self, amount: u32) -> bool {
+        self.xp = self.xp.saturating_add(amount);
+        if self.xp < 250 {
+            return false;
+        }
+        self.xp = 0;
+        self.level = self.level.saturating_add(1).min(20);
+        self.morale = self.morale.saturating_add(5).min(100);
+        true
     }
 
     /// Advance a loaded 1,200-tick aggregate hunger interval. No chunk
@@ -823,12 +849,34 @@ mod tests {
     fn xp_levels_up_without_overflow_or_exceeding_the_source_cap() {
         let mut unit = Recruit::new(Class::Captain, [0., 65., 0.]);
         for _ in 0..80_000 {
-            unit.reward_kill();
+            unit.reward_kill("minecraft:zombie");
         }
         assert_eq!(unit.level, 20);
-        assert_eq!(unit.xp, 250);
+        assert_eq!(unit.xp, 0);
         assert_eq!(unit.kills, 80_000);
         assert!(Recruit::decode(&unit.encode()).is_some());
+    }
+
+    #[test]
+    fn combat_xp_uses_source_kill_rewards_and_resets_overflow() {
+        // AbstractRecruitEntity.java:1425-1428,1630-1639,1809-1845.
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        unit.morale = 30;
+        assert!(!unit.reward_kill("minecraft:zombie"));
+        assert_eq!((unit.xp, unit.morale, unit.kills), (5, 31, 1));
+        assert!(!unit.reward_kill("minecraft:pillager"));
+        assert_eq!((unit.xp, unit.morale), (15, 34));
+        assert!(!unit.reward_kill("minecraft:wither"));
+        assert_eq!((unit.xp, unit.morale), (119, 44));
+        assert!(unit.reward_kill("minecraft:ender_dragon"));
+        assert_eq!((unit.xp, unit.level, unit.morale), (0, 2, 99));
+        unit.xp = 249;
+        assert!(unit.reward_melee_attempt());
+        assert_eq!((unit.xp, unit.level, unit.morale), (0, 3, 100));
+        unit.level = 20;
+        unit.xp = 249;
+        assert!(unit.reward_melee_attempt());
+        assert_eq!((unit.xp, unit.level), (0, 20));
     }
 
     #[test]
