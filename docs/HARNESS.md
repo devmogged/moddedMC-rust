@@ -120,10 +120,25 @@ On the Windows development machine the reference smoke captured the actual
 Minecraft 1.21.1 / NeoForge 21.1.219 title screen with six mods loaded; the
 log identified Create 6.0.10, Flywheel 1.0.6 and Ponder 1.0.82, and printed
 `REFERENCE BOOTSTRAP PASS: Create 6.0.10, 1280x720, focusObserved=false`.
-This is launch/render evidence, **not** a machinery, GUI or differential
-parity claim. Startup emitted the vanilla missing goat-horn sound and
-emissive shader sampler warnings. The wire adapter and comparison against
-the 26.3 subject remain tracked in #1039.
+Startup emitted the vanilla missing goat-horn sound and emissive shader
+sampler warnings. The same launcher now accepts the authenticated v1 wire
+protocol when invoked by the harness (which owns the client slot). It
+shares the Fabric adapter's transport, JSON codec and pack-manager probe.
+The reference client can join the loopback oracle, drive real key mappings,
+inspect a native container, capture its framebuffer and report frame/JVM
+metrics. Its initial render probes are deliberately limited to Create's
+small shaft and cogwheel: the actual Flywheel model and rotation instance
+are observed using the shader's frame clock. The pinned indirect backend's
+live instance pages are recognized separately from hidden/deleted handles.
+
+In-world development smoke on Create 6.0.10: both exact partial-model IDs
+(`create:block/shaft`, `create:block/cogwheel`) and both 20-client-tick
+rotation-change assertions passed; requesting the cogwheel model at the
+shaft position failed. A real right-click opened `Brown Toolbox`, whose
+68 slots and empty cursor were observed; its screenshot showed the original
+toolbox layout. The framebuffer was 1280x720 and the client shut down.
+These are reference-only observations, not a claim of differential parity.
+The comparison against the 26.3 subject remains tracked in #1039.
 
 Cross-version comparisons must keep equivalent camera positions, view angles
 and semantic assertions. Different lighting, UI layout, render pipelines and

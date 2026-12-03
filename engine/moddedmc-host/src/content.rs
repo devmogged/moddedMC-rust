@@ -98,6 +98,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_beacon_color,
     on_native_block_loot,
     on_neighbor_shape,
+    set_model_tint,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -1142,6 +1143,7 @@ pub struct Registration {
     fire: Option<content::BlockFire>,
     copper_stage: Option<usize>,
     copper_ids: Option<[String; 8]>,
+    model_tints: std::collections::BTreeMap<u8, content_pack::ModelTint>,
 }
 
 pub struct ItemRegistration {
@@ -1545,6 +1547,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         fire: None,
         copper_stage: None,
         copper_ids: None,
+        model_tints: std::collections::BTreeMap::new(),
     });
     code::OK
 }
@@ -2093,6 +2096,50 @@ unsafe extern "C" fn set_block_material(
         hardness,
         map_color,
     });
+    code::OK
+}
+
+unsafe extern "C" fn set_model_tint(
+    reg: Reg,
+    id: Str,
+    index: u8,
+    kind: u8,
+    rgb: u32,
+    item_rgb: u32,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the id is borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    register_model_tint(&mut staging.content, id, index, kind, rgb, item_rgb)
+}
+
+fn register_model_tint(
+    blocks: &mut [Registration],
+    id: &str,
+    index: u8,
+    kind: u8,
+    rgb: u32,
+    item_rgb: u32,
+) -> i32 {
+    if kind > 3 || rgb > 0xFF_FFFF || item_rgb > 0xFF_FFFF {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(block) = blocks.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.model_tints.contains_key(&index) {
+        return code::DUPLICATE_ID;
+    }
+    block.model_tints.insert(
+        index,
+        content_pack::ModelTint {
+            kind,
+            rgb,
+            item_rgb,
+        },
+    );
     code::OK
 }
 
@@ -2908,6 +2955,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let mut corner_carriers = crate::content_stairs::corner_carriers();
     let mut assigned = HashMap::new();
     let mut beacon_carriers = HashMap::new();
+    let mut model_tint_carriers = HashMap::new();
     let mut definitions = Vec::with_capacity(blocks.len());
     let mut order: Vec<_> = (0..blocks.len()).collect();
     // Reserve distinct carriers for tinted states first. The roof cubes can supply
@@ -2986,6 +3034,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 visual.x.rem_euclid(360),
                 visual.y.rem_euclid(360),
                 visual.beacon_color,
+                block.model_tints.clone(),
             );
             let (carrier, replacement) = if let Some(carrier) = ladder_carrier {
                 crate::content_ladders::allocate(state.physical.id, carrier)
@@ -3056,6 +3105,26 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 return Err(io::Error::other("beacon color requires a reserved carrier"));
             }
             check_beacon_carrier(&mut beacon_carriers, carrier, visual.beacon_color)?;
+            if !block.model_tints.is_empty()
+                && (carrier == replacement
+                    || visual.model.is_empty()
+                    || !visual.rotating_model.is_empty()
+                    || visual.pane
+                    || visual.wall.is_some())
+            {
+                return Err(io::Error::other(
+                    "model tint requires a reserved block-model carrier",
+                ));
+            }
+            if model_tint_carriers
+                .entry(carrier)
+                .or_insert_with(|| block.model_tints.clone())
+                != &block.model_tints
+            {
+                return Err(io::Error::other(
+                    "custom model tints exceed distinct carrier slots",
+                ));
+            }
             states.push(StateDefinition {
                 properties: state.properties.clone(),
                 physical: state.physical,
@@ -3304,6 +3373,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         assets.push(content_pack::BlockAssets {
             id: block.id,
             item_model: block.item_model,
+            model_tints: block.model_tints,
             states: block.states.into_iter().map(|state| state.visual).collect(),
         });
     }
@@ -7262,6 +7332,7 @@ mod tests {
             native_placement: None,
             copper_stage: None,
             copper_ids: None,
+            model_tints: std::collections::BTreeMap::new(),
         };
         let mut registrations = [
             make("test:brown", &Block::GLASS),
@@ -7300,6 +7371,22 @@ mod tests {
                 .states
                 .iter()
                 .all(|state| state.visual.beacon_color == Some(0x3f_1f_00))
+        );
+        assert_eq!(
+            super::register_model_tint(&mut registrations, "test:brown", 2, 1, 0, 0x123456),
+            code::OK
+        );
+        assert_eq!(
+            super::register_model_tint(&mut registrations, "test:brown", 2, 0, 0, 0),
+            code::DUPLICATE_ID
+        );
+        assert_eq!(
+            super::register_model_tint(&mut registrations, "test:brown", 1, 4, 0, 0),
+            code::INVALID_DEFINITION
+        );
+        assert_eq!(
+            serde_json::to_value(&registrations[0].model_tints)?,
+            serde_json::json!({"2": {"kind": 1, "rgb": 0, "item_rgb": 0x123456}})
         );
         let mut blocks: Vec<_> = registrations.into_iter().map(|block| (0, block)).collect();
         let definitions = super::block_definitions(&mut blocks)?;
@@ -7553,6 +7640,7 @@ mod tests {
                     fire: None,
                     copper_stage: None,
                     copper_ids: None,
+                    model_tints: std::collections::BTreeMap::new(),
                 };
                 (0, registration)
             })

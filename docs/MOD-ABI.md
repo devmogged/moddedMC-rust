@@ -200,6 +200,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 
 | Interface | Function | Contract |
 | --- | --- | --- |
+| `moddedmc:content` v1 (appended at offset 96) | `set_model_tint(reg, block, index, kind, rgb, item_rgb)` | Declare a model tint index for a staged block. Kind 0 is fixed RGB; 1, 2 and 3 use biome grass, foliage and water respectively. The item fallback is RGB; undeclared item indices default to white. |
 | `moddedmc:content` v1 | `add_block(reg, definition)` | Stage the block, its item, its block entity name and 1 to 1,024 ordered states. The first state is the default. States provide exact property strings, a vanilla physics template, optional collision and outline boxes in sixteenths, model resource locations, and a display orientation. |
 | `moddedmc:block_physics` v1 | `set(reg, block, hardness, blast_resistance, tool_required, sound_from)` | Override physical properties on an already staged custom block. Blast resistance must be finite and nonnegative; the native explosion calculator uses it together with fluid resistance. SDK: `block_physics::require()?.set(...)`. |
 | | `set_block_material(reg, block, material)` | Copy a vanilla block's hardness, blast resistance, place and step sounds, note instrument, tool requirement, and map color to a staged content block. Geometry and waterlogging come from its physical states. The definition can override hardness and set a named vanilla map color. Appended: check `Content::require_block_material()`. |
@@ -685,6 +686,10 @@ vanilla offers. Counts must fit the respective item stack limits; offers
 whose items or counts cannot resolve when a trader generates offers are
 omitted. Existing saved offers are unaffected. Both interfaces commit only
 after successful mod registration.
+
+| Interface | Operation | Contract |
+| --- | --- | --- |
+| `moddedmc:villager_trades` v1 | `register(Reg, *const VillagerTradeDefinition) -> i32` | Pre-world registration; table size 16 bytes, register at byte 8 on 64-bit hosts. Add a fixed trade to a vanilla profession's level 1–5 pool. Cost and result are registered item IDs (custom items must be defined first), with nonzero counts, positive max uses, nonnegative XP and finite nonnegative price multiplier. Entries are sampled without replacement by native offer generation, including datapack pools; the number of selected offers is unchanged. Identical entries are deduplicated. Unresolvable items or counts exceeding stack limits are skipped. Native demand, pricing, restock and saved offers remain intact. Require via `villager_trades::require()`. Registration commits only on success. |
 
 The appended `moddedmc:block_world` v1 field `is_thundering(world)` reads the
 world's thunder state. Require `WorldExtension::Weather` before using it.
@@ -1361,6 +1366,10 @@ to the owning mod before ordinary drops. The callback returns true only
 after the exact cell transition is durably committed; false retains the cell.
 The SDK requires the appended field with `require_protection`.
 
+| Appended field | Contract |
+| --- | --- |
+| `break_drops(world, cell, stacks, count)` | Atomically removes an exact loaded custom block entity and queues up to 64 saved native item stacks at the block position, each with its own durable UUID. The destination state must differ and have no block entity. The mod owns accounting for the contents and any block item; do not spawn or debit them separately. A zero-length list removes the cell without drops. Stale, invalid, unavailable or contended inputs reject before commit; committed pending decisions require restart recovery. Use `BlockOutputs::require_break_drops` and `break_drops` in an opted-in protected break callback. Ordinary breaks and the single-item output API retain their existing behavior. |
+
 `tests/scenarios/abi-inventory-menu.txt` exercises taking and quick moves,
 two viewers, rejected changes, and equipment restoration with overflow.
 `tests/scenarios/abi-inventory-actions.txt` exercises matching-slot restoration
@@ -1373,6 +1382,10 @@ one actor kind per native mod. `Actors::spawn` creates a stock
 `minecraft:interaction` carrier in a loaded chunk with the given width,
 height, position, UUID and opaque state. Use a stable nonzero UUID to identify
 an actor across saves. Spawn rejects an already loaded UUID.
+
+| Extension | Operation | Contract |
+| --- | --- | --- |
+| Journaled spawn (appended at byte 128, after `set_data_journaled`) | `spawn_journaled(settings, player, slots, count, archive, block)` | Require `Actors::require_journaled_spawn()`. Select exactly one source via `SpawnSource`: player main/offhand slot debits, a registered persisted archive preimage and replacement, or a mod block entity preimage and replacement. The actor UUID must be new and its nonempty opaque payload must account for the removed inventory. The host journals the exact source and full actor record, retires the debit before publishing the actor, and recovers the same UUID after a restart. False means no decision was committed; after a committed decision an incomplete apply requires recovery. A true result may precede the actor's Loaded event. Never repeat the spawn or separately debit the source. Legacy spawn remains live-only. |
 
 Actor events borrow the world and actor. The host delivers `Loaded` when a
 carrier joins the world, `Tick` after the world's parallel entity workers
@@ -1424,6 +1437,7 @@ native explosion exposure, damage and knockback. Vanilla interaction entities
 and actors spawned with `physics: false` remain explosion immune.
 
 `moddedmc:item_transfer_hooks` v1 (SDK `player_transactions::require_transfer_hooks`)
+
 registers synchronous pickup and block-pick handlers. Pickup is offered before
 native inventory insertion, including when the inventory is full, after the
 pickup delay and plugin cancellation checks. Returning true suppresses native
@@ -1436,6 +1450,19 @@ the legacy hooks do not themselves transfer or persist any items.
 | Interface | Appended function | Contract |
 | --- | --- | --- |
 | `moddedmc:item_transfer_hooks` v1 extension | `on_journaled_pickup(reg, callback)` | Opt-in read-only proposal returning a registered saved-data stack key or zero to decline. The host compares the exact offered stack and destination preimage, debits the entire ground entity and credits the destination in one durable journal decision. Initialize and durably save the key first (empty bytes for an empty slot). Nonmatching components, insufficient capacity, stale images and unavailable checkpoints reject without a debit. A committed but incomplete apply requires restart recovery. Read the destination after success; never increment it or mutate the source separately. Require `player_transactions::require_journaled_pickup_hooks()`. Legacy arbitrary pickup callbacks and direct player-slot insertion are not covered by this extension. |
+| `moddedmc:item_transfer_hooks` v1 extension | `on_block_pick_journaled(reg, callback)` | One exact archive debit and player inventory edit through the host's durable transfer journal. Register via `TransferHooks::on_block_pick_journaled` and submit the plan through `BlockPickTransaction::compare` without independent writes. |
+
+The appended `on_block_pick_journaled` registration accepts a planner callback
+with a host-owned `BlockPickTransaction`. The planner may read its archive and
+player snapshot, then submit one `ArchiveEdit` through `BlockPickTransaction::compare`.
+The edit must guard the current selected hotbar slot, place the exact picked
+stack in its destination hotbar slot and include the archive's exact present
+preimage and replacement. The host rejects cursor and dropped-item participants,
+armor/offhand edits, stale selections, malformed stacks and repeated commits.
+It writes the durable archive/player decision before publishing the new player
+image. A pending committed decision is completed by restart recovery. The
+planner must not mutate the archive, player or any other owner independently;
+callbacks that do so should continue using the legacy live-only registration.
 
 `moddedmc:archive_item_transfer` v1 (SDK `player_transactions::require_archive_transfers`)
 provides an exact archive read, a coherent player snapshot (41 physical slots,

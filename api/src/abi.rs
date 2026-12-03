@@ -545,6 +545,7 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, set_beacon_color), 72);
         assert_eq!(offset_of!(ContentV1, on_native_block_loot), 80);
         assert_eq!(offset_of!(ContentV1, on_neighbor_shape), 88);
+        assert_eq!(offset_of!(ContentV1, set_model_tint), 96);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -585,6 +586,10 @@ mod layout {
         assert_eq!(
             offset_of!(ItemTransferHooksV1Journaled, on_journaled_pickup),
             size_of::<ItemTransferHooksV1>()
+        );
+        assert_eq!(
+            offset_of!(ItemTransferHooksV1Journaled, on_block_pick_journaled),
+            size_of::<ItemTransferHooksV1>() + size_of::<usize>()
         );
         assert_eq!(
             offset_of!(MobStorageV1Transfer, transfer),
@@ -743,6 +748,35 @@ pub struct WanderingTradesV1 {
     pub size: usize,
     pub register: unsafe extern "C" fn(Reg, *const WanderingTradeDefinition) -> i32,
 }
+
+pub const VILLAGER_TRADES: &str = "moddedmc:villager_trades";
+
+#[repr(C)]
+pub struct VillagerTradeDefinition {
+    pub profession: Str,
+    pub cost: Str,
+    pub result: Str,
+    /// Native career level, from 1 (novice) to 5 (master).
+    pub level: u8,
+    pub cost_count: u8,
+    pub result_count: u8,
+    pub max_uses: i32,
+    pub xp: i32,
+    pub price_multiplier: f32,
+}
+
+#[repr(C)]
+pub struct VillagerTradesV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, *const VillagerTradeDefinition) -> i32,
+}
+
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    assert!(std::mem::offset_of!(VillagerTradesV1, size) == 0);
+    assert!(std::mem::offset_of!(VillagerTradesV1, register) == 8);
+    assert!(std::mem::size_of::<VillagerTradesV1>() == 16);
+};
 
 pub const WEATHERING_COPPER: &str = "moddedmc:weathering_copper";
 
@@ -1080,6 +1114,15 @@ pub struct ContentV1 {
     pub on_native_block_loot: unsafe extern "C" fn(reg: Reg, callback: NativeBlockLoot) -> i32,
     /// Appended. Register one synchronous neighbor-shape callback per mod.
     pub on_neighbor_shape: unsafe extern "C" fn(reg: Reg, callback: ContentNeighborShape) -> i32,
+    /// Register one model tint index on a staged block; kind 0=fixed, 1=grass, 2=foliage, 3=water.
+    pub set_model_tint: unsafe extern "C" fn(
+        reg: Reg,
+        block: Str,
+        index: u8,
+        kind: u8,
+        rgb: u32,
+        item_rgb: u32,
+    ) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -3085,12 +3128,39 @@ pub struct ContainerArchiveInsertV1 {
 pub const ITEM_TRANSFER_HOOKS: &str = "moddedmc:item_transfer_hooks";
 pub type ItemPickupFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str) -> bool;
 pub type BlockPickFn = unsafe extern "C" fn(WorldRef, EntityRef, Str) -> bool;
+/// A journaled block-pick callback may submit one exact archive/player plan.
+/// The context and commit function are valid only during the callback.
+pub type BlockPickCommitFn =
+    unsafe extern "C" fn(*mut std::ffi::c_void, *const ArchiveItemEdit) -> bool;
+pub type JournaledBlockPickFn = unsafe extern "C" fn(
+    WorldRef,
+    EntityRef,
+    Str,
+    *mut std::ffi::c_void,
+    BlockPickCommitFn,
+) -> bool;
 
 #[repr(C)]
 pub struct ItemTransferHooksV1 {
     pub size: usize,
     pub on_pickup: unsafe extern "C" fn(Reg, ItemPickupFn) -> i32,
     pub on_block_pick: unsafe extern "C" fn(Reg, BlockPickFn) -> i32,
+}
+
+#[cfg(test)]
+#[test]
+fn item_transfer_hooks_journaled_block_pick_appends_to_v1() {
+    #[repr(C)]
+    struct Prefix {
+        size: usize,
+        on_pickup: unsafe extern "C" fn(Reg, ItemPickupFn) -> i32,
+        on_block_pick: unsafe extern "C" fn(Reg, BlockPickFn) -> i32,
+    }
+
+    assert_eq!(
+        std::mem::size_of::<ItemTransferHooksV1>(),
+        std::mem::size_of::<Prefix>()
+    );
 }
 
 /// A read-only pickup proposal returning a registered saved-data key, or zero
@@ -3101,6 +3171,8 @@ pub type JournaledItemPickupFn = unsafe extern "C" fn(WorldRef, EntityRef, Str) 
 pub struct ItemTransferHooksV1Journaled {
     pub base: ItemTransferHooksV1,
     pub on_journaled_pickup: unsafe extern "C" fn(Reg, JournaledItemPickupFn) -> i32,
+    /// Appended opt-in callback whose archive/player edit is committed by the host journal.
+    pub on_block_pick_journaled: unsafe extern "C" fn(Reg, JournaledBlockPickFn) -> i32,
 }
 
 pub const ARCHIVE_ITEM_TRANSFER: &str = "moddedmc:archive_item_transfer";
@@ -3302,12 +3374,28 @@ pub struct BlockOutputV1Protected {
     pub protect: unsafe extern "C" fn(Reg, ProtectedBreakFn) -> i32,
 }
 
+/// Maximum number of saved item stacks in one durable block break.
+pub const MAX_BLOCK_BREAK_DROPS: usize = 64;
+
+#[repr(C)]
+pub struct BlockOutputV1BreakDrops {
+    pub base: BlockOutputV1Protected,
+    /// Remove a custom cell and queue all its saved item outputs atomically.
+    pub break_drops:
+        unsafe extern "C" fn(WorldRef, *const OutputCellEdit, *const Str, usize) -> bool,
+}
+
 #[test]
 fn block_output_protected_layout() {
     assert_eq!(std::mem::offset_of!(BlockOutputV1Protected, base), 0);
     assert_eq!(
         std::mem::offset_of!(BlockOutputV1Protected, protect),
         size_of::<BlockOutputV1>()
+    );
+    assert_eq!(std::mem::offset_of!(BlockOutputV1BreakDrops, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(BlockOutputV1BreakDrops, break_drops),
+        size_of::<BlockOutputV1Protected>()
     );
 }
 
@@ -4629,6 +4717,32 @@ fn native_actor_journaled_data_layout() {
     assert_eq!(
         std::mem::offset_of!(NativeEntitiesV1JournaledData, set_data_journaled),
         size_of::<NativeEntitiesV1DamageDetails>()
+    );
+}
+
+#[repr(C)]
+pub struct NativeEntitiesV1JournaledSpawn {
+    pub base: NativeEntitiesV1JournaledData,
+    /// Exactly one source: player slots, registered archive, or mod block entity.
+    pub spawn_journaled: unsafe extern "C" fn(
+        *const NativeEntitySpawn,
+        EntityRef,
+        *const PlayerSlotEdit,
+        usize,
+        *const OutputArchiveEdit,
+        *const ContentEntityEdit,
+    ) -> bool,
+}
+
+#[test]
+fn native_entities_journaled_spawn_layout() {
+    assert_eq!(
+        std::mem::offset_of!(NativeEntitiesV1JournaledSpawn, base),
+        0
+    );
+    assert_eq!(
+        std::mem::offset_of!(NativeEntitiesV1JournaledSpawn, spawn_journaled),
+        size_of::<NativeEntitiesV1JournaledData>()
     );
 }
 
