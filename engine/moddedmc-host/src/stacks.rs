@@ -10,7 +10,7 @@ use std::{
 use moddedmc_api::abi::{self, EntityRef, Sink, Str, WorldRef};
 use pumpkin_core::{
     entity::{Entity, EntityBase, decoration::display::ItemDisplayEntity, item::ItemEntity},
-    plugin::api::events::entity::item_spawn::ItemSpawnEvent,
+    plugin::api::events::entity::{entity_spawn::EntitySpawnEvent, item_spawn::ItemSpawnEvent},
 };
 use pumpkin_data::{
     Block,
@@ -128,6 +128,63 @@ pub unsafe extern "C" fn spawn(
         0
     }
 }
+
+unsafe extern "C" fn spawn_archive(
+    raw: WorldRef,
+    position: abi::Vec3,
+    motion: abi::Vec3,
+    stack: Str,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    if stack.len == 0 || stack.ptr.is_null() || stack.len > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: the caller borrows the world and archive descriptor for this call.
+    let (Some(world), Some(archive)) = (unsafe { world(raw) }, unsafe { archive.as_ref() }) else {
+        return false;
+    };
+    let (
+        Some(position),
+        Some(motion),
+        Some(stack),
+        Some(archive),
+        Some(shared),
+        Some(server),
+        Some(dimension),
+    ) = (
+        finite(position),
+        finite(motion),
+        read_stack(stack),
+        crate::block_output::archive_edit(archive),
+        shared(world),
+        world.server.upgrade(),
+        crate::menu_checkpoint::dimension_key(world),
+    )
+    else {
+        return false;
+    };
+    // A plugin's cancellable spawn event cannot be replayed after the debit.
+    if stack.is_empty()
+        || stack.item_count > stack.get_max_stack_size()
+        || server.plugin_manager.has_handlers::<EntitySpawnEvent>()
+        || server.plugin_manager.has_handlers::<ItemSpawnEvent>()
+    {
+        return false;
+    }
+    let entity = Entity::from_uuid(uuid::Uuid::new_v4(), shared, position, &EntityType::ITEM);
+    let item =
+        ItemEntity::new_with_velocity(entity, stack, motion, ItemEntity::DEFAULT_PICKUP_DELAY);
+    let mut record = NbtCompound::new();
+    item.write_nbt(&mut record);
+    record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
+    let plan = crate::menu_checkpoint::DropPlan { dimension, record };
+    crate::block_output::commit_archive_drop(world, archive, &plan).is_some()
+}
+
+pub static ARCHIVE_SPAWN: abi::GroundArchiveSpawnV1 = abi::GroundArchiveSpawnV1 {
+    size: size_of::<abi::GroundArchiveSpawnV1>(),
+    spawn: spawn_archive,
+};
 
 pub unsafe extern "C" fn info(stack: Str, out: *mut abi::StackInfo) -> bool {
     let (Some(stack), false) = (read_stack(stack), out.is_null()) else {
