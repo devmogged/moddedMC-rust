@@ -2,6 +2,7 @@
 //! The snowman cooler state machine is ported from its block and block entity.
 //! Basin processing remains gated on the Create processing service (WS-4-02).
 
+mod arm_deposit;
 pub mod block_spout;
 pub mod cooler;
 pub mod smithing_press;
@@ -183,6 +184,7 @@ impl Mod for CreateMoreRecipes {
             None,
         )?;
         register_block_spout(content, registry)?;
+        arm_deposit::register()?;
         let basin_heat =
             create_heat::require().map_err(|_| RegistrationError::InvalidDefinition)?;
         for face in FACES {

@@ -29,6 +29,7 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
+mod addon_arm;
 mod addon_assembly;
 mod addon_bearings;
 mod addon_heat;
@@ -343,6 +344,7 @@ impl Mod for Create {
         addon_mounted_energy::publish(registry)?;
         addon_bearings::publish(registry)?;
         addon_heat::publish(registry)?;
+        addon_arm::publish(registry)?;
         sandpaper::publish(registry)?;
         addon_polishing::publish(registry)?;
         addon_item_input::publish(registry)?;
