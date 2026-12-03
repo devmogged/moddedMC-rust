@@ -1,0 +1,540 @@
+# CLIENT-CHECKS #270: actual 2x2 Survival inventory crafting, not console crafting.
+# Exact recipe patterns/counts are from mods/quark/resources/data/quark/recipe.
+# The visible output tooltip/count, cursor and all inputs are asserted before
+# the result is placed in the hotbar; console count probes verify exact IDs.
+# Stonecutter selection, recipe-book choices and all shape recipes remain separate.
+seed 12345
+area -6 145 -6 6 158 6
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd fill -5 149 -5 5 149 5 minecraft:stone
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}
+client wait_chunks
+
+# minecraft:polished_granite -> quark:granite_bricks
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:polished_granite 4
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":3,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Granite Bricks"}
+client screenshot {"name":"craft-granite_bricks"}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient quark:granite_bricks 0
+expect Found 4 matching item
+cmd clear TestClient minecraft:polished_granite 0
+expect No items were found
+
+# minecraft:polished_diorite -> quark:diorite_bricks
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:polished_diorite 4
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":3,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Diorite Bricks"}
+client screenshot {"name":"craft-diorite_bricks"}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient quark:diorite_bricks 0
+expect Found 4 matching item
+cmd clear TestClient minecraft:polished_diorite 0
+expect No items were found
+
+# minecraft:polished_andesite -> quark:andesite_bricks
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:polished_andesite 4
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":3,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Andesite Bricks"}
+client screenshot {"name":"craft-andesite_bricks"}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient quark:andesite_bricks 0
+expect Found 4 matching item
+cmd clear TestClient minecraft:polished_andesite 0
+expect No items were found
+
+# minecraft:calcite -> quark:polished_calcite
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:calcite 4
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":3,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Polished Calcite"}
+client screenshot {"name":"craft-polished_calcite"}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient quark:polished_calcite 0
+expect Found 4 matching item
+cmd clear TestClient minecraft:calcite 0
+expect No items were found
+
+# quark:polished_calcite -> quark:calcite_bricks
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with quark:polished_calcite 4
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":3,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Calcite Bricks"}
+client screenshot {"name":"craft-calcite_bricks"}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient quark:calcite_bricks 0
+expect Found 4 matching item
+cmd clear TestClient quark:polished_calcite 0
+expect No items were found
+
+# minecraft:dripstone_block -> quark:polished_dripstone
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:dripstone_block 4
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":3,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Polished Dripstone"}
+client screenshot {"name":"craft-polished_dripstone"}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient quark:polished_dripstone 0
+expect Found 4 matching item
+cmd clear TestClient minecraft:dripstone_block 0
+expect No items were found
+
+# quark:polished_dripstone -> quark:dripstone_bricks
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with quark:polished_dripstone 4
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":3,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Dripstone Bricks"}
+client screenshot {"name":"craft-dripstone_bricks"}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient quark:dripstone_bricks 0
+expect Found 4 matching item
+cmd clear TestClient quark:polished_dripstone 0
+expect No items were found
+
+# quark:limestone -> quark:polished_limestone
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with quark:limestone 4
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":3,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Polished Limestone"}
+client screenshot {"name":"craft-polished_limestone"}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient quark:polished_limestone 0
+expect Found 4 matching item
+cmd clear TestClient quark:limestone 0
+expect No items were found
+
+# quark:polished_limestone -> quark:limestone_bricks
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with quark:polished_limestone 4
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":3,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Limestone Bricks"}
+client screenshot {"name":"craft-limestone_bricks"}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient quark:limestone_bricks 0
+expect Found 4 matching item
+cmd clear TestClient quark:polished_limestone 0
+expect No items were found
+
+# quark:jasper -> quark:polished_jasper
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with quark:jasper 4
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":3,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Polished Jasper"}
+client screenshot {"name":"craft-polished_jasper"}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient quark:polished_jasper 0
+expect Found 4 matching item
+cmd clear TestClient quark:jasper 0
+expect No items were found
+
+# quark:polished_jasper -> quark:jasper_bricks
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with quark:polished_jasper 4
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":3,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Jasper Bricks"}
+client screenshot {"name":"craft-jasper_bricks"}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient quark:jasper_bricks 0
+expect Found 4 matching item
+cmd clear TestClient quark:polished_jasper 0
+expect No items were found
+
+# quark:shale -> quark:polished_shale
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with quark:shale 4
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":3,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Polished Shale"}
+client screenshot {"name":"craft-polished_shale"}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient quark:polished_shale 0
+expect Found 4 matching item
+cmd clear TestClient quark:shale 0
+expect No items were found
+
+# quark:polished_shale -> quark:shale_bricks
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with quark:polished_shale 4
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/index","equals":36}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":3,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Shale Bricks"}
+client screenshot {"name":"craft-shale_bricks"}
+client-step 10 slot_click {"slot":0,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/3/count","equals":0}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client-step 10 slot_click {"slot":36,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":4}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient quark:shale_bricks 0
+expect Found 4 matching item
+cmd clear TestClient quark:polished_shale 0
+expect No items were found
+client assert_no_render_errors
+client disconnect
+stop
