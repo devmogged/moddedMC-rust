@@ -57,11 +57,23 @@ bot inventory-click 52 left
 wait 0.5
 bot expect slot 0 minecraft:cobblestone 5
 bot expect slot 1 minecraft:dirt 2
+# Registry IDs are dirt=55 and cobblestone=62, opposite their name order.
+bot inventory-click 51 left
+wait 0.5
+bot expect slot 51 minecraft:comparator 1
+bot expect slot 0 minecraft:dirt 2
+bot expect slot 1 minecraft:cobblestone 5
+bot inventory-click 52 left
+wait 0.5
+bot expect slot 0 minecraft:cobblestone 5
+bot expect slot 1 minecraft:dirt 2
+bot expect slot 52 minecraft:red_dye 1
 bot inventory-close
 # The choice is kept for the player's next Grid and after restart.
 bot use 1025 100 1024
 wait 0.5
-bot expect slot 51 minecraft:name_tag 1
+bot expect slot 51 minecraft:comparator 1
+bot expect slot 52 minecraft:red_dye 1
 bot expect slot 0 minecraft:cobblestone 5
 bot inventory-close
 bot quit
@@ -76,8 +88,8 @@ wait 2
 bot hotbar 8
 bot use 1025 100 1024
 wait 0.5
-bot expect slot 51 minecraft:name_tag 1
-bot expect slot 52 minecraft:lime_dye 1
+bot expect slot 51 minecraft:comparator 1
+bot expect slot 52 minecraft:red_dye 1
 bot expect slot 0 minecraft:cobblestone 5
 bot inventory-click 50 left
 wait 0.5
@@ -96,7 +108,7 @@ bot hotbar 8
 bot use 1025 100 1024
 wait 0.5
 bot expect slot 50 minecraft:crafting_table 1
-bot expect slot 51 minecraft:name_tag 1
+bot expect slot 51 minecraft:comparator 1
 bot expect slot 0 minecraft:air 0
 bot inventory-close
 reject (?i)panicked|could not be saved|\[bot\] error:

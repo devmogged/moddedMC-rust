@@ -113,6 +113,7 @@ pub struct Request {
     pub sample: Stack,
     pub total: u64,
     pub last_modified: u64,
+    pub registry_id: Option<u32>,
 }
 
 /// `GridViewType`.
@@ -157,12 +158,13 @@ impl ViewType {
 }
 
 /// `GridSortingTypes` in `SortingTypeSideButtonWidget`'s order, defaulting to quantity
-/// as the config does. ID requires the host's numeric item registry ID.
+/// as the config does.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Sort {
     #[default]
     Quantity,
     Name,
+    Id,
     LastModified,
 }
 
@@ -170,7 +172,8 @@ impl Sort {
     pub fn toggle(self) -> Self {
         match self {
             Self::Quantity => Self::Name,
-            Self::Name => Self::LastModified,
+            Self::Name => Self::Id,
+            Self::Id => Self::LastModified,
             Self::LastModified => Self::Quantity,
         }
     }
@@ -178,6 +181,7 @@ impl Sort {
         match self {
             Self::Quantity => "Sort by quantity",
             Self::Name => "Sort by name",
+            Self::Id => "Sort by ID",
             Self::LastModified => "Sort by last modified",
         }
     }
@@ -185,6 +189,7 @@ impl Sort {
         match self {
             Self::Quantity => "minecraft:hopper",
             Self::Name => "minecraft:name_tag",
+            Self::Id => "minecraft:comparator",
             Self::LastModified => "minecraft:clock",
         }
     }
@@ -227,6 +232,7 @@ pub fn sort_requests(requests: &mut [Request], sort: Sort, direction: Direction)
             match sort {
                 Sort::Quantity => request.total,
                 Sort::Name => 0,
+                Sort::Id => request.registry_id.map_or(0, |id| u64::from(id) + 1),
                 Sort::LastModified => request.last_modified,
             },
             request.sample.sort_name(),
@@ -262,6 +268,7 @@ pub fn aggregate_counts(stacks: impl IntoIterator<Item = (Stack, u64)>) -> Vec<R
                 total: count,
                 sample: stack,
                 last_modified: 0,
+                registry_id: None,
             });
         }
     }
@@ -354,6 +361,49 @@ mod tests {
             ["alpha:copper_ingot", "alpha:diamond", "beta:iron_ingot"]
         );
         assert_eq!(requests[0].sample.sort_name(), "Copper Ingot");
+    }
+
+    #[test]
+    fn registry_sort_uses_numeric_ids_and_name_ties_in_both_directions() {
+        let mut requests = aggregate([
+            Stack::of("minecraft:diamond").unwrap(),
+            Stack::of("minecraft:emerald").unwrap(),
+            Stack::of("minecraft:gold_ingot").unwrap(),
+            Stack::of("example:unknown").unwrap(),
+        ]);
+        for request in &mut requests {
+            request.registry_id = match request.sample.id.as_str() {
+                "minecraft:diamond" | "minecraft:gold_ingot" => Some(10),
+                "minecraft:emerald" => Some(2),
+                _ => None,
+            };
+        }
+        sort_requests(&mut requests, Sort::Id, Direction::Ascending);
+        assert_eq!(
+            requests
+                .iter()
+                .map(|r| r.sample.id.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "example:unknown",
+                "minecraft:emerald",
+                "minecraft:diamond",
+                "minecraft:gold_ingot"
+            ]
+        );
+        sort_requests(&mut requests, Sort::Id, Direction::Descending);
+        assert_eq!(
+            requests
+                .iter()
+                .map(|r| r.sample.id.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "minecraft:gold_ingot",
+                "minecraft:diamond",
+                "minecraft:emerald",
+                "example:unknown"
+            ]
+        );
     }
 
     #[test]

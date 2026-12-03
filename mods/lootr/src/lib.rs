@@ -21,6 +21,7 @@ use moddedmc_api::{
     mobs::{self, Mobs, MobsExtension},
     saved_data::{self, Key, SavedData},
     stacks::{self, ItemStacks},
+    tags::{self, Tags},
 };
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -37,6 +38,7 @@ struct Interfaces {
     saved: SavedData,
     loot: ContainerLoot,
     stacks: ItemStacks,
+    tags: Tags,
 }
 #[derive(Clone, Copy)]
 struct Runtime {
@@ -106,6 +108,7 @@ impl Mod for Lootr {
             saved: saved_data::require()?,
             loot: container_loot::require()?,
             stacks: stacks::require()?,
+            tags: tags::require()?,
         });
         Ok(())
     }
@@ -847,10 +850,22 @@ fn block_permission(ctx: &PlayerBlockPermission<'_>) -> bool {
     let (Some(api), Some(config)) = (API.get(), POLICY.get()) else {
         return false;
     };
-    if variants::kind(api.content, ctx.state).is_none() {
+    let Some(variant) = variants::kind(api.content, ctx.state) else {
+        return true;
+    };
+    if config.break_mode == lifecycle::BreakMode::Always {
         return true;
     }
-    if config.break_mode == lifecycle::BreakMode::Always {
+    // The Fabric release checks these datapack tags before consulting the
+    // block entity. Resolve the current pack data so replacement and nested
+    // tag overrides also take effect after a reload.
+    let Some(protected) = api.tags.values("block", "lootr:prevent_break") else {
+        // A missing built-in tag cannot safely authorize private loot destruction.
+        return false;
+    };
+    if !protected.iter().any(|id| id == variant.id)
+        || api.tags.contains("block", "lootr:enable_break", variant.id)
+    {
         return true;
     }
     // Read the existing block entity without allocating a loot identity or
