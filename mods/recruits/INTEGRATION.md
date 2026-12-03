@@ -55,7 +55,8 @@ The source module contains:
   Formation-specific hold offsets and native retaliation-memory clearing are
   not implemented by these commands.
   `/recruits move` and `/recruits group <color> move` select the first
-  collider block within 100 blocks of the owner's eyes. A miss leaves orders
+  collider or intersected fluid shape within 100 blocks of the owner's eyes.
+  The first hit wins; a miss leaves orders
   unchanged. The destination persists separately from the previous hold post;
   recruits navigate toward it at speed 1.05, retry every ten ticks, and hold
   their actual arrival position once squared horizontal distance is below 10.
@@ -63,7 +64,10 @@ The source module contains:
   `CommandEvents.java:134–145,183–190`,
   `RecruitMoveToPosGoal.java:23–48` and
   `AbstractRecruitEntity.java:236–239,467–471,547–552,993–1035`.
-  The host collider ray approximates the source fluid-inclusive pick;
+  The source uses `player.pick(100, 1F, true)` (CommandEvents.java:134–145).
+  The port combines the host collider ray with native fluid-shape clipping,
+  including flowing and waterlogged fluid. Solid outline shapes without
+  collision remain a limitation of the host collider ray;
   mounted movement, collision-triggered jumping and inventory-driven upkeep
   interruption remain unsupported.
 - `src/ai.rs`: source-order-driven patrol/hold/follow/return/protect,
