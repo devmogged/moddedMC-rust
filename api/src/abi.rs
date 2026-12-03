@@ -2366,7 +2366,7 @@ pub struct EffectsV1 {
         *const i32,
         usize,
     ) -> bool,
-    /// Spawn a vanilla lightning bolt without damage, fire or block interaction.
+    /// Spawn a vanilla lightning bolt with its visual-only flag (no damage or fire).
     pub spawn_visual_lightning: unsafe extern "C" fn(WorldRef, Vec3) -> bool,
 }
 
