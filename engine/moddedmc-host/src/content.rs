@@ -1170,6 +1170,7 @@ pub struct RegisteredState {
     pub(crate) visual: content_pack::StateAssets,
 }
 
+#[cfg_attr(test, derive(Default))]
 struct RuntimeBlock {
     owner: usize,
     slab: Option<&'static Block>,
@@ -1196,6 +1197,7 @@ struct NativePlacement {
     schedule_water: bool,
 }
 
+#[cfg_attr(test, derive(Default))]
 struct Runtime {
     blocks: HashMap<u16, RuntimeBlock>,
     protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
@@ -5734,6 +5736,179 @@ mod tests {
     use pumpkin_data::Block;
 
     use super::{block_item, describe_state, state};
+
+    #[test]
+    fn hopper_minecart_extracts_only_bottom_face_slot() -> std::io::Result<()> {
+        // The content registry and its behaviour are process-wide and cannot be reset.
+        let result = std::process::Command::new(std::env::current_exe()?)
+            .args([
+                "--ignored",
+                "--exact",
+                "content::tests::hopper_minecart_extracts_only_bottom_face_slot_child",
+                "--nocapture",
+            ])
+            .output()?;
+        assert!(result.status.success(), "{result:?}");
+        assert!(String::from_utf8_lossy(&result.stdout).contains("1 passed"));
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "isolated content registry for hopper minecart regression"]
+    #[allow(clippy::too_many_lines)]
+    async fn hopper_minecart_extracts_only_bottom_face_slot_child()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use moddedmc_api::abi::{Pos, WorldRef};
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{
+            block::registry::install_content_behaviour,
+            data::VanillaData,
+            entity::{
+                EntityBase,
+                vehicle::minecart::{AbstractMinecart, MinecartType},
+            },
+            server::Server,
+        };
+        use pumpkin_data::{
+            BlockDirection,
+            content::{BlockDefinition, Registry, StateDefinition},
+            item::Item,
+            item_stack::ItemStack,
+        };
+        use pumpkin_nbt::Nbt;
+        use pumpkin_util::math::{position::BlockPos, vector2::Vector2, vector3::Vector3};
+        use pumpkin_world::chunk::ChunkData;
+        use std::sync::{Arc, Mutex};
+
+        static COUNTS: Mutex<[u8; 2]> = Mutex::new([2, 1]);
+        unsafe extern "C" fn take(
+            _: WorldRef,
+            _: Pos,
+            _: u32,
+            face: u8,
+            slot: u32,
+            expected: Str,
+            out: Sink,
+        ) -> bool {
+            // The first slot is accessible from the top, the second from the bottom.
+            let item = match (face, slot) {
+                (face, 0) if face == BlockDirection::Up.to_index() => &Item::IRON_INGOT,
+                (face, 1) if face == BlockDirection::Down.to_index() => &Item::GOLD_INGOT,
+                _ => return false,
+            };
+            let mut counts = COUNTS
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if counts[slot as usize] == 0 {
+                return false;
+            }
+            let stack = ItemStack::new(1, item);
+            let Some(saved) = stack.to_nbt() else {
+                return false;
+            };
+            let bytes = Nbt::from(saved).write_canonical();
+            if expected.len != 0 {
+                let Some(expected) = crate::stacks::read_stack(expected) else {
+                    return false;
+                };
+                if expected.item_count != 1 || !expected.are_items_and_components_equal(&stack) {
+                    return false;
+                }
+                counts[slot as usize] -= 1;
+            }
+            // SAFETY: the host sink copies the saved stack before returning.
+            unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+            true
+        }
+
+        let root = std::env::temp_dir().join(format!("mmc-cart-output-{}", uuid::Uuid::new_v4()));
+        let definition = BlockDefinition {
+            name: "test:sided_output".into(),
+            display_name: "Sided output".into(),
+            entity: None,
+            item_carrier: &Item::STONE,
+            item_components: vec![],
+            material: None,
+            fire: None,
+            states: vec![StateDefinition {
+                properties: Default::default(),
+                physical: Block::STONE.default_state,
+                luminance: None,
+                face_support: None,
+                water_fill: None,
+                random_ticks: false,
+                carrier: Block::NOTE_BLOCK.default_state.id,
+                carrier_replacement: None,
+                shape: vec![],
+            }],
+        };
+        let registry = Registry::open(&root.join("registry.dat"), &[definition], &[])?;
+        let block = registry
+            .block("test:sided_output")
+            .ok_or("missing test block")?;
+        registry.install()?;
+        let mut runtime = super::Runtime::default();
+        runtime.blocks.insert(
+            block.id.as_u16(),
+            super::RuntimeBlock {
+                item_output: Some((2, take)),
+                ..Default::default()
+            },
+        );
+        assert!(super::RUNTIME.set(runtime).is_ok());
+        assert!(install_content_behaviour(Arc::new(super::Behaviour)));
+
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        let chunk = ChunkData::empty_sync(0, 0);
+        chunk.set_block_absolute_y(8, 63, 8, Block::STONE.default_state.id);
+        chunk.set_block_absolute_y(8, 64, 8, Block::RAIL.default_state.id);
+        chunk.set_block_absolute_y(8, 65, 8, block.default_state.id);
+        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
+        assert_eq!(
+            world.get_block_state_id(&BlockPos::new(8, 65, 8)),
+            block.default_state.id
+        );
+        let cart = AbstractMinecart::new(
+            world.clone(),
+            Vector3::new(8.5, 64.1, 8.5),
+            MinecartType::Hopper,
+        );
+        let inventory = cart
+            .get_container_inventory()
+            .ok_or("missing minecart inventory")?;
+        cart.tick(&cart, &server);
+        assert_eq!(inventory.get_stack(0).item, &Item::GOLD_INGOT);
+        assert_eq!(inventory.get_stack(0).item_count, 1);
+        cart.tick(&cart, &server);
+        assert_eq!(inventory.get_stack(0).item_count, 1);
+        assert!((1..inventory.size()).all(|slot| inventory.get_stack(slot).is_empty()));
+        assert_eq!(
+            *COUNTS
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+            [2, 0]
+        );
+        drop(inventory);
+        drop(cart);
+        server.shutdown().await;
+        drop(world);
+        drop(server);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
 
     #[tokio::test]
     async fn solid_render_distinguishes_opaque_floor_from_glass() -> std::io::Result<()> {
