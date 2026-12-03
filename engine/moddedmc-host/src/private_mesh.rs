@@ -47,6 +47,10 @@ struct Mesh<'a> {
     quads: &'a [PrivateMeshQuad],
 }
 
+#[expect(
+    clippy::case_sensitive_file_extension_comparisons,
+    reason = "Minecraft resource identifiers are lowercase"
+)]
 fn encode(mesh: &Mesh<'_>) -> Option<Vec<u8>> {
     if !valid_id(mesh.key)
         || !valid_id(mesh.dimension)
@@ -127,15 +131,15 @@ unsafe extern "C" fn show(
             || (origin.0[0] - pos.x).powi(2)
                 + (origin.0[1] - pos.y).powi(2)
                 + (origin.0[2] - pos.z).powi(2)
-                > 256.0_f64.powi(2)
+                > 256.0f64.powi(2)
         {
             return false;
         }
     }
-    // SAFETY: the ABI caller lends count readable quads; zero permits a null pointer.
     let quads = if count == 0 {
         &[]
     } else {
+        // SAFETY: the ABI caller lends count readable quads; nonzero count requires a pointer.
         unsafe { std::slice::from_raw_parts(quads, count) }
     };
     // SAFETY: string lengths were bounded and the ABI caller lends the bytes.
@@ -161,7 +165,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn encodes_bounded_geometry_and_clear() {
+    fn encodes_bounded_geometry_and_clear() -> Result<(), &'static str> {
         let quad = PrivateMeshQuad {
             vertices: [
                 [0., 0., 0., 0., 0.],
@@ -180,7 +184,7 @@ mod tests {
             first_person_only: true,
             quads: &[quad],
         };
-        let packet = encode(&mesh).unwrap();
+        let packet = encode(&mesh).ok_or("valid mesh rejected")?;
         assert_eq!(
             &packet[..37],
             b"\x01\x00\x0ctest:preview\x00\x13minecraft:overworld\x03"
@@ -202,10 +206,11 @@ mod tests {
         assert!(encode(&mesh).is_none());
         mesh.quads = &[];
         assert_eq!(
-            encode(&mesh).unwrap(),
+            encode(&mesh).ok_or("valid clear rejected")?,
             b"\x01\x00\x0ctest:preview\x00\x13minecraft:overworld\x00"
         );
         mesh.key = "test:../escape";
         assert!(encode(&mesh).is_none());
+        Ok(())
     }
 }
