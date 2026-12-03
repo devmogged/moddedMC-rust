@@ -4044,8 +4044,8 @@ mod tests {
             let parsed = parse_stack(Str::new(&saved(&a))).unwrap();
             assert!(same(&a, &parsed));
             assert!(same(&b, &parsed));
-            let mut marked_a = a.clone();
-            let mut marked_b = b.clone();
+            let mut marked_a = a;
+            let mut marked_b = b;
             marked_a.set_custom_data("test", "marker", NbtTag::Int(1));
             marked_b.set_custom_data("test", "marker", NbtTag::Int(2));
             assert!(!same(&marked_a, &marked_b));
