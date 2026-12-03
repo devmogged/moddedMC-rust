@@ -1,0 +1,73 @@
+# Smithing Press: released sided automation and a moving belt.
+mods target/mods/create.mmc target/mods/create-more-recipes.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 2166.5 101 2152.5
+await-cmd 30 Test passed && execute if loaded 2156 99 2148 if loaded 2172 106 2161
+cmd fill 2156 99 2148 2172 99 2161 minecraft:stone
+cmd fill 2156 100 2148 2172 106 2161 minecraft:air
+cmd gamemode survival tester
+cmd setblock 2164 100 2150 create:creative_motor[facing=east]
+cmd setblock 2165 100 2150 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2165 100 2154 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2165 100 2155 create:depot
+cmd setblock 2165 102 2153 cmr:smithing_press[facing=east]
+cmd setblock 2164 102 2153 create:creative_motor[facing=east]
+cmd setblock 2165 103 2153 minecraft:hopper[facing=down]
+cmd setblock 2166 102 2153 minecraft:hopper[facing=west]
+cmd item replace block 2165 103 2153 container.0 with minecraft:netherite_upgrade_smithing_template 2
+cmd item replace block 2166 102 2153 container.0 with minecraft:netherite_ingot 2
+await-cmd 10 block data: 2$ && data get block 2165 102 2153 Template.Items[0].count
+await-cmd 10 block data: 2$ && data get block 2165 102 2153 Addition.Items[0].count
+await-cmd 5 block data: "minecraft:netherite_upgrade_smithing_template" && data get block 2165 102 2153 Template.Items[0].id
+await-cmd 5 block data: "minecraft:netherite_ingot" && data get block 2165 102 2153 Addition.Items[0].id
+cmd tp tester 2166.5 100 2152.5
+await 10 \[bot\] teleported to .*2166\.5.*2152\.5
+cmd item replace entity tester hotbar.1 with create:belt_connector
+bot hotbar 1
+wait 0.5
+bot use 2165 100 2150
+await-cmd 6 entity data: \[B; && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tick sprint 10t
+await 8 \[bot\].*commands.tick.sprint.report
+wait 0.5
+bot use 2165 100 2154
+await-cmd 12 Test passed && execute if block 2165 100 2152 create:belt
+await-cmd 10 block data: 16(?:\.0)?f$ && data get block 2165 102 2153 CreateKinetics.Speed
+cmd kinetics 2164 102 2153 128
+await-cmd 10 block data: 128(?:\.0)?f$ && data get block 2165 102 2153 CreateKinetics.Speed
+cmd summon minecraft:item 2165.5 101.1 2152.5 {Item:{id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_data":{Marker:75}}},PickupDelay:32767s}
+await-cmd 15 block data: "minecraft:netherite_sword" && data get block 2165 100 2155 HeldItem.Item.id
+await-cmd 5 block data: 75$ && data get block 2165 100 2155 HeldItem.Item.components."minecraft:custom_data".Marker
+await-cmd 5 block data: 1$ && data get block 2165 102 2153 Template.Items[0].count
+await-cmd 5 block data: 1$ && data get block 2165 102 2153 Addition.Items[0].count
+# Separate press with an empty hopper below extracts from the template slot.
+cmd setblock 2170 102 2153 cmr:smithing_press[facing=east]
+cmd setblock 2170 103 2153 minecraft:hopper[facing=down]
+cmd setblock 2171 102 2153 minecraft:hopper[facing=west]
+cmd item replace block 2170 103 2153 container.0 with minecraft:coast_armor_trim_smithing_template 2
+cmd item replace block 2171 102 2153 container.0 with minecraft:iron_ingot 2
+await-cmd 10 block data: 2$ && data get block 2170 102 2153 Template.Items[0].count
+await-cmd 10 block data: 2$ && data get block 2170 102 2153 Addition.Items[0].count
+cmd setblock 2170 101 2153 minecraft:hopper[facing=down]
+await-cmd 10 block data: 2$ && data get block 2170 101 2153 Items[0].count
+await-cmd 5 block data: "minecraft:coast_armor_trim_smithing_template" && data get block 2170 101 2153 Items[0].id
+await-cmd 5 Found no elements matching && data get block 2170 102 2153 Template.Items[0]
+await-cmd 5 block data: 2$ && data get block 2170 102 2153 Addition.Items[0].count
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 5 block data: "minecraft:netherite_sword" && data get block 2165 100 2155 HeldItem.Item.id
+await-cmd 5 block data: 75$ && data get block 2165 100 2155 HeldItem.Item.components."minecraft:custom_data".Marker
+await-cmd 5 block data: 1$ && data get block 2165 102 2153 Template.Items[0].count
+await-cmd 5 block data: 1$ && data get block 2165 102 2153 Addition.Items[0].count
+await-cmd 5 block data: 2$ && data get block 2170 101 2153 Items[0].count
+await-cmd 5 block data: 2$ && data get block 2170 102 2153 Addition.Items[0].count
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

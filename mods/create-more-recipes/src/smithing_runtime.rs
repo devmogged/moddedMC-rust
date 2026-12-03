@@ -27,6 +27,7 @@ use crate::smithing_press::{CYCLE, SmithingPress, SmithingSave};
 const ID: &str = "cmr:smithing_press";
 const FACINGS: [&str; 4] = ["north", "east", "south", "west"];
 type Tag = HashMap<String, Value>;
+type PendingDrops = HashMap<usize, Vec<(Pos, Vec<u8>)>>;
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
 static TRANSPORT: OnceLock<TransportV2> = OnceLock::new();
@@ -35,7 +36,7 @@ static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static STATES: OnceLock<[Option<u32>; 4]> = OnceLock::new();
 static LOADED: Mutex<Option<HashMap<usize, HashMap<Pos, Loaded>>>> = Mutex::new(None);
-static DROPS: Mutex<Option<HashMap<usize, Vec<(Pos, Vec<u8>)>>>> = Mutex::new(None);
+static DROPS: Mutex<Option<PendingDrops>> = Mutex::new(None);
 static CRAFTING: OnceLock<moddedmc_api::crafting::Crafting> = OnceLock::new();
 
 #[derive(Clone, Copy)]
@@ -110,7 +111,7 @@ pub(super) fn is_state(state_id: u32) -> bool {
 }
 
 fn drive(face: usize) -> Drive {
-    if face % 2 == 0 {
+    if face.is_multiple_of(2) {
         Drive::consumer(2, 0b001100, 8.)
     } else {
         Drive::consumer(0, 0b110000, 8.)
