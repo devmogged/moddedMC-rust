@@ -503,3 +503,16 @@ Stock wool displays change color and optional rig displays select the matching
 intact or torn texture. Tests cover all dyes, same-color rejection, save
 migration, invalid colors and torn rig textures. CI and live checks remain
 pending. No host or ABI changes.
+
+### Propulsion and sail input parity
+
+`Ship.java:1058-1084,2287-2289` applies natural resistance toward zero
+when speed meets or exceeds a nonnegative setpoint, rather than clamping
+the resistance step to that setpoint. The port now preserves the resulting
+small cruise oscillation and the separate reverse acceleration ramp.
+`Sailable.java:70-99` checks forward and backward independently, so a
+configured zero sail cooldown permits both requests in the same tick.
+Regression cases check resistance crossing the setpoint, recovery, exact
+reverse and simultaneous input across all four sail stages. The port
+still publishes only the final sail stage (and its audio) per tick.
+CI and live verification remain pending.
