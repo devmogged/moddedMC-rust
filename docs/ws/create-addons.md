@@ -82,6 +82,8 @@ observed queued output inventories after restart. See the release
 acceptance ledger for artifact hashes and limitations. Native world fluids,
 optional compatibility recipes, exact client presentation and Java oracle
 comparisons remain open. No added states (378/400).
+The original Java and native servers now also pass the same 20-table
+loot oracle, including exact item identities and counts for all drops.
 
 W1 relay acceptance: a fresh/restart scenario verifies the horizontal
 relay's separate input and output connections, wrong-side redstone

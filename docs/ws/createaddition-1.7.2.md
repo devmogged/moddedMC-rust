@@ -1222,3 +1222,15 @@ and wall-mounted energy regressions passed on these same artifacts:
 Logs `run/ca-relay-v4/scenario.log` and
 `run/ca-relay-wall-v2/scenario.log`. Full workspace gate passed before
 packaging. No new states.
+
+Original Java loot oracle: `tests/oracle/createaddition-loot.txt` passes
+the same frozen-console fixture on NeoForge 21.1.248 / Create 6.0.10 /
+Additions 1.7.2 and native 26.3. All 20 block loot tables execute with a
+diamond pickaxe: 17 self-drops each produce exactly one matching item
+entity, two cakes produce none, and the liquid burner produces exactly
+two distinct entities (one Create blaze burner and one straw).
+The native artifact hashes are those of the relay scheduler above, with
+shared server `254d7c75c032`. Logs `run/ca-oracle-loot-v1/scenario.log`
+and `run/ca-native-loot-v1/scenario.log`. This checks released loot
+identity and count, not mining duration or every tool/enchantment.
+Earlier native fresh/restart inventory acceptance remains recorded above.
