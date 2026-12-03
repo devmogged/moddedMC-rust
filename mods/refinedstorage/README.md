@@ -251,8 +251,12 @@ amount in an Importer's attached inventory, and cap the Exporter's attached
 inventory at its configured target. Up to four regulators are supported;
 the first positive matching amount wins. The stock-client menu uses a
 non-consuming resource ghost and quantity step controls, with exact held-slot
-validation and a 16 FE/t upgrade cost. Fluid regulator configuration,
-cross-owner digital transfers remain pending. One paid Autocrafting Upgrade
+validation and a 16 FE/t upgrade cost. Slot 5 selects item or fluid ghosts;
+the decimal controls in slots 36–41 preserve the displayed amount across
+resource changes. A fluid regulator saves its exact fluid identity separately
+from the bucket item and normalizes its configured threshold to mB. Paid
+installation and recovery preserve the full configuration. Physical fluid
+regulation and cross-owner digital transfers remain pending. One paid Autocrafting Upgrade
 in an Exporter schedules missing exact resources, respecting the full
 regulator deficit rather than the per-tick transfer quota, existing live
 tasks, and the largest craftable fallback. An unavailable destination or

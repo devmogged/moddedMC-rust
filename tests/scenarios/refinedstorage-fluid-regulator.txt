@@ -1,0 +1,79 @@
+# A fluid regulator has a typed ghost and fractional display amount, not a bucket-item quota.
+mods target/mods/refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:importer
+await Changed the block
+cmd item replace entity tester hotbar.0 with refinedstorage:regulator_upgrade[minecraft:custom_data={marker:42}]
+await Replaced a slot on tester
+cmd item replace entity tester hotbar.1 with minecraft:water_bucket
+await Replaced a slot on tester
+bot hotbar 0
+bot use-item main
+wait 0.7
+bot inventory-click 5 left
+wait 0.5
+bot inventory-click 82 left
+wait 0.5
+bot inventory-click 4 left
+wait 0.5
+bot expect cursor minecraft:water_bucket 1
+bot inventory-click 82 left
+wait 0.5
+bot inventory-click 39 left
+wait 0.5
+bot inventory-click 41 left
+wait 0.5
+bot inventory-close
+await-cmd 5 following entity data: "minecraft:water"$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:regulator_upgrade".fluid.id
+await-cmd 5 following entity data: 101s$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:regulator_upgrade".fraction
+await-cmd 5 following entity data: 42$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".marker
+bot use 1025 100 1025
+wait 0.5
+expect Transfer speed upgraded
+bot expect slot 36 minecraft:air 0
+await-cmd 5 following block data: 101s$ && data get block 1025 100 1025 refinedstorage_port.upgrades[0].components."minecraft:custom_data"."refinedstorage:regulator_upgrade".fraction
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+await-cmd 5 following block data: "minecraft:water"$ && data get block 1025 100 1025 refinedstorage_port.upgrades[0].components."minecraft:custom_data"."refinedstorage:regulator_upgrade".fluid.id
+bot hotbar 0
+bot use 1025 100 1025
+wait 0.5
+bot inventory-click 18 left
+wait 0.5
+bot inventory-close
+await-cmd 5 following entity data: 101s$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:regulator_upgrade".fraction
+await-cmd 5 following entity data: 42$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".marker
+bot use-item main
+wait 0.7
+bot inventory-click 5 left
+wait 0.5
+bot inventory-click 82 left
+wait 0.5
+bot inventory-click 4 left
+wait 0.5
+bot expect cursor minecraft:water_bucket 1
+bot inventory-click 82 left
+wait 0.5
+bot inventory-close
+await-cmd 5 following entity data: "minecraft:water_bucket"$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:regulator_upgrade".resource.id
+await-cmd 5 following entity data: 101s$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:regulator_upgrade".fraction
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop
