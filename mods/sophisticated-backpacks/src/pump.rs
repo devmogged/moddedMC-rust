@@ -242,27 +242,9 @@ fn fluid_trial(
     let mut trial = store.clone();
     let mut remaining = amount;
     for id in routes {
-        let bag = trial.bags.get_mut(id)?;
-        let cap = tank::capacity(bag, &bag.upgrades);
-        let mut rate = tank::max_in_out(bag);
-        for raw in bag.upgrades.iter_mut().flatten() {
-            let Some(mut tank) = tank::Tank::decode(raw) else {
-                continue;
-            };
-            let limit = remaining.min(rate);
-            let moved = if input {
-                tank.insert(fluid, limit, cap)
-            } else {
-                tank.extract(fluid, limit)
-            };
-            if moved != 0 {
-                *raw = tank.encode(raw)?;
-                remaining -= moved;
-                rate -= moved;
-            }
-            if remaining == 0 {
-                return Some((trial, amount));
-            }
+        remaining -= tank::transfer_bag(trial.bags.get_mut(id)?, fluid, remaining, input)?;
+        if remaining == 0 {
+            break;
         }
     }
     Some((trial, amount - remaining))
