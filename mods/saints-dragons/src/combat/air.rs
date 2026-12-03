@@ -719,12 +719,15 @@ pub(crate) fn route_motion(
     }
     let width = body.max[0] - body.min[0];
     let tolerance = 1.5 * (width * 2.0).sqrt().max(1.0);
+    let taking_off = view.on_ground;
+    let diving = diving && !taking_off;
+    let waypoint = flight_route::guide_descent(
+        world, mob, body, view, waypoint, dest, taking_off, diving, speed,
+    );
     let final_leg = length(offset(waypoint, dest)) < 0.1;
     let delta = offset(waypoint, view.position);
     let clear = |motion| flight_route::motion_clear(world, mob, body, view.position, motion);
     let direction = unit(delta);
-    let taking_off = view.on_ground;
-    let diving = diving && !taking_off;
     // Match the released controller's bounded lookahead, including while the
     // async search is pending. Do not fly blindly into an unconfirmed corridor.
     let lookahead = (6.0 + length(view.motion) * 8.0).clamp(6.0, 24.0);

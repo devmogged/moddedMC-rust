@@ -3,6 +3,19 @@
 #[path = "flight_raevyx.rs"]
 mod raevyx;
 
+pub(crate) fn corridor_clear(
+    world: World<'_>,
+    mut body: EntityBody,
+    at: [f64; 3],
+    from: [f64; 3],
+    to: [f64; 3],
+) -> bool {
+    let shift = offset(from, at);
+    body.min = add(body.min, shift);
+    body.max = add(body.max, shift);
+    raevyx::corridor(world, body, from, to)
+}
+
 use std::{
     collections::HashMap,
     sync::{Mutex, PoisonError},
