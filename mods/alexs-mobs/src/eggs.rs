@@ -9,6 +9,12 @@ use moddedmc_api::{
 
 const EGGS: &[(&str, &str, &str, &str)] = &[
     (
+        "alexsmobs:spawn_egg_centipede",
+        super::centipede::KIND,
+        "Cave Centipede Spawn Egg",
+        "minecraft:item/spider_spawn_egg",
+    ),
+    (
         "alexsmobs:spawn_egg_moose",
         super::moose::KIND,
         "Moose Spawn Egg",
@@ -545,6 +551,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                     | super::soul_vulture::KIND
                     | super::tiger::KIND
                     | super::froststalker::KIND
+                    | super::centipede::KIND
             ) {
             model
                 .strip_prefix("minecraft:item/")
@@ -569,6 +576,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                     | super::soul_vulture::KIND
                     | super::tiger::KIND
                     | super::froststalker::KIND
+                    | super::centipede::KIND
             )
         {
             native.bind(reg, id, kind)?;
@@ -620,6 +628,7 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
                 | super::soul_vulture::KIND
                 | super::tiger::KIND
                 | super::froststalker::KIND
+                | super::centipede::KIND
         )
     {
         return UseResult::Pass;
