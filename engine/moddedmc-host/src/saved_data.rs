@@ -2420,6 +2420,85 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "journaling not wired yet"]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn native_stacked_insert_crash_after_journal_replays_once() -> std::io::Result<()> {
+        use pumpkin_data::{item::Item, item_stack::ItemStack};
+        use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
+
+        let root = std::env::temp_dir().join(format!("mmc-native-stacked-{}", uuid::Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        let owner = "fixture:native_stacked";
+        let target = Target::Block {
+            dimension: "world".into(),
+            pos: [1, 64, 2],
+        };
+        let image = |counts: &[u8]| {
+            let mut tag = NbtCompound::new();
+            tag.put_string("id", "minecraft:chest".into());
+            tag.put_int("x", 1);
+            tag.put_int("y", 64);
+            tag.put_int("z", 2);
+            let items = counts.iter().enumerate().filter_map(|(slot, count)| {
+                let mut stack = ItemStack::new(*count, &Item::DIAMOND).to_nbt()?;
+                stack.put_byte("Slot", slot as i8);
+                Some(NbtTag::Compound(stack))
+            }).collect();
+            tag.put("Items", NbtTag::List(items));
+            tag
+        };
+        let before_tag = image(&[60, 62, 0]);
+        let after_tag = image(&[64, 64, 4]);
+        let before = Nbt::from(before_tag.clone()).write_canonical().to_vec();
+        let after = Nbt::from(after_tag.clone()).write_canonical().to_vec();
+        let transfer = Transfer {
+            id: uuid::Uuid::new_v4(),
+            edits: vec![
+                TransferEdit {
+                    target: Target::Archive(owner.into()),
+                    before: Some(vec![13]),
+                    after: Some(vec![3]),
+                },
+                TransferEdit {
+                    target: target.clone(),
+                    before: Some(before.clone()),
+                    after: Some(after.clone()),
+                },
+            ],
+        };
+        persist(&path, &HashMap::from([(owner.into(), vec![13])]))?;
+        let mut disk = DiskImages {
+            values: HashMap::from([(target.clone(), before.clone())]),
+            fail_after: Some(0),
+            ..DiskImages::default()
+        };
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut disk),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        let staged = decode(&std::fs::read(&path)?).unwrap();
+        assert_eq!(staged.get(owner), Some(&vec![3]));
+        assert_eq!(disk.read(&target).unwrap(), Some(before));
+        assert!(staged.contains_key(&super::transfer_key(transfer.id)));
+        saves().remove(&path);
+        disk.fail_after = None;
+        assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+        assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+        assert_eq!(disk.read(&target).unwrap(), Some(after));
+        assert_eq!(disk.writes, 1);
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut disk),
+            TransferOutcome::Rejected(ReplayError::Stale)
+        );
+        let settled = decode(&std::fs::read(&path)?).unwrap();
+        assert_eq!(settled, HashMap::from([(owner.into(), vec![3])]));
+        assert_eq!(13 + 60 + 62, 3 + 64 + 64 + 4);
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn item_routes_recover_at_each_external_publication_boundary() -> std::io::Result<()> {
         // Each image starts with a resource count; a second player byte
