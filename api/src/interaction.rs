@@ -327,6 +327,8 @@ pub enum InteractionExtension {
     HandArchiveTransaction,
     /// `Interaction::on_use_living`.
     LivingItemUse,
+    /// Timed item use with elapsed ticks and per-tick callbacks.
+    ItemUseStages,
 }
 
 /// Called before vanilla block growth; a true result handles the application.
@@ -984,6 +986,15 @@ pub enum ItemUsePhase {
     Release,
 }
 
+/// Opt-in timed-use stages, including the per-tick callback.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ItemUseStagePhase {
+    Start,
+    Tick,
+    Finish,
+    Release,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ItemUseResult {
     Pass,
@@ -991,7 +1002,7 @@ pub enum ItemUseResult {
     Start(u16),
 }
 
-pub struct ItemUse<'a> {
+pub struct ItemUse<'a, P = ItemUsePhase> {
     pub world: World<'a>,
     pub player: Option<Entity<'a>>,
     pub stack: Stack<'a>,
@@ -1000,7 +1011,7 @@ pub struct ItemUse<'a> {
     pub hit: [f64; 3],
     pub creative: bool,
     pub main_hand: bool,
-    pub phase: ItemUsePhase,
+    pub phase: P,
     raw_player: abi::EntityRef,
     api: InterfacePrefix<abi::InteractionV1>,
 }
@@ -1037,7 +1048,9 @@ impl ItemUse<'_> {
             _ => ItemUseResult::Pass,
         }
     }
+}
 
+impl<P> ItemUse<'_, P> {
     /// Show a status message to this player. Older hosts omit the message.
     pub fn action_bar(&self, text: &str) {
         action_bar(self.api, self.raw_player, text);
@@ -1058,6 +1071,39 @@ fn action_bar(api: InterfacePrefix<abi::InteractionV1>, player: abi::EntityRef, 
 
 type TimedItemUseCallback = fn(&mut ItemUse<'_>) -> ItemUseResult;
 static TIMED_ITEM_USE: OnceLock<TimedItemUseCallback> = OnceLock::new();
+type ItemUseStagesCallback = fn(&mut ItemUse<'_, ItemUseStagePhase>, u16) -> ItemUseResult;
+static ITEM_USE_STAGES: OnceLock<ItemUseStagesCallback> = OnceLock::new();
+
+unsafe extern "C" fn item_use_stages(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    other_hand: abi::StackRef,
+    context: *const abi::ItemUseContext,
+    elapsed_ticks: u16,
+) -> i32 {
+    let Some(callback) = ITEM_USE_STAGES.get().copied() else {
+        return 0;
+    };
+    // SAFETY: the host supplies live handles for this synchronous callback.
+    unsafe {
+        dispatch_item_use_phase(
+            world,
+            player,
+            stack,
+            other_hand,
+            context,
+            |phase| match phase {
+                abi::ITEM_USE_START => Some(ItemUseStagePhase::Start),
+                abi::ITEM_USE_TICK => Some(ItemUseStagePhase::Tick),
+                abi::ITEM_USE_FINISH => Some(ItemUseStagePhase::Finish),
+                abi::ITEM_USE_RELEASE => Some(ItemUseStagePhase::Release),
+                _ => None,
+            },
+            |item| callback(item, elapsed_ticks),
+        )
+    }
+}
 
 unsafe extern "C" fn item_use(
     world: abi::WorldRef,
@@ -1084,6 +1130,34 @@ pub unsafe fn dispatch_item_use(
     context: *const abi::ItemUseContext,
     callback: fn(&mut ItemUse<'_>) -> ItemUseResult,
 ) -> i32 {
+    // SAFETY: all handles and the context are live for this call.
+    unsafe {
+        dispatch_item_use_phase(
+            world,
+            player,
+            stack,
+            other_hand,
+            context,
+            |phase| match phase {
+                abi::ITEM_USE_START => Some(ItemUsePhase::Start),
+                abi::ITEM_USE_FINISH => Some(ItemUsePhase::Finish),
+                abi::ITEM_USE_RELEASE => Some(ItemUsePhase::Release),
+                _ => None,
+            },
+            callback,
+        )
+    }
+}
+
+unsafe fn dispatch_item_use_phase<P>(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    other_hand: abi::StackRef,
+    context: *const abi::ItemUseContext,
+    phase: impl FnOnce(u8) -> Option<P>,
+    callback: impl FnOnce(&mut ItemUse<'_, P>) -> ItemUseResult,
+) -> i32 {
     guard("item use", 0, || {
         // SAFETY: the host borrows the context for this callback.
         let (Some(&api), Some(world), Some(context)) =
@@ -1093,11 +1167,8 @@ pub unsafe fn dispatch_item_use(
         else {
             return 0;
         };
-        let phase = match context.phase {
-            abi::ITEM_USE_START => ItemUsePhase::Start,
-            abi::ITEM_USE_FINISH => ItemUsePhase::Finish,
-            abi::ITEM_USE_RELEASE => ItemUsePhase::Release,
-            _ => return 0,
+        let Some(phase) = phase(context.phase) else {
+            return 0;
         };
         let borrow = |raw| Stack {
             raw,
@@ -1267,6 +1338,10 @@ impl Interaction {
             InteractionExtension::LivingItemUse => (
                 std::mem::offset_of!(abi::InteractionV1, on_use_living),
                 "moddedmc:interaction.living_item_use",
+            ),
+            InteractionExtension::ItemUseStages => (
+                std::mem::offset_of!(abi::InteractionV1, on_item_use_stages),
+                "moddedmc:interaction.item_use_stages",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1465,6 +1540,24 @@ impl Interaction {
         // SAFETY: the table size was checked and the registrar is live.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_item_use).read())(reg.reg, item_use)
+        })
+    }
+
+    /// Handle all timed-use stages instead of registering on_item_use.
+    /// The second callback argument is elapsed server ticks (zero on start).
+    pub fn on_item_use_stages(
+        self,
+        reg: &mut Registry<'_>,
+        callback: ItemUseStagesCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::ItemUseStages)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        ITEM_USE_STAGES
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the registrar is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_item_use_stages).read())(reg.reg, item_use_stages)
         })
     }
 

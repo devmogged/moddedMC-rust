@@ -35,7 +35,7 @@ use pumpkin_util::{
     math::{position::BlockPos, vector3::Vector3},
 };
 
-use crate::content::{item_use_callback, use_on_block_callbacks};
+use crate::content::{ItemUseCallback, item_use_callback, use_on_block_callbacks};
 use pumpkin_world::clip::{ClipBlock, ClipContext, ClipFluid};
 
 pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
@@ -76,7 +76,51 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     compare_hand_entity,
     stack_write_journaled: crate::player_transactions::compare_borrowed_stack_archive,
     on_use_living: crate::content::on_use_living,
+    on_item_use_stages: crate::content::on_item_use_stages,
 };
+
+fn timed_use_matches(
+    expected: &ItemStack,
+    held: &ItemStack,
+    original_slot: u8,
+    selected_slot: u8,
+) -> bool {
+    (original_slot == u8::MAX || original_slot == selected_slot)
+        && !held.is_empty()
+        && held.item_count == expected.item_count
+        && held.are_items_and_components_equal(expected)
+}
+
+fn elapsed_use_ticks(duration: i32, remaining: i32, tick: bool) -> u16 {
+    u16::try_from(
+        duration
+            .saturating_sub(remaining)
+            .saturating_add(i32::from(tick))
+            .clamp(0, i32::from(u16::MAX)),
+    )
+    .unwrap_or_default()
+}
+
+#[cfg(test)]
+#[test]
+fn timed_use_stages_track_elapsed_and_reject_replaced_hands() {
+    let original = ItemStack::new(1, &Item::PAPER);
+    let replacement = ItemStack::new(1, &Item::BONE_MEAL);
+    assert!(timed_use_matches(&original, &original, 2, 2));
+    assert!(!timed_use_matches(&original, &original, 2, 3));
+    assert!(!timed_use_matches(&original, &replacement, 2, 2));
+    assert!(!timed_use_matches(
+        &original,
+        &ItemStack::new(2, &Item::PAPER),
+        2,
+        2
+    ));
+    assert!(timed_use_matches(&original, &original, u8::MAX, 3));
+    assert_eq!(elapsed_use_ticks(20, 20, false), 0);
+    assert_eq!(elapsed_use_ticks(20, 20, true), 1);
+    assert_eq!(elapsed_use_ticks(20, 12, false), 8);
+    assert_eq!(elapsed_use_ticks(20, 1, true), 20);
+}
 
 #[derive(Default)]
 pub struct PreActions {
@@ -731,12 +775,30 @@ impl ItemBehaviour for ItemUse {
             return false;
         };
         let inventory = player.inventory();
-        let selected = usize::from(inventory.get_selected_slot());
+        let selected_slot = inventory.get_selected_slot();
+        let selected = usize::from(selected_slot);
         let mut held = inventory.get_stack_in_hand(hand);
         let start = matches!(event, ContentItemUse::Start { .. });
-        if !held.are_items_and_components_equal(expected) {
+        let tick = matches!(event, ContentItemUse::Tick);
+        let living = &player.living_entity;
+        let ordering = std::sync::atomic::Ordering::Relaxed;
+        if !held.are_items_and_components_equal(expected)
+            || (!start
+                && !timed_use_matches(
+                    expected,
+                    &held,
+                    living.content_use_slot.load(ordering),
+                    selected_slot,
+                ))
+        {
             // A moved or replaced stack must never complete against its replacement.
+            if tick {
+                living.clear_active_hand();
+            }
             return !start;
+        }
+        if tick && matches!(callback, ItemUseCallback::Legacy(_)) {
+            return false;
         }
         if start
             && player
@@ -782,6 +844,16 @@ impl ItemBehaviour for ItemUse {
             }
             ContentItemUse::Finish => (abi::ITEM_USE_FINISH, [0.0; 3]),
             ContentItemUse::Release => (abi::ITEM_USE_RELEASE, [0.0; 3]),
+            ContentItemUse::Tick => (abi::ITEM_USE_TICK, [0.0; 3]),
+        };
+        let elapsed = if start {
+            0
+        } else {
+            elapsed_use_ticks(
+                living.item_use_duration.load(ordering),
+                living.item_use_time.load(ordering),
+                tick,
+            )
         };
         let context = abi::ItemUseContext {
             item: Str::new(held.item.registry_key.as_bytes()),
@@ -800,17 +872,27 @@ impl ItemBehaviour for ItemUse {
             |held, other| {
                 // SAFETY: both stacks are disjoint locals and the other values are borrowed for this call.
                 unsafe {
-                    callback(
-                        ptr::from_ref(world.as_ref()).cast(),
-                        ptr::from_ref(&entity).cast(),
-                        held.cast(),
-                        other.cast(),
-                        &raw const context,
-                    )
+                    match callback {
+                        ItemUseCallback::Legacy(callback) => callback(
+                            ptr::from_ref(world.as_ref()).cast(),
+                            ptr::from_ref(&entity).cast(),
+                            held.cast(),
+                            other.cast(),
+                            &raw const context,
+                        ),
+                        ItemUseCallback::Stages(callback) => callback(
+                            ptr::from_ref(world.as_ref()).cast(),
+                            ptr::from_ref(&entity).cast(),
+                            held.cast(),
+                            other.cast(),
+                            &raw const context,
+                            elapsed,
+                        ),
+                    }
                 }
             },
         );
-        if result == 0 {
+        if result == 0 && !committed {
             return committed;
         }
         if !committed
@@ -833,6 +915,19 @@ impl ItemBehaviour for ItemUse {
             player
                 .living_entity
                 .set_active_hand(hand, held, i32::from(ticks));
+            if hand == Hand::Right {
+                living.content_use_slot.store(selected_slot, ordering);
+            }
+        } else if tick {
+            let current = inventory.get_stack_in_hand(hand);
+            if current.is_empty() || current.item.id != expected.item.id {
+                living.clear_active_hand();
+            } else {
+                *living
+                    .item_in_use
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(current);
+            }
         }
         true
     }
