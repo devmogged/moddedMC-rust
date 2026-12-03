@@ -147,8 +147,15 @@ Do not report any tests run until their actual output is inspected.
   rejects spectators. `RecruitWanderGoal` records its current origin on start,
   uses a 20-block land restriction and chooses new destinations every 200–249
   ticks. The port retains a separate transient wander origin and the saved
-  hold/return anchor. Its deterministic planar destinations are a fallback
-  for the source's terrain-aware random positions. Hold orders reserve the
+  hold/return anchor. Ground wandering samples up to ten horizontal offsets
+  within the source's 10-block search range, with a one-block step allowance.
+  It checks sturdy ground, dry collision-free feet and head cells, and
+  navigation acceptance before choosing a destination; unavailable cells
+  are rejected. The 20-block leash and 200–249-tick cadence remain intact.
+  This is a conservative approximation to vanilla LandRandomPos
+  (`RecruitWanderGoal.java:58–60,73–89,101–110`); vanilla path-malus scoring,
+  the larger water-escape search and captain sailing are not implemented.
+  Hold orders reserve the
   movement goal at the post and correct displacement at the source's squared
   distance threshold of 0.3 (`RecruitHoldPosGoal.java:26–46`). Melee target
   acquisition and pursuit stay strictly within squared distance 400 of the
