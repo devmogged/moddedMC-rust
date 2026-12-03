@@ -1636,6 +1636,14 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
                         )
                     }),
             },
+            if kind == "saintsdragons:ignivorus" {
+                crate::EFFECTS
+                    .get()
+                    .and_then(|e| e.fall_distance(mob))
+                    .unwrap_or(0.0)
+            } else {
+                0.0
+            },
         ) {
             if kind == "saintsdragons:ignivorus" && crate::rider_flight::airborne(mob.id(), now) {
                 crate::combat_ignivorus::enforce_primary_melee_for_flight(mob);
