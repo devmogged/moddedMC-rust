@@ -83,6 +83,14 @@ acceptance ledger for artifact hashes and limitations. Native world fluids,
 optional compatibility recipes, exact client presentation and Java oracle
 comparisons remain open. No added states (378/400).
 
+W1 relay acceptance: a fresh/restart scenario verifies the horizontal
+relay's separate input and output connections, wrong-side redstone
+rejection, exact 5000 FE delivery when powered, empty source and network
+buffers, and power removal after a second restart. No added states.
+The wall-mounted fixture also verifies top/bottom power, horizontal
+power rejection, 5000 FE transfer and persistence. Graphical presentation
+remains a separate check.
+
 Branch: `ws/create-addons`. Survey date: 2026-11-20. The target server is Java 26.3; versions below are the **mod's own latest available releases**, even when built for another Minecraft version. Work in a separate `.mmc` crate for each addon. The Create host is provided by `mods/create`, and WS-0 owns the shared ABI and inter-mod services.
 
 ## M0: addon inventory and dependencies
