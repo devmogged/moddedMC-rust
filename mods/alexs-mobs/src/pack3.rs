@@ -1767,6 +1767,26 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
     if !click.creative {
         click.stack.shrink(1);
     }
+    if kind == KANGAROO
+        && let (Ok(fx), Some(view)) = (moddedmc_api::effects::require(), mob.view())
+    {
+        // EntityKangaroo.java:225–235: every taming feeding emits EAT and horse eat.
+        let baby = mobs::require_lifecycle()
+            .ok()
+            .and_then(|l| l.age(mob))
+            .is_some_and(|age| age < 0);
+        let pitch = if baby { 1.5 } else { 1.0 }
+            + (super::random(1000) as f32 - super::random(1000) as f32) * 0.0002;
+        fx.emit_game_event(click.world, "minecraft:eat", view.position, Some(mob.id()));
+        fx.play_sound(
+            click.world,
+            view.position,
+            "minecraft:entity.horse.eat",
+            moddedmc_api::effects::SOUND_NEUTRAL,
+            1.,
+            pitch,
+        );
+    }
     if success {
         mobs.make_persistent(mob);
     }
