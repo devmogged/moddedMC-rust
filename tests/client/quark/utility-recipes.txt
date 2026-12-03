@@ -1,0 +1,161 @@
+# CLIENT-CHECKS #270: utility recipes, real survival crafting UI.
+# Recipe-book auto-unlock/chooser and furnace timing remain independent checks.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+start
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock 0 150 0 minecraft:crafting_table
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client teleport {"pos":[0.5,150,-2.5]}
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,0.5]}
+
+# bent-bread
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:wheat 3
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bread"}
+client screenshot {"name":"utility-bent-bread"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:bread 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:wheat 0
+expect No items were found
+
+# easy-sticks
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_log 2
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":16}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stick"}
+client screenshot {"name":"utility-easy-sticks"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:stick 0
+expect Found 16 matching item
+cmd clear TestClient minecraft:oak_log 0
+expect No items were found
+
+# coral-fan
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:brain_coral_fan 1
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:pink_dye"}
+client screenshot {"name":"utility-coral-fan"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:pink_dye 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:brain_coral_fan 0
+expect No items were found
+
+# dispenser
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:dropper 1
+cmd item replace entity TestClient hotbar.1 with minecraft:bow 1
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":38,"button":0}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:dispenser"}
+client screenshot {"name":"utility-dispenser"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:dispenser 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:dropper 0
+expect No items were found
+cmd clear TestClient minecraft:bow 0
+expect No items were found
+
+# chest-boat
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_planks 5
+cmd item replace entity TestClient hotbar.1 with minecraft:chest 1
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 slot_click {"slot":37,"button":0}
+client-step 10 slot_click {"slot":1,"button":1}
+client-step 10 slot_click {"slot":3,"button":1}
+client-step 10 slot_click {"slot":4,"button":1}
+client-step 10 slot_click {"slot":5,"button":1}
+client-step 10 slot_click {"slot":6,"button":1}
+client-step 10 slot_click {"slot":38,"button":0}
+client-step 10 slot_click {"slot":2,"button":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/index","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_chest_boat"}
+client screenshot {"name":"utility-chest-boat"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:oak_chest_boat 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:oak_planks 0
+expect No items were found
+cmd clear TestClient minecraft:chest 0
+expect No items were found
+
+client assert_no_render_errors
+client disconnect
+stop
