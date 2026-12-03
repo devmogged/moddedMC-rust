@@ -93,6 +93,7 @@ pub enum EntitiesExtension {
     PlayerActivity,
     ItemExplosionImmunity,
     MountedTeleport,
+    JournaledData,
     JournaledDiscard,
 }
 
@@ -597,6 +598,10 @@ impl Entities {
             EntitiesExtension::MountedTeleport => (
                 std::mem::offset_of!(abi::EntitiesV1, teleport_with_passengers),
                 "moddedmc:entities.teleport_with_passengers",
+            ),
+            EntitiesExtension::JournaledData => (
+                std::mem::offset_of!(abi::EntitiesV1, compare_data_archive),
+                "moddedmc:entities.compare_data_archive",
             ),
             EntitiesExtension::JournaledDiscard => (
                 std::mem::offset_of!(abi::EntitiesV1, discard_journaled),
@@ -1179,6 +1184,39 @@ impl Entity<'_> {
                 self.raw,
                 abi::Str::new(key.as_bytes()),
                 abi::Str::new(nbt),
+            )
+        }
+    }
+
+    /// Atomically replace custom entity NBT and a registered, durably saved archive.
+    /// Empty entity NBT denotes absence; empty archive bytes are a present value.
+    /// Both owners must change. The caller owns item conservation in both images.
+    /// Needs `EntitiesExtension::JournaledData`.
+    pub fn compare_data_archive(
+        self,
+        key: &str,
+        expected: &[u8],
+        replacement: &[u8],
+        archive: crate::saved_data::Key,
+        archive_expected: &[u8],
+        archive_replacement: &[u8],
+    ) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, compare_data_archive))
+        else {
+            return false;
+        };
+        // SAFETY: the entity and all input slices are borrowed for this synchronous call.
+        unsafe {
+            ((&raw const (*api).compare_data_archive).read())(
+                self.raw,
+                abi::Str::new(key.as_bytes()),
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+                archive.0,
+                abi::Str::new(archive_expected),
+                abi::Str::new(archive_replacement),
             )
         }
     }
