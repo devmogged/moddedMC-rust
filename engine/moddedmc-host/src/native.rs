@@ -152,13 +152,14 @@ pub fn load_all(dir: &Path, mut on_loaded: impl FnMut(Native, bool) -> bool) -> 
                     path.display()
                 );
                 if let Some(resources) = resources {
-                    if resources.join("data").is_dir() || resources.join("pack.mcmeta").is_file() {
+                    let has_data = resources.join("data").is_dir();
+                    if has_data || resources.join("pack.mcmeta").is_file() {
                         pumpkin_core::data::datapack::register_builtin_datapack(
                             format!("mod/{}", module.id),
                             resources.clone(),
                         );
                     }
-                    if resources.join("assets").is_dir() {
+                    if has_data || resources.join("assets").is_dir() {
                         crate::content_pack::add_asset_root(resources);
                     }
                 }
