@@ -1330,7 +1330,10 @@ mod tests {
             let owner_after = archive_image(owner_new);
             let cell_before = cell_image("fixture:container", Some(2));
             let cell_after = cell_image(destination, cell_new);
-            persist(&path, &HashMap::from([(owner.into(), owner_before.clone())]))?;
+            persist(
+                &path,
+                &HashMap::from([(owner.into(), owner_before.clone())]),
+            )?;
             let mut disk = DiskImages {
                 values: HashMap::from([(target.clone(), cell_before.clone())]),
                 fail_after: Some(0),
@@ -1349,19 +1352,34 @@ mod tests {
             let mut stale = archive.clone();
             stale.before = Some(archive_image(1));
             assert_eq!(
-                crate::content::commit_content_entity_replacement(&path, stale, cell.clone(), &mut disk),
+                crate::content::commit_content_entity_replacement(
+                    &path,
+                    stale,
+                    cell.clone(),
+                    &mut disk
+                ),
                 TransferOutcome::Rejected(ReplayError::Stale)
             );
             let mut stale = cell.clone();
             stale.before = Some(cell_image("fixture:container", Some(1)));
             assert_eq!(
-                crate::content::commit_content_entity_replacement(&path, archive.clone(), stale, &mut disk),
+                crate::content::commit_content_entity_replacement(
+                    &path,
+                    archive.clone(),
+                    stale,
+                    &mut disk
+                ),
                 TransferOutcome::Rejected(ReplayError::Stale)
             );
             assert_eq!(decode(&std::fs::read(&path)?).unwrap()[owner], owner_before);
             assert_eq!(disk.read(&target), Ok(Some(cell_before.clone())));
             assert_eq!(
-                crate::content::commit_content_entity_replacement(&path, archive.clone(), cell.clone(), &mut disk),
+                crate::content::commit_content_entity_replacement(
+                    &path,
+                    archive.clone(),
+                    cell.clone(),
+                    &mut disk
+                ),
                 TransferOutcome::CommittedPending(ReplayError::Unavailable)
             );
             let staged = decode(&std::fs::read(&path)?).unwrap();
@@ -1379,7 +1397,12 @@ mod tests {
             assert_eq!(super::recover_transfers(&path, &mut restarted), Ok(()));
             assert_eq!(restarted.writes, 1);
             assert_eq!(
-                crate::content::commit_content_entity_replacement(&path, archive, cell, &mut restarted),
+                crate::content::commit_content_entity_replacement(
+                    &path,
+                    archive,
+                    cell,
+                    &mut restarted
+                ),
                 TransferOutcome::Rejected(ReplayError::Stale)
             );
             let settled = decode(&std::fs::read(&path)?).unwrap();
