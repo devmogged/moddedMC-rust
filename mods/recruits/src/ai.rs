@@ -376,6 +376,32 @@ fn effective_melee_damage(state: &Recruit) -> f32 {
         * state.attack_multiplier()
 }
 
+// AbstractRecruitEntity.java:1534-1560. Existing effects are left alone,
+// including effects from other sources or the previous morale band.
+fn morale_effects(morale: u8) -> &'static [(&'static str, u8)] {
+    match morale {
+        0..=19 => &[
+            ("minecraft:weakness", 3),
+            ("minecraft:slowness", 2),
+            ("minecraft:nausea", 1),
+        ],
+        20..=39 => &[("minecraft:weakness", 1), ("minecraft:slowness", 1)],
+        90..=100 => &[("minecraft:strength", 0), ("minecraft:resistance", 0)],
+        _ => &[],
+    }
+}
+
+pub(crate) fn apply_morale_effects(mob: Entity<'_>, state: &Recruit) {
+    let Some(effects) = crate::EFFECTS.get() else {
+        return;
+    };
+    for &(id, amplifier) in morale_effects(state.morale) {
+        if effects.has_effect(mob, id) == Some(false) {
+            let _ = effects.add_effect_with_flags(mob, id, 200, amplifier, false, false, true);
+        }
+    }
+}
+
 fn line_of_sight(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
     let delta = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
     let distance = delta.iter().map(|value| value * value).sum::<f64>().sqrt();
@@ -530,8 +556,10 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     .health(mob)
                     .is_some_and(|(health, maximum)| health >= maximum * 0.85);
                 let morale_changed = next.update_morale(healthy);
-                if next.needs_interval() || morale_changed {
-                    let _ = mobs.set_state(mob, &next.encode());
+                let changed = next.needs_interval() || morale_changed;
+                if (!changed || mobs.set_state(mob, &next.encode())) && state.class != Class::Noble
+                {
+                    apply_morale_effects(mob, &next);
                 }
             }
             if tick_count().is_multiple_of(50)
@@ -871,8 +899,17 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                         let kill_level = victim.is_some_and(|id| next.reward_kill(id));
                         let swing_level = next.reward_melee_attempt();
                         let _ = crate::units::wear_main_hand(&mut next);
-                        if mobs.set_state(mob, &next.encode()) && (kill_level || swing_level) {
-                            let _ = mobs.heal(mob, 10.);
+                        if mobs.set_state(mob, &next.encode()) {
+                            if next.morale < 100
+                                || state.morale < 100
+                                || victim.is_some()
+                                || swing_level
+                            {
+                                apply_morale_effects(mob, &next);
+                            }
+                            if kill_level || swing_level {
+                                let _ = mobs.heal(mob, 10.);
+                            }
                         }
                     }
                 }
@@ -1247,6 +1284,32 @@ mod tests {
             wander_destination(home, [151.5, 64., 0.5], 123, true, |_| false, |_| true),
             None
         );
+    }
+
+    #[test]
+    fn morale_effects_match_source_bands_and_amplifiers() {
+        // AbstractRecruitEntity.java:1534-1560.
+        assert_eq!(
+            morale_effects(0),
+            &[
+                ("minecraft:weakness", 3),
+                ("minecraft:slowness", 2),
+                ("minecraft:nausea", 1)
+            ]
+        );
+        assert_eq!(morale_effects(19), morale_effects(0));
+        assert_eq!(
+            morale_effects(20),
+            &[("minecraft:weakness", 1), ("minecraft:slowness", 1)]
+        );
+        assert_eq!(morale_effects(39), morale_effects(20));
+        assert!(morale_effects(40).is_empty());
+        assert!(morale_effects(89).is_empty());
+        assert_eq!(
+            morale_effects(90),
+            &[("minecraft:strength", 0), ("minecraft:resistance", 0)]
+        );
+        assert_eq!(morale_effects(100), morale_effects(90));
     }
 
     #[test]

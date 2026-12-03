@@ -11,10 +11,11 @@ or art is redistributed.
 The source module contains:
 
 - `src/model.rs`: all 12 active upstream entity IDs; six worksite IDs;
-  source default emerald hire prices; versioned binary record (`RC\x04`,
+  source default emerald hire prices; versioned binary record (`RC\x05`,
   85-byte base + bounded original villager NBT + six length-prefixed equipment
-  slots; version 4 adds one byte for the plain-arrow reserve). Version-2 and
-  version-3 records remain readable. Owner/group, movement/combat
+  slots; version 4 adds one byte for the plain-arrow reserve, version 5 adds
+  fractional hunger and morale bytes). Versions 2–4 remain readable.
+  Owner/group, movement/combat
   states, anchor, XP/levels, kills, morale, hunger, upkeep, banner color and
   complete item-stack NBT persist through restart. Known-invalid versions,
   enums, coordinates, equipment lengths and record lengths fail closed.
@@ -143,8 +144,10 @@ Do not report any tests run until their actual output is inspected.
   counter, raises the level up to 20, restores five morale and heals ten
   health after state persistence, even at the level cap
   (AbstractRecruitEntity.java:891–903,1421–1430,1630–1642,1806–1845).
-  Fractional swing hunger/morale, level attribute buffs, cost recalculation
-  and native level-up sound remain unported.
+  Each attempted melee swing also costs 0.1 hunger and adds 0.25 morale,
+  including failed damage attempts. Both fractions survive reloads
+  (AbstractRecruitEntity.java:1425–1429). Level attribute buffs, cost
+  recalculation and native level-up sound remain unported.
 
 - Owned recruits now lose morale when unsaturated (hunger below 90 and
   morale above 35), lose two additional points when starving (hunger at most
@@ -153,14 +156,19 @@ Do not report any tests run until their actual output is inspected.
   Nobles are exempt. The loaded guard checks morale before hunger every
   1,200 ticks (AbstractRecruitEntity.java:1509–1532,1622–1628;
   RecruitEatGoal.java:28–35). Hunger still aggregates the source's fractional
-  per-second decrease into whole points per minute; native morale potion
-  effects and inventory eating remain separate gaps.
+  per-second decrease into whole points per minute. Morale changes during
+  combat, feeding, manual payment and the periodic owned-unit update apply
+  the source's 200-tick native weakness, slowness, nausea, strength and
+  resistance bands (AbstractRecruitEntity.java:840–843,1534–1560), without
+  replacing effects already present. Explicit melee damage still uses the
+  port's morale multiplier; native effect application is not exact damage
+  calculation parity. Inventory eating remains a separate gap.
 - Direct owner feeding now accepts native food components instead of only
   bread and cooked beef, excluding the source default blacklist (poisonous
   potato, spider eye and pufferfish). Healing uses saturation; hunger below
   90 increases by five times nutrition plus saturation, capped at 100.
-  Hunger and the source 2.5-point morale gain round to whole points in the
-  existing state format. This is still manual feeding, not inventory-driven
+  Hunger is stored to tenths and the source 2.5-point morale gain is
+  preserved exactly. This is still manual feeding, not inventory-driven
   eating or synchronized item-use animation. See AbstractRecruitEntity.java:
   2296–2303, RecruitsServerConfig.java:97–98 and RecruitEatGoal.java:79–100.
 - `AbstractRecruitEntity.shouldAttackOnNeutral` allows monsters; the port
@@ -200,7 +208,7 @@ Do not report any tests run until their actual output is inspected.
   that boundary are released. Return retains its separate 1.5-block tolerance.
 - Equipment records encode full stack NBT, not just armor values; their six
   slots and original-villager snapshot fit within the 64 KiB host state limit
-  (60,000 + 6 × 512 + 98 bytes). The crash scenario now verifies an equipped
+  (60,000 + 6 × 512 + 100 bytes). The crash scenario now verifies an equipped
   item with a damage component can be returned intact after reloading.
 - Reproduction of the generic save barrier issue: on the integration base
   `14e55057`, `recruits-recruit-crash-checkpoint.txt` confirmed recruitment,
