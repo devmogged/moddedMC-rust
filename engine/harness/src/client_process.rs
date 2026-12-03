@@ -75,6 +75,14 @@ impl Drop for OwnedLauncher {
     }
 }
 
+#[cfg_attr(
+    not(windows),
+    expect(
+        clippy::missing_const_for_fn,
+        clippy::needless_pass_by_ref_mut,
+        reason = "no-op off Windows"
+    )
+)]
 fn hide_console(command: &mut Command) {
     #[cfg(windows)]
     {
