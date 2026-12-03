@@ -3332,6 +3332,13 @@ pub type ItemOutputFn = unsafe extern "C" fn(
     out: Sink,
 ) -> bool;
 
+/// Emit each occupied output slot ID as the sink key with an empty payload.
+pub type ItemOutputCandidatesFn =
+    unsafe extern "C" fn(world: WorldRef, position: Pos, state: u32, face: u8, out: Sink);
+
+/// Sparse slot IDs are bounded to keep one enumeration below 1 MiB.
+pub const MAX_SPARSE_ITEM_OUTPUT_SLOTS: u32 = 1 << 18;
+
 #[repr(C)]
 pub struct ItemInputV1 {
     pub size: usize,
@@ -3339,6 +3346,8 @@ pub struct ItemInputV1 {
     pub add: unsafe extern "C" fn(reg: Reg, block: Str, receive: ItemInputFn) -> i32,
     pub add_output:
         unsafe extern "C" fn(reg: Reg, block: Str, slots: u32, take: ItemOutputFn) -> i32,
+    pub add_output_candidates:
+        unsafe extern "C" fn(reg: Reg, block: Str, candidates: ItemOutputCandidatesFn) -> i32,
 }
 
 pub const TAGS: &str = "moddedmc:tags";
