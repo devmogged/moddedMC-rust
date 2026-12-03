@@ -2946,6 +2946,23 @@ pub struct ContainerTransferV1 {
 
 pub const PLAYER_ITEM_TRANSACTION: &str = "moddedmc:player_item_transaction";
 
+pub const CONTAINER_ARCHIVE_INSERT: &str = "moddedmc:container_archive_insert";
+
+/// Durable insertion of an exact offered stack from a registered archive.
+#[repr(C)]
+pub struct ContainerArchiveInsertV1 {
+    pub size: usize,
+    pub insert: unsafe extern "C" fn(
+        world: WorldRef,
+        destination: Pos,
+        face: u8,
+        slot: u32,
+        expected: Str,
+        offered: Str,
+        archive: *const OutputArchiveEdit,
+    ) -> bool,
+}
+
 /// Before native item pickup or a survival block pick with no matching slot.
 pub const ITEM_TRANSFER_HOOKS: &str = "moddedmc:item_transfer_hooks";
 pub type ItemPickupFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str) -> bool;

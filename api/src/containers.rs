@@ -284,3 +284,48 @@ impl Transfers {
         }
     }
 }
+
+/// Opt-in durable insertion from a registered saved-data owner.
+#[derive(Clone, Copy)]
+pub struct ArchiveInsert(&'static abi::ContainerArchiveInsertV1);
+
+pub fn require_archive_insert() -> Result<ArchiveInsert, InterfaceUnavailable> {
+    // SAFETY: this is the published complete V1 table.
+    unsafe { crate::require_interface(abi::CONTAINER_ARCHIVE_INSERT, 1) }.map(ArchiveInsert)
+}
+
+impl ArchiveInsert {
+    /// Insert the entire offered stack into the exact destination preimage.
+    /// An empty expected slice denotes an empty slot. The archive replacement
+    /// must debit the offered stack; do not write the archive separately.
+    #[allow(clippy::too_many_arguments)]
+    pub fn insert(
+        self,
+        world: World<'_>,
+        destination: (Pos, u8, u32),
+        expected: &[u8],
+        offered: &[u8],
+        key: crate::saved_data::Key,
+        archive_before: Option<&[u8]>,
+        archive_after: &[u8],
+    ) -> bool {
+        let archive = abi::OutputArchiveEdit {
+            key: key.0,
+            expected_present: archive_before.is_some(),
+            expected: abi::Str::new(archive_before.unwrap_or_default()),
+            replacement: abi::Str::new(archive_after),
+        };
+        // SAFETY: the world, stack bytes and archive descriptor live through the call.
+        unsafe {
+            (self.0.insert)(
+                world.raw(),
+                destination.0,
+                destination.1,
+                destination.2,
+                abi::Str::new(expected),
+                abi::Str::new(offered),
+                &raw const archive,
+            )
+        }
+    }
+}
