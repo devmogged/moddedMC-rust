@@ -693,12 +693,13 @@ pub fn show(
     let Some(snapshot) = world.entity_snapshot(site) else {
         return false;
     };
-    let role = if opened.wireless() {
-        Role::Controller
-    } else {
-        Role::Grid
-    };
-    if !blocks::node(api.content, snapshot.state).is_some_and(|node| node.role == role) {
+    if !blocks::node(api.content, snapshot.state).is_some_and(|node| {
+        if opened.wireless() {
+            node.role == Role::Controller
+        } else {
+            matches!(node.role, Role::Grid | Role::CraftingGrid)
+        }
+    }) {
         return false;
     }
     let Some(mut records) = aggregate(api, world, site) else {
