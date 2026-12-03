@@ -1,6 +1,6 @@
 //! Direct enchanting and template processing using the released
 //! active-operation snapshot and completion-only XP debit.
-use crate::{enchanting, legacy_enchantments as legacy};
+use crate::{effective_enchantments, enchanting, modern_registry};
 use fastnbt::Value;
 use moddedmc_api::{
     Menu, MenuButton, Player, Pos,
@@ -60,18 +60,16 @@ fn level(data: &Tag) -> i32 {
     int(data, LEVEL).unwrap_or(0).clamp(0, max_level(true))
 }
 fn is_blank(stack: &Tag) -> bool {
-    id(stack).is_some_and(legacy::enchantable)
+    id(stack)
+        .and_then(effective_enchantments::item_enchantability)
+        .is_some_and(|n| n > 0)
         && !has_enchants(stack, APPLIED)
         && !has_enchants(stack, STORED)
 }
 fn template(data: &Tag) -> Option<&Tag> {
     compound(data.get(TEMPLATE)).filter(|s| id(s).is_some())
 }
-fn candidates(
-    data: &Tag,
-    item: &Tag,
-    special: bool,
-) -> Option<(i32, Vec<enchanting::Candidate<'static>>)> {
+fn candidate_pool(data: &Tag, item: &Tag, special: bool) -> Option<modern_registry::Pool> {
     let target = if let Some(template) = template(data) {
         if id(item)?
             != if special {
@@ -91,20 +89,23 @@ fn candidates(
         }
         item
     };
-    let level = level(data).min(max_level(special));
-    let (adjusted, candidates) = legacy::available_mode(id(target)?, level, special)?;
-    let selection_level = if template(data).is_some() {
-        level
-    } else {
-        adjusted
-    };
-    (!candidates.is_empty()).then_some((selection_level, candidates))
+    modern_registry::for_item(id(target)?)
 }
 fn next_seed() -> i64 {
     RandomState::new().build_hasher().finish() as i64
 }
 fn result(data: &Tag, input: &Tag, seed: i64, special: bool) -> Option<(i32, Tag)> {
-    let (selection_level, candidates) = candidates(data, input, special)?;
+    let pool = candidate_pool(data, input, special)?;
+    let level = level(data).min(max_level(special));
+    let (adjusted, candidates) = pool.available(level, special);
+    if candidates.is_empty() {
+        return None;
+    }
+    let selection_level = if template(data).is_some() {
+        level
+    } else {
+        adjusted
+    };
     let settings = crate::processing_config::settings();
     let mut rng = enchanting::LegacyRandom::new(seed);
     let mut selected = enchanting::select(
@@ -112,7 +113,7 @@ fn result(data: &Tag, input: &Tag, seed: i64, special: bool) -> Option<(i32, Tag
         selection_level,
         &candidates,
         special && settings.ignore_compatibility,
-        legacy::compatible,
+        |a, b| pool.compatible(a, b),
     );
     let book = id(input)? == "minecraft:book";
     let template = template(data).is_some();
@@ -122,26 +123,22 @@ fn result(data: &Tag, input: &Tag, seed: i64, special: bool) -> Option<(i32, Tag
     // This path is only entered for proven blocked lightning. Exposed-sky
     // strikes need the host capability requested in #883.
     if special {
-        let target = self::template(data).unwrap_or(input);
         enchanting::apply_penalty_curses(
             &mut rng,
             &mut selected,
-            &legacy::penalty_curses(id(target)?),
+            &pool.penalty_curses(),
             settings.curse_chance,
             settings.curse_count,
             settings.ignore_compatibility,
-            legacy::compatible,
+            |a, b| pool.compatible(a, b),
         );
     }
     if selected.is_empty() {
         return None;
     }
-    let cost = enchanting::experience_cost(
-        level(data).min(max_level(special)),
-        &candidates,
-        &selected,
-        |_| settings.enchanter_multiplier(special, template),
-    );
+    let cost = enchanting::experience_cost(level, &candidates, &selected, |_| {
+        settings.enchanter_multiplier(special, template)
+    });
     if cost <= 0 {
         return None;
     }
@@ -160,7 +157,7 @@ fn result(data: &Tag, input: &Tag, seed: i64, special: bool) -> Option<(i32, Tag
     };
     let enchantments = selected
         .into_iter()
-        .map(|c| (legacy::native_id(c.id), Value::Int(c.level)))
+        .map(|c| (c.id.to_owned(), Value::Int(c.level)))
         .collect();
     components.insert(
         if book || template { STORED } else { APPLIED }.into(),
@@ -186,7 +183,12 @@ pub(super) fn automation_insert(data: &mut Tag, mut item: Tag, special: bool) ->
         return false;
     }
     item.insert("count".into(), Value::Int(1));
-    if candidates(data, &item, special).is_none() {
+    if !candidate_pool(data, &item, special).is_some_and(|pool| {
+        !pool
+            .available(level(data).min(max_level(special)), special)
+            .1
+            .is_empty()
+    }) {
         return false;
     }
     data.insert(HELD.into(), Value::Compound(item));

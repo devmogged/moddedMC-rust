@@ -49,6 +49,14 @@ pub fn get<'a>(entries: &'a [Entry], id: &str) -> Option<&'a Entry> {
     entries.iter().find(|entry| entry.id == id)
 }
 
+pub fn item_enchantability(item: &str) -> Option<i32> {
+    #[cfg(test)]
+    if API.get().is_none() {
+        return crate::legacy_enchantments::test_enchantability(item);
+    }
+    API.get()?.0.item_enchantability(item)
+}
+
 /// Resolve the registry and item support predicates from one generation.
 /// Bound the cache so arbitrary modded item IDs cannot grow it indefinitely.
 pub fn for_item(item: &str) -> Option<Entries> {
