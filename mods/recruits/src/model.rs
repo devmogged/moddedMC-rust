@@ -567,8 +567,7 @@ impl Recruit {
         let (armor, _) = self.armor_attributes();
         let (_, _, _, speed_bonus) = self.level_bonuses();
         let speed = ((self.class.profile().speed + speed_bonus) * 2.0) as u16;
-        let increase =
-            u16::from(shield) * 10 + speed + 4 + armor as u16 * 2 + u16::from(self.level) * 2;
+        let increase = u16::from(shield) * 10 + speed + 4 + armor as u16 * 2 + self.level * 2;
         // shortcut: keep the existing persisted cost bound until the record
         // supports the source's unbounded repeated cost increases.
         self.cost = self.cost.saturating_add(increase).min(1453);
