@@ -330,7 +330,12 @@ Do not report any tests run until their actual output is inspected.
   shots snapshot the effects at launch; spectral arrows apply 200 ticks
   of Glowing, and timed tipped effects apply at reduced arrow duration
   after an accepted hostile hit. The controlled carrier remains a plain
-  arrow. `AbstractInventoryEntity.java:375-392` consumes the first stack
+  arrow. Bowmen and nomads also read Power from the selected ammunition
+  stack before consumption, adding 0.5 base damage per level as in
+  `BowmanEntity.java:155–166`; the plain reserve and crossbow shots supply
+  no ammunition Power bonus. Native Flame and full weapon enchantment
+  effects remain unsupported.
+  `AbstractInventoryEntity.java:375-392` consumes the first stack
   tagged as arrows. With required ammunition, the port debits the single
   offhand arrow before its plain reserve (except with Infinity); full
   inventory selection and multiple typed stacks still need inventory support.
