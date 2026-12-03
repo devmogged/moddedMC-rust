@@ -1,0 +1,71 @@
+# A sequenced rope pulley resumes during travel, and a gantry stops before the end of its shaft.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2392.5 104 2393.5
+await-cmd 25 ^Test passed$ && execute if loaded 2386 94 2386 if loaded 2406 109 2402
+cmd fill 2386 94 2386 2406 110 2402 minecraft:stone hollow
+cmd setblock 2392 103 2393 minecraft:stone
+cmd setblock 2389 105 2390 create:creative_motor[facing=east]
+cmd setblock 2390 105 2390 create:sequenced_gearshift[axis=x,state=0,vertical=false]
+cmd setblock 2391 105 2390 create:rope_pulley[axis=x]
+cmd fill 2391 103 2390 2391 104 2390 create:rope[waterlogged=false]
+cmd setblock 2391 102 2390 create:pulley_magnet[waterlogged=false]
+cmd setblock 2391 101 2390 minecraft:slime_block
+cmd setblock 2392 101 2390 minecraft:cobblestone
+await-cmd 8 following block data: -1$ && data get block 2390 105 2390 SequenceProgram.InstructionIndex
+bot use 2390 105 2390 south
+wait 0.35
+bot click-match create:sequenced_gearshift/ /row/0
+wait 0.35
+bot click-label Move by distance
+wait 0.35
+bot click-label Back
+wait 0.35
+bot click-label Save
+await-cmd 8 following block data: 5$ && data get block 2390 105 2390 SequenceProgram.Instructions[0].Value
+
+cmd setblock 2389 100 2398 create:creative_motor[facing=east]
+cmd setblock 2390 100 2398 create:sequenced_gearshift[axis=x,state=0,vertical=false]
+cmd fill 2391 100 2398 2401 100 2398 create:gantry_shaft[facing=east]
+cmd setblock 2391 101 2398 create:gantry_carriage[axis_along_first=false,facing=up]
+cmd setblock 2391 102 2398 minecraft:slime_block
+cmd setblock 2391 102 2399 minecraft:cobblestone
+cmd setblock 2392 98 2396 minecraft:stone
+cmd tp tester 2392.5 99 2396.5
+await-cmd 8 following block data: -1$ && data get block 2390 100 2398 SequenceProgram.InstructionIndex
+bot use 2390 100 2398 north
+wait 0.35
+bot click-match create:sequenced_gearshift/ /row/0
+wait 0.35
+bot click-label Move by distance
+wait 0.35
+bot click-label Reverse
+wait 0.35
+bot click-label Back
+wait 0.35
+bot click-label Save
+await-cmd 8 following block data: "BACK"$ && data get block 2390 100 2398 SequenceProgram.Instructions[0].Modifier
+cmd kinetics 2389 100 2398 128
+cmd setblock 2390 100 2399 minecraft:redstone_block
+await-cmd 12 ^Test passed$ && execute if block 2396 102 2399 minecraft:cobblestone if block 2397 102 2399 minecraft:air
+bot expect block 2396 102 2399 minecraft:cobblestone
+await 6 ^\[bot\] expect block ok 2396 102 2399
+
+cmd kinetics 2389 105 2390 8
+cmd setblock 2390 105 2391 minecraft:redstone_block
+await-cmd 8 following block data: 4\.[0-9]+d$ && data get block 2391 105 2390 Pulley.SequencedOffsetLimit
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tp tester 2392.5 99 2396.5
+await-cmd 10 ^Test passed$ && execute if block 2391 101 2390 minecraft:air if block 2392 101 2390 minecraft:air
+await-cmd 25 ^Test passed$ && execute if block 2392 96 2390 minecraft:cobblestone if block 2392 95 2390 minecraft:air if block 2396 102 2399 minecraft:cobblestone
+bot expect block 2392 96 2390 minecraft:cobblestone
+await 6 ^\[bot\] expect block ok 2392 96 2390
+reject (?i)panicked|trapped|\[bot\] error
+stop

@@ -1008,6 +1008,14 @@ controls against the released settings board. Stock-client left/right clicks
 and sneak coarse adjustment pass the bot scenario; original scroll interaction,
 value-box appearance and feedback sounds remain client checks.
 
+Liquid burner arm point: select a depot and a liquid burner with the Mechanical
+Arm item. Check the deposit-only point highlight, claw motion and fuel sounds.
+Offer creative blaze cake (untouched), coal near the burn capacity (one accepted
+without overflowing), then a lava bucket (empty bucket in the claw). With a
+datapack supplying the legacy special fuel tag, offer a tagged blaze cake and
+check the seething transition. Compare with Additions 1.7.2, restart, and inspect
+the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createaddition-arm-burner.txt)
+
 ## Create Enchantment Industry 2.5.4 (issue #69; pending)
 
 - Experience hatch: attach to a Create fluid tank, deposit 15 XP with a ten-point cap, restart, sneak-withdraw ten and then the remainder with unlimited count. Bot verified exact XP/fluid conservation across two restarts. Check horizontal placement, waterlogging, appearance, wrenching, scroll/filter controls and other fluid endpoints in the official client; the latter mechanics are not yet fully implemented.
@@ -1216,3 +1224,9 @@ value-box appearance and feedback sounds remain client checks.
 - Mount a Depot containing two named ingots and add five matching ingots through a Smart Chute. Expect one seven-item stack rendered on the moving Depot and no loose ingots. Restart and extract through the lower Smart Chute. Expect the display to disappear and all seven named ingots in the receiver. [Scenario](../tests/scenarios/create-portable-storage-chutes.txt)
 - Load a train chest through a dock, drive to a second station, and restart before unloading. Expect the dock at the first station to retract as you depart. Connect at the second station and expect the original count and names in the receiver, with an empty chest when disassembling. [Scenario](../tests/scenarios/create-train-portable-storage.txt)
 - Mount eleven barrels on one contraption and put two named diamonds in the last slot of the eleventh barrel. After a restart, connect a Portable Storage Interface with a hopper below it. Expect both diamonds in the hopper's receiver with their name intact, then disassemble and confirm the barrel is empty. [Scenario](../tests/scenarios/create-portable-storage-large.txt)
+
+## Create Sequenced Gearshift (1987c88fe)
+
+- Craft a Sequenced Gearshift from a Brass Casing, Cogwheel and Electron Tube. Place it between a drive and a mechanical bearing. Pulse redstone and expect a 90-degree turn, an illuminated first step, and an input shaft that keeps spinning when the output stops. Repeat with the shaft vertical and use a Wrench to check the housing and both shafts turn together.
+- Right-click the gearshift and set Delay, Await Redstone Pulse, then Move by Distance with the reverse ×2 speed. Save. Hold the first pulse through the delay and expect the machine to wait at step two with comparator output 2. Release and pulse again. Expect a reverse move by the entered distance and comparator output 3 until power falls. Reopen the editor and expect the saved settings. [Scenario](../tests/scenarios/create-sequenced-gearshift.txt)
+- Lower a rope-pulley platform by five blocks and restart partway through. Expect it to finish at the programmed distance. Run the five-block sequence on a gantry with extra shaft ahead. Expect it to stop with shaft still ahead. [Scenario](../tests/scenarios/create-sequenced-gearshift-travel.txt)

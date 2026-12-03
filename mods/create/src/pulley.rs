@@ -171,6 +171,8 @@ pub struct PulleyData {
     initial_offset: i32,
     offset: f32,
     extension_range: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) sequenced_offset_limit: Option<f64>,
     blocks: Blocks,
     #[serde(skip_serializing_if = "Option::is_none")]
     elevator: Option<ElevatorMotion>,
@@ -335,6 +337,7 @@ impl RopePulley {
             offset: initial as f32,
             initial_offset: initial,
             extension_range: range,
+            sequenced_offset_limit: self.data.sequenced_offset_limit,
             blocks,
             elevator,
             mirror_parent: None,
@@ -654,6 +657,12 @@ impl RopePulley {
             if self.disassemble(world, checks, pos, false) {
                 return true;
             }
+            self.show(world, pos);
+            return used;
+        }
+        let speed = crate::sequenced_gearshift::limit_step(self.data.sequenced_offset_limit, speed);
+        crate::sequenced_gearshift::spend_step(&mut self.data.sequenced_offset_limit, speed);
+        if speed == 0.0 {
             self.show(world, pos);
             return used;
         }
