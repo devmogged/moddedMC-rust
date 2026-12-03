@@ -1259,6 +1259,8 @@ pub struct BlockWorldV1 {
     /// Whether a loaded position is inside any generated structure piece.
     /// Returns 1 for inside, 0 for outside, -1 if unavailable.
     pub has_structure_piece_at: unsafe extern "C" fn(WorldRef, Pos) -> i32,
+    /// Highest safe standing Y in one generated column; i32::MIN if unavailable or unsafe.
+    pub safe_landing_y: unsafe extern "C" fn(WorldRef, i32, i32) -> i32,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1370,8 +1372,12 @@ mod block_world_layout {
             offset_of!(BlockWorldV1, bonemeal) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<BlockWorldV1>(),
+            offset_of!(BlockWorldV1, safe_landing_y),
             offset_of!(BlockWorldV1, has_structure_piece_at) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<BlockWorldV1>(),
+            offset_of!(BlockWorldV1, safe_landing_y) + size_of::<usize>()
         );
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
