@@ -148,6 +148,7 @@ impl Mod for SmallShips {
         }
         let effects = effects::require()?;
         effects.require_mob_explosion()?;
+        effects.require_pvp()?;
         let _ = API.set(Interfaces {
             content,
             entities,
@@ -1020,13 +1021,21 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                             return;
                         }
                         api.entities.with_entity(world, target, |target| {
+                            if !living_hit_allowed(
+                                api.effects
+                                    .teams_allow_damage(world, owner.id(), target.id()),
+                                target.as_player().is_some(),
+                                || api.effects.can_harm_player(world, owner.id(), target.id()),
+                            ) {
+                                return;
+                            }
                             api.mobs.hurt_from(
                                 target,
                                 projectile,
                                 owner,
                                 "minecraft:thrown",
                                 shot.ammo.damage(),
-                            )
+                            );
                         });
                     });
                 }
@@ -1037,11 +1046,30 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
     });
 }
 
+// Scoreboard allies with friendly fire disabled still intercept the shot,
+// but must not take damage. Player victims also obey the server PvP policy.
+fn living_hit_allowed(
+    teams_allow: bool,
+    target_is_player: bool,
+    pvp_allows: impl FnOnce() -> bool,
+) -> bool {
+    teams_allow && (!target_is_player || pvp_allows())
+}
+
 #[cfg(test)]
 mod content_tests {
     use super::*;
     use serde_json::Value;
     use std::{collections::BTreeMap, fs, path::Path};
+
+    #[test]
+    fn cannon_hits_obey_team_and_player_damage_rules() {
+        assert!(living_hit_allowed(true, false, || false));
+        assert!(!living_hit_allowed(false, false, || true));
+        assert!(living_hit_allowed(true, true, || true));
+        assert!(!living_hit_allowed(true, true, || false));
+        assert!(!living_hit_allowed(false, true, || true));
+    }
 
     #[test]
     fn dockyard_loot_returns_the_registered_item() {

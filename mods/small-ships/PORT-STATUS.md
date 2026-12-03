@@ -465,3 +465,14 @@ the vanilla projectile block callback remain outstanding. Unit coverage
 checks all three factors, the water gate and host power boundary. Root
 formatting, all 45 crate tests and crate Clippy with warnings denied passed;
 live impact and block destruction verification remains outstanding.
+
+### Cannon friendly fire
+
+`AbstractCannonBall.java:229-239,297-307` discards the projectile even
+when its living owner and the victim are allied with friendly fire disabled.
+Living impact damage now consults the host scoreboard admission query after
+collision, then the effective PvP query for player victims; rejected hits
+still consume the projectile. Unit fixtures cover allied mobs, allied
+players, hostile mobs and permitted/disabled PvP. Hull and mast damage are
+not covered by this living-target rule. Root formatting, all 46 crate
+tests and strict crate Clippy passed; live team and PvP cases remain pending.
