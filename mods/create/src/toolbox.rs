@@ -799,6 +799,26 @@ pub(crate) fn insert_mounted(
     remaining
 }
 
+pub(crate) fn take_mounted(
+    tag: &mut HashMap<String, Stack>,
+    slot: usize,
+    limit: i32,
+    simulate: bool,
+    accepts: impl Fn(&Stack) -> bool,
+) -> Option<Stack> {
+    let mut inventory = Inventory::load(tag)?;
+    inventory
+        .items
+        .get(slot)?
+        .as_ref()
+        .filter(|item| accepts(item))?;
+    let taken = inventory.extract(slot, limit)?;
+    if !simulate {
+        inventory.save(tag);
+    }
+    Some(taken)
+}
+
 pub(crate) fn is_toolbox(state: u32) -> bool {
     crate::states()
         .and_then(|states| states.by_id.get(&state))

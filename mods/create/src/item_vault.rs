@@ -22,7 +22,7 @@ use crate::{
 
 pub(crate) const ID: &str = "create:item_vault";
 pub(crate) mod mounted;
-const SLOTS: usize = 20;
+pub(crate) const SLOTS: usize = 20;
 /// The current host accepts a maximum of 256 output slots per registration.
 /// Native vault capacity is not truncated; the exposed hopper interface is.
 pub(crate) const HOST_OUTPUT_SLOTS: u32 = 256;

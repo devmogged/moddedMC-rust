@@ -132,6 +132,7 @@ mod mixer;
 mod piston;
 mod plough;
 mod portable_interface;
+mod portable_storage;
 mod press;
 mod processing_recipes;
 mod pulley;
@@ -462,6 +463,7 @@ impl Mod for Create {
         logistics_factory::register(*content, registry)?;
         logistics_table::register(*content, registry)?;
         logistics_network::register(registry)?;
+        portable_interface::register(*content, registry)?;
         let input_blocks: Vec<_> = [
             crafter::ID,
             belt_tunnel::ID,
@@ -471,6 +473,7 @@ impl Mod for Create {
             logistics_packager::PACKAGER,
             logistics_packager::REPACKAGER,
             logistics_stock::TICKER,
+            portable_interface::STORAGE,
         ]
         .into_iter()
         .chain(logistics_port::blocks())
@@ -491,13 +494,16 @@ impl Mod for Create {
                         (logistics_packager::PACKAGER, 1),
                         (logistics_packager::REPACKAGER, 1),
                         (logistics_stock::TICKER, logistics_checkout::CAPACITY as u32),
+                        (
+                            portable_interface::STORAGE,
+                            portable_storage::HOST_OUTPUT_SLOTS,
+                        ),
                     ])
                     .chain(logistics_port::blocks().map(|block| (block, 18)))
                     .chain(toolbox::blocks().map(|block| (block, toolbox::SLOTS as u32))),
                 extract_item,
             )?;
         depot::register(*content, registry)?;
-        portable_interface::register(*content, registry)?;
         deployer::register(*content, registry)?;
         chute::register(*content, registry)?;
         funnel::register(*content, registry)?;
@@ -2706,6 +2712,9 @@ fn validate_kinetic_placement(context: &UseOnBlock<'_>) -> UseResult {
 }
 
 fn receive_item(offer: item_input::Offer<'_>) -> u32 {
+    if portable_interface::is_storage(offer.state) {
+        return portable_storage::receive(offer);
+    }
     if logistics_stock::is_ticker(offer.state) {
         return logistics_checkout::receive_item(&offer);
     }
@@ -2730,6 +2739,9 @@ fn receive_item(offer: item_input::Offer<'_>) -> u32 {
 }
 
 fn extract_item(take: item_input::Take<'_>) -> Option<Vec<u8>> {
+    if portable_interface::is_storage(take.state) {
+        return portable_storage::extract_one(take);
+    }
     if logistics_stock::is_ticker(take.state) {
         return logistics_checkout::extract_item(take);
     }

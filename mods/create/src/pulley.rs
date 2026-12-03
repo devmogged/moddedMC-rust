@@ -345,7 +345,7 @@ impl RopePulley {
             return false;
         }
         data.blocks.detach_glue(world);
-        crate::contraption::detach_moved_belts(world, &remove, kinetics);
+        crate::contraption::detach_moved_inventories(world, &remove, kinetics);
         if let Some(motion) = &mut data.elevator {
             Self::start_mirrors(&data.blocks, anchor, pos, kinetics);
             motion.gather_all(world, states, pos.y + motion.contact_y - 1, range);

@@ -607,7 +607,7 @@ fn try_assemble(
         gantry.blocks.detach_glue(world);
     }
     be.dirty = true;
-    crate::contraption::detach_moved_belts(world, &remove, kinetics);
+    crate::contraption::detach_moved_inventories(world, &remove, kinetics);
     Some(())
 }
 

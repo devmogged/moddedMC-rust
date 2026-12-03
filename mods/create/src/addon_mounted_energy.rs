@@ -75,9 +75,8 @@ pub(crate) struct Dock {
 }
 
 impl Dock {
-    pub(crate) fn fluid_target(&self, world: World<'_>, now: i64) -> Option<(Pos, f64)> {
+    pub(crate) fn native_target(&self, world: World<'_>, now: i64) -> Option<(Pos, f64)> {
         (self.native
-            && crate::portable_interface::is_fluid(self.state)
             && (4..=TIMEOUT + 4).contains(&self.timer)
             && (0..=1).contains(&(now - self.tick))
             && !world.has_neighbor_signal(self.target)
@@ -88,12 +87,8 @@ impl Dock {
         .then_some((self.target, self.distance * 0.5))
     }
 
-    pub(crate) fn keep_fluid_alive(&mut self, port: Pos) {
-        if self.target == port
-            && self.native
-            && crate::portable_interface::is_fluid(self.state)
-            && self.timer >= 4
-        {
+    pub(crate) fn keep_native_alive(&mut self, port: Pos) {
+        if self.target == port && self.native && self.timer >= 4 {
             self.timer = TIMEOUT + 4;
         }
     }

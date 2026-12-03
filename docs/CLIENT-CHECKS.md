@@ -1190,7 +1190,13 @@ value-box appearance and feedback sounds remain client checks.
 - Power the stationary interface and expect the heads to retract, the comparator to read zero and fluid movement to stop. Remove the signal and let the mounted tank fill. Restart with the assembly still running, reverse the pump, then cycle the dock signal. Expect the same fluid to return to the stationary tank.
 - Disassemble the bearing and expect the dock signal to fall and both interfaces to remain visible in their retracted positions. Compare extension alignment for horizontal and vertical orientations. The headless scenario checks the two powered models, recipe, loot, comparator, exact 1,000 mB transfer and restart. [Scenario](../tests/scenarios/create-portable-fluid-transfer.txt)
 
-## Create train fluid docks
+## Create train fluid docks (57782b875)
 
 - Glue a Fluid Tank and Portable Fluid Interface to a freight car. Put a facing interface beside each of two stations and pipe the first to a tank with one bucket of water. Drive slowly into the first dock and stop. Expect the couplers to extend, the stationary comparator to read 15, and the source tank to empty.
 - Drive to the second station. Expect the first couplers to retract as you depart and the second pair to meet when you stop. Restart with the train docked, then run the receiving pump and cycle the dock signal. Expect one bucket in the receiver and an empty tank when you disassemble the carriage. [Scenario](../tests/scenarios/create-train-portable-fluids.txt)
+
+## Create Portable Storage Interface
+
+- Face two interfaces at each other with one air block between them. Mount a barrel and one interface on a bearing. Feed seven named ingots through a hopper above the stationary interface while the lower hopper is locked. Expect the collars to light and the source hopper to empty when the dock is unpowered. Restart, unlock the lower hopper and cycle the dock signal. Expect all seven named ingots in the receiver and an empty mounted barrel. [Scenario](../tests/scenarios/create-portable-storage-transfer.txt)
+- Mount a Depot containing two named ingots and add five matching ingots through a Smart Chute. Expect one seven-item stack rendered on the moving Depot and no loose ingots. Restart and extract through the lower Smart Chute. Expect the display to disappear and all seven named ingots in the receiver. [Scenario](../tests/scenarios/create-portable-storage-chutes.txt)
+- Load a train chest through a dock, drive to a second station, and restart before unloading. Expect the dock at the first station to retract as you depart. Connect at the second station and expect the original count and names in the receiver, with an empty chest when disassembling. [Scenario](../tests/scenarios/create-train-portable-storage.txt)
