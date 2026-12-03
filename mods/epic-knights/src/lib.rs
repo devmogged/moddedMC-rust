@@ -159,6 +159,10 @@ fn weapon_components(
             "minecraft:blocks_attacks".into(),
             blocking_component(profile.block_limit, true),
         );
+        components.insert(
+            "minecraft:break_sound".into(),
+            text("minecraft:item.shield.break"),
+        );
     }
     components.insert("minecraft:lore".into(), weapon_lore(profile, tier));
     components
@@ -899,6 +903,31 @@ mod tests {
         assert!(!heavy_shield("magistuarmory:diamond_rondache"));
         assert!(!heavy_shield("magistuarmory:netherite_kiteshield"));
         assert!(!heavy_shield("other:wood_pavese"));
+    }
+
+    #[test]
+    fn blocking_weapons_use_shield_break_sound() {
+        let iron = catalog::TIERS[2];
+        for profile in catalog::WEAPONS
+            .iter()
+            .chain(catalog::SPECIAL_WEAPONS.iter().map(|(profile, _)| profile))
+        {
+            let components = weapon_components(profile.id, *profile, iron);
+            if profile.block_limit > 0.0 {
+                assert_eq!(
+                    components.get("minecraft:break_sound"),
+                    Some(&text("minecraft:item.shield.break")),
+                    "{}",
+                    profile.id
+                );
+            } else {
+                assert!(
+                    !components.contains_key("minecraft:break_sound"),
+                    "{}",
+                    profile.id
+                );
+            }
+        }
     }
 
     #[test]
