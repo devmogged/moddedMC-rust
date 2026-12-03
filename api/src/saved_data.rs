@@ -6,7 +6,7 @@ use crate::{
 };
 
 #[derive(Clone, Copy)]
-pub struct SavedData(InterfacePrefix<abi::SavedDataV1Commit>);
+pub struct SavedData(InterfacePrefix<abi::SavedDataV1Transfer>);
 
 /// Opaque runtime key, obtained during a successful mod registration. Re-register after restart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,7 +29,7 @@ impl SavedData {
             .0
             .upto(std::mem::offset_of!(abi::SavedDataV1Commit, commit))?;
         // SAFETY: the host's advertised size includes the appended callback.
-        Some(unsafe { (&raw const (*ptr).commit).read() })
+        Some(unsafe { (&raw const (*ptr).base.commit).read() })
     }
 
     /// Reserve a mod-local key at registration time, before world ticks.
@@ -66,6 +66,36 @@ impl SavedData {
     pub fn write(self, world: &World<'_>, key: Key, data: &[u8]) -> bool {
         // SAFETY: world and bytes are borrowed only during this call.
         unsafe { (self.base().write)(world.raw(), key.0, abi::Str::new(data)) }
+    }
+
+    /// Exchange two distinct registered records in one durable journal decision.
+    /// Both must already be committed and exactly match their expected bytes.
+    /// The mod accounts for items in its opaque inventory and archive formats.
+    /// Do not separately write either replacement. None means an older host.
+    pub fn compare_transfer(
+        self,
+        world: &World<'_>,
+        source: (Key, &[u8], &[u8]),
+        destination: (Key, &[u8], &[u8]),
+    ) -> Option<bool> {
+        let ptr = self.0.upto(std::mem::offset_of!(
+            abi::SavedDataV1Transfer,
+            compare_transfer
+        ))?;
+        // SAFETY: the advertised table includes this field; both images and world
+        // remain borrowed for the synchronous call.
+        Some(unsafe {
+            let compare = (&raw const (*ptr).compare_transfer).read();
+            compare(
+                world.raw(),
+                source.0.0,
+                abi::Str::new(source.1),
+                abi::Str::new(source.2),
+                destination.0.0,
+                abi::Str::new(destination.1),
+                abi::Str::new(destination.2),
+            )
+        })
     }
 
     /// Replace the value and synchronously persist the save snapshot.
@@ -123,7 +153,7 @@ mod tests {
     #[test]
     fn extended_host_exposes_commit_callback() {
         let saved = SavedData(InterfacePrefix {
-            ptr: &raw const NEW,
+            ptr: (&raw const NEW).cast(),
             size: NEW.base.size,
         });
         let commit = saved.commit_callback().expect("extended table");

@@ -882,8 +882,10 @@ unpowered models and visual wire attachment against 1.7.2. The horizontal
 north-facing relay passes a native scenario with wrong-side power rejected,
 5000 FE transferred on correct-side power, and both power and links restored
 through restart. The wall-mounted fixture likewise verifies top/bottom power
-and horizontal power rejection. Actual appearance and exact transition
-timing remain unverified.
+and horizontal power rejection. The horizontal relay's frozen waits,
+two-tick transitions, short-pulse latch and pending-transition restart
+also match the original Java server. Actual appearance and timing of
+rendering remain unverified.
 [Horizontal scenario](../tests/scenarios/ws4-createaddition-relay.txt);
 [wall scenario](../tests/scenarios/ws4-createaddition-relay-wall.txt).
 
