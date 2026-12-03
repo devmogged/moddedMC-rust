@@ -189,7 +189,7 @@ unsafe extern "C" fn list(directory: Str, out: Sink) -> bool {
     true
 }
 
-pub(crate) fn list_in_root(root: &Path, directory: &str, ids: &mut BTreeSet<String>) {
+pub fn list_in_root(root: &Path, directory: &str, ids: &mut BTreeSet<String>) {
     let Ok(namespaces) = fs::read_dir(root.join("data")) else {
         return;
     };
