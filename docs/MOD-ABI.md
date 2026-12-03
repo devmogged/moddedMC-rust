@@ -2360,4 +2360,7 @@ identical publishes do not resend it. A null snapshot clears presentation for
 previous viewers still tracking the chunk when they leave range, the block
 entity is removed or the mod clears it. Clients discard state on chunk or world
 unload. Snapshots are transient; mods republish when their block entities load.
-Client rendering is independent of this interface.
+Client rendering is independent of this interface. The companion recognizes
+the optional snapshot field `item_model`, a resource-pack item model ID
+(for example `"example:station/tool"`). It displays that model centered
+1.25 blocks above the block origin; omitting the field hides the item.
