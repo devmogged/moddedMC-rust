@@ -580,6 +580,7 @@ mod layout {
             offset_of!(ItemStacksV1Match, registry_id),
             offset_of!(ItemStacksV1Match, in_tag) + size_of::<usize>()
         );
+        assert_eq!(offset_of!(GroundArchiveSpawnV1, spawn), size_of::<usize>());
         assert_eq!(
             offset_of!(MobStorageV1Transfer, transfer),
             size_of::<MobStorageV1>()
@@ -2639,6 +2640,15 @@ pub struct ItemStacksV1Match {
     pub in_tag: unsafe extern "C" fn(Str, Str) -> i32,
     /// Live numeric registry ID of a canonical namespaced item identifier; -1 if unknown.
     pub registry_id: unsafe extern "C" fn(Str) -> i32,
+}
+
+pub const GROUND_ARCHIVE_SPAWN: &str = "moddedmc:ground_archive_spawn";
+
+/// Durable archive debit and deferred item entity publication.
+#[repr(C)]
+pub struct GroundArchiveSpawnV1 {
+    pub size: usize,
+    pub spawn: unsafe extern "C" fn(WorldRef, Vec3, Vec3, Str, *const OutputArchiveEdit) -> bool,
 }
 
 #[repr(C)]
