@@ -106,8 +106,10 @@ impl Encounter {
         self.cooldown_until.is_some_and(|at| now < at)
     }
 
-    fn effects_active(&self, now: i64) -> bool {
-        self.wave > 0 && !self.complete && self.effects_start.is_some_and(|at| now >= at)
+    // The released renderer selects SPAWN from hasActiveEncounter(), independently
+    // of the delayed summon-particle deadline.
+    fn encounter_active(&self) -> bool {
+        self.wave > 0 && !self.complete
     }
 }
 
@@ -340,7 +342,7 @@ fn begin(world: World<'_>, pos: Pos, data: &mut Encounter) {
         },
     );
     set_harvestable(world, pos, false);
-    animate(world, pos, false);
+    animate(world, pos, data.encounter_active());
 }
 
 fn animate(world: World<'_>, pos: Pos, active: bool) {
@@ -461,7 +463,7 @@ pub fn tick(world: World<'_>, _time: u64, events: &[ContentEvent]) {
         let mut data = load(world, pos);
         let now = game_time(world);
         let migrated = data.migrate_timers(now);
-        animate(world, pos, data.effects_active(now));
+        animate(world, pos, data.encounter_active());
         if data.complete {
             if migrated {
                 save(world, pos, &data);
@@ -879,9 +881,25 @@ mod tests {
         assert!(restored.ready(2000));
         assert!(!restored.cooling_down(2000));
         restored.effects_start = Some(2200);
-        assert!(!restored.effects_active(2199));
-        assert!(restored.effects_active(2200));
+        assert!(restored.encounter_active());
         restored.complete = true;
-        assert!(!restored.effects_active(2200));
+        assert!(!restored.encounter_active());
+    }
+
+    #[test]
+    fn nucleus_spawn_animation_covers_the_whole_encounter() {
+        let mut data = Encounter {
+            effects_start: Some(200),
+            ..Encounter::default()
+        };
+        assert!(!data.encounter_active());
+        for wave in 1..=3 {
+            data.wave = wave;
+            assert!(data.encounter_active());
+        }
+        data.complete = true;
+        assert!(!data.encounter_active());
+        data = Encounter::default();
+        assert!(!data.encounter_active());
     }
 }
