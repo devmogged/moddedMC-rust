@@ -485,6 +485,7 @@ unsafe extern "C" fn propose_output(
 
 fn replaced(world: World<'_>, event: &ContentEvent) {
     crate::blaze_enchanting::replaced(world, event);
+    crate::blaze_forger::replaced(world, event);
     if crate::grindstone_machine::drain_kind(event.previous).is_none()
         || crate::grindstone_machine::drain_kind(event.state).is_some()
         || matches!(

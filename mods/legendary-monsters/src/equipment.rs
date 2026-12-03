@@ -60,12 +60,12 @@ fn modifier_with_id(attribute: &str, id: &str, amount: f64) -> Value {
 }
 
 #[derive(Debug, PartialEq)]
-struct KnightSwordConfig {
+struct WeaponMultipliers {
     damage_multiplier: f64,
     speed_multiplier: f64,
 }
 
-impl Default for KnightSwordConfig {
+impl Default for WeaponMultipliers {
     fn default() -> Self {
         Self {
             damage_multiplier: 1.0,
@@ -74,7 +74,7 @@ impl Default for KnightSwordConfig {
     }
 }
 
-impl KnightSwordConfig {
+impl WeaponMultipliers {
     fn parse(input: &str) -> Option<Self> {
         let mut config = Self::default();
         let mut seen = [false; 2];
@@ -98,9 +98,17 @@ impl KnightSwordConfig {
         }
         Some(config)
     }
+
+    fn load(file: &str) -> Result<Self, RegistrationError> {
+        match std::fs::read_to_string(moddedmc_api::data_dir().join(file)) {
+            Ok(value) => Self::parse(&value).ok_or(RegistrationError::InvalidDefinition),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(_) => Err(RegistrationError::InvalidDefinition),
+        }
+    }
 }
 
-fn knight_sword_components(config: &KnightSwordConfig) -> Value {
+fn knight_sword_components(config: &WeaponMultipliers) -> Value {
     // The released override adds BOTH modifiers to ATTACK_DAMAGE, with
     // separate vanilla modifier IDs. Do not silently fix the source typo.
     compound([
@@ -117,6 +125,48 @@ fn knight_sword_components(config: &KnightSwordConfig) -> Value {
             ]),
         ),
     ])
+}
+
+fn somber_key_components(config: &WeaponMultipliers) -> Value {
+    // Released bytecode uses GOLDEN_HALBERD, not the vanilla GOLD tier in
+    // the older public source. Both mainhand modifiers target attack damage.
+    let Value::Compound(mut components) = tool_components("sword", 0.0, 0.0) else {
+        unreachable!("sword component builder always produces a compound");
+    };
+    components.insert("minecraft:max_damage".into(), Value::Int(350));
+    components.insert("minecraft:rarity".into(), string("epic"));
+    components.insert(
+        "minecraft:repairable".into(),
+        compound([("items", string("minecraft:gold_block"))]),
+    );
+    components.insert(
+        "minecraft:attribute_modifiers".into(),
+        Value::List(vec![
+            modifier("attack_damage", 6.5 * config.damage_multiplier),
+            modifier_with_id(
+                "attack_damage",
+                "attack_speed",
+                -2.5 * config.speed_multiplier,
+            ),
+        ]),
+    );
+    Value::Compound(components)
+}
+
+fn anchor_handle_components(config: &WeaponMultipliers) -> Value {
+    // The released SwordItem uses the iron tier and two mainhand attack
+    // damage modifiers. Preserve the carrier's iron sword tool defaults.
+    compound([(
+        "minecraft:attribute_modifiers",
+        Value::List(vec![
+            modifier("attack_damage", 5.0 * config.damage_multiplier),
+            modifier_with_id(
+                "attack_damage",
+                "attack_speed",
+                -3.0 * config.speed_multiplier,
+            ),
+        ]),
+    )])
 }
 fn tool_components(kind: &str, damage: f64, speed: f64) -> Value {
     let rules = if kind == "sword" {
@@ -280,16 +330,9 @@ pub fn register(
     defaults: ItemDefaults,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    let knight_config =
-        match std::fs::read_to_string(moddedmc_api::data_dir().join("knights_sword.txt")) {
-            Ok(value) => {
-                KnightSwordConfig::parse(&value).ok_or(RegistrationError::InvalidDefinition)?
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                KnightSwordConfig::default()
-            }
-            Err(_) => return Err(RegistrationError::InvalidDefinition),
-        };
+    let knight_config = WeaponMultipliers::load("knights_sword.txt")?;
+    let somber_config = WeaponMultipliers::load("somber_key.txt")?;
+    let anchor_config = WeaponMultipliers::load("anchor_handle.txt")?;
     register_item(
         defaults,
         registry,
@@ -297,6 +340,22 @@ pub fn register(
         "Knight's Sword",
         "minecraft:iron_sword",
         knight_sword_components(&knight_config),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "somber_key",
+        "Somber Key",
+        "minecraft:golden_sword",
+        somber_key_components(&somber_config),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "anchor_handle",
+        "Anchor Handle",
+        "minecraft:iron_sword",
+        anchor_handle_components(&anchor_config),
     )?;
     register_item(
         defaults,
@@ -487,7 +546,7 @@ mod tests {
     }
     #[test]
     fn knight_sword_preserves_release_modifier_targets_and_config_bounds() {
-        let config = KnightSwordConfig::parse("damage_multiplier=2\nspeed_multiplier=0.5").unwrap();
+        let config = WeaponMultipliers::parse("damage_multiplier=2\nspeed_multiplier=0.5").unwrap();
         assert_eq!(
             knight_sword_components(&config),
             compound([
@@ -502,8 +561,8 @@ mod tests {
             ])
         );
         assert_eq!(
-            KnightSwordConfig::parse(""),
-            Some(KnightSwordConfig::default())
+            WeaponMultipliers::parse(""),
+            Some(WeaponMultipliers::default())
         );
         for invalid in [
             "speed_multiplier=NaN",
@@ -513,8 +572,46 @@ mod tests {
             "damage_multiplier=1\ndamage_multiplier=2",
             "unknown=1",
         ] {
-            assert!(KnightSwordConfig::parse(invalid).is_none(), "{invalid}");
+            assert!(WeaponMultipliers::parse(invalid).is_none(), "{invalid}");
         }
+    }
+    #[test]
+    fn somber_key_preserves_release_tier_repair_and_modifier_targets() {
+        let config = WeaponMultipliers::parse("damage_multiplier=2\nspeed_multiplier=0.5").unwrap();
+        let Value::Compound(components) = somber_key_components(&config) else {
+            panic!("components");
+        };
+        assert_eq!(components["minecraft:max_damage"], Value::Int(350));
+        assert_eq!(components["minecraft:rarity"], string("epic"));
+        assert_eq!(
+            components["minecraft:enchantable"],
+            compound([("value", Value::Int(15))])
+        );
+        assert_eq!(
+            components["minecraft:repairable"],
+            compound([("items", string("minecraft:gold_block"))])
+        );
+        assert_eq!(
+            components["minecraft:attribute_modifiers"],
+            Value::List(vec![
+                modifier("attack_damage", 13.0),
+                modifier_with_id("attack_damage", "attack_speed", -1.25),
+            ])
+        );
+    }
+    #[test]
+    fn anchor_handle_preserves_both_released_damage_modifiers() {
+        let config = WeaponMultipliers::parse("damage_multiplier=2\nspeed_multiplier=0.5").unwrap();
+        assert_eq!(
+            anchor_handle_components(&config),
+            compound([(
+                "minecraft:attribute_modifiers",
+                Value::List(vec![
+                    modifier("attack_damage", 10.0),
+                    modifier_with_id("attack_damage", "attack_speed", -1.5)
+                ])
+            )])
+        );
     }
     #[test]
     fn tier_and_tool_properties_are_encoded() {

@@ -20,6 +20,7 @@ mod monitor;
 mod network;
 mod player_storage;
 mod processing;
+mod regulator;
 mod request;
 mod security_card;
 mod security_manager;
@@ -34,6 +35,7 @@ mod transfer;
 mod upgrade;
 mod wireless;
 mod wireless_energy;
+mod wrench;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Player, Pos, RegistrationError, Registry,
@@ -74,6 +76,7 @@ const PORT_TOGGLE: u64 = 504;
 const PORT_POWER: u64 = 505;
 const PORT_CLEAR: u64 = 506;
 const PORT_FUZZY: u64 = 517;
+const PORT_SCHEDULE: u64 = 519;
 const CYCLE_RECIPE: u64 = 507;
 const VIEW_TYPE: u64 = 508;
 const CRAFT_STACK: u64 = 509;
@@ -483,6 +486,7 @@ impl Mod for RefinedStorage {
                 "minecraft:redstone",
             ),
             ("refinedstorage:upgrade", "Upgrade", "minecraft:repeater"),
+            (wrench::ID, "Wrench", "minecraft:iron_ingot"),
             (
                 "refinedstorage:speed_upgrade",
                 "Speed Upgrade",
@@ -493,6 +497,7 @@ impl Mod for RefinedStorage {
                 "Stack Upgrade",
                 "minecraft:hopper",
             ),
+            (regulator::ID, "Regulator Upgrade", "minecraft:comparator"),
             (
                 constructor::AUTOCRAFTING_UPGRADE,
                 "Autocrafting Upgrade",
@@ -620,6 +625,7 @@ impl Mod for RefinedStorage {
                 },
             };
             if id == configuration_card::ID
+                || id == wrench::ID
                 || id == bridge::CARD
                 || security_card::is_card(id)
                 || disk::Tier::from_item(id).is_some_and(disk::Tier::fluid)
@@ -934,13 +940,17 @@ fn same_view(role: Role, opened: &[u8], now: &[u8]) -> bool {
     {
         return opened.same_settings(&now);
     }
-    if role == Role::Constructor {
+    if matches!(role, Role::Constructor | Role::Exporter) {
         let settings = |nbt: &[u8]| {
             fastnbt::from_bytes::<settings::Compound>(nbt)
                 .ok()
                 .map(|mut root| {
                     if let Some(fastnbt::Value::Compound(config)) =
-                        root.get_mut("refinedstorage_constructor")
+                        root.get_mut(if role == Role::Constructor {
+                            "refinedstorage_constructor"
+                        } else {
+                            "refinedstorage_port"
+                        })
                     {
                         config.remove("index");
                     }
@@ -1376,6 +1386,14 @@ fn show_view(
                 )
             });
             slots[53] = indicator("minecraft:barrier");
+            if role == Role::Exporter {
+                slots[47] = Stack::of("minecraft:clock")
+                    .and_then(|icon| decorated(&icon, Some(policy.scheduling.name()), &[], false));
+                controls.push(Control {
+                    slot: 47,
+                    tag: PORT_SCHEDULE,
+                });
+            }
             controls.extend([
                 Control {
                     slot: 45,
@@ -2641,9 +2659,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     } else {
                         "Filter unchanged"
                     });
-                } else if item.id == "refinedstorage:stack_upgrade"
-                    || item.id == "refinedstorage:speed_upgrade"
-                {
+                } else if transfer::Upgrade::from_item(&item.id).is_some() {
                     let prepared = transfer::prepare(ctx.world, ctx.position, exporter, |port| {
                         port.install_item(&item).then_some(())
                     });
@@ -3300,6 +3316,10 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
 }
 
 fn use_pre_block(ctx: &mut interaction::UseOnBlock<'_>) -> interaction::UseResult {
+    let wrench_result = wrench::use_on(ctx);
+    if !matches!(wrench_result, interaction::UseResult::Pass) {
+        return wrench_result;
+    }
     if ctx.item == bridge::CARD {
         bridge::use_on(ctx)
     } else {
@@ -3308,7 +3328,9 @@ fn use_pre_block(ctx: &mut interaction::UseOnBlock<'_>) -> interaction::UseResul
 }
 
 fn use_immediate_item(ctx: &mut interaction::UseItem<'_>) -> interaction::UseResult {
-    if security_card::is_card(ctx.item) {
+    if ctx.item == regulator::ID {
+        regulator::use_item(ctx)
+    } else if security_card::is_card(ctx.item) {
         security_card::use_item(ctx)
     } else if ctx.item == bridge::CARD {
         bridge::use_item(ctx)
@@ -3322,6 +3344,9 @@ fn action(ctx: Action<'_>) {
         return;
     };
     if security_card::action(api, &ctx) {
+        return;
+    }
+    if regulator::action(api, &ctx) {
         return;
     }
     if fluid_storage::action(api, &ctx) {
@@ -4135,6 +4160,13 @@ fn action(ctx: Action<'_>) {
                     port.fuzzy = !port.fuzzy;
                     true
                 }),
+                PORT_SCHEDULE if exporter => {
+                    transfer::update(ctx.world, session.site, true, |port| {
+                        port.scheduling = port.scheduling.next();
+                        port.index = 0;
+                        true
+                    })
+                }
                 PORT_CLEAR => transfer::update(ctx.world, session.site, exporter, |port| {
                     port.filters.clear()
                 }),
@@ -5604,7 +5636,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             networks.clear();
             continue;
         }
-        let Some(policy) = policy else {
+        let Some(mut policy) = policy else {
             continue;
         };
         let Some(attached) = transfer::endpoint(site, face) else {
@@ -5635,17 +5667,20 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 }
             }
         } else {
-            for (source, external_policy) in external {
-                if transfer::route_configured(
-                    &mut io,
-                    source,
-                    &[(attached, transfer::External::default())],
-                    &policy,
-                    Some(&external_policy),
-                ) > 0
-                {
-                    break;
-                }
+            let index = policy.index;
+            let seed = now
+                ^ (site.x as u64).rotate_left(17)
+                ^ (site.z as u64).rotate_left(39)
+                ^ site.y as u64;
+            transfer::export_configured(&mut io, &external, attached, &mut policy, seed);
+            if index != policy.index {
+                transfer::update(world, site, true, |current| {
+                    if current.scheduling != policy.scheduling || current.index != index {
+                        return false;
+                    }
+                    current.index = policy.index;
+                    true
+                });
             }
         }
     }

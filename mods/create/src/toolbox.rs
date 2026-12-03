@@ -26,6 +26,7 @@ use crate::{CONTENT, DIRECTIONS, StateIds};
 const MENU_SLOTS: usize = 36;
 const RESTOCK_RANGE: f64 = 10.0;
 const PREFIX: &str = "create:toolbox_equip/";
+const DISPOSE_ALL: usize = 18 + COMPARTMENTS;
 static SAVED: OnceLock<(SavedData, Key)> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static BINDING_LOCK: Mutex<()> = Mutex::new(());
@@ -364,6 +365,11 @@ fn show_equip(player: &Player<'_>, session: &EquipSession, inventory: &Inventory
         tooltip: "Stop automatic replenishment".into(),
         action: format!("{PREFIX}{nonce}/8"),
     });
+    buttons.push(MenuButton {
+        label: "Deposit all matching items".into(),
+        tooltip: "Disconnect this toolbox and return matching inventory items".into(),
+        action: format!("{PREFIX}{nonce}/{DISPOSE_ALL}"),
+    });
     for (i, filter) in inventory.filters.iter().enumerate() {
         if filter.is_some() && inventory.compartment_empty(i) {
             buttons.push(MenuButton {
@@ -398,7 +404,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     else {
         return;
     };
-    if compartment >= 18 + COMPARTMENTS {
+    if compartment > DISPOSE_ALL {
         return;
     }
     player.with_entity_context(|world, entity| {
@@ -435,6 +441,14 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         let Some(mut inventory) = Inventory::load(&tag) else {
             return;
         };
+        if compartment == DISPOSE_ALL {
+            player.action_bar(if dispose_all(world, entity, &session, uuid) {
+                "Matching items deposited"
+            } else {
+                "Toolbox changed; retry the operation"
+            });
+            return;
+        }
         if compartment >= 18 {
             let compartment = compartment - 18;
             if !entity.may_build()
@@ -866,6 +880,70 @@ fn stack_bytes(item: &Stack, amount: i32) -> Option<Vec<u8>> {
     }
 }
 
+/// Release ToolboxDisposeAllPacket: return all matching main-inventory and
+/// hotbar stacks without assigning new compartment filters.
+fn dispose_all(
+    world: World<'_>,
+    player: Entity<'_>,
+    session: &EquipSession,
+    uuid: [i32; 4],
+) -> bool {
+    let _guard = BINDING_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(mut all) = bindings(world) else {
+        return false;
+    };
+    let Some(before) = world.entity_snapshot(session.pos).filter(|snapshot| {
+        is_toolbox(snapshot.state) && snapshot.incarnation == session.incarnation
+    }) else {
+        return false;
+    };
+    let Ok(mut tag) = fastnbt::from_bytes(&before.nbt) else {
+        return false;
+    };
+    let Some(mut inventory) = Inventory::load(&tag) else {
+        return false;
+    };
+    let Some(stacks) = crate::STACKS.get() else {
+        return false;
+    };
+    let mut edits = Vec::new();
+    for slot in 0..36 {
+        let Some(bytes) = player.player_inventory_stack(slot) else {
+            continue;
+        };
+        let (Ok(item), Some(info)) = (fastnbt::from_bytes::<Stack>(&bytes), stacks.info(&bytes))
+        else {
+            return false;
+        };
+        let count = crate::belt_inventory::count(&item);
+        let remaining = inventory.insert_limited(&item, info.max_count as i32);
+        if remaining != count {
+            let Some(after) = stack_bytes(&item, remaining) else {
+                return false;
+            };
+            edits.push((slot, bytes, after));
+        }
+    }
+    if !edits.is_empty() {
+        inventory.save(&mut tag);
+        if !commit_slots(
+            world,
+            player,
+            &edits,
+            Some((session.pos, &before, &inventory, &tag)),
+        ) {
+            return false;
+        }
+    }
+    let original = all.len();
+    all.retain(|binding| {
+        binding.player != uuid
+            || binding.dimension != session.dimension
+            || binding.position != [session.pos.x, session.pos.y, session.pos.z]
+    });
+    original == all.len() || save_bindings(world, &all)
+}
+
 /// Return a bound stack before disconnecting. The release leaves it alone if
 /// the player is out of range, the toolbox is gone or the compartment is full.
 fn return_bound(world: World<'_>, player: Entity<'_>, binding: &Binding) -> bool {
@@ -928,7 +1006,7 @@ fn relocate(
     hotbar: u32,
     compartment: usize,
 ) -> Option<bool> {
-    use crate::belt_inventory::{count, with_count};
+    use crate::belt_inventory::count;
     let before = world.entity_snapshot(pos).filter(|s| is_toolbox(s.state))?;
     let mut tag = fastnbt::from_bytes(&before.nbt).ok()?;
     let mut inv = Inventory::load(&tag)?;
@@ -944,25 +1022,8 @@ fn relocate(
     if max <= 0 {
         return None;
     }
-    let mut remaining = count(&item);
-    let original = remaining;
-    // ItemHandlerHelper.insertItemStacked: existing stacks before empty slots.
-    for empty in [false, true] {
-        for slot in 0..SLOTS {
-            if inv.items[slot].is_none() != empty
-                || inv.filters[slot / STACKS_PER_COMPARTMENT].is_none()
-            {
-                continue;
-            }
-            remaining -= inv.insert(slot, &with_count(&item, remaining), max);
-            if remaining == 0 {
-                break;
-            }
-        }
-        if remaining == 0 {
-            break;
-        }
-    }
+    let original = count(&item);
+    let mut remaining = inv.insert_limited(&item, max);
     let toolbox_changed = original != remaining;
     let mut edits = Vec::new();
     if remaining > 0 {
@@ -1417,6 +1478,27 @@ impl Inventory {
             }
         }
         moved
+    }
+
+    /// ItemHandlerHelper.insertItemStacked in limited mode: existing stacks
+    /// before empty slots, and only already-filtered compartments.
+    fn insert_limited(&mut self, item: &Stack, max: i32) -> i32 {
+        use crate::belt_inventory::{count, with_count};
+        let mut remaining = count(item);
+        for empty in [false, true] {
+            for slot in 0..SLOTS {
+                if self.items[slot].is_none() != empty
+                    || self.filters[slot / STACKS_PER_COMPARTMENT].is_none()
+                {
+                    continue;
+                }
+                remaining -= self.insert(slot, &with_count(item, remaining), max);
+                if remaining == 0 {
+                    return 0;
+                }
+            }
+        }
+        remaining
     }
 
     /// Move only the difference from half of the item's maximum stack size.

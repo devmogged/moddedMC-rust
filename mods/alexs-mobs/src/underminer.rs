@@ -13,7 +13,7 @@ use std::collections::HashMap;
 
 pub const KIND: &str = "alexsmobs:underminer";
 pub const MINE: u64 = 0x554e_1001;
-const PICK: &str = "alexsmobs:ghostly_pickaxe";
+const PICK: &str = super::ghostly_pickaxe::ID;
 const ORES: &str = "alexsmobs:underminer_ores";
 const BIOMES: &str = "#minecraft:is_overworld&!#minecraft:is_ocean&!#forge:is_mushroom&!minecraft:deep_dark|terralith:cave/andesite_caves|terralith:cave/desert_caves|terralith:cave/diorite_caves|terralith:cave/granite_caves|terralith:cave/ice_caves|terralith:cave/infested_caves|terralith:cave/thermal_caves|terralith:cave/crystal_caves|terralith:cave/frostfire_caves|terralith:cave/mantle_caves|terralith:cave/deep_caves|terralith:cave/tuff_caves";
 
@@ -491,7 +491,6 @@ fn death(world: World<'_>, mob: Entity<'_>) {
     let (Ok(stacks), Some(v)) = (stacks::require(), mob.view()) else {
         return;
     };
-    // The item itself is owned by pack 6l extras; once registered this drop works.
     if stacks.registry_id(PICK).is_none() || random(2) != 0 {
         return;
     }

@@ -20,6 +20,9 @@ use moddedmc_api::{
 };
 use serde_json::Value as Json;
 
+mod particles;
+mod visuals;
+
 pub const ID: &str = "createaddition:liquid_blaze_burner";
 const BUCKET: i32 = 1000;
 const FACES: [&str; 4] = ["north", "south", "west", "east"];
@@ -380,6 +383,8 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = HEAT_SOURCES.set(create_heat::require()?);
     let _ = FLUID_TANKS.set(create_fluid_tanks::require()?);
     let _ = EFFECTS.set(effects::require()?);
+    visuals::require(api)?;
+    particles::require(api)?;
     Ok(())
 }
 
@@ -402,12 +407,8 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
             // Same vanilla cage fallback as Create's burner; OBJ rendering is pending.
             model: "minecraft:block/cauldron",
-            rotating_model: match spec.heat {
-                Heat::None => "",
-                Heat::Smouldering => "create:block/blaze_burner/blaze/idle",
-                Heat::Fading | Heat::Kindled => "create:block/blaze_burner/blaze/active",
-                Heat::Seething => "create:block/blaze_burner/blaze/super_active",
-            },
+            // The separate head, hat and goggles are projected from the live BE.
+            rotating_model: "",
             x: 0,
             y: [180, 0, 90, 270][spec.facing],
             orientation: [0.0, 0.0, 0.0, 1.0],
@@ -711,6 +712,7 @@ pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
             live.creative.remove(&args.position);
         }
         refuel_sound(args.world, args.position, false);
+        particles::burst(args.world, args.position, spec.heat == Heat::Seething);
     } else if filled_bucket {
         fuel_sound(
             args.world,
@@ -720,11 +722,12 @@ pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
         );
     } else if solid_fuel {
         refuel_sound(args.world, args.position, previous_heat != spec.heat);
+        particles::burst(args.world, args.position, burner.fuel == Fuel::Special);
     }
     BlockUseResult::Success
 }
 
-pub fn tick(world: World<'_>, events: &[ContentEvent]) {
+pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     let positions = {
         let mut worlds = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
         let live = worlds
@@ -753,10 +756,12 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         }
         live.positions.iter().copied().collect::<Vec<_>>()
     };
+    let mut visible = Vec::with_capacity(positions.len());
     for pos in positions {
         let Some((old, mut spec, data, mut burner)) = snapshot(world, pos) else {
             continue;
         };
+        visible.push((pos, spec, burner.goggles));
         if burner.creative {
             let worlds = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some(&(_, fuel, remaining)) = worlds
@@ -788,6 +793,9 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         {
             if let Some(refuel_heat) = refueled {
                 refuel_sound(world, pos, previous_heat != refuel_heat);
+                if previous_heat != refuel_heat {
+                    particles::burst(world, pos, refuel_heat == Heat::Seething);
+                }
             }
             if burner.creative {
                 let mut worlds = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
@@ -798,6 +806,8 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             }
         }
     }
+    visuals::tick(world, tick, &visible);
+    particles::tick(world, tick, &visible);
 }
 
 #[cfg(test)]
