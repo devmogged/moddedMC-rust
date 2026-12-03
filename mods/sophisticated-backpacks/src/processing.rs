@@ -832,10 +832,12 @@ impl Smelting {
                 if !safe_stack(raw) || amount(raw).is_none() {
                     return None;
                 }
-                let extraction = old
-                    .as_deref()
-                    .is_some_and(|old| same_item(old, raw) && amount(raw) <= amount(old));
-                if !extraction
+                // CookingComponentItemHandler accepts an existing resource
+                // even when the current input/fuel filter rejects it.
+                let existing_allowed = old.as_deref().is_some_and(|old| {
+                    same_item(old, raw) && (i < 2 || amount(raw) <= amount(old))
+                });
+                if !existing_allowed
                     && !match i {
                         0 => input(raw),
                         1 => fuel(raw),
@@ -2662,6 +2664,46 @@ mod tests {
             Some(2)
         );
         assert_eq!(state.experience, 0.0);
+    }
+
+    #[test]
+    fn cooking_slot_filters_allow_existing_resource_topups_only_in_input_and_fuel() {
+        let mut state = Smelting {
+            slots: [
+                Some(stack("minecraft:raw_iron", 1)),
+                Some(stack("minecraft:coal", 1)),
+                Some(stack("minecraft:iron_ingot", 1)),
+            ],
+            ..Default::default()
+        };
+        let before = state.slots.clone();
+        let mut after = before.clone();
+        after[0] = Some(stack("minecraft:raw_iron", 2));
+        after[1] = Some(stack("minecraft:coal", 2));
+        assert_eq!(
+            state.replace_with(&before, &after, |_| false, |_| false),
+            Some(0)
+        );
+        let before = state.slots.clone();
+        let mut rejected = before.clone();
+        rejected[0] = Some(stack("minecraft:raw_gold", 2));
+        assert_eq!(
+            state.replace_with(&before, &rejected, |_| false, |_| false),
+            None
+        );
+        rejected = before.clone();
+        rejected[1] = Some(stack("minecraft:charcoal", 2));
+        assert_eq!(
+            state.replace_with(&before, &rejected, |_| false, |_| false),
+            None
+        );
+        rejected = before.clone();
+        rejected[2] = Some(stack("minecraft:iron_ingot", 2));
+        assert_eq!(
+            state.replace_with(&before, &rejected, |_| true, |_| true),
+            None
+        );
+        assert_eq!(state.slots, before);
     }
 
     #[test]
