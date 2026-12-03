@@ -47,7 +47,8 @@ impl EndpointKind {
             Self::ItemDrain => face != 1,
             Self::CeiDrain(facing) => super::cei_drain::accessible(facing, face),
             Self::CeiLantern(facing) => face == (facing ^ 1),
-            Self::Spout | Self::CeiPrinter => face != 0,
+            Self::Spout => face != 0,
+            Self::CeiPrinter => super::cei_printer::accessible(face),
             Self::CeiBlaze(_) => face == 0,
             Self::Hose(facing) => face == hose_pulley::pipe_side(facing),
             Self::Addon(state) => {
@@ -76,12 +77,12 @@ impl EndpointKind {
     fn save(self, world: World<'_>, pos: Pos, tank: &TankInventory) -> bool {
         match self {
             Self::Tank => tank_runtime::save(world, pos, tank),
-            Self::ItemDrain
-            | Self::Spout
-            | Self::CeiDrain(_)
-            | Self::CeiLantern(_)
-            | Self::CeiPrinter => smart_tank::save(world, pos, tank),
-            Self::Hose(_) | Self::Basin | Self::Addon(_) | Self::CeiBlaze(_) => false,
+            Self::ItemDrain | Self::Spout | Self::CeiDrain(_) | Self::CeiLantern(_) => {
+                smart_tank::save(world, pos, tank)
+            }
+            Self::Hose(_) | Self::Basin | Self::Addon(_) | Self::CeiBlaze(_) | Self::CeiPrinter => {
+                false
+            }
         }
     }
 }
@@ -356,6 +357,7 @@ impl NetworkTopology for Topology<'_> {
 enum Storage {
     Tank(Pos, EndpointKind),
     Addon(Pos, EndpointKind, addon_tanks::Snapshot),
+    CeiPrinter(Pos, super::cei_printer::Transfer),
     CeiBlaze(Pos, EndpointKind, Box<super::cei_blaze::Transfer>),
     Boiler(Pos),
     Open(OpenEnd),
@@ -374,6 +376,7 @@ impl Storage {
         match self {
             Self::Tank(pos, kind) => kind.save(world, *pos, tank),
             Self::Addon(_, _, snapshot) => snapshot.save(world, tank),
+            Self::CeiPrinter(_, transfer) => transfer.save(world, tank),
             Self::CeiBlaze(_, _, transfer) => transfer.save(world, tank),
             Self::Boiler(pos) => boilers.receive(*pos, tank.amount()),
             Self::Open(end) => end.save(world, tank),
@@ -386,6 +389,7 @@ impl Storage {
         match self {
             Self::Tank(pos, kind) => kind.save(world, *pos, tank),
             Self::Addon(_, _, snapshot) => snapshot.save(world, tank),
+            Self::CeiPrinter(_, transfer) => transfer.save(world, tank),
             Self::CeiBlaze(_, _, transfer) => transfer.save(world, tank),
             Self::Boiler(_) => false,
             Self::Open(end) => end.refund(world, tank),
@@ -398,6 +402,9 @@ impl Storage {
         match self {
             Self::Tank(pos, kind) | Self::Addon(pos, kind, _) => {
                 tanks.insert(pos, (kind, tank));
+            }
+            Self::CeiPrinter(pos, _) => {
+                tanks.insert(pos, (EndpointKind::CeiPrinter, tank));
             }
             Self::CeiBlaze(pos, kind, transfer) => {
                 if let Some(cached) = transfer.cached() {
@@ -457,6 +464,13 @@ fn move_fluid(
                 };
                 (Storage::Addon(owner, *kind, snapshot), tank)
             }
+            EndpointKind::CeiPrinter => {
+                let Some((transfer, tank)) = super::cei_printer::Transfer::prepare(world, owner)
+                else {
+                    return;
+                };
+                (Storage::CeiPrinter(owner, transfer), tank)
+            }
             _ => (Storage::Tank(owner, *kind), tank.clone()),
         }
     } else if open.contains(&graph.start)
@@ -513,6 +527,10 @@ fn move_fluid(
                     EndpointKind::Addon(state) => {
                         let (snapshot, tank) = addon_tanks::Snapshot::load(world, owner, *state)?;
                         (Storage::Addon(owner, *kind, snapshot), tank)
+                    }
+                    EndpointKind::CeiPrinter => {
+                        let (transfer, tank) = super::cei_printer::Transfer::prepare(world, owner)?;
+                        (Storage::CeiPrinter(owner, transfer), tank)
                     }
                     EndpointKind::Tank if boilers.active(owner) => {
                         if fluid.id != "minecraft:water" {
