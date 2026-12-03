@@ -359,11 +359,18 @@ impl FishBuckets {
 }
 
 #[derive(Clone, Copy)]
-pub struct SpawnEggs(&'static abi::SpawnEggsV1);
+pub struct SpawnEggs(InterfacePrefix<abi::SpawnEggsV1>);
 
 pub fn require_spawn_eggs() -> Result<SpawnEggs, InterfaceUnavailable> {
-    // SAFETY: this is the published table type for moddedmc:spawn_eggs v1.
-    unsafe { crate::require_interface(abi::SPAWN_EGGS, 1) }.map(SpawnEggs)
+    // SAFETY: the original table ends before spawn; the new field is size checked.
+    unsafe {
+        InterfacePrefix::require(
+            abi::SPAWN_EGGS,
+            1,
+            std::mem::offset_of!(abi::SpawnEggsV1, spawn),
+        )
+    }
+    .map(SpawnEggs)
 }
 
 impl SpawnEggs {
@@ -375,7 +382,30 @@ impl SpawnEggs {
         mob: &str,
     ) -> Result<(), RegistrationError> {
         // SAFETY: registration and both identifiers are borrowed for this call.
-        RegistrationError::from_code(unsafe { (self.0.bind)(reg.reg, s(item), s(mob)) })
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).bind).read())(reg.reg, s(item), s(mob))
+        })
+    }
+
+    /// Require runtime spawning during startup when a mod depends on it.
+    pub fn require_spawn(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::SpawnEggsV1, spawn))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:spawn_eggs.spawn",
+                version: 1,
+            })
+    }
+
+    /// Spawn one creature at a loaded block using the exact saved stack.
+    /// Only a successful spawn returns true; the caller owns any item debit.
+    pub fn spawn(self, world: World<'_>, pos: abi::Pos, stack: &[u8]) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::SpawnEggsV1, spawn)) else {
+            return false;
+        };
+        // SAFETY: the field exists and the world and bytes are borrowed for this call.
+        unsafe { ((&raw const (*api).spawn).read())(world.raw(), pos, abi::Str::new(stack)) }
     }
 }
 

@@ -151,6 +151,7 @@ pub static FISH_BUCKETS: abi::FishBucketsV1 = abi::FishBucketsV1 {
 pub static SPAWN_EGGS: abi::SpawnEggsV1 = abi::SpawnEggsV1 {
     size: size_of::<abi::SpawnEggsV1>(),
     bind: bind_spawn_egg,
+    spawn: spawn_egg,
 };
 pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     size: size_of::<abi::BlockWorldV1>(),
@@ -2454,6 +2455,20 @@ unsafe extern "C" fn bind_spawn_egg(reg: Reg, item: Str, mob: Str) -> i32 {
     }
     entry.egg_mob = Some(mob.to_owned());
     code::OK
+}
+
+unsafe extern "C" fn spawn_egg(raw: WorldRef, pos: Pos, stack: Str) -> bool {
+    if stack.len == 0 || stack.ptr.is_null() {
+        return false;
+    }
+    // SAFETY: the caller borrows the world and stack for this call.
+    let (Some(world), Some(stack)) = (
+        unsafe { world(raw) }.and_then(shared),
+        crate::stacks::read_stack(stack),
+    ) else {
+        return false;
+    };
+    pumpkin_core::item::items::spawn_egg::spawn_egg_at(&stack, &world, block_pos(pos))
 }
 
 struct SpawnEggRegistry(HashMap<u16, String>);
