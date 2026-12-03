@@ -202,8 +202,14 @@ Do not report any tests run until their actual output is inspected.
   Foreign-unit raid-only targeting and unconditional player protection remain
   deliberate restrictions until faction diplomacy is available.
 - `RecruitFollowOwnerGoal` uses squared start/stop distances 9 and 7 and
-  rejects spectators. `RecruitWanderGoal` records its current origin on start,
-  uses a 20-block land restriction and chooses new destinations every 200–249
+  rejects spectators. Ordinary follow eligibility is checked at ten-tick
+  intervals, staggered by entity ID in two-tick slots for Pumpkin's
+  alternating goal-start checks.
+  This approximates the source's per-goal last-check timestamp; a newly
+  eligible recruit may wait up to nine ticks for its slot
+  (`RecruitFollowOwnerGoal.java:27–45`). Active follow continuation and protect
+  formation checks are unchanged. `RecruitWanderGoal` records its current
+  origin on start, uses a 20-block land restriction and chooses new destinations every 200–249
   ticks. The port retains a separate transient wander origin and the saved
   hold/return anchor. Ground wandering samples up to ten horizontal offsets
   within the source's 10-block search range, with a one-block step allowance.

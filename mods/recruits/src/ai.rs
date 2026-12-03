@@ -594,6 +594,14 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     }
 }
 
+// RecruitFollowOwnerGoal.java:27–30 checks eligibility at most every 10 ticks.
+// shortcut: stagger by entity ID instead of retaining a per-goal timestamp.
+// Pumpkin checks goal starts on alternate entity ticks, so each slot spans
+// two server ticks to accommodate either selector phase.
+fn follow_start_check_due(order: Order, now: u64, id: i32) -> bool {
+    order != Order::Follow || (now >= 10 && (now % 10) / 2 == id.rem_euclid(5) as u64)
+}
+
 fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -606,6 +614,11 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         return false;
     };
     if state.order != Order::Follow && state.order != Order::Protect {
+        return false;
+    }
+    if phase == goal_phase::CAN_START
+        && !follow_start_check_due(state.order, tick_count(), mob.id())
+    {
         return false;
     }
     let Some(owner_pos) = owner_position(world, owner) else {
@@ -1172,6 +1185,23 @@ mod tests {
             FOLLOW_START_SQUARED
         );
         assert!(distance_squared([0., 64., 0.], [2.5, 64., 0.]) < FOLLOW_STOP_SQUARED);
+    }
+
+    #[test]
+    fn follow_start_checks_are_ten_ticks_apart_and_leave_protect_unchanged() {
+        for id in [0, 7, 12] {
+            for selector_phase in [0, 1] {
+                let checks: Vec<_> = (0..40)
+                    .filter(|&now| {
+                        now % 2 == selector_phase && follow_start_check_due(Order::Follow, now, id)
+                    })
+                    .collect();
+                assert_eq!(checks.len(), 3);
+                assert!(checks[0] >= 10);
+                assert!(checks.windows(2).all(|pair| pair[1] - pair[0] == 10));
+            }
+        }
+        assert!(follow_start_check_due(Order::Protect, 11, 7));
     }
 
     #[test]
