@@ -128,6 +128,7 @@ pub const ANVIL_TAKE: u64 = 427;
 pub const CRAFT_FIRST_PAGE: u8 = 89;
 pub const CRAFT_OPEN: u64 = 440;
 pub const CRAFT_TAKE: u64 = 447;
+pub const CRAFT_REFILL: u64 = 448;
 pub const GRID_SLOTS: [usize; 9] = [0, 1, 2, 9, 10, 11, 18, 19, 20];
 const CRAFT_DATA: &str = "sophisticatedbackpacks:crafting";
 
@@ -140,6 +141,8 @@ pub fn craft_index(page: u8) -> Option<usize> {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 pub struct CraftGrid {
     pub slots: [Stack; 9],
+    #[serde(default)]
+    pub refill: bool,
 }
 
 impl CraftGrid {
@@ -231,6 +234,17 @@ impl CraftGrid {
         for slot in &mut next.slots {
             let Some(raw) = slot.as_deref() else { continue };
             let rest = remainder(&with_amount(raw, 1)?).filter(|raw| !raw.is_empty());
+            if self.refill
+                && rest.is_none()
+                && let Some(source) = items.iter_mut().find(|source| {
+                    source.as_deref().is_some_and(|candidate| {
+                        same_item(candidate, raw) && amount(candidate).is_some()
+                    })
+                })
+            {
+                debit(source, 1)?;
+                continue;
+            }
             debit(slot, 1)?;
             if let Some(rest) = rest {
                 if slot.is_none() && safe_stack(&rest) && amount(&rest)? <= max(&rest)? {
@@ -257,7 +271,7 @@ pub fn execute_grid(
     bag: &mut Bag,
     index: usize,
     expected: &Stack,
-    preview: &Choice,
+    preview: Option<&Choice>,
 ) -> Result<(), &'static str> {
     let raw = bag
         .upgrades
@@ -265,7 +279,21 @@ pub fn execute_grid(
         .filter(|raw| same_stack(raw, expected))
         .and_then(Option::as_deref)
         .ok_or("Crafting upgrade changed. Reopen the backpack.")?;
-    let state = CraftGrid::decode(raw).ok_or("Crafting upgrade unavailable.")?;
+    let mut state = CraftGrid::decode(raw).ok_or("Crafting upgrade unavailable.")?;
+    let Some(preview) = preview else {
+        state.refill = !state.refill;
+        bag.upgrades[index] = Some(
+            state
+                .encode(raw)
+                .ok_or("Crafting upgrade could not be saved.")?,
+        );
+        return Ok(());
+    };
+    // shortcut: player and nested inventory refill needs a cross-inventory transaction.
+    // Infinity storage needs seed-aware output routing.
+    if state.refill && bag.infinity() != 0 {
+        return Err("Disable crafting refill when using infinity storage.");
+    }
     let current = state.preview(world).ok_or("No matching crafting recipe.")?;
     if current.id != preview.id
         || current.serializer != preview.serializer
@@ -2379,6 +2407,67 @@ mod tests {
             Some("minecraft:cake")
         );
         assert_eq!(grid.slots, input);
+    }
+    #[test]
+    fn crafting_refill_uses_exact_storage_once_per_cell_and_skips_remainders() {
+        let upgrade = stack("sophisticatedbackpacks:crafting_upgrade", 1);
+        let mut grid = CraftGrid::decode(&upgrade).unwrap();
+        assert!(!grid.refill);
+        grid.slots[0] = Some(stack("minecraft:sugar", 2));
+        grid.slots[1] = Some(stack("minecraft:sugar", 1));
+        grid.slots[2] = Some(stack("minecraft:milk_bucket", 1));
+        let choice = Choice {
+            result: stack("minecraft:cake", 1),
+            id: None,
+            serializer: "minecraft:crafting_shaped".into(),
+        };
+        let remainder = |raw: &[u8]| {
+            (item_id(raw).as_deref() == Some("minecraft:milk_bucket"))
+                .then(|| stack("minecraft:bucket", 1))
+        };
+        let mut variant = stack_fields(&stack("minecraft:sugar", 1)).unwrap();
+        variant.insert(
+            "components".into(),
+            Value::Compound(std::collections::HashMap::from([(
+                "minecraft:custom_name".into(),
+                Value::String("variant".into()),
+            )])),
+        );
+        let variant = fastnbt::to_bytes(&variant).unwrap();
+        let storage = vec![
+            Some(variant.clone()),
+            Some(stack("minecraft:sugar", 1)),
+            Some(stack("minecraft:milk_bucket", 1)),
+            None,
+        ];
+        let (normal, _) = grid
+            .apply(&choice, &storage, remainder, |_| Some(64))
+            .unwrap();
+        assert_eq!(amount(normal.slots[0].as_deref().unwrap()), Some(1));
+        assert!(normal.slots[1].is_none());
+        grid.refill = true;
+        assert_eq!(
+            CraftGrid::decode(&grid.encode(&upgrade).unwrap()),
+            Some(grid.clone())
+        );
+        let (next, items) = grid
+            .apply(&choice, &storage, remainder, |_| Some(64))
+            .unwrap();
+        assert_eq!(next.slots[0], grid.slots[0]);
+        assert!(next.slots[1].is_none());
+        assert!(same_stack(
+            &next.slots[2],
+            &Some(stack("minecraft:bucket", 1))
+        ));
+        assert_eq!(items[0], Some(variant));
+        assert_eq!(items[2], storage[2]);
+        assert!(same_stack(&items[1], &Some(stack("minecraft:cake", 1))));
+        // A matching source with two items cannot make room for the output.
+        let full = [Some(stack("minecraft:sugar", 3))];
+        assert!(
+            grid.apply(&choice, &full, remainder, |_| Some(64))
+                .is_none()
+        );
     }
     #[test]
     fn smithing_inputs_persist_and_result_consumes_one_of_each_atomically() {
