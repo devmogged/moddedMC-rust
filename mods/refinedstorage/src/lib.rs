@@ -3511,7 +3511,7 @@ fn action(ctx: Action<'_>) {
     let Some(snapshot) = ctx.world.entity_snapshot(session.site) else {
         return;
     };
-    if snapshot.state != session.state
+    if (snapshot.state != session.state && session.block != Role::NetworkTransmitter)
         || snapshot.incarnation != session.incarnation
         || !same_view(session.block, &session.snapshot, &snapshot.nbt)
         || !current_block(api, ctx.world, session.site, session.block)
@@ -5667,6 +5667,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                             | Role::Constructor
                             | Role::Detector
                             | Role::DiskInterface
+                            | Role::NetworkTransmitter
                     )
                 })
             {
@@ -5708,6 +5709,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 | Role::Detector
                 | Role::DiskInterface
                 | Role::Constructor
+                | Role::NetworkTransmitter
         ) {
             continue;
         }
@@ -5751,6 +5753,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 | Role::Detector
                 | Role::DiskInterface
                 | Role::Constructor
+                | Role::NetworkTransmitter
         ) {
             None
         } else {
@@ -5779,6 +5782,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 *next = now.saturating_add(match &breaker {
                     Some(config) => config.work_tick_rate(),
                     None if matches!(definition.role, Role::Autocrafter | Role::Detector) => 1,
+                    None if definition.role == Role::NetworkTransmitter => 20,
                     None => constructor.as_ref().map_or_else(
                         || {
                             disk_interface
@@ -5794,6 +5798,10 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             }
         };
         if !due {
+            continue;
+        }
+        if definition.role == Role::NetworkTransmitter {
+            bridge::refresh(api, world, site, state[0]);
             continue;
         }
         if definition.role == Role::DiskInterface {

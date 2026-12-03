@@ -209,7 +209,7 @@ const FACING: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 fn variants(def: &Definition) -> Vec<(String, u8, bool)> {
     let detector = def.role == Role::Detector;
     let powered: &[bool] = if detector { &[false, true] } else { &[false] };
-    FACING
+    let mut states: Vec<_> = FACING
         .iter()
         .zip(0u8..)
         .filter(|(_, face)| def.role != Role::SecurityManager || *face >= 2)
@@ -223,15 +223,37 @@ fn variants(def: &Definition) -> Vec<(String, u8, bool)> {
                 (properties, face, on)
             })
         })
-        .collect()
+        .collect();
+    // Keep the exact old property maps registered for existing saved chunks.
+    // The released Transmitter is not directional; its live states use only
+    // the status property. Legacy placements normalize on their first tick.
+    if def.role == Role::NetworkTransmitter {
+        states.extend(
+            crate::bridge::Status::ALL
+                .iter()
+                .map(|status| (format!("state={}", status.name()), 0, false)),
+        );
+    }
+    states
 }
 
 /// The state of `def` facing `face`; only a Detector can be powered.
 pub fn state(content: Content, def: &Definition, face: u8, powered: bool) -> Option<u32> {
+    if def.role == Role::NetworkTransmitter {
+        return transmitter_state(content, crate::bridge::Status::Inactive);
+    }
     let (properties, _, _) = variants(def)
         .into_iter()
         .find(|(_, at, on)| *at == face && *on == powered)?;
     content.state(&format!("{}[{properties}]", def.id))
+}
+
+pub fn transmitter_state(content: Content, status: crate::bridge::Status) -> Option<u32> {
+    content.state(&format!(
+        "{}[state={}]",
+        crate::bridge::TRANSMITTER,
+        status.name()
+    ))
 }
 
 fn placed(ctx: Placement<'_>) -> Option<u32> {
@@ -264,7 +286,15 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             .map(|((properties, _, _), physical)| State {
                 properties,
                 physical,
-                model: def.model,
+                model: if def.role == Role::NetworkTransmitter {
+                    match properties.as_str() {
+                        "state=active" => "minecraft:block/emerald_block",
+                        "state=error" => "minecraft:block/redstone_block",
+                        _ => def.model,
+                    }
+                } else {
+                    def.model
+                },
                 rotating_model: "",
                 x: 0,
                 y: 0,
@@ -368,6 +398,25 @@ mod tests {
             "refinedstorage:wireless_transmitter",
         ] {
             assert!(names.contains(id), "missing {id}");
+        }
+    }
+
+    #[test]
+    fn transmitter_preserves_legacy_states_and_registers_released_statuses() {
+        let transmitter = BLOCKS
+            .iter()
+            .find(|def| def.role == Role::NetworkTransmitter)
+            .unwrap();
+        let properties: Vec<_> = variants(transmitter)
+            .into_iter()
+            .map(|(props, _, _)| props)
+            .collect();
+        assert_eq!(properties.len(), 9);
+        for face in FACING {
+            assert!(properties.contains(&format!("facing={face}")));
+        }
+        for status in ["inactive", "error", "active"] {
+            assert!(properties.contains(&format!("state={status}")));
         }
     }
 }

@@ -14,8 +14,9 @@ cmd fill 1021 99 1021 1034 99 1031 minecraft:stone
 await (Successfully filled|No blocks were filled)
 cmd setblock 1025 100 1025 refinedstorage:creative_controller
 await Changed the block
-cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter[facing=west]
 await Changed the block
+await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:network_transmitter[state=error]
 cmd setblock 1025 100 1024 refinedstorage:grid[facing=north]
 await Changed the block
 cmd setblock 1030 100 1025 refinedstorage:network_receiver
@@ -28,6 +29,7 @@ cmd data merge block 1031 100 1025 {refinedstorage_storage_block:{tier:"1k",item
 await Modified block data
 cmd data merge block 1026 100 1025 {refinedstorage_network_transmitter:{redstone:0b,card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{refinedstorage_network_location:{dimension:"minecraft:overworld",x:1030,y:100,z:1025}}}}}}
 await Modified block data
+await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:network_transmitter[state=active]
 wait 1
 bot use 1025 100 1024
 wait 0.5
@@ -35,6 +37,7 @@ bot expect slot 0 minecraft:diamond 11
 bot inventory-close
 cmd data merge block 1026 100 1025 {refinedstorage_network_transmitter:{redstone:1b}}
 await Modified block data
+await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:network_transmitter[state=inactive]
 wait 1
 bot use 1025 100 1024
 wait 0.5
@@ -42,6 +45,7 @@ bot expect slot 0 minecraft:air 0
 bot inventory-close
 cmd setblock 1026 100 1026 minecraft:redstone_block
 await Changed the block
+await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:network_transmitter[state=active]
 wait 1
 bot use 1025 100 1024
 wait 0.5
@@ -62,8 +66,20 @@ bot inventory-close
 cmd tp tester 1025.5 101 1023.5
 await Teleported tester
 wait 1
+await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:network_transmitter[state=active]
+bot use 1026 100 1025
+wait 0.5
 cmd setblock 1030 100 1025 minecraft:air
 await Changed the block
+await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:network_transmitter[state=error]
+bot inventory-click 49 left
+wait 0.5
+bot inventory-close
+await-cmd 5 following block data: 2b$ && data get block 1026 100 1025 refinedstorage_network_transmitter.redstone
+await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:network_transmitter[state=inactive]
+cmd setblock 1026 100 1026 minecraft:air
+await Changed the block
+await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:network_transmitter[state=error]
 wait 1
 bot use 1025 100 1024
 wait 0.5
@@ -71,6 +87,7 @@ bot expect slot 0 minecraft:air 0
 bot inventory-close
 cmd setblock 1030 100 1025 refinedstorage:network_receiver
 await Changed the block
+await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:network_transmitter[state=active]
 wait 1
 bot use 1025 100 1024
 wait 0.5
