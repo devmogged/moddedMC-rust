@@ -525,6 +525,10 @@ async fn pump(
                 && let Ok(particle) = serde_json::from_slice::<serde_json::Value>(payload)
             {
                 println!("[bot] custom particle: {particle}");
+            } else if channel == Some("moddedmc:entity_dimensions")
+                && let Err(error) = log_entity_dimensions(payload, &player.lock().await.entities)
+            {
+                println!("[bot] error: bad entity dimensions packet: {error}");
             }
         } else if packet.id == SOUND.0 || packet.id == SOUND_ENTITY.0 {
             if let Err(error) = log_sound(payload, packet.id == SOUND_ENTITY.0) {
@@ -542,6 +546,31 @@ async fn pump(
             );
         }
     }
+}
+
+#[expect(clippy::print_stdout, reason = "scenario packet observation")]
+fn log_entity_dimensions(
+    mut payload: &[u8],
+    entities: &entities::Entities,
+) -> Result<(), pumpkin_protocol::ser::ReadingError> {
+    use pumpkin_protocol::ser::{NetworkReadExt as _, ReadingError};
+    if payload.len() != 33 || payload.get_u8()? != 1 {
+        return Err(ReadingError::Message(
+            "unknown entity dimensions format".into(),
+        ));
+    }
+    let id = payload.get_i32_be()?;
+    let uuid = payload.get_uuid()?;
+    let width = payload.get_f32_be()?;
+    let height = payload.get_f32_be()?;
+    let eyes = payload.get_f32_be()?;
+    if let Some(entity) = entities.get(id).filter(|entity| entity.uuid == uuid) {
+        println!(
+            "[bot] entity dimensions {} {uuid}: {width:.4} {height:.4} {eyes:.4}",
+            entity.kind.resource_name,
+        );
+    }
+    Ok(())
 }
 
 #[expect(clippy::print_stdout, reason = "scenario packet observation")]

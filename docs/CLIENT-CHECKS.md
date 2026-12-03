@@ -41,6 +41,11 @@ Use real client plus headless observers for multiplayer state checks. Treat unkn
 
 Crafting, eating, the bowl return and the Nausea display passed on Fabric with Farmer's Delight 1.21.1-1.3.4 behavior. The server recorded `minecraft:nausea` at 237 ticks remaining. The Survival scenario and a deterministic component test cover the food values, bowl return and exact effect configuration.
 
+## Saints Dragons carrier hitboxes
+
+- **[auto]** Join the carrier hitbox fixture with the companion and inspect the adult and juvenile Atroxiia. Expect widths of 3.2 and 0.48 blocks and heights of 4.75 and 0.7125 blocks. Aim at each center and at an offset between the two boxes within interaction range. Both centers should pick their carrier, and only the adult should be picked at the offset. Repeat after the juvenile grows and after leaving and returning to tracking range.
+- **[review]** Capture the F3+B outlines for both sizes beside an ordinary Ravager in Java 26.3. Compare the dragon boxes to the 0.9.88 reference and confirm the ordinary Ravager keeps its vanilla outline. The [protocol fixture](../tests/scenarios/q-sd-client-carrier-hitbox.txt) exercises the underlying size updates.
+
 ## Full-width runtime block states (issue #72)
 
 - **[auto]** On a disposable test world, reserve runtime state ID 425,981 in `world/moddedmc/registry.dat` before first startup (`{"blocks":{},"states":{"test:removed{}":425981},"items":{}}`). Load Create and accept the resource pack. Verify that newly registered state IDs are above 425,981, but every chunk palette and block-update packet still uses valid Java 26.3 vanilla carrier IDs. Never seed an existing production world.
