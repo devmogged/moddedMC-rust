@@ -96,6 +96,13 @@ fn feed_rabbit(click: &mut UseMob<'_>) -> UseResult {
     UseResult::Success
 }
 
+fn use_special_item(click: &mut UseMob<'_>) -> UseResult {
+    match super::comb_jelly::apply_jelly(click) {
+        UseResult::Pass => feed_rabbit(click),
+        result => result,
+    }
+}
+
 fn pigshoes_tables(key: &str) -> Vec<LootTableAppend> {
     if key == "minecraft:gameplay/piglin_bartering" {
         vec![LootTableAppend {
@@ -240,7 +247,7 @@ const FIREPROOF_INGREDIENTS: &[(&str, &str, &str)] = &[
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     interaction::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_pre_use_living(reg, feed_rabbit)?;
+        .on_pre_use_living(reg, use_special_item)?;
     container_loot::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .register_tables(reg, pigshoes_tables)?;
