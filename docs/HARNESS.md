@@ -173,6 +173,30 @@ engine/target/pack/moddedmc-harness.exe self-test --reference vanilla:D:/mc-ref/
 
 Exit 0 means every check passed. Exit 1 means at least one unexplained difference. Exit 2 means a parse, launch, synchronization or snapshot error prevented a verdict and no mismatch was recorded. JSON carries the scenario and error separately from the mismatch and allow records. The `self-test` command passes only when the identical run matches and the deliberate mutation produces the exact expected mismatch.
 
+### Graphical client run infrastructure
+
+The subject and reference graphical adapters share `moddedmc_harness::client_run` and `client_process`. Acquire the machine-wide client slot before launching a graphical client and hold it until both client and server have stopped and evidence has been collected. The Windows lock is `%PUBLIC%/moddedmc-harness-client-slot.lock`; on Unix it is `/tmp/moddedmc-harness-client-slot.lock`. The OS releases the lock on process death, so the file's existence alone does not indicate a busy slot. An occupied or inaccessible slot blocks a run. Launchers must supervise their own JVM so a forcibly stopped harness does not leave a graphical client behind.
+
+Run evidence lives under an ignored target directory, isolated by scenario and run ID. The launcher gets a separate new directory under ignored `cache/client-runs`; copy its client log, crash reports and screenshots into the run's evidence before removing the game directory. Retain the latest three run directories per scenario. Reports record each step's status, elapsed time, result and artifact paths; FAIL takes precedence over BLOCKED, NOT_RUN and MANUAL_REVIEW. Only PASS exits 0, an assertion or operation failure exits 1, and other incomplete verdicts exit 2. Unavailable measurements are JSON null. Process RAM is working-set/RSS bytes; CPU is sampled as a percentage of available logical CPU capacity. NVIDIA device utilization and VRAM are device-wide samples, not attributed to the Minecraft JVM. These shared utilities are infrastructure for the graphical runner; they do not by themselves execute a Minecraft scenario or prove rendering parity.
+
+### Running a subject client scenario
+
+Use the 26.3 Fabric testkit launcher with the `client` subcommand. It starts the subject server in an isolated run directory, takes the shared client slot, launches the offline `TestClient`, executes the client steps and writes `report.json` with the captured logs, crash reports and screenshots. The client launcher uses its own game directory under ignored `cache/client-runs`; it never uses a personal launcher profile.
+
+```text
+seed 12345
+area 0 -64 0 0 319 0
+start
+cmd setblock 0 64 0 minecraft:stone
+client join
+client assert_model {"pos":[0,64,0],"expected":"minecraft:block/stone"}
+stop
+```
+
+Run it from the repository root with `engine/target/pack/moddedmc-harness.exe client <scenario> [--json]`. The default subject is the sibling `pack-dev` executable. `--subject <exe>` selects another Pumpkin build, `--subject-mods <directory>` stages prebuilt `.mmc` packs, `--client-launcher <path>` selects a launcher, `--run-root <dir>` changes the report directory, and `--uncapped` removes the 60 FPS cap for a performance run. `--port` selects the isolated server port; the default is 25660. The report directory is under ignored `target/client-runs` by default, while disposable game files are removed after artifact collection. Only the latest three reports per scenario are retained.
+
+Scenario steps use `client <command> [JSON object]`; `timeout_ms` is harness metadata and is removed before the command reaches the testkit. `client-step <server-ticks> <command> [JSON object]` advances the frozen server while the client operation is pending. `teleport` is a harness-side server command followed by a client position wait. `client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":30}` is one step for a fixed shot: the server teleports the player's feet there with that rotation, then the client waits until the first-person camera has settled. Use it before every screenshot you compare across runs. `join`, `reconnect`, `wait_resource_pack`, `camera`, `wait_chunks` and `screenshot` default to a 60 s timeout because a cold client builds terrain slowly; other commands default to 10 s. Before `start`, `world-file <source> <dest>` copies a fixture into the isolated world before the server first boots, e.g. `world-file ../fixtures/my-port/registry.dat moddedmc/registry.dat`. The source is relative to the scenario file and must stay inside `tests/`; the destination is a `/`-separated path inside the world. Up to 16 files of 64 MiB each. Disconnect before `restart`; `reconnect` uses the prior server address. Client assertions report the testkit's observation and do not by themselves establish visual parity. Unavailable metrics remain null in JSON.
+
 **Timing and snapshots.** Ready, freeze and the first readable game clock establish each side's scenario tick 0. Both vanilla and Pumpkin report step acceptance. Their `tick query` continues to say frozen during a step, so the harness also polls `time query gametime` to the exact requested relative value. An overrun, a stalled clock or a failed freeze fails the run. The harness checks both clocks again before each subsequent step or capture. Startup uses seed 12345 unless overridden, a fixed world spawn at `0 150 0`, respawn radius 0, and the four deterministic game rules. The comparison area is force-loaded and checked before any scenario command.
 
 Pumpkin's `Saved the game` can precede its async Anvil writes. Each snapshot sends `save-all flush`, waits for confirmation and captures live player saves, then gracefully shuts down both sides before opening their region files. Every later checkpoint replays the same prefix from fresh worlds. Earlier snapshot steps still issue the save command. Console assertions in a prefix are reported at their first checkpoint. The on-disk reader fails on missing or partial terrain and malformed NBT. An absent entity region represents an empty entity set.
