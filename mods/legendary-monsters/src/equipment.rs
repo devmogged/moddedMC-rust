@@ -152,6 +152,22 @@ fn somber_key_components(config: &WeaponMultipliers) -> Value {
     );
     Value::Compound(components)
 }
+
+fn anchor_handle_components(config: &WeaponMultipliers) -> Value {
+    // The released SwordItem uses the iron tier and two mainhand attack
+    // damage modifiers. Preserve the carrier's iron sword tool defaults.
+    compound([(
+        "minecraft:attribute_modifiers",
+        Value::List(vec![
+            modifier("attack_damage", 5.0 * config.damage_multiplier),
+            modifier_with_id(
+                "attack_damage",
+                "attack_speed",
+                -3.0 * config.speed_multiplier,
+            ),
+        ]),
+    )])
+}
 fn tool_components(kind: &str, damage: f64, speed: f64) -> Value {
     let rules = if kind == "sword" {
         vec![
@@ -316,6 +332,7 @@ pub fn register(
 ) -> Result<(), RegistrationError> {
     let knight_config = WeaponMultipliers::load("knights_sword.txt")?;
     let somber_config = WeaponMultipliers::load("somber_key.txt")?;
+    let anchor_config = WeaponMultipliers::load("anchor_handle.txt")?;
     register_item(
         defaults,
         registry,
@@ -331,6 +348,14 @@ pub fn register(
         "Somber Key",
         "minecraft:golden_sword",
         somber_key_components(&somber_config),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "anchor_handle",
+        "Anchor Handle",
+        "minecraft:iron_sword",
+        anchor_handle_components(&anchor_config),
     )?;
     register_item(
         defaults,
@@ -572,6 +597,20 @@ mod tests {
                 modifier("attack_damage", 13.0),
                 modifier_with_id("attack_damage", "attack_speed", -1.25),
             ])
+        );
+    }
+    #[test]
+    fn anchor_handle_preserves_both_released_damage_modifiers() {
+        let config = WeaponMultipliers::parse("damage_multiplier=2\nspeed_multiplier=0.5").unwrap();
+        assert_eq!(
+            anchor_handle_components(&config),
+            compound([(
+                "minecraft:attribute_modifiers",
+                Value::List(vec![
+                    modifier("attack_damage", 10.0),
+                    modifier_with_id("attack_damage", "attack_speed", -1.5)
+                ])
+            )])
         );
     }
     #[test]
