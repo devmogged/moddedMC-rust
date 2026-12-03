@@ -490,9 +490,10 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   Reset clears the selected slot's configuration and loaded reciprocal links,
   retaining its network identity and the other active slots. Bulk support
   disconnection preserves ingredient connections and target amount. Ingredient
-  panel links now reconcile every 40 ticks: loaded peers with a missing or
-  nonreciprocal panel are pruned, while links to unloaded peers are retained.
-  Redstone/display support links still need equivalent unloaded-peer cleanup.
+  and redstone/display links now reconcile every 40 ticks: loaded peers with a
+  missing or nonreciprocal panel are pruned, while links to unloaded peers are
+  retained. Support blocks reconcile their reverse links on load and while
+  loaded.
   The relocation dialog moves a configured panel to an empty slot of an existing
   matching gauge on the same surface. It retains the exact filter, frequency,
   recipe settings and loaded reciprocal ingredient/support links, removes the

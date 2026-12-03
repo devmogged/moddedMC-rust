@@ -428,6 +428,47 @@ fn support_panels(world: World<'_>, pos: Pos) -> Option<Vec<PanelPosition>> {
     list(&fields, "LinkedGauges")
 }
 
+fn reconcile_support_links(world: World<'_>, pos: Pos) {
+    let Some(before) = world.entity_snapshot(pos) else {
+        return;
+    };
+    if support_state(before.state).is_none() {
+        return;
+    }
+    let Ok(mut fields) = fastnbt::from_bytes::<Compound>(&before.nbt) else {
+        return;
+    };
+    let Some(mut panels) = list::<PanelPosition>(&fields, "LinkedGauges") else {
+        return;
+    };
+    let old = panels.clone();
+    panels.retain(|panel| {
+        let Some((gauge_pos, slot)) = panel.location() else {
+            return false;
+        };
+        if read(world, gauge_pos) == content::UNLOADED_STATE {
+            return true;
+        }
+        snapshot(world, gauge_pos)
+            .and_then(|(_, _, gauge)| slot_fields(&gauge, slot))
+            .is_some_and(|gauge| {
+                list::<Connection>(&gauge, "TargetedByLinks").is_some_and(|links| {
+                    links.iter().any(|link| {
+                        link.position
+                            .location()
+                            .is_some_and(|(support, _)| support == pos)
+                    })
+                })
+            })
+    });
+    if old != panels {
+        if !put_list(&mut fields, "LinkedGauges", &panels) || !save(world, pos, &before, &fields) {
+            return;
+        }
+    }
+    index_support(world, pos, panels);
+}
+
 /// Ordered read-only projection of FactoryPanelSupportBehaviour.getLinkedPanels.
 /// The display source consumes this without editing factory or network state.
 pub(crate) struct GaugeStatus {
@@ -792,6 +833,20 @@ fn reconcile_panel_links(world: World<'_>, pos: Pos, fields: &mut Compound) {
                 })
             });
             let _ = put_list(&mut panel, "TargetedBy", &incoming);
+        }
+        if let Some(mut supports) = list::<Connection>(&panel, "TargetedByLinks") {
+            supports.retain(|connection| {
+                let Some((support_pos, _)) = connection.position.location() else {
+                    return false;
+                };
+                if read(world, support_pos) == content::UNLOADED_STATE {
+                    return true;
+                }
+                support_state(read(world, support_pos)).is_some()
+                    && support_panels(world, support_pos)
+                        .is_some_and(|panels| panels.contains(self_position))
+            });
+            let _ = put_list(&mut panel, "TargetedByLinks", &supports);
         }
         put(fields, slot, panel);
     }
@@ -1272,6 +1327,9 @@ pub(crate) fn arrived(world: World<'_>, packager: Pos, item: &Value, n: i32) {
 }
 pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
     for e in events {
+        if e.reason == content::LOADED && support_state(e.state).is_some() {
+            reconcile_support_links(world, e.position);
+        }
         if e.reason == content::UNLOADED {
             SUPPORTS
                 .lock()
@@ -1302,6 +1360,17 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
     let Some(now) = world.game_time() else {
         return;
     };
+    if now % 40 == 0 {
+        let supports = SUPPORTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .keys()
+            .filter_map(|(world_id, pos)| (*world_id == world.id()).then_some(*pos))
+            .collect::<Vec<_>>();
+        for pos in supports {
+            reconcile_support_links(world, pos);
+        }
+    }
     for pos in positions {
         let Some((_, s, _)) = snapshot(world, pos) else {
             visual::clear(world, pos);
