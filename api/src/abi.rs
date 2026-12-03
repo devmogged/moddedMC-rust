@@ -2837,6 +2837,27 @@ pub struct JournaledContainerInsertV1 {
     pub insert: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u64, Str) -> bool,
 }
 
+pub const JOURNALED_CONTAINER_EXTRACT: &str = "moddedmc:journaled_container_extract";
+
+/// Pure source plan: return the replacement entity at sink key zero and
+/// exactly one saved item at key one, or reject without effects.
+pub type ContainerExtractPlanFn =
+    unsafe extern "C" fn(state: u32, face: u8, slot: u32, entity: Str, out: Sink) -> bool;
+
+#[repr(C)]
+pub struct JournaledContainerExtractV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, ContainerExtractPlanFn) -> i32,
+    /// Credit one item to the registered destination key and update the source.
+    pub extract: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u64, Str) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(JournaledContainerExtractV1, size) == 0);
+    assert!(std::mem::offset_of!(JournaledContainerExtractV1, register) == size_of::<usize>());
+    assert!(std::mem::offset_of!(JournaledContainerExtractV1, extract) == 2 * size_of::<usize>());
+};
+
 /// The side for a container lookup without one, NeoForge's `null` side: every slot, no face rules.
 pub const NO_FACE: u8 = 6;
 
