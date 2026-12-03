@@ -1,0 +1,14 @@
+# The frozen game clock must remain exact at initial boot and after restart.
+seed 12345
+area -8 145 -8 18 157 18
+start
+cmd setblock 0 149 0 minecraft:diamond_block
+tick 1
+tick 3
+restart
+tick 2
+client join
+client assert_model {"pos":[0,149,0],"expected":"minecraft:block/diamond_block"}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":30}
+client screenshot {"name":"clock-restart","hide_hud":true}
+stop

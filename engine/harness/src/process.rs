@@ -398,8 +398,55 @@ impl Server {
             ));
         }
         server.require("tick freeze", "The game is frozen")?;
+        if !server.vanilla {
+            server.await_frozen_tick()?;
+        }
         server.origin = server.clock()?;
         Ok(server)
+    }
+
+    fn await_frozen_tick(&mut self) -> Result<(), String> {
+        // Pumpkin's console runs off the ticker thread. Freeze can acknowledge
+        // while a previously admitted game tick is still running. The debug
+        // profiler samples the completed server tick counter, which advances
+        // only after world ticking returns (and advances even while frozen).
+        // A positive delta after freeze is therefore a completion fence, not
+        // a wall-clock guess. Capture the game-clock origin only after it.
+        let deadline = Instant::now() + BOOT_TIMEOUT;
+        loop {
+            let started = self.command("debug start")?;
+            if !started.iter().any(|line| {
+                matches!(
+                    line.as_str(),
+                    "Started tick profiling" | "Started debug profiling"
+                )
+            }) {
+                return Err(format!(
+                    "{} rejected debug start: {started:?}",
+                    self.dir.display()
+                ));
+            }
+            thread::sleep(POLL);
+            let stopped = self.command("debug stop")?;
+            let ticks = stopped
+                .iter()
+                .find_map(|line| completed_profile_ticks(line))
+                .ok_or_else(|| {
+                    format!(
+                        "{} missing completed tick count: {stopped:?}",
+                        self.dir.display()
+                    )
+                })?;
+            if ticks > 0 {
+                return self.require("tick query", "The game is frozen");
+            }
+            if Instant::now() >= deadline {
+                return Err(format!(
+                    "{} did not complete a server tick after freeze",
+                    self.dir.display()
+                ));
+            }
+        }
     }
 
     pub fn prepare(&mut self, scenario: &Scenario) -> Result<(), String> {
@@ -605,6 +652,13 @@ impl Server {
     }
 }
 
+fn completed_profile_ticks(line: &str) -> Option<u32> {
+    let (_, ticks) = line
+        .strip_prefix("Stopped tick profiling after ")?
+        .split_once(" second(s) and ")?;
+    ticks.split_once(" tick(s) (")?.0.parse().ok()
+}
+
 fn feedback(line: &str, vanilla: bool, legacy_console: bool) -> Option<&str> {
     if vanilla {
         let (prefix, text) = line.split_once("]: ")?;
@@ -699,7 +753,30 @@ fn upper_first(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::feedback;
+    use super::{completed_profile_ticks, feedback};
+
+    #[test]
+    fn completed_tick_fence_uses_profile_delta_not_rate_or_duration() {
+        assert_eq!(
+            completed_profile_ticks(
+                "Stopped tick profiling after 0.03 second(s) and 0 tick(s) (0.00 tick(s) per second)"
+            ),
+            Some(0)
+        );
+        assert_eq!(
+            completed_profile_ticks(
+                "Stopped tick profiling after 0.08 second(s) and 2 tick(s) (25.00 tick(s) per second)"
+            ),
+            Some(2)
+        );
+        assert_eq!(completed_profile_ticks("The game is frozen"), None);
+        assert_eq!(
+            completed_profile_ticks(
+                "Stopped tick profiling after 0.08 second(s) and invalid tick(s) (25.00 tick(s) per second)"
+            ),
+            None
+        );
+    }
 
     #[test]
     fn legacy_feedback_keeps_command_values_and_drops_other_loggers() {
