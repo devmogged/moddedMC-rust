@@ -166,8 +166,8 @@ impl Progress {
         };
         let valid = matches!(
             (stage, ammo_committed, ready),
-            (0, false, false) | (0, true, true) | (1, false, false) | (2..=255, true, false)
-        );
+            (0, false, false) | (0, true, true) | (1, false, false) | (2..=u8::MAX, true, false)
+        ) && stage <= crate::config::get().loading_stages;
         valid.then_some(Self {
             stage,
             ammo_committed,
