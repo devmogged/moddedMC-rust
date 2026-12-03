@@ -1,0 +1,42 @@
+# Pending Somber Trapdoor animation survives a graceful restart without a second key.
+mods target/mods/legendary-monsters.mmc
+start
+expect registered content block legendary_monsters:somber_trapdoor \(96 states\)
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 1028.5 105 1031.5 180 0
+wait 2
+cmd forceload add 1024 1024 1038 1038
+await-cmd 60 ^Test passed$ && execute if loaded 1025 104 1025 if loaded 1035 110 1035
+cmd fill 1024 105 1024 1038 110 1038 minecraft:air
+cmd fill 1024 104 1024 1038 104 1038 minecraft:stone
+cmd item replace entity tester hotbar.0 with legendary_monsters:somber_trapdoor
+bot hotbar 0
+bot look 180 0
+wait 0.5
+bot place 1028 104 1028 up
+wait 0.5
+await 5 Right click the trapdoor with a Somber Key to break a lock
+cmd item replace entity tester hotbar.0 with legendary_monsters:somber_key
+cmd tick freeze
+await 5 (?i)frozen
+bot use 1028 105 1028 up
+wait 0.5
+await-cmd 5 Found 1 matching item && clear tester legendary_monsters:somber_key 0
+cmd tick step 5t
+wait 0.8
+await-cmd 10 ^Test passed$ && execute if block 1028 105 1028 legendary_monsters:somber_trapdoor[locks_unlocked=1,open=false,part=middle] if block 1029 105 1029 legendary_monsters:somber_trapdoor[locks_unlocked=1,open=false,part=up]
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 20 ^Test passed$ && execute if block 1028 105 1028 legendary_monsters:somber_trapdoor[locks_unlocked=2,open=true,part=middle] if block 1027 105 1027 legendary_monsters:somber_trapdoor[locks_unlocked=2,open=true,part=up] if block 1028 105 1027 legendary_monsters:somber_trapdoor[locks_unlocked=2,open=true,part=up] if block 1029 105 1027 legendary_monsters:somber_trapdoor[locks_unlocked=2,open=true,part=up] if block 1027 105 1028 legendary_monsters:somber_trapdoor[locks_unlocked=2,open=true,part=up] if block 1029 105 1028 legendary_monsters:somber_trapdoor[locks_unlocked=2,open=true,part=up] if block 1027 105 1029 legendary_monsters:somber_trapdoor[locks_unlocked=2,open=true,part=up] if block 1028 105 1029 legendary_monsters:somber_trapdoor[locks_unlocked=2,open=true,part=up] if block 1029 105 1029 legendary_monsters:somber_trapdoor[locks_unlocked=2,open=true,part=up]
+await-cmd 5 Found 1 matching item && clear tester legendary_monsters:somber_key 0
+reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
