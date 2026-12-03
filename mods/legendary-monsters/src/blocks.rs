@@ -45,7 +45,10 @@ const PILLARS: &[(&str, &str, &str, f32, bool)] = &[
     ),
 ];
 
-fn place_pillar(placement: Placement<'_>) -> Option<u32> {
+pub(crate) fn place_pillar(placement: Placement<'_>) -> Option<u32> {
+    if let Some(state) = crate::somber_trapdoor::place(&placement) {
+        return Some(state);
+    }
     let content = *crate::CONTENT.get()?;
     let axis = match placement.face {
         0 | 1 => 'y',
