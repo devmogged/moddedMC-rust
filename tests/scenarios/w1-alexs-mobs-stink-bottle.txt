@@ -1,0 +1,31 @@
+# ItemStinkBottle.java:18-28; BlockSkunkSpray.java:39-41.
+# Successful placement returns a bottle and plays the frogspawn place sound.
+# Attempting to add the same face again leaves the remaining stack unchanged.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1023.5
+wait 3
+cmd fill 1021 104 1021 1030 104 1030 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1021 105 1021 1030 110 1030 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd setblock 1025 105 1025 minecraft:stone
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with alexsmobs:stink_bottle 2
+bot hotbar 0
+wait 1
+bot use 1025 105 1025 north
+await 10 \[bot\] sound: minecraft:block.frogspawn.place
+await-cmd 5 ^Test passed && execute if block 1025 105 1024 alexsmobs:skunk_spray[south=true]
+await-cmd 5 Found 1 matching item && clear tester alexsmobs:stink_bottle 0
+await-cmd 5 Found 1 matching item && clear tester minecraft:glass_bottle 0
+bot use 1025 105 1025 north
+wait 1
+await-cmd 5 Found 1 matching item && clear tester alexsmobs:stink_bottle 0
+await-cmd 5 Found 1 matching item && clear tester minecraft:glass_bottle 0
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
