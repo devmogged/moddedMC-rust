@@ -73,6 +73,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_pre_mine,
     on_pre_attack,
     compare_hand_block,
+    compare_hand_entity,
 };
 
 #[derive(Default)]
@@ -1112,12 +1113,17 @@ pub struct TransactionHand {
     stack: *mut ItemStack,
     committed: *const Cell<bool>,
     world: *const World,
-    position: BlockPos,
-    state: u32,
+    target: HandTarget,
+}
+
+#[derive(Clone, Copy)]
+enum HandTarget {
+    Block(BlockPos, u32),
+    Entity(*const pumpkin_core::entity::Entity),
 }
 
 impl TransactionHand {
-    fn matches(self, player: &Player, slot: usize, expected: &ItemStack) -> bool {
+    pub fn matches(self, player: &Player, slot: usize, expected: &ItemStack) -> bool {
         if self.hand == Hand::Right
             && usize::from(player.inventory().get_selected_slot()) != self.slot
         {
@@ -1132,7 +1138,7 @@ impl TransactionHand {
         (staged.is_empty() && expected.is_empty()) || staged.are_equal(expected)
     }
 
-    fn mirror(self, slot: usize, replacement: &ItemStack) {
+    pub fn mirror(self, slot: usize, replacement: &ItemStack) {
         if slot == self.slot {
             // SAFETY: both pointers belong to the still-active block callback.
             unsafe {
@@ -1245,6 +1251,7 @@ pub fn transaction_hand(player: &Player) -> Result<TransactionAccess, ()> {
             .get()
             .filter(|used| ptr::eq(used.player, player))
             .and_then(|used| used.transaction)
+            .filter(|hand| matches!(hand.target, HandTarget::Block(..)))
             .map(TransactionAccess::Block)
             .ok_or(())
     })
@@ -1273,8 +1280,8 @@ unsafe extern "C" fn compare_hand_block(
     if hand.committed()
         || !ptr::eq(hand.stack, stack.cast::<ItemStack>())
         || !ptr::eq(hand.world, world.as_ref())
-        || hand.position != crate::content::block_pos(cell.position)
-        || hand.state != cell.state
+        || !matches!(hand.target, HandTarget::Block(position, state)
+            if position == crate::content::block_pos(cell.position) && state == cell.state)
     {
         return false;
     }
@@ -1286,6 +1293,59 @@ unsafe extern "C" fn compare_hand_block(
         replacement,
         cell,
         &TransactionAccess::Block(hand),
+    )
+}
+
+unsafe extern "C" fn compare_hand_entity(
+    raw: abi::EntityRef,
+    stack: abi::StackRef,
+    target: abi::EntityRef,
+    expected: Str,
+    replacement: Str,
+    payload: *const abi::ActorPayloadEdit,
+) -> bool {
+    // SAFETY: the handles and descriptor are borrowed for this ABI call.
+    let (Some(player), Some(target), Some(payload)) = (unsafe {
+        (
+            crate::content::entity(raw).and_then(EntityBase::get_player),
+            crate::content::entity(target),
+            payload.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let single = BORROWED_HANDS.with_borrow(|hands| {
+        hands
+            .iter()
+            .filter(|hand| ptr::eq(hand.player, player))
+            .count()
+            == 1
+    });
+    let Some(hand) = HAND_USE
+        .get()
+        .filter(|used| ptr::eq(used.player, player))
+        .and_then(|used| used.transaction)
+    else {
+        return false;
+    };
+    let world = player.world();
+    if !single
+        || hand.committed()
+        || !ptr::eq(hand.stack, stack.cast::<ItemStack>())
+        || !ptr::eq(hand.world, world.as_ref())
+        || !matches!(hand.target, HandTarget::Entity(entity) if ptr::eq(entity, target.get_entity()))
+    {
+        return false;
+    }
+    crate::player_transactions::compare_callback_entity(
+        &world,
+        player,
+        target,
+        hand.slot,
+        expected,
+        replacement,
+        payload,
+        hand,
     )
 }
 
@@ -1406,8 +1466,7 @@ pub fn use_block(
             stack,
             committed: ptr::from_ref(&committed),
             world: ptr::from_ref(world),
-            position: crate::content::block_pos(context.position),
-            state: context.state,
+            target: HandTarget::Block(crate::content::block_pos(context.position), context.state),
         }),
     }));
     // SAFETY: the world, player, stack and context outlive this synchronous callback.
@@ -1431,18 +1490,26 @@ pub fn use_mob(
     callback: abi::UseMobFn,
     world: &World,
     player: &Player,
-    (stack, hand): (&mut ItemStack, Hand),
+    (stack, hand, slot): (&mut ItemStack, Hand, Option<usize>),
     mob: &dyn EntityBase,
     context: &abi::UseMob,
-) -> i32 {
+) -> (i32, bool) {
     let entity: &dyn EntityBase = player;
+    let committed = Cell::new(false);
     let stack = ptr::from_mut(stack);
     let _guard = BorrowedHandGuard::new(player);
     let previous = HAND_USE.replace(Some(HandUse {
         player: ptr::from_ref(player),
         hand,
         stack,
-        transaction: None,
+        transaction: slot.map(|slot| TransactionHand {
+            slot,
+            hand,
+            stack,
+            committed: ptr::from_ref(&committed),
+            world: ptr::from_ref(world),
+            target: HandTarget::Entity(ptr::from_ref(mob.get_entity())),
+        }),
     }));
     // SAFETY: the world, player, stack, mob and context outlive this synchronous callback.
     let result = unsafe {
@@ -1455,5 +1522,5 @@ pub fn use_mob(
         )
     };
     HAND_USE.set(previous);
-    result
+    (result, committed.get())
 }

@@ -685,6 +685,7 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_pre_mine), 248);
         assert_eq!(offset_of!(InteractionV1, on_pre_attack), 256);
         assert_eq!(offset_of!(InteractionV1, compare_hand_block), 264);
+        assert_eq!(offset_of!(InteractionV1, compare_hand_entity), 272);
         assert_eq!(size_of::<NativeEntitiesV1>(), 40);
         assert_eq!(size_of::<NativeEntitiesV1Visual>(), 56);
         assert_eq!(offset_of!(NativeEntitiesV1Seats, configure_seats), 56);
@@ -2111,6 +2112,15 @@ pub struct InteractionV1 {
         expected: Str,
         replacement: Str,
         cell: *const ContentEntityEdit,
+    ) -> bool,
+    /// Durable compare of the active entity-use hand and clicked entity's opaque payload.
+    pub compare_hand_entity: unsafe extern "C" fn(
+        player: EntityRef,
+        stack: StackRef,
+        target: EntityRef,
+        expected: Str,
+        replacement: Str,
+        payload: *const ActorPayloadEdit,
     ) -> bool,
 }
 

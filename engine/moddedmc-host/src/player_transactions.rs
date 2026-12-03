@@ -2211,6 +2211,7 @@ unsafe fn durable_give_actor(
             durable_actor_compare(
                 world,
                 actor,
+                PayloadKind::Actor,
                 Some(player),
                 &edits,
                 Some((before, after)),
@@ -2400,29 +2401,56 @@ fn payload_tag(bytes: Str) -> Option<NbtTag> {
     ))
 }
 
+#[derive(Clone, Copy)]
+enum PayloadKind {
+    Actor,
+    Mob,
+}
+
+impl PayloadKind {
+    const fn keys(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Actor => ("native_actor", "native_actor_data"),
+            Self::Mob => ("mob", "state"),
+        }
+    }
+}
+
 /// Check every preimage before changing the single authoritative custom-data
 /// compound. Ordinary actor writes and save snapshots use this same lock.
 fn actor_matches(
     saved: &NbtCompound,
+    kind: PayloadKind,
     payload: Option<&(NbtTag, NbtTag)>,
     edits: &[DataEdit],
 ) -> bool {
     let Some(namespace) = saved.get_compound("moddedmc") else {
         return false;
     };
-    matches!(namespace.get("native_actor"), Some(NbtTag::String(_)))
-        && payload.is_none_or(|(expected, _)| namespace.get("native_actor_data") == Some(expected))
+    let (marker, key) = kind.keys();
+    matches!(namespace.get(marker), Some(NbtTag::String(_)))
+        && payload.is_none_or(|(expected, _)| {
+            namespace.get(key) == Some(expected)
+                || (matches!(kind, PayloadKind::Mob)
+                    && namespace.get(key).is_none()
+                    && matches!(expected, NbtTag::ByteArray(bytes) if bytes.is_empty()))
+        })
         && edits
             .iter()
             .all(|edit| saved.get(&edit.key) == edit.expected.as_ref())
 }
 
 /// Called only after `actor_matches` succeeds under the same custom-data guard.
-fn commit_actor(saved: &mut NbtCompound, payload: Option<(NbtTag, NbtTag)>, edits: Vec<DataEdit>) {
+fn commit_actor(
+    saved: &mut NbtCompound,
+    kind: PayloadKind,
+    payload: Option<(NbtTag, NbtTag)>,
+    edits: Vec<DataEdit>,
+) {
     if let Some((_, replacement)) = payload
         && let Some(NbtTag::Compound(namespace)) = saved.child_tags.get_mut("moddedmc")
     {
-        namespace.put("native_actor_data", replacement);
+        namespace.put(kind.keys().1, replacement);
     }
     for edit in edits {
         if let Some(replacement) = edit.replacement {
@@ -2607,6 +2635,7 @@ pub unsafe extern "C" fn set_actor_data_journaled(
     durable_actor_compare(
         world,
         actor,
+        PayloadKind::Actor,
         None,
         &[],
         Some((before, after)),
@@ -2627,6 +2656,7 @@ pub unsafe extern "C" fn set_actor_data_journaled(
 fn durable_actor_compare(
     world: &World,
     actor: &Entity,
+    kind: PayloadKind,
     player: Option<&Player>,
     slots: &[Edit],
     payload: Option<(NbtTag, NbtTag)>,
@@ -2670,6 +2700,7 @@ fn durable_actor_compare(
     let record = world.checkpointed_entity_record(&gate, pos, id)?;
     let (mut saved, prepared) = prepare_actor(
         &actor.custom_data,
+        kind,
         player.map(|player| player.inventory().as_ref()),
         slots,
         payload.as_ref(),
@@ -2677,7 +2708,7 @@ fn durable_actor_compare(
         || actor.is_removed(),
     )?;
     let mut replacement = saved.clone();
-    commit_actor(&mut replacement, payload, edits);
+    commit_actor(&mut replacement, kind, payload, edits);
     let after_record = actor_record_after(&record, &saved, &replacement)?;
     // A changed managed inventory must have a changed backing record; an
     // actor no-op cannot acknowledge a menu transfer on its own.
@@ -2791,6 +2822,7 @@ type PreparedActor<'a> = (MutexGuard<'a, NbtCompound>, Option<Prepared<'a>>);
 
 fn prepare_actor<'a>(
     saved: &'a Mutex<NbtCompound>,
+    kind: PayloadKind,
     inventory: Option<&'a PlayerInventory>,
     slots: &[Edit],
     payload: Option<&(NbtTag, NbtTag)>,
@@ -2802,7 +2834,7 @@ fn prepare_actor<'a>(
         None => None,
     };
     let saved = saved.try_lock().ok()?;
-    if removed() || !actor_matches(&saved, payload, edits) {
+    if removed() || !actor_matches(&saved, kind, payload, edits) {
         return None;
     }
     Some((saved, prepared))
@@ -2947,6 +2979,7 @@ unsafe extern "C" fn compare_actor_with_block(
                 durable_actor_compare(
                     world,
                     actor,
+                    PayloadKind::Actor,
                     Some(player),
                     &slots,
                     payload,
@@ -2961,6 +2994,7 @@ unsafe extern "C" fn compare_actor_with_block(
         durable_actor_compare(
             world,
             actor,
+            PayloadKind::Actor,
             None,
             &slots,
             payload,
@@ -3136,6 +3170,70 @@ pub fn compare_callback_hand(
     if block.before.entity.as_ref() == Some(&block.after)
         || compare_block(world, player, cell, std::slice::from_ref(&edit), staged).is_none()
     {
+        return false;
+    }
+    player.sync_hand_slot(edit.slot, edit.replacement);
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn compare_callback_entity(
+    world: &World,
+    player: &Player,
+    target: &dyn EntityBase,
+    slot: usize,
+    expected: Str,
+    replacement: Str,
+    payload: &abi::ActorPayloadEdit,
+    staged: crate::interaction::TransactionHand,
+) -> bool {
+    let kind = if crate::mobs::registered_kind(target).is_some() {
+        PayloadKind::Mob
+    } else if target.cast_any().is::<InteractionEntity>()
+        && crate::native_entity::use_callback(target).is_some()
+    {
+        PayloadKind::Actor
+    } else {
+        return false;
+    };
+    let (Some(edit), Some(before), Some(after), Some(server)) = (
+        hand_block_edit(slot, expected, replacement),
+        payload_tag(payload.expected),
+        payload_tag(payload.replacement),
+        world.server.upgrade(),
+    ) else {
+        return false;
+    };
+    if before == after || saved_data::external_checkpoint().is_some() {
+        return false;
+    }
+    let actor = target.get_entity();
+    let result = server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            if player.get_entity().is_removed()
+                || !std::ptr::eq(world, player.world().as_ref())
+                || !staged.matches(player, edit.slot, &edit.expected)
+            {
+                return None;
+            }
+            durable_actor_compare(
+                world,
+                actor,
+                kind,
+                Some(player),
+                std::slice::from_ref(&edit),
+                Some((before, after)),
+                Vec::new(),
+                Some(save),
+                None,
+                None,
+                Vec::new(),
+            )?;
+            staged.mirror(edit.slot, &edit.replacement);
+            Some(())
+        });
+    if result.is_none() {
         return false;
     }
     player.sync_hand_slot(edit.slot, edit.replacement);
@@ -3410,14 +3508,29 @@ mod tests {
                 },
             ]
         };
-        assert!(!actor_matches(&actor, payload().as_ref(), &edits(6)));
+        assert!(!actor_matches(
+            &actor,
+            PayloadKind::Actor,
+            payload().as_ref(),
+            &edits(6)
+        ));
         assert_eq!(actor, initial);
-        assert!(actor_matches(&actor, payload().as_ref(), &edits(7)));
-        commit_actor(&mut actor, payload(), edits(7));
+        assert!(actor_matches(
+            &actor,
+            PayloadKind::Actor,
+            payload().as_ref(),
+            &edits(7)
+        ));
+        commit_actor(&mut actor, PayloadKind::Actor, payload(), edits(7));
         assert_eq!(actor.get("test:hold/0"), Some(&page(4)));
         assert!(actor.get("test:hold/1").is_none());
         let committed = actor.clone();
-        assert!(!actor_matches(&actor, payload().as_ref(), &edits(7)));
+        assert!(!actor_matches(
+            &actor,
+            PayloadKind::Actor,
+            payload().as_ref(),
+            &edits(7)
+        ));
         assert_eq!(actor, committed);
     }
 
@@ -3434,7 +3547,7 @@ mod tests {
         assert!(parse_data(&[edit("test:")]).is_none());
         assert!(parse_data(&[edit("test:hold/0"), edit("test:hold/1")]).is_some());
         let actor = NbtCompound::new();
-        assert!(!actor_matches(&actor, None, &[]));
+        assert!(!actor_matches(&actor, PayloadKind::Actor, None, &[]));
     }
 
     #[test]
@@ -3461,7 +3574,15 @@ mod tests {
         }];
         let attempt = |expected_block: &NbtCompound, slots: &[Edit], payload: &(NbtTag, NbtTag)| {
             block.compare_data_with(expected_block, &after, || {
-                prepare_actor(&actor, Some(&inv), slots, Some(payload), &[], || false)
+                prepare_actor(
+                    &actor,
+                    PayloadKind::Actor,
+                    Some(&inv),
+                    slots,
+                    Some(payload),
+                    &[],
+                    || false,
+                )
             })
         };
         assert!(attempt(&before, &slots, &payload).is_none());
@@ -3475,7 +3596,7 @@ mod tests {
         let (_, (mut saved, prepared)) = attempt(&before, &slots, &payload).unwrap();
         assert!(actor.try_lock().is_err());
         assert!(inv.main_inventory.try_read().is_err());
-        commit_actor(&mut saved, Some(payload), vec![]);
+        commit_actor(&mut saved, PayloadKind::Actor, Some(payload), vec![]);
         prepared.unwrap().commit(&slots);
         drop(saved);
         assert!(block.data_matches(&after));

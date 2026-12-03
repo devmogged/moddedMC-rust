@@ -323,6 +323,7 @@ pub enum InteractionExtension {
     /// Global player start-dig and direct attack observers.
     PreActions,
     HandBlockTransaction,
+    HandEntityTransaction,
 }
 
 /// Called before vanilla block growth; a true result handles the application.
@@ -575,6 +576,7 @@ pub struct UseMob<'a> {
     pub creative: bool,
     pub main_hand: bool,
     raw_player: abi::EntityRef,
+    raw_mob: abi::EntityRef,
     api: InterfacePrefix<abi::InteractionV1>,
 }
 
@@ -633,6 +635,7 @@ fn dispatch_entity_use(
             creative: context.creative,
             main_hand: context.main_hand,
             raw_player: player,
+            raw_mob: mob,
             api,
         };
         match callback(&mut use_mob) {
@@ -645,6 +648,38 @@ fn dispatch_entity_use(
 }
 
 impl UseMob<'_> {
+    /// Atomically exchange the actual held stack and clicked actor payload or mod mob state.
+    /// Both replacements must change. Empty stack bytes represent an empty hand.
+    /// The mod plans item conservation; do not separately write either participant.
+    pub fn compare_hand_entity(
+        &self,
+        expected_hand: &[u8],
+        replacement_hand: &[u8],
+        expected_payload: &[u8],
+        replacement_payload: &[u8],
+    ) -> bool {
+        if self.api.size
+            < std::mem::offset_of!(abi::InteractionV1, compare_hand_entity) + size_of::<usize>()
+        {
+            return false;
+        }
+        let payload = abi::ActorPayloadEdit {
+            expected: abi::Str::new(expected_payload),
+            replacement: abi::Str::new(replacement_payload),
+        };
+        // SAFETY: the appended field is size checked and the handles and bytes are borrowed.
+        unsafe {
+            ((&raw const (*self.api.ptr).compare_hand_entity).read())(
+                self.raw_player,
+                self.stack.raw,
+                self.raw_mob,
+                abi::Str::new(expected_hand),
+                abi::Str::new(replacement_hand),
+                &raw const payload,
+            )
+        }
+    }
+
     /// Add a cooldown to the held item, using its registered ID.
     pub fn cooldown(&self, item: &str, ticks: u32) {
         // SAFETY: the player is live and the ID is borrowed for this call.
@@ -1206,6 +1241,10 @@ impl Interaction {
             InteractionExtension::HandBlockTransaction => (
                 std::mem::offset_of!(abi::InteractionV1, compare_hand_block),
                 "moddedmc:interaction.compare_hand_block",
+            ),
+            InteractionExtension::HandEntityTransaction => (
+                std::mem::offset_of!(abi::InteractionV1, compare_hand_entity),
+                "moddedmc:interaction.compare_hand_entity",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {

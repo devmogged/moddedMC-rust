@@ -1022,14 +1022,26 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
             let world = player.world();
             let hand = event.hand;
             let inventory = player.inventory();
-            let before = inventory.get_stack_in_hand(hand);
+            // Bind the copied hand to its physical slot under the selection fence.
+            // A busy fence only disables the optional durable operation.
+            let (before, slot) = if let Some(_selection) = inventory.try_selection_gate() {
+                let slot = match hand {
+                    pumpkin_util::Hand::Right => usize::from(inventory.get_selected_slot()),
+                    pumpkin_util::Hand::Left => {
+                        pumpkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT
+                    }
+                };
+                (inventory.get_stack_in_hand(hand), Some(slot))
+            } else {
+                (inventory.get_stack_in_hand(hand), None)
+            };
             let mut stack = before.clone();
             let context = abi::UseMob {
                 sneaking: event.sneaking,
                 creative: player.is_creative(),
                 main_hand: hand == pumpkin_util::Hand::Right,
             };
-            let result = crate::native_entity::with_clicked_hit(
+            let (result, committed) = crate::native_entity::with_clicked_hit(
                 event.target.as_ref(),
                 event.target_position,
                 || {
@@ -1037,16 +1049,16 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
                         callback,
                         &world,
                         &player,
-                        (&mut stack, hand),
+                        (&mut stack, hand, slot),
                         event.target.as_ref(),
                         &context,
                     )
                 },
             );
-            if !stack.are_equal(&before) {
+            if !committed && !stack.are_equal(&before) {
                 inventory.set_stack_in_hand(hand, stack);
             }
-            if result != abi::USE_PASS {
+            if committed || result != abi::USE_PASS {
                 event.set_cancelled(true);
             }
         })
