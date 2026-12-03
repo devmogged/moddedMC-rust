@@ -567,6 +567,9 @@ mod layout {
         assert_eq!(offset_of!(ContentItemDefinition, carrier), 32);
         assert_eq!(ITEM_STACKS_V1_BASE_SIZE, 40);
         assert_eq!(CRAFTING_V1_BASE_SIZE, 24);
+        assert_eq!(offset_of!(CraftingV1, match_placement), 120);
+        assert_eq!(offset_of!(CraftingV1, smithing_ingredient), 128);
+        assert_eq!(size_of::<CraftingV1>(), 136);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
@@ -2934,6 +2937,9 @@ pub struct CraftingV1 {
     /// ingredient alternative (registered item ID); key 4 + 2*i is remainder NBT.
     /// Empty cells emit neither key. False means no match or invalid input.
     pub match_placement: unsafe extern "C" fn(WorldRef, u8, u8, *const Str, Sink) -> bool,
+    /// Whether a saved stack is accepted by the live smithing recipes for role
+    /// 0 (template), 1 (base), or 2 (addition). Invalid inputs return false.
+    pub smithing_ingredient: unsafe extern "C" fn(WorldRef, u8, Str) -> bool,
 }
 
 /// Called synchronously at most once. False must leave the caller's record unchanged.
