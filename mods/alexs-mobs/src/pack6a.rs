@@ -4,6 +4,7 @@ use moddedmc_api::{
     content::{self, World, WorldExtension},
     effects::{self, EffectCategory, EffectInstance, EffectModifier, EffectModifierOperation},
     entities::{self, EntitiesExtension, Entity},
+    interaction::{ItemUse, ItemUsePhase},
     items::{self, Item},
     mob_ai::{self, Goal, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
@@ -20,6 +21,8 @@ pub const ENDERGRADE_TICK: u64 = 15;
 const BLESSING: &str = "alexsmobs:sunbird_blessing";
 const CURSE: &str = "alexsmobs:sunbird_curse";
 const MIGHT: &str = "alexsmobs:orcas_might";
+const OILED: &str = "alexsmobs:oiled";
+const FISH_OIL: &str = "alexsmobs:fish_oil";
 
 pub fn is_species(kind: &str) -> bool {
     matches!(kind, ORCA | SUNBIRD | ENDERGRADE | SHARK | LOBSTER)
@@ -176,6 +179,9 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     items::require_arrow_ammo()?.require_post_hit()?;
     items::require_defaults()?;
     effects::require()?.require_custom_effects()?;
+    entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
+    content::require()?.require_extension(WorldExtension::WeatherState)?;
+    content::require()?.require_extension(WorldExtension::Surface)?;
     entities::require()?.require_extension(EntitiesExtension::PlayerFlight)?;
     entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
     tags::require()?;
@@ -241,6 +247,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
     )?;
     let effects = effects::require().map_err(missing)?;
+    effects.register_custom_effect(reg, OILED, EffectCategory::Beneficial, 0xffe89c, &[], oiled)?;
+    items::require_defaults().map_err(missing)?.add_item(
+        reg,
+        &Item {
+            id: FISH_OIL,
+            display_name: "Fish Oil",
+            carrier: "minecraft:paper",
+            model: "minecraft:item/honey_bottle",
+        },
+        &fastnbt::to_bytes(&fish_oil_defaults())
+            .map_err(|_| RegistrationError::InvalidDefinition)?,
+    )?;
     effects.register_custom_effect(
         reg,
         BLESSING,
@@ -378,6 +396,93 @@ fn set_vertical(entity: Entity<'_>, mut motion: [f64; 3], vertical: f64) {
         motion,
         ..Default::default()
     });
+}
+
+// AMItemRegistry.java:103; ItemFishOil.java:23–66.
+fn fish_oil_defaults() -> super::MobNbt {
+    use fastnbt::Value;
+    fn map<const N: usize>(fields: [(&str, Value); N]) -> Value {
+        Value::Compound(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+    }
+    let string = |s: &str| Value::String(s.to_owned());
+    super::MobNbt::from([
+        ("id".into(), string("minecraft:paper")),
+        (
+            "components".into(),
+            map([
+                (
+                    "minecraft:food",
+                    map([
+                        ("nutrition", Value::Int(0)),
+                        ("saturation", Value::Float(0.)),
+                        ("can_always_eat", Value::Byte(1)),
+                    ]),
+                ),
+                (
+                    "minecraft:consumable",
+                    map([
+                        ("consume_seconds", Value::Float(2.)),
+                        ("animation", string("drink")),
+                        ("sound", string("minecraft:item.honey_bottle.drink")),
+                        ("has_consume_particles", Value::Byte(0)),
+                    ]),
+                ),
+                (
+                    "minecraft:use_remainder",
+                    map([
+                        ("id", string("minecraft:glass_bottle")),
+                        ("count", Value::Int(1)),
+                    ]),
+                ),
+            ]),
+        ),
+    ])
+}
+
+// Leave native consumption and remainder handling in charge. The registered
+// custom effect is only resolved at runtime, after content registration.
+pub fn finish_fish_oil(ctx: &ItemUse<'_>) {
+    if ctx.item == FISH_OIL
+        && ctx.phase == ItemUsePhase::Finish
+        && super::config::fish_oil_meme()
+        && let Some(player) = ctx.player
+    {
+        player.add_effect(OILED, 1200, 0, false, true);
+    }
+}
+
+// EffectOiled.java:14–30: lift, then airborne damping; sneaking resets fall distance.
+fn oiled_motion(vertical: f64, sneaking: bool, grounded: bool) -> f64 {
+    let vertical = if sneaking { vertical } else { vertical + 0.1 };
+    if grounded { vertical } else { vertical * 0.9 }
+}
+
+fn oiled(world: World<'_>, entity: Entity<'_>, _: EffectInstance) -> bool {
+    if let Some(view) = entity.view() {
+        let [x, y, z] = view.position;
+        let pos = moddedmc_api::abi::Pos {
+            x: x.floor() as i32,
+            y: y.floor() as i32,
+            z: z.floor() as i32,
+        };
+        // shortcut: sky-exposed global rain approximates local precipitation until native rain contact is exposed.
+        let wet = entity
+            .water_contact()
+            .is_some_and(|(body, eyes, _)| body || eyes)
+            || (world.weather_state().is_some_and(|w| w.raining) && world.can_see_sky(pos));
+        if wet {
+            let sneaking = entity.flags() & entities::ENTITY_SNEAKING != 0;
+            if sneaking {
+                entity.reset_fall_distance();
+            }
+            set_vertical(
+                entity,
+                view.motion,
+                oiled_motion(view.motion[1], sneaking, view.on_ground),
+            );
+        }
+    }
+    true
 }
 
 // EntityEndergrade.isNoGravity and checkFallDamage are unconditional, even
@@ -549,5 +654,43 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
         // tag OR water predicate cannot permit a nonwater natural candidate.
         LOBSTER => water(),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod fish_oil_tests {
+    use super::*;
+    use fastnbt::Value;
+
+    #[test]
+    fn fish_oil_drinks_for_forty_ticks_and_returns_glass() {
+        let data = fish_oil_defaults();
+        let Value::Compound(components) = &data["components"] else {
+            panic!("components")
+        };
+        let Value::Compound(consume) = &components["minecraft:consumable"] else {
+            panic!("consumable")
+        };
+        assert_eq!(consume["consume_seconds"], Value::Float(2.));
+        assert_eq!(consume["animation"], Value::String("drink".into()));
+        let Value::Compound(remainder) = &components["minecraft:use_remainder"] else {
+            panic!("remainder")
+        };
+        assert_eq!(
+            remainder["id"],
+            Value::String("minecraft:glass_bottle".into())
+        );
+        let Value::Compound(food) = &components["minecraft:food"] else {
+            panic!("food")
+        };
+        assert_eq!(food["can_always_eat"], Value::Byte(1));
+    }
+
+    #[test]
+    fn oiled_lifts_before_damping_and_sneaking_suppresses_lift() {
+        assert!((oiled_motion(-0.2, false, false) + 0.09).abs() < 1e-9);
+        assert!((oiled_motion(-0.2, true, false) + 0.18).abs() < 1e-9);
+        assert_eq!(oiled_motion(0., false, true), 0.1);
+        assert_eq!(oiled_motion(0., true, true), 0.);
     }
 }
