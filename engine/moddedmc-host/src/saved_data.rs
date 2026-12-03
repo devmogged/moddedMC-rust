@@ -1640,7 +1640,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the durable plain slot compare planner"]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn plain_compare_archive_recovers_both_owners_once() -> std::io::Result<()> {
         struct Interrupted<'a>(PlayerStorage<'a>);
@@ -1662,24 +1661,22 @@ mod tests {
         before.write_nbt(&mut nbt).unwrap();
         let storage = death_player_storage(&root);
         storage.save_menu_snapshot(&player, None, nbt).unwrap();
-        let mut after = before.clone();
-        after.slots[0] = ItemStack::new(2, &Item::DIAMOND);
-        after.revision += 1;
-        let transfer = Transfer {
-            id: Uuid::new_v4(),
-            edits: vec![
-                TransferEdit {
-                    target: Target::Archive(owner.into()),
-                    before: Some(vec![0]),
-                    after: Some(vec![5]),
-                },
-                TransferEdit {
-                    target: Target::Player(player),
-                    before: Some(before.encode().unwrap()),
-                    after: Some(after.encode().unwrap()),
-                },
-            ],
+        let revision = before.revision + 1;
+        let old = Nbt::from(before.slots[0].to_nbt().unwrap()).write_canonical();
+        let new = Nbt::from(ItemStack::new(2, &Item::DIAMOND).to_nbt().unwrap()).write_canonical();
+        let edit = moddedmc_api::abi::PlayerSlotEdit {
+            slot: 0,
+            expected: moddedmc_api::abi::Str::new(&old),
+            replacement: moddedmc_api::abi::Str::new(&new),
         };
+        let transfer = crate::player_transactions::fixture_plain_compare_transfer(
+            before,
+            owner,
+            &[edit],
+            vec![0],
+            vec![5],
+        )
+        .unwrap();
         persist(&path, &HashMap::from([(owner.into(), vec![0])]))?;
         assert_eq!(
             super::commit_transfer(&path, &transfer, &mut Interrupted(PlayerStorage(&storage))),
@@ -1706,7 +1703,7 @@ mod tests {
             let disk = decode(&std::fs::read(&path)?).unwrap();
             assert_eq!(image.slots[0].item_count + disk[owner][0], 7);
             assert_eq!(image.slots[0].item_count, 2);
-            assert_eq!(image.revision, after.revision);
+            assert_eq!(image.revision, revision);
             assert_eq!(disk.len(), 1);
         }
         assert_eq!(
