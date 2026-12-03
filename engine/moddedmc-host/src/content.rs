@@ -6073,6 +6073,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    #[allow(clippy::too_many_lines)]
     async fn entity_break_honors_veto_and_exact_state() -> Result<(), Box<dyn std::error::Error>> {
         use moddedmc_api::abi::Pos;
         use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
