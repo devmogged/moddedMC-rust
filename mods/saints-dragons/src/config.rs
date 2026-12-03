@@ -87,8 +87,8 @@ fn gameplay_settings() -> Option<&'static Value> {
 // DragonEntity.java:1242-1260 clears both instantaneous and held shakes
 // when the server switch is disabled.
 pub(crate) fn screen_shake(
-    effects: moddedmc_api::effects::Effects,
-    world: moddedmc_api::world::World<'_>,
+    effects: &moddedmc_api::effects::Effects,
+    world: moddedmc_api::content::World<'_>,
     entity: i32,
     radius: f32,
     intensity: f32,
