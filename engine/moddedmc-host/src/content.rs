@@ -4639,7 +4639,10 @@ fn journal_content_entity_archive(
             before,
             state,
             Some(after),
-            BlockStorage { server: &server, root },
+            BlockStorage {
+                server: &server,
+                root,
+            },
         )?;
         match commit_content_entity_archive(&path, archive, edit?, &mut storage) {
             TransferOutcome::Rejected(_) => None,

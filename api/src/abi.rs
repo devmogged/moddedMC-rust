@@ -1439,7 +1439,10 @@ mod block_world_layout {
             offset_of!(BlockWorldV1, compare_content_entity_archive) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
-        assert_eq!(offset_of!(BlockWorldV1, compare_content_entity_archive), 504);
+        assert_eq!(
+            offset_of!(BlockWorldV1, compare_content_entity_archive),
+            504
+        );
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
