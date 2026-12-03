@@ -128,6 +128,7 @@ struct Session {
     diving: bool,
     water_flight: WaterFlight,
     takeoff_until: u64,
+    recovery_takeoff: bool,
     last_landing: Option<u64>,
     landing_lock_until: u64,
     airborne_ticks: u32,
@@ -382,7 +383,8 @@ pub(crate) fn motion(
     rider: i32,
     now: u64,
     current: [f64; 3],
-    input: Input,
+    fall_distance: f32,
+    mut input: Input,
 ) -> Option<[f64; 3]> {
     let mut p = settings(kind)?;
     if let Some(speed) = input.flight_speed {
@@ -519,6 +521,7 @@ pub(crate) fn motion(
         if !session.airborne && input.up && !input.submerged && input.launch_clear {
             session.airborne = true;
             session.takeoff_until = now + duration;
+            session.recovery_takeoff = false;
             current[1] = current[1].max(0.45);
         }
         // Swimming uses the ground-scaled rider input, including reverse movement.
@@ -536,7 +539,15 @@ pub(crate) fn motion(
         return Some(rider_swim(current, &swim_input, session.airborne));
     }
     if !session.airborne {
-        if takeoff_pressed
+        // DragonFallRecovery and RideableFlyingDragon.applyRiderVerticalInput:
+        // a held ascend can recover a dry fall without ordinary takeoff clearance.
+        if raevyx && input.up && !input.grounded && (fall_distance >= 1.0 || current[1] <= -0.08) {
+            session.airborne = true;
+            session.takeoff_until = now + 20;
+            session.recovery_takeoff = true;
+            current[1] = current[1].max(0.11);
+            input.down = false;
+        } else if takeoff_pressed
             && input.launch_clear
             && input.grounded
             && session
@@ -545,6 +556,7 @@ pub(crate) fn motion(
         {
             session.airborne = true;
             session.takeoff_until = now + duration;
+            session.recovery_takeoff = false;
             current[1] = current[1].max(initial);
         } else {
             return None;
@@ -579,6 +591,10 @@ pub(crate) fn motion(
         velocity_with_pitch_mode(p, &mut session.throttle, current, input, takeoff, key_pitch);
     if kind == "saintsdragons:raevyx" {
         velocity = raevyx_flight_physics(velocity, flying, now < session.landing_blend_until);
+        if session.recovery_takeoff && now < session.takeoff_until {
+            // DragonTakeoff sustains the recovery lift even after ascend is released.
+            velocity[1] = velocity[1].max(0.11);
+        }
     }
     if matches!(kind, crate::CINDERVANE | "saintsdragons:raevyx") {
         session.water_flight = WaterFlight {
@@ -798,6 +814,7 @@ mod tests {
             1,
             1,
             [0.0; 3],
+            0.0,
             Input {
                 strafe: 0.0,
                 forward: 1.0,
@@ -832,6 +849,7 @@ mod tests {
                 1,
                 now,
                 [0.0; 3],
+                0.0,
                 Input {
                     strafe: 0.0,
                     forward: 0.0,
@@ -906,7 +924,7 @@ mod tests {
             submerged: false,
             launch_clear: false,
         };
-        let v = motion("saintsdragons:raevyx", -981, -982, 1, [0.0; 3], input).unwrap();
+        let v = motion("saintsdragons:raevyx", -981, -982, 1, [0.0; 3], 0.0, input).unwrap();
         assert!((v[2] - 4.5 * 0.45).abs() < 1e-6);
     }
     #[test]
@@ -932,16 +950,16 @@ mod tests {
             key_pitch: false,
             flight_speed: None,
         };
-        let swim = motion(kind, id, 1, 1, [0.0; 3], input(true, true, true)).unwrap();
+        let swim = motion(kind, id, 1, 1, [0.0; 3], 0.0, input(true, true, true)).unwrap();
         assert_eq!(swim[1], 0.08);
         assert_eq!(visual_clip(id, 1), None);
-        let blocked = motion(kind, id, 1, 2, swim, input(false, false, true)).unwrap();
+        let blocked = motion(kind, id, 1, 2, swim, 0.0, input(false, false, true)).unwrap();
         assert!(blocked[1] <= 0.24);
         assert_eq!(visual_clip(id, 2), None);
-        let lift = motion(kind, id, 1, 3, blocked, input(false, true, true)).unwrap();
+        let lift = motion(kind, id, 1, 3, blocked, 0.0, input(false, true, true)).unwrap();
         assert!(lift[1] >= 0.45);
         assert_eq!(visual_clip(id, 3), Some("takeoff"));
-        let flight = motion(kind, id, 1, 4, lift, input(false, true, false)).unwrap();
+        let flight = motion(kind, id, 1, 4, lift, 0.0, input(false, true, false)).unwrap();
         assert!(flight[1] > 0.0);
         assert_eq!(visual_clip(id, 4), Some("takeoff"));
         forget(id);
@@ -976,11 +994,12 @@ mod tests {
                 1,
                 tick,
                 [0.0, -0.2, 0.0],
+                0.0,
                 input(false, false, true),
             );
         }
         assert_eq!(visual_clip(id, 2), Some("landing"));
-        let swim = motion(kind, id, 1, 3, [0.0; 3], input(true, true, true)).unwrap();
+        let swim = motion(kind, id, 1, 3, [0.0; 3], 0.0, input(true, true, true)).unwrap();
         assert!((swim[1] + 0.12).abs() < 1e-9);
         assert!(!landing_locked(id, 3));
         assert!(!airborne(id, 3));
@@ -1010,7 +1029,7 @@ mod tests {
             key_pitch: false,
             flight_speed: None,
         };
-        let swim = motion("saintsdragons:ignivorus", id, 1, 1, [0.0; 3], input).unwrap();
+        let swim = motion("saintsdragons:ignivorus", id, 1, 1, [0.0; 3], 0.0, input).unwrap();
         assert!((swim[0] - 0.5 * 0.4 * 0.6 * 0.15 * 0.88).abs() < 1e-9);
         assert!((swim[2] + 0.45 * 0.4 * 0.6 * 0.15 * 0.88).abs() < 1e-9);
         forget(id);
@@ -1057,6 +1076,7 @@ mod tests {
                 -1902,
                 now,
                 [0.0; 3],
+                0.0,
                 Input {
                     strafe: 0.0,
                     forward: 0.0,
@@ -1112,8 +1132,8 @@ mod tests {
             flight_speed: None,
         };
         let raevyx = "saintsdragons:raevyx";
-        motion(raevyx, id, 1, 1, [2.0, 0.0, 0.0], input(false)).unwrap();
-        let damped = motion(raevyx, id, 1, 2, [2.0, 0.0, 0.0], input(true)).unwrap();
+        motion(raevyx, id, 1, 1, [2.0, 0.0, 0.0], 0.0, input(false)).unwrap();
+        let damped = motion(raevyx, id, 1, 2, [2.0, 0.0, 0.0], 0.0, input(true)).unwrap();
         assert!((damped[0] - 1.9597).abs() < 1e-9);
         assert!(airborne(id, 2));
         assert!(!landing_locked(id, 2));
@@ -1126,7 +1146,7 @@ mod tests {
             .unwrap()
             .water_flight
             .ticks = 100;
-        let swimming = motion(raevyx, id, 1, 3, damped, input(true)).unwrap();
+        let swimming = motion(raevyx, id, 1, 3, damped, 0.0, input(true)).unwrap();
         assert!(!airborne(id, 3));
         assert!((swimming[1] + 0.03).abs() < 1e-9);
         forget(id);
@@ -1173,6 +1193,7 @@ mod tests {
                 -102,
                 now,
                 [0.0; 3],
+                0.0,
                 Input {
                     strafe: 0.0,
                     forward: 0.0,
@@ -1217,6 +1238,7 @@ mod tests {
                 -200,
                 now,
                 [0.0, -0.1, 0.0],
+                0.0,
                 Input {
                     strafe: 0.0,
                     forward: 0.0,
@@ -1276,7 +1298,7 @@ mod tests {
                 up: now != 3,
                 ..input
             };
-            let next = motion(crate::CINDERVANE, id, 1, now, [0.0; 3], input);
+            let next = motion(crate::CINDERVANE, id, 1, now, [0.0; 3], 0.0, input);
             assert_eq!(next.is_some(), now == 4);
         }
         forget(id);
@@ -1292,6 +1314,7 @@ mod tests {
                 1,
                 now,
                 [0.0; 3],
+                0.0,
                 Input {
                     strafe: 0.0,
                     forward: 0.0,
@@ -1335,6 +1358,7 @@ mod tests {
                     -200,
                     now,
                     [0.0; 3],
+                    0.0,
                     Input {
                         strafe: 0.0,
                         forward: 0.0,
@@ -1394,22 +1418,72 @@ mod tests {
             "saintsdragons:raevyx",
             "saintsdragons:ignivorus",
         ] {
-            assert!(motion(kind, id, 1, 1, [0.0; 3], input(true, false)).is_none());
-            assert!(motion(kind, id, 1, 2, [0.0, -0.2, 0.0], input(false, false)).is_none());
+            assert!(motion(kind, id, 1, 1, [0.0; 3], 0.0, input(true, false)).is_none());
+            assert!(motion(kind, id, 1, 2, [0.0, -0.2, 0.0], 0.0, input(false, false)).is_none());
             assert!(!airborne(id, 2));
-            assert!(motion(kind, id, 1, 3, [0.0, -0.4, 0.0], input(false, true)).is_none());
+            assert!(motion(kind, id, 1, 3, [0.0, -0.04, 0.0], 0.0, input(false, true)).is_none());
             assert!(!airborne(id, 3));
-            assert!(motion(kind, id, 1, 4, [0.0; 3], input(true, false)).is_none());
-            assert!(motion(kind, id, 1, 5, [0.0; 3], input(true, true)).is_some());
+            assert!(motion(kind, id, 1, 4, [0.0; 3], 0.0, input(true, false)).is_none());
+            assert!(motion(kind, id, 1, 5, [0.0; 3], 0.0, input(true, true)).is_some());
             assert!(airborne(id, 5));
-            assert!(motion(kind, id, 1, 6, [0.0; 3], input(false, false)).is_some());
+            assert!(motion(kind, id, 1, 6, [0.0; 3], 0.0, input(false, false)).is_some());
             assert!(airborne(id, 6));
             forget(id);
-            assert!(motion(kind, id, 1, 7, [0.0; 3], input(false, false)).is_some());
+            assert!(motion(kind, id, 1, 7, [0.0; 3], 0.0, input(false, false)).is_some());
             assert!(airborne(id, 7));
             assert_ne!(visual_clip(id, 7), Some("takeoff"));
-            assert!(motion(kind, id, 2, 8, [0.0; 3], input(true, false)).is_none());
+            assert!(motion(kind, id, 2, 8, [0.0; 3], 0.0, input(true, false)).is_none());
             assert!(!airborne(id, 8));
+            forget(id);
+        }
+    }
+
+    #[test]
+    fn raevyx_recovers_a_dry_fall_with_held_ascend() {
+        let kind = "saintsdragons:raevyx";
+        for (id, distance, descent) in [(-19601, 0.0, -0.08), (-19602, 1.0, -0.04)] {
+            let input = |grounded, up| Input {
+                strafe: 0.0,
+                forward: 0.0,
+                yaw: 0.0,
+                pitch: 0.0,
+                sprint: false,
+                up,
+                down: false,
+                grounded,
+                launch_clear: false,
+                near_terrain: false,
+                terrain_altitude: f64::INFINITY,
+                raw_forward: 0.0,
+                raw_strafe: 0.0,
+                wet: false,
+                submerged: false,
+                key_pitch: false,
+                flight_speed: None,
+            };
+            assert!(motion(kind, id, 1, 1, [0.0; 3], 0.0, input(true, false)).is_none());
+            assert!(motion(kind, id, 1, 2, [0.0, -0.04, 0.0], 0.0, input(false, true)).is_none());
+            assert!(!airborne(id, 2));
+            let lift = motion(
+                kind,
+                id,
+                1,
+                3,
+                [0.0, descent, 0.0],
+                distance,
+                input(false, true),
+            )
+            .unwrap();
+            assert!(lift[1] >= 0.11 - 1e-9);
+            assert!(airborne(id, 3));
+            for now in 4..23 {
+                let lift =
+                    motion(kind, id, 1, now, [0.0, -2.0, 0.0], 0.0, input(false, false)).unwrap();
+                assert!(lift[1] >= 0.11 - 1e-9);
+                assert_eq!(visual_clip(id, now), Some("takeoff"));
+            }
+            motion(kind, id, 1, 23, [0.0, -2.0, 0.0], 0.0, input(false, false)).unwrap();
+            assert_ne!(visual_clip(id, 23), Some("takeoff"));
             forget(id);
         }
     }
@@ -1437,17 +1511,17 @@ mod tests {
             key_pitch: false,
             flight_speed: None,
         };
-        assert!(motion(kind, id, 1, 1, [0.0; 3], input(true, false)).is_none());
+        assert!(motion(kind, id, 1, 1, [0.0; 3], 0.0, input(true, false)).is_none());
         for now in 2..=4 {
             hold_locked(id, 1, now, false, false);
         }
-        assert!(motion(kind, id, 1, 5, [0.0, -0.2, 0.0], input(false, false)).is_none());
+        assert!(motion(kind, id, 1, 5, [0.0, -0.2, 0.0], 0.0, input(false, false)).is_none());
         assert!(!airborne(id, 5));
-        assert!(motion(kind, id, 1, 6, [0.0; 3], input(true, true)).is_some());
+        assert!(motion(kind, id, 1, 6, [0.0; 3], 0.0, input(true, true)).is_some());
         for now in 7..=9 {
             hold_locked(id, 1, now, false, false);
         }
-        assert!(motion(kind, id, 1, 10, [0.0; 3], input(false, false)).is_some());
+        assert!(motion(kind, id, 1, 10, [0.0; 3], 0.0, input(false, false)).is_some());
         assert!(airborne(id, 10));
         assert_eq!(visual_clip(id, 10), Some("takeoff"));
         forget(id);
@@ -1487,7 +1561,16 @@ mod tests {
             key_pitch: true,
             flight_speed: Some(0.5),
         };
-        let v = motion("saintsdragons:ignivorus", -106, -200, 1, [0.0; 3], input).unwrap();
+        let v = motion(
+            "saintsdragons:ignivorus",
+            -106,
+            -200,
+            1,
+            [0.0; 3],
+            0.0,
+            input,
+        )
+        .unwrap();
         assert!((v[1] - 0.45).abs() < 1e-9);
         assert!((v[2] - 0.5 * 3.95 * 0.975 * 0.35).abs() < 1e-9);
         forget(-106);

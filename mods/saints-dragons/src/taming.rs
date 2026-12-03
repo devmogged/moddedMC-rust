@@ -1575,6 +1575,14 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             rider.id(),
             now,
             view.motion,
+            if kind == "saintsdragons:raevyx" {
+                crate::EFFECTS
+                    .get()
+                    .and_then(|e| e.fall_distance(mob))
+                    .unwrap_or(0.0)
+            } else {
+                0.0
+            },
             crate::rider_flight::Input {
                 strafe,
                 forward,
@@ -1715,7 +1723,10 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         ],
         ..EntityChange::default()
     });
-    mob.reset_fall_distance();
+    // A non-flying Raevyx must accumulate native fall distance for rider recovery.
+    if kind != "saintsdragons:raevyx" || view.on_ground {
+        mob.reset_fall_distance();
+    }
     rider.reset_fall_distance();
 }
 
