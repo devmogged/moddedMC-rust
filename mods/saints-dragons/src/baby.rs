@@ -123,11 +123,7 @@ fn wild_chance(kind: &str, item: &str) -> Option<(f64, u64)> {
     let hearty = item == taming::HEARTY_MEAL;
     match kind {
         crate::CINDERVANE => Some((
-            match item {
-                _ if hearty => crate::dragon_config::food_chance(kind, "hearty", 50.0),
-                "minecraft:chicken" => crate::dragon_config::food_chance(kind, "chicken", 33.3333),
-                _ => crate::dragon_config::food_chance(kind, "base", 25.0),
-            },
+            crate::dragon_config::cindervane_food_chance(item),
             taming::CINDERVANE_FEED_COOLDOWN,
         )),
         "saintsdragons:stegonaut" => Some((
@@ -470,7 +466,7 @@ mod tests {
         assert_eq!(display("raevyx"), "Raevyx");
         assert_eq!(
             wild_chance(crate::CINDERVANE, taming::HEARTY_MEAL),
-            Some((50.0, 44))
+            Some((2.0, 44))
         );
         assert_eq!(
             wild_chance("saintsdragons:varasuchus", "minecraft:tropical_fish"),

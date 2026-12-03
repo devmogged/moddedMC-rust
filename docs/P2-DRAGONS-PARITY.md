@@ -536,6 +536,12 @@ times as fast when hungry, gains 4 or 8 from meals and loses 2 when hit. At 60
 happiness or less it slows, down to half speed at 30, and shows angry particles
 when hurt.
 
+Cindervane adult and juvenile taming share the released food-chance resolver:
+the packaged profile supplies 25%, 33.3333% (chicken) and 50% (hearty meal).
+If the chicken key is absent, chicken uses the mean of base and hearty only
+when base is greater; otherwise it uses base. Missing base/hearty values fall
+back to 4%/2% (Java: `CindervaneInteractionHandler.java:312-330`).
+
 A wild juvenile tames from its species' food with the adult's chance
 (Cindervane, Raevyx, Ignivorus, Volitans, Atroxiia and Varasuchus) or always
 (Stegonaut). Feeding a tamed juvenile brings it 2400 ticks closer to adulthood,
