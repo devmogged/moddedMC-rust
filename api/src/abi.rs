@@ -668,7 +668,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, teleport_with_passengers), 648);
         assert_eq!(offset_of!(EntitiesV1, compare_data_archive), 664);
         assert_eq!(offset_of!(EntitiesV1, discard_journaled), 656);
-        assert_eq!(size_of::<EntitiesV1>(), 672);
+        assert_eq!(offset_of!(EntitiesV1, is_arthropod), 672);
+        assert_eq!(size_of::<EntitiesV1>(), 680);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -1375,6 +1376,12 @@ pub struct BlockWorldV1 {
     /// Durable raw custom entity write paired with a registered saved-data archive edit.
     pub write_entity_archive:
         unsafe extern "C" fn(WorldRef, Pos, Str, *const OutputArchiveEdit) -> bool,
+    /// Current difficulty: 0 peaceful, 1 easy, 2 normal, 3 hard; -1 unavailable.
+    pub difficulty: unsafe extern "C" fn(WorldRef) -> i32,
+    /// Generator sea level; i32::MIN if unavailable.
+    pub sea_level: unsafe extern "C" fn(WorldRef) -> i32,
+    /// Vanilla BlockState.canOcclude: 1 true, 0 false, -1 unavailable.
+    pub block_can_occlude: unsafe extern "C" fn(WorldRef, Pos) -> i32,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1499,7 +1506,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, write_entity_archive) + size_of::<usize>()
+            offset_of!(BlockWorldV1, block_can_occlude) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -1511,6 +1518,9 @@ mod block_world_layout {
             512
         );
         assert_eq!(offset_of!(BlockWorldV1, write_entity_archive), 520);
+        assert_eq!(offset_of!(BlockWorldV1, difficulty), 528);
+        assert_eq!(offset_of!(BlockWorldV1, sea_level), 536);
+        assert_eq!(offset_of!(BlockWorldV1, block_can_occlude), 544);
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
@@ -1895,6 +1905,8 @@ pub struct EntitiesV1 {
     ) -> bool,
     /// Journal an exact custom compound replacement with a registered archive replacement.
     pub compare_data_archive: unsafe extern "C" fn(EntityRef, Str, Str, Str, u64, Str, Str) -> bool,
+    /// Native entity type arthropod tag: 1 true, 0 false, -1 unavailable.
+    pub is_arthropod: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]

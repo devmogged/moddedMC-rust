@@ -380,6 +380,17 @@ pub enum WorldExtension {
     ContentEntityArchiveWrite,
     ContentEntityArchiveTransaction,
     ContentEntityReplacementArchiveTransaction,
+    /// Current difficulty, generator sea level and native block occlusion.
+    MobWorldQueries,
+}
+
+/// The world's current Minecraft difficulty.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Difficulty {
+    Peaceful,
+    Easy,
+    Normal,
+    Hard,
 }
 
 impl WorldExtension {
@@ -580,6 +591,10 @@ impl WorldExtension {
             Self::ContentEntityReplacementArchiveTransaction => (
                 std::mem::offset_of!(abi::BlockWorldV1, compare_replace_content_entity_archive),
                 "moddedmc:block_world.compare_replace_content_entity_archive",
+            ),
+            Self::MobWorldQueries => (
+                std::mem::offset_of!(abi::BlockWorldV1, block_can_occlude),
+                "moddedmc:block_world.block_can_occlude",
             ),
         }
     }
@@ -1719,6 +1734,44 @@ impl World<'_> {
             .upto(std::mem::offset_of!(abi::BlockWorldV1, block_solid))?;
         // SAFETY: the appended field is size checked and the world is borrowed.
         match unsafe { ((&raw const (*api).block_solid).read())(self.raw, pos) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Current world difficulty, or None on an older host.
+    pub fn difficulty(self) -> Option<Difficulty> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, difficulty))?;
+        // SAFETY: the appended field is size checked and the world is borrowed.
+        match unsafe { ((&raw const (*api).difficulty).read())(self.raw) } {
+            0 => Some(Difficulty::Peaceful),
+            1 => Some(Difficulty::Easy),
+            2 => Some(Difficulty::Normal),
+            3 => Some(Difficulty::Hard),
+            _ => None,
+        }
+    }
+
+    /// Sea level configured by this world's generator, or None if unavailable.
+    pub fn sea_level(self) -> Option<i32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, sea_level))?;
+        // SAFETY: the appended field is size checked and the world is borrowed.
+        let y = unsafe { ((&raw const (*api).sea_level).read())(self.raw) };
+        (y != i32::MIN).then_some(y)
+    }
+
+    /// Vanilla BlockState.canOcclude for a loaded position.
+    pub fn block_can_occlude(self, pos: Pos) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, block_can_occlude))?;
+        // SAFETY: the appended field is size checked and the world is borrowed.
+        match unsafe { ((&raw const (*api).block_can_occlude).read())(self.raw, pos) } {
             0 => Some(false),
             1 => Some(true),
             _ => None,
