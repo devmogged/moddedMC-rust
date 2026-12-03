@@ -1,8 +1,8 @@
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
-    content::World,
+    content::{self, World},
     crafting::{self, RecipeMatch},
-    entities::Entity,
+    entities::{self, EntitiesExtension, Entity},
 };
 use std::sync::Mutex;
 
@@ -11,6 +11,10 @@ static SELECTED: Mutex<Option<RecipeMatch>> = Mutex::new(None);
 
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        content::require()?;
+        let entities = entities::require()?;
+        entities.require_extension(EntitiesExtension::Player)?;
+        entities.require_extension(EntitiesExtension::PlayerInventory)?;
         crafting::require()?.require_selected_placement()
     }
 
