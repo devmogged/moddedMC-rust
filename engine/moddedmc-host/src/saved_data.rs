@@ -1668,6 +1668,31 @@ mod tests {
         Ok(())
     }
 
+    // Persist the real player file while simulating a durable source whose
+    // write can fail after the player write succeeds.
+    struct CursorStorage<'a> {
+        player: crate::menu_checkpoint::transfer::player::PlayerStorage<'a>,
+        source: DiskImages,
+    }
+
+    impl Storage for CursorStorage<'_> {
+        fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+            if matches!(target, Target::Player(_)) {
+                self.player.read(target)
+            } else {
+                self.source.read(target)
+            }
+        }
+
+        fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
+            if matches!(edit.target, Target::Player(_)) {
+                self.player.apply(edit)
+            } else {
+                self.source.apply(edit)
+            }
+        }
+    }
+
     #[test]
     #[allow(clippy::unwrap_used)]
     fn cursor_swap_recovers_after_player_write_before_source_debit() -> std::io::Result<()> {
@@ -1676,30 +1701,6 @@ mod tests {
         use pumpkin_data::{item::Item, item_stack::ItemStack};
         use std::time::Duration;
         use uuid::Uuid;
-
-        // The real player file is persisted; the entity adapter simulates a
-        // durable source whose write fails after the player write succeeds.
-        struct CursorStorage<'a> {
-            player: PlayerStorage<'a>,
-            source: DiskImages,
-        }
-        impl Storage for CursorStorage<'_> {
-            fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
-                if matches!(target, Target::Player(_)) {
-                    self.player.read(target)
-                } else {
-                    self.source.read(target)
-                }
-            }
-
-            fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
-                if matches!(edit.target, Target::Player(_)) {
-                    self.player.apply(edit)
-                } else {
-                    self.source.apply(edit)
-                }
-            }
-        }
 
         let root = std::env::temp_dir().join(format!("mmc-cursor-swap-{}", Uuid::new_v4()));
         let path = root.join("moddedmc").join("saved_data.nbt");
