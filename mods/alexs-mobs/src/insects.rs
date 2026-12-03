@@ -11,9 +11,8 @@ use moddedmc_api::{
 };
 
 pub const ROACH_TICK: u64 = 11;
-pub const FLY_TICK: u64 = 12;
 const ROACH: &str = "alexsmobs:cockroach";
-const FLY: &str = "alexsmobs:fly";
+pub(super) const FLY: &str = "alexsmobs:fly";
 const MOSQUITO: &str = "alexsmobs:crimson_mosquito";
 
 type Species = (
@@ -110,22 +109,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             controls: 0,
         },
     )?;
-    ai.add_goal(
-        reg,
-        &Goal {
-            kind: FLY,
-            key: FLY_TICK,
-            priority: 0,
-            controls: 0,
-        },
-    )?;
-    mobs::require_lifecycle().map_err(missing)?.configure(
-        reg,
-        MOSQUITO,
-        0,
-        Some(super::pack5::lifecycle_tick),
-        None,
-    )?;
+    for kind in [FLY, MOSQUITO] {
+        mobs::require_lifecycle().map_err(missing)?.configure(
+            reg,
+            kind,
+            0,
+            Some(super::pack5::lifecycle_tick),
+            None,
+        )?;
+    }
     for kind in ["alexsmobs:crimson_mosquito", "alexsmobs:cockroach"] {
         ai.on_hurt(reg, kind, super::hurt_veto)?;
     }
@@ -292,7 +284,8 @@ fn roach_state(mob: Entity<'_>) -> super::MobNbt {
 
 // EntityFly.tick: conversionTime advances only in the Nether and does not
 // reset when a fly returns to another dimension.
-fn conversion_tick(elapsed: i32, nether: bool) -> (i32, bool) {
+fn conversion_tick(elapsed: i32, nether: bool, first_tick: bool) -> (i32, bool) {
+    let elapsed = if first_tick { 0 } else { elapsed };
     let elapsed = if nether {
         elapsed.saturating_add(1)
     } else {
@@ -301,17 +294,14 @@ fn conversion_tick(elapsed: i32, nether: bool) -> (i32, bool) {
     (elapsed, nether && elapsed > 300)
 }
 
-pub fn fly_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+pub(super) fn fly_tick(world: World<'_>, mob: Entity<'_>) {
     use fastnbt::Value;
-    if phase != goal_phase::TICK {
-        return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
-    }
     let (Ok(mobs), Ok(entities), Some(view)) = (mobs::require(), entities::require(), mob.view())
     else {
-        return false;
+        return;
     };
     if mob.flags() & entities::ENTITY_ALIVE == 0 {
-        return false;
+        return;
     }
     let nether = world.dimension_id() == Some("minecraft:the_nether");
     if nether || mobs.is_in_love(mob) == Some(true) {
@@ -325,13 +315,13 @@ pub fn fly_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         Some(Value::Int(n)) => *n,
         _ => 0,
     };
-    let (next, due) = conversion_tick(elapsed, nether);
-    // shortcut: no transient per-entity mod storage; this timer survives saves
-    // unlike the Java field. A selector tick also pauses when NoAI is set.
+    // Java does not save conversionTime. Native age starts at one on the
+    // first tick of a newly constructed or reloaded entity.
+    let (next, due) = conversion_tick(elapsed, nether, mob.age() == Some(1));
     if next != elapsed {
         state.insert("ConversionTime".into(), Value::Int(next));
         if !fastnbt::to_bytes(&state).is_ok_and(|bytes| mob.set_data(FLY, &bytes)) {
-            return false;
+            return;
         }
     }
     if due {
@@ -350,7 +340,6 @@ pub fn fly_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             });
         }
     }
-    false
 }
 
 fn flag(state: &super::MobNbt, key: &str) -> bool {
@@ -722,10 +711,17 @@ mod tests {
 
     #[test]
     fn fly_converts_on_nether_tick_301_and_pauses_outside() {
-        assert_eq!(conversion_tick(299, true), (300, false));
-        assert_eq!(conversion_tick(300, false), (300, false));
-        assert_eq!(conversion_tick(300, true), (301, true));
-        assert_eq!(conversion_tick(301, false), (301, false));
+        assert_eq!(conversion_tick(299, true, false), (300, false));
+        assert_eq!(conversion_tick(300, false, false), (300, false));
+        assert_eq!(conversion_tick(300, true, false), (301, true));
+        assert_eq!(conversion_tick(301, false, false), (301, false));
+    }
+
+    #[test]
+    fn fly_conversion_restarts_on_the_first_native_tick_after_loading() {
+        assert_eq!(conversion_tick(300, true, true), (1, false));
+        assert_eq!(conversion_tick(300, false, true), (0, false));
+        assert_eq!(conversion_tick(300, true, false), (301, true));
     }
 
     #[test]
