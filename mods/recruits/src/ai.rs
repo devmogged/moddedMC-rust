@@ -856,6 +856,11 @@ fn clear_ranged_charge(id: i32) {
     }
 }
 
+// RecruitMeleeAttackGoal.java:44,74 excludes active move orders.
+fn combat_allowed(state: &Recruit, ranged_attack: bool) -> bool {
+    ranged_attack || state.move_target.is_none()
+}
+
 fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -898,7 +903,12 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         .map(|(a, b)| (a - b).powi(2))
         .sum::<f64>()
         .sqrt();
-    let ranged = state.is_ranged_weapon();
+    let ranged_attack = state.is_ranged_weapon()
+        && distance >= crate::ranged::STOP_RANGE
+        && distance * distance < crate::ranged::ABANDON_SQUARED;
+    if !combat_allowed(state, ranged_attack) {
+        return false;
+    }
     let attack_distance = 2.5;
     let mut eyes = pos;
     eyes[1] += mob.eye_height().unwrap_or(1.62);
@@ -917,10 +927,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         goal_phase::CAN_START | goal_phase::CONTINUE => distance < target_retention(state),
         goal_phase::TICK => {
             ai.look_at(mob, enemy);
-            if ranged
-                && distance >= crate::ranged::STOP_RANGE
-                && distance * distance < crate::ranged::ABANDON_SQUARED
-            {
+            if ranged_attack {
                 if distance * distance >= crate::ranged::FAR_SQUARED
                     && state.order != Order::HoldHere
                 {
@@ -1336,6 +1343,19 @@ mod tests {
             }
         }
         assert!(follow_start_check_due(Order::Protect, 11, 7));
+    }
+
+    #[test]
+    fn melee_yields_to_active_move_orders_until_arrival() {
+        let mut recruit = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        assert!(combat_allowed(&recruit, false));
+        recruit.move_to([20, 64, 0]);
+        assert!(!combat_allowed(&recruit, false));
+        assert!(combat_allowed(&recruit, true));
+        assert!(!recruit.finish_move([10., 64., 0.]));
+        assert!(!combat_allowed(&recruit, false));
+        assert!(recruit.finish_move([20., 64., 0.]));
+        assert!(combat_allowed(&recruit, false));
     }
 
     #[test]

@@ -493,7 +493,8 @@ pub(super) fn tick(
     heat: usize,
     creative: bool,
     blocked: bool,
-) -> bool {
+) -> crate::blaze_cues::TickOutcome {
+    use crate::blaze_cues::TickOutcome::*;
     if let Some(active) = compound(data.get(ACTIVE)).cloned() {
         if !inputs_ready(data)
             || SLOTS[..2]
@@ -501,15 +502,15 @@ pub(super) fn tick(
                 .any(|key| data.get(*key) != active.get(*key))
         {
             cancel(data);
-            return true;
+            return Changed;
         }
         let tank = match active.get("Special") {
             Some(Value::Byte(0)) => 0,
             Some(Value::Byte(1)) => 1,
-            _ => return false,
+            _ => return Idle,
         };
         let Some(cost) = int(active.get("Cost")).and_then(|n| u32::try_from(n).ok()) else {
-            return false;
+            return Idle;
         };
         let unlimited = creative
             && if tank == 1 {
@@ -518,19 +519,19 @@ pub(super) fn tick(
                 heat == 2 || (heat == 3 && data.get("CreativeNormal") == Some(&Value::Byte(1)))
             };
         if !unlimited && amounts[tank] < cost {
-            return false;
+            return Idle;
         }
         let time = int(data.get(TIME)).unwrap_or(-1);
         if time > 0 {
             data.insert(TIME.into(), Value::Int(time - 1));
-            return true;
+            return Changed;
         }
         let Some(primary) = active
             .get(SLOTS[2])
             .cloned()
             .filter(|v| matches!(v, Value::Compound(_)))
         else {
-            return false;
+            return Idle;
         };
         if !unlimited {
             amounts[tank] -= cost;
@@ -542,14 +543,14 @@ pub(super) fn tick(
             data.insert(SLOTS[3].into(), secondary);
         }
         cancel(data);
-        return true;
+        return Completed;
     }
     if !inputs_ready(data) {
-        return false;
+        return Idle;
     }
     let special = heat == 3;
     if special && !blocked {
-        return false;
+        return Idle;
     }
     let first = compound(data.get(SLOTS[0])).unwrap();
     let second = compound(data.get(SLOTS[1])).unwrap();
@@ -561,10 +562,10 @@ pub(super) fn tick(
     };
     let Some(result) = calculate(first, second, mode, special, special && blocked, max_damage)
     else {
-        return false;
+        return Idle;
     };
     if !(creative && (heat == 2 || special)) && amounts[usize::from(special)] < result.cost as u32 {
-        return false;
+        return Idle;
     }
     let mut active = Tag::from([
         (SLOTS[0].into(), Value::Compound(first.clone())),
@@ -578,7 +579,7 @@ pub(super) fn tick(
     }
     data.insert(ACTIVE.into(), Value::Compound(active));
     data.insert(TIME.into(), Value::Int(200));
-    true
+    Changed
 }
 
 const PREFIX: &str = "create_enchantment_industry:forger_mode/";
