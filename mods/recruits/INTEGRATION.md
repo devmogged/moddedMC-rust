@@ -169,8 +169,14 @@ Do not report any tests run until their actual output is inspected.
   attribute API before level-up healing and during the owned guard tick.
   This implements the cumulative intent of AbstractRecruitEntity.java:891–903,
   1433–1443; the source reuses modifier IDs, so literal duplicate-modifier
-  behavior is not reproduced. Cost recalculation and native level-up sound
-  remain unported.
+  behavior is not reproduced. Every completed XP threshold also increases
+  the persisted hire cost, including at level 20: previous cost plus twice
+  armor, truncated twice movement speed, four for the weapon, ten for an
+  offhand shield and twice the new level
+  (AbstractRecruitEntity.java:1630–1661). The calculation uses the port's
+  saved equipment and class/level speed; native custom modifiers and costs
+  beyond the existing 1,453 record bound are not reproduced. Dismissal cost
+  recalculation and native level-up sound remain unported.
 
 - Owned recruits now lose morale when unsaturated (hunger below 90 and
   morale above 35), lose two additional points when starving (hunger at most
