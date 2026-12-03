@@ -10,6 +10,7 @@ use std::{
 struct Settings {
     super_secret_settings: bool,
     wandering_trader_offers: bool,
+    limit_guster_spawns_to_weather: bool,
     spawn_rolls: BTreeMap<String, u32>,
     emu_target_skeletons: bool,
     soul_vulture_spawn_on_fossil: bool,
@@ -32,6 +33,7 @@ impl Default for Settings {
         Self {
             super_secret_settings: false,
             wandering_trader_offers: true,
+            limit_guster_spawns_to_weather: true,
             spawn_rolls: BTreeMap::new(),
             emu_target_skeletons: true,
             soul_vulture_spawn_on_fossil: true,
@@ -77,6 +79,10 @@ pub fn emu_target_skeletons() -> bool {
 
 pub fn wandering_trader_offers() -> bool {
     with_settings(|s| s.wandering_trader_offers)
+}
+
+pub fn limit_guster_spawns_to_weather() -> bool {
+    with_settings(|s| s.limit_guster_spawns_to_weather)
 }
 
 pub fn soul_vulture_spawn_on_fossil() -> bool {
@@ -228,6 +234,14 @@ pub fn seasons() -> Seasons {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn guster_weather_limit_defaults_to_enabled_and_can_be_disabled() {
+        assert!(Settings::default().limit_guster_spawns_to_weather);
+        let settings: Settings =
+            serde_json::from_str(r#"{"limitGusterSpawnsToWeather":false}"#).unwrap();
+        assert!(!settings.limit_guster_spawns_to_weather);
+    }
 
     #[test]
     fn wandering_trader_offers_default_to_enabled_and_can_be_disabled() {

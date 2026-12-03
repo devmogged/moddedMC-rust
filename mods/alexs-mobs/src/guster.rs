@@ -131,7 +131,8 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
         && c.describe_state(state[0]).is_some_and(|s| {
             t.contains("block", "minecraft:sand", s.split('[').next().unwrap_or(&s))
         })
-        && (world
+        && (!super::config::limit_guster_spawns_to_weather()
+            || world
             .weather_state()
             .is_some_and(|w| w.raining || w.thundering)
             || variant(world, p) == 2)
