@@ -304,6 +304,7 @@ pub enum WorldExtension {
     MobExplosion,
     Bonemeal,
     StructurePieces,
+    SafeLanding,
 }
 
 impl WorldExtension {
@@ -476,6 +477,10 @@ impl WorldExtension {
             Self::StructurePieces => (
                 std::mem::offset_of!(abi::BlockWorldV1, has_structure_piece_at),
                 "moddedmc:block_world.has_structure_piece_at",
+            ),
+            Self::SafeLanding => (
+                std::mem::offset_of!(abi::BlockWorldV1, safe_landing_y),
+                "moddedmc:block_world.safe_landing_y",
             ),
         }
     }
@@ -1617,6 +1622,17 @@ impl World<'_> {
             )
         }
         .then_some(out)
+    }
+
+    /// Highest safe standing Y in this column. May fetch one missing chunk;
+    /// None means unavailable (including an older host) or no safe standing position.
+    pub fn safe_landing_y(self, x: i32, z: i32) -> Option<i32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, safe_landing_y))?;
+        // SAFETY: the field is size-checked and the world is borrowed.
+        let y = unsafe { ((&raw const (*api).safe_landing_y).read())(self.raw, x, z) };
+        (y != i32::MIN).then_some(y)
     }
 
     /// Whether the biome at `pos` is `biomes`, a biome id or a `#tag`; `None` when unloaded.
