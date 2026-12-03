@@ -1,0 +1,50 @@
+# Native counterpart of the exact 1.7.2 pump FE oracle.
+# Pre-stage Create, Additions and the independent motor-energy fixture (generic stationary FE).
+start
+cmd forceload add 0 0 15 15
+await-cmd 30 Test passed && execute if loaded 2 150 2 if loaded 6 150 2
+cmd tick freeze
+await 8 The game is frozen
+cmd setblock 2 150 2 createaddition:electric_pump[facing=up,powered=false,waterlogged=false]
+cmd setblock 6 150 2 createaddition:electric_pump[facing=up,powered=false,waterlogged=false]
+cmd tick step 4
+wait 1
+cmd motorenergyfixture 2 150 2 14 0
+await 5 motorfixture x=2 simulate=false moved=14
+cmd motorenergyfixture 6 150 2 15 1
+await 5 motorfixture x=6 simulate=true moved=15
+await-cmd 5 energy=0 active=false set_rpm=32 rpm=0 && createaddition_energy 6 150 2
+cmd motorenergyfixture 6 150 2 15 0
+await 5 motorfixture x=6 simulate=false moved=15
+await-cmd 5 energy=14 active=false set_rpm=32 rpm=0 && createaddition_energy 2 150 2
+await-cmd 5 energy=15 active=false set_rpm=32 rpm=0 && createaddition_energy 6 150 2
+cmd tick step 1
+wait 1
+await-cmd 5 energy=14 active=false set_rpm=32 rpm=0 && createaddition_energy 2 150 2
+await-cmd 5 energy=0 active=true set_rpm=32 rpm=32 && createaddition_energy 6 150 2
+cmd tick step 1
+wait 1
+await-cmd 5 energy=0 active=false set_rpm=32 rpm=0 && createaddition_energy 6 150 2
+cmd setblock 7 150 2 minecraft:redstone_block
+cmd motorenergyfixture 6 150 2 30 0
+await 5 motorfixture x=6 simulate=false moved=30
+cmd tick step 2
+wait 1
+await-cmd 5 energy=30 active=false set_rpm=32 rpm=0 && createaddition_energy 6 150 2
+cmd save-all flush
+stop
+start
+cmd forceload add 0 0 15 15
+await-cmd 30 Test passed && execute if loaded 2 150 2 if loaded 6 150 2
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 5 energy=14 active=false set_rpm=32 rpm=0 && createaddition_energy 2 150 2
+await-cmd 5 energy=30 active=false set_rpm=32 rpm=0 && createaddition_energy 6 150 2
+cmd setblock 7 150 2 minecraft:air
+cmd tick step 1
+wait 1
+await-cmd 5 energy=15 active=true set_rpm=32 rpm=32 && createaddition_energy 6 150 2
+cmd tick step 2
+wait 1
+await-cmd 5 energy=0 active=false set_rpm=32 rpm=0 && createaddition_energy 6 150 2
+stop
