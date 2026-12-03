@@ -29,6 +29,7 @@ const WANDER: u64 = 4;
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
+const WATER_PATROL_DISTANCE: f64 = 150.0;
 // Java compares squared distance directly to 9 and 7.
 const FOLLOW_START_SQUARED: f64 = 9.0;
 const FOLLOW_STOP_SQUARED: f64 = 7.0;
@@ -69,13 +70,15 @@ impl WanderMemory {
     }
 }
 
-// RecruitWanderGoal.java:101–110 uses LandRandomPos with a horizontal
-// search radius of 10 and a home restriction of 20 on land.
+// RecruitWanderGoal.java:101–110 expands the search in water (32 horizontal,
+// 16 vertical, 150 home restriction), preferring land over DefaultRandomPos.
 fn wander_destination(
     home: [f64; 3],
     current: [f64; 3],
     seed: u64,
+    in_water: bool,
     mut accept: impl FnMut(Pos) -> bool,
+    mut fallback: impl FnMut(Pos) -> bool,
 ) -> Option<[f64; 3]> {
     let block = |point: [f64; 3]| Pos {
         x: point[0].floor() as i32,
@@ -90,24 +93,46 @@ fn wander_destination(
         ]
     };
     let origin = block(current);
-    if near(current, home, PATROL_DISTANCE) {
+    let (radius, leash) = if in_water {
+        (32, WATER_PATROL_DISTANCE)
+    } else {
+        (10, PATROL_DISTANCE)
+    };
+    if near(current, home, leash) {
+        let mut candidates = Vec::new();
         for attempt in 0..10u64 {
             let sample = seed.wrapping_add(attempt.wrapping_mul(0x9E3779B97F4A7C15));
-            let dx = (sample.rotate_left(17) % 21) as i32 - 10;
-            let dz = (sample.rotate_left(33) % 21) as i32 - 10;
+            let span = (radius * 2 + 1) as u64;
+            let dx = (sample.rotate_left(17) % span) as i32 - radius;
+            let dz = (sample.rotate_left(33) % span) as i32 - radius;
             if dx == 0 && dz == 0 {
                 continue;
             }
             // Prefer the current elevation, but permit a one-block step.
-            for dy in [0, 1, -1] {
+            let water_dy = (sample.rotate_left(49) % 33) as i32 - 16;
+            let heights = [0, 1, -1, water_dy];
+            for &dy in &heights[..if in_water { 4 } else { 3 }] {
                 let pos = Pos {
                     x: origin.x + dx,
                     y: origin.y + dy,
                     z: origin.z + dz,
                 };
                 let target = center(pos);
-                if near(target, home, PATROL_DISTANCE) && accept(pos) {
-                    return Some(target);
+                if near(target, home, leash) {
+                    if accept(pos) {
+                        return Some(target);
+                    }
+                    if in_water {
+                        candidates.push(pos);
+                    }
+                }
+            }
+        }
+        // Only consider non-land positions after exhausting dry candidates.
+        if in_water {
+            for pos in candidates {
+                if fallback(pos) {
+                    return Some(center(pos));
                 }
             }
         }
@@ -892,19 +917,9 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
                         .map(|seed| (entry.home, seed))
                 };
                 if let Some((home, seed)) = search {
-                    // Unknown/unloaded cells, fluids and collisions cannot be
-                    // used as land destinations. Try another sample if navigation fails.
-                    let _ = wander_destination(home, current, seed, |pos| {
-                        standable(
-                            pos,
-                            |below| world.face_sturdy(below, 1),
-                            |cell| {
-                                world
-                                    .collision_shape(cell)
-                                    .is_some_and(|shape| shape.is_empty())
-                                    && world.fluid_id(cell).as_deref() == Some("minecraft:empty")
-                            },
-                        ) && ai.walk_to(
+                    let in_water = mob.water_contact().is_some_and(|(water, _, _)| water);
+                    let walk = |pos: Pos| {
+                        ai.walk_to(
                             mob,
                             [
                                 f64::from(pos.x) + 0.5,
@@ -913,7 +928,33 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
                             ],
                             0.85,
                         )
-                    });
+                    };
+                    let destination = |pos, allow_water| {
+                        standable(
+                            pos,
+                            |below| world.face_sturdy(below, 1),
+                            |cell| {
+                                world
+                                    .collision_shape(cell)
+                                    .is_some_and(|shape| shape.is_empty())
+                                    && match world.fluid_id(cell).as_deref() {
+                                        Some("minecraft:empty") => true,
+                                        Some("minecraft:water" | "minecraft:flowing_water") => {
+                                            allow_water
+                                        }
+                                        _ => false,
+                                    }
+                            },
+                        ) && walk(pos)
+                    };
+                    let _ = wander_destination(
+                        home,
+                        current,
+                        seed,
+                        in_water,
+                        |pos| destination(pos, false),
+                        |pos| destination(pos, true),
+                    );
                 }
                 false
             }
@@ -1122,7 +1163,7 @@ mod tests {
         let home = [100.5, 64.0, 100.5];
         let mut memory = WanderMemory::new(home, 20);
         let seed = memory.next_seed(123, 20).unwrap();
-        let first = wander_destination(home, home, seed, |_| true).unwrap();
+        let first = wander_destination(home, home, seed, false, |_| true, |_| false).unwrap();
         assert!(near(first, home, PATROL_DISTANCE));
         assert!((220..270).contains(&memory.next_move));
         assert!(memory.next_seed(123, 219).is_none());
@@ -1131,14 +1172,14 @@ mod tests {
         let due = memory.next_move;
         let seed = memory.next_seed(123, due).unwrap();
         assert_eq!(
-            wander_destination(home, outside, seed, |_| true),
+            wander_destination(home, outside, seed, false, |_| true, |_| false),
             Some(home)
         );
         let edge = [119.5, 64.0, 100.5];
         for _ in 0..50 {
             let due = memory.next_move;
             let seed = memory.next_seed(123, due).unwrap();
-            let next = wander_destination(home, edge, seed, |_| true).unwrap();
+            let next = wander_destination(home, edge, seed, false, |_| true, |_| false).unwrap();
             assert!(near(next, home, PATROL_DISTANCE));
         }
     }
@@ -1147,16 +1188,58 @@ mod tests {
     fn wandering_rejects_unsafe_destinations_and_tries_a_step() {
         // RecruitWanderGoal.java:101–110 chooses land positions and may return null.
         let home = [0.5, 64., 0.5];
-        let next = wander_destination(home, home, 123, |pos| pos.y == 65).unwrap();
+        let next =
+            wander_destination(home, home, 123, false, |pos| pos.y == 65, |_| false).unwrap();
         assert_eq!(next[1], 65.);
         assert!(near(next, home, PATROL_DISTANCE));
-        assert_eq!(wander_destination(home, home, 123, |_| false), None);
+        assert_eq!(
+            wander_destination(home, home, 123, false, |_| false, |_| true),
+            None
+        );
 
         let feet = Pos { x: 1, y: 64, z: 2 };
         assert!(standable(feet, |below| below.y == 63, |_| true));
         assert!(!standable(feet, |_| false, |_| true));
         assert!(!standable(feet, |_| true, |cell| cell.y != 64));
         assert!(!standable(feet, |_| true, |cell| cell.y != 65));
+    }
+
+    #[test]
+    fn water_wandering_expands_leash_and_search_and_prefers_dry_land() {
+        // RecruitWanderGoal.java:101–109: water uses 32/16 search, a 150
+        // block restriction and DefaultRandomPos only if LandRandomPos fails.
+        let home = [0.5, 64., 0.5];
+        let current = [60.5, 64., 0.5];
+        let distant_land =
+            |pos: Pos| (pos.x - 60).abs().max(pos.z.abs()) > 10 && (pos.y - 64).abs() > 1;
+        let target = (0..100)
+            .find_map(|seed| wander_destination(home, current, seed, true, distant_land, |_| false))
+            .unwrap();
+        assert!(near(target, home, WATER_PATROL_DISTANCE));
+        assert!((target[0] - current[0]).abs() <= 32.);
+        assert!((target[2] - current[2]).abs() <= 32.);
+        assert!((target[1] - current[1]).abs() <= 16.);
+        assert!(!near(target, home, PATROL_DISTANCE));
+        assert_eq!(
+            wander_destination(home, current, 123, false, distant_land, |_| true),
+            None
+        );
+        assert!(
+            wander_destination(
+                home,
+                current,
+                123,
+                true,
+                |_| true,
+                |_| { panic!("fallback must not run when dry land is accepted") }
+            )
+            .is_some()
+        );
+        assert!(wander_destination(home, current, 123, true, |_| false, |_| true).is_some());
+        assert_eq!(
+            wander_destination(home, [151.5, 64., 0.5], 123, true, |_| false, |_| true),
+            None
+        );
     }
 
     #[test]
