@@ -855,29 +855,10 @@ impl Store {
                 };
                 if let Some(raw) = new
                     && (!same || new_count > old_count)
-                    && (!bag.settings.accepts(
+                    && !filters::manual_slot_allowed(
+                        bag,
                         usize::from(ctx.storage_page()) * PAGE_SIZE + index,
                         raw,
-                        &host.stacks,
-                    ) || !filters::io_allowed(
-                        &bag.upgrades,
-                        raw,
-                        true,
-                        &bag.items,
-                        &bag.settings,
-                        &host.stacks,
-                    ))
-                {
-                    return false;
-                }
-                if let Some(raw) = old
-                    && (!same || old_count > new_count)
-                    && !filters::io_allowed(
-                        &bag.upgrades,
-                        raw,
-                        false,
-                        &bag.items,
-                        &bag.settings,
                         &host.stacks,
                     )
                 {
@@ -1583,16 +1564,10 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
                 !mob_catcher::blocked(
                     bag,
                     usize::from(ctx.storage_page()) * PAGE_SIZE + usize::from(slot),
-                ) && bag.settings.accepts(
+                ) && filters::manual_slot_allowed(
+                    bag,
                     usize::from(ctx.storage_page()) * PAGE_SIZE + usize::from(slot),
                     stack,
-                    &host.stacks,
-                ) && filters::io_allowed(
-                    &bag.upgrades,
-                    stack,
-                    true,
-                    &bag.items,
-                    &bag.settings,
                     &host.stacks,
                 ),
             )
