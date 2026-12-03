@@ -29,6 +29,10 @@ pub(super) struct Course {
 }
 
 impl Course {
+    pub(super) fn active(&self) -> bool {
+        self.target.is_some() || self.is_landing()
+    }
+
     pub(super) fn is_landing(&self) -> bool {
         self.tactic.is_landing()
     }

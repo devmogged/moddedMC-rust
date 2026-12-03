@@ -239,6 +239,11 @@ struct Memory {
 }
 
 impl Memory {
+    fn clear_rescue(&mut self) -> bool {
+        self.intercept = None;
+        self.rescue.take().is_some()
+    }
+
     fn decay_disturbance(&mut self, resting: bool) {
         self.disturbance = (self.disturbance - if resting { 0.05 } else { 0.20 }).max(0.0);
     }
@@ -2406,11 +2411,14 @@ fn rescue_eligible(mob: Entity<'_>) -> bool {
     let Some(kind) = MOBS.get().and_then(|m| m.kind(mob)) else {
         return false;
     };
-    let blocked = match kind {
-        "saintsdragons:raevyx" => crate::combat_raevyx::rescue_blocked(mob),
-        "saintsdragons:ignivorus" => crate::combat_ignivorus::rescue_blocked(mob),
-        "saintsdragons:volitans" => crate::combat_volitans::rescue_blocked(mob),
-        _ => crate::combat::active_attack(mob).is_some() || crate::combat::flexing(mob),
+    let (blocked, combat_aerial) = match kind {
+        "saintsdragons:raevyx" => crate::combat_raevyx::rescue_state(mob),
+        "saintsdragons:ignivorus" => crate::combat_ignivorus::rescue_state(mob),
+        "saintsdragons:volitans" => crate::combat_volitans::rescue_state(mob),
+        _ => (
+            crate::combat::active_attack(mob).is_some() || crate::combat::flexing(mob),
+            crate::combat::cindervane_combat_air(mob),
+        ),
     };
     let (water, submerged, lava) = mob.water_contact().unwrap_or_default();
     free(mob)
@@ -2420,8 +2428,14 @@ fn rescue_eligible(mob: Entity<'_>) -> bool {
         && !water
         && !submerged
         && !blocked
+        && !crate::rider_flight::landing_locked(mob.id(), tick_count())
         && mob.view().is_some_and(|v| {
-            rescue_launch_eligible(kind, v.on_ground, flight::active(mob.id()), lava)
+            rescue_launch_eligible(
+                kind,
+                v.on_ground,
+                flight::active(mob.id()) || combat_aerial || rescue_active(mob.id()),
+                lava,
+            )
         })
 }
 
@@ -2488,6 +2502,10 @@ fn dangerous_fall(world: World<'_>, player: Entity<'_>) -> bool {
 }
 
 pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    if phase == goal_phase::STOP {
+        stop_rescue(mob);
+        return false;
+    }
     let (Some(mobs), Some(entities), Some(ai), Some(view)) =
         (MOBS.get(), ENTITIES.get(), MOB_AI.get(), mob.view())
     else {
@@ -2499,20 +2517,6 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     else {
         return false;
     };
-    if phase == goal_phase::STOP {
-        memory(mob.id(), |m| {
-            m.rescue = None;
-            m.intercept = None;
-        });
-        if mobs.passengers(mob).is_empty() {
-            if !view.on_ground {
-                flight::released(mob);
-            }
-            mobs.set_no_gravity(mob, false);
-        }
-        crate::flight_route::forget(mob.id());
-        return false;
-    }
     let Some(owner) = taming::owner(mob) else {
         return false;
     };
@@ -2576,6 +2580,11 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 ai.stop(mob);
                 flight::forget(mob.id());
                 mobs.set_no_gravity(mob, true);
+                mob.change(&EntityChange {
+                    mask: SET_ON_GROUND,
+                    on_ground: false,
+                    ..Default::default()
+                });
             } else if phase == goal_phase::TICK {
                 let (Some(body), Some(rider)) = (mob.body(), player.body()) else {
                     return false;
@@ -2595,10 +2604,8 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         motion: [0.0; 3],
                         ..Default::default()
                     });
-                    memory(mob.id(), |m| {
-                        m.rescue = None;
-                        m.intercept = None;
-                    });
+                    ai.stop(mob);
+                    stop_rescue(mob);
                     return false;
                 }
                 let now = tick_count();
@@ -2626,6 +2633,26 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         })
         .unwrap_or(false)
+}
+
+// DragonRescueFallingOwnerBehaviour.java:112-148,197-214.
+// On a successful catch the rider owns movement; on abort release the flight.
+fn stop_rescue(mob: Entity<'_>) {
+    if !memory(mob.id(), Memory::clear_rescue) {
+        return;
+    }
+    crate::flight_route::forget(mob.id());
+    if let Some(mobs) = MOBS.get()
+        && mobs.passengers(mob).is_empty()
+    {
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+        }
+        if mob.view().is_some_and(|v| !v.on_ground) {
+            flight::released(mob);
+        }
+        mobs.set_no_gravity(mob, false);
+    }
 }
 
 /// Rescue catches require actual overlap with the inflated dragon box.
@@ -2759,6 +2786,8 @@ mod tests {
 
     #[test]
     fn rescue_launch_accepts_ground_or_aerial_and_volitans_lava() {
+        // DragonRescueFallingOwnerBehaviour.java:260-278;
+        // Volitans.java:746-750, Raevyx.java:3363-3365.
         for kind in [
             "saintsdragons:raevyx",
             "saintsdragons:cindervane",
@@ -2773,6 +2802,19 @@ mod tests {
                 kind == "saintsdragons:volitans"
             );
         }
+    }
+
+    #[test]
+    fn rescue_cleanup_consumes_commitment_and_intercept_once() {
+        // DragonRescueFallingOwnerBehaviour.java:112-148.
+        let mut memory = Memory {
+            rescue: Some([1; 16]),
+            intercept: Some(([1.0; 3], 12)),
+            ..Memory::default()
+        };
+        assert!(memory.clear_rescue());
+        assert!(memory.rescue.is_none() && memory.intercept.is_none());
+        assert!(!memory.clear_rescue());
     }
 
     #[test]
