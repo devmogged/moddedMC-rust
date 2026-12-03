@@ -242,33 +242,8 @@ impl Run<'_> {
                 advance(server, &mut self.elapsed, *count)?;
                 None
             }
-            Action::Live(timeout_ms) => {
-                let server = self.server.as_mut().ok_or("server is not running")?;
-                server.verify_clock(self.elapsed)?;
-                self.live = Some(Instant::now() + Duration::from_millis(*timeout_ms));
-                server.require("tick unfreeze", "The game is running normally")?;
-                Some(json!({"timeout_ms": timeout_ms}))
-            }
-            Action::Freeze => {
-                let server = self.server.as_mut().ok_or("server is not running")?;
-                server.require("tick freeze", "The game is frozen")?;
-                if self.live.is_some_and(|deadline| Instant::now() >= deadline) {
-                    return Err("live visual window exceeded its deadline while freezing".into());
-                }
-                let clock = server.settled_frozen_clock()?;
-                let elapsed = clock
-                    .checked_sub(server.origin)
-                    .ok_or("game clock went backwards")?;
-                let live_ticks = elapsed
-                    .checked_sub(self.elapsed)
-                    .ok_or("game clock went backwards")?;
-                self.elapsed = elapsed;
-                self.live = None;
-                if live_ticks == 0 {
-                    return Err("live visual window advanced no server ticks".into());
-                }
-                Some(json!({"live_ticks":live_ticks}))
-            }
+            Action::Live(timeout_ms) => Some(self.begin_live(*timeout_ms)?),
+            Action::Freeze => Some(self.freeze_live()?),
             Action::Client(action) => return self.client_step(action, metrics),
             _ => {
                 return Ok((
@@ -279,6 +254,35 @@ impl Run<'_> {
             }
         };
         Ok((Status::Pass, result, None))
+    }
+
+    fn begin_live(&mut self, timeout_ms: u64) -> Result<Value, String> {
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        server.verify_clock(self.elapsed)?;
+        self.live = Some(Instant::now() + Duration::from_millis(timeout_ms));
+        server.require("tick unfreeze", "The game is running normally")?;
+        Ok(json!({"timeout_ms": timeout_ms}))
+    }
+
+    fn freeze_live(&mut self) -> Result<Value, String> {
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        server.require("tick freeze", "The game is frozen")?;
+        if self.live.is_some_and(|deadline| Instant::now() >= deadline) {
+            return Err("live visual window exceeded its deadline while freezing".into());
+        }
+        let clock = server.settled_frozen_clock()?;
+        let elapsed = clock
+            .checked_sub(server.origin)
+            .ok_or("game clock went backwards")?;
+        let live_ticks = elapsed
+            .checked_sub(self.elapsed)
+            .ok_or("game clock went backwards")?;
+        self.elapsed = elapsed;
+        self.live = None;
+        if live_ticks == 0 {
+            return Err("live visual window advanced no server ticks".into());
+        }
+        Ok(json!({"live_ticks":live_ticks}))
     }
 
     fn client_step(
