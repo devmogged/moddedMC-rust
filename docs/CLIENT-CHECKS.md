@@ -877,6 +877,16 @@ connector and relay empty-spool exchanges after the #614 host fix. Check
 actual connector mode textures, wire removal visuals, inventory updates and
 pickup sounds in the companion client.
 
+**[review]** Redstone relay: compare input/output tip selection, powered and
+unpowered models and visual wire attachment against 1.7.2. The horizontal
+north-facing relay passes a native scenario with wrong-side power rejected,
+5000 FE transferred on correct-side power, and both power and links restored
+through restart. The wall-mounted fixture likewise verifies top/bottom power
+and horizontal power rejection. Actual appearance and exact transition
+timing remain unverified.
+[Horizontal scenario](../tests/scenarios/ws4-createaddition-relay.txt);
+[wall scenario](../tests/scenarios/ws4-createaddition-relay-wall.txt).
+
 **[review]** Stationary wire displays: connect copper, gold, electrum and festive spools
 between differently oriented connectors and relay ports. Compare the sag,
 endpoint attachment, apparent thickness, colors and seven festive bulbs with
