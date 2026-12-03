@@ -337,7 +337,7 @@ pub struct Stonecutter {
     #[serde(default)]
     pub refill: bool,
     // The native service exposes results, not recipe IDs. Preserve the
-    // input identity and exact result, rather than a reload-sensitive index.
+    // input item and exact result, rather than a reload-sensitive index.
     selected: Option<(Vec<u8>, Vec<u8>)>,
 }
 
@@ -419,7 +419,7 @@ impl Stonecutter {
 
     pub fn preview<'a>(&self, choices: &'a [Choice]) -> Option<&'a Choice> {
         let (input, result) = self.selected.as_ref()?;
-        if !same_stack(&self.input_identity(), &Some(input.clone())) {
+        if item_id(self.input.as_deref()?)? != item_id(input)? {
             return None;
         }
         choices
@@ -2663,6 +2663,31 @@ mod tests {
         assert!(next.preview(&choices).is_none());
         assert!(next.replace_input(&next.input.clone(), &input));
         assert_eq!(next.preview(&choices), Some(&choices[0]));
+    }
+
+    #[test]
+    fn stonecutter_selection_survives_input_component_changes() {
+        let mut state = Stonecutter {
+            input: Some(stack("minecraft:stone", 1)),
+            ..Default::default()
+        };
+        let choice = Choice {
+            result: stack("minecraft:stone_slab", 2),
+            id: None,
+            serializer: "minecraft:stonecutting".into(),
+        };
+        let choices = [choice.clone()];
+        state.select(&choice, &choices).unwrap();
+        let named = icon("minecraft:stone", "Named stone");
+        assert!(state.replace_input(&state.input.clone(), &named));
+        assert_eq!(state.preview(&choices), Some(&choice));
+        assert!(state.preview(&[]).is_none());
+        let (next, items) = state.take(&choices, &[None], |_| Some(64)).unwrap();
+        assert!(next.input.is_none());
+        assert_eq!(
+            stack_fields(items[0].as_deref().unwrap()),
+            stack_fields(&choice.result)
+        );
     }
 
     #[test]
