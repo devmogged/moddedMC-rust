@@ -1828,12 +1828,7 @@ fn direct_player_checkpoint(
     {
         return None;
     }
-    let before = image.encode()?;
-    for edit in slots {
-        image.slots[edit.slot] = edit.replacement.clone();
-    }
-    image.revision = image.revision.checked_add(1)?;
-    let after = image.encode()?;
+    let (before, after) = player_slot_images(&mut image, slots)?;
     let mut nbt = save.nbt.clone();
     image.write_nbt(&mut nbt)?;
     Some((
@@ -1847,6 +1842,19 @@ fn direct_player_checkpoint(
         },
         menu_checkpoint::metadata(&nbt)?,
     ))
+}
+
+fn player_slot_images(image: &mut Image, slots: &[Edit]) -> Option<(Vec<u8>, Vec<u8>)> {
+    let before = image.encode()?;
+    for edit in slots {
+        let slot = image.slots.get_mut(edit.slot)?;
+        if !same(slot, &edit.expected) {
+            return None;
+        }
+        *slot = edit.replacement.clone();
+    }
+    image.revision = image.revision.checked_add(1)?;
+    Some((before, image.encode()?))
 }
 
 struct ActorBlockEdit {
@@ -2256,6 +2264,40 @@ unsafe extern "C" fn compare_actor_with_block(
     false
 }
 
+fn player_block_transfer(
+    player: Uuid,
+    before: Vec<u8>,
+    after: Vec<u8>,
+    cell: Option<TransferEdit>,
+) -> Transfer {
+    let mut edits = vec![TransferEdit {
+        target: Target::Player(player),
+        before: Some(before),
+        after: Some(after),
+    }];
+    edits.extend(cell);
+    Transfer {
+        id: Uuid::new_v4(),
+        edits,
+    }
+}
+
+#[cfg(test)]
+pub fn fixture_block_compare_transfer(
+    mut image: Image,
+    slots: &[abi::PlayerSlotEdit],
+    cell: TransferEdit,
+) -> Option<Transfer> {
+    let slots = parse_edits(slots, true)?;
+    let (before, after) = player_slot_images(&mut image, &slots)?;
+    Some(player_block_transfer(
+        image.player,
+        before,
+        after,
+        Some(cell),
+    ))
+}
+
 fn compare_block(
     world: &World,
     player: &Player,
@@ -2275,6 +2317,9 @@ fn compare_block(
         .player_data_storage
         .with_transfer_save(player, |save| {
             let gate = world.try_entity_checkpoint()?;
+            if player.get_entity().is_removed() || !std::ptr::eq(world, player.world().as_ref()) {
+                return None;
+            }
             let prepared = prepare(player.inventory(), edits)?;
             if edits
                 .iter()
@@ -2311,16 +2356,19 @@ fn compare_block(
                     Some(block.after),
                     menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
                 )?;
-                let mut transfer = Transfer {
-                    id: Uuid::new_v4(),
-                    edits: vec![TransferEdit {
-                        target: Target::Player(checkpoint.player),
-                        before: Some(checkpoint.before),
-                        after: Some(checkpoint.after),
-                    }],
-                };
-                transfer.edits.extend(cell_edit);
-                complete_archive(saved_data::commit_transfer(&path, &transfer, &mut storage))?;
+                let transfer = player_block_transfer(
+                    checkpoint.player,
+                    checkpoint.before,
+                    checkpoint.after,
+                    cell_edit,
+                );
+                match saved_data::commit_transfer(&path, &transfer, &mut storage) {
+                    TransferOutcome::Rejected(_) => return None,
+                    TransferOutcome::CommittedPending(_) => {
+                        saved_data::fail_stop("player block compare requires recovery")
+                    }
+                    TransferOutcome::Applied => {}
+                }
                 player.menu_checkpoint.store(metadata);
                 prepared.commit(edits);
                 for edit in edits {

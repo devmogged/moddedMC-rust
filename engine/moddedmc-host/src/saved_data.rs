@@ -2207,43 +2207,52 @@ mod tests {
     #[test]
     #[allow(clippy::unwrap_used)]
     fn block_compare_recovers_player_and_cell_once() -> std::io::Result<()> {
+        use moddedmc_api::abi::{PlayerSlotEdit, Str};
+
         let root = std::env::temp_dir().join(format!("mmc-block-compare-{}", Uuid::new_v4()));
         let path = root.join("moddedmc").join("saved_data.nbt");
         let player = Uuid::new_v4();
         let (_, mut nbt) = fixture_journal(player, "fixture:block_compare", b"");
         let mut before = Image::from_nbt(player, &nbt).unwrap();
         before.slots[0] = ItemStack::new(7, &Item::DIAMOND);
+        before.slots[39] = ItemStack::new(1, &Item::DIAMOND_HELMET);
         before.revision = 1;
         before.write_nbt(&mut nbt).unwrap();
         let storage = death_player_storage(&root);
         storage.save_menu_snapshot(&player, None, nbt).unwrap();
-        let mut after = Image::decode(player, &before.encode().unwrap()).unwrap();
-        after.slots[0] = ItemStack::new(2, &Item::DIAMOND);
-        after.revision += 1;
+        let old = Nbt::from(before.slots[0].to_nbt().unwrap()).write_canonical();
+        let new = Nbt::from(ItemStack::new(2, &Item::DIAMOND).to_nbt().unwrap()).write_canonical();
+        let helmet = Nbt::from(before.slots[39].to_nbt().unwrap()).write_canonical();
         let cell = Target::Cell {
             dimension: String::new(),
             pos: [1, 64, 2],
         };
-        let transfer = Transfer {
-            id: Uuid::new_v4(),
-            edits: vec![
-                TransferEdit {
-                    target: Target::Player(player),
-                    before: before.encode(),
-                    after: after.encode(),
+        let transfer = crate::player_transactions::fixture_block_compare_transfer(
+            before,
+            &[
+                PlayerSlotEdit {
+                    slot: 0,
+                    expected: Str::new(&old),
+                    replacement: Str::new(&new),
                 },
-                TransferEdit {
-                    target: cell.clone(),
-                    before: Some(vec![0]),
-                    after: Some(vec![5]),
+                PlayerSlotEdit {
+                    slot: 39,
+                    expected: Str::new(&helmet),
+                    replacement: Str::new(&[]),
                 },
             ],
-        };
+            TransferEdit {
+                target: cell.clone(),
+                before: Some(vec![0, 0]),
+                after: Some(vec![5, 1]),
+            },
+        )
+        .unwrap();
         persist(&path, &HashMap::new())?;
         let mut adapter = CursorStorage {
             player: PlayerStorage(&storage),
             source: DiskImages {
-                values: HashMap::from([(cell.clone(), vec![0])]),
+                values: HashMap::from([(cell.clone(), vec![0, 0])]),
                 fail_after: Some(0),
                 ..DiskImages::default()
             },
@@ -2252,8 +2261,11 @@ mod tests {
             super::commit_transfer(&path, &transfer, &mut adapter),
             TransferOutcome::CommittedPending(ReplayError::Unavailable)
         );
-        assert_eq!(adapter.read(&Target::Player(player)), Ok(after.encode()));
-        assert_eq!(adapter.read(&cell), Ok(Some(vec![0])));
+        assert_eq!(
+            adapter.read(&Target::Player(player)),
+            Ok(transfer.edits[0].after.clone())
+        );
+        assert_eq!(adapter.read(&cell), Ok(Some(vec![0, 0])));
         let journal = decode(&std::fs::read(&path)?).unwrap();
         assert_eq!(
             Transfer::decode(transfer.id, &journal[&super::transfer_key(transfer.id)]),
@@ -2279,10 +2291,16 @@ mod tests {
             .unwrap();
             let block = adapter.read(&cell).unwrap().unwrap();
             assert_eq!(image.slots[0].item_count + block[0], 7);
+            assert!(image.slots[39].is_empty());
+            assert_eq!(block[1], 1);
             assert_eq!(image.revision, 2);
             assert_eq!(adapter.source.writes, 1);
             assert!(decode(&std::fs::read(&path)?).unwrap().is_empty());
         }
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut adapter),
+            TransferOutcome::Rejected(ReplayError::Stale)
+        );
         saves().remove(&path);
         drop(restarted);
         std::fs::remove_dir_all(root)
