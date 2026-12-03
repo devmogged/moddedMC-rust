@@ -139,8 +139,11 @@ creative; always permits destruction; never permits only sneaking creative
 players. Unconfigured containers are unaffected. The native pre-destruction
 permission callback does not generate loot or assign identities on a denied
 attempt. It requires the shared player block permission extension (#540).
-Datapack `prevent_break`/`enable_break` tag overrides, fake-player overrides,
-`break_to_drop_loot`, source mining-progress cancellation, styled/localized
+Datapack `prevent_break`/`enable_break` tag overrides use the released nested
+block tags and the host's current merged datapack memberships. Removing a
+container from the prevention tag or adding it to the enable tag permits
+destruction even if it contains private loot. Missing prevention-tag data fails
+closed. Fake-player overrides, `break_to_drop_loot`, source mining-progress cancellation, styled/localized
 messages, and minecart protection are not covered by this slice. Denials use
 the released English message text and leave the block and its loot intact.
 All three fresh/restart scenarios passed on shared server `708ecbb610b4`
@@ -154,6 +157,14 @@ creative reference protection, and configuration persistence across restart.
 The initial default fixtures failed to reach the survival permission callback
 reliably; the corrected fixture uses haste to overcome the bot's mining
 speed penalty and verifies that a denial actually emits its warning.
+
+The fresh `lootr-break-tags` scenario passed on shared server `63386bef0035`
+with seed 20261126 and debug package SHA-256
+`044CEA343931EC39040BF34321D84A891D961AD3B832C549C001361644E94F60`.
+The world datapack explicitly enables the chest and replaces the nested
+barrel prevention tag with an empty list. Both loot-table containers break
+without sneaking, while the trapped chest remains protected and emits the
+release warning. All three checks pass again after restart.
 
 `/lootr refresh` is permission level 2, targets the block at the player’s
 feet or one below, and resets its persisted deadline to the configured
