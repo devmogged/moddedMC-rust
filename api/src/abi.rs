@@ -1310,6 +1310,9 @@ pub struct BlockWorldV1 {
     /// Entity-attributed cancellable destruction of an exact loaded state.
     /// 1 broken, 0 vetoed or changed, -1 unavailable.
     pub break_block_as_entity: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, bool) -> i32,
+    /// Durable exact compare of a custom entity and registered archive together.
+    pub compare_content_entity_archive:
+        unsafe extern "C" fn(WorldRef, *const ContentEntityEdit, *const OutputArchiveEdit) -> bool,
     /// Durable no-drop custom cell replacement with a saved-data owner.
     pub compare_replace_content_entity_archive:
         unsafe extern "C" fn(WorldRef, *const OutputCellEdit, *const OutputArchiveEdit) -> bool,
@@ -1441,8 +1444,12 @@ mod block_world_layout {
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
-            offset_of!(BlockWorldV1, compare_replace_content_entity_archive),
+            offset_of!(BlockWorldV1, compare_content_entity_archive),
             504
+        );
+        assert_eq!(
+            offset_of!(BlockWorldV1, compare_replace_content_entity_archive),
+            512
         );
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
