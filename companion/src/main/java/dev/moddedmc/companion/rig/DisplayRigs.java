@@ -5,6 +5,8 @@ import com.geckolib.animatable.instance.AnimatableInstanceCache;
 import com.geckolib.animatable.manager.AnimatableManager;
 import com.geckolib.animation.AnimationController;
 import com.geckolib.animation.RawAnimation;
+import com.geckolib.animation.object.PlayState;
+import com.geckolib.animation.state.ControllerState;
 import com.geckolib.cache.BakedAnimationCache;
 import com.geckolib.cache.BakedModelCache;
 import com.geckolib.cache.GeckoLibResources;
@@ -12,6 +14,7 @@ import com.geckolib.constant.DataTickets;
 import com.geckolib.constant.dataticket.DataTicket;
 import com.geckolib.model.GeoModel;
 import com.geckolib.renderer.GeoObjectRenderer;
+import com.geckolib.renderer.base.BoneSnapshots;
 import com.geckolib.renderer.base.GeoRenderState;
 import com.geckolib.renderer.base.RenderPassInfo;
 import com.geckolib.util.GeckoLibUtil;
@@ -19,7 +22,9 @@ import com.geckolib.util.RenderUtil;
 import com.google.gson.JsonParser;
 import com.mojang.math.Axis;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.JsonOps;
+import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.moddedmc.companion.PlayerActions;
 import java.io.IOException;
@@ -28,6 +33,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
@@ -36,6 +42,7 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -59,6 +66,7 @@ public final class DisplayRigs {
     private static final DataTicket<Boolean> HIDE_GEOMETRY = DataTicket.create("moddedmc_rig_hidden", Boolean.class);
     private static final DataTicket<Integer> EQUIPMENT = DataTicket.create("moddedmc_rig_equipment", Integer.class);
     private static final DataTicket<SeatFrame> SEATS = DataTicket.create("moddedmc_rig_seats", SeatFrame.class);
+    private static final DataTicket<Boolean> LAYERED = DataTicket.create("moddedmc_rig_layered", Boolean.class);
     private static final RigFrame HIDDEN = (pose, collector, camera) -> {};
     private static final Map<ItemDisplay, RigInstance> INSTANCES = new WeakHashMap<>();
     private static BakedModelCache modelCache;
@@ -215,7 +223,7 @@ public final class DisplayRigs {
 
     private record Definition(Identifier geometry, Identifier animations, Identifier texture, String clip,
                               float scale, float yOffset, float yawOffset, List<Identifier> hideParts,
-                              Map<String, Identifier> textures, List<Seat> riderSeats, java.util.Optional<Identifier> previewGeometry, int transitionTicks,
+                              Map<String, Identifier> textures, List<Seat> riderSeats, Optional<Identifier> previewGeometry, Playback playback,
                               String reportBone, boolean mountedInventory, List<Identifier> equipmentLayers,
                               boolean translucent) {
         private static final Codec<Definition> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -230,12 +238,39 @@ public final class DisplayRigs {
                 Codec.unboundedMap(Codec.STRING, Identifier.CODEC).optionalFieldOf("textures", Map.of()).forGetter(Definition::textures),
                 Seat.CODEC.listOf().optionalFieldOf("rider_seats", List.of()).forGetter(Definition::riderSeats),
                 Identifier.CODEC.optionalFieldOf("preview_geometry").forGetter(Definition::previewGeometry),
-                Codec.intRange(0, 20).optionalFieldOf("transition_ticks", 3).forGetter(Definition::transitionTicks),
+                Playback.CODEC.forGetter(Definition::playback),
                 Codec.STRING.optionalFieldOf("report_bone", "").forGetter(Definition::reportBone),
                 Codec.BOOL.optionalFieldOf("mounted_inventory", false).forGetter(Definition::mountedInventory),
                 Identifier.CODEC.listOf().optionalFieldOf("equipment_layers", List.of()).forGetter(Definition::equipmentLayers),
                 Codec.BOOL.optionalFieldOf("translucent", false).forGetter(Definition::translucent)
         ).apply(instance, Definition::new));
+    }
+
+    record Playback(int transitionTicks, List<Layer> controllers) {
+        static final MapCodec<Playback> CODEC = RecordCodecBuilder.<Playback>mapCodec(instance -> instance.group(
+                Codec.intRange(0, 20).optionalFieldOf("transition_ticks", 3).forGetter(Playback::transitionTicks),
+                Layer.CODEC.listOf(0, 16).optionalFieldOf("controllers", List.of()).forGetter(Playback::controllers)
+        ).apply(instance, Playback::new)).validate(playback -> {
+            var names = new HashSet<String>();
+            names.add("display");
+            for (Layer layer : playback.controllers()) {
+                if (layer.name().isBlank() || !names.add(layer.name())) {
+                    return DataResult.error(() -> "Invalid rig controller " + layer.name());
+                }
+            }
+            return DataResult.success(playback);
+        });
+    }
+
+    record Layer(String name, int transitionTicks) {
+        private static final Codec<Layer> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.STRING.fieldOf("name").forGetter(Layer::name),
+                Codec.intRange(0, 20).optionalFieldOf("transition_ticks", 3).forGetter(Layer::transitionTicks)
+        ).apply(instance, Layer::new));
+    }
+
+    static <T> T selectLayer(CompoundTag clips, Layer layer, Map<String, T> available) {
+        return clips == null ? null : available.get(clips.getStringOr(layer.name(), ""));
     }
 
     private record Seat(String bone, float x, float y, float z, float height, int maxAge) {
@@ -257,6 +292,7 @@ public final class DisplayRigs {
         private final RigRenderer renderer;
         private final boolean preview, still;
         private RawAnimation clip;
+        private CompoundTag layerClips;
         private Identifier texture;
         private CustomData appearanceData;
         private int mountId = -1;
@@ -285,14 +321,26 @@ public final class DisplayRigs {
             equipment = tag == null ? 0 : tag.getIntOr("moddedmc:rig_equipment", 0);
             clip = tag == null ? renderer.defaultClip : renderer.clips.getOrDefault(
                     tag.getStringOr("moddedmc:rig_clip", ""), renderer.defaultClip);
+            layerClips = tag == null || renderer.definition.playback().controllers().isEmpty() ? null
+                    : tag.getCompound("moddedmc:rig_clips").orElse(null);
             texture = tag == null ? renderer.definition.texture() : renderer.textures.getOrDefault(
                     tag.getStringOr("moddedmc:rig_texture", ""), renderer.definition.texture());
         }
 
         @Override
         public void registerControllers(AnimatableManager.ControllerRegistrar registrar) {
-            if (!still) registrar.add(new AnimationController<RigInstance>("display", renderer.definition.transitionTicks(), test -> test.setAndContinue(clip))
+            if (still) return;
+            Playback playback = renderer.definition.playback();
+            registrar.add(new AnimationController<RigInstance>("display", playback.transitionTicks(),
+                    test -> layerClips == null ? test.setAndContinue(clip) : PlayState.STOP)
                     .setSoundKeyframeHandler(event -> movementSound(event.keyframeData().getSound())));
+            if (preview) return;
+            for (Layer layer : playback.controllers()) {
+                registrar.add(new AnimationController<RigInstance>(layer.name(), layer.transitionTicks(), test -> {
+                    RawAnimation selected = selectLayer(layerClips, layer, renderer.clips);
+                    return selected == null ? PlayState.STOP : test.setAndContinue(selected);
+                }).setSoundKeyframeHandler(event -> movementSound(event.keyframeData().getSound())));
+            }
         }
 
         /** The released animation's sound keys, fired on the same timeline as its bones. */
@@ -397,6 +445,7 @@ public final class DisplayRigs {
                     .ifPresent(geometry -> state.addGeckolibData(GEOMETRY, geometry));
             state.addGeckolibData(HIDE_GEOMETRY, !rig.preview && rig.hidden);
             state.addGeckolibData(EQUIPMENT, rig.equipment);
+            if (rig.layerClips != null) state.addGeckolibData(LAYERED, true);
             if (!rig.preview && (!definition.riderSeats().isEmpty() || !definition.reportBone().isEmpty()) && rig.mountId >= 0
                     && Minecraft.getInstance().level != null) {
                 Entity mount = Minecraft.getInstance().level.getEntity(rig.mountId);
@@ -404,6 +453,17 @@ public final class DisplayRigs {
                     state.addGeckolibData(SEATS, new SeatFrame(display, mount, delta));
                 }
             }
+        }
+
+        @Override
+        public void applyAnimationControllers(RenderPassInfo<GeoRenderState> pass, BoneSnapshots bones) {
+            if (!pass.getOrDefaultGeckolibData(LAYERED, false)) {
+                super.applyAnimationControllers(pass, bones);
+                return;
+            }
+            ControllerState[] states = pass.getGeckolibData(DataTickets.ANIMATION_CONTROLLER_STATES);
+            if (states == null) return;
+            for (ControllerState state : states) RigAnimationLayers.apply(state, bones);
         }
 
         @Override

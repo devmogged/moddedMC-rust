@@ -183,6 +183,16 @@ The geometry and animation IDs resolve to `assets/example/geckolib/models/hinge.
 
 Optional `scale`, `y_offset` and `yaw_offset` fields adjust the rig relative to the item display. `transition_ticks` (0–20, default 3) controls the animation controller's blending duration. `hide_parts` lists item model IDs used only by the multipart stock model. The companion suppresses those IDs while the replacement rig's resources are available.
 
+A rig can declare an ordered `controllers` array with up to 16 entries, such as
+`[{"name":"movement"},{"name":"attack","transition_ticks":1}]`. Each entry has
+a unique name and an optional transition length in ticks (0–20, default 3).
+Set the `moddedmc:rig_clips` compound in the display item's `minecraft:custom_data`
+to map controller names to clip strings. Each controller plays its selected
+clip independently. Later controllers override the rotations, positions and
+scales they key, while earlier controllers retain the other transforms. Missing
+or unknown clips stop their controller. An empty compound stops every controller.
+Omit the compound to play the legacy `moddedmc:rig_clip` or the rig's default.
+
 An optional `textures` object maps names to full texture resource IDs. The server can set `moddedmc:rig_texture` in the display stack's `minecraft:custom_data` to select one of those names. An unknown name or unavailable texture uses the descriptor's default `texture`.
 
 Optional `preview_geometry` references a separate posed GeckoLib geometry for
