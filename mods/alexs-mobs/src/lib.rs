@@ -47,6 +47,7 @@ mod laviathan;
 mod maned_wolf;
 mod mantis_shrimp;
 mod mimic_octopus;
+mod mimicube;
 mod moose;
 mod mud_ball;
 mod mudskipper;
@@ -855,6 +856,9 @@ fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if check.kind == bison::KIND {
         return bison::spawn_rule(world, check);
     }
+    if check.kind == mimicube::KIND {
+        return mimicube::spawn_rule(world, check);
+    }
     if check.kind == moose::KIND {
         return moose::spawn_rule(world, check);
     }
@@ -997,6 +1001,7 @@ struct AlexsMobs;
 fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
     let kind = mobs::require().ok().and_then(|m| m.kind(mob));
     match kind {
+        Some(mimicube::KIND) => mimicube::hurt(world, mob),
         Some(moose::KIND) => moose::hurt(world, mob, amount),
         Some(centipede::KIND) => damage != "minecraft:in_wall",
         Some(rain_frog::KIND) => rain_frog::hurt(world, mob, damage, amount),
@@ -1121,6 +1126,7 @@ impl Mod for AlexsMobs {
         snow_leopard::require()?;
         tiger::require()?;
         bison::require()?;
+        mimicube::require()?;
         moose::require()?;
         centipede::require()?;
         tusklin::require()?;
@@ -1255,6 +1261,7 @@ impl Mod for AlexsMobs {
         snow_leopard::register(reg)?;
         tiger::register(reg)?;
         bison::register(reg)?;
+        mimicube::register(reg)?;
         moose::register(reg)?;
         centipede::register(reg)?;
         tusklin::register(reg)?;

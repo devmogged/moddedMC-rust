@@ -1,0 +1,33 @@
+# Mimicube identity, egg debit, health and copied equipment combat attributes.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+cmd fill 1021 104 1021 1030 104 1030 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1021 105 1021 1030 110 1030 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd gamemode survival tester
+cmd tick freeze
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_mimicube
+await-cmd 10 following entity data: "alexsmobs:spawn_egg_mimicube" && data get entity tester Inventory[{Slot:0b}].id
+bot use 1024 104 1026 up
+await-cmd 10 following entity data: "alexsmobs:mimicube" && data get entity @e[type=minecraft:husk,nbt={data:{moddedmc:{mob:"alexsmobs:mimicube"}}},x=1024.5,y=105,z=1026.5,distance=..1,limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:husk,nbt={data:{moddedmc:{mob:"alexsmobs:mimicube"}}},x=1024.5,y=105,z=1026.5,distance=..1,limit=1] add mimicube_fixture
+await 5 Added tag
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36
+await-cmd 5 following entity data: 30f$ && data get entity @e[tag=mimicube_fixture,limit=1] Health
+cmd item replace entity tester hotbar.0 with minecraft:diamond_sword
+cmd item replace entity tester armor.head with minecraft:iron_helmet
+cmd damage @e[tag=mimicube_fixture,limit=1] 1 minecraft:player_attack by tester
+await-cmd 5 is 8(\.0)?$ && attribute @e[tag=mimicube_fixture,limit=1] minecraft:attack_damage get
+await-cmd 5 is 2(\.0)?$ && attribute @e[tag=mimicube_fixture,limit=1] minecraft:armor get
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
