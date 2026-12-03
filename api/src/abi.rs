@@ -3074,8 +3074,9 @@ pub struct ContentEntityEdit {
 pub struct PlayerItemTransactionV1 {
     pub size: usize,
     /// Commit every player slot edit and, if non-null, the entity edit in
-    /// one live transaction. False means nothing changed. No cross-file
-    /// crash durability; the mod owns the interpretation of its entity NBT.
+    /// one transaction. False means nothing committed. Hosts with durable
+    /// block comparison journal both participants; slot-only calls remain live.
+    /// The mod owns the interpretation of its entity NBT.
     pub compare: unsafe extern "C" fn(
         world: WorldRef,
         player: EntityRef,
