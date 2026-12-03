@@ -1285,3 +1285,8 @@ one straw, the fixture resolves the exact ordinary burner alias before and
 after restart, and the release loot produces one burner and one straw.
 Log `run/ca-burner-itemless-v2/scenario.log`. Actual creative inventory and
 pick-block presentation still require real-client evidence.
+The rebased root workspace gate passed (`check: passed` on `cfa729af7`).
+`tests/client/createaddition-burner-itemless.txt` exercises the actual
+creative pick key and exact ordinary burner inventory count before/after
+restart. Its first attempt returned BLOCKED (graphical client slot occupied)
+before any steps ran. Report `target/client-runs/c9d5eab72d08ba3dc0507cb909c11e14/run-000001a23d29da68-b002170b53f243479075a9f6f609c5e8/report.json`.
