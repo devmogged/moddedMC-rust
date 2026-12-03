@@ -1354,3 +1354,24 @@ Additions `497D678C0563886EA7C4326AD1C79BA53BA8EE0C737ACDE90A2F0E0C8734D6FC`;
 fixture `845101473A7221850AECF6499A667CF694712CEDAA59E4F92A5DB35EC875DE21`;
 server `9D5C775EBFB4D65B8BC35AB27658915C97C52D762A68334950BE1BFFAFFC2304`.
 Logs `run/ca-native-motor-energy-v{2,3,4}/scenario.log`.
+
+Electric pump threshold oracle: `tests/oracle/createaddition-pump-energy.txt`
+passes on original NeoForge 21.1.248 / Create 6.0.10 / Additions 1.7.2.
+At the default 32 RPM, 14 FE remains idle and 15 FE activates the pump
+and is consumed on the same tick. The pump stops on the next tick.
+Redstone inhibits activation without consuming the injected 30 FE,
+including across restart; removing redstone runs two ticks and then stops.
+The native counterpart `ws4-createaddition-pump-energy.txt` passes the same
+sequence and additionally verifies read-only simulated FE reception and
+32/0 RPM through the native machine query. It reuses the independent
+stationary FE fixture from the motor oracle.
+Both runs used fresh worlds, port 25610 and seed 20261126. Native v1 reused
+the previously gated motor-oracle packages and shared server
+`ffe2dafc9c4c` (hashes above); pump machine, electricity and stationary
+service source are unchanged. Original jars SHA-256: Create
+`EF87FE5709F1BA1F5B8BB20A2925B5AFB4669E178FD6D8BF10C167759EEFE37A`,
+Additions `71E9C3AC39089E72C1E47A129A44E41EB55EFC9534EECFDEAD8DA8FB64313414`.
+Logs: `run/ca-oracle-pump-energy-v1/scenario.log` and
+`run/ca-native-pump-energy-v1/scenario.log`. No production or state
+allocation changes; this establishes the energy/activation sequence,
+not the pump's graphical animation or the timing of fluid transfer.
