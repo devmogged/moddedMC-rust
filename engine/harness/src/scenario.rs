@@ -371,7 +371,7 @@ fn valid_bot_action(verb: &str, arguments: &str) -> bool {
     let hand = |value| matches!(value, "main" | "off");
     let hotbar = |value: &str| value.parse::<u8>().is_ok_and(|slot| slot <= 8);
     match (verb, args.as_slice()) {
-        ("await-teleport" | "inventory-close" | "release-item", [])
+        ("await-teleport" | "inventory-close" | "release-item" | "particles-clear", [])
         | ("physics", ["off" | "manual"])
         | ("fly", ["on" | "off"])
         | ("input", ["none"])
@@ -455,6 +455,28 @@ fn valid_bot_expectation(args: &[&str]) -> bool {
         pumpkin_data::entity::EntityType::from_name(name).is_some() && within(x, y, z, radius)
     };
     match args {
+        [
+            "particle",
+            id,
+            "near",
+            x,
+            y,
+            z,
+            "within",
+            radius,
+            "count",
+            count,
+            rest @ ..,
+        ] => {
+            let id = id.parse::<i32>().is_ok_and(|n| n >= 0)
+                || pumpkin_data::particle::Particle::from_name(
+                    id.strip_prefix("minecraft:").unwrap_or(id),
+                )
+                .is_some();
+            id && within(x, y, z, radius)
+                && count.parse::<i32>().is_ok_and(|n| n >= 0)
+                && valid_particle_suffix(rest)
+        }
         ["pos" | "vel", x, y, z, "within", tolerance] => within(x, y, z, tolerance),
         ["slot", slot, name, count] => slot_index(slot) && item(name, count),
         ["cursor", name, count] => item(name, count),
@@ -479,6 +501,26 @@ fn valid_bot_expectation(args: &[&str]) -> bool {
             [x, y, z].iter().all(|word| word.parse::<i32>().is_ok())
                 && pumpkin_data::Block::from_name(name).is_some()
         }
+        _ => false,
+    }
+}
+
+fn valid_particle_suffix(args: &[&str]) -> bool {
+    let rest = match args {
+        ["offset", x, y, z, "speed", a, b, c, "within", d, rest @ ..] => {
+            if !coords(&[x, y, z])
+                || !coords(&[a, b, c])
+                || !d.parse::<f64>().is_ok_and(|n| n.is_finite() && n >= 0.0)
+            {
+                return false;
+            }
+            rest
+        }
+        _ => args,
+    };
+    match rest {
+        [] => true,
+        ["packets", n] => n.parse::<usize>().is_ok(),
         _ => false,
     }
 }
