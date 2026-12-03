@@ -8,7 +8,7 @@ use super::{
     stacks,
 };
 
-pub(crate) mod replacement;
+pub mod replacement;
 mod screen;
 use pumpkin_inventory::wide_stack::WideStack;
 use screen::{CapacityRule, ConversionRule, ManagedScreen, Route, Rule, State, View, WideState};

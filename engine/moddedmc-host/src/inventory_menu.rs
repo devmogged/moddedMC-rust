@@ -21,7 +21,7 @@ use uuid::Uuid;
 
 use crate::{lock, native, saved_data::Transaction, stacks};
 
-pub(crate) mod managed;
+pub mod managed;
 
 #[derive(Clone, Copy)]
 struct Kind {

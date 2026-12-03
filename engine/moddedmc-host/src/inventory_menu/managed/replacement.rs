@@ -29,7 +29,7 @@ impl Storage for NoExternal {
 
 /// Shared commit path for both native and wide projections. The exact durable
 /// backing images, not the transient projected menu slots, are the participants.
-pub(crate) fn commit_images(
+pub fn commit_images(
     path: &Path,
     id: Uuid,
     archive: Option<Edit>,
