@@ -8,9 +8,6 @@
 
 use fastnbt::Value;
 
-const NORMAL_STAGES: u8 = 3;
-const STAGE_SECONDS: f32 = 0.5;
-const QUICK_CHARGE_REDUCTION: f32 = 0.15;
 const CODEC_MAGIC: [u8; 4] = *b"MSRL";
 const CODEC_VERSION: u8 = 1;
 
@@ -52,18 +49,24 @@ pub struct Timing {
 
 impl Timing {
     pub fn for_quick_charge(level: u8) -> Self {
-        let seconds = ((f32::from(NORMAL_STAGES) * STAGE_SECONDS
-            - f32::from(level) * QUICK_CHARGE_REDUCTION)
-            / f32::from(NORMAL_STAGES))
+        let config = crate::config::get();
+        let normal_stages = config.loading_stages;
+        let seconds = ((f32::from(normal_stages) * config.loading_stage_duration
+            - f32::from(level) * config.reduction_per_quick_charge_level)
+            / f32::from(normal_stages))
         .max(0.25);
         Self {
-            stages: if level == 3 { 2 } else { NORMAL_STAGES },
+            stages: if level == 3 {
+                normal_stages - 1
+            } else {
+                normal_stages
+            },
             stage_ticks: (20.0 * seconds) as u16,
         }
     }
 
     pub fn total_ticks(self) -> u16 {
-        u16::from(self.stages) * self.stage_ticks
+        u16::from(self.stages).saturating_mul(self.stage_ticks)
     }
 }
 
@@ -163,8 +166,8 @@ impl Progress {
         };
         let valid = matches!(
             (stage, ammo_committed, ready),
-            (0, false, false) | (0, true, true) | (1, false, false) | (2..=3, true, false)
-        );
+            (0, false, false) | (0, true, true) | (1, false, false) | (2..=u8::MAX, true, false)
+        ) && stage <= crate::config::get().loading_stages;
         valid.then_some(Self {
             stage,
             ammo_committed,
