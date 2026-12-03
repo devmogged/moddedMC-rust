@@ -44,9 +44,10 @@ await-cmd 5 block data: "create:creative_blaze_cake" && data get block 2049 100 
 await-cmd 5 Test passed && execute if block 2051 100 2013 cmr:snowman_cooler[facing=east,snowman=idle]
 bot use 2049 100 2013 up
 wait 0.5
-bot expect slot 36 create:creative_blaze_cake 1
-wait 0.5
-expect ^\[bot\] expect inventory ok slot 36
+# The protocol bot's item dictionary only knows vanilla IDs. Query the
+# authoritative inventory to prove the exact custom item and quantity.
+await-cmd 5 following entity data: "create:creative_blaze_cake" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
 
 # One normal fuel at a time; the other two stay on the depot with their NBT.
 cmd item replace entity tester hotbar.0 with minecraft:snow_block[minecraft:custom_data={Marker:71}] 3

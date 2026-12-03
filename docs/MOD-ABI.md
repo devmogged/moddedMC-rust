@@ -1947,6 +1947,20 @@ Format receives a scalar value and emits plain UTF-8 text at sink key zero
 and uses it in the threshold interaction readout. Providers must not retain
 the context, world, or sink, and must not unwind across the ABI.
 
+### Create mechanical arm deposit providers
+
+`create:arm_deposit` v1 lets an add-on declare exact block states as
+deposit-only Mechanical Arm interaction points. All declared states of one
+block share its saved point identity. The synchronous handler receives a
+borrowed world, target position, complete serialized input stack and simulation
+flag. Simulation must be read-only. A successful commit returns the number of
+items consumed and optionally a complete replacement stack for an emptied claw;
+Create preserves the remaining input components when only part is consumed.
+The handler owns the target-side transaction and must deliver any additional
+container remainder itself. It must reject invalid state, stack or failed
+commit and must not re-enter Create's locked world state. This v1 contract does
+not promise crash-atomic transfer between the target and arm.
+
 ### Create scroll value setting providers
 
 `create:value_settings` v1 lets an owner register one scroll setting per block
