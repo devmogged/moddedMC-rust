@@ -243,7 +243,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `72B78116433262612BA49E5A4B3BA6B6C8EAB183E9BBBE65819FF77DF5E9B17C`:
   two viewers, exact 17-diamond package retention, closing after restart and
   replacement isolation. Both barrel sound packets were observed; the
-  graphical-client appearance remains pending. Total
+  graphical-client appearance remains pending. Managed package-port clicks
+  now explicitly compare all 18 slot preimages (including complete package
+  components) before committing. The fresh/restart
+  `create-logistics-port-menu-preimage.txt` scenario passed on SHA-256
+  `6CDB99A676B9A596B2D1C52E13D6C0F6F918D30ACFB25F7678483BF0ED518E3F`:
+  a stale click transfers nothing and the replacement 17-emerald package
+  can be withdrawn exactly once after restart. The baseline also rejected
+  the stale transfer; this adds explicit port-side validation rather than
+  claiming a demonstrated duplication exploit. Total
   logistics state allocation in the initial port slice: 293 of 1,200.
 - Chain Conveyor gameplay slice: one additional state (294/1,200 total).
   Reciprocal links consume chains according to distance and propagate real signed

@@ -1,0 +1,45 @@
+# Stale open menu must not take a replaced package or overwrite a new address.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3198.5 104 3198.5
+wait 3
+cmd fill 3194 97 3194 3205 108 3205 minecraft:air
+cmd fill 3194 99 3194 3205 99 3205 minecraft:stone
+cmd setblock 3198 100 3198 create:red_postbox[facing=north,open=false,waterlogged=false]
+cmd data merge block 3198 100 3198 {Inventory:{Size:18,Items:[{Slot:0,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Old",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:5}}]}}}}]}}
+cmd tp tester 3198.5 100 3200.5 180 30
+cmd gamemode survival tester
+wait 1
+bot use 3198 100 3198 south main 0.5 0.25 0.5
+wait 1
+await-cmd 5 ^Test passed$ && execute if block 3198 100 3198 create:red_postbox[facing=north,open=true,waterlogged=false]
+cmd data merge block 3198 100 3198 {Inventory:{Size:18,Items:[{Slot:0,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"New",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:17}}]}}}}]}}
+await-cmd 5 following block data:.*New.*count: 17, id: "minecraft:emerald" && data get block 3198 100 3198 Inventory.Items
+bot inventory-click 0 shift-left
+wait 1
+await-cmd 5 following block data:.*New.*count: 17, id: "minecraft:emerald" && data get block 3198 100 3198 Inventory.Items
+await-cmd 5 Found no elements matching Inventory && data get entity tester Inventory[{id:"create:cardboard_package_12x12"}]
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3198.5 100 3200.5 180 30
+await-cmd 5 following block data:.*New.*count: 17, id: "minecraft:emerald" && data get block 3198 100 3198 Inventory.Items
+bot use 3198 100 3198 south main 0.5 0.25 0.5
+wait 1
+await-cmd 5 ^Test passed$ && execute if block 3198 100 3198 create:red_postbox[facing=north,open=true,waterlogged=false]
+bot inventory-click 0 left
+wait 0.5
+bot inventory-click 45 left
+wait 0.5
+bot inventory-close
+await-cmd 5 following entity data:.*New.*count: 17, id: "minecraft:emerald" && data get entity tester Inventory[{id:"create:cardboard_package_12x12"}]
+await-cmd 5 following block data: \[\]$ && data get block 3198 100 3198 Inventory.Items
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
