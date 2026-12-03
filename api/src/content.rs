@@ -218,6 +218,30 @@ mod extension_tests {
     }
 
     #[test]
+    fn named_structure_piece_query_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, has_named_structure_piece_at),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(!WorldExtension::NamedStructurePieces.available(api));
+        assert_eq!(
+            world.has_named_structure_piece_at(Pos::default(), "minecraft:village_plains"),
+            None
+        );
+        assert!(
+            WorldExtension::NamedStructurePieces.available(InterfacePrefix {
+                size: size_of::<abi::BlockWorldV1>(),
+                ..api
+            })
+        );
+    }
+
+    #[test]
     fn safe_landing_requires_appended_field() {
         let api = InterfacePrefix {
             ptr: std::ptr::null(),
@@ -373,6 +397,7 @@ pub enum WorldExtension {
     MobExplosion,
     Bonemeal,
     StructurePieces,
+    NamedStructurePieces,
     BiomeSections,
     SafeLanding,
     SolidRender,
@@ -552,6 +577,10 @@ impl WorldExtension {
             Self::StructurePieces => (
                 std::mem::offset_of!(abi::BlockWorldV1, has_structure_piece_at),
                 "moddedmc:block_world.has_structure_piece_at",
+            ),
+            Self::NamedStructurePieces => (
+                std::mem::offset_of!(abi::BlockWorldV1, has_named_structure_piece_at),
+                "moddedmc:block_world.has_named_structure_piece_at",
             ),
             Self::BiomeSections => (
                 std::mem::offset_of!(abi::BlockWorldV1, set_biome_section),
@@ -1254,6 +1283,26 @@ impl World<'_> {
         ))?;
         // SAFETY: the field is present and the world is borrowed for the call.
         match unsafe { ((&raw const (*api).has_structure_piece_at).read())(self.raw, pos) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Whether a loaded position is inside a piece of the named registered structure.
+    pub fn has_named_structure_piece_at(self, pos: Pos, structure: &str) -> Option<bool> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::BlockWorldV1,
+            has_named_structure_piece_at
+        ))?;
+        // SAFETY: the field is present; the world and structure name are borrowed for the call.
+        match unsafe {
+            ((&raw const (*api).has_named_structure_piece_at).read())(
+                self.raw,
+                pos,
+                abi::Str::new(structure),
+            )
+        } {
             0 => Some(false),
             1 => Some(true),
             _ => None,
