@@ -1,0 +1,17 @@
+{
+  "replace": false,
+  "values": [
+    "#c:stones",
+    "#c:cobblestones/normal",
+    "#c:cobblestones/mossy",
+    "#c:cobblestones/deepslate",
+    "minecraft:flint",
+    "minecraft:sandstone",
+    "quark:limestone",
+    "quark:jasper",
+    "quark:shale",
+    "quark:permafrost",
+    "minecraft:blackstone",
+    "minecraft:calcite"
+  ]
+}

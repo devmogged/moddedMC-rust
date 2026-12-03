@@ -37,6 +37,8 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 
 ## Quark utility recipes (issue #270; pending manual execution)
 
+- Better stone tools: compare all five recipes and recipe-book unlock on join. Craft with mixed release materials (including flint, sandstone, calcite, limestone, jasper, shale and permafrost); infested cobblestone and dirt must fail without losing inputs. Fresh bot scenario verified all five tools, seven alternative materials, both rejected controls, vanilla cobblestone and restart. Real-client recipe-book presentation and full tag extension semantics (#1012) remain pending.
+
 - In survival, use the player crafting grid for bent bread, cookies and paper; compare output counts and mirrored layouts with Quark 4.1-489. Craft the released dispenser upgrades, log and bamboo sticks, hopper, chest boats, minecarts and coral dyes using the recipe book and manual slots. Check both coral and fan ingredients. Smelt bone into three bone meal and raw metal blocks in both furnace types; compare cooking duration and XP, and restart mid-cook. Bot checks cover representative recipes and cooking across restart; official client recipe book presentation and the other individual recipes remain pending. Quark woodsets, stone-tool materials, log-to-chest recipes, raw ore bricks and the utility module's fuel, compost and remainder changes are still open.
 
 ## Quark vanilla stone families (issue #270; pending manual execution)
