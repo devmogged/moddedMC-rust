@@ -299,8 +299,11 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 - Tune Factory Gauge items, place them against floor/wall/ceiling and configure
   separate ingredient/output networks. Check all four panel hit targets, filter
   and stock/promise indicators, addressed ingredient packages and restart. The
-  backend multi-network shortage/debit/promise scenario passes. Bot-driven survival
-  floor placement, reciprocal links, restart, wrench removal and actual package
+  backend multi-network shortage/debit/promise scenario passes. Bot-driven
+  editor promise expiry (never, 30 seconds, 1–30 minutes) and exact-filter
+  network/local promise clearing pass across restart. Verify the controls and
+  status feedback visually, including a restocker with a pending delivery.
+  Survival floor placement, reciprocal links, restart, wrench removal and actual package
   restocking pass. Normal survival block breaking also passes: two installed
   panels drop two gauges and the loaded peer loses its connection, including
   after restart. Plain wrench clicks cycle the four arrow path modes (bot-tested
