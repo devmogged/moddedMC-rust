@@ -1,7 +1,7 @@
 //! Fabric 2.5.4 Classic Blaze Enchanter. Unlike modern enchanting, the
 //! ghost template selects one weighted, compatible upgrade at a time.
 use crate::{
-    blaze_enchanting, enchanting::LegacyRandom, experience, legacy_enchantments as legacy,
+    blaze_enchanting, effective_enchantments as registry, enchanting::LegacyRandom, experience,
 };
 use fastnbt::Value;
 use moddedmc_api::interaction::{BlockUseResult, UseBlock};
@@ -202,12 +202,17 @@ fn enchantments(stack: &Tag, key: &str) -> Option<Tag> {
     };
     let map = compound(Some(value))?;
     map.iter()
-        .all(|(id, value)| legacy::legacy_id(id).is_some() && matches!(value, Value::Int(1..=255)))
+        .all(|(id, value)| id.contains(':') && matches!(value, Value::Int(1..=255)))
         .then(|| map.clone())
 }
 fn valid_filter(stack: &Tag) -> bool {
     matches!(id(stack), Some(NORMAL | SUPER))
-        && enchantments(stack, STORED).is_some_and(|map| !map.is_empty())
+        && enchantments(stack, STORED).is_some_and(|map| {
+            !map.is_empty()
+                && registry::entries().is_some_and(|entries| {
+                    map.keys().all(|id| registry::get(&entries, id).is_some())
+                })
+        })
 }
 #[derive(Clone, Copy)]
 struct Choice<'a> {
@@ -218,6 +223,16 @@ struct Choice<'a> {
     cost: i32,
 }
 fn choices<'a>(filter: &'a Tag, input: &Tag, special: bool) -> Option<Vec<Choice<'a>>> {
+    let entries = registry::for_item(id(input)?)?;
+    choices_with_registry(filter, input, special, &entries)
+}
+
+fn choices_with_registry<'a>(
+    filter: &'a Tag,
+    input: &Tag,
+    special: bool,
+    entries: &[moddedmc_api::enchantments::Entry],
+) -> Option<Vec<Choice<'a>>> {
     if id(filter)? != if special { SUPER } else { NORMAL }
         || matches!(
             id(input)?,
@@ -228,17 +243,36 @@ fn choices<'a>(filter: &'a Tag, input: &Tag, special: bool) -> Option<Vec<Choice
     }
     let current = enchantments(input, APPLIED)?;
     let template = compound(compound(filter.get("components"))?.get(STORED))?;
+    if current
+        .keys()
+        .chain(template.keys())
+        .any(|id| registry::get(entries, id).is_none())
+    {
+        return None;
+    }
     let level = if special { 60 } else { 30 };
     let base: i32 = (0..(level + 19) / 20)
         .map(|i| experience::get_experience_for_next_level(level - i))
         .sum();
     let mut choices = Vec::new();
-    for (name, value) in template {
+    for entry in entries {
+        let Some((name, value)) = template.get_key_value(&entry.id) else {
+            continue;
+        };
         let Value::Int(template_level) = value else {
             return None;
         };
-        let (maximum, weight, min_cost, max_cost) =
-            legacy::classic_metadata(name, *template_level)?;
+        if !(1..=255).contains(template_level) {
+            return None;
+        }
+        let maximum = entry.metadata.max_level;
+        let min_cost = registry::minimum_cost(entry, *template_level);
+        let max_cost = entry.metadata.max_cost_base.wrapping_add(
+            entry
+                .metadata
+                .max_cost_per_level
+                .wrapping_mul(template_level - 1),
+        );
         let previous = int(&current, name).unwrap_or(0);
         let proposed = if special && previous == *template_level {
             previous + 1
@@ -252,16 +286,14 @@ fn choices<'a>(filter: &'a Tag, input: &Tag, special: bool) -> Option<Vec<Choice
         } else {
             0
         };
-        if proposed <= previous
-            || proposed > maximum + extension
-            || !legacy::supports(id(input)?, name)
-        {
+        if proposed <= previous || proposed > maximum + extension || !entry.supported() {
             continue;
         }
-        let legacy_name = legacy::legacy_id(name)?;
         if current.keys().any(|other| {
             other != name
-                && !legacy::compatible(legacy_name, legacy::legacy_id(other).unwrap_or(other))
+                && (entry.exclusive.contains(other)
+                    || registry::get(entries, other)
+                        .is_some_and(|other| other.exclusive.contains(name)))
         }) {
             continue;
         }
@@ -269,11 +301,10 @@ fn choices<'a>(filter: &'a Tag, input: &Tag, special: bool) -> Option<Vec<Choice
             id: name,
             template_level: *template_level,
             proposed,
-            weight,
+            weight: entry.metadata.weight,
             cost: base + if special { min_cost } else { max_cost },
         });
     }
-    choices.sort_by_key(|choice| legacy::registry_order(choice.id).unwrap_or(usize::MAX));
     (!choices.is_empty()).then_some(choices)
 }
 fn can_process(data: &Tag, input: &Tag, special: bool) -> bool {
@@ -546,8 +577,10 @@ fn tick_with_settings(
     if !(creative && (heat == 2 || special)) && amounts[usize::from(special)] < cost {
         return false;
     }
-    let transcendent = enchantments(&output, APPLIED).is_some_and(|map| {
-        map.iter().any(|(id, v)| matches!(v, Value::Int(n) if legacy::forging_metadata(id).is_some_and(|(max, _)| *n > max)))
+    let transcendent = registry::for_item(id(&output).unwrap_or_default()).is_some_and(|entries| {
+        enchantments(&output, APPLIED).is_some_and(|map| {
+            map.iter().any(|(id, v)| matches!(v, Value::Int(n) if registry::get(&entries, id).is_some_and(|entry| *n > entry.metadata.max_level)))
+        })
     });
     data.insert(ACTIVE.into(), fastnbt::nbt!({"Input":Value::Compound(input),"Result":Value::Compound(output),"Cost":cost as i32,"Special":i8::from(special),"StrikeLightning":0i8,"Transcendent":i8::from(transcendent)}));
     data.insert(TIME.into(), Value::Int(200));
@@ -744,5 +777,43 @@ mod tests {
             fastnbt::nbt!({"minecraft:enchantments":{"minecraft:fortune":3}}),
         );
         assert!(!can_process(&data, &input, true));
+    }
+
+    #[test]
+    fn effective_registry_controls_custom_templates_cost_and_admission() {
+        let mut entries =
+            crate::legacy_enchantments::test_registry("minecraft:diamond_pickaxe").to_vec();
+        let efficiency = entries
+            .iter_mut()
+            .find(|entry| entry.id == "minecraft:efficiency")
+            .unwrap();
+        efficiency.id = "test:precision".into();
+        efficiency.metadata.max_level = 3;
+        efficiency.metadata.max_cost_base = 90;
+        efficiency.metadata.max_cost_per_level = 13;
+        efficiency.exclusive = vec!["minecraft:fortune".into()];
+        let input = stack("minecraft:diamond_pickaxe", 1);
+        let template = filter(false, "test:precision", 3);
+        let choices = choices_with_registry(&template, &input, false, &entries).unwrap();
+        assert_eq!(choices[0].id, "test:precision");
+        assert_eq!(choices[0].proposed, 3);
+        assert_eq!(choices[0].cost, 219 + 116);
+        assert!(
+            choices_with_registry(&filter(false, "test:precision", 4), &input, false, &entries,)
+                .is_none()
+        );
+        let mut incompatible = input.clone();
+        incompatible.insert(
+            "components".into(),
+            fastnbt::nbt!({"minecraft:enchantments":{"minecraft:fortune":1}}),
+        );
+        assert!(choices_with_registry(&template, &incompatible, false, &entries).is_none());
+        entries
+            .iter_mut()
+            .find(|entry| entry.id == "test:precision")
+            .unwrap()
+            .metadata
+            .flags &= !moddedmc_api::abi::ENCHANTMENT_SUPPORTED;
+        assert!(choices_with_registry(&template, &input, false, &entries).is_none());
     }
 }

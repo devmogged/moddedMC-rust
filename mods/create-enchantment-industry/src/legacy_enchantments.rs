@@ -189,6 +189,7 @@ pub fn penalty_curses(id: &str) -> Vec<Candidate<'static>> {
 pub fn compatible(a: &str, b: &str) -> bool {
     REGISTRY.0.get(a).is_some_and(|e| !e.conflicts.contains(&b))
 }
+#[cfg(test)]
 pub(crate) fn legacy_id(id: &str) -> Option<&str> {
     let id = id.strip_prefix("minecraft:")?;
     let id = if id == "sweeping_edge" {
@@ -198,18 +199,7 @@ pub(crate) fn legacy_id(id: &str) -> Option<&str> {
     };
     REGISTRY.0.contains_key(id).then_some(id)
 }
-pub(crate) fn forging_metadata(id: &str) -> Option<(i32, i32)> {
-    let e = REGISTRY.0.get(legacy_id(id)?)?;
-    Some((e.max, e.anvil))
-}
-pub(crate) fn classic_metadata(id: &str, level: i32) -> Option<(i32, i32, i32, i32)> {
-    let e = REGISTRY.0.get(legacy_id(id)?)?;
-    if !(1..=255).contains(&level) {
-        return None;
-    }
-    let (min_cost, max_cost) = cost_at(e, level);
-    Some((e.max, e.weight, min_cost, max_cost))
-}
+#[cfg(test)]
 pub(crate) fn supports(item: &str, enchantment: &str) -> bool {
     let Some(enchantment) = legacy_id(enchantment) else {
         return false;
@@ -218,6 +208,7 @@ pub(crate) fn supports(item: &str, enchantment: &str) -> bool {
         .and_then(|id| REGISTRY.1.get(id))
         .is_some_and(|item| item.supported.contains(&enchantment))
 }
+#[cfg(test)]
 pub(crate) fn registry_order(id: &str) -> Option<usize> {
     let id = legacy_id(id)?;
     include_str!("legacy_enchantments.tsv")

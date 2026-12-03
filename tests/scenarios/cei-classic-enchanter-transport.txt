@@ -15,7 +15,7 @@ cmd fill 1020 103 1018 1032 103 1031 minecraft:stone
 cmd tp tester 1028.5 104 1025.5
 cmd clear tester
 cmd setblock 1027 104 1026 create_enchantment_industry:classic_blaze_enchanter[blaze=smouldering,facing=east]
-cmd data merge block 1027 104 1026 {Filter:{id:"create_enchantment_industry:enchanting_template",count:1,components:{"minecraft:stored_enchantments":{"minecraft:efficiency":4}}},Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:309}}},{TankContent:{}}]}
+cmd data merge block 1027 104 1026 {Filter:{id:"create_enchantment_industry:enchanting_template",count:1,components:{"minecraft:stored_enchantments":{"minecraft:efficiency":4}}},Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:299}}},{TankContent:{}}]}
 cmd setblock 1026 104 1022 create:creative_motor[facing=east]
 cmd setblock 1027 104 1022 create:shaft[axis=x,waterlogged=false]
 cmd setblock 1027 104 1025 create:shaft[axis=x,waterlogged=false]
@@ -54,8 +54,8 @@ await-cmd 10 create:mechanical_arm.*Speed=-128 && kinetics 1028 104 1026
 wait 4
 await-cmd 5 Marker: 72 && data get block 1027 104 1026 HeldItem.components
 await-cmd 5 Found no elements matching HeldItem && data get block 1029 104 1027 HeldItem
-cmd data merge block 1027 104 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:311}}},{TankContent:{}}]}
-await-cmd 5 block data: 310$ && data get block 1027 104 1026 ActiveEnchanting.Cost
+cmd data merge block 1027 104 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:301}}},{TankContent:{}}]}
+await-cmd 5 block data: 300$ && data get block 1027 104 1026 ActiveEnchanting.Cost
 cmd save-all flush
 bot quit
 stop
