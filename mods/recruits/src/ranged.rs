@@ -43,15 +43,10 @@ pub(crate) const STOP_RANGE: f64 = 5.;
 pub(crate) const FAR_SQUARED: f64 = 3500.;
 pub(crate) const ABANDON_SQUARED: f64 = 4500.;
 
-pub(crate) fn interval(class: Class, distance: f64) -> u64 {
-    // CrossbowWeapon.java:44-46; RecruitRangedCrossbowAttackGoal.java:180-200.
+pub(crate) fn bow_interval(distance: f64) -> u64 {
     // BowmanEntity.java:92; RecruitRangedBowAttackGoal.java:145-155;
     // NomadAttackAI.java:126-137: draw for 20 ticks plus distance-dependent delay.
-    if class == Class::Crossbowman {
-        80
-    } else {
-        20 + (10. + distance / 44. * 10.).floor() as u64
-    }
+    20 + (10. + distance / 44. * 10.).floor() as u64
 }
 
 fn height_factor(class: Class, distance: f64) -> f64 {
@@ -405,9 +400,8 @@ mod tests {
         assert!((bow[1] / bow[0] - (144. / 47. - 3.) / 100.).abs() < 1e-9);
         assert!((crossbow[1] / crossbow[0] - (144. / 85. - 3.) / 100.).abs() < 1e-9);
         assert!(aim(Class::Bowman, [0.; 3], [0.; 3], 0., 0., 100, &mut 0).is_none());
-        assert_eq!(interval(Class::Crossbowman, 44.), 80);
-        assert_eq!(interval(Class::Bowman, 44.), 40);
-        assert_eq!(interval(Class::Nomad, 22.), 35);
+        assert_eq!(bow_interval(44.), 40);
+        assert_eq!(bow_interval(22.), 35);
         assert_eq!(accuracy(0), 6.);
         assert_eq!(accuracy(60), 0.);
         assert_eq!(height_factor(Class::Bowman, 2000.), 1.15);

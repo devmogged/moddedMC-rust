@@ -40,6 +40,7 @@ const MAX_ATTACK_INTERVAL: u64 = 20;
 
 static LAST_ATTACK: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static BOW_DRAW: OnceLock<Mutex<HashMap<i32, BowDraw>>> = OnceLock::new();
+static CROSSBOW_CHARGE: OnceLock<Mutex<HashMap<i32, CrossbowCharge>>> = OnceLock::new();
 static WANDER_MEMORY: OnceLock<Mutex<HashMap<i32, WanderMemory>>> = OnceLock::new();
 
 struct WanderMemory {
@@ -98,7 +99,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
 }
 
 pub fn clear(id: i32) {
-    clear_bow_draw(id);
+    clear_ranged_charge(id);
     if let Some(map) = LAST_ATTACK.get() {
         map.lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -578,9 +579,75 @@ impl BowDraw {
     }
 }
 
-fn clear_bow_draw(id: i32) {
+// CrossbowWeapon.java:44-46; RecruitRangedCrossbowAttackGoal.java:93-105,
+// 171-231. Visibility accumulates during reload as well as aiming.
+const CROSSBOW_LOAD_TICKS: u64 = 40;
+
+#[derive(Default)]
+enum CrossbowStage {
+    #[default]
+    Idle,
+    Reload(Option<u64>),
+    Aiming,
+    Shoot,
+}
+
+#[derive(Default)]
+struct CrossbowCharge {
+    target: Option<i32>,
+    stage: CrossbowStage,
+    see_time: u64,
+}
+
+impl CrossbowCharge {
+    fn tick(&mut self, target: i32, now: u64, has_ammo: bool) -> bool {
+        if !has_ammo {
+            *self = Self::default();
+            return false;
+        }
+        if self.target != Some(target) {
+            *self = Self {
+                target: Some(target),
+                ..Self::default()
+            };
+        }
+        self.see_time = self.see_time.saturating_add(1);
+        self.stage = match self.stage {
+            CrossbowStage::Idle => CrossbowStage::Reload(None),
+            CrossbowStage::Reload(None) => CrossbowStage::Reload(Some(now)),
+            CrossbowStage::Reload(Some(started))
+                if now.saturating_sub(started) >= CROSSBOW_LOAD_TICKS =>
+            {
+                CrossbowStage::Aiming
+            }
+            CrossbowStage::Reload(started) => CrossbowStage::Reload(started),
+            CrossbowStage::Aiming => {
+                self.see_time = self.see_time.saturating_add(1);
+                if self.see_time >= CROSSBOW_LOAD_TICKS {
+                    self.see_time = 0;
+                    CrossbowStage::Shoot
+                } else {
+                    CrossbowStage::Aiming
+                }
+            }
+            CrossbowStage::Shoot => {
+                self.stage = CrossbowStage::Idle;
+                return true;
+            }
+        };
+        false
+    }
+}
+
+fn clear_ranged_charge(id: i32) {
     if let Some(draws) = BOW_DRAW.get() {
         draws
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
+    if let Some(charges) = CROSSBOW_CHARGE.get() {
+        charges
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&id);
@@ -592,7 +659,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         return false;
     };
     if phase == goal_phase::STOP {
-        clear_bow_draw(mob.id());
+        clear_ranged_charge(mob.id());
         ai.stop(mob);
         return false;
     }
@@ -660,38 +727,37 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     ai.stop(mob);
                 }
                 let now = tick_count();
-                let interval = crate::ranged::interval(state.class, distance);
+                let has_ammo = crate::ammo::available(state, crate::config::require_arrows());
                 let ready = if state.class == Class::Crossbowman {
-                    clear_bow_draw(mob.id());
-                    let last = LAST_ATTACK.get_or_init(|| Mutex::new(HashMap::new()));
-                    let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
-                    if last
-                        .get(&mob.id())
-                        .is_none_or(|previous| now.saturating_sub(*previous) >= interval)
-                    {
-                        last.insert(mob.id(), now);
-                        true
-                    } else {
-                        false
-                    }
+                    CROSSBOW_CHARGE
+                        .get_or_init(|| Mutex::new(HashMap::new()))
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .entry(mob.id())
+                        .or_default()
+                        .tick(target, now, has_ammo)
                 } else {
-                    let has_ammo = crate::ammo::available(state, crate::config::require_arrows());
                     BOW_DRAW
                         .get_or_init(|| Mutex::new(HashMap::new()))
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner)
                         .entry(mob.id())
                         .or_default()
-                        .tick(target, now, interval - 20, has_ammo)
+                        .tick(
+                            target,
+                            now,
+                            crate::ranged::bow_interval(distance) - 20,
+                            has_ammo,
+                        )
                 };
                 if ready {
                     crate::ranged::fire(world, mob, target, state);
                 }
             } else if distance > attack_distance {
-                clear_bow_draw(mob.id());
+                clear_ranged_charge(mob.id());
                 let _ = ai.walk_to(mob, enemy, if distance > 8. { 1.2 } else { 1.0 });
             } else {
-                clear_bow_draw(mob.id());
+                clear_ranged_charge(mob.id());
                 ai.stop(mob);
                 let last = LAST_ATTACK.get_or_init(|| Mutex::new(HashMap::new()));
                 let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
@@ -835,7 +901,7 @@ mod tests {
     fn bow_draw_waits_for_full_charge_and_distance_delay() {
         // RecruitRangedBowAttackGoal.java:145–156; NomadAttackAI.java:126–137.
         let mut draw = BowDraw::default();
-        let delay = crate::ranged::interval(Class::Bowman, 44.) - 20;
+        let delay = crate::ranged::bow_interval(44.) - 20;
         for now in 100..120 {
             assert!(!draw.tick(1, now, delay, true));
         }
@@ -856,6 +922,39 @@ mod tests {
         assert!(!draw.tick(2, 39, 10, true));
         assert!(!draw.tick(2, 58, 10, true));
         assert!(draw.tick(2, 59, 10, true));
+    }
+
+    #[test]
+    fn crossbow_reloads_before_first_and_subsequent_shots() {
+        // CrossbowWeapon.java:44-46; RecruitRangedCrossbowAttackGoal.java:
+        // 102-105, 173-230. Reload starts on the tick after IDLE; aiming
+        // includes the visibility accumulated during reload.
+        let mut charge = CrossbowCharge::default();
+        for now in 0..43 {
+            assert!(!charge.tick(1, now, true));
+        }
+        assert!(charge.tick(1, 43, true));
+        for now in 44..87 {
+            assert!(!charge.tick(1, now, true));
+        }
+        assert!(charge.tick(1, 87, true));
+    }
+
+    #[test]
+    fn crossbow_cancels_charge_on_ammo_loss_and_target_change() {
+        // RecruitRangedCrossbowAttackGoal.java:40-78, 173-178, 245-247.
+        let mut charge = CrossbowCharge::default();
+        for now in 0..43 {
+            assert!(!charge.tick(1, now, true));
+        }
+        assert!(!charge.tick(1, 43, false));
+        for now in 44..87 {
+            assert!(!charge.tick(1, now, true));
+        }
+        for now in 87..130 {
+            assert!(!charge.tick(2, now, true));
+        }
+        assert!(charge.tick(2, 130, true));
     }
 
     #[test]

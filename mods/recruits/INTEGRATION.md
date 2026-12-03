@@ -43,8 +43,8 @@ The source module contains:
   attributes.
 - `src/ranged.rs`: controlled arrow entities, source launch speeds and base
   elevation, gravity, drag, swept block/entity collision, friendly interception,
-  shooter-attributed arrow damage and kill credit. Crossbows use an 80-tick
-  firing interval. Damage uses the mob-arrow base and impact speed, including
+  shooter-attributed arrow damage and kill credit. Crossbows use transient
+  reload, aim and shoot stages. Damage uses the mob-arrow base and impact speed, including
   the source bowman/nomad base modifiers. Unlimited ammunition is the default.
   Set `"RangedRecruitsNeedArrowsToShoot": true` in the mod data directory's
   `server.json` to require arrows. Owners can supply plain arrows by using the
@@ -88,7 +88,7 @@ Do not report any tests run until their actual output is inspected.
 1. Add **entity/player durable transfer transaction journal** to make
    conscription, dismissal and payment crash-atomic across saves. The mod's
    synchronous spawn→state→discard→emerald-shrink still has a crash window.
-2. Extend ballistic combat with target leads, native item-use animation, crossbow charge stages, full vanilla
+2. Extend ballistic combat with target leads, native item-use animation, native charged-crossbow state, full vanilla
    enchantment and tipped/spectral arrow effects, and recoverable arrows.
    BowmanEntity.java:185–190 and CrossbowWeapon.java:154–157 allow pickup
    only when ammunition is consumed. The existing controlled-arrow lease
@@ -177,7 +177,13 @@ Do not report any tests run until their actual output is inspected.
   `NomadAttackAI.java:126–137`). The draw is transient and cancelled on
   goal stop, target changes, melee fallback or lost ammunition. Native bow
   draw animation still requires synchronized hand-stack/item-use support;
-  crossbows retain their existing 80-tick interval.
+  crossbows now wait through a 40-tick reload and separate aim/shoot stages
+  before the first and subsequent shots (CrossbowWeapon.java:44–46;
+  RecruitRangedCrossbowAttackGoal.java:102–105,173–231). The visibility counter
+  accumulates during reload, so continuous sight permits shooting on the tick
+  after aiming. Losing ammunition, switching targets, leaving ranged combat
+  or stopping the goal cancels transient charge. Native charged item state,
+  loading animation/sound and strategic fire remain unsupported.
 
 - Shield policy follows `UseShield.java:26-96`: forced blocking ignores
   following, move orders and cooldown, but still requires a shield and no
