@@ -6,6 +6,7 @@ use crate::{
     network::Role,
     security_manager::{self, Permission},
     settings::Compound,
+    stack::{Direction, Sort},
     storage_policy,
 };
 use fastnbt::Value;
@@ -57,6 +58,113 @@ impl Resource {
 pub struct Record {
     pub resource: Resource,
     pub amount: u64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tracked {
+    pub resource: Resource,
+    pub time: u64,
+    pub actor: String,
+}
+
+pub fn track(disk: &mut Disk, resource: &Resource, actor: &str, time: u64) {
+    if !disk.tier.fluid()
+        || !resource.valid()
+        || actor.is_empty()
+        || actor.len() > 256
+        || time > i64::MAX as u64
+    {
+        return;
+    }
+    let history = &mut disk.fluid_tracked;
+    if let Some(existing) = history.iter_mut().find(|entry| entry.resource == *resource) {
+        existing.actor = actor.into();
+        existing.time = time;
+        return;
+    }
+    if history.len() == MAX_TYPES
+        && let Some((index, _)) = history.iter().enumerate().min_by_key(|(_, e)| e.time)
+    {
+        history.remove(index);
+    }
+    history.push(Tracked {
+        resource: resource.clone(),
+        time,
+        actor: actor.into(),
+    });
+}
+
+pub fn encode_history(history: &[Tracked], mut budget: usize) -> Value {
+    let mut newest: Vec<_> = history.iter().collect();
+    newest.sort_by_key(|entry| std::cmp::Reverse(entry.time));
+    Value::List(
+        newest
+            .into_iter()
+            .filter_map(|entry| {
+                let fields = Compound::from([
+                    ("id".into(), Value::String(entry.resource.id.clone())),
+                    (
+                        "components".into(),
+                        Value::Compound(entry.resource.components.clone()),
+                    ),
+                    ("actor".into(), Value::String(entry.actor.clone())),
+                    ("time".into(), Value::Long(i64::try_from(entry.time).ok()?)),
+                ]);
+                let size = fastnbt::to_bytes(&fields).ok()?.len();
+                if size > budget {
+                    return None;
+                }
+                budget -= size;
+                Some(Value::Compound(fields))
+            })
+            .collect(),
+    )
+}
+
+pub fn decode_history(value: &Value) -> Option<Vec<Tracked>> {
+    let Value::List(entries) = value else {
+        return None;
+    };
+    if entries.len() > MAX_TYPES {
+        return None;
+    }
+    let mut history: Vec<Tracked> = Vec::new();
+    for entry in entries {
+        let Value::Compound(fields) = entry else {
+            return None;
+        };
+        let (
+            Some(Value::String(id)),
+            Some(Value::Compound(components)),
+            Some(Value::String(actor)),
+            Some(Value::Long(time)),
+        ) = (
+            fields.get("id"),
+            fields.get("components"),
+            fields.get("actor"),
+            fields.get("time"),
+        )
+        else {
+            return None;
+        };
+        let resource = Resource {
+            id: id.clone(),
+            components: components.clone(),
+        };
+        if !resource.valid()
+            || actor.is_empty()
+            || actor.len() > 256
+            || history.iter().any(|entry| entry.resource == resource)
+        {
+            return None;
+        }
+        history.push(Tracked {
+            resource,
+            time: u64::try_from(*time).ok()?,
+            actor: actor.clone(),
+        });
+    }
+    Some(history)
 }
 
 pub fn valid_records(records: &[Record], capacity: u64) -> bool {
@@ -169,10 +277,22 @@ pub fn change_disk(disk: &mut Disk, resource: &Resource, amount: u64, insert: bo
     }
 }
 
-pub fn change_drive(drive: &mut Drive, resource: &Resource, amount: u64, insert: bool) -> u64 {
+pub fn change_drive(
+    drive: &mut Drive,
+    resource: &Resource,
+    amount: u64,
+    insert: bool,
+    actor: Option<(&str, u64)>,
+) -> u64 {
     let mut moved = 0;
     for disk in drive.disks.iter_mut().flatten() {
-        moved += change_disk(disk, resource, amount - moved, insert);
+        let accepted = change_disk(disk, resource, amount - moved, insert);
+        if accepted > 0
+            && let Some((name, time)) = actor
+        {
+            track(disk, resource, name, time);
+        }
+        moved += accepted;
         if moved == amount {
             break;
         }
@@ -184,6 +304,9 @@ pub const OPEN: u64 = 1900;
 const BACK: u64 = 1901;
 const PREVIOUS: u64 = 1902;
 const NEXT: u64 = 1903;
+const SORT_TYPE: u64 = 1904;
+const SORT_DIRECTION: u64 = 1905;
+const VIEW_TYPE: u64 = 1906;
 const EXTRACT: u64 = 1910;
 const PAGE: usize = 45;
 
@@ -313,7 +436,7 @@ pub fn deposit_held(
     let Some(slot) = entity.player_selected_slot().filter(|slot| *slot < 9) else {
         return true;
     };
-    if deposit_bucket(api, ctx.world, entity, slot, item, &targets) {
+    if deposit_bucket(api, ctx.world, entity, slot, item, &targets, player.name()) {
         ctx.action_bar("Stored 1000 mB in fluid storage");
     } else {
         ctx.action_bar("Fluid storage cannot accept a whole bucket");
@@ -330,6 +453,7 @@ pub(crate) fn deposit_bucket(
     slot: u32,
     item: &Stack,
     targets: &[storage_policy::Target],
+    actor: &str,
 ) -> bool {
     let Some(resource) = from_bucket(item) else {
         return false;
@@ -338,7 +462,8 @@ pub(crate) fn deposit_bucket(
         return false;
     };
     for target in targets {
-        let Some((before, replacement, ())) = target.prepare_fluid(world, &resource, BUCKET, true)
+        let Some((before, replacement, ())) =
+            target.prepare_fluid(world, &resource, BUCKET, true, actor)
         else {
             continue;
         };
@@ -390,6 +515,35 @@ fn aggregate(api: Runtime, world: World<'_>, site: Pos) -> Option<Vec<Record>> {
     }
     records.sort_by(|a, b| a.resource.id.cmp(&b.resource.id));
     Some(records)
+}
+
+fn sort_records(records: &mut [Record], sort: Sort, direction: Direction, history: &[Tracked]) {
+    let key = |record: &Record| {
+        // Without a host fluid registry ID query, ID mode uses name order.
+        // Do not mistake an associated bucket's item ID for a fluid ID.
+        let primary = match sort {
+            Sort::Quantity => record.amount,
+            Sort::LastModified => history
+                .iter()
+                .filter(|entry| entry.resource == record.resource)
+                .map(|entry| entry.time)
+                .max()
+                .unwrap_or(0),
+            Sort::Name | Sort::Id => 0,
+        };
+        let name = record
+            .resource
+            .id
+            .split_once(':')
+            .map_or(record.resource.id.as_str(), |(_, path)| path);
+        (primary, name.to_owned(), record.resource.id.clone())
+    };
+    match direction {
+        Direction::Ascending => records.sort_by_cached_key(key),
+        Direction::Descending => {
+            records.sort_by_cached_key(|record| std::cmp::Reverse(key(record)))
+        }
+    }
 }
 
 pub(crate) fn amount(
@@ -449,7 +603,7 @@ pub(crate) fn withdraw_bucket(
             };
             for target in targets {
                 let Some((before, replacement, ())) =
-                    target.prepare_fluid(world, resource, BUCKET, false)
+                    target.prepare_fluid(world, resource, BUCKET, false, player.name())
                 else {
                     continue;
                 };
@@ -490,9 +644,33 @@ pub fn show(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, page
     if !blocks::node(api.content, snapshot.state).is_some_and(|node| node.role == Role::Grid) {
         return false;
     }
-    let Some(records) = aggregate(api, world, site) else {
+    let Some(mut records) = aggregate(api, world, site) else {
         return false;
     };
+    let preferences = crate::grid_preferences::get(world, player);
+    // No fluid crafting patterns are implemented yet.
+    records.retain(|_| preferences.view.accepts(false));
+    let mut history = Vec::new();
+    if preferences.sort == Sort::LastModified {
+        let Ok(net) = crate::graph(api, world, site) else {
+            return false;
+        };
+        let Some(targets) = storage_policy::targets(api, world, &net, true) else {
+            return false;
+        };
+        for target in targets {
+            let Some(entries) = target.fluid_tracked(world) else {
+                return false;
+            };
+            history.extend(entries);
+        }
+    }
+    sort_records(
+        &mut records,
+        preferences.sort,
+        preferences.direction,
+        &history,
+    );
     let pages = records.len().max(1).div_ceil(PAGE);
     let page = page.min(pages - 1);
     let mut slots = vec![None; 54];
@@ -518,6 +696,37 @@ pub fn show(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, page
         slot: 49,
         tag: BACK,
     });
+    for (slot, tag, icon, label) in [
+        (
+            50,
+            VIEW_TYPE,
+            preferences.view.icon(),
+            preferences.view.name(),
+        ),
+        (
+            51,
+            SORT_TYPE,
+            preferences.sort.icon(),
+            if preferences.sort == Sort::Id {
+                "Fluid registry ID unavailable; sorted by name"
+            } else {
+                preferences.sort.name()
+            },
+        ),
+        (
+            52,
+            SORT_DIRECTION,
+            preferences.direction.icon(),
+            preferences.direction.name(),
+        ),
+    ] {
+        slots[slot] =
+            Stack::of(icon).and_then(|sample| decorated(&sample, Some(label), &[], false));
+        controls.push(Control {
+            slot: slot as u8,
+            tag,
+        });
+    }
     if page > 0 {
         slots[45] = crate::indicator("minecraft:arrow");
         controls.push(Control {
@@ -598,6 +807,16 @@ pub fn action(api: Runtime, ctx: &Action<'_>) -> bool {
         return true;
     }
     match ctx.tag {
+        SORT_TYPE | SORT_DIRECTION | VIEW_TYPE => {
+            if !crate::grid_preferences::update(ctx.world, &ctx.player, |prefs| match ctx.tag {
+                SORT_TYPE => prefs.sort = prefs.sort.toggle(),
+                SORT_DIRECTION => prefs.direction = prefs.direction.toggle(),
+                _ => prefs.view = prefs.view.toggle(),
+            }) {
+                ctx.player.action_bar("Grid preference could not be saved");
+            }
+            let _ = show(api, ctx.world, view.site, &ctx.player, 0);
+        }
         BACK => {
             let _ = crate::show(&ctx.player, ctx.world, view.site, 0, crate::Opened::AtBlock);
         }
@@ -662,11 +881,11 @@ mod tests {
         let water = Resource::vanilla("minecraft:water");
         let lava = Resource::vanilla("minecraft:lava");
         assert_eq!(
-            change_drive(&mut drive, &water, 65 * BUCKET, true),
+            change_drive(&mut drive, &water, 65 * BUCKET, true, Some(("alice", 10))),
             65 * BUCKET
         );
         assert_eq!(
-            change_drive(&mut drive, &lava, 257 * BUCKET, true),
+            change_drive(&mut drive, &lava, 257 * BUCKET, true, None),
             255 * BUCKET
         );
         assert_eq!(drive.fluid_capacity(), 320 * BUCKET);
@@ -677,12 +896,17 @@ mod tests {
         let mut root = Compound::new();
         drive.encode(&mut root).unwrap();
         let mut drive = Drive::decode(&root).unwrap();
-        assert_eq!(change_drive(&mut drive, &water, 1000, false), 1000);
+        assert_eq!(
+            change_drive(&mut drive, &water, 1000, false, Some(("bob", 20))),
+            1000
+        );
         let disk = drive.eject(1).unwrap();
         let bytes = disk::cartridge_item(&disk).unwrap();
         let restored = disk::load_cartridge(&Stack::parse(&bytes).unwrap()).unwrap();
         assert_eq!(restored.tier, Tier::Fluid64);
         assert_eq!(restored.fluids[0].amount, 63 * BUCKET);
+        assert_eq!(restored.fluid_tracked[0].actor, "bob");
+        assert_eq!(restored.fluid_tracked[0].time, 20);
         assert_eq!(drive.used(), 1024);
     }
 }

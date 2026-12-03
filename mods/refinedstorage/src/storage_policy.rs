@@ -478,9 +478,10 @@ impl Target {
         resource: &crate::fluid_storage::Resource,
         amount: u64,
         insert: bool,
+        actor: &str,
     ) -> Option<(EntitySnapshot, Vec<u8>, ())> {
         let (before, replacement, (accepted, _)) =
-            self.prepare_fluid_move(world, resource, amount, insert)?;
+            self.prepare_fluid_move_as(world, resource, amount, insert, Some(actor))?;
         (accepted == amount).then_some((before, replacement, ()))
     }
 
@@ -494,7 +495,19 @@ impl Target {
         amount: u64,
         insert: bool,
     ) -> Option<(EntitySnapshot, Vec<u8>, (u64, u64))> {
-        use crate::fluid_storage::{bucket_item, change_disk, change_drive};
+        self.prepare_fluid_move_as(world, resource, amount, insert, None)
+    }
+
+    fn prepare_fluid_move_as(
+        &self,
+        world: World<'_>,
+        resource: &crate::fluid_storage::Resource,
+        amount: u64,
+        insert: bool,
+        actor: Option<&str>,
+    ) -> Option<(EntitySnapshot, Vec<u8>, (u64, u64))> {
+        use crate::fluid_storage::{bucket_item, change_disk, change_drive, track};
+        let actor = actor.map(|name| (name, crate::autocrafting::now_millis()));
         if amount == 0
             || !resource.valid()
             || !self.active(world)
@@ -525,13 +538,40 @@ impl Target {
         };
         let edit = match self.tier {
             None => disk::prepare_update(world, self.site, |drive| {
-                quantities(change_drive(drive, resource, amount, insert))
+                quantities(change_drive(drive, resource, amount, insert, actor))
             }),
             Some(tier) => disk::prepare_block(world, self.site, tier, |disk| {
-                quantities(change_disk(disk, resource, amount, insert))
+                let stored = change_disk(disk, resource, amount, insert);
+                if stored > 0
+                    && let Some((name, time)) = actor
+                {
+                    track(disk, resource, name, time);
+                }
+                quantities(stored)
             }),
         }?;
         self.matches(&edit.0).then_some(edit)
+    }
+    pub fn fluid_tracked(&self, world: World<'_>) -> Option<Vec<crate::fluid_storage::Tracked>> {
+        if !self.active(world) || self.policy.access == Access::Extract {
+            return Some(Vec::new());
+        }
+        let snapshot = world.entity_snapshot(self.site)?;
+        if !self.matches(&snapshot) {
+            return None;
+        }
+        let root = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
+        match self.tier {
+            None => Some(
+                disk::Drive::decode(&root)?
+                    .disks
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|disk| disk.fluid_tracked)
+                    .collect(),
+            ),
+            Some(tier) => Some(disk::decode_block(&root, tier)?.fluid_tracked),
+        }
     }
     pub fn tracked(&self, world: World<'_>) -> Option<Vec<disk::Tracked>> {
         if !self.active(world) || self.policy.access == Access::Extract {
