@@ -595,6 +595,14 @@ fn armor_equip_sound(id: &str) -> Option<&'static str> {
 
 fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     let id = format!("magistuarmory:{}", armor.id);
+    // MedievalArmorItem.java:24-28 delegates to vanilla humanoidArmor.
+    let modifier_id = match armor.slot {
+        "head" => "minecraft:armor.helmet",
+        "chest" => "minecraft:armor.chestplate",
+        "legs" => "minecraft:armor.leggings",
+        "feet" => "minecraft:armor.boots",
+        _ => unreachable!("unknown catalog armor slot"),
+    };
     let attributes = [
         ("armor", armor.defense),
         ("armor_toughness", armor.toughness),
@@ -602,7 +610,15 @@ fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     ]
     .into_iter()
     .filter(|(_, amount)| *amount != 0.0)
-    .map(|(attribute, amount)| modifier(&id, attribute, amount, armor.slot))
+    .map(|(attribute, amount)| {
+        map([
+            ("id", text(modifier_id)),
+            ("type", text(format!("minecraft:{attribute}"))),
+            ("amount", Value::Double(f64::from(amount))),
+            ("operation", text("add_value")),
+            ("slot", text(armor.slot)),
+        ])
+    })
     .collect();
     let mut components =
         equipment_components(armor.durability, armor.enchant, armor.repair, attributes);

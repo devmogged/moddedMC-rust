@@ -36,7 +36,10 @@ coordinator owns packaging and live scenario execution.
   piercing, silver bonus, block limit, laceration,
   dismount and ranged draw/velocity properties as release values.
   Armor uses per-slot source defense,
-  toughness, knockback resistance and durability. Equip sounds follow the
+  toughness, knockback resistance and durability. Humanoid armor modifiers use
+  vanilla slot identifiers (such as `minecraft:armor.helmet`) for each
+  attribute, matching the release's native armor construction
+  (MedievalArmorItem.java:24-28). Equip sounds follow the
   release's armor materials (including chain, leather and rusted variants);
   stock carrier armor visuals are retained.
   All 70 humanoid armor pieces use the release defaults, including the
