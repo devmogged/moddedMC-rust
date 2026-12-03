@@ -677,6 +677,7 @@ impl ItemBehaviour for ItemUse {
         pitch: f32,
         hand: Hand,
     ) -> bool {
+        let selected = usize::from(player.inventory().get_selected_slot());
         let current = player.inventory().get_stack_in_hand(hand);
         if current.item.id != item.id || current.is_empty() {
             return false;
@@ -696,15 +697,17 @@ impl ItemBehaviour for ItemUse {
             yaw,
             pitch,
         };
-        // SAFETY: the stack is a local copy and the world, player and context outlive the call.
         let (result, committed) =
-            with_item_hands(player, hand, &mut stack, None, |stack, _| unsafe {
-                callback(
-                    ptr::from_ref(world.as_ref()).cast(),
-                    ptr::from_ref(&entity).cast(),
-                    stack.cast(),
-                    &raw const context,
-                )
+            with_item_hands(player, hand, selected, &mut stack, None, |stack, _| {
+                // SAFETY: the local stack and borrowed world, player and context outlive this call.
+                unsafe {
+                    callback(
+                        ptr::from_ref(world.as_ref()).cast(),
+                        ptr::from_ref(&entity).cast(),
+                        stack.cast(),
+                        &raw const context,
+                    )
+                }
             });
         if !committed && matches!(result, abi::USE_SUCCESS | abi::USE_CONSUME) {
             inventory.set_stack_in_hand(hand, stack);
@@ -723,6 +726,7 @@ impl ItemBehaviour for ItemUse {
             return false;
         };
         let inventory = player.inventory();
+        let selected = usize::from(inventory.get_selected_slot());
         let mut held = inventory.get_stack_in_hand(hand);
         let start = matches!(event, ContentItemUse::Start { .. });
         if !held.are_items_and_components_equal(expected) {
@@ -782,20 +786,23 @@ impl ItemBehaviour for ItemUse {
             creative: player.is_creative(),
         };
         let entity: &dyn EntityBase = player;
-        // SAFETY: both stacks are disjoint locals and the other values are borrowed for this call.
         let (result, committed) = with_item_hands(
             player,
             hand,
+            selected,
             &mut held,
             Some(&mut other),
-            |held, other| unsafe {
-                callback(
-                    ptr::from_ref(world.as_ref()).cast(),
-                    ptr::from_ref(&entity).cast(),
-                    held.cast(),
-                    other.cast(),
-                    &raw const context,
-                )
+            |held, other| {
+                // SAFETY: both stacks are disjoint locals and the other values are borrowed for this call.
+                unsafe {
+                    callback(
+                        ptr::from_ref(world.as_ref()).cast(),
+                        ptr::from_ref(&entity).cast(),
+                        held.cast(),
+                        other.cast(),
+                        &raw const context,
+                    )
+                }
             },
         );
         if result == 0 {
@@ -1241,13 +1248,13 @@ impl ItemHands {
 fn with_item_hands<R>(
     player: &Player,
     hand: Hand,
+    selected: usize,
     held: &mut ItemStack,
     other: Option<&mut ItemStack>,
     callback: impl FnOnce(*mut ItemStack, *mut ItemStack) -> R,
 ) -> (R, bool) {
     let _guard = BorrowedHandGuard::new(player);
     let committed = Cell::new(false);
-    let selected = usize::from(player.inventory().get_selected_slot());
     let transaction = |hand, stack| TransactionHand {
         slot: match hand {
             Hand::Right => selected,

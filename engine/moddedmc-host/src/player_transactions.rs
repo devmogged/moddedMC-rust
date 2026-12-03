@@ -509,6 +509,30 @@ fn fixture_compare_transfer(
     ))
 }
 
+fn changes_staged_hand(slots: &[Edit], contains: impl Fn(usize) -> bool) -> bool {
+    slots
+        .iter()
+        .any(|edit| contains(edit.slot) && !same(&edit.expected, &edit.replacement))
+}
+
+#[cfg(test)]
+pub fn fixture_item_use_compare_transfer(
+    image: Image,
+    key: &str,
+    slots: &[abi::PlayerSlotEdit],
+    expected: Vec<u8>,
+    replacement: Vec<u8>,
+    phased: bool,
+) -> Option<Transfer> {
+    let selected = usize::from(image.selected);
+    if !changes_staged_hand(&parse_edits(slots, true)?, |slot| {
+        slot == selected || (phased && slot == PlayerInventory::OFF_HAND_SLOT)
+    }) {
+        return None;
+    }
+    fixture_equipped_compare_transfer(image, key, slots, expected, replacement)
+}
+
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn commit_archive_items(
     world: &World,
@@ -752,7 +776,14 @@ fn compare_archive_impl(
     cell: Option<ArchiveCell>,
     allow_finite_delay: bool,
 ) -> bool {
-    compare_archive_with_hand(raw, player, edit, cell, allow_finite_delay, ArchiveHandMode::Reject)
+    compare_archive_with_hand(
+        raw,
+        player,
+        edit,
+        cell,
+        allow_finite_delay,
+        ArchiveHandMode::Reject,
+    )
 }
 
 unsafe extern "C" fn compare_equipped_archive(
@@ -828,7 +859,8 @@ fn compare_archive_with_hand(
         || (edit.replacement.len != 0 && edit.replacement.ptr.is_null())
         || (!edit.expected_present && edit.expected.len != 0)
         || (cell.is_some() && !edit.item.is_null())
-        || (matches!(hand_mode, ArchiveHandMode::Reject) && crate::interaction::has_staged_hand_use(player))
+        || (matches!(hand_mode, ArchiveHandMode::Reject)
+            && crate::interaction::has_staged_hand_use(player))
         || !std::ptr::eq(world, player.world().as_ref())
     {
         return false;
@@ -860,10 +892,7 @@ fn compare_archive_with_hand(
         let Some(hands) = crate::interaction::transaction_item_hands(player) else {
             return false;
         };
-        if !slots
-            .iter()
-            .any(|edit| hands.contains(edit.slot) && !same(&edit.expected, &edit.replacement))
-        {
+        if !changes_staged_hand(&slots, |slot| hands.contains(slot)) {
             return false;
         }
         Some(crate::interaction::TransactionAccess::Item(hands))
