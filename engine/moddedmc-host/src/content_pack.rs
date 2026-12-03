@@ -1679,6 +1679,15 @@ impl Pack {
             }
         }
         if let Some(textures) = model.get_mut("textures").and_then(Value::as_object_mut) {
+            // 26.3 cuboid models cannot mix the block and item atlases. Legacy
+            // entity sprites are not in either atlas. Give these model-only
+            // references a block-atlas alias, leaving the original PNG intact.
+            let mixed = textures.values().any(|value| {
+                value.as_str().is_some_and(|id| {
+                    id.split_once(':')
+                        .is_some_and(|(_, path)| !path.starts_with("item/"))
+                })
+            });
             for value in textures.values_mut() {
                 let Some(id) = value.as_str() else {
                     continue;
@@ -1692,13 +1701,28 @@ impl Pack {
                 let key = format!("assets/{namespace}/textures/{path}.png");
                 if !self.files.contains_key(&key) {
                     if let Some(data) = self.asset(namespace, &key) {
-                        self.files.insert(key, data);
+                        self.files.insert(key.clone(), data);
                     } else {
                         *value = Value::String(PLACEHOLDER.to_owned());
+                        continue;
                     }
+                }
+                if !path.starts_with("block/") && (!path.starts_with("item/") || mixed) {
+                    let alias = format!("block/moddedmc/atlas/{path}");
+                    let alias_key = format!("assets/{namespace}/textures/{alias}.png");
+                    if !self.files.contains_key(&alias_key) {
+                        self.files
+                            .insert(alias_key.clone(), self.files[&key].clone());
+                        if let Some(metadata) = self.read_asset(namespace, &format!("{key}.mcmeta"))
+                        {
+                            self.files.insert(format!("{alias_key}.mcmeta"), metadata);
+                        }
+                    }
+                    *value = json!(format!("{namespace}:{alias}"));
                 }
             }
         }
+        self.ensure_model_particle(&mut model);
         if let Ok(bytes) = serde_json::to_vec(&model) {
             self.files.insert(key, bytes);
             id
@@ -1706,6 +1730,73 @@ impl Pack {
             self.missing = true;
             PLACEHOLDER
         }
+    }
+
+    /// Legacy partial models rendered by a mod's own renderer often omit the
+    /// particle slot. The vanilla cuboid baker requires it even for displays.
+    fn ensure_model_particle(&self, model: &mut Value) {
+        if model
+            .get("textures")
+            .and_then(|textures| textures.get("particle"))
+            .is_some()
+        {
+            return;
+        }
+        let mut inherited = BTreeMap::new();
+        let mut current = model.clone();
+        let mut seen = HashSet::new();
+        loop {
+            if let Some(textures) = current.get("textures").and_then(Value::as_object) {
+                for (name, value) in textures {
+                    inherited
+                        .entry(name.clone())
+                        .or_insert_with(|| value.clone());
+                }
+            }
+            let Some(parent) = current.get("parent").and_then(Value::as_str) else {
+                break;
+            };
+            if matches!(parent, "block/block" | "minecraft:block/block") {
+                break;
+            }
+            let Some((namespace, path)) = parent.split_once(':') else {
+                return; // Other vanilla templates supply their own particle slot.
+            };
+            if !seen.insert(parent.to_owned()) {
+                return;
+            }
+            let key = format!("assets/{namespace}/models/{path}.json");
+            let Some(next) = self
+                .files
+                .get(&key)
+                .and_then(|bytes| serde_json::from_slice(bytes).ok())
+            else {
+                return;
+            };
+            current = next;
+        }
+        if inherited.contains_key("particle") {
+            return;
+        }
+        let particle = if let Some((name, _)) = inherited.iter().find(|(_, value)| {
+            value
+                .as_str()
+                .is_some_and(|id| !id.is_empty() && valid_model(id))
+        }) {
+            format!("#{name}")
+        } else if model
+            .get("elements")
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty)
+        {
+            "moddedmc:block/empty".to_owned()
+        } else {
+            return;
+        };
+        if !model.get("textures").is_some_and(Value::is_object) {
+            model["textures"] = json!({});
+        }
+        model["textures"]["particle"] = json!(particle);
     }
 
     fn model_merges(&mut self, namespace: &str) -> io::Result<()> {
@@ -2381,6 +2472,9 @@ mod model_merge_tests {
             TRANSPARENT_PNG
         );
         assert!(!pack.missing);
+        let mut legacy_empty = json!({"elements": [], "textures": {}});
+        pack.ensure_model_particle(&mut legacy_empty);
+        assert_eq!(legacy_empty, model);
         Ok(())
     }
 
@@ -2452,6 +2546,70 @@ mod model_merge_tests {
 #[cfg(test)]
 mod sound_volume_tests {
     use super::{ASSET_ROOTS, ItemAssets, Pack, PoisonError, add_asset_root, fs};
+
+    #[test]
+    fn legacy_model_sprites_share_an_atlas_and_get_a_particle() -> std::io::Result<()> {
+        let namespace = format!("model_atlas_test_{}", uuid::Uuid::new_v4().simple());
+        let root = std::env::temp_dir().join(&namespace);
+        let prefix = format!("assets/{namespace}");
+        let model_path = format!("{prefix}/models/block/model.json");
+        let parent_path = format!("{prefix}/models/block/parent.json");
+        let entity = format!("{prefix}/textures/entity/hat.png");
+        let item = format!("{prefix}/textures/item/button.png");
+        let alias = format!("{prefix}/textures/block/moddedmc/atlas/entity/hat.png");
+        let metadata = br#"{"animation":{"frametime":3}}"#;
+        for (path, bytes) in [
+            (
+                model_path.clone(),
+                serde_json::to_vec(&super::json!({
+                    "parent": format!("{namespace}:block/parent"),
+                    "elements": [{"faces": {"north": {"texture": "#hat"}}}]
+                }))?,
+            ),
+            (
+                parent_path,
+                serde_json::to_vec(&super::json!({
+                    "parent": "block/block",
+                    "textures": {"hat": format!("{namespace}:entity/hat"), "button": format!("{namespace}:item/button")}
+                }))?,
+            ),
+            (entity.clone(), super::TRANSPARENT_PNG.to_vec()),
+            (item.clone(), super::TRANSPARENT_PNG.to_vec()),
+            (format!("{entity}.mcmeta"), metadata.to_vec()),
+        ] {
+            let file = root.join(path);
+            fs::create_dir_all(file.parent().unwrap())?;
+            fs::write(file, bytes)?;
+        }
+        add_asset_root(root.clone());
+        let mut pack = Pack::default();
+        let id = format!("{namespace}:block/model");
+        let result = pack.model(&id);
+        ASSET_ROOTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|path| path != &root);
+        fs::remove_dir_all(&root)?;
+        assert_eq!(result, id);
+        let parent: super::Value =
+            serde_json::from_slice(&pack.files[&format!("{prefix}/models/block/parent.json")])?;
+        assert_eq!(
+            parent["textures"]["hat"],
+            format!("{namespace}:block/moddedmc/atlas/entity/hat")
+        );
+        assert_eq!(
+            parent["textures"]["button"],
+            format!("{namespace}:block/moddedmc/atlas/item/button")
+        );
+        assert_eq!(parent["textures"]["particle"], "#button");
+        let child: super::Value = serde_json::from_slice(&pack.files[&model_path])?;
+        assert!(child.get("textures").is_none());
+        assert_eq!(pack.files[&alias], pack.files[&entity]);
+        assert_eq!(pack.files[&format!("{alias}.mcmeta")], metadata);
+        assert!(pack.files.contains_key(&item));
+        assert!(!pack.missing);
+        Ok(())
+    }
 
     #[test]
     fn custom_particle_assets_preserve_optional_animation_metadata() -> std::io::Result<()> {
