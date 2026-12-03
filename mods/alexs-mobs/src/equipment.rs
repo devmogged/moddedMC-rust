@@ -393,7 +393,7 @@ pub fn tick_shells(world: World<'_>, now: u64) {
                 return;
             };
             tick_boots(world, player, armor[3] == BOOTS, now);
-            tick_frontier_cap(player, armor[0]);
+            tick_frontier_cap(player, &armor[0]);
             tick_rocky(world, player, armor[1] == ROCKY, now as i64);
             if armor[0] == SHELL
                 && player
