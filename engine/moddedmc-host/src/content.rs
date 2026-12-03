@@ -4657,6 +4657,13 @@ unsafe extern "C" fn content_entity_snapshot(
     else {
         return false;
     };
+    if world.level.cancel_token.is_cancelled()
+        || world
+            .get_block_state_id_if_loaded(&block_pos(pos))
+            .is_none()
+    {
+        return false;
+    }
     let Some((current, identity, nbt)) = world.content_entity_snapshot(&block_pos(pos)) else {
         return false;
     };
@@ -4692,8 +4699,17 @@ unsafe extern "C" fn compare_content_entity(
     };
     let state = BlockStateId::from_runtime_id(state);
     match (world, state, expected, replacement) {
-        (Some(world), Some(state), Some(expected), Some(replacement)) => world
-            .compare_content_entity(&block_pos(pos), state, incarnation, &expected, &replacement),
+        (Some(world), Some(state), Some(expected), Some(replacement))
+            if !world.level.cancel_token.is_cancelled() =>
+        {
+            world.compare_content_entity(
+                &block_pos(pos),
+                state,
+                incarnation,
+                &expected,
+                &replacement,
+            )
+        }
         _ => false,
     }
 }
@@ -4802,6 +4818,9 @@ unsafe extern "C" fn compare_replace_content_entity(
     else {
         return false;
     };
+    if world.level.cancel_token.is_cancelled() {
+        return false;
+    }
     let replacement = if replacement.len == 0 {
         None
     } else {

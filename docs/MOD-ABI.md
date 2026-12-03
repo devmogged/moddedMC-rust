@@ -181,6 +181,17 @@ In Rust, require `content::loaded_worlds::require()` in `Mod::start` and use
 returns `None` if the visitor was skipped or panicked. Keep owned results such as a copied block
 state or the dimension ID.
 
+For interdimensional custom block entities, check `WorldExtension::ContentEntityTransaction`
+with `LoadedWorlds::require_extension` at startup. `LoadedWorlds::entity_snapshot(id, pos)`
+returns an owned `ScopedEntitySnapshot` containing the exact state, live incarnation and full
+saved NBT, bound to its original dimension and position. `LoadedWorlds::compare_entity`
+resolves that dimension anew and applies the change only if the original loaded cell still
+matches all three preimage fields. `compare_replace_entity` similarly supports guarded no-drop
+replacement with `WorldExtension::ContentEntityReplacement`. Missing or stopped dimensions,
+unloaded chunks and stale incarnations return failure without changing the cell or loading chunks.
+These helpers reuse the existing block-world ABI; each transaction targets a single cell, not
+an atomic transfer between dimensions.
+
 ### Native world generation features
 
 Use `worldgen_features::require()` in `Mod::start` and

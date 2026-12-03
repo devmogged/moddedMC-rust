@@ -4,12 +4,34 @@ use std::{ffi::c_void, marker::PhantomData};
 
 use crate::{InterfacePrefix, InterfaceUnavailable, abi, guard, require_interface};
 
-use super::World;
+use super::{EntitySnapshot, Pos, World, WorldExtension};
 
 #[derive(Clone, Copy)]
 pub struct LoadedWorlds {
     lookup: &'static abi::LoadedWorldsV1,
     blocks: InterfacePrefix<abi::BlockWorldV1>,
+}
+
+/// Owned exact preimage bound to the dimension and position where it was read.
+#[derive(Clone, Debug)]
+pub struct ScopedEntitySnapshot {
+    dimension: String,
+    position: Pos,
+    entity: EntitySnapshot,
+}
+
+impl ScopedEntitySnapshot {
+    pub fn dimension(&self) -> &str {
+        &self.dimension
+    }
+
+    pub fn position(&self) -> Pos {
+        self.position
+    }
+
+    pub fn entity(&self) -> &EntitySnapshot {
+        &self.entity
+    }
 }
 
 pub fn require() -> Result<LoadedWorlds, InterfaceUnavailable> {
@@ -29,6 +51,55 @@ struct Visit<F, R> {
 }
 
 impl LoadedWorlds {
+    /// Check the block-world extensions needed by a scoped operation at startup.
+    pub fn require_extension(self, extension: WorldExtension) -> Result<(), InterfaceUnavailable> {
+        if extension.available(self.blocks) {
+            Ok(())
+        } else {
+            Err(InterfaceUnavailable {
+                name: extension.field().1,
+                version: 1,
+            })
+        }
+    }
+
+    /// Copy the exact preimage of a loaded custom entity in the named dimension.
+    pub fn entity_snapshot(self, dimension: &str, position: Pos) -> Option<ScopedEntitySnapshot> {
+        let entity = self.with_world(dimension, |world| world.entity_snapshot(position))??;
+        Some(ScopedEntitySnapshot {
+            dimension: dimension.to_owned(),
+            position,
+            entity,
+        })
+    }
+
+    /// Resolve the original dimension again and replace custom fields only if its
+    /// loaded cell still matches the exact snapshot. Never loads a missing chunk.
+    pub fn compare_entity(self, expected: &ScopedEntitySnapshot, replacement: &[u8]) -> bool {
+        self.with_world(&expected.dimension, |world| {
+            world.compare_entity(expected.position, &expected.entity, replacement)
+        })
+        .unwrap_or(false)
+    }
+
+    /// Guarded no-drop replacement at the original dimension and position.
+    pub fn compare_replace_entity(
+        self,
+        expected: &ScopedEntitySnapshot,
+        destination: u32,
+        replacement: Option<&[u8]>,
+    ) -> bool {
+        self.with_world(&expected.dimension, |world| {
+            world.compare_replace_entity(
+                expected.position,
+                &expected.entity,
+                destination,
+                replacement,
+            )
+        })
+        .unwrap_or(false)
+    }
+
     /// Run `callback` inline with the dimension's world, without loading chunks.
     ///
     /// Returns `None` for an invalid ID, an unavailable world, or a panicking callback.
