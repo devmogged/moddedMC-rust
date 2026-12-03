@@ -1423,6 +1423,9 @@ pub struct BlockWorldV1 {
     pub sea_level: unsafe extern "C" fn(WorldRef) -> i32,
     /// Vanilla BlockState.canOcclude: 1 true, 0 false, -1 unavailable.
     pub block_can_occlude: unsafe extern "C" fn(WorldRef, Pos) -> i32,
+    /// Highest safe standing Y in an already loaded column; never fetches chunks.
+    /// Returns i32::MIN if unavailable or unsafe.
+    pub safe_landing_y_loaded: unsafe extern "C" fn(WorldRef, i32, i32) -> i32,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1547,7 +1550,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, block_can_occlude) + size_of::<usize>()
+            offset_of!(BlockWorldV1, safe_landing_y_loaded) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -1563,6 +1566,7 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, difficulty), 536);
         assert_eq!(offset_of!(BlockWorldV1, sea_level), 544);
         assert_eq!(offset_of!(BlockWorldV1, block_can_occlude), 552);
+        assert_eq!(offset_of!(BlockWorldV1, safe_landing_y_loaded), 560);
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);

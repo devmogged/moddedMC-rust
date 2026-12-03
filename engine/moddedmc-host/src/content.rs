@@ -225,6 +225,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     compare_replace_content_entity_archive,
     compare_content_entity_archive,
     has_named_structure_piece_at,
+    safe_landing_y_loaded,
 };
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
@@ -1016,12 +1017,24 @@ fn landing_column(
 }
 
 unsafe extern "C" fn safe_landing_y(raw: WorldRef, x: i32, z: i32) -> i32 {
-    use pumpkin_world::{chunk::ChunkHeightmapType, level::SyncChunk};
-
-    // SAFETY: the caller borrows the world for the duration of this call.
+    // SAFETY: the world is borrowed for the duration of this call.
     let Some(world) = (unsafe { world(raw) }) else {
         return i32::MIN;
     };
+    scan_landing_y(world, x, z, true)
+}
+
+unsafe extern "C" fn safe_landing_y_loaded(raw: WorldRef, x: i32, z: i32) -> i32 {
+    // SAFETY: the world is borrowed for the duration of this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return i32::MIN;
+    };
+    scan_landing_y(world, x, z, false)
+}
+
+fn scan_landing_y(world: &World, x: i32, z: i32, allow_fetch: bool) -> i32 {
+    use pumpkin_world::{chunk::ChunkHeightmapType, level::SyncChunk};
+
     let pos = BlockPos::new(x, 0, z);
     if !World::is_valid_horizontally(pos)
         || !lock(&world.worldborder).is_within_bounds(f64::from(x) + 0.5, f64::from(z) + 0.5, -0.3)
@@ -1043,6 +1056,9 @@ unsafe extern "C" fn safe_landing_y(raw: WorldRef, x: i32, z: i32) -> i32 {
     };
     if let Some(y) = world.level.read_chunk_sync(&chunk_pos, scan) {
         return y.unwrap_or(i32::MIN);
+    }
+    if !allow_fetch {
+        return i32::MIN;
     }
     let (Some(server), Ok(permit)) = (world.server.upgrade(), LANDING_FETCH.try_acquire()) else {
         return i32::MIN;
@@ -1066,6 +1082,46 @@ unsafe extern "C" fn safe_landing_y(raw: WorldRef, x: i32, z: i32) -> i32 {
 #[cfg(test)]
 mod landing_tests {
     use super::*;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn loaded_landing_does_not_fetch_missing_chunks() -> Result<(), Box<dyn std::error::Error>>
+    {
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{data::VanillaData, server::Server};
+
+        let root =
+            std::env::temp_dir().join(format!("mmc-loaded-landing-{}", uuid::Uuid::new_v4()));
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        let pos = BlockPos::new(100_000, 0, 100_000);
+        let chunk = pos.chunk_position();
+        assert!(!world.level.loaded_chunks.contains_key(&chunk));
+        assert_eq!(
+            // SAFETY: the world remains alive for the call.
+            unsafe {
+                safe_landing_y_loaded(std::ptr::from_ref(world.as_ref()).cast(), 100_000, 100_000)
+            },
+            i32::MIN
+        );
+        assert!(!world.level.loaded_chunks.contains_key(&chunk));
+        server.shutdown().await;
+        drop(world);
+        drop(server);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
 
     fn column(blocks: &[&Block], surface: i32) -> Option<i32> {
         landing_column(0, blocks.len() as i32 - 1, surface, |y| {
