@@ -10,6 +10,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, Block, Content, ContentEvent, EntitySnapshot, ShapeBox, State, World},
+    crafting::{self, Crafting},
     effects::{self, Effects, SOUND_BLOCKS},
     interaction::{self, BlockUseResult, InteractionExtension, UseBlock, UseOnBlock, UseResult},
     resources::{self, Resources},
@@ -40,6 +41,7 @@ type Tag = HashMap<String, Value>;
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
+static CRAFTING: OnceLock<Crafting> = OnceLock::new();
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
 static HEAT_SOURCES: OnceLock<HeatSources> = OnceLock::new();
 static FLUID_TANKS: OnceLock<Tanks> = OnceLock::new();
@@ -381,6 +383,7 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(api);
     let _ = STACKS.set(stacks);
     let _ = TAGS.set(tags::require()?);
+    let _ = CRAFTING.set(crafting::require()?);
     let _ = RESOURCES.set(resources::require()?);
     let _ = HEAT_SOURCES.set(create_heat::require()?);
     let _ = FLUID_TANKS.set(create_fluid_tanks::require()?);
@@ -596,6 +599,30 @@ fn refuel_sound(world: World<'_>, pos: Pos, heat_changed: bool) {
     }
 }
 
+// Source tryInsert queries the crafting remainder independently of fuel origin.
+// In particular, a datapack-tagged non-furnace fuel can have a remainder.
+fn solid_recipe(id: &str, stack: &[u8]) -> Option<Recipe> {
+    let tags = TAGS.get()?;
+    if tags.contains("item", "create:blaze_burner_fuel/special", id) {
+        Some(Recipe {
+            burn_time: 3200,
+            fuel: Fuel::Special,
+        })
+    } else if let Some((duration, _)) = STACKS.get()?.fuel(stack) {
+        Some(Recipe {
+            burn_time: duration.min(i32::MAX as u32) as i32,
+            fuel: Fuel::Normal,
+        })
+    } else if tags.contains("item", "create:blaze_burner_fuel/regular", id) {
+        Some(Recipe {
+            burn_time: 1600,
+            fuel: Fuel::Normal,
+        })
+    } else {
+        None
+    }
+}
+
 pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
     if !states().contains_key(&args.state) {
         return BlockUseResult::Pass;
@@ -646,36 +673,19 @@ pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
             consume = true;
             filled_bucket = true;
         } else {
-            let Some(tags) = TAGS.get() else {
-                return BlockUseResult::Pass;
-            };
             let Some(held) = held else {
                 return BlockUseResult::Pass;
             };
-            let fuel = if tags.contains("item", "create:blaze_burner_fuel/special", id) {
-                Recipe {
-                    burn_time: 3200,
-                    fuel: Fuel::Special,
-                }
-            } else if let Some((duration, rest)) =
-                STACKS.get().and_then(|stacks| stacks.fuel(&held))
-            {
-                remainder = rest;
-                Recipe {
-                    burn_time: duration.min(i32::MAX as u32) as i32,
-                    fuel: Fuel::Normal,
-                }
-            } else if tags.contains("item", "create:blaze_burner_fuel/regular", id) {
-                Recipe {
-                    burn_time: 1600,
-                    fuel: Fuel::Normal,
-                }
-            } else {
+            let Some(fuel) = solid_recipe(id, &held) else {
                 return BlockUseResult::Pass;
             };
             if !burner.insert_fuel(fuel, true) {
                 return BlockUseResult::Pass;
             }
+            remainder = CRAFTING
+                .get()
+                .and_then(|api| api.remainder(&held))
+                .unwrap_or_default();
             spec.heat = burner.heat();
             consume = true;
             solid_fuel = true;

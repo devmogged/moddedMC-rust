@@ -1,0 +1,128 @@
+# Execute every released loot table with a diamond pickaxe; this is not a mining-time test.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2319.5 101 2317.5
+await-cmd 30 Test passed && execute if loaded 2316 99 2316 if loaded 2324 104 2324
+cmd fill 2316 99 2316 2324 99 2324 minecraft:stone
+cmd fill 2316 100 2316 2324 104 2324 minecraft:air
+cmd setblock 2319 100 2320 minecraft:stone
+cmd clear tester
+cmd setblock 2319 100 2319 createaddition:alternator
+await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:alternator
+cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester createaddition:alternator 0
+cmd setblock 2319 100 2319 createaddition:barbed_wire
+await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:barbed_wire
+cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester createaddition:barbed_wire 0
+cmd setblock 2319 100 2319 createaddition:biomass_pellet_block
+await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:biomass_pellet_block
+cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester createaddition:biomass_pellet_block 0
+cmd setblock 2319 100 2319 createaddition:connector[facing=down,mode=none,variant=default,rotation=none]
+await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:connector
+cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester createaddition:connector 0
+cmd setblock 2319 100 2319 createaddition:creative_energy
+await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:creative_energy
+cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester createaddition:creative_energy 0
+cmd setblock 2319 100 2319 createaddition:digital_adapter
+await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:digital_adapter
+cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester createaddition:digital_adapter 0
+cmd setblock 2319 100 2319 createaddition:electric_motor
+await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:electric_motor
+cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester createaddition:electric_motor 0
+cmd setblock 2319 100 2319 createaddition:electric_pump
+await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:electric_pump
+cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester createaddition:electric_pump 0
+cmd setblock 2319 100 2319 createaddition:electrum_block
+await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:electrum_block
+cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester createaddition:electrum_block 0
+cmd setblock 2319 100 2319 createaddition:large_connector[facing=down,mode=none,variant=default,rotation=none]
+await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:large_connector
+cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester createaddition:large_connector 0
+cmd setblock 2319 100 2319 createaddition:modular_accumulator
+await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:modular_accumulator
+cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester createaddition:modular_accumulator 0
+cmd setblock 2319 100 2319 createaddition:portable_energy_interface
+await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:portable_energy_interface
+cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester createaddition:portable_energy_interface 0
+cmd setblock 2319 100 2319 createaddition:redstone_relay[facing=south,vertical=true,powered=false,rotation=none]
+await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:redstone_relay
+cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester createaddition:redstone_relay 0
+cmd setblock 2319 100 2319 createaddition:rolling_mill
+await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:rolling_mill
+cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester createaddition:rolling_mill 0
+cmd setblock 2319 100 2319 createaddition:servo_motor
+await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:servo_motor
+cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester createaddition:servo_motor 0
+cmd setblock 2319 100 2319 createaddition:small_light_connector[facing=down,mode=none,variant=default,rotation=none,powered=false]
+await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:small_light_connector
+cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester createaddition:small_light_connector 0
+cmd setblock 2319 100 2319 createaddition:tesla_coil
+await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:tesla_coil
+cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester createaddition:tesla_coil 0
+cmd setblock 2319 100 2319 createaddition:chocolate_cake
+await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:chocolate_cake
+cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
+await 5 Dropped 0
+await-cmd 5 No items were found && clear tester createaddition:chocolate_cake 0
+cmd setblock 2319 100 2319 createaddition:honey_cake
+await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:honey_cake
+cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
+await 5 Dropped 0
+await-cmd 5 No items were found && clear tester createaddition:honey_cake 0
+cmd setblock 2319 100 2319 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
+await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:liquid_blaze_burner
+cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
+await-cmd 5 Found 1 matching item && clear tester create:blaze_burner 0
+await-cmd 5 Found 1 matching item && clear tester createaddition:straw 0
+await-cmd 5 No items were found && clear tester createaddition:liquid_blaze_burner 0
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+await-cmd 5 Found 1 matching item && clear tester createaddition:alternator 0
+await-cmd 5 Found 1 matching item && clear tester createaddition:barbed_wire 0
+await-cmd 5 Found 1 matching item && clear tester createaddition:biomass_pellet_block 0
+await-cmd 5 Found 1 matching item && clear tester createaddition:connector 0
+await-cmd 5 Found 1 matching item && clear tester createaddition:creative_energy 0
+await-cmd 5 Found 1 matching item && clear tester createaddition:digital_adapter 0
+await-cmd 5 Found 1 matching item && clear tester createaddition:electric_motor 0
+await-cmd 5 Found 1 matching item && clear tester createaddition:electric_pump 0
+await-cmd 5 Found 1 matching item && clear tester createaddition:electrum_block 0
+await-cmd 5 Found 1 matching item && clear tester createaddition:large_connector 0
+await-cmd 5 Found 1 matching item && clear tester createaddition:modular_accumulator 0
+await-cmd 5 Found 1 matching item && clear tester createaddition:portable_energy_interface 0
+await-cmd 5 Found 1 matching item && clear tester createaddition:redstone_relay 0
+await-cmd 5 Found 1 matching item && clear tester createaddition:rolling_mill 0
+await-cmd 5 Found 1 matching item && clear tester createaddition:servo_motor 0
+await-cmd 5 Found 1 matching item && clear tester createaddition:small_light_connector 0
+await-cmd 5 Found 1 matching item && clear tester createaddition:tesla_coil 0
+await-cmd 5 Found 1 matching item && clear tester create:blaze_burner 0
+await-cmd 5 Found 1 matching item && clear tester createaddition:straw 0
+await-cmd 5 No items were found && clear tester createaddition:liquid_blaze_burner 0
+await-cmd 5 No items were found && clear tester createaddition:chocolate_cake 0
+await-cmd 5 No items were found && clear tester createaddition:honey_cake 0
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop
