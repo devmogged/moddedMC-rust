@@ -2132,8 +2132,8 @@ unsafe extern "C" fn set_block_itemless(reg: Reg, id: Str, alias: Str) -> i32 {
     let (staging, id, alias) = unsafe { (native::staging(reg), id.str(), alias.str()) };
     if !alias.is_empty()
         && (alias == id
-            || (!crate::valid_id(alias)
-                && !(alias.starts_with("minecraft:") && Item::from_registry_key(alias).is_some())))
+            || !(crate::valid_id(alias)
+                || (alias.starts_with("minecraft:") && Item::from_registry_key(alias).is_some())))
     {
         return code::INVALID_DEFINITION;
     }
