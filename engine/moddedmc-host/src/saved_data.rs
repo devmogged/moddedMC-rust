@@ -1295,6 +1295,67 @@ mod tests {
         )
     }
 
+    #[test]
+    #[ignore = "external menu player checkpoint is not yet journaled"]
+    #[allow(clippy::unwrap_used)]
+    fn external_menu_player_recovery_conserves_items() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("mmc-external-menu-{}", Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        let player = Uuid::new_v4();
+        let mut before = Image {
+            player,
+            revision: 3,
+            selected: 0,
+            slots: vec![ItemStack::EMPTY.clone(); 41],
+            cursor: ItemStack::new(2, &Item::DIAMOND),
+        };
+        before.slots[0] = ItemStack::new(5, &Item::DIAMOND);
+        let mut nbt = NbtCompound::new();
+        before.write_nbt(&mut nbt).unwrap();
+        let storage = death_player_storage(&root);
+        storage.save_menu_snapshot(&player, None, nbt).unwrap();
+        let mut after = before;
+        after.cursor = ItemStack::EMPTY.clone();
+        after.revision += 1;
+        let mut disk = PlayerStorage(&storage);
+        let target = Target::Player(player);
+        let transfer = Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![TransferEdit {
+                target: target.clone(),
+                before: disk.read(&target).unwrap(),
+                after: after.encode(),
+            }],
+        };
+        // The legacy callback has successfully accepted the two cursor items.
+        // Its storage is independent of the player's durable checkpoint.
+        std::fs::write(root.join("external"), [2])?;
+        {
+            let mut all = saves();
+            let super::Loaded::Ready(save) = super::get_or_load(&mut all, &path) else {
+                unreachable!();
+            };
+            super::stage_transfer(save, &path, &transfer, &mut disk).unwrap();
+        }
+        // Interrupt after the journal is durable, before the player file changes.
+        assert_eq!(disk.read(&target).unwrap(), transfer.edits[0].before);
+        saves().remove(&path);
+        drop(storage);
+        let restarted = death_player_storage(&root);
+        let mut disk = PlayerStorage(&restarted);
+        for _ in 0..2 {
+            super::recover_transfers(&path, &mut disk).unwrap();
+            assert_eq!(disk.read(&target).unwrap(), after.encode());
+            let actual = Image::decode(player, &disk.read(&target).unwrap().unwrap()).unwrap();
+            assert!(actual.cursor.is_empty());
+            assert!(actual.slots[0].are_equal(&ItemStack::new(5, &Item::DIAMOND)));
+            assert_eq!(std::fs::read(root.join("external"))?, [2]);
+            assert!(decode(&std::fs::read(&path)?).unwrap().is_empty());
+            saves().remove(&path);
+        }
+        std::fs::remove_dir_all(root)
+    }
+
     #[allow(clippy::unwrap_used)]
     fn death_claim_fixture(root: &Path) -> (Transfer, Image) {
         let mut before = Image {
