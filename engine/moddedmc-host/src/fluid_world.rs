@@ -11,6 +11,7 @@ use pumpkin_data::{
     fluid::Fluid,
 };
 use pumpkin_util::math::position::BlockPos;
+use pumpkin_util::resource_location::{FromResourceLocation, ToResourceLocation};
 use pumpkin_world::tick::TickPriority;
 use pumpkin_world::world::BlockFlags;
 use std::ffi::c_void;
@@ -256,19 +257,42 @@ fn commit_vanilla(
     }
 }
 
-pub static FLUID_WORLD: abi::FluidWorldV1Flow = abi::FluidWorldV1Flow {
-    base: abi::FluidWorldV1TickControl {
-        base: abi::FluidWorldV1 {
-            size: size_of::<abi::FluidWorldV1Flow>(),
-            inspect,
-            schedule_tick,
-            would_regenerate_source,
-            water_evaporates,
+pub static FLUID_WORLD: abi::FluidWorldV1Registry = abi::FluidWorldV1Registry {
+    base: abi::FluidWorldV1Flow {
+        base: abi::FluidWorldV1TickControl {
+            base: abi::FluidWorldV1 {
+                size: size_of::<abi::FluidWorldV1Registry>(),
+                inspect,
+                schedule_tick,
+                would_regenerate_source,
+                water_evaporates,
+            },
+            clear_ticks,
         },
-        clear_ticks,
+        velocity,
     },
-    velocity,
+    registry_id,
+    registry_name,
 };
+
+unsafe extern "C" fn registry_id(name: Str) -> i32 {
+    // SAFETY: the caller lends the identifier for the call.
+    let name = unsafe { name.str() };
+    if !name.contains(':') {
+        return -1;
+    }
+    <&Fluid>::from_resource_location(&name.to_owned()).map_or(-1, |fluid| i32::from(fluid.id))
+}
+
+unsafe extern "C" fn registry_name(id: u32, out: Sink) -> bool {
+    let Some(fluid) = u16::try_from(id).ok().and_then(Fluid::from_id) else {
+        return false;
+    };
+    let name = fluid.to_resource_location();
+    // SAFETY: the identifier is borrowed by the synchronous sink.
+    unsafe { (out.put)(out.ctx, 0, Str::from(name.as_str())) };
+    true
+}
 
 unsafe extern "C" fn velocity(raw: WorldRef, pos: Pos, out: *mut abi::Vec3) -> bool {
     // SAFETY: the world is borrowed for the call.
@@ -529,6 +553,51 @@ mod handler_tests {
     use pumpkin_util::{math::vector2::Vector2, world_seed::Seed};
     use pumpkin_world::{chunk::ChunkData, level::Level, world_info::LevelData};
     use std::sync::{Arc, Mutex, Weak};
+
+    #[test]
+    fn fluid_registry_ids_round_trip() {
+        unsafe extern "C" fn collect(ctx: *mut c_void, _: u64, name: Str) {
+            // SAFETY: the test supplies a live String and a borrowed identifier.
+            unsafe { *ctx.cast::<String>() = name.str().to_owned() };
+        }
+        for (name, fluid) in [
+            ("minecraft:empty", &Fluid::EMPTY),
+            ("minecraft:water", &Fluid::WATER),
+            ("minecraft:flowing_water", &Fluid::FLOWING_WATER),
+            ("minecraft:lava", &Fluid::LAVA),
+            ("minecraft:flowing_lava", &Fluid::FLOWING_LAVA),
+        ] {
+            let mut out = String::new();
+            let sink = Sink {
+                ctx: (&raw mut out).cast(),
+                put: collect,
+            };
+            // SAFETY: the identifier and sink are borrowed for these calls.
+            unsafe {
+                assert_eq!(
+                    (FLUID_WORLD.registry_id)(Str::from(name)),
+                    i32::from(fluid.id)
+                );
+                assert!((FLUID_WORLD.registry_name)(u32::from(fluid.id), sink));
+            }
+            assert_eq!(out, name);
+        }
+        let mut out = String::new();
+        let sink = Sink {
+            ctx: (&raw mut out).cast(),
+            put: collect,
+        };
+        // SAFETY: the identifier and sink are borrowed for these calls.
+        unsafe {
+            assert_eq!(
+                (FLUID_WORLD.registry_id)(Str::from("minecraft:missing")),
+                -1
+            );
+            assert_eq!((FLUID_WORLD.registry_id)(Str::from("missing:water")), -1);
+            assert!(!(FLUID_WORLD.registry_name)(u32::MAX, sink));
+        }
+        assert!(out.is_empty());
+    }
 
     #[tokio::test]
     async fn cauldron_insert_extract_preserves_fluid_and_preimage() -> std::io::Result<()> {

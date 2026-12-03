@@ -591,6 +591,15 @@ mod layout {
             offset_of!(ItemStacksV1Match, registry_id),
             offset_of!(ItemStacksV1Match, in_tag) + size_of::<usize>()
         );
+        assert_eq!(offset_of!(FluidWorldV1Registry, base), 0);
+        assert_eq!(
+            offset_of!(FluidWorldV1Registry, registry_id),
+            size_of::<FluidWorldV1Flow>()
+        );
+        assert_eq!(
+            offset_of!(FluidWorldV1Registry, registry_name),
+            size_of::<FluidWorldV1Flow>() + size_of::<usize>()
+        );
         assert_eq!(offset_of!(GroundArchiveSpawnV1, spawn), size_of::<usize>());
         assert_eq!(
             offset_of!(ItemTransferHooksV1Journaled, on_journaled_pickup),
@@ -1579,6 +1588,15 @@ pub struct FluidWorldV1Flow {
     pub base: FluidWorldV1TickControl,
     /// Read the flow vector of a loaded cell. Loaded dry cells return a zero vector.
     pub velocity: unsafe extern "C" fn(world: WorldRef, pos: Pos, out: *mut Vec3) -> bool,
+}
+
+#[repr(C)]
+pub struct FluidWorldV1Registry {
+    pub base: FluidWorldV1Flow,
+    /// Live numeric registry ID of a canonical fluid identifier; -1 if unknown.
+    pub registry_id: unsafe extern "C" fn(Str) -> i32,
+    /// Canonical namespaced fluid identifier for a live numeric ID; false if unknown.
+    pub registry_name: unsafe extern "C" fn(u32, Sink) -> bool,
 }
 
 pub const ENTITIES: &str = "moddedmc:entities";
