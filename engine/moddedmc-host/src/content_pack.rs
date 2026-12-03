@@ -2101,7 +2101,10 @@ mod sound_volume_tests {
             .retain(|path| path != &root);
         fs::remove_dir_all(&root)?;
         result?;
-        assert!(pack.files.contains_key(&format!("assets/{namespace}/sounds.json")));
+        assert!(
+            pack.files
+                .contains_key(&format!("assets/{namespace}/sounds.json"))
+        );
         for (locale, label) in [("en_us", "Click"), ("de_de", "Klick")] {
             let path = format!("assets/{namespace}/lang/{locale}.json");
             let actual: serde_json::Value = serde_json::from_slice(&pack.files[&path])?;
