@@ -49,7 +49,10 @@ Pumpkin style. Never fake a mechanic to dodge a missing operation.
    behavior matters. Use a reproducible world, fixed daylight/weather and exact camera coordinates
    and angles for baselines; keep the default terrain-ready and blank-frame checks enabled.
    Hide the HUD only when it is not the behavior under test. Run via `moddedmc-harness client <scenario> --subject <pack-exe>
-   --subject-mods <directory> --json`. See docs/HARNESS.md and docs/CLIENT-HARNESS.md.
+   --subject-mods <directory> --port <reserved-port> --json`. Use `client-step` for operations
+   that require server simulation while the server is frozen, and explicit `timeout_ms`
+   for resource reload and terrain readiness when the default is insufficient.
+   See docs/HARNESS.md and docs/CLIENT-HARNESS.md.
    Use the graphical slot and isolated offline run directory; never the owner's launcher or
    account. A missing capability is BLOCKED. Keep only truly human-judgment checks in
    docs/CLIENT-CHECKS.md, marked manual with the reason.

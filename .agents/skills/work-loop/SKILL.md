@@ -11,7 +11,7 @@ blocked, and where to resume. There is no lock or lease tool. The old `mmc-coord
 retired, so never run `coord.mjs`.
 
 The goal is the whole buja pack (docs/BUJA.md) playing on this server like it does on Java, with
-friends joining from a stock 26.3 client. Keep going until that's done. The person you work for
+friends joining from a 26.3 Fabric client with the moddedMC companion installed. Keep going until that's done. The person you work for
 shouldn't have to steer you. Ask them only for things only they can do, like logging in or
 judging a subjective visual comparison that the real-client harness cannot decide.
 
