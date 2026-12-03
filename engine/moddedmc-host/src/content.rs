@@ -215,6 +215,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     safe_landing_y,
     block_solid_render,
     break_block_as_entity,
+    write_entity_archive,
 };
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
@@ -4655,6 +4656,90 @@ unsafe extern "C" fn compare_replace_content_entity(
         destination,
         replacement.as_ref(),
     )
+}
+
+pub fn commit_entity_write_archive(
+    path: &Path,
+    archive: crate::menu_checkpoint::transfer::Edit,
+    cell: crate::menu_checkpoint::transfer::Edit,
+    storage: &mut impl crate::menu_checkpoint::transfer::Storage,
+) -> crate::saved_data::TransferOutcome {
+    let transfer = crate::menu_checkpoint::transfer::Transfer {
+        id: uuid::Uuid::new_v4(),
+        edits: vec![archive, cell],
+    };
+    crate::saved_data::commit_persisted_archive_transfer(path, &transfer, storage)
+}
+
+fn journal_entity_write(
+    world: &World,
+    pos: Pos,
+    nbt: Str,
+    archive: &abi::OutputArchiveEdit,
+) -> Option<()> {
+    use crate::menu_checkpoint::{
+        self,
+        transfer::block::{BlockStorage, LiveCellStorage},
+    };
+    use crate::saved_data::{self, TransferOutcome};
+
+    if nbt.len > MAX_STATE_BYTES || saved_data::external_checkpoint().is_some() {
+        return None;
+    }
+    let mut replacement = crate::block_output::optional_entity(nbt)??;
+    let archive = crate::block_output::archive_edit(archive)?;
+    let server = world.server.upgrade()?;
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let position = block_pos(pos);
+    let coordinates = [position.0.x, position.0.y, position.0.z];
+    let root = &world.level.level_folder.root_folder;
+    let path = saved_data::world_save_path(world);
+    let gate = world.try_entity_checkpoint()?;
+    let ((), change) = world.with_block_checkpoint(&gate, position, |checkpoint| {
+        let before = checkpoint.snapshot()?;
+        let entity = before.entity.as_ref()?;
+        let id = entity.get_string("id")?;
+        replacement.put_string("id", id.to_owned());
+        replacement.put_int("x", coordinates[0]);
+        replacement.put_int("y", coordinates[1]);
+        replacement.put_int("z", coordinates[2]);
+        let state = before.state;
+        let (mut storage, edit) = LiveCellStorage::prepare(
+            &server,
+            checkpoint,
+            dimension,
+            coordinates,
+            before,
+            state,
+            Some(replacement),
+            BlockStorage {
+                server: &server,
+                root,
+            },
+        )?;
+        match commit_entity_write_archive(&path, archive, edit?, &mut storage) {
+            TransferOutcome::Rejected(_) => None,
+            TransferOutcome::Applied => Some(()),
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("content entity write requires recovery")
+            }
+        }
+    })?;
+    debug_assert!(change.is_none());
+    Some(())
+}
+
+unsafe extern "C" fn write_entity_archive(
+    raw: WorldRef,
+    pos: Pos,
+    nbt: Str,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: the world and archive descriptor are borrowed for this call.
+    let (Some(world), Some(archive)) = (unsafe { (world(raw), archive.as_ref()) }) else {
+        return false;
+    };
+    journal_entity_write(world, pos, nbt, archive).is_some()
 }
 
 unsafe extern "C" fn write_entity(raw: WorldRef, pos: Pos, nbt: Str) -> bool {

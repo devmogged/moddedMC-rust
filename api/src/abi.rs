@@ -1309,6 +1309,9 @@ pub struct BlockWorldV1 {
     /// Entity-attributed cancellable destruction of an exact loaded state.
     /// 1 broken, 0 vetoed or changed, -1 unavailable.
     pub break_block_as_entity: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, bool) -> i32,
+    /// Durable raw custom entity write paired with a registered saved-data archive edit.
+    pub write_entity_archive:
+        unsafe extern "C" fn(WorldRef, Pos, Str, *const OutputArchiveEdit) -> bool,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1433,9 +1436,10 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, break_block_as_entity) + size_of::<usize>()
+            offset_of!(BlockWorldV1, write_entity_archive) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
+        assert_eq!(offset_of!(BlockWorldV1, write_entity_archive), 504);
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
