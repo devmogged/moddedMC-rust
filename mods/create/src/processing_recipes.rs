@@ -149,15 +149,53 @@ struct RawRecipe {
 }
 
 #[derive(Clone, Deserialize)]
+#[serde(from = "RawResultStack")]
 struct ResultStack {
+    id: String,
+    count: i32,
+    components: Option<Json>,
+    chance: f32,
+    amount: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct RawResultStack {
+    #[serde(flatten)]
+    identity: ResultIdentity,
+    #[serde(default = "certain")]
+    chance: f32,
+    amount: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ResultIdentity {
+    Flat(ResultItem),
+    Wrapped { item: ResultItem },
+}
+
+#[derive(Deserialize)]
+struct ResultItem {
     id: String,
     #[serde(default = "one")]
     count: i32,
     #[serde(default)]
     components: Option<Json>,
-    #[serde(default = "certain")]
-    chance: f32,
-    amount: Option<u32>,
+}
+
+impl From<RawResultStack> for ResultStack {
+    fn from(raw: RawResultStack) -> Self {
+        let item = match raw.identity {
+            ResultIdentity::Flat(item) | ResultIdentity::Wrapped { item } => item,
+        };
+        Self {
+            id: item.id,
+            count: item.count,
+            components: item.components,
+            chance: raw.chance,
+            amount: raw.amount,
+        }
+    }
 }
 
 const fn certain() -> f32 {
@@ -412,7 +450,10 @@ impl RecipeBook {
         for ingredient in &raw.ingredients {
             let kind = ingredient.get("type").and_then(Json::as_str);
             let tag = ingredient.get("tag").and_then(Json::as_str);
-            if matches!(kind, Some("neoforge:single" | "neoforge:tag")) {
+            if matches!(
+                kind,
+                Some("neoforge:single" | "neoforge:tag" | "fluid_stack" | "fluid_tag")
+            ) {
                 let Some(fluid) = read_fluid_ingredient(ingredient, tag_api) else {
                     return;
                 };
@@ -828,11 +869,19 @@ fn is_registered_output(output: &Value) -> bool {
 }
 
 fn read_fluid_ingredient(ingredient: &Json, tags: Tags) -> Option<(HashSet<String>, u32)> {
+    parse_fluid_ingredient(ingredient, |tag| tags.values("fluid", tag))
+}
+
+fn parse_fluid_ingredient(
+    ingredient: &Json,
+    tags: impl FnOnce(&str) -> Option<Vec<String>>,
+) -> Option<(HashSet<String>, u32)> {
     let kind = ingredient.get("type")?.as_str()?;
     let ids: HashSet<_> = match kind {
-        "neoforge:single" => HashSet::from([canonical_id(ingredient.get("fluid")?.as_str()?)]),
-        "neoforge:tag" => tags
-            .values("fluid", ingredient.get("tag")?.as_str()?)?
+        "neoforge:single" | "fluid_stack" => {
+            HashSet::from([canonical_id(ingredient.get("fluid")?.as_str()?)])
+        }
+        "neoforge:tag" | "fluid_tag" => tags(ingredient.get("tag")?.as_str()?)?
             .into_iter()
             .collect(),
         _ => return None,
@@ -944,6 +993,31 @@ fn read_ingredient(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cmr_released_mixing_recipe_decodes_wrapped_result_and_fluid_stack() {
+        let raw: RawRecipe = serde_json::from_str(include_str!(
+            "../../create-more-recipes/resources/data/cmr/recipe/mixing/packed_ice.json"
+        ))
+        .unwrap();
+        assert_eq!(raw.heat_requirement.as_deref(), Some("frozen"));
+        assert_eq!(
+            parse_fluid_ingredient(&raw.ingredients[1], |_| None),
+            Some((HashSet::from(["minecraft:water".into()]), 1000))
+        );
+        assert_eq!(
+            item_id(&raw.results[0].clone().into_nbt().unwrap()),
+            Some("minecraft:packed_ice")
+        );
+        let tagged = serde_json::json!({"type":"fluid_tag","tag":"c:water","amount":500});
+        assert_eq!(
+            parse_fluid_ingredient(&tagged, |tag| {
+                assert_eq!(tag, "c:water");
+                Some(vec!["minecraft:water".into()])
+            }),
+            Some((HashSet::from(["minecraft:water".into()]), 500))
+        );
+    }
 
     #[test]
     fn indexing_recipe_reads_merged_tag_members_and_keeps_recipe_priority() {
