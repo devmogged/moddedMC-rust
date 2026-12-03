@@ -399,8 +399,16 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   A normally placed Stock Link records its owner; the two-player lock scenario
   verifies owner-only lock controls, stale-cart denial, unmodified stock on
   rejection, working automation while locked, and owner unlock after restart.
-  Remaining work: released GUI visuals, seated entity interaction (#647), keeper
-  hat rendering, generic shared inventory
+  Adjacent populated Blaze Burners project the released logistics hat model:
+  one display per burner regardless of adjacent ticker count, none on empty
+  cages, cleanup on removal and reconstruction after restart.
+  Fresh/restart `create-logistics-keeper-hat.txt` passes (baseline fails all five
+  presence assertions); the generated resource pack contains the hat model,
+  parent and textures. The head follows the stationary burner facing; released
+  head bob, heat-render override, dynamic tracking and lighting are not yet
+  matched. Actual client appearance remains unverified.
+  Remaining work: released GUI visuals, seated entity interaction (#647),
+  generic shared inventory
   identity and comparator success output (#349). Shop checkout is implemented below.
 - Factory/network slice: 48 additional states (398/1,200 logistics states).
   Save-global membership, ownership, locking and promise records; multi-network

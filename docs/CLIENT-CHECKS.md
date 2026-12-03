@@ -305,7 +305,15 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   shopping list; verify exact payment and stock dispatch. Clicking the burner
   without a shopping list must leave the cash register untouched; collect
   payments at the ticker. These pass the fresh/restart stock editor and shop
-  scenarios. Seated-keeper interaction (#647) and hat visuals remain pending.
+  scenarios. Seated-keeper interaction (#647) remains pending.
+- **[review]** Place a populated Blaze Burner next to a ticker, then add a second ticker.
+  Expect exactly one released logistics hat, facing with the burner, while an
+  empty cage has none. Remove one ticker, then the last, and restart with a
+  keeper present. Server display counts and restart reconstruction pass
+  [the scenario](../tests/scenarios/create-logistics-keeper-hat.txt).
+  Verify model orientation, placement, occlusion and texture on a real client;
+  released head bob, heat-render override, dynamic tracking and lighting
+  remain incomplete.
 - **[review]** Install two held filters in the ticker categories dialog, verify first-match
   order, hide a category for one player but not another, reorder, replace and
   remove filters, and break the ticker. Exact item refunds, stale actions and

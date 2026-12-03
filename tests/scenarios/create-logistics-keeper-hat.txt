@@ -1,0 +1,41 @@
+# A living adjacent Blaze Burner wears exactly one logistics hat, independently of
+# the ticker frequency. Removing all tickers or the burner clears the display.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3280.5 104 3280.5
+wait 3
+cmd fill 3274 97 3274 3288 110 3288 minecraft:air
+cmd fill 3274 99 3274 3288 99 3288 minecraft:stone
+cmd setblock 3280 100 3280 create:blaze_burner[blaze=smouldering,facing=south]
+cmd setblock 3284 100 3280 create:blaze_burner[blaze=none,facing=south]
+cmd setblock 3284 100 3281 create:stock_ticker[facing=south]
+wait 1
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3280.5,y=101,z=3280.5,distance=..6,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/keeper_hat"}}}]
+cmd setblock 3281 100 3280 create:stock_ticker[facing=south]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3280.5,y=101,z=3280.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/keeper_hat"}}}]
+cmd setblock 3279 100 3280 create:stock_ticker[facing=north]
+wait 1
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3280.5,y=101,z=3280.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/keeper_hat"}}}]
+cmd setblock 3281 100 3280 minecraft:air
+wait 1
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3280.5,y=101,z=3280.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/keeper_hat"}}}]
+cmd setblock 3284 100 3280 create:blaze_burner[blaze=smouldering,facing=east]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3284.5,y=101,z=3280.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/keeper_hat"}}}]
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3280.5 104 3280.5
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3280.5,y=101,z=3280.5,distance=..6,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/keeper_hat"}}}]
+cmd setblock 3279 100 3280 minecraft:air
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3280.5,y=101,z=3280.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/keeper_hat"}}}]
+cmd setblock 3284 100 3280 minecraft:air
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3280.5,y=101,z=3280.5,distance=..6,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/keeper_hat"}}}]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

@@ -1,5 +1,6 @@
 //! Create stock frequencies, live inventory summaries and addressed requests.
 //! Links contribute from all loaded dimensions without forcing chunk loads.
+mod keeper_hat;
 use crate::{
     CONTENT, DIRECTIONS, StateIds,
     belt_inventory::{count, with_count},
@@ -640,6 +641,7 @@ fn bool_field(fields: &Compound, key: &str) -> bool {
     matches!(fields.get(key), Some(Value::Byte(1)))
 }
 pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    keeper_hat::tick(world, time, events);
     packager::retry_stock_refunds(world);
     invalidate_summaries();
     if !events.is_empty() {

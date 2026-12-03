@@ -11,6 +11,7 @@
   "doors/train_door/block_top": "create:block/train_door/block_top",
   "analog_lever/handle": "create:block/analog_lever/handle",
   "logistics/postbox_flag": "create:block/package_postbox/flag",
+  "logistics/keeper_hat": "create:entity/logistics_hat",
   "logistics/table_cloth/price_side": "create:block/table_cloth/price_tag_side",
   "logistics/table_cloth/price_top": "create:block/table_cloth/price_tag_top",
   "logistics/factory/panel": "create:block/factory_gauge/panel",
