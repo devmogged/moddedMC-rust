@@ -721,7 +721,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, stack_write_journaled), 272);
         assert_eq!(offset_of!(InteractionV1, compare_hand_entity), 280);
         assert_eq!(offset_of!(InteractionV1, on_use_living), 288);
-        assert_eq!(size_of::<InteractionV1>(), 296);
+        assert_eq!(offset_of!(InteractionV1, on_block_attack_start), 296);
+        assert_eq!(size_of::<InteractionV1>(), 304);
         assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
         assert_eq!(
             offset_of!(EquippedArchiveTransactionV1, compare_item_use),
@@ -2311,6 +2312,24 @@ pub struct InteractionV1 {
     ) -> bool,
     /// Right-click with this mod's content item on a living entity, before target interaction.
     pub on_use_living: unsafe extern "C" fn(reg: Reg, callback: UseMobFn) -> i32,
+    /// Global Java start-dig callback. True handles the attack and prevents mining.
+    pub on_block_attack_start: unsafe extern "C" fn(Reg, BlockAttackStartFn) -> i32,
+}
+
+/// Borrowed world, player and canonical main-hand stack NBT (empty for an empty hand).
+/// Face is the validated vanilla direction index. True suppresses native mining.
+pub type BlockAttackStartFn = unsafe extern "C" fn(*const BlockAttackStartContext) -> bool;
+
+/// Borrowed context for synchronous block attack dispatch.
+#[repr(C)]
+pub struct BlockAttackStartContext {
+    pub world: WorldRef,
+    pub player: EntityRef,
+    pub position: Pos,
+    pub state: u32,
+    pub face: u8,
+    pub stack: Str,
+    pub sneaking: bool,
 }
 
 /// The actor is null for dispenser use. True skips vanilla growth.

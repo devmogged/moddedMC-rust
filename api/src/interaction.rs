@@ -363,6 +363,51 @@ pub enum InteractionExtension {
     HandArchiveTransaction,
     /// `Interaction::on_use_living`.
     LivingItemUse,
+    /// `Interaction::on_block_attack_start`.
+    BlockAttackStart,
+}
+
+/// The server-side start of a block attack, before native mining begins.
+pub struct BlockAttackStart<'a> {
+    pub world: World<'a>,
+    pub player: Entity<'a>,
+    pub position: Pos,
+    pub state: u32,
+    /// Vanilla directions: down, up, north, south, west, east.
+    pub face: u8,
+    /// Canonical saved main-hand stack NBT; empty for an empty hand.
+    pub stack_nbt: &'a [u8],
+    pub sneaking: bool,
+}
+
+pub type BlockAttackStartCallback = fn(&BlockAttackStart<'_>) -> bool;
+static BLOCK_ATTACK_START: OnceLock<BlockAttackStartCallback> = OnceLock::new();
+
+unsafe extern "C" fn block_attack_start(context: *const abi::BlockAttackStartContext) -> bool {
+    guard("block attack start", false, || {
+        // SAFETY: the host supplies a live context for the synchronous callback.
+        let Some(context) = (unsafe { context.as_ref() }) else {
+            return false;
+        };
+        let (Some(callback), Some(world), Some(player)) = (
+            BLOCK_ATTACK_START.get(),
+            World::borrowed(context.world),
+            Entity::borrowed(context.player),
+        ) else {
+            return false;
+        };
+        // SAFETY: the host borrows the stack bytes for this synchronous callback.
+        let stack_nbt = unsafe { context.stack.bytes() };
+        callback(&BlockAttackStart {
+            world,
+            player,
+            position: context.position,
+            state: context.state,
+            face: context.face,
+            stack_nbt,
+            sneaking: context.sneaking,
+        })
+    })
 }
 
 /// Called before vanilla block growth; a true result handles the application.
@@ -1304,6 +1349,10 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_use_living),
                 "moddedmc:interaction.living_item_use",
             ),
+            InteractionExtension::BlockAttackStart => (
+                std::mem::offset_of!(abi::InteractionV1, on_block_attack_start),
+                "moddedmc:interaction.block_attack_start",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1568,6 +1617,23 @@ impl Interaction {
         // SAFETY: the table size was checked and the trampoline is static.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_pre_attack).read())(reg.reg, pre_attack)
+        })
+    }
+
+    /// Register one global start-dig handler. True prevents native mining.
+    pub fn on_block_attack_start(
+        self,
+        reg: &mut Registry<'_>,
+        callback: BlockAttackStartCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::BlockAttackStart)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        BLOCK_ATTACK_START
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_block_attack_start).read())(reg.reg, block_attack_start)
         })
     }
 
@@ -2016,5 +2082,22 @@ mod tests {
         );
         assert!(PRE_MINE.get().is_none());
         assert!(PRE_ATTACK.get().is_none());
+    }
+
+    #[test]
+    fn previous_interaction_table_rejects_block_attack_start() {
+        let interaction = Interaction(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::InteractionV1, on_block_attack_start),
+        });
+        let mut reg = Registry {
+            reg: std::ptr::null_mut(),
+            _call: PhantomData,
+        };
+        assert_eq!(
+            interaction.on_block_attack_start(&mut reg, |_| true),
+            Err(RegistrationError::InvalidDefinition)
+        );
+        assert!(BLOCK_ATTACK_START.get().is_none());
     }
 }
