@@ -2472,6 +2472,58 @@ fn compare_block(
         })
 }
 
+fn hand_block_edit(slot: usize, expected: Str, replacement: Str) -> Option<Edit> {
+    let expected = parse_stack(expected)?;
+    let replacement = parse_stack(replacement)?;
+    if same(&expected, &replacement)
+        || (!replacement.is_empty() && replacement.item_count > replacement.get_max_stack_size())
+    {
+        return None;
+    }
+    Some(Edit {
+        slot,
+        expected,
+        replacement,
+    })
+}
+
+pub fn compare_callback_hand(
+    world: &World,
+    player: &Player,
+    slot: usize,
+    expected: Str,
+    replacement: Str,
+    cell: &abi::ContentEntityEdit,
+    staged: &crate::interaction::TransactionAccess,
+) -> bool {
+    let Some(edit) = hand_block_edit(slot, expected, replacement) else {
+        return false;
+    };
+    let Some(block) = actor_block_edit(cell) else {
+        return false;
+    };
+    if block.before.entity.as_ref() == Some(&block.after)
+        || compare_block(world, player, cell, std::slice::from_ref(&edit), staged).is_none()
+    {
+        return false;
+    }
+    player.sync_hand_slot(edit.slot, edit.replacement);
+    true
+}
+
+#[cfg(test)]
+pub fn fixture_hand_block_transfer(
+    mut image: Image,
+    slot: usize,
+    expected: Str,
+    replacement: Str,
+    cell: TransferEdit,
+) -> Option<Transfer> {
+    let edit = hand_block_edit(slot, expected, replacement)?;
+    let (before, after) = player_slot_images(&mut image, &[edit])?;
+    Some(player_block_transfer(image.player, before, after, Some(cell)))
+}
+
 unsafe extern "C" fn compare(
     raw: WorldRef,
     player: EntityRef,

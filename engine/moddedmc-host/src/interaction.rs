@@ -72,6 +72,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_bonemeal: crate::content::on_bonemeal,
     on_pre_mine,
     on_pre_attack,
+    compare_hand_block,
 };
 
 #[derive(Default)]
@@ -1110,6 +1111,9 @@ pub struct TransactionHand {
     hand: Hand,
     stack: *mut ItemStack,
     committed: *const Cell<bool>,
+    world: *const World,
+    position: BlockPos,
+    state: u32,
 }
 
 impl TransactionHand {
@@ -1246,6 +1250,43 @@ pub fn transaction_hand(player: &Player) -> Result<TransactionAccess, ()> {
     })
 }
 
+unsafe extern "C" fn compare_hand_block(
+    raw: abi::EntityRef,
+    stack: abi::StackRef,
+    expected: Str,
+    replacement: Str,
+    cell: *const abi::ContentEntityEdit,
+) -> bool {
+    // SAFETY: the player and cell descriptor are borrowed for this ABI call.
+    let (Some(player), Some(cell)) = (
+        unsafe { crate::content::entity(raw) }.and_then(EntityBase::get_player),
+        unsafe { cell.as_ref() },
+    ) else {
+        return false;
+    };
+    let Ok(TransactionAccess::Block(hand)) = transaction_hand(player) else {
+        return false;
+    };
+    let world = player.world();
+    if hand.committed()
+        || !ptr::eq(hand.stack, stack.cast::<ItemStack>())
+        || !ptr::eq(hand.world, world.as_ref())
+        || hand.position != crate::content::block_pos(cell.position)
+        || hand.state != cell.state
+    {
+        return false;
+    }
+    crate::player_transactions::compare_callback_hand(
+        &world,
+        player,
+        hand.slot,
+        expected,
+        replacement,
+        cell,
+        &TransactionAccess::Block(hand),
+    )
+}
+
 fn committed_stack(raw: abi::StackRef) -> bool {
     HAND_USE.get().is_some_and(|used| {
         ptr::eq(used.stack, raw.cast::<ItemStack>())
@@ -1362,6 +1403,9 @@ pub fn use_block(
             hand,
             stack,
             committed: ptr::from_ref(&committed),
+            world: ptr::from_ref(world),
+            position: crate::content::block_pos(context.position),
+            state: context.state,
         }),
     }));
     // SAFETY: the world, player, stack and context outlive this synchronous callback.
