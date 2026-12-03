@@ -2,7 +2,7 @@
 //! an exact archive preimage. No local mutation escapes a rejected commit.
 use super::*;
 use moddedmc_api::player_transactions::{
-    ArchiveEdit, DroppedItemEdit, InventorySnapshot, StackEdit,
+    ArchiveEdit, BlockPickTransaction, DroppedItemEdit, InventorySnapshot, StackEdit,
 };
 
 fn amount(raw: &[u8]) -> Option<u32> {
@@ -324,38 +324,69 @@ pub(super) fn commit(
     selected_after: Option<u8>,
     item: Option<DroppedItemEdit<'_>>,
 ) -> Option<bool> {
+    commit_using(
+        world,
+        player,
+        host,
+        key,
+        before,
+        store,
+        snapshot,
+        replacement,
+        selected_after,
+        item,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn commit_using(
+    world: World<'_>,
+    player: Entity<'_>,
+    host: &Host,
+    key: Key,
+    before: Option<&[u8]>,
+    store: &Store,
+    snapshot: &InventorySnapshot,
+    replacement: &[Vec<u8>],
+    selected_after: Option<u8>,
+    item: Option<DroppedItemEdit<'_>>,
+    transaction: Option<BlockPickTransaction<'_>>,
+) -> Option<bool> {
     if snapshot.slots.len() != 41 || replacement.len() != 41 {
         return None;
     }
+    let journaled_pick = transaction.is_some();
     let bytes = store.encode()?;
     let slots: Vec<_> = snapshot
         .slots
         .iter()
         .zip(replacement)
         .enumerate()
+        .take(if journaled_pick { 36 } else { 41 })
         .map(|(i, (old, new))| SlotEdit {
             slot: i as u32,
             expected: old,
             replacement: new,
         })
         .collect();
-    Some(host.transfers.compare(
-        world,
-        player,
-        ArchiveEdit {
-            key,
-            expected: before,
-            replacement: &bytes,
-            slots: &slots,
-            selected: Some(snapshot.selected),
-            selected_after,
-            cursor: Some(StackEdit {
-                expected: &snapshot.cursor,
-                replacement: &snapshot.cursor,
-            }),
-            item,
-        },
-    ))
+    let edit = ArchiveEdit {
+        key,
+        expected: before,
+        replacement: &bytes,
+        slots: &slots,
+        selected: Some(snapshot.selected),
+        selected_after,
+        cursor: (!journaled_pick).then_some(StackEdit {
+            expected: &snapshot.cursor,
+            replacement: &snapshot.cursor,
+        }),
+        item,
+    };
+    Some(match transaction {
+        Some(transaction) => transaction.compare(edit),
+        None => host.transfers.compare(world, player, edit),
+    })
 }
 
 fn held_slot(snapshot: &InventorySnapshot, raw: &[u8]) -> Option<u32> {
@@ -537,8 +568,13 @@ fn pickup_inner(
     )
 }
 
-pub(super) fn block_pick(world: World<'_>, player: Entity<'_>, raw: &[u8]) -> bool {
-    pick_inner(world, player, raw).unwrap_or(false)
+pub(super) fn journaled_block_pick<'a>(
+    world: World<'a>,
+    player: Entity<'a>,
+    raw: &'a [u8],
+    transaction: BlockPickTransaction<'a>,
+) -> bool {
+    pick_inner(world, player, raw, transaction).unwrap_or(false)
 }
 
 fn pick_slot(snapshot: &InventorySnapshot) -> Option<usize> {
@@ -598,7 +634,12 @@ fn relocate_main(
     Some(false)
 }
 
-fn pick_inner(world: World<'_>, player: Entity<'_>, raw: &[u8]) -> Option<bool> {
+fn pick_inner(
+    world: World<'_>,
+    player: Entity<'_>,
+    raw: &[u8],
+    transaction: BlockPickTransaction<'_>,
+) -> Option<bool> {
     if !ordinary(raw) {
         return None;
     }
@@ -667,7 +708,7 @@ fn pick_inner(world: World<'_>, player: Entity<'_>, raw: &[u8]) -> Option<bool> 
             processing::schedule_extraction_compaction(world, &mut trial, &bag.items);
             processing::automatic_compaction(world, &mut trial);
             *bag = trial;
-            return commit(
+            return commit_using(
                 world,
                 player,
                 host,
@@ -678,6 +719,7 @@ fn pick_inner(world: World<'_>, player: Entity<'_>, raw: &[u8]) -> Option<bool> 
                 &slots,
                 Some(selected as u8),
                 None,
+                Some(transaction),
             );
         }
     }

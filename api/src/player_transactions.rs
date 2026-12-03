@@ -1,4 +1,4 @@
-//! Exact-preimage live transactions over player slots and a custom block entity.
+//! Player inventory transactions and item-transfer hooks.
 use crate::{
     InterfacePrefix, InterfaceUnavailable, Pos, abi,
     content::{EntitySnapshot, World},
@@ -7,17 +7,47 @@ use crate::{
 
 pub type Pickup = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]) -> bool;
 pub type BlockPick = fn(World<'_>, Entity<'_>, &[u8]) -> bool;
+pub type JournaledBlockPick =
+    for<'a> fn(World<'a>, Entity<'a>, &'a [u8], BlockPickTransaction<'a>) -> bool;
 static PICKUP: std::sync::OnceLock<Pickup> = std::sync::OnceLock::new();
 static BLOCK_PICK: std::sync::OnceLock<BlockPick> = std::sync::OnceLock::new();
+static JOURNALED_BLOCK_PICK: std::sync::OnceLock<JournaledBlockPick> = std::sync::OnceLock::new();
 
 #[derive(Clone, Copy)]
-pub struct TransferHooks(&'static abi::ItemTransferHooksV1);
+pub struct TransferHooks(InterfacePrefix<abi::ItemTransferHooksV1>);
 
 pub fn require_transfer_hooks() -> Result<TransferHooks, InterfaceUnavailable> {
     crate::content::require()?;
     crate::entities::require()?;
-    // SAFETY: this is the complete published v1 table.
-    unsafe { crate::require_interface(abi::ITEM_TRANSFER_HOOKS, 1) }.map(TransferHooks)
+    // SAFETY: the original v1 prefix ends before the appended journaled hook.
+    unsafe {
+        InterfacePrefix::require(
+            abi::ITEM_TRANSFER_HOOKS,
+            1,
+            std::mem::offset_of!(abi::ItemTransferHooksV1, on_block_pick_journaled),
+        )
+    }
+    .map(TransferHooks)
+}
+
+/// A host-owned durable commit capability, valid only during a journaled
+/// block-pick callback. It accepts one archive debit and player inventory edit.
+pub struct BlockPickTransaction<'a> {
+    context: *mut std::ffi::c_void,
+    commit: abi::BlockPickCommitFn,
+    _lifetime: std::marker::PhantomData<&'a mut std::ffi::c_void>,
+}
+
+impl BlockPickTransaction<'_> {
+    /// Commit the exact archive and player preimages in the host's durable
+    /// transfer journal. The edit must guard the current selection and place
+    /// the picked stack in the selected hotbar slot (or select its destination).
+    pub fn compare(self, edit: ArchiveEdit<'_>) -> bool {
+        with_raw_archive(edit, |raw| {
+            // SAFETY: the host supplied this capability for the active callback.
+            unsafe { (self.commit)(self.context, raw) }
+        })
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -357,8 +387,14 @@ impl TransferHooks {
         if !std::ptr::fn_addr_eq(*PICKUP.get_or_init(|| callback), callback) {
             return Err(crate::RegistrationError::InvalidDefinition);
         }
+        let Some(table) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ItemTransferHooksV1, on_pickup))
+        else {
+            return Err(crate::RegistrationError::InvalidDefinition);
+        };
         // SAFETY: registration is live during this call.
-        crate::RegistrationError::from_code(unsafe { (self.0.on_pickup)(reg.reg, pickup) })
+        crate::RegistrationError::from_code(unsafe { (table.on_pickup)(reg.reg, pickup) })
     }
 
     /// Called for a survival block pick only when vanilla found no slot.
@@ -370,8 +406,37 @@ impl TransferHooks {
         if !std::ptr::fn_addr_eq(*BLOCK_PICK.get_or_init(|| callback), callback) {
             return Err(crate::RegistrationError::InvalidDefinition);
         }
+        let Some(table) = self.0.upto(std::mem::offset_of!(
+            abi::ItemTransferHooksV1,
+            on_block_pick
+        )) else {
+            return Err(crate::RegistrationError::InvalidDefinition);
+        };
         // SAFETY: registration is live during this call.
-        crate::RegistrationError::from_code(unsafe { (self.0.on_block_pick)(reg.reg, block_pick) })
+        crate::RegistrationError::from_code(unsafe { (table.on_block_pick)(reg.reg, block_pick) })
+    }
+
+    /// Register a block-pick planner whose archive/player edit is committed
+    /// by the host journal. The callback must perform no writes outside the
+    /// supplied transaction capability.
+    pub fn on_block_pick_journaled(
+        self,
+        reg: &mut crate::Registry<'_>,
+        callback: JournaledBlockPick,
+    ) -> Result<(), crate::RegistrationError> {
+        if !std::ptr::fn_addr_eq(*JOURNALED_BLOCK_PICK.get_or_init(|| callback), callback) {
+            return Err(crate::RegistrationError::InvalidDefinition);
+        }
+        let Some(table) = self.0.upto(std::mem::offset_of!(
+            abi::ItemTransferHooksV1,
+            on_block_pick_journaled
+        )) else {
+            return Err(crate::RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: the appended function pointer is covered by the checked prefix.
+        crate::RegistrationError::from_code(unsafe {
+            (table.on_block_pick_journaled)(reg.reg, journaled_block_pick)
+        })
     }
 }
 
@@ -410,6 +475,35 @@ unsafe extern "C" fn block_pick(
         };
         // SAFETY: stack bytes are borrowed for the callback.
         callback(world, player, unsafe { stack.bytes() })
+    })
+}
+
+unsafe extern "C" fn journaled_block_pick(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::Str,
+    context: *mut std::ffi::c_void,
+    commit: abi::BlockPickCommitFn,
+) -> bool {
+    crate::guard("journaled block pick", false, || {
+        let (Some(world), Some(player), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(player),
+            JOURNALED_BLOCK_PICK.get(),
+        ) else {
+            return false;
+        };
+        // SAFETY: stack bytes and the host commit capability are borrowed for this callback.
+        callback(
+            world,
+            player,
+            unsafe { stack.bytes() },
+            BlockPickTransaction {
+                context,
+                commit,
+                _lifetime: std::marker::PhantomData,
+            },
+        )
     })
 }
 

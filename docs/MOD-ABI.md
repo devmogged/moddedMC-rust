@@ -1404,6 +1404,11 @@ native explosion exposure, damage and knockback. Vanilla interaction entities
 and actors spawned with `physics: false` remain explosion immune.
 
 `moddedmc:item_transfer_hooks` v1 (SDK `player_transactions::require_transfer_hooks`)
+
+| Appended field | SDK registration | Contract |
+| --- | --- | --- |
+| `on_block_pick_journaled(reg, callback)` | `TransferHooks::on_block_pick_journaled` | One exact archive debit and player inventory edit through the host's durable transfer journal. The callback must submit its plan through `BlockPickTransaction::compare` and perform no independent writes. |
+
 registers synchronous pickup and block-pick handlers. Pickup is offered before
 native inventory insertion, including when the inventory is full, after the
 pickup delay and plugin cancellation checks. Returning true suppresses native
@@ -1411,7 +1416,19 @@ insertion for that contact, including a partial transfer. A false result must
 leave the source unchanged. Survival block pick is offered only if vanilla
 cannot find the requested stack in the inventory. Handles and complete stack
 NBT are borrowed for the call. Registration is staged with the owning mod;
-the hooks do not themselves transfer or persist any items.
+the original callbacks remain live-only.
+
+The appended `on_block_pick_journaled` registration accepts a planner callback
+with a host-owned `BlockPickTransaction`. The planner may read its archive and
+player snapshot, then submit one `ArchiveEdit` through `BlockPickTransaction::compare`.
+The edit must guard the current selected hotbar slot, place the exact picked
+stack in its destination hotbar slot and include the archive's exact present
+preimage and replacement. The host rejects cursor and dropped-item participants,
+armor/offhand edits, stale selections, malformed stacks and repeated commits.
+It writes the durable archive/player decision before publishing the new player
+image. A pending committed decision is completed by restart recovery. The
+planner must not mutate the archive, player or any other owner independently;
+callbacks that do so should continue using the legacy live-only registration.
 
 `moddedmc:archive_item_transfer` v1 (SDK `player_transactions::require_archive_transfers`)
 provides an exact archive read, a coherent player snapshot (41 physical slots,
