@@ -10,6 +10,7 @@ mod bamboo_mats;
 mod bookshelves;
 mod celebratory_lamps;
 mod compressed_properties;
+mod endermosh;
 mod framed_glass;
 mod glass_shards;
 mod map_washing;
@@ -323,6 +324,7 @@ impl Mod for Quark {
         content.require_extension(content::WorldExtension::Destroy)?;
         let physics = block_physics::require()?;
         let items = items::require()?;
+        items::require_defaults()?;
         moddedmc_api::block_fire::require()?;
         moddedmc_api::items::require_compostability()?;
         let _ = CONTENT.set(content);
@@ -390,6 +392,7 @@ impl Mod for Quark {
             registry,
         )?;
         renewable_spore_blossoms::register(registry)?;
+        endermosh::register(registry)?;
         map_washing::register(registry, vanilla_use_on_block)
     }
 }
