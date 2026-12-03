@@ -5512,10 +5512,9 @@ mod tests {
             out: Sink,
         ) -> u8 {
             // SAFETY: input bytes are borrowed for this callback.
-            let (Some(mut saved), Some(entity)) = (
-                super::read_nbt(unsafe { stack.bytes() }),
-                super::read_nbt(unsafe { entity.bytes() }),
-            ) else {
+            let (stack, entity) = unsafe { (stack.bytes(), entity.bytes()) };
+            let (Some(mut saved), Some(entity)) = (super::read_nbt(stack), super::read_nbt(entity))
+            else {
                 return 0;
             };
             if pos != (Pos { x: 3, y: 64, z: 5 })
@@ -5635,7 +5634,7 @@ mod tests {
             .loaded_chunks
             .insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
         TARGET.store(Arc::as_ptr(&world) as usize, Ordering::Relaxed);
-        let player = Player::new(
+        let player = Arc::new(Player::new(
             Arc::new(ClientPlatform::SimulatedPlayer(
                 SimulatedPlayerClient::default(),
             )),
@@ -5648,7 +5647,7 @@ mod tests {
             PlayerConfig::default(),
             &world,
             GameMode::Survival,
-        );
+        ));
         let pos = BlockPos::new(3, 64, 3);
         for mode in [GameMode::Survival, GameMode::Creative] {
             player.gamemode.store(mode);
