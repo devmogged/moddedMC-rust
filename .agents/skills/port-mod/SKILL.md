@@ -46,7 +46,9 @@ Pumpkin style. Never fake a mechanic to dodge a missing operation.
 5. Convert the port's client checks into `tests/client/` scenarios. Use the real 26.3 companion
    client to assert actual pack loading, resolved models/renderers, animation, menus/input, sounds
    and particles where relevant; take fixed-camera screenshots and inspect them when visual
-   behavior matters. Run via `moddedmc-harness client <scenario> --subject <pack-exe>
+   behavior matters. Use a reproducible world, fixed daylight/weather and exact camera coordinates
+   and angles for baselines; keep the default terrain-ready and blank-frame checks enabled.
+   Hide the HUD only when it is not the behavior under test. Run via `moddedmc-harness client <scenario> --subject <pack-exe>
    --subject-mods <directory> --json`. See docs/HARNESS.md and docs/CLIENT-HARNESS.md.
    Use the graphical slot and isolated offline run directory; never the owner's launcher or
    account. A missing capability is BLOCKED. Keep only truly human-judgment checks in
