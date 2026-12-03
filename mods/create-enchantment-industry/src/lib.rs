@@ -6,6 +6,7 @@ mod classic_enchanting;
 mod content;
 mod disenchant;
 mod drain_processing;
+mod effective_enchantments;
 pub mod enchanting;
 pub mod experience;
 pub mod experience_hatch;

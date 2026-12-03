@@ -23,41 +23,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
-// Vanilla minimum enchantment costs. These are the base and per-level terms
-// of the vanilla definitions; the two curse IDs contribute no recovered XP.
-// shortcut: reject unknown/custom enchantments until the host exposes the
-// effective enchantment registry (including curse membership and min costs).
-pub(crate) fn cost(id: &str, level: i32) -> Option<Option<i32>> {
-    let (base, step): (i32, i32) = match id.strip_prefix("minecraft:")? {
-        "binding_curse" | "vanishing_curse" => return Some(None),
-        "protection" | "sharpness" => (1, 11),
-        "fire_protection" => (10, 8),
-        "feather_falling" => (5, 6),
-        "blast_protection" | "smite" | "bane_of_arthropods" | "density" => (5, 8),
-        "projectile_protection" => (3, 6),
-        "respiration" | "depth_strider" | "frost_walker" | "soul_speed" => (10, 10),
-        "aqua_affinity" => (1, 0),
-        "thorns" | "fire_aspect" => (10, 20),
-        "sweeping_edge" => (5, 9),
-        "knockback" => (5, 20),
-        "looting" | "fortune" | "luck_of_the_sea" | "lure" | "breach" | "wind_burst" => (15, 9),
-        "efficiency" | "power" | "piercing" => (1, 10),
-        "silk_touch" => (15, 0),
-        "unbreaking" => (5, 8),
-        "punch" | "quick_charge" => (12, 20),
-        "flame" | "infinity" | "multishot" => (20, 0),
-        "loyalty" => (12, 7),
-        "impaling" => (1, 8),
-        "riptide" => (17, 7),
-        "channeling" => (25, 0),
-        "mending" | "swift_sneak" => (25, 25),
-        _ => return None,
-    };
-    Some(Some(
-        base.wrapping_add(step.wrapping_mul(level.wrapping_sub(1))),
-    ))
-}
-
 pub struct ResultStack {
     pub item: Compound,
     pub bound: i32,
@@ -87,6 +52,7 @@ pub fn single(input: &Compound) -> Option<ResultStack> {
     if enchants.is_empty() {
         return None;
     }
+    let registry = crate::effective_enchantments::entries()?;
     let mut curses = Compound::new();
     let mut costs = Vec::new();
     for (id, value) in enchants {
@@ -96,11 +62,11 @@ pub fn single(input: &Compound) -> Option<ResultStack> {
         if *level <= 0 {
             return None;
         }
-        match cost(id, *level)? {
-            Some(cost) => costs.push(cost),
-            None => {
-                curses.insert(id.clone(), value.clone());
-            }
+        let entry = crate::effective_enchantments::get(&registry, id)?;
+        if entry.curse() {
+            curses.insert(id.clone(), value.clone());
+        } else {
+            costs.push(crate::effective_enchantments::minimum_cost(entry, *level));
         }
     }
     let admission = costs.iter().copied().fold(0i32, i32::wrapping_add).max(0) as u32;
@@ -267,6 +233,31 @@ mod tests {
         );
         let result = single(&cursed).unwrap();
         assert_eq!(result.bound, 0);
+        assert_eq!(
+            result.item["id"],
+            Value::String("minecraft:enchanted_book".into())
+        );
+    }
+    #[test]
+    fn custom_registry_cost_and_curse_membership_control_grinding() {
+        let input = item(fastnbt::nbt!({
+            "id":"minecraft:enchanted_book","count":1i32,
+            "components":{
+                "minecraft:stored_enchantments":{"cei_test:ordinary":2i32,"cei_test:curse":1i32},
+                "minecraft:custom_data":{"Marker":7i32}
+            }
+        }));
+        let result = single(&input).unwrap();
+        assert_eq!(result.admission, 10);
+        assert_eq!(result.bound, 5);
+        assert_eq!(
+            result.item["components"],
+            fastnbt::nbt!({
+                "minecraft:stored_enchantments":{"cei_test:curse":1i32},
+                "minecraft:custom_data":{"Marker":7i32},
+                "minecraft:repair_cost":1i32
+            })
+        );
         assert_eq!(
             result.item["id"],
             Value::String("minecraft:enchanted_book".into())
