@@ -10,6 +10,10 @@ use std::{
 struct Settings {
     super_secret_settings: bool,
     wandering_trader_offers: bool,
+    limit_guster_spawns_to_weather: bool,
+    raccoon_steal_from_chests: bool,
+    seagull_stealing: bool,
+    seagull_stealing_blacklist: Vec<String>,
     spawn_rolls: BTreeMap<String, u32>,
     emu_target_skeletons: bool,
     soul_vulture_spawn_on_fossil: bool,
@@ -34,6 +38,10 @@ impl Default for Settings {
         Self {
             super_secret_settings: false,
             wandering_trader_offers: true,
+            limit_guster_spawns_to_weather: true,
+            raccoon_steal_from_chests: true,
+            seagull_stealing: true,
+            seagull_stealing_blacklist: Vec::new(),
             spawn_rolls: BTreeMap::new(),
             emu_target_skeletons: true,
             soul_vulture_spawn_on_fossil: true,
@@ -81,6 +89,29 @@ pub fn emu_target_skeletons() -> bool {
 
 pub fn wandering_trader_offers() -> bool {
     with_settings(|s| s.wandering_trader_offers)
+}
+
+pub fn limit_guster_spawns_to_weather() -> bool {
+    with_settings(|s| s.limit_guster_spawns_to_weather)
+}
+
+pub fn raccoon_steal_from_chests() -> bool {
+    with_settings(|s| s.raccoon_steal_from_chests)
+}
+
+pub fn seagull_stealing() -> bool {
+    with_settings(|s| s.seagull_stealing)
+}
+
+fn seagull_item_allowed(settings: &Settings, item: &str) -> bool {
+    !settings
+        .seagull_stealing_blacklist
+        .iter()
+        .any(|id| id == item)
+}
+
+pub fn seagull_can_steal_item(item: &str) -> bool {
+    with_settings(|s| seagull_item_allowed(s, item))
 }
 
 pub fn soul_vulture_spawn_on_fossil() -> bool {
@@ -241,6 +272,36 @@ pub fn seasons() -> Seasons {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn guster_weather_limit_defaults_to_enabled_and_can_be_disabled() {
+        assert!(Settings::default().limit_guster_spawns_to_weather);
+        let settings: Settings =
+            serde_json::from_str(r#"{"limitGusterSpawnsToWeather":false}"#).unwrap();
+        assert!(!settings.limit_guster_spawns_to_weather);
+    }
+
+    #[test]
+    fn raccoon_chest_theft_defaults_to_enabled_and_can_be_disabled() {
+        assert!(Settings::default().raccoon_steal_from_chests);
+        let settings: Settings =
+            serde_json::from_str(r#"{"raccoonStealFromChests":false}"#).unwrap();
+        assert!(!settings.raccoon_steal_from_chests);
+    }
+
+    #[test]
+    fn seagull_theft_settings_default_to_enabled_and_match_exact_item_ids() {
+        let defaults = Settings::default();
+        assert!(defaults.seagull_stealing);
+        assert!(seagull_item_allowed(&defaults, "minecraft:apple"));
+        let settings: Settings = serde_json::from_str(
+            r#"{"seagullStealing":false,"seagullStealingBlacklist":["minecraft:apple"]}"#,
+        )
+        .unwrap();
+        assert!(!settings.seagull_stealing);
+        assert!(!seagull_item_allowed(&settings, "minecraft:apple"));
+        assert!(seagull_item_allowed(&settings, "minecraft:golden_apple"));
+    }
 
     #[test]
     fn wandering_trader_offers_default_to_enabled_and_can_be_disabled() {

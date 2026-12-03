@@ -131,9 +131,10 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
         && c.describe_state(state[0]).is_some_and(|s| {
             t.contains("block", "minecraft:sand", s.split('[').next().unwrap_or(&s))
         })
-        && (world
-            .weather_state()
-            .is_some_and(|w| w.raining || w.thundering)
+        && (!super::config::limit_guster_spawns_to_weather()
+            || world
+                .weather_state()
+                .is_some_and(|w| w.raining || w.thundering)
             || variant(world, p) == 2)
 }
 pub fn hurt_allowed(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
