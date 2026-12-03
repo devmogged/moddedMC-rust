@@ -1739,7 +1739,7 @@ pub fn hurt_final(
             ..DownedState::default()
         },
     );
-    chatter_speak(world, ivy, "downed", None, 1800, 80);
+    chatter_speak(world, ivy, "downed", None, 1800, 0);
     if let Some(ai) = MOB_AI.get() {
         ai.stop(ivy);
         ai.set_target(world, ivy, None);
@@ -2304,9 +2304,7 @@ fn chatter_speak(
     duration: u32,
     cooldown: u64,
 ) {
-    let Some(key) = crate::ivy_chatter::choose(pool) else {
-        return;
-    };
+    let key = crate::ivy_chatter::choose(pool).unwrap_or_default();
     let name = chatter_name(world, ivy, viewer);
     if let Some(effects) = EFFECTS.get() {
         effects.entity_chatter(
@@ -2326,7 +2324,27 @@ fn chatter_speak(
         name,
         until: now + u64::from(duration),
     });
-    state.chatter_cooldown = Some(state.chatter_cooldown.unwrap_or(0).max(cooldown));
+    let previous = state
+        .chatter_cooldown
+        .get_or_insert_with(|| 600 + crate::ai::random(801));
+    *previous = if pool == "idle" {
+        cooldown
+    } else {
+        (*previous).max(cooldown)
+    };
+}
+
+// The expiry tick belongs to the current line, not to the next idle cooldown.
+fn idle_chatter_ready(cooldown: &mut u64, eligible: bool) -> bool {
+    if !eligible {
+        *cooldown = (*cooldown).max(80);
+        false
+    } else if *cooldown > 0 {
+        *cooldown -= 1;
+        false
+    } else {
+        true
+    }
 }
 
 fn underwater(world: World<'_>, ivy: Entity<'_>) -> bool {
@@ -2342,7 +2360,16 @@ fn underwater(world: World<'_>, ivy: Entity<'_>) -> bool {
 
 fn chatter_tick(world: World<'_>, ivy: Entity<'_>) {
     let now = moddedmc_api::tick_count();
-    let target = MOB_AI.get().and_then(|ai| ai.target(ivy));
+    let target = MOB_AI.get().and_then(|ai| ai.target(ivy)).filter(|&id| {
+        ENTITIES
+            .get()
+            .and_then(|entities| {
+                entities.with_entity(world, id, |entity| {
+                    entity.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
+                })
+            })
+            .unwrap_or(false)
+    });
     let downed = downed_state(ivy);
     let owner_near = taming::owner(ivy)
         .and_then(|owner| MOBS.get()?.by_uuid(world, &owner))
@@ -2372,7 +2399,10 @@ fn chatter_tick(world: World<'_>, ivy: Entity<'_>) {
     let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
     let state = states.entry(ivy.id()).or_default();
     let changed = state.chatter_target != target;
-    state.chatter_target = target;
+    if !downed.active() {
+        state.chatter_target = target;
+    }
+    let had_chatter = state.chatter.is_some();
     if let Some(chatter) = &state.chatter {
         if now >= chatter.until || downed.arise > 0 {
             state.chatter = None;
@@ -2395,21 +2425,19 @@ fn chatter_tick(world: World<'_>, ivy: Entity<'_>) {
     let mut pool = None;
     if !busy && !downed.active() && target.is_some() && changed {
         pool = Some(("combat", 0));
-    } else if state.chatter.is_none() {
+    } else if !had_chatter && !downed.active() {
         let cooldown = state
             .chatter_cooldown
             .get_or_insert_with(|| 600 + crate::ai::random(801));
-        if !owner_near
-            || busy
-            || target.is_some()
-            || downed.active()
-            || state.stance
-            || state.recovery_start.is_some()
-        {
-            *cooldown = (*cooldown).max(80);
-        } else if *cooldown > 0 {
-            *cooldown -= 1;
-        } else {
+        if idle_chatter_ready(
+            cooldown,
+            owner_near
+                && !busy
+                && target.is_none()
+                && !state.stance
+                && state.recovery_start.is_none()
+                && ivy.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0,
+        ) {
             pool = Some(("idle", 600 + crate::ai::random(801)));
         }
     }
@@ -2417,6 +2445,18 @@ fn chatter_tick(world: World<'_>, ivy: Entity<'_>) {
     if let Some((pool, cooldown)) = pool {
         chatter_speak(world, ivy, pool, None, 90, cooldown);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn chatter_cooldown_pauses_and_counts_eligible_ticks() {
+    let mut cooldown = 1;
+    assert!(!idle_chatter_ready(&mut cooldown, false));
+    assert_eq!(cooldown, 80);
+    for _ in 0..80 {
+        assert!(!idle_chatter_ready(&mut cooldown, true));
+    }
+    assert!(idle_chatter_ready(&mut cooldown, true));
 }
 
 fn block_name(world: World<'_>, pos: moddedmc_api::Pos) -> Option<String> {
