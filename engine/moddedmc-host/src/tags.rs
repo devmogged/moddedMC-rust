@@ -186,6 +186,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[expect(clippy::expect_used, reason = "fixture assertions")]
     fn replace_drops_generated_entries() -> std::io::Result<()> {
         let world = std::env::temp_dir().join(format!("moddedmc-tags-{}", std::process::id()));
         let pack = world.join("datapacks/replace");

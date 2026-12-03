@@ -22,6 +22,7 @@ mod entities;
 mod fluids;
 mod inventory;
 mod movement;
+mod particles;
 mod terrain;
 mod vehicles;
 
@@ -206,6 +207,16 @@ async fn main() -> Result<(), String> {
             "physics" => player.lock().await.set_mode(rest),
             "input" | "fly" => movement::control(&player, &writer, verb, rest).await,
             "physics-tick" => manual_ticks(&player, &writer, &actions, rest).await,
+            "particles-clear" if rest.is_empty() => {
+                player.lock().await.particles.clear();
+                Ok(())
+            }
+            "expect" if let Some(particle) = rest.strip_prefix("particle ") => player
+                .lock()
+                .await
+                .particles
+                .check(particle)
+                .map(|count| println!("[bot] expect particle ok {particle} ({count} packets)")),
             "expect"
                 if rest.starts_with("slot ")
                     || rest.starts_with("cursor ")
