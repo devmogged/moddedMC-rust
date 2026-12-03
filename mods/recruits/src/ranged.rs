@@ -360,6 +360,7 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                             if mobs.set_state(shooter, &state.encode()) {
                                 crate::ai::apply_morale_effects(shooter, &state);
                                 if level_reward {
+                                    crate::ai::sync_level_attributes(shooter, &state);
                                     let _ = mobs.heal(shooter, 10.);
                                 }
                             }

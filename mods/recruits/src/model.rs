@@ -467,6 +467,20 @@ impl Recruit {
         .ok()
     }
 
+    /// AbstractRecruitEntity.java:891–903,1433–1443 applies the bonus using
+    /// the previous level: the first ten advances buff all four attributes,
+    /// and subsequent advances buff only health.
+    pub fn level_bonuses(&self) -> (f64, f32, f64, f64) {
+        let advances = f64::from(self.level.saturating_sub(1));
+        let combat_advances = advances.min(10.0);
+        (
+            advances * 2.0,
+            (combat_advances * 0.03) as f32,
+            combat_advances * 0.0012,
+            combat_advances * 0.0025,
+        )
+    }
+
     /// Armor points and toughness derived from the saved vanilla armor slots.
     pub fn armor_attributes(&self) -> (f64, f64) {
         let mut armor = 0.0;
@@ -906,6 +920,30 @@ mod tests {
         unit.xp = 249;
         assert!(unit.reward_melee_attempt());
         assert_eq!((unit.xp, unit.level), (0, 20));
+    }
+
+    #[test]
+    fn level_bonuses_follow_previous_level_and_survive_reload() {
+        // AbstractRecruitEntity.java:891–903,1433–1443.
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        assert_eq!(unit.level_bonuses(), (0., 0., 0., 0.));
+        unit.level = 10;
+        unit.xp = 249;
+        assert!(unit.reward_melee_attempt());
+        assert_eq!(unit.level, 11);
+        let (health, damage, knockback, speed) = unit.level_bonuses();
+        assert_eq!(health, 20.);
+        assert!((damage - 0.30).abs() < 0.00001);
+        assert!((knockback - 0.012).abs() < 0.00001);
+        assert!((speed - 0.025).abs() < 0.00001);
+        unit.xp = 249;
+        assert!(unit.reward_melee_attempt());
+        let next = Recruit::decode(&unit.encode()).unwrap().level_bonuses();
+        assert_eq!(next, (22., damage, knockback, speed));
+        unit.level = 20;
+        unit.xp = 249;
+        assert!(unit.reward_melee_attempt());
+        assert_eq!(unit.level_bonuses(), (38., damage, knockback, speed));
     }
 
     #[test]

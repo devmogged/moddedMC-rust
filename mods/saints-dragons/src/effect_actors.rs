@@ -505,6 +505,10 @@ fn contact(at: [f64; 3], bounds: EntityBody, radius: f64) -> bool {
 }
 
 impl Fissure {
+    fn damage_enabled(&self) -> bool {
+        self.damage > 0.0 && self.radius > 0.0
+    }
+
     fn tick(&mut self, event: &Event<'_>) -> bool {
         let world = event.world;
         let Some(view) = event.actor.entity.view() else {
@@ -521,6 +525,10 @@ impl Fissure {
     }
 
     fn damage(&mut self, world: World<'_>, at: [f64; 3]) {
+        // GroundFissureEntity.java:157-164 skips damage entirely for either zero setting.
+        if !self.damage_enabled() {
+            return;
+        }
         let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
             return;
         };
@@ -738,6 +746,24 @@ mod tests {
             },
             9.0
         ));
+    }
+
+    #[test]
+    fn fissure_requires_positive_damage_and_radius() {
+        // GroundFissureEntity.java:157-164; zero damage still permits particles.
+        let mut fissure = Fissure {
+            age: 0,
+            duration: 140,
+            owner: [1; 16],
+            radius: 9.0,
+            damage: 0.0,
+            next: Vec::new(),
+        };
+        assert!(!fissure.damage_enabled());
+        fissure.damage = 10.0;
+        assert!(fissure.damage_enabled());
+        fissure.radius = 0.0;
+        assert!(!fissure.damage_enabled());
     }
 
     #[test]

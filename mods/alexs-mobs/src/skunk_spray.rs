@@ -3,9 +3,10 @@ use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, State, World},
+    effects,
     interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
     items::{self, Item},
-    loaded_volume,
+    loaded_volume, mobs,
 };
 use std::{
     collections::HashMap,
@@ -214,6 +215,32 @@ pub fn bottle_place(ctx: &mut UseOnBlock<'_>) -> UseResult {
         ctx.stack.shrink(1);
     }
     ctx.give(&empty);
+    // ItemStinkBottle.java:18–28 delegates to BlockItem.place; the
+    // residue uses SoundType.FROGSPAWN (BlockSkunkSpray.java:39–41).
+    let center = [
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.5,
+        f64::from(pos.z) + 0.5,
+    ];
+    if let Ok(fx) = effects::require() {
+        fx.play_sound(
+            ctx.world,
+            center,
+            "minecraft:block.frogspawn.place",
+            effects::SOUND_BLOCKS,
+            1.,
+            0.8,
+        );
+        fx.emit_game_event(
+            ctx.world,
+            "minecraft:block_place",
+            center,
+            ctx.player.map(|player| player.id()),
+        );
+    }
+    if let (Some(player), Ok(mobs)) = (ctx.player, mobs::require()) {
+        let _ = mobs.award_stat(player, "minecraft:used", BOTTLE, 1);
+    }
     UseResult::Success
 }
 pub fn bottle_collect(ctx: &mut UseBlock<'_>) -> BlockUseResult {

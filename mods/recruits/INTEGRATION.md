@@ -35,12 +35,19 @@ The source module contains:
   AbstractRecruitEntity.java:1420–1430,1685–1760, BowmanEntity.java:195 and
   CrossbowWeapon.java:159. Native `/recruits` commands
   offer loaded-96-block army status, follow/hold/hold-here/return/wander/protect/work,
-  aggression choices and optional `<color>` group order, each entity checked
+  aggression choices, forward/backward and optional `<color>` group order, each entity checked
   against the invoking player's server UUID. No global unloaded army claim.
   `hold` (and the group bell) records each recruit's own post, while
   `hold-here` records the invoking player's position. Army movement orders
   clear the current combat target after saving the new order; normal target
   acquisition can resume afterward. See `CommandEvents.java:61–67,115–127,183–190`.
+  Forward/backward shift each unit's saved hold post ten blocks along the
+  player's look vector, using the unit's current position and world surface
+  height when the destination is obstructed. Unavailable or obstructed
+  fallback cells leave the unit unchanged. Collision-free cells approximate
+  the source's air check; mounted captain/siege distances and formation
+  rotations remain unsupported (`CommandEvents.java:147–175,201–205`;
+  `FormationUtils.java:681–694`).
   Formation-specific hold offsets and native retaliation-memory clearing are
   not implemented by these commands.
 - `src/ai.rs`: source-order-driven patrol/hold/follow/return/protect,
@@ -155,8 +162,15 @@ Do not report any tests run until their actual output is inspected.
   (AbstractRecruitEntity.java:891–903,1421–1430,1630–1642,1806–1845).
   Each attempted melee swing also costs 0.1 hunger and adds 0.25 morale,
   including failed damage attempts. Both fractions survive reloads
-  (AbstractRecruitEntity.java:1425–1429). Level attribute buffs, cost
-  recalculation and native level-up sound remain unported.
+  (AbstractRecruitEntity.java:1425–1429). Level bonuses add two maximum
+  health per advance; the first ten advances also add 0.03 attack damage,
+  0.0012 knockback resistance and 0.0025 movement speed each. The bonuses
+  derive from the persisted level and are reconciled through the existing
+  attribute API before level-up healing and during the owned guard tick.
+  This implements the cumulative intent of AbstractRecruitEntity.java:891–903,
+  1433–1443; the source reuses modifier IDs, so literal duplicate-modifier
+  behavior is not reproduced. Cost recalculation and native level-up sound
+  remain unported.
 
 - Owned recruits now lose morale when unsaturated (hunger below 90 and
   morale above 35), lose two additional points when starving (hunger at most

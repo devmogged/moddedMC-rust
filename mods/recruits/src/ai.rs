@@ -360,8 +360,33 @@ fn hostile(id: &str) -> bool {
 }
 
 fn effective_melee_damage(state: &Recruit) -> f32 {
-    (state.class.profile().damage + state.weapon_damage_bonus() + f32::from(state.level - 1) * 0.10)
+    (state.class.profile().damage + state.weapon_damage_bonus() + state.level_bonuses().1)
         * state.attack_multiplier()
+}
+
+pub(crate) fn sync_level_attributes(mob: Entity<'_>, state: &Recruit) {
+    if state.level <= 1 {
+        return;
+    }
+    let Some(health) = crate::MOB_HEALTH.get() else {
+        return;
+    };
+    let lifecycle = moddedmc_api::mobs::require_lifecycle().ok();
+    let profile = state.class.profile();
+    let (extra_health, damage, knockback, speed) = state.level_bonuses();
+    for (attribute, value) in [
+        ("minecraft:max_health", profile.health + extra_health),
+        (
+            "minecraft:attack_damage",
+            f64::from(profile.damage + damage),
+        ),
+        ("minecraft:knockback_resistance", knockback),
+        ("minecraft:movement_speed", profile.speed + speed),
+    ] {
+        if lifecycle.and_then(|api| api.attribute_base(mob, attribute)) != Some(value) {
+            let _ = health.set_attribute(mob, attribute, value);
+        }
+    }
 }
 
 // AbstractRecruitEntity.java:1534-1560. Existing effects are left alone,
@@ -900,6 +925,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                                 apply_morale_effects(mob, &next);
                             }
                             if kill_level || swing_level {
+                                sync_level_attributes(mob, &next);
                                 let _ = mobs.heal(mob, 10.);
                             }
                         }
@@ -1035,6 +1061,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     if tick_count().is_multiple_of(20) {
         let _ = crate::units::sync_equipment_attributes(mob, &state);
+        if key == GUARD_TARGET && phase == goal_phase::TICK {
+            sync_level_attributes(mob, &state);
+        }
     }
     match key {
         GUARD_TARGET => guard(phase, world, mob, &state),
@@ -1315,6 +1344,20 @@ mod tests {
             soldier.level = 20;
             assert!(effective_melee_damage(&soldier) > 0.0);
         }
+    }
+
+    #[test]
+    fn melee_level_damage_stops_increasing_after_level_eleven() {
+        // AbstractRecruitEntity.java:891–903,1433–1443.
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        recruit.morale = 60;
+        recruit.level = 2;
+        assert!((effective_melee_damage(&recruit) - 3.53).abs() < 0.00001);
+        recruit.level = 11;
+        let maximum = effective_melee_damage(&recruit);
+        assert!((maximum - 3.8).abs() < 0.00001);
+        recruit.level = 20;
+        assert_eq!(effective_melee_damage(&recruit), maximum);
     }
 
     #[test]
