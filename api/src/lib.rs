@@ -33,6 +33,7 @@ pub mod containers;
 pub mod content;
 pub mod crafting;
 pub mod effects;
+pub mod enchantments;
 pub mod entities;
 pub mod equipment;
 pub mod fluid_world;

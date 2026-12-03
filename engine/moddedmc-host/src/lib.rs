@@ -30,6 +30,7 @@ mod content_walls;
 mod crafting;
 mod custom_effects;
 mod effects;
+mod enchantments;
 mod entities;
 mod equipment;
 mod fluid_world;
