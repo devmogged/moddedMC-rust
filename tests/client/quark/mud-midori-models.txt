@@ -1,0 +1,100 @@
+# CLIENT-CHECKS #270: released material models and state persistence subset.
+# Shape assertions use exact generated item-display identities for states projected through empty carriers.
+# Model IDs and shape flags come from mods/quark/src/stone_palette.rs.
+# Provisioning is deliberate: the released crafting, loot, tool and sound/UI
+# checks remain independent; these scenarios assert actual client model identities.
+# Supply the permitted Quark 4.1-489 asset jar and inspect each framebuffer.
+seed 12345
+area -10 145 -10 10 158 18
+properties gamemode=creative
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -9 150 -10 9 155 18 minecraft:air
+cmd fill -9 149 -10 9 149 18 minecraft:stone
+
+# mud-blocks
+cmd setblock -5 150 0 quark:carved_mud_bricks
+cmd setblock -3 150 0 quark:mud_pillar[axis=x]
+cmd setblock -1 150 0 quark:mud_pillar[axis=y]
+cmd setblock 1 150 0 quark:mud_pillar[axis=z]
+cmd setblock 3 150 0 quark:mud_brick_lattice[waterlogged=false]
+cmd setblock 5 150 0 quark:mud_brick_lattice[waterlogged=true]
+
+# midori-blocks
+cmd setblock -7 150 12 quark:midori_block
+cmd setblock -5 150 12 quark:midori_block_slab[type=bottom,waterlogged=false]
+cmd setblock -3 150 12 quark:midori_block_slab[type=double,waterlogged=false]
+cmd setblock -1 150 12 quark:midori_block_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+cmd setblock 1 150 12 quark:midori_block_stairs[facing=east,half=top,shape=straight,waterlogged=false]
+cmd setblock 3 150 12 quark:midori_pillar[axis=x]
+cmd setblock 5 150 12 quark:midori_pillar[axis=y]
+cmd setblock 7 150 12 quark:midori_pillar[axis=z]
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+
+client camera {"pos":[0.5,150,-8.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -5 150 0 quark:carved_mud_bricks if block -3 150 0 quark:mud_pillar[axis=x] if block -1 150 0 quark:mud_pillar[axis=y] if block 1 150 0 quark:mud_pillar[axis=z] if block 3 150 0 quark:mud_brick_lattice[waterlogged=false] if block 5 150 0 quark:mud_brick_lattice[waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[-5,150,0],"expected":"quark:block/carved_mud_bricks"}
+client assert_model {"pos":[-3,150,0],"expected":"quark:block/mud_pillar"}
+client assert_model {"pos":[-1,150,0],"expected":"quark:block/mud_pillar"}
+client assert_model {"pos":[1,150,0],"expected":"quark:block/mud_pillar"}
+client assert_model {"pos":[3,150,0],"expected":"quark:block/mud_brick_lattice"}
+client assert_model {"pos":[5,150,0],"expected":"quark:block/mud_brick_lattice"}
+client screenshot {"name":"mud-blocks-initial","hide_hud":true}
+
+client camera {"pos":[0.5,150,3.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -7 150 12 quark:midori_block if block -5 150 12 quark:midori_block_slab[type=bottom,waterlogged=false] if block -3 150 12 quark:midori_block_slab[type=double,waterlogged=false] if block -1 150 12 quark:midori_block_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] if block 1 150 12 quark:midori_block_stairs[facing=east,half=top,shape=straight,waterlogged=false] if block 3 150 12 quark:midori_pillar[axis=x] if block 5 150 12 quark:midori_pillar[axis=y] if block 7 150 12 quark:midori_pillar[axis=z]
+expect ^Test passed
+client assert_model {"pos":[-7,150,12],"expected":"quark:block/midori_block"}
+client assert_model {"pos":[-5,150,12],"expected":"quark:moddedmc/display/midori_block_slab/0"}
+client assert_model {"pos":[-3,150,12],"expected":"quark:block/midori_block"}
+client assert_model {"pos":[-1,150,12],"expected":"quark:moddedmc/display/midori_block_stairs/0"}
+client assert_model {"pos":[1,150,12],"expected":"quark:moddedmc/display/midori_block_stairs/30"}
+client assert_model {"pos":[3,150,12],"expected":"quark:block/midori_pillar"}
+client assert_model {"pos":[5,150,12],"expected":"quark:block/midori_pillar"}
+client assert_model {"pos":[7,150,12],"expected":"quark:block/midori_pillar"}
+client screenshot {"name":"midori-blocks-initial","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+
+client camera {"pos":[0.5,150,-8.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -5 150 0 quark:carved_mud_bricks if block -3 150 0 quark:mud_pillar[axis=x] if block -1 150 0 quark:mud_pillar[axis=y] if block 1 150 0 quark:mud_pillar[axis=z] if block 3 150 0 quark:mud_brick_lattice[waterlogged=false] if block 5 150 0 quark:mud_brick_lattice[waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[-5,150,0],"expected":"quark:block/carved_mud_bricks"}
+client assert_model {"pos":[-3,150,0],"expected":"quark:block/mud_pillar"}
+client assert_model {"pos":[-1,150,0],"expected":"quark:block/mud_pillar"}
+client assert_model {"pos":[1,150,0],"expected":"quark:block/mud_pillar"}
+client assert_model {"pos":[3,150,0],"expected":"quark:block/mud_brick_lattice"}
+client assert_model {"pos":[5,150,0],"expected":"quark:block/mud_brick_lattice"}
+client screenshot {"name":"mud-blocks-restart","hide_hud":true}
+
+client camera {"pos":[0.5,150,3.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -7 150 12 quark:midori_block if block -5 150 12 quark:midori_block_slab[type=bottom,waterlogged=false] if block -3 150 12 quark:midori_block_slab[type=double,waterlogged=false] if block -1 150 12 quark:midori_block_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] if block 1 150 12 quark:midori_block_stairs[facing=east,half=top,shape=straight,waterlogged=false] if block 3 150 12 quark:midori_pillar[axis=x] if block 5 150 12 quark:midori_pillar[axis=y] if block 7 150 12 quark:midori_pillar[axis=z]
+expect ^Test passed
+client assert_model {"pos":[-7,150,12],"expected":"quark:block/midori_block"}
+client assert_model {"pos":[-5,150,12],"expected":"quark:moddedmc/display/midori_block_slab/0"}
+client assert_model {"pos":[-3,150,12],"expected":"quark:block/midori_block"}
+client assert_model {"pos":[-1,150,12],"expected":"quark:moddedmc/display/midori_block_stairs/0"}
+client assert_model {"pos":[1,150,12],"expected":"quark:moddedmc/display/midori_block_stairs/30"}
+client assert_model {"pos":[3,150,12],"expected":"quark:block/midori_pillar"}
+client assert_model {"pos":[5,150,12],"expected":"quark:block/midori_pillar"}
+client assert_model {"pos":[7,150,12],"expected":"quark:block/midori_pillar"}
+client screenshot {"name":"midori-blocks-restart","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

@@ -14,15 +14,15 @@ cmd summon minecraft:ravager 11.5 150 0.5 {UUID:[I;0,0,0,21],NoAI:1b,Persistence
 cmd saintsdragons spawn atroxiia 0 150 0
 tick 5
 cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}},limit=1] add w8_adult
-cmd execute if entity @e[tag=w8_adult,limit=1] run say W8_ADULT_EXISTS
-expect W8_ADULT_EXISTS
+cmd execute if entity @e[tag=w8_adult,limit=1]
+expect ^Test passed
 cmd setblock 6 150 0 saintsdragons:atroxiia_egg
 tick 5
 cmd data merge block 6 150 0 {HatchProgress:0.99999d}
 tick 40
 cmd tag @e[type=minecraft:ravager,tag=!w8_adult,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}},limit=1] add w8_juvenile
-cmd execute if entity @e[tag=w8_juvenile,limit=1] run say W8_JUVENILE_EXISTS
-expect W8_JUVENILE_EXISTS
+cmd execute if entity @e[tag=w8_juvenile,limit=1]
+expect ^Test passed
 cmd attribute @e[tag=w8_adult,limit=1] minecraft:scale base get
 expect is 1(?:\.0)?$
 cmd attribute @e[tag=w8_juvenile,limit=1] minecraft:scale base get

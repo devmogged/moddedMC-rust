@@ -1,0 +1,157 @@
+# CLIENT-CHECKS #270: released material models and state persistence subset.
+# Shape assertions use exact generated item-display identities for states projected through empty carriers.
+# Model IDs and shape flags come from mods/quark/src/stone_palette.rs.
+# Provisioning is deliberate: the released crafting, loot, tool and sound/UI
+# checks remain independent; these scenarios assert actual client model identities.
+# Supply the permitted Quark 4.1-489 asset jar and inspect each framebuffer.
+seed 12345
+area -10 145 -10 10 158 42
+properties gamemode=creative
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -9 150 -10 9 155 42 minecraft:air
+cmd fill -9 149 -10 9 149 42 minecraft:stone
+
+# soul-sandstone
+cmd setblock -5 150 0 quark:soul_sandstone
+cmd setblock -3 150 0 quark:soul_sandstone_slab[type=bottom,waterlogged=false]
+cmd setblock -1 150 0 quark:soul_sandstone_slab[type=double,waterlogged=false]
+cmd setblock 1 150 0 quark:soul_sandstone_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+cmd setblock 3 150 0 quark:soul_sandstone_stairs[facing=east,half=top,shape=straight,waterlogged=false]
+cmd setblock 4 150 0 minecraft:cobblestone_wall
+cmd setblock 6 150 0 minecraft:stone
+cmd setblock 5 150 0 quark:soul_sandstone_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+
+# cut-chiseled-soul-sandstone
+cmd setblock -3 150 12 quark:cut_soul_sandstone
+cmd setblock -1 150 12 quark:cut_soul_sandstone_slab[type=bottom,waterlogged=false]
+cmd setblock 1 150 12 quark:cut_soul_sandstone_slab[type=double,waterlogged=false]
+cmd setblock 3 150 12 quark:chiseled_soul_sandstone
+
+# smooth-soul-sandstone
+cmd setblock -4 150 24 quark:smooth_soul_sandstone
+cmd setblock -2 150 24 quark:smooth_soul_sandstone_slab[type=bottom,waterlogged=false]
+cmd setblock 0 150 24 quark:smooth_soul_sandstone_slab[type=double,waterlogged=false]
+cmd setblock 2 150 24 quark:smooth_soul_sandstone_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+cmd setblock 4 150 24 quark:smooth_soul_sandstone_stairs[facing=east,half=top,shape=straight,waterlogged=false]
+
+# soul-sandstone-bricks
+cmd setblock -5 150 36 quark:soul_sandstone_bricks
+cmd setblock -3 150 36 quark:soul_sandstone_bricks_slab[type=bottom,waterlogged=false]
+cmd setblock -1 150 36 quark:soul_sandstone_bricks_slab[type=double,waterlogged=false]
+cmd setblock 1 150 36 quark:soul_sandstone_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+cmd setblock 3 150 36 quark:soul_sandstone_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=false]
+cmd setblock 4 150 36 minecraft:cobblestone_wall
+cmd setblock 6 150 36 minecraft:stone
+cmd setblock 5 150 36 quark:soul_sandstone_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+
+client camera {"pos":[0.5,150,-8.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -5 150 0 quark:soul_sandstone if block -3 150 0 quark:soul_sandstone_slab[type=bottom,waterlogged=false] if block -1 150 0 quark:soul_sandstone_slab[type=double,waterlogged=false] if block 1 150 0 quark:soul_sandstone_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] if block 3 150 0 quark:soul_sandstone_stairs[facing=east,half=top,shape=straight,waterlogged=false] if block 5 150 0 quark:soul_sandstone_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
+client assert_model {"pos":[-5,150,0],"expected":"quark:block/soul_sandstone"}
+client assert_model {"pos":[-3,150,0],"expected":"quark:moddedmc/display/soul_sandstone_slab/0"}
+client assert_model {"pos":[-1,150,0],"expected":"quark:block/soul_sandstone"}
+client assert_model {"pos":[1,150,0],"expected":"quark:moddedmc/display/soul_sandstone_stairs/0"}
+client assert_model {"pos":[3,150,0],"expected":"quark:moddedmc/display/soul_sandstone_stairs/30"}
+client assert_model {"pos":[5,150,0],"expected":"quark:moddedmc/wall/soul_sandstone_wall"}
+client screenshot {"name":"soul-sandstone-initial","hide_hud":true}
+
+client camera {"pos":[0.5,150,3.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -3 150 12 quark:cut_soul_sandstone if block -1 150 12 quark:cut_soul_sandstone_slab[type=bottom,waterlogged=false] if block 1 150 12 quark:cut_soul_sandstone_slab[type=double,waterlogged=false] if block 3 150 12 quark:chiseled_soul_sandstone
+expect ^Test passed
+client assert_model {"pos":[-3,150,12],"expected":"quark:block/cut_soul_sandstone"}
+client assert_model {"pos":[-1,150,12],"expected":"quark:moddedmc/display/cut_soul_sandstone_slab/0"}
+client assert_model {"pos":[1,150,12],"expected":"quark:block/cut_soul_sandstone"}
+client assert_model {"pos":[3,150,12],"expected":"quark:block/chiseled_soul_sandstone"}
+client screenshot {"name":"cut-chiseled-soul-sandstone-initial","hide_hud":true}
+
+client camera {"pos":[0.5,150,15.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -4 150 24 quark:smooth_soul_sandstone if block -2 150 24 quark:smooth_soul_sandstone_slab[type=bottom,waterlogged=false] if block 0 150 24 quark:smooth_soul_sandstone_slab[type=double,waterlogged=false] if block 2 150 24 quark:smooth_soul_sandstone_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] if block 4 150 24 quark:smooth_soul_sandstone_stairs[facing=east,half=top,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-4,150,24],"expected":"quark:block/smooth_soul_sandstone"}
+client assert_model {"pos":[-2,150,24],"expected":"quark:moddedmc/display/smooth_soul_sandstone_slab/0"}
+client assert_model {"pos":[0,150,24],"expected":"quark:block/smooth_soul_sandstone"}
+client assert_model {"pos":[2,150,24],"expected":"quark:moddedmc/display/smooth_soul_sandstone_stairs/0"}
+client assert_model {"pos":[4,150,24],"expected":"quark:moddedmc/display/smooth_soul_sandstone_stairs/30"}
+client screenshot {"name":"smooth-soul-sandstone-initial","hide_hud":true}
+
+client camera {"pos":[0.5,150,27.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -5 150 36 quark:soul_sandstone_bricks if block -3 150 36 quark:soul_sandstone_bricks_slab[type=bottom,waterlogged=false] if block -1 150 36 quark:soul_sandstone_bricks_slab[type=double,waterlogged=false] if block 1 150 36 quark:soul_sandstone_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] if block 3 150 36 quark:soul_sandstone_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=false] if block 5 150 36 quark:soul_sandstone_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
+client assert_model {"pos":[-5,150,36],"expected":"quark:block/soul_sandstone_bricks"}
+client assert_model {"pos":[-3,150,36],"expected":"quark:moddedmc/display/soul_sandstone_bricks_slab/0"}
+client assert_model {"pos":[-1,150,36],"expected":"quark:block/soul_sandstone_bricks"}
+client assert_model {"pos":[1,150,36],"expected":"quark:moddedmc/display/soul_sandstone_bricks_stairs/0"}
+client assert_model {"pos":[3,150,36],"expected":"quark:moddedmc/display/soul_sandstone_bricks_stairs/30"}
+client assert_model {"pos":[5,150,36],"expected":"quark:moddedmc/wall/soul_sandstone_bricks_wall"}
+client screenshot {"name":"soul-sandstone-bricks-initial","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+
+client camera {"pos":[0.5,150,-8.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -5 150 0 quark:soul_sandstone if block -3 150 0 quark:soul_sandstone_slab[type=bottom,waterlogged=false] if block -1 150 0 quark:soul_sandstone_slab[type=double,waterlogged=false] if block 1 150 0 quark:soul_sandstone_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] if block 3 150 0 quark:soul_sandstone_stairs[facing=east,half=top,shape=straight,waterlogged=false] if block 5 150 0 quark:soul_sandstone_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
+client assert_model {"pos":[-5,150,0],"expected":"quark:block/soul_sandstone"}
+client assert_model {"pos":[-3,150,0],"expected":"quark:moddedmc/display/soul_sandstone_slab/0"}
+client assert_model {"pos":[-1,150,0],"expected":"quark:block/soul_sandstone"}
+client assert_model {"pos":[1,150,0],"expected":"quark:moddedmc/display/soul_sandstone_stairs/0"}
+client assert_model {"pos":[3,150,0],"expected":"quark:moddedmc/display/soul_sandstone_stairs/30"}
+client assert_model {"pos":[5,150,0],"expected":"quark:moddedmc/wall/soul_sandstone_wall"}
+client screenshot {"name":"soul-sandstone-restart","hide_hud":true}
+
+client camera {"pos":[0.5,150,3.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -3 150 12 quark:cut_soul_sandstone if block -1 150 12 quark:cut_soul_sandstone_slab[type=bottom,waterlogged=false] if block 1 150 12 quark:cut_soul_sandstone_slab[type=double,waterlogged=false] if block 3 150 12 quark:chiseled_soul_sandstone
+expect ^Test passed
+client assert_model {"pos":[-3,150,12],"expected":"quark:block/cut_soul_sandstone"}
+client assert_model {"pos":[-1,150,12],"expected":"quark:moddedmc/display/cut_soul_sandstone_slab/0"}
+client assert_model {"pos":[1,150,12],"expected":"quark:block/cut_soul_sandstone"}
+client assert_model {"pos":[3,150,12],"expected":"quark:block/chiseled_soul_sandstone"}
+client screenshot {"name":"cut-chiseled-soul-sandstone-restart","hide_hud":true}
+
+client camera {"pos":[0.5,150,15.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -4 150 24 quark:smooth_soul_sandstone if block -2 150 24 quark:smooth_soul_sandstone_slab[type=bottom,waterlogged=false] if block 0 150 24 quark:smooth_soul_sandstone_slab[type=double,waterlogged=false] if block 2 150 24 quark:smooth_soul_sandstone_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] if block 4 150 24 quark:smooth_soul_sandstone_stairs[facing=east,half=top,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-4,150,24],"expected":"quark:block/smooth_soul_sandstone"}
+client assert_model {"pos":[-2,150,24],"expected":"quark:moddedmc/display/smooth_soul_sandstone_slab/0"}
+client assert_model {"pos":[0,150,24],"expected":"quark:block/smooth_soul_sandstone"}
+client assert_model {"pos":[2,150,24],"expected":"quark:moddedmc/display/smooth_soul_sandstone_stairs/0"}
+client assert_model {"pos":[4,150,24],"expected":"quark:moddedmc/display/smooth_soul_sandstone_stairs/30"}
+client screenshot {"name":"smooth-soul-sandstone-restart","hide_hud":true}
+
+client camera {"pos":[0.5,150,27.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -5 150 36 quark:soul_sandstone_bricks if block -3 150 36 quark:soul_sandstone_bricks_slab[type=bottom,waterlogged=false] if block -1 150 36 quark:soul_sandstone_bricks_slab[type=double,waterlogged=false] if block 1 150 36 quark:soul_sandstone_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] if block 3 150 36 quark:soul_sandstone_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=false] if block 5 150 36 quark:soul_sandstone_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
+client assert_model {"pos":[-5,150,36],"expected":"quark:block/soul_sandstone_bricks"}
+client assert_model {"pos":[-3,150,36],"expected":"quark:moddedmc/display/soul_sandstone_bricks_slab/0"}
+client assert_model {"pos":[-1,150,36],"expected":"quark:block/soul_sandstone_bricks"}
+client assert_model {"pos":[1,150,36],"expected":"quark:moddedmc/display/soul_sandstone_bricks_stairs/0"}
+client assert_model {"pos":[3,150,36],"expected":"quark:moddedmc/display/soul_sandstone_bricks_stairs/30"}
+client assert_model {"pos":[5,150,36],"expected":"quark:moddedmc/wall/soul_sandstone_bricks_wall"}
+client screenshot {"name":"soul-sandstone-bricks-restart","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop
