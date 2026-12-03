@@ -377,6 +377,7 @@ pub enum WorldExtension {
     SafeLanding,
     SolidRender,
     EntityBlockBreak,
+    ContentEntityReplacementArchiveTransaction,
 }
 
 impl WorldExtension {
@@ -565,6 +566,10 @@ impl WorldExtension {
             Self::EntityBlockBreak => (
                 std::mem::offset_of!(abi::BlockWorldV1, break_block_as_entity),
                 "moddedmc:block_world.break_block_as_entity",
+            ),
+            Self::ContentEntityReplacementArchiveTransaction => (
+                std::mem::offset_of!(abi::BlockWorldV1, compare_replace_content_entity_archive),
+                "moddedmc:block_world.compare_replace_content_entity_archive",
             ),
         }
     }
@@ -1423,6 +1428,42 @@ impl World<'_> {
                     expected.incarnation,
                     abi::Str::new(&expected.nbt),
                     abi::Str::new(replacement),
+                )
+            }
+    }
+
+    /// Durably replace a custom cell and a registered saved-data owner together.
+    /// The caller accounts for items and must not write the owner separately.
+    pub fn compare_replace_entity_archive(
+        self,
+        pos: Pos,
+        expected: &EntitySnapshot,
+        destination: u32,
+        replacement: Option<&[u8]>,
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        if expected.state == destination || replacement.is_some_and(<[u8]>::is_empty) {
+            return false;
+        }
+        let cell = abi::OutputCellEdit {
+            position: pos,
+            state: expected.state,
+            incarnation: expected.incarnation,
+            expected: abi::Str::new(&expected.nbt),
+            replacement_state: destination,
+            replacement: abi::Str::new(replacement.unwrap_or_default()),
+        };
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: the checked callback borrows both descriptors and their bytes.
+        WorldExtension::ContentEntityReplacementArchiveTransaction.available(self.api)
+            && unsafe {
+                ((&raw const (*self.api.ptr).compare_replace_content_entity_archive).read())(
+                    self.raw, &cell, &archive,
                 )
             }
     }
