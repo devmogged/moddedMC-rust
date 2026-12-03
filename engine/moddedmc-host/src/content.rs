@@ -1503,6 +1503,7 @@ struct Runtime {
     bonemeal: BTreeMap<usize, abi::BonemealFn>,
     use_item: BTreeMap<usize, abi::UseItemFn>,
     use_living: BTreeMap<usize, abi::UseMobFn>,
+    pre_use_living: BTreeMap<usize, abi::UseMobFn>,
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
     player_block_permission: BTreeMap<usize, abi::PlayerBlockPermissionFn>,
     melee_damage: BTreeMap<usize, abi::MeleeDamageFn>,
@@ -1532,6 +1533,7 @@ pub struct Hooks {
     pub bonemeal: Option<abi::BonemealFn>,
     pub use_item: Option<abi::UseItemFn>,
     pub use_living: Option<abi::UseMobFn>,
+    pub pre_use_living: Option<abi::UseMobFn>,
     pub player_placed: Option<abi::PlayerPlacedFn>,
     pub player_block_permission: Option<abi::PlayerBlockPermissionFn>,
     pub melee_damage: Option<abi::MeleeDamageFn>,
@@ -1560,6 +1562,7 @@ struct Pending {
     bonemeal: BTreeMap<usize, abi::BonemealFn>,
     use_item: BTreeMap<usize, abi::UseItemFn>,
     use_living: BTreeMap<usize, abi::UseMobFn>,
+    pre_use_living: BTreeMap<usize, abi::UseMobFn>,
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
     player_block_permission: BTreeMap<usize, abi::PlayerBlockPermissionFn>,
     melee_damage: BTreeMap<usize, abi::MeleeDamageFn>,
@@ -1586,6 +1589,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     bonemeal: BTreeMap::new(),
     use_item: BTreeMap::new(),
     use_living: BTreeMap::new(),
+    pre_use_living: BTreeMap::new(),
     player_placed: BTreeMap::new(),
     player_block_permission: BTreeMap::new(),
     melee_damage: BTreeMap::new(),
@@ -3395,6 +3399,9 @@ pub fn register(
     if let Some(callback) = hooks.use_living {
         pending.use_living.insert(owner, callback);
     }
+    if let Some(callback) = hooks.pre_use_living {
+        pending.pre_use_living.insert(owner, callback);
+    }
     if let Some(callback) = hooks.use_on_block {
         pending.use_on_block.insert(owner, callback);
     }
@@ -3943,6 +3950,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         bonemeal,
         use_item,
         use_living,
+        pre_use_living,
         player_placed,
         player_block_permission,
         melee_damage,
@@ -4007,6 +4015,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         bonemeal,
         use_item,
         use_living,
+        pre_use_living,
         player_placed,
         player_block_permission,
         melee_damage,
@@ -7047,6 +7056,26 @@ pub fn use_item_callback(item: u16) -> Option<abi::UseItemFn> {
         .use_item
         .get(runtime.item_owners.get(&item)?)
         .copied()
+}
+
+pub fn pre_use_living_callbacks() -> impl Iterator<Item = abi::UseMobFn> {
+    RUNTIME
+        .get()
+        .into_iter()
+        .flat_map(|runtime| runtime.pre_use_living.values().copied())
+}
+
+pub unsafe extern "C" fn on_pre_use_living(reg: Reg, callback: abi::UseMobFn) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration is live for the call.
+    let slot = &mut unsafe { native::staging(reg) }.content_hooks.pre_use_living;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
 }
 
 pub fn use_living_callback(item: u16) -> Option<abi::UseMobFn> {
