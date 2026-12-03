@@ -134,7 +134,7 @@ impl State {
     }
 
     fn temptation_ready(&self) -> bool {
-        self.tempt_cooldown == 0;
+        self.tempt_cooldown == 0
     }
 
     fn advance_temptation(&mut self) {
