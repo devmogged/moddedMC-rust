@@ -26,6 +26,8 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 use crate::content_panes;
 use crate::content_walls::{self, WallSelector};
 
+mod jukebox;
+
 const EMPTY_MODEL: &str = "moddedmc:block/empty";
 const PLACEHOLDER: &str = "moddedmc:block/placeholder";
 const CREATIVE_CATALOG: &str = "assets/moddedmc/moddedmc/creative-v1.bin";
@@ -35,7 +37,7 @@ const MAX_ASSET: u64 = 8 * 1024 * 1024;
 
 pub static CATALOG: OnceLock<Catalog> = OnceLock::new();
 
-/// Folders holding a mod's own `assets/`, checked before local jars.
+/// Loaded mod resources, with shipped `assets/` checked before local jars.
 static ASSET_ROOTS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 pub fn add_asset_root(root: PathBuf) {
@@ -298,6 +300,12 @@ pub fn configure(
     let mut pack = Pack::default();
     pack.action_translations();
     pack.mob_assets();
+    pack.namespace_assets(blocks, items)?;
+    let roots = ASSET_ROOTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    pack.jukebox_assets(&roots)?;
     if blocks.is_empty() && items.is_empty() && pack.files.is_empty() {
         return Ok(HashMap::new());
     }
@@ -394,7 +402,6 @@ fn build_pack(
 
     let mut carrier_variants = CarrierVariants::new();
     let mut display_models = HashMap::new();
-    pack.namespace_assets(blocks, items)?;
     pack.standalone_items(items)?;
     for block in blocks {
         let Some(registered) = Block::from_name(&block.id) else {
@@ -1267,26 +1274,9 @@ impl Pack {
             return;
         };
         for event in events.values() {
-            let Some(sounds) = event.get("sounds").and_then(Value::as_array) else {
-                continue;
-            };
-            for sound in sounds {
-                if sound.get("type").and_then(Value::as_str) == Some("event") {
-                    continue;
-                }
-                let Some(id) = sound.as_str().or_else(|| sound.get("name")?.as_str()) else {
-                    continue;
-                };
-                let (source, name) = id.split_once(':').unwrap_or(("minecraft", id));
-                if !valid_model(&format!("{source}:{name}")) {
-                    continue;
-                }
-                let key = format!("assets/{source}/sounds/{name}.ogg");
-                if !self.files.contains_key(&key)
-                    && let Some(audio) =
-                        shipped_asset(&key).and_then(|file| read_shipped_asset(&file))
-                {
-                    self.files.insert(key, audio);
+            for (id, is_event) in sound_references(event) {
+                if !is_event {
+                    self.sound_file(id, false);
                 }
             }
         }
@@ -1297,33 +1287,67 @@ impl Pack {
             .values()
             .filter_map(|event| event.get("subtitle").and_then(Value::as_str))
             .collect();
-        if !subtitles.is_empty() {
-            for path in shipped_languages(namespace) {
-                let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file))
-                else {
-                    continue;
-                };
-                let Ok(language) = serde_json::from_slice::<BTreeMap<String, Value>>(&bytes) else {
-                    continue;
-                };
-                let mut selected = self
-                    .files
-                    .get(&path)
-                    .and_then(|bytes| serde_json::from_slice::<BTreeMap<String, Value>>(bytes).ok())
-                    .unwrap_or_default();
-                for (key, value) in language {
-                    if subtitles.contains(key.as_str()) && value.is_string() {
-                        selected.entry(key).or_insert(value);
+        self.translations(namespace, &subtitles, false);
+        self.files.insert(path, bytes);
+    }
+
+    fn sound_file(&mut self, id: &str, local_jar: bool) {
+        let Some((namespace, name)) = sound_id(id) else {
+            return;
+        };
+        let path = format!("assets/{namespace}/sounds/{name}.ogg");
+        if self.files.contains_key(&path) {
+            return;
+        }
+        let bytes = if local_jar {
+            self.read_asset(namespace, &path)
+        } else {
+            shipped_asset(&path).and_then(|file| read_shipped_asset(&file))
+        };
+        if let Some(bytes) = bytes {
+            self.files.insert(path, bytes);
+        }
+    }
+
+    fn translations(&mut self, namespace: &str, keys: &HashSet<&str>, local_jar: bool) {
+        if keys.is_empty() {
+            return;
+        }
+        let directory = format!("assets/{namespace}/lang");
+        let mut paths = shipped_languages(&directory);
+        if local_jar && let Some(jar) = self.jar(namespace) {
+            let prefix = format!("{directory}/");
+            paths.extend(
+                jar.file_names()
+                    .flatten()
+                    .filter_map(|name| language_path(&directory, name.strip_prefix(&prefix)?)),
+            );
+        }
+        for path in paths {
+            let mut selected = self
+                .files
+                .get(&path)
+                .and_then(|bytes| serde_json::from_slice::<BTreeMap<String, Value>>(bytes).ok())
+                .unwrap_or_default();
+            let shipped = shipped_asset(&path).and_then(|file| read_shipped_asset(&file));
+            let local = local_jar
+                .then(|| self.read_jar_asset(namespace, &path))
+                .flatten();
+            for bytes in shipped.into_iter().chain(local) {
+                if let Ok(language) = serde_json::from_slice::<BTreeMap<String, Value>>(&bytes) {
+                    for (key, value) in language {
+                        if keys.contains(key.as_str()) && value.is_string() {
+                            selected.entry(key).or_insert(value);
+                        }
                     }
                 }
-                if !selected.is_empty()
-                    && let Ok(bytes) = serde_json::to_vec(&selected)
-                {
-                    self.files.insert(path, bytes);
-                }
+            }
+            if !selected.is_empty()
+                && let Ok(bytes) = serde_json::to_vec(&selected)
+            {
+                self.files.insert(path, bytes);
             }
         }
-        self.files.insert(path, bytes);
     }
 
     fn display_parts(&mut self, namespace: &str) -> io::Result<()> {
@@ -2010,19 +2034,24 @@ impl Pack {
         if let Some(file) = shipped_asset(path) {
             return read_shipped_asset(&file);
         }
-        let jar = self
-            .jars
+        self.read_jar_asset(namespace, path)
+    }
+
+    fn jar(&mut self, namespace: &str) -> Option<&mut ZipArchive<File>> {
+        self.jars
             .entry(namespace.to_owned())
-            .or_insert_with(|| open_jar(namespace));
-        jar.as_mut().and_then(|archive| {
-            let file = archive.by_name(path).ok()?;
-            if file.size() > MAX_ASSET {
-                return None;
-            }
-            let mut bytes = Vec::with_capacity(file.size() as usize);
-            file.take(MAX_ASSET + 1).read_to_end(&mut bytes).ok()?;
-            (bytes.len() as u64 <= MAX_ASSET).then_some(bytes)
-        })
+            .or_insert_with(|| open_jar(namespace))
+            .as_mut()
+    }
+
+    fn read_jar_asset(&mut self, namespace: &str, path: &str) -> Option<Vec<u8>> {
+        let file = self.jar(namespace)?.by_name(path).ok()?;
+        if file.size() > MAX_ASSET {
+            return None;
+        }
+        let mut bytes = Vec::with_capacity(file.size() as usize);
+        file.take(MAX_ASSET + 1).read_to_end(&mut bytes).ok()?;
+        (bytes.len() as u64 <= MAX_ASSET).then_some(bytes)
     }
 
     fn zip(&self) -> io::Result<Vec<u8>> {
@@ -2092,24 +2121,47 @@ fn shipped_asset(path: &str) -> Option<PathBuf> {
         .find(|file| file.is_file())
 }
 
-fn shipped_languages(namespace: &str) -> BTreeSet<String> {
-    let directory = format!("assets/{namespace}/lang");
+fn sound_id(id: &str) -> Option<(&str, &str)> {
+    let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+    valid_model(&format!("{namespace}:{path}")).then_some((namespace, path))
+}
+
+fn sound_references(event: &Value) -> impl Iterator<Item = (&str, bool)> {
+    event
+        .get("sounds")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|sound| {
+            let id = sound.as_str().or_else(|| sound.get("name")?.as_str())?;
+            Some((
+                id,
+                sound.get("type").and_then(Value::as_str) == Some("event"),
+            ))
+        })
+}
+
+fn shipped_languages(directory: &str) -> BTreeSet<String> {
     ASSET_ROOTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .iter()
-        .flat_map(|root| fs::read_dir(root.join(&directory)).into_iter().flatten())
+        .flat_map(|root| fs::read_dir(root.join(directory)).into_iter().flatten())
         .filter_map(Result::ok)
         .filter_map(|entry| {
             let name = entry.file_name().into_string().ok()?;
-            let locale = name.strip_suffix(".json")?;
-            (!locale.is_empty()
-                && locale
-                    .bytes()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_'))
-            .then(|| format!("{directory}/{name}"))
+            language_path(directory, &name)
         })
         .collect()
+}
+
+fn language_path(directory: &str, name: &str) -> Option<String> {
+    let locale = name.strip_suffix(".json")?;
+    (!locale.is_empty()
+        && locale
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_'))
+    .then(|| format!("{directory}/{name}"))
 }
 
 fn read_shipped_asset(file: &std::path::Path) -> Option<Vec<u8>> {

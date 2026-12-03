@@ -719,7 +719,10 @@ definition and ship the same definition in `data/<namespace>/jukebox_song/`.
 The song specifies `sound_event` (a compound containing `sound_id` and an optional
 `range`), `description`, `length_in_seconds`, and `comparator_output`. The
 matching datapack entry supplies the synced song ID for position-specific
-jukebox playback and ejection. Ship the referenced sound in the resource pack.
+jukebox playback and ejection. The host adds the referenced sound event and audio
+to the resource pack and resolves description keys from the song namespace's
+language files. Shipped definitions, audio and translations take precedence over
+the local release jar. Audio and event references can use a different namespace.
 
 ## Native food and stuck movement
 
