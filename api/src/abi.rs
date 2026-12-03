@@ -5513,6 +5513,27 @@ pub struct PlayerExperienceV2 {
     ) -> bool,
 }
 
+/// Append-only durable exchange with a registered saved-data archive.
+#[repr(C)]
+pub struct PlayerExperienceV3 {
+    pub base: PlayerExperienceV2,
+    /// Compare the total spendable points and replace them with an exact
+    /// nonnegative total, jointly committing the archive preimage/replacement.
+    pub compare_archive:
+        unsafe extern "C" fn(PlayerRef, i32, i32, *const OutputArchiveEdit) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(PlayerExperienceV3, base) == 0);
+    assert!(
+        std::mem::offset_of!(PlayerExperienceV3, compare_archive)
+            == size_of::<PlayerExperienceV2>()
+    );
+    assert!(
+        size_of::<PlayerExperienceV3>() == size_of::<PlayerExperienceV2>() + size_of::<usize>()
+    );
+};
+
 #[repr(C)]
 pub struct WorldgenStructuresV1 {
     pub size: usize,

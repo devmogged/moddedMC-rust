@@ -117,6 +117,39 @@ impl PlayerExperience {
     }
 }
 
+/// Durable player experience and saved-data exchange.
+#[derive(Clone, Copy)]
+pub struct PlayerExperienceArchive(&'static abi::PlayerExperienceV3);
+
+pub fn require_player_experience_archive() -> Result<PlayerExperienceArchive, InterfaceUnavailable>
+{
+    // SAFETY: require the complete appended table before accessing its new field.
+    unsafe { crate::require_interface(abi::PLAYER_EXPERIENCE, 1) }.map(PlayerExperienceArchive)
+}
+
+impl PlayerExperienceArchive {
+    /// Replace the exact spendable point balance and archive together.
+    pub fn compare(
+        self,
+        player: &crate::Player<'_>,
+        expected: i32,
+        replacement: i32,
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        if expected < 0 || replacement < 0 || expected == replacement {
+            return false;
+        }
+        let edit = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: archive.expected.map_or(abi::Str::EMPTY, abi::Str::new),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: the player and archive bytes are borrowed for the synchronous call.
+        unsafe { (self.0.compare_archive)(player.raw, expected, replacement, &raw const edit) }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct PlayerStackData(&'static abi::PlayerStackDataV1);
 
