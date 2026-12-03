@@ -360,6 +360,14 @@ W1 wet pump reversal: a waterlogged electric pump at 128 RPM transfers
 wrench/restart, and conserves all fluid. Fresh/restart scenario passed on
 ef6410af9d14. See release ledger for artifact hashes and log.
 
+W1 signed alternator output parity: the exact 1.7.2 Java reference and native
+fresh/restart scenarios both deliver 22 FE per running tick at either signed
+16 RPM into adjacent inhibited electric pumps (44 FE after two, 154 after
+seven, unchanged after removing the drives and restart). The Java fixture
+measures actual elapsed ticks because frozen Create masks speed and sprint
+advances one additional tick. See the release ledger for logs and artifacts.
+No production changes or new states; client animation remains open.
+
 W1 additional stationary wrench acceptance: portable interface, Tesla,
 rolling mill, barbed wire and liquid burner rotation, accumulator/digital
 adapter no-op, restart with stored FE and inventory, and survival pickup
