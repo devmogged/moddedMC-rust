@@ -604,7 +604,7 @@ copied MMC hash. The subsequent rebase onto `253bed2e` did not change the
 Quark, API, engine or map-washing scenario inputs.
 ## Renewable spore blossoms
 
-`RenewableSporeBlossomsModule` handles player bone meal clicks on a spore
+`RenewableSporeBlossomsModule` handles player and dispenser bone meal use on a spore
 blossom. The source's default roll is strictly less than 0.2; every positive
 chance attempt consumes one bone meal in survival even on a failed roll,
 and a success pops one new spore blossom without changing the original block.
@@ -625,8 +625,9 @@ complete statistical or drop-count measurement). The first guaranteed test
 had a fixture pickup race: one offhand drop was collected before the entity
 query. Moving the bot away corrected that without modifying the package.
 Strict Quark Clippy and six unit tests passed, including exact threshold and
-config behavior. Player feedback uses generic particles/sound; exact growth
-world event, vibration and dispenser support require #398/#397. Full module
+config behavior. The original player-only implementation used generic feedback;
+the native bonemeal callback (#398) now owns consumption and growth feedback.
+Sculk vibration parity (#397) and full module
 configuration and real-client execution remain outstanding. The original root
 gate failure (#179) was subsequently fixed by #405.
 
@@ -638,6 +639,16 @@ MMC `3054983D1E0A4965DAE5D9BCCA54135CC9F3E10DDB81DC36231AB10721CAADAA`.
 | Guaranteed | `7B390BBBFF2E27319B253C1BE623B0C9EFCA5D45322FB9D87C229A193EEADBB4` | `BF219645E6B4CDB80E283CCC1FB73546390DFF7E7C53F328CCCAB06E6AF15DED` |
 | Disabled | `627CEEBACBA281D99D8F8BA3505E1A381478D514056A2576B325FEE34EE7CD5E` | `F58502875F5A5058D2113828DB31D4AF6FA5C854525C5ED5E7361AC271E67152` |
 | Default | `ABF3F22EC18066B2C95D7FAB8AC8CF7A15C06CE26570E92C8D4CB7350BC7D793` | `C119DF971053F99152ECEE2296D0D05B9F320B574B6A18EF85F4D7B0C0B2C55A` |
+
+Native bonemeal follow-up: all three fresh `spore-native-*-02` scenarios passed
+on root `539591660`, engine tree `63386bef003544188994eac554f3d554e4b8e488`.
+Survival, creative, offhand, restart, dispenser two-pulse exact debit and
+disabled dispenser retention passed. Default consumed 64 meals and collected
+14 blossoms (one observation). DLL `355F4645C7EDF2E556E1AEBB06E8B8F901E28F92702241E1E2A074CD26E30255`,
+MMC `8F2A3A4D1063954A4746622E114E1504D98747CDFC938951720D8C86156CDCA9`.
+Passing log SHA-256: guaranteed `BFA7477A1E2AE91BCF8A415E093BF757F3B8475870969CE6D89C8DD967F96D6E`,
+disabled `66284A3926D637D0486C16AC60272B94122D8D8D7D83E8BA0929AE934E8E9611`,
+default `F7B997BACE825CB05368A186A512CA3F4EFD76423CCE0E0D7FAD774A7377D651`.
 
 Initial failed guaranteed scenario hash `5C9414D35DAC3BFD42A90F388DCB532A3D506C41F836B79E385EB258D7453136`,
 log `7B3FCCA00411DE3233F061ACC30B13C9F86C31E4C93C0F3B993D7D650A965F18`.

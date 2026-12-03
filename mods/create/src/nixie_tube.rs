@@ -435,7 +435,7 @@ pub(crate) fn use_block(
     states: &StateIds,
     nixie: Nixie,
 ) -> BlockUseResult {
-    if context.sneaking || !context.main_hand || !context.player.is_some_and(|p| p.may_build()) {
+    if context.sneaking || !context.player.is_some_and(|p| p.may_build()) {
         return BlockUseResult::Pass;
     }
     let world = context.world;

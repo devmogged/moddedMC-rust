@@ -207,6 +207,7 @@ const SPECIES: &[Species] = &[
 pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_fish_buckets()?;
     items::require_defaults()?;
+    moddedmc_api::stacks::require_inspection()?;
     content::require()?.require_block_material()?;
     Ok(())
 }
