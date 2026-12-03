@@ -1273,3 +1273,15 @@ moddedmc:content.set_block_itemless version 1`; thus the scenario failed
 and the unknown-item output alone is not evidence of correct registration.
 Log `run/ca-burner-itemless-v1/scenario.log`; await a new shared server
 with #1042 before repeating. No extra states.
+
+V2 passed on the newly available shared server `79c598a9e29a` (SHA-256
+`EBD11278406BEC1537614FD0E611AB3AD0514DFE6B3B568D48F95A49FE870C38`).
+Fresh gated development packages from `bc184e6e6`: Additions
+`18A7973435492EBE0EB50AFDA18C216F84AD60D49A36A330DA8521C691B9059B`,
+fixture `6E10CFA03E578C5A9DA4E6A712ABFC1F4DD063C8E3B662B423312F7C75B14100`;
+unchanged Create package `DB2F4B5E04CF6455D4087FC34C04C7F219A6FD9E47E90FE5F5DFED824624EFD3`.
+Both boots reject direct item grants, the survival straw conversion consumes
+one straw, the fixture resolves the exact ordinary burner alias before and
+after restart, and the release loot produces one burner and one straw.
+Log `run/ca-burner-itemless-v2/scenario.log`. Actual creative inventory and
+pick-block presentation still require real-client evidence.

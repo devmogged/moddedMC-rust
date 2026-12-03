@@ -247,6 +247,11 @@ W1 liquid blaze burner: all 20 release states bring the total to 358/400.
 The full-package survival scenario verifies straw conversion, coal and lava
 fuel, empty bucket return, 400 mB of saved fuel after six charges, restart,
 mining tag and original loot. See the release ledger for hashes and logs.
+The #1042 itemless registration extension now also preserves the released
+absence of a burner item and aliases its block-item lookup to the ordinary
+Create blaze burner. Fresh/restart `ws4-createaddition-burner-itemless.txt`
+passed on shared server `79c598a9e29a`; see the release ledger for hashes.
+Creative inventory and pick-block client presentation remain unverified.
 Shared heat/pipe interfaces, arm integration, extra fluids and client checks
 remain pending.
 
