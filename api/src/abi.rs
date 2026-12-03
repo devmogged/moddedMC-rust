@@ -2658,6 +2658,10 @@ pub struct EffectsV1 {
     pub spawn_visual_lightning: unsafe extern "C" fn(WorldRef, Vec3) -> bool,
     /// Force a resource-pack custom particle on viewers within the given radius.
     pub custom_particles: unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3, f32, u32, f32) -> bool,
+    /// Effective PvP permission in this world, including the server configuration.
+    pub pvp_allowed: unsafe extern "C" fn(WorldRef) -> bool,
+    /// PvP and scoreboard friendly-fire admission for two loaded players.
+    pub can_harm_player: unsafe extern "C" fn(WorldRef, i32, i32) -> bool,
 }
 
 #[repr(C)]
@@ -2769,7 +2773,15 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, custom_particles),
         projectile_prefix + 8 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 9 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, pvp_allowed),
+        projectile_prefix + 9 * pointer
+    );
+    assert_eq!(
+        offset_of!(EffectsV1, can_harm_player),
+        projectile_prefix + 10 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 11 * pointer);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
