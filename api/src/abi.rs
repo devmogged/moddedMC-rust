@@ -2316,6 +2316,8 @@ pub struct EffectsV1 {
     pub projectile_can_hit: unsafe extern "C" fn(WorldRef, i32, i32, bool) -> bool,
     /// Native fire placement or lighting of a fixture at a loaded position.
     pub ignite_at: unsafe extern "C" fn(WorldRef, Pos, f32) -> bool,
+    /// Consume an eligible orb of the expected XP value exactly once.
+    pub absorb_experience_orb: unsafe extern "C" fn(EntityRef, u32) -> bool,
 }
 
 #[repr(C)]
@@ -2411,7 +2413,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, ignite_at),
         projectile_prefix + 4 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 5 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, absorb_experience_orb),
+        projectile_prefix + 5 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 6 * pointer);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
@@ -2953,6 +2959,14 @@ pub struct ArchiveItemTransferV3 {
         *mut std::ffi::c_void,
         unsafe extern "C" fn(*mut std::ffi::c_void, Str) -> bool,
     ) -> bool,
+}
+
+#[repr(C)]
+pub struct ArchiveItemTransferV4 {
+    pub base: ArchiveItemTransferV3,
+    /// As compare, with explicit admission of finite dropped-item pickup delays.
+    pub compare_with_delay:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const ArchiveItemEdit, bool) -> bool,
 }
 
 /// A physical player inventory slot, with full saved stack NBT on either

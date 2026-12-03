@@ -1297,6 +1297,7 @@ impl Mod for AlexsMobs {
         pack6j_items::register(reg)?;
         squid_grapple::register(reg)?;
         equipment::register(reg)?;
+        food::register_wandering_offers(reg)?;
         ai.add_goal(
             reg,
             &Goal {

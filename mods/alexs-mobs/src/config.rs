@@ -9,6 +9,7 @@ use std::{
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct Settings {
     super_secret_settings: bool,
+    wandering_trader_offers: bool,
     spawn_rolls: BTreeMap<String, u32>,
     emu_target_skeletons: bool,
     soul_vulture_spawn_on_fossil: bool,
@@ -30,6 +31,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             super_secret_settings: false,
+            wandering_trader_offers: true,
             spawn_rolls: BTreeMap::new(),
             emu_target_skeletons: true,
             soul_vulture_spawn_on_fossil: true,
@@ -71,6 +73,10 @@ fn underminer_distance<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D:
 
 pub fn emu_target_skeletons() -> bool {
     with_settings(|s| s.emu_target_skeletons)
+}
+
+pub fn wandering_trader_offers() -> bool {
+    with_settings(|s| s.wandering_trader_offers)
 }
 
 pub fn soul_vulture_spawn_on_fossil() -> bool {
@@ -222,6 +228,14 @@ pub fn seasons() -> Seasons {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wandering_trader_offers_default_to_enabled_and_can_be_disabled() {
+        assert!(Settings::default().wandering_trader_offers);
+        let settings: Settings =
+            serde_json::from_str(r#"{"wanderingTraderOffers":false}"#).unwrap();
+        assert!(!settings.wandering_trader_offers);
+    }
 
     #[test]
     fn bunfungus_transformation_defaults_to_enabled_and_can_be_disabled() {

@@ -18,6 +18,7 @@ mod machines;
 mod portable_energy;
 pub mod rolling_mill;
 mod rolling_runtime;
+mod rolling_visual;
 pub mod servo;
 mod shocking;
 mod tesla;

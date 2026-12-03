@@ -60,6 +60,20 @@ pub static ARCHIVE_TRANSFER_V3: abi::ArchiveItemTransferV3 = abi::ArchiveItemTra
     foreign_player_clear,
 };
 
+pub static ARCHIVE_TRANSFER_V4: abi::ArchiveItemTransferV4 = abi::ArchiveItemTransferV4 {
+    base: abi::ArchiveItemTransferV3 {
+        base: abi::ArchiveItemTransferV2 {
+            size: size_of::<abi::ArchiveItemTransferV4>(),
+            compare: compare_archive,
+            read_archive: saved_data::read_transfer_value,
+            snapshot_player,
+            compare_cell: compare_archive_cell,
+        },
+        foreign_player_clear,
+    },
+    compare_with_delay: compare_archive_with_delay,
+};
+
 unsafe extern "C" fn foreign_player_clear(
     raw: WorldRef,
     except: i32,
@@ -188,6 +202,11 @@ struct ItemDebit<'a> {
     id: Uuid,
     before: ItemStack,
     after: ItemStack,
+    allow_finite_delay: bool,
+}
+
+const fn pickup_delay_allowed(delay: i16, allow_finite_delay: bool) -> bool {
+    delay <= 0 || (allow_finite_delay && delay != i16::MAX)
 }
 
 fn valid_debit(before: &ItemStack, after: &ItemStack) -> bool {
@@ -202,11 +221,15 @@ fn debit_record(
     id: Uuid,
     before: &ItemStack,
     replacement: &ItemStack,
+    allow_finite_delay: bool,
 ) -> Result<Option<NbtCompound>, ()> {
     if !valid_debit(before, replacement)
         || record.get_uuid("UUID") != Some(id)
         || record.get_string("id") != Some("minecraft:item")
         || record.get_compound("Item") != before.to_nbt().as_ref()
+        || !record
+            .get_numeric_short("PickupDelay")
+            .is_some_and(|delay| pickup_delay_allowed(delay, allow_finite_delay))
         || record
             .get_list("Passengers")
             .is_some_and(|list| !list.is_empty())
@@ -312,7 +335,7 @@ fn commit_archive_items(
             || base.get_vehicle().is_some()
             || !std::ptr::eq(world, base.world.load().as_ref())
             || base.entity_uuid != source.id
-            || source.item.get_pickup_delay() != 0
+            || (!source.allow_finite_delay && source.item.get_pickup_delay() != 0)
         {
             return None;
         }
@@ -336,7 +359,14 @@ fn commit_archive_items(
         menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(gate, pos))
             .ok()?;
         let record = world.checkpointed_entity_record(gate, pos, source.id)?;
-        let after = debit_record(&record, source.id, &source.before, &source.after).ok()?;
+        let after = debit_record(
+            &record,
+            source.id,
+            &source.before,
+            &source.after,
+            source.allow_finite_delay,
+        )
+        .ok()?;
         Some((pos, record, after))
     } else {
         None
@@ -490,7 +520,16 @@ unsafe extern "C" fn compare_archive(
     player: EntityRef,
     edit: *const abi::ArchiveItemEdit,
 ) -> bool {
-    compare_archive_impl(raw, player, edit, None)
+    compare_archive_impl(raw, player, edit, None, false)
+}
+
+unsafe extern "C" fn compare_archive_with_delay(
+    raw: WorldRef,
+    player: EntityRef,
+    edit: *const abi::ArchiveItemEdit,
+    allow_finite_delay: bool,
+) -> bool {
+    compare_archive_impl(raw, player, edit, None, allow_finite_delay)
 }
 
 unsafe extern "C" fn compare_archive_cell(
@@ -503,7 +542,7 @@ unsafe extern "C" fn compare_archive_cell(
     let Some(cell) = (unsafe { cell.as_ref() }).and_then(parse_archive_cell) else {
         return false;
     };
-    compare_archive_impl(raw, player, edit, Some(cell))
+    compare_archive_impl(raw, player, edit, Some(cell), false)
 }
 
 #[allow(clippy::too_many_lines)] // Keep archive preimage validation and commit together.
@@ -512,6 +551,7 @@ fn compare_archive_impl(
     player: EntityRef,
     edit: *const abi::ArchiveItemEdit,
     cell: Option<ArchiveCell>,
+    allow_finite_delay: bool,
 ) -> bool {
     // SAFETY: ABI borrows the descriptors, world and entities for this call.
     let (Some(world), Some(player), Some(edit)) = (
@@ -594,6 +634,7 @@ fn compare_archive_impl(
             id,
             before,
             after,
+            allow_finite_delay,
         })
     } else {
         None
@@ -1669,6 +1710,32 @@ mod tests {
     }
 
     #[test]
+    fn finite_pickup_delay_requires_opt_in_and_infinite_is_never_allowed() {
+        let id = Uuid::new_v4();
+        let before = stack(5);
+        let mut record = NbtCompound::new();
+        record.put_uuid("UUID", id);
+        record.put_string("id", "minecraft:item".to_owned());
+        record.put_compound("Item", before.to_nbt().unwrap());
+        for (delay, opt_in, accepted) in [
+            (0, false, true),
+            (40, false, false),
+            (40, true, true),
+            (300, true, true),
+            (i16::MAX, false, false),
+            (i16::MAX, true, false),
+        ] {
+            record.put_short("PickupDelay", delay);
+            let result = debit_record(&record, id, &before, &stack(2), opt_in);
+            assert_eq!(result.is_ok(), accepted);
+            if let Ok(Some(after)) = result {
+                assert_eq!(after.get_numeric_short("PickupDelay"), Some(delay));
+                assert_eq!(after.get_compound("Item"), stack(2).to_nbt().as_ref());
+            }
+        }
+    }
+
+    #[test]
     fn dropped_debit_preserves_identity_and_other_record_fields() {
         let id = Uuid::new_v4();
         let before = stack(5);
@@ -1676,21 +1743,31 @@ mod tests {
         record.put_uuid("UUID", id);
         record.put_string("id", "minecraft:item".to_owned());
         record.put_int("Age", 37);
+        record.put_short("PickupDelay", 0);
         record.put_compound("Item", before.to_nbt().unwrap());
-        let after = debit_record(&record, id, &before, &stack(2))
+        let after = debit_record(&record, id, &before, &stack(2), false)
             .unwrap()
             .unwrap();
         assert_eq!(after.get_uuid("UUID"), Some(id));
         assert_eq!(after.get_int("Age"), Some(37));
         assert_eq!(after.get_compound("Item"), stack(2).to_nbt().as_ref());
         assert!(
-            debit_record(&record, id, &before, ItemStack::EMPTY)
+            debit_record(&record, id, &before, ItemStack::EMPTY, false)
                 .unwrap()
                 .is_none()
         );
-        assert!(debit_record(&record, id, &stack(4), &stack(2)).is_err());
-        assert!(debit_record(&record, id, &before, &stack(6)).is_err());
-        assert!(debit_record(&record, id, &before, &ItemStack::new(2, &Item::STONE)).is_err());
+        assert!(debit_record(&record, id, &stack(4), &stack(2), false).is_err());
+        assert!(debit_record(&record, id, &before, &stack(6), false).is_err());
+        assert!(
+            debit_record(
+                &record,
+                id,
+                &before,
+                &ItemStack::new(2, &Item::STONE),
+                false
+            )
+            .is_err()
+        );
     }
 
     fn actor_data() -> NbtCompound {
