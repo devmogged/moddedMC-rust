@@ -126,7 +126,10 @@ pub(crate) fn ammo_snapshot(ship: Entity<'_>, kind: usize) -> Option<Vec<Option<
 
 pub fn fill_fraction(kind: usize, fills: [f64; 4]) -> f64 {
     layout(kind).map_or(0., |(pages, _)| {
-        fills[..pages].iter().sum::<f64>() / pages as f64
+        // ContainerShip.java:302-312,356-360,415-418 stores a whole percent
+        // of the complete hold, not a separately rounded percentage per page.
+        let fraction = fills[..pages].iter().sum::<f64>() / pages as f64;
+        (fraction.clamp(0., 1.) * 100.).floor() / 100.
     })
 }
 
@@ -451,6 +454,13 @@ pub fn drop_cannons(world: World<'_>, position: [f64; 3], count: u8) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cargo_fill_truncates_once_across_the_whole_hold() {
+        assert_eq!(fill_fraction(0, [0.019, 0.021, 0., 0.]), 0.02);
+        assert_eq!(fill_fraction(0, [0.019, 0., 0., 0.]), 0.);
+        assert_eq!(fill_fraction(6, [1., 1., 1., 1.]), 1.);
+        assert_eq!(fill_fraction(2, [0.509, 1., 1., 1.]), 0.5);
+    }
     #[test]
     fn released_hold_sizes_and_context_validation() {
         for (kind, total) in [108, 162, 54, 135, 54, 81, 216].into_iter().enumerate() {

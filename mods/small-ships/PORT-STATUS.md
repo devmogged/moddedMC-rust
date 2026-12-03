@@ -545,6 +545,18 @@ existing team and PvP admission checks. Water-cell sampling and stock sound
 substitutions remain approximations; the projectile latch regression and
 runtime audio verification are pending CI and coordinator checks.
 
+### Cargo fill and configurable propulsion penalty
+
+`ContainerShip.java:302-312,356-360,415-418` truncates the weighted fill
+of the entire hold to a whole percentage before applying the speed modifier.
+The port now does the same across all persisted pages. The server JSON
+accepts `shipGeneralContainerModifier` (-500 to 500, default 10), matching
+`SmallShipsConfig.java:274-275`; the dhow exemption is retained. The cargo
+factor participates in the multiplicative speed calculation from
+`Ship.java:843-848`, and saved speed validation admits the combined maximum
+configured boost. Tests cover multi-page rounding, config bounds, fill
+scaling and the exemption. CI and runtime verification remain pending.
+
 ### Gunner stations
 
 `Cannonable.java:66-93`, `Seatable.java:309-315` and
@@ -569,3 +581,15 @@ the multipart hull footprint. Afloat and sunken ships emit neither effect.
 Regression coverage checks all hull widths and animation durations.
 CI and real-client particle verification remain pending; grounding damage
 and sinking pose rendering remain outstanding.
+
+### Directional obstacle stop
+
+`Ship.java:260,1058-1064,2190-2213,2232-2236` stops speed and rudder
+on terrain impact and suppresses propulsion in that direction for ten
+ticks, leaving opposite-direction manoeuvring available. The existing
+sampled hull movement check now records the hold when translation is
+blocked, excluding turn-only rejection and towing. Older payloads default
+to no hold; the countdown is saved with the actor. Exact swept collision,
+partial displacement and grounding damage remain outstanding. Regression
+coverage checks the countdown, reverse escape and astern impacts; CI and
+live verification remain pending.

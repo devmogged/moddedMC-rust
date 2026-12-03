@@ -20,6 +20,7 @@ const SAND: &str = "alexsmobs:pocket_sand";
 const SAND_DAMAGE: i32 = 220;
 const BLOOD_SPRAYER: &str = "alexsmobs:blood_sprayer";
 const BLOOD_SPRAYER_DAMAGE: i32 = 100;
+const BLOOD_SAC: &str = "alexsmobs:blood_sac";
 const BLASTER: &str = "alexsmobs:hemolymph_blaster";
 const BLASTER_DAMAGE: i32 = 150;
 const SAC: &str = "alexsmobs:hemolymph_sac";
@@ -161,6 +162,7 @@ fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     let item = match ctx.item {
         SAND => SAND,
         BLASTER => BLASTER,
+        BLOOD_SPRAYER => BLOOD_SPRAYER,
         RAY => RAY,
         _ => return ItemUseResult::Pass,
     };
@@ -408,6 +410,8 @@ fn find_ammo(player: Entity<'_>, item: &str) -> Option<(u32, Vec<u8>, Vec<u8>)> 
             tags.contains("item", "minecraft:sand", &id)
         } else if item == RAY {
             id == super::skunk_spray::BOTTLE
+        } else if item == BLOOD_SPRAYER {
+            id == BLOOD_SAC
         } else {
             id == SAC
         }) {
@@ -436,6 +440,11 @@ fn blaster_usable(damage: i32) -> bool {
     (0..BLASTER_DAMAGE - 1).contains(&damage)
 }
 
+// ItemBloodSprayer.java:38–55: reload before the final durability point.
+fn blood_usable(damage: i32) -> bool {
+    (0..BLOOD_SPRAYER_DAMAGE - 1).contains(&damage)
+}
+
 fn reload(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut nbt: Nbt = fastnbt::from_bytes(bytes).ok()?;
     let Value::Compound(components) = nbt.get_mut("components")? else {
@@ -458,6 +467,7 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
         return;
     }
     let sand = req.item == SAND;
+    let blood = req.item == BLOOD_SPRAYER;
     let (Ok(m), Ok(tx), Ok(stacks), Some((from, velocity))) = (
         mobs::require(),
         player_transactions::require(),
@@ -466,7 +476,13 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
             player,
             req.main_hand,
             if sand { 1.2_f32 as f64 } else { 1. },
-            if sand { 11. } else { 3. },
+            if sand {
+                11.
+            } else if blood {
+                10.
+            } else {
+                3.
+            },
         ),
     ) else {
         return;
@@ -478,7 +494,11 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
         let Some(damage) = damage(&req.stack) else {
             return;
         };
-        !blaster_usable(damage)
+        if blood {
+            !blood_usable(damage)
+        } else {
+            !blaster_usable(damage)
+        }
     };
     let mut edits = Vec::new();
     let ammo = if creative || (!sand && !reload_needed) {
@@ -518,11 +538,15 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
         return;
     }
     if reload_needed {
-        player.player_item_ready(BLASTER, 20);
+        if !blood {
+            player.player_item_ready(req.item, 20);
+        }
         return;
     }
     let spawned = if sand {
         super::guster::spawn_shot(world, player, req.owner, from, velocity, 0)
+    } else if blood {
+        super::hemolymph::spawn_blood(world, req.owner, from, velocity)
     } else {
         super::hemolymph::spawn(world, req.owner, from, velocity)
     };
@@ -562,7 +586,8 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
             if sand {
                 1.2 + super::random(10000) as f32 * 0.00004
             } else {
-                0.5 + (super::random(10000) as f32 - super::random(10000) as f32) * 0.00002
+                (if blood { 1.2 } else { 0.5 })
+                    + (super::random(10000) as f32 - super::random(10000) as f32) * 0.00002
             },
         );
     }
@@ -672,6 +697,11 @@ mod tests {
     }
     #[test]
     fn blood_sprayer_has_release_durability_and_resolves_blaster_ingredient() {
+        // ItemBloodSprayer.java:38–55,61–71: the last point is reserved for reload.
+        assert!(blood_usable(0));
+        assert!(blood_usable(98));
+        assert!(!blood_usable(99));
+        assert!(!blood_usable(100));
         let nbt = fastnbt::from_bytes::<Nbt>(&defaults(BLOOD_SPRAYER_DAMAGE).unwrap()).unwrap();
         let Value::Compound(components) = &nbt["components"] else {
             panic!("missing components");

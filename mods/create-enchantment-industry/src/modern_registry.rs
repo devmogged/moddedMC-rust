@@ -114,7 +114,7 @@ pub struct Pool {
     enchantability: i32,
 }
 
-pub fn for_item(item: &str) -> Option<Pool> {
+pub fn for_item(item: &str, enchantability: i32) -> Option<Pool> {
     #[cfg(test)]
     if API.get().is_none() {
         return Some(Pool {
@@ -126,7 +126,7 @@ pub fn for_item(item: &str) -> Option<Pool> {
                 curses: Some(SHIPPED[2].clone()),
                 curse_deny: HashSet::new(),
             }),
-            enchantability: registry::item_enchantability(item)?,
+            enchantability,
         });
     }
     let resources = API.get()?.1;
@@ -137,7 +137,7 @@ pub fn for_item(item: &str) -> Option<Pool> {
     let pool = Pool {
         entries: registry::for_item(item)?,
         policies: policies(generation)?,
-        enchantability: registry::item_enchantability(item)?,
+        enchantability,
     };
     (resources.generation() == generation).then_some(pool)
 }

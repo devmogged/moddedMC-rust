@@ -10,12 +10,14 @@ const KEY: &str = "sophisticatedbackpacks:battery";
 #[derive(Clone, Copy, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct Config {
+    energy_per_slot_row: u32,
     max_input_output: u32,
 }
 
 impl Default for Config {
     fn default() -> Self {
         Self {
+            energy_per_slot_row: 10_000,
             max_input_output: 20,
         }
     }
@@ -23,7 +25,16 @@ impl Default for Config {
 
 impl Config {
     fn valid(&self) -> bool {
-        (1..=1000).contains(&self.max_input_output)
+        (500..=50_000).contains(&self.energy_per_slot_row)
+            && (1..=1000).contains(&self.max_input_output)
+    }
+
+    fn capacity(&self, bag: &Bag) -> u32 {
+        scaled(bag, self.energy_per_slot_row)
+    }
+
+    fn capacity_for(&self, rows: u64, base: u32) -> u32 {
+        scaled_for(rows, base, self.energy_per_slot_row)
     }
 
     fn rate(&self, bag: &Bag) -> u32 {
@@ -172,15 +183,27 @@ fn transfer(raw: &[u8], amount: u32, receive: bool) -> Option<(u32, Vec<u8>)> {
 
 fn scaled(bag: &Bag, per_row: u32) -> u32 {
     let columns = if bag.items.len() <= 81 { 9 } else { 12 };
-    (bag.items.len().div_ceil(columns) as u64
-        * u64::from(per_row)
-        * u64::from(stack_effects::base_limit(&bag.upgrades))
-        / 64)
-        .min(i32::MAX as u64) as u32
+    scaled_for(
+        bag.items.len().div_ceil(columns) as u64,
+        stack_effects::base_limit(&bag.upgrades),
+        per_row,
+    )
+}
+
+fn scaled_for(rows: u64, base: u32, per_row: u32) -> u32 {
+    (rows * u64::from(per_row) * u64::from(base) / 64).min(i32::MAX as u64) as u32
 }
 
 pub(super) fn capacity(bag: &Bag) -> u32 {
-    scaled(bag, 10_000)
+    CONFIG.get().copied().unwrap_or_default().capacity(bag)
+}
+
+pub(super) fn capacity_for(rows: u64, base: u32) -> u32 {
+    CONFIG
+        .get()
+        .copied()
+        .unwrap_or_default()
+        .capacity_for(rows, base)
 }
 
 pub(super) fn rate(bag: &Bag) -> u32 {
@@ -417,10 +440,45 @@ mod tests {
         for (value, valid) in [(0, false), (1, true), (1000, true), (1001, false)] {
             let config = Config {
                 max_input_output: value,
+                ..Config::default()
             };
             assert_eq!(config.valid(), valid);
         }
         let empty: Config = serde_json::from_str("{}").unwrap();
         assert_eq!(empty.rate(&bag), 300);
+    }
+
+    #[test]
+    fn configured_capacity_limits_input_without_changing_rate() {
+        let mut bag = Bag::new(5);
+        let config: Config = serde_json::from_str(r#"{"energyPerSlotRow":500}"#).unwrap();
+        assert!(config.valid());
+        assert_eq!(config.capacity(&bag), 5_000);
+        assert_eq!(config.rate(&bag), 200);
+        bag.upgrades[0] = marker("sophisticatedbackpacks:stack_upgrade_starter_tier");
+        assert_eq!(config.capacity(&bag), 7_500);
+        assert_eq!(config.capacity_for(10, 96), 7_500);
+        assert_eq!(config.capacity_for(10, 64), 5_000);
+        assert_eq!(config.rate(&bag), 300);
+        let mut battery = Battery {
+            stored: 7_490,
+            slots: [Some(item(100)), None],
+        };
+        assert!(battery.process(config.capacity(&bag), config.rate(&bag), proposal));
+        assert_eq!(battery.stored, 7_500);
+        assert_eq!(amount(battery.slots[0].as_deref().unwrap()), 90);
+        assert!(!battery.process(config.capacity(&bag), config.rate(&bag), proposal));
+        for (value, valid) in [(499, false), (500, true), (50_000, true), (50_001, false)] {
+            assert_eq!(
+                Config {
+                    energy_per_slot_row: value,
+                    ..Config::default()
+                }
+                .valid(),
+                valid
+            );
+        }
+        let empty: Config = serde_json::from_str("{}").unwrap();
+        assert_eq!(empty.capacity(&bag), 150_000);
     }
 }
