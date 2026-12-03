@@ -34,9 +34,9 @@ public final class DragonCamera {
     }
 
     private static CameraType previousPerspective;
-    private static boolean beaming(RiderSeats.CameraRig rig) {
+    static boolean beaming(RiderSeats.CameraRig rig) {
         return rig != null && rig.species().equals("raevyx")
-                && rig.clip().endsWith(".lightning_beaming");
+                && rig.beaming();
     }
 
     public static void register() {

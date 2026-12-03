@@ -379,6 +379,11 @@ impl State {
             && (!matches!(attack, Attack::Beam | Attack::Roar | Attack::Rend) || self.major <= 0)
     }
 
+    /// RaevyxBeamAbility sets DATA_BEAMING for the active section, not the startup clip.
+    fn beaming(&self) -> bool {
+        self.active == Some(Attack::Beam) && self.age >= 20
+    }
+
     fn record_beam_followup(&mut self) {
         self.beam_needs_followup = false;
         self.beam_pursuit_ticks = 0;
@@ -3264,6 +3269,26 @@ pub fn rider_movement(mob: Entity<'_>) -> (bool, bool, bool, bool) {
 
 pub(crate) fn rider_key_pitch(mob: Entity<'_>) -> bool {
     State::load(mob).key_pitch
+}
+
+pub(crate) fn beaming(mob: Entity<'_>) -> bool {
+    State::load(mob).beaming()
+}
+
+#[test]
+fn beam_state_tracks_active_section_and_interruption() {
+    let mut state = State::default();
+    state.start(Attack::Beam, 1, [0.0, 0.0, 1.0]);
+    state.age = 19;
+    assert!(!state.beaming());
+    state.age = 20;
+    assert!(state.beaming());
+    state.age = 21;
+    assert!(state.beaming());
+    state.finish(false);
+    assert!(!state.beaming());
+    state.start(Attack::Beam, 1, [0.0, 0.0, 1.0]);
+    assert!(!state.beaming());
 }
 
 pub(crate) fn ambient_blocks(mob: Entity<'_>) -> (bool, bool) {
