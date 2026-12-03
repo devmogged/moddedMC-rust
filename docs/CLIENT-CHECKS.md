@@ -332,8 +332,12 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 - **[review]** Tune Factory Gauge items, place them against floor/wall/ceiling and configure
   separate ingredient/output networks. Check all four panel hit targets, filter
   and stock/promise indicators, addressed ingredient packages and restart. The
-  backend multi-network shortage/debit/promise scenario passes. Bot-driven
-  editor promise expiry (never, 30 seconds, 1–30 minutes) and exact-filter
+  backend multi-network shortage/debit/promise scenario passes. Storage
+  satisfaction plays the two confirmation sound packets, without replay
+  at zero demand, steady satisfaction or restart. Listen for both released
+  pitches and volumes on a real client, then remove and replenish stock.
+  [Scenario](../tests/scenarios/create-logistics-factory-confirmation.txt).
+  Bot-driven editor promise expiry (never, 30 seconds, 1–30 minutes) and exact-filter
   network/local promise clearing pass across restart. Verify the controls and
   status feedback visually, including a restocker with a pending delivery.
   Reset a configured panel and disconnect all support links; the bot scenario
