@@ -747,11 +747,10 @@ unsafe extern "C" fn page(
     max: u32,
     out: Sink,
 ) -> i32 {
-    let next = if let Some(handler) = handler(raw, position, face) {
-        Some(handler.page(start, max, &out))
-    } else {
-        content_handler(raw, position, face).and_then(|handler| handler.page(start, max, &out))
-    };
+    let next = handler(raw, position, face).map_or_else(
+        || content_handler(raw, position, face).and_then(|handler| handler.page(start, max, &out)),
+        |handler| Some(handler.page(start, max, &out)),
+    );
     next.and_then(|next| i32::try_from(next).ok()).unwrap_or(-1)
 }
 
@@ -1322,6 +1321,7 @@ mod tests {
         assert_eq!(handler.slots(), 1620);
         assert_eq!(handler.slot_limit(1619), 64);
         let mut seen: Vec<(u64, ItemStack)> = Vec::new();
+        #[allow(clippy::items_after_statements)]
         unsafe extern "C" fn collect(ctx: *mut c_void, key: u64, bytes: Str) {
             // SAFETY: the test supplies the live vector for the call.
             let seen = unsafe { &mut *ctx.cast::<Vec<(u64, ItemStack)>>() };
