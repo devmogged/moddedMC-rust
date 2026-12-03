@@ -146,6 +146,8 @@ impl Mod for SmallShips {
         ] {
             mobs.require_extension(extension)?;
         }
+        let effects = effects::require()?;
+        effects.require_mob_explosion()?;
         let _ = API.set(Interfaces {
             content,
             entities,
@@ -155,7 +157,7 @@ impl Mod for SmallShips {
             defaults: items::require_defaults()?,
             actors: native_entity::require()?,
             displays: block_displays::require()?,
-            effects: effects::require()?,
+            effects,
         });
         Ok(())
     }
@@ -975,6 +977,9 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
         }
         api.entities
             .with_entity(world, *id, |projectile| {
+                // The release explodes at the projectile's position before
+                // movement, and checks its current immersion before impact.
+                let before = projectile.view();
                 let result =
                     api.mobs
                         .step_controlled_projectile_hit(projectile, shot.velocity, |e| {
@@ -989,6 +994,25 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                         shot.velocity = next_velocity(shot.velocity, water(world, position));
                         return true;
                     }
+                }
+                if let Some((ProjectileStep::Block(_), _)) = result
+                    && let Some(before) = before
+                    && let Some(power) = shot.ammo.block_blast_power(
+                        config::get().ship_general_cannon_destruction,
+                        water(world, before.position),
+                    )
+                {
+                    api.entities.with_entity(world, shot.owner, |owner| {
+                        if api.mobs.uuid(owner) == Some(shot.owner_uuid) {
+                            api.effects.mob_explosion(
+                                world,
+                                before.position,
+                                power,
+                                false,
+                                Some(owner.id()),
+                            );
+                        }
+                    });
                 }
                 if let Some((ProjectileStep::Entity(_), Some((target, _)))) = result {
                     api.entities.with_entity(world, shot.owner, |owner| {
