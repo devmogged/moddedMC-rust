@@ -126,6 +126,8 @@ Juvenile riding: kangaroo and gorilla juveniles select the nearest unoccupied ad
 
 Kangaroo owner commands: ordinary non-food owner interaction cycles saved wander, follow and stay states; stay stops travel and combat targeting, follow uses the released priority 2, speed 1.2 and 5/2-block thresholds (EntityKangaroo.java:246–270,402). Sneaking still opens the adult pouch. Random sitting, non-meat food healing and native teleport following remain pending.
 
+Kangaroo taming: each accepted wild carrot feeding emits the kangaroo-sourced EAT game event and horse-eat sound with age-dependent pitch, including unsuccessful taming rolls (EntityKangaroo.java:225–235). A scenario checks the sound packet, sculk vibration and survival item debit; live verification remains pending.
+
 Gorilla foraging: adults without a pending meal seek loaded tagged leaves/bamboo within the source 32-horizontal/3-vertical search, approach at speed 1, look at the target, spend 20 ticks there, break it only when mob griefing is enabled, drop the block item and have the source one-in-30 jungle-leaves banana chance (GorillaAIForageLeaves.java). The search cadence and path choice approximate vanilla MoveToBlockGoal; animated standing and native actor-aware griefing events are pending.
 
 Banana compost/trade: native registration gives banana 65% and peel 100% compost chances and adds the default rare trader offer of two peels for one emerald, one use, one XP and 0.05 price multiplier (AMItemRegistry.java:406–407; ServerEvents.java:303,322; ItemsForEmeraldsTrade.java:32–46). The offer honors the default-enabled `wanderingTraderOffers` setting at registration (restart required). Native hand/hopper/trader validation belongs to the coordinator.
@@ -269,6 +271,8 @@ Bear Dust: use now emits the player-sourced ITEM_INTERACT_START game event and a
 Stink Bottle: successful residue placement now plays the frogspawn placement sound, emits BLOCK_PLACE at the residue and awards the player item-used statistic, in addition to the existing survival debit and glass-bottle return (ItemStinkBottle.java:18–28; BlockSkunkSpray.java:39–41). Rejected placement emits neither feedback nor statistic. A scenario checks sound, attachment face, container return and rejection without spending a second bottle. Exact native multiface placement selection, dispenser placement, original visuals and runtime verification remain pending.
 
 Rain frog: stopping the burrow goal replaces any existing burrow cooldown with the release's fresh 120–1319 tick delay, rather than retaining a longer delay from prior disturbance or feeding (EntityRainFrog.java:187–189,307,337–341,459–463). Regression coverage checks replacement, goal-state cleanup and countdown expiry; live verification remains pending.
+
+Skunk: the avoidance goal uses the released far speed 1.3 and near speed 1.1 (EntitySkunk.java:86–101), switching below seven blocks as in vanilla AvoidEntityGoal. Panic retains its separate 1.5 speed (EntitySkunk.java:74–79). Regression coverage checks the speed boundary; exact native path selection and live verification remain pending.
 
 Banana slug: the priority-2 non-scared temptation goal now waits 100 ticks after stopping before it can reacquire food (EntityBananaSlug.java:157–163; vanilla TemptGoal.stop/canUse). The saved lifecycle countdown approximates the native selector's reduced tick delay and defaults to zero for existing saves. Regression coverage checks cooldown admission and expiry; native selector timing and live verification remain pending.
 

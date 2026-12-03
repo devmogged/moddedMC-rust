@@ -1,0 +1,30 @@
+# EntityKangaroo.java:225–235: even the first (unsuccessful) taming feed emits EAT and horse eat.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1026.5 105 1026.5
+cmd fill 1024 104 1039 104 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1039 110 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd alexsmobs kangaroo 1025.5 105 1025.5
+await 15 Kangaroo spawned:
+cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:kangaroo"}}},x=1025.5,y=105,z=1025.5,distance=..2,limit=1] add tame_kangaroo
+await 5 Added tag
+cmd data merge entity @e[tag=tame_kangaroo,limit=1] {NoAI:1b,Age:0}
+await 5 Modified entity data
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:carrot 2
+cmd setblock 1024 105 1025 minecraft:sculk_sensor
+wait 3
+await-cmd 5 ^Test passed && execute if block 1024 105 1025 minecraft:sculk_sensor[sculk_sensor_phase=inactive]
+bot use-entity minecraft:horse 1025.5 105 1025.5 main
+await 10 \[bot\] sound: minecraft:entity.horse.eat
+await-cmd 5 ^Test passed && execute if block 1024 105 1025 minecraft:sculk_sensor[sculk_sensor_phase=active]
+await-cmd 5 Found 1 matching item && clear tester minecraft:carrot 0
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
