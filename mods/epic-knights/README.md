@@ -73,8 +73,12 @@ coordinator owns packaging and live scenario execution.
   with the release damage source instead of adding damage before native
   mitigation. Silver additionally needs the ability to apply the source-specific
   mitigated bonus before scaling it and preserve the source's replacement-hit
-  semantics (without mitigating the bonus again). Laceration lasts for its calculated duration; the
-  source's conditional tick removal and custom client icon are not reproduced.
+  semantics (without mitigating the bonus again). Laceration lasts for its
+  calculated duration. Reproducing the source's conditional tick requires
+  direct health clamping for arbitrary living entities (including players and
+  vanilla mobs), without a damage or healing event; the existing
+  `mob_health.set_health` accepts registered mod mobs only. The custom client
+  icon also requires client effect registry synchronization.
   Lances use right-click raised/lowered state, mounted forward speed and mass
   for charge damage, impact motion, dismount and attack-period cooldowns.
   A direct player strike substitutes for the source's automatic collision
