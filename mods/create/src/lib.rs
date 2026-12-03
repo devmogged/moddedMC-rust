@@ -41,6 +41,7 @@ mod addon_kinetics;
 mod addon_mounted_energy;
 mod addon_pumps;
 mod addon_stationary_energy;
+mod addon_stationary_item_output;
 mod addon_transport;
 mod addon_wrench;
 mod analog_lever;
@@ -358,6 +359,7 @@ impl Mod for Create {
         addon_polishing::publish(registry)?;
         addon_item_input::publish(registry)?;
         addon_item_output::publish(registry)?;
+        addon_stationary_item_output::publish(registry)?;
         fluids::addon_exchange::publish(registry)?;
         addon_transport::publish(registry)?;
         addon_assembly::publish(registry)?;
@@ -2626,6 +2628,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         brass_tunnel::tick(world, states, kinetics);
         fluids::item_drain::tick(world, kinetics);
         addon_item_output::tick(world, kinetics);
+        addon_stationary_item_output::tick(world, kinetics);
         chute::tick(world, states, kinetics);
         funnel::tick(world, kinetics);
         content_observer::tick(world, states, kinetics);

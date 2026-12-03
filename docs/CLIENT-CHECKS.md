@@ -305,7 +305,15 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   shopping list; verify exact payment and stock dispatch. Clicking the burner
   without a shopping list must leave the cash register untouched; collect
   payments at the ticker. These pass the fresh/restart stock editor and shop
-  scenarios. Seated-keeper interaction (#647) and hat visuals remain pending.
+  scenarios. Seated-keeper interaction (#647) remains pending.
+- **[review]** Place a populated Blaze Burner next to a ticker, then add a second ticker.
+  Expect exactly one released logistics hat, facing with the burner, while an
+  empty cage has none. Remove one ticker, then the last, and restart with a
+  keeper present. Server display counts and restart reconstruction pass
+  [the scenario](../tests/scenarios/create-logistics-keeper-hat.txt).
+  Verify model orientation, placement, occlusion and texture on a real client;
+  released head bob, heat-render override, dynamic tracking and lighting
+  remain incomplete.
 - **[review]** Install two held filters in the ticker categories dialog, verify first-match
   order, hide a category for one player but not another, reorder, replace and
   remove filters, and break the ticker. Exact item refunds, stale actions and
@@ -324,8 +332,12 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 - **[review]** Tune Factory Gauge items, place them against floor/wall/ceiling and configure
   separate ingredient/output networks. Check all four panel hit targets, filter
   and stock/promise indicators, addressed ingredient packages and restart. The
-  backend multi-network shortage/debit/promise scenario passes. Bot-driven
-  editor promise expiry (never, 30 seconds, 1–30 minutes) and exact-filter
+  backend multi-network shortage/debit/promise scenario passes. Storage
+  satisfaction plays the two confirmation sound packets, without replay
+  at zero demand, steady satisfaction or restart. Listen for both released
+  pitches and volumes on a real client, then remove and replenish stock.
+  [Scenario](../tests/scenarios/create-logistics-factory-confirmation.txt).
+  Bot-driven editor promise expiry (never, 30 seconds, 1–30 minutes) and exact-filter
   network/local promise clearing pass across restart. Verify the controls and
   status feedback visually, including a restocker with a pending delivery.
   Reset a configured panel and disconnect all support links; the bot scenario
@@ -865,6 +877,16 @@ connector and relay empty-spool exchanges after the #614 host fix. Check
 actual connector mode textures, wire removal visuals, inventory updates and
 pickup sounds in the companion client.
 
+**[review]** Redstone relay: compare input/output tip selection, powered and
+unpowered models and visual wire attachment against 1.7.2. The horizontal
+north-facing relay passes a native scenario with wrong-side power rejected,
+5000 FE transferred on correct-side power, and both power and links restored
+through restart. The wall-mounted fixture likewise verifies top/bottom power
+and horizontal power rejection. Actual appearance and exact transition
+timing remain unverified.
+[Horizontal scenario](../tests/scenarios/ws4-createaddition-relay.txt);
+[wall scenario](../tests/scenarios/ws4-createaddition-relay-wall.txt).
+
 **[review]** Stationary wire displays: connect copper, gold, electrum and festive spools
 between differently oriented connectors and relay ports. Compare the sag,
 endpoint attachment, apparent thickness, colors and seven festive bulbs with
@@ -1043,6 +1065,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 ## Create Enchantment Industry 2.5.4 (issue #69; pending)
 
+- **[review]** Craft the Experience Lantern, Mechanical Grindstone, Printer and both directions of the super-XP block/nugget conversion in the actual crafting interface. Compare recipe book entries with Fabric 2.5.4. Use the super-XP block and nugget as Attribute Filter samples; check the storage-block and nugget tags. Build a level-one beacon on nine super-XP blocks. Blow a 64 RPM fan through each of the three Blaze machines and verify smoking and the visible airflow. Headless crafting, filter selection, beacon level, smoking counts and restart persistence passed. [Crafting](../tests/scenarios/cei-ordinary-crafting.txt), [Tags](../tests/scenarios/cei-release-tags.txt).
 - **[review]** Experience hatch: attach to a Create fluid tank, deposit 15 XP with a ten-point cap, restart, sneak-withdraw ten and then the remainder with unlimited count. Bot verified exact XP/fluid conservation across two restarts. Check horizontal placement, waterlogging, appearance, wrenching, scroll/filter controls and other fluid endpoints in the official client; the latter mechanics are not yet fully implemented.
 - **[review]** Experience hatch unsided endpoints: repeat the empty-hand deposit and sneak-withdraw on a spout and a grindstone drain, including the drain's normally inaccessible shaft side; on an ordinary item drain, confirm deposit refuses and withdrawal succeeds. Bot verified exact amounts and restart. Check appearance and interaction feedback in the official client.
 - **[review]** Experience hatch basin: attach to basin containing ordinary XP in output and input and water in another input. Deposit into input and sneak-withdraw XP across both groups without touching water; verify client fluid visuals and feedback. Bot verified conservation and both restarts.
@@ -1223,7 +1246,9 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 ## CEI Classic Blaze Enchanter (issue #69; pending manual execution)
 
-- **[review]** Start with the default config and check that a placed Classic Enchanter refuses fuel and filter interaction. Restart with `config/create-enchantment-industry/classic.json` containing `{"classicBlazeEnchanter":true}`. Set a filled Efficiency IV template on the ghost filter, insert an unenchanted diamond pickaxe, and verify that the template is not consumed. Supply 311 mB ordinary XP, pause and restart below 310 mB, refill, and retrieve the result with 1 mB left. Repeat with belt input and arm output, checking arm selection, held-item rendering, ghost filter, cage/heat models, goggles, sound and particles against the released Fabric client. Headless scenarios pass the enabled and disabled interactions, belt admission, extraction refusal before completion and restart. Automatic direct output, lightning, configured capacity and client presentation are not verified. [Manual scenario](../tests/scenarios/cei-classic-enchanter.txt), [Transport scenario](../tests/scenarios/cei-classic-enchanter-transport.txt), [Default-off scenario](../tests/scenarios/cei-classic-enchanter-disabled.txt).
+- **[review]** Start with the default config and check that a placed Classic Enchanter refuses fuel and filter interaction. Restart with `config/create-enchantment-industry/classic.json` containing `{"classicBlazeEnchanter":true}`. Set a filled Efficiency IV template on the ghost filter, insert an unenchanted diamond pickaxe, and verify that the template is not consumed. Supply 311 mB ordinary XP, pause and restart below 310 mB, refill, and retrieve the result with 1 mB left. Repeat with belt input and arm output, checking arm selection, held-item rendering, ghost filter, cage/heat models, goggles, sound and particles against the released Fabric client. Headless scenarios pass the enabled and disabled interactions, belt admission, extraction refusal before completion and restart. Lightning, configured capacity and client presentation are not verified. [Manual scenario](../tests/scenarios/cei-classic-enchanter.txt), [Transport scenario](../tests/scenarios/cei-classic-enchanter-transport.txt), [Default-off scenario](../tests/scenarios/cei-classic-enchanter-disabled.txt).
+- **[review]** Block both adjacent depots, finish an enchantment, and restart; the output remains inside without a loose item. Clear one depot and expect one marked result. Place a powered pulling funnel above with a chest behind it and an empty adjacent depot; the completed item must remain inside until the funnel is unpowered, then enter only the chest. Compare transfer animations and funnel orientation with the release. [Automatic output scenario](../tests/scenarios/cei-classic-enchanter-output.txt).
+- **[review]** Fuel by hand with ordinary experience blocks and a super-experience cake slice; check heat, consumption, partial fill, full rejection and creative cake cycling. Pump from below, reverse extraction, reject water and top insertion. For covered super enchanting with curse probability 1.0, test the frozen 1160 mB cost and Efficiency V to IV downgrade across restart. Compare fluid fittings, heat, ghost template, sound, particles and curse feedback with the original client. [Fuel](../tests/scenarios/cei-classic-fuel.txt), [Pipes](../tests/scenarios/cei-classic-pipes.txt), [Covered super](../tests/scenarios/cei-classic-super-covered.txt).
 
 ## Generic food, block-item defaults and stuck movement (#266)
 

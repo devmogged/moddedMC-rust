@@ -423,6 +423,41 @@ fn impact_layer(
 }
 
 const FIRE_EXPLOSION: &str = "shared/explosions/fire_explosion/fire_explosion";
+/// RaevyxLightningStormData: eight stationary, full-bright frames at a fixed size.
+pub fn storm_particle(world: World<'_>, at: [f64; 3], size: f32) -> bool {
+    let (Some(displays), Some(dimension)) = (DISPLAYS.get(), world.dimension_id()) else {
+        return false;
+    };
+    let data = stack(
+        ARC,
+        HashMap::from([(
+            "moddedmc:impact".to_owned(),
+            Value::Compound(HashMap::from([
+                (
+                    "texture".to_owned(),
+                    Value::String(
+                        "saintsdragons:textures/particle/raevyx/default/lightning_storm_"
+                            .to_owned(),
+                    ),
+                ),
+                ("size".to_owned(), Value::Float(size)),
+                ("frames".to_owned(), Value::Int(8)),
+                ("ticks_per_frame".to_owned(), Value::Float(1.0)),
+                ("fixed_billboard".to_owned(), Value::Byte(1)),
+            ])),
+        )]),
+    );
+    let Some(id) = displays.spawn_item(world, &data, &display(at, 0.0)) else {
+        return false;
+    };
+    ARCS.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .entry(dimension)
+        .or_default()
+        .push((id, display_tick(world) + 8));
+    true
+}
+
 const SMALL_EXPLOSION: &str = "shared/explosions/smaller_fire_explosion/smaller_fire_explosion";
 const GROUND_IMPACT: &str = "shared/explosions/fire_ground_impact/fire_ground_impact";
 const CIRCLE: &str = "shared/rings/circle_thinning/circle_thinning";

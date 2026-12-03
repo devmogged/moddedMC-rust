@@ -349,7 +349,8 @@ pub fn configure_seats(mob: Entity<'_>, kind: &str, grabbed: bool) {
         "saintsdragons:volitans" => [0.0, 2.40, 2.15],
         "saintsdragons:varasuchus" => [0.0, 2.78, 3.25],
         "saintsdragons:atroxiia" => [0.0, 3.80, 0.55],
-        "saintsdragons:nulljaw" => [0.0, -1.65, 0.0],
+        // Keep the 1.20.1 player offset (-0.35) when Pumpkin subtracts the 26.3 attachment (0.6).
+        "saintsdragons:nulljaw" => [0.0, -1.65 - 0.35 + 0.6, 0.0],
         _ => return,
     };
     mobs.set_seat_offset(mob, 0, seat);

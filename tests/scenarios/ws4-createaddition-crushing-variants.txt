@@ -1,0 +1,83 @@
+# Exercise each previously untested release crushing override with a blocked depot.
+# 64 inputs per station; presence checks sample probabilistic output, not its distribution.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2241.5 101 2240.5
+await-cmd 30 ^Test passed && execute if loaded 2236 99 2237 if loaded 2257 106 2248
+cmd fill 2236 99 2237 2257 99 2248 minecraft:stone
+cmd fill 2236 100 2237 2257 106 2248 minecraft:air
+cmd setblock 2239 102 2244 create:crushing_wheel[axis=z]
+cmd setblock 2241 102 2244 create:crushing_wheel[axis=z]
+cmd setblock 2239 102 2243 create:creative_motor[facing=south]
+cmd setblock 2241 102 2243 create:creative_motor[facing=south]
+cmd setblock 2240 101 2244 create:depot
+await-cmd 15 Speed= && kinetics 2239 102 2243
+await-cmd 15 Speed= && kinetics 2241 102 2243
+cmd kinetics 2239 102 2243 -128
+cmd kinetics 2241 102 2243 128
+await-cmd 10 ^Test passed && execute if block 2240 102 2244 create:crushing_wheel_controller[facing=down,valid=true]
+cmd tp tester 2240.5 101 2242.5
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:stone 64
+bot use 2240 101 2244
+await-cmd 8 block data: "minecraft:stone"$ && data get block 2240 101 2244 HeldItem.Item.id
+cmd summon minecraft:item 2240.5 104 2244.5 {Item:{id:"create:ochrum",count:64},PickupDelay:32767s}
+await-cmd 20 following block data: .*create:crushed_raw_gold && data get block 2240 102 2244 Inventory.Items
+await-cmd 20 following block data: .*minecraft:gold_nugget && data get block 2240 102 2244 Inventory.Items
+await-cmd 20 following block data: .*createaddition:electrum_nugget && data get block 2240 102 2244 Inventory.Items
+cmd setblock 2246 102 2244 create:crushing_wheel[axis=z]
+cmd setblock 2248 102 2244 create:crushing_wheel[axis=z]
+cmd setblock 2246 102 2243 create:creative_motor[facing=south]
+cmd setblock 2248 102 2243 create:creative_motor[facing=south]
+cmd setblock 2247 101 2244 create:depot
+await-cmd 15 Speed= && kinetics 2246 102 2243
+await-cmd 15 Speed= && kinetics 2248 102 2243
+cmd kinetics 2246 102 2243 -128
+cmd kinetics 2248 102 2243 128
+await-cmd 10 ^Test passed && execute if block 2247 102 2244 create:crushing_wheel_controller[facing=down,valid=true]
+cmd tp tester 2247.5 101 2242.5
+cmd item replace entity tester weapon.mainhand with minecraft:stone 64
+bot use 2247 101 2244
+await-cmd 8 block data: "minecraft:stone"$ && data get block 2247 101 2244 HeldItem.Item.id
+cmd summon minecraft:item 2247.5 104 2244.5 {Item:{id:"create:cut_ochrum",count:64},PickupDelay:32767s}
+await-cmd 20 following block data: .*create:crushed_raw_gold && data get block 2247 102 2244 Inventory.Items
+await-cmd 20 following block data: .*minecraft:gold_nugget && data get block 2247 102 2244 Inventory.Items
+await-cmd 20 following block data: .*createaddition:electrum_nugget && data get block 2247 102 2244 Inventory.Items
+cmd setblock 2253 102 2244 create:crushing_wheel[axis=z]
+cmd setblock 2255 102 2244 create:crushing_wheel[axis=z]
+cmd setblock 2253 102 2243 create:creative_motor[facing=south]
+cmd setblock 2255 102 2243 create:creative_motor[facing=south]
+cmd setblock 2254 101 2244 create:depot
+await-cmd 15 Speed= && kinetics 2253 102 2243
+await-cmd 15 Speed= && kinetics 2255 102 2243
+cmd kinetics 2253 102 2243 -128
+cmd kinetics 2255 102 2243 128
+await-cmd 10 ^Test passed && execute if block 2254 102 2244 create:crushing_wheel_controller[facing=down,valid=true]
+cmd tp tester 2254.5 101 2242.5
+cmd item replace entity tester weapon.mainhand with minecraft:stone 64
+bot use 2254 101 2244
+await-cmd 8 block data: "minecraft:stone"$ && data get block 2254 101 2244 HeldItem.Item.id
+cmd summon minecraft:item 2254.5 104 2244.5 {Item:{id:"create:cut_tuff",count:64},PickupDelay:32767s}
+await-cmd 20 following block data: .*minecraft:gold_nugget && data get block 2254 102 2244 Inventory.Items
+await-cmd 20 following block data: .*createaddition:electrum_nugget && data get block 2254 102 2244 Inventory.Items
+cmd save-all flush
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2247.5 101 2242.5
+await-cmd 30 ^Test passed && execute if loaded 2236 99 2237 if loaded 2257 106 2248
+await-cmd 10 following block data: .*create:crushed_raw_gold && data get block 2240 102 2244 Inventory.Items
+await-cmd 10 following block data: .*minecraft:gold_nugget && data get block 2240 102 2244 Inventory.Items
+await-cmd 10 following block data: .*createaddition:electrum_nugget && data get block 2240 102 2244 Inventory.Items
+await-cmd 10 following block data: .*create:crushed_raw_gold && data get block 2247 102 2244 Inventory.Items
+await-cmd 10 following block data: .*minecraft:gold_nugget && data get block 2247 102 2244 Inventory.Items
+await-cmd 10 following block data: .*createaddition:electrum_nugget && data get block 2247 102 2244 Inventory.Items
+await-cmd 10 following block data: .*minecraft:gold_nugget && data get block 2254 102 2244 Inventory.Items
+await-cmd 10 following block data: .*createaddition:electrum_nugget && data get block 2254 102 2244 Inventory.Items
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
