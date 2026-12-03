@@ -28,6 +28,19 @@ fn decode_managed_access(value: u8) -> Option<(super::SlotAccess, u8)> {
 type WeakView = Weak<Mutex<Option<State>>>;
 static VIEWS: LazyLock<Mutex<HashMap<InventoryId, WeakView>>> = LazyLock::new(Mutex::default);
 
+pub(super) fn is_open_view(
+    handler: &dyn pumpkin_inventory::screen_handler::ScreenHandler,
+    id: InventoryId,
+) -> bool {
+    let Some(screen) = handler.as_any().downcast_ref::<ManagedScreen>() else {
+        return false;
+    };
+    lock(&VIEWS)
+        .get(&id)
+        .and_then(Weak::upgrade)
+        .is_some_and(|view| screen.is_view_of(&view))
+}
+
 fn view(id: InventoryId) -> View {
     let mut views = lock(&VIEWS);
     views.retain(|_, view| view.strong_count() != 0);
@@ -678,7 +691,220 @@ unsafe extern "C" fn commit_external(
 #[cfg(test)]
 mod tests {
     use super::{Arc, ItemStack, Mutex, State, View, apply_mutation, lock};
-    use pumpkin_inventory::native_menu::SlotAccess;
+    use pumpkin_data::{
+        data_component_impl::EquipmentSlot, item::Item, screen::WindowType, sound::Sound,
+        statistic::StatisticCategory,
+    };
+    use pumpkin_inventory::{
+        entity_equipment::EntityEquipment,
+        native_menu::{MenuInventory, NativeMenu, SlotAccess},
+        player::player_inventory::PlayerInventory,
+        screen_handler::{InventoryPlayer, ScreenHandler},
+    };
+    use pumpkin_protocol::java::client::play::{
+        CSetContainerContent, CSetContainerProperty, CSetContainerSlot, CSetCursorItem,
+        CSetPlayerInventory, CSetSelectedSlot,
+    };
+
+    struct CursorPlayer(Arc<PlayerInventory>);
+
+    impl InventoryPlayer for CursorPlayer {
+        fn as_any(&self) -> &dyn std::any::Any {
+            self
+        }
+
+        fn get_inventory(&self) -> Arc<PlayerInventory> {
+            Arc::clone(&self.0)
+        }
+
+        fn drop_item(&self, _: ItemStack, _: bool) {}
+        fn has_infinite_materials(&self) -> bool {
+            false
+        }
+        fn is_creative(&self) -> bool {
+            false
+        }
+        fn experience_level(&self) -> i32 {
+            0
+        }
+        fn add_experience_levels(&self, _: i32) {}
+        fn enchantment_seed(&self) -> i32 {
+            0
+        }
+        fn set_enchantment_seed(&self, _: i32) {}
+        fn enqueue_inventory_packet(&self, _: &CSetContainerContent, _: Option<WindowType>) {}
+        fn enqueue_slot_packet(&self, _: &CSetContainerSlot, _: Option<WindowType>, _: usize) {}
+        fn enqueue_cursor_packet(&self, _: &CSetCursorItem) {}
+        fn enqueue_property_packet(&self, _: &CSetContainerProperty, _: Option<WindowType>) {}
+        fn enqueue_slot_set_packet(&self, _: &CSetPlayerInventory) {}
+        fn enqueue_set_held_item_packet(&self, _: &CSetSelectedSlot) {}
+        fn enqueue_equipment_change(&self, _: &EquipmentSlot, _: &ItemStack) {}
+        fn award_experience(&self, _: i32) {}
+        fn increment_stat(&self, _: StatisticCategory, _: i32, _: i32) {}
+        fn play_block_sound(&self, _: Sound, _: f32) {}
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn cursor_lookup_requires_the_exact_legacy_or_managed_view() {
+        use super::super::{INVENTORIES, LiveInventory, cursor_for_view, legacy_inventory};
+        use super::{ManagedScreen, Rule, VIEWS, view};
+
+        let player = CursorPlayer(Arc::new(PlayerInventory::new(
+            Arc::new(Mutex::new(EntityEquipment::new())),
+            Arc::default(),
+        )));
+        let world = uuid::Uuid::new_v4();
+        let legacy_id = (world, 1, 1);
+        let managed_id = (world, 2, 1);
+        let wrong_id = (world, 2, 2);
+        let access = SlotAccess {
+            take: true,
+            insert: true,
+        };
+        let slots = Arc::new(MenuInventory::new(vec![ItemStack::EMPTY.clone(); 9]).unwrap());
+        let legacy_view = Arc::new(Mutex::new(Some(LiveInventory {
+            slots: Arc::clone(&slots),
+            controls: 0,
+        })));
+        lock(&INVENTORIES).insert(legacy_id, Arc::downgrade(&legacy_view));
+        let legacy =
+            NativeMenu::new(1, &player, slots, vec![access; 9], Arc::new(|_, _| true)).unwrap();
+
+        let managed_view = view(managed_id);
+        let wrong_view = view(wrong_id);
+        for view in [&managed_view, &wrong_view] {
+            *lock(view) = Some(State {
+                stacks: vec![ItemStack::EMPTY.clone(); 9],
+                access: vec![access; 9],
+                policies: vec![0; 9],
+                controls: 0,
+                wide: None,
+            });
+        }
+        let accepts: Arc<Rule> = Arc::new(|_, _| true);
+        let managed = ManagedScreen::new(
+            2,
+            &player,
+            managed_view,
+            Arc::new(|_| true),
+            Vec::new(),
+            &accepts,
+            Arc::new(|_| 0),
+            &[0; 9],
+            Arc::new(|_, _, _, _| true),
+            Arc::new(|_, _| true),
+            None,
+        )
+        .unwrap();
+        let lookup = |screen: &dyn ScreenHandler, id| {
+            cursor_for_view(screen, id, legacy_inventory(id).as_ref())
+        };
+        for (screen, id) in [
+            (&legacy as &dyn ScreenHandler, legacy_id),
+            (&managed as &dyn ScreenHandler, managed_id),
+        ] {
+            assert!(lookup(screen, id).unwrap().is_empty());
+            let held = ItemStack::new(3, &Item::DIAMOND);
+            *lock(&screen.get_behaviour().cursor_stack) = held.clone();
+            assert!(lookup(screen, id).unwrap().are_equal(&held));
+            assert!(lookup(screen, wrong_id).is_none());
+            assert!(lookup(screen, (uuid::Uuid::nil(), id.1, id.2)).is_none());
+        }
+        assert!(lookup(&legacy, managed_id).is_none());
+        assert!(lookup(&managed, legacy_id).is_none());
+        lock(&INVENTORIES).remove(&legacy_id);
+        lock(&VIEWS).remove(&managed_id);
+        lock(&VIEWS).remove(&wrong_id);
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn same_view_player_sync_defers_until_guarded_mutation_commits() {
+        use super::{ManagedScreen, Rule};
+        use crate::player_transactions::fixture_compare_slot;
+        use pumpkin_inventory::inventory::Inventory;
+
+        let player = CursorPlayer(Arc::new(PlayerInventory::new(
+            Arc::new(Mutex::new(EntityEquipment::new())),
+            Arc::default(),
+        )));
+        let access = SlotAccess {
+            take: true,
+            insert: true,
+        };
+        let before = ItemStack::new(20, &Item::IRON_INGOT);
+        let after = ItemStack::new(28, &Item::IRON_INGOT);
+        let container_before = ItemStack::new(8, &Item::IRON_INGOT);
+        player.0.set_stack(0, before.clone());
+        let mut stacks = vec![ItemStack::EMPTY.clone(); 9];
+        stacks[0] = container_before.clone();
+        let view: View = Arc::new(Mutex::new(Some(State {
+            stacks,
+            access: vec![access; 9],
+            policies: vec![0; 9],
+            controls: 0,
+            wide: None,
+        })));
+        let accepts: Arc<Rule> = Arc::new(|_, _| true);
+        let mut screen = ManagedScreen::new(
+            1,
+            &player,
+            Arc::clone(&view),
+            Arc::new(|_| true),
+            Vec::new(),
+            &accepts,
+            Arc::new(|_| 0),
+            &[0; 9],
+            Arc::new(|_, _, _, _| true),
+            Arc::new(|_, _| true),
+            None,
+        )
+        .unwrap();
+        let player_slot = screen.get_behaviour().slots[9..]
+            .iter()
+            .position(|slot| slot.get_index() == 0)
+            .unwrap()
+            + 9;
+        let empty = vec![ItemStack::EMPTY.clone(); 9];
+        assert!(!apply_mutation(
+            &view,
+            empty.clone(),
+            vec![access; 9],
+            vec![0; 9],
+            None,
+            || fixture_compare_slot(&player.0, 0, after.clone(), after.clone())
+        ));
+        assert!(player.0.get_stack(0).are_equal(&before));
+        assert!(lock(&view).as_ref().unwrap().stacks[0].are_equal(&container_before));
+
+        assert!(apply_mutation(
+            &view,
+            empty,
+            vec![access; 9],
+            vec![0; 9],
+            None,
+            || {
+                if !fixture_compare_slot(&player.0, 0, before, after.clone()) {
+                    return false;
+                }
+                screen.send_content_updates();
+                assert!(
+                    screen.get_behaviour().slots[0]
+                        .get_stack()
+                        .are_equal(&container_before)
+                );
+                true
+            }
+        ));
+        screen.send_content_updates();
+        assert!(screen.get_behaviour().slots[0].get_stack().is_empty());
+        assert!(
+            screen.get_behaviour().slots[player_slot]
+                .get_stack()
+                .are_equal(&after)
+        );
+    }
 
     #[test]
     fn logical_slot_downgrade_is_rejected_before_persistence() {
