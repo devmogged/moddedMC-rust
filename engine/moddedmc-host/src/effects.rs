@@ -1331,6 +1331,14 @@ unsafe extern "C" fn experience_orb_value(raw: abi::EntityRef) -> u32 {
         .map_or(0, ExperienceOrbEntity::pickup_value)
 }
 
+unsafe extern "C" fn absorb_experience_orb(raw: abi::EntityRef, expected: u32) -> bool {
+    use pumpkin_core::entity::experience_orb::ExperienceOrbEntity;
+    // SAFETY: entity is borrowed for this call.
+    unsafe { crate::content::entity(raw) }
+        .and_then(|entity| entity.cast_any().downcast_ref::<ExperienceOrbEntity>())
+        .is_some_and(|orb| orb.try_absorb(expected))
+}
+
 struct CustomExplosion {
     immune: HashSet<u32>,
     protected: HashSet<i32>,
@@ -1584,11 +1592,81 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     projectile_left_owner,
     projectile_can_hit,
     ignite_at,
+    absorb_experience_orb,
 };
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn absorb_experience_orb_rejects_stale_and_mismatched_values()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{
+            data::VanillaData,
+            entity::{Entity, experience_orb::ExperienceOrbEntity},
+        };
+        use pumpkin_data::entity::EntityType;
+        use pumpkin_util::math::vector3::Vector3;
+
+        let root = std::env::temp_dir().join(format!("mmc-orb-absorb-{}", uuid::Uuid::new_v4()));
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()?;
+        runtime.block_on(async {
+            let server = Server::new(
+                BasicConfiguration {
+                    default_level_name: root.join("world").to_string_lossy().into_owned(),
+                    allow_nether: false,
+                    allow_end: false,
+                    ..Default::default()
+                },
+                AdvancedConfiguration::default(),
+                TelemetryConfig::default(),
+                VanillaData::default(),
+                vec![],
+            )
+            .await?;
+            let world = server.worlds.load().first().cloned().ok_or("No world")?;
+            let orb = Arc::new(ExperienceOrbEntity::new(
+                Entity::new(
+                    world.clone(),
+                    Vector3::new(0.0, 64.0, 0.0),
+                    &EntityType::EXPERIENCE_ORB,
+                ),
+                7,
+            ));
+            assert!(world.add_entity_silent(orb.clone()));
+            let base: &dyn EntityBase = orb.as_ref();
+            let raw = (&raw const base).cast();
+            // SAFETY: the borrowed orb stays alive for each call.
+            assert!(!unsafe { absorb_experience_orb(raw, 7) });
+            // SAFETY: null is an accepted invalid entity reference.
+            assert!(!unsafe { absorb_experience_orb(std::ptr::null(), 7) });
+            for _ in 0..3 {
+                orb.tick(orb.as_ref(), &server);
+            }
+            // SAFETY: the Arc retains the entity even after removal.
+            assert_eq!(unsafe { experience_orb_value(raw) }, 7);
+            // SAFETY: raw borrows the retained entity for the call.
+            assert!(!unsafe { absorb_experience_orb(raw, 6) });
+            // SAFETY: raw borrows the retained entity for the call.
+            assert!(unsafe { absorb_experience_orb(raw, 7) });
+            // SAFETY: the Arc retains the removed entity.
+            assert_eq!(unsafe { experience_orb_value(raw) }, 0);
+            // SAFETY: the Arc retains the removed entity.
+            assert!(!unsafe { absorb_experience_orb(raw, 7) });
+            assert!(orb.get_entity().is_removed());
+            assert!(world.get_entity_by_id(orb.get_entity().entity_id).is_none());
+            drop(orb);
+            server.shutdown().await;
+            Ok::<_, Box<dyn std::error::Error>>(())
+        })?;
+        drop(runtime);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
 
     #[test]
     fn mob_explosions_reject_unbounded_or_nonfinite_power() {
