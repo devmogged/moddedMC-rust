@@ -1513,6 +1513,10 @@ pub struct BlockWorldV1 {
         *mut StructureBounds,
         usize,
     ) -> i32,
+    /// Conditional loaded block replacement, including across block types, then optional game event.
+    /// Empty event means none; source -1 means no entity.
+    pub compare_transition:
+        unsafe extern "C" fn(WorldRef, BlockUpdate, u32, Str, Vec3, i32) -> bool,
 }
 
 /// Inclusive integer block bounds of a structure start or piece.
@@ -1645,7 +1649,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, structure_bounds_at) + size_of::<usize>()
+            offset_of!(BlockWorldV1, compare_transition) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -1665,6 +1669,7 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, lectern_book_snapshot), 568);
         assert_eq!(offset_of!(BlockWorldV1, compare_lectern_book), 576);
         assert_eq!(offset_of!(BlockWorldV1, structure_bounds_at), 584);
+        assert_eq!(offset_of!(BlockWorldV1, compare_transition), 592);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);

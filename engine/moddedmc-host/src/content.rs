@@ -234,6 +234,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     lectern_book_snapshot,
     compare_lectern_book,
     structure_bounds_at,
+    compare_transition,
 };
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
@@ -875,6 +876,85 @@ unsafe extern "C" fn compare_state(raw: WorldRef, pos: Pos, expected: u32, next:
             |current| current == expected,
         )
         .is_some()
+}
+
+unsafe extern "C" fn compare_transition(
+    raw: WorldRef,
+    update: BlockUpdate,
+    expected: u32,
+    event: Str,
+    position: abi::Vec3,
+    source: i32,
+) -> bool {
+    // SAFETY: the world handle is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return false;
+    };
+    // SAFETY: the event bytes are borrowed for this call.
+    let Ok(event) = std::str::from_utf8(unsafe { event.bytes() }) else {
+        return false;
+    };
+    compare_transition_in_world(&world, update, expected, event, position, source)
+}
+
+pub fn compare_transition_in_world(
+    world: &Arc<World>,
+    update: BlockUpdate,
+    expected: u32,
+    event: &str,
+    abi::Vec3([x, y, z]): abi::Vec3,
+    source: i32,
+) -> bool {
+    use pumpkin_core::world::game_event::GameEventContext;
+    use pumpkin_data::game_event::GameEvent;
+
+    let (Some(expected), Some(next), Some(flags)) = (
+        BlockStateId::from_runtime_id(expected),
+        BlockStateId::from_runtime_id(update.state),
+        native_write_flags(update.flags),
+    ) else {
+        return false;
+    };
+    if expected == next {
+        return false;
+    }
+    let event = if event.is_empty() {
+        None
+    } else {
+        let Some(kind) = GameEvent::from_name(event) else {
+            return false;
+        };
+        if ![x, y, z].into_iter().all(f64::is_finite) {
+            return false;
+        }
+        let source = if source == -1 {
+            None
+        } else {
+            let Some(entity) = world.get_entity_by_id(source) else {
+                return false;
+            };
+            Some(entity)
+        };
+        Some((kind, source))
+    };
+    if world
+        .set_block_state_if(&block_pos(update.position), next, flags, |current| {
+            current == expected
+        })
+        .is_none()
+    {
+        return false;
+    }
+    if let Some((kind, source)) = event {
+        world.emit_game_event_with_context(
+            kind.name(),
+            Vector3::new(x, y, z),
+            &GameEventContext {
+                source_entity: source.as_deref(),
+            },
+        );
+    }
+    true
 }
 
 unsafe extern "C" fn dimension_id(raw: WorldRef) -> Str {
@@ -5439,6 +5519,22 @@ pub fn shared(world: &World) -> Option<Arc<World>> {
         .cloned()
 }
 
+fn native_write_flags(flags: u8) -> Option<BlockFlags> {
+    if flags & !(abi::UPDATE_ALL | abi::UPDATE_MOVED | abi::UPDATE_KNOWN_SHAPE) != 0 {
+        return None;
+    }
+    let mut native = BlockFlags::from_bits(u32::from(flags & abi::UPDATE_ALL))?;
+    if flags & abi::UPDATE_MOVED != 0 {
+        native |= BlockFlags::MOVED
+            | BlockFlags::SKIP_DROPS
+            | BlockFlags::SKIP_BLOCK_ENTITY_REPLACED_CALLBACK;
+    }
+    if flags & abi::UPDATE_KNOWN_SHAPE != 0 {
+        native |= BlockFlags::UPDATE_KNOWN_SHAPE;
+    }
+    Some(native)
+}
+
 unsafe extern "C" fn write(raw: WorldRef, updates: *const BlockUpdate, count: usize) -> usize {
     if count > MAX_BATCH || updates.is_null() {
         return 0;
@@ -5454,24 +5550,7 @@ unsafe extern "C" fn write(raw: WorldRef, updates: *const BlockUpdate, count: us
         .map(|update| {
             let pos = block_pos(update.position);
             let state = BlockStateId::from_runtime_id(update.state)?;
-            if update.flags
-                & !(abi::UPDATE_ALL
-                    | abi::UPDATE_MOVED
-                    | abi::UPDATE_KNOWN_SHAPE
-                    | abi::UPDATE_FROM_NEIGHBOR_SHAPES)
-                != 0
-            {
-                return None;
-            }
-            let mut flags = BlockFlags::from_bits(u32::from(update.flags & abi::UPDATE_ALL))?;
-            if update.flags & abi::UPDATE_MOVED != 0 {
-                flags |= BlockFlags::MOVED
-                    | BlockFlags::SKIP_DROPS
-                    | BlockFlags::SKIP_BLOCK_ENTITY_REPLACED_CALLBACK;
-            }
-            if update.flags & abi::UPDATE_KNOWN_SHAPE != 0 {
-                flags |= BlockFlags::UPDATE_KNOWN_SHAPE;
-            }
+            let flags = native_write_flags(update.flags & !abi::UPDATE_FROM_NEIGHBOR_SHAPES)?;
             world.get_block_state_id_if_loaded(&pos)?;
             let resolve_shape = update.flags & abi::UPDATE_FROM_NEIGHBOR_SHAPES != 0;
             Some((pos, state, flags, resolve_shape))
