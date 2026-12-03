@@ -94,6 +94,20 @@ The first run incorrectly inspected immutable defaults in saved stack NBT;
 the second had a duplicate ravager target. Both fixture errors were corrected.
 Epic rarity and original model/tooltip presentation still need a graphical
 client; the component test checks the encoded defaults.
+The Anchor Handle uses the release's iron sword tier and separate +5/-3
+mainhand attack-damage modifiers, with `anchor_handle.txt` accepting independent
+damage and speed multipliers. The original 600-tick smelting recipe produces
+one Molten Metal Ingot and specifies one experience. Fresh/restart scenario
+`run/w9-legendary-anchor-handle-v2/scenario.log` verified default 3 damage,
+4 speed, iron ingot repair from 100 to 38 wear, smelting, persisted output
+and held stack, and breakage at 250 wear. The configured scenario
+`run/w9-legendary-anchor-handle-config-v1/scenario.log` verified 9.5 damage,
+4 speed and independent Knight's Sword attributes across restart. Both passed
+on server `708ecbb610b4`, package SHA-256
+`9C35BA245089184B1A2F3ACDF286DD6E79A13922CD1D7C695084959C7BD1DFBA`.
+The first wear fixture spawned a hostile mob in peaceful difficulty; v2
+corrected that setup. Original model, exact furnace XP collection and
+NeoForge primary-enchantment override remain to be checked.
 `chorus_blade.rs`: source Chorus Blade 10-candidate short-range teleport,
 60-tick cooldown, Enderman sound and VOID-tier sword. It uses generic
 `InteractionExtension::ImmediateItemUse`, `EntitiesExtension::Player` and
