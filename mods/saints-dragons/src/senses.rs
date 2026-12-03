@@ -2406,37 +2406,6 @@ fn catch_intersects(
     (0..3).all(|i| min[i] - margin[i] < rider_max[i] && max[i] + margin[i] > rider_min[i])
 }
 
-/// Relative sweep used by perception to detect passing projectiles.
-fn swept_catch(
-    min: [f64; 3],
-    max: [f64; 3],
-    rider_min: [f64; 3],
-    rider_max: [f64; 3],
-    relative: [f64; 3],
-    margin: [f64; 3],
-) -> bool {
-    let mut entry: f64 = 0.0;
-    let mut exit: f64 = 1.0;
-    for i in 0..3 {
-        let low = min[i] - margin[i] - rider_max[i];
-        let high = max[i] + margin[i] - rider_min[i];
-        if relative[i].abs() < 1e-9 {
-            if low > 0.0 || high < 0.0 {
-                return false;
-            }
-        } else {
-            let a = low / relative[i];
-            let b = high / relative[i];
-            entry = entry.max(a.min(b));
-            exit = exit.min(a.max(b));
-            if entry > exit {
-                return false;
-            }
-        }
-    }
-    true
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
