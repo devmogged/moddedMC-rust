@@ -173,6 +173,15 @@ The runner applies `idmap` to whole resource IDs in oracle console commands
 and exact JSON argument values (including `assert_result` expectations),
 while retaining the reference's actual observed IDs in its report.
 
+Released Create 6.0.10 suppresses its kinetic render speed when the server is
+frozen, including during explicit tick stepping. The graphical fixture opts
+into a bounded wall-clock visual window with `live 120000` and closes it with
+`freeze`. Both isolated servers run normally during this window; the report
+records the actual live tick counts, which need not match. Client commands
+are deadline-limited and failures trigger cleanup. Frozen steps outside the
+window still require exact game-clock advancement. Headless scenarios cannot
+use live windows.
+
 The subject and reference reports are retained separately under
 `target/client-differential/subject` and `target/client-differential/reference`.
 The graphical runner uses compact scenario and run directory names to leave

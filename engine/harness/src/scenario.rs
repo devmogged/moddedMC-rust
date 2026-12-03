@@ -42,6 +42,8 @@ pub enum Action {
     Expect(Regex),
     Probe(String),
     Client(ClientAction),
+    Live(u64),
+    Freeze,
     Restart,
     Stop,
 }
@@ -97,6 +99,7 @@ struct Parser {
     explicit_rules: bool,
     started: bool,
     stopped: bool,
+    live: bool,
     bots: BTreeSet<String>,
     snapshots: BTreeSet<String>,
     steps: Vec<Step>,
@@ -168,6 +171,9 @@ impl Parser {
         if !self.started && verb != "start" {
             return self.setup(verb, rest);
         }
+        if self.live && matches!(verb, "live" | "tick" | "client-step" | "restart" | "stop") {
+            return Err("freeze the live visual window before this step".into());
+        }
         let action = match verb {
             "start" if !self.started && rest.is_empty() => {
                 if self.area.is_none() {
@@ -206,6 +212,19 @@ impl Parser {
             }
             "bot" => self.bot(rest)?,
             "client" if self.client_mode => Action::Client(client_action(rest, 0)?),
+            "live" if self.client_mode => {
+                let timeout = rest
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|n| (1..=120_000).contains(n))
+                    .ok_or("live requires a timeout of 1 to 120000 milliseconds")?;
+                self.live = true;
+                Action::Live(timeout)
+            }
+            "freeze" if self.client_mode && self.live && rest.is_empty() => {
+                self.live = false;
+                Action::Freeze
+            }
             "client-step" if self.client_mode => {
                 let (count, action) = split(rest);
                 let count = count
@@ -678,6 +697,28 @@ fn uncomment(raw: &str) -> (&str, &str) {
 #[cfg(test)]
 mod client_tests {
     use super::{Action, parse, parse_client};
+
+    #[test]
+    fn live_windows_are_explicit_bounded_and_balanced() {
+        let source = |body: &str| {
+            format!("area 0 -64 0 0 319 0\nstart\n{body}\nprobe time query gametime\nstop\n")
+        };
+        let valid = source("live 120000\nclient wait_ticks {\"ticks\":20}\nfreeze\ntick 1");
+        assert!(parse_client(&valid).is_ok());
+        assert!(parse(&valid).is_err());
+        for invalid in [
+            "live 0",
+            "live 120001",
+            "live 1000",
+            "freeze",
+            "live 1000\nlive 1000\nfreeze",
+            "live 1000\ntick 1\nfreeze",
+            "live 1000\nclient-step 1 wait_ticks\nfreeze",
+            "live 1000\nrestart\nfreeze",
+        ] {
+            assert!(parse_client(&source(invalid)).is_err(), "{invalid}");
+        }
+    }
 
     #[test]
     fn client_steps_are_opt_in_and_keep_server_tick_metadata_separate() {

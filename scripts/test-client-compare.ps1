@@ -11,7 +11,9 @@ $lines = @(
     'client assert_render_state_changes {}',
     'client assert_result {"pointer":"/observed_change","equals":true}',
     'client read_screen',
-    'client screenshot {"name":"test","hide_hud":true}'
+    'client screenshot {"name":"test","hide_hud":true}',
+    'live 1000',
+    'freeze'
 )
 [IO.File]::WriteAllLines($scenario, $lines)
 $paths = @{}
@@ -34,7 +36,9 @@ foreach ($side in @('subject','reference')) {
         @{line=3;step=$lines[2];status='PASS';result=@{observed_change=$true}},
         @{line=4;step=$lines[3];status='PASS';result=$true},
         @{line=5;step=$lines[4];status='PASS';result=@{title='Toolbox';container_id=1;slots=@(@{item='minecraft:iron_ingot';count=5});cursor=@{item='minecraft:air';count=0}}},
-        @{line=6;step=$lines[5];status='PASS';result=@{path='screenshots/test.png';hide_hud=$true;terrain=@{ready=$true};camera=@{pos=@(0.5,151.62,-3.5);yaw=0;pitch=15.64}}}
+        @{line=6;step=$lines[5];status='PASS';result=@{path='screenshots/test.png';hide_hud=$true;terrain=@{ready=$true};camera=@{pos=@(0.5,151.62,-3.5);yaw=0;pitch=15.64}}},
+        @{line=7;step=$lines[6];status='PASS';result=@{timeout_ms=1000}},
+        @{line=8;step=$lines[7];status='PASS';result=@{live_ticks=if ($side -eq 'subject') {10} else {15}}}
     )
     @{scenario=$scenario;directory=$dir;status='PASS';steps=$steps;artifacts=@('client/screenshots/test.png');metrics=@{}} | ConvertTo-Json -Depth 15 | Set-Content -LiteralPath $paths[$side] -Encoding UTF8
 }
@@ -49,6 +53,10 @@ function Save-Report($Report, [string]$Side) {
 $pass = Test-Compare 2
 if ($pass.status -ne 'MANUAL_REVIEW' -or $pass.semantic_status -ne 'PASS' -or !$pass.frames[0].within_tolerance -or $pass.frames[0].mean_absolute_rgb -ne 0) { throw 'Equal evidence did not compare' }
 $reference = Get-Content $paths.reference -Raw | ConvertFrom-Json
+$reference.steps[6].result.live_ticks = 0; Save-Report $reference reference
+$bad = Test-Compare 1
+if (($bad.comparisons | Where-Object command -eq 'freeze').match) { throw 'Empty live window passed' }
+$reference.steps[6].result.live_ticks = 15; Save-Report $reference reference
 $reference.steps[0].result.model = 'create:block/cogwheel'; Save-Report $reference reference
 $bad = Test-Compare 1
 if ($bad.comparisons[0].match) { throw 'Wrong model passed' }

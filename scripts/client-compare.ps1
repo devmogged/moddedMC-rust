@@ -163,7 +163,7 @@ if ($native.status -ne 'PASS' -or $java.status -ne 'PASS') {
 if (@($native.steps).Count -ne @($java.steps).Count) { $errors += 'Step counts differ' }
 $expectedLines = @()
 for ($i=0; $i -lt $scenarioLines.Count; $i++) {
-    if ($scenarioLines[$i].Trim() -match '^(start|stop|restart|cmd|probe|expect|tick|client|client-step)(?:\s|$)') { $expectedLines += ($i+1) }
+    if ($scenarioLines[$i].Trim() -match '^(start|stop|restart|cmd|probe|expect|tick|client|client-step|live|freeze)(?:\s|$)') { $expectedLines += ($i+1) }
 }
 if ((@($native.steps.line) -join ',') -ne ($expectedLines -join ',') -or (@($java.steps.line) -join ',') -ne ($expectedLines -join ',')) { $errors += 'Reports do not cover every executable scenario line exactly once' }
 $limit = [Math]::Min(@($native.steps).Count,@($java.steps).Count)
@@ -172,6 +172,12 @@ for ($i=0; $i -lt $limit; $i++) {
     if ($a.line -ne $b.line -or $a.step -cne $b.step) { $errors += "Step identity differs at index $i"; continue }
     if ($a.line -lt 1 -or $a.line -gt $scenarioLines.Count -or $a.step -cne $scenarioLines[$a.line-1].Trim()) { $errors += "Retained step no longer matches scenario at line $($a.line)"; continue }
     if ($a.status -ne 'PASS' -or $b.status -ne 'PASS') { $errors += "Step $($a.line): subject=$($a.status), reference=$($b.status)"; continue }
+    if ($a.step -ceq 'freeze') {
+        $same = ($a.result.live_ticks -gt 0 -and $b.result.live_ticks -gt 0)
+        $comparisons += [ordered]@{line=$a.line;command='freeze';match=[bool]$same;detail=@{subject_live_ticks=$a.result.live_ticks;reference_live_ticks=$b.result.live_ticks}}
+        if (!$same) { $errors += "Missing positive live tick counts at line $($a.line)" }
+        continue
+    }
     if ($a.step -notmatch '^client(?:-step\s+\d+)?\s+(\w+)') { continue }
     $command=$Matches[1]; $same=$true; $detail=$null
     switch ($command) {

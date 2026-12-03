@@ -6,6 +6,9 @@ properties gamemode=creative
 idmap create:moddedmc/display/shaft/2 create:block/shaft
 idmap create:moddedmc/display/cogwheel/2 create:block/cogwheel
 start
+# Released Create reports zero rendered speed whenever the game is frozen,
+# even during tick stepping. Observe rotation in a bounded live window.
+live 120000
 cmd time set noon
 cmd weather clear
 cmd fill -6 150 -6 6 155 6 minecraft:air
@@ -14,7 +17,6 @@ cmd setblock -1 150 0 create:creative_motor[facing=east]
 cmd setblock 0 150 0 create:shaft[axis=x]
 cmd setblock 1 150 0 create:cogwheel[axis=x]
 cmd setblock 0 150 -5 create:brown_toolbox[facing=south]
-tick 10
 client join {"timeout_ms":60000}
 # The oracle uses local mod assets, not a server-sent resource pack. Both
 # adapters must observe completion of any pending reload; the model checks
@@ -22,23 +24,23 @@ client join {"timeout_ms":60000}
 client wait_resource_pack {"required":false,"timeout_ms":60000}
 client assert_result {"pointer":"/reload_completed","equals":true}
 client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":15.642243,"timeout_ms":30000}
-client-step 40 wait_ticks {"ticks":40}
+client wait_ticks {"ticks":40}
 client wait_chunks {"timeout_ms":60000}
 client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/display/shaft/2"}
 client assert_model {"pos":[1,150,0],"expected":"create:moddedmc/display/cogwheel/2"}
 client screenshot {"name":"kinetics-before","hide_hud":true,"timeout_ms":60000}
-client-step 25 assert_render_state_changes {"pos":[0,150,0],"property":"rotation","ticks":20}
-client-step 25 assert_render_state_changes {"pos":[1,150,0],"property":"rotation","ticks":20}
+client assert_render_state_changes {"pos":[0,150,0],"property":"rotation","ticks":20}
+client assert_render_state_changes {"pos":[1,150,0],"property":"rotation","ticks":20}
 client screenshot {"name":"kinetics-after","hide_hud":true,"timeout_ms":60000}
 # Actual right-click into the original and native toolbox screens. The menu
 # layout differs, so the comparison sums observed nonempty slots and checks
 # the cursor instead of assuming identical indices for the player's hotbar.
 cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot 5
 cmd gamemode survival TestClient
-client-step 5 hotbar_select {"slot":1}
+client hotbar_select {"slot":1}
 client camera {"pos":[0.5,150,-3.5],"yaw":-180,"pitch":50.659622,"timeout_ms":30000}
-client-step 10 use {"ticks":1}
-client-step 10 wait_ticks {"ticks":10}
+client use {"ticks":1}
+client wait_ticks {"ticks":10}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
 client assert_result {"pointer":"/cursor/count","equals":0}
@@ -46,5 +48,6 @@ client screenshot {"name":"toolbox","hide_hud":true,"timeout_ms":60000}
 client close_screen
 client frame_stats {"frames":120}
 client jvm_stats
+freeze
 client disconnect
 stop

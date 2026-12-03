@@ -157,6 +157,7 @@ struct Run<'a> {
     restarts: usize,
     last: Option<Value>,
     connected: bool,
+    live: Option<Instant>,
 }
 
 impl Run<'_> {
@@ -165,6 +166,9 @@ impl Run<'_> {
         action: &Action,
         metrics: &mut Metrics,
     ) -> Result<(Status, Option<Value>, Option<String>), String> {
+        if self.live.is_some_and(|deadline| Instant::now() >= deadline) {
+            return Err("live visual window exceeded its deadline".into());
+        }
         let result = match action {
             Action::Start => {
                 let mut server = Server::start_at(
@@ -238,6 +242,33 @@ impl Run<'_> {
                 advance(server, &mut self.elapsed, *count)?;
                 None
             }
+            Action::Live(timeout_ms) => {
+                let server = self.server.as_mut().ok_or("server is not running")?;
+                server.verify_clock(self.elapsed)?;
+                self.live = Some(Instant::now() + Duration::from_millis(*timeout_ms));
+                server.require("tick unfreeze", "The game is running normally")?;
+                Some(json!({"timeout_ms": timeout_ms}))
+            }
+            Action::Freeze => {
+                let server = self.server.as_mut().ok_or("server is not running")?;
+                server.require("tick freeze", "The game is frozen")?;
+                if self.live.is_some_and(|deadline| Instant::now() >= deadline) {
+                    return Err("live visual window exceeded its deadline while freezing".into());
+                }
+                let clock = server.settled_frozen_clock()?;
+                let elapsed = clock
+                    .checked_sub(server.origin)
+                    .ok_or("game clock went backwards")?;
+                let live_ticks = elapsed
+                    .checked_sub(self.elapsed)
+                    .ok_or("game clock went backwards")?;
+                self.elapsed = elapsed;
+                self.live = None;
+                if live_ticks == 0 {
+                    return Err("live visual window advanced no server ticks".into());
+                }
+                Some(json!({"live_ticks":live_ticks}))
+            }
             Action::Client(action) => return self.client_step(action, metrics),
             _ => {
                 return Ok((
@@ -285,9 +316,12 @@ impl Run<'_> {
                 )
             });
         }
+        let live = self.live;
         let server = self.server.as_mut().ok_or("server is not running")?;
         let client = self.client.as_mut().ok_or("client is not running")?;
-        server.verify_clock(self.elapsed)?;
+        if live.is_none() {
+            server.verify_clock(self.elapsed)?;
+        }
         let command = match action.command.as_str() {
             "join" => {
                 args = json!({"host":"127.0.0.1","port":server.port});
@@ -308,15 +342,28 @@ impl Run<'_> {
             }
             command => command,
         };
-        let reply = client
-            .wire
-            .request_with(command, &args, action.timeout_ms, || {
-                if action.server_ticks != 0 {
-                    advance(server, &mut self.elapsed, action.server_ticks)?;
-                }
-                Ok(())
-            })?;
-        server.verify_clock(self.elapsed)?;
+        // A composite camera/teleport command may consume part of the window.
+        // Calculate its remaining budget only after the console fence returns.
+        let timeout_ms = if let Some(deadline) = live {
+            let remaining = deadline
+                .saturating_duration_since(Instant::now())
+                .as_millis() as u64;
+            if remaining == 0 {
+                return Err("live visual window exceeded its deadline".into());
+            }
+            action.timeout_ms.min(remaining)
+        } else {
+            action.timeout_ms
+        };
+        let reply = client.wire.request_with(command, &args, timeout_ms, || {
+            if action.server_ticks != 0 {
+                advance(server, &mut self.elapsed, action.server_ticks)?;
+            }
+            Ok(())
+        })?;
+        if live.is_none() {
+            server.verify_clock(self.elapsed)?;
+        }
         let status = match reply.status.as_str() {
             "PASS" => Status::Pass,
             "FAIL" => Status::Fail,
@@ -471,6 +518,7 @@ pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
         restarts: 0,
         last: None,
         connected: false,
+        live: None,
     };
     let skip = slot.is_err();
     if let Err(error) = &slot {
@@ -544,6 +592,12 @@ fn finish_run(
     report: &mut ClientReport,
     prune: bool,
 ) -> Result<(), String> {
+    if state.live.take().is_some()
+        && let Some(server) = state.server.as_mut()
+        && let Err(error) = server.require("tick freeze", "The game is frozen")
+    {
+        report.error = Some(error);
+    }
     let client_stopped = if let Some(mut client) = state.client.take() {
         match client.stop(&mut report.metrics) {
             Ok(()) => true,
