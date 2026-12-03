@@ -146,6 +146,13 @@ fn weapon_components(
             map([("types", text("#minecraft:is_fire"))]),
         );
     }
+    if profile.id == "chivalrylance" {
+        // LanceItem.java:153-174 (10.18) handles impact wear separately.
+        components.insert(
+            "minecraft:weapon".into(),
+            map([("item_damage_per_attack", Value::Int(0))]),
+        );
+    }
     if profile.block_limit > 0.0 {
         components.insert(
             "minecraft:blocks_attacks".into(),
@@ -828,6 +835,19 @@ mod tests {
         ] {
             assert!(ids.insert(id.to_owned()));
         }
+    }
+
+    #[test]
+    fn only_lances_replace_native_melee_wear() {
+        let id = "magistuarmory:iron_chivalrylance";
+        let (weapon, tier) = weapon_profile(id).unwrap();
+        assert_eq!(
+            weapon_components(id, weapon, tier)["minecraft:weapon"],
+            map([("item_damage_per_attack", Value::Int(0))])
+        );
+        let id = "magistuarmory:iron_stylet";
+        let (weapon, tier) = weapon_profile(id).unwrap();
+        assert!(!weapon_components(id, weapon, tier).contains_key("minecraft:weapon"));
     }
 
     #[test]

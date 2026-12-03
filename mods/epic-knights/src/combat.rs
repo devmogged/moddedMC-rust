@@ -124,8 +124,7 @@ fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
     }
 }
 
-// The attack pipeline wears the original stack after the successful-hit hook.
-// Raise the selected lance on the next inventory tick, as the release does.
+// Raise the selected lance on the next inventory tick.
 pub fn sync_lance(world: World<'_>, player: Entity<'_>) {
     let Some(slot) = player.player_selected_slot() else {
         return;
@@ -326,6 +325,24 @@ struct Pending {
     scale: f32,
     laceration: f32,
     impulse: Option<[f64; 3]>,
+    lance_wear: u32,
+}
+
+// LanceItem.java:153-161 (10.18): armored or blocking victims can consume
+// a substantial fraction of the lance's maximum durability on impact.
+fn lance_wear(
+    armor: f32,
+    blocking: bool,
+    tier: Tier,
+    max_damage: i32,
+    bonus: f32,
+    roll: f64,
+) -> u32 {
+    if blocking || armor >= 9.0 * (tier.bonus + 1.0) {
+        (f64::from(0.6 + bonus / 20.0) * roll * f64::from(max_damage)) as u32
+    } else {
+        1
+    }
 }
 
 // The native pre/post hooks are synchronous on the same thread. Replace the
@@ -399,6 +416,18 @@ fn before_hit(
     }
     let damage = damage + bonus;
     let scale = damage / base.max(f32::EPSILON);
+    let lance_wear = if impulse.is_some() {
+        lance_wear(
+            defenses.armor,
+            target.flags() & moddedmc_api::abi::ENTITY_BLOCKING != 0,
+            tier,
+            weapon.durability(tier),
+            bonus,
+            rand::random::<f64>(),
+        )
+    } else {
+        0
+    };
     PENDING.set(Some(Pending {
         attacker: attacker.id(),
         target: target.id(),
@@ -407,6 +436,7 @@ fn before_hit(
         scale,
         laceration: defenses.remaining(damage * scale),
         impulse,
+        lance_wear,
     }));
     damage + extra_damage(weapon, tier, undead, defenses, damage, scale)
 }
@@ -482,6 +512,17 @@ fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<
         } else {
             push(target);
         }
+        // Native held-item damage provides break handling and creative immunity.
+        // The lance's weapon component disables the normal post-hit wear.
+        if pending.lance_wear > 0
+            && attacker
+                .player_selected_slot()
+                .and_then(|slot| attacker.player_inventory_item(slot))
+                .as_deref()
+                == Some(item)
+        {
+            attacker.player_damage_held_item(pending.lance_wear);
+        }
     }
 }
 
@@ -489,6 +530,20 @@ fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+    #[test]
+    fn lance_impact_wear_uses_material_armor_threshold_and_charge_bonus() {
+        let (weapon, tier) = weapon_profile("magistuarmory:iron_chivalrylance").unwrap();
+        let max = weapon.durability(tier);
+        let threshold = 9.0 * (tier.bonus + 1.0);
+        // LanceItem.java:158-161: threshold is inclusive; blocking is independent.
+        assert_eq!(lance_wear(threshold - 1.0, false, tier, max, 8.0, 0.5), 1);
+        assert_eq!(
+            lance_wear(threshold, false, tier, max, 8.0, 0.5),
+            (max / 2) as u32
+        );
+        assert_eq!(lance_wear(0.0, true, tier, max, 8.0, 0.5), (max / 2) as u32);
+        assert_eq!(lance_wear(threshold, false, tier, max, 0.0, 0.0), 0);
+    }
     #[test]
     fn armor_piercing_uses_the_mitigated_part_of_the_hit() {
         let (weapon, tier) = weapon_profile("magistuarmory:silver_stylet").unwrap();
