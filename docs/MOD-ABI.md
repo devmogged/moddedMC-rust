@@ -1923,3 +1923,38 @@ Clipboard right-click capture writes the released `Row`/`Value` compound under
 the registered key; left-click paste depends on the cancellable attack hook.
 
 moddedmc:archive_item_transfer v3 appends foreign_player_clear after the complete v2 prefix. The synchronous stack predicate returns true on conflict; false from the host means conflict or unavailable evidence. The scan covers live players in all dimensions and persisted offline player inventories and cursors, excluding the specified live entity ID (or -1 for none). Live images supersede disk snapshots. The predicate must not reenter the host. This is an admission check, not a global custody reservation or transaction fence.
+
+### Sided fluid handlers (version 1)
+
+`moddedmc:fluid_handlers` is a separate named C table with the usual size
+header, followed by `query` and `transfer` (no existing ABI offsets change).
+Require it with `services::fluid_handlers::require()`. The SDK exposes
+`tanks(world, pos, face)`, `insert(world, pos, face, fluid, amount, simulate)`
+and `extract` with the same arguments. The position is that of the endpoint,
+and the face is its own face (0 down, 1 up, 2 north, 3 south, 4 west, 5 east).
+Unloaded positions and invalid faces never load chunks or transfer fluid.
+
+Query visits each accessible tank once with its fluid id, amount and capacity
+in millibuckets. An empty id denotes an empty tank. False means no handler;
+transfer returns the accepted amount, at most the requested amount, for the
+specified fluid id. Simulation is read-only. No operation transfers between
+two owners atomically; callers are responsible for their own source debit.
+
+Vanilla water cauldrons use levels of 0, 333, 666 and 1000 mB; lava cauldrons
+and water/lava source blocks transfer whole buckets. Flowing liquid blocks
+accept a matching full bucket to form a source; they are not drainable.
+An extracted source becomes air. Writes compare the loaded state before
+changing it and notify neighbors. Air, powder snow and waterlogged blocks
+are not fluid storage endpoints. Fluid components are outside this id-only
+contract.
+
+Mod providers publish a process-lifetime `services::fluid_handlers::Table`
+via the existing `Services::publish` during registration under
+`<block namespace>:fluid_handlers` v1 (namespace must match the registering
+mod id). The host resolves the provider from the live block at the target
+position; a provider must decline unsupported blocks/faces, respect simulation,
+guard its storage writes and return only committed amounts. Callback arguments
+and visitor contexts are borrowed synchronously; do not retain them, unwind,
+or recursively call this service. Existing Create tank declarations describe
+pipe-network storage only and are not automatically exposed through this
+interface; a provider must publish the query/transfer callbacks.
