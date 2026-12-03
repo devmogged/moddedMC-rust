@@ -427,11 +427,14 @@ pub fn update_states(world: World<'_>, states: &StateIds, kinetics: &mut Kinetic
         let mut state = funnel.state;
         state.powered = world.has_neighbor_signal(pos);
         let below = shift(pos, DOWN);
-        let belt = match states.kind(state_at(world, below)) {
+        let below_state = state_at(world, below);
+        let belt = match states.kind(below_state) {
             Some(Kind::Belt(belt)) if can_transport_objects(belt) => Some(belt.facing),
             _ => None,
         };
-        let valid = belt.is_some() || kinetics.depots.contains_key(&below);
+        let valid = belt.is_some()
+            || kinetics.depots.contains_key(&below)
+            || crate::addon_stationary_item_output::supports_funnel(below_state);
         if state.facing >= 2 && valid {
             let desired = shape_for_position(belt, state.facing, state.extracting);
             state.shape = match (desired, state.shape) {

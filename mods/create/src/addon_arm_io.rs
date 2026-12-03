@@ -130,7 +130,7 @@ pub(crate) fn name(state: u32) -> Option<&'static str> {
 }
 
 #[derive(Default)]
-struct Proposal {
+pub(crate) struct Proposal {
     entity: Option<Vec<u8>>,
     item: Option<Vec<u8>>,
     invalid: bool,
@@ -156,14 +156,18 @@ unsafe extern "C" fn receive(ctx: *mut std::ffi::c_void, key: u64, bytes: abi::S
 }
 
 impl Proposal {
-    fn sink(&mut self) -> abi::Sink {
+    pub(crate) fn sink(&mut self) -> abi::Sink {
         abi::Sink {
             ctx: (self as *mut Self).cast(),
             put: receive,
         }
     }
 
-    fn validate(self, old: &[u8], state_changed: bool) -> Option<(Vec<u8>, Option<Value>)> {
+    pub(crate) fn validate(
+        self,
+        old: &[u8],
+        state_changed: bool,
+    ) -> Option<(Vec<u8>, Option<Value>)> {
         if self.invalid {
             return None;
         }

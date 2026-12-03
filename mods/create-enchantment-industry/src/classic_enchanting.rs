@@ -94,6 +94,77 @@ pub(super) fn enabled() -> bool {
     settings().enabled
 }
 
+#[repr(C)]
+struct OutputTable {
+    size: usize,
+    declare: unsafe extern "C" fn(
+        moddedmc_api::abi::Str,
+        moddedmc_api::services::create_arm_io::ExtractCallback,
+    ) -> bool,
+    track: unsafe extern "C" fn(moddedmc_api::abi::WorldRef, moddedmc_api::Pos, u64, bool) -> bool,
+}
+
+static OUTPUT_TABLE: OnceLock<&'static OutputTable> = OnceLock::new();
+
+pub(super) fn declare_direct_output(selector: &str) -> bool {
+    // SAFETY: matches the versioned, immutable Create service table.
+    let Ok(table) = (unsafe {
+        moddedmc_api::services::require::<OutputTable>("create:stationary_item_output", 1)
+    }) else {
+        return false;
+    };
+    let _ = OUTPUT_TABLE.set(table);
+    // SAFETY: selector is borrowed for this synchronous registration.
+    unsafe { (table.declare)(moddedmc_api::abi::Str::from(selector), output) }
+}
+
+pub(super) fn track_output(
+    world: moddedmc_api::content::World<'_>,
+    pos: moddedmc_api::Pos,
+    incarnation: Option<u64>,
+) {
+    if let Some(table) = OUTPUT_TABLE.get() {
+        // SAFETY: world is borrowed only for the synchronous lifecycle update.
+        unsafe {
+            (table.track)(
+                world.as_raw(),
+                pos,
+                incarnation.unwrap_or(0),
+                incarnation.is_some(),
+            )
+        };
+    }
+}
+
+unsafe extern "C" fn output(
+    state: u32,
+    saved: moddedmc_api::abi::Str,
+    sink: moddedmc_api::abi::Sink,
+) -> bool {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some((crate::blaze_automation::Machine::Classic, _, heat)) =
+            crate::blaze_fuel::kind(state)
+        else {
+            return false;
+        };
+        // SAFETY: the snapshot is borrowed for this synchronous proposal.
+        let Some((item, replacement)) = crate::blaze_automation::propose_extract(
+            crate::blaze_automation::Machine::Classic,
+            heat == 3,
+            unsafe { saved.bytes() },
+        ) else {
+            return false;
+        };
+        // SAFETY: both output buffers remain valid through each sink call.
+        unsafe {
+            (sink.put)(sink.ctx, 0, moddedmc_api::abi::Str::new(&replacement));
+            (sink.put)(sink.ctx, 1, moddedmc_api::abi::Str::new(&item));
+        }
+        true
+    }))
+    .unwrap_or(false)
+}
+
 fn compound(value: Option<&Value>) -> Option<&Tag> {
     match value? {
         Value::Compound(tag) => Some(tag),
