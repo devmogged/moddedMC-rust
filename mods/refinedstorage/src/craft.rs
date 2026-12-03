@@ -4,7 +4,11 @@
 
 use crate::stack::Stack;
 use fastnbt::Value;
-use moddedmc_api::{Pos, content::World, crafting::RecipeMatch};
+use moddedmc_api::{
+    Pos,
+    content::World,
+    crafting::{Crafting, PlacementMatch, RecipeMatch},
+};
 use std::collections::HashMap;
 
 type Compound = HashMap<String, Value>;
@@ -14,6 +18,7 @@ const KEY: &str = "refinedstorage_grid";
 pub struct Pattern {
     pub slots: [Option<Stack>; 9],
     pub cursor: usize,
+    pub fuzzy: bool,
     selection: Option<RecipeSelection>,
 }
 
@@ -92,6 +97,35 @@ impl RecipeSelection {
 }
 
 impl Pattern {
+    /// The host reports its first match. Never apply its metadata to a
+    /// different recipe selected through the conflict chooser.
+    pub fn placement(
+        &self,
+        crafting: Crafting,
+        world: World<'_>,
+        selected: &RecipeMatch,
+    ) -> Option<PlacementMatch> {
+        let placement = crafting.match_placement(world, 3, 3, &self.grid())?;
+        RecipeSelection::from_match(selected)?
+            .matches(&placement.recipe)
+            .then_some(placement)
+    }
+
+    /// Exact remainder NBT in original matrix order. Unknown placement
+    /// metadata must not be confused with a successfully empty remainder.
+    pub fn placement_remainders(placement: &PlacementMatch) -> Option<[Option<Stack>; 9]> {
+        let mut result: [Option<Stack>; 9] = Default::default();
+        if placement.cells.len() != result.len() {
+            return None;
+        }
+        for (cell, output) in placement.cells.iter().zip(&mut result) {
+            if let Some(raw) = &cell.remainder {
+                *output = Some(Stack::parse(raw)?);
+            }
+        }
+        Some(result)
+    }
+
     /// Source ghost-slot click: a held stack writes a one-item copy, an empty hand clears.
     pub fn set(&mut self, index: usize, item: Option<&Stack>) -> bool {
         let ghost = match item {
@@ -209,9 +243,15 @@ impl Pattern {
             Some(Value::Compound(fields)) => Some(RecipeSelection::decode(fields)?),
             _ => return None,
         };
+        let fuzzy = match saved.get("fuzzy") {
+            None | Some(Value::Byte(0)) => false,
+            Some(Value::Byte(1)) => true,
+            _ => return None,
+        };
         Some(Self {
             slots,
             cursor,
+            fuzzy,
             selection,
         })
     }
@@ -240,6 +280,9 @@ impl Pattern {
         ]);
         if let Some(selection) = &self.selection {
             saved.insert("selection".into(), Value::Compound(selection.encode()?));
+        }
+        if self.fuzzy {
+            saved.insert("fuzzy".into(), Value::Byte(1));
         }
         root.insert(KEY.into(), Value::Compound(saved));
         Some(())
@@ -299,6 +342,7 @@ mod tests {
             assert!(pattern.set(index, Some(&diamond)));
         }
         assert!(!pattern.set(9, Some(&diamond)));
+        pattern.fuzzy = true;
         assert_eq!(pattern.grid().len(), 9);
         let mut nbt = Compound::from([("foreign".into(), Value::Byte(7))]);
         pattern.encode(&mut nbt).unwrap();
@@ -306,7 +350,9 @@ mod tests {
         assert_eq!(copy.get("foreign"), Some(&Value::Byte(7)));
         let mut restored = Pattern::decode(&copy).unwrap();
         assert_eq!(restored.slots.iter().flatten().count(), 9);
+        assert!(restored.fuzzy);
         restored.clear();
+        assert!(restored.fuzzy);
         assert_eq!(restored.cursor, 0);
         assert!(restored.grid().iter().all(Vec::is_empty));
     }
