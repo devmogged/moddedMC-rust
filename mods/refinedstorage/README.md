@@ -385,7 +385,13 @@ storage changes crash-atomic. External sources are refused until their
 ownership can be transferred safely. Drop position and triangular velocity
 follow the released vanilla dispenser behavior for all six directions, with
 an independent deterministic random stream per work tick. Block placement,
-fluid placement, fireworks and export-status indicators are still pending.
+fluid placement and fireworks are still pending. Constructor task results
+have separate stock-menu indicators for resource missing, autocrafting started
+or already running, and autocrafting missing resources. Only attempted filters
+change their last result; unchanged compact filter indices retain it, while
+block replacement and restart reset it. Live menu updates preserve the ghost
+cursor and require the exact device incarnation and unchanged settings. The
+original sprite placement remains a graphical client parity task.
 
 ## Current boundaries
 

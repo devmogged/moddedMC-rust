@@ -79,10 +79,11 @@ bot inventory-click 83 left
 wait 1
 bot inventory-click 47 left
 wait 1
-bot inventory-close
 # One requested plank rounds to the recipe's four-item output.
 await-cmd 10 following block data: 4L$ && data get block 1025 100 1026 refinedstorage_autocrafting.tasks[0].amount
 wait 3
+bot expect slot 9 minecraft:crafting_table 1
+bot inventory-close
 await-cmd 5 ^Found no elements matching refinedstorage_autocrafting\.tasks\[1\]$ && data get block 1025 100 1026 refinedstorage_autocrafting.tasks[1]
 await-cmd 5 following block data: 1L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
 bot quit
@@ -100,6 +101,25 @@ await Changed the block
 await-cmd 15 Test passed && execute if entity @e[type=minecraft:item,x=1027.5,y=100.5,z=1025.5,distance=..8,nbt={Item:{id:"minecraft:oak_planks",count:4}}]
 await-cmd 5 ^Found no elements matching refinedstorage_storage_block\.items\[0\]$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0]
 await-cmd 5 ^Found no elements matching refinedstorage_autocrafting\.tasks\[0\]$ && data get block 1025 100 1026 refinedstorage_autocrafting.tasks[0]
+bot hotbar 8
+bot use 1026 100 1025
+wait 3
+bot expect slot 9 minecraft:yellow_stained_glass_pane 1
+# Replacing a filter resets the old result; the new noncraftable diamond
+# becomes RESOURCE_MISSING on its own attempt. Ghost clicks retain the cursor.
+cmd item replace entity tester hotbar.3 with minecraft:diamond 1
+await Replaced a slot on tester
+bot inventory-click 84 left
+wait 1
+bot inventory-click 0 left
+wait 3
+bot expect cursor minecraft:diamond 1
+bot expect slot 0 minecraft:diamond 1
+bot expect slot 9 minecraft:red_stained_glass_pane 1
+bot inventory-click 84 left
+wait 1
+bot expect cursor minecraft:air 0
+bot inventory-close
 reject (?i)panicked|Constructor spawn failed|Autocrafter task progress could not be saved|\[bot\] error:
 bot quit
 stop
