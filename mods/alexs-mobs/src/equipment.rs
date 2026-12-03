@@ -30,6 +30,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     tags::require()?;
     interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
     effects::require()?.require_effect_flags()?;
+    effects::require()?.require_game_events()?;
     let entities = moddedmc_api::entities::require()?;
     for extension in [
         moddedmc_api::entities::EntitiesExtension::Players,
@@ -648,7 +649,8 @@ fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
     if context.item != MARACA {
         return super::pack2::use_item(context);
     }
-    let (Some(view), Ok(effects)) = (
+    let (Some(player), Some(view), Ok(effects)) = (
+        context.player,
         context.player.and_then(|player| player.view()),
         effects::require(),
     ) else {
@@ -656,6 +658,12 @@ fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
     };
     // ItemMaraca.use: non-consuming, 0.5 volume, pitch [0.8, 1.2),
     // players sound category and a three-tick item cooldown.
+    effects.emit_game_event(
+        context.world,
+        "minecraft:item_interact_start",
+        view.position,
+        Some(player.id()),
+    );
     effects.play_sound(
         context.world,
         view.position,
