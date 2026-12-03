@@ -139,7 +139,7 @@ overlapping distinct globs and the last value for repeated identical
 patterns; Java's HashMap iteration order is unspecified.
 The upstream `allowTeleport` default is true; the native default remains
 disabled until a permission-checked host action exists.
-The stock-client dialog deliberately displays only searchable
-targets in the current dimension; the full source registry and generating
-dimensions need a generic registry metadata API. No partial cross-world
-catalog is advertised as complete.
+The stock-client dialog lists the global filtered registry in canonical ID
+order with generating-dimension tooltips. Targets outside the active dimension
+or without locatable placements are visible but cannot start a search or
+consume XP. A failed global snapshot refuses the menu.
