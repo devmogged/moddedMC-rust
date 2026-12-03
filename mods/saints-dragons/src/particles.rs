@@ -529,28 +529,31 @@ pub fn stegonaut_slam(world: World<'_>, origin: [f64; 3], ground_y: f64, second:
     }
 }
 
-/// AtroxiiaHelheimQuakeAbility.performQuakeImpact: snowflakes approximate the custom ice burst.
+/// AtroxiiaHelheimQuakeAbility.performQuakeImpact: one forced ice burst.
+fn quake_particle(position: [f64; 3], min_y: f64) -> ([f64; 3], [f64; 3], f32, u32, f32) {
+    (
+        [position[0], min_y + 0.12, position[2]],
+        [0.0; 3],
+        0.0,
+        0,
+        256.0,
+    )
+}
+
 pub fn quake(world: World<'_>, mob: Entity<'_>, age: i64) {
     if !matches!(age, 18 | 36) {
         return;
     }
-    if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
-        let [x, y, z] = view.position;
-        crate::vfx::burst(
+    if let (Some(effects), Some(view), Some(body)) = (EFFECTS.get(), mob.view(), mob.body()) {
+        let (position, spread, speed, count, radius) = quake_particle(view.position, body.min[1]);
+        effects.custom_particles(
             world,
-            [x, y + 0.12, z],
-            3.0,
-            "shared/ice/ice_burst/ice_burst",
-            14,
-            false,
-        );
-        effects.particles(
-            world,
-            "minecraft:snowflake",
-            [x, y + 0.12, z],
-            [2.0, 0.25, 2.0],
-            0.3,
-            32,
+            "saintsdragons:atroxiia_ice_burst",
+            position,
+            spread,
+            speed,
+            count,
+            radius,
         );
     }
 }
@@ -558,6 +561,18 @@ pub fn quake(world: World<'_>, mob: Entity<'_>, age: i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quake_uses_java_forced_particle_parameters() {
+        let (position, spread, speed, count, radius) = quake_particle([7.0, 81.0, -2.0], 80.0);
+        for (actual, expected) in position.into_iter().zip([7.0, 80.12, -2.0]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+        assert!(spread.iter().all(|value| value.abs() < 1e-9));
+        assert!(speed.abs() < f32::EPSILON);
+        assert_eq!(count, 0);
+        assert!((radius - 256.0).abs() < f32::EPSILON);
+    }
 
     #[test]
     fn dive_dust_scales_with_impact_power() {
