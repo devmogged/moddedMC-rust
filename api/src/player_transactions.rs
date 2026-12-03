@@ -29,6 +29,34 @@ pub struct ArchiveCellTransfers(&'static abi::ArchiveItemTransferV2);
 #[derive(Clone, Copy)]
 pub struct PlayerCustody(&'static abi::ArchiveItemTransferV3);
 
+#[derive(Clone, Copy)]
+pub struct MagnetTransfers(&'static abi::ArchiveItemTransferV4);
+
+pub fn require_magnet_transfers() -> Result<MagnetTransfers, InterfaceUnavailable> {
+    // SAFETY: the entire published v4 table is required.
+    unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 4) }.map(MagnetTransfers)
+}
+
+impl MagnetTransfers {
+    /// Journal an archive transfer with optional admission of a finite pickup delay.
+    /// Never admits a never-pickup item. The caller must respect thrower-specific
+    /// pickup restrictions before opting in.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        edit: ArchiveEdit<'_>,
+        allow_finite_delay: bool,
+    ) -> bool {
+        with_raw_archive(edit, |raw| {
+            // SAFETY: the request and every borrowed descriptor are live for the call.
+            unsafe {
+                (self.0.compare_with_delay)(world.raw(), player.raw(), raw, allow_finite_delay)
+            }
+        })
+    }
+}
+
 pub fn require_player_custody() -> Result<PlayerCustody, InterfaceUnavailable> {
     // SAFETY: require the entire published v3 table.
     unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 3) }.map(PlayerCustody)
@@ -277,6 +305,14 @@ mod archive_cell_layout {
             std::mem::size_of::<crate::abi::ArchiveItemTransferV2>(),
         );
     }
+
+    #[test]
+    fn v4_preserves_the_complete_v3_table() {
+        assert_eq!(
+            std::mem::offset_of!(crate::abi::ArchiveItemTransferV4, compare_with_delay),
+            std::mem::size_of::<crate::abi::ArchiveItemTransferV3>(),
+        );
+    }
 }
 
 impl TransferHooks {
@@ -378,6 +414,132 @@ impl AtomicGive {
     pub fn give(self, world: World<'_>, player: Entity<'_>, stack: &[u8]) -> bool {
         // SAFETY: the handles and saved stack are borrowed for this call.
         unsafe { (self.0.give)(world.raw(), player.raw(), abi::Str::new(stack)) }
+    }
+}
+
+/// Owner-aware all-or-nothing give backed by the host's durable journal.
+#[derive(Clone, Copy)]
+pub struct DurableGive(&'static abi::AtomicGiveV2);
+
+pub fn require_durable_give() -> Result<DurableGive, InterfaceUnavailable> {
+    // SAFETY: the complete v2 table is required.
+    unsafe { crate::require_interface(abi::ATOMIC_GIVE, 2) }.map(DurableGive)
+}
+
+impl DurableGive {
+    /// Compare a registered archive's exact current bytes and replace them
+    /// with the debited image while inserting the entire stack. The caller
+    /// must account for the stack in the opaque archive format.
+    pub fn give_archive(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        stack: &[u8],
+        key: crate::saved_data::Key,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        let archive = abi::OutputArchiveEdit {
+            key: key.0,
+            expected_present: true,
+            expected: abi::Str::new(expected),
+            replacement: abi::Str::new(replacement),
+        };
+        // SAFETY: all handles and descriptor bytes are borrowed for the call.
+        unsafe { (self.0.give_archive)(world.raw(), player.raw(), abi::Str::new(stack), &archive) }
+    }
+
+    /// Compare and replace a native actor's exact opaque payload in the same
+    /// durable transaction as the player's inventory credit.
+    #[allow(clippy::too_many_arguments)]
+    pub fn give_actor(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        stack: &[u8],
+        actor: Entity<'_>,
+        uuid: &[u8; 16],
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        let payload = abi::ActorPayloadEdit {
+            expected: abi::Str::new(expected),
+            replacement: abi::Str::new(replacement),
+        };
+        // SAFETY: all handles and descriptor bytes are borrowed for the call.
+        unsafe {
+            (self.0.give_actor)(
+                world.raw(),
+                player.raw(),
+                abi::Str::new(stack),
+                actor.raw(),
+                uuid,
+                &payload,
+            )
+        }
+    }
+}
+
+/// Owner-aware give that durably queues any excess as ground items.
+#[derive(Clone, Copy)]
+pub struct DurableOverflowGive(&'static abi::AtomicGiveV3);
+
+pub fn require_durable_overflow_give() -> Result<DurableOverflowGive, InterfaceUnavailable> {
+    // SAFETY: the complete v3 table is required.
+    unsafe { crate::require_interface(abi::ATOMIC_GIVE, 3) }.map(DurableOverflowGive)
+}
+
+impl DurableOverflowGive {
+    /// Debit the exact archive image, insert what fits and durably queue
+    /// overflow at the player. Do not separately debit or drop the stack.
+    pub fn give_archive(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        stack: &[u8],
+        key: crate::saved_data::Key,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        let archive = abi::OutputArchiveEdit {
+            key: key.0,
+            expected_present: true,
+            expected: abi::Str::new(expected),
+            replacement: abi::Str::new(replacement),
+        };
+        // SAFETY: handles and descriptor bytes are borrowed for the call.
+        unsafe {
+            (self.0.give_archive_or_drop)(world.raw(), player.raw(), abi::Str::new(stack), &archive)
+        }
+    }
+
+    /// Same transfer from an exact native actor payload and UUID.
+    #[allow(clippy::too_many_arguments)]
+    pub fn give_actor(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        stack: &[u8],
+        actor: Entity<'_>,
+        uuid: &[u8; 16],
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        let payload = abi::ActorPayloadEdit {
+            expected: abi::Str::new(expected),
+            replacement: abi::Str::new(replacement),
+        };
+        // SAFETY: handles and descriptor bytes are borrowed for the call.
+        unsafe {
+            (self.0.give_actor_or_drop)(
+                world.raw(),
+                player.raw(),
+                abi::Str::new(stack),
+                actor.raw(),
+                uuid,
+                &payload,
+            )
+        }
     }
 }
 

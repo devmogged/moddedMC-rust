@@ -168,6 +168,23 @@ struct Memory {
 }
 
 impl Memory {
+    fn decay_disturbance(&mut self, resting: bool) {
+        self.disturbance = (self.disturbance - if resting { 0.05 } else { 0.20 }).max(0.0);
+    }
+
+    fn disturb(&mut self, now: u64, amount: f64) -> bool {
+        if amount <= 0.0
+            || self
+                .last_disturbance
+                .is_some_and(|at| now.saturating_sub(at) < 10)
+        {
+            return false;
+        }
+        self.last_disturbance = Some(now);
+        self.disturbance = (self.disturbance + amount).min(100.0);
+        self.disturbance >= 40.0
+    }
+
     fn clear_combat(&mut self) {
         self.ground_target = None;
         self.last_sight = None;
@@ -402,14 +419,17 @@ pub fn remember_incoming_projectile(world: World<'_>, mob: Entity<'_>, _kind: &s
     };
     let Some(Some((uuid, source, position, velocity))) =
         entities.with_entity(world, direct, |projectile| {
-            let state = projectile.perception_state()?;
-            if !state.projectile {
+            let state = projectile.perception_state();
+            if !state.map_or_else(
+                || projectile.is_projectile().unwrap_or(false),
+                |s| s.projectile,
+            ) {
                 return None;
             }
             let view = projectile.view()?;
             let source = projectile_source(world, mob, projectile)?;
-            let velocity =
-                projectile_impact_velocity(view.position, state.previous, view.motion, state.age);
+            let previous = previous_projectile_position(view.position, view.motion, state);
+            let velocity = projectile_impact_velocity(view.position, previous, view.motion);
             Some((mobs.uuid(projectile)?, source, view.position, velocity))
         })
     else {
@@ -434,9 +454,11 @@ fn projectile_source(
                 .view()
                 .is_some_and(|view| view.kind & moddedmc_api::entities::ENTITY_LIVING != 0);
             if owner == mob.id()
-                || mob.has_indirect_passenger(owner)
-                || e.has_indirect_passenger(mob.id())
-                || (mob.vehicle().is_some() && mob.vehicle() == e.vehicle())
+                || projectile_root_vehicle(mob.id(), |id| {
+                    entities.with_entity(world, id, |e| e.vehicle()).flatten()
+                }) == projectile_root_vehicle(owner, |id| {
+                    entities.with_entity(world, id, |e| e.vehicle()).flatten()
+                })
                 || abilities::impact_ally(world, mob, e)
                 || (living && !abilities::enemy(world, mob, e))
             {
@@ -470,11 +492,25 @@ fn projectile_source(
         .unwrap_or(Some(None))
 }
 
+// Java's isPassengerOfSameVehicle compares the root of the entire riding chain.
+fn projectile_root_vehicle(mut id: i32, mut vehicle: impl FnMut(i32) -> Option<i32>) -> i32 {
+    for _ in 0..32 {
+        match vehicle(id) {
+            Some(parent) if parent != id => id = parent,
+            _ => break,
+        }
+    }
+    id
+}
+
 fn previous_projectile_position(
     position: [f64; 3],
     motion: [f64; 3],
-    state: moddedmc_api::abi::EntityPerceptionState,
+    state: Option<moddedmc_api::abi::EntityPerceptionState>,
 ) -> [f64; 3] {
+    let Some(state) = state else {
+        return position;
+    };
     if state.age <= 1
         || flight::length_squared(flight::offset(position, state.previous))
             > (4.0 * flight::length_squared(motion)).max(4.0)
@@ -558,18 +594,12 @@ fn projectile_impact_velocity(
     position: [f64; 3],
     previous: [f64; 3],
     velocity: [f64; 3],
-    age: i32,
 ) -> [f64; 3] {
     let speed_sq = flight::length_squared(velocity);
     if speed_sq >= 1.0e-4 {
         return velocity;
     }
-    let displacement = std::array::from_fn(|i| position[i] - previous[i]);
-    if age <= 1 || flight::length_squared(displacement) > (speed_sq * 4.0).max(4.0) {
-        [0.0; 3]
-    } else {
-        displacement
-    }
+    flight::offset(position, previous)
 }
 
 fn projectile_coalesces(
@@ -595,19 +625,19 @@ fn projectile_coalesces(
 #[test]
 fn incoming_projectile_fallback_rejects_new_and_teleported_projectiles() {
     assert_eq!(
-        projectile_impact_velocity([1.0, 0.0, 0.0], [0.0; 3], [0.0; 3], 2),
+        projectile_impact_velocity([1.0, 0.0, 0.0], [0.0; 3], [0.0; 3]),
         [1.0, 0.0, 0.0]
     );
     assert_eq!(
-        projectile_impact_velocity([1.0, 0.0, 0.0], [0.0; 3], [0.0; 3], 1),
+        projectile_impact_velocity([1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0; 3]),
         [0.0; 3]
     );
     assert_eq!(
-        projectile_impact_velocity([3.0, 0.0, 0.0], [0.0; 3], [0.0; 3], 2),
+        projectile_impact_velocity([3.0, 0.0, 0.0], [3.0, 0.0, 0.0], [0.0; 3]),
         [0.0; 3]
     );
     assert_eq!(
-        projectile_impact_velocity([3.0, 0.0, 0.0], [0.0; 3], [0.1, 0.0, 0.0], 2),
+        projectile_impact_velocity([3.0, 0.0, 0.0], [0.0; 3], [0.1, 0.0, 0.0]),
         [0.1, 0.0, 0.0]
     );
 }
@@ -939,8 +969,10 @@ fn sample_projectiles(world: World<'_>, mob: Entity<'_>, profile: Vision, now: u
         .filter_map(|id| {
             entities
                 .with_entity(world, id, |p| {
-                    let state = p.perception_state()?;
-                    if !state.projectile || p.flags() & ENTITY_ALIVE == 0 {
+                    let state = p.perception_state();
+                    if !state.map_or_else(|| p.is_projectile().unwrap_or(false), |s| s.projectile)
+                        || p.flags() & ENTITY_ALIVE == 0
+                    {
                         return None;
                     }
                     let uuid = mobs.uuid(p)?;
@@ -965,26 +997,7 @@ fn sample_projectiles(world: World<'_>, mob: Entity<'_>, profile: Vision, now: u
     for (uuid, source, p, _, state) in candidates {
         let previous = previous_projectile_position(p.position, p.motion, state);
         let relative = flight::offset(p.motion, view.motion);
-        let margin = [2.0; 3];
-        let passing = swept_catch(
-            body.min,
-            body.max,
-            previous,
-            previous,
-            flight::offset(p.position, previous),
-            margin,
-        );
-        let center = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
-        let approaching = dot(flight::offset(center, p.position), relative) > 0.0
-            && swept_catch(
-                body.min,
-                body.max,
-                p.position,
-                p.position,
-                relative.map(|x| x * 12.0),
-                margin,
-            );
-        if !passing && !approaching {
+        if !projectile_threatens(body.min, body.max, previous, p.position, relative) {
             continue;
         }
         if checked >= 4 {
@@ -1006,6 +1019,44 @@ fn sample_projectiles(world: World<'_>, mob: Entity<'_>, profile: Vision, now: u
         }
     }
     let _ = now;
+}
+
+/// DragonVision uses AABB.contains and AABB.clip, which only hits entering
+/// faces strictly inside the segment (a segment starting inside does not clip).
+fn projectile_enters_box(min: [f64; 3], max: [f64; 3], from: [f64; 3], delta: [f64; 3]) -> bool {
+    const EPSILON: f64 = 1.0e-7;
+    (0..3).any(|axis| {
+        let face = if delta[axis] > EPSILON {
+            min[axis]
+        } else if delta[axis] < -EPSILON {
+            max[axis]
+        } else {
+            return false;
+        };
+        let t = (face - from[axis]) / delta[axis];
+        t > 0.0
+            && t < 1.0
+            && (0..3).filter(|&i| i != axis).all(|i| {
+                let value = from[i] + t * delta[i];
+                value > min[i] - EPSILON && value < max[i] + EPSILON
+            })
+    })
+}
+
+fn projectile_threatens(
+    min: [f64; 3],
+    max: [f64; 3],
+    previous: [f64; 3],
+    position: [f64; 3],
+    relative: [f64; 3],
+) -> bool {
+    let center = std::array::from_fn(|i| (min[i] + max[i]) * 0.5);
+    let min = min.map(|v| v - 2.0);
+    let max = max.map(|v| v + 2.0);
+    (0..3).all(|i| min[i] <= position[i] && position[i] < max[i])
+        || projectile_enters_box(min, max, previous, flight::offset(position, previous))
+        || (dot(flight::offset(center, position), relative) > 0.0
+            && projectile_enters_box(min, max, position, relative.map(|x| x * 12.0)))
 }
 
 fn aggressive(name: &str, mob: Entity<'_>) -> bool {
@@ -1102,7 +1153,8 @@ impl Sound {
             Self::Splash => 2.0 + c * 7.0,
             Self::Block => 3.0 + c * 9.0,
             Self::Teleport => 5.0 + c * 12.0,
-            _ => 4.0 + c * 10.0,
+            Self::Explosion | Self::Combat | Self::Projectile | Self::Roar => 4.0 + c * 10.0,
+            Self::Scent => 0.0,
         }
     }
 }
@@ -1377,6 +1429,10 @@ pub(crate) fn recognized_raider(
         .map(|(_, id)| id)
 }
 
+fn resting_for_disturbance(clip: Option<&str>) -> bool {
+    matches!(clip, Some("sit_down" | "fall_asleep" | "sleep"))
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     if !hunger::DRAGONS.contains(&name) {
         return;
@@ -1415,10 +1471,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         * 0.9)
         .round()
         .clamp(24.0, 48.0);
-    let sleeping = roost::sleep_clip(mob.id()).is_some();
+    let clip = roost::sleep_clip(mob.id());
+    let sleeping = clip.is_some();
     vision_tick(world, mob, name, now, sleeping);
     memory(mob.id(), |m| {
-        m.disturbance = (m.disturbance - if sleeping { 0.05 } else { 0.2 }).max(0.0)
+        m.decay_disturbance(resting_for_disturbance(clip))
     });
     if let Some((next, events)) = entities.game_events(world, mob, range, cursor) {
         memory(mob.id(), |m| m.cursor = next);
@@ -1506,7 +1563,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 m.heard = Some((observed, expires, c));
                 true
             });
-            let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0;
+            let wet = mob.water_contact().is_some_and(|(wet, _, _)| wet);
             let alert = if !player {
                 sound.dangerous() && c >= 0.12
             } else if !aggressive(name, mob) {
@@ -1540,15 +1597,17 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                     }
                     entities
                         .with_entity(world, id, |p| {
-                            let (Some(state), Some(view), Some(source)) = (
+                            let (state, Some(view), Some(source)) = (
                                 p.perception_state(),
                                 p.view(),
                                 projectile_source(world, mob, p),
                             ) else {
                                 return false;
                             };
-                            if !state.projectile
-                                || sleeping
+                            if !state.map_or_else(
+                                || p.is_projectile().unwrap_or(false),
+                                |s| s.projectile,
+                            ) || sleeping
                                 || !forward(mob).is_some_and(|direction| {
                                     vision_profile(mob).contains(
                                         ear,
@@ -1565,11 +1624,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                             }
                             let previous =
                                 previous_projectile_position(view.position, view.motion, state);
-                            let velocity = if flight::length_squared(view.motion) < 0.0001 {
-                                flight::offset(view.position, previous)
-                            } else {
-                                view.motion
-                            };
+                            let velocity =
+                                projectile_impact_velocity(view.position, previous, view.motion);
                             if flight::length_squared(velocity) < 0.0001 {
                                 return false;
                             }
@@ -1606,24 +1662,21 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             } else {
                 1.0
             };
+            // DragonSleepComponent ignores the owner and creative/spectator players.
+            // Keep those observations available to the other sensory behaviours.
+            let ignore_sleep = source.is_some_and(|(id, uuid)| {
+                taming::owner(mob) == Some(uuid)
+                    || entities.with_entity(world, id, |e| matches!(mobs.game_mode(e), Some(1 | 3)))
+                        == Some(true)
+            });
             let disturbed = ambient_accepted
-                && sleeping
+                && !ignore_sleep
+                && resting_for_disturbance(roost::sleep_clip(mob.id()))
                 && !alert
                 && memory(mob.id(), |m| {
-                    let amount = sound.disturbance(c, wet) * multiplier;
-                    if amount <= 0.0 {
-                        return false;
-                    }
-                    if m.last_disturbance
-                        .is_some_and(|at| now.saturating_sub(at) < 10)
-                    {
-                        return false;
-                    }
-                    m.last_disturbance = Some(now);
-                    m.disturbance = (m.disturbance + amount).min(100.0);
-                    m.disturbance >= 40.0
+                    m.disturb(now, sound.disturbance(c, wet) * multiplier)
                 });
-            if (ambient_accepted && alert) || disturbed {
+            if (ambient_accepted && alert && !ignore_sleep) || disturbed {
                 roost::wake(mob, false, 400);
             }
             let at = uncertain(event.position, (1.0 - c) * 5.0);
@@ -2373,37 +2426,6 @@ fn catch_intersects(
     (0..3).all(|i| min[i] - margin[i] < rider_max[i] && max[i] + margin[i] > rider_min[i])
 }
 
-/// Relative sweep used by perception to detect passing projectiles.
-fn swept_catch(
-    min: [f64; 3],
-    max: [f64; 3],
-    rider_min: [f64; 3],
-    rider_max: [f64; 3],
-    relative: [f64; 3],
-    margin: [f64; 3],
-) -> bool {
-    let mut entry: f64 = 0.0;
-    let mut exit: f64 = 1.0;
-    for i in 0..3 {
-        let low = min[i] - margin[i] - rider_max[i];
-        let high = max[i] + margin[i] - rider_min[i];
-        if relative[i].abs() < 1e-9 {
-            if low > 0.0 || high < 0.0 {
-                return false;
-            }
-        } else {
-            let a = low / relative[i];
-            let b = high / relative[i];
-            entry = entry.max(a.min(b));
-            exit = exit.min(a.max(b));
-            if entry > exit {
-                return false;
-            }
-        }
-    }
-    true
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2511,6 +2533,21 @@ mod tests {
     }
 
     #[test]
+    fn disturbance_samples_and_decays_by_sleep_phase() {
+        let mut memory = Memory::default();
+        assert!(!memory.disturb(100, Sound::Impact.disturbance(1.0, false)));
+        assert!(!memory.disturb(109, 25.0));
+        assert!((memory.disturbance - 25.0).abs() < 1e-9);
+        memory.decay_disturbance(resting_for_disturbance(Some("fall_asleep")));
+        assert!((memory.disturbance - 24.95).abs() < 1e-9);
+        assert!(memory.disturb(110, 25.0));
+        memory.decay_disturbance(resting_for_disturbance(Some("wake_up")));
+        assert!((memory.disturbance - 49.75).abs() < 1e-9);
+        assert!(!resting_for_disturbance(Some("sit_up")));
+        assert_eq!(Sound::Scent.disturbance(1.0, false), 0.0);
+    }
+
+    #[test]
     fn projectile_investigation_preserves_origin_and_rejects_weak_noise() {
         let mut memory = Memory::default();
         let initial = Track {
@@ -2557,18 +2594,68 @@ mod tests {
         let position = [1.0, 0.0, 0.0];
         let motion = [1.0, 0.0, 0.0];
         assert_eq!(
-            previous_projectile_position(position, motion, state),
+            previous_projectile_position(position, motion, Some(state)),
             position
         );
         state.age = 2;
         assert_eq!(
-            previous_projectile_position(position, motion, state),
+            previous_projectile_position(position, motion, Some(state)),
             [0.0; 3]
         );
         state.previous = [50.0; 3];
         assert_eq!(
-            previous_projectile_position(position, motion, state),
+            previous_projectile_position(position, motion, Some(state)),
             position
+        );
+        assert_eq!(
+            previous_projectile_position(position, motion, None),
+            position
+        );
+    }
+
+    #[test]
+    fn projectile_recognition_matches_java_danger_box_and_riding_chain() {
+        let min = [-1.0; 3];
+        let max = [1.0; 3];
+        let threatens = |previous, position, velocity| {
+            projectile_threatens(min, max, previous, position, velocity)
+        };
+        assert!(threatens(
+            [-4.0, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+            [8.0, 0.0, 0.0]
+        ));
+        assert!(threatens(
+            [4.0, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+            [-1.0, 0.0, 0.0]
+        ));
+        assert!(!threatens([0.0; 3], [4.0, 0.0, 0.0], [1.0, 0.0, 0.0]));
+        assert!(!threatens(
+            [4.0, 0.0, 0.0],
+            [3.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0]
+        ));
+        assert!(threatens(
+            [-3.0, 0.0, 0.0],
+            [-3.0, 0.0, 0.0],
+            [-1.0, 0.0, 0.0]
+        ));
+
+        let parent = |id| match id {
+            1 => Some(3),
+            2 => Some(4),
+            3 | 4 => Some(5),
+            _ => None,
+        };
+        assert_eq!(
+            projectile_root_vehicle(1, parent),
+            projectile_root_vehicle(2, parent)
+        );
+        assert_eq!(projectile_root_vehicle(5, parent), 5);
+        assert_ne!(
+            projectile_root_vehicle(1, parent),
+            projectile_root_vehicle(6, parent)
         );
     }
 }

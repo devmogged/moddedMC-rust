@@ -604,7 +604,7 @@ copied MMC hash. The subsequent rebase onto `253bed2e` did not change the
 Quark, API, engine or map-washing scenario inputs.
 ## Renewable spore blossoms
 
-`RenewableSporeBlossomsModule` handles player bone meal clicks on a spore
+`RenewableSporeBlossomsModule` handles player and dispenser bone meal use on a spore
 blossom. The source's default roll is strictly less than 0.2; every positive
 chance attempt consumes one bone meal in survival even on a failed roll,
 and a success pops one new spore blossom without changing the original block.
@@ -625,8 +625,9 @@ complete statistical or drop-count measurement). The first guaranteed test
 had a fixture pickup race: one offhand drop was collected before the entity
 query. Moving the bot away corrected that without modifying the package.
 Strict Quark Clippy and six unit tests passed, including exact threshold and
-config behavior. Player feedback uses generic particles/sound; exact growth
-world event, vibration and dispenser support require #398/#397. Full module
+config behavior. The original player-only implementation used generic feedback;
+the native bonemeal callback (#398) now owns consumption and growth feedback.
+Sculk vibration parity (#397) and full module
 configuration and real-client execution remain outstanding. The original root
 gate failure (#179) was subsequently fixed by #405.
 
@@ -638,6 +639,16 @@ MMC `3054983D1E0A4965DAE5D9BCCA54135CC9F3E10DDB81DC36231AB10721CAADAA`.
 | Guaranteed | `7B390BBBFF2E27319B253C1BE623B0C9EFCA5D45322FB9D87C229A193EEADBB4` | `BF219645E6B4CDB80E283CCC1FB73546390DFF7E7C53F328CCCAB06E6AF15DED` |
 | Disabled | `627CEEBACBA281D99D8F8BA3505E1A381478D514056A2576B325FEE34EE7CD5E` | `F58502875F5A5058D2113828DB31D4AF6FA5C854525C5ED5E7361AC271E67152` |
 | Default | `ABF3F22EC18066B2C95D7FAB8AC8CF7A15C06CE26570E92C8D4CB7350BC7D793` | `C119DF971053F99152ECEE2296D0D05B9F320B574B6A18EF85F4D7B0C0B2C55A` |
+
+Native bonemeal follow-up: all three fresh `spore-native-*-02` scenarios passed
+on root `539591660`, engine tree `63386bef003544188994eac554f3d554e4b8e488`.
+Survival, creative, offhand, restart, dispenser two-pulse exact debit and
+disabled dispenser retention passed. Default consumed 64 meals and collected
+14 blossoms (one observation). DLL `355F4645C7EDF2E556E1AEBB06E8B8F901E28F92702241E1E2A074CD26E30255`,
+MMC `8F2A3A4D1063954A4746622E114E1504D98747CDFC938951720D8C86156CDCA9`.
+Passing log SHA-256: guaranteed `BFA7477A1E2AE91BCF8A415E093BF757F3B8475870969CE6D89C8DD967F96D6E`,
+disabled `66284A3926D637D0486C16AC60272B94122D8D8D7D83E8BA0929AE934E8E9611`,
+default `F7B997BACE825CB05368A186A512CA3F4EFD76423CCE0E0D7FAD774A7377D651`.
 
 Initial failed guaranteed scenario hash `5C9414D35DAC3BFD42A90F388DCB532A3D506C41F836B79E385EB258D7453136`,
 log `7B3FCCA00411DE3233F061ACC30B13C9F86C31E4C93C0F3B993D7D650A965F18`.
@@ -946,6 +957,65 @@ SHA-256: DLL `0E67275F358923480CEC5506E35F0D0B2A12360592FA97068AEAD49AD13B42A9`,
 MMC `839491DE28360A5ECC5A2E36D1C75E62F30A4BE4EA55F4185A6FC0C2449186DD`,
 scenario `7CAB0C927A7BDCDA2FEA35ADD3F91576659DA7660F8895EC05B51BA0138D9578`,
 log `2392EBDD0A1ED3B17A58F264383BF702720AFEC0FED83C3348DC2FDF87106441`.
+
+## Vanilla-derived vertical slabs
+
+VerticalSlabsModule registers all 59 vanilla-parent variants (590 exact states),
+including eight copper stages, 185 recipes, 118 advancements and 59 loot tables.
+All four directional half shapes and the double use the source collision and
+clicked-face/local-hit rules; the native placement API owns consumption and
+collision rejection, wet neighbor scheduling and copper transitions. Doubles
+have full face and center support and cannot receive water. The two obsolete
+`quark:polished_tuff` stonecutter inputs and corresponding double-model
+references use the vanilla 26.3 material; the released revert advancement
+still checks vertical oak planks. Wooden fuel and fire properties are registered
+but require a separate live property comparison.
+
+Fresh/restart `quark-vertical-slabs-03` passed on engine tree
+`3e74507faa36cddbfd8f8e3348406e5136b184f4` (Pumpkin
+`461c9d3dd25ceae0dec496dae3b01b187090daf0`), source `7db420da7`:
+actual forward/reverse crafting and recipe unlocks, inventory conservation,
+12 directional placements, direct and adjacent merges, rejected consumption,
+full-face pane/wall connections, bucket fill/drain and water propagation,
+single/double loot, copper waxing/scraping/oxidation and restart. No placeholder
+asset warning with the release and 26.3 client jars. Perpendicular partial-face
+connections and the corresponding option remain #943; custom-parent slab
+families are the next slice. Real-client rendering, collision, mining, sound,
+stonecutter UI and fuel/fire checks remain pending.
+
+SHA-256: DLL `3C8EA01236C97239B49E81D21E9CDBBF7DDB8B5E558BD16473B7E8CA76462F87`,
+MMC `36C223E6981D8AAFA51A66203716138CCB842C166964EEEE441A32BAC323CE31`,
+scenario `D0C8126B8D11D2A2003090F89A173E92F9B63CB7DD78593EEEEF9360D3F9DA9F`,
+log `0FE121E6F89CED9BEC02624B2892696127DA47DCBB9D24E0B0E0CFA06D0A943B`.
+
+## Quark-parent vertical slabs
+
+All 57 currently registered Quark horizontal slab families now register their
+released vertical counterparts through the same directional placement path as
+the 59 vanilla families. This adds 570 states, 209 recipes, 114 advancements
+and 57 loot tables. The parent palette supplies hardness, resistance, tool,
+sound and map-color properties; thatch inherits its source burn odds (300),
+zero spread and no lava ignition. The remaining unregistered parent families,
+module switches and independent perpendicular pane/wall connections (#943)
+remain separate work. Dirt and other carrier mining-tag isolation is tracked
+in #317.
+
+Fresh `quark-custom-vertical-slabs-01` passed on engine tree
+`f146520e6eb7c041d9ba1eb0ff70d63a503c581a`: all 116 vertical slab families
+registered (1,160 states), granite brick forward/reverse crafting and automatic
+recipe unlocks, all four orientations, merge and two-item loot, representative
+shingle/iron/dirt placement and tags, dry thatch combustion, wet thatch survival
+and restart. The same MMC passed `quark-vertical-slabs-custom-regression-01`,
+including the previously accepted copper and water behavior. No placeholder
+asset warning. All 380 added JSON files parsed, and the 16 whitespace-only
+differences between the tested package and committed JSON have no semantic
+differences. Client collision, visuals, timing and stonecutter UI are pending.
+
+SHA-256: DLL `B24C5F7F479C460B6CA262CDA63637B35F34D365C7034B261EC6F7B508F85B3D`,
+MMC `91AEF787E04C11ED775952FE947DA94D03F5A95224CBD4E265058D388AD0132E`,
+scenario `2455F0FBBBA54EB8A279465E7B40B26804FF8ED6BE5121611E8436BA8AB1D3B1`,
+log `3DB2864A420FA77CB9C7760EE7D813DC92B062237AA14B0DE382A8DDFE58E333`,
+vanilla regression log `556BED082F5D818A9214E24181C6A641CBBA00BBBA82FE0011E03811F6973B81`.
 
 ## Assets and license
 

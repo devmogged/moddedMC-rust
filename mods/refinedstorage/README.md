@@ -96,6 +96,12 @@ output components/count and grid into one `refinedstorage:pattern` item's
 1,024-byte mod data. An Autocrafter holds up to nine installed Pattern
 items. Its patterns count only while their live recipe still matches, so
 datapack changes take effect at the next request.
+The crafting editor's slot 35 toggles fuzzy mode, off by default. It persists
+in the editor and encoded pattern. For shaped and shapeless recipes, fuzzy
+inputs use the live recipe's positioned ingredient alternatives (including
+offsets and empty cells) instead of unrelated item tags. Special recipes
+retain exact inputs. Fuzzy encoding and resolution refuse a conflict choice
+when the host can only describe a different recipe.
 
 Autocrafting follows the v3.2.1 engine (`refinedstorage-autocrafting-api`).
 The Grid lists every resource the network's patterns make; one with nothing
@@ -107,7 +113,7 @@ calculation met it, with available, to-craft and missing amounts as lore;
 missing ones glint. Start is only offered when nothing is missing, and the
 source's messages explain why not. The Grid's view type button cycles
 `GridViewType` (all, autocraftable, non-autocraftable) per player, and its
-sorting buttons cycle the type (quantity, name, last modified) and direction (ascending by
+sorting buttons cycle the type (quantity, name, registry ID, last modified) and direction (ascending by
 default). Name sorting uses a plain custom name, else the item path in title
 case, because the server has no client translations. Last-modified sorting
 uses the latest persisted player-originated Grid deposit/withdrawal or
@@ -115,7 +121,10 @@ direct Storage Block deposit across active digital storage. Each changed
 disk records the exact resource identity, player name and Unix time in the
 same entity edit as the accepted transfer; an ejected disk retains its history.
 History is bounded to fit the native cartridge NBT, and untracked resources
-sort at time zero. ID sorting needs a host item registry id (#439). A server
+sort at time zero. Item ID sorting uses the live canonical numeric registry IDs
+from the host (#500), including native items independently of their carriers.
+The choice persists, but numeric IDs are resolved anew for the active registry.
+The separate fluid page does not yet share these sorting controls. A server
 menu cannot see the Ctrl key the source uses to request a stored resource, so
 in the autocraftable view a click requests instead of taking items out. As a
 shortcut, clicking a pattern in the
@@ -394,8 +403,8 @@ opening, and expose lock controls only at the head or on an independent
 Autocrafter. Free-text renaming, client localization and live title updates
 remain unsupported. Fluid ingredients and outputs are unsupported
 and rejected fail-closed. The view type and implemented sorting choices persist by player UUID
-in save-global data (the source uses client configuration). ID sorting
-and last-modified tracking for external storage and cross-entity crafting
+in save-global data (the source uses client configuration). Last-modified
+tracking for external storage and cross-entity crafting
 transactions remain unsupported. The preview is a flat list, not the source's tree view. The
 monitor pages through the current task's items independently of task pages
 (36 items per page), and resets the item page when selecting another task.
@@ -405,8 +414,8 @@ select or cancel a replacement task. If the selected task disappears, select
 another task explicitly; the stock menu cannot send the source's task-ID packet.
 Processing item tooltips name the last machine tried by the pattern, including after restart. The stock menu presents the name as lore rather than drawing a separate machine icon.
 The Crafting Grid result is a button, so crafted items go to the inventory
-rather than the cursor. The crafting
-fuzzy mode is missing.
+rather than the cursor. Fuzzy metadata for non-first recipe conflicts
+requires a selected-recipe placement query from the host (#430).
 
 Source Refined Storage 2.x is a much larger system. In particular, the native
 port does not yet implement general fluid automation and container integration,
@@ -530,13 +539,14 @@ updates in one durable journal. All remain incomplete under a process kill
 at the exact crossing. No source data is
 fabricated if a recipe or machine callback fails.
 
-The SDK currently exposes item-level `Crafting::remainder(stack)`, not the
-recipe-level `getRemainingItems(crafting_grid)` behavior used by Refined
-Storage. The current Crafting Grid and Autocrafter preserve the
-host-provided item remainder for each occupied cell, including repeated
-ingredients, counts and components. Recipe-dependent remainders/byproducts
-that depend on the complete input grid remain unsupported until the host
-exposes a bounded recipe-grid remainder result. The current SDK also has no
+The Crafting Grid and Autocrafter use `Crafting::match_placement` (#942)
+for the host's first matching recipe, preserving positioned recipe-dependent
+remainders/byproducts, their components, counts and repeated ingredients.
+Book cloning retains the original in its matrix cell and returns a copy
+with the incremented generation. For other conflict choices the port still
+uses item-level remainders until the SDK supports an exact selected-recipe
+placement lookup (#430); it never applies another recipe's metadata.
+The current SDK also has no
 durable multi-block transaction for crafting inputs and outputs spread
 across separate storage entities.
 

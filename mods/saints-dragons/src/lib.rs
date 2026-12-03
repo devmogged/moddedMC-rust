@@ -32,6 +32,7 @@ mod debug;
 mod discs;
 mod dragon_config;
 mod dragon_loot;
+mod dragon_variants;
 mod eggs;
 mod family;
 mod flight;
@@ -241,6 +242,7 @@ impl Mod for SaintsDragons {
         mobs.require_extension(MobsExtension::AgeAndBreeding)?;
         mobs.require_extension(MobsExtension::LogicalBreeding)?;
         mobs.require_extension(MobsExtension::OffspringInitialization)?;
+        mobs.require_extension(MobsExtension::RidingJump)?;
         let _ = MOBS.set(mobs);
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;

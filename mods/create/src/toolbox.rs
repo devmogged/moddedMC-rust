@@ -294,6 +294,7 @@ struct EquipSession {
     expires: u64,
 }
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    moddedmc_api::inventory_menu::require_before_slots()?;
     let _ = TRANSACTIONS.set(player_transactions::require()?);
     Ok(())
 }
@@ -602,6 +603,13 @@ pub(crate) fn menu_changed(mut event: ManagedChange<'_>) {
     let Some(mut inv) = Inventory::load(&tag) else {
         return;
     };
+    if !event
+        .change
+        .before_slots()
+        .is_some_and(|slots| inv.matches_menu_preimage(slots))
+    {
+        return;
+    }
     let Some(slots) = event
         .change
         .slots()
@@ -1376,6 +1384,26 @@ impl Inventory {
         slots.resize(MENU_SLOTS, None);
         Some(slots)
     }
+
+    fn matches_menu_preimage<'a>(
+        &self,
+        slots: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
+    ) -> bool {
+        slots.len() == MENU_SLOTS
+            && slots.enumerate().all(|(index, bytes)| {
+                match (self.items.get(index).and_then(Option::as_ref), bytes) {
+                    (None, None) => true,
+                    (Some(current), Some(bytes)) => {
+                        fastnbt::from_bytes::<Stack>(bytes).is_ok_and(|before| {
+                            crate::filtering::same_item(current, &before, true)
+                                && crate::belt_inventory::count(current)
+                                    == crate::belt_inventory::count(&before)
+                        })
+                    }
+                    _ => false,
+                }
+            })
+    }
     fn load(tag: &std::collections::HashMap<String, Stack>) -> Option<Self> {
         let mut result = Self::default();
         for (key, entries) in [
@@ -1743,6 +1771,35 @@ mod tests {
             ("id".into(), Stack::String(id.into())),
             ("count".into(), Stack::Int(amount)),
         ]))
+    }
+
+    #[test]
+    fn managed_menu_preimage_rejects_stale_counts_components_and_padding() {
+        let mut inv = Inventory::default();
+        let iron = fastnbt::nbt!({"id":"minecraft:iron_ingot","count":5i32,"components":{"minecraft:custom_data":{"Marker":42i32}}});
+        assert_eq!(inv.insert(0, &iron, 64), 5);
+        let before = inv.menu_bytes().unwrap();
+        let matches = |inv: &Inventory, slots: &[Option<Vec<u8>>]| {
+            inv.matches_menu_preimage(slots.iter().map(Option::as_deref))
+        };
+        assert!(matches(&inv, &before));
+        assert!(!matches(&inv, &before[..MENU_SLOTS - 1]));
+        let mut padded = before.clone();
+        padded[SLOTS] = padded[0].clone();
+        assert!(!matches(&inv, &padded));
+        let mut corrupt = before.clone();
+        corrupt[0] = Some(vec![1, 2, 3]);
+        assert!(!matches(&inv, &corrupt));
+        assert_eq!(inv.extract(0, 1).map(|item| count(&item)), Some(1));
+        assert!(!matches(&inv, &before));
+        inv.items[0] = Some(
+            fastnbt::nbt!({"id":"minecraft:iron_ingot","count":5i32,"components":{"minecraft:custom_data":{"Marker":17i32}}}),
+        );
+        assert!(!matches(&inv, &before));
+        inv.items[0] = Some(iron);
+        assert!(matches(&inv, &before));
+        inv.items.swap(0, 1);
+        assert!(!matches(&inv, &before));
     }
 
     #[test]

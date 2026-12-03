@@ -317,6 +317,29 @@ impl Effects {
         unsafe { ((&raw const (*api).experience_orb_value).read())(orb.raw()) }
     }
 
+    pub fn require_orb_absorption(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, absorb_experience_orb))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.absorb_experience_orb",
+                version: 1,
+            })
+    }
+
+    /// Claim and discard an eligible live orb with this exact value. Credit the
+    /// mod-side counter only on success; a stale or already claimed orb fails.
+    pub fn absorb_experience_orb(self, orb: Entity<'_>, expected: u32) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, absorb_experience_orb))
+        else {
+            return false;
+        };
+        // SAFETY: checked prefix; the entity is borrowed for this call.
+        unsafe { ((&raw const (*api).absorb_experience_orb).read())(orb.raw(), expected) }
+    }
+
     pub fn require_custom_explosion(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, custom_explosion))

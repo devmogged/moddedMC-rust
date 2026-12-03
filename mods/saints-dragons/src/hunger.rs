@@ -13,8 +13,8 @@ use crate::{EFFECTS, ENTITIES, MOBS, taming};
 
 pub const MAX: i32 = 100;
 const DATA: &str = "saintsdragons:hunger";
-/// The ambient goal ticks every tick; hunger runs once per this many ticks.
-const STEP: i32 = 20;
+/// Happiness and periodic attribute refresh keep their existing cadence.
+const HAPPINESS_STEP: i32 = 20;
 const DECAY_INTERVAL: i32 = 4800;
 const STARVE_INTERVAL: i32 = 80;
 const STARVE_DAMAGE: f32 = 2.0;
@@ -71,6 +71,36 @@ impl Hunger {
     fn save(self, mob: Entity<'_>) -> bool {
         fastnbt::to_bytes(&self).is_ok_and(|nbt| mob.set_data(DATA, &nbt))
     }
+
+    // DragonHungerComponent.applyFeeding, independent of the happiness component.
+    fn apply_feeding(&mut self, amount: i32, enabled: bool) -> bool {
+        if !enabled || amount <= 0 {
+            return false;
+        }
+        let hungry = self.hunger < MAX;
+        self.hunger = (self.hunger + amount.min(MAX)).min(MAX);
+        hungry
+    }
+
+    // DragonHungerComponent.tickDecay is called once per live entity tick.
+    fn tick_decay(&mut self, enabled: bool, controlled: bool, mut starve: impl FnMut()) {
+        if !enabled {
+            self.decay = 0;
+            return;
+        }
+        self.decay = self.decay.saturating_add(if controlled { 2 } else { 1 });
+        if self.hunger > 0 {
+            while self.decay >= DECAY_INTERVAL && self.hunger > 0 {
+                self.decay -= DECAY_INTERVAL;
+                self.hunger -= 1;
+            }
+        } else {
+            while self.decay >= STARVE_INTERVAL {
+                self.decay -= STARVE_INTERVAL;
+                starve();
+            }
+        }
+    }
 }
 
 // The happiness each dragon's speed was last set for; keeps attribute writes to changes.
@@ -86,9 +116,15 @@ pub fn level(mob: Entity<'_>) -> i32 {
 /// dragon's happiness by 8 or 4. Returns whether the dragon was hungry.
 pub fn feed(mob: Entity<'_>, hearty: bool) -> bool {
     let mut state = Hunger::load(mob);
+    // DragonEntity.applyFeedingHunger returns the pre-feed hunger status even
+    // when its hunger component declines the meal; happiness is independent.
     let hungry = state.hunger < MAX;
-    state.hunger = (state.hunger + if hearty { 20 } else { 10 }).min(MAX);
-    state.save(mob);
+    if state.apply_feeding(
+        if hearty { 20 } else { 10 },
+        crate::config::gameplay("hungerDecayEnabled"),
+    ) {
+        state.save(mob);
+    }
     taming::add_happiness(mob, if hearty { 8 } else { 4 });
     hungry
 }
@@ -115,70 +151,76 @@ pub(crate) fn speed_multiplier(happiness: u8) -> f64 {
     }
 }
 
-fn ridden_by_player(world: World<'_>, mob: Entity<'_>) -> bool {
+fn ridden_by_player(world: World<'_>, mob: Entity<'_>, species: &str) -> bool {
     let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
         return false;
     };
     mobs.passengers(mob).first().is_some_and(|&rider| {
-        entities.with_entity(world, rider, |e| e.type_id() == "minecraft:player") == Some(true)
+        entities.with_entity(world, rider, |e| {
+            e.type_id() == "minecraft:player"
+                && (matches!(species, "nulljaw" | "volitans") || taming::is_owner(mob, e))
+        }) == Some(true)
     })
 }
 
 /// Hunger decay and starvation for every dragon, and happiness decay and its slowdown for a
 /// tamed one. `speed` is the species' base ground speed and `flying` its base flying speed.
 pub fn tick(world: World<'_>, mob: Entity<'_>, speed: f64, flying: Option<f64>, species: &str) {
-    if !(tick_count().wrapping_add(mob.id() as u64)).is_multiple_of(STEP as u64) {
-        return;
-    }
     let mut state = Hunger::load(mob);
-    if !crate::config::gameplay("hungerDecayEnabled") {
-        state.decay = 0;
-    } else {
-        state.decay += STEP * if ridden_by_player(world, mob) { 2 } else { 1 };
+    let before = state.hunger;
+    let enabled = crate::config::gameplay("hungerDecayEnabled");
+    if !enabled
+        || !MOBS
+            .get()
+            .and_then(|mobs| mobs.health(mob))
+            .is_some_and(|(health, _)| health <= 0.0)
+    {
+        state.tick_decay(
+            enabled,
+            enabled && ridden_by_player(world, mob, species),
+            || {
+                mob.hurt("minecraft:starve", STARVE_DAMAGE);
+            },
+        );
     }
-    if state.hunger > 0 {
-        while state.decay >= DECAY_INTERVAL && state.hunger > 0 {
-            state.decay -= DECAY_INTERVAL;
-            state.hunger -= 1;
-        }
-    } else {
-        while state.decay >= STARVE_INTERVAL {
-            state.decay -= STARVE_INTERVAL;
-            mob.hurt("minecraft:starve", STARVE_DAMAGE);
-        }
+    let refresh = tick_count()
+        .wrapping_add(mob.id() as u64)
+        .is_multiple_of(HAPPINESS_STEP as u64);
+    if refresh {
+        let happiness = if taming::is_tamed(mob) {
+            if crate::config::gameplay("happinessDecayEnabled") {
+                state.happiness_decay += HAPPINESS_STEP
+                    * match state.hunger {
+                        ..=30 => 4,
+                        31..=60 => 2,
+                        _ => 1,
+                    };
+            } else {
+                state.happiness_decay = 0;
+            }
+            let mut drop = 0;
+            while state.happiness_decay >= HAPPINESS_INTERVAL {
+                state.happiness_decay -= HAPPINESS_INTERVAL;
+                drop += HAPPINESS_DECAY;
+            }
+            if drop > 0 {
+                taming::add_happiness(mob, -drop)
+            } else {
+                taming::happiness(mob)
+            }
+        } else {
+            None
+        };
+        // An untamed dragon runs at full speed (`clearSpeedModifiers`).
+        let flying = flying
+            .map(|base| crate::dragon_config::attribute(species, "minecraft:flying_speed", base));
+        apply_speed(mob, happiness.unwrap_or(100), speed, flying);
     }
-    let happiness = if taming::is_tamed(mob) {
-        if crate::config::gameplay("happinessDecayEnabled") {
-            state.happiness_decay += STEP
-                * match state.hunger {
-                    ..=30 => 4,
-                    31..=60 => 2,
-                    _ => 1,
-                };
-        } else {
-            state.happiness_decay = 0;
-        }
-        let mut drop = 0;
-        while state.happiness_decay >= HAPPINESS_INTERVAL {
-            state.happiness_decay -= HAPPINESS_INTERVAL;
-            drop += HAPPINESS_DECAY;
-        }
-        if drop > 0 {
-            taming::add_happiness(mob, -drop)
-        } else {
-            taming::happiness(mob)
-        }
-    } else {
-        None
-    };
     state.save(mob);
-    // An untamed dragon runs at full speed (`clearSpeedModifiers`).
-    let flying =
-        flying.map(|base| crate::dragon_config::attribute(species, "minecraft:flying_speed", base));
-    apply_speed(mob, happiness.unwrap_or(100), speed, flying);
     // Varasuchus's abilities apply hunger directly to the live attack attribute.
     // Rewriting that attribute here would apply hunger twice and erase modifiers.
-    if species != "varasuchus"
+    if (refresh || state.hunger != before)
+        && species != "varasuchus"
         && let Some(base) = crate::roster::melee_base(
             species,
             species == "ignivorus" && crate::eggs::is_juvenile(mob),
@@ -269,6 +311,55 @@ pub fn forget(id: i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn feeding_respects_hunger_config() {
+        let mut state = Hunger {
+            hunger: 75,
+            decay: 123,
+            ..Hunger::default()
+        };
+        assert!(!state.apply_feeding(10, false));
+        assert!(!state.apply_feeding(20, false));
+        assert_eq!(state.hunger, 75);
+        assert_eq!(state.decay, 123);
+        assert!(state.apply_feeding(10, true));
+        assert_eq!(state.hunger, 85);
+        assert!(state.apply_feeding(20, true));
+        assert_eq!(state.hunger, 100);
+        assert!(!state.apply_feeding(10, true));
+    }
+
+    #[test]
+    fn decay_counts_each_tick_with_its_own_controlling_rider() {
+        let mut state = Hunger {
+            decay: 4775,
+            ..Hunger::default()
+        };
+        // Mount for five ticks, dismount for fifteen: 25 decay ticks, not 20 or 40.
+        for controlled in [true; 5].into_iter().chain([false; 15]) {
+            state.tick_decay(true, controlled, || panic!("not starving"));
+        }
+        assert_eq!(state.hunger, 99);
+        assert_eq!(state.decay, 0);
+
+        state.hunger = 1;
+        state.decay = 4799;
+        state.tick_decay(true, true, || panic!("last hunger point, not starving yet"));
+        assert_eq!(state.hunger, 0);
+        assert_eq!(state.decay, 1);
+        let mut hits = 0;
+        for _ in 0..39 {
+            state.tick_decay(true, true, || hits += 1);
+        }
+        assert_eq!(hits, 0);
+        state.tick_decay(true, false, || hits += 1);
+        assert_eq!(hits, 1);
+        assert_eq!(state.decay, 0);
+        state.decay = 79;
+        state.tick_decay(false, true, || panic!("disabled hunger"));
+        assert_eq!(state.decay, 0);
+    }
 
     #[test]
     fn multipliers_match_the_release() {

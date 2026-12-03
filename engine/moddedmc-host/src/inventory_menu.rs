@@ -724,6 +724,7 @@ mod registration_tests {
             saved_keys: Vec::new(),
             player_death: None,
             brewed_potion: None,
+            pre_actions: crate::interaction::PreActions::default(),
             projectile_impact: None,
             inventory_menu: Registration::default(),
             native_actor: None,

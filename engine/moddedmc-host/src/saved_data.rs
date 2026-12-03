@@ -342,6 +342,27 @@ pub fn transfer_key_name(handle: u64) -> Option<String> {
     keys().get(&handle).map(|key| key.stored.clone())
 }
 
+/// Resolve an owned death-claim key and its exact archive preimage.
+pub fn death_claim_archive(
+    world: &pumpkin_core::world::World,
+    owner: &str,
+    handle: u64,
+) -> Option<(String, Option<Vec<u8>>)> {
+    let key = transfer_key_name(handle)?;
+    if key.split_once(':')?.0 != owner {
+        return None;
+    }
+    let mut all = saves();
+    let Loaded::Ready(save) = get_or_load(&mut all, &world_save_path(world)) else {
+        return None;
+    };
+    if !participant_available(&save.values, &key) {
+        return None;
+    }
+    let before = save.values.get(&key).cloned();
+    Some((key, before))
+}
+
 pub unsafe extern "C" fn read_transfer_value(raw: WorldRef, handle: u64, out: Sink) -> u8 {
     let (Some(path), Some(key)) = (data_path(raw), transfer_key_name(handle)) else {
         return 0;
@@ -1184,7 +1205,15 @@ mod tests {
     use super::{checkpoint_key, participant_available, recover_menu, saves};
     use super::{decode, encode, encoded_size, persist, replace_committed, valid_name};
     use crate::menu_checkpoint::fixture_journal;
+    use crate::menu_checkpoint::{Image, transfer::player::PlayerStorage};
+    use pumpkin_core::{
+        data::player_server::ServerPlayerData, entity::player::PlayerInventoryDrop,
+    };
+    use pumpkin_data::{item::Item, item_stack::ItemStack};
+    use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
     use std::collections::HashMap;
+    use std::{path::Path, time::Duration};
+    use uuid::Uuid;
 
     #[derive(Default)]
     struct DiskImages {
@@ -1256,6 +1285,180 @@ mod tests {
             },
             disk,
         )
+    }
+
+    fn death_player_storage(root: &Path) -> ServerPlayerData {
+        ServerPlayerData::new(
+            root.join("players").join("data"),
+            Duration::from_secs(60),
+            true,
+        )
+    }
+
+    #[allow(clippy::unwrap_used)]
+    fn death_claim_fixture(root: &Path) -> (Transfer, Image) {
+        let mut before = Image {
+            player: Uuid::new_v4(),
+            revision: 3,
+            selected: 2,
+            slots: vec![ItemStack::EMPTY.clone(); 41],
+            cursor: ItemStack::new(4, &Item::GOLD_INGOT),
+        };
+        before.slots[2] = ItemStack::new(7, &Item::DIAMOND);
+        before.slots[38] = ItemStack::new(1, &Item::IRON_CHESTPLATE);
+        before.slots[40] = ItemStack::new(5, &Item::ARROW);
+        let drops = [2, 38, 40].map(|slot| PlayerInventoryDrop {
+            slot,
+            stack: before.slots[slot as usize].clone(),
+        });
+        let mut archive = NbtCompound::new();
+        archive.put(
+            "drops",
+            NbtTag::List(
+                drops
+                    .iter()
+                    .map(|drop| {
+                        let mut stack = drop.stack.to_nbt().unwrap();
+                        stack.put_int("slot", drop.slot as i32);
+                        NbtTag::Compound(stack)
+                    })
+                    .collect(),
+            ),
+        );
+        let record = Nbt::from(archive).write_canonical().to_vec();
+        let (transfer, after) = crate::player_transactions::death_claim_transfer(
+            &before,
+            &drops,
+            "fixture:corpse".into(),
+            Some(b"previous death".to_vec()),
+            record.clone(),
+        )
+        .unwrap();
+        assert!(
+            crate::player_transactions::death_claim_transfer(
+                &before,
+                &drops[..2],
+                "fixture:corpse".into(),
+                None,
+                record,
+            )
+            .is_none(),
+            "a stale or incomplete batch must not clear another stack"
+        );
+        assert_eq!(after.revision, 4);
+        assert_eq!(after.selected, 2);
+        assert!(after.slots.iter().all(ItemStack::is_empty));
+        assert!(after.cursor.are_equal(&before.cursor));
+        let mut nbt = NbtCompound::new();
+        nbt.put_int("Unrelated", 42);
+        before.write_nbt(&mut nbt).unwrap();
+        death_player_storage(root)
+            .save_menu_snapshot(&before.player, None, nbt)
+            .unwrap();
+        persist(
+            &root.join("data.nbt"),
+            &HashMap::from([("fixture:corpse".into(), b"previous death".to_vec())]),
+        )
+        .unwrap();
+        (transfer, after)
+    }
+
+    #[allow(clippy::unwrap_used)]
+    fn assert_death_claim_settled(root: &Path, transfer: &Transfer, after: &Image) {
+        let values = decode(&std::fs::read(root.join("data.nbt")).unwrap()).unwrap();
+        assert_eq!(
+            values,
+            HashMap::from([(
+                "fixture:corpse".into(),
+                transfer.edits[0].after.clone().unwrap(),
+            )])
+        );
+        let nbt = death_player_storage(root)
+            .load_persisted_data(&after.player)
+            .unwrap()
+            .unwrap();
+        let actual = Image::from_nbt(after.player, &nbt).unwrap();
+        assert_eq!(actual.encode(), after.encode());
+        assert!(actual.slots.iter().all(ItemStack::is_empty));
+        assert_eq!(nbt.get_int("Unrelated"), Some(42));
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn death_claim_settles_player_and_archive() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("mmc-death-normal-{}", Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        let (transfer, after) = death_claim_fixture(&root);
+        let player = death_player_storage(&root);
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut PlayerStorage(&player)),
+            TransferOutcome::Applied
+        );
+        assert_death_claim_settled(&root, &transfer, &after);
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)
+    }
+
+    #[test]
+    #[ignore = "subprocess for death claim crash injection"]
+    #[allow(clippy::unwrap_used, clippy::panic)]
+    fn death_claim_crash_child() {
+        let root = std::path::PathBuf::from(std::env::var_os("MODDEDMC_TEST_DEATH_ROOT").unwrap());
+        let id = Uuid::parse_str(&std::env::var("MODDEDMC_TEST_DEATH_ID").unwrap()).unwrap();
+        let transfer = Transfer::decode(id, &std::fs::read(root.join("fixture")).unwrap()).unwrap();
+        let player = death_player_storage(&root);
+        let _ = super::commit_transfer(
+            &root.join("data.nbt"),
+            &transfer,
+            &mut PlayerStorage(&player),
+        );
+        panic!("death claim crash injection did not terminate the process");
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn death_claim_crash_after_journal_replays_exactly_once() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("mmc-death-crash-{}", Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        let (transfer, after) = death_claim_fixture(&root);
+        std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
+        let result = std::process::Command::new(std::env::current_exe()?)
+            .args([
+                "--ignored",
+                "--exact",
+                "saved_data::tests::death_claim_crash_child",
+                "--nocapture",
+            ])
+            .env("MODDEDMC_TEST_DEATH_ROOT", &root)
+            .env("MODDEDMC_TEST_DEATH_ID", transfer.id.to_string())
+            .env("MODDEDMC_CRASH_AT", "host_after_transfer_commit")
+            .current_dir(&root)
+            .output()?;
+        assert!(!result.status.success(), "{result:?}");
+        assert_ne!(result.status.code(), Some(101), "{result:?}");
+        let values = decode(&std::fs::read(&path)?).unwrap();
+        assert_eq!(
+            Transfer::decode(transfer.id, &values[&super::transfer_key(transfer.id)]),
+            Some(transfer.clone())
+        );
+        assert_eq!(
+            values.get("fixture:corpse"),
+            transfer.edits[0].after.as_ref()
+        );
+        let player = death_player_storage(&root);
+        let mut disk = PlayerStorage(&player);
+        assert_eq!(
+            disk.read(&Target::Player(after.player)),
+            Ok(transfer.edits[1].before.clone()),
+            "the crash occurred after the archive decision but before the player debit"
+        );
+        super::recover_transfers(&path, &mut disk).unwrap();
+        assert_death_claim_settled(&root, &transfer, &after);
+        saves().remove(&path);
+        super::recover_transfers(&path, &mut disk).unwrap();
+        assert_death_claim_settled(&root, &transfer, &after);
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)
     }
 
     #[test]
@@ -1433,6 +1636,238 @@ mod tests {
         assert_eq!(disk.writes, 3);
         saves().remove(&path);
         std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn atomic_give_journals_debit_and_recovers_player_credit_once() -> std::io::Result<()> {
+        use crate::menu_checkpoint::{Image, transfer::player::PlayerStorage};
+        use pumpkin_core::data::player_server::ServerPlayerData;
+        use pumpkin_data::{item::Item, item_stack::ItemStack};
+        use std::time::Duration;
+        use uuid::Uuid;
+
+        struct Interrupted<'a>(PlayerStorage<'a>);
+        impl Storage for Interrupted<'_> {
+            fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+                self.0.read(target)
+            }
+
+            fn apply(&mut self, _: &TransferEdit) -> Result<(), ReplayError> {
+                Err(ReplayError::Unavailable)
+            }
+        }
+
+        for interrupted in [false, true] {
+            let root = std::env::temp_dir().join(format!("mmc-atomic-give-{}", Uuid::new_v4()));
+            let path = root.join("moddedmc").join("saved_data.nbt");
+            let player_path = root.join("players").join("data");
+            let player = Uuid::new_v4();
+            let owner = "fixture:atomic_give";
+            let (_, nbt) = fixture_journal(player, owner, b"");
+            let storage = ServerPlayerData::new(player_path.clone(), Duration::from_secs(60), true);
+            storage
+                .save_menu_snapshot(&player, None, nbt.clone())
+                .unwrap();
+            let image = Image::from_nbt(player, &nbt).unwrap();
+            let stack = ItemStack::new(7, &Item::DIAMOND);
+            let transfer =
+                crate::player_transactions::fixture_give_transfer(image, owner, &stack).unwrap();
+            let journal_key = super::transfer_key(transfer.id);
+            persist(
+                &path,
+                &HashMap::from([(owner.to_owned(), transfer.edits[0].before.clone().unwrap())]),
+            )?;
+            let outcome = if interrupted {
+                super::commit_transfer(&path, &transfer, &mut Interrupted(PlayerStorage(&storage)))
+            } else {
+                super::commit_transfer(&path, &transfer, &mut PlayerStorage(&storage))
+            };
+            let disk = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(disk.get(owner), Some(&Vec::new()));
+            if interrupted {
+                assert_eq!(
+                    outcome,
+                    TransferOutcome::CommittedPending(ReplayError::Unavailable)
+                );
+                assert_eq!(
+                    Transfer::decode(transfer.id, &disk[&journal_key]),
+                    Some(transfer.clone())
+                );
+                assert_eq!(
+                    PlayerStorage(&storage)
+                        .read(&Target::Player(player))
+                        .unwrap(),
+                    transfer.edits[1].before
+                );
+            } else {
+                assert_eq!(outcome, TransferOutcome::Applied);
+                assert!(!disk.contains_key(&journal_key));
+            }
+            // Discard the in-memory archive and player storage, just as on restart.
+            saves().remove(&path);
+            drop(storage);
+            let restarted = ServerPlayerData::new(player_path, Duration::from_secs(60), true);
+            let mut adapter = PlayerStorage(&restarted);
+            assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+            assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+            let after = adapter.read(&Target::Player(player)).unwrap().unwrap();
+            assert_eq!(Some(&after), transfer.edits[1].after.as_ref());
+            let image = Image::decode(player, &after).unwrap();
+            assert_eq!(
+                image
+                    .slots
+                    .iter()
+                    .filter(|slot| slot.are_items_and_components_equal(&stack))
+                    .map(|slot| u32::from(slot.item_count))
+                    .sum::<u32>(),
+                7
+            );
+            assert_eq!(image.revision, 1);
+            assert_eq!(
+                decode(&std::fs::read(&path)?).unwrap(),
+                HashMap::from([(owner.to_owned(), Vec::new())])
+            );
+            assert_eq!(
+                super::commit_transfer(&path, &transfer, &mut adapter),
+                TransferOutcome::Rejected(ReplayError::Stale)
+            );
+            saves().remove(&path);
+            drop(restarted);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
+    fn overflow_give_recovers_player_credit_and_one_ground_publication() -> std::io::Result<()> {
+        use crate::menu_checkpoint::{Image, transfer::player::PlayerStorage};
+        use pumpkin_core::data::player_server::ServerPlayerData;
+        use pumpkin_data::{item::Item, item_stack::ItemStack};
+        use std::time::Duration;
+        use uuid::Uuid;
+
+        struct StorageWithOutput<'a> {
+            player: PlayerStorage<'a>,
+            output: Uuid,
+            interrupted: bool,
+        }
+        impl Storage for StorageWithOutput<'_> {
+            fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+                if target == &Target::Entity(self.output) {
+                    Ok(None)
+                } else {
+                    self.player.read(target)
+                }
+            }
+
+            fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
+                if self.interrupted {
+                    Err(ReplayError::Unavailable)
+                } else {
+                    self.player.apply(edit)
+                }
+            }
+        }
+
+        for interrupted in [false, true] {
+            let root = std::env::temp_dir().join(format!("mmc-overflow-give-{}", Uuid::new_v4()));
+            let path = root.join("moddedmc").join("saved_data.nbt");
+            let player_path = root.join("players").join("data");
+            let player = Uuid::new_v4();
+            let owner = "fixture:overflow_give";
+            let (_, mut nbt) = fixture_journal(player, owner, b"");
+            let mut image = Image::from_nbt(player, &nbt).unwrap();
+            image.slots[..36].fill(ItemStack::new(64, &Item::STONE));
+            image.slots[0] = ItemStack::new(61, &Item::DIAMOND);
+            image.revision = 1;
+            image.write_nbt(&mut nbt).unwrap();
+            let storage = ServerPlayerData::new(player_path.clone(), Duration::from_secs(60), true);
+            storage.save_menu_snapshot(&player, None, nbt).unwrap();
+            let stack = ItemStack::new(7, &Item::DIAMOND);
+            let transfer =
+                crate::player_transactions::fixture_give_overflow_transfer(image, owner, &stack)
+                    .unwrap();
+            let Target::Publication(output) = transfer.edits[2].target else {
+                return Err(std::io::Error::other("missing overflow publication"));
+            };
+            let journal_key = super::transfer_key(transfer.id);
+            let output_key = super::drop_key(output);
+            persist(
+                &path,
+                &HashMap::from([(owner.to_owned(), transfer.edits[0].before.clone().unwrap())]),
+            )?;
+            let mut adapter = StorageWithOutput {
+                player: PlayerStorage(&storage),
+                output,
+                interrupted,
+            };
+            let outcome = super::commit_transfer(&path, &transfer, &mut adapter);
+            let disk = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(disk.get(owner), Some(&Vec::new()));
+            if interrupted {
+                assert_eq!(
+                    outcome,
+                    TransferOutcome::CommittedPending(ReplayError::Unavailable)
+                );
+                assert!(disk.contains_key(&journal_key));
+                assert!(!disk.contains_key(&output_key));
+                assert_eq!(
+                    adapter.read(&Target::Player(player)).unwrap(),
+                    transfer.edits[1].before
+                );
+            } else {
+                assert_eq!(outcome, TransferOutcome::Applied);
+                assert!(!disk.contains_key(&journal_key));
+                assert!(disk.contains_key(&output_key));
+            }
+            saves().remove(&path);
+            drop(storage);
+            let restarted = ServerPlayerData::new(player_path, Duration::from_secs(60), true);
+            let mut adapter = StorageWithOutput {
+                player: PlayerStorage(&restarted),
+                output,
+                interrupted: false,
+            };
+            assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+            assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+            let after = adapter.read(&Target::Player(player)).unwrap().unwrap();
+            let image = Image::decode(player, &after).unwrap();
+            assert_eq!(image.slots[0].item_count, 64);
+            assert_eq!(image.revision, 2);
+            let settled = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(settled.len(), 2);
+            assert_eq!(settled.get(owner), Some(&Vec::new()));
+            let pending = &settled[&output_key];
+            let plan = super::DropPlan::decode(output, pending).unwrap();
+            let item = plan.record.get_compound("Item").unwrap();
+            let item_bytes = pumpkin_nbt::Nbt::from(item.clone()).write_canonical();
+            let ground =
+                crate::stacks::read_stack(moddedmc_api::abi::Str::new(&item_bytes)).unwrap();
+            assert!(ground.are_items_and_components_equal(&stack));
+            assert_eq!(ground.item_count, 4);
+            assert_eq!(
+                u16::from(image.slots[0].item_count - 61) + u16::from(ground.item_count),
+                7
+            );
+            assert_eq!(
+                super::commit_transfer(&path, &transfer, &mut adapter),
+                TransferOutcome::Rejected(ReplayError::Stale)
+            );
+            assert!(super::acknowledge_drop(&path, &output_key, pending));
+            assert!(!super::acknowledge_drop(&path, &output_key, pending));
+            assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+            assert_eq!(
+                decode(&std::fs::read(&path)?).unwrap(),
+                HashMap::from([(owner.to_owned(), Vec::new())])
+            );
+            saves().remove(&path);
+            drop(restarted);
+            std::fs::remove_dir_all(root)?;
+        }
         Ok(())
     }
 

@@ -1,0 +1,130 @@
+# Fuzzy crafting pattern uses the actual recipe's positioned plank alternatives.
+# Exact mode refuses birch for oak; fuzzy mode survives restart and crafts sticks.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1033 105 1031 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1033 99 1031 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:cable
+await Changed the block
+cmd setblock 1027 100 1025 refinedstorage:disk_drive
+await Changed the block
+cmd setblock 1025 100 1024 refinedstorage:grid
+await Changed the block
+cmd setblock 1026 100 1026 refinedstorage:pattern_grid
+await Changed the block
+cmd setblock 1025 100 1026 refinedstorage:autocrafter
+await Changed the block
+cmd item replace entity tester hotbar.0 with refinedstorage:1k_storage_disk 1
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1027 100 1025
+wait 0.5
+expect Storage disk installed
+cmd item replace entity tester hotbar.0 with minecraft:birch_planks 2
+await Replaced a slot on tester
+bot use 1025 100 1024
+wait 0.5
+expect Stored 2 items
+cmd item replace entity tester hotbar.1 with minecraft:oak_planks 1
+await Replaced a slot on tester
+bot use 1026 100 1026
+wait 0.5
+bot expect slot 35 minecraft:gray_dye 1
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 41 left
+wait 0.3
+bot inventory-click 44 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot expect slot 41 minecraft:oak_planks 1
+bot expect slot 44 minecraft:oak_planks 1
+bot expect slot 49 minecraft:stick 4
+bot inventory-close
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+await Replaced a slot on tester
+bot use 1026 100 1026
+wait 0.5
+expect Pattern encoded with actual recipe identity and output
+bot use 1025 100 1026
+wait 0.5
+expect Autocrafter Pattern installed
+bot use 1025 100 1026
+wait 0.5
+bot inventory-click 0 left
+wait 0.5
+expect Missing resources for this craft
+bot inventory-click 18 left
+wait 0.5
+bot inventory-close
+cmd item replace entity tester hotbar.0 with minecraft:air
+await Replaced a slot on tester
+bot use 1026 100 1026
+wait 0.5
+bot inventory-click 35 left
+wait 0.5
+bot expect slot 35 minecraft:lime_dye 1
+bot inventory-close
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+bot hotbar 8
+bot use 1026 100 1026
+wait 0.5
+bot expect slot 35 minecraft:lime_dye 1
+bot expect slot 41 minecraft:oak_planks 1
+bot expect slot 44 minecraft:oak_planks 1
+bot expect slot 49 minecraft:stick 4
+bot inventory-close
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1026 100 1026
+wait 0.5
+expect Pattern encoded with actual recipe identity and output
+bot use 1025 100 1026
+wait 0.5
+expect Autocrafter Pattern installed
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+bot hotbar 8
+bot use 1025 100 1026
+wait 0.5
+bot inventory-click 0 left
+wait 0.5
+expect Autocrafting task started
+bot inventory-close
+wait 3
+await-cmd 5 following block data: "minecraft:stick"$ && data get block 1027 100 1025 refinedstorage_disks.disks[0].items[0].item.id
+await-cmd 5 following block data: 4L$ && data get block 1027 100 1025 refinedstorage_disks.disks[0].items[0].amount
+bot use 1025 100 1024
+wait 0.5
+bot expect slot 0 minecraft:stick 4
+bot expect slot 1 minecraft:air 0
+bot inventory-close
+reject (?i)panicked|Autocrafter task progress could not be saved|\[bot\] error:
+bot quit
+stop

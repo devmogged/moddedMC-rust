@@ -96,6 +96,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_block_material,
     trigger_bred_animals,
     set_beacon_color,
+    on_native_block_loot,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -210,6 +211,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     bonemeal,
     has_structure_piece_at,
     set_biome_section,
+    safe_landing_y,
 };
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
@@ -896,6 +898,176 @@ unsafe extern "C" fn surface_height(raw: WorldRef, x: i32, z: i32, heightmap: u8
     world.get_heightmap_height(kind, x, z) + 1
 }
 
+// At most one outstanding locator chunk fetch across the host. A timed-out
+// caller does not cancel Pumpkin's fetch: it must finish to release its ticket.
+static LANDING_FETCH: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+
+fn landing_hazard(id: BlockStateId) -> bool {
+    matches!(
+        id.to_block().id,
+        BlockId::FIRE
+            | BlockId::SOUL_FIRE
+            | BlockId::MAGMA_BLOCK
+            | BlockId::CAMPFIRE
+            | BlockId::SOUL_CAMPFIRE
+            | BlockId::CACTUS
+            | BlockId::SWEET_BERRY_BUSH
+            | BlockId::WITHER_ROSE
+            | BlockId::POWDER_SNOW
+            | BlockId::POINTED_DRIPSTONE
+            | BlockId::NETHER_PORTAL
+            | BlockId::END_PORTAL
+            | BlockId::END_GATEWAY
+            | BlockId::VOID_AIR
+    ) || Fluid::of_block_state(id).id != Fluid::EMPTY.id
+}
+
+fn landing_column(
+    bottom: i32,
+    top: i32,
+    surface: i32,
+    state_at: impl Fn(i32) -> Option<BlockStateId>,
+) -> Option<i32> {
+    let free = |id: BlockStateId| {
+        !landing_hazard(id)
+            && BlockState::from_id(id)
+                .get_block_collision_shapes()
+                .next()
+                .is_none()
+    };
+    // Both feet and head must be inside build height, with support below.
+    let first = bottom.checked_add(1)?;
+    let last = top.checked_sub(1)?.min(surface.saturating_add(1));
+    for y in (first..=last).rev() {
+        let (Some(support), Some(feet), Some(head)) =
+            (state_at(y - 1), state_at(y), state_at(y + 1))
+        else {
+            return None;
+        };
+        if !landing_hazard(support)
+            && BlockState::from_id(support).is_side_solid(BlockDirection::Up)
+            && free(feet)
+            && free(head)
+        {
+            return Some(y);
+        }
+    }
+    None
+}
+
+unsafe extern "C" fn safe_landing_y(raw: WorldRef, x: i32, z: i32) -> i32 {
+    use pumpkin_world::{chunk::ChunkHeightmapType, level::SyncChunk};
+
+    // SAFETY: the caller borrows the world for the duration of this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return i32::MIN;
+    };
+    let pos = BlockPos::new(x, 0, z);
+    if !World::is_valid_horizontally(pos)
+        || !lock(&world.worldborder).is_within_bounds(f64::from(x) + 0.5, f64::from(z) + 0.5, -0.3)
+    {
+        return i32::MIN;
+    }
+    let bottom = world.get_bottom_y();
+    let top = world.get_top_y();
+    let chunk_pos = pos.chunk_position();
+    let scan = move |chunk: &SyncChunk| {
+        let surface = lock(&chunk.heightmap).get(ChunkHeightmapType::WorldSurface, x, z, bottom);
+        landing_column(bottom, top, surface, |y| {
+            chunk.section.get_block_absolute_y(
+                x.rem_euclid(16) as usize,
+                y,
+                z.rem_euclid(16) as usize,
+            )
+        })
+    };
+    if let Some(y) = world.level.read_chunk_sync(&chunk_pos, scan) {
+        return y.unwrap_or(i32::MIN);
+    }
+    let (Some(server), Ok(permit)) = (world.server.upgrade(), LANDING_FETCH.try_acquire()) else {
+        return i32::MIN;
+    };
+    let level = world.level.clone();
+    let (send, receive) = std::sync::mpsc::sync_channel(1);
+    // Do not cancel get_or_fetch_chunk on timeout: its native force ticket is
+    // released after the fetch completes. The permit caps outstanding work.
+    drop(server.runtime.spawn(async move {
+        let y = level.get_or_fetch_chunk(chunk_pos, scan).await;
+        let _ = send.send(y);
+        drop(permit);
+    }));
+    receive
+        .recv_timeout(std::time::Duration::from_secs(1))
+        .ok()
+        .flatten()
+        .unwrap_or(i32::MIN)
+}
+
+#[cfg(test)]
+mod landing_tests {
+    use super::*;
+
+    fn column(blocks: &[&Block], surface: i32) -> Option<i32> {
+        landing_column(0, blocks.len() as i32 - 1, surface, |y| {
+            blocks.get(y as usize).map(|block| block.default_state.id)
+        })
+    }
+
+    #[test]
+    fn finds_highest_supported_standing_position() {
+        assert_eq!(
+            column(
+                &[
+                    &Block::STONE,
+                    &Block::AIR,
+                    &Block::AIR,
+                    &Block::STONE,
+                    &Block::AIR,
+                    &Block::AIR
+                ],
+                3
+            ),
+            Some(4)
+        );
+        assert_eq!(column(&[&Block::AIR; 5], 0), None);
+        assert_eq!(column(&[&Block::STONE, &Block::AIR], 0), None);
+    }
+
+    #[test]
+    fn rejects_lava_and_fire() {
+        assert_eq!(column(&[&Block::LAVA; 5], 4), None);
+        assert_eq!(
+            column(&[&Block::STONE, &Block::FIRE, &Block::AIR, &Block::AIR], 1),
+            None
+        );
+        assert_eq!(
+            column(&[&Block::MAGMA_BLOCK, &Block::AIR, &Block::AIR], 0),
+            None
+        );
+    }
+
+    #[test]
+    fn rejects_fluid_surface_and_submerged_support() {
+        assert_eq!(
+            column(
+                &[
+                    &Block::STONE,
+                    &Block::WATER,
+                    &Block::WATER,
+                    &Block::AIR,
+                    &Block::AIR
+                ],
+                2
+            ),
+            None
+        );
+        assert_eq!(
+            column(&[&Block::STONE, &Block::AIR, &Block::WATER, &Block::AIR], 2),
+            None
+        );
+    }
+}
+
 unsafe extern "C" fn can_see_sky(raw: WorldRef, pos: Pos) -> bool {
     // SAFETY: the world is borrowed for this call.
     unsafe { world(raw) }.is_some_and(|world| world.can_see_sky(&block_pos(pos)))
@@ -1021,6 +1193,7 @@ struct Runtime {
     overlays: HashMap<u32, content_pack::OverlayModel>,
     ticks: BTreeMap<usize, abi::ContentTick>,
     replaced: BTreeMap<usize, abi::ContentReplaced>,
+    native_block_loot: BTreeMap<usize, abi::NativeBlockLoot>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
@@ -1046,6 +1219,7 @@ pub struct Hooks {
     pub tick: Option<abi::ContentTick>,
     pub protected_break: Option<abi::ProtectedBreakFn>,
     pub replaced: Option<abi::ContentReplaced>,
+    pub native_block_loot: Option<abi::NativeBlockLoot>,
     pub entity_inside: Option<abi::EntityInside>,
     pub use_on_block: Option<abi::UseOnBlockFn>,
     pub pre_use_on_block: Option<abi::UseOnBlockFn>,
@@ -1070,6 +1244,7 @@ struct Pending {
     items: Vec<(usize, ItemRegistration)>,
     ticks: BTreeMap<usize, abi::ContentTick>,
     replaced: BTreeMap<usize, abi::ContentReplaced>,
+    native_block_loot: BTreeMap<usize, abi::NativeBlockLoot>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
@@ -1092,6 +1267,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     items: Vec::new(),
     ticks: BTreeMap::new(),
     replaced: BTreeMap::new(),
+    native_block_loot: BTreeMap::new(),
     entity_inside: BTreeMap::new(),
     use_on_block: BTreeMap::new(),
     pre_use_on_block: BTreeMap::new(),
@@ -2252,6 +2428,21 @@ unsafe extern "C" fn on_replaced(reg: Reg, callback: abi::ContentReplaced) -> i3
     code::OK
 }
 
+unsafe extern "C" fn on_native_block_loot(reg: Reg, callback: abi::NativeBlockLoot) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration is live for the call.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .native_block_loot;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
 unsafe extern "C" fn state(text: Str) -> u32 {
     // SAFETY: the selector is borrowed for this call.
     let text = unsafe { text.str() };
@@ -2293,6 +2484,9 @@ pub fn register(
     }
     if let Some(callback) = hooks.replaced {
         pending.replaced.insert(owner, callback);
+    }
+    if let Some(callback) = hooks.native_block_loot {
+        pending.native_block_loot.insert(owner, callback);
     }
     if let Some(inside) = hooks.entity_inside {
         pending.entity_inside.insert(owner, inside);
@@ -2797,6 +2991,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         mut items,
         ticks,
         replaced,
+        native_block_loot,
         entity_inside,
         use_on_block,
         pre_use_on_block,
@@ -2852,6 +3047,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         overlays: HashMap::new(),
         ticks,
         replaced,
+        native_block_loot,
         entity_inside,
         use_on_block,
         pre_use_on_block,
@@ -2925,6 +3121,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
 
 fn install_runtime(runtime: Runtime) -> io::Result<()> {
     let has_conversion = !runtime.conversion.is_empty();
+    let has_native_block_loot = !runtime.native_block_loot.is_empty();
     if RUNTIME.set(runtime).is_err()
         || !install_content_behaviour(Arc::new(Behaviour))
         || !crate::interaction::install()
@@ -2937,11 +3134,103 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
         || !crate::mobs::install_breeding()
         || !crate::mobs::install_egg_laying()
         || (has_conversion && !container_conversion::install(propose_container_conversion))
+        || (has_native_block_loot
+            && !pumpkin_core::block::install_block_loot_transform(transform_native_block_loot))
         || !engine::observe(observe)
     {
         return Err(io::Error::other("content hooks already installed"));
     }
     Ok(())
+}
+
+fn transform_native_block_loot(
+    world: &World,
+    position: BlockPos,
+    state: BlockStateId,
+    entity: Option<&NbtCompound>,
+    stacks: Vec<ItemStack>,
+) -> Vec<ItemStack> {
+    let Some(runtime) = RUNTIME.get() else {
+        return stacks;
+    };
+    let entity = entity.map(|saved| Nbt::from(saved.clone()).write_canonical());
+    if entity
+        .as_ref()
+        .is_some_and(|bytes| bytes.len() > abi::MAX_BLOCK_ENTITY_BYTES)
+    {
+        return stacks;
+    }
+    let entity = entity.as_deref().unwrap_or_default();
+    stacks
+        .into_iter()
+        .filter_map(|stack| {
+            transform_native_stack(
+                ptr::from_ref(world).cast(),
+                abi_pos(position),
+                state.as_u32(),
+                entity,
+                stack,
+                runtime.native_block_loot.values().copied(),
+            )
+        })
+        .collect()
+}
+
+fn transform_native_stack(
+    world: WorldRef,
+    position: Pos,
+    state: u32,
+    entity: &[u8],
+    mut stack: ItemStack,
+    callbacks: impl IntoIterator<Item = abi::NativeBlockLoot>,
+) -> Option<ItemStack> {
+    for callback in callbacks {
+        let Some(saved) = stack.to_nbt() else {
+            break;
+        };
+        let bytes = Nbt::from(saved).write_canonical();
+        if bytes.len() > abi::MAX_STACK_BYTES {
+            break;
+        }
+        let mut replacement: Result<Option<ItemStack>, ()> = Ok(None);
+        let sink = Sink {
+            ctx: ptr::from_mut(&mut replacement).cast(),
+            put: collect_native_stack,
+        };
+        // SAFETY: all inputs and the output sink are borrowed synchronously.
+        match unsafe {
+            callback(
+                world,
+                position,
+                state,
+                Str::new(entity),
+                Str::new(&bytes),
+                sink,
+            )
+        } {
+            1 => {
+                if let Ok(Some(item)) = replacement {
+                    stack = item;
+                }
+            }
+            2 => return None,
+            _ => {}
+        }
+    }
+    Some(stack)
+}
+
+unsafe extern "C" fn collect_native_stack(ctx: *mut c_void, key: u64, bytes: Str) {
+    // SAFETY: the callback's sink points to the live result slot.
+    let output = unsafe { &mut *ctx.cast::<Result<Option<ItemStack>, ()>>() };
+    if key != 0 || !matches!(output, Ok(None)) {
+        *output = Err(());
+        return;
+    }
+    *output = crate::stacks::read_stack(bytes)
+        .filter(|stack| !stack.is_empty() && stack.item_count <= stack.get_max_stack_size())
+        .map(Some)
+        .ok_or(());
 }
 
 pub static CONTAINER_CONVERSION: abi::ContainerConversionV1 = abi::ContainerConversionV1 {
@@ -4755,19 +5044,34 @@ unsafe extern "C" fn can_survive(raw: WorldRef, pos: Pos, state: u32) -> i32 {
     if world.get_block_state_id_if_loaded(&pos).is_none() {
         return -1;
     }
-    // Pumpkin's `can_place_at` with a world is vanilla `canSurvive`; neighbour updates call it.
-    let survives = world.block_registry.can_place_at(
-        None,
+    i32::from(candidate_survives(
+        &world.block_registry,
         Some(world),
         world,
+        &pos,
+        id,
+    ))
+}
+
+/// Dispatch the proposed state, not the state currently occupying the target.
+fn candidate_survives(
+    registry: &pumpkin_core::block::registry::BlockRegistry,
+    world: Option<&World>,
+    accessor: &dyn pumpkin_world::world::BlockAccessor,
+    pos: &BlockPos,
+    id: BlockStateId,
+) -> bool {
+    registry.can_place_at(
+        None,
+        world,
+        accessor,
         None,
         Block::from_state_id(id),
         BlockState::from_id(id),
-        &pos,
+        pos,
         None,
         None,
-    );
-    i32::from(survives)
+    )
 }
 
 unsafe extern "C" fn block_item(state: u32, out: Sink) -> bool {
@@ -5377,6 +5681,175 @@ mod tests {
 
     use super::{block_item, describe_state, state};
 
+    #[test]
+    fn native_block_loot_preserves_components_and_changes_count() -> Result<(), &'static str> {
+        use moddedmc_api::abi::{Pos, WorldRef};
+        use pumpkin_data::{
+            data_component_impl::CustomDataImpl, item::Item, item_stack::ItemStack,
+        };
+        use pumpkin_nbt::{Nbt, compound::NbtCompound};
+
+        unsafe extern "C" fn replace(
+            _: WorldRef,
+            pos: Pos,
+            state: u32,
+            entity: Str,
+            stack: Str,
+            out: Sink,
+        ) -> u8 {
+            // SAFETY: input bytes are borrowed for this callback.
+            let (stack, entity) = unsafe { (stack.bytes(), entity.bytes()) };
+            let (Some(mut saved), Some(entity)) = (super::read_nbt(stack), super::read_nbt(entity))
+            else {
+                return 0;
+            };
+            if pos != (Pos { x: 3, y: 64, z: 5 })
+                || state != Block::BARREL.default_state.id.as_u32()
+                || entity.get_numeric_int("energy") != Some(150)
+                || saved.get_numeric_int("count") != Some(1)
+            {
+                return 0;
+            }
+            saved.put_int("count", 3);
+            let bytes = Nbt::from(saved).write_canonical();
+            // SAFETY: the live host sink copies these bytes.
+            unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+            1
+        }
+        unsafe extern "C" fn discard(_: WorldRef, _: Pos, _: u32, _: Str, _: Str, _: Sink) -> u8 {
+            2
+        }
+
+        let mut custom = NbtCompound::new();
+        custom.put_int("stored_energy", 150);
+        let mut stack = ItemStack::new(1, &Item::BARREL);
+        stack.set_data_component(CustomDataImpl::new(custom.clone()));
+        let mut entity = NbtCompound::new();
+        entity.put_int("energy", 150);
+        let entity = Nbt::from(entity).write_canonical();
+        let pos = Pos { x: 3, y: 64, z: 5 };
+        let state = Block::BARREL.default_state.id.as_u32();
+        let result = super::transform_native_stack(
+            std::ptr::null(),
+            pos,
+            state,
+            &entity,
+            stack.clone(),
+            [replace as moddedmc_api::abi::NativeBlockLoot],
+        )
+        .ok_or("replacement missing")?;
+        assert_eq!(result.item_count, 3);
+        assert_eq!(result.item.id, stack.item.id);
+        assert_eq!(
+            result
+                .get_data_component::<CustomDataImpl>()
+                .map(|data| &data.data),
+            Some(&custom)
+        );
+        assert!(
+            super::transform_native_stack(
+                std::ptr::null(),
+                pos,
+                state,
+                &entity,
+                stack,
+                [replace as moddedmc_api::abi::NativeBlockLoot, discard],
+            )
+            .is_none()
+        );
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn creative_break_skips_native_block_loot_callback()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{
+            block::install_block_loot_transform,
+            data::VanillaData,
+            entity::player::Player,
+            net::{ClientPlatform, GameProfile, PlayerConfig, SimulatedPlayerClient},
+            server::Server,
+            world::World,
+        };
+        use pumpkin_data::{BlockStateId, item_stack::ItemStack};
+        use pumpkin_nbt::compound::NbtCompound;
+        use pumpkin_util::{
+            GameMode,
+            math::{position::BlockPos, vector2::Vector2},
+        };
+        use pumpkin_world::{chunk::ChunkData, world::BlockFlags};
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+
+        static TARGET: AtomicUsize = AtomicUsize::new(0);
+        static CALLS: AtomicUsize = AtomicUsize::new(0);
+        fn hook(
+            world: &World,
+            _: BlockPos,
+            _: BlockStateId,
+            _: Option<&NbtCompound>,
+            stacks: Vec<ItemStack>,
+        ) -> Vec<ItemStack> {
+            if std::ptr::from_ref(world) as usize == TARGET.load(Ordering::Relaxed) {
+                CALLS.fetch_add(1, Ordering::Relaxed);
+            }
+            stacks
+        }
+        assert!(install_block_loot_transform(hook));
+        let root = std::env::temp_dir().join(format!("mmc-block-loot-{}", uuid::Uuid::new_v4()));
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                spawn_protection: 0,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        world
+            .level
+            .loaded_chunks
+            .insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
+        TARGET.store(Arc::as_ptr(&world) as usize, Ordering::Relaxed);
+        let player = Arc::new(Player::new(
+            Arc::new(ClientPlatform::SimulatedPlayer(
+                SimulatedPlayerClient::default(),
+            )),
+            GameProfile {
+                id: uuid::Uuid::new_v4(),
+                name: "LootTest".into(),
+                properties: Arc::new(Vec::new()).into(),
+                profile_actions: None,
+            },
+            PlayerConfig::default(),
+            &world,
+            GameMode::Survival,
+        ));
+        let pos = BlockPos::new(3, 64, 3);
+        for mode in [GameMode::Survival, GameMode::Creative] {
+            player.gamemode.store(mode);
+            world.set_block_state(&pos, Block::DIRT.default_state.id, BlockFlags::FORCE_STATE);
+            assert!(player.break_block(&pos));
+            assert_eq!(CALLS.load(Ordering::Relaxed), 1);
+        }
+        TARGET.store(0, Ordering::Relaxed);
+        drop(player);
+        server.shutdown().await;
+        drop(world);
+        drop(server);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     #[allow(
         clippy::too_many_lines,
@@ -5547,6 +6020,62 @@ mod tests {
         drop(server);
         std::fs::remove_dir_all(root)?;
         Ok(())
+    }
+
+    #[test]
+    fn native_survival_checks_candidate_before_placement() {
+        use pumpkin_core::block::registry::default_registry;
+        use pumpkin_data::{BlockState, BlockStateId};
+        use pumpkin_util::math::position::BlockPos;
+        use pumpkin_world::world::BlockAccessor;
+
+        struct Support {
+            pos: BlockPos,
+            block: &'static Block,
+        }
+        impl BlockAccessor for Support {
+            fn get_block(&self, pos: &BlockPos) -> &'static Block {
+                if *pos == self.pos {
+                    self.block
+                } else {
+                    &Block::AIR
+                }
+            }
+            fn get_block_state(&self, pos: &BlockPos) -> &'static BlockState {
+                self.get_block(pos).default_state
+            }
+            fn get_block_state_id(&self, pos: &BlockPos) -> BlockStateId {
+                self.get_block_state(pos).id
+            }
+            fn get_block_and_state(&self, pos: &BlockPos) -> (&'static Block, &'static BlockState) {
+                (self.get_block(pos), self.get_block_state(pos))
+            }
+        }
+
+        let registry = default_registry();
+        let target = BlockPos::new(0, 64, 0);
+        for (candidate, support, expected) in [
+            (&Block::TORCH, &Block::STONE, true),
+            (&Block::TORCH, &Block::AIR, false),
+            (&Block::OAK_SAPLING, &Block::DIRT, true),
+            (&Block::OAK_SAPLING, &Block::STONE, false),
+        ] {
+            let accessor = Support {
+                pos: target.down(),
+                block: support,
+            };
+            assert_eq!(
+                super::candidate_survives(
+                    &registry,
+                    None,
+                    &accessor,
+                    &target,
+                    candidate.default_state.id,
+                ),
+                expected,
+            );
+            assert_eq!(accessor.get_block_state_id(&target), BlockStateId::AIR);
+        }
     }
 
     #[test]

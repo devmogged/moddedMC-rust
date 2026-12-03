@@ -1,11 +1,10 @@
-# Global catalog acceptance (pending coherent host snapshot)
+# Global catalog acceptance
 
 The Compass crate now has `global_catalog::GlobalCatalog`, a pure complete-
 snapshot validator with explicit generating-dimension eligibility, duplicate
 and invalid metadata rejection, live visibility filtering, and pre-debit
-search authorization. It is not yet wired into menus: the host still needs
-an authoritative global registry snapshot interface. These fixtures remain
-unrun and their metadata assumptions must be checked against the real host.
+search authorization. The menu now reads the authoritative global registry
+snapshot and independently checks the active world's locatable targets.
 Existing local Explorer search admission also rejects an authoritative empty
 structure-placement list (including groups with no placement entries) before
 any XP charge. A generator placement lookup failure remains unavailable.
@@ -13,11 +12,13 @@ any XP charge. A generator placement lookup failure remains unavailable.
 This pack has two registered structures but no structure sets or placements.
 `aaa_compass_test:unplaced` is eligible by the stronghold biome holder set;
 `aaa_compass_test:never_eligible` uses a deliberately empty biome tag. The
-fixture is not part of the active scenario runner, and its registry loading
-has not yet been verified. Do not substitute successful local placement
-enumeration for these global-registry checks.
+fixture is exercised by `tests/scenarios/compasses-global-catalog.txt`.
+The scenario checks both tooltips after restart and verifies that neither
+target starts a search, alters the tracker or spends XP. Run with the paid
+Explorer config described in the scenario for the nonzero-cost assertion.
+Do not substitute local placement enumeration for the global registry.
 
-When the host snapshot and mod UI are integrated:
+Acceptance coverage:
 
 1. In the Overworld, the global biome catalog contains `minecraft:birch_forest`
    and `minecraft:basalt_deltas`; metadata identifies the Overworld and Nether

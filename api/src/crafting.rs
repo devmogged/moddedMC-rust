@@ -23,6 +23,20 @@ pub struct RecipeMatch {
     pub serializer: String,
 }
 
+/// Ingredient alternatives and effective remainder for an original grid cell.
+#[derive(Default, Clone, Debug, PartialEq, Eq)]
+pub struct PlacementCell {
+    pub alternatives: Vec<String>,
+    /// Saved stack NBT, or None when crafting consumes the ingredient without a remainder.
+    pub remainder: Option<Vec<u8>>,
+}
+
+/// The selected recipe and its original row-major grid cells (including empty cells).
+pub struct PlacementMatch {
+    pub recipe: RecipeMatch,
+    pub cells: Vec<PlacementCell>,
+}
+
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CookingKind {
@@ -167,6 +181,31 @@ unsafe extern "C" fn matched(ctx: *mut std::ffi::c_void, key: u64, value: abi::S
             }
         }
         _ => {}
+    }
+}
+
+unsafe extern "C" fn matched_placement(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+    // SAFETY: the caller owns this record for the duration of the synchronous call.
+    let placement = unsafe { &mut *ctx.cast::<PlacementMatch>() };
+    if key < 3 {
+        // SAFETY: the recipe field and host buffer are live until the sink returns.
+        unsafe { matched((&raw mut placement.recipe).cast(), key, value) };
+        return;
+    }
+    let Ok(index) = usize::try_from((key - 3) / 2) else {
+        return;
+    };
+    let Some(cell) = placement.cells.get_mut(index) else {
+        return;
+    };
+    // SAFETY: the host borrows the bytes to the sink until it returns.
+    let bytes = unsafe { value.bytes() };
+    if (key - 3).is_multiple_of(2) {
+        if let Ok(id) = std::str::from_utf8(bytes) {
+            cell.alternatives.push(id.to_owned());
+        }
+    } else {
+        cell.remainder = Some(bytes.to_vec());
     }
 }
 
@@ -451,6 +490,66 @@ impl Crafting {
             )
         };
         (found && !recipe.result.is_empty() && !recipe.serializer.is_empty()).then_some(recipe)
+    }
+
+    /// Check that the host supports positioned crafting matches.
+    pub fn require_match_placement(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, match_placement))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.match_placement",
+                version: 1,
+            })
+    }
+
+    /// Match a positioned row-major grid without consuming items. Alternatives
+    /// follow the chosen recipe's ingredient assignment; empty cells remain empty.
+    /// Returns None for an unsupported host, invalid grid, or no match.
+    pub fn match_placement(
+        self,
+        world: World<'_>,
+        width: u8,
+        height: u8,
+        grid: &[Vec<u8>],
+    ) -> Option<PlacementMatch> {
+        if !(1..=MAX_CRAFTING_SIDE).contains(&width)
+            || !(1..=MAX_CRAFTING_SIDE).contains(&height)
+            || grid.len() != usize::from(width) * usize::from(height)
+        {
+            return None;
+        }
+        let table = self.0.upto(offset_of!(abi::CraftingV1, match_placement))?;
+        let mut placement = PlacementMatch {
+            recipe: RecipeMatch::default(),
+            cells: vec![PlacementCell::default(); grid.len()],
+        };
+        let views: Vec<_> = grid.iter().map(|stack| abi::Str::new(stack)).collect();
+        let sink = abi::Sink {
+            ctx: (&raw mut placement).cast(),
+            put: matched_placement,
+        };
+        // SAFETY: size-checked table and all borrowed buffers live through the call.
+        let found = unsafe {
+            ((&raw const (*table).match_placement).read())(
+                world.raw(),
+                width,
+                height,
+                views.as_ptr(),
+                sink,
+            )
+        };
+        (found
+            && !placement.recipe.result.is_empty()
+            && !placement.recipe.serializer.is_empty()
+            && grid.iter().zip(&placement.cells).all(|(stack, cell)| {
+                if stack.is_empty() {
+                    cell.alternatives.is_empty() && cell.remainder.is_none()
+                } else {
+                    !cell.alternatives.is_empty()
+                }
+            }))
+        .then_some(placement)
     }
 
     /// Enumerate real built-in and datapack recipe conflicts without changing

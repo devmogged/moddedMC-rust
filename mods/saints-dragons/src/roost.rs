@@ -23,7 +23,9 @@ const RESTED_PRESSURE: f32 = 15.0;
 struct Pressure {
     #[serde(rename = "SleepPressure")]
     value: f32,
+    #[serde(default)]
     age: i64,
+    #[serde(default)]
     delay: i64,
     #[serde(
         rename = "SleepCommandSnapshot",
@@ -37,22 +39,39 @@ impl Pressure {
     fn initial(preferred: bool) -> Self {
         Self {
             value: if preferred {
-                READY_PRESSURE + crate::ai::random(10_000) as f32 / 1000.0
+                READY_PRESSURE + crate::ai::random(1 << 24) as f32 / (1 << 24) as f32 * 10.0
             } else {
-                crate::ai::random(20_000) as f32 / 1000.0
+                crate::ai::random(1 << 24) as f32 / (1 << 24) as f32 * 20.0
             },
             age: 0,
             command_snapshot: None,
-            delay: if preferred {
-                60 + crate::ai::random(21) as i64
-            } else {
-                100 + crate::ai::random(201) as i64
-            },
+            delay: Self::initial_delay(preferred),
         }
     }
 
+    fn initial_delay(preferred: bool) -> i64 {
+        if preferred {
+            60 + crate::ai::random(21) as i64
+        } else {
+            100 + crate::ai::random(201) as i64
+        }
+    }
+
+    // Java saves pressure and command snapshot, but starts with fresh
+    // transition, disturbance and action cooldown state on load.
+    fn reset_after_load(&mut self, preferred: bool, still_locked: bool) -> Option<i32> {
+        self.value = self.value.clamp(0.0, 100.0);
+        self.age = 0;
+        self.delay = Self::initial_delay(preferred);
+        self.command_snapshot
+            .take()
+            .filter(|command| still_locked && (0..=2).contains(command))
+    }
+
     fn read(mob: Entity<'_>) -> Option<Self> {
-        fastnbt::from_bytes(&mob.data(PRESSURE_DATA)?).ok()
+        let mut pressure: Self = fastnbt::from_bytes(&mob.data(PRESSURE_DATA)?).ok()?;
+        pressure.value = pressure.value.clamp(0.0, 100.0);
+        Some(pressure)
     }
 
     fn tick(&mut self, clip: Option<&str>, preferred: bool, hunger: i32, health: f32) {
@@ -82,6 +101,11 @@ impl Pressure {
             && self.value >= threshold.clamp(45.0, CRITICAL_PRESSURE)
             && (preferred || self.value >= CRITICAL_PRESSURE)
     }
+
+    fn should_wake(&self, preferred: bool, exhaustion: bool) -> bool {
+        self.value <= RESTED_PRESSURE
+            || (!preferred && !exhaustion && self.value < CRITICAL_PRESSURE)
+    }
 }
 
 fn preferred_time(name: &str, night: bool) -> bool {
@@ -89,6 +113,25 @@ fn preferred_time(name: &str, night: bool) -> bool {
         !night
     } else {
         night
+    }
+}
+
+pub(crate) fn on_load(world: World<'_>, mob: Entity<'_>, name: &str) {
+    if owner_durations(name).is_none() || sleep_clip(mob.id()).is_some() {
+        return;
+    }
+    if let Some(mut pressure) = Pressure::read(mob) {
+        // The Rust order field also represents the temporary sleep sit lock.
+        // Recover the pre-sleep order rather than persisting that lock forever.
+        let preferred = !taming::is_tamed(mob) && preferred_time(name, night(world));
+        if let Some(snapshot) =
+            pressure.reset_after_load(preferred, taming::order_name(mob) == "stay")
+        {
+            taming::sleep_unlock_command(mob, name, snapshot);
+        }
+        if let Ok(nbt) = fastnbt::to_bytes(&pressure) {
+            mob.set_data(PRESSURE_DATA, &nbt);
+        }
     }
 }
 
@@ -541,9 +584,7 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         state.seen = now;
         if !can_sleep
             || (tamed && !wants_sleep)
-            || (!tamed
-                && (pressure.value <= RESTED_PRESSURE
-                    || (!preferred && !state.exhaustion && pressure.value < CRITICAL_PRESSURE)))
+            || (!tamed && pressure.should_wake(preferred, state.exhaustion))
         {
             state.waking.get_or_insert(now);
         }
@@ -688,6 +729,7 @@ struct Return {
     settled_since: Option<u64>,
     sleep_since: Option<u64>,
     waking_since: Option<u64>,
+    exhaustion: bool,
     ground_target: Option<[f64; 3]>,
     ground_attempt: Option<(u64, f64)>,
     water_entry: Option<crate::combat_volitans::water::Entry>,
@@ -707,11 +749,13 @@ impl Return {
             self.settled_since = None;
             self.sleep_since = None;
             self.waking_since = None;
+            self.exhaustion = false;
         } else if self.clip(now).is_some() {
             self.waking_since.get_or_insert(now);
         } else {
             self.settled_since = None;
             self.sleep_since = None;
+            self.exhaustion = false;
         }
     }
 
@@ -748,7 +792,32 @@ fn horizontal_distance(position: [f64; 3], home: [i32; 3]) -> f64 {
 fn night(world: World<'_>) -> bool {
     world
         .day_time()
-        .is_some_and(|time| !time.fixed_time && time.ticks.rem_euclid(24000) >= 12000)
+        .is_some_and(|time| natural_night(time.ticks))
+}
+
+// DragonSleepPreferences.isNaturalDay uses day time even in fixed-time dimensions.
+fn natural_night(ticks: i64) -> bool {
+    ticks % 24000 >= 12000
+}
+
+#[test]
+fn sleep_pressure_follows_java_day_time_and_rates() {
+    assert!(!natural_night(11999));
+    assert!(natural_night(12000));
+    assert!(!natural_night(24000));
+    let mut pressure = Pressure {
+        value: 50.0,
+        age: 0,
+        delay: 0,
+        command_snapshot: None,
+    };
+    pressure.tick(None, true, 34, 0.25);
+    assert!((pressure.value - 50.0 - 100.0 / 18000.0 * 2.0 * 1.25 * 0.5).abs() < 0.00001);
+    let before = pressure.value;
+    pressure.tick(Some("wake_up"), true, 100, 1.0);
+    assert_eq!(pressure.value, before);
+    pressure.tick(Some("sit_down"), true, 100, 1.0);
+    assert!((before - pressure.value - 100.0 / 7200.0).abs() < 0.00001);
 }
 
 /// A wild resident returning to its territory or entering its normal sleep period.
@@ -953,6 +1022,14 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 
     let is_night = night(world);
+    let kind = MOBS.get().and_then(|mobs| mobs.kind(mob));
+    let varasuchus = kind == Some("saintsdragons:varasuchus");
+    let pressure = Pressure::read(mob);
+    let sleep_intent = is_night
+        || (varasuchus
+            && pressure
+                .as_ref()
+                .is_some_and(|p| p.value >= CRITICAL_PRESSURE));
     if phase == goal_phase::CAN_START {
         if ai.target(mob).is_some() || suppressed(id, now) {
             return false;
@@ -964,7 +1041,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         else {
             return false;
         };
-        if !is_night && horizontal_distance(view.position, roost.home) <= profile.territory {
+        if !sleep_intent && horizontal_distance(view.position, roost.home) <= profile.territory {
             return false;
         }
         if roost.anchor.is_none() {
@@ -980,6 +1057,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 settled_since: None,
                 sleep_since: None,
                 waking_since: None,
+                exhaustion: false,
                 ground_target: None,
                 ground_attempt: None,
                 water_entry: None,
@@ -992,19 +1070,18 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(state) = active.get_mut(&id) else {
         return false;
     };
-    let ability = MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:varasuchus")
-        && species_sleep_blocked(mob, "varasuchus");
+    let ability = varasuchus && species_sleep_blocked(mob, "varasuchus");
+    let pressure_wake = !is_night && !varasuchus
+        || pressure
+            .as_ref()
+            .is_some_and(|p| p.should_wake(is_night, state.exhaustion));
     match phase {
         goal_phase::CONTINUE => {
             let target = ai.target(mob).is_some();
             // DragonSleepComponent checks the actual body contact, including
             // lava, rather than the fluid at the center of the dragon's feet.
             let unsafe_fluid = mob.water_contact().is_none_or(|(wet, _, lava)| wet || lava);
-            let rested = Pressure::read(mob).is_some_and(|p| p.value <= RESTED_PRESSURE);
-            if state.clip(now).is_some()
-                && (target || ability || unsafe_fluid || !is_night || rested)
-            {
-                let kind = MOBS.get().and_then(|m| m.kind(mob));
+            if state.clip(now).is_some() && (target || ability || unsafe_fluid || pressure_wake) {
                 let cindervane = kind == Some(crate::CINDERVANE);
                 let raevyx = kind == Some("saintsdragons:raevyx");
                 let immediate = if cindervane {
@@ -1034,12 +1111,14 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 state.waking_since = None;
                 state.settled_since = None;
                 state.sleep_since = None;
+                state.exhaustion = false;
             }
             if target || suppressed(id, now) {
                 return false;
             }
             crate::swim_route::wet(world, view.position)
-                || is_night
+                || sleep_intent
+                || state.sleep_since.is_some()
                 || horizontal_distance(view.position, state.roost.home)
                     > state.profile.return_radius
         }
@@ -1050,8 +1129,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         goal_phase::TICK => {
             state.seen = now;
             // Running goals also tick between selector continuation checks.
-            // Dawn must begin waking before the daytime return path clears sleep_since.
-            if !is_night && state.sleep_since.is_some() {
+            // Resting through critical pressure is allowed for Varasuchus, but
+            // Ignivorus has a separate species-level daylight restriction.
+            if pressure_wake && state.sleep_since.is_some() {
                 state.wake(now, false);
             }
             if state.waking_since.is_some() {
@@ -1064,7 +1144,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 sleep_site.map(f64::from),
             ));
             let (wet, _, lava) = mob.water_contact().unwrap_or((true, false, true));
-            if is_night && distance <= state.profile.sleep_radius.powi(2) {
+            let seek_sleep = sleep_intent || state.sleep_since.is_some();
+            if seek_sleep && distance <= state.profile.sleep_radius.powi(2) {
                 if ai.navigating(mob) {
                     ai.stop(mob);
                 }
@@ -1073,15 +1154,18 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     if now.saturating_sub(settled) >= SETTLE_TICKS
                         && !crate::hunt::active(id)
                         && !ability
-                        && Pressure::read(mob).is_some_and(|p| {
+                        && state.sleep_since.is_none()
+                        && pressure.is_some_and(|p| {
                             p.ready(is_night, crate::hunger::level(mob), health_ratio(mob))
                         })
                     {
-                        state.sleep_since.get_or_insert(now);
+                        state.sleep_since = Some(now);
+                        state.exhaustion = !is_night;
                     }
                 } else {
                     state.settled_since = None;
                     state.sleep_since = None;
+                    state.exhaustion = false;
                 }
                 if !wet && !lava && view.on_ground {
                     state.reset_route();
@@ -1091,10 +1175,11 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 
             state.settled_since = None;
             state.sleep_since = None;
-            if now >= state.next_path && is_night && state.roost.anchor.is_none() {
+            state.exhaustion = false;
+            if now >= state.next_path && seek_sleep && state.roost.anchor.is_none() {
                 state.roost.resolve_anchor(world, mob);
             }
-            let [x, y, z] = if is_night {
+            let [x, y, z] = if seek_sleep {
                 state.roost.anchor.unwrap_or(state.roost.home)
             } else {
                 state.roost.home
@@ -1260,6 +1345,7 @@ mod tests {
             settled_since: Some(100),
             sleep_since: None,
             waking_since: None,
+            exhaustion: false,
             ground_target: None,
             ground_attempt: None,
             water_entry: None,
@@ -1307,6 +1393,44 @@ mod tests {
         let bytes = fastnbt::to_bytes(&p).unwrap();
         let saved: Pressure = fastnbt::from_bytes(&bytes).unwrap();
         assert_eq!(saved.value, p.value);
+    }
+
+    #[test]
+    fn critical_pressure_sleep_survives_daylight_until_rested() {
+        let mut pressure = Pressure {
+            value: CRITICAL_PRESSURE,
+            age: 0,
+            delay: 0,
+            command_snapshot: None,
+        };
+        assert!(pressure.ready(false, 100, 1.0));
+        assert!(!pressure.should_wake(false, false));
+        pressure.tick(Some("sleep"), false, 100, 1.0);
+        assert!(pressure.should_wake(false, false));
+        assert!(!pressure.should_wake(false, true));
+        pressure.value = RESTED_PRESSURE;
+        assert!(pressure.should_wake(false, true));
+        assert!(pressure.should_wake(true, false));
+    }
+
+    #[test]
+    fn sleep_reload_preserves_pressure_but_clears_transient_lock() {
+        let saved = Pressure {
+            value: 87.5,
+            age: 900,
+            delay: 2,
+            command_snapshot: Some(2),
+        };
+        let mut restored: Pressure =
+            fastnbt::from_bytes(&fastnbt::to_bytes(&saved).unwrap()).unwrap();
+        assert_eq!(restored.reset_after_load(true, true), Some(2));
+        assert_eq!(restored.value, 87.5);
+        assert_eq!(restored.age, 0);
+        assert!((60..=80).contains(&restored.delay));
+        assert_eq!(restored.command_snapshot, None);
+        let mut changed_order = saved;
+        assert_eq!(changed_order.reset_after_load(false, false), None);
+        assert!((100..=300).contains(&changed_order.delay));
     }
 
     #[test]

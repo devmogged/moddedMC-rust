@@ -86,7 +86,11 @@ wait 6
 bot use-item main
 wait 1
 reject Compass search in progress
-expect No searchable targets in this dimension
+expect \[bot\] dialog button: aaa_compass_test:desert_pyramid ->
+bot click-label aaa_compass_test:desert_pyramid
+wait 1
+reject Compass search started
+expect \[bot\] chat: .*Target is not available in this dimension
 bot expect tracker 36 absent
 wait 1
 expect \[bot\] expect inventory ok tracker 36 absent

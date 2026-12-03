@@ -4,6 +4,10 @@
 # Only tags are changed: no dynamic worldgen registry hot-reload assumption.
 mods target\mods\compasses.mmc
 start
+# Fresh worlds auto-enable newly discovered packs. Start this fixture with
+# the hiding tags disabled so the first enable invalidates an actual menu.
+cmd datapack disable "file/visibility-reload"
+await 10 Disabling data pack \[file/visibility-reload\]
 botstart tester
 wait 3
 expect \[bot\] joined as tester

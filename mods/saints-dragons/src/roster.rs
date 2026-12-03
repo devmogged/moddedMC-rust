@@ -928,9 +928,8 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
             return UseResult::Fail;
         };
         if let Some(entities) = ENTITIES.get() {
-            let in_end = world.dimension_id() == Some("minecraft:the_end");
             entities.with_entity(world, id, |mob| {
-                crate::appearance::spawned_from_egg(mob, name, in_end);
+                crate::appearance::spawned_from_egg(world, mob, name);
             });
         }
         true
@@ -948,8 +947,16 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
 /// an appearance.
 pub fn finalize_spawn(world: World<'_>, mob: Entity<'_>) {
     let kind = MOBS.get().and_then(|mobs| mobs.kind(mob));
+    if let Some(name) = kind.and_then(|kind| kind.strip_prefix("saintsdragons:")) {
+        crate::roost::on_load(world, mob, name);
+    }
     if kind == Some("saintsdragons:raevyx") {
         crate::combat_raevyx::on_load(mob);
+    }
+    if kind == Some(crate::CINDERVANE) {
+        crate::flight::cinder_on_load(mob);
+        crate::cindervane_wild::forget(mob.id());
+        crate::cindervane_wild::clear_ineligible_link(mob);
     }
     if kind
         .and_then(|kind| kind.strip_prefix("saintsdragons:"))
@@ -980,8 +987,7 @@ pub fn finalize_spawn(world: World<'_>, mob: Entity<'_>) {
     if let Some(name) = kind.and_then(|kind| kind.strip_prefix("saintsdragons:"))
         && !crate::eggs::is_juvenile(mob)
     {
-        let in_end = world.dimension_id() == Some("minecraft:the_end");
-        crate::appearance::ensure(mob, name, in_end);
+        crate::appearance::ensure(world, mob, name);
     }
 }
 

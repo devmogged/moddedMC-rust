@@ -1,0 +1,37 @@
+# Global registry entries without placements must remain visible but cannot search.
+# Stage pending-xp/config/explorerscompass.json in the run's config/compasses
+# directory and omit -Fresh to test a nonzero cost on the denied targets.
+mods target\mods\compasses.mmc
+datapack tests\scenarios\compasses-fixtures\pending-catalog\catalog-only catalog-only
+start
+cmd datapack enable "file/catalog-only" last
+await 10 Loaded datapack 'catalog-only'
+stop
+start
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with explorerscompass:explorerscompass
+cmd experience set tester 7 levels
+bot hotbar 0
+wait 1
+bot use-item main
+wait 1
+expect-all \[bot\] dialog button: aaa_compass_test:unplaced -> && \[bot\] dialog button: aaa_compass_test:never_eligible -> && No generating dimensions\. Target is not available && Generates in: minecraft:overworld\. Target is not available
+bot click-label aaa_compass_test:unplaced
+wait 1
+reject Compass search started
+expect \[bot\] chat: .*Target is not available in this dimension
+bot use-item main
+wait 1
+bot click-label aaa_compass_test:never_eligible
+wait 1
+reject Compass search started
+expect \[bot\] chat: .*Target is not available in this dimension
+cmd experience query tester levels
+await 2 tester has 7 experience levels
+bot expect tracker 36 absent
+wait 1
+reject \[bot\] error:|panicked
+stop

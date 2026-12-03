@@ -9,6 +9,13 @@ use std::{
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct Settings {
     super_secret_settings: bool,
+    wandering_trader_offers: bool,
+    limit_guster_spawns_to_weather: bool,
+    raccoon_steal_from_chests: bool,
+    acacia_blossoms_drop_from_leaves: bool,
+    acacia_blossom_chance: u32,
+    seagull_stealing: bool,
+    seagull_stealing_blacklist: Vec<String>,
     spawn_rolls: BTreeMap<String, u32>,
     emu_target_skeletons: bool,
     soul_vulture_spawn_on_fossil: bool,
@@ -19,6 +26,8 @@ struct Settings {
     murmur_spawn_height: i32,
     skreechers_summon_warden: bool,
     bunfungus_transformation: bool,
+    warped_mosco_transformation: bool,
+    warped_mosco_mob_triggers: Vec<String>,
     #[serde(deserialize_with = "underminer_distance")]
     underminer_disappear_distance: f64,
     #[serde(deserialize_with = "probability")]
@@ -30,6 +39,13 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             super_secret_settings: false,
+            wandering_trader_offers: true,
+            limit_guster_spawns_to_weather: true,
+            raccoon_steal_from_chests: true,
+            acacia_blossoms_drop_from_leaves: true,
+            acacia_blossom_chance: 130,
+            seagull_stealing: true,
+            seagull_stealing_blacklist: Vec::new(),
             spawn_rolls: BTreeMap::new(),
             emu_target_skeletons: true,
             soul_vulture_spawn_on_fossil: true,
@@ -40,6 +56,8 @@ impl Default for Settings {
             murmur_spawn_height: -30,
             skreechers_summon_warden: true,
             bunfungus_transformation: true,
+            warped_mosco_transformation: true,
+            warped_mosco_mob_triggers: Vec::new(),
             underminer_disappear_distance: 8.,
             emu_pants_dodge_chance: 0.45,
             mungus_biome_transformation_type: 2,
@@ -73,6 +91,42 @@ pub fn emu_target_skeletons() -> bool {
     with_settings(|s| s.emu_target_skeletons)
 }
 
+pub fn wandering_trader_offers() -> bool {
+    with_settings(|s| s.wandering_trader_offers)
+}
+
+pub fn limit_guster_spawns_to_weather() -> bool {
+    with_settings(|s| s.limit_guster_spawns_to_weather)
+}
+
+pub fn raccoon_steal_from_chests() -> bool {
+    with_settings(|s| s.raccoon_steal_from_chests)
+}
+
+pub fn acacia_blossoms() -> (bool, u32) {
+    with_settings(|s| {
+        (
+            s.acacia_blossoms_drop_from_leaves,
+            s.acacia_blossom_chance.min(i32::MAX as u32),
+        )
+    })
+}
+
+pub fn seagull_stealing() -> bool {
+    with_settings(|s| s.seagull_stealing)
+}
+
+fn seagull_item_allowed(settings: &Settings, item: &str) -> bool {
+    !settings
+        .seagull_stealing_blacklist
+        .iter()
+        .any(|id| id == item)
+}
+
+pub fn seagull_can_steal_item(item: &str) -> bool {
+    with_settings(|s| seagull_item_allowed(s, item))
+}
+
 pub fn soul_vulture_spawn_on_fossil() -> bool {
     with_settings(|s| s.soul_vulture_spawn_on_fossil)
 }
@@ -104,6 +158,15 @@ pub fn skreechers_summon_warden() -> bool {
 
 pub fn bunfungus_transformation() -> bool {
     with_settings(|s| s.bunfungus_transformation)
+}
+
+pub fn warped_mosco_transformation() -> (bool, Vec<String>) {
+    with_settings(|s| {
+        (
+            s.warped_mosco_transformation,
+            s.warped_mosco_mob_triggers.clone(),
+        )
+    })
 }
 
 pub fn underminer_disappear_distance() -> f64 {
@@ -224,11 +287,57 @@ mod tests {
     use super::*;
 
     #[test]
+    fn guster_weather_limit_defaults_to_enabled_and_can_be_disabled() {
+        assert!(Settings::default().limit_guster_spawns_to_weather);
+        let settings: Settings =
+            serde_json::from_str(r#"{"limitGusterSpawnsToWeather":false}"#).unwrap();
+        assert!(!settings.limit_guster_spawns_to_weather);
+    }
+
+    #[test]
+    fn raccoon_chest_theft_defaults_to_enabled_and_can_be_disabled() {
+        assert!(Settings::default().raccoon_steal_from_chests);
+        let settings: Settings =
+            serde_json::from_str(r#"{"raccoonStealFromChests":false}"#).unwrap();
+        assert!(!settings.raccoon_steal_from_chests);
+    }
+
+    #[test]
+    fn seagull_theft_settings_default_to_enabled_and_match_exact_item_ids() {
+        let defaults = Settings::default();
+        assert!(defaults.seagull_stealing);
+        assert!(seagull_item_allowed(&defaults, "minecraft:apple"));
+        let settings: Settings = serde_json::from_str(
+            r#"{"seagullStealing":false,"seagullStealingBlacklist":["minecraft:apple"]}"#,
+        )
+        .unwrap();
+        assert!(!settings.seagull_stealing);
+        assert!(!seagull_item_allowed(&settings, "minecraft:apple"));
+        assert!(seagull_item_allowed(&settings, "minecraft:golden_apple"));
+    }
+
+    #[test]
+    fn wandering_trader_offers_default_to_enabled_and_can_be_disabled() {
+        assert!(Settings::default().wandering_trader_offers);
+        let settings: Settings =
+            serde_json::from_str(r#"{"wanderingTraderOffers":false}"#).unwrap();
+        assert!(!settings.wandering_trader_offers);
+    }
+
+    #[test]
     fn bunfungus_transformation_defaults_to_enabled_and_can_be_disabled() {
         assert!(Settings::default().bunfungus_transformation);
         let settings: Settings =
             serde_json::from_str(r#"{"bunfungusTransformation":false}"#).unwrap();
         assert!(!settings.bunfungus_transformation);
+    }
+
+    #[test]
+    fn warped_mosco_transformation_defaults_to_enabled_and_can_be_disabled() {
+        assert!(Settings::default().warped_mosco_transformation);
+        let settings: Settings =
+            serde_json::from_str(r#"{"warpedMoscoTransformation":false}"#).unwrap();
+        assert!(!settings.warped_mosco_transformation);
     }
 
     #[test]

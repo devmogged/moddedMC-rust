@@ -562,6 +562,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item == super::skunk_spray::BOTTLE {
+        return super::skunk_spray::bottle_place(context);
+    }
     if context.item == super::flutter::POT {
         return super::flutter::empty_pot(context);
     }

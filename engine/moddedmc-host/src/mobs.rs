@@ -108,6 +108,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     on_bred,
     step_controlled_projectile_contact: crate::entities::step_controlled_projectile_contact,
     on_death_tick: crate::mob_ai::on_death_tick,
+    take_riding_jump,
 };
 
 unsafe extern "C" fn set_egg_lay_table(reg: Reg, kind: Str, table: Str) -> i32 {
@@ -2377,6 +2378,59 @@ unsafe extern "C" fn player_input(raw: EntityRef) -> i32 {
         })
 }
 
+// Consume once, rejecting charges from other mounts or an earlier riding tick.
+fn released_jump_charge(pending: Option<(i32, i32, i32)>, vehicle: i32, tick: i32) -> i32 {
+    let Some((id, received, charge)) = pending else {
+        return -1;
+    };
+    if id == vehicle
+        && (0..=2).contains(&tick.wrapping_sub(received))
+        && (0..=100).contains(&charge)
+    {
+        charge
+    } else {
+        -1
+    }
+}
+
+unsafe extern "C" fn take_riding_jump(mob: EntityRef, rider: EntityRef) -> i32 {
+    // SAFETY: both entity handles are borrowed for this callback.
+    let (Some(mob), Some(player)) = (
+        unsafe { entity(mob) },
+        unsafe { entity(rider) }.and_then(EntityBase::get_player),
+    ) else {
+        return -1;
+    };
+    let mount = mob.get_entity();
+    if mob.get_mob().is_none()
+        || mount.is_removed()
+        || player.get_entity().is_removed()
+        || player
+            .get_entity()
+            .get_vehicle()
+            .is_none_or(|vehicle| vehicle.get_entity().entity_id != mount.entity_id)
+    {
+        return -1;
+    }
+    let passengers = mount
+        .passengers
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if passengers
+        .first()
+        .is_none_or(|rider| rider.get_entity().entity_id != player.get_entity().entity_id)
+    {
+        return -1;
+    }
+    released_jump_charge(
+        player.pending_riding_jump.swap(None),
+        mount.entity_id,
+        player
+            .tick_counter
+            .load(std::sync::atomic::Ordering::Relaxed),
+    )
+}
+
 unsafe extern "C" fn game_mode(raw: EntityRef) -> i32 {
     use pumpkin_util::GameMode;
     // SAFETY: the entity is live for the callback.
@@ -2604,5 +2658,22 @@ mod combat_history_tests {
             assert_eq!(last_hurt_by_mob(ptr::null(), &raw mut timestamp), -1);
         };
         assert_eq!(timestamp, 123);
+    }
+}
+
+#[cfg(test)]
+mod riding_jump_tests {
+    use super::*;
+
+    #[test]
+    fn released_charge_requires_current_mount_and_fresh_tick() {
+        assert_eq!(released_jump_charge(Some((7, 20, 0)), 7, 20), 0);
+        assert_eq!(released_jump_charge(Some((7, 20, 45)), 7, 22), 45);
+        assert_eq!(released_jump_charge(Some((7, 20, 100)), 7, 23), -1);
+        assert_eq!(released_jump_charge(Some((7, 20, 45)), 8, 20), -1);
+        assert_eq!(released_jump_charge(Some((7, 20, 101)), 7, 20), -1);
+        assert_eq!(released_jump_charge(None, 7, 20), -1);
+        // SAFETY: null handles represent absent entities.
+        assert_eq!(unsafe { take_riding_jump(ptr::null(), ptr::null()) }, -1);
     }
 }

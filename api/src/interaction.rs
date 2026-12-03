@@ -320,6 +320,8 @@ pub enum InteractionExtension {
     PlayerBlockPermission,
     /// `Interaction::on_bonemeal`.
     Bonemeal,
+    /// Global player start-dig and direct attack observers.
+    PreActions,
 }
 
 /// Called before vanilla block growth; a true result handles the application.
@@ -404,6 +406,47 @@ pub struct PlayerBlockPermission<'a> {
 
 pub type PlayerBlockPermissionCallback = fn(&PlayerBlockPermission<'_>) -> bool;
 static PLAYER_BLOCK_PERMISSION: OnceLock<PlayerBlockPermissionCallback> = OnceLock::new();
+
+/// Called before the server evaluates the player's mining tool.
+pub type PreMine = fn(World<'_>, Entity<'_>, Pos, u32);
+/// Called before the server evaluates the player's attack weapon.
+pub type PreAttack = fn(World<'_>, Entity<'_>, Entity<'_>);
+static PRE_MINE: OnceLock<PreMine> = OnceLock::new();
+static PRE_ATTACK: OnceLock<PreAttack> = OnceLock::new();
+
+unsafe extern "C" fn pre_mine(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    position: Pos,
+    state: u32,
+) {
+    guard("pre mine", (), || {
+        if let (Some(callback), Some(world), Some(player)) = (
+            PRE_MINE.get(),
+            World::borrowed(world),
+            Entity::borrowed(player),
+        ) {
+            callback(world, player, position, state);
+        }
+    });
+}
+
+unsafe extern "C" fn pre_attack(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    target: abi::EntityRef,
+) {
+    guard("pre attack", (), || {
+        if let (Some(callback), Some(world), Some(player), Some(target)) = (
+            PRE_ATTACK.get(),
+            World::borrowed(world),
+            Entity::borrowed(player),
+            Entity::borrowed(target),
+        ) {
+            callback(world, player, target);
+        }
+    });
+}
 
 unsafe extern "C" fn player_block_permission(
     world: abi::WorldRef,
@@ -1118,6 +1161,10 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_bonemeal),
                 "moddedmc:interaction.bonemeal",
             ),
+            InteractionExtension::PreActions => (
+                std::mem::offset_of!(abi::InteractionV1, on_pre_attack),
+                "moddedmc:interaction.pre_actions",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1328,6 +1375,41 @@ impl Interaction {
         // SAFETY: the table size was checked and the trampoline is static.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_player_placed).read())(reg.reg, player_placed)
+        })
+    }
+
+    /// Register one global start-dig observer. A synchronous inventory edit can
+    /// change the tool used for this action.
+    pub fn on_pre_mine(
+        self,
+        reg: &mut Registry<'_>,
+        callback: PreMine,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::PreActions)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        PRE_MINE
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_pre_mine).read())(reg.reg, pre_mine)
+        })
+    }
+
+    /// Register one global direct attack observer before weapon damage is calculated.
+    pub fn on_pre_attack(
+        self,
+        reg: &mut Registry<'_>,
+        callback: PreAttack,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::PreActions)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        PRE_ATTACK
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_pre_attack).read())(reg.reg, pre_attack)
         })
     }
 
@@ -1710,5 +1792,27 @@ mod tests {
             Err(RegistrationError::InvalidDefinition)
         );
         assert!(BONEMEAL.get().is_none());
+    }
+
+    #[test]
+    fn previous_interaction_table_rejects_pre_actions() {
+        let interaction = Interaction(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::InteractionV1, on_pre_mine),
+        });
+        let mut reg = Registry {
+            reg: std::ptr::null_mut(),
+            _call: PhantomData,
+        };
+        assert_eq!(
+            interaction.on_pre_mine(&mut reg, |_, _, _, _| {}),
+            Err(RegistrationError::InvalidDefinition)
+        );
+        assert_eq!(
+            interaction.on_pre_attack(&mut reg, |_, _, _| {}),
+            Err(RegistrationError::InvalidDefinition)
+        );
+        assert!(PRE_MINE.get().is_none());
+        assert!(PRE_ATTACK.get().is_none());
     }
 }

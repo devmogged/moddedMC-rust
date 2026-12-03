@@ -897,7 +897,8 @@ fn register_slab(
         let (props, model) = variants[i];
         state(props, &physical[i], model, 0, 0)
     });
-    register_shape(content, physics, registry, shape, "slab", "Slab", &states)
+    register_shape(content, physics, registry, shape, "slab", "Slab", &states)?;
+    crate::vertical_slabs::register_custom(content, physics, registry, shape.material)
 }
 
 fn stair_variants(base: &str) -> Vec<(String, String, String, i16, i16)> {

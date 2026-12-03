@@ -24,6 +24,7 @@ mod enderiophage;
 mod enderiophage_rocket;
 mod equipment;
 mod farseer;
+mod fart;
 mod feeder;
 mod flutter;
 mod flying_fish;
@@ -93,6 +94,7 @@ mod shoebill;
 mod skelewag;
 mod skreecher;
 mod skunk;
+mod skunk_spray;
 mod snow_leopard;
 mod soul_vulture;
 mod spectre;
@@ -103,6 +105,7 @@ mod straddlite;
 mod stradpole;
 mod sugar_glider;
 mod tasmanian_devil;
+mod tendon_whip;
 mod terrapin;
 mod tiger;
 mod toucan;
@@ -629,9 +632,6 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if key == insects::ROACH_TICK {
         return insects::roach_goal(phase, world, mob);
-    }
-    if key == insects::FLY_TICK {
-        return insects::fly_goal(phase, world, mob);
     }
     if matches!(
         key,
@@ -1285,6 +1285,8 @@ impl Mod for AlexsMobs {
         ghostly_pickaxe::register(reg)?;
         pack6k_items::register(reg)?;
         pack6m_blocks::register(reg)?;
+        skunk_spray::register(reg)?;
+        tendon_whip::register(reg)?;
         pack6f_blocks::register(reg)?;
         sculk_boomer::register(reg)?;
         rainbow_glass::register(reg)?;
@@ -1292,6 +1294,7 @@ impl Mod for AlexsMobs {
         pack6j_items::register(reg)?;
         squid_grapple::register(reg)?;
         equipment::register(reg)?;
+        food::register_wandering_offers(reg)?;
         ai.add_goal(
             reg,
             &Goal {
@@ -1458,7 +1461,6 @@ mod tests {
             desert::RETALIATION_TARGET,
             desert::PLAYER_TARGET,
             insects::ROACH_TICK,
-            insects::FLY_TICK,
             feeder::SIP,
             feeder::COOLDOWNS,
             pack3::EAT,

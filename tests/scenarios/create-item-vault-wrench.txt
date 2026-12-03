@@ -1,0 +1,59 @@
+# Create 6.0.10: only a vertical-face wrench click rotates an Item Vault.
+# Splitting and rejoining must retain the clicked member's exact inventory.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3001.5 105 3005.5
+wait 3
+cmd fill 2995 94 2995 3009 108 3011 minecraft:air
+cmd fill 2995 95 2995 3009 99 3011 minecraft:stone
+cmd fill 3000 100 3004 3002 100 3004 create:item_vault[axis=x]
+await-cmd 5 following block data: 3$ && data get block 3000 100 3004 Length
+cmd data merge block 3000 100 3004 {Inventory:{Size:20,Items:[{Slot:0,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{Marker:11}}}]}}
+cmd data merge block 3001 100 3004 {Inventory:{Size:20,Items:[{Slot:0,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{Marker:22}}}]}}
+cmd data merge block 3002 100 3004 {Inventory:{Size:20,Items:[{Slot:0,id:"minecraft:iron_ingot",count:9,components:{"minecraft:custom_data":{Marker:33}}}]}}
+cmd tp tester 3001.5 100 3002.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:wrench
+bot hotbar 0
+wait 1
+bot use 3001 100 3004 north main 0.5 0.5 0.0
+wait 0.5
+await-cmd 5 Test passed && execute if block 3001 100 3004 create:item_vault[axis=x]
+await-cmd 5 following block data: 3$ && data get block 3000 100 3004 Length
+# Vertical-face use changes the middle axis, so both former ends split.
+cmd tp tester 3001.5 101 3004.5
+wait 1
+bot use 3001 100 3004 up main 0.5 1.0 0.5
+await-cmd 5 Test passed && execute if block 3001 100 3004 create:item_vault[axis=z]
+await-cmd 5 following block data: 1$ && data get block 3000 100 3004 Length
+await-cmd 5 following block data: 1$ && data get block 3001 100 3004 Length
+await-cmd 5 following block data: 1$ && data get block 3002 100 3004 Length
+await-cmd 5 following block data: 7$ && data get block 3001 100 3004 Inventory.Items[0].count
+await-cmd 5 following block data: 22$ && data get block 3001 100 3004 Inventory.Items[0].components."minecraft:custom_data".Marker
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 Test passed && execute if block 3001 100 3004 create:item_vault[axis=z]
+await-cmd 5 following block data: 1$ && data get block 3000 100 3004 Length
+await-cmd 5 following block data: 1$ && data get block 3001 100 3004 Length
+await-cmd 5 following block data: 1$ && data get block 3002 100 3004 Length
+await-cmd 5 following block data: 5$ && data get block 3000 100 3004 Inventory.Items[0].count
+await-cmd 5 following block data: 7$ && data get block 3001 100 3004 Inventory.Items[0].count
+await-cmd 5 following block data: 9$ && data get block 3002 100 3004 Inventory.Items[0].count
+# Rotate back; the same physical members reform into one three-block inventory.
+bot hotbar 0
+wait 0.5
+bot use 3001 100 3004 up main 0.5 1.0 0.5
+await-cmd 5 Test passed && execute if block 3001 100 3004 create:item_vault[axis=x]
+await-cmd 5 following block data: 3$ && data get block 3000 100 3004 Length
+await-cmd 5 block data:.*3000.*100.*3004 && data get block 3002 100 3004 Controller
+await-cmd 5 following block data: 11$ && data get block 3000 100 3004 Inventory.Items[0].components."minecraft:custom_data".Marker
+await-cmd 5 following block data: 22$ && data get block 3001 100 3004 Inventory.Items[0].components."minecraft:custom_data".Marker
+await-cmd 5 following block data: 33$ && data get block 3002 100 3004 Inventory.Items[0].components."minecraft:custom_data".Marker
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

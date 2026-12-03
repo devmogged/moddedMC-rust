@@ -1,16 +1,20 @@
-//! Released roadrunner boots item defaults; terrain modifier needs a host hook.
+//! Released equipment defaults and worn effects.
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry,
-    content::World,
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::{self, World, WorldExtension},
     effects,
     entities::{self, Entity, EntityChange},
     interaction::{self, InteractionExtension, UseItem, UseResult},
     items::{self, Item},
+    mobs::{self, AttributeOperation},
+    tags,
 };
 use std::collections::HashMap;
 
 const BOOTS: &str = "alexsmobs:roadrunner_boots";
+const SPEED_ATTRIBUTE: &str = "minecraft:movement_speed";
+const SAND_SPEED_MODIFIER: &str = "alexsmobs:roadrunner_speed_bonus";
 const CARRIER: &str = "minecraft:iron_boots";
 const MARACA: &str = "alexsmobs:maraca";
 const SHELL: &str = "alexsmobs:spiked_turtle_shell";
@@ -21,8 +25,12 @@ const ROLL_DATA: &str = "alexsmobs:rocky_roll";
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     moddedmc_api::equipment::require()?;
+    mobs::require_attribute_modifiers()?;
+    content::require()?.require_extension(WorldExtension::DescribeState)?;
+    tags::require()?;
     interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
     effects::require()?.require_effect_flags()?;
+    effects::require()?.require_game_events()?;
     let entities = moddedmc_api::entities::require()?;
     for extension in [
         moddedmc_api::entities::EntitiesExtension::Players,
@@ -277,6 +285,74 @@ fn tick_rocky(world: World<'_>, player: Entity<'_>, worn: bool, now: i64) {
     }
 }
 
+// ServerEvents.getDownPos: descend through at most three air blocks.
+fn sand_below(
+    mut pos: Pos,
+    mut block: impl FnMut(Pos) -> Option<String>,
+    sand: impl Fn(&str) -> bool,
+) -> Option<bool> {
+    for depth in 0..=3 {
+        let state = block(pos)?;
+        let id = state.split('[').next().unwrap_or(&state);
+        if depth == 3
+            || !matches!(
+                id,
+                "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+            )
+        {
+            return Some(sand(id));
+        }
+        pos.y -= 1;
+    }
+    unreachable!()
+}
+
+fn tick_boots(world: World<'_>, player: Entity<'_>, worn: bool, now: u64) {
+    let (Ok(modifiers), Ok(content), Ok(tags)) = (
+        mobs::require_attribute_modifiers(),
+        content::require(),
+        tags::require(),
+    ) else {
+        return;
+    };
+    if worn {
+        let Some(view) = player.view() else {
+            return;
+        };
+        let [x, y, z] = view.position.map(|n| n.floor() as i32);
+        let sand = sand_below(
+            Pos { x, y, z },
+            |pos| {
+                let mut state = [content::UNLOADED_STATE];
+                world
+                    .read(&[pos], &mut state)
+                    .then(|| content.describe_state(state[0]))
+                    .flatten()
+            },
+            |id| tags.contains("block", "minecraft:sand", id),
+        );
+        match sand {
+            Some(true) => {
+                modifiers.set(
+                    player,
+                    SPEED_ATTRIBUTE,
+                    SAND_SPEED_MODIFIER,
+                    f64::from(0.1_f32),
+                    AttributeOperation::AddValue,
+                    true,
+                );
+                return;
+            }
+            None => return,
+            Some(false) => {}
+        }
+    }
+    // shortcut: world cadence substitutes for the unexposed player tickCount.
+    if now.is_multiple_of(25) {
+        modifiers.remove(player, SPEED_ATTRIBUTE, SAND_SPEED_MODIFIER);
+    }
+}
+
 pub fn tick_shells(world: World<'_>, now: u64) {
     let (Ok(entities), Ok(equipment), Ok(effects)) = (
         moddedmc_api::entities::require(),
@@ -290,6 +366,7 @@ pub fn tick_shells(world: World<'_>, now: u64) {
             let Some(armor) = equipment.living_armor(player) else {
                 return;
             };
+            tick_boots(world, player, armor[3] == BOOTS, now);
             tick_rocky(world, player, armor[1] == ROCKY, now as i64);
             if armor[0] == SHELL
                 && player
@@ -572,7 +649,8 @@ fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
     if context.item != MARACA {
         return super::pack2::use_item(context);
     }
-    let (Some(view), Ok(effects)) = (
+    let (Some(player), Some(view), Ok(effects)) = (
+        context.player,
         context.player.and_then(|player| player.view()),
         effects::require(),
     ) else {
@@ -580,6 +658,12 @@ fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
     };
     // ItemMaraca.use: non-consuming, 0.5 volume, pitch [0.8, 1.2),
     // players sound category and a three-tick item cooldown.
+    effects.emit_game_event(
+        context.world,
+        "minecraft:item_interact_start",
+        view.position,
+        Some(player.id()),
+    );
     effects.play_sound(
         context.world,
         view.position,
@@ -595,6 +679,34 @@ fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn roadrunner_boots_search_at_most_three_air_blocks() {
+        let pos = Pos { x: 0, y: 10, z: 0 };
+        let sand = |id: &str| matches!(id, "minecraft:sand" | "minecraft:red_sand");
+        for depth in 0..=4 {
+            assert_eq!(
+                sand_below(
+                    pos,
+                    |p| Some(
+                        if p.y == 10 - depth {
+                            "minecraft:red_sand"
+                        } else {
+                            "minecraft:air"
+                        }
+                        .into()
+                    ),
+                    sand
+                ),
+                Some(depth <= 3)
+            );
+        }
+        assert_eq!(
+            sand_below(pos, |_| Some("minecraft:stone".into()), sand),
+            Some(false)
+        );
+        assert_eq!(sand_below(pos, |_| None, sand), None);
+    }
 
     #[test]
     fn rocky_roll_starts_after_cooldown_and_sustains_while_sprinting() {
