@@ -1303,6 +1303,9 @@ pub struct BlockWorldV1 {
     pub safe_landing_y: unsafe extern "C" fn(WorldRef, i32, i32) -> i32,
     /// Vanilla BlockState.isSolidRender; -1 for an unavailable position.
     pub block_solid_render: unsafe extern "C" fn(WorldRef, Pos) -> i32,
+    /// Entity-attributed cancellable destruction of an exact loaded state.
+    /// 1 broken, 0 vetoed or changed, -1 unavailable.
+    pub break_block_as_entity: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, bool) -> i32,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1427,8 +1430,9 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, block_solid_render) + size_of::<usize>()
+            offset_of!(BlockWorldV1, break_block_as_entity) + size_of::<usize>()
         );
+        assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);

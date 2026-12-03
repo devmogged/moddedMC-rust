@@ -376,6 +376,7 @@ pub enum WorldExtension {
     BiomeSections,
     SafeLanding,
     SolidRender,
+    EntityBlockBreak,
 }
 
 impl WorldExtension {
@@ -560,6 +561,10 @@ impl WorldExtension {
             Self::SolidRender => (
                 std::mem::offset_of!(abi::BlockWorldV1, block_solid_render),
                 "moddedmc:block_world.block_solid_render",
+            ),
+            Self::EntityBlockBreak => (
+                std::mem::offset_of!(abi::BlockWorldV1, break_block_as_entity),
+                "moddedmc:block_world.break_block_as_entity",
             ),
         }
     }
@@ -1584,6 +1589,30 @@ impl World<'_> {
             .upto(std::mem::offset_of!(abi::BlockWorldV1, block_solid_render))?;
         // SAFETY: the appended field is size checked and the world is borrowed.
         match unsafe { ((&raw const (*api).block_solid_render).read())(self.raw, pos) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Break the exact state after entity-change and protected-block vetoes.
+    /// None when unavailable; Some(false) when vetoed or the state changed.
+    pub fn break_block_as_entity(
+        self,
+        source: crate::entities::Entity<'_>,
+        pos: Pos,
+        expected: u32,
+        drop: bool,
+    ) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, break_block_as_entity))?;
+        // SAFETY: the appended field is size checked and both handles are borrowed.
+        match unsafe {
+            ((&raw const (*api).break_block_as_entity).read())(
+                self.raw, source.raw(), pos, expected, drop,
+            )
+        } {
             0 => Some(false),
             1 => Some(true),
             _ => None,
