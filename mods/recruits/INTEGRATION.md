@@ -151,10 +151,15 @@ Do not report any tests run until their actual output is inspected.
   within the source's 10-block search range, with a one-block step allowance.
   It checks sturdy ground, dry collision-free feet and head cells, and
   navigation acceptance before choosing a destination; unavailable cells
-  are rejected. The 20-block leash and 200–249-tick cadence remain intact.
-  This is a conservative approximation to vanilla LandRandomPos
-  (`RecruitWanderGoal.java:58–60,73–89,101–110`); vanilla path-malus scoring,
-  the larger water-escape search and captain sailing are not implemented.
+  are rejected. Native water contact expands the search to 32 blocks
+  horizontally, samples elevations up to 16 blocks away and raises the
+  leash to 150 blocks. If no dry candidate is reachable, the search permits
+  water-filled cells over sturdy ground; collisions, lava and unknown cells
+  still fail closed. The 20-block land leash and 200–249-tick cadence remain
+  intact. This is a conservative approximation to the source's LandRandomPos
+  and DefaultRandomPos (`RecruitWanderGoal.java:58–60,73–89,101–110`);
+  vanilla path-malus scoring, unsupported swimming destinations and captain
+  sailing remain unimplemented.
   Hold orders reserve the
   movement goal at the post and correct displacement at the source's squared
   distance threshold of 0.3 (`RecruitHoldPosGoal.java:26–46`). Melee target
