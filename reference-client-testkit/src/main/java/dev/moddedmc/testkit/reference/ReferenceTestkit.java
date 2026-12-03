@@ -15,6 +15,7 @@ import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.ToastAddEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.lwjgl.glfw.GLFW;
 
@@ -33,11 +34,14 @@ public final class ReferenceTestkit {
             if ("1".equals(System.getenv("MODDEDMC_TESTKIT_BOOTSTRAP_SMOKE"))) {
                 NeoForge.EVENT_BUS.addListener(this::captureBootstrap);
             } else {
+                NeoForge.EVENT_BUS.addListener(this::suppressToast);
                 NeoForge.EVENT_BUS.addListener(this::frame);
                 NeoForge.EVENT_BUS.addListener(this::tick);
             }
         }
     }
+
+    private void suppressToast(ToastAddEvent event) { event.setCanceled(true); }
 
     public static boolean enabled() {
         String token = System.getenv("MODDEDMC_TESTKIT_TOKEN");

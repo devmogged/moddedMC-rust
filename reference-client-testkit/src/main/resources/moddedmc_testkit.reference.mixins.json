@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "dev.moddedmc.testkit.reference.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["WindowMixin", "MouseHandlerMixin", "SingleAxisRotatingVisualMixin", "FrameUniformsMixin"],
+  "client": ["WindowMixin", "MouseHandlerMixin", "SingleAxisRotatingVisualMixin", "FrameUniformsMixin", "LevelRendererAccess", "SectionBufferPoolMixin"],
   "injectors": {"defaultRequire": 1}
 }

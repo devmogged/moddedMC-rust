@@ -117,6 +117,16 @@ fullscreen:false
 pauseOnLostFocus:false
 onboardAccessibility:false
 guiScale:2
+tutorialStep:none
+joinedFirstServer:true
+hideBundleTutorial:true
+skipMultiplayerWarning:true
+realmsNotifications:false
+narrator:0
+narratorHotkey:false
+telemetryOptInExtra:false
+bobView:false
+fovEffectScale:0.0
 "@)
 
 $env:JAVA_HOME = $javaHome
