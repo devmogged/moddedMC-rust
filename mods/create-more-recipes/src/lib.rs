@@ -5,6 +5,7 @@
 mod arm_deposit;
 pub mod block_spout;
 pub mod cooler;
+mod custom_fan;
 pub mod smithing_press;
 
 use std::{
@@ -98,6 +99,7 @@ impl Mod for CreateMoreRecipes {
         interaction.require_extension(InteractionExtension::BlockUse)?;
         let _ = INTERACTION.set(interaction);
         let _ = TAGS.set(tags::require()?);
+        custom_fan::start()?;
         Ok(())
     }
 

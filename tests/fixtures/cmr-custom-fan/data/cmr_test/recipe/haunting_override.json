@@ -1,0 +1,8 @@
+{
+  "type": "cmr:custom_fan",
+  "ingredients": [
+    {"item": "minecraft:sand"},
+    {"item": "minecraft:soul_campfire"}
+  ],
+  "results": [{"id": "minecraft:diamond", "count": 2}]
+}

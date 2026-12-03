@@ -1550,6 +1550,23 @@ mods with an explicit log message. A missing service version also fails `Mod::st
 without starting the consumer. Mods without dependencies retain existing startup order
 and first-tick registration timing unless they request a pre-world content interface.
 
+### Create fan processing v1
+
+Create publishes `create:fan_processing` version 1. An add-on declares a
+namespaced processing ID, priority, optional timer flags, and two process-lifetime
+callbacks during startup. Declarations are frozen before the first fan query.
+Create's native priorities are 100 (blasting), 200 (smoking), 300 (haunting),
+and 400 (splashing); native types win equal priorities.
+
+The validity callback receives the catalyst block ID and the still-fluid ID
+only for actual liquid blocks. The recipe callback additionally receives the
+saved input stack and returns a JSON array of plain Create processing results
+(`id`, optional `count` and `chance`) in sink key zero. Both callbacks are
+synchronous read-only queries; Create owns stack mutations, result rolls,
+airflow and persistent timers. `DOUBLE_TICK` models add-ons that run a Java
+mixin alongside Create's own processing pass; `RETRY_TRANSPORT` permits
+another match after a transported item's timer reaches -1.
+
 ### Item energy v1
 
 Optional item energy providers publish `<mod_id>:item_energy` version 1.

@@ -32,6 +32,7 @@ use serde::{Deserialize, Serialize};
 mod addon_arm;
 mod addon_assembly;
 mod addon_bearings;
+mod addon_fan;
 mod addon_heat;
 mod addon_item_input;
 mod addon_item_output;
@@ -249,6 +250,7 @@ impl Mod for Create {
         addon_kinetics::require()?;
         addon_bearings::require()?;
         addon_heat::require()?;
+        addon_fan::require()?;
         addon_pumps::require()?;
         fluids::addon_tanks::require()?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
@@ -345,6 +347,7 @@ impl Mod for Create {
         addon_bearings::publish(registry)?;
         addon_heat::publish(registry)?;
         addon_arm::publish(registry)?;
+        addon_fan::publish(registry)?;
         sandpaper::publish(registry)?;
         addon_polishing::publish(registry)?;
         addon_item_input::publish(registry)?;

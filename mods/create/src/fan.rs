@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     CONTENT, DIRECTIONS, ENTITIES, ITEMS, RESOURCES, STACKS, STONE, StateIds, TAGS,
+    addon_fan::Catalyst,
     belt_inventory::{self, TransportedItemStack, count},
     kinetics::{FACES, Kind, Kinetics, face_axis, offset, positive},
     processing_recipes::{Process, RecipeBook},
@@ -82,37 +83,80 @@ pub fn add_states(content: Content, states: &mut StateIds) {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
 pub enum FanProcessingType {
-    #[serde(rename = "create:blasting", alias = "BLASTING")]
     Blasting,
-    #[serde(rename = "create:smoking", alias = "SMOKING")]
     Smoking,
-    #[serde(rename = "create:haunting", alias = "HAUNTING")]
     Haunting,
-    #[serde(rename = "create:splashing", alias = "SPLASHING")]
     Splashing,
+    Addon(String),
 }
 
 use FanProcessingType::{Blasting, Haunting, Smoking, Splashing};
 
+impl From<String> for FanProcessingType {
+    fn from(id: String) -> Self {
+        match id.as_str() {
+            "create:blasting" | "BLASTING" => Blasting,
+            "create:smoking" | "SMOKING" => Smoking,
+            "create:haunting" | "HAUNTING" => Haunting,
+            "create:splashing" | "SPLASHING" => Splashing,
+            _ => Self::Addon(id),
+        }
+    }
+}
+
+impl From<FanProcessingType> for String {
+    fn from(kind: FanProcessingType) -> Self {
+        match kind {
+            Blasting => "create:blasting".into(),
+            Smoking => "create:smoking".into(),
+            Haunting => "create:haunting".into(),
+            Splashing => "create:splashing".into(),
+            FanProcessingType::Addon(id) => id,
+        }
+    }
+}
+
 impl FanProcessingType {
     const ALL: [Self; 4] = [Blasting, Smoking, Haunting, Splashing];
 
-    const fn catalyst_tag(self) -> &'static str {
+    const fn catalyst_tag(&self) -> &'static str {
         match self {
             Blasting => "create:fan_processing_catalysts/blasting",
             Smoking => "create:fan_processing_catalysts/smoking",
             Haunting => "create:fan_processing_catalysts/haunting",
             Splashing => "create:fan_processing_catalysts/splashing",
+            Self::Addon(_) => "",
         }
     }
 
-    fn process(self, recipes: &RecipeBook, item: &Value) -> Option<Vec<Value>> {
+    const fn native_priority(&self) -> i32 {
+        match self {
+            Blasting => 100,
+            Smoking => 200,
+            Haunting => 300,
+            Splashing => 400,
+            Self::Addon(_) => i32::MIN,
+        }
+    }
+
+    fn process(
+        &self,
+        recipes: &RecipeBook,
+        item: &Value,
+        catalyst: Option<&Catalyst>,
+    ) -> Option<Vec<Value>> {
         let recipe = match self {
             Splashing => recipes.find(Process::Splashing, item)?,
             Haunting => recipes.find(Process::Haunting, item)?,
             Smoking => recipes.find(Process::Smoking, item)?,
+            Self::Addon(id) => {
+                return Some(
+                    crate::addon_fan::recipe(id, catalyst?, item)?.roll_results(count(item)),
+                );
+            }
             Blasting => {
                 let heat = recipes
                     .find(Process::Smelting, item)
@@ -131,16 +175,26 @@ impl FanProcessingType {
         Some(recipe.roll_results(count(item)))
     }
 
-    fn can_process(self, recipes: &RecipeBook, item: &Value) -> bool {
+    fn can_process(&self, recipes: &RecipeBook, item: &Value, catalyst: Option<&Catalyst>) -> bool {
         match self {
             Splashing => recipes.find(Process::Splashing, item).is_some(),
             Haunting => recipes.find(Process::Haunting, item).is_some(),
             Smoking => recipes.find(Process::Smoking, item).is_some(),
+            Self::Addon(id) => {
+                catalyst.is_some_and(|block| crate::addon_fan::recipe(id, block, item).is_some())
+            }
             Blasting => {
                 recipes.find(Process::Smelting, item).is_some()
                     || recipes.find(Process::Blasting, item).is_some()
                     || !is_fire_resistant(item)
             }
+        }
+    }
+
+    fn flags(&self) -> u32 {
+        match self {
+            Self::Addon(id) => crate::addon_fan::flags(id),
+            _ => 0,
         }
     }
 }
@@ -205,13 +259,13 @@ impl Catalysts {
                 .values("block", kind.catalyst_tag())
                 .unwrap_or_default()
             {
-                catalysts.blocks.insert(id, kind);
+                catalysts.blocks.insert(id, kind.clone());
             }
             for id in tags
                 .values("fluid", kind.catalyst_tag())
                 .unwrap_or_default()
             {
-                catalysts.fluids.insert(id, kind);
+                catalysts.fluids.insert(id, kind.clone());
             }
         }
         catalysts.transparent.extend(
@@ -226,7 +280,7 @@ impl Catalysts {
             .strip_suffix(']')
             .and_then(|selector| selector.split_once('['))
             .unwrap_or((selector, ""));
-        let mut block = self.blocks.get(id).copied();
+        let mut block = self.blocks.get(id).cloned();
         if matches!(id, "minecraft:campfire" | "minecraft:soul_campfire")
             && properties.split(',').any(|prop| prop == "lit=false")
         {
@@ -234,12 +288,20 @@ impl Catalysts {
         }
         let fluid = world
             .fluid_id(pos)
-            .and_then(|id| self.fluids.get(&id).copied());
+            .and_then(|id| self.fluids.get(&id).cloned());
         // The original registry checks higher priorities first.
-        block
+        let native = block
             .into_iter()
             .chain(fluid)
-            .max_by_key(|kind| *kind as u8)
+            .max_by_key(FanProcessingType::native_priority);
+        if let Some((id, priority)) = crate::addon_fan::best(world, pos, id)
+            && native
+                .as_ref()
+                .is_none_or(|kind| priority > kind.native_priority())
+        {
+            return Some(FanProcessingType::Addon(id.to_owned()));
+        }
+        native
     }
 }
 
@@ -336,8 +398,8 @@ impl AirCurrent {
         }
         let mut active = None;
         for kind in &mut types {
-            active = kind.or(active);
-            *kind = active;
+            active = kind.clone().or(active);
+            *kind = active.clone();
         }
         if !pushing {
             types.reverse();
@@ -365,7 +427,38 @@ impl AirCurrent {
         } else {
             (distance.floor() as usize).min(self.types.len().saturating_sub(1))
         };
-        self.types.get(index).copied().flatten()
+        self.types.get(index).cloned().flatten()
+    }
+
+    /// CMR's released lookup searches back from the handler for pushing
+    /// currents, and from the fan outward for pulling currents. Use live
+    /// blocks, not the propagated processing type alone.
+    fn catalyst(
+        &self,
+        world: World<'_>,
+        kind: &FanProcessingType,
+        distance: f64,
+    ) -> Option<Catalyst> {
+        let FanProcessingType::Addon(id) = kind else {
+            return None;
+        };
+        let max = self.distance.ceil() as i32;
+        let direction = FACES[usize::from(self.face)];
+        let content = CONTENT.get()?;
+        let scan = |i: i32| {
+            let pos = offset(self.origin, direction.map(|step| step * i));
+            let mut state = [UNLOADED_STATE];
+            world.read(&[pos], &mut state).then_some(())?;
+            let selector = content.describe_state(state[0])?;
+            let block = selector.split('[').next()?;
+            let catalyst = Catalyst::at(world, pos, block);
+            crate::addon_fan::is_valid(id, &catalyst).then_some(catalyst)
+        };
+        if self.pushing {
+            scan(0).or_else(|| (1..=(distance as i32).min(max)).rev().find_map(scan))
+        } else {
+            (0..max).find_map(scan)
+        }
     }
 
     fn tick_entities(&mut self, world: World<'_>, recipes: &RecipeBook) {
@@ -439,7 +532,17 @@ impl AirCurrent {
                         && let Some(kind) =
                             self.kind_at((view.position[axis] - near) * direction[axis])
                     {
-                        process_entity(world, entity, kind, recipes, view.position, motion);
+                        let distance = (view.position[axis] - near) * direction[axis];
+                        let catalyst = || self.catalyst(world, &kind, distance);
+                        process_entity(
+                            world,
+                            entity,
+                            &kind,
+                            recipes,
+                            catalyst,
+                            view.position,
+                            motion,
+                        );
                     }
                     true
                 })
@@ -481,8 +584,9 @@ struct EntityProcessingTimer {
 fn process_entity(
     world: World<'_>,
     entity: Entity<'_>,
-    kind: FanProcessingType,
+    kind: &FanProcessingType,
     recipes: &RecipeBook,
+    catalyst: impl Fn() -> Option<Catalyst>,
     pos: [f64; 3],
     motion: [f64; 3],
 ) {
@@ -501,20 +605,27 @@ fn process_entity(
         .create_data
         .processing
         .as_ref()
-        .filter(|timer| timer.kind == kind);
+        .filter(|timer| &timer.kind == kind);
     let time = match old {
         Some(timer) if timer.time >= 0 => timer.time,
         Some(_) => return,
-        None if kind.can_process(recipes, &item) => processing_time(count(&item)),
+        None if kind.can_process(recipes, &item, catalyst().as_ref()) => {
+            processing_time(count(&item))
+        }
         None => return,
     } - 1;
-    data.create_data.processing = Some(EntityProcessingTimer { kind, time });
+    // The released add-on mixin runs before Create's normal entity pass.
+    // The latter still decrements the same timer, but cannot produce output
+    // for the custom processing type.
+    let (saved_time, complete) = entity_timer_step(time, kind.flags());
+    data.create_data.processing = Some(EntityProcessingTimer {
+        kind: kind.clone(),
+        time: saved_time,
+    });
     if let Ok(bytes) = fastnbt::to_bytes(&data) {
         entity.set_data("create", &bytes);
     }
-    if time == 0
-        && let Some(products) = kind.process(recipes, &item)
-    {
+    if complete && let Some(products) = kind.process(recipes, &item, catalyst().as_ref()) {
         let mut products = products.into_iter();
         let Some(first) = products.next() else {
             stacks.set_entity_stack(entity, &[]);
@@ -534,7 +645,33 @@ fn process_entity(
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+fn entity_timer_step(after_custom: i32, flags: u32) -> (i32, bool) {
+    let saved = if flags & moddedmc_api::services::create_fan::DOUBLE_TICK != 0 && after_custom >= 0
+    {
+        after_custom - 1
+    } else {
+        after_custom
+    };
+    (saved, after_custom == 0)
+}
+
+/// Native Create handles transport before the add-on mixin. The extra
+/// decrement occurs before the custom pass; if it reaches -1, the mixin
+/// clears the timer and attempts a fresh match.
+fn transport_timer_step(time: i32, flags: u32) -> (i32, bool, bool) {
+    use moddedmc_api::services::create_fan::{DOUBLE_TICK, RETRY_TRANSPORT};
+    let time = if flags & DOUBLE_TICK != 0 && time >= 0 {
+        time - 1
+    } else {
+        time
+    };
+    if time == -1 {
+        return (time, false, flags & RETRY_TRANSPORT != 0);
+    }
+    (time - 1, time == 0, false)
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct TransportedFanProcessing {
     #[serde(rename = "FanProcessingType")]
     kind: FanProcessingType,
@@ -544,32 +681,34 @@ pub struct TransportedFanProcessing {
 
 /// A result of None may still change the serialized timer.
 pub fn process_transported(
-    kind: FanProcessingType,
+    kind: &FanProcessingType,
     recipes: &RecipeBook,
+    catalyst: impl Fn() -> Option<Catalyst>,
     item: &mut TransportedItemStack,
 ) -> Option<Vec<Value>> {
-    let Some(timer) = item
+    let flags = kind.flags();
+    if let Some(timer) = item
         .fan_processing
         .as_mut()
-        .filter(|timer| timer.kind == kind)
-    else {
-        item.fan_processing = Some(TransportedFanProcessing {
-            kind,
-            time: if kind.can_process(recipes, &item.item) {
-                processing_time(count(&item.item))
-            } else {
-                -1
-            },
-        });
-        return None;
-    };
-    if timer.time == -1 {
-        return None;
+        .filter(|timer| &timer.kind == kind)
+    {
+        let (time, complete, retry) = transport_timer_step(timer.time, flags);
+        timer.time = time;
+        if !retry {
+            return complete
+                .then(|| kind.process(recipes, &item.item, catalyst().as_ref()))
+                .flatten();
+        }
     }
-    timer.time -= 1;
-    (timer.time == -1)
-        .then(|| kind.process(recipes, &item.item))
-        .flatten()
+    item.fan_processing = Some(TransportedFanProcessing {
+        kind: kind.clone(),
+        time: if kind.can_process(recipes, &item.item, catalyst().as_ref()) {
+            processing_time(count(&item.item))
+        } else {
+            -1
+        },
+    });
+    None
 }
 
 pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
@@ -635,14 +774,15 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                 let Some(kind) = content
                     .describe_state(state[0])
                     .and_then(|selector| catalysts.kind_at(world, pos, &selector))
-                    .or(segment)
+                    .or_else(|| segment.clone())
                 else {
                     continue;
                 };
+                let catalyst = || flow.catalyst(world, &kind, i as f64);
                 if let Some(depot) = kinetics.depots.get_mut(&pos) {
-                    depot.fan_process(world, pos, kind, &recipes);
+                    depot.fan_process(world, pos, &kind, &recipes, &catalyst);
                 }
-                belt_inventory::fan_process(world, kinetics, pos, kind, &recipes);
+                belt_inventory::fan_process(world, kinetics, pos, &kind, &recipes, &catalyst);
             }
         }
         if let Some(be) = kinetics.get_mut(origin) {
@@ -711,7 +851,7 @@ mod tests {
             kind: Haunting,
             time: 42,
         };
-        transported.fan_processing = Some(timer);
+        transported.fan_processing = Some(timer.clone());
         let encoded = fastnbt::to_bytes(&transported).expect("transported stack");
         let loaded: TransportedItemStack = fastnbt::from_bytes(&encoded).expect("saved stack");
         assert_eq!(loaded.fan_processing, Some(timer));
@@ -721,5 +861,39 @@ mod tests {
             Value::String("create:haunting".into())
         );
         assert_eq!(saved["FanProcessingTime"], Value::Int(42));
+    }
+
+    #[test]
+    fn addon_processing_id_survives_save_and_load() {
+        let timer = TransportedFanProcessing {
+            kind: FanProcessingType::Addon("cmr:custom".into()),
+            time: 75,
+        };
+        let bytes = fastnbt::to_bytes(&timer).unwrap();
+        let saved: HashMap<String, Value> = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(
+            saved["FanProcessingType"],
+            Value::String("cmr:custom".into())
+        );
+        assert_eq!(
+            fastnbt::from_bytes::<TransportedFanProcessing>(&bytes).unwrap(),
+            timer
+        );
+        assert_eq!(FanProcessingType::from("HAUNTING".to_owned()), Haunting);
+    }
+
+    #[test]
+    fn cmr_double_pass_preserves_native_timer_and_retry_rules() {
+        use moddedmc_api::services::create_fan::{DOUBLE_TICK, RETRY_TRANSPORT};
+        let flags = DOUBLE_TICK | RETRY_TRANSPORT;
+        assert_eq!(entity_timer_step(150, flags), (149, false));
+        assert_eq!(entity_timer_step(0, flags), (-1, true));
+        assert_eq!(entity_timer_step(0, 0), (0, true));
+        assert_eq!(transport_timer_step(151, flags), (149, false, false));
+        assert_eq!(transport_timer_step(1, flags), (-1, true, false));
+        assert_eq!(transport_timer_step(0, flags), (-1, false, true));
+        assert_eq!(transport_timer_step(-1, flags), (-1, false, true));
+        assert_eq!(transport_timer_step(0, 0), (-1, true, false));
+        assert_eq!(transport_timer_step(-1, 0), (-1, false, false));
     }
 }
