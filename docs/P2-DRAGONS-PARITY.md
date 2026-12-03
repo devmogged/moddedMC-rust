@@ -919,6 +919,8 @@ Nulljaw bite starts the released moving sound at the accepted ability startup fo
 
 Varasuchus first-phase dash now starts its tail swipe as a moving entity sound with volume 1.0, pitch 1.0 and a 100-tick lifetime, independent of the 47-tick dash movement (Varasuchus.java:519-527). The second-phase dash retains its moving cue for the leap duration (unit regression coverage; CI pending).
 
+Volitans ultimate admission requires explicit rider flight as well as airborne positioning, so walking off a ledge does not enable a slam (`VolitansUltimateAbility.java:69-80`, issue #196). Unit regression coverage; CI pending.
+
 Volitans burrow exit now emits the release's rising dust column, radial terrain debris, trails and late dust at the corresponding recovery ticks; native body/eye water contact suppresses the damaging exit. Mounted dash admission respects ability movement locks, while compatible attacks can start during a dash. [Burrow scenario](../tests/scenarios/w1-sd-volitans-burrow.txt) (coordinator run pending).
 
 Volitans mounted fall recovery now requires ascend input during a dry fall after an established ground or swim ride, rather than automatically entering flight off a ledge. It accepts the released one-block fall distance or -0.08 vertical velocity threshold, uses the 20-tick recovery takeoff with the species' 15-tick lift delay and 0.11 upward floor, and respects the existing ability input locks (DragonFallRecovery.java:36-62; RideableFlyingDragon.java:1280-1357; DragonTakeoff.java:47-95,110-124; Volitans.java:219,449-451,803-805). Initial airborne ride state is still inferred; the host's mounted fall-distance resets and existing delayed-lift movement approximation limit exact parity. CI and live verification remain pending.

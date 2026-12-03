@@ -448,9 +448,19 @@ fn apply_hull_hit(
     true
 }
 
+fn impact_kmh(speed: f64) -> f32 {
+    (speed.abs() as f32 * 20. * 60. * 60.) / 1000.
+}
+
+// Ship.java:223-225,2419-2424: quiet below 4 km/h, full volume at 15.
+fn collision_volume(speed: f64, max_volume: f32) -> Option<f32> {
+    let kmh = impact_kmh(speed);
+    (kmh >= 4.).then(|| max_volume * (kmh / 15.).clamp(0., 1.))
+}
+
 // Ship.java:1984-1988,2112-2120,2216-2229; Kalkuel.java:74-75.
 fn grounding_damage(speed: f64, position: [f64; 3], rearm: Option<[f64; 3]>) -> Option<f32> {
-    let kmh = (speed.abs() as f32 * 20. * 60. * 60.) / 1000.;
+    let kmh = impact_kmh(speed);
     if kmh < 16.
         || rearm.is_some_and(|last| {
             position
@@ -483,6 +493,18 @@ pub fn grounding_hit(
     speed: f64,
     position: [f64; 3],
 ) {
+    let [x, y, z] = position;
+    let sound_position = [x, y + 1., z];
+    if let Some(volume) = collision_volume(speed, 1.6) {
+        play_hit(
+            api,
+            world,
+            sound_position,
+            false,
+            volume,
+            rand::random_range(0.6..0.8),
+        );
+    }
     let rearm = {
         let live = LIVE.lock().unwrap();
         let Some(live) = live.get(&actor.id()) else {
@@ -510,6 +532,9 @@ pub fn grounding_hit(
                 passenger.hurt("minecraft:fly_into_wall", crew);
             });
         }
+    }
+    if let Some(volume) = collision_volume(speed, 2.) {
+        play_hit(api, world, sound_position, false, volume, 0.6);
     }
 }
 
@@ -643,6 +668,18 @@ pub fn tick_wreck(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn terrain_collision_audio_scales_and_is_independent_of_damage_rearm() {
+        assert!(collision_volume(3.99 / 72., 1.6).is_none());
+        assert!((collision_volume(4. / 72., 1.6).unwrap() - 1.6 * 4. / 15.).abs() < 1e-5);
+        assert!((collision_volume(-7.5 / 72., 1.6).unwrap() - 0.8).abs() < 1e-5);
+        assert!((collision_volume(15. / 72., 1.6).unwrap() - 1.6).abs() < 1e-5);
+        assert!((collision_volume(25. / 72., 2.).unwrap() - 2.).abs() < 1e-5);
+        let origin = [0.; 3];
+        assert!(grounding_damage(25. / 72., origin, Some(origin)).is_none());
+        assert!((collision_volume(25. / 72., 1.6).unwrap() - 1.6).abs() < 1e-5);
+    }
 
     #[test]
     fn grounding_damage_matches_release_threshold_rearm_and_galley_immunity() {
