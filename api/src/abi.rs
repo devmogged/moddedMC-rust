@@ -580,6 +580,7 @@ mod layout {
             offset_of!(ItemStacksV1Match, registry_id),
             offset_of!(ItemStacksV1Match, in_tag) + size_of::<usize>()
         );
+        assert_eq!(offset_of!(GroundArchiveSpawnV1, spawn), size_of::<usize>());
         assert_eq!(
             offset_of!(MobStorageV1Transfer, transfer),
             size_of::<MobStorageV1>()
@@ -1309,6 +1310,9 @@ pub struct BlockWorldV1 {
     /// Entity-attributed cancellable destruction of an exact loaded state.
     /// 1 broken, 0 vetoed or changed, -1 unavailable.
     pub break_block_as_entity: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, bool) -> i32,
+    /// Durable exact compare of a custom entity and registered archive together.
+    pub compare_content_entity_archive:
+        unsafe extern "C" fn(WorldRef, *const ContentEntityEdit, *const OutputArchiveEdit) -> bool,
     /// Durable raw custom entity write paired with a registered saved-data archive edit.
     pub write_entity_archive:
         unsafe extern "C" fn(WorldRef, Pos, Str, *const OutputArchiveEdit) -> bool,
@@ -1439,7 +1443,11 @@ mod block_world_layout {
             offset_of!(BlockWorldV1, write_entity_archive) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
-        assert_eq!(offset_of!(BlockWorldV1, write_entity_archive), 504);
+        assert_eq!(
+            offset_of!(BlockWorldV1, compare_content_entity_archive),
+            504
+        );
+        assert_eq!(offset_of!(BlockWorldV1, write_entity_archive), 512);
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
@@ -2636,6 +2644,15 @@ pub struct ItemStacksV1Match {
     pub in_tag: unsafe extern "C" fn(Str, Str) -> i32,
     /// Live numeric registry ID of a canonical namespaced item identifier; -1 if unknown.
     pub registry_id: unsafe extern "C" fn(Str) -> i32,
+}
+
+pub const GROUND_ARCHIVE_SPAWN: &str = "moddedmc:ground_archive_spawn";
+
+/// Durable archive debit and deferred item entity publication.
+#[repr(C)]
+pub struct GroundArchiveSpawnV1 {
+    pub size: usize,
+    pub spawn: unsafe extern "C" fn(WorldRef, Vec3, Vec3, Str, *const OutputArchiveEdit) -> bool,
 }
 
 #[repr(C)]
@@ -4509,6 +4526,28 @@ pub type NativeEntityDamageDetailsFn =
 pub struct NativeEntitiesV1DamageDetails {
     pub base: NativeEntitiesV1Combat,
     pub on_damage_details: unsafe extern "C" fn(Reg, NativeEntityDamageDetailsFn) -> i32,
+}
+
+#[repr(C)]
+pub struct NativeEntitiesV1JournaledData {
+    pub base: NativeEntitiesV1DamageDetails,
+    /// Exact opaque actor payload and registered archive replacement in one durable decision.
+    pub set_data_journaled: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const [u8; 16],
+        *const ActorPayloadEdit,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+#[test]
+fn native_actor_journaled_data_layout() {
+    assert_eq!(std::mem::offset_of!(NativeEntitiesV1JournaledData, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(NativeEntitiesV1JournaledData, set_data_journaled),
+        size_of::<NativeEntitiesV1DamageDetails>()
+    );
 }
 
 #[test]

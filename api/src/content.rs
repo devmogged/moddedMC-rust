@@ -378,6 +378,7 @@ pub enum WorldExtension {
     SolidRender,
     EntityBlockBreak,
     ContentEntityArchiveWrite,
+    ContentEntityArchiveTransaction,
 }
 
 impl WorldExtension {
@@ -570,6 +571,9 @@ impl WorldExtension {
             Self::ContentEntityArchiveWrite => (
                 std::mem::offset_of!(abi::BlockWorldV1, write_entity_archive),
                 "moddedmc:block_world.write_entity_archive",
+            Self::ContentEntityArchiveTransaction => (
+                std::mem::offset_of!(abi::BlockWorldV1, compare_content_entity_archive),
+                "moddedmc:block_world.compare_content_entity_archive",
             ),
         }
     }
@@ -1456,6 +1460,38 @@ impl World<'_> {
                     expected.incarnation,
                     abi::Str::new(&expected.nbt),
                     abi::Str::new(replacement),
+                )
+            }
+    }
+
+    /// Compare a custom entity and a registered saved-data owner in one durable decision.
+    /// The caller accounts for items in both opaque images and must not write the archive again.
+    /// Requires a persisted archive preimage and complete entity NBT.
+    pub fn compare_entity_archive(
+        self,
+        pos: Pos,
+        expected: &EntitySnapshot,
+        replacement: &[u8],
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let cell = abi::ContentEntityEdit {
+            position: pos,
+            state: expected.state,
+            incarnation: expected.incarnation,
+            expected: abi::Str::new(&expected.nbt),
+            replacement: abi::Str::new(replacement),
+        };
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: the checked callback borrows both descriptors and their bytes.
+        WorldExtension::ContentEntityArchiveTransaction.available(self.api)
+            && unsafe {
+                ((&raw const (*self.api.ptr).compare_content_entity_archive).read())(
+                    self.raw, &cell, &archive,
                 )
             }
     }

@@ -1174,3 +1174,20 @@ after restart. Both links and the sink balance persisted. Log
 `run/ca-relay-wall-v1/scenario.log`. Full workspace gate passed before
 packaging. No new states; exact two-tick timing, unloaded relay verification
 and real-client presentation are not established by these scenarios.
+
+Original Java relay oracle: the same console fixture
+`tests/oracle/createaddition-relay.txt` passed all eight settled-state
+probes on the original Create 6.0.10 and Additions 1.7.2 Java server
+(Minecraft 1.21.1, NeoForge 21.1.248, Java 21.0.5), and on the native
+26.3 server with the preceding fresh packages and shared server
+`254d7c75c032`. Both froze and stepped four ticks per transition.
+Horizontal and wall-mounted direction gating and settled powered state
+agree. This is a console comparison, not a full harness run or a
+tick-exact latency/FE/visual comparison. The existing shared NeoForge
+21.1.219 oracle rejected Additions because it requires 21.1.248 or newer;
+the corrected installation is isolated under ignored cache.
+Installer SHA-1 `E818014B2EF9CDAA76DC9FEDDDAF17F46ADE8FCE`;
+Create release SHA-1 `0E97E49837BED766E6F28A4C95B04885D6ACC353`;
+Additions release SHA-512 as recorded above.
+Logs `run/ca-oracle-relay-v2/scenario.log` and
+`run/ca-native-relay-probe-v1/scenario.log`. No runtime changes.
