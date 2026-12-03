@@ -625,7 +625,20 @@ pub(super) fn tick(
         .into_iter()
         .find_map(|p| f::fit(world, mob, view, p));
         if let Some(lane) = lane {
-            f::steer(world, mob, view, lane, center, 2.0, 12.0);
+            // RaevyxAirCombatBehaviour.java:344: takeoff tracks within two blocks.
+            f::steer_flight(
+                world,
+                mob,
+                view,
+                lane,
+                Some(center),
+                2.0,
+                12.0,
+                true,
+                false,
+                2.0,
+                f::AirPurpose::Track,
+            );
         }
         None
     } else {

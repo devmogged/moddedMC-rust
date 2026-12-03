@@ -52,6 +52,37 @@ enum Phase {
     Egress,
 }
 
+#[derive(Clone, Copy, Default)]
+enum RouteLeg {
+    #[default]
+    Tactical,
+    Chase,
+    Dive,
+    Surface,
+}
+
+impl RouteLeg {
+    // IgnivorusAirCombatBehaviour.java:133,197-199,266,380,509;
+    // DragonSurfaceAttackFlight.java:137-142.
+    fn request(self, phase: Phase) -> (bool, bool, f64, shared::AirPurpose) {
+        match self {
+            Self::Chase => (false, false, 0.0, shared::AirPurpose::Track),
+            Self::Dive => (false, true, 0.0, shared::AirPurpose::Dive),
+            Self::Surface => (false, false, 1.5, shared::AirPurpose::Maneuver),
+            Self::Tactical => (
+                !matches!(phase, Phase::BitePass | Phase::Egress),
+                false,
+                3.0,
+                if matches!(phase, Phase::Approach | Phase::FireballPass) {
+                    shared::AirPurpose::Track
+                } else {
+                    shared::AirPurpose::Maneuver
+                },
+            ),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Flight {
     uuid: Option<[u8; 16]>,
@@ -63,6 +94,7 @@ struct Flight {
     next_attack: i64,
     next_approach: i64,
     route: Option<Point>,
+    route_leg: RouteLeg,
     route_speed: f64,
     route_at: i64,
     approach: Option<Point>,
@@ -192,6 +224,7 @@ impl Flight {
             self.blocked = false;
         }
         self.route = destination;
+        self.route_leg = RouteLeg::Tactical;
         self.route_speed = speed;
     }
     fn failed(&self) -> bool {
@@ -246,6 +279,7 @@ impl Flight {
             });
             return;
         };
+        let (brake, diving, tolerance, purpose) = self.route_leg.request(self.phase);
         self.blocked = !shared::steer_flight(
             world,
             mob,
@@ -254,17 +288,10 @@ impl Flight {
             aim,
             self.route_speed * shared::flight_speed(mob, "ignivorus", SPEED),
             6.0,
-            !matches!(self.phase, Phase::BitePass | Phase::Egress),
-            false,
-            3.0,
-            if matches!(
-                self.phase,
-                Phase::Chase | Phase::Approach | Phase::FireballPass
-            ) {
-                shared::AirPurpose::Track
-            } else {
-                shared::AirPurpose::Maneuver
-            },
+            brake,
+            diving,
+            tolerance,
+            purpose,
         );
     }
     fn steer_breath(
@@ -790,6 +817,7 @@ fn tick_flight(
                             shared::surface_lane(world, mob, view, focus, 32.0, 14.0, f.side),
                             0.7 / SPEED,
                         );
+                        f.route_leg = RouteLeg::Surface;
                     }
                     start = opening(f);
                 } else if visible
@@ -850,6 +878,11 @@ fn tick_flight(
                         ),
                         if dive { 7.0 } else { 6.25 },
                     );
+                    f.route_leg = if dive {
+                        RouteLeg::Dive
+                    } else {
+                        RouteLeg::Chase
+                    };
                 }
             }
         }
@@ -931,6 +964,27 @@ fn tick_flight(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn chase_and_tactical_routes_use_distinct_arrival_distances() {
+        // IgnivorusAirCombatBehaviour.java:197-199,266,380,509.
+        assert_eq!(
+            RouteLeg::Chase.request(Phase::Chase),
+            (false, false, 0.0, shared::AirPurpose::Track)
+        );
+        assert_eq!(
+            RouteLeg::Dive.request(Phase::Chase),
+            (false, true, 0.0, shared::AirPurpose::Dive)
+        );
+        assert_eq!(
+            RouteLeg::Tactical.request(Phase::Approach),
+            (true, false, 3.0, shared::AirPurpose::Track)
+        );
+        assert_eq!(
+            RouteLeg::Tactical.request(Phase::Egress),
+            (false, false, 3.0, shared::AirPurpose::Maneuver)
+        );
+    }
+
     #[test]
     fn breath_pass_head_and_pitch_follow_shot_while_body_turns_six_degrees() {
         let direction = super::super::look_direction(-170.0, 35.0);
