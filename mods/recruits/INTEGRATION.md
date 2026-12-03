@@ -131,6 +131,15 @@ Do not report any tests run until their actual output is inspected.
 
 ## Integration audit: movement, combat and persistence
 
+- Melee attempts grant one XP even when damage is refused. Confirmed melee
+  and controlled-arrow kills grant five XP and one morale point, with source
+  bonuses for raiders, withers and ender dragons. Crossing 250 XP resets the
+  counter, raises the level up to 20, restores five morale and heals ten
+  health after state persistence, even at the level cap
+  (AbstractRecruitEntity.java:891–903,1421–1430,1630–1642,1806–1845).
+  Fractional swing hunger/morale, level attribute buffs, cost recalculation
+  and native level-up sound remain unported.
+
 - Owned recruits now lose morale when unsaturated (hunger below 90 and
   morale above 35), lose two additional points when starving (hunger at most
   1), and recover two points when below 65 morale and either saturated or at

@@ -159,6 +159,21 @@ pub fn forget(id: i32) {
         .remove(&id);
 }
 
+/// True only after this tick's search exhausted all columns without a site.
+pub(crate) fn search_exhausted(id: i32) -> bool {
+    SEARCHES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&id)
+        .is_some_and(|s| s.exhausted(tick_count()))
+}
+
+impl Search {
+    fn exhausted(&self, now: u64) -> bool {
+        self.touched == now && self.sample == 0 && self.selected.is_none()
+    }
+}
+
 fn valid(
     world: World<'_>,
     mob: Entity<'_>,
@@ -404,6 +419,22 @@ pub fn motion(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_completed_unsuccessful_landing_search_needs_reposition() {
+        // DragonAIMovementController.java:430-446: recover only after no safe site.
+        let mut search = Search {
+            touched: 10,
+            sample: 4,
+            ..Default::default()
+        };
+        assert!(!search.exhausted(10));
+        search.sample = 0;
+        assert!(search.exhausted(10));
+        assert!(!search.exhausted(11));
+        search.selected = Some([0.0; 3]);
+        assert!(!search.exhausted(10));
+    }
     #[test]
     fn cindervane_touchdown_is_recent_and_recovery_cannot_repeat() {
         let mut state = Recovery {
