@@ -301,6 +301,8 @@ pub struct Placement<'a> {
 pub type Place = fn(Placement<'_>) -> Option<u32>;
 pub type Tick = fn(World<'_>, u64, &[ContentEvent]);
 pub type RandomTick = fn(World<'_>, Pos, u32);
+/// Read live world data and return an analog strength (0 to 15). Do not mutate the world.
+pub type ComparatorOutput = fn(World<'_>, Pos, u32) -> u8;
 
 pub type Replaced = fn(World<'_>, &ContentEvent);
 
@@ -405,6 +407,7 @@ pub enum WorldExtension {
     ContentEntityArchiveWrite,
     ContentEntityArchiveTransaction,
     ContentEntityReplacementArchiveTransaction,
+    ComparatorOutputUpdate,
 }
 
 impl WorldExtension {
@@ -610,6 +613,10 @@ impl WorldExtension {
                 std::mem::offset_of!(abi::BlockWorldV1, compare_replace_content_entity_archive),
                 "moddedmc:block_world.compare_replace_content_entity_archive",
             ),
+            Self::ComparatorOutputUpdate => (
+                std::mem::offset_of!(abi::BlockWorldV1, update_comparator_output),
+                "moddedmc:block_world.update_comparator_output",
+            ),
         }
     }
 
@@ -636,6 +643,7 @@ pub struct BlockMaterial<'a> {
 static WORLD_TABLE: OnceLock<InterfacePrefix<abi::BlockWorldV1>> = OnceLock::new();
 static TICK: OnceLock<Tick> = OnceLock::new();
 static RANDOM_TICK: OnceLock<RandomTick> = OnceLock::new();
+static COMPARATOR_OUTPUT: OnceLock<ComparatorOutput> = OnceLock::new();
 static REPLACED: OnceLock<Replaced> = OnceLock::new();
 static NATIVE_BLOCK_LOOT: OnceLock<NativeBlockLoot> = OnceLock::new();
 static NEIGHBOR_SHAPE: OnceLock<ShapeUpdate> = OnceLock::new();
@@ -691,6 +699,14 @@ unsafe extern "C" fn random_tick(raw: abi::WorldRef, pos: Pos, state: u32) {
             );
         }
     });
+}
+
+unsafe extern "C" fn comparator_output(raw: abi::WorldRef, pos: Pos, state: u32) -> u8 {
+    guard("content comparator output", 0, || {
+        World::borrowed(raw)
+            .zip(COMPARATOR_OUTPUT.get())
+            .map_or(0, |(world, callback)| callback(world, pos, state).min(15))
+    })
 }
 
 unsafe extern "C" fn native_block_loot(
@@ -870,6 +886,43 @@ impl Content {
                 strength,
             )
         })
+    }
+
+    /// Require live comparator queries and comparator invalidation.
+    pub fn require_dynamic_comparator_output(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, on_comparator_output))
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.on_comparator_output",
+                version: 1,
+            })?;
+        self.require_extension(WorldExtension::ComparatorOutputUpdate)
+    }
+
+    /// Register one read-only query for the listed blocks, after adding them.
+    /// The callback receives the exact native state and position on every comparator read.
+    pub fn on_comparator_output(
+        self,
+        reg: &mut Registry<'_>,
+        blocks: &[&str],
+        callback: ComparatorOutput,
+    ) -> Result<(), RegistrationError> {
+        self.require_dynamic_comparator_output()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        COMPARATOR_OUTPUT
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        for block in blocks {
+            // SAFETY: the table field is size checked and registration is live.
+            RegistrationError::from_code(unsafe {
+                ((&raw const (*self.0.ptr).on_comparator_output).read())(
+                    reg.reg,
+                    s(block),
+                    comparator_output,
+                )
+            })?;
+        }
+        Ok(())
     }
 
     pub fn on_tick(self, reg: &mut Registry<'_>, callback: Tick) -> Result<(), RegistrationError> {
@@ -2024,6 +2077,16 @@ impl World<'_> {
         // SAFETY: the size check covers the appended field; world is borrowed for this call.
         WorldExtension::Signal.available(self.api)
             && unsafe { ((&raw const (*self.api.ptr).update_neighbors).read())(self.raw, pos) }
+    }
+
+    /// Vanilla `Level.updateNeighbourForOutputSignal`. Call after changing the
+    /// data used by a comparator, for each affected block position.
+    pub fn update_comparator_output(self, pos: Pos) -> bool {
+        // SAFETY: the size check covers the appended field; world is borrowed.
+        WorldExtension::ComparatorOutputUpdate.available(self.api)
+            && unsafe {
+                ((&raw const (*self.api.ptr).update_comparator_output).read())(self.raw, pos)
+            }
     }
 
     /// Replace weather flags and timers without changing the gamerule.

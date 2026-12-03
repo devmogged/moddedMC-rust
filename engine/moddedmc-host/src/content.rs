@@ -100,6 +100,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     on_neighbor_shape,
     set_model_tint,
     set_glass_render,
+    on_comparator_output,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -221,6 +222,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     compare_replace_content_entity_archive,
     compare_content_entity_archive,
     has_named_structure_piece_at,
+    update_comparator_output,
 };
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
@@ -1161,6 +1163,7 @@ pub struct Registration {
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     random_tick: Option<abi::ContentRandomTick>,
+    comparator_output: Option<abi::ContentComparatorOutput>,
     physics: Option<content::BlockPhysics>,
     landing_damage_multiplier: Option<f32>,
     fire: Option<content::BlockFire>,
@@ -1218,6 +1221,7 @@ struct RuntimeBlock {
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
     random_tick: Option<abi::ContentRandomTick>,
+    comparator_output: Option<abi::ContentComparatorOutput>,
     item_input: Option<abi::ItemInputFn>,
     item_insert_plan: Option<abi::ContainerInsertPlanFn>,
     item_extract_plan: Option<abi::ContainerExtractPlanFn>,
@@ -1561,6 +1565,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         placement: def.on_place,
         native_placement: None,
         random_tick: None,
+        comparator_output: None,
         item_input: None,
         item_insert_plan: None,
         item_extract_plan: None,
@@ -1766,6 +1771,31 @@ unsafe extern "C" fn on_random_tick(reg: Reg, block: Str, callback: abi::Content
     code::OK
 }
 
+unsafe extern "C" fn on_comparator_output(
+    reg: Reg,
+    id: Str,
+    callback: abi::ContentComparatorOutput,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: staging and the block name are borrowed for this registration.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.comparator_output.is_some()
+        || block
+            .states
+            .iter()
+            .any(|state| state.comparator_output.is_some())
+    {
+        return code::DUPLICATE_ID;
+    }
+    block.comparator_output = Some(callback);
+    code::OK
+}
+
 unsafe extern "C" fn set_comparator_output(reg: Reg, id: Str, strength: u8) -> i32 {
     if strength > 15 || RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
@@ -1775,16 +1805,16 @@ unsafe extern "C" fn set_comparator_output(reg: Reg, id: Str, strength: u8) -> i
     let Some((name, props)) = selector(id) else {
         return code::INVALID_DEFINITION;
     };
-    let Some(state) = staging
-        .content
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == name) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.comparator_output.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    let Some(state) = block
+        .states
         .iter_mut()
-        .find(|block| block.id == name)
-        .and_then(|block| {
-            block
-                .states
-                .iter_mut()
-                .find(|state| state.properties == props)
-        })
+        .find(|state| state.properties == props)
     else {
         return code::INVALID_DEFINITION;
     };
@@ -3258,7 +3288,11 @@ fn open_registry(
             let index = blocks
                 .binary_search_by(|(_, block)| block.id.as_str().cmp(name))
                 .ok()?;
-            blocks[index].1.states[state_index].comparator_output
+            let block = &blocks[index].1;
+            // A zero placeholder advertises analog support for every dynamic state.
+            block
+                .comparator_output
+                .map_or(block.states[state_index].comparator_output, |_| Some(0))
         },
         |name| {
             let index = blocks
@@ -3430,6 +3464,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 placement: block.placement,
                 native_placement: block.native_placement,
                 random_tick: block.random_tick,
+                comparator_output: block.comparator_output,
                 item_input: block.item_input,
                 item_insert_plan: block.item_insert_plan,
                 item_extract_plan: block.item_extract_plan,
@@ -4162,6 +4197,19 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn get_comparator_output(&self, args: GetComparatorOutputArgs<'_>) -> Option<u8> {
+        if let Some(callback) =
+            runtime_block(args.block.id).and_then(|block| block.comparator_output)
+        {
+            // SAFETY: the world is borrowed for the synchronous read-only callback.
+            let strength = unsafe {
+                callback(
+                    ptr::from_ref(args.world).cast(),
+                    abi_pos(*args.position),
+                    args.state.id.as_u32(),
+                )
+            };
+            return Some(strength.min(15));
+        }
         content::state(args.state.id.as_u32())?.comparator_output
     }
 
@@ -5484,6 +5532,19 @@ unsafe extern "C" fn update_neighbors(raw: WorldRef, pos: Pos) -> bool {
     true
 }
 
+unsafe extern "C" fn update_comparator_output(raw: WorldRef, pos: Pos) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return false;
+    };
+    let pos = block_pos(pos);
+    let Some(state) = world.get_block_state_id_if_loaded(&pos) else {
+        return false;
+    };
+    world.update_neighbour_for_output_signal(&pos, state.to_block());
+    true
+}
+
 unsafe extern "C" fn destroy(raw: WorldRef, pos: Pos, drop: bool) -> bool {
     // SAFETY: the world is borrowed for this call.
     let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
@@ -6468,6 +6529,171 @@ mod tests {
     use super::{block_item, describe_state, state};
 
     #[test]
+    fn comparator_output_reads_live_world() -> std::io::Result<()> {
+        let result = std::process::Command::new(std::env::current_exe()?)
+            .args([
+                "--ignored",
+                "--exact",
+                "content::tests::comparator_output_reads_live_world_child",
+                "--nocapture",
+            ])
+            .output()?;
+        assert!(result.status.success(), "{result:?}");
+        assert!(String::from_utf8_lossy(&result.stdout).contains("1 passed"));
+        Ok(())
+    }
+
+    fn install_live_comparator_fixture(
+        root: &std::path::Path,
+    ) -> Result<&'static Block, Box<dyn std::error::Error>> {
+        use moddedmc_api::abi::{Pos, WorldRef};
+        use pumpkin_core::block::registry::install_content_behaviour;
+        use pumpkin_data::{
+            BlockDirection,
+            content::{BlockDefinition, Registry, StateDefinition},
+            item::Item,
+        };
+        use std::sync::Arc;
+
+        unsafe extern "C" fn output(raw: WorldRef, pos: Pos, state: u32) -> u8 {
+            // SAFETY: host borrows the live world for this query.
+            let Some(world) = (unsafe { super::world(raw) }) else {
+                return 0;
+            };
+            let pos = super::block_pos(pos);
+            if world
+                .get_block_state_id_if_loaded(&pos)
+                .map(pumpkin_data::BlockStateId::as_u32)
+                != Some(state)
+            {
+                return 0;
+            }
+            let below = pos.offset(BlockDirection::Down.to_offset());
+            if world.get_block_state_id_if_loaded(&below)
+                == Some(Block::GOLD_BLOCK.default_state.id)
+            {
+                12
+            } else {
+                3
+            }
+        }
+
+        let definition = BlockDefinition {
+            name: "test:live_output".into(),
+            display_name: "Live output".into(),
+            entity: None,
+            item_carrier: &Item::STONE,
+            item_components: vec![],
+            material: None,
+            fire: None,
+            states: vec![StateDefinition {
+                properties: std::collections::BTreeMap::default(),
+                physical: Block::STONE.default_state,
+                luminance: None,
+                face_support: None,
+                predicates: pumpkin_data::content::StatePredicates::default(),
+                water_fill: None,
+                random_ticks: false,
+                carrier: Block::NOTE_BLOCK.default_state.id,
+                carrier_replacement: None,
+                shape: vec![],
+            }],
+        };
+        let registry = Registry::open_with_comparator_outputs(
+            &root.join("registry.dat"),
+            &[definition],
+            &[],
+            |_, _| Some(0),
+        )?;
+        let block = registry
+            .block("test:live_output")
+            .ok_or("missing test block")?;
+        registry.install()?;
+        let mut runtime = super::Runtime::default();
+        runtime.blocks.insert(
+            block.id.as_u16(),
+            super::RuntimeBlock {
+                comparator_output: Some(output),
+                ..Default::default()
+            },
+        );
+        assert!(super::RUNTIME.set(runtime).is_ok());
+        assert!(install_content_behaviour(Arc::new(super::Behaviour)));
+        Ok(block)
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "isolated content registry for comparator regression"]
+    async fn comparator_output_reads_live_world_child() -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{data::VanillaData, server::Server};
+        use pumpkin_data::BlockDirection;
+        use pumpkin_util::math::{position::BlockPos, vector2::Vector2};
+        use pumpkin_world::{chunk::ChunkData, world::BlockFlags};
+        use std::ptr;
+
+        let root = std::env::temp_dir().join(format!("mmc-comparator-{}", uuid::Uuid::new_v4()));
+        let block = install_live_comparator_fixture(&root)?;
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        assert!(crate::native::SERVER.set(server.clone()).is_ok());
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        let chunk = ChunkData::empty_sync(0, 0);
+        let pos = BlockPos::new(8, 65, 8);
+        let below = BlockPos::new(8, 64, 8);
+        chunk.set_block_absolute_y(8, 65, 8, block.default_state.id);
+        chunk.set_block_absolute_y(8, 64, 8, Block::STONE.default_state.id);
+        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
+        let query = || {
+            let (block, state) = world.get_block_and_state(&pos);
+            assert!(state.has_analog_output_signal());
+            world
+                .block_registry
+                .get_pumpkin_block(block.id)
+                .and_then(|behaviour| {
+                    behaviour.get_comparator_output(super::GetComparatorOutputArgs {
+                        world: &world,
+                        block,
+                        state,
+                        position: &pos,
+                        direction: BlockDirection::North,
+                    })
+                })
+        };
+        assert_eq!(query(), Some(3));
+        world.set_block_state(
+            &below,
+            Block::GOLD_BLOCK.default_state.id,
+            BlockFlags::FORCE_STATE,
+        );
+        // SAFETY: the world is live and the position is loaded.
+        let notified = unsafe {
+            super::update_comparator_output(
+                ptr::from_ref(world.as_ref()).cast(),
+                super::abi_pos(pos),
+            )
+        };
+        assert!(notified);
+        assert_eq!(query(), Some(12));
+        server.shutdown().await;
+        drop(world);
+        drop(server);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
     fn hopper_minecart_extracts_only_bottom_face_slot() -> std::io::Result<()> {
         // The content registry and its behaviour are process-wide and cannot be reset.
         let result = std::process::Command::new(std::env::current_exe()?)
@@ -7426,6 +7652,7 @@ mod tests {
             item_output: None,
             item_output_candidates: None,
             random_tick: None,
+            comparator_output: None,
             physics: None,
             fire: None,
             landing_damage_multiplier: None,
@@ -7736,6 +7963,7 @@ mod tests {
                     item_output: None,
                     item_output_candidates: None,
                     random_tick: None,
+                    comparator_output: None,
                     physics: None,
                     landing_damage_multiplier: None,
                     fire: None,
