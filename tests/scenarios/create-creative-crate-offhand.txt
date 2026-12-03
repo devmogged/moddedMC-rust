@@ -1,0 +1,51 @@
+# Creative Crate filter interaction accepts either hand and ignores sneak-use.
+mods target\mods\create.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 104 3005.5
+wait 3
+cmd fill 2995 97 2995 3009 109 3011 minecraft:air
+cmd fill 2995 98 2995 3009 99 3011 minecraft:stone
+cmd setblock 3000 102 3004 create:creative_crate[facing=up]
+cmd setblock 3000 101 3004 minecraft:hopper[facing=down]
+cmd setblock 3000 100 3004 minecraft:barrel
+cmd tp tester 3002.5 100 3005.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:stick 3
+cmd item replace entity tester weapon.offhand with minecraft:shears[minecraft:damage=5]
+bot hotbar 0
+wait 0.5
+bot use 3000 102 3004 up off 0.5 0.875 0.5
+await-cmd 5 following block data: 5$ && data get block 3000 102 3004 Filter.components."minecraft:damage"
+await-cmd 5 following entity data: 5$ && data get entity tester equipment.offhand.components."minecraft:damage"
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 8 following block data: 5$ && data get block 3000 100 3004 Items[{Slot:0b}].components."minecraft:damage"
+cmd item replace entity tester hotbar.0 with minecraft:air
+cmd item replace entity tester weapon.offhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 3000 102 3004 up main 0.5 0.875 0.5
+wait 0.5
+bot input none
+await-cmd 5 following block data: 5$ && data get block 3000 102 3004 Filter.components."minecraft:damage"
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 following block data: 5$ && data get block 3000 102 3004 Filter.components."minecraft:damage"
+cmd item replace entity tester hotbar.0 with minecraft:stick 3
+cmd item replace entity tester weapon.offhand with minecraft:shears[minecraft:damage=9]
+wait 0.5
+bot use 3000 102 3004 up off 0.5 0.875 0.5
+await-cmd 5 following block data: 9$ && data get block 3000 102 3004 Filter.components."minecraft:damage"
+await-cmd 5 following entity data: 9$ && data get entity tester equipment.offhand.components."minecraft:damage"
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:0b}].count
+cmd item replace entity tester hotbar.0 with minecraft:air
+cmd item replace entity tester weapon.offhand with minecraft:air
+wait 0.5
+bot use 3000 102 3004 up main 0.5 0.875 0.5
+await-cmd 5 Found no elements matching Filter && data get block 3000 102 3004 Filter
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
