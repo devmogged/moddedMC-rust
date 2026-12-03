@@ -12,6 +12,37 @@ use crate::{
 pub use abi::{FoodInfo, HungerInfo, ToolInfo};
 pub use abi::{ItemDisplay, MAX_STACK_BYTES, StackInfo};
 
+#[derive(Clone, Copy)]
+pub struct JournaledGroundTake(&'static abi::JournaledGroundTakeV1);
+
+pub fn require_journaled_ground_take() -> Result<JournaledGroundTake, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v1 table.
+    unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundTake)
+}
+
+impl JournaledGroundTake {
+    /// Transfer one item into a durable saved-data stack. Empty destination
+    /// bytes mean an initialized empty key. A successful call owns the credit;
+    /// read the key rather than applying a second increment locally.
+    pub fn take_one(
+        self,
+        entity: Entity<'_>,
+        destination: crate::saved_data::Key,
+        expected: &[u8],
+        expected_destination: &[u8],
+    ) -> bool {
+        // SAFETY: the entity and both preimages are borrowed for the call.
+        unsafe {
+            (self.0.take_one)(
+                entity.raw(),
+                destination.0,
+                abi::Str::new(expected),
+                abi::Str::new(expected_destination),
+            )
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PotionEffect {
     pub id: String,

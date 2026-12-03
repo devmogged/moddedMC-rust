@@ -50,10 +50,13 @@ $game = Join-Path $RunDir 'game'
 [IO.Directory]::CreateDirectory($game) | Out-Null
 $fps = if ($Uncapped) { 260 } else { 60 }
 [IO.File]::WriteAllText((Join-Path $game 'options.txt'), @"
+version:5023
 renderDistance:6
 simulationDistance:6
 maxFps:$fps
 enableVsync:false
+maxAnisotropyBit:2
+textureFiltering:0
 fullscreen:false
 pauseOnLostFocus:false
 onboardAccessibility:false

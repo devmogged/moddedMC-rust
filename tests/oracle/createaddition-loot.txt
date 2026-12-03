@@ -1,0 +1,131 @@
+# Same release loot execution on original and native servers, no bot.
+# Pre-stage Create 6.0.10/Additions 1.7.2 on NeoForge 21.1.248, or the
+# corresponding native packages, in separate run directories (omit -Fresh).
+start
+cmd difficulty peaceful
+cmd forceload add 0 0
+await-cmd 30 Test passed && execute if loaded 8 150 8
+cmd tick freeze
+await 8 The game is frozen
+cmd fill 0 149 0 10 149 10 minecraft:stone
+cmd setblock 4 150 5 minecraft:stone
+cmd kill @e[type=minecraft:item]
+cmd setblock 4 150 4 createaddition:alternator
+await-cmd 5 Test passed && execute if block 4 150 4 createaddition:alternator
+cmd loot spawn 8 150 8 mine 4 150 4 minecraft:diamond_pickaxe
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"createaddition:alternator",count:1}}]
+await-cmd 5 Test passed.*[Cc]ount: 1$ && execute if entity @e[type=minecraft:item]
+cmd kill @e[type=minecraft:item]
+cmd setblock 4 150 4 createaddition:barbed_wire
+await-cmd 5 Test passed && execute if block 4 150 4 createaddition:barbed_wire
+cmd loot spawn 8 150 8 mine 4 150 4 minecraft:diamond_pickaxe
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"createaddition:barbed_wire",count:1}}]
+await-cmd 5 Test passed.*[Cc]ount: 1$ && execute if entity @e[type=minecraft:item]
+cmd kill @e[type=minecraft:item]
+cmd setblock 4 150 4 createaddition:biomass_pellet_block
+await-cmd 5 Test passed && execute if block 4 150 4 createaddition:biomass_pellet_block
+cmd loot spawn 8 150 8 mine 4 150 4 minecraft:diamond_pickaxe
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"createaddition:biomass_pellet_block",count:1}}]
+await-cmd 5 Test passed.*[Cc]ount: 1$ && execute if entity @e[type=minecraft:item]
+cmd kill @e[type=minecraft:item]
+cmd setblock 4 150 4 createaddition:connector[facing=down,mode=none,variant=default,rotation=none]
+await-cmd 5 Test passed && execute if block 4 150 4 createaddition:connector
+cmd loot spawn 8 150 8 mine 4 150 4 minecraft:diamond_pickaxe
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"createaddition:connector",count:1}}]
+await-cmd 5 Test passed.*[Cc]ount: 1$ && execute if entity @e[type=minecraft:item]
+cmd kill @e[type=minecraft:item]
+cmd setblock 4 150 4 createaddition:creative_energy
+await-cmd 5 Test passed && execute if block 4 150 4 createaddition:creative_energy
+cmd loot spawn 8 150 8 mine 4 150 4 minecraft:diamond_pickaxe
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"createaddition:creative_energy",count:1}}]
+await-cmd 5 Test passed.*[Cc]ount: 1$ && execute if entity @e[type=minecraft:item]
+cmd kill @e[type=minecraft:item]
+cmd setblock 4 150 4 createaddition:digital_adapter
+await-cmd 5 Test passed && execute if block 4 150 4 createaddition:digital_adapter
+cmd loot spawn 8 150 8 mine 4 150 4 minecraft:diamond_pickaxe
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"createaddition:digital_adapter",count:1}}]
+await-cmd 5 Test passed.*[Cc]ount: 1$ && execute if entity @e[type=minecraft:item]
+cmd kill @e[type=minecraft:item]
+cmd setblock 4 150 4 createaddition:electric_motor
+await-cmd 5 Test passed && execute if block 4 150 4 createaddition:electric_motor
+cmd loot spawn 8 150 8 mine 4 150 4 minecraft:diamond_pickaxe
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"createaddition:electric_motor",count:1}}]
+await-cmd 5 Test passed.*[Cc]ount: 1$ && execute if entity @e[type=minecraft:item]
+cmd kill @e[type=minecraft:item]
+cmd setblock 4 150 4 createaddition:electric_pump
+await-cmd 5 Test passed && execute if block 4 150 4 createaddition:electric_pump
+cmd loot spawn 8 150 8 mine 4 150 4 minecraft:diamond_pickaxe
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"createaddition:electric_pump",count:1}}]
+await-cmd 5 Test passed.*[Cc]ount: 1$ && execute if entity @e[type=minecraft:item]
+cmd kill @e[type=minecraft:item]
+cmd setblock 4 150 4 createaddition:electrum_block
+await-cmd 5 Test passed && execute if block 4 150 4 createaddition:electrum_block
+cmd loot spawn 8 150 8 mine 4 150 4 minecraft:diamond_pickaxe
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"createaddition:electrum_block",count:1}}]
+await-cmd 5 Test passed.*[Cc]ount: 1$ && execute if entity @e[type=minecraft:item]
+cmd kill @e[type=minecraft:item]
+cmd setblock 4 150 4 createaddition:large_connector[facing=down,mode=none,variant=default,rotation=none]
+await-cmd 5 Test passed && execute if block 4 150 4 createaddition:large_connector
+cmd loot spawn 8 150 8 mine 4 150 4 minecraft:diamond_pickaxe
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"createaddition:large_connector",count:1}}]
+await-cmd 5 Test passed.*[Cc]ount: 1$ && execute if entity @e[type=minecraft:item]
+cmd kill @e[type=minecraft:item]
+cmd setblock 4 150 4 createaddition:modular_accumulator
+await-cmd 5 Test passed && execute if block 4 150 4 createaddition:modular_accumulator
+cmd loot spawn 8 150 8 mine 4 150 4 minecraft:diamond_pickaxe
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"createaddition:modular_accumulator",count:1}}]
+await-cmd 5 Test passed.*[Cc]ount: 1$ && execute if entity @e[type=minecraft:item]
+cmd kill @e[type=minecraft:item]
+cmd setblock 4 150 4 createaddition:portable_energy_interface
+await-cmd 5 Test passed && execute if block 4 150 4 createaddition:portable_energy_interface
+cmd loot spawn 8 150 8 mine 4 150 4 minecraft:diamond_pickaxe
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"createaddition:portable_energy_interface",count:1}}]
+await-cmd 5 Test passed.*[Cc]ount: 1$ && execute if entity @e[type=minecraft:item]
+cmd kill @e[type=minecraft:item]
+cmd setblock 4 150 4 createaddition:redstone_relay[facing=south,vertical=true,powered=false,rotation=none]
+await-cmd 5 Test passed && execute if block 4 150 4 createaddition:redstone_relay
+cmd loot spawn 8 150 8 mine 4 150 4 minecraft:diamond_pickaxe
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"createaddition:redstone_relay",count:1}}]
+await-cmd 5 Test passed.*[Cc]ount: 1$ && execute if entity @e[type=minecraft:item]
+cmd kill @e[type=minecraft:item]
+cmd setblock 4 150 4 createaddition:rolling_mill
+await-cmd 5 Test passed && execute if block 4 150 4 createaddition:rolling_mill
+cmd loot spawn 8 150 8 mine 4 150 4 minecraft:diamond_pickaxe
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"createaddition:rolling_mill",count:1}}]
+await-cmd 5 Test passed.*[Cc]ount: 1$ && execute if entity @e[type=minecraft:item]
+cmd kill @e[type=minecraft:item]
+cmd setblock 4 150 4 createaddition:servo_motor
+await-cmd 5 Test passed && execute if block 4 150 4 createaddition:servo_motor
+cmd loot spawn 8 150 8 mine 4 150 4 minecraft:diamond_pickaxe
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"createaddition:servo_motor",count:1}}]
+await-cmd 5 Test passed.*[Cc]ount: 1$ && execute if entity @e[type=minecraft:item]
+cmd kill @e[type=minecraft:item]
+cmd setblock 4 150 4 createaddition:small_light_connector[facing=down,mode=none,variant=default,rotation=none,powered=false]
+await-cmd 5 Test passed && execute if block 4 150 4 createaddition:small_light_connector
+cmd loot spawn 8 150 8 mine 4 150 4 minecraft:diamond_pickaxe
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"createaddition:small_light_connector",count:1}}]
+await-cmd 5 Test passed.*[Cc]ount: 1$ && execute if entity @e[type=minecraft:item]
+cmd kill @e[type=minecraft:item]
+cmd setblock 4 150 4 createaddition:tesla_coil
+await-cmd 5 Test passed && execute if block 4 150 4 createaddition:tesla_coil
+cmd loot spawn 8 150 8 mine 4 150 4 minecraft:diamond_pickaxe
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"createaddition:tesla_coil",count:1}}]
+await-cmd 5 Test passed.*[Cc]ount: 1$ && execute if entity @e[type=minecraft:item]
+cmd kill @e[type=minecraft:item]
+cmd setblock 4 150 4 createaddition:chocolate_cake
+await-cmd 5 Test passed && execute if block 4 150 4 createaddition:chocolate_cake
+cmd loot spawn 8 150 8 mine 4 150 4 minecraft:diamond_pickaxe
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item]
+cmd kill @e[type=minecraft:item]
+cmd setblock 4 150 4 createaddition:honey_cake
+await-cmd 5 Test passed && execute if block 4 150 4 createaddition:honey_cake
+cmd loot spawn 8 150 8 mine 4 150 4 minecraft:diamond_pickaxe
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item]
+cmd kill @e[type=minecraft:item]
+cmd setblock 4 150 4 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
+await-cmd 5 Test passed && execute if block 4 150 4 createaddition:liquid_blaze_burner
+cmd loot spawn 8 150 8 mine 4 150 4 minecraft:diamond_pickaxe
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"create:blaze_burner",count:1}}]
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"createaddition:straw",count:1}}]
+await-cmd 5 Test passed.*[Cc]ount: 2$ && execute if entity @e[type=minecraft:item]
+stop
