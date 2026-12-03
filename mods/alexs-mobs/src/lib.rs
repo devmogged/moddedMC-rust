@@ -1705,6 +1705,8 @@ mod tests {
             seal::PANIC,
             seal::AVOID,
             seal::TEMPT,
+            seal::DIVE,
+            seal::PICKUP,
             mungus::TEMPT,
             mungus::BEAM,
             mungus::ITEMS,

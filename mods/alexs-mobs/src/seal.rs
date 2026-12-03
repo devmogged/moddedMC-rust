@@ -1,14 +1,14 @@
 //! Alex's Mobs 1.22.9 seal.
 use super::{pack2_items as items, random};
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError, Registry, container_loot,
     content::{self, World, WorldExtension},
     effects,
     entities::{self, Entity},
     interaction::{self, UseMob, UseResult},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind, native_target_predicate},
     mobs::{self, Mob, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
-    tags,
+    stacks, tags,
 };
 
 pub const KIND: &str = "alexsmobs:seal";
@@ -19,6 +19,8 @@ pub const WATER: u64 = 0x5345_1002;
 pub const PANIC: u64 = 0x5345_1003;
 pub const AVOID: u64 = 0x5345_1004;
 pub const TEMPT: u64 = 0x5345_1005;
+pub const DIVE: u64 = 0x5345_1006;
+pub const PICKUP: u64 = 0x5345_1007;
 
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -33,6 +35,11 @@ struct State {
     arctic: bool,
     variant: u8,
     initialized: bool,
+    fish_feedings: u8,
+    feeder: Option<[u8; 16]>,
+    dig_site: Option<[i32; 3]>,
+    dig_time: u32,
+    reward: Vec<Vec<u8>>,
 }
 
 impl Default for State {
@@ -48,6 +55,11 @@ impl Default for State {
             arctic: false,
             variant: 0,
             initialized: false,
+            fish_feedings: 0,
+            feeder: None,
+            dig_site: None,
+            dig_time: 0,
+            reward: Vec::new(),
         }
     }
 }
@@ -243,22 +255,31 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     {
         ai.set_target(world, mob, Some(id));
     }
-    let busy = wet || s.panic > 0 || ai.target(mob).is_some() || m.is_in_love(mob) == Some(true);
+    let busy = wet
+        || s.panic > 0
+        || ai.target(mob).is_some()
+        || m.is_in_love(mob) == Some(true)
+        || feeder_position(world, &s).is_some();
     if s.basking {
-        if busy || (s.bask_ticks > 1000 && random(100) == 0) {
+        if busy
+            || (s.bask_ticks > 1000 && random(100) == 0)
+            || (mob.age().is_some_and(|age| age % 20 == 0) && nearby_food(world, mob).is_some())
+        {
             s.basking = false;
             s.bask_ticks = 0;
         } else {
             s.bask_ticks += 1;
         }
-    } else if !busy && random(15) == 0 {
+    } else if !busy && random(15) == 0 && nearby_food(world, mob).is_none() {
         s.basking = true;
     }
     if let Ok(p) = mobs::require_presentation() {
         p.set(
             world,
             mob,
-            if s.basking {
+            if s.dig_time > 0 {
+                "dig"
+            } else if s.basking {
                 "bask"
             } else if wet {
                 "swim"
@@ -278,6 +299,245 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
 
 pub fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     State::load(mob).basking.then_some([0.; 3])
+}
+
+fn feeder_position(world: World<'_>, s: &State) -> Option<[f64; 3]> {
+    let id = mobs::require().ok()?.by_uuid(world, &s.feeder?)?;
+    entities::require()
+        .ok()?
+        .with_entity(world, id, |e| {
+            (e.type_id() == "minecraft:player" && e.flags() & entities::ENTITY_ALIVE != 0)
+                .then(|| e.view().map(|v| v.position))
+                .flatten()
+        })
+        .flatten()
+}
+
+fn block_tag(world: World<'_>, p: Pos, tag: &str) -> bool {
+    let mut raw = [content::UNLOADED_STATE];
+    if !world.read(&[p], &mut raw) || raw[0] == content::UNLOADED_STATE {
+        return false;
+    }
+    content::require()
+        .ok()
+        .and_then(|c| c.describe_state(raw[0]))
+        .is_some_and(|state| {
+            tags::require()
+                .is_ok_and(|t| t.contains("block", tag, state.split('[').next().unwrap_or(&state)))
+        })
+}
+
+fn find_dig_site(world: World<'_>, origin: Pos, in_water: bool) -> Option<[i32; 3]> {
+    for _ in 0..15 {
+        let mut p = offset(
+            origin,
+            random(15) as i32 - 7,
+            if in_water { 0 } else { 3 },
+            random(15) as i32 - 7,
+        );
+        while p.y > 1 && !water(world, p) && world.block_solid(p) == Some(false) {
+            p.y -= 1;
+        }
+        if !water(world, p) {
+            continue;
+        }
+        while p.y > 1 && water(world, p) {
+            p.y -= 1;
+        }
+        if block_tag(world, p, "alexsmobs:seal_digables") && water(world, offset(p, 0, 1, 0)) {
+            return Some([p.x, p.y, p.z]);
+        }
+    }
+    None
+}
+
+fn nearby_food(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
+    let stacks = stacks::require().ok()?;
+    items::nearest(world, mob, 16., |e| {
+        e.view()
+            .is_some_and(|v| v.kind & entities::ENTITY_ITEM != 0)
+            && stacks
+                .entity_stack(e)
+                .and_then(|b| items::item(&b))
+                .is_some_and(|id| food(&id))
+    })
+}
+
+fn eat(world: World<'_>, mob: Entity<'_>, s: &mut State, id: i32) -> bool {
+    let (Ok(es), Ok(stacks), Ok(m), Some(v)) = (
+        entities::require(),
+        stacks::require(),
+        mobs::require(),
+        mob.view(),
+    ) else {
+        return false;
+    };
+    let eaten = es
+        .with_entity(world, id, |e| {
+            let b = stacks.entity_stack(e)?;
+            let item = items::item(&b)?;
+            if !food(&item) {
+                return None;
+            }
+            let thrower = stacks.thrower(e);
+            stacks.take_one(e, &b)?;
+            Some((item, thrower))
+        })
+        .flatten();
+    let Some((item, thrower)) = eaten else {
+        return false;
+    };
+    if items::tagged(OFFERINGS, &item) {
+        s.fish_feedings = s.fish_feedings.saturating_add(1);
+        if s.fish_feedings >= 3 {
+            if let Some(owner) = thrower {
+                s.feeder = Some(owner);
+            }
+            s.fish_feedings = 0;
+        }
+        if let Ok(f) = effects::require() {
+            f.play_sound(world, v.position, "minecraft:entity.cat.eat", 6, 1., 1.);
+            f.emit_game_event(world, "minecraft:eat", v.position, Some(mob.id()));
+        }
+    } else {
+        s.feeder = None;
+    }
+    m.heal(mob, 10.);
+    s.save(mob);
+    true
+}
+
+// The native explicit roll uses a carrier entity; this table has no entity-dependent
+// conditions. The loader does not support set_potion, so restore the water component
+// on the plain potion produced by the release's dedicated water-bottle entry.
+fn reward(world: World<'_>, at: Pos) -> Vec<Vec<u8>> {
+    let Some(rolled) = container_loot::require().ok().and_then(|loot| {
+        loot.roll_entity(
+            world,
+            at,
+            "alexsmobs:gameplay/seal_reward",
+            "minecraft:frog",
+            "minecraft:generic",
+            random(i64::MAX as u64) as i64,
+        )
+    }) else {
+        return Vec::new();
+    };
+    rolled
+        .into_iter()
+        .map(|bytes| {
+            if items::item(&bytes).as_deref() != Some("minecraft:potion") {
+                return bytes;
+            }
+            use fastnbt::Value;
+            let Ok(mut nbt) = fastnbt::from_bytes::<super::MobNbt>(&bytes) else {
+                return bytes;
+            };
+            let components = nbt
+                .entry("components".into())
+                .or_insert_with(|| Value::Compound(super::MobNbt::new()));
+            if let Value::Compound(c) = components {
+                c.entry("minecraft:potion_contents".into())
+                    .or_insert_with(|| {
+                        Value::Compound(super::MobNbt::from([(
+                            "potion".into(),
+                            Value::String("minecraft:water".into()),
+                        )]))
+                    });
+            }
+            fastnbt::to_bytes(&nbt).unwrap_or(bytes)
+        })
+        .collect()
+}
+
+fn release_reward(world: World<'_>, at: [f64; 3], to: Option<[f64; 3]>, s: &mut State) {
+    let Ok(stacks) = stacks::require() else {
+        return;
+    };
+    let motion = to.map_or([0.; 3], |to| {
+        let delta = [to[0] - at[0], to[1] + 1. - at[1], to[2] - at[2]];
+        let length = delta.iter().map(|x| x * x).sum::<f64>().sqrt().max(0.01);
+        [
+            delta[0] / length * 0.5,
+            0.1 + delta[1] / length * 0.2,
+            delta[2] / length * 0.5,
+        ]
+    });
+    s.reward
+        .retain(|b| stacks.spawn(world, at, motion, b).is_none());
+}
+
+fn dive(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
+    let (Ok(ai), Some(v)) = (mob_ai::require(), mob.view()) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        release_reward(world, v.position, None, s);
+        s.dig_site = None;
+        s.dig_time = 0;
+        s.fish_feedings = 0;
+        s.save(mob);
+        ai.stop(mob);
+        return false;
+    }
+    let Some(player) = feeder_position(world, s) else {
+        return false;
+    };
+    if s.panic > 0 || ai.target(mob).is_some() {
+        return false;
+    }
+    if phase == goal_phase::CAN_START {
+        s.dig_site = find_dig_site(world, pos(v.position), wet(world, mob));
+        s.save(mob);
+    }
+    let Some([x, y, z]) = s.dig_site else {
+        return false;
+    };
+    let floor = Pos { x, y, z };
+    if !water(world, offset(floor, 0, 1, 0)) {
+        return false;
+    }
+    if phase == goal_phase::TICK {
+        s.basking = false;
+        if !s.reward.is_empty() {
+            ai.walk_to(mob, player, 1.);
+            if items::distance(v.position, player) < 2. {
+                release_reward(world, v.position, Some(player), s);
+                if s.reward.is_empty() {
+                    s.feeder = None;
+                    s.dig_site = None;
+                    ai.stop(mob);
+                }
+            }
+        } else {
+            let at = center(offset(floor, 0, 1, 0));
+            if items::distance(v.position, at) < 2_f64.sqrt() {
+                ai.stop(mob);
+                s.dig_time += 1;
+                if s.dig_time.is_multiple_of(5)
+                    && let Ok(f) = effects::require()
+                {
+                    f.play_sound(
+                        world,
+                        v.position,
+                        "minecraft:block.sand.hit",
+                        6,
+                        1.,
+                        0.5 + random(501) as f32 / 1000.,
+                    );
+                }
+                if s.dig_time >= 100 {
+                    s.reward = reward(world, floor);
+                    s.dig_time = 0;
+                }
+            } else {
+                ai.walk_to(mob, at, 1.);
+                ai.look_at(mob, center(floor));
+            }
+        }
+        s.save(mob);
+    }
+    true
 }
 
 fn destination(world: World<'_>, origin: Pos, want_water: bool) -> Option<[f64; 3]> {
@@ -311,14 +571,21 @@ fn flee(at: [f64; 3], threat: Option<[f64; 3]>) -> [f64; 3] {
     [at[0] + 12. * angle.cos(), at[1], at[2] + 12. * angle.sin()]
 }
 pub fn owns(key: u64) -> bool {
-    matches!(key, BASK | WATER | PANIC | AVOID | TEMPT)
+    matches!(key, BASK | WATER | PANIC | AVOID | TEMPT | DIVE | PICKUP)
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(m), Ok(ai), Some(v)) = (mobs::require(), mob_ai::require(), mob.view()) else {
         return false;
     };
     let mut s = State::load(mob);
+    if key == DIVE {
+        return dive(phase, world, mob, &mut s);
+    }
     if phase == goal_phase::STOP {
+        if key == BASK {
+            s.basking = false;
+            s.bask_ticks = 0;
+        }
         if key == WATER {
             s.destination = None;
         }
@@ -336,6 +603,23 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 ai.stop(mob);
             }
             s.basking
+        }
+        PICKUP => {
+            if s.panic > 0 || feeder_position(world, &s).is_some() {
+                return false;
+            }
+            let Some((id, at)) = nearby_food(world, mob) else {
+                return false;
+            };
+            if moving {
+                if items::distance(v.position, at) < 1.5 {
+                    eat(world, mob, &mut s, id);
+                    ai.stop(mob);
+                } else {
+                    ai.walk_to(mob, at, 1.);
+                }
+            }
+            true
         }
         WATER => {
             let wet = wet(world, mob);
@@ -461,7 +745,12 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
         .is_some_and(|light| light > 8)
 }
 
-fn death(_: World<'_>, mob: Entity<'_>) {
+fn death(world: World<'_>, mob: Entity<'_>) {
+    if let Some(v) = mob.view() {
+        let mut s = State::load(mob);
+        release_reward(world, v.position, None, &mut s);
+        s.save(mob);
+    }
     if let Ok(l) = mobs::require_loot() {
         l.select_default(mob, "alexsmobs:entities/seal");
     }
@@ -501,6 +790,9 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     }
     mobs::require_loot()?.require_select_default()?;
     effects::require()?.require_mob_sounds()?;
+    effects::require()?.require_game_events()?;
+    stacks::require()?.require_pickup()?;
+    container_loot::require()?.require_explicit_rolls()?;
     tags::require()?;
     Ok(())
 }
@@ -538,13 +830,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;
     for (key, priority, controls) in [
-        (
-            BASK,
-            0,
-            goal_control::MOVE | goal_control::LOOK | goal_control::JUMP,
-        ),
+        (BASK, 0, goal_control::MOVE | goal_control::JUMP),
         (WATER, 3, goal_control::MOVE),
         (PANIC, 4, goal_control::MOVE),
+        (DIVE, 6, goal_control::MOVE | goal_control::LOOK),
+        (PICKUP, 6, goal_control::MOVE),
         (AVOID, 9, goal_control::MOVE),
         (TEMPT, 10, goal_control::MOVE | goal_control::LOOK),
     ] {
