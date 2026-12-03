@@ -90,6 +90,18 @@ Do not report any tests run until their actual output is inspected.
    synchronous spawn→state→discard→emerald-shrink still has a crash window.
 2. Extend ballistic combat with target leads, charge stages, full vanilla
    enchantment and tipped/spectral arrow effects, and recoverable arrows.
+   BowmanEntity.java:185–190 and CrossbowWeapon.java:154–157 allow pickup
+   only when ammunition is consumed. The existing controlled-arrow lease
+   suppresses native flight and expires by discarding the arrow; the stock
+   projectile spawn has pickup disabled. Expose a host operation to finish a
+   controlled arrow on a real block contact: validate the live lease and
+   contact, initialize native in-ground position, support block, velocity,
+   pickup policy and exact ammunition stack, then release the lease without
+   replaying the impact. Native pickup, support removal and despawn must
+   resume, including after reload. Keep unlimited/Infinity shots disallowed
+   and preserve entity-hit removal. Do not substitute an item drop for an
+   embedded arrow. Until that operation exists, all controlled arrows are
+   discarded on contact, including those that consumed ammunition.
    The current reserve holds one plain arrow type (up to 64); the upstream
    15-slot inventory can hold multiple tagged arrow stacks. To support them,
    expose a controlled projectile spawn that accepts the complete ammunition
