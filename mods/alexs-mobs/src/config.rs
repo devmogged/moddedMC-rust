@@ -18,6 +18,7 @@ struct Settings {
     restrict_underminer_spawns: bool,
     murmur_spawn_height: i32,
     skreechers_summon_warden: bool,
+    bunfungus_transformation: bool,
     #[serde(deserialize_with = "underminer_distance")]
     underminer_disappear_distance: f64,
     #[serde(deserialize_with = "probability")]
@@ -37,6 +38,7 @@ impl Default for Settings {
             restrict_underminer_spawns: true,
             murmur_spawn_height: -30,
             skreechers_summon_warden: true,
+            bunfungus_transformation: true,
             underminer_disappear_distance: 8.,
             emu_pants_dodge_chance: 0.45,
         }
@@ -96,6 +98,10 @@ pub fn murmur_spawn_height() -> i32 {
 
 pub fn skreechers_summon_warden() -> bool {
     with_settings(|s| s.skreechers_summon_warden)
+}
+
+pub fn bunfungus_transformation() -> bool {
+    with_settings(|s| s.bunfungus_transformation)
 }
 
 pub fn underminer_disappear_distance() -> f64 {
@@ -210,6 +216,14 @@ pub fn seasons() -> Seasons {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bunfungus_transformation_defaults_to_enabled_and_can_be_disabled() {
+        assert!(Settings::default().bunfungus_transformation);
+        let settings: Settings =
+            serde_json::from_str(r#"{"bunfungusTransformation":false}"#).unwrap();
+        assert!(!settings.bunfungus_transformation);
+    }
 
     #[test]
     fn released_seasons_and_force_flag() {
