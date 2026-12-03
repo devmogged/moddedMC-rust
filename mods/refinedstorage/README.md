@@ -572,8 +572,13 @@ stored FE across restart. Creative Controllers supply infinite energy; the
 non-energy gameplay scenarios use them so they do not depend on an FE source.
 Near depletion the native implementation allocates the current balance in
 coordinate order rather than reproducing Java's per-node tick order and
-20-tick activeness hysteresis. Controller item energy on mining/placement,
-energy-aware block rendering, and exact activeness timing remain unimplemented.
+20-tick activeness hysteresis. Both Controller blocks publish the released
+`energy_type` states (off below 1%, nearly off from 1%, nearly on from 30%,
+on from 40%), updated once per second with the current topology. The legacy
+directional state IDs remain registered and normalize without changing charge.
+Stock clients use distinct vanilla placeholder models for these states.
+Controller item energy on mining/placement, original artwork and exact
+activeness timing remain unimplemented.
 
 Also, **atomic live transfers are not crash durability**. The host's new
 transfer operation protects physical slot moves during a running session.

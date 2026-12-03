@@ -3511,7 +3511,7 @@ fn action(ctx: Action<'_>) {
     let Some(snapshot) = ctx.world.entity_snapshot(session.site) else {
         return;
     };
-    if (snapshot.state != session.state && session.block != Role::NetworkTransmitter)
+    if !blocks::same_view_state(api.content, session.state, snapshot.state)
         || snapshot.incarnation != session.incarnation
         || !same_view(session.block, &session.snapshot, &snapshot.nbt)
         || !current_block(api, ctx.world, session.site, session.block)
@@ -5644,7 +5644,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     bridge::index(api, dim, events);
     constructor::observe_events(api, dim, events);
     tick_work(api, world, dim, now, events);
-    energy::tick(api, world, dim, events);
+    energy::tick(api, world, dim, now, events);
 }
 
 fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[ContentEvent]) {
