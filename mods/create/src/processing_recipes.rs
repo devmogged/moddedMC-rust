@@ -11,8 +11,8 @@ use serde_json::Value as Json;
 use crate::{
     RESOURCES, STACKS, TAGS,
     basin::Basin,
+    basin_heat::Heat,
     belt_inventory::{TransportedItemStack, count, next_int, with_count},
-    blaze_burner::Heat,
     deployer,
     fluids::pipe_connection::FluidStack,
     kinetics::Kinetics,
@@ -143,21 +143,60 @@ struct RawRecipe {
     result: Option<ResultStack>,
     #[serde(default, rename = "processing_time")]
     duration: i32,
+    #[serde(alias = "heatRequirement")]
     heat_requirement: Option<String>,
     #[serde(default)]
     keep_held_item: bool,
 }
 
 #[derive(Clone, Deserialize)]
+#[serde(from = "RawResultStack")]
 struct ResultStack {
+    id: String,
+    count: i32,
+    components: Option<Json>,
+    chance: f32,
+    amount: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct RawResultStack {
+    #[serde(flatten)]
+    identity: ResultIdentity,
+    #[serde(default = "certain")]
+    chance: f32,
+    amount: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ResultIdentity {
+    Flat(ResultItem),
+    Wrapped { item: ResultItem },
+}
+
+#[derive(Deserialize)]
+struct ResultItem {
     id: String,
     #[serde(default = "one")]
     count: i32,
     #[serde(default)]
     components: Option<Json>,
-    #[serde(default = "certain")]
-    chance: f32,
-    amount: Option<u32>,
+}
+
+impl From<RawResultStack> for ResultStack {
+    fn from(raw: RawResultStack) -> Self {
+        let item = match raw.identity {
+            ResultIdentity::Flat(item) | ResultIdentity::Wrapped { item } => item,
+        };
+        Self {
+            id: item.id,
+            count: item.count,
+            components: item.components,
+            chance: raw.chance,
+            amount: raw.amount,
+        }
+    }
 }
 
 const fn certain() -> f32 {
@@ -398,8 +437,10 @@ impl RecipeBook {
     ) {
         let minimum_heat = match raw.heat_requirement.as_deref() {
             None | Some("none") => Heat::None,
-            Some("heated") => Heat::Fading,
-            Some("superheated") => Heat::Seething,
+            Some("heated") => Heat::Heated,
+            Some("superheated") => Heat::Superheated,
+            Some("cooled") => Heat::Cooled,
+            Some("frozen") => Heat::Frozen,
             _ => return,
         };
         if !(1..=11).contains(&raw.ingredients.len()) || raw.results.is_empty() {
@@ -410,7 +451,10 @@ impl RecipeBook {
         for ingredient in &raw.ingredients {
             let kind = ingredient.get("type").and_then(Json::as_str);
             let tag = ingredient.get("tag").and_then(Json::as_str);
-            if matches!(kind, Some("neoforge:single" | "neoforge:tag")) {
+            if matches!(
+                kind,
+                Some("neoforge:single" | "neoforge:tag" | "fluid_stack" | "fluid_tag")
+            ) {
                 let Some(fluid) = read_fluid_ingredient(ingredient, tag_api) else {
                     return;
                 };
@@ -469,7 +513,12 @@ impl RecipeBook {
         });
     }
 
-    pub fn matching_basin(&self, process: BasinProcess, basin: &Basin, heat: Heat) -> Option<&str> {
+    pub(crate) fn matching_basin(
+        &self,
+        process: BasinProcess,
+        basin: &Basin,
+        heat: Heat,
+    ) -> Option<&str> {
         self.basin.iter().find_map(|recipe| {
             (recipe.process == process && Self::can_process_basin(recipe, basin, heat))
                 .then_some(recipe.id.as_str())
@@ -477,7 +526,7 @@ impl RecipeBook {
     }
 
     fn can_process_basin(recipe: &BasinRecipe, basin: &Basin, heat: Heat) -> bool {
-        if heat < recipe.minimum_heat {
+        if !heat.allows(recipe.minimum_heat) {
             return false;
         }
         let mut staged = basin.clone();
@@ -491,18 +540,18 @@ impl RecipeBook {
             .map(|recipe| recipe.recipe.duration)
     }
 
-    pub fn can_continue_basin(&self, id: &str, basin: &Basin, heat: Heat) -> bool {
+    pub(crate) fn can_continue_basin(&self, id: &str, basin: &Basin, heat: Heat) -> bool {
         self.basin
             .iter()
             .find(|recipe| recipe.id == id)
             .is_some_and(|recipe| Self::can_process_basin(recipe, basin, heat))
     }
 
-    pub fn apply_basin(&self, id: &str, basin: &Basin, heat: Heat) -> Option<Basin> {
+    pub(crate) fn apply_basin(&self, id: &str, basin: &Basin, heat: Heat) -> Option<Basin> {
         let recipe = self
             .basin
             .iter()
-            .find(|recipe| recipe.id == id && heat >= recipe.minimum_heat)?;
+            .find(|recipe| recipe.id == id && heat.allows(recipe.minimum_heat))?;
         let mut staged = basin.clone();
         (recipe.consume(&mut staged)
             && recipe.store_results(&mut staged, &recipe.recipe.roll_results(1)))
@@ -821,11 +870,19 @@ fn is_registered_output(output: &Value) -> bool {
 }
 
 fn read_fluid_ingredient(ingredient: &Json, tags: Tags) -> Option<(HashSet<String>, u32)> {
+    parse_fluid_ingredient(ingredient, |tag| tags.values("fluid", tag))
+}
+
+fn parse_fluid_ingredient(
+    ingredient: &Json,
+    tags: impl FnOnce(&str) -> Option<Vec<String>>,
+) -> Option<(HashSet<String>, u32)> {
     let kind = ingredient.get("type")?.as_str()?;
     let ids: HashSet<_> = match kind {
-        "neoforge:single" => HashSet::from([canonical_id(ingredient.get("fluid")?.as_str()?)]),
-        "neoforge:tag" => tags
-            .values("fluid", ingredient.get("tag")?.as_str()?)?
+        "neoforge:single" | "fluid_stack" => {
+            HashSet::from([canonical_id(ingredient.get("fluid")?.as_str()?)])
+        }
+        "neoforge:tag" | "fluid_tag" => tags(ingredient.get("tag")?.as_str()?)?
             .into_iter()
             .collect(),
         _ => return None,
@@ -937,6 +994,36 @@ fn read_ingredient(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cmr_released_mixing_recipe_decodes_wrapped_result_and_fluid_stack() {
+        let raw: RawRecipe = serde_json::from_str(include_str!(
+            "../../create-more-recipes/resources/data/cmr/recipe/mixing/packed_ice.json"
+        ))
+        .unwrap();
+        assert_eq!(raw.heat_requirement.as_deref(), Some("frozen"));
+        let press: RawRecipe = serde_json::from_str(include_str!(
+            "../../create-more-recipes/resources/data/cmr/recipe/mixing/smithing_press.json"
+        ))
+        .unwrap();
+        assert_eq!(press.heat_requirement.as_deref(), Some("frozen"));
+        assert_eq!(
+            parse_fluid_ingredient(&raw.ingredients[1], |_| None),
+            Some((HashSet::from(["minecraft:water".into()]), 1000))
+        );
+        assert_eq!(
+            item_id(&raw.results[0].clone().into_nbt().unwrap()),
+            Some("minecraft:packed_ice")
+        );
+        let tagged = serde_json::json!({"type":"fluid_tag","tag":"c:water","amount":500});
+        assert_eq!(
+            parse_fluid_ingredient(&tagged, |tag| {
+                assert_eq!(tag, "c:water");
+                Some(vec!["minecraft:water".into()])
+            }),
+            Some((HashSet::from(["minecraft:water".into()]), 500))
+        );
+    }
 
     #[test]
     fn indexing_recipe_reads_merged_tag_members_and_keeps_recipe_priority() {

@@ -1,6 +1,7 @@
 //! Create 6.0.10 fluid transport, pressure, pipes and machines.
 
 pub(crate) mod addon_exchange;
+mod addon_tank_path;
 pub(crate) mod addon_tanks;
 pub(crate) mod basin_tanks;
 pub mod blocks;

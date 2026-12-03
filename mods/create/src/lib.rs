@@ -45,6 +45,7 @@ mod arm;
 mod arm_display;
 mod attribute_filter;
 mod basin;
+mod basin_heat;
 pub mod basin_inventory;
 mod bearing;
 mod belt;

@@ -15,6 +15,7 @@ use moddedmc_api::{
     },
 };
 
+use super::addon_tank_path;
 use super::tank::TankInventory;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,21 +34,12 @@ impl Spec {
         (1..=i32::MAX as u32).contains(&self.capacity)
             && self.faces != 0
             && self.faces & !0x3f == 0
-            && !matches!(
-                self.field.as_str(),
-                "id" | "x" | "y" | "z" | "PumpkinCustomData"
-            )
-            && !self.field.is_empty()
-            && self.field.len() <= 128
-            && self
-                .field
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || c == b'_')
+            && addon_tank_path::valid(&self.field)
     }
 
     fn load(&self, data: &Tag) -> Option<TankInventory> {
         let mut tank = TankInventory::new(self.capacity, 1).ok()?;
-        if let Some(content) = data.get(&self.field) {
+        if let Some(content) = addon_tank_path::get(data, &self.field) {
             let Value::Compound(content_map) = content else {
                 return None;
             };
@@ -68,16 +60,16 @@ impl Spec {
         let Value::Compound(mut next) = tank.content_nbt() else {
             return None;
         };
-        let Value::Compound(content) = data
-            .entry(self.field.clone())
-            .or_insert_with(|| Value::Compound(HashMap::new()))
-        else {
-            return None;
+        let mut content = match addon_tank_path::get(data, &self.field) {
+            Some(Value::Compound(content)) => content.clone(),
+            Some(_) => return None,
+            None => HashMap::new(),
         };
         content.remove("Fluid");
         if let Some(fluid) = next.remove("Fluid") {
             content.insert("Fluid".into(), fluid);
         }
+        addon_tank_path::set(data, &self.field, Value::Compound(content))?;
         Some(())
     }
 }
@@ -251,5 +243,59 @@ mod tests {
         };
         fluid.insert("amount".into(), Value::Int(1001));
         assert!(spec.load(&data).is_none());
+    }
+
+    #[test]
+    fn nested_smart_tank_path_preserves_level_and_other_behaviour_data() {
+        let spec = Spec {
+            capacity: 1000,
+            faces: 0x3e,
+            field: "Tanks[0].TankContent".into(),
+        };
+        assert!(spec.valid());
+        let mut data = Tag::from([(
+            "Tanks".into(),
+            Value::List(vec![Value::Compound(Tag::from([
+                ("TankContent".into(), Value::Compound(Tag::new())),
+                (
+                    "Level".into(),
+                    Value::Compound(Tag::from([("Value".into(), Value::Float(0.5))])),
+                ),
+                ("Custom".into(), Value::Int(7)),
+            ]))]),
+        )]);
+        let mut tank = spec.load(&data).unwrap();
+        let fluid = FluidStack {
+            id: "minecraft:water".into(),
+            amount: 500,
+            components: None,
+        };
+        assert_eq!(tank.fill(&fluid, false), 500);
+        spec.store(&mut data, &tank).unwrap();
+        let Value::List(tanks) = data.get("Tanks").unwrap() else {
+            panic!()
+        };
+        let Value::Compound(segment) = &tanks[0] else {
+            panic!()
+        };
+        assert_eq!(segment.get("Custom"), Some(&Value::Int(7)));
+        assert_eq!(
+            segment.get("Level"),
+            Some(&Value::Compound(Tag::from([(
+                "Value".into(),
+                Value::Float(0.5)
+            )])))
+        );
+        let Value::Compound(content) = segment.get("TankContent").unwrap() else {
+            panic!()
+        };
+        assert_eq!(
+            content.get("Fluid"),
+            Some(&Value::Compound(Tag::from([
+                ("id".into(), Value::String("minecraft:water".into())),
+                ("amount".into(), Value::Int(500)),
+            ])))
+        );
+        assert_eq!(spec.load(&data).unwrap().amount(), 500);
     }
 }
