@@ -8,6 +8,22 @@ layout.buildDirectory = file('../cache/client-reference-bootstrap/build')
 
 def runDirectory = providers.gradleProperty('referenceGameDirectory')
 def username = providers.gradleProperty('referenceUsername').orElse('ReferenceTest')
+def oracleJar = providers.gradleProperty('referenceOracleJar')
+def oracleLibs = providers.gradleProperty('referenceOracleLibs')
+
+// Share the Java 21-compatible transport and codec; do not compile Fabric APIs.
+sourceSets.main.java {
+    srcDir(providers.gradleProperty('referenceCommonSource').getOrElse('../client-testkit/src/main/java'))
+    include 'dev/moddedmc/testkit/reference/**', 'dev/moddedmc/testkit/Transport.java', 'dev/moddedmc/testkit/Wire.java'
+}
+
+dependencies {
+    // Compile against the exact pinned original mod and its bundled libraries.
+    // The launcher installs only the original jar; NeoForge loads its jarjar deps.
+    if (oracleJar.isPresent() && oracleLibs.isPresent()) {
+        compileOnly files(oracleJar.get(), fileTree(oracleLibs.get()) { include '*.jar' })
+    }
+}
 
 neoForge {
     version = '21.1.219'
