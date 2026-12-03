@@ -173,7 +173,7 @@ impl Mod for SaintsDragons {
         effects.require_entity_audio()?;
         effects.require_effect_flags()?;
         effects.require_arrow_lifecycle()?;
-        effects.require_custom_explosion()?;
+        effects.require_custom_explosion_fire()?;
         let _ = EFFECTS.set(effects);
         let commands = commands::require()?;
         commands.require_selectors()?;

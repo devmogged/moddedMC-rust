@@ -2344,6 +2344,18 @@ pub struct EffectsV1 {
     pub ignite_at: unsafe extern "C" fn(WorldRef, Pos, f32) -> bool,
     /// Consume an eligible orb of the expected XP value exactly once.
     pub absorb_experience_orb: unsafe extern "C" fn(EntityRef, u32) -> bool,
+    /// Custom explosion with an independent native fire flag.
+    pub custom_explosion_with_fire: unsafe extern "C" fn(
+        EntityRef,
+        Vec3,
+        f32,
+        bool,
+        bool,
+        *const u32,
+        usize,
+        *const i32,
+        usize,
+    ) -> bool,
 }
 
 #[repr(C)]
@@ -2443,7 +2455,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, absorb_experience_orb),
         projectile_prefix + 5 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 6 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, custom_explosion_with_fire),
+        projectile_prefix + 6 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 7 * pointer);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);

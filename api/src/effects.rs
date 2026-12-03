@@ -11,6 +11,13 @@ use crate::{
 pub type EffectHandler = fn(World<'_>, Entity<'_>, &str, i32, u8) -> bool;
 static EFFECT_HANDLER: OnceLock<EffectHandler> = OnceLock::new();
 
+/// Independent native block destruction and explosion ignition options.
+#[derive(Clone, Copy, Debug)]
+pub struct CustomExplosionOptions {
+    pub destroy: bool,
+    pub fire: bool,
+}
+
 pub type ArrowTickHandler = fn(World<'_>, Entity<'_>, bool);
 pub type ArrowImpactHandler = fn(World<'_>, Entity<'_>, Option<Entity<'_>>) -> bool;
 static ARROW_LIFECYCLE: OnceLock<(ArrowTickHandler, ArrowImpactHandler)> = OnceLock::new();
@@ -376,6 +383,45 @@ impl Effects {
                 protected.len(),
             )
         }
+    }
+
+    pub fn require_custom_explosion_fire(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, custom_explosion_with_fire))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.custom_explosion_with_fire",
+                version: 1,
+            })
+    }
+
+    /// Native custom explosion with independently controlled fire and destruction.
+    pub fn custom_explosion_with_fire(
+        self,
+        source: Entity<'_>,
+        position: [f64; 3],
+        power: f32,
+        options: CustomExplosionOptions,
+        immune_states: &[u32],
+        protected: &[i32],
+    ) -> Option<bool> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, custom_explosion_with_fire))?;
+        // SAFETY: the checked interface and borrowed entity/slices live through the call.
+        Some(unsafe {
+            ((&raw const (*api).custom_explosion_with_fire).read())(
+                source.raw(),
+                abi::Vec3(position),
+                power,
+                options.destroy,
+                options.fire,
+                immune_states.as_ptr(),
+                immune_states.len(),
+                protected.as_ptr(),
+                protected.len(),
+            )
+        })
     }
 
     /// Require native mob explosions and scoreboard damage admission.
@@ -1240,6 +1286,24 @@ mod tests {
             size: offset_of!(abi::EffectsV1, play_player_sound),
         });
         assert!(effects.require_player_sound().is_err());
+    }
+
+    #[test]
+    fn custom_explosion_fire_requires_the_complete_appended_field() {
+        let start = offset_of!(abi::EffectsV1, custom_explosion_with_fire);
+        for size in start..start + std::mem::size_of::<usize>() {
+            let effects = Effects(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert!(effects.require_custom_explosion().is_ok());
+            assert!(effects.require_custom_explosion_fire().is_err());
+        }
+        let effects = Effects(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::size_of::<abi::EffectsV1>(),
+        });
+        assert!(effects.require_custom_explosion_fire().is_ok());
     }
 
     #[test]
