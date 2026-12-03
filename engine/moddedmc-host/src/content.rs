@@ -5152,7 +5152,9 @@ mod tests {
     use super::{block_item, describe_state, state};
 
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn beacon_registration_survives_registry_reopen() -> std::io::Result<()> {
+        use moddedmc_api::abi::code;
         use pumpkin_data::block_properties::{BlockProperties, OakFenceLikeProperties};
         let make = |id: &str, template: &'static Block| super::Registration {
             id: id.into(),
@@ -5172,7 +5174,7 @@ mod tests {
                             .map(|prop| (prop.key_str().to_owned(), prop.value_str().to_owned()))
                             .collect()
                     } else {
-                        Default::default()
+                        std::collections::BTreeMap::default()
                     },
                     comparator_output: None,
                     luminance: None,
@@ -5216,7 +5218,6 @@ mod tests {
             make("test:green", &Block::GLASS),
             make("test:pane", &Block::GLASS_PANE),
         ];
-        use moddedmc_api::abi::code;
         assert_eq!(
             super::register_beacon_color(&mut registrations, "test:brown[]", 0x3f_1f_00),
             code::OK
@@ -5295,6 +5296,8 @@ mod tests {
         assert!(super::check_beacon_carrier(&mut colors, pane, Some(0)).is_err());
         Ok(())
     }
+
+    #[test]
     fn landing_multiplier_registration_validates_and_rejects_duplicates() {
         use moddedmc_api::abi::code;
         for multiplier in [0.0, 0.5, 1.0] {
