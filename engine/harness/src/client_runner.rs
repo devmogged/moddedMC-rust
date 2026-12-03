@@ -364,22 +364,6 @@ fn map_client_ids(value: &mut Value, ids: &BTreeMap<String, String>) {
     }
 }
 
-#[cfg(test)]
-mod id_tests {
-    use super::*;
-
-    #[test]
-    fn maps_exact_reference_ids_in_client_values_only() {
-        let ids = BTreeMap::from([("create:native".into(), "create:original".into())]);
-        let mut args = json!({"expected":"create:native", "create:native":["create:native", "create:native_extra", 2]});
-        map_client_ids(&mut args, &ids);
-        assert_eq!(
-            args,
-            json!({"expected":"create:original", "create:native":["create:original", "create:native_extra", 2]})
-        );
-    }
-}
-
 /// The console teleport for the run's offline player, with the camera's exact rotation.
 fn teleport_command(args: &Value, camera: bool) -> Result<String, String> {
     let number = |value: &Value, error: &str| {
@@ -609,4 +593,20 @@ fn finish_run(
         artifacts.prune()?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod id_tests {
+    use super::*;
+
+    #[test]
+    fn maps_exact_reference_ids_in_client_values_only() {
+        let ids = BTreeMap::from([("create:native".into(), "create:original".into())]);
+        let mut args = json!({"expected":"create:native", "create:native":["create:native", "create:native_extra", 2]});
+        map_client_ids(&mut args, &ids);
+        assert_eq!(
+            args,
+            json!({"expected":"create:original", "create:native":["create:original", "create:native_extra", 2]})
+        );
+    }
 }
