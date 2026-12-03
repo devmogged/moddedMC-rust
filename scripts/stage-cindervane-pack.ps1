@@ -153,6 +153,16 @@ foreach ($name in $species) {
             @{ name = 'interaction'; transition_ticks = 1 }
         )
     }
+    if ($name -eq 'volitans') {
+        $rig.controllers = @(
+            @{ name = 'movement'; transition_ticks = 2 }
+            @{ name = 'volitansAction'; transition_ticks = 4 }
+            @{ name = 'volitansFastAction'; transition_ticks = 1 }
+            @{ name = 'flight'; transition_ticks = 6 }
+            @{ name = 'volitansAirAction'; transition_ticks = 1 }
+            @{ name = 'interaction'; transition_ticks = 1 }
+        )
+    }
     if ($name -in @('cindervane','atroxiia','stegonaut')) {
         $rig.mounted_inventory = $true
         $rig.equipment_layers = @()

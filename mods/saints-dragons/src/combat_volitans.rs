@@ -286,6 +286,8 @@ struct Shot {
 #[derive(Default)]
 struct Runtime {
     action: Option<Action>,
+    melee_animation: [Option<TimedClip>; 3],
+    movement_animation: Option<TimedClip>,
     shots: Vec<Shot>,
     breath_hits: HashMap<i32, u64>,
     last_hurt: Option<(i32, i32)>,
@@ -588,7 +590,7 @@ pub(crate) fn visual_angles(
             flying
                 && !locked
                 && !burrowing
-                && rt.rider.dash.is_none()
+                && !rt.rider.dash_active(tick_count())
                 && crate::config::gameplay("barrelRollEnabled"),
             flying && !locked && !wet,
             passenger.map_or([0.0; 3], |(_, input, _)| input),
@@ -674,6 +676,90 @@ struct Dash {
     velocity: [f64; 3],
     damage_applied: bool,
 }
+
+#[derive(Clone, Copy)]
+struct TimedClip {
+    name: &'static str,
+    end: u64,
+}
+
+impl TimedClip {
+    fn active(self, now: u64) -> Option<&'static str> {
+        (now < self.end).then_some(self.name)
+    }
+}
+
+impl Runtime {
+    fn trigger_ability_animation(&mut self, action: &Action) {
+        let end = |length| action.start + length;
+        let (slot, name, length) = match action.kind {
+            Attack::Gore => (0, "horn_gore", 21),
+            Attack::Claw => (
+                if action.medium == Medium::Air { 2 } else { 0 },
+                action.swipe_clip(),
+                14,
+            ),
+            Attack::Bite => (1, "bite", 25),
+            Attack::Roar if action.medium != Medium::Ground => (1, "roar_air_water", 34),
+            Attack::Roar | Attack::Flex => {
+                self.movement_animation = Some(TimedClip {
+                    name: "roar",
+                    end: end(68),
+                });
+                return;
+            }
+            // These abilities trigger their own stages on the action controller.
+            Attack::Breath | Attack::Orb | Attack::Burrow => {
+                self.melee_animation[0] = None;
+                self.breath_end_until = 0;
+                return;
+            }
+            Attack::Ultimate => return,
+        };
+        self.melee_animation[slot] = Some(TimedClip {
+            name,
+            end: end(length),
+        });
+    }
+}
+
+impl RiderRuntime {
+    fn dash_active(&self, now: u64) -> bool {
+        self.dash.as_ref().is_some_and(|dash| dash.active(now))
+    }
+}
+
+impl Action {
+    fn swipe_clip(&self) -> &'static str {
+        if self.left_claw {
+            "swipe_left"
+        } else {
+            "swipe_right"
+        }
+    }
+
+    fn animation_clip(&self, now: u64, moving: bool) -> &'static str {
+        let age = now.saturating_sub(self.start);
+        match self.kind {
+            Attack::Bite => "bite",
+            Attack::Claw => self.swipe_clip(),
+            Attack::Gore => "horn_gore",
+            Attack::Breath if age < BREATH_STARTUP => "breath_start",
+            Attack::Breath => "breathing",
+            Attack::Orb if age < 13 => "poison_ball_ready",
+            Attack::Orb if age + 8 < self.duration => "poison_ball_hold",
+            Attack::Orb => "poison_ball_shoot",
+            Attack::Roar if self.medium != Medium::Ground => "roar_air_water",
+            Attack::Roar | Attack::Flex => "roar",
+            Attack::Burrow if self.exit.is_some() => "burrow_exit",
+            Attack::Burrow if age < BURROW_STARTUP => "enter_burrow",
+            Attack::Burrow if moving => "burrow_move",
+            Attack::Burrow => "burrow_idle",
+            Attack::Ultimate if self.exit.is_some() => "slammed",
+            Attack::Ultimate => "slamming",
+        }
+    }
+}
 const DASH_CLIPS: [&str; 4] = [
     "dash_forward",
     "dash_backwards",
@@ -686,7 +772,7 @@ pub(crate) fn rescue_blocked(mob: Entity<'_>) -> bool {
     with_runtime(mob, |r| {
         r.action.is_some()
             || r.rider.action.is_some()
-            || r.rider.dash.is_some()
+            || r.rider.dash_active(tick_count())
             || tick_count() < r.rider.takeoff_block
     })
 }
@@ -694,7 +780,7 @@ pub(crate) fn rescue_blocked(mob: Entity<'_>) -> bool {
 fn binder_blocked(rt: &Runtime, now: u64) -> bool {
     rt.action.is_some()
         || rt.rider.action.is_some()
-        || rt.rider.dash.is_some()
+        || rt.rider.dash_active(now)
         || rt.rider.movement.locked(now)
 }
 
@@ -862,7 +948,7 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
             matches!(action.kind, Attack::Burrow | Attack::Ultimate)
                 || (action.kind == Attack::Roar && action.medium == Medium::Ground)
         });
-    let evaded = if tick < rt.reactive_ready || rt.rider.dash.is_some() || controls_locked {
+    let evaded = if tick < rt.reactive_ready || rt.rider.dash_active(tick) || controls_locked {
         false
     } else {
         let mut selected = None;
@@ -916,7 +1002,7 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
                 _ => (90.0, SIDE_DODGE_DISTANCE / SIDE_DODGE_TICKS as f64),
             };
             begin_dash(
-                &mut rt.rider,
+                &mut rt,
                 tick,
                 i,
                 look_dir(view.body_yaw + angle, 0.0).map(|x| x * speed),
@@ -1655,7 +1741,7 @@ fn start(
         s.major = time + major;
     }
     save(mob, &s);
-    rt.action = Some(Action {
+    let action = Action {
         kind,
         target: id,
         start: tick_count(),
@@ -1678,7 +1764,9 @@ fn start(
         learning_blocked: 0,
         learning_outcome: learning::Outcome::Cancelled,
         breath_extended: false,
-    });
+    };
+    rt.trigger_ability_animation(&action);
+    rt.action = Some(action);
     if kind == Attack::Breath {
         learning::begin(mob, v.position, m == Medium::Air);
     }
@@ -1784,7 +1872,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         goal_phase::CAN_START | goal_phase::CONTINUE => {
             eligible(mob)
                 && (target.is_some()
-                    || with_runtime(mob, |s| s.action.is_some() || s.rider.dash.is_some()))
+                    || with_runtime(mob, |s| {
+                        s.action.is_some() || s.rider.dash_active(tick_count())
+                    }))
         }
         goal_phase::STOP => {
             let mut course = with_runtime(mob, |s| std::mem::take(&mut s.air));
@@ -1844,15 +1934,19 @@ fn tick_combat(
         return;
     };
     let mut m = medium(world, view);
-    if rt.rider.dash.is_some() && rt.action.is_none() {
+    let bursting = rt.rider.dash_active(tick_count());
+    if bursting {
         ai.stop(mob);
-        return;
+        if rt.action.is_none() {
+            return;
+        }
     }
     if m == Medium::Water {
         rt.water_entry = water::Entry::default();
     }
-    let exiting =
-        rt.water
+    let exiting = !bursting
+        && rt
+            .water
             .tick_shore_exit(world, mob, view, target.map(|(id, _)| id), tick_count());
     if exiting && rt.action.is_none() {
         return;
@@ -1861,7 +1955,8 @@ fn tick_combat(
         rt.water = water::Course::default();
     }
     let burrowing = rt.action.as_ref().is_some_and(|a| a.kind == Attack::Burrow);
-    if !burrowing
+    if !bursting
+        && !burrowing
         && !exiting
         && m != Medium::Water
         && let Some((id, (v, _, center, prey))) = target
@@ -1901,25 +1996,30 @@ fn tick_combat(
             rt.burrow_retreat_ticks = 0;
             rt.burrow_route_progress = None;
         }
-        ai.look_at(mob, center);
-        if m != Medium::Air {
-            face(mob, v.position, view);
+        if !bursting {
+            ai.look_at(mob, center);
+            if m != Medium::Air {
+                face(mob, v.position, view);
+            }
         }
     }
-    if m == Medium::Air && !exiting && !burrowing {
+    if !bursting && m == Medium::Air && !exiting && !burrowing {
         let mut course = std::mem::take(&mut rt.air);
         course.tick(world, mob, rt, view, target, gap, expectation);
         rt.air = course;
         return;
     }
-    rt.air.reset(mob);
+    if !bursting {
+        rt.air.reset(mob);
+    }
     if let Some(mut action) = rt.action.take() {
-        if m == Medium::Water && action.kind.melee() {
+        if !bursting && m == Medium::Water && action.kind.melee() {
             rt.water.hold_melee();
             motion(mob, [0.0; 3]);
         }
         if run_action(world, mob, rt, &mut action, view, target, gap, m) {
-            if !exiting
+            if !bursting
+                && !exiting
                 && m == Medium::Water
                 && action.kind == Attack::Breath
                 && let Some((id, (_, _, center, prey))) = target
@@ -2739,7 +2839,7 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
                 .is_some_and(|(wet, eyes, _)| wet || eyes)
         || kind == Attack::Flex
             && (rt.rider.movement.aerial()
-                || rt.rider.dash.is_some()
+                || rt.rider.dash_active(tick_count())
                 || mob
                     .water_contact()
                     .is_some_and(|(wet, eyes, _)| wet || eyes)
@@ -2781,7 +2881,7 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
         s.rider_ready[kind as usize] = time + rider_cooldown(kind);
     }
     save(mob, &s);
-    rt.rider.action = Some(Action {
+    let action = Action {
         kind,
         target: 0,
         start: tick_count(),
@@ -2802,7 +2902,9 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
         learning_blocked: 0,
         learning_outcome: learning::Outcome::Cancelled,
         breath_extended: false,
-    });
+    };
+    rt.trigger_ability_animation(&action);
+    rt.rider.action = Some(action);
     sound(world, mob, event, volume);
 }
 
@@ -2905,9 +3007,20 @@ fn dash_duration(direction: usize) -> u64 {
     }
 }
 
-fn begin_dash(rider: &mut RiderRuntime, tick: u64, direction: usize, velocity: [f64; 3]) {
-    block_orb_takeoff(rider, tick, dash_duration(direction));
-    rider.dash = Some(Dash {
+impl Dash {
+    fn active(&self, now: u64) -> bool {
+        now.saturating_sub(self.start) < dash_duration(self.direction)
+    }
+}
+
+fn begin_dash(rt: &mut Runtime, tick: u64, direction: usize, velocity: [f64; 3]) {
+    block_orb_takeoff(&mut rt.rider, tick, dash_duration(direction));
+    // The released clips play independently of the ground nudge and its recovery.
+    rt.movement_animation = Some(TimedClip {
+        name: DASH_CLIPS[direction],
+        end: tick + [27, 21, 25, 25][direction],
+    });
+    rt.rider.dash = Some(Dash {
         direction,
         start: tick,
         velocity,
@@ -2956,7 +3069,7 @@ fn start_dash(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, v: EntityView
         || rt.rider.action.as_ref().is_some_and(|a| {
             a.kind == Attack::Burrow && tick.saturating_sub(a.start) >= 14 && a.exit.is_none()
         })
-        || rt.rider.dash.is_some()
+        || rt.rider.dash_active(tick)
     {
         return;
     }
@@ -2973,12 +3086,7 @@ fn start_dash(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, v: EntityView
         ),
         _ => SIDE_DODGE_DISTANCE / SIDE_DODGE_TICKS as f64,
     };
-    begin_dash(
-        &mut rt.rider,
-        tick,
-        i,
-        dash_direction(v.yaw, i).map(|x| x * speed),
-    );
+    begin_dash(rt, tick, i, dash_direction(v.yaw, i).map(|x| x * speed));
     rt.rider.dash_ready = tick + DASH_COOLDOWN;
     dash_sound(world, mob, i);
 }
@@ -3003,13 +3111,11 @@ fn update_dash(
         return false;
     };
     let age = tick.saturating_sub(dash.start);
-    let duration = dash_duration(dash.direction);
-    if age >= duration {
+    if !dash.active(tick) {
         rt.rider.dash = None;
         return false;
     }
-    if let Some(rider_yaw) = rider_yaw {
-        let yaw = ridden::yaw(v.yaw, rider_yaw);
+    if let Some(yaw) = rider_yaw {
         mob.change(&EntityChange {
             mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
             yaw,
@@ -3317,14 +3423,24 @@ pub fn ride(
         .action
         .as_ref()
         .is_some_and(|a| a.kind == Attack::Ultimate);
-    if update_dash(world, mob, &mut rt, v, Some(look.yaw)) {
-        // Dash owns motion until its recovery completes.
-    } else if locked {
+    let tick = tick_count();
+    rt.rider.dash.take_if(|dash| !dash.active(tick));
+    let travel = rider_travel(ultimate, rt.rider.dash_active(tick), locked);
+    if locked {
         rt.rider.accelerate = false;
         if !rt.rider.movement.aerial() {
             rt.rider.ascend = false;
             rt.rider.descend = false;
         }
+    }
+    if travel == RiderTravel::Burst {
+        let yaw = if locked {
+            look.yaw
+        } else {
+            ridden::yaw(v.yaw, look.yaw)
+        };
+        update_dash(world, mob, &mut rt, v, Some(yaw));
+    } else if matches!(travel, RiderTravel::Slam | RiderTravel::Locked) {
         mob.change(&EntityChange {
             mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
             yaw: look.yaw,
@@ -3332,7 +3448,7 @@ pub fn ride(
             head_yaw: look.yaw,
             ..Default::default()
         });
-        if !ultimate {
+        if travel == RiderTravel::Locked {
             motion(mob, [0.0, v.motion[1].min(0.0), 0.0]);
         }
     } else {
@@ -3387,6 +3503,27 @@ pub fn ride(
         ai.set_target(world, mob, None);
     }
     with_runtime(mob, |s| *s = rt);
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum RiderTravel {
+    Slam,
+    Burst,
+    Locked,
+    Normal,
+}
+
+fn rider_travel(ultimate: bool, burst: bool, locked: bool) -> RiderTravel {
+    // Volitans.travel checks slam, ground nudges and recovery, then the control lock.
+    if ultimate {
+        RiderTravel::Slam
+    } else if burst {
+        RiderTravel::Burst
+    } else if locked {
+        RiderTravel::Locked
+    } else {
+        RiderTravel::Normal
+    }
 }
 fn stun(t: Entity<'_>, ticks: i32) {
     if t.view().is_some_and(|v| v.kind & ENTITY_PLAYER == 0) {
@@ -3846,7 +3983,113 @@ fn burrow_rumble_requires_horizontal_motion_or_input() {
     assert_eq!(burrow_shake([0.1, 0.0, 0.0], [0.0; 3]), 0.12);
 }
 
-pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
+#[derive(Clone, Copy)]
+pub(crate) struct VisualAnimation {
+    pub clip: Option<&'static str>,
+    movement_trigger: Option<&'static str>,
+    layers: crate::visuals::AnimationLayers,
+    aerial: bool,
+    locked: bool,
+}
+
+impl VisualAnimation {
+    pub(crate) fn layers(
+        self,
+        movement_override: Option<&'static str>,
+        fallback: &'static str,
+    ) -> crate::visuals::AnimationLayers {
+        let mut layers = self.layers;
+        layers.movement = self
+            .movement_trigger
+            .or(movement_override)
+            .or(layers.movement);
+        if !self.aerial && !self.locked {
+            layers.movement = layers.movement.or(Some(fallback));
+        }
+        if matches!(movement_override, Some("stunned" | "underwater_stunned")) {
+            layers.flight = None;
+        } else if self.aerial {
+            layers.flight = layers.flight.or(Some(fallback));
+        }
+        layers
+    }
+}
+
+impl Runtime {
+    fn visual_animation(
+        &self,
+        now: u64,
+        moving: bool,
+        sit: Option<&'static str>,
+        flight: Option<&'static str>,
+        airborne: bool,
+    ) -> VisualAnimation {
+        let active = self.rider.action.as_ref().or(self.action.as_ref());
+        let ability = active.map(|action| action.animation_clip(now, moving));
+        let breath_end = (now < self.breath_end_until).then_some("breath_end");
+        let aerial = airborne || self.rider.movement.aerial() || flight.is_some();
+        let locked = self.rider.movement.locked(now)
+            || active.is_some_and(|action| rider_locked(action, now));
+        let locomotion = self.rider.movement.clip;
+        let movement_trigger = self.movement_animation.and_then(|clip| clip.active(now));
+        let action_clip =
+            |slot: usize| self.melee_animation[slot].and_then(|clip| clip.active(now));
+        let burrow_move = ability.filter(|clip| matches!(*clip, "burrow_idle" | "burrow_move"));
+        VisualAnimation {
+            clip: ability
+                .or(breath_end)
+                .or_else(|| {
+                    self.rider
+                        .dash
+                        .as_ref()
+                        .filter(|dash| dash.active(now))
+                        .map(|dash| DASH_CLIPS[dash.direction])
+                })
+                .or(locomotion)
+                .or(sit)
+                .or(flight),
+            movement_trigger,
+            layers: crate::visuals::AnimationLayers {
+                movement: if locked || aerial {
+                    locomotion.filter(|clip| *clip == "landed")
+                } else {
+                    sit.or(burrow_move).or(locomotion)
+                },
+                action: ability
+                    .filter(|clip| {
+                        matches!(
+                            *clip,
+                            "breath_start"
+                                | "breathing"
+                                | "poison_ball_ready"
+                                | "poison_ball_hold"
+                                | "poison_ball_shoot"
+                                | "enter_burrow"
+                                | "burrow_exit"
+                        )
+                    })
+                    .or(breath_end)
+                    .or_else(|| action_clip(0)),
+                fast_action: action_clip(1),
+                flight: ability
+                    .filter(|clip| matches!(*clip, "slamming" | "slammed"))
+                    .or(flight)
+                    .or_else(|| {
+                        aerial
+                            .then_some(locomotion)
+                            .flatten()
+                            .filter(|clip| *clip != "landed")
+                    }),
+                air_action: action_clip(2),
+                interaction: None,
+            },
+            aerial,
+            locked,
+        }
+    }
+}
+
+pub(crate) fn ambient(world: World<'_>, mob: Entity<'_>) -> VisualAnimation {
     if let Some(view) = mob.view() {
         let in_water = mob
             .water_contact()
@@ -3931,76 +4174,26 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
         update_dash(world, mob, &mut rt, view, None);
         with_runtime(mob, |s| *s = rt);
     }
-    let (mut shots, mut hits, clip) = with_runtime(mob, |rt| {
-        let clip = rt
-            .rider
-            .action
-            .as_ref()
-            .or(rt.action.as_ref())
-            .map(|a| match a.kind {
-                Attack::Bite => "bite",
-                Attack::Claw => {
-                    if a.left_claw {
-                        "swipe_left"
-                    } else {
-                        "swipe_right"
-                    }
-                }
-                Attack::Gore => "horn_gore",
-                Attack::Breath => {
-                    if tick_count() - a.start < 17 {
-                        "breath_start"
-                    } else {
-                        "breathing"
-                    }
-                }
-                Attack::Orb => {
-                    if tick_count() - a.start < 13 {
-                        "poison_ball_ready"
-                    } else if tick_count() - a.start + 8 < a.duration {
-                        "poison_ball_hold"
-                    } else {
-                        "poison_ball_shoot"
-                    }
-                }
-                Attack::Roar => {
-                    if a.medium == Medium::Ground {
-                        "roar"
-                    } else {
-                        "roar_air_water"
-                    }
-                }
-                Attack::Burrow => {
-                    if a.exit.is_some() {
-                        "burrow_exit"
-                    } else if tick_count() - a.start < 14 {
-                        "enter_burrow"
-                    } else if mob
-                        .view()
-                        .is_some_and(|v| v.motion[0].hypot(v.motion[2]) > 0.01)
-                    {
-                        "burrow_move"
-                    } else {
-                        "burrow_idle"
-                    }
-                }
-                Attack::Ultimate => {
-                    if a.exit.is_some() {
-                        "slammed"
-                    } else {
-                        "slamming"
-                    }
-                }
-                Attack::Flex => "roar",
-            })
-            .or_else(|| (tick_count() < rt.breath_end_until).then_some("breath_end"))
-            .or_else(|| rt.rider.dash.as_ref().map(|d| DASH_CLIPS[d.direction]))
-            .or(rt.rider.movement.clip)
-            .or(sit_clip);
+    let flight = crate::flight::autonomous_takeoff(mob.id()).then_some("takeoff");
+    let moving = mob
+        .view()
+        .is_some_and(|v| v.motion[0].hypot(v.motion[2]) > 0.01);
+    let airborne = crate::flight::active(mob.id())
+        || mob
+            .view()
+            .is_some_and(|v| !v.on_ground && !wet && v.motion[1] > 0.0);
+    let (mut shots, mut hits, animation) = with_runtime(mob, |rt| {
+        let animation = rt.visual_animation(
+            tick_count(),
+            moving,
+            sit_clip,
+            flight,
+            airborne || rt.air.is_landing(),
+        );
         (
             std::mem::take(&mut rt.shots),
             std::mem::take(&mut rt.breath_hits),
-            clip,
+            animation,
         )
     });
     hits.retain(|_, last| tick_count().saturating_sub(*last) < 2);
@@ -4009,11 +4202,85 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
         rt.shots = shots;
         rt.breath_hits = hits;
     });
-    clip.or_else(|| crate::flight::autonomous_takeoff(mob.id()).then_some("takeoff"))
+    animation
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn animation_action(kind: Attack, medium: Medium, start: u64) -> Action {
+        Action {
+            kind,
+            target: 0,
+            start,
+            duration: 60,
+            medium,
+            poison: false,
+            hit: HashSet::new(),
+            exit: None,
+            burrow_origin: [0.0; 3],
+            burrow_progress: start,
+            burrow_particle_pos: None,
+            burrow_chunk_pos: None,
+            burrow_destination: None,
+            rider: true,
+            left_claw: true,
+            released: false,
+            learning_firing: 0,
+            learning_blocked: 0,
+            learning_outcome: learning::Outcome::Cancelled,
+            breath_extended: false,
+        }
+    }
+
+    #[test]
+    fn side_dodge_outlives_movement_and_layers_with_bite() {
+        let mut rt = Runtime::default();
+        begin_dash(&mut rt, 100, 2, [1.0, 0.0, 0.0]);
+        let bite = animation_action(Attack::Bite, Medium::Ground, 106);
+        rt.trigger_ability_animation(&bite);
+        rt.rider.action = Some(bite);
+        let layers = |now| {
+            rt.visual_animation(now, true, None, None, false)
+                .layers(None, "walk")
+        };
+        for now in [106, 111, 112, 124] {
+            assert_eq!(layers(now).movement, Some("dodge_left"));
+            assert_eq!(layers(now).fast_action, Some("bite"));
+        }
+        assert_eq!(layers(125).movement, Some("walk"));
+        assert_eq!(layers(125).fast_action, Some("bite"));
+        assert_eq!(layers(131).fast_action, None);
+    }
+
+    #[test]
+    fn ridden_slam_burst_and_control_lock_have_travel_priority() {
+        let mut rt = Runtime::default();
+        begin_dash(&mut rt, 100, 3, [1.0, 0.0, 0.0]);
+        let travel =
+            |now, ultimate, locked| rider_travel(ultimate, rt.rider.dash_active(now), locked);
+        assert_eq!(travel(110, true, true), RiderTravel::Slam);
+        assert_eq!(travel(111, false, true), RiderTravel::Burst);
+        assert_eq!(travel(112, false, true), RiderTravel::Locked);
+        assert_eq!(travel(112, false, false), RiderTravel::Normal);
+        assert_eq!(rt.rider.takeoff_block, 112);
+    }
+
+    #[test]
+    fn air_claw_leaves_the_action_slot_and_flight_running() {
+        let mut rt = Runtime::default();
+        rt.trigger_ability_animation(&animation_action(Attack::Gore, Medium::Air, 100));
+        let claw = animation_action(Attack::Claw, Medium::Air, 110);
+        rt.trigger_ability_animation(&claw);
+        rt.rider.action = Some(claw);
+        let layers = rt
+            .visual_animation(112, true, None, None, true)
+            .layers(None, "fly_glide");
+        assert_eq!(layers.movement, None);
+        assert_eq!(layers.flight, Some("fly_glide"));
+        assert_eq!(layers.action, Some("horn_gore"));
+        assert_eq!(layers.air_action, Some("swipe_left"));
+    }
 
     #[test]
     fn feeding_cooldown_survives_reload_and_counts_loaded_ticks() {
@@ -4569,24 +4836,22 @@ mod tests {
 
     #[test]
     fn reactive_dash_blocks_takeoff_through_recovery_and_replaces_old_state() {
-        let mut rider = RiderRuntime {
-            ascend: true,
-            descend: true,
-            ..Default::default()
-        };
-        begin_dash(&mut rider, 100, 1, [1.0, 0.0, 0.0]);
-        assert_eq!(rider.takeoff_block, 113);
-        assert!(!rider.ascend && !rider.descend);
-        begin_dash(&mut rider, 105, 2, [0.0, 0.0, 1.0]);
-        assert_eq!(rider.takeoff_block, 117);
-        assert_eq!(rider.dash.unwrap().direction, 2);
+        let mut rt = Runtime::default();
+        rt.rider.ascend = true;
+        rt.rider.descend = true;
+        begin_dash(&mut rt, 100, 1, [1.0, 0.0, 0.0]);
+        assert_eq!(rt.rider.takeoff_block, 113);
+        assert!(!rt.rider.ascend && !rt.rider.descend);
+        begin_dash(&mut rt, 105, 2, [0.0, 0.0, 1.0]);
+        assert_eq!(rt.rider.takeoff_block, 117);
+        assert_eq!(rt.rider.dash.unwrap().direction, 2);
     }
 
     #[test]
     fn forward_dash_damage_fires_once_even_if_damage_tick_was_missed() {
-        let mut rider = RiderRuntime::default();
-        begin_dash(&mut rider, 0, 0, [1.0, 0.0, 0.0]);
-        let dash = rider.dash.as_mut().unwrap();
+        let mut rt = Runtime::default();
+        begin_dash(&mut rt, 0, 0, [1.0, 0.0, 0.0]);
+        let dash = rt.rider.dash.as_mut().unwrap();
         assert!(!dash_damage_due(dash, 13, true));
         assert!(!dash_damage_due(dash, 14, false));
         assert!(dash_damage_due(dash, 15, true));
