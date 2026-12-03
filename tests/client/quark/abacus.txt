@@ -80,13 +80,13 @@ expect No items were found
 cmd clear TestClient
 cmd item replace entity TestClient hotbar.0 with quark:abacus[minecraft:custom_data={Marker:7}]
 cmd item replace entity TestClient hotbar.1 with quark:abacus[minecraft:custom_data={Marker:8}]
-client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":15}
+client camera {"pos":[0.5,150,1.5],"yaw":0,"pitch":15}
 client hotbar_select {"slot":0}
 client-step 10 wait_ticks {"ticks":10}
 client look_at {"pos":[-0.5,150.5,3.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[-1,150,3]}
 client-step 10 use {"ticks":1}
-client screenshot {"name":"abacus-bound"}
+client screenshot {"name":"abacus-bound","wait_chunks":false}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:bounds_pos"
 expect \[I;\s*-1,\s*150,\s*3\]
 cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."quark:bounds_pos"
@@ -95,14 +95,14 @@ client disconnect
 restart
 client reconnect {"timeout_ms":60000}
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":15}
+client camera {"pos":[0.5,150,1.5],"yaw":0,"pitch":15}
 client hotbar_select {"slot":0}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:bounds_pos"
 expect \[I;\s*-1,\s*150,\s*3\]
 client look_at {"pos":[2.5,150.5,3.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[2,150,3]}
 client-step 10 use {"ticks":1}
-client screenshot {"name":"abacus-four-blocks"}
+client screenshot {"name":"abacus-four-blocks","wait_chunks":false}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:bounds_pos"
 expect \[I;\s*0,\s*-999,\s*0\]
 # Long-distance measurement after re-binding the first block.
@@ -114,7 +114,7 @@ client camera {"pos":[-0.5,150,48.5],"yaw":0,"pitch":15}
 client look_at {"pos":[-0.5,150.5,51.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[-1,150,51]}
 client-step 10 use {"ticks":1}
-client screenshot {"name":"abacus-48-plus"}
+client screenshot {"name":"abacus-48-plus","wait_chunks":false}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:bounds_pos"
 expect \[I;\s*0,\s*-999,\s*0\]
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
