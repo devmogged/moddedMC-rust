@@ -2801,6 +2801,22 @@ pub struct ResourcesV1 {
 
 pub const CONTAINERS: &str = "moddedmc:containers";
 
+pub const JOURNALED_CONTAINER_INSERT: &str = "moddedmc:journaled_container_insert";
+
+/// Pure receiver plan: offer one item and the exact saved receiver image.
+/// Return true and emit one complete replacement entity NBT at key zero.
+pub type ContainerInsertPlanFn =
+    unsafe extern "C" fn(state: u32, face: u8, entity: Str, stack: Str, out: Sink) -> bool;
+
+#[repr(C)]
+pub struct JournaledContainerInsertV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, ContainerInsertPlanFn) -> i32,
+    /// Debit one item from the registered source key and update the receiver.
+    /// `u32::MAX` selects stacked insertion; otherwise select the ingress slot.
+    pub insert: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u64, Str) -> bool,
+}
+
 /// The side for a container lookup without one, NeoForge's `null` side: every slot, no face rules.
 pub const NO_FACE: u8 = 6;
 
