@@ -1,0 +1,59 @@
+# Offhand editing of a driven Display Board, including stopped-drive dyes and glow.
+mods target\mods\create.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3005.5
+wait 3
+cmd fill 2995 97 2995 3010 110 3015 minecraft:air
+cmd fill 2995 98 2995 3010 99 3015 minecraft:stone
+cmd setblock 3002 101 3006 create:display_board[facing=north]
+cmd setblock 3001 101 3006 create:display_board[facing=north]
+cmd setblock 3002 100 3006 create:display_board[facing=north]
+cmd setblock 3001 100 3006 create:display_board[facing=north]
+await-cmd 5 following block data: 2$ && data get block 3002 101 3006 YSize
+cmd tp tester 3002.5 100 3004.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:stick
+bot hotbar 0
+cmd item replace entity tester weapon.offhand with minecraft:blue_dye 2
+wait 0.5
+bot use 3001 101 3006 north off 0.5 0.75 0.5
+await-cmd 5 following block data: "BLUE" && data get block 3002 101 3006 Dye0
+await-cmd 5 following entity data: 2$ && data get entity tester equipment.offhand.count
+cmd item replace entity tester weapon.offhand with minecraft:glow_ink_sac 3
+wait 0.5
+bot use 3001 101 3006 north off 0.5 0.75 0.5
+await-cmd 5 following block data: 1b$ && data get block 3002 101 3006 GlowingLine0
+await-cmd 5 following entity data: 3$ && data get entity tester equipment.offhand.count
+cmd setblock 3003 101 3006 create:cogwheel[axis=z]
+cmd setblock 3003 101 3007 create:creative_motor[facing=north]
+await-cmd 5 ^create:creative_motor.*Speed= && kinetics 3003 101 3007
+cmd kinetics 3003 101 3007 64
+await-cmd 8 following block data: 1b$ && data get block 3002 101 3006 "moddedmc:Running"
+cmd item replace entity tester weapon.offhand with minecraft:name_tag[minecraft:custom_name="OFFHAND"]
+wait 0.5
+bot use 3001 101 3006 north off 0.5 0.75 0.5
+await-cmd 5 following block data: .*OFFHAND && data get block 3002 101 3006 Display0.Sections[0].Text
+await-cmd 5 following entity data: 1$ && data get entity tester equipment.offhand.count
+cmd item replace entity tester weapon.offhand with create:clipboard[minecraft:custom_data={"create:clipboard_content":{type:"written",pages:[[{text:"WRONG"}],[{text:"ONE\nTWO"},{text:"THREE"},{text:"OVERFLOW"}]],previously_opened_page:1}}]
+wait 0.5
+bot use 3001 101 3006 north off 0.5 0.25 0.5
+await-cmd 5 following block data: .*ONE && data get block 3002 101 3006 Display1.Sections[0].Text
+await-cmd 5 following block data: .*TWO && data get block 3002 101 3006 Display2.Sections[0].Text
+await-cmd 5 following block data: .*THREE && data get block 3002 101 3006 Display3.Sections[0].Text
+await-cmd 5 following entity data: 1$ && data get entity tester equipment.offhand.count
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 following block data: "BLUE" && data get block 3002 101 3006 Dye0
+await-cmd 5 following block data: 1b$ && data get block 3002 101 3006 GlowingLine0
+await-cmd 5 following block data: .*OFFHAND && data get block 3002 101 3006 Display0.Sections[0].Text
+await-cmd 5 following block data: .*ONE && data get block 3002 101 3006 Display1.Sections[0].Text
+await-cmd 5 following block data: .*TWO && data get block 3002 101 3006 Display2.Sections[0].Text
+await-cmd 5 following block data: .*THREE && data get block 3002 101 3006 Display3.Sections[0].Text
+await-cmd 5 following entity data: 1$ && data get entity tester equipment.offhand.count
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
