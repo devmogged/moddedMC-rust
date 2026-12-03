@@ -2238,63 +2238,68 @@ fn compare_block(
     {
         return None;
     }
-    server.player_data_storage.with_transfer_save(player, |save| {
-        let gate = world.try_entity_checkpoint()?;
-        let prepared = prepare(player.inventory(), edits)?;
-        if edits
-            .iter()
-            .any(|edit| !staged.matches(player, edit.slot, &edit.expected))
-        {
-            return None;
-        }
-        let path = saved_data::world_save_path(world);
-        let (checkpoint, metadata) =
-            direct_player_checkpoint(player, &prepared, save, edits, path.clone())?;
-        let persisted = server.player_data_storage.save_menu_preimage(
-            &checkpoint.player,
-            checkpoint.before_order,
-            checkpoint.before_nbt,
-        ).ok()?;
-        if Image::from_nbt(checkpoint.player, &persisted)?.encode()? != checkpoint.before {
-            return None;
-        }
-        let dimension = menu_checkpoint::dimension_key(world)?;
-        let position = block.position;
-        let pos = [position.0.x, position.0.y, position.0.z];
-        let state = block.before.state;
-        let ((), change) = world.with_block_checkpoint(&gate, position, |cell| {
-            let (mut storage, cell_edit) = LiveCellStorage::prepare(
-                &server,
-                cell,
-                dimension,
-                pos,
-                block.before,
-                state,
-                Some(block.after),
-                menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
-            )?;
-            let mut transfer = Transfer {
-                id: Uuid::new_v4(),
-                edits: vec![TransferEdit {
-                    target: Target::Player(checkpoint.player),
-                    before: Some(checkpoint.before),
-                    after: Some(checkpoint.after),
-                }],
-            };
-            transfer.edits.extend(cell_edit);
-            complete_archive(saved_data::commit_transfer(&path, &transfer, &mut storage))?;
-            player.menu_checkpoint.store(metadata);
-            prepared.commit(edits);
-            for edit in edits {
-                if !same(&edit.expected, &edit.replacement) {
-                    staged.mirror(edit.slot, &edit.replacement);
-                }
+    server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            let gate = world.try_entity_checkpoint()?;
+            let prepared = prepare(player.inventory(), edits)?;
+            if edits
+                .iter()
+                .any(|edit| !staged.matches(player, edit.slot, &edit.expected))
+            {
+                return None;
             }
+            let path = saved_data::world_save_path(world);
+            let (checkpoint, metadata) =
+                direct_player_checkpoint(player, &prepared, save, edits, path.clone())?;
+            let persisted = server
+                .player_data_storage
+                .save_menu_preimage(
+                    &checkpoint.player,
+                    checkpoint.before_order,
+                    checkpoint.before_nbt,
+                )
+                .ok()?;
+            if Image::from_nbt(checkpoint.player, &persisted)?.encode()? != checkpoint.before {
+                return None;
+            }
+            let dimension = menu_checkpoint::dimension_key(world)?;
+            let position = block.position;
+            let pos = [position.0.x, position.0.y, position.0.z];
+            let state = block.before.state;
+            let ((), change) = world.with_block_checkpoint(&gate, position, |cell| {
+                let (mut storage, cell_edit) = LiveCellStorage::prepare(
+                    &server,
+                    cell,
+                    dimension,
+                    pos,
+                    block.before,
+                    state,
+                    Some(block.after),
+                    menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
+                )?;
+                let mut transfer = Transfer {
+                    id: Uuid::new_v4(),
+                    edits: vec![TransferEdit {
+                        target: Target::Player(checkpoint.player),
+                        before: Some(checkpoint.before),
+                        after: Some(checkpoint.after),
+                    }],
+                };
+                transfer.edits.extend(cell_edit);
+                complete_archive(saved_data::commit_transfer(&path, &transfer, &mut storage))?;
+                player.menu_checkpoint.store(metadata);
+                prepared.commit(edits);
+                for edit in edits {
+                    if !same(&edit.expected, &edit.replacement) {
+                        staged.mirror(edit.slot, &edit.replacement);
+                    }
+                }
+                Some(())
+            })?;
+            debug_assert!(change.is_none());
             Some(())
-        })?;
-        debug_assert!(change.is_none());
-        Some(())
-    })
+        })
 }
 
 unsafe extern "C" fn compare(

@@ -2178,18 +2178,28 @@ mod tests {
         assert_eq!(adapter.read(&Target::Player(player)), Ok(after.encode()));
         assert_eq!(adapter.read(&cell), Ok(Some(vec![0])));
         let journal = decode(&std::fs::read(&path)?).unwrap();
-        assert_eq!(Transfer::decode(transfer.id, &journal[&super::transfer_key(transfer.id)]), Some(transfer.clone()));
+        assert_eq!(
+            Transfer::decode(transfer.id, &journal[&super::transfer_key(transfer.id)]),
+            Some(transfer.clone())
+        );
         let source_disk = adapter.source.values;
         saves().remove(&path);
         drop(storage);
         let restarted = death_player_storage(&root);
         let mut adapter = CursorStorage {
             player: PlayerStorage(&restarted),
-            source: DiskImages { values: source_disk, ..DiskImages::default() },
+            source: DiskImages {
+                values: source_disk,
+                ..DiskImages::default()
+            },
         };
         for _ in 0..2 {
             super::recover_transfers(&path, &mut adapter).unwrap();
-            let image = Image::decode(player, &adapter.read(&Target::Player(player)).unwrap().unwrap()).unwrap();
+            let image = Image::decode(
+                player,
+                &adapter.read(&Target::Player(player)).unwrap().unwrap(),
+            )
+            .unwrap();
             let block = adapter.read(&cell).unwrap().unwrap();
             assert_eq!(image.slots[0].item_count + block[0], 7);
             assert_eq!(image.revision, 2);
