@@ -687,6 +687,12 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_pre_mine), 248);
         assert_eq!(offset_of!(InteractionV1, on_pre_attack), 256);
         assert_eq!(offset_of!(InteractionV1, compare_hand_block), 264);
+        assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
+        assert_eq!(
+            offset_of!(EquippedArchiveTransactionV1, compare_item_use),
+            16
+        );
+        assert_eq!(size_of::<EquippedArchiveTransactionV1>(), 24);
         assert_eq!(size_of::<NativeEntitiesV1>(), 40);
         assert_eq!(size_of::<NativeEntitiesV1Visual>(), 56);
         assert_eq!(offset_of!(NativeEntitiesV1Seats, configure_seats), 56);
@@ -3188,6 +3194,8 @@ pub const EQUIPPED_ARCHIVE_TRANSACTION: &str = "moddedmc:equipped_archive_transa
 pub struct EquippedArchiveTransactionV1 {
     pub size: usize,
     pub compare: unsafe extern "C" fn(WorldRef, EntityRef, *const ArchiveItemEdit) -> bool,
+    /// Opt-in compare during legacy or phased content item-use callbacks.
+    pub compare_item_use: unsafe extern "C" fn(WorldRef, EntityRef, *const ArchiveItemEdit) -> bool,
 }
 
 #[repr(C)]
