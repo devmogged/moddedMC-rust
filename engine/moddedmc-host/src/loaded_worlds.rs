@@ -215,7 +215,7 @@ mod tests {
         assert_eq!(original.0, state.as_u32());
         let mut after = crate::content::read_nbt(&original.2).ok_or("invalid snapshot")?;
         after.put_int("value", 42);
-        result.replacement = Nbt::from(after).write_canonical();
+        result.replacement = Nbt::from(after).write_canonical().to_vec();
         result.expected = Some(original.clone());
 
         // A new entity with identical state and NBT is still a different incarnation.

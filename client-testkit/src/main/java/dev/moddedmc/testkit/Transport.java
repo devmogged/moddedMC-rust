@@ -95,7 +95,29 @@ public final class Transport implements AutoCloseable {
             }
             try {
                 if (!requests.offer(request)) throw new IllegalStateException("Outstanding command");
-                JsonObject reply = request.reply().get(request.timeoutMs() + 1000L, TimeUnit.MILLISECONDS);
+                // A controller must wait for the reply before sending another line.
+                // Detect EOF while the game thread owns input, rather than allowing
+                // a disconnected controller's command to keep running.
+                socket.setSoTimeout(10);
+                try {
+                    while (!request.reply().isDone()) {
+                        if (System.nanoTime() - request.deadline() >= 1_000_000_000L)
+                            throw new TimeoutException();
+                        try {
+                            input.read(); // EOF or pipelined input both terminate this run.
+                            request.reply().cancel(false);
+                            closed = true;
+                            return;
+                        } catch (SocketTimeoutException ignored) {
+                            // The game thread may complete the request at any tick.
+                        } catch (IOException e) {
+                            request.reply().cancel(false);
+                            closed = true;
+                            return;
+                        }
+                    }
+                } finally { socket.setSoTimeout(0); }
+                JsonObject reply = request.reply().get();
                 Wire.write(output, reply);
                 if (request.command().equals("shutdown") && reply.get("status").getAsString().equals("PASS")) {
                     closed = true;
