@@ -357,12 +357,9 @@ fn apply_terrain(
             {
                 return None;
             }
-            let Some(name) = crate::CONTENT
+            let name = crate::CONTENT
                 .get()
-                .and_then(|c| c.describe_state(state[0]))
-            else {
-                return None;
-            };
+                .and_then(|c| c.describe_state(state[0]))?;
             let id = name.split('[').next().unwrap_or(&name);
             if matches!(
                 id,
