@@ -1804,6 +1804,11 @@ at startup when the corresponding group is mandatory.
   damage and knockback; false leaves normal explosion behavior. Any registered
   callback may veto, and a panic defaults to false. Mods can select individual
   stacks by their components; ordinary item damage and pickup are unaffected.
+- `entity_horizontal_collision(EntityRef) -> i32` (byte 632) reads the native
+  horizontal movement collision flag. `entity_in_wall(EntityRef) -> i32` (byte 640)
+  reads the native suffocating wall overlap. Both return 1 for true, 0 for false,
+  and -1 for unknown; the table size is 648 bytes. SDK `Entity::horizontal_collision()`
+  and `Entity::in_wall()` return `None` on older hosts or unknown results.
 - `Entity::attribute_value(id)` reads the computed living attribute, including
   modifiers. Invalid IDs and nonliving entities return `None`.
 - `Entity::ticks_frozen()` and `Entity::set_ticks_frozen(ticks)` read and write
