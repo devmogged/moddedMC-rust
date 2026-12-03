@@ -4525,6 +4525,106 @@ mod tests {
 
     #[test]
     #[allow(clippy::unwrap_used)]
+    fn block_give_overflow_recovers_cell_player_and_publication_once() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("mmc-block-give-{}", Uuid::new_v4()));
+        let path = root.join("moddedmc").join("saved_data.nbt");
+        let player = Uuid::new_v4();
+        let (_, mut nbt) = fixture_journal(player, "fixture:block_give", b"");
+        let mut image = Image::from_nbt(player, &nbt).unwrap();
+        image.slots[..36].fill(ItemStack::new(64, &Item::STONE));
+        image.slots[0] = ItemStack::new(61, &Item::DIAMOND);
+        image.revision = 1;
+        image.write_nbt(&mut nbt).unwrap();
+        let storage = death_player_storage(&root);
+        storage.save_menu_snapshot(&player, None, nbt).unwrap();
+        let cell = Target::Cell {
+            dimension: String::new(),
+            pos: [1, 64, 2],
+        };
+        let transfer = crate::player_transactions::fixture_block_give_overflow_transfer(
+            image,
+            TransferEdit {
+                target: cell.clone(),
+                before: Some(vec![7]),
+                after: Some(vec![0]),
+            },
+            &ItemStack::new(7, &Item::DIAMOND),
+        )
+        .unwrap();
+        let Target::Publication(output) = transfer.edits[2].target else {
+            return Err(std::io::Error::other("missing overflow publication"));
+        };
+        let output_key = super::drop_key(output);
+        persist(&path, &HashMap::new())?;
+        let mut adapter = CursorStorage {
+            player: PlayerStorage(&storage),
+            source: DiskImages {
+                values: HashMap::from([(cell.clone(), vec![8])]),
+                fail_after: Some(0),
+                ..DiskImages::default()
+            },
+        };
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut adapter),
+            TransferOutcome::Rejected(ReplayError::Stale)
+        );
+        assert_eq!(
+            adapter.read(&Target::Player(player)),
+            Ok(transfer.edits[0].before.clone())
+        );
+        assert!(decode(&std::fs::read(&path)?).unwrap().is_empty());
+        adapter.source.values.insert(cell.clone(), vec![7]);
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut adapter),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        assert!(
+            !decode(&std::fs::read(&path)?)
+                .unwrap()
+                .contains_key(&output_key)
+        );
+        let source_disk = adapter.source.values;
+        saves().remove(&path);
+        drop(storage);
+        let restarted = death_player_storage(&root);
+        let mut adapter = CursorStorage {
+            player: PlayerStorage(&restarted),
+            source: DiskImages {
+                values: source_disk,
+                ..DiskImages::default()
+            },
+        };
+        for _ in 0..2 {
+            super::recover_transfers(&path, &mut adapter).unwrap();
+            let image = Image::decode(
+                player,
+                &adapter.read(&Target::Player(player)).unwrap().unwrap(),
+            )
+            .unwrap();
+            assert_eq!(image.slots[0].item_count, 64);
+            assert_eq!(image.revision, 2);
+            assert_eq!(adapter.read(&cell), Ok(Some(vec![0])));
+            assert_eq!(adapter.source.writes, 1);
+            let settled = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(settled.len(), 1);
+            let plan = super::DropPlan::decode(output, &settled[&output_key]).unwrap();
+            let bytes =
+                Nbt::from(plan.record.get_compound("Item").unwrap().clone()).write_canonical();
+            let ground = crate::stacks::read_stack(moddedmc_api::abi::Str::new(&bytes)).unwrap();
+            assert_eq!(ground.item_count, 4);
+            assert!(ground.are_items_and_components_equal(&ItemStack::new(7, &Item::DIAMOND)));
+        }
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut adapter),
+            TransferOutcome::Rejected(ReplayError::Stale)
+        );
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn block_compare_recovers_player_and_cell_once() -> std::io::Result<()> {
         use moddedmc_api::abi::{PlayerSlotEdit, Str};
 

@@ -579,7 +579,7 @@ mod handler_tests {
                     i32::from(fluid.id)
                 );
                 assert!((FLUID_WORLD.registry_name)(u32::from(fluid.id), sink));
-            }
+            };
             assert_eq!(out, name);
         }
         let mut out = String::new();
@@ -595,7 +595,7 @@ mod handler_tests {
             );
             assert_eq!((FLUID_WORLD.registry_id)(Str::from("missing:water")), -1);
             assert!(!(FLUID_WORLD.registry_name)(u32::MAX, sink));
-        }
+        };
         assert!(out.is_empty());
     }
 
