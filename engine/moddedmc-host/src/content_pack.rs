@@ -1779,9 +1779,11 @@ impl Pack {
             return;
         }
         let particle = if let Some((name, _)) = inherited.iter().find(|(_, value)| {
-            value
-                .as_str()
-                .is_some_and(|id| !id.is_empty() && valid_model(id))
+            value.as_str().is_some_and(|id| {
+                !id.is_empty()
+                    && (valid_model(id)
+                        || (!id.contains(':') && valid_model(&format!("minecraft:{id}"))))
+            })
         }) {
             format!("#{name}")
         } else if model
@@ -1885,7 +1887,9 @@ impl Pack {
                 elements.push(element);
             }
         }
-        Some(json!({"elements": elements, "textures": textures}))
+        let mut model = json!({"elements": elements, "textures": textures});
+        self.ensure_model_particle(&mut model);
+        Some(model)
     }
 
     fn sliding_door_shapes(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
@@ -2475,7 +2479,16 @@ mod model_merge_tests {
         let mut legacy_empty = json!({"elements": [], "textures": {}});
         pack.ensure_model_particle(&mut legacy_empty);
         assert_eq!(legacy_empty, model);
+        assert_eq!(pack.merge_model_elements(&[]), Some(model));
         Ok(())
+    }
+
+    #[test]
+    fn legacy_particle_accepts_default_minecraft_namespace() {
+        let pack = Pack::default();
+        let mut model = json!({"textures": {"blade": "block/stonecutter_saw"}});
+        pack.ensure_model_particle(&mut model);
+        assert_eq!(model["textures"]["particle"], "#blade");
     }
 
     #[test]

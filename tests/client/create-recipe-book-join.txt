@@ -12,9 +12,9 @@ cmd fill -6 149 -6 6 149 6 minecraft:stone
 cmd setblock -1 150 0 create:creative_motor[facing=east]
 cmd setblock 0 150 0 create:shaft[axis=x]
 cmd setblock 1 150 0 create:cogwheel[axis=x]
-client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":20}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":15.6}
 client-step 40 wait_ticks {"ticks":40}
-client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":20}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":15.6}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
 client screenshot {"name":"create-kinetics","hide_hud":true}
 client assert_model {"pos":[-1,150,0],"expected":"create:block/creative_motor/block"}
