@@ -288,6 +288,14 @@ pub struct EntitySnapshot {
     pub nbt: Vec<u8>,
 }
 
+/// Exact preimage of an occupied lectern, valid only for the live entity that supplied it.
+pub struct LecternBookSnapshot {
+    pub state: u32,
+    pub incarnation: u64,
+    pub page: i32,
+    pub stack: Vec<u8>,
+}
+
 pub struct Placement<'a> {
     pub world: World<'a>,
     pub state: u32,
@@ -405,6 +413,7 @@ pub enum WorldExtension {
     ContentEntityArchiveWrite,
     ContentEntityArchiveTransaction,
     ContentEntityReplacementArchiveTransaction,
+    LecternBooks,
 }
 
 impl WorldExtension {
@@ -609,6 +618,10 @@ impl WorldExtension {
             Self::ContentEntityReplacementArchiveTransaction => (
                 std::mem::offset_of!(abi::BlockWorldV1, compare_replace_content_entity_archive),
                 "moddedmc:block_world.compare_replace_content_entity_archive",
+            ),
+            Self::LecternBooks => (
+                std::mem::offset_of!(abi::BlockWorldV1, compare_lectern_book),
+                "moddedmc:block_world.compare_lectern_book",
             ),
         }
     }
@@ -1488,6 +1501,55 @@ impl World<'_> {
             ((&raw const (*self.api.ptr).read_block_entity).read())(self.raw, pos, sink(&mut out))
         }
         .then_some(out)
+    }
+
+    /// Snapshot a loaded, occupied lectern without replacing its block entity.
+    pub fn lectern_book_snapshot(self, pos: Pos) -> Option<LecternBookSnapshot> {
+        if !WorldExtension::LecternBooks.available(self.api) {
+            return None;
+        }
+        let (mut state, mut incarnation, mut page, mut stack) = (0, 0, 0, Vec::new());
+        // SAFETY: the extension covers the callback and all outputs live for the call.
+        unsafe {
+            ((&raw const (*self.api.ptr).lectern_book_snapshot).read())(
+                self.raw,
+                pos,
+                &mut state,
+                &mut incarnation,
+                &mut page,
+                sink(&mut stack),
+            )
+        }
+        .then_some(LecternBookSnapshot {
+            state,
+            incarnation,
+            page,
+            stack,
+        })
+    }
+
+    /// Replace the exact live book and page; a stale snapshot leaves the lectern unchanged.
+    pub fn compare_lectern_book(
+        self,
+        pos: Pos,
+        expected: &LecternBookSnapshot,
+        replacement: &[u8],
+        page: i32,
+    ) -> bool {
+        WorldExtension::LecternBooks.available(self.api)
+            && unsafe {
+                // SAFETY: the extension covers the callback and all inputs are borrowed.
+                ((&raw const (*self.api.ptr).compare_lectern_book).read())(
+                    self.raw,
+                    pos,
+                    expected.state,
+                    expected.incarnation,
+                    expected.page,
+                    abi::Str::new(&expected.stack),
+                    abi::Str::new(replacement),
+                    page,
+                )
+            }
     }
 
     /// Queries the loaded block-entity index and native jukebox playback state.
