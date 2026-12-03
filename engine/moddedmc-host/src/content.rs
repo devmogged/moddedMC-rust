@@ -4331,6 +4331,7 @@ fn update_overlay_clip(overlay: &mut Overlay, clip: &str) {
     clip.clone_into(&mut overlay.clip);
 }
 
+#[allow(clippy::too_many_lines)]
 fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
     if world.players.load().is_empty() {
         let displays = lock(&WORLDS)
