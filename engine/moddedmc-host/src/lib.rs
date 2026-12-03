@@ -183,6 +183,7 @@ pub struct Staging<'a> {
     equipment: Vec<(String, equipment::Hook)>,
     item_destroyed: Option<abi::ItemDestroyedFn>,
     item_loss: Option<abi::ItemLossFn>,
+    item_explosion_immunity: Option<abi::ItemExplosionImmunityFn>,
     item_pickup: Option<abi::ItemPickupFn>,
     block_pick: Option<abi::BlockPickFn>,
     disabled_structure_sets: Vec<String>,
@@ -274,7 +275,11 @@ pub fn attach(server: &Arc<Server>) {
     player_actions::attach(server);
     let _ = pumpkin_core::entity::item::install_item_destroyed_hook(entities::item_destroyed);
     let _ = pumpkin_core::entity::item::install_item_loss_veto(entities::item_loss);
+    let _ = pumpkin_core::entity::item::install_item_explosion_immunity(
+        entities::item_explosion_immunity,
+    );
     let _ = pumpkin_core::entity::living::install_armor_wear_hook(mob_ai::armor_wear);
+    let _ = pumpkin_core::entity::living::install_death_tick_hook(mob_ai::death_tick);
     let _ = pumpkin_core::entity::mob::install_target_change_hook(mob_ai::target_changed);
     let _ = pumpkin_core::entity::effect::install_custom_effect_tick(custom_effects::tick);
     let _ = pumpkin_core::entity::install_death_name_hook(mobs::death_name);
@@ -284,6 +289,7 @@ pub fn attach(server: &Arc<Server>) {
     let _ = pumpkin_core::block::registry::install_player_block_permission_hook(
         content::player_block_permission,
     );
+    let _ = pumpkin_core::item::items::bone_meal::install_bonemeal_hook(content::dispatch_bonemeal);
     pack_screen::attach(server);
     let pm = &server.plugin_manager;
     pm.register_blocking::<ServerTickStartEvent, _>(
@@ -611,6 +617,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         equipment_hooks,
         item_destroyed,
         item_loss,
+        item_explosion_immunity,
         item_pickup,
         block_pick,
         disabled_structure_sets,
@@ -645,6 +652,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             equipment: Vec::new(),
             item_destroyed: None,
             item_loss: None,
+            item_explosion_immunity: None,
             item_pickup: None,
             block_pick: None,
             disabled_structure_sets: Vec::new(),
@@ -678,6 +686,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.equipment,
             staging.item_destroyed,
             staging.item_loss,
+            staging.item_explosion_immunity,
             staging.item_pickup,
             staging.block_pick,
             staging.disabled_structure_sets,
@@ -731,6 +740,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     equipment::register(equipment_hooks);
     entities::register_item_destroyed(item_destroyed);
     entities::register_item_loss(item_loss);
+    entities::register_item_explosion_immunity(item_explosion_immunity);
     player_transactions::register_transfer_hooks(item_pickup, block_pick);
     for id in disabled_structure_sets {
         pumpkin_world::generation::generator::disable_structure_set(&id);

@@ -323,6 +323,7 @@ pub enum WorldExtension {
     MobExplosion,
     Bonemeal,
     StructurePieces,
+    BiomeSections,
     SafeLanding,
 }
 
@@ -496,6 +497,10 @@ impl WorldExtension {
             Self::StructurePieces => (
                 std::mem::offset_of!(abi::BlockWorldV1, has_structure_piece_at),
                 "moddedmc:block_world.has_structure_piece_at",
+            ),
+            Self::BiomeSections => (
+                std::mem::offset_of!(abi::BlockWorldV1, set_biome_section),
+                "moddedmc:block_world.set_biome_section",
             ),
             Self::SafeLanding => (
                 std::mem::offset_of!(abi::BlockWorldV1, safe_landing_y),
@@ -1667,6 +1672,22 @@ impl World<'_> {
             0 => Some(false),
             1 => Some(true),
             _ => None,
+        }
+    }
+
+    /// Replace the containing loaded section's 4×4×4 quart-biome palette.
+    /// IDs are ordered x, then z, then y (x varies fastest).
+    pub fn set_biome_section(self, pos: Pos, ids: &[&str; 64]) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, set_biome_section))
+        else {
+            return false;
+        };
+        let ids = ids.map(abi::Str::from);
+        // SAFETY: all arguments are borrowed for this synchronous call.
+        unsafe {
+            ((&raw const (*api).set_biome_section).read())(self.raw, pos, ids.as_ptr(), ids.len())
         }
     }
 

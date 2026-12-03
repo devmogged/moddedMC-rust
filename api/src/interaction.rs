@@ -318,6 +318,26 @@ pub enum InteractionExtension {
     ActorUse,
     /// `Interaction::on_player_block_permission`.
     PlayerBlockPermission,
+    /// `Interaction::on_bonemeal`.
+    Bonemeal,
+}
+
+/// Called before vanilla block growth; a true result handles the application.
+pub type BonemealCallback = fn(World<'_>, Option<Entity<'_>>, Pos, u32) -> bool;
+static BONEMEAL: OnceLock<BonemealCallback> = OnceLock::new();
+
+unsafe extern "C" fn bonemeal(
+    world: abi::WorldRef,
+    actor: abi::EntityRef,
+    position: Pos,
+    state: u32,
+) -> bool {
+    guard("bonemeal", false, || {
+        let (Some(callback), Some(world)) = (BONEMEAL.get(), World::borrowed(world)) else {
+            return false;
+        };
+        callback(world, Entity::borrowed(actor), position, state)
+    })
 }
 
 /// Vanilla Item.use, with the held stack and the look reported by this action.
@@ -1094,6 +1114,10 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_player_block_permission),
                 "moddedmc:interaction.player_block_permission",
             ),
+            InteractionExtension::Bonemeal => (
+                std::mem::offset_of!(abi::InteractionV1, on_bonemeal),
+                "moddedmc:interaction.bonemeal",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1158,6 +1182,25 @@ impl Interaction {
                 reg.reg,
                 player_block_permission,
             )
+        })
+    }
+
+    /// Register one callback for bone meal applied to vanilla blocks. True handles the
+    /// application; the server consumes one item and emits the normal growth feedback.
+    /// The actor is absent for dispensers (and when the entities interface is unavailable).
+    pub fn on_bonemeal(
+        self,
+        reg: &mut Registry<'_>,
+        callback: BonemealCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::Bonemeal)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        if BONEMEAL.set(callback).is_err() {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the extension was required; registration is live and the trampoline static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_bonemeal).read())(reg.reg, bonemeal)
         })
     }
 
@@ -1650,5 +1693,22 @@ mod tests {
             Err(RegistrationError::InvalidDefinition)
         );
         assert!(PLAYER_BLOCK_PERMISSION.get().is_none());
+    }
+
+    #[test]
+    fn previous_interaction_table_rejects_bonemeal_registration() {
+        let interaction = Interaction(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::InteractionV1, on_bonemeal),
+        });
+        let mut reg = Registry {
+            reg: std::ptr::null_mut(),
+            _call: PhantomData,
+        };
+        assert_eq!(
+            interaction.on_bonemeal(&mut reg, |_, _, _, _| true),
+            Err(RegistrationError::InvalidDefinition)
+        );
+        assert!(BONEMEAL.get().is_none());
     }
 }

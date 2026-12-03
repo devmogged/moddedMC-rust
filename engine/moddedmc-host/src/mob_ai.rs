@@ -13,7 +13,7 @@ use pumpkin_core::{
     entity::{
         EntityBase,
         ai::{
-            goal::{Controls, Goal, breed::BreedGoal},
+            goal::{Controls, Goal, breed::BreedGoal, tempt::TemptGoal},
             pathfinder::NavigatorGoal,
         },
         mob::Mob,
@@ -35,7 +35,10 @@ use pumpkin_core::{
     server::Server,
     world::World,
 };
-use pumpkin_data::{damage::DamageType, data_component_impl::IDSetContent};
+use pumpkin_data::{
+    damage::DamageType, data_component_impl::IDSetContent, entity::EntityType, item::Item,
+    tag::Taggable,
+};
 use pumpkin_util::math::vector3::Vector3;
 
 /// Resolve dynamic damage types through their runtime registry, whose keys
@@ -150,6 +153,7 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     on_hurt_final,
     on_heal,
     on_armor_wear,
+    add_vanilla_tempt,
 };
 
 pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
@@ -585,6 +589,7 @@ pub struct StagedGoal {
 pub struct TypeAi {
     replace: bool,
     goals: Vec<StagedGoal>,
+    vanilla_tempt: Vec<VanillaTempt>,
     breeding: Option<(u8, f64)>,
     hurt: Option<abi::HurtCallback>,
     hurt_final: Option<abi::HurtFinalCallback>,
@@ -596,7 +601,63 @@ pub struct TypeAi {
     target_changed: Option<abi::TargetChangedCallback>,
     use_mob: Option<abi::UseMobFn>,
     death: Option<abi::MobDeathFn>,
+    death_tick: Option<abi::MobDeathTickFn>,
     merchant_close: Option<abi::MerchantCloseFn>,
+}
+
+struct VanillaTempt {
+    item: String,
+    priority: u8,
+    speed: f64,
+    can_scare: bool,
+    items: Option<&'static [&'static Item]>,
+}
+
+impl VanillaTempt {
+    fn goal(&mut self) -> Option<TemptGoal> {
+        // Resolve once, after the custom item registry is installed. The native goal
+        // borrows the ingredient slice for the server's lifetime.
+        if self.items.is_none() {
+            let item = Item::from_registry_key(&self.item)?;
+            self.items = Some(Box::leak(Box::new([item])));
+        }
+        Some(TemptGoal::new(self.speed, self.items?, self.can_scare))
+    }
+}
+
+fn vanilla_tempt_kind(kind: &str, speed: f64) -> Option<&'static EntityType> {
+    let kind = EntityType::from_name(kind.strip_prefix("minecraft:")?)?;
+    (kind.mob && speed.is_finite() && speed > 0.0).then_some(kind)
+}
+
+unsafe extern "C" fn add_vanilla_tempt(
+    reg: Reg,
+    kind: Str,
+    item: Str,
+    priority: u8,
+    speed: f64,
+    can_scare: bool,
+) -> i32 {
+    // SAFETY: the registration and strings are borrowed for this call.
+    let (staging, kind, item) = unsafe { (native::staging(reg), kind.str(), item.str()) };
+    let Some(kind) = vanilla_tempt_kind(kind, speed) else {
+        return code::INVALID_DEFINITION;
+    };
+    if !crate::content::known_item(staging, item) {
+        return code::INVALID_DEFINITION;
+    }
+    let ai = staging
+        .mob_ai
+        .entry(kind.registry_key().to_owned())
+        .or_default();
+    ai.vanilla_tempt.push(VanillaTempt {
+        item: item.to_owned(),
+        priority,
+        speed,
+        can_scare,
+        items: None,
+    });
+    code::OK
 }
 
 static TYPES: Mutex<BTreeMap<String, TypeAi>> = Mutex::new(BTreeMap::new());
@@ -802,6 +863,35 @@ pub unsafe extern "C" fn on_death(reg: Reg, kind: Str, callback: abi::MobDeathFn
     code::OK
 }
 
+pub unsafe extern "C" fn on_death_tick(reg: Reg, kind: Str, callback: abi::MobDeathTickFn) -> i32 {
+    // SAFETY: registration is live for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.death_tick.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.death_tick = Some(callback);
+    code::OK
+}
+
+pub fn death_tick(base: &dyn EntityBase, tick: u8) {
+    let Some(callback) =
+        mobs::registered_kind(base).and_then(|kind| types().get(kind).and_then(|ai| ai.death_tick))
+    else {
+        return;
+    };
+    let world = base.get_entity().world.load_full();
+    // SAFETY: world and entity remain alive for the synchronous callback.
+    unsafe {
+        callback(
+            ptr::from_ref(world.as_ref()).cast(),
+            ptr::from_ref(&base).cast(),
+            tick,
+        );
+    }
+}
+
 pub unsafe extern "C" fn on_merchant_close(
     reg: Reg,
     kind: Str,
@@ -929,6 +1019,7 @@ pub fn register(staged: BTreeMap<String, TypeAi>) {
         let entry = types.entry(kind).or_default();
         entry.replace |= ai.replace;
         entry.goals.extend(ai.goals);
+        entry.vanilla_tempt.extend(ai.vanilla_tempt);
         entry.breeding = entry.breeding.or(ai.breeding);
         entry.hurt = entry.hurt.or(ai.hurt);
         entry.hurt_final = entry.hurt_final.or(ai.hurt_final);
@@ -940,6 +1031,7 @@ pub fn register(staged: BTreeMap<String, TypeAi>) {
         entry.target_changed = entry.target_changed.or(ai.target_changed);
         entry.use_mob = entry.use_mob.or(ai.use_mob);
         entry.death = entry.death.or(ai.death);
+        entry.death_tick = entry.death_tick.or(ai.death_tick);
         entry.merchant_close = entry.merchant_close.or(ai.merchant_close);
     }
 }
@@ -1181,6 +1273,20 @@ impl EventRwHandler<EntityDamageRejectedEvent> for DamageRejectedHandler {
 pub fn attach(entity: &Arc<dyn EntityBase>) {
     let Some(mob) = entity.get_mob() else { return };
     let Some(kind) = mobs::registered_kind(entity.as_ref()) else {
+        let goals: Vec<_> = {
+            let mut types = types();
+            types
+                .get_mut(entity.get_entity().entity_type.registry_key())
+                .into_iter()
+                .flat_map(|ai| &mut ai.vanilla_tempt)
+                .filter_map(|tempt| Some((tempt.priority, tempt.goal()?)))
+                .collect()
+        };
+        for (priority, goal) in goals {
+            mob.get_mob_entity()
+                .goals_selector
+                .add_managed_goal(priority, Box::new(goal));
+        }
         return;
     };
     let me = mob.get_mob_entity();
@@ -1207,6 +1313,35 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
             &me.target_selector
         };
         selector.add_managed_goal(goal.priority, Box::new(ModGoal(goal)));
+    }
+}
+
+#[cfg(test)]
+mod vanilla_tempt_tests {
+    use super::*;
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn vanilla_tempt_validates_kind_and_speed_and_resolves_exact_item() {
+        assert_eq!(
+            vanilla_tempt_kind("minecraft:rabbit", 1.0),
+            Some(&EntityType::RABBIT)
+        );
+        assert!(vanilla_tempt_kind("minecraft:item", 1.0).is_none());
+        assert!(vanilla_tempt_kind("alexsmobs:rabbit", 1.0).is_none());
+        assert!(vanilla_tempt_kind("minecraft:rabbit", f64::NAN).is_none());
+        let mut tempt = VanillaTempt {
+            item: "minecraft:stick".into(),
+            priority: 3,
+            speed: 1.0,
+            can_scare: false,
+            items: None,
+        };
+        assert!(tempt.goal().is_some());
+        let items = tempt.items.unwrap();
+        assert_eq!(items[0].id, Item::STICK.id);
+        assert!(tempt.goal().is_some());
+        assert!(std::ptr::eq(items, tempt.items.unwrap()));
     }
 }
 
