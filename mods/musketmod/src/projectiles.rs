@@ -219,8 +219,12 @@ pub fn fire(
         0.8,
         1.5,
     );
-    host.effects
-        .particles(world, "minecraft:smoke", origin, [0.15; 3], 0.04, 12);
+    // A zero-count vanilla particle packet uses its offset as a velocity
+    // vector (scaled by speed), rather than spawning a Gaussian cloud.
+    for (position, velocity) in ballistics::muzzle_puffs(Vec3(origin), direction, &mut seed) {
+        host.effects
+            .particles(world, "minecraft:poof", position.0, velocity.0, 1.0, 0);
+    }
     Some(())
 }
 

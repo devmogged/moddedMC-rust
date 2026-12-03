@@ -17,6 +17,8 @@ Implemented in code:
 
 Server configuration: edit the upstream-style `key = value` settings in `<server>/config/musketmod/musketmod.txt` and restart. The file is created with the 1.5.4 defaults for all 32 saved gameplay keys; missing or invalid entries fall back independently. The live gun profiles, reload timing, durability, bayonet attributes, Power, range, headshot damage and PvP multiplier use these settings. Mob equipment and dispenser settings feed their existing pure rules; scope zoom is loaded for future client support. `alwaysAim` is client-only and not saved by the source configuration.
 
+Successful player shots emit the ten forward-moving poof particles from `GunItem.java:436-445`, including the biased distance, position jitter and distance-dependent velocity. The plume starts at eye height because the host does not expose the dominant arm needed for the hand-specific offset in `GunItem.java:118-129`.
+
 Remaining parity:
 - Full-inventory atomic cartridge debit remains unavailable; partial reloads now preserve completed stages through the timed-use callback but consume cartridges from the other hand only. Source reload audio and exact final cocking animation remain incomplete.
 - Player damage uses the host's effective PvP and friendly-fire query and the configured PvP multiplier; non-PvP damage uses native team admission.
