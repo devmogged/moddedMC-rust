@@ -75,6 +75,10 @@ public final class RiderSeats {
                 ? Math.toDegrees(Math.atan2(-anchor.up().x, anchor.up().y)) : 0;
         String path = model.getPath();
         if (!path.endsWith("_display")) return null;
+        if (path.equals("raevyx_display")) {
+            bank = Mth.lerp(delta, tag.getFloatOr("moddedmc:rig_bank_previous", 0),
+                    tag.getFloatOr("moddedmc:rig_bank", 0));
+        }
         Vec3 up = anchor != null && fresh(anchor.tick(), mount.tickCount, anchor.maxAge())
                 ? toWorld(anchor.up(), Mth.rotLerp(delta, mount.yRotO, mount.getYRot())) : null;
         return new CameraRig(path.substring(0, path.length() - "_display".length()),

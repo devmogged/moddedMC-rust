@@ -63,6 +63,7 @@ struct Rig {
     equipment: u8,
     pitch_key: Option<bool>,
     dive_hold: Option<u8>,
+    bank: Option<[f32; 2]>,
 }
 
 struct Pose {
@@ -267,6 +268,7 @@ struct RigLink {
     dying: bool,
     pitch_key: Option<bool>,
     dive_hold: Option<u8>,
+    bank: Option<[f32; 2]>,
 }
 
 fn body_stack(
@@ -316,6 +318,13 @@ fn body_stack(
             "moddedmc:rig_dive_hold".to_owned(),
             Value::Int(i32::from(hold)),
         );
+    }
+    if let Some([previous, current]) = link.bank {
+        custom.insert(
+            "moddedmc:rig_bank_previous".to_owned(),
+            Value::Float(previous),
+        );
+        custom.insert("moddedmc:rig_bank".to_owned(), Value::Float(current));
     }
     if let Some(texture) = appearance.texture(species) {
         custom.insert("moddedmc:rig_texture".to_owned(), Value::String(texture));
@@ -660,6 +669,7 @@ fn draw(
         mount: mount_id,
         dying: false,
         pitch_key: (species == "raevyx").then(|| crate::combat_raevyx::rider_key_pitch(mob)),
+        bank: (species == "raevyx").then(|| crate::combat::raevyx_bank_sample(mob)),
         dive_hold: (species == "raevyx")
             .then(|| crate::rider_flight::dive_hold(mob.id(), tick_count())),
     };
@@ -701,6 +711,7 @@ fn draw(
                 || rig.equipment != equipment
                 || rig.pitch_key != link.pitch_key
                 || rig.dive_hold != link.dive_hold
+                || rig.bank != link.bank
                 || rig.hidden != hidden)
                 && displays.set_item(
                     world,
@@ -716,6 +727,7 @@ fn draw(
                 rig.equipment = equipment;
                 rig.pitch_key = link.pitch_key;
                 rig.dive_hold = link.dive_hold;
+                rig.bank = link.bank;
             }
             if species_changed {
                 // A juvenile Cindervane has one display; its adult has five.
@@ -756,6 +768,7 @@ fn draw(
                                 rig.equipment = equipment;
                                 rig.pitch_key = link.pitch_key;
                                 rig.dive_hold = link.dive_hold;
+                                rig.bank = link.bank;
                             }
                         }
                         rig.frames[i] = description;
@@ -806,6 +819,7 @@ fn draw(
                 equipment,
                 pitch_key: link.pitch_key,
                 dive_hold: link.dive_hold,
+                bank: link.bank,
             });
             true
         }
@@ -956,6 +970,7 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
         dying: true,
         pitch_key: None,
         dive_hold: None,
+        bank: None,
     };
     let appearance = rig
         .appearance
@@ -1138,6 +1153,7 @@ mod tests {
                 dying: false,
                 pitch_key: Some(true),
                 dive_hold: Some(42),
+                bank: Some([10.0, 20.0]),
             },
             false,
             3,
@@ -1158,6 +1174,8 @@ mod tests {
         assert_eq!(custom["moddedmc:rig_equipment"], Value::Int(3));
         assert_eq!(custom["moddedmc:rig_pitch_key"], Value::Byte(1));
         assert_eq!(custom["moddedmc:rig_dive_hold"], Value::Int(42));
+        assert_eq!(custom["moddedmc:rig_bank_previous"], Value::Float(10.0));
+        assert_eq!(custom["moddedmc:rig_bank"], Value::Float(20.0));
     }
 
     #[test]
