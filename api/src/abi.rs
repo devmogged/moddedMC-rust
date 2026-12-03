@@ -2483,6 +2483,16 @@ pub const MAX_STACK_DATA: usize = 1024;
 
 pub const ITEM_STACKS: &str = "moddedmc:item_stacks";
 
+pub const JOURNALED_GROUND_TAKE: &str = "moddedmc:journaled_ground_take";
+
+#[repr(C)]
+pub struct JournaledGroundTakeV1 {
+    pub size: usize,
+    /// Debit one item from the exact entity stack and credit a registered
+    /// saved-data key whose current stack equals the destination preimage.
+    pub take_one: unsafe extern "C" fn(EntityRef, u64, Str, Str) -> bool,
+}
+
 /// Longest saved stack the host accepts.
 pub const MAX_STACK_BYTES: usize = 64 * 1024;
 

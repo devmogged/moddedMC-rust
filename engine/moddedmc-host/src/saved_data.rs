@@ -1903,7 +1903,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "journaling not wired yet"]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn ground_take_replays_once_after_restart() -> std::io::Result<()> {
         let root = std::env::temp_dir().join(format!("mmc-ground-take-{}", Uuid::new_v4()));
@@ -1916,6 +1915,7 @@ mod tests {
         let mut record = NbtCompound::new();
         record.put_uuid("UUID", id);
         record.put_string("id", "minecraft:item".into());
+        record.put_short("PickupDelay", 0);
         record.put_compound("Item", stack);
         let image = crate::menu_checkpoint::transfer::entity::encode("", id, &record).unwrap();
         let mut disk = DiskImages {
@@ -1924,23 +1924,12 @@ mod tests {
             ..DiskImages::default()
         };
         persist(&path, &HashMap::from([(owner.into(), Vec::new())]))?;
-        let transfer = Transfer {
-            id: Uuid::new_v4(),
-            edits: vec![
-                TransferEdit {
-                    target: target.clone(),
-                    before: Some(image),
-                    after: None,
-                },
-                TransferEdit {
-                    target: Target::Archive(owner.into()),
-                    before: Some(Vec::new()),
-                    after: Some(single.clone()),
-                },
-            ],
-        };
+        let (transfer, remaining) =
+            crate::stacks::ground_take_transfer("", id, &record, owner.into(), &single, &[])
+                .unwrap();
+        assert!(remaining.is_empty());
         assert_eq!(
-            super::commit_persisted_archive_transfer(&path, &transfer, &mut disk),
+            crate::stacks::commit_ground_take(&path, &transfer, &mut disk),
             TransferOutcome::CommittedPending(ReplayError::Unavailable)
         );
         assert_eq!(disk.writes, 0);
