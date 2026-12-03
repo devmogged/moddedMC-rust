@@ -687,6 +687,7 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_pre_mine), 248);
         assert_eq!(offset_of!(InteractionV1, on_pre_attack), 256);
         assert_eq!(offset_of!(InteractionV1, compare_hand_block), 264);
+        assert_eq!(offset_of!(InteractionV1, stack_write_journaled), 272);
         assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
         assert_eq!(
             offset_of!(EquippedArchiveTransactionV1, compare_item_use),
@@ -2130,6 +2131,15 @@ pub struct InteractionV1 {
         expected: Str,
         replacement: Str,
         cell: *const ContentEntityEdit,
+    ) -> bool,
+    /// Durable replacement of the active borrowed hand and a saved-data owner.
+    pub stack_write_journaled: unsafe extern "C" fn(
+        world: WorldRef,
+        player: EntityRef,
+        stack: StackRef,
+        expected: Str,
+        replacement: Str,
+        archive: *const OutputArchiveEdit,
     ) -> bool,
 }
 
