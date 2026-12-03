@@ -140,6 +140,9 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
     let Some((_, _, _, _, two_handed)) = gun(ctx.item) else {
         return ItemUseResult::Pass;
     };
+    if ctx.phase == ItemUseStagePhase::Tick {
+        return ItemUseResult::Handled;
+    }
     let Some(player) = ctx.player else {
         return ItemUseResult::Handled;
     };
@@ -157,7 +160,8 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
             .ok()
             .and_then(|root| stack_id(&root))
     });
-    if !ctx.main_hand
+    if ctx.phase == ItemUseStagePhase::Start
+        && !ctx.main_hand
         && other_id
             .as_deref()
             .and_then(gun)
@@ -173,34 +177,33 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
     }
     let loaded = state == ReloadState::Loaded;
     // Only a one-handed gun permits the offhand pistol to take priority.
-    if ctx.main_hand
+    if ctx.phase == ItemUseStagePhase::Start
+        && ctx.main_hand
         && !loaded
         && !*two_handed
         && other_id.as_deref() == Some("musketmod:pistol")
         && reload_state(ctx.other_hand.data().as_deref()) == ReloadState::Loaded
     {
-        if matches!(ctx.phase, ItemUseStagePhase::Start) {
-            let nbt = ctx
-                .other_hand
-                .read()
-                .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
-            let power = nbt
-                .as_ref()
-                .map_or(0, |v| reload::enchantment_level(v, "minecraft:power"));
-            let flame = nbt
-                .as_ref()
-                .is_some_and(|v| reload::enchantment_level(v, "minecraft:flame") > 0);
-            if let Some(profile) = ballistics::profile("pistol") {
-                projectiles::fire(
-                    ctx.world,
-                    player,
-                    &mut ctx.other_hand,
-                    profile,
-                    power,
-                    flame,
-                    ctx.creative,
-                );
-            }
+        let nbt = ctx
+            .other_hand
+            .read()
+            .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
+        let power = nbt
+            .as_ref()
+            .map_or(0, |v| reload::enchantment_level(v, "minecraft:power"));
+        let flame = nbt
+            .as_ref()
+            .is_some_and(|v| reload::enchantment_level(v, "minecraft:flame") > 0);
+        if let Some(profile) = ballistics::profile("pistol") {
+            projectiles::fire(
+                ctx.world,
+                player,
+                &mut ctx.other_hand,
+                profile,
+                power,
+                flame,
+                ctx.creative,
+            );
         }
         return ItemUseResult::Handled;
     }
