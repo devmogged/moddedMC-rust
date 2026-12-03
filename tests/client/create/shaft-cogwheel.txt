@@ -14,9 +14,8 @@ cmd setblock 1 150 0 create:cogwheel[axis=x,waterlogged=false]
 tick 10
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-client teleport {"pos":[0.5,150,-3.5]}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":15.6}
 client-step 10 wait_ticks {"ticks":10}
-client look_at {"pos":[0.5,150.5,0.5]}
 # RELAYS registers dry x-axis at state index 2 (y dry/wet first).
 client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/display/shaft/2"}
 client assert_model {"pos":[1,150,0],"expected":"create:moddedmc/display/cogwheel/2"}

@@ -7,7 +7,8 @@ Never use the owner's game directory, launcher, account or global input.
 
 ## First acceptance slice
 
-These are initial scenarios pending graphical execution with parts A and B.
+These scenarios target the merged part A protocol and part B runner.
+Graphical execution and visual review are still required.
 They do not mark any checklist entry or visual parity claim as passed.
 
 | Scenario | Subject mods | Required observation |
@@ -37,7 +38,7 @@ The runner uses the offline name `TestClient`. `client-step` advances the
 server concurrently with the requested client operation; `assert_result`
 checks the last wire observation (successive assertions retain that result).
 `timeout_ms` is runner metadata, not a command argument. The command and
-all scenarios still need execution against the merged runner.
+scenarios still need execution against the merged runner.
 
 ## Model regression fixture (Windows x64)
 
