@@ -1383,7 +1383,9 @@ mod tests {
         let mut nbt = NbtCompound::new();
         before.write_nbt(&mut nbt).unwrap();
         let storage = death_player_storage(&root);
-        storage.save_menu_snapshot(&player, None, nbt.clone()).unwrap();
+        storage
+            .save_menu_snapshot(&player, None, nbt.clone())
+            .unwrap();
         let mut after = before;
         after.cursor = ItemStack::EMPTY.clone();
         after.revision += 1;
