@@ -256,18 +256,22 @@ fn commit_vanilla(
     }
 }
 
-pub static FLUID_WORLD: abi::FluidWorldV1Flow = abi::FluidWorldV1Flow {
-    base: abi::FluidWorldV1TickControl {
-        base: abi::FluidWorldV1 {
-            size: size_of::<abi::FluidWorldV1Flow>(),
-            inspect,
-            schedule_tick,
-            would_regenerate_source,
-            water_evaporates,
+pub static FLUID_WORLD: abi::FluidWorldV1Registration = abi::FluidWorldV1Registration {
+    base: abi::FluidWorldV1Flow {
+        base: abi::FluidWorldV1TickControl {
+            base: abi::FluidWorldV1 {
+                size: size_of::<abi::FluidWorldV1Registration>(),
+                inspect,
+                schedule_tick,
+                would_regenerate_source,
+                water_evaporates,
+            },
+            clear_ticks,
         },
-        clear_ticks,
+        velocity,
     },
-    velocity,
+    register_pair: crate::content::register_fluid_pair,
+    identity: crate::content::fluid_identity,
 };
 
 unsafe extern "C" fn velocity(raw: WorldRef, pos: Pos, out: *mut abi::Vec3) -> bool {

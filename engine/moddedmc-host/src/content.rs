@@ -1178,6 +1178,7 @@ pub struct ItemRegistration {
     max_damage: Option<u16>,
     components: Vec<(DataComponent, Box<dyn DataComponentImpl>)>,
     bucket_mob: Option<String>,
+    fluid_pair: Option<FluidIdentity>,
     egg_mob: Option<String>,
     arrow: Option<ArrowRegistration>,
     crafting_remainder: Option<String>,
@@ -2280,6 +2281,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         max_damage: None,
         components: Vec::new(),
         bucket_mob: None,
+        fluid_pair: None,
         egg_mob: None,
         arrow: None,
         crafting_remainder: None,
@@ -2519,6 +2521,124 @@ unsafe extern "C" fn bind_fish_bucket(reg: Reg, item: Str, mob: Str) -> i32 {
     }
     entry.bucket_mob = Some(mob.to_owned());
     code::OK
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct FluidIdentity {
+    source: String,
+    flowing: String,
+    bucket: String,
+}
+
+impl FluidIdentity {
+    fn new(source: &str, flowing: &str, bucket: &str) -> Option<Self> {
+        let (namespace, _) = bucket.split_once(':')?;
+        if source == flowing
+            || ![source, flowing, bucket].into_iter().all(crate::valid_id)
+            || ![source, flowing]
+                .into_iter()
+                .all(|id| id.split_once(':').is_some_and(|(ns, _)| ns == namespace))
+        {
+            return None;
+        }
+        Some(Self {
+            source: source.into(),
+            flowing: flowing.into(),
+            bucket: bucket.into(),
+        })
+    }
+
+    fn matches(&self, id: &str, by_bucket: bool) -> bool {
+        if by_bucket {
+            self.bucket == id
+        } else {
+            self.source == id || self.flowing == id
+        }
+    }
+
+    fn conflicts(&self, other: &Self) -> bool {
+        self.matches(&other.source, false)
+            || self.matches(&other.flowing, false)
+            || self.matches(&other.bucket, true)
+    }
+}
+
+static FLUID_IDENTITIES: OnceLock<Vec<FluidIdentity>> = OnceLock::new();
+
+pub(crate) unsafe extern "C" fn register_fluid_pair(
+    reg: Reg,
+    source: Str,
+    flowing: Str,
+    bucket: Str,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registrar and identifiers are borrowed for this call.
+    let (staging, source, flowing, bucket) = unsafe {
+        (
+            native::staging(reg),
+            source.str(),
+            flowing.str(),
+            bucket.str(),
+        )
+    };
+    let Some(pair) = FluidIdentity::new(source, flowing, bucket) else {
+        return code::INVALID_DEFINITION;
+    };
+    let pending = lock(&PENDING);
+    if staging
+        .content_items
+        .iter()
+        .chain(pending.items.iter().map(|(_, item)| item))
+        .filter_map(|item| item.fluid_pair.as_ref())
+        .any(|other| other.conflicts(&pair))
+    {
+        return code::DUPLICATE_ID;
+    }
+    let Some(item) = staging
+        .content_items
+        .iter_mut()
+        .find(|item| item.id == bucket)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    item.fluid_pair = Some(pair);
+    code::OK
+}
+
+pub(crate) unsafe extern "C" fn fluid_identity(id: Str, by_bucket: bool, out: Sink) -> bool {
+    // SAFETY: the identifier is borrowed for this call.
+    let id = unsafe { id.str() };
+    let Some(pair) = FLUID_IDENTITIES
+        .get()
+        .and_then(|pairs| pairs.iter().find(|pair| pair.matches(id, by_bucket)))
+    else {
+        return false;
+    };
+    for (key, value) in [(0, &pair.source), (1, &pair.flowing), (2, &pair.bucket)] {
+        // SAFETY: the sink and string are borrowed for this synchronous call.
+        unsafe { (out.put)(out.ctx, key, Str::from(value.as_str())) };
+    }
+    true
+}
+
+#[test]
+fn fluid_identity_rejects_alias_collisions_and_matches_both_variants() {
+    let Some(pair) = FluidIdentity::new("test:oil", "test:flowing_oil", "test:oil_bucket") else {
+        panic!("valid fluid pair");
+    };
+    assert!(pair.matches("test:oil", false));
+    assert!(pair.matches("test:flowing_oil", false));
+    assert!(pair.matches("test:oil_bucket", true));
+    assert!(!pair.matches("test:oil_bucket", false));
+    assert!(FluidIdentity::new("test:oil", "test:oil", "test:oil_bucket").is_none());
+    assert!(FluidIdentity::new("other:oil", "test:flowing_oil", "test:oil_bucket").is_none());
+    let Some(other) = FluidIdentity::new("test:flowing_oil", "test:other", "test:other_bucket")
+    else {
+        panic!("valid overlapping fluid pair");
+    };
+    assert!(pair.conflicts(&other));
 }
 
 #[derive(Default)]
@@ -3379,6 +3499,10 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         .iter_mut()
         .filter_map(|(_, item)| item.arrow.take().map(|arrow| (item.id.clone(), arrow)))
         .collect();
+    let fluid_identities = items
+        .iter_mut()
+        .filter_map(|(_, item)| item.fluid_pair.take())
+        .collect();
     let (item_definitions, item_assets) = split_items(items);
     let registry = open_registry(path, &mut blocks, &item_definitions)?;
     for item in &item_assets {
@@ -3451,6 +3575,9 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         });
     }
     registry.install()?;
+    if FLUID_IDENTITIES.set(fluid_identities).is_err() {
+        return Err(io::Error::other("fluid identities already installed"));
+    }
     install_fish_buckets(fish_buckets)?;
     install_spawn_eggs(spawn_eggs)?;
     install_arrow_ammo(arrow_ammo)?;

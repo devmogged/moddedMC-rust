@@ -3,6 +3,81 @@
 use crate::{InterfaceUnavailable, Pos, abi, content::World, require_interface};
 
 #[derive(Clone, Copy)]
+pub struct FluidRegistration(&'static abi::FluidWorldV1Registration);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FluidIdentity {
+    pub source: String,
+    pub flowing: String,
+    pub bucket: String,
+}
+
+pub fn require_registration() -> Result<FluidRegistration, InterfaceUnavailable> {
+    // SAFETY: this is the appended registration table for moddedmc:fluid_world v1.
+    unsafe { require_interface::<abi::FluidWorldV1Registration>(abi::FLUID_WORLD, 1) }
+        .map(FluidRegistration)
+}
+
+impl FluidRegistration {
+    /// Declare a fluid pair for a previously staged filled bucket. This does not install
+    /// world fluid states or bucket interactions.
+    pub fn register_pair(
+        self,
+        reg: &mut crate::Registry<'_>,
+        source: &str,
+        flowing: &str,
+        bucket: &str,
+    ) -> Result<(), crate::RegistrationError> {
+        // SAFETY: the registrar and names are borrowed for this call.
+        crate::RegistrationError::from_code(unsafe {
+            (self.0.register_pair)(
+                reg.reg,
+                abi::Str::from(source),
+                abi::Str::from(flowing),
+                abi::Str::from(bucket),
+            )
+        })
+    }
+
+    pub fn by_fluid(self, id: &str) -> Option<FluidIdentity> {
+        self.identity(id, false)
+    }
+
+    pub fn by_bucket(self, id: &str) -> Option<FluidIdentity> {
+        self.identity(id, true)
+    }
+
+    fn identity(self, id: &str, by_bucket: bool) -> Option<FluidIdentity> {
+        let mut values = [String::new(), String::new(), String::new()];
+        let sink = abi::Sink {
+            ctx: (&raw mut values).cast(),
+            put: collect_identity,
+        };
+        // SAFETY: the id and sink context are borrowed for this call.
+        if !unsafe { (self.0.identity)(abi::Str::from(id), by_bucket, sink) } {
+            return None;
+        }
+        let [source, flowing, bucket] = values;
+        Some(FluidIdentity {
+            source,
+            flowing,
+            bucket,
+        })
+    }
+}
+
+unsafe extern "C" fn collect_identity(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+    // SAFETY: the caller supplies the borrowed array and string for this synchronous sink.
+    let (values, value) = unsafe { (&mut *ctx.cast::<[String; 3]>(), value.str()) };
+    if let Some(slot) = usize::try_from(key)
+        .ok()
+        .and_then(|index| values.get_mut(index))
+    {
+        *slot = value.to_owned();
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct FluidWorld {
     base: &'static abi::FluidWorldV1,
     tick_control: Option<&'static abi::FluidWorldV1TickControl>,
