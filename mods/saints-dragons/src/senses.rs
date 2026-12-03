@@ -882,9 +882,13 @@ fn vision_tick(world: World<'_>, mob: Entity<'_>, name: &str, now: u64, sleeping
     if sleeping {
         return;
     }
-    let (Some(entities), Some(ai), Some(body), Some(origin)) =
-        (ENTITIES.get(), MOB_AI.get(), mob.body(), eye(mob))
-    else {
+    let (Some(entities), Some(ai), Some(body), Some(origin), Some(view)) = (
+        ENTITIES.get(),
+        MOB_AI.get(),
+        mob.body(),
+        eye(mob),
+        mob.view(),
+    ) else {
         return;
     };
     let profile = Vision::for_species(name);
@@ -914,21 +918,21 @@ fn vision_tick(world: World<'_>, mob: Entity<'_>, name: &str, now: u64, sleeping
                     }
                     let b = target.body()?;
                     let center = std::array::from_fn(|i| (b.min[i] + b.max[i]) * 0.5);
-                    let d = distance(origin, center);
-                    (d <= profile.range).then_some((
+                    let target_view = target.view()?;
+                    vision_candidate(
                         id,
-                        target.view()?.kind & ENTITY_PLAYER == 0,
-                        d,
-                    ))
+                        target_view.kind & ENTITY_PLAYER != 0,
+                        origin,
+                        center,
+                        view.position,
+                        target_view.position,
+                        profile.range,
+                    )
                 })
                 .flatten()
         })
         .collect();
-    candidates.sort_by(|a, b| {
-        a.1.cmp(&b.1)
-            .then_with(|| a.2.total_cmp(&b.2))
-            .then_with(|| a.0.cmp(&b.0))
-    });
+    sort_vision_candidates(&mut candidates);
     let priority = candidates.len().min(2);
     let rest = candidates.len() - priority;
     let count = rest.min(8 - priority);
@@ -944,6 +948,28 @@ fn vision_tick(world: World<'_>, mob: Entity<'_>, name: &str, now: u64, sleeping
             sample_contact(world, mob, target, now, profile)
         });
     }
+}
+
+// DragonVision.tick filters by eye-to-box distance but ranks by entity position.
+fn vision_candidate(
+    id: i32,
+    player: bool,
+    eye: [f64; 3],
+    center: [f64; 3],
+    dragon_position: [f64; 3],
+    target_position: [f64; 3],
+    range: f64,
+) -> Option<(i32, bool, f64)> {
+    (flight::length_squared(flight::offset(center, eye)) <= range * range).then_some((
+        id,
+        !player,
+        flight::length_squared(flight::offset(target_position, dragon_position)),
+    ))
+}
+
+fn sort_vision_candidates(candidates: &mut [(i32, bool, f64)]) {
+    // Stable sort preserves the query's order for exact distance ties.
+    candidates.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.2.total_cmp(&b.2)));
 }
 
 fn sample_projectiles(world: World<'_>, mob: Entity<'_>, profile: Vision, now: u64) {
@@ -2186,24 +2212,31 @@ pub fn rescue_supported(name: &str) -> bool {
     rescue_profile(name).is_some()
 }
 
-fn rescue_eligible(world: World<'_>, mob: Entity<'_>) -> bool {
-    let blocked = match MOBS.get().and_then(|m| m.kind(mob)) {
-        Some("saintsdragons:raevyx") => crate::combat_raevyx::rescue_blocked(mob),
-        Some("saintsdragons:ignivorus") => crate::combat_ignivorus::rescue_blocked(mob),
-        Some("saintsdragons:volitans") => crate::combat_volitans::rescue_blocked(mob),
+// canRespond uses canTakeoff, not the combat AI's launch corridor check.
+fn rescue_launch_eligible(kind: &str, grounded: bool, aerial: bool, lava: bool) -> bool {
+    aerial || grounded || (kind == "saintsdragons:volitans" && lava)
+}
+
+fn rescue_eligible(mob: Entity<'_>) -> bool {
+    let Some(kind) = MOBS.get().and_then(|m| m.kind(mob)) else {
+        return false;
+    };
+    let blocked = match kind {
+        "saintsdragons:raevyx" => crate::combat_raevyx::rescue_blocked(mob),
+        "saintsdragons:ignivorus" => crate::combat_ignivorus::rescue_blocked(mob),
+        "saintsdragons:volitans" => crate::combat_volitans::rescue_blocked(mob),
         _ => crate::combat::active_attack(mob).is_some() || crate::combat::flexing(mob),
     };
+    let (water, submerged, lava) = mob.water_contact().unwrap_or_default();
     free(mob)
+        && rescue_supported(kind.trim_start_matches("saintsdragons:"))
         && taming::rescue_eligible(mob)
         && mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER == 0
-        && !mob.water_contact().is_some_and(|(wet, _, _)| wet)
+        && !water
+        && !submerged
         && !blocked
         && mob.view().is_some_and(|v| {
-            if v.on_ground {
-                crate::combat::air::takeoff_clear(world, mob, v)
-            } else {
-                flight::active(mob.id())
-            }
+            rescue_launch_eligible(kind, v.on_ground, flight::active(mob.id()), lava)
         })
 }
 
@@ -2308,7 +2341,7 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             };
             let d = distance(view.position, p.position);
             if phase == goal_phase::CAN_START {
-                if !rescue_eligible(world, mob) || d > 256.0 || !dangerous_fall(world, player) {
+                if !rescue_eligible(mob) || d > 256.0 || !dangerous_fall(world, player) {
                     return false;
                 }
                 let better = entities
@@ -2323,12 +2356,7 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     .any(|other| {
                         entities
                             .with_entity(world, other, |e| {
-                                if taming::owner(e) != Some(owner)
-                                    || !rescue_eligible(world, e)
-                                    || !mobs.kind(e).is_some_and(|k| {
-                                        rescue_supported(k.trim_start_matches("saintsdragons:"))
-                                    })
-                                {
+                                if taming::owner(e) != Some(owner) || !rescue_eligible(e) {
                                     return false;
                                 }
                                 e.view().is_some_and(|v| {
@@ -2429,6 +2457,48 @@ fn catch_intersects(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rescue_launch_accepts_ground_or_aerial_and_volitans_lava() {
+        for kind in [
+            "saintsdragons:raevyx",
+            "saintsdragons:cindervane",
+            "saintsdragons:ignivorus",
+            "saintsdragons:volitans",
+        ] {
+            assert!(rescue_launch_eligible(kind, true, false, false));
+            assert!(rescue_launch_eligible(kind, false, true, false));
+            assert!(!rescue_launch_eligible(kind, false, false, false));
+            assert_eq!(
+                rescue_launch_eligible(kind, false, false, true),
+                kind == "saintsdragons:volitans"
+            );
+        }
+    }
+
+    #[test]
+    fn vision_scan_prioritizes_players_by_feet_distance_with_stable_ties() {
+        let dragon = [0.0, 0.0, 0.0];
+        let eye = [0.0, 6.0, 0.0];
+        let candidate = |id, player, feet, center| {
+            vision_candidate(id, player, eye, center, dragon, feet, 10.0)
+        };
+        let mut candidates: Vec<_> = [
+            candidate(8, true, [3.0, 5.0, 0.0], [3.0, 6.0, 0.0]),
+            candidate(9, true, [3.0, 0.0, 0.0], [3.0, 1.0, 0.0]),
+            candidate(2, true, [-3.0, 0.0, 0.0], [-3.0, 1.0, 0.0]),
+            candidate(1, false, [1.0, 0.0, 0.0], [1.0, 5.0, 0.0]),
+            candidate(3, true, [0.0, 0.0, 0.0], [0.0, 17.0, 0.0]),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        sort_vision_candidates(&mut candidates);
+        assert_eq!(
+            candidates.iter().map(|c| c.0).collect::<Vec<_>>(),
+            vec![9, 2, 8, 1]
+        );
+    }
 
     #[test]
     fn rescue_catch_requires_actual_overlap() {
