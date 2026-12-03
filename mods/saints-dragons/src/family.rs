@@ -61,7 +61,7 @@ pub(crate) fn spawned(
         }
         return true;
     }
-    crate::appearance::ensure(mob, name, world.dimension_id() == Some("minecraft:the_end"));
+    crate::appearance::ensure(world, mob, name);
     if name == "raevyx" {
         mob.set_air_supply(crate::roster::RAEVYX_MAX_AIR);
     }

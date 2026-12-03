@@ -1,15 +1,20 @@
 //! Saint's Dragons variant definitions and weighted spawn selection.
+use moddedmc_api::{abi::Pos, content::World};
 use serde::Deserialize;
-use std::{collections::BTreeMap, sync::LazyLock};
+use std::{
+    collections::BTreeMap,
+    sync::{LazyLock, Mutex, PoisonError},
+};
 
 const DEFAULT: &str = "saintsdragons:default";
 pub(crate) type Registry = BTreeMap<String, Vec<Variant>>;
 
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct Variant {
+    #[serde(default)]
     pub(crate) id: String,
     name: String,
-    weight: u32,
+    weight: i32,
     #[serde(default)]
     allowed_biomes: Biomes,
     #[serde(default)]
@@ -55,7 +60,9 @@ impl Default for Altitude {
 
 #[derive(Deserialize)]
 struct File {
-    variants: Vec<Variant>,
+    #[serde(default)]
+    dragon: Option<String>,
+    variants: Vec<serde_json::Value>,
 }
 
 macro_rules! bundled {
@@ -78,11 +85,137 @@ pub(crate) static DEFAULTS: LazyLock<Registry> = LazyLock::new(|| {
     .into_iter()
     .map(|(id, source)| {
         let file: File = serde_json::from_str(source).expect("bundled dragon variants");
-        assert!(file.variants.iter().all(|v| !v.name.trim().is_empty()));
-        (id.to_owned(), file.variants)
+        let entries = file
+            .variants
+            .into_iter()
+            .map(|entry| parse_variant("saintsdragons", entry).expect("bundled dragon variant"))
+            .collect();
+        (id.to_owned(), entries)
     })
     .collect()
 });
+
+// Resource locations without a namespace use the caller's default, just as in Java.
+fn resource_id(namespace: &str, value: &str) -> Option<String> {
+    let (namespace, path) = value.split_once(':').unwrap_or((namespace, value));
+    if namespace.is_empty()
+        || path.is_empty()
+        || !namespace
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b))
+        || !path
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-/".contains(&b))
+    {
+        return None;
+    }
+    Some(format!("{namespace}:{path}"))
+}
+
+fn parse_variant(namespace: &str, value: serde_json::Value) -> Option<Variant> {
+    let explicit = value.get("id").is_some();
+    let mut variant: Variant = serde_json::from_value(value).ok()?;
+    if variant.name.trim().is_empty() || variant.weight < 0 {
+        return None;
+    }
+    variant.id = if explicit {
+        resource_id("minecraft", &variant.id)?
+    } else {
+        resource_id(namespace, &variant.name)?
+    };
+    for restriction in [&mut variant.allowed_biomes, &mut variant.banned_biomes] {
+        for id in restriction.biome.iter_mut().chain(&mut restriction.tag) {
+            *id = resource_id("minecraft", id)?;
+        }
+    }
+    Some(variant)
+}
+
+// Vanilla supplies only the highest priority file for each resource ID. Java then
+// overlays its entries by variant ID on the code defaults, preserving their order.
+fn overlay(registry: &mut Registry, id: &str, bytes: &[u8]) -> Option<()> {
+    let (namespace, path) = id.split_once(':')?;
+    let path = path
+        .strip_prefix("dragon_variants/")?
+        .strip_suffix(".json")?;
+    let file: File = serde_json::from_slice(bytes).ok()?;
+    let dragon = if let Some(dragon) = file.dragon {
+        resource_id(namespace, &dragon)?
+    } else {
+        let own = resource_id(namespace, path)?;
+        let legacy = resource_id("saintsdragons", path)?;
+        if !DEFAULTS.contains_key(&own) && DEFAULTS.contains_key(&legacy) {
+            legacy
+        } else {
+            own
+        }
+    };
+    for value in file.variants {
+        let variant = parse_variant(namespace, value)?;
+        let entries = registry.entry(dragon.clone()).or_insert_with(|| {
+            vec![Variant {
+                id: DEFAULT.to_owned(),
+                name: "default".to_owned(),
+                weight: 100,
+                allowed_biomes: Biomes::default(),
+                banned_biomes: Biomes::default(),
+                altitude: Altitude::default(),
+            }]
+        });
+        if let Some(existing) = entries.iter_mut().find(|v| v.id == variant.id) {
+            *existing = variant;
+        } else {
+            entries.push(variant);
+        }
+    }
+    Some(())
+}
+
+static LOADED: Mutex<Option<(u64, Registry)>> = Mutex::new(None);
+
+fn refresh(
+    cache: &mut Option<(u64, Registry)>,
+    generation: u64,
+    read: impl FnOnce() -> Option<Registry>,
+) {
+    if generation != 0
+        && cache.as_ref().is_none_or(|(old, _)| *old != generation)
+        && let Some(registry) = read()
+    {
+        *cache = Some((generation, registry));
+    }
+}
+
+pub(crate) fn spawn(species: &str, world: World<'_>, pos: Pos) -> String {
+    let mut cache = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(resources) = crate::RESOURCES.get() {
+        refresh(&mut cache, resources.generation(), || {
+            let mut ids = resources.list("dragon_variants")?;
+            ids.sort_unstable();
+            let mut registry = DEFAULTS.clone();
+            for id in ids.into_iter().filter(|id| id.ends_with(".json")) {
+                if resources
+                    .read(&id)
+                    .and_then(|bytes| overlay(&mut registry, &id, &bytes))
+                    .is_none()
+                {
+                    moddedmc_api::warn(&format!(
+                        "Saint's Dragons: invalid dragon variant file {id}"
+                    ));
+                }
+            }
+            Some(registry)
+        });
+    }
+    choose(
+        cache.as_ref().map_or(&DEFAULTS, |(_, registry)| registry),
+        species,
+        pos.y,
+        |biome| world.in_biome(pos, biome) == Some(true),
+        crate::ai::random,
+    )
+    .to_owned()
+}
 
 pub(crate) fn choose<'a>(
     registry: &'a Registry,
@@ -103,13 +236,16 @@ pub(crate) fn choose<'a>(
                 && (v.allowed_biomes.empty() || v.allowed_biomes.matches(&matches))
         })
         .collect();
-    let total: u64 = allowed.iter().map(|v| u64::from(v.weight)).sum();
-    if total == 0 {
+    // Java accumulates into a signed int, including its overflow behavior.
+    let total = allowed
+        .iter()
+        .fold(0_i32, |sum, v| sum.wrapping_add(v.weight));
+    if total <= 0 {
         return DEFAULT;
     }
-    let mut ticket = roll(total);
+    let mut ticket = roll(total as u64);
     for variant in allowed {
-        let weight = u64::from(variant.weight);
+        let weight = variant.weight as u64;
         if ticket < weight {
             return &variant.id;
         }
@@ -155,5 +291,40 @@ mod tests {
             choose(&DEFAULTS, "varasuchus", 64, |_| false, |n| n - 1),
             DEFAULT
         );
+    }
+
+    #[test]
+    fn datapack_overrides_and_custom_ids_reload_with_biome_and_altitude_filters() {
+        let mut cache = None;
+        let pack = br#"{"dragon":"saintsdragons:cindervane","variants":[
+            {"id":"saintsdragons:default","name":"default","weight":0},
+            {"id":"saintsdragons:albino","name":"albino","weight":0},
+            {"id":"saintsdragons:piebald","name":"piebald","weight":2},
+            {"name":"glacier","weight":3,"allowed_biomes":{"tag":["minecraft:is_ocean"]},
+             "banned_biomes":{"biome":["minecraft:warm_ocean"]},"altitude":{"min":50,"max":70}}
+        ]}"#;
+        refresh(&mut cache, 1, || {
+            let mut registry = DEFAULTS.clone();
+            overlay(&mut registry, "custom:dragon_variants/override.json", pack)?;
+            Some(registry)
+        });
+        let roll = |registry: &Registry, y, warm, ticket| {
+            choose(
+                registry,
+                "cindervane",
+                y,
+                |id| id == "#minecraft:is_ocean" || warm && id == "minecraft:warm_ocean",
+                |_| ticket,
+            )
+            .to_owned()
+        };
+        let registry = &cache.as_ref().unwrap().1;
+        assert_eq!(roll(registry, 50, false, 1), "saintsdragons:piebald");
+        assert_eq!(roll(registry, 70, false, 2), "custom:glacier");
+        assert_eq!(roll(registry, 71, false, 1), "saintsdragons:piebald");
+        assert_eq!(roll(registry, 60, true, 1), "saintsdragons:piebald");
+        refresh(&mut cache, 1, || panic!("unchanged generation reloaded"));
+        refresh(&mut cache, 2, || Some(DEFAULTS.clone()));
+        assert_eq!(roll(&cache.as_ref().unwrap().1, 60, false, 2), DEFAULT);
     }
 }

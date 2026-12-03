@@ -268,7 +268,7 @@ struct RigLink {
 fn body_stack(
     species: &str,
     clip: &str,
-    appearance: Appearance,
+    appearance: &Appearance,
     link: RigLink,
     hidden: bool,
     equipment: u8,
@@ -671,7 +671,10 @@ fn draw(
             } else {
                 clip
             };
-            let appearance = rig.appearance.unwrap_or_else(|| Appearance::load(mob));
+            let appearance = rig
+                .appearance
+                .clone()
+                .unwrap_or_else(|| Appearance::load(mob));
             if (clip != rig.clip
                 || species_changed
                 || rig.appearance.is_none()
@@ -681,12 +684,12 @@ fn draw(
                 && displays.set_item(
                     world,
                     rig.ids[0],
-                    &body_stack(species, clip, appearance, link, hidden, equipment),
+                    &body_stack(species, clip, &appearance, link, hidden, equipment),
                 )
             {
                 rig.clip = clip;
                 species.clone_into(&mut rig.species);
-                rig.appearance = Some(appearance);
+                rig.appearance = Some(appearance.clone());
                 rig.mount_id = mount_id;
                 rig.hidden = hidden;
                 rig.equipment = equipment;
@@ -712,7 +715,7 @@ fn draw(
                             let body;
                             let stack = if i == 0 {
                                 body =
-                                    body_stack(species, clip, appearance, link, hidden, equipment);
+                                    body_stack(species, clip, &appearance, link, hidden, equipment);
                                 &body
                             } else {
                                 &STACKS[i]
@@ -724,7 +727,7 @@ fn draw(
                             if i == 0 {
                                 rig.clip = clip;
                                 species.clone_into(&mut rig.species);
-                                rig.appearance = Some(appearance);
+                                rig.appearance = Some(appearance.clone());
                                 rig.mount_id = mount_id;
                                 rig.hidden = hidden;
                                 rig.equipment = equipment;
@@ -750,7 +753,7 @@ fn draw(
                 clip
             };
             let appearance = Appearance::load(mob);
-            let body = body_stack(species, clip, appearance, link, hidden, equipment);
+            let body = body_stack(species, clip, &appearance, link, hidden, equipment);
             let mut ids = [0; PARTS];
             for (i, description) in descriptions.iter().enumerate() {
                 if let Some(id) =
@@ -925,11 +928,14 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
         mount: -1,
         dying: true,
     };
-    let appearance = rig.appearance.unwrap_or_else(|| Appearance::load(mob));
+    let appearance = rig
+        .appearance
+        .clone()
+        .unwrap_or_else(|| Appearance::load(mob));
     displays.set_item(
         world,
         rig.ids[0],
-        &body_stack(&rig.species, clip, appearance, link, false, rig.equipment),
+        &body_stack(&rig.species, clip, &appearance, link, false, rig.equipment),
     );
     rig.clip = clip;
     rig.hidden = false;
@@ -1096,7 +1102,7 @@ mod tests {
         let stack: HashMap<String, Value> = fastnbt::from_bytes(&body_stack(
             "cindervane",
             "takeoff",
-            Appearance::default(),
+            &Appearance::default(),
             RigLink {
                 owner: 42,
                 mount: 42,
