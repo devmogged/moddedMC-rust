@@ -198,7 +198,8 @@ impl Ship {
                     && (self.health >= 0.) == self.wreck.afloat()
                     && self.wreck.valid()
                     && (0. ..=sail_max_health(self.kind)).contains(&self.sail_hp())
-                    && self.speed.abs() <= p.speed * 6. + 0.1
+                    // Maximum configured biome and cargo factors are each six.
+                    && self.speed.abs() <= p.speed * 36. + 0.1
                     && self.rudder.abs() <= p.turn
             })
             && self.yaw.is_finite()
@@ -264,13 +265,8 @@ impl Ship {
         } else {
             p.speed * (1. - f64::from(installed_cannons.min(p.cannons)) * 0.025)
         };
-        // Released default hold modifier is 10% at full capacity; dhows are exempt.
-        let max_speed = max_speed
-            * if self.kind == 3 {
-                1.
-            } else {
-                1. - cargo_fill.clamp(0., 1.) * 0.1
-            };
+        // Ship.java:843-848 multiplies the cargo factor with the other modifiers.
+        let max_speed = max_speed * config.cargo_speed_factor(self.kind, cargo_fill);
         let max_speed = max_speed * config.biome_speed_factor(self.kind, water_color);
         let target = if self.sail > 0 {
             (max_speed * f64::from(self.sail) / 4.
@@ -501,6 +497,33 @@ mod tests {
             }
             assert_cruising(cog.speed, base * 0.95 * 0.95 * factor);
         }
+    }
+
+    #[test]
+    fn configured_cargo_boost_combines_with_biome_and_validates_saved_speed() {
+        let config = crate::config::Config {
+            ship_general_container_modifier: -500.,
+            ship_general_biome_modifier: 500.,
+            ..Default::default()
+        };
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        ship.sail = 4;
+        let target = profile(0).unwrap().speed * 36.;
+        for _ in 0..5000 {
+            ship.advance_with_cargo(
+                Some(0),
+                0,
+                1.,
+                crate::wind::Wind::CALM,
+                Some(4_099_999),
+                &config,
+            );
+            assert!(ship.valid());
+        }
+        assert_cruising(ship.speed, target);
+        let restored: Ship = fastnbt::from_bytes(&fastnbt::to_bytes(&ship).unwrap()).unwrap();
+        assert!(restored.valid());
+        assert_eq!(restored.speed, ship.speed);
     }
 
     #[test]

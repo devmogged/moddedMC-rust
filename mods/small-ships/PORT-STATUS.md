@@ -544,3 +544,15 @@ with the release volume and pitch range. The living-hit sound follows the
 existing team and PvP admission checks. Water-cell sampling and stock sound
 substitutions remain approximations; the projectile latch regression and
 runtime audio verification are pending CI and coordinator checks.
+
+### Cargo fill and configurable propulsion penalty
+
+`ContainerShip.java:302-312,356-360,415-418` truncates the weighted fill
+of the entire hold to a whole percentage before applying the speed modifier.
+The port now does the same across all persisted pages. The server JSON
+accepts `shipGeneralContainerModifier` (-500 to 500, default 10), matching
+`SmallShipsConfig.java:274-275`; the dhow exemption is retained. The cargo
+factor participates in the multiplicative speed calculation from
+`Ship.java:843-848`, and saved speed validation admits the combined maximum
+configured boost. Tests cover multi-page rounding, config bounds, fill
+scaling and the exemption. CI and runtime verification remain pending.
