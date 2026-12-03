@@ -645,9 +645,9 @@ are inclusive X/Z coordinates. Use matched decoration order for feature comparis
   and feature differences are separate. Runtime root `b532e1369`, pack
   SHA256 `CFBDFD41AE04583E88297195DA04743975571AB1A0C02A69BB8A68DEDD07A00D`;
   scenario `run/1107-incendium-candidate/scenario.log`, saved Anvil block
-  comparisons, 373 world unit tests, focused strict Clippy passed. PR #1127
-  requires matching upstream host/engine integration; no graphical client
-  check has been run.
+  comparisons, 373 world unit tests, focused strict Clippy passed. Host
+  integration #1117 has since merged; PR #1127 is being revalidated on the
+  refreshed engine. No graphical client check has been run.
 - **Fortress bridge ends.** The stock fortress box (-48, -32) to (143, 159)
   had 32 Java nether bricks where Pumpkin had air. Matched-order Nether wastes
   (1008, 1072) to (1071, 1135) and soul sand valley (1072, 1072) to
