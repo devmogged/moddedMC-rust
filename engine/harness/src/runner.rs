@@ -277,6 +277,9 @@ impl Pair {
             Action::Join(name) => self.join(name),
             Action::Bot { name, input } => self.bot(name, input),
             Action::Snapshot { packets, .. } => self.capture(check, last, perturb, *packets),
+            Action::Client(_) | Action::Restart => {
+                Err("client steps require the client subcommand".into())
+            }
         }
     }
 
@@ -409,7 +412,7 @@ impl Pair {
     }
 }
 
-fn expect(server: &mut Server, regex: &regex::Regex) -> Option<String> {
+pub(crate) fn expect(server: &mut Server, regex: &regex::Regex) -> Option<String> {
     let result = server
         .history
         .iter()
@@ -425,7 +428,7 @@ fn as_output(lines: &[String]) -> Option<String> {
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
-fn rejection(lines: &[String]) -> bool {
+pub(crate) fn rejection(lines: &[String]) -> bool {
     lines.iter().any(|line| {
         line.contains("<--[HERE]")
             || [

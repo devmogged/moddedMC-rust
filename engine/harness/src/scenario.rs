@@ -38,7 +38,17 @@ pub enum Action {
     Snapshot { name: String, packets: bool },
     Expect(Regex),
     Probe(String),
+    Client(ClientAction),
+    Restart,
     Stop,
+}
+
+#[derive(Debug)]
+pub struct ClientAction {
+    pub command: String,
+    pub args: serde_json::Value,
+    pub timeout_ms: u64,
+    pub server_ticks: u32,
 }
 
 #[derive(Debug)]
@@ -64,6 +74,7 @@ pub struct Scenario {
 
 #[derive(Default)]
 struct Parser {
+    client_mode: bool,
     seed: Option<i64>,
     area: Option<Area>,
     properties: BTreeMap<String, String>,
@@ -78,7 +89,18 @@ struct Parser {
 }
 
 pub fn parse(text: &str) -> Result<Scenario, String> {
-    let mut parser = Parser::default();
+    parse_mode(text, false)
+}
+
+pub fn parse_client(text: &str) -> Result<Scenario, String> {
+    parse_mode(text, true)
+}
+
+fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
+    let mut parser = Parser {
+        client_mode,
+        ..Parser::default()
+    };
     for (index, raw) in text.lines().enumerate() {
         let line = index + 1;
         let (code, comment) = uncomment(raw);
@@ -94,6 +116,7 @@ pub fn parse(text: &str) -> Result<Scenario, String> {
     if !parser.steps.iter().any(|step| match &step.action {
         Action::Snapshot { .. } | Action::Probe(_) | Action::Expect(_) => true,
         Action::Bot { input, .. } => input.starts_with("expect "),
+        Action::Client(action) => action.command.starts_with("assert_"),
         _ => false,
     }) {
         return Err("scenario must contain at least one snapshot, probe, or assertion".into());
@@ -165,6 +188,17 @@ impl Parser {
                 }
             }
             "bot" => self.bot(rest)?,
+            "client" if self.client_mode => Action::Client(client_action(rest, 0)?),
+            "client-step" if self.client_mode => {
+                let (count, action) = split(rest);
+                let count = count
+                    .parse::<u32>()
+                    .ok()
+                    .filter(|n| (1..=10_000).contains(n))
+                    .ok_or("client-step requires 1 to 10000 server ticks")?;
+                Action::Client(client_action(action, count)?)
+            }
+            "restart" if self.client_mode && rest.is_empty() => Action::Restart,
             _ => return Err(format!("invalid step '{code}'")),
         };
         self.steps.push(Step { line, action });
@@ -238,6 +272,52 @@ impl Parser {
             input: input.into(),
         })
     }
+}
+
+fn client_action(rest: &str, server_ticks: u32) -> Result<ClientAction, String> {
+    let (command, rest) = split(rest);
+    if command.is_empty()
+        || !command.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+        || matches!(command, "hello" | "shutdown")
+    {
+        return Err("invalid or reserved client command".into());
+    }
+    let mut args = if rest.is_empty() {
+        serde_json::json!({})
+    } else {
+        serde_json::from_str(rest).map_err(|error| format!("invalid client JSON: {error}"))?
+    };
+    let object = args
+        .as_object_mut()
+        .ok_or("client arguments must be a JSON object")?;
+    if object.contains_key("token") {
+        return Err("client authentication is managed by the harness".into());
+    }
+    let default_timeout = if matches!(command, "join" | "reconnect" | "wait_resource_pack") {
+        60_000
+    } else {
+        10_000
+    };
+    let timeout_ms = object
+        .remove("timeout_ms")
+        .map_or(Ok(default_timeout), |value| {
+            value
+                .as_u64()
+                .filter(|n| (1..=300_000).contains(n))
+                .ok_or("timeout_ms must be an integer from 1 to 300000")
+        })?;
+    if command == "join" && !object.is_empty() {
+        return Err("join uses the isolated server address supplied by the harness".into());
+    }
+    if server_ticks != 0 && matches!(command, "join" | "reconnect" | "teleport" | "assert_result") {
+        return Err("this harness command cannot use client-step".into());
+    }
+    Ok(ClientAction {
+        command: command.into(),
+        args,
+        timeout_ms,
+        server_ticks,
+    })
 }
 
 fn valid_bot_action(verb: &str, arguments: &str) -> bool {
@@ -491,4 +571,33 @@ fn uncomment(raw: &str) -> (&str, &str) {
         whitespace = ch.is_whitespace();
     }
     (raw.trim(), "")
+}
+
+#[cfg(test)]
+mod client_tests {
+    use super::{Action, parse, parse_client};
+
+    #[test]
+    fn client_steps_are_opt_in_and_keep_server_tick_metadata_separate() {
+        let source = "area -1 -64 -1 1 319 1\nstart\nclient join\nclient-step 5 wait_ticks {\"ticks\":10,\"timeout_ms\":1200}\nclient assert_result {\"pointer\":\"/connected\",\"equals\":true}\nstop\n";
+        let scenario = parse_client(source).expect("client scenario should parse");
+        assert!(
+            parse(source).is_err(),
+            "legacy scenarios reject client steps"
+        );
+
+        let Action::Client(join) = &scenario.steps[1].action else {
+            panic!("expected join step");
+        };
+        assert_eq!(join.command, "join");
+        assert_eq!(join.timeout_ms, 60_000);
+
+        let Action::Client(wait) = &scenario.steps[2].action else {
+            panic!("expected tick-synchronized client step");
+        };
+        assert_eq!(wait.command, "wait_ticks");
+        assert_eq!(wait.timeout_ms, 1200);
+        assert_eq!(wait.server_ticks, 5);
+        assert_eq!(wait.args, serde_json::json!({"ticks":10}));
+    }
 }
