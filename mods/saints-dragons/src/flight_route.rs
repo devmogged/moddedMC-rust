@@ -679,6 +679,19 @@ pub fn forget(id: i32) {
 /// local collision guard. A missing or exhausted partial route never authorizes motion.
 pub fn waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point, swarm: bool) -> Point {
     route_waypoint(world, mob, at, target, swarm, false)
+        .0
+        .unwrap_or(at)
+}
+
+/// The swarm controller distinguishes a missing visible node from a close node,
+/// and applies final-target slowdown only when no cached path is present.
+pub fn swarm_waypoint(
+    world: World<'_>,
+    mob: Entity<'_>,
+    at: Point,
+    target: Point,
+) -> (Option<Point>, bool) {
+    route_waypoint(world, mob, at, target, true, false)
 }
 
 /// A completed partial route that has exhausted its waypoints is not a successful
@@ -697,6 +710,8 @@ pub(crate) fn exhausted(id: i32, target: Point) -> bool {
 /// Water routes use the same bounded search queue, but never cross a dry route cell.
 pub fn swim_waypoint(world: World<'_>, mob: Entity<'_>, at: Point, target: Point) -> Point {
     route_waypoint(world, mob, at, target, false, true)
+        .0
+        .unwrap_or(at)
 }
 
 pub(crate) fn swim_moving(id: i32, now: u64) -> bool {
@@ -718,9 +733,9 @@ fn route_waypoint(
     target: Point,
     swarm: bool,
     swim: bool,
-) -> Point {
+) -> (Option<Point>, bool) {
     let (Some(dimension), Some(body)) = (world.dimension_id(), mob.body()) else {
-        return if swim { at } else { target };
+        return (if swim { None } else { Some(target) }, true);
     };
     let id = mob.id();
     let now = tick_count();
@@ -806,23 +821,25 @@ fn route_waypoint(
         }
     }
     let Some(request) = planner.requests.get_mut(&id) else {
-        return if swim { at } else { target };
+        return (if swim { None } else { Some(target) }, true);
     };
     if request.dimension != dimension || request.swim != swim || request.swarm != swarm {
-        return if swim { at } else { target };
+        return (if swim { None } else { Some(target) }, true);
     }
     request.touched = now;
     let Some(route) = request.route.as_mut() else {
-        return if swim { at } else { target };
+        return (if swim { None } else { Some(target) }, true);
     };
     if route.direct && route.reached && !swim {
-        return target;
+        return (Some(target), true);
     }
     if swarm && !route.points.is_empty() {
-        return swarm_lookahead(&mut route.points, at, |point| {
-            swarm_motion_clear(world, mob, body, at, offset(point, at))
-        })
-        .unwrap_or(at);
+        return (
+            swarm_lookahead(&mut route.points, at, |point| {
+                swarm_motion_clear(world, mob, body, at, offset(point, at))
+            }),
+            false,
+        );
     }
     let arrival = 0.8;
     while route
@@ -832,15 +849,14 @@ fn route_waypoint(
     {
         route.points.pop_front();
     }
-    route
-        .points
-        .front()
-        .copied()
-        .unwrap_or(if (route.reached || swarm) && !swim {
-            target
-        } else {
-            at
-        })
+    (
+        route
+            .points
+            .front()
+            .copied()
+            .or_else(|| ((route.reached || swarm) && !swim).then_some(target)),
+        true,
+    )
 }
 
 /// Reject a stale result when the immediate movement is obstructed; leave a pending
