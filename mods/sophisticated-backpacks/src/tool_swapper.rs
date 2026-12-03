@@ -1,6 +1,7 @@
 //! Basic and advanced tool swapper automatic click/attack selection.
 use super::*;
 use crate::player_upgrades::{ToolCandidate, best_tool};
+use moddedmc_api::Pos;
 use serde::{Deserialize, Serialize};
 
 const ID: &str = "sophisticatedbackpacks:tool_swapper_upgrade";
@@ -281,8 +282,6 @@ pub(super) fn pre_attack(world: World<'_>, entity: Entity<'_>, _: Entity<'_>) {
 }
 /// Before a normal block click, with the native target state and break context.
 /// The progress callback receives the stack and whether to use the fake player.
-// shortcut: needs host pre-block-click dispatch, native destroy progress for
-// real/fake player and previous clicked block tracking before vanilla mining.
 pub fn on_block_click(
     world: World<'_>,
     entity: Entity<'_>,
@@ -345,9 +344,8 @@ pub fn on_block_click(
 }
 
 /// Before the native attack reads the held stack and damage modifiers.
-// shortcut: needs host pre-player-attack dispatch before inventory/attack locks.
 pub fn on_attack(world: World<'_>, entity: Entity<'_>) -> bool {
-    run(world, entity, |host, id, bag, filter, held| {
+    run(world, entity, |host, _, bag, filter, held| {
         if !filter.tool_swapper.swap_weapon {
             return Decision::Pass;
         }
@@ -371,6 +369,22 @@ pub fn on_attack(world: World<'_>, entity: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mining_progress_and_previous_block_are_carrier_scoped() {
+        let tool = moddedmc_api::abi::ToolInfo {
+            speed: 6.0,
+            correct_for_drops: true,
+            requires_correct_tool: true,
+        };
+        assert!((base_progress(tool, 0.2) - 1.0).abs() < 0.0001);
+        assert_eq!(base_progress(tool, -1.0), 0.0);
+        assert_eq!(base_progress(tool, 0.0), 1.0);
+        assert!(!previous_block(u64::MAX, "minecraft:stone"));
+        assert!(previous_block(u64::MAX, "minecraft:stone"));
+        assert!(!previous_block(u64::MAX - 1, "minecraft:stone"));
+        assert!(!previous_block(u64::MAX, "minecraft:dirt"));
+    }
 
     #[test]
     fn sword_priority_and_strict_damage_order() {
