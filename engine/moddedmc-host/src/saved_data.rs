@@ -1438,6 +1438,107 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn atomic_give_journals_debit_and_recovers_player_credit_once() -> std::io::Result<()> {
+        use crate::menu_checkpoint::{Image, transfer::player::PlayerStorage};
+        use pumpkin_core::data::player_server::ServerPlayerData;
+        use pumpkin_data::{item::Item, item_stack::ItemStack};
+        use std::time::Duration;
+        use uuid::Uuid;
+
+        struct Interrupted<'a>(PlayerStorage<'a>);
+        impl Storage for Interrupted<'_> {
+            fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+                self.0.read(target)
+            }
+
+            fn apply(&mut self, _: &TransferEdit) -> Result<(), ReplayError> {
+                Err(ReplayError::Unavailable)
+            }
+        }
+
+        for interrupted in [false, true] {
+            let root = std::env::temp_dir().join(format!("mmc-atomic-give-{}", Uuid::new_v4()));
+            let path = root.join("moddedmc").join("saved_data.nbt");
+            let player_path = root.join("players").join("data");
+            let player = Uuid::new_v4();
+            let owner = "fixture:atomic_give";
+            let (_, nbt) = fixture_journal(player, owner, b"");
+            let storage = ServerPlayerData::new(player_path.clone(), Duration::from_secs(60), true);
+            storage
+                .save_menu_snapshot(&player, None, nbt.clone())
+                .unwrap();
+            let image = Image::from_nbt(player, &nbt).unwrap();
+            let stack = ItemStack::new(7, &Item::DIAMOND);
+            let transfer =
+                crate::player_transactions::fixture_give_transfer(image, owner, &stack).unwrap();
+            let journal_key = super::transfer_key(transfer.id);
+            persist(
+                &path,
+                &HashMap::from([(owner.to_owned(), transfer.edits[0].before.clone().unwrap())]),
+            )?;
+            let outcome = if interrupted {
+                super::commit_transfer(&path, &transfer, &mut Interrupted(PlayerStorage(&storage)))
+            } else {
+                super::commit_transfer(&path, &transfer, &mut PlayerStorage(&storage))
+            };
+            let disk = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(disk.get(owner), Some(&Vec::new()));
+            if interrupted {
+                assert_eq!(
+                    outcome,
+                    TransferOutcome::CommittedPending(ReplayError::Unavailable)
+                );
+                assert_eq!(
+                    Transfer::decode(transfer.id, &disk[&journal_key]),
+                    Some(transfer.clone())
+                );
+                assert_eq!(
+                    PlayerStorage(&storage)
+                        .read(&Target::Player(player))
+                        .unwrap(),
+                    transfer.edits[1].before
+                );
+            } else {
+                assert_eq!(outcome, TransferOutcome::Applied);
+                assert!(!disk.contains_key(&journal_key));
+            }
+            // Discard the in-memory archive and player storage, just as on restart.
+            saves().remove(&path);
+            drop(storage);
+            let restarted = ServerPlayerData::new(player_path, Duration::from_secs(60), true);
+            let mut adapter = PlayerStorage(&restarted);
+            assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+            assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+            let after = adapter.read(&Target::Player(player)).unwrap().unwrap();
+            assert_eq!(Some(&after), transfer.edits[1].after.as_ref());
+            let image = Image::decode(player, &after).unwrap();
+            assert_eq!(
+                image
+                    .slots
+                    .iter()
+                    .filter(|slot| slot.are_items_and_components_equal(&stack))
+                    .map(|slot| u32::from(slot.item_count))
+                    .sum::<u32>(),
+                7
+            );
+            assert_eq!(image.revision, 1);
+            assert_eq!(
+                decode(&std::fs::read(&path)?).unwrap(),
+                HashMap::from([(owner.to_owned(), Vec::new())])
+            );
+            assert_eq!(
+                super::commit_transfer(&path, &transfer, &mut adapter),
+                TransferOutcome::Rejected(ReplayError::Stale)
+            );
+            saves().remove(&path);
+            drop(restarted);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn item_routes_recover_at_each_external_publication_boundary() -> std::io::Result<()> {
         // Each image starts with a resource count; a second player byte
         // represents a checkpoint revision even for pickup-only transfers.

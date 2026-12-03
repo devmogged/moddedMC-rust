@@ -293,7 +293,9 @@ fn hotbar(player: Entity<'_>) -> Vec<(u32, Vec<u8>)> {
     (0..9)
         .filter_map(|slot| {
             let bytes = player.player_inventory_stack(slot)?;
-            edible(&bytes).then_some((slot, bytes))
+            (edible(&bytes)
+                && items::item(&bytes).is_none_or(|id| super::config::seagull_can_steal_item(&id)))
+            .then_some((slot, bytes))
         })
         .collect()
 }
@@ -480,6 +482,7 @@ fn steal_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> b
     };
     if phase == goal_phase::CAN_START {
         if !s.initialized
+            || !super::config::seagull_stealing()
             || s.steal_cooldown > 0
             || !s.held.is_empty()
             || (random(12) != 0 && world.game_time().unwrap_or(1) % 10 != 0)

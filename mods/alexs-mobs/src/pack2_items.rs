@@ -140,6 +140,18 @@ pub fn pickup(
     reach: f64,
     accept: impl Fn(&str) -> bool,
 ) -> bool {
+    pickup_stack(world, mob, state, range, reach, |b| {
+        item(b).is_some_and(|id| accept(&id))
+    })
+}
+pub fn pickup_stack(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &mut Held,
+    range: f64,
+    reach: f64,
+    accept: impl Fn(&[u8]) -> bool,
+) -> bool {
     if !state.stack.is_empty() {
         return false;
     }
@@ -154,10 +166,7 @@ pub fn pickup(
     let Some((id, p)) = nearest(world, mob, range, |e| {
         e.view()
             .is_some_and(|v| v.kind & entities::ENTITY_ITEM != 0)
-            && stacks
-                .entity_stack(e)
-                .and_then(|b| item(&b))
-                .is_some_and(|id| accept(&id))
+            && stacks.entity_stack(e).is_some_and(|b| accept(&b))
     }) else {
         return false;
     };
@@ -169,7 +178,7 @@ pub fn pickup(
         let Some(b) = stacks.entity_stack(e) else {
             return false;
         };
-        if !item(&b).is_some_and(|id| accept(&id)) {
+        if !accept(&b) {
             return false;
         }
         let thrower = stacks.thrower(e);

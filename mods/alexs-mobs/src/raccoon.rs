@@ -8,13 +8,21 @@ use moddedmc_api::{
     Pos, containers,
     content::{self, World},
     entities::Entity,
-    mob_ai, mobs,
+    mob_ai, mobs, stacks,
 };
-fn food(id: &str) -> bool {
-    items::edible(id)
-        || items::tagged("alexsmobs:raccoon_foodstuffs", id)
-        || id == "minecraft:egg"
-        || id == "minecraft:sugar"
+fn food_with(
+    stack: &[u8],
+    edible: impl FnOnce(&[u8]) -> bool,
+    tagged: impl FnOnce(&str) -> bool,
+) -> bool {
+    edible(stack) || items::item(stack).is_some_and(|id| tagged(&id))
+}
+fn food(stack: &[u8]) -> bool {
+    food_with(
+        stack,
+        |b| stacks::require_inspection().is_ok_and(|i| i.food(b).is_some()),
+        |id| items::tagged("alexsmobs:raccoon_foodstuffs", id),
+    )
 }
 fn wash_done(ticks: i32, dissolves: bool) -> bool {
     ticks > if dissolves { 20 } else { 100 }
@@ -96,11 +104,7 @@ fn chest_food(world: World<'_>, p: Pos) -> Option<(containers::Container<'_>, u3
         .ok()?
         .at(world, p, containers::NO_FACE)?;
     let slots = (0..c.slots()?)
-        .filter(|&i| {
-            c.stack(i)
-                .and_then(|s| items::item(&s))
-                .is_some_and(|id| food(&id))
-        })
+        .filter(|&i| c.stack(i).is_some_and(|s| food(&s)))
         .collect::<Vec<_>>();
     let i = *slots.get(if slots.len() > 1 {
         random((slots.len() - 1) as u64) as usize
@@ -204,7 +208,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             s.timer = (s.timer - 1).max(0);
         }
         if s.timer == 0 && s.animation != 1 && !s.stack.is_empty() {
-            if food(&id) {
+            if food(&s.stack) {
                 mobs.heal(mob, 10.);
                 super::desert::mob_sound(world, mob, "minecraft:entity.generic.eat", 1.);
             }
@@ -243,7 +247,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             } else {
                 s.perch = None;
             }
-        } else if items::pickup(world, mob, &mut s, 16., 1.5, food) {
+        } else if items::pickup_stack(world, mob, &mut s, 16., 1.5, food) {
             if !s.stack.is_empty() {
                 if s.item()
                     .is_some_and(|id| items::tagged("alexsmobs:raccoon_teaming_foods", &id))
@@ -257,6 +261,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             }
         } else if s.owner.is_none()
             && s.rest == 0
+            && super::config::raccoon_steal_from_chests()
             && mobs.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true)
         {
             s.rest = 200 + random(200) as i32;
@@ -266,7 +271,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 && !matches!(mobs.game_mode(e), Some(3))
                 && [e.player_selected_slot().unwrap_or(0), 40]
                     .into_iter()
-                    .any(|i| e.player_inventory_item(i).is_some_and(|id| food(&id)))
+                    .any(|i| e.player_inventory_stack(i).is_some_and(|b| food(&b)))
         }) {
             ai.look_at(mob, p);
             if items::distance(view.position, p).powi(2) < 12. {
@@ -320,9 +325,19 @@ mod tests {
         assert!(wash_done(101, false));
     }
     #[test]
-    fn vanilla_food_and_sugar_are_eligible() {
-        assert!(food("minecraft:apple"));
-        assert!(food("minecraft:sugar"));
-        assert!(!food("minecraft:diamond"));
+    fn native_food_and_tagged_non_food_are_eligible() {
+        let stack = |id: &str| {
+            fastnbt::to_bytes(&super::super::MobNbt::from([
+                ("id".into(), fastnbt::Value::String(id.into())),
+                ("count".into(), fastnbt::Value::Int(1)),
+            ]))
+            .unwrap()
+        };
+        let custom = stack("example:custom_food");
+        let edible = |b: &[u8]| b == custom.as_slice();
+        let tagged = |id: &str| id == "minecraft:sugar";
+        assert!(food_with(&custom, edible, tagged));
+        assert!(food_with(&stack("minecraft:sugar"), edible, tagged));
+        assert!(!food_with(&stack("minecraft:diamond"), edible, tagged));
     }
 }
