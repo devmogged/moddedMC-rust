@@ -4948,8 +4948,12 @@ unsafe extern "C" fn break_block_as_entity(
     };
     use pumpkin_data::game_event::GameEvent;
 
-    // SAFETY: both handles are borrowed for this synchronous call.
-    let (Some(borrowed), Some(source)) = (unsafe { world(raw) }, unsafe { entity(source) }) else {
+    // SAFETY: the world is borrowed for this synchronous call.
+    let Some(borrowed) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    // SAFETY: the entity is borrowed for this synchronous call.
+    let Some(source) = (unsafe { entity(source) }) else {
         return -1;
     };
     let actor = source.get_entity();
@@ -6152,8 +6156,8 @@ mod tests {
             (10, 1, BlockStateId::AIR),
         ] {
             let pos = Pos { x, y: 64, z: 8 };
-            // SAFETY: both handles remain live throughout the synchronous break.
             assert_eq!(
+                // SAFETY: both handles remain live throughout the synchronous break.
                 unsafe {
                     super::break_block_as_entity(
                         raw,
