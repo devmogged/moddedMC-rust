@@ -517,22 +517,59 @@ impl ElevatorMotion {
             }
         }
         if let Some(y) = called {
-            self.target = y;
-            self.arrived = false;
-            for &floor in &self.floors {
-                let pos = self.at(floor);
-                if let Some(mut contact) = read_contact(world, states, pos)
-                    && contact.elevator
-                    && contact.facing == self.side
-                {
-                    contact.calling = floor == y;
-                    if floor != y {
-                        contact.powering = has_valid_contact(world, states, pos, self.side);
-                    }
-                    write_contact(world, pos, contact, content::UPDATE_ALL);
+            self.call_floor(world, states, y);
+        }
+    }
+
+    fn call_floor(&mut self, world: World<'_>, states: &StateIds, y: i32) {
+        self.target = y;
+        self.arrived = false;
+        for &floor in &self.floors {
+            let pos = self.at(floor);
+            if let Some(mut contact) = read_contact(world, states, pos)
+                && contact.elevator
+                && contact.facing == self.side
+            {
+                contact.calling = floor == y;
+                if floor != y {
+                    contact.powering = has_valid_contact(world, states, pos, self.side);
                 }
+                write_contact(world, pos, contact, content::UPDATE_ALL);
             }
         }
+    }
+
+    pub(crate) fn request_floor(&mut self, world: World<'_>, states: &StateIds, y: i32) -> bool {
+        if y == self.target
+            || !self.floors.contains(&y)
+            || self.contact_data(world, states, y).is_none()
+        {
+            return false;
+        }
+        self.call_floor(world, states, y);
+        true
+    }
+
+    pub(crate) fn floor_menu_entries(
+        &self,
+        world: World<'_>,
+        states: &StateIds,
+    ) -> Vec<(i32, String, String)> {
+        self.floors
+            .iter()
+            .filter_map(|&y| {
+                let (_, data) = self.contact_data(world, states, y)?;
+                let short = match data.get("ShortName") {
+                    Some(Value::String(name)) if !name.is_empty() => name.clone(),
+                    _ => y.to_string(),
+                };
+                let long = match data.get("LongName") {
+                    Some(Value::String(name)) => name.clone(),
+                    _ => String::new(),
+                };
+                Some((y, short, long))
+            })
+            .collect()
     }
 
     pub(crate) fn door_control(&self, world: World<'_>, states: &StateIds) -> DoorControl {

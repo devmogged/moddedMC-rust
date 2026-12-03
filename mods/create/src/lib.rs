@@ -698,6 +698,7 @@ impl Mod for Create {
         value_settings::click(&player, action);
         brass_diodes::click(&player, action);
         sequenced_gearshift::click(&player, action);
+        contraption_controls::floors::click(&player, action);
         clipboard::click(&player, action);
         logistics_config::click(&player, action);
         trains::schedule_mail::click(&player, action);

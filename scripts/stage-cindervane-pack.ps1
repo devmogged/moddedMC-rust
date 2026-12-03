@@ -62,6 +62,7 @@ if ($AllDragons) {
     # The ordinary registered effect item references each pack texture so the
     # host's existing item-model dependency collector delivers them unchanged.
     $vfxTextures = [ordered]@{ layer0 = 'minecraft:item/paper' }
+    $copies["$assets/particles/atroxiia_ice_burst.json"] = "$assets/particles/atroxiia_ice_burst.json"
     foreach ($series in @(
         @{ path = 'raevyx/beam/lightning_beam'; frames = 1 },
         @{ path = 'raevyx/beam/lightning_beam_aura'; frames = 1 },

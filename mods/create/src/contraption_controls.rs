@@ -1,5 +1,6 @@
 //! The filters and controls that enable or disable actors on a moving contraption.
 
+pub(crate) mod floors;
 mod view;
 pub(crate) use view::{Stationary, View};
 

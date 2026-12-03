@@ -1292,3 +1292,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 ## Create train door filters (09fc9bf6a)
 
 - **[review]** Assemble a two-carriage train with the same door on each carriage and a Contraption Controls console filtered to that door on the first carriage. Dock at a station set to open all doors and expect both doors to open. Press the console once and expect both sets of doors to close and the indicator to switch. Restart while still docked, confirm both doors stay closed, then press again and expect both doors to reopen. [Scenario](../tests/scenarios/create-train-actor-controls.txt)
+
+## Create elevator floor controls (558e92b3e)
+
+- **[review]** Mount Contraption Controls on an elevator with two named stops. Aim at the console and press Use in the companion client. Expect the button to depress and a dialog with each floor's short name and full name in its tooltip. Choose the upper floor and expect the cabin to move to it. Restart during travel and expect the cabin to finish the trip and light that floor's arrival lamp. [Scenario](../tests/scenarios/create-elevator-floor-controls.txt)

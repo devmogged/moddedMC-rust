@@ -2477,6 +2477,8 @@ pub struct EffectsV1 {
     ) -> bool,
     /// Spawn a vanilla lightning bolt with its visual-only flag (no damage or fire).
     pub spawn_visual_lightning: unsafe extern "C" fn(WorldRef, Vec3) -> bool,
+    /// Force a resource-pack custom particle on viewers within the given radius.
+    pub custom_particles: unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3, f32, u32, f32) -> bool,
 }
 
 #[repr(C)]
@@ -2584,7 +2586,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, spawn_visual_lightning),
         projectile_prefix + 7 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 8 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, custom_particles),
+        projectile_prefix + 8 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 9 * pointer);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
@@ -3718,6 +3724,14 @@ pub struct BlockDisplayClick {
 }
 
 #[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BlockDisplayClickWithPlayer {
+    pub click: BlockDisplayClick,
+    /// Player entity ID from the server that received the click.
+    pub player: i32,
+}
+
+#[repr(C)]
 pub struct BlockDisplaysV1Use {
     pub base: BlockDisplaysV1,
     /// Start accepting use packets for this transient display.
@@ -3725,6 +3739,12 @@ pub struct BlockDisplaysV1Use {
     /// Read the oldest pending click. The mod checks the ray against its current local shapes.
     pub next_click:
         unsafe extern "C" fn(world: WorldRef, id: i32, click: *mut BlockDisplayClick) -> bool,
+    /// Read the same queue with the authenticated player ID.
+    pub next_click_with_player: unsafe extern "C" fn(
+        world: WorldRef,
+        id: i32,
+        click: *mut BlockDisplayClickWithPlayer,
+    ) -> bool,
 }
 
 pub const MOBS: &str = "moddedmc:mobs";
