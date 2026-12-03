@@ -16,17 +16,17 @@ static BLOCK_PICK: std::sync::OnceLock<BlockPick> = std::sync::OnceLock::new();
 static JOURNALED_BLOCK_PICK: std::sync::OnceLock<JournaledBlockPick> = std::sync::OnceLock::new();
 
 #[derive(Clone, Copy)]
-pub struct TransferHooks(InterfacePrefix<abi::ItemTransferHooksV1>);
+pub struct TransferHooks(InterfacePrefix<abi::ItemTransferHooksV1Journaled>);
 
 pub fn require_transfer_hooks() -> Result<TransferHooks, InterfaceUnavailable> {
     crate::content::require()?;
     crate::entities::require()?;
-    // SAFETY: the original v1 prefix ends before the appended journaled hook.
+    // SAFETY: the original v1 prefix contains both legacy hooks.
     unsafe {
         InterfacePrefix::require(
             abi::ITEM_TRANSFER_HOOKS,
             1,
-            std::mem::offset_of!(abi::ItemTransferHooksV1, on_block_pick_journaled),
+            std::mem::size_of::<abi::ItemTransferHooksV1>(),
         )
     }
     .map(TransferHooks)
@@ -53,13 +53,20 @@ impl BlockPickTransaction<'_> {
 }
 
 #[derive(Clone, Copy)]
-pub struct JournaledPickupHooks(&'static abi::ItemTransferHooksV1Journaled);
+pub struct JournaledPickupHooks(InterfacePrefix<abi::ItemTransferHooksV1Journaled>);
 
 pub fn require_journaled_pickup_hooks() -> Result<JournaledPickupHooks, InterfaceUnavailable> {
     crate::content::require()?;
     crate::entities::require()?;
-    // SAFETY: require the complete extended v1 table, including the appended field.
-    unsafe { crate::require_interface(abi::ITEM_TRANSFER_HOOKS, 1) }.map(JournaledPickupHooks)
+    // SAFETY: require the published journaled pickup prefix, before block pick.
+    unsafe {
+        InterfacePrefix::require(
+            abi::ITEM_TRANSFER_HOOKS,
+            1,
+            std::mem::offset_of!(abi::ItemTransferHooksV1Journaled, on_block_pick_journaled),
+        )
+    }
+    .map(JournaledPickupHooks)
 }
 
 impl JournaledPickupHooks {
@@ -74,9 +81,15 @@ impl JournaledPickupHooks {
         if !std::ptr::fn_addr_eq(*JOURNALED_PICKUP.get_or_init(|| callback), callback) {
             return Err(crate::RegistrationError::InvalidDefinition);
         }
-        // SAFETY: registration is live during this call.
+        let Some(table) = self.0.upto(std::mem::offset_of!(
+            abi::ItemTransferHooksV1Journaled,
+            on_journaled_pickup
+        )) else {
+            return Err(crate::RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: the checked prefix includes the pickup pointer; registration is live.
         crate::RegistrationError::from_code(unsafe {
-            (self.0.on_journaled_pickup)(reg.reg, journaled_pickup)
+            ((&raw const (*table).on_journaled_pickup).read())(reg.reg, journaled_pickup)
         })
     }
 }
@@ -444,7 +457,7 @@ impl TransferHooks {
         };
         // SAFETY: registration is live during this call.
         crate::RegistrationError::from_code(unsafe {
-            ((&raw const (*table).on_pickup).read())(reg.reg, pickup)
+            ((&raw const (*table).base.on_pickup).read())(reg.reg, pickup)
         })
     }
 
@@ -465,7 +478,7 @@ impl TransferHooks {
         };
         // SAFETY: registration is live during this call.
         crate::RegistrationError::from_code(unsafe {
-            ((&raw const (*table).on_block_pick).read())(reg.reg, block_pick)
+            ((&raw const (*table).base.on_block_pick).read())(reg.reg, block_pick)
         })
     }
 
@@ -481,7 +494,7 @@ impl TransferHooks {
             return Err(crate::RegistrationError::InvalidDefinition);
         }
         let Some(table) = self.0.upto(std::mem::offset_of!(
-            abi::ItemTransferHooksV1,
+            abi::ItemTransferHooksV1Journaled,
             on_block_pick_journaled
         )) else {
             return Err(crate::RegistrationError::InvalidDefinition);

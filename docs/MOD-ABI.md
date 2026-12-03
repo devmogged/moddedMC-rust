@@ -1418,10 +1418,6 @@ and actors spawned with `physics: false` remain explosion immune.
 
 `moddedmc:item_transfer_hooks` v1 (SDK `player_transactions::require_transfer_hooks`)
 
-| Appended field | SDK registration | Contract |
-| --- | --- | --- |
-| `on_block_pick_journaled(reg, callback)` | `TransferHooks::on_block_pick_journaled` | One exact archive debit and player inventory edit through the host's durable transfer journal. The callback must submit its plan through `BlockPickTransaction::compare` and perform no independent writes. |
-
 registers synchronous pickup and block-pick handlers. Pickup is offered before
 native inventory insertion, including when the inventory is full, after the
 pickup delay and plugin cancellation checks. Returning true suppresses native
@@ -1429,8 +1425,12 @@ insertion for that contact, including a partial transfer. A false result must
 leave the source unchanged. Survival block pick is offered only if vanilla
 cannot find the requested stack in the inventory. Handles and complete stack
 NBT are borrowed for the call. Registration is staged with the owning mod;
-<<<<<<< ours
-the original callbacks remain live-only.
+the legacy hooks do not themselves transfer or persist any items.
+
+| Interface | Appended function | Contract |
+| --- | --- | --- |
+| `moddedmc:item_transfer_hooks` v1 extension | `on_journaled_pickup(reg, callback)` | Opt-in read-only proposal returning a registered saved-data stack key or zero to decline. The host compares the exact offered stack and destination preimage, debits the entire ground entity and credits the destination in one durable journal decision. Initialize and durably save the key first (empty bytes for an empty slot). Nonmatching components, insufficient capacity, stale images and unavailable checkpoints reject without a debit. A committed but incomplete apply requires restart recovery. Read the destination after success; never increment it or mutate the source separately. Require `player_transactions::require_journaled_pickup_hooks()`. Legacy arbitrary pickup callbacks and direct player-slot insertion are not covered by this extension. |
+| `moddedmc:item_transfer_hooks` v1 extension | `on_block_pick_journaled(reg, callback)` | One exact archive debit and player inventory edit through the host's durable transfer journal. Register via `TransferHooks::on_block_pick_journaled` and submit the plan through `BlockPickTransaction::compare` without independent writes. |
 
 The appended `on_block_pick_journaled` registration accepts a planner callback
 with a host-owned `BlockPickTransaction`. The planner may read its archive and
@@ -1443,13 +1443,6 @@ It writes the durable archive/player decision before publishing the new player
 image. A pending committed decision is completed by restart recovery. The
 planner must not mutate the archive, player or any other owner independently;
 callbacks that do so should continue using the legacy live-only registration.
-=======
-the legacy hooks do not themselves transfer or persist any items.
-
-| Interface | Appended function | Contract |
-| --- | --- | --- |
-| `moddedmc:item_transfer_hooks` v1 extension | `on_journaled_pickup(reg, callback)` | Opt-in read-only proposal returning a registered saved-data stack key or zero to decline. The host compares the exact offered stack and destination preimage, debits the entire ground entity and credits the destination in one durable journal decision. Initialize and durably save the key first (empty bytes for an empty slot). Nonmatching components, insufficient capacity, stale images and unavailable checkpoints reject without a debit. A committed but incomplete apply requires restart recovery. Read the destination after success; never increment it or mutate the source separately. Require `player_transactions::require_journaled_pickup_hooks()`. Legacy arbitrary pickup callbacks and direct player-slot insertion are not covered by this extension. |
->>>>>>> theirs
 
 `moddedmc:archive_item_transfer` v1 (SDK `player_transactions::require_archive_transfers`)
 provides an exact archive read, a coherent player snapshot (41 physical slots,

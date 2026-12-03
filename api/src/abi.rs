@@ -586,6 +586,10 @@ mod layout {
             size_of::<ItemTransferHooksV1>()
         );
         assert_eq!(
+            offset_of!(ItemTransferHooksV1Journaled, on_block_pick_journaled),
+            size_of::<ItemTransferHooksV1>() + size_of::<usize>()
+        );
+        assert_eq!(
             offset_of!(MobStorageV1Transfer, transfer),
             size_of::<MobStorageV1>()
         );
@@ -3087,8 +3091,6 @@ pub struct ItemTransferHooksV1 {
     pub size: usize,
     pub on_pickup: unsafe extern "C" fn(Reg, ItemPickupFn) -> i32,
     pub on_block_pick: unsafe extern "C" fn(Reg, BlockPickFn) -> i32,
-    /// Appended opt-in callback whose archive/player edit is committed by the host journal.
-    pub on_block_pick_journaled: unsafe extern "C" fn(Reg, JournaledBlockPickFn) -> i32,
 }
 
 #[cfg(test)]
@@ -3102,7 +3104,7 @@ fn item_transfer_hooks_journaled_block_pick_appends_to_v1() {
     }
 
     assert_eq!(
-        std::mem::offset_of!(ItemTransferHooksV1, on_block_pick_journaled),
+        std::mem::size_of::<ItemTransferHooksV1>(),
         std::mem::size_of::<Prefix>()
     );
 }
@@ -3115,6 +3117,8 @@ pub type JournaledItemPickupFn = unsafe extern "C" fn(WorldRef, EntityRef, Str) 
 pub struct ItemTransferHooksV1Journaled {
     pub base: ItemTransferHooksV1,
     pub on_journaled_pickup: unsafe extern "C" fn(Reg, JournaledItemPickupFn) -> i32,
+    /// Appended opt-in callback whose archive/player edit is committed by the host journal.
+    pub on_block_pick_journaled: unsafe extern "C" fn(Reg, JournaledBlockPickFn) -> i32,
 }
 
 pub const ARCHIVE_ITEM_TRANSFER: &str = "moddedmc:archive_item_transfer";

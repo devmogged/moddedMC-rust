@@ -25,30 +25,20 @@ use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::position::BlockPos;
 use uuid::Uuid;
 
-<<<<<<< ours
-static PICKUP: Mutex<Vec<abi::ItemPickupFn>> = Mutex::new(Vec::new());
-#[derive(Clone, Copy)]
-enum BlockPickHook {
-    Legacy(abi::BlockPickFn),
-    Journaled(abi::JournaledBlockPickFn),
-}
-
-static BLOCK_PICK: Mutex<Vec<BlockPickHook>> = Mutex::new(Vec::new());
-
-pub static TRANSFER_HOOKS: abi::ItemTransferHooksV1 = abi::ItemTransferHooksV1 {
-    size: size_of::<abi::ItemTransferHooksV1>(),
-    on_pickup,
-    on_block_pick,
-    on_block_pick_journaled,
-=======
 #[derive(Clone, Copy)]
 pub enum PickupHook {
     Legacy(abi::ItemPickupFn),
     Journaled(abi::JournaledItemPickupFn),
 }
 
+#[derive(Clone, Copy)]
+enum BlockPickHook {
+    Legacy(abi::BlockPickFn),
+    Journaled(abi::JournaledBlockPickFn),
+}
+
 static PICKUP: Mutex<Vec<PickupHook>> = Mutex::new(Vec::new());
-static BLOCK_PICK: Mutex<Vec<abi::BlockPickFn>> = Mutex::new(Vec::new());
+static BLOCK_PICK: Mutex<Vec<BlockPickHook>> = Mutex::new(Vec::new());
 
 pub static TRANSFER_HOOKS: abi::ItemTransferHooksV1Journaled = abi::ItemTransferHooksV1Journaled {
     base: abi::ItemTransferHooksV1 {
@@ -57,7 +47,7 @@ pub static TRANSFER_HOOKS: abi::ItemTransferHooksV1Journaled = abi::ItemTransfer
         on_block_pick,
     },
     on_journaled_pickup,
->>>>>>> theirs
+    on_block_pick_journaled,
 };
 
 pub static ARCHIVE_TRANSFER: abi::ArchiveItemTransferV1 = abi::ArchiveItemTransferV1 {
@@ -999,7 +989,6 @@ unsafe extern "C" fn on_block_pick(reg: abi::Reg, callback: abi::BlockPickFn) ->
     abi::code::OK
 }
 
-<<<<<<< ours
 unsafe extern "C" fn on_block_pick_journaled(
     reg: abi::Reg,
     callback: abi::JournaledBlockPickFn,
@@ -1014,13 +1003,10 @@ unsafe extern "C" fn on_block_pick_journaled(
 }
 
 pub fn register_transfer_hooks(
-    pickup: Option<abi::ItemPickupFn>,
+    pickup: Option<PickupHook>,
     pick: Option<abi::BlockPickFn>,
     journaled_pick: Option<abi::JournaledBlockPickFn>,
 ) {
-=======
-pub fn register_transfer_hooks(pickup: Option<PickupHook>, pick: Option<abi::BlockPickFn>) {
->>>>>>> theirs
     if let Some(callback) = pickup {
         PICKUP
             .lock()
