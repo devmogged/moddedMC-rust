@@ -84,6 +84,7 @@ const CRAFT_STACK: u64 = 509;
 const DESTRUCTOR_PICKUP: u64 = 510;
 const DETECTOR_MODE: u64 = 511;
 const DETECTOR_FUZZY: u64 = 518;
+const DETECTOR_RESOURCE: u64 = 521;
 const SORTING_TYPE: u64 = 512;
 const SORTING_DIRECTION: u64 = 513;
 const CLEAR_TO_INVENTORY: u64 = 514;
@@ -1561,7 +1562,12 @@ fn show_view(
             let Some(config) = detector::load(world, site) else {
                 return false;
             };
-            if let Some(filter) = &config.filter {
+            if let Some(resource) = &config.fluid {
+                let label = format!("Fluid: {}", resource.id);
+                slots[0] =
+                    Stack::of(fluid_storage::bucket_item(resource).unwrap_or("minecraft:bucket"))
+                        .and_then(|item| decorated(&item, Some(&label), &[], false));
+            } else if let Some(filter) = &config.filter {
                 slots[0] = filter.with_count(1);
             }
             controls.push(Control {
@@ -1609,11 +1615,28 @@ fn show_view(
                     tag: DETECTOR_STEP + index as u64,
                 });
             }
+            slots[53] = Stack::of("minecraft:bucket").and_then(|icon| {
+                decorated(
+                    &icon,
+                    Some(if config.fluid_edit {
+                        "Ghost input: fluid alternative"
+                    } else {
+                        "Ghost input: item"
+                    }),
+                    &[],
+                    false,
+                )
+            });
+            controls.push(Control {
+                slot: 53,
+                tag: DETECTOR_RESOURCE,
+            });
             format!(
-                "{} - {} {}",
+                "{} - {} {}{}",
                 definition.label,
                 config.mode.name(),
-                config.amount
+                config.amount,
+                if config.fluid.is_some() { " B" } else { "" }
             )
         }
         Role::Constructor => {
@@ -4392,10 +4415,14 @@ fn action(ctx: Action<'_>) {
                     config.fuzzy = !config.fuzzy;
                     true
                 }),
+                DETECTOR_RESOURCE => detector::update(ctx.world, session.site, |config| {
+                    config.fluid_edit = !config.fluid_edit;
+                    true
+                }),
                 REMOVE_FILTER => cursor_ghost(&api, &ctx).is_some_and(|held| {
                     detector::update(ctx.world, session.site, |config| match held.as_ref() {
                         Some(item) => config.set_filter(item),
-                        None => config.filter.take().is_some(),
+                        None => config.clear_filter(),
                     })
                 }),
                 tag if (DETECTOR_STEP..DETECTOR_STEP + detector::STEPS.len() as u64)
@@ -5553,11 +5580,15 @@ fn refresh_detector(api: Runtime, world: World<'_>, site: Pos, state: u32, net: 
     let powered = net
         .zip(detector::load(world, site))
         .is_some_and(|(net, config)| {
-            config
-                .filter
-                .as_ref()
-                .and_then(|item| network_amount(api, world, net, item, config.fuzzy))
-                .is_some_and(|stored| config.activated(stored))
+            let amount = if let Some(resource) = &config.fluid {
+                fluid_storage::network_amount(api, world, net, resource, config.fuzzy)
+            } else {
+                config
+                    .filter
+                    .as_ref()
+                    .and_then(|item| network_amount(api, world, net, item, config.fuzzy))
+            };
+            amount.is_some_and(|stored| config.activated(stored))
         });
     if powered != blocks::powered(api.content, state)
         && let Some(next) = blocks::state(api.content, &definition, face, powered)
