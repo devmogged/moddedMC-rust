@@ -2289,6 +2289,19 @@ pub struct EffectsV1 {
     pub ignite_at: unsafe extern "C" fn(WorldRef, Pos, f32) -> bool,
     /// Consume an eligible orb of the expected XP value exactly once.
     pub absorb_experience_orb: unsafe extern "C" fn(EntityRef, u32) -> bool,
+    /// Read a live orb regardless of its spawn grace period.
+    pub experience_orb_snapshot:
+        unsafe extern "C" fn(EntityRef, *mut ExperienceOrbSnapshot) -> bool,
+    /// Debit exact XP only if the entire live snapshot still matches.
+    pub debit_experience_orb: unsafe extern "C" fn(EntityRef, ExperienceOrbSnapshot, u64) -> bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ExperienceOrbSnapshot {
+    pub value: u32,
+    pub count: u32,
+    pub total: u64,
 }
 
 #[repr(C)]
@@ -2388,7 +2401,17 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, absorb_experience_orb),
         projectile_prefix + 5 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 6 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, experience_orb_snapshot),
+        projectile_prefix + 6 * pointer
+    );
+    assert_eq!(
+        offset_of!(EffectsV1, debit_experience_orb),
+        projectile_prefix + 7 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 8 * pointer);
+    assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
+    assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
