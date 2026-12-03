@@ -39,6 +39,13 @@ survival crafting recipe upstream.
 | Loot and entity backpacks | All nine release chest injections use native exclusive weighted rolls, including empty outcomes, and fresh carriers without copied identities. `config/sophisticated-backpacks/loot.json` supports `{"chestLootEnabled":false}` (default true; reread after datapack reload). Mob equipment, generated contents and drop ownership remain blocked on durable-transfer and native spawn/equipment integration. | Deterministic configured loot fixture, tagged entity drop with contents, no duplicate identity; coordinator live verification pending. |
 | Dyeing and presentation | backpacks-dye: custom variable-grid dye recipe, distinct body/trim colors, worn/placed model and client display controls. | Dye with multiple inputs, preserve identity/components, verify two colors survive upgrades and restart. |
 
+Advanced pump filter slots are configurable at startup through
+`config/sophisticated-backpacks/pump.json` (`{"filterSlots":20}`, default 4,
+range 1–20). The configured slots govern the menu, cursor edits and fluid
+matching; legacy four-slot state is resized on decode. Reducing the count
+disables excess filters, which are discarded on the next settings save
+(Core PumpUpgradeConfig.java:12, PumpUpgradeWrapper.java:54–57).
+
 Runtime evidence: the existing eight scenarios plus upgrade-recipes are
 coordinator-run; the prior tier scenario failed and the merged namespace
 repair has not yet been exercised on a live server. The acceptance cases above
