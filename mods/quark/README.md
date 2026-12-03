@@ -77,8 +77,8 @@ The first `UtilityRecipesModule` slice copies 35 default-enabled recipes byte-fo
 eleven miscellaneous crafting recipes (including dispenser, hopper, sticks and minecarts),
 bone smelting and six raw-metal-block furnace/blast furnace recipes. Together the package
 contains 94 recipe files. The three Quark woodset chest boats, raw ore brick recipes,
-variant-dependent log-to-chest recipes and stone-tool material tags remain open. Torch fuel,
-compostable toxins and dragon-breath crafting remainder changes require host support.
+variant-dependent log-to-chest recipes remain open. Torch fuel,
+compostable toxins and dragon-breath crafting remainder changes require host support (#897).
 
 `quark-utility-recipes.txt` passed on base `b3770181f46ab3e19f5a4789d3bb2403c8f38984`,
 engine tree `0ac7362375342fc4e32be64e96c58092f003bc25`: survival bent bread, 16 sticks from
