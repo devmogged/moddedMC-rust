@@ -629,3 +629,15 @@ manifest selects the release ship-hit sound, otherwise the stock wood
 hit is used. Ship-to-ship audio and exact swept collision remain pending.
 Regression coverage checks the threshold, scaling, reverse speed, cap
 and independence from the damage rearm; CI and live audio checks remain pending.
+
+### Lily pad breakthrough
+
+`Ship.java:1842-1845,1855-1872` lets every hull clear lily pads with drops
+every other tick, extending its footprint one block horizontally. The port
+scans the waterline of its existing rotated hull approximation before
+movement and breaks only the exact lily-pad state through the protected
+entity block-break operation. Missing cells and vetoed breaks are left
+intact. Exact multipart coverage, icebreaking and ship-to-ship swept
+collision with sustained ram impulses remain outstanding. Regression
+coverage checks the rotated reach and waterline; CI and live verification
+remain pending.
