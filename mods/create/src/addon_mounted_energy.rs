@@ -75,9 +75,8 @@ pub(crate) struct Dock {
 }
 
 impl Dock {
-    pub(crate) fn fluid_target(&self, world: World<'_>, now: i64) -> Option<(Pos, f64)> {
+    pub(crate) fn native_target(&self, world: World<'_>, now: i64) -> Option<(Pos, f64)> {
         (self.native
-            && crate::portable_interface::is_fluid(self.state)
             && (4..=TIMEOUT + 4).contains(&self.timer)
             && (0..=1).contains(&(now - self.tick))
             && !world.has_neighbor_signal(self.target)
@@ -88,12 +87,8 @@ impl Dock {
         .then_some((self.target, self.distance * 0.5))
     }
 
-    pub(crate) fn keep_fluid_alive(&mut self, port: Pos) {
-        if self.target == port
-            && self.native
-            && crate::portable_interface::is_fluid(self.state)
-            && self.timer >= 4
-        {
+    pub(crate) fn keep_native_alive(&mut self, port: Pos) {
+        if self.target == port && self.native && self.timer >= 4 {
             self.timer = TIMEOUT + 4;
         }
     }
@@ -108,6 +103,7 @@ const DIRECTIONS: [[f64; 3]; 6] = [
     [1., 0., 0.],
 ];
 const TIMEOUT: u8 = 60;
+const MAX_CARRIAGE_DOCK_SPEED_SQUARED: f64 = 0.25 * 0.25;
 fn point(frame: Frame, local: [i32; 3], direction: [f64; 3]) -> [f64; 3] {
     frame.to_world(std::array::from_fn(|i| {
         f64::from(local[i]) + 0.5 + 1.85 * direction[i]
@@ -169,6 +165,25 @@ pub(crate) fn tick_docks(
     before: Frame,
     after: Frame,
 ) -> bool {
+    tick_docks_inner(blocks, world, before, after, false).0
+}
+
+pub(crate) fn tick_carriage_docks(
+    blocks: &mut Blocks,
+    world: World<'_>,
+    before: Frame,
+    after: Frame,
+) -> bool {
+    tick_docks_inner(blocks, world, before, after, true).1
+}
+
+fn tick_docks_inner(
+    blocks: &mut Blocks,
+    world: World<'_>,
+    before: Frame,
+    after: Frame,
+    carriage: bool,
+) -> (bool, bool) {
     if blocks.dock_actors.is_none() {
         blocks.dock_actors = Some(
             blocks
@@ -177,15 +192,18 @@ pub(crate) fn tick_docks(
                 .enumerate()
                 .filter_map(|(i, b)| {
                     let name = &blocks.palette[b.palette_index()].name;
-                    (crate::portable_interface::is_interface(name) || interface(name)).then_some(i)
+                    (crate::portable_interface::is_interface(name)
+                        || (!carriage && interface(name)))
+                    .then_some(i)
                 })
                 .collect(),
         );
     }
     let Some(now) = world.game_time() else {
-        return false;
+        return (false, false);
     };
     let mut stall = false;
+    let mut attachment_changed = false;
     for &i in blocks.dock_actors.as_ref().unwrap() {
         let Some(block) = blocks.block_list.get(i) else {
             continue;
@@ -193,12 +211,22 @@ pub(crate) fn tick_docks(
         let entry = &blocks.palette[block.palette_index()];
         let native = crate::portable_interface::is_interface(&entry.name);
         let local = block.local_pos();
-        let Some((target, incarnation, state, distance)) = dock_target(world, entry, local, before)
-        else {
-            blocks.docks.remove(&i);
+        let Some(face) = entry.facing() else { continue };
+        let direction = DIRECTIONS[usize::from(face)];
+        let frame = if carriage { after } else { before };
+        let too_fast = carriage
+            && distance2(
+                point(before, local, direction),
+                point(after, local, direction),
+            ) > MAX_CARRIAGE_DOCK_SPEED_SQUARED;
+        let target = (!too_fast)
+            .then(|| dock_target(world, entry, local, frame))
+            .flatten();
+        let Some((target, incarnation, state, distance)) = target else {
+            attachment_changed |= blocks.docks.remove(&i).is_some_and(|dock| dock.timer >= 4);
             continue;
         };
-        let dock = blocks.docks.entry(i).or_insert(Dock {
+        let initial = Dock {
             target,
             incarnation,
             state,
@@ -206,31 +234,29 @@ pub(crate) fn tick_docks(
             tick: now,
             native,
             distance,
+        };
+        let dock = blocks.docks.entry(i).or_insert_with(|| {
+            attachment_changed = true;
+            initial.clone()
         });
+        let was_connected = dock.timer >= 4;
         let same_state = dock.state == state
             || (native && crate::portable_interface::same_port(dock.state, state));
         if dock.target != target || dock.incarnation != incarnation || !same_state {
-            *dock = Dock {
-                target,
-                incarnation,
-                state,
-                timer: 14,
-                tick: now,
-                native,
-                distance,
-            };
+            *dock = initial;
+            attachment_changed = true;
         } else if now > dock.tick {
             dock.timer = dock.timer.saturating_sub((now - dock.tick).min(255) as u8);
             dock.tick = now;
         }
-        if dock.timer > 4 {
-            let direction = DIRECTIONS[entry.facing().unwrap() as usize];
+        attachment_changed |= was_connected != (dock.timer >= 4);
+        if !carriage && dock.timer > 4 {
             let target_center = xyz(target).map(|n| f64::from(n) + 0.5);
             stall |= distance2(point(before, local, direction), target_center)
                 < distance2(point(after, local, direction), target_center);
         }
     }
-    stall
+    (stall, attachment_changed)
 }
 
 pub(crate) fn connected(blocks: &Blocks, world: World<'_>, target: Pos) -> bool {

@@ -1,0 +1,84 @@
+# Force-clear network and local promises, preserving stock and the expiry setting.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3224.5 104 3224.5
+wait 3
+cmd fill 3216 97 3216 3235 110 3235 minecraft:air
+cmd fill 3216 99 3216 3235 99 3235 minecraft:stone
+cmd setblock 3220 100 3220 minecraft:chest
+cmd setblock 3220 100 3221 create:packager[facing=south,powered=false]
+cmd setblock 3220 101 3221 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3230 100 3220 minecraft:chest
+cmd setblock 3230 100 3221 create:packager[facing=south,powered=false]
+cmd setblock 3231 100 3221 create:stock_link[face=wall,facing=east,powered=false,waterlogged=false]
+cmd item replace block 3220 100 3220 container.0 with minecraft:iron_ingot 20
+cmd setblock 3220 100 3225 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3224 100 3225 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+wait 1
+cmd data merge block 3220 101 3221 {Freq:[I;91,92,93,94]}
+cmd data merge block 3231 100 3221 {Freq:[I;95,96,97,98]}
+cmd data merge block 3220 100 3225 {bottom_left:{Freq:[I;91,92,93,94],Filter:{id:"minecraft:iron_ingot",count:1},UpTo:1b,FilterAmount:0}}
+wait 2
+cmd data merge block 3224 100 3225 {bottom_left:{Freq:[I;95,96,97,98],Filter:{id:"minecraft:diamond",count:1},UpTo:1b,FilterAmount:1,RecipeOutput:1,RecipeAddress:"Factory",Timer:0,TargetedBy:[{position:{pos:[I;3220,100,3225],slot:"bottom_left"},amount:2,arrow_bending:-1}]}}
+await-cmd 8 following block data: 1$ && data get block 3224 100 3225 bottom_left.LastPromised
+await-cmd 5 following block data:.*count: 18 && data get block 3220 100 3220 Items
+cmd data merge block 3224 100 3225 {bottom_left:{FilterAmount:0}}
+cmd gamemode survival tester
+cmd clear tester
+cmd tp tester 3224.5 100 3227.5 180 30
+wait 0.5
+bot use 3224 100 3225 up main 0.25 0.125 0.75
+await 5 \[bot\] dialog button: Expiry \+1
+bot click-label Expiry +1
+await-cmd 5 following block data: 0$ && data get block 3224 100 3225 bottom_left.PromiseClearingInterval
+bot click-label Expiry +1
+await-cmd 5 following block data: 1$ && data get block 3224 100 3225 bottom_left.PromiseClearingInterval
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3224.5 100 3227.5 180 30
+await-cmd 8 following block data: 1$ && data get block 3224 100 3225 bottom_left.PromiseClearingInterval
+await-cmd 8 following block data: 1$ && data get block 3224 100 3225 bottom_left.LastPromised
+bot use 3224 100 3225 up main 0.25 0.125 0.75
+await 5 \[bot\] dialog button: Clear promises
+bot click-label Clear promises
+await-cmd 8 following block data: 0$ && data get block 3224 100 3225 bottom_left.LastPromised
+await-cmd 5 following block data:.*count: 18 && data get block 3220 100 3220 Items
+bot click-label Expiry -1
+await-cmd 5 following block data: 0$ && data get block 3224 100 3225 bottom_left.PromiseClearingInterval
+bot click-label Expiry -1
+await-cmd 5 following block data: -1$ && data get block 3224 100 3225 bottom_left.PromiseClearingInterval
+cmd gamemode creative tester
+# A separate local restocker promise must be cleared without affecting stock.
+cmd setblock 3230 101 3221 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+wait 1
+cmd data merge block 3230 101 3221 {bottom_left:{Freq:[I;95,96,97,98],Filter:{id:"minecraft:diamond",count:1},UpTo:1b,FilterAmount:0,RecipeAddress:"Restock",PromiseClearingInterval:-1,Promises:{List:[{ticks_existed:0,issued_at:0L,promised_stack:{item_stack:{id:"minecraft:diamond",count:1},count:4}},{ticks_existed:0,issued_at:0L,promised_stack:{item_stack:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Marker:7}}},count:3}}]}}}
+await-cmd 8 following block data: 4$ && data get block 3230 101 3221 bottom_left.LastPromised
+cmd tp tester 3230.5 101 3223.5 180 30
+cmd gamemode survival tester
+wait 0.5
+bot use 3230 101 3221 up main 0.25 0.125 0.75
+await 5 \[bot\] dialog button: Clear promises
+bot click-label Clear promises
+await-cmd 8 following block data: 0$ && data get block 3230 101 3221 bottom_left.LastPromised
+await-cmd 5 following block data:.*Marker: 7.*count: 3|following block data:.*count: 3.*Marker: 7 && data get block 3230 101 3221 bottom_left.Promises.List
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3230.5 101 3223.5 180 30
+await-cmd 8 following block data: 0$ && data get block 3224 100 3225 bottom_left.LastPromised
+await-cmd 8 following block data: -1$ && data get block 3224 100 3225 bottom_left.PromiseClearingInterval
+await-cmd 8 following block data: 0$ && data get block 3230 101 3221 bottom_left.LastPromised
+await-cmd 5 following block data:.*Marker: 7.*count: 3|following block data:.*count: 3.*Marker: 7 && data get block 3230 101 3221 bottom_left.Promises.List
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

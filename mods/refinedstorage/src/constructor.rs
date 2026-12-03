@@ -12,9 +12,13 @@ use crate::{
 use fastnbt::Value;
 use moddedmc_api::{
     Player, Pos,
-    content::{EntitySnapshot, UNLOADED_STATE, World},
+    content::{ContentEvent, EntitySnapshot, UNLOADED_STATE, World},
     interaction::{BlockUseResult, PlayerWillDestroy, UseBlock},
     inventory_menu::{Action, Control},
+};
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
 };
 
 const KEY: &str = "refinedstorage_constructor";
@@ -23,6 +27,136 @@ const DROP: u64 = 1871;
 pub const AUTOCRAFTING_UPGRADE: &str = "refinedstorage:autocrafting_upgrade";
 const SPEED: &str = "refinedstorage:speed_upgrade";
 const STACK: &str = "refinedstorage:stack_upgrade";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum ResultIndicator {
+    #[default]
+    None,
+    Missing,
+    Crafting,
+    CraftingMissing,
+}
+
+impl ResultIndicator {
+    fn display(self) -> Option<Vec<u8>> {
+        let (icon, label) = match self {
+            Self::None => return None,
+            Self::Missing => ("minecraft:red_stained_glass_pane", "Resource missing"),
+            Self::Crafting => ("minecraft:crafting_table", "Autocrafting was started"),
+            Self::CraftingMissing => (
+                "minecraft:yellow_stained_glass_pane",
+                "Autocrafting missing resources",
+            ),
+        };
+        decorated(&Stack::of(icon)?, Some(label), &[], false)
+    }
+}
+
+/// The release retains the last result at an unchanged compact task index,
+/// never serializes it, and displays NONE for empty ghost slots.
+#[derive(Default)]
+struct WorkHistory {
+    incarnation: u64,
+    tasks: Vec<(Stack, ResultIndicator)>,
+}
+
+impl WorkHistory {
+    fn reconcile(&mut self, incarnation: u64, filters: &Filters) {
+        if self.incarnation == incarnation
+            && self.tasks.len() == filters.iter().flatten().count()
+            && self
+                .tasks
+                .iter()
+                .zip(filters.iter().flatten())
+                .all(|((old, _), new)| old.same_item(new))
+        {
+            return;
+        }
+        let old = std::mem::take(&mut self.tasks);
+        self.tasks = filters
+            .iter()
+            .flatten()
+            .enumerate()
+            .map(|(index, item)| {
+                let previous = old
+                    .get(index)
+                    .filter(|(prior, _)| self.incarnation == incarnation && prior.same_item(item));
+                (
+                    item.clone(),
+                    previous.map_or(ResultIndicator::None, |(_, result)| *result),
+                )
+            })
+            .collect();
+        self.incarnation = incarnation;
+    }
+
+    fn indicators(&self, filters: &Filters) -> [ResultIndicator; 9] {
+        let mut compact = self.tasks.iter();
+        std::array::from_fn(|slot| {
+            if filters.iter().nth(slot).is_some_and(Option::is_some) {
+                compact
+                    .next()
+                    .map_or(ResultIndicator::None, |(_, result)| *result)
+            } else {
+                ResultIndicator::None
+            }
+        })
+    }
+}
+
+type Histories = HashMap<String, HashMap<Pos, WorkHistory>>;
+static HISTORY: LazyLock<Mutex<Histories>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub fn observe_events(api: Runtime, dimension: &str, events: &[ContentEvent]) {
+    let Ok(mut all) = HISTORY.lock() else { return };
+    let Some(sites) = all.get_mut(dimension) else {
+        return;
+    };
+    for event in events {
+        if matches!(
+            event.reason,
+            moddedmc_api::content::UNLOADED | moddedmc_api::content::MOVED_STATE_CHANGED
+        ) || !crate::blocks::node(api.content, event.state)
+            .is_some_and(|node| node.role == network::Role::Constructor)
+        {
+            sites.remove(&event.position);
+        }
+    }
+}
+
+fn with_history<R>(
+    world: World<'_>,
+    site: Pos,
+    incarnation: u64,
+    filters: &Filters,
+    visit: impl FnOnce(&mut WorkHistory) -> R,
+) -> Option<R> {
+    let dimension = world.dimension_id()?;
+    let mut all = HISTORY.lock().ok()?;
+    let history = all
+        .entry(dimension.to_owned())
+        .or_default()
+        .entry(site)
+        .or_default();
+    history.reconcile(incarnation, filters);
+    Some(visit(history))
+}
+
+fn display_indicators(
+    world: World<'_>,
+    site: Pos,
+    incarnation: u64,
+    filters: &Filters,
+    slots: &mut [Option<Vec<u8>>],
+) {
+    let indicators = with_history(world, site, incarnation, filters, |history| {
+        history.indicators(filters)
+    })
+    .unwrap_or_default();
+    for (slot, result) in slots[9..18].iter_mut().zip(indicators) {
+        *slot = result.display();
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Scheduling {
@@ -137,10 +271,10 @@ impl Constructor {
     /// Default and random stop at the first success. Round robin scans only
     /// the suffix from its persisted index, increments the *old* index on
     /// success, and resets on failure, as in the released Java implementation.
-    fn execute(&mut self, seed: u64, mut run: impl FnMut(&Stack) -> bool) -> bool {
+    fn execute(&mut self, seed: u64, mut run: impl FnMut(usize, &Stack) -> bool) -> bool {
         let tasks: Vec<_> = self.filters.iter().flatten().collect();
         self.scheduling
-            .execute(&mut self.index, tasks.len(), seed, |i| run(tasks[i]))
+            .execute(&mut self.index, tasks.len(), seed, |i| run(i, tasks[i]))
     }
 }
 
@@ -248,7 +382,8 @@ pub fn render(
     slots: &mut [Option<Vec<u8>>],
     controls: &mut Vec<Control>,
 ) -> Option<String> {
-    let state = settings::load::<Constructor>(world, site)?;
+    let snapshot = world.entity_snapshot(site)?;
+    let state = Constructor::decode(&fastnbt::from_bytes(&snapshot.nbt).ok()?)?;
     for (index, item) in state.filters.iter().enumerate() {
         slots[index] = item.as_ref().and_then(|item| item.with_count(1));
         controls.push(Control {
@@ -256,6 +391,7 @@ pub fn render(
             tag: crate::REMOVE_FILTER + index as u64,
         });
     }
+    display_indicators(world, site, snapshot.incarnation, &state.filters, slots);
     for (index, item) in state.upgrades.iter().enumerate() {
         slots[18 + index] = Some(item.raw.clone());
         controls.push(Control {
@@ -383,39 +519,82 @@ fn center(pos: Pos) -> [f64; 3] {
     ]
 }
 
+/// The constructor calls vanilla DefaultDispenseItemBehavior.spawnItem with
+/// spread 6, using the incoming direction and the center of its target cell.
+struct DispenseMotion {
+    position: [f64; 3],
+    direction: [f64; 3],
+    seed: u64,
+}
+
+impl DispenseMotion {
+    fn new(site: Pos, target: Pos, seed: u64) -> Self {
+        let direction = [
+            f64::from(site.x) - f64::from(target.x),
+            f64::from(site.y) - f64::from(target.y),
+            f64::from(site.z) - f64::from(target.z),
+        ];
+        let mut position = center(target);
+        if direction[1] < 0.0 {
+            position[1] -= 0.05;
+        }
+        position[1] -= if direction[1] != 0.0 { 0.125 } else { 0.15625 };
+        Self {
+            position,
+            direction,
+            seed,
+        }
+    }
+
+    fn next(&mut self) -> [f64; 3] {
+        // SplitMix64 samples independent uniform values without another crate
+        // or a global RNG lock. The source uses the world's RandomSource;
+        // the distribution is identical, not its particular seeded sequence.
+        let seed = &mut self.seed;
+        dispense_velocity(self.direction, || {
+            *seed = seed.wrapping_add(0x9e3779b97f4a7c15);
+            let mut value = *seed;
+            value = (value ^ (value >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+            value = (value ^ (value >> 27)).wrapping_mul(0x94d049bb133111eb);
+            value ^= value >> 31;
+            (value >> 11) as f64 / ((1u64 << 53) as f64)
+        })
+    }
+}
+
+fn dispense_velocity(direction: [f64; 3], mut uniform: impl FnMut() -> f64) -> [f64; 3] {
+    let speed = uniform() * 0.1 + 0.2;
+    let mut triangle = |mode| mode + 0.0172275 * 6.0 * (uniform() - uniform());
+    [
+        triangle(direction[0] * speed),
+        triangle(0.2),
+        triangle(direction[2] * speed),
+    ]
+}
+
 /// Each accepted digital extraction owns the exact stack until it becomes
 /// an entity. A rejected spawn restores the guarded preimage. This does not
 /// claim cross-owner crash atomicity or support external storage.
+#[derive(PartialEq, Eq)]
+enum DropResult {
+    Success,
+    Missing,
+    Skipped,
+}
+
 fn dispense(
     api: Runtime,
     world: World<'_>,
     net: &Network,
-    site: Pos,
-    target: Pos,
+    motion: &mut DispenseMotion,
     filter: &Stack,
     quota: u32,
-) -> bool {
+) -> DropResult {
     let Some(sources) = storage_policy::targets(api, world, net, false) else {
-        return false;
+        return DropResult::Skipped;
     };
     let mut remaining = quota;
-    // The release constructs the strategy with the operating face's
-    // opposite (incoming direction), not the block's outgoing face.
-    let direction = [
-        f64::from(site.x - target.x),
-        f64::from(site.y - target.y),
-        f64::from(site.z - target.z),
-    ];
-    let mut pos = center(target);
-    if direction[1] < 0.0 {
-        pos[1] -= 0.05;
-    }
-    pos[1] -= if direction[1] != 0.0 { 0.125 } else { 0.15625 };
-    let motion = [
-        direction[0] * 0.25,
-        direction[1] * 0.25 + 0.2,
-        direction[2] * 0.25,
-    ];
+    let mut failed = false;
     for source in sources {
         if remaining == 0 {
             break;
@@ -425,12 +604,19 @@ fn dispense(
             continue;
         };
         let Some(raw) = filter.with_count(moved.accepted) else {
-            continue;
+            failed = true;
+            break;
         };
         if !world.compare_entity(source.site, &before, &bytes) {
+            failed = true;
             break;
         }
-        if api.stacks.spawn(world, pos, motion, &raw).is_none() {
+        let velocity = motion.next();
+        if api
+            .stacks
+            .spawn(world, motion.position, velocity, &raw)
+            .is_none()
+        {
             let after = EntitySnapshot {
                 state: before.state,
                 incarnation: before.incarnation,
@@ -441,38 +627,61 @@ fn dispense(
                     "refinedstorage: Constructor spawn failed and extraction could not be restored",
                 );
             }
+            failed = true;
             break;
         }
         remaining -= moved.accepted;
     }
-    remaining < quota
+    if remaining < quota {
+        DropResult::Success
+    } else if failed {
+        DropResult::Skipped
+    } else {
+        DropResult::Missing
+    }
 }
 
 /// The Constructor's autocrafting upgrade asks for one missing resource,
 /// not the stack-upgrade quota. An existing live task suffices.
-fn ensure_one(api: Runtime, world: World<'_>, site: Pos, net: &Network, filter: &Stack) {
+fn ensure_one(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    net: &Network,
+    filter: &Stack,
+) -> ResultIndicator {
     let resource = crate::autocrafting::Item(filter.clone());
     let Some(stored) = (crate::Digital { api, world, net }).stored() else {
-        return;
+        return ResultIndicator::Missing;
     };
     if stored.get(&resource) > 0 {
-        return;
+        return ResultIndicator::Missing;
     }
     for provider in crate::autocrafters(net) {
         let Some(state) = crate::autocrafting::load(world, provider) else {
-            return;
+            return ResultIndicator::Missing;
         };
         if state.tasks.iter().any(|task| {
             !task.cancelled
                 && task.state != crate::task::TaskState::Completed
                 && task.resource == resource
         }) {
-            return;
+            return ResultIndicator::Crafting;
         }
+    }
+    if !crate::craftable(api, world, net)
+        .iter()
+        .any(|item| item.same_item(filter))
+    {
+        return ResultIndicator::Missing;
     }
     // The same released calculator used by a Grid request chooses the
     // provider and persists the task before the Constructor can retry it.
-    let _ = crate::request::start(api, world, site, filter, 1);
+    if crate::request::start(api, world, site, filter, 1).is_ok() {
+        ResultIndicator::Crafting
+    } else {
+        ResultIndicator::CraftingMissing
+    }
 }
 
 pub fn work(
@@ -499,16 +708,34 @@ pub fn work(
     let index = state.index;
     let seed =
         now ^ (site.x as u64).rotate_left(17) ^ (site.z as u64).rotate_left(39) ^ site.y as u64;
-    state.execute(seed, |filter| {
-        if dispense(api, world, net, site, target, filter, quota) {
-            true
-        } else {
-            if autocraft {
-                ensure_one(api, world, site, net, filter);
-            }
-            false
-        }
+    let mut motion = DispenseMotion::new(site, target, seed ^ 0x4b60_04e2_f00d_2259);
+    let Some(snapshot) = world.entity_snapshot(site) else {
+        return;
+    };
+    let mut attempted = Vec::new();
+    state.execute(seed, |index, filter| {
+        let result = dispense(api, world, net, &mut motion, filter, quota);
+        let indicator = match result {
+            DropResult::Success | DropResult::Skipped => ResultIndicator::None,
+            DropResult::Missing if autocraft => ensure_one(api, world, site, net, filter),
+            DropResult::Missing => ResultIndicator::Missing,
+        };
+        attempted.push((index, indicator));
+        result == DropResult::Success
     });
+    with_history(
+        world,
+        site,
+        snapshot.incarnation,
+        &state.filters,
+        |history| {
+            for (index, indicator) in attempted {
+                if let Some((_, result)) = history.tasks.get_mut(index) {
+                    *result = indicator;
+                }
+            }
+        },
+    );
     if index != state.index {
         settings::update::<Constructor>(world, site, |current| {
             if current.scheduling != Scheduling::RoundRobin || current.index != index {
@@ -523,6 +750,75 @@ pub fn work(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn history_tracks_compact_filter_indices_and_block_incarnation() {
+        let mut filters = Filters::default();
+        let diamond = Stack::of("minecraft:diamond").unwrap();
+        let emerald = Stack::of("minecraft:emerald").unwrap();
+        filters.set(0, Some(&diamond));
+        filters.set(7, Some(&emerald));
+        let mut history = WorkHistory::default();
+        history.reconcile(1, &filters);
+        history.tasks[0].1 = ResultIndicator::Missing;
+        history.tasks[1].1 = ResultIndicator::Crafting;
+        history.reconcile(1, &filters);
+        assert_eq!(history.indicators(&filters)[0], ResultIndicator::Missing);
+        assert_eq!(history.indicators(&filters)[7], ResultIndicator::Crafting);
+        assert_eq!(history.indicators(&filters)[1], ResultIndicator::None);
+        filters.set(0, None);
+        history.reconcile(1, &filters);
+        assert_eq!(history.indicators(&filters)[7], ResultIndicator::None);
+        history.tasks[0].1 = ResultIndicator::CraftingMissing;
+        filters.set(6, Some(&emerald));
+        filters.set(7, None);
+        history.reconcile(1, &filters);
+        assert_eq!(
+            history.indicators(&filters)[6],
+            ResultIndicator::CraftingMissing
+        );
+        history.reconcile(2, &filters);
+        assert_eq!(history.indicators(&filters)[6], ResultIndicator::None);
+    }
+
+    #[test]
+    fn dispense_uses_vanilla_position_and_triangular_velocity_on_every_axis() {
+        let site = Pos {
+            x: 10,
+            y: 80,
+            z: -20,
+        };
+        for face in 0..6 {
+            let target = network::neighbor(site, face).unwrap();
+            let mut motion = DispenseMotion::new(site, target, 42);
+            let expected_y = f64::from(target.y)
+                + match face {
+                    1 => 0.325, // Incoming down: 0.45 - 0.125
+                    0 => 0.375, // Incoming up: 0.5 - 0.125
+                    _ => 0.34375,
+                };
+            assert!((motion.position[1] - expected_y).abs() < 1e-12);
+            let center = dispense_velocity(motion.direction, || 0.5);
+            assert_eq!(
+                center,
+                [motion.direction[0] * 0.25, 0.2, motion.direction[2] * 0.25]
+            );
+            let mut distinct = false;
+            for _ in 0..64 {
+                let velocity = motion.next();
+                distinct |= velocity != center;
+                assert!((velocity[1] - 0.2).abs() <= 0.0172275 * 6.0);
+                for axis in [0, 2] {
+                    assert!((velocity[axis] - center[axis]).abs() <= 0.153365);
+                }
+            }
+            assert!(distinct);
+        }
+        let mut samples = [0.5, 0.75, 0.25, 0.0, 0.5, 0.25, 0.75].into_iter();
+        let actual = dispense_velocity([1.0, 0.0, 0.0], || samples.next().unwrap());
+        let deviation = 0.0172275 * 6.0 * 0.5;
+        assert_eq!(actual, [0.25 + deviation, 0.2 - deviation, -deviation]);
+    }
 
     #[test]
     fn released_scheduling_and_upgrade_limits_survive_restart() {
@@ -540,16 +836,16 @@ mod tests {
         assert_eq!(state.quota(), 64);
         state.scheduling = Scheduling::RoundRobin;
         state.drop_items = true;
-        assert!(state.execute(0, |item| item.same_item(&emerald)));
+        assert!(state.execute(0, |_, item| item.same_item(&emerald)));
         assert_eq!(state.index, 1);
         let mut root = Compound::new();
         state.encode(&mut root).unwrap();
         let mut state = Constructor::decode(&root).unwrap();
         assert!(state.drop_items);
         assert_eq!(state.index, 1);
-        assert!(!state.execute(0, |item| item.same_item(&diamond)));
+        assert!(!state.execute(0, |_, item| item.same_item(&diamond)));
         assert_eq!(state.index, 0);
-        assert!(state.execute(0, |item| item.same_item(&diamond)));
+        assert!(state.execute(0, |_, item| item.same_item(&diamond)));
         assert_eq!(state.index, 1);
     }
 }

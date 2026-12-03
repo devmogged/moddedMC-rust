@@ -26,6 +26,25 @@ const KEY: &str = "refinedstorage_network_transmitter";
 const EJECT: u64 = 1850;
 const REDSTONE: u64 = 1851;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Inactive,
+    Error,
+    Active,
+}
+
+impl Status {
+    pub const ALL: [Self; 3] = [Self::Inactive, Self::Error, Self::Active];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Inactive => "inactive",
+            Self::Error => "error",
+            Self::Active => "active",
+        }
+    }
+}
+
 /// Loaded transmitter sites only. The card, current block and redstone are
 /// re-read from the authoritative world on every graph query, never cached.
 static SITES: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
@@ -217,6 +236,38 @@ impl Transmitter {
     }
 }
 
+/// The released block's status depends on its own activeness and membership
+/// of the bound receiver in the usable network, not simply its existence.
+fn status(api: Runtime, world: World<'_>, site: Pos, config: &Transmitter) -> Status {
+    if !config.redstone.active(world.has_neighbor_signal(site)) {
+        return Status::Inactive;
+    }
+    let Ok(network) = crate::graph(api, world, site) else {
+        return Status::Inactive;
+    };
+    if config.target().is_some_and(|location| {
+        world.dimension_id() == Some(location.dimension.as_str())
+            && network
+                .nodes
+                .get(&location.position)
+                .is_some_and(|node| node.role == Role::NetworkReceiver)
+    }) {
+        Status::Active
+    } else {
+        Status::Error
+    }
+}
+
+pub fn refresh(api: Runtime, world: World<'_>, site: Pos, current: u32) {
+    let status = settings::load::<Transmitter>(world, site)
+        .map_or(Status::Inactive, |config| status(api, world, site, &config));
+    if let Some(next) = blocks::transmitter_state(api.content, status)
+        && next != current
+    {
+        world.compare_state(site, current, next);
+    }
+}
+
 pub fn use_on(ctx: &mut UseOnBlock<'_>) -> UseResult {
     let Some(api) = crate::RUNTIME.get().copied() else {
         return UseResult::Consume;
@@ -314,11 +365,7 @@ pub fn render(
     controls: &mut Vec<Control>,
 ) -> Option<String> {
     let state = settings::load::<Transmitter>(world, site)?;
-    let network = state
-        .redstone
-        .active(world.has_neighbor_signal(site))
-        .then(|| crate::graph(api, world, site).ok())
-        .flatten();
+    let activeness = status(api, world, site, &state);
     let mut status = "Inactive".to_string();
     if let Some(card) = &state.card {
         let location = Location::decode(card)?;
@@ -329,14 +376,9 @@ pub fn render(
             slot: 0,
             tag: EJECT,
         });
-        if let Some(network) = &network {
+        if activeness != Status::Inactive {
             status = "Receiver unreachable".into();
-            if world.dimension_id() == Some(location.dimension.as_str())
-                && network
-                    .nodes
-                    .get(&pos)
-                    .is_some_and(|node| node.role == Role::NetworkReceiver)
-            {
+            if activeness == Status::Active {
                 status = format!(
                     "Transmitting - {:.1} blocks",
                     ((f64::from(pos.x) - f64::from(site.x)).powi(2)
@@ -346,7 +388,7 @@ pub fn render(
                 );
             }
         }
-    } else if network.is_some() {
+    } else if activeness != Status::Inactive {
         status = "Missing Network Card".into();
     }
     slots[49] = Stack::of(state.redstone.icon())

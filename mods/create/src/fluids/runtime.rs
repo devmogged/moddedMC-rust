@@ -1197,7 +1197,11 @@ pub fn pressure_tick(
         pressure.flow.reset_filter(position);
     }
     let mut mounted = if kinetics.portable_interfaces.has_loaded() {
-        super::mounted_transfer::DockedFluids::collect(world, &mut kinetics.bes)
+        super::mounted_transfer::DockedFluids::collect(
+            world,
+            &mut kinetics.bes,
+            &mut kinetics.train_runtime,
+        )
     } else {
         super::mounted_transfer::DockedFluids::default()
     };
@@ -1213,11 +1217,19 @@ pub fn pressure_tick(
     let extensions = std::mem::take(&mut mounted.extensions);
     drop(mounted);
     kinetics.portable_interfaces.sync(world, extensions);
-    for pos in changed {
-        if let Some(be) = kinetics.get_mut(pos) {
-            be.dirty = true;
-        }
-    }
+    use crate::portable_interface::Controller;
+    let trains = changed
+        .into_iter()
+        .filter_map(|controller| match controller {
+            Controller::Actuator(pos) => {
+                if let Some(be) = kinetics.bes.get_mut(&pos) {
+                    be.dirty = true;
+                }
+                None
+            }
+            Controller::Train(id) => Some(id),
+        });
+    kinetics.train_runtime.save_dock_cargo(world, trains);
 }
 
 pub fn tick_valves(world: World<'_>, kinetics: &mut Kinetics) -> bool {

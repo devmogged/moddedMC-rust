@@ -13,7 +13,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::World,
-    effects::SOUND_NEUTRAL,
+    effects::{EffectCategory, SOUND_NEUTRAL},
     entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityChange, SET_MOTION},
     items::{Item, ItemDefaults},
     mob_ai::{Goal, goal_control, goal_phase},
@@ -49,10 +49,30 @@ const CHORUS_STATE_MAGIC_V2: &[u8; 5] = b"LMWC\x02";
 const CHORUS_INFECTION: &str = "legendary_monsters:chorus_infection";
 const CHORUS_INFECTION_TICKS: i32 = 60;
 
+pub(crate) fn register_effects(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    // ModEffects.lambda$static$1 in the released JAR: harmful, color
+    // 3124687, no attribute modifiers. ChorusInfection overrides
+    // applyEffectTick but not MobEffect.shouldApplyEffectTickThisTick,
+    // whose default is false. Its random damage/teleport helper is never
+    // scheduled by the ordinary status-effect lifecycle.
+    EFFECTS
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .register_custom_effect(
+            registry,
+            CHORUS_INFECTION,
+            EffectCategory::Harmful,
+            3_124_687,
+            &[],
+            |_, _, _| true,
+        )
+}
+
 /// The released Infected Chorus Fruit is an ordinary Item with FoodProperties:
 /// 5 nutrition, 0.2 saturation modifier, guaranteed custom infection (160t).
-/// Normal consuming and exact food levels work today; the status effect needs
-/// native registration of legendary_monsters:chorus_infection in the host.
+/// Normal consuming and exact food levels work today. The native consumable
+/// path only applies vanilla effect IDs, so the registered custom effect
+/// still needs a server-side consume completion hook.
 fn infected_fruit_defaults() -> Result<Vec<u8>, RegistrationError> {
     fn compound<const N: usize>(properties: [(String, Value); N]) -> Value {
         Value::Compound(HashMap::from(properties))
@@ -569,9 +589,7 @@ fn chorus_attack(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 // The host's damage result rejects a shielded strike. The
                 // released goal applies the infection when the target isn't
                 // blocking; this keeps current servers safe until the shared
-                // host exposes a first-class shield-state query. Once the
-                // effect is registered, the standard entity API can apply it
-                // without any mod-specific host callback.
+                // host exposes a first-class shield-state query.
                 let hit = ai.attack(world, mob, id, CHORUS_DAMAGE);
                 if let Some(entities) = ENTITIES.get() {
                     entities.with_entity(world, id, |target| {

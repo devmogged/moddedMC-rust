@@ -297,6 +297,111 @@ fn inputs_ready(data: &Tag) -> bool {
         .all(|key| compound(data.get(*key)).is_some())
         && SLOTS[2..].iter().all(|key| !data.contains_key(*key))
 }
+
+fn matching_template(item: &Tag, special: bool) -> bool {
+    id(item) == Some(if special { SUPER } else { NORMAL })
+}
+
+fn has_enchantments(item: &Tag) -> bool {
+    components(item)
+        .and_then(|c| compound(c.get(key(id(item).unwrap_or("")))))
+        .is_some_and(|map| !map.is_empty())
+}
+
+fn blank_template(item: &Tag) -> bool {
+    id(item).is_some_and(template) && !has_enchantments(item)
+}
+
+fn expected_input(mode: Mode, slot: usize, item: &Tag, special: bool) -> bool {
+    let Some(item_id) = id(item) else {
+        return false;
+    };
+    if !int(item.get("count")).is_some_and(|n| n > 0) {
+        return false;
+    }
+    match (mode, slot) {
+        (Mode::Merge, 0 | 1) => !blank_template(item),
+        (Mode::Apply, 0) => !template(item_id) && item_id != ENCHANTED_BOOK,
+        (Mode::Apply, 1) => {
+            (matching_template(item, special) || item_id == ENCHANTED_BOOK)
+                && has_enchantments(item)
+        }
+        (Mode::Extract, 0) => !blank_template(item) && has_enchantments(item),
+        (Mode::Extract, 1) => matching_template(item, special) && !has_enchantments(item),
+        _ => false,
+    }
+}
+
+/// Idle wrong-slot items and complete invalid pairs are recoverable. An
+/// incomplete valid pair or a valid pair waiting for XP is not recoverable.
+fn recoverable(data: &Tag, slot: usize, special: bool) -> bool {
+    if data.contains_key(ACTIVE)
+        || int(data.get(TIME)).unwrap_or(-1) >= 0
+        || SLOTS[2..].iter().any(|key| data.contains_key(*key))
+    {
+        return false;
+    }
+    let Some(item) = compound(data.get(SLOTS[slot])) else {
+        return false;
+    };
+    let mode = mode(data);
+    if !expected_input(mode, slot, item, special) {
+        return true;
+    }
+    let (Some(first), Some(second)) = (compound(data.get(SLOTS[0])), compound(data.get(SLOTS[1])))
+    else {
+        return false;
+    };
+    let max_damage = if mode == Mode::Merge {
+        effective_max_damage(first)
+    } else {
+        0
+    };
+    calculate(first, second, mode, special, false, max_damage).is_none()
+}
+
+pub(super) fn automation_insert(data: &mut Tag, mut item: Tag, special: bool) -> bool {
+    if id(&item).is_none()
+        || !int(item.get("count")).is_some_and(|n| n > 0)
+        || data.contains_key(ACTIVE)
+        || SLOTS[2..].iter().any(|key| data.contains_key(*key))
+        || (0..2).any(|slot| recoverable(data, slot, special))
+    {
+        return false;
+    }
+    let slot = match mode(data) {
+        // The release accepts any item in the first empty merge slot;
+        // a wrong/blank template is subsequently recoverable.
+        Mode::Merge => (0..2).find(|&slot| !data.contains_key(SLOTS[slot])),
+        mode => [1, 0]
+            .into_iter()
+            .find(|&slot| expected_input(mode, slot, &item, special))
+            .filter(|&slot| !data.contains_key(SLOTS[slot])),
+    };
+    let Some(slot) = slot else {
+        return false;
+    };
+    item.insert("count".into(), Value::Int(1));
+    data.insert(SLOTS[slot].into(), Value::Compound(item));
+    cancel(data);
+    true
+}
+
+/// Fabric arm transaction extraction visits secondary output, primary
+/// output, then recoverable secondary and primary input, in that order.
+pub(super) fn automation_extract(data: &mut Tag, special: bool) -> Option<Tag> {
+    let slot = [3, 2, 1, 0].into_iter().find(|&slot| {
+        compound(data.get(SLOTS[slot]))
+            .is_some_and(|item| int(item.get("count")) == Some(1) && id(item).is_some())
+            && (slot >= 2 || recoverable(data, slot, special))
+    })?;
+    let item = compound(data.get(SLOTS[slot]))?.clone();
+    data.remove(SLOTS[slot]);
+    if slot < 2 {
+        cancel(data);
+    }
+    Some(item)
+}
 pub(super) fn needs_lightning_check(data: &Tag) -> bool {
     inputs_ready(data) && !data.contains_key(ACTIVE)
 }

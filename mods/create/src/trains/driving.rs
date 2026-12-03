@@ -1,5 +1,8 @@
 //! Manual control and stock-client carriage displays.
-use std::{collections::HashMap, sync::OnceLock};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::OnceLock,
+};
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
@@ -58,6 +61,7 @@ pub(crate) struct TrainRuntime {
     schedules: HashMap<i32, ScheduleRunner>,
     network: Option<(u64, RailwayData)>,
     observers: ObserverRuntime,
+    dock_cargo_pending: HashSet<i32>,
 }
 
 struct Driver {
@@ -113,6 +117,49 @@ fn seat(position: [f64; 3]) -> ItemDisplay {
 }
 
 impl TrainRuntime {
+    pub(crate) fn dock_bodies(
+        &mut self,
+    ) -> impl Iterator<Item = (i32, &mut crate::contraption::Blocks)> {
+        let pending = &self.dock_cargo_pending;
+        self.trains
+            .iter_mut()
+            .flatten()
+            .filter(move |train| !pending.contains(&train.id))
+            .flat_map(|train| {
+                let id = train.id;
+                train
+                    .carriages
+                    .iter_mut()
+                    .map(move |carriage| (id, &mut carriage.blocks))
+            })
+    }
+
+    pub(crate) fn save_dock_cargo(&mut self, world: World<'_>, changed: impl Iterator<Item = i32>) {
+        self.dock_cargo_pending.extend(changed);
+        if !self.flush_dock_cargo(world) {
+            moddedmc_api::warn("Could not save docked train fluid cargo");
+        }
+    }
+
+    fn flush_dock_cargo(&mut self, world: World<'_>) -> bool {
+        if self.dock_cargo_pending.is_empty() {
+            return true;
+        }
+        let ids: Vec<_> = self.dock_cargo_pending.iter().copied().collect();
+        if !station::save_running_trains(
+            world,
+            self.trains
+                .iter()
+                .flatten()
+                .filter(|train| self.dock_cargo_pending.contains(&train.id)),
+            &ids,
+        ) {
+            return false;
+        }
+        self.dock_cargo_pending.clear();
+        true
+    }
+
     pub(crate) fn use_observer_filter(
         &mut self,
         context: &mut moddedmc_api::interaction::UseBlock<'_>,
@@ -122,6 +169,9 @@ impl TrainRuntime {
     }
 
     pub(super) fn refresh(&mut self, world: World<'_>) {
+        if !self.flush_dock_cargo(world) {
+            return;
+        }
         self.trains = None;
         if let Some(data) = station::read(world) {
             self.schedules.retain(|id, _| {
@@ -222,6 +272,9 @@ impl TrainRuntime {
         time: u64,
         events: &[ContentEvent],
     ) -> bool {
+        if !self.flush_dock_cargo(world) {
+            return false;
+        }
         let reload = self.trains.is_none();
         if reload {
             let (Some(dimension), Some(data)) = (world.dimension_id(), station::read(world)) else {
@@ -434,7 +487,11 @@ impl TrainRuntime {
                 .any(|event| matches!(event.reason, content::LOADED | content::UNLOADED));
         for train in trains {
             let moving = moved.contains(&train.id);
-            if refresh || moving {
+            let mut dock_changed = false;
+            for carriage in &mut train.carriages {
+                dock_changed |= carriage.tick_docks(world);
+            }
+            if refresh || moving || dock_changed {
                 let shown = self.shown.entry(train.id).or_default();
                 shown.resize_with(train.carriages.len(), CarriageDisplays::default);
                 for (carriage, display) in train.carriages.iter().zip(shown) {

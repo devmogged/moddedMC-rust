@@ -1,0 +1,45 @@
+# The exact released Chorus Infection is registered but has no active tick
+# predicate. A Chorusling applies the real effect to an unshielded victim.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1025.5 102 1022.5
+await-cmd 30 ^Test passed && execute if loaded 1020 100 1020 if loaded 1034 105 1034
+cmd fill 1020 100 1020 1034 105 1034 minecraft:air
+cmd fill 1020 99 1020 1034 99 1034 minecraft:end_stone
+cmd fillbiome 1020 98 1020 1034 105 1034 minecraft:snowy_plains
+cmd weather clear
+cmd summon minecraft:snow_golem 1027.5 100 1025.5 {NoAI:1b,PersistenceRequired:1b,Tags:["chorus_infection_target"]}
+await 10 Summoned new Snow Golem
+cmd attribute @e[tag=chorus_infection_target,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=chorus_infection_target,limit=1] {Health:40.0f}
+await-cmd 10 ^Test passed && execute if entity @e[tag=chorus_infection_target,nbt={Health:40.0f},limit=1]
+cmd legendary chorusling spawn 1025 100 1025
+await 5 Chorusling spawned: id=[0-9]+, kind=legendary_monsters:chorusling
+await-cmd 5 ^Test passed && execute if entity @e[tag=chorus_infection_target,nbt={active_effects:[{id:"legendary_monsters:chorus_infection"}]},limit=1]
+await-cmd 3 ^Test passed && execute if entity @e[tag=chorus_infection_target,limit=1] unless entity @e[tag=chorus_infection_target,nbt={active_effects:[{id:"legendary_monsters:chorus_infection",amplifier:1b}]}]
+cmd kill @e[type=minecraft:wither_skeleton,x=1025.5,y=100,z=1025.5,distance=..5]
+await-cmd 10 ^Test passed && execute if entity @e[tag=chorus_infection_target,nbt=!{active_effects:[{id:"legendary_monsters:chorus_infection"}]},limit=1]
+# Long-duration control establishes that the unreachable source helper does
+# not damage or randomly teleport the target during the effect lifecycle.
+cmd tp @e[tag=chorus_infection_target,limit=1] 1027.5 100 1025.5
+cmd data merge entity @e[tag=chorus_infection_target,limit=1] {Health:40.0f}
+cmd data merge entity @e[tag=chorus_infection_target,limit=1] {active_effects:[{id:"legendary_monsters:chorus_infection",duration:2400,show_particles:1b,show_icon:1b}]}
+await-cmd 10 ^Test passed && execute if entity @e[tag=chorus_infection_target,nbt={active_effects:[{id:"legendary_monsters:chorus_infection"}]},limit=1]
+wait 5
+await-cmd 5 ^Test passed && execute if entity @e[tag=chorus_infection_target,x=1027.5,y=100,z=1025.5,distance=..0.1,nbt={Health:40.0f},limit=1]
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 ^Test passed && execute if entity @e[tag=chorus_infection_target,x=1027.5,y=100,z=1025.5,distance=..0.1,nbt={Health:40.0f,active_effects:[{id:"legendary_monsters:chorus_infection"}]},limit=1]
+cmd effect clear @e[tag=chorus_infection_target,limit=1]
+await-cmd 5 ^Test passed && execute if entity @e[tag=chorus_infection_target,nbt=!{active_effects:[{id:"legendary_monsters:chorus_infection"}]},limit=1]
+reject (?i)panicked|trapped|failed to register|dependencies missing|Unable to read effect from nbt|\[bot\] error
+stop

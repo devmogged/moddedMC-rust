@@ -10,6 +10,7 @@ use crate::{
     processing_recipes::item_id,
 };
 mod connection_visual;
+mod relocation;
 mod visual;
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
@@ -616,6 +617,13 @@ fn expiry(panel: &Compound) -> i64 {
         n => i64::from(n) * 1200,
     }
 }
+fn expiry_label(panel: &Compound) -> String {
+    match integer(panel, "PromiseClearingInterval", -1) {
+        n if n < 0 => "never".into(),
+        0 => "30 seconds".into(),
+        n => format!("{n} minutes"),
+    }
+}
 fn near(a: Pos, b: Pos) -> bool {
     let delta = [
         i64::from(a.x) - i64::from(b.x),
@@ -1220,6 +1228,7 @@ struct Session {
 }
 static SESSIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Mutex::default);
 static CONNECTIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Mutex::default);
+static RELOCATIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Mutex::default);
 static NONCE: AtomicU64 = AtomicU64::new(1);
 fn show(player: &Player<'_>, mut session: Session, panel: &Compound, address: bool) {
     session.nonce = NONCE.fetch_add(1, Ordering::Relaxed);
@@ -1263,6 +1272,18 @@ fn show(player: &Player<'_>, mut session: Session, panel: &Compound, address: bo
         buttons.push(button("Output +1".into(), "output/1"));
         buttons.push(button("Output -1".into(), "output/-1"));
         buttons.push(button("Edit destination".into(), "address"));
+        buttons.push(button(
+            format!("Promise expiry: {}", expiry_label(panel)),
+            "noop",
+        ));
+        buttons.push(button("Expiry +1".into(), "expiry/1"));
+        buttons.push(button("Expiry -1".into(), "expiry/-1"));
+        buttons.push(button("Clear promises".into(), "clear_promises"));
+        buttons.push(button("Reset gauge".into(), "reset"));
+        buttons.push(button("Relocate gauge".into(), "relocate"));
+        if list::<Connection>(panel, "TargetedByLinks").is_some_and(|links| !links.is_empty()) {
+            buttons.push(button("Disconnect all support links".into(), "reset_links"));
+        }
         buttons.push(button("Connect ingredient gauge".into(), "connect"));
         buttons.push(button("Connect redstone link".into(), "connect"));
         buttons.push(button("Connect display link".into(), "connect"));
@@ -1374,6 +1395,10 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             return;
         }
         if op == "connect" {
+            RELOCATIONS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(player.name());
             CONNECTIONS
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -1381,8 +1406,26 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             player.action_bar("Click an ingredient gauge, redstone link or display link");
             return;
         }
+        if op == "relocate" {
+            if boolean(&fields, "Restocker") {
+                player.action_bar("Cannot relocate a restocker");
+                return;
+            }
+            CONNECTIONS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(player.name());
+            let mut moves = RELOCATIONS.lock().unwrap_or_else(PoisonError::into_inner);
+            moves.retain(|_, s| s.expires > moddedmc_api::tick_count());
+            moves.insert(player.name().into(), session);
+            player.action_bar("Click an empty slot on a matching Factory Gauge");
+            return;
+        }
         let mut disconnected = None;
         let mut disconnected_link = None;
+        let mut disconnected_links = Vec::new();
+        let mut reset_panel = None;
+        let mut clear_network = None;
         match op {
             "noop" => {}
             "unit" => {
@@ -1394,6 +1437,53 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             }
             "clear_address" => {
                 panel.remove("RecipeAddress");
+            }
+            "reset" => {
+                let old = panel.clone();
+                panel = new_panel(session.frequency);
+                flag(&mut panel, "UpTo", boolean(&old, "UpTo"));
+                if let Some(item) = filter(&old).cloned() {
+                    if boolean(&fields, "Restocker") {
+                        let mut promises = local_promises(&old);
+                        promises.clear(&item);
+                        put_promises(&mut panel, &promises);
+                    } else {
+                        clear_network = Some(item);
+                    }
+                }
+                reset_panel = Some(old);
+            }
+            "reset_links" => {
+                let Some(links) = list::<Connection>(&panel, "TargetedByLinks") else {
+                    return;
+                };
+                disconnected_links = links
+                    .into_iter()
+                    .filter_map(|link| link.position.location().map(|(pos, _)| pos))
+                    .collect();
+                panel.remove("TargetedByLinks");
+                flag(&mut panel, "RedstonePowered", false);
+                number(&mut panel, "Timer", 1);
+            }
+            "clear_promises" => {
+                let Some(item) = filter(&panel).cloned() else {
+                    return;
+                };
+                if boolean(&fields, "Restocker") {
+                    let mut promises = local_promises(&panel);
+                    promises.clear(&item);
+                    put_promises(&mut panel, &promises);
+                } else {
+                    clear_network = Some(item);
+                }
+                number(&mut panel, "Timer", REQUEST_INTERVAL / 2);
+            }
+            "expiry/1" | "expiry/-1" => {
+                let delta = if op == "expiry/1" { 1 } else { -1 };
+                let n = integer(&panel, "PromiseClearingInterval", -1)
+                    .saturating_add(delta)
+                    .clamp(-1, 30);
+                number(&mut panel, "PromiseClearingInterval", n);
             }
             _ if op.starts_with("set_address/") => {
                 let s = &op[12..];
@@ -1461,6 +1551,11 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         }
         put(&mut fields, session.slot, panel.clone());
         if save(world, session.pos, &before, &fields) {
+            if let Some(item) = clear_network
+                && !network::clear_promises(world, session.frequency, &item)
+            {
+                player.action_bar("Could not clear network promises");
+            }
             if let Some(link) = disconnected_link {
                 let _ = update_support(
                     world,
@@ -1468,6 +1563,13 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                     &PanelPosition::new(session.pos, session.slot),
                     false,
                 );
+            }
+            let position = PanelPosition::new(session.pos, session.slot);
+            if let Some(old) = reset_panel {
+                disconnect_panel(world, &position, &old);
+            }
+            for link in disconnected_links {
+                let _ = update_support(world, link, &position, false);
             }
             if let Some(source) = disconnected {
                 let _ = update_backlink(
@@ -1543,6 +1645,21 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     }
     let player = entity.as_player()?;
     let slot = s.slot(ctx.hit);
+    if ctx.main_hand
+        && let Some(source) = RELOCATIONS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(player.name())
+    {
+        if ctx.sneaking {
+            ctx.action_bar("Gauge relocation cancelled");
+        } else if relocation::move_panel(ctx.world, entity, &source, ctx.position, slot) {
+            ctx.action_bar("Factory Gauge relocated");
+        } else {
+            ctx.action_bar("Gauge relocation rejected");
+        }
+        return Some(BlockUseResult::Success);
+    }
     let held = ctx
         .stack
         .read()
@@ -1714,7 +1831,11 @@ mod tests {
         assert!(put_list(&mut panel, "TargetedBy", std::slice::from_ref(&c)));
         assert_eq!(list::<Connection>(&panel, "TargetedBy").unwrap(), vec![c]);
         assert_eq!(expiry(&panel), -1);
+        assert_eq!(expiry_label(&panel), "never");
         number(&mut panel, "PromiseClearingInterval", 0);
         assert_eq!(expiry(&panel), 600);
+        assert_eq!(expiry_label(&panel), "30 seconds");
+        number(&mut panel, "PromiseClearingInterval", 30);
+        assert_eq!(expiry(&panel), 36000);
     }
 }

@@ -182,6 +182,12 @@ pub(crate) fn forging_metadata(id: &str) -> Option<(i32, i32)> {
     let e = REGISTRY.0.get(legacy_id(id)?)?;
     Some((e.max, e.anvil))
 }
+pub(crate) fn classic_metadata(id: &str, level: i32) -> Option<(i32, i32, i32, i32)> {
+    let e = REGISTRY.0.get(legacy_id(id)?)?;
+    let index = usize::try_from(level.checked_sub(1)?).ok()?;
+    let &(min_cost, max_cost) = e.costs.get(index)?;
+    Some((e.max, e.weight, min_cost, max_cost))
+}
 pub(crate) fn supports(item: &str, enchantment: &str) -> bool {
     let Some(enchantment) = legacy_id(enchantment) else {
         return false;
