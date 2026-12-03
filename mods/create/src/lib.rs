@@ -30,6 +30,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 mod addon_arm;
+mod addon_arm_io;
 mod addon_assembly;
 mod addon_bearings;
 mod addon_fan;
@@ -349,6 +350,7 @@ impl Mod for Create {
         addon_bearings::publish(registry)?;
         addon_heat::publish(registry)?;
         addon_arm::publish(registry)?;
+        addon_arm_io::publish(registry)?;
         addon_fan::publish(registry)?;
         sandpaper::publish(registry)?;
         addon_polishing::publish(registry)?;

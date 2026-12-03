@@ -27,13 +27,13 @@ static LOADED: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> = LazyLock::new(Mut
 fn properties(face: usize, heat: usize) -> String {
     format!("blaze={},facing={}", HEATS[heat], FACES[face])
 }
-fn state(forger: bool, face: usize, heat: usize) -> Option<u32> {
+pub(super) fn state(forger: bool, face: usize, heat: usize) -> Option<u32> {
     let id = if forger { FORGER } else { ID };
     CONTENT
         .get()?
         .state(&format!("{id}[{}]", properties(face, heat)))
 }
-fn kind(id: u32) -> Option<(bool, usize, usize)> {
+pub(super) fn kind(id: u32) -> Option<(bool, usize, usize)> {
     STATES
         .get_or_init(|| {
             [false, true]
@@ -125,6 +125,17 @@ pub fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationEr
                 map_color: None,
             },
         )?;
+        let arm = moddedmc_api::services::create_arm_io::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        for properties in &props {
+            if !arm.declare_state(
+                &format!("{id}[{properties}]"),
+                crate::blaze_automation::arm_insert,
+                crate::blaze_automation::propose_arm_extract,
+            ) {
+                return Err(RegistrationError::InvalidDefinition);
+            }
+        }
     }
     Ok(())
 }
@@ -248,6 +259,68 @@ fn insert(amounts: &mut [u32; 2], index: usize, quantity: u32, partial: bool) ->
     amounts[index] += quantity.min(available);
     true
 }
+fn refuel(
+    data: &mut Tag,
+    current: usize,
+    creative_fuel: bool,
+    ordinary_fuel: Option<(usize, u32)>,
+    partial: bool,
+) -> Option<usize> {
+    let mut amounts = amounts(data)?;
+    let next = if creative_fuel {
+        let next = match current {
+            0 | 1 => 2,
+            2 => 3,
+            _ => 0,
+        };
+        if creative(data) && current == 2 {
+            data.insert("CreativeNormal".into(), Value::Byte(1));
+        }
+        data.insert("isCreative".into(), Value::Byte(1));
+        creative_tanks(data, &mut amounts, next, false);
+        next
+    } else {
+        if creative(data) {
+            return None;
+        }
+        let (index, quantity) = ordinary_fuel?;
+        if !insert(&mut amounts, index, quantity, partial) {
+            return None;
+        }
+        heat(amounts)
+    };
+    store(data, amounts)?;
+    Some(next)
+}
+
+pub(super) enum ArmFuel {
+    NotFuel,
+    Rejected,
+    Accepted {
+        heat: usize,
+        returned: Option<&'static str>,
+    },
+}
+
+/// Unlike hand fuelling, arm fuelling must accept the entire fuel value.
+pub(super) fn arm_fuel(data: &mut Tag, current: usize, id: &str, count: i32) -> ArmFuel {
+    let creative_fuel = id == "create:creative_blaze_cake";
+    let bucket = id == "create_enchantment_industry:experience_bucket";
+    let ordinary_fuel = if bucket { Some((0, 1000)) } else { fuel(id) };
+    if !creative_fuel && ordinary_fuel.is_none() {
+        return ArmFuel::NotFuel;
+    }
+    if count <= 0 || (bucket && count != 1) {
+        return ArmFuel::Rejected;
+    }
+    match refuel(data, current, creative_fuel, ordinary_fuel, false) {
+        Some(heat) => ArmFuel::Accepted {
+            heat,
+            returned: bucket.then_some("minecraft:bucket"),
+        },
+        None => ArmFuel::Rejected,
+    }
+}
 fn commit(world: World<'_>, pos: Pos, old: &EntitySnapshot, data: &Tag, heat: usize) -> bool {
     let Some((forger, face, _)) = kind(old.state) else {
         return false;
@@ -304,32 +377,13 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Ok(mut data) = fastnbt::from_bytes::<Tag>(&old.nbt) else {
         return BlockUseResult::Fail;
     };
-    let Some(mut amounts) = amounts(&data) else {
+    if amounts(&data).is_none() {
         return BlockUseResult::Fail;
+    }
+    let Some(next) = refuel(&mut data, current, creative_fuel, ordinary_fuel, true) else {
+        return BlockUseResult::Pass;
     };
-    let next = if creative_fuel {
-        let next = match current {
-            0 | 1 => 2,
-            2 => 3,
-            _ => 0,
-        };
-        if creative(&data) && current == 2 {
-            data.insert("CreativeNormal".into(), Value::Byte(1));
-        }
-        data.insert("isCreative".into(), Value::Byte(1));
-        creative_tanks(&mut data, &mut amounts, next, false);
-        next
-    } else {
-        if creative(&data) {
-            return BlockUseResult::Pass;
-        }
-        let (index, quantity) = ordinary_fuel.unwrap();
-        if !insert(&mut amounts, index, quantity, true) {
-            return BlockUseResult::Pass;
-        }
-        heat(amounts)
-    };
-    if store(&mut data, amounts).is_none() || !commit(ctx.world, ctx.position, &old, &data, next) {
+    if !commit(ctx.world, ctx.position, &old, &data, next) {
         return BlockUseResult::Fail;
     }
     if !ctx.creative {
@@ -428,6 +482,49 @@ mod tests {
         let mut data = Tag::new();
         store(&mut data, amounts).unwrap();
         assert_eq!(super::amounts(&data), Some(amounts));
+    }
+
+    #[test]
+    fn arm_requires_full_fuel_and_preserves_recognized_rejection() {
+        let mut data = Tag::new();
+        store(&mut data, [3999, 0]).unwrap();
+        let old = data.clone();
+        assert!(matches!(
+            arm_fuel(&mut data, 1, "create:experience_nugget", 2),
+            ArmFuel::Rejected
+        ));
+        assert_eq!(data, old);
+        assert!(matches!(
+            arm_fuel(&mut data, 1, "minecraft:stick", 1),
+            ArmFuel::NotFuel
+        ));
+        assert!(matches!(
+            arm_fuel(
+                &mut data,
+                1,
+                "create_enchantment_industry:super_experience_nugget",
+                2
+            ),
+            ArmFuel::Accepted {
+                heat: 3,
+                returned: None
+            }
+        ));
+        assert_eq!(amounts(&data), Some([3999, 3]));
+        let mut data = Tag::new();
+        assert!(matches!(
+            arm_fuel(
+                &mut data,
+                0,
+                "create_enchantment_industry:experience_bucket",
+                1
+            ),
+            ArmFuel::Accepted {
+                returned: Some("minecraft:bucket"),
+                ..
+            }
+        ));
+        assert_eq!(amounts(&data), Some([1000, 0]));
     }
 
     #[test]

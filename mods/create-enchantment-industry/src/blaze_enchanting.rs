@@ -172,6 +172,39 @@ fn cancel(data: &mut Tag) {
     data.insert(TIME.into(), Value::Int(-1));
 }
 
+/// Reserve one eligible item in a private machine snapshot. The caller owns
+/// the transport transaction and must debit the source only after commit.
+pub(super) fn automation_insert(data: &mut Tag, mut item: Tag, special: bool) -> bool {
+    if data.contains_key(HELD) || !int(&item, "count").is_some_and(|n| n > 0) {
+        return false;
+    }
+    item.insert("count".into(), Value::Int(1));
+    if candidates(data, &item, special).is_none() {
+        return false;
+    }
+    data.insert(HELD.into(), Value::Compound(item));
+    cancel(data);
+    data.entry("Seed".into())
+        .or_insert_with(|| Value::Long(next_seed()));
+    true
+}
+
+/// Fabric's arm can recover an idle item (even before it is processed),
+/// but must never remove an item while the active operation owns it.
+pub(super) fn automation_extract(data: &mut Tag) -> Option<Tag> {
+    if data.contains_key(ACTIVE) || int(data, TIME).unwrap_or(-1) > 0 {
+        return None;
+    }
+    let held = compound(data.get(HELD))?;
+    if int(held, "count") != Some(1) || id(held).is_none() {
+        return None;
+    }
+    let held = held.clone();
+    data.remove(HELD);
+    cancel(data);
+    Some(held)
+}
+
 pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
     if !crate::blaze_fuel::is_state(event.previous)
         || crate::blaze_fuel::is_forger(event.previous)
@@ -480,14 +513,9 @@ pub(super) fn interact(ctx: &mut UseBlock<'_>, heat: usize) -> BlockUseResult {
     let Some(count) = int(&held, "count").filter(|n| *n > 0) else {
         return BlockUseResult::Pass;
     };
-    held.insert("count".into(), Value::Int(1));
-    if candidates(&data, &held, heat == 3).is_none() {
+    if !automation_insert(&mut data, held.clone(), heat == 3) {
         return BlockUseResult::Pass;
     }
-    data.insert(HELD.into(), Value::Compound(held.clone()));
-    cancel(&mut data);
-    data.entry("Seed".into())
-        .or_insert_with(|| Value::Long(next_seed()));
     let after = if count == 1 {
         Vec::new()
     } else {
