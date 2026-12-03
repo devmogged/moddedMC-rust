@@ -1,4 +1,4 @@
-//! Fabric CEI 2.5.4 printer, ordinary liquid XP name and enchanted-book printing.
+//! Fabric CEI 2.5.4 printer, with default release fluid ingredients.
 //! Transport owns the input and applies the machine preimage before converting.
 use std::{collections::HashMap, sync::OnceLock};
 
@@ -17,6 +17,27 @@ const COST: i32 = 10;
 const CAPACITY: i32 = 4000;
 const NAME: &str = "minecraft:custom_name";
 const ENCHANTMENTS: &str = "minecraft:stored_enchantments";
+const WRITTEN_BOOK: &str = "minecraft:written_book_content";
+const BANNER_PATTERNS: &str = "minecraft:banner_patterns";
+const BLACK_DYE: &str = "create_dragons_plus:black_dye";
+const COLORS: [&str; 16] = [
+    "white",
+    "orange",
+    "magenta",
+    "light_blue",
+    "yellow",
+    "lime",
+    "pink",
+    "gray",
+    "light_gray",
+    "cyan",
+    "purple",
+    "blue",
+    "brown",
+    "green",
+    "red",
+    "black",
+];
 const TEMPLATE: &str = "PrintingTemplate";
 const ACTIVE: &str = "ActivePrinting";
 const TICKS: &str = "ProcessingTicks";
@@ -24,10 +45,14 @@ type Tag = HashMap<String, Value>;
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static TRANSPORT: OnceLock<Transport> = OnceLock::new();
 static STATES: OnceLock<[Option<u32>; 4]> = OnceLock::new();
+static TAGS: OnceLock<moddedmc_api::tags::Tags> = OnceLock::new();
 
 pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(c);
     let _ = TRANSPORT.set(create_transport::require()?);
+    if let Ok(tags) = moddedmc_api::tags::require() {
+        let _ = TAGS.set(tags);
+    }
     Ok(())
 }
 
@@ -155,10 +180,177 @@ fn book_cost(template: &Tag) -> Option<i32> {
 }
 
 fn template_valid(template: &Tag) -> bool {
-    template_name(template).is_some() || book_cost(template).is_some()
+    template_name(template).is_some()
+        || book_cost(template).is_some()
+        || written_book(template).is_some()
+        || copy_template(template)
+        || banner_pattern(template).is_some()
 }
 
-fn output(template: &Tag, input: &Tag) -> Option<(i32, Tag)> {
+fn component<'a>(stack: &'a Tag, key: &str) -> Option<&'a Value> {
+    compound(stack.get("components"))?.get(key)
+}
+
+fn written_book(template: &Tag) -> Option<(i32, Tag)> {
+    if !item_is(template, "minecraft:written_book") {
+        return None;
+    }
+    let mut content = compound(component(template, WRITTEN_BOOK))?.clone();
+    let Value::List(pages) = content.get("pages")? else {
+        return None;
+    };
+    // The released data map costs 10 mB black dye per page.
+    let cost = i32::try_from(pages.len()).ok()?.checked_mul(10)?;
+    if !(1..=CAPACITY).contains(&cost) {
+        return None;
+    }
+    let generation = match content.get("generation") {
+        Some(Value::Int(value)) if *value >= 0 => *value,
+        None => 0,
+        _ => return None,
+    };
+    // CEIFluidsConfig.printingGenerationChange defaults to -3.
+    let generation = generation.saturating_sub(3).max(0);
+    if generation > 2 {
+        return None;
+    }
+    content.insert("generation".into(), Value::Int(generation));
+    Some((cost, content))
+}
+
+fn copy_item(stack: &Tag) -> bool {
+    // These are the native counterparts of the release's SupportsItemCopying
+    // implementations. The released schematic item has no native registration.
+    [
+        "create:filter",
+        "create:attribute_filter",
+        "create:package_filter",
+        "create:clipboard",
+        "create:schedule",
+    ]
+    .iter()
+    .any(|id| item_is(stack, id))
+}
+
+fn has_item_data(stack: &Tag) -> bool {
+    compound(stack.get("components")).is_some_and(|parts| !parts.is_empty())
+}
+
+fn copy_template(stack: &Tag) -> bool {
+    // The Fabric SupportsItemCopying default uses hasNbt(), not a specific
+    // filter or schedule field. Explicit native stack components represent it.
+    copy_item(stack) && has_item_data(stack)
+}
+
+fn banner(stack: &Tag) -> bool {
+    let Some(Value::String(id)) = stack.get("id") else {
+        return false;
+    };
+    id.strip_prefix("minecraft:")
+        .and_then(|path| path.strip_suffix("_banner"))
+        .is_some_and(|color| COLORS.contains(&color))
+}
+
+fn patterns(stack: &Tag) -> Option<&[Value]> {
+    match component(stack, BANNER_PATTERNS) {
+        None => Some(&[]),
+        Some(Value::List(layers)) => Some(layers),
+        _ => None,
+    }
+}
+
+fn layer_pattern(layer: &Value) -> Option<&str> {
+    let Value::String(pattern) = compound(Some(layer))?.get("pattern")? else {
+        return None;
+    };
+    Some(pattern.strip_prefix("minecraft:").unwrap_or(pattern))
+}
+
+fn banner_pattern(template: &Tag) -> Option<&str> {
+    if !banner(template) {
+        return None;
+    }
+    let [layer] = patterns(template)? else {
+        return None;
+    };
+    let pattern = layer_pattern(layer)?;
+    // Legacy BannerPattern.byHash only accepts patterns known to that release.
+    // Newer/custom banner patterns lack an unambiguous 1.20.1 hash mapping.
+    [
+        "base",
+        "square_bottom_left",
+        "square_bottom_right",
+        "square_top_left",
+        "square_top_right",
+        "stripe_bottom",
+        "stripe_top",
+        "stripe_left",
+        "stripe_right",
+        "stripe_center",
+        "stripe_middle",
+        "stripe_downright",
+        "stripe_downleft",
+        "small_stripes",
+        "cross",
+        "straight_cross",
+        "triangle_bottom",
+        "triangle_top",
+        "triangles_bottom",
+        "triangles_top",
+        "diagonal_left",
+        "diagonal_up_right",
+        "diagonal_up_left",
+        "diagonal_right",
+        "circle",
+        "rhombus",
+        "half_vertical",
+        "half_horizontal",
+        "half_vertical_right",
+        "half_horizontal_bottom",
+        "border",
+        "curly_border",
+        "gradient",
+        "gradient_up",
+        "bricks",
+        "globe",
+        "creeper",
+        "skull",
+        "flower",
+        "mojang",
+        "piglin",
+    ]
+    .contains(&pattern)
+    .then_some(pattern)
+}
+
+fn dye_color(fluid: &str) -> Option<&'static str> {
+    // CEIDyeFluids.color uses CDP DyeFluidType, not merely a dye tag.
+    let path = fluid.strip_prefix("create_dragons_plus:")?;
+    let color = path
+        .strip_prefix("flowing_")
+        .unwrap_or(path)
+        .strip_suffix("_dye")?;
+    COLORS.into_iter().find(|known| *known == color)
+}
+
+fn black_ink(fluid: &str) -> bool {
+    // The two non-banner modes use the release's #c:dyes/black data map;
+    // unlike banner printing they do not require a CDP DyeFluidType.
+    dye_color(fluid) == Some("black")
+        || TAGS
+            .get()
+            .is_some_and(|tags| tags.contains("fluid", "c:dyes/black", fluid))
+}
+
+fn default_fluid(template: &Tag) -> &str {
+    if template_name(template).is_some() || book_cost(template).is_some() {
+        XP
+    } else {
+        BLACK_DYE
+    }
+}
+
+fn output(template: &Tag, input: &Tag, fluid_id: &str) -> Option<(i32, Tag)> {
     if count(input) <= 0 || !matches!(input.get("id"), Some(Value::String(_))) {
         return None;
     }
@@ -169,14 +361,56 @@ fn output(template: &Tag, input: &Tag) -> Option<(i32, Tag)> {
     else {
         return None;
     };
+    if copy_template(template) {
+        if !black_ink(fluid_id) || input.get("id") != template.get("id") || has_item_data(input) {
+            return None;
+        }
+        let mut result = one(template.clone());
+        // Fabric ItemCopyingRecipe.SupportsItemCopying.createCopy removes Enchantments.
+        if let Some(Value::Compound(parts)) = result.get_mut("components") {
+            parts.remove("minecraft:enchantments");
+        }
+        return Some((10, result));
+    }
     if let Some(new_name) = template_name(template) {
+        if fluid_id != XP {
+            return None;
+        }
         if name(input) == Some(new_name) {
             return None;
         }
         components.insert(NAME.into(), new_name.clone());
         return Some((COST, result));
     }
-    if !item_is(input, "minecraft:book") {
+    if let Some((cost, content)) = written_book(template) {
+        if !item_is(input, "minecraft:book") || !black_ink(fluid_id) {
+            return None;
+        }
+        components.insert(WRITTEN_BOOK.into(), Value::Compound(content));
+        result.insert("id".into(), Value::String("minecraft:written_book".into()));
+        return Some((cost, result));
+    }
+    if let Some(pattern) = banner_pattern(template) {
+        if !banner(input) {
+            return None;
+        }
+        let mut layers = patterns(input)?.to_vec();
+        // The source rejects only a matching final layer, irrespective of color.
+        if layers.last().and_then(layer_pattern) == Some(pattern) {
+            return None;
+        }
+        let color = dye_color(fluid_id)?;
+        layers.push(Value::Compound(Tag::from([
+            (
+                "pattern".into(),
+                Value::String(format!("minecraft:{pattern}")),
+            ),
+            ("color".into(), Value::String(color.into())),
+        ])));
+        components.insert(BANNER_PATTERNS.into(), Value::List(layers));
+        return Some((100, result));
+    }
+    if fluid_id != XP || !item_is(input, "minecraft:book") {
         return None;
     }
     let cost = book_cost(template)?;
@@ -245,9 +479,12 @@ fn debit(data: &mut Tag, expected: &Tag) -> Option<()> {
 
 fn plan(data: &Tag, input: &Tag) -> Option<Tag> {
     let template = compound(data.get(TEMPLATE))?;
-    let (cost, result) = output(template, input)?;
     let fluid = fluid(data)?;
-    if fluid.get("id") != Some(&Value::String(XP.into())) || amount(fluid)? < cost {
+    let Value::String(fluid_id) = fluid.get("id")? else {
+        return None;
+    };
+    let (cost, result) = output(template, input, fluid_id)?;
+    if amount(fluid)? < cost {
         return None;
     }
     let input = one(input.clone());
@@ -276,19 +513,22 @@ fn process(offer: Offer<'_>) -> Proposal {
     ) else {
         return Proposal::Pass;
     };
-    let eligible = compound(data.get(TEMPLATE))
-        .and_then(|template| output(template, &input))
-        .is_some();
+    let eligible = compound(data.get(TEMPLATE)).is_some_and(|template| {
+        let id = match fluid(&data) {
+            Some(f) => match f.get("id") {
+                Some(Value::String(id)) => id.as_str(),
+                _ => return false,
+            },
+            None => default_fluid(template),
+        };
+        output(template, &input, id).is_some()
+    });
     if !offer.held {
         if !eligible {
             return Proposal::Pass;
         }
         // Release holds a valid input with an empty tank, but passes incompatible fluid.
-        return if fluid(&data).is_none_or(|f| f.get("id") == Some(&Value::String(XP.into()))) {
-            Proposal::Hold { entity: None }
-        } else {
-            Proposal::Pass
-        };
+        return Proposal::Hold { entity: None };
     }
     if let Some(active) = compound(data.get(ACTIVE)).cloned()
         && compound(active.get("Input")) == Some(&one(input.clone()))
@@ -343,7 +583,7 @@ fn process(offer: Offer<'_>) -> Proposal {
         data.insert(TICKS.into(), Value::Int(-1));
         return hold(&data);
     }
-    if eligible && fluid(&data).is_none_or(|f| f.get("id") == Some(&Value::String(XP.into()))) {
+    if eligible {
         Proposal::Hold { entity: None }
     } else {
         Proposal::Pass
@@ -449,7 +689,7 @@ mod tests {
                 )])),
             ),
         ]);
-        let (cost, result) = output(&template, &input).unwrap();
+        let (cost, result) = output(&template, &input, XP).unwrap();
         assert_eq!(cost, 125);
         assert!(item_is(&result, "minecraft:enchanted_book"));
         assert_eq!(count(&result), 1);
@@ -458,6 +698,233 @@ mod tests {
             compound(result.get("components")).unwrap()[ENCHANTMENTS],
             compound(template.get("components")).unwrap()[ENCHANTMENTS]
         );
-        assert!(output(&template, &result).is_none());
+        assert!(output(&template, &result, XP).is_none());
+    }
+
+    fn tag(value: Value) -> Tag {
+        let Value::Compound(data) = value else {
+            panic!("expected compound")
+        };
+        data
+    }
+
+    fn stack(id: &str, components: Tag) -> Tag {
+        Tag::from([
+            ("id".into(), Value::String(id.into())),
+            ("count".into(), Value::Int(1)),
+            ("components".into(), Value::Compound(components)),
+        ])
+    }
+
+    fn machine(template: &Tag, id: &str, amount: i32) -> Tag {
+        tag(fastnbt::nbt!({
+            "PrintingTemplate": template.clone(),
+            "Tanks": [{"TankContent": {"Fluid": {"id": id, "amount": amount}}}]
+        }))
+    }
+
+    #[test]
+    fn written_book_copies_pages_author_title_and_resets_generation() {
+        let content = tag(fastnbt::nbt!({
+            "title": "Manual", "author": "Alex", "generation": 2,
+            "resolved": 1i8, "pages": ["First", "Second"]
+        }));
+        let template = stack(
+            "minecraft:written_book",
+            Tag::from([
+                (WRITTEN_BOOK.into(), Value::Compound(content.clone())),
+                (NAME.into(), Value::String("Template only".into())),
+            ]),
+        );
+        let input = stack(
+            "minecraft:book",
+            Tag::from([(NAME.into(), Value::String("Input".into()))]),
+        );
+        assert!(template_valid(&template));
+        assert!(output(&template, &input, XP).is_none());
+        assert!(plan(&machine(&template, BLACK_DYE, 19), &input).is_none());
+        let mut data = machine(&template, BLACK_DYE, 21);
+        let active = plan(&data, &input).unwrap();
+        let result = compound(active.get("Result")).unwrap();
+        let mut expected = content;
+        expected.insert("generation".into(), Value::Int(0));
+        assert!(item_is(result, "minecraft:written_book"));
+        assert_eq!(
+            component(result, WRITTEN_BOOK),
+            Some(&Value::Compound(expected))
+        );
+        assert_eq!(name(result), name(&input));
+        debit(&mut data, compound(active.get("Fluid")).unwrap()).unwrap();
+        assert_eq!(amount(fluid(&data).unwrap()), Some(1));
+        assert!(output(&template, result, BLACK_DYE).is_none());
+        let empty = stack(
+            "minecraft:written_book",
+            Tag::from([(WRITTEN_BOOK.into(), fastnbt::nbt!({"pages": []}))]),
+        );
+        assert!(!template_valid(&empty));
+    }
+
+    #[test]
+    fn copies_only_blank_same_create_item_and_strips_applied_enchantment() {
+        for id in [
+            "create:filter",
+            "create:attribute_filter",
+            "create:package_filter",
+            "create:clipboard",
+            "create:schedule",
+        ] {
+            let original = stack(
+                id,
+                tag(fastnbt::nbt!({
+                    "minecraft:custom_data": {"Marker": 17},
+                    "minecraft:custom_name": "Original",
+                    "minecraft:enchantments": {"minecraft:unbreaking": 1}
+                })),
+            );
+            let blank = stack(id, Tag::new());
+            assert!(!template_valid(&blank));
+            assert!(output(&original, &original, BLACK_DYE).is_none());
+            assert!(output(&original, &blank, "create_dragons_plus:red_dye").is_none());
+            assert!(output(&original, &stack("minecraft:paper", Tag::new()), BLACK_DYE).is_none());
+            let (cost, result) = output(&original, &blank, BLACK_DYE).unwrap();
+            assert_eq!(cost, 10);
+            assert_eq!(count(&result), 1);
+            assert_eq!(
+                component(&result, "minecraft:custom_data"),
+                component(&original, "minecraft:custom_data")
+            );
+            assert_eq!(name(&result), name(&original));
+            assert!(component(&result, "minecraft:enchantments").is_none());
+        }
+    }
+
+    fn banner_layer(pattern: &str, color: &str) -> Value {
+        fastnbt::nbt!({"pattern": pattern, "color": color})
+    }
+
+    #[test]
+    fn banner_uses_dye_color_and_rejects_only_repeated_last_pattern() {
+        let cross = banner_layer("minecraft:cross", "white");
+        let stripe = banner_layer("minecraft:stripe_bottom", "black");
+        let template = stack(
+            "minecraft:white_banner",
+            Tag::from([(BANNER_PATTERNS.into(), Value::List(vec![cross.clone()]))]),
+        );
+        let input = stack(
+            "minecraft:blue_banner",
+            Tag::from([
+                (
+                    BANNER_PATTERNS.into(),
+                    Value::List(vec![cross.clone(), stripe.clone()]),
+                ),
+                (NAME.into(), Value::String("Banner".into())),
+            ]),
+        );
+        assert!(template_valid(&template));
+        assert!(!template_valid(&input));
+        assert!(output(&template, &input, XP).is_none());
+        assert!(output(&template, &input, "minecraft:water").is_none());
+        let (cost, result) = output(&template, &input, "create_dragons_plus:red_dye").unwrap();
+        assert_eq!(cost, 100);
+        assert!(item_is(&result, "minecraft:blue_banner"));
+        assert_eq!(name(&result), name(&input));
+        assert_eq!(
+            patterns(&result),
+            Some([cross, stripe, banner_layer("minecraft:cross", "red")].as_slice())
+        );
+        assert!(output(&template, &result, BLACK_DYE).is_none());
+        let bare = stack(
+            "minecraft:black_banner",
+            Tag::from([(
+                BANNER_PATTERNS.into(),
+                Value::List(vec![banner_layer("cross", "black")]),
+            )]),
+        );
+        assert!(output(&template, &bare, BLACK_DYE).is_none());
+        let newer = stack(
+            "minecraft:black_banner",
+            Tag::from([(
+                BANNER_PATTERNS.into(),
+                Value::List(vec![banner_layer("minecraft:flow", "black")]),
+            )]),
+        );
+        assert!(!template_valid(&newer));
+        let blank = stack("minecraft:black_banner", Tag::new());
+        assert!(plan(&machine(&template, BLACK_DYE, 99), &blank).is_none());
+        let active = plan(&machine(&template, BLACK_DYE, 100), &blank).unwrap();
+        assert_eq!(
+            patterns(compound(active.get("Result")).unwrap())
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
+    fn offer(data: &Tag, input: &Tag, held: bool) -> Proposal {
+        process(Offer {
+            world_id: 0,
+            position: moddedmc_api::Pos { x: 0, y: 0, z: 0 },
+            state: 0,
+            incarnation: 1,
+            rpm: 0.,
+            held,
+            entity: &fastnbt::to_bytes(data).unwrap(),
+            stack: &fastnbt::to_bytes(input).unwrap(),
+        })
+    }
+
+    #[test]
+    fn dye_processing_holds_empty_tank_and_commits_frozen_result_once() {
+        let template = stack(
+            "minecraft:white_banner",
+            Tag::from([(
+                BANNER_PATTERNS.into(),
+                Value::List(vec![banner_layer("minecraft:cross", "black")]),
+            )]),
+        );
+        let mut input = stack("minecraft:white_banner", Tag::new());
+        input.insert("count".into(), Value::Int(3));
+        let mut data = machine(&template, "create_dragons_plus:red_dye", 101);
+        let mut empty = data.clone();
+        empty.remove("Tanks");
+        assert!(matches!(
+            offer(&empty, &input, false),
+            Proposal::Hold { entity: None }
+        ));
+        let wrong = machine(&template, XP, 101);
+        assert!(matches!(offer(&wrong, &input, false), Proposal::Pass));
+        assert!(matches!(
+            offer(&data, &input, false),
+            Proposal::Hold { entity: None }
+        ));
+        let Proposal::Hold {
+            entity: Some(saved),
+        } = offer(&data, &input, true)
+        else {
+            panic!("eligible input should start printing");
+        };
+        data = fastnbt::from_bytes(&saved).unwrap();
+        data.insert(TICKS.into(), Value::Int(5));
+        data.remove(TEMPLATE);
+        let Proposal::Convert {
+            entity,
+            consumed,
+            outputs,
+        } = offer(&data, &input, true)
+        else {
+            panic!("frozen template should complete after reload");
+        };
+        assert_eq!(consumed, 1);
+        assert_eq!(outputs.len(), 1);
+        let output: Tag = fastnbt::from_bytes(&outputs[0]).unwrap();
+        assert_eq!(count(&output), 1);
+        assert_eq!(
+            patterns(&output),
+            Some([banner_layer("minecraft:cross", "red")].as_slice())
+        );
+        let next: Tag = fastnbt::from_bytes(&entity).unwrap();
+        assert_eq!(amount(fluid(&next).unwrap()), Some(1));
+        assert!(!next.contains_key(ACTIVE));
+        assert!(matches!(offer(&next, &input, true), Proposal::Pass));
     }
 }
