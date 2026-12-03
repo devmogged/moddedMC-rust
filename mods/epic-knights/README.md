@@ -60,7 +60,12 @@ coordinator owns packaging and live scenario execution.
   The server rejects weapon blocking when a vanilla or Epic Knights shield
   is held in either hand. Client selection of the shield over the weapon
   and shields supplied by unrelated mods are not reproduced.
-  Attack-strength restrictions, random parry checks,
+  Blocking weapons also reject use after an observed direct player attack
+  until a full attack period has elapsed at the player's current attack speed
+  (MedievalWeaponItem.java:203-205). The host does not expose the native attack
+  timer, so this uses server ticks and a 1,200-tick history; unobserved resets,
+  rejected attack attempts, initial join state and very slow custom attack
+  speeds are not exact. Shields are unaffected. Random parry checks,
   weight-dependent use duration, separate overflow damage and custom wear
   remain pending.
   Dyeable armor retains its release default color component. Standalone
