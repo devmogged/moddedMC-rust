@@ -931,6 +931,18 @@ Species-specific damage and terrain rules now use the host freeze-eligibility an
 
 Ignivorus rider movement and abilities are ported.
 
+Cindervane, Raevyx and Ignivorus infer rider flight only when a controlling
+session begins (including movement-locked starts): dry airborne mounts begin
+in flight, grounded or wet mounts do not. A subsequent loss of ground contact
+does not implicitly start flight. The released controllers select travel by
+the dragon's explicit flying flag (CindervaneRiderController.java:41-42,71-72;
+RaevyxRiderController.java:35-36,48-50; IgnivorusRiderController.java:45-46,155-156);
+mount preparation clears landing without forcing flight
+(RideableFlyingDragon.java:1088-1092). The port uses native ground/fluid contact
+as an initial-state approximation; explicit midair fall recovery
+(DragonFallRecovery.java:36-63; RideableFlyingDragon.java:1293-1297) remains
+separate. Regression coverage includes rider replacement and locked starts.
+
 Cindervane rider combat now dispatches the owner's first-seat left-click, X melee toggle, R double bite, H volley, G hold/release Fire Body and Ctrl+4 flex through the companion. The released timings, cooldowns, forward bite sweep, slash grab motion and animated grab locator, rider-aimed volleys, fire aura protection, landing/forward crash blast and flex movement lock are implemented. Remaining gaps: exact flight transitions, native projectile entity and physics, complete elemental immunity, custom crash explosion and exact custom visuals. [Registration and manual companion scenario](../tests/scenarios/p2c-cindervane-rider.txt).
 
 
