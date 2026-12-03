@@ -70,7 +70,10 @@ fn action(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
         else {
             return;
         };
-        // Leash admission is covered by host-vessel-motion.
+        // Sailable.java:116-124: no sail toggle while tied.
+        if crate::leash::held(api, entity) {
+            return;
+        }
         ship.toggle_sail();
         if serde_json::to_vec(&ship).is_ok_and(|bytes| api.actors.set_data(entity, &bytes)) {
             audio::sail(api.effects, world, entity, ship.sail);

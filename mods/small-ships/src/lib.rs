@@ -6,6 +6,7 @@ mod config;
 mod construction;
 mod damage;
 mod dockyard;
+mod leash;
 mod rider_actions;
 mod seats;
 mod ship;
@@ -29,7 +30,8 @@ use moddedmc_api::{
     },
     items::{self, Item, ItemDefaults, Items},
     mobs::{self, Mobs, MobsExtension, ProjectileContact},
-    native_entity::{self, ActorKind, Actors, Event, Phase, Spawn},
+    native_entity::{self, ActorKind, Actors, Event, Leashes, Phase, Spawn},
+    stacks::{self, ItemStacks},
 };
 use seats::Seats;
 use ship::{Ship, TYPES, WOODS, parse_item, profile};
@@ -47,6 +49,8 @@ struct Interfaces {
     items: Items,
     defaults: ItemDefaults,
     actors: Actors,
+    leashes: Leashes,
+    stacks: ItemStacks,
     displays: BlockDisplays,
     effects: Effects,
 }
@@ -117,6 +121,7 @@ impl Mod for SmallShips {
         content.require_block_material()?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::ActorUse)?;
         for extension in [
             WorldExtension::FluidId,
             WorldExtension::CollisionShape,
@@ -167,6 +172,8 @@ impl Mod for SmallShips {
             items: items::require()?,
             defaults: items::require_defaults()?,
             actors,
+            leashes: native_entity::require_leashes()?,
+            stacks: stacks::require()?,
             displays: block_displays::require()?,
             effects,
         });
@@ -206,6 +213,7 @@ impl Mod for SmallShips {
         }
         let _ = KIND.set(api.actors.register(registry, actor_event)?);
         api.actors.on_damage(registry, damage::native_hit)?;
+        api.interaction.on_use_actor(registry, leash::use_actor)?;
         visuals::register(api.items, registry)?;
         cargo::register(registry)?;
         dockyard::register(api.content, registry)?;
@@ -646,8 +654,18 @@ fn actor_event(event: Event<'_>) -> bool {
                 cargo_fill = cargo::fill_fraction(ship.kind, live.cargo_fills);
             }
             let installed = cannons(actor.entity)
-                .filter(|data| data.installed <= pr.cannons)
-                .map_or(0, |data| data.installed);
+                .and_then(|mut data| data.normalize(pr.cannons).then_some(data))
+                .map_or(0, |data| {
+                    eject_blocked(
+                        api,
+                        event.world,
+                        actor.entity,
+                        ship.kind,
+                        seats::gun_mask(&data),
+                        &passengers,
+                    );
+                    data.installed
+                });
             let view = actor.entity.view();
             let water_color = view.as_ref().and_then(|view| {
                 event.world.biome_water_color(Pos {
@@ -656,14 +674,26 @@ fn actor_event(event: Event<'_>) -> bool {
                     z: view.position[2] as i32,
                 })
             });
-            let motion = ship.advance_with_cargo(
-                input,
-                installed,
-                cargo_fill,
-                wind::current(event.world),
-                water_color,
-                config::get(),
-            );
+            let (leashed, pull) = leash::tick(api, event.world, actor.entity);
+            let motion = if leashed {
+                // Ship.java:860: neither sail nor oars propel a leashed ship.
+                ship.speed = 0.;
+                ship.rudder = 0.;
+                ship.sail_cooldown = ship.sail_cooldown.saturating_sub(1);
+                if input.is_none() {
+                    ship.sail = 0;
+                }
+                pull
+            } else {
+                ship.advance_with_cargo(
+                    input,
+                    installed,
+                    cargo_fill,
+                    wind::current(event.world),
+                    water_color,
+                    config::get(),
+                )
+            };
             if let Some(view) = view {
                 let next = std::array::from_fn(|i| view.position[i] + motion[i]);
                 if clear_hull(event.world, &ship, next) {
@@ -754,6 +784,31 @@ fn current_seats(
         return None;
     }
     Some((seats, driver))
+}
+
+// Cannonable.java:220-242: installing a cannon dismounts the carriage occupant.
+fn eject_blocked(
+    api: &Interfaces,
+    world: World<'_>,
+    entity: Entity<'_>,
+    kind: usize,
+    mask: u16,
+    passengers: &[i32],
+) {
+    for &id in passengers {
+        if api
+            .actors
+            .passenger_seat(entity, id)
+            .and_then(|seat| seats::by_id(kind, seat))
+            .is_some_and(|seat| seat.blocked(mask))
+        {
+            api.entities.with_entity(world, id, |rider| {
+                if rider.vehicle() == Some(entity.id()) {
+                    rider.stop_riding();
+                }
+            });
+        }
+    }
 }
 
 fn draw(api: &Interfaces, world: World<'_>, ship: &Ship, position: [f64; 3], live: &mut Live) {
@@ -866,20 +921,20 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
                     return 0;
                 }
                 let mask = seats::gun_mask(&data);
-                // Do not place a temporary field cannon over an occupied carriage.
-                // The release's dockyard installation ejects its rider.
                 if passengers.iter().any(|&id| {
                     api.actors
                         .passenger_seat(entity, id)
                         .and_then(|seat| seats::by_id(kind, seat))
-                        .is_none_or(|seat| seat.blocked(mask))
+                        .is_none()
                 }) {
                     return 0;
                 }
-                return u32::from(
-                    fastnbt::to_bytes(&data)
-                        .is_ok_and(|bytes| entity.set_data(CANNON_DATA, &bytes)),
-                );
+                if fastnbt::to_bytes(&data).is_ok_and(|bytes| entity.set_data(CANNON_DATA, &bytes))
+                {
+                    eject_blocked(api, ctx.world, entity, kind, mask, &passengers);
+                    return 1;
+                }
+                return 0;
             }
             let Some(ammo) = Ammo::from_item(ctx.item) else {
                 return 0;

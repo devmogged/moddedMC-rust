@@ -55,8 +55,8 @@ require the durable transfer journal and block-entity coordination.
 ## Remaining parity
 
 This is a starter slice, not a full port. Live scenarios must be run by the
-coordinator. Existing actor carriers cannot use the registered-mob custom seat
-offset API; it also supports only 16 offsets while some hulls have more seats.
+coordinator. Fixed seat layouts, clicked-seat selection and explicit seat changes now use native stable actor seats; exact automatic mob boarding/admission, per-rider yaw policy and upstream floor-search dismounts still require host hooks.
+Player-held leads use native connections, saved UUIDs and upstream slack/pull/snap thresholds; full mooring needs a global vanilla fence pre-interaction hook (including empty hands), vanilla mob leash-holder/transfer and empty-knot cleanup operations, knot unload versus removal detection, and native vessel velocity/buoyancy integration.
 Controlled cannon sweeps now identify ship hull and mast regions. Optional
 companion hull models are described below. Hull dimensions
 and sampled collision are approximations, water-only placement omits vanilla
