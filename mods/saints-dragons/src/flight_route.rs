@@ -47,6 +47,30 @@ fn distance(a: Point, b: Point) -> f64 {
     length_squared(offset(a, b)).sqrt()
 }
 
+// AsyncFlightController.java:105-118 and AsyncFlightPathResolver.java:254-267.
+fn air_lookahead_distance(motion: Point) -> f64 {
+    (6.0 + length_squared(motion).sqrt() * 8.0).clamp(6.0, 24.0)
+}
+
+fn safe_direct_air_lookahead(
+    at: Point,
+    target: Point,
+    lookahead: f64,
+    mut clear: impl FnMut(Point) -> bool,
+) -> Option<Point> {
+    let delta = offset(target, at);
+    let length = length_squared(delta).sqrt();
+    if length < 1.0e-4 {
+        return Some(target);
+    }
+    let point = if length > lookahead {
+        add(at, scale(delta, lookahead / length))
+    } else {
+        target
+    };
+    clear(point).then_some(point)
+}
+
 /// FlightRoutePolicy.needsNewRoute: an altitude or heading change can invalidate
 /// the current flight corridor even when the target has moved fewer than four blocks.
 fn needs_new_flight_route(at: Point, planned: Point, target: Point) -> bool {
@@ -446,6 +470,75 @@ fn remember_path_node(history: &mut VecDeque<Point>, point: Point) {
 }
 
 impl Route {
+    // AsyncFlightPathGeometry.java:24-96 and AsyncFlightPathResolver.java:190-211,
+    // 281-300. Recover progress across the next seven segments, then walk along
+    // the path instead of cutting across a sharp horizontal corner.
+    fn air_lookahead(
+        &mut self,
+        at: Point,
+        lookahead: f64,
+        mut clear: impl FnMut(Point) -> bool,
+    ) -> Option<Point> {
+        let mut start = self.anchor;
+        let mut best = (f64::INFINITY, 0, start);
+        for (index, &end) in self.points.iter().take(7).enumerate() {
+            let segment = offset(end, start);
+            let len_sq = length_squared(segment);
+            let progress = if len_sq < 1.0e-4 {
+                0.0
+            } else {
+                (crate::combat::air::dot(offset(at, start), segment) / len_sq).clamp(0.0, 1.0)
+            };
+            let projection = add(start, scale(segment, progress));
+            let gap = length_squared(offset(at, projection));
+            if gap < best.0 {
+                best = (gap, index, projection);
+            }
+            start = end;
+        }
+        for _ in 0..best.1 {
+            if let Some(point) = self.points.pop_front() {
+                self.anchor = point;
+                remember_path_node(&mut self.history, point);
+            }
+        }
+        let first = *self.points.front()?;
+        let mut cursor = best.2;
+        let mut remaining = lookahead;
+        let mut target = *self.points.back()?;
+        for (index, &corner) in self.points.iter().enumerate() {
+            let segment = offset(corner, cursor);
+            let length = length_squared(segment).sqrt();
+            if length >= remaining && length > 1.0e-4 {
+                target = add(cursor, scale(segment, remaining / length));
+                break;
+            }
+            remaining -= length;
+            if let Some(&next) = self.points.get(index + 1) {
+                let outgoing = offset(next, corner);
+                let a = segment[0].hypot(segment[2]);
+                let b = outgoing[0].hypot(outgoing[2]);
+                if a * a > 0.001
+                    && b * b > 0.001
+                    && (segment[0] * outgoing[0] + segment[2] * outgoing[2]) / (a * b) < 0.15
+                {
+                    target = corner;
+                    break;
+                }
+            }
+            cursor = corner;
+        }
+        if clear(target) {
+            Some(target)
+        } else if clear(first) {
+            Some(first)
+        } else if best.0 > 0.0625 && clear(best.2) {
+            Some(best.2)
+        } else {
+            None
+        }
+    }
+
     fn debug_points(&self) -> Vec<Point> {
         self.history
             .iter()
@@ -1188,6 +1281,8 @@ fn route_waypoint(
     let age = mob.age().map_or(now, |age| age as u64);
     let width = body.max[0] - body.min[0];
     let ordinary_air = !swarm && !swim;
+    let air_lookahead = || air_lookahead_distance(mob.view().map_or([0.0; 3], |v| v.motion));
+    let air_clear = |point| crate::flight::corridor_clear(world, body, at, at, point);
     if swim
         && let Some(r) = planner.requests.get_mut(&id)
         && r.dimension == dimension
@@ -1391,6 +1486,8 @@ fn route_waypoint(
         return (
             if swim || (ordinary_air && request.search.is_none()) {
                 None
+            } else if ordinary_air {
+                safe_direct_air_lookahead(at, target, air_lookahead(), air_clear)
             } else {
                 Some(target)
             },
@@ -1398,14 +1495,19 @@ fn route_waypoint(
         );
     };
     if route.direct && route.reached && !swim {
-        return (
-            Some(if ordinary_air && request.search.is_some() {
+        if ordinary_air {
+            let endpoint = if request.search.is_some() {
                 route.points.back().copied().unwrap_or(target)
             } else {
                 target
-            }),
-            true,
-        );
+            };
+            let point = safe_direct_air_lookahead(at, endpoint, air_lookahead(), air_clear);
+            if point.is_none() {
+                request.replan = true;
+            }
+            return (point, true);
+        }
+        return (Some(target), true);
     }
     if swarm && !route.points.is_empty() {
         return (
@@ -1452,6 +1554,27 @@ fn route_waypoint(
             route.anchor = point;
             remember_path_node(&mut route.history, point);
         }
+    }
+    if ordinary_air && !route.points.is_empty() {
+        let lookahead = air_lookahead();
+        let point = route.air_lookahead(at, lookahead, air_clear);
+        if point.is_none() {
+            request.replan = true;
+        }
+        return (
+            point.or_else(|| safe_direct_air_lookahead(at, target, lookahead, air_clear)),
+            true,
+        );
+    }
+    if ordinary_air {
+        if route.reached || request.search.is_some() {
+            let point = safe_direct_air_lookahead(at, target, air_lookahead(), air_clear);
+            if point.is_none() {
+                request.replan = true;
+            }
+            return (point, true);
+        }
+        return (None, true);
     }
     (
         route.points.front().copied().or_else(|| {
@@ -1680,6 +1803,64 @@ fn advance(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn flight_lookahead_recovers_progress_and_respects_sharp_corners() {
+        // AsyncFlightPathGeometry.java:36-83: nearest segment and sharp corner dot.
+        let mut route = Route {
+            anchor: [0.0; 3],
+            history: VecDeque::new(),
+            points: VecDeque::from([[4.0, 0.0, 0.0], [12.0, 0.0, 0.0], [12.0, 0.0, 12.0]]),
+            reached: true,
+            direct: false,
+        };
+        assert_eq!(
+            route.air_lookahead([5.0, 0.0, 0.0], 6.0, |_| true),
+            Some([11.0, 0.0, 0.0])
+        );
+        assert_eq!(route.anchor, [4.0, 0.0, 0.0]);
+        assert_eq!(
+            route.air_lookahead([8.0, 0.0, 0.0], 12.0, |_| true),
+            Some([12.0, 0.0, 0.0])
+        );
+        assert_eq!(
+            route.air_lookahead([12.0, 0.0, 2.0], 6.0, |_| true),
+            Some([12.0, 0.0, 8.0])
+        );
+    }
+
+    #[test]
+    fn flight_lookahead_checks_fallback_and_bounds_direct_steering() {
+        // AsyncFlightPathResolver.java:254-267, 281-300; AsyncFlightController.java:105.
+        let mut route = Route {
+            anchor: [0.0; 3],
+            history: VecDeque::new(),
+            points: VecDeque::from([[4.0, 0.0, 0.0], [12.0, 0.0, 0.0]]),
+            reached: true,
+            direct: false,
+        };
+        let at = [1.0, 0.0, 1.0];
+        assert_eq!(
+            route.air_lookahead(at, 6.0, |p| p[0] <= 4.0),
+            Some([4.0, 0.0, 0.0])
+        );
+        assert_eq!(
+            route.air_lookahead(at, 6.0, |p| p[0] <= 1.0),
+            Some([1.0, 0.0, 0.0])
+        );
+        assert_eq!(route.air_lookahead(at, 6.0, |_| false), None);
+        assert_eq!(air_lookahead_distance([0.0; 3]), 6.0);
+        assert_eq!(air_lookahead_distance([1.0, 0.0, 0.0]), 14.0);
+        assert_eq!(air_lookahead_distance([10.0, 0.0, 0.0]), 24.0);
+        assert_eq!(
+            safe_direct_air_lookahead([0.0; 3], [30.0, 0.0, 0.0], 6.0, |_| true),
+            Some([6.0, 0.0, 0.0])
+        );
+        assert_eq!(
+            safe_direct_air_lookahead([0.0; 3], [30.0, 0.0, 0.0], 6.0, |_| false),
+            None
+        );
+    }
+
     #[test]
     fn partial_route_extends_within_sixteen_blocks_and_requires_useful_progress() {
         let route = Route {
