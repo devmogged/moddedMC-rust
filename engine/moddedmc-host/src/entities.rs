@@ -1859,7 +1859,10 @@ fn journal_discard(
     expected: Option<&[u8]>,
     plan: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
 ) -> Option<()> {
-    use crate::menu_checkpoint::{self, transfer::entity::{self as image, LiveEntityStorage}};
+    use crate::menu_checkpoint::{
+        self,
+        transfer::entity::{self as image, LiveEntityStorage},
+    };
     use crate::saved_data::{self, TransferOutcome};
 
     let server = world.server.upgrade()?;
@@ -1874,9 +1877,12 @@ fn journal_discard(
     let id = actor.entity_uuid;
     let pos = actor.chunk_pos.load();
     let root = &world.level.level_folder.root_folder;
-    for candidate in server.worlds.load().iter().filter(|candidate| {
-        candidate.level.level_folder.root_folder == *root
-    }) {
+    for candidate in server
+        .worlds
+        .load()
+        .iter()
+        .filter(|candidate| candidate.level.level_folder.root_folder == *root)
+    {
         let (live, dormant) = candidate.entity_uuid_locations(id)?;
         if !dormant.is_empty()
             || if std::ptr::eq(world, candidate.as_ref()) {
@@ -1891,7 +1897,10 @@ fn journal_discard(
     menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
         .ok()?;
     let record = world.checkpointed_entity_record(&gate, pos, id)?;
-    if record.get_list("Passengers").is_some_and(|list| !list.is_empty()) {
+    if record
+        .get_list("Passengers")
+        .is_some_and(|list| !list.is_empty())
+    {
         return None;
     }
     let dimension = menu_checkpoint::dimension_key(world)?;
@@ -1915,9 +1924,17 @@ fn journal_discard(
         id,
         dimension,
     };
-    match commit_journal_discard(&saved_data::world_save_path(world), archive, id, before, &mut storage) {
+    match commit_journal_discard(
+        &saved_data::world_save_path(world),
+        archive,
+        id,
+        before,
+        &mut storage,
+    ) {
         TransferOutcome::Rejected(_) => return None,
-        TransferOutcome::CommittedPending(_) => saved_data::fail_stop("entity discard requires recovery"),
+        TransferOutcome::CommittedPending(_) => {
+            saved_data::fail_stop("entity discard requires recovery")
+        }
         TransferOutcome::Applied => {}
     }
     // Mark the actor unavailable before releasing its exclusive mutation fence.

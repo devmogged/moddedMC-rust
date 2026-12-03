@@ -2630,8 +2630,8 @@ mod tests {
                 slot.put_byte("Slot", 0);
                 record.put("Items", NbtTag::List(vec![NbtTag::Compound(slot)]));
             }
-            let before = crate::menu_checkpoint::transfer::entity::encode("world", id, &record)
-                .unwrap();
+            let before =
+                crate::menu_checkpoint::transfer::entity::encode("world", id, &record).unwrap();
             let edit = TransferEdit {
                 target: Target::Archive(owner.into()),
                 before: Some(archive(2)),
@@ -2645,7 +2645,11 @@ mod tests {
             };
             assert_eq!(
                 crate::entities::commit_journal_discard(
-                    &path, edit.clone(), id, before.clone(), &mut disk
+                    &path,
+                    edit.clone(),
+                    id,
+                    before.clone(),
+                    &mut disk
                 ),
                 TransferOutcome::CommittedPending(ReplayError::Unavailable)
             );
@@ -2658,7 +2662,10 @@ mod tests {
             disk.fail_after = None;
             assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
             assert_eq!(disk.read(&target), Ok(None));
-            assert_eq!(decode(&std::fs::read(&path)?).unwrap(), HashMap::from([(owner.into(), archive(7))]));
+            assert_eq!(
+                decode(&std::fs::read(&path)?).unwrap(),
+                HashMap::from([(owner.into(), archive(7))])
+            );
             assert_eq!(disk.writes, 1);
             saves().remove(&path);
             assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
