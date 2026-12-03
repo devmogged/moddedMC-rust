@@ -1026,6 +1026,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
     }
     if kind == CAPUCHIN {
         super::pack3_capuchin::ride_tick(world, mob);
+        super::pack3_capuchin::idle_sit_tick(world, mob);
     }
     if kind == GORILLA {
         super::pack3_looker::tick(world, mob);

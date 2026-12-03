@@ -717,6 +717,8 @@ struct RiderState {
     accelerating: bool,
     ground_state: u8,
     jump_held: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    jump_charge_started: Option<i64>,
     jump_tracking: Option<JumpAnimation>,
 }
 
@@ -761,6 +763,39 @@ impl JumpAnimation {
 }
 
 impl RiderState {
+    fn released_jump(
+        &mut self,
+        held: bool,
+        eligible: bool,
+        packet: Option<i32>,
+        time: i64,
+    ) -> Option<i32> {
+        let pressed = held && !self.jump_held;
+        self.jump_held = held;
+        if !eligible {
+            self.jump_charge_started = None;
+            return None;
+        }
+        if let Some(power) = packet {
+            self.jump_charge_started = None;
+            return Some(power);
+        }
+        // Like Atroxiia, estimate the vanilla charge for the ravager carrier.
+        if pressed {
+            self.jump_charge_started = Some(time);
+        }
+        if held {
+            return None;
+        }
+        let started = self.jump_charge_started.take()?;
+        let ticks = time.saturating_sub(started).saturating_sub(1).max(0);
+        Some(if ticks < 10 {
+            (ticks * 10) as i32
+        } else {
+            (80 + 20 / (ticks - 9)) as i32
+        })
+    }
+
     fn load(mob: Entity<'_>) -> Self {
         mob.data(RIDER_DATA)
             .and_then(|bytes| fastnbt::from_bytes(&bytes).ok())
@@ -1002,10 +1037,13 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let keys = mobs.player_input(rider).unwrap_or(0);
     let jumping = keys & PLAYER_INPUT_JUMP != 0;
     let in_water = wet(world, mob);
+    // Pumpkin sets on_ground on downward vertical collision, including entity
+    // collisions. It already covers Java's onGround() || verticalCollisionBelow.
+    let grounded = view.on_ground;
     if in_water
         || s.jump_tracking
             .as_mut()
-            .is_some_and(|jump| !jump.tick(view.on_ground, view.motion[1]))
+            .is_some_and(|jump| !jump.tick(grounded, view.motion[1]))
     {
         s.jump_tracking = None;
     }
@@ -1026,21 +1064,25 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let speed = speed * 2.15;
     let mut motion = flight::add(scale(f, forward * speed), scale(right, strafe * speed));
     motion[1] = view.motion[1];
-    if locked {
-        motion = [0.0; 3];
-    } else if jumping
-        && !s.jump_held
+    let can_jump = !locked
         && s.action == 0
-        && view.on_ground
+        && grounded
         && !in_water
         && !eggs::is_juvenile(mob)
         && taming::order_name(mob) != "stay"
-        && State::load(mob).attack == 0
-    {
-        motion = jump_motion(motion, f, forward);
+        && State::load(mob).attack == 0;
+    let power = s.released_jump(
+        jumping,
+        can_jump,
+        mobs.take_riding_jump(mob, rider),
+        moddedmc_api::tick_count() as i64,
+    );
+    if locked {
+        motion = [0.0; 3];
+    } else if let Some(power) = power {
+        motion = jump_motion(motion, f, forward, power, 1.0, 0.0);
         s.jump_tracking = Some(JumpAnimation::default());
     }
-    s.jump_held = jumping;
     mob.change(&EntityChange {
         mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
         motion,
@@ -1136,11 +1178,24 @@ fn stegonaut_ground_input_normalizes_diagonals_and_halves_reverse() {
     assert_eq!(ground_input(1.0, 1.0, true), [0.0; 2]);
 }
 
-fn jump_motion(mut motion: [f64; 3], facing: [f64; 3], forward: f64) -> [f64; 3] {
+// RideableGroundDragon.executeRiderJump and StegonautStatProfile.
+fn jump_motion(
+    mut motion: [f64; 3],
+    facing: [f64; 3],
+    forward: f64,
+    power: i32,
+    block_jump_factor: f64,
+    jump_boost: f64,
+) -> [f64; 3] {
+    let charge = if power >= 90 {
+        1.0
+    } else {
+        f64::from(0.4_f32 + 0.4_f32 * power.max(0) as f32 / 90.0)
+    };
     if forward > 0.0 {
-        motion = flight::add(motion, scale(facing, 0.7));
+        motion = flight::add(motion, scale(facing, 0.7 * charge));
     }
-    motion[1] = 0.75;
+    motion[1] = 0.75 * charge * block_jump_factor + jump_boost;
     motion
 }
 
@@ -1408,6 +1463,7 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) {
         s.accelerating = false;
         s.ground_state = 0;
         s.jump_held = false;
+        s.jump_charge_started = None;
         s.jump_tracking = None;
     } else if matches!(s.action, EATING | SHOOT | CANCEL) {
         eating_tick(world, mob, &mut s, rider_aim);
@@ -1830,8 +1886,8 @@ mod tests {
 
     #[test]
     fn rider_jump_boosts_only_forward_and_tracks_landing() {
-        let still = jump_motion([0.0; 3], [0.0, 0.0, 1.0], 0.0);
-        let forward = jump_motion([0.0; 3], [0.0, 0.0, 1.0], 1.0);
+        let still = jump_motion([0.0; 3], [0.0, 0.0, 1.0], 0.0, 100, 1.0, 0.0);
+        let forward = jump_motion([0.0; 3], [0.0, 0.0, 1.0], 1.0, 100, 1.0, 0.0);
         assert!((still[1] - 0.75).abs() < 1e-6);
         assert!(still[2].abs() < 1e-6);
         assert!((forward[2] - 0.7).abs() < 1e-6);
@@ -1850,6 +1906,49 @@ mod tests {
             assert!(jump.tick(true, 0.0));
         }
         assert!(!jump.tick(true, 0.0));
+    }
+
+    #[test]
+    fn rider_jump_uses_release_charge_and_cancels_when_ineligible() {
+        let mut rider = RiderState::default();
+        assert_eq!(rider.released_jump(true, true, None, 10), None);
+        assert_eq!(rider.released_jump(true, true, None, 14), None);
+        assert_eq!(rider.released_jump(false, true, None, 16), Some(50));
+        assert_eq!(rider.released_jump(false, true, None, 17), None);
+        assert_eq!(rider.released_jump(true, true, None, 18), None);
+        assert_eq!(rider.released_jump(false, false, Some(100), 19), None);
+        assert_eq!(rider.released_jump(false, true, None, 20), None);
+        assert_eq!(rider.released_jump(false, true, Some(45), 21), Some(45));
+        for (power, charge) in [
+            (-1, 0.4),
+            (45, 0.6),
+            (89, 0.4 + 0.4 * 89.0 / 90.0),
+            (90, 1.0),
+        ] {
+            let motion = jump_motion([0.2, 0.0, 0.3], [0.0, 0.0, 1.0], 1.0, power, 0.5, 0.2);
+            assert!((motion[1] - (0.75 * charge * 0.5 + 0.2)).abs() < 1e-6);
+            assert!((motion[2] - (0.3 + 0.7 * charge)).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn rider_jump_landing_requires_two_airborne_ticks() {
+        let mut jump = JumpAnimation::default();
+        for _ in 0..8 {
+            assert!(jump.tick(true, 0.0));
+        }
+        assert!(!jump.tick(true, 0.0));
+
+        let mut jump = JumpAnimation::default();
+        assert!(jump.tick(false, 0.0));
+        assert!(!jump.tick(true, 0.0));
+        assert_eq!(jump.landed, 0);
+
+        let mut jump = JumpAnimation::default();
+        assert!(jump.tick(false, 0.0));
+        assert!(jump.tick(false, -0.1));
+        assert!(jump.tick(true, 0.0));
+        assert_eq!(jump.clip(), Some("jump_landed"));
     }
 
     #[test]
