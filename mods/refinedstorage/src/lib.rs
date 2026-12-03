@@ -1877,11 +1877,16 @@ fn show_view(
                 }
             }
             let preferences = grid_preferences::get(world, player);
-            if role == Role::Grid || (role == Role::Controller && opened.wireless()) {
-                slots[48] = Stack::of("minecraft:water_bucket")
+            if matches!(role, Role::Grid | Role::CraftingGrid)
+                || (role == Role::Controller && opened.wireless())
+            {
+                // The crafting matrix uses slots 36..44 and its stack-craft
+                // control owns 48. Reserve the last catalogue cell instead.
+                let fluid_slot = if role == Role::CraftingGrid { 34 } else { 48 };
+                slots[fluid_slot] = Stack::of("minecraft:water_bucket")
                     .and_then(|icon| decorated(&icon, Some("Fluid storage"), &[], false));
                 controls.push(Control {
-                    slot: 48,
+                    slot: fluid_slot as u8,
                     tag: fluid_storage::OPEN,
                 });
             }
@@ -2558,7 +2563,8 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 if role == Role::PatternGrid {
                     return BlockUseResult::TryEmptyHand;
                 }
-                if role == Role::Grid && fluid_storage::deposit_held(api, ctx, &player, &item, None)
+                if matches!(role, Role::Grid | Role::CraftingGrid)
+                    && fluid_storage::deposit_held(api, ctx, &player, &item, None)
                 {
                     return BlockUseResult::Success;
                 }
@@ -3455,7 +3461,7 @@ fn action(ctx: Action<'_>) {
     if ctx.tag == fluid_storage::OPEN
         && session.deposit.is_none()
         && session.request.is_none()
-        && (session.role == Role::Grid
+        && (matches!(session.role, Role::Grid | Role::CraftingGrid)
             || (session.role == Role::Controller && session.opened.wireless()))
     {
         let _ = fluid_storage::show(api, ctx.world, session.site, &ctx.player, 0, session.opened);
@@ -5039,7 +5045,9 @@ fn pattern_type_button(
 fn per_page(role: Role, pattern_type: special::PatternType) -> usize {
     if pattern_type != special::PatternType::Crafting {
         27
-    } else if matches!(role, Role::CraftingGrid | Role::PatternGrid) {
+    } else if role == Role::CraftingGrid {
+        34
+    } else if role == Role::PatternGrid {
         35
     } else {
         PER_PAGE
