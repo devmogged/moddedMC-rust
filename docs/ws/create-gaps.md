@@ -524,6 +524,9 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   debit, then return to the base tint and reconstruct without a stale pulse.
   Animated UV scrolling remains pending.
   Actual client appearance, additive bulb glow and dynamic shapes remain pending.
+  A fixed-camera real-client pulse capture is defined in
+  `tests/client/create-logistics-factory-pulse.txt`; it is not yet run because
+  the harness server-console fence is incompatible with current Pumpkin (#1035).
   Global table and stock observation performance need improvement; no crash-atomic claim.
 - Stock identity/cache slice: canonical vanilla double-chest identity for summaries,
   request allocation, restock exclusion and observation; save-global decoded network

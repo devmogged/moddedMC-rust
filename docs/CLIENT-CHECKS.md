@@ -371,7 +371,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   The bot verifies both peak colors, no partial debit, decay and restart
   reconstruction in [the pulse scenario](../tests/scenarios/create-logistics-factory-pulse.txt).
   Compare the visible fade and offset to the released client; animated UV
-  scrolling remains pending.
+  scrolling remains pending. The fixed-capture real-client case is
+  [create-logistics-factory-pulse.txt](../tests/client/create-logistics-factory-pulse.txt);
+  execution is blocked until the harness server-console fence supports current
+  Pumpkin feedback (#1035).
   Connect two panels to a Display Link on the same surface. Check ordered status
   rows, absence of gauge inhibition when the Display Link receives redstone,
   and removal of connections on either endpoint's destruction. The ordered
