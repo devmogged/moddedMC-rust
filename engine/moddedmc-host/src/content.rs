@@ -5767,18 +5767,8 @@ mod tests {
         world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
         let raw = std::ptr::from_ref(world.as_ref()).cast();
         // SAFETY: the world stays alive for these synchronous queries.
-        unsafe {
-            assert_eq!(super::block_solid_render(raw, Pos { x: 8, y: 64, z: 8 }), 1);
-            assert_eq!(super::block_solid_render(raw, Pos { x: 9, y: 64, z: 8 }), 0);
-            assert_eq!(
-                super::block_solid_render(raw, Pos { x: 10, y: 64, z: 8 }),
-                0
-            );
-            assert_eq!(
-                super::block_solid_render(raw, Pos { x: 32, y: 64, z: 8 }),
-                -1
-            );
-        }
+        let query = |x| unsafe { super::block_solid_render(raw, Pos { x, y: 64, z: 8 }) };
+        assert_eq!([8, 9, 10, 32].map(query), [1, 0, 0, -1]);
         world.level.shutdown().await;
         drop(world);
         std::fs::remove_dir_all(folder)
