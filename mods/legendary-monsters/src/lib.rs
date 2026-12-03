@@ -173,6 +173,7 @@ impl Mod for LegendaryMonsters {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let _ = ITEMS.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
+        equipment::start()?;
         let content = moddedmc_api::content::require()?;
         content.require_block_material()?;
         content.require_extension(moddedmc_api::content::WorldExtension::Dimension)?;

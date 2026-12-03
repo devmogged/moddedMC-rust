@@ -652,6 +652,28 @@ without copying restricted assets.
 See docs/ws/legendary-monsters.md and docs/ws/legendary-monsters-inventory.md
 for the full version-pinned inventory, constraints, remaining scope and ABI dependencies.
 
+## Atmospheric Boots and Blastproof Helmet (2026-12-03)
+
+The release's worn armor damage event multiplies fall damage by 0.5 for
+Atmospheric Boots and both explosion damage IDs by 0.65 for Blastproof
+Helmet, before ordinary armor mitigation. The port uses the native worn
+equipment hook and exact slots, plus the released material attributes,
+crafting inputs and trim membership. The source constructors do not
+specify durability; the non-damageable paper carrier avoids inheriting
+vanilla armor durability. Original wearable geometry and tooltip styling
+remain client gaps.
+
+The gated debug package (703053 bytes, SHA-256
+`0F51277096D53FA3DDF557A8FDA742579F36B9F634BAADE0E5B9D510E27FEA5F`)
+passed the fresh/restart `w9-legendary-protective-armor-v2` scenario on
+server `c08190672687`: both crafted item identities and consumed inputs,
+fall damage 10 versus 5, explosion damage 6.344 after ordinary armor,
+other damage unaffected by the special ability, attributes and repeated
+damage checks after restart. The v1 fixture had two early inventory
+queries and an invulnerable join-time hit; v2 uses shift-click, polling
+the inventory and a three-second reconnect delay. The release audit
+passed with 103 recipes and 70 standalone item-model paths.
+
 ## Rights
 
 See LICENSE.md. Do not bundle the original restricted assets or
