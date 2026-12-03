@@ -1,0 +1,58 @@
+# CMR capture uses the entity tag. A projectile adds 80 normal fuel ticks,
+# but never downgrades special/creative fuel. Goggles are not consumed.
+mods target\mods\create.mmc target\mods\create-more-recipes.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1029.5 100 1026.5 90 0
+await-cmd 30 Test passed && execute if loaded 1021 99 1021 if loaded 1033 106 1032
+cmd fill 1021 100 1021 1033 106 1032 minecraft:air
+cmd fill 1021 99 1021 1033 99 1032 minecraft:stone
+cmd setblock 1029 100 1025 minecraft:spawner{SpawnData:{entity:{id:"minecraft:snow_golem"}},RequiredPlayerRange:0s}
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with cmr:empty_snowman_cooler
+wait 0.5
+bot use 1029 100 1025 south
+await-cmd 5 Found 1 matching item && clear tester cmr:snowman_cooler 0
+await-cmd 5 Test passed && execute if block 1029 100 1025 minecraft:spawner
+cmd setblock 1027 100 1026 cmr:snowman_cooler[facing=east,snowman=idle]
+wait 0.5
+cmd item replace entity tester weapon.mainhand with create:goggles
+wait 0.5
+bot use 1027 100 1026 east
+await-cmd 5 block data: 1b$ && data get block 1027 100 1026 Goggles
+await-cmd 5 Found 1 matching item && clear tester create:goggles 0
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use 1027 100 1026 east
+await-cmd 5 Found no elements matching Goggles && data get block 1027 100 1026 Goggles
+# Throw down onto the cooler: hit coordinates are in the actual cooler block.
+cmd summon minecraft:snowball 1027.5 103 1026.5 {Motion:[0.0d,-1.0d,0.0d],Tags:["cmr_test_ball"]}
+await-cmd 4 block data: 1$ && data get block 1027 100 1026 fuelLevel
+await-cmd 4 block data: [1-7][0-9]$ && data get block 1027 100 1026 burnTimeRemaining
+await-cmd 5 Test passed && execute unless entity @e[tag=cmr_test_ball]
+# Special fuel is not replaced by normal projectile fuel.
+cmd item replace entity tester weapon.mainhand with cmr:frozen_cake
+wait 0.5
+bot use 1027 100 1026 east
+await-cmd 5 Test passed && execute if block 1027 100 1026 cmr:snowman_cooler[facing=east,snowman=freezing]
+cmd summon minecraft:snowball 1027.5 103 1026.5 {Motion:[0.0d,-1.0d,0.0d],Tags:["cmr_test_ball"]}
+await-cmd 5 Test passed && execute unless entity @e[tag=cmr_test_ball]
+await-cmd 5 block data: 2$ && data get block 1027 100 1026 fuelLevel
+cmd item replace entity tester weapon.mainhand with create:goggles
+wait 0.5
+bot use 1027 100 1026 east
+await-cmd 5 block data: 1b$ && data get block 1027 100 1026 Goggles
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1029.5 100 1026.5 90 0
+await-cmd 5 block data: 1b$ && data get block 1027 100 1026 Goggles
+await-cmd 5 block data: 2$ && data get block 1027 100 1026 fuelLevel
+reject (?i)panicked|trapped|failed to register|registration failed|dependencies missing
+bot quit
+stop
