@@ -2647,7 +2647,11 @@ mod tests {
             )
             .unwrap();
         assert!(next.slots[0].is_none());
-        assert_eq!(items[0], Some(second.result.clone()));
+        // NBT field order is not stable across re-encoding; compare decoded fields.
+        assert_eq!(
+            items[0].as_deref().and_then(crate::stack_fields),
+            crate::stack_fields(&second.result)
+        );
         assert_eq!(grid.selected_index(std::slice::from_ref(&first)), 0);
         assert!(!grid.select_next(&[first]));
         assert!(grid.select_next(&choices));
