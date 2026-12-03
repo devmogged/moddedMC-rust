@@ -950,6 +950,15 @@ fn emu_variant(rare_roll: u64, ordinary_roll: u64) -> i32 {
     }
 }
 
+pub(super) fn set_emu_egg_variant(baby: Entity<'_>) {
+    // EntityEmuEgg.java:62–67; rare variant takes precedence.
+    set_variant(
+        baby,
+        "Variant",
+        Value::Int(emu_variant(super::random(50), super::random(3))),
+    );
+}
+
 fn bred(world: World<'_>, parent: Entity<'_>, _mate: Entity<'_>, baby: Entity<'_>) {
     let Ok(mobs) = mobs::require() else {
         return;

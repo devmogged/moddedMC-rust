@@ -40,6 +40,7 @@ static PENDING: LazyLock<Mutex<HashMap<usize, Vec<Request>>>> =
 pub fn require() -> Result<(), InterfaceUnavailable> {
     interaction::require()?.require_extension(InteractionExtension::ItemUse)?;
     let entities = entities::require()?;
+    entities.require_extension(EntitiesExtension::Projectiles)?;
     entities.require_extension(EntitiesExtension::PlayerInventory)?;
     entities.require_extension(EntitiesExtension::PlayerFlight)?;
     player_transactions::require()?.require_equipment()?;
@@ -132,6 +133,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     super::pack6a::finish_fish_oil(ctx);
     super::cosmic_cod::finish_food(ctx);
+    if ctx.item == "alexsmobs:emu_egg" {
+        return throw_animal_egg(ctx);
+    }
     if ctx.item == RAY
         && (ctx.phase != ItemUsePhase::Start
             || ctx
@@ -300,6 +304,76 @@ fn aim(yaw: f32, pitch: f32) -> [f64; 3] {
 fn gaussian() -> f64 {
     let unit = || (super::random(1 << 24) as f64 + 1.) / ((1 << 24) as f64 + 1.);
     (-2. * unit().ln()).sqrt() * (std::f64::consts::TAU * unit()).cos()
+}
+
+// ItemAnimalEgg.java:27–48: native thrown egg, speed 1.5, spread 1,
+// creative exemption and the release egg sound.
+fn throw_animal_egg(ctx: &mut ItemUse<'_>) -> ItemUseResult {
+    if ctx.phase != ItemUsePhase::Start {
+        return ItemUseResult::Handled;
+    }
+    let (Some(player), Ok(entities), Ok(effects)) =
+        (ctx.player, entities::require(), effects::require())
+    else {
+        return ItemUseResult::Handled;
+    };
+    let (Some(view), Some(eye)) = (player.view(), player.eye_height()) else {
+        return ItemUseResult::Handled;
+    };
+    let mut from = view.position;
+    from[1] += eye - 0.1;
+    let mut velocity =
+        aim(view.yaw, view.pitch).map(|v| (v + gaussian() * f64::from(0.0172275_f32)) * 1.5);
+    velocity[0] += view.motion[0];
+    velocity[2] += view.motion[2];
+    if !view.on_ground {
+        velocity[1] += view.motion[1];
+    }
+    let Ok(marker) = fastnbt::to_bytes(&Nbt::from([(
+        "Item".into(),
+        Value::String(ctx.item.into()),
+    )])) else {
+        return ItemUseResult::Handled;
+    };
+    let Some(id) = entities.spawn_projectile(
+        ctx.world,
+        "minecraft:egg",
+        player.id(),
+        None,
+        from,
+        velocity,
+    ) else {
+        return ItemUseResult::Handled;
+    };
+    if entities.with_entity(ctx.world, id, |egg| {
+        if egg.set_data(super::pack3_emu::ANIMAL_EGG, &marker) {
+            true
+        } else {
+            egg.discard();
+            false
+        }
+    }) != Some(true)
+    {
+        return ItemUseResult::Handled;
+    }
+    effects.emit_game_event(
+        ctx.world,
+        "minecraft:item_interact_start",
+        view.position,
+        Some(player.id()),
+    );
+    effects.play_sound(
+        ctx.world,
+        view.position,
+        "minecraft:entity.egg.throw",
+        effects::SOUND_PLAYERS,
+        0.5,
+        0.4 / (0.8 + super::random(10000) as f32 * 0.00004),
+    );
+    if !ctx.creative {
+        ctx.stack.shrink(1);
+    }
+    ItemUseResult::Handled
 }
 
 fn launch(

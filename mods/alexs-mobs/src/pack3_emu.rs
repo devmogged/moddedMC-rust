@@ -14,6 +14,7 @@ pub const MELEE: u64 = 3004;
 const SCRATCH: &str = "alexsmobs:emu_scratch";
 const DODGE: &str = "alexsmobs:emu_dodge";
 const REVENGE: &str = "alexsmobs:emu_revenge";
+pub(super) const ANIMAL_EGG: &str = "alexsmobs:animal_egg";
 
 fn state(mob: Entity<'_>, key: &str) -> MobNbt {
     mob.data(key)
@@ -63,6 +64,12 @@ fn dodge_vector(velocity: [f64; 3], left: bool) -> [f64; 3] {
 }
 
 fn projectile_impact(hit: ProjectileImpact<'_>) -> bool {
+    if state(hit.projectile, ANIMAL_EGG).get("Item")
+        == Some(&Value::String("alexsmobs:emu_egg".into()))
+    {
+        hatch_emu_egg(hit);
+        return true;
+    }
     let (Some(mob), Ok(mobs), Some(now), Some(projectile)) = (
         hit.target,
         mobs::require(),
@@ -116,6 +123,40 @@ fn projectile_impact(hit: ProjectileImpact<'_>) -> bool {
         ..Default::default()
     });
     true
+}
+
+// EntityEmuEgg.java:55–69: one in eight hatches; one in 32
+// successful hatches produces four babies.
+fn emu_hatch_count(hatch: u64, multiple: u64) -> usize {
+    if hatch != 0 {
+        0
+    } else if multiple == 0 {
+        4
+    } else {
+        1
+    }
+}
+
+fn hatch_emu_egg(hit: ProjectileImpact<'_>) {
+    hit.projectile.broadcast_event(3);
+    if !hit.projectile.discard() {
+        return;
+    }
+    let (Ok(mobs), Ok(lifecycle), Ok(entities)) = (
+        mobs::require(),
+        mobs::require_lifecycle(),
+        entities::require(),
+    ) else {
+        return;
+    };
+    for _ in 0..emu_hatch_count(super::random(8), super::random(32)) {
+        if let Some(id) = mobs.spawn(hit.world, KIND, hit.position) {
+            entities.with_entity(hit.world, id, |baby| {
+                lifecycle.set_age(baby, -24000);
+                super::pack3::set_emu_egg_variant(baby);
+            });
+        }
+    }
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -385,6 +426,16 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn emu_egg_hatch_distribution() {
+        // EntityEmuEgg.java:55–69
+        let counts: Vec<_> = (0..8)
+            .flat_map(|a| (0..32).map(move |b| emu_hatch_count(a, b)))
+            .collect();
+        assert_eq!(counts.iter().filter(|&&n| n == 0).count(), 224);
+        assert_eq!(counts.iter().filter(|&&n| n == 1).count(), 31);
+        assert_eq!(counts.iter().filter(|&&n| n == 4).count(), 1);
+    }
     #[test]
     fn release_dodge_and_scratch_windows() {
         assert_eq!((0..10).filter(|t| dodge_cancel(*t)).count(), 7);
