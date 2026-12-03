@@ -73,4 +73,30 @@ class WireTest {
             }
         }
     }
+
+    @Test void controllerDisconnectCancelsOutstandingCommand() throws Exception {
+        String token = "b".repeat(64);
+        try (var transport = new Transport(0, token, "26.3", "test", List.of("hello", "move"))) {
+            transport.start(directory, "TestClient");
+            var ready = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(directory.resolve("ready.json"))).getAsJsonObject();
+            Wire.Request request = null;
+            try (var socket = new Socket("127.0.0.1", ready.get("port").getAsInt())) {
+                socket.setSoTimeout(2000);
+                Wire.write(socket.getOutputStream(), Wire.object("id", "hello", "command", "hello",
+                    "args", Wire.object("protocol", 1, "token", token)));
+                assertEquals("PASS", Wire.read(socket.getInputStream()).get("status").getAsString());
+                Wire.write(socket.getOutputStream(), Wire.object("id", "move", "command", "move", "timeout_ms", 30000));
+                long until = System.nanoTime() + 2_000_000_000L;
+                while (request == null && System.nanoTime() < until) {
+                    request = transport.poll();
+                    if (request == null) Thread.sleep(5);
+                }
+                assertNotNull(request);
+            }
+            long until = System.nanoTime() + 2_000_000_000L;
+            while (!transport.isClosed() && System.nanoTime() < until) Thread.sleep(5);
+            assertTrue(transport.isClosed());
+            assertTrue(request.reply().isCancelled());
+        }
+    }
 }
