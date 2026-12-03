@@ -242,11 +242,12 @@ fn feed(
     player_upgrades::feeding_cooldown(consumed, after) == 10
 }
 
-fn in_range(position: moddedmc_api::Position, block: [i32; 3]) -> bool {
-    [position.x, position.y, position.z]
-        .into_iter()
-        .zip(block)
-        .all(|(p, b)| p >= f64::from(b) - 3.0 && p <= f64::from(b) + 4.0)
+fn in_range(body: moddedmc_api::abi::EntityBody, block: [i32; 3]) -> bool {
+    // The source queries intersecting player bounding boxes, not feet positions.
+    (0..3).all(|axis| {
+        let b = f64::from(block[axis]);
+        body.max[axis] > b - 3.0 && body.min[axis] < b + 4.0
+    })
 }
 
 pub(super) fn tick_placed(world: World<'_>, now: u64) {
@@ -300,9 +301,8 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
                 let mut hungry = false;
                 for &player in &players {
                     if host.entities.with_entity(world, player, |entity| {
-                        entity
-                            .as_player()
-                            .is_some_and(|p| in_range(p.position(), position))
+                        entity.as_player().is_some()
+                            && entity.body().is_some_and(|body| in_range(body, position))
                             && feed(world, entity, &sources, &mut store, &filter)
                     }) == Some(true)
                     {
@@ -515,14 +515,17 @@ mod tests {
 
     #[test]
     fn placed_range_is_a_three_block_expansion_of_the_block() {
-        let pos = |x, y, z| moddedmc_api::Position {
-            x,
-            y,
-            z,
+        let body = |min, max| moddedmc_api::abi::EntityBody {
+            min,
+            max,
             ..Default::default()
         };
-        assert!(in_range(pos(-3., 4., 4.), [0, 0, 0]));
-        assert!(!in_range(pos(-3.01, 0., 0.), [0, 0, 0]));
-        assert!(!in_range(pos(0., 4.01, 0.), [0, 0, 0]));
+        // Feet outside the range, but part of the player intersects it.
+        assert!(in_range(body([-3.5, 0., 0.], [-2.9, 1.8, 0.6]), [0; 3]));
+        assert!(in_range(body([0., -4., 0.], [0.6, -2.2, 0.6]), [0; 3]));
+        // Touching the boundary without overlap is not an intersection.
+        assert!(!in_range(body([-3.6, 0., 0.], [-3., 1.8, 0.6]), [0; 3]));
+        assert!(!in_range(body([0., 4., 0.], [0.6, 5.8, 0.6]), [0; 3]));
+        assert!(!in_range(body([0., 0., 4.1], [0.6, 1.8, 4.7]), [0; 3]));
     }
 }

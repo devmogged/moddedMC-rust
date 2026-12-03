@@ -47,8 +47,8 @@ impl Settings {
             self.no_sort.insert(slot);
         }
     }
-    /// Exact count sort (InventorySorter.BY_COUNT), preserving every byte of
-    /// component data. Plan the complete inventory before replacing anything.
+    /// Exact count sort (InventorySorter.BY_COUNT), preserving effective
+    /// components. Plan the complete inventory before replacing anything.
     /// A native capacity failure or an impossible memory layout rejects the sort.
     pub fn sort_count(
         &self,
@@ -72,10 +72,12 @@ impl Settings {
                 return None;
             }
             let template = filters::ghost(raw)?;
-            if let Some((_, total, old_limit)) = groups
-                .iter_mut()
-                .find(|(s, _, _)| super::same_stack(&Some(s.clone()), &Some(template.clone())))
-            {
+            let id = item_id(&template)?;
+            if let Some((_, total, old_limit)) = groups.iter_mut().find(|(s, _, _)| {
+                super::same_stack(&Some(s.clone()), &Some(template.clone()))
+                    || (item_id(s).as_ref() == Some(&id)
+                        && native.components(s, &template, true, true) == Some(true))
+            }) {
                 if *old_limit != limit {
                     return None;
                 }
@@ -154,5 +156,65 @@ mod tests {
         assert_eq!(after[1], Some(stone));
         assert_eq!(stack_count(after[3].as_deref().unwrap()), Some(2));
         assert!(after[0].is_none() && after[2].is_none());
+    }
+
+    #[test]
+    fn count_sort_combines_equivalent_effective_components_only() {
+        struct Effective;
+        fn capacity(raw: &[u8]) -> Option<u32> {
+            match stack_fields(raw)?.get("components") {
+                None => Some(64),
+                Some(Value::Compound(fields)) => match fields.get("minecraft:max_stack_size") {
+                    Some(Value::Int(n)) => u32::try_from(*n).ok(),
+                    _ => None,
+                },
+                _ => None,
+            }
+        }
+        impl filters::Native for Effective {
+            fn components(
+                &self,
+                a: &[u8],
+                b: &[u8],
+                components: bool,
+                damage: bool,
+            ) -> Option<bool> {
+                assert!(components && damage);
+                Some(capacity(a)? == capacity(b)?)
+            }
+            fn tag(&self, _: &[u8], _: &str) -> Option<bool> {
+                Some(false)
+            }
+        }
+        let stone = super::super::marker("minecraft:stone").unwrap();
+        let diamond = super::super::marker("minecraft:diamond").unwrap();
+        let with_capacity = |n| {
+            let mut fields = stack_fields(&stone).unwrap();
+            fields.insert(
+                "components".into(),
+                Value::Compound([("minecraft:max_stack_size".into(), Value::Int(n))].into()),
+            );
+            fastnbt::to_bytes(&fields).unwrap()
+        };
+        let explicit_default = with_capacity(64);
+        let different = with_capacity(16);
+        let before = vec![
+            Some(stone),
+            Some(explicit_default),
+            Some(different.clone()),
+            Some(diamond.clone()),
+        ];
+        let after = Settings::default()
+            .sort_count(&before, &Effective, capacity)
+            .unwrap();
+        assert_eq!(
+            item_id(after[0].as_deref().unwrap()).as_deref(),
+            Some("minecraft:stone")
+        );
+        assert_eq!(stack_count(after[0].as_deref().unwrap()), Some(2));
+        assert_eq!(capacity(after[0].as_deref().unwrap()), Some(64));
+        assert!(super::super::same_stack(&after[1], &Some(diamond)));
+        assert!(super::super::same_stack(&after[2], &Some(different)));
+        assert!(after[3].is_none());
     }
 }
