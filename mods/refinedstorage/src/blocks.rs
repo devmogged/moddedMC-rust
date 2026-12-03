@@ -234,6 +234,13 @@ fn variants(def: &Definition) -> Vec<(String, u8, bool)> {
                 .map(|status| (format!("state={}", status.name()), 0, false)),
         );
     }
+    if def.role == Role::Controller {
+        states.extend(
+            crate::energy::DisplayState::ALL
+                .iter()
+                .map(|status| (format!("energy_type={}", status.name()), 0, false)),
+        );
+    }
     states
 }
 
@@ -241,6 +248,9 @@ fn variants(def: &Definition) -> Vec<(String, u8, bool)> {
 pub fn state(content: Content, def: &Definition, face: u8, powered: bool) -> Option<u32> {
     if def.role == Role::NetworkTransmitter {
         return transmitter_state(content, crate::bridge::Status::Inactive);
+    }
+    if def.role == Role::Controller {
+        return controller_state(content, def.id, crate::energy::DisplayState::Off);
     }
     let (properties, _, _) = variants(def)
         .into_iter()
@@ -254,6 +264,14 @@ pub fn transmitter_state(content: Content, status: crate::bridge::Status) -> Opt
         crate::bridge::TRANSMITTER,
         status.name()
     ))
+}
+
+pub fn controller_state(
+    content: Content,
+    id: &str,
+    status: crate::energy::DisplayState,
+) -> Option<u32> {
+    content.state(&format!("{id}[energy_type={}]", status.name()))
 }
 
 fn placed(ctx: Placement<'_>) -> Option<u32> {
@@ -290,6 +308,13 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
                     match properties.as_str() {
                         "state=active" => "minecraft:block/emerald_block",
                         "state=error" => "minecraft:block/redstone_block",
+                        _ => def.model,
+                    }
+                } else if def.role == Role::Controller {
+                    match properties.as_str() {
+                        "energy_type=off" => "minecraft:block/coal_block",
+                        "energy_type=nearly_off" => "minecraft:block/redstone_block",
+                        "energy_type=nearly_on" => "minecraft:block/gold_block",
                         _ => def.model,
                     }
                 } else {
@@ -370,6 +395,17 @@ pub fn kind(content: Content, state: u32) -> Option<(Definition, u8)> {
     mapping(content, state).map(|mapping| (mapping.def, mapping.face))
 }
 
+/// Only nondirectional device display transitions may retain an open view.
+/// The exact registered block ID must still match, not merely its role.
+pub fn same_view_state(content: Content, before: u32, after: u32) -> bool {
+    before == after
+        || kind(content, before)
+            .zip(kind(content, after))
+            .is_some_and(|((a, _), (b, _))| {
+                a.id == b.id && matches!(a.role, Role::Controller | Role::NetworkTransmitter)
+            })
+}
+
 /// Whether `state` is a powered Detector.
 pub fn powered(content: Content, state: u32) -> bool {
     mapping(content, state).is_some_and(|mapping| mapping.powered)
@@ -417,6 +453,23 @@ mod tests {
         }
         for status in ["inactive", "error", "active"] {
             assert!(properties.contains(&format!("state={status}")));
+        }
+    }
+
+    #[test]
+    fn controllers_keep_legacy_states_and_register_four_charge_states() {
+        for def in BLOCKS.iter().filter(|def| def.role == Role::Controller) {
+            let properties: Vec<_> = variants(def)
+                .into_iter()
+                .map(|(props, _, _)| props)
+                .collect();
+            assert_eq!(properties.len(), 10);
+            for face in FACING {
+                assert!(properties.contains(&format!("facing={face}")));
+            }
+            for status in ["off", "nearly_off", "nearly_on", "on"] {
+                assert!(properties.contains(&format!("energy_type={status}")));
+            }
         }
     }
 }
