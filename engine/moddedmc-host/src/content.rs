@@ -5970,20 +5970,20 @@ mod tests {
         let base: &dyn EntityBase = &mob;
         let raw = std::ptr::from_ref(&base).cast();
         let native = base.get_entity();
-        // SAFETY: the borrowed entity remains live and null denotes no entity.
-        unsafe {
-            assert_eq!(
-                (super::ENTITIES.entity_horizontal_collision)(std::ptr::null()),
-                -1
-            );
-            assert_eq!((super::ENTITIES.entity_in_wall)(std::ptr::null()), -1);
-            assert_eq!((super::ENTITIES.entity_horizontal_collision)(raw), 0);
-            assert_eq!((super::ENTITIES.entity_in_wall)(raw), 1);
-            native.horizontal_collision.store(true, Ordering::Relaxed);
-            native.no_physics.store(true, Ordering::Relaxed);
-            assert_eq!((super::ENTITIES.entity_horizontal_collision)(raw), 1);
-            assert_eq!((super::ENTITIES.entity_in_wall)(raw), 0);
-        }
+        let query = |entity| {
+            // SAFETY: the borrowed entity remains live and null denotes no entity.
+            unsafe {
+                [
+                    (super::ENTITIES.entity_horizontal_collision)(entity),
+                    (super::ENTITIES.entity_in_wall)(entity),
+                ]
+            }
+        };
+        assert_eq!(query(std::ptr::null()), [-1, -1]);
+        assert_eq!(query(raw), [0, 1]);
+        native.horizontal_collision.store(true, Ordering::Relaxed);
+        native.no_physics.store(true, Ordering::Relaxed);
+        assert_eq!(query(raw), [1, 0]);
         drop(mob);
         world.level.shutdown().await;
         drop(world);
