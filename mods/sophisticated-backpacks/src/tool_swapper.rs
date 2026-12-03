@@ -160,7 +160,7 @@ fn best_weapon(main: f64, candidates: impl IntoIterator<Item = (usize, bool, f64
 fn run(
     world: World<'_>,
     entity: Entity<'_>,
-    choose: impl Fn(&Host, &Bag, &filters::Filter, &[u8]) -> Decision,
+    choose: impl Fn(&Host, u64, &Bag, &filters::Filter, &[u8]) -> Decision,
 ) -> Option<bool> {
     let host = HOST.get()?;
     let key = *KEY.get()?;
@@ -194,7 +194,7 @@ fn run(
         let Some(filter) = installed(bag) else {
             continue;
         };
-        let slot = match choose(host, bag, &filter, held) {
+        let slot = match choose(host, canonical, bag, &filter, held) {
             Decision::Pass => continue,
             Decision::Keep => return Some(true),
             Decision::Swap(slot) => slot,
@@ -224,6 +224,61 @@ fn run(
     Some(false)
 }
 
+static LAST_BLOCK: LazyLock<Mutex<HashMap<u64, String>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn previous_block(id: u64, block: &str) -> bool {
+    let Ok(mut last) = LAST_BLOCK.lock() else {
+        return false;
+    };
+    if last.len() >= 4096 && !last.contains_key(&id) {
+        last.clear();
+    }
+    last.insert(id, block.to_owned()).as_deref() == Some(block)
+}
+
+fn base_progress(tool: moddedmc_api::abi::ToolInfo, hardness: f32) -> f32 {
+    if hardness < 0.0 {
+        return 0.0;
+    }
+    if hardness == 0.0 {
+        return 1.0;
+    }
+    tool.speed
+        / hardness
+        / if tool.correct_for_drops || !tool.requires_correct_tool {
+            30.0
+        } else {
+            100.0
+        }
+}
+
+pub(super) fn pre_mine(world: World<'_>, entity: Entity<'_>, pos: Pos, state: u32) {
+    let Some(hardness) = world.destroy_speed(pos) else {
+        return;
+    };
+    let Some(description) = content::require()
+        .ok()
+        .and_then(|api| api.describe_state(state))
+    else {
+        return;
+    };
+    let block = description.split('[').next().unwrap_or(&description);
+    let Ok(inspection) = moddedmc_api::stacks::require_inspection() else {
+        return;
+    };
+    // shortcut: native real/fake-player destroy progress (effects, environment,
+    // enchantments) is unavailable; use the base vanilla formula.
+    on_block_click(world, entity, state, block, hardness, |raw, _| {
+        inspection
+            .tool(raw, state)
+            .map_or(0.0, |tool| base_progress(tool, hardness))
+    });
+}
+
+pub(super) fn pre_attack(world: World<'_>, entity: Entity<'_>, _: Entity<'_>) {
+    on_attack(world, entity);
+}
 /// Before a normal block click, with the native target state and break context.
 /// The progress callback receives the stack and whether to use the fake player.
 // shortcut: needs host pre-block-click dispatch, native destroy progress for
@@ -232,7 +287,8 @@ pub fn on_block_click(
     world: World<'_>,
     entity: Entity<'_>,
     state: u32,
-    same_block_or_zero_hardness: bool,
+    block: &str,
+    hardness: f32,
     progress: impl Fn(&[u8], bool) -> f32,
 ) -> bool {
     let Some(host) = HOST.get() else { return false };
@@ -254,7 +310,7 @@ pub fn on_block_click(
     {
         return false;
     }
-    run(world, entity, |host, bag, filter, held| {
+    run(world, entity, |host, id, bag, filter, held| {
         if !filter
             .tool_swapper
             .mode
@@ -269,7 +325,8 @@ pub fn on_block_click(
         };
         let good = (!main.requires_correct_tool || main.correct_for_drops)
             && (main.speed > 1.5 || progress(held, false) >= 1.0);
-        if good && same_block_or_zero_hardness {
+        let same_block = previous_block(id, block);
+        if good && (same_block || hardness == 0.0) {
             return Decision::Keep;
         }
         let candidates = bag.items.iter().enumerate().filter_map(|(slot, raw)| {
@@ -290,7 +347,7 @@ pub fn on_block_click(
 /// Before the native attack reads the held stack and damage modifiers.
 // shortcut: needs host pre-player-attack dispatch before inventory/attack locks.
 pub fn on_attack(world: World<'_>, entity: Entity<'_>) -> bool {
-    run(world, entity, |host, bag, filter, held| {
+    run(world, entity, |host, id, bag, filter, held| {
         if !filter.tool_swapper.swap_weapon {
             return Decision::Pass;
         }

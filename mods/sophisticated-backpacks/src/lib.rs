@@ -5201,6 +5201,9 @@ impl Mod for Backpacks {
         content::require()?.require_extension(content::WorldExtension::Dimension)?;
         content::require()?.require_extension(content::WorldExtension::DescribeState)?;
         content::require()?.require_extension(content::WorldExtension::BlockEntities)?;
+        interaction::require()?.require_extension(InteractionExtension::PreActions)?;
+        content::require()?.require_extension(content::WorldExtension::Survival)?;
+        moddedmc_api::stacks::require_inspection()?;
         moddedmc_api::fluid_world::require_tick_control()?;
         moddedmc_api::commands::require()?;
         moddedmc_api::resources::require()?;
@@ -5313,6 +5316,10 @@ impl Mod for Backpacks {
         hooks.on_pickup(reg, transfers::pickup)?;
         hooks.on_block_pick(reg, transfers::block_pick)?;
         host.entities.on_item_loss(reg, item_loss)?;
+        let interaction =
+            interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        interaction.on_pre_mine(reg, tool_swapper::pre_mine)?;
+        interaction.on_pre_attack(reg, tool_swapper::pre_attack)?;
         let _ = KIND.set(
             host.menus
                 .register(reg, changed, action, valid, accepts, route)?,
