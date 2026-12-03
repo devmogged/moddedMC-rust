@@ -116,6 +116,16 @@ impl State {
         if self.shoes { 0.4 } else { 0.9 }
     }
 
+    fn accept_herd_alert(&mut self, attacker: (i32, [u8; 16]), adult: bool) -> bool {
+        if !adult || self.target.is_some() {
+            return false;
+        }
+        self.target = Some(attacker);
+        self.retaliation = true;
+        self.unseen = 0;
+        true
+    }
+
     // EntityTusklin.java:241–246, 276–297, 320–341: keep the equipped stack.
     fn equip_shoes(&mut self, raw: &[u8]) -> bool {
         if self.shoes || super::pack2_items::item(raw).as_deref() != Some(SHOES) {
@@ -210,14 +220,43 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         && s.last_hit != Some(hit)
     {
         s.last_hit = Some(hit);
-        if !baby(mob) {
-            selected = es
-                .with_entity(world, id, |e| {
-                    valid(e).then(|| m.uuid(e).map(|u| (id, u))).flatten()
-                })
-                .flatten();
-            if selected.is_some() {
+        let attacker = es
+            .with_entity(world, id, |e| {
+                valid(e).then(|| m.uuid(e).map(|u| (id, u))).flatten()
+            })
+            .flatten();
+        if let Some(attacker) = attacker {
+            // EntityTusklin.java:124 and AnimalAIHurtByTargetNotBaby:
+            // adults retaliate; even a hurt baby alerts nearby idle adults.
+            if !baby(mob) {
+                selected = Some(attacker);
                 s.retaliation = true;
+            }
+            if let Some(body) = mob.body() {
+                for other in es.entities_matching(
+                    world,
+                    [body.min[0] - range, body.min[1] - 10., body.min[2] - range],
+                    [body.max[0] + range, body.max[1] + 10., body.max[2] + range],
+                    mob.id(),
+                    0,
+                ) {
+                    es.with_entity(world, other, |e| {
+                        if m.kind(e) != Some(KIND)
+                            || e.flags() & entities::ENTITY_ALIVE == 0
+                            || ai.target(e).is_some()
+                            || !m.passengers(e).is_empty()
+                            || !es
+                                .with_entity(world, id, |threat| !m.allied(e, threat))
+                                .unwrap_or(false)
+                        {
+                            return;
+                        }
+                        let mut ally = State::load(e);
+                        if ally.accept_herd_alert(attacker, !baby(e)) && ally.save(e) {
+                            ai.set_target(world, e, Some(id));
+                        }
+                    });
+                }
             }
         }
     }
@@ -1011,5 +1050,23 @@ mod tests {
         assert!(!player_hostile(1200, false, false));
         assert!(!player_hostile(0, true, false));
         assert!(player_hostile(1200, true, true));
+    }
+
+    #[test]
+    fn herd_alert_gives_idle_adults_retaliation_memory_only() {
+        let attacker = (42, [7; 16]);
+        let mut ally = State {
+            passive: 1200,
+            unseen: 30,
+            ..Default::default()
+        };
+        assert!(!ally.accept_herd_alert(attacker, false));
+        assert!(ally.target.is_none());
+        assert!(ally.accept_herd_alert(attacker, true));
+        assert_eq!(ally.target, Some(attacker));
+        assert_eq!(ally.unseen, 0);
+        assert!(player_hostile(ally.passive, true, ally.retaliation));
+        assert!(!ally.accept_herd_alert((43, [8; 16]), true));
+        assert_eq!(ally.target, Some(attacker));
     }
 }

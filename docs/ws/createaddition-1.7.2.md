@@ -1383,3 +1383,25 @@ server `5578FF1084440D8B5BBD75F43938C6FE88F2AF6B7A21949C00E4B1D60FF94D61`;
 same independent FE fixture hash as v1. All assertions passed
 (`run/ca-native-pump-energy-v2/scenario.log`). The full workspace gate
 also printed `check: passed` on the rebased `2c0e35552` head.
+
+Alternator signed-speed oracle: `tests/oracle/createaddition-alternator-energy.txt`
+passes on NeoForge 21.1.248 / Create 6.0.10 / Additions 1.7.2 (jar hashes above).
+At either +16 or -16 RPM the released alternator produces and transfers 22 FE
+per live tick to an adjacent redstone-inhibited electric pump. Two ticks give
+44 FE, five more give 154 FE, and removing the drive stops generation. Both
+receivers retain exactly 154 FE after restart. The Java `tick step` probe
+initially produced zero because Create masks live kinetic speed while frozen;
+`tick sprint` temporarily unfreezes and advances one extra game tick in this
+release. The final scenario independently checks elapsed game time with a
+scoreboard, rather than trusting the requested sprint length.
+Native counterpart `ws4-createaddition-alternator-energy.txt` passed with 2
+then 5 stepped ticks. Its initial attempt set source RPM before registration;
+the corrected setup registers and stops the motors before placing machines,
+checks zero starting balances, then drives both directions. Artifacts reused
+from the freshly gated pump v2 build (`2c0e35552`, shared server `4b37bb0e192b`,
+Create/Additions/server SHA-256 above); the relevant mod sources are unchanged
+on the new base `c3be1fff7`. Port 25610, seed 20261126, fresh worlds and restart.
+Logs `run/ca-oracle-alternator-energy-v4/scenario.log` and
+`run/ca-native-alternator-energy-v3/scenario.log`. No production or state
+allocation changes. This verifies running output, not frozen-world semantic
+parity or client animation.

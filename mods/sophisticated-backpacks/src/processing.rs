@@ -682,6 +682,85 @@ pub fn slot_cooking_kind(raw: &[u8]) -> Option<crafting::CookingKind> {
     basic_cooking_kind(raw).or_else(|| auto_cooking_kind(raw))
 }
 
+#[derive(Clone, Copy, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct CookingConfig {
+    smelting_speed_multiplier: f64,
+    fuel_efficiency_multiplier: f64,
+}
+
+impl Default for CookingConfig {
+    fn default() -> Self {
+        Self {
+            smelting_speed_multiplier: 1.0,
+            fuel_efficiency_multiplier: 1.0,
+        }
+    }
+}
+
+impl CookingConfig {
+    fn valid(self) -> bool {
+        (0.25..=4.0).contains(&self.smelting_speed_multiplier)
+            && (0.25..=4.0).contains(&self.fuel_efficiency_multiplier)
+    }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct CookingConfigs {
+    smelting_upgrade: CookingConfig,
+    smoking_upgrade: CookingConfig,
+    blasting_upgrade: CookingConfig,
+    auto_smelting_upgrade: CookingConfig,
+    auto_smoking_upgrade: CookingConfig,
+    auto_blasting_upgrade: CookingConfig,
+}
+
+impl CookingConfigs {
+    fn for_upgrade(&self, kind: crafting::CookingKind, automatic: bool) -> CookingConfig {
+        use crafting::CookingKind::*;
+        let config = match (kind, automatic) {
+            (Smelting, false) => self.smelting_upgrade,
+            (Smoking, false) => self.smoking_upgrade,
+            (Blasting, false) => self.blasting_upgrade,
+            (Smelting, true) => self.auto_smelting_upgrade,
+            (Smoking, true) => self.auto_smoking_upgrade,
+            (Blasting, true) => self.auto_blasting_upgrade,
+        };
+        if config.valid() {
+            config
+        } else {
+            CookingConfig::default()
+        }
+    }
+}
+
+static COOKING_CONFIG: OnceLock<CookingConfigs> = OnceLock::new();
+
+pub(super) fn configure() {
+    COOKING_CONFIG.get_or_init(|| {
+        match std::fs::read(moddedmc_api::data_dir().join("cooking.json")) {
+            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+                moddedmc_api::warn("Backpacks: invalid cooking.json; using release defaults");
+                CookingConfigs::default()
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => CookingConfigs::default(),
+            Err(_) => {
+                moddedmc_api::warn("Backpacks: cannot read cooking.json; using release defaults");
+                CookingConfigs::default()
+            }
+        }
+    });
+}
+
+fn cooking_config(kind: crafting::CookingKind, automatic: bool) -> CookingConfig {
+    COOKING_CONFIG
+        .get()
+        .map_or_else(CookingConfig::default, |configs| {
+            configs.for_upgrade(kind, automatic)
+        })
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct AutoCooking {
     pub input: filters::Filter,
@@ -930,6 +1009,7 @@ impl Smelting {
         &mut self,
         kind: crafting::CookingKind,
         ticks: u32,
+        config: CookingConfig,
         recipe: impl Fn(crafting::CookingKind, &[u8]) -> Option<crafting::CookingRecipe>,
         fuel: impl Fn(crafting::CookingKind, &[u8]) -> Option<(u32, Vec<u8>)>,
         max: impl Fn(&[u8]) -> Option<u32>,
@@ -940,13 +1020,22 @@ impl Smelting {
                 let mut recipe = recipe(kind, raw)?;
                 // Java CookingLogic applies the wrapper's 0.5 modifier to
                 // the smoking/blasting recipe's own duration.
-                if kind != crafting::CookingKind::Smelting {
-                    recipe.ticks /= 2;
-                }
+                let modifier = if kind == crafting::CookingKind::Smelting {
+                    1.0
+                } else {
+                    0.5
+                };
+                recipe.ticks =
+                    (f64::from(recipe.ticks) * modifier / config.smelting_speed_multiplier) as u32;
                 Some(recipe)
             },
             // Native fuel lookup already applies the fast-cooking modifier.
-            |raw| fuel(kind, raw),
+            |raw| {
+                let (burn, remainder) = fuel(kind, raw)?;
+                let burn = (f64::from(burn) * config.fuel_efficiency_multiplier
+                    / config.smelting_speed_multiplier) as u32;
+                Some((burn, remainder))
+            },
             max,
         );
     }
@@ -1054,6 +1143,7 @@ impl Smelting {
         items: &mut [Stack],
         ticks: u32,
         kind: crafting::CookingKind,
+        config: CookingConfig,
         recipe: impl Fn(crafting::CookingKind, &[u8]) -> Option<crafting::CookingRecipe>,
         fuel: impl Fn(crafting::CookingKind, &[u8]) -> Option<(u32, Vec<u8>)>,
         max: impl Fn(&[u8]) -> Option<u32>,
@@ -1101,7 +1191,7 @@ impl Smelting {
                     *cooldown = 60;
                 }
             }
-            self.advance_kind(kind, 1, &recipe, &fuel, &max);
+            self.advance_kind(kind, 1, config, &recipe, &fuel, &max);
         }
         self.automatic = Some(auto);
         pushed
@@ -1119,6 +1209,7 @@ pub fn smelting_tick(world: World<'_>, bag: &mut Bag, ticks: u32) -> bool {
     let Some(kind) = bag.upgrades[index].as_deref().and_then(slot_cooking_kind) else {
         return false;
     };
+    let config = cooking_config(kind, state.automatic.is_some());
     let recipe = |kind, raw: &[u8]| craft.cooking_recipe(world, kind, raw);
     let fuel = |kind, raw: &[u8]| craft.cooking_fuel(kind, raw);
     let max = |raw: &[u8]| {
@@ -1136,6 +1227,7 @@ pub fn smelting_tick(world: World<'_>, bag: &mut Bag, ticks: u32) -> bool {
             &mut trial.items,
             ticks,
             kind,
+            config,
             recipe,
             fuel,
             max,
@@ -1164,6 +1256,7 @@ pub fn smelting_tick(world: World<'_>, bag: &mut Bag, ticks: u32) -> bool {
         state.advance_kind(
             kind,
             ticks,
+            config,
             |kind, raw| craft.cooking_recipe(world, kind, raw),
             |kind, raw| craft.cooking_fuel(kind, raw),
             |raw| stacks.info(raw).map(|i| i.max_count),
@@ -2667,6 +2760,50 @@ mod tests {
     }
 
     #[test]
+    fn configured_cooking_speed_and_fuel_efficiency_are_variant_specific() {
+        use crafting::CookingKind::*;
+        let configs: CookingConfigs = serde_json::from_str(
+            r#"{"smokingUpgrade":{"smeltingSpeedMultiplier":2.0,"fuelEfficiencyMultiplier":1.5},"autoSmokingUpgrade":{"smeltingSpeedMultiplier":0.1}}"#,
+        )
+        .unwrap();
+        let config = configs.for_upgrade(Smoking, false);
+        assert_eq!(
+            configs.for_upgrade(Smoking, true).smelting_speed_multiplier,
+            1.0
+        );
+        assert_eq!(
+            configs
+                .for_upgrade(Smelting, false)
+                .fuel_efficiency_multiplier,
+            1.0
+        );
+        let mut state = self::Smelting {
+            slots: [
+                Some(stack("minecraft:raw_iron", 1)),
+                Some(stack("minecraft:coal", 1)),
+                None,
+            ],
+            ..Default::default()
+        };
+        let recipe = |_, _: &[u8]| {
+            Some(crafting::CookingRecipe {
+                id: "test:iron".into(),
+                result: stack("minecraft:iron_ingot", 1),
+                ticks: 100,
+                experience: 1.0,
+            })
+        };
+        let fuel = |_, _: &[u8]| Some((800, Vec::new()));
+        state.advance_kind(Smoking, 24, config, recipe, fuel, |_| Some(64));
+        assert_eq!(state.progress, 24);
+        assert_eq!(state.burn, 576);
+        assert!(state.slots[2].is_none());
+        state.advance_kind(Smoking, 1, config, recipe, fuel, |_| Some(64));
+        assert_eq!(state.burn, 575);
+        assert_eq!(state.slots[2].as_deref().and_then(amount), Some(1));
+    }
+
+    #[test]
     fn cooking_slot_filters_allow_existing_resource_topups_only_in_input_and_fuel() {
         let mut state = Smelting {
             slots: [
@@ -2756,6 +2893,7 @@ mod tests {
                 &mut items,
                 1,
                 kind,
+                CookingConfig::default(),
                 recipe,
                 fuel,
                 |_| Some(64),
@@ -2780,6 +2918,7 @@ mod tests {
                 &mut items,
                 100,
                 kind,
+                CookingConfig::default(),
                 recipe,
                 fuel,
                 |_| Some(64),
@@ -2912,13 +3051,17 @@ mod tests {
                 assert_eq!(requested, kind);
                 Some((800, Vec::new()))
             };
-            state.advance_kind(kind, 49, recipe, fuel, |_| Some(64));
+            state.advance_kind(kind, 49, CookingConfig::default(), recipe, fuel, |_| {
+                Some(64)
+            });
             assert_eq!(state.progress, 49);
             assert_eq!(state.burn, 751);
             assert!(state.slots[2].is_none());
             bag.upgrades[0] = state.encode(&upgrade);
             let (_, mut state) = Smelting::on_page(&bag, page).unwrap();
-            state.advance_kind(kind, 51, recipe, fuel, |_| Some(64));
+            state.advance_kind(kind, 51, CookingConfig::default(), recipe, fuel, |_| {
+                Some(64)
+            });
             assert_eq!(state.burn, 700);
             assert!(same_stack(&state.slots[2], &Some(stack(output, 2))));
             assert!(state.slots[0].is_none());

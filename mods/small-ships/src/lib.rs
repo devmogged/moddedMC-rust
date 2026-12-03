@@ -693,6 +693,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 ship.speed = 0.;
                 ship.rudder = 0.;
                 ship.sail_cooldown = ship.sail_cooldown.saturating_sub(1);
+                ship.tick_obstacle_hold();
                 if input.is_none() {
                     ship.sail = 0;
                 }
@@ -719,9 +720,14 @@ fn actor_event(event: Event<'_>) -> bool {
                         actor.entity.move_by(motion);
                     }
                 } else {
-                    ship.speed = 0.;
-                    ship.rudder = 0.;
                     ship.yaw = view.yaw;
+                    // A rejected turn or tow is not a propulsion impact.
+                    if !leashed && ship.speed != 0. && !clear_hull(event.world, &ship, next) {
+                        ship.stop_against_obstacle();
+                    } else {
+                        ship.speed = 0.;
+                        ship.rudder = 0.;
+                    }
                 }
             }
             if let Ok(bytes) = serde_json::to_vec(&ship)

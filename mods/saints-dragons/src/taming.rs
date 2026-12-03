@@ -1453,7 +1453,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         };
     if locked {
         if mobs.kind(mob) == Some("saintsdragons:raevyx") {
-            crate::rider_flight::hold_locked_raevyx(mob.id(), rider.id(), tick_count());
+            crate::rider_flight::hold_locked(mob.id(), rider.id(), tick_count());
             if let Some(ai) = MOB_AI.get() {
                 ai.stop(mob);
                 ai.set_target(world, mob, None);
@@ -1502,6 +1502,8 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         let (locked, ascend, down, accelerate, speed) =
             crate::combat_ignivorus::rider_movement(mob, sprint);
         if locked {
+            // Keep the explicit flight state through ability movement locks.
+            crate::rider_flight::hold_locked(mob.id(), rider.id(), tick_count());
             rider.reset_fall_distance();
             mob.reset_fall_distance();
             return;
