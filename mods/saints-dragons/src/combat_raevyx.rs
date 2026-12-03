@@ -1788,9 +1788,13 @@ fn tick_attack(
                         }
                         state.note_aggro(hit, moddedmc_api::tick_count());
                         if supercharged {
-                            // shortcut: a cosmetic lightning bolt entity needs visual-only spawn support.
-                            if let Some(at) = entities.with_entity(world, hit, center).flatten() {
-                                arc(world, [at[0], at[1] + 3.0, at[2]], at);
+                            if let (Some(effects), Some(at)) = (
+                                EFFECTS.get(),
+                                entities
+                                    .with_entity(world, hit, |t| t.view().map(|v| v.position))
+                                    .flatten(),
+                            ) {
+                                effects.spawn_visual_lightning(world, at);
                             }
                         }
                     }
@@ -2054,8 +2058,14 @@ fn tick_attack(
                 for _ in 0..count {
                     let id = state.roar_targets[state.roar_cursor % count];
                     state.roar_cursor += 1;
-                    if target_view(world, mob, id).is_none() {
+                    let Some(target) = target_view(world, mob, id) else {
                         continue;
+                    };
+                    if let Some(effects) = EFFECTS.get() {
+                        let mut at = target.position;
+                        at[0] += roar_unit() * 2.0 - 1.0;
+                        at[2] += roar_unit() * 2.0 - 1.0;
+                        effects.spawn_visual_lightning(world, at);
                     }
                     lightning(world, mob, id, 5.0, false);
                     entities.with_entity(world, id, |t| {

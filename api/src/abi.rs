@@ -2366,6 +2366,8 @@ pub struct EffectsV1 {
         *const i32,
         usize,
     ) -> bool,
+    /// Spawn a vanilla lightning bolt without damage, fire or block interaction.
+    pub spawn_visual_lightning: unsafe extern "C" fn(WorldRef, Vec3) -> bool,
 }
 
 #[repr(C)]
@@ -2469,7 +2471,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, custom_explosion_with_fire),
         projectile_prefix + 6 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 7 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, spawn_visual_lightning),
+        projectile_prefix + 7 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 8 * pointer);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
