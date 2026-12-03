@@ -581,7 +581,7 @@ pub(crate) fn tick(
         }
         if let Some(be) = kinetics.get(target) {
             let rpm = be.get_speed();
-            kinetics.steam_displays.entry(pos).or_default().show(
+            let exhausted = kinetics.steam_displays.entry(pos).or_default().show(
                 world,
                 time,
                 pos,
@@ -589,6 +589,11 @@ pub(crate) fn tick(
                 (axis, rpm),
                 power != 0.0,
             );
+            if exhausted && let Some(owner) = owner {
+                kinetics
+                    .boilers
+                    .queue_exhaust(owner, engine.block.connection, pos);
+            }
             visible.insert(pos);
         }
     }
@@ -699,11 +704,11 @@ impl SteamDisplays {
         block: EngineBlock,
         (axis, rpm): (u8, f32),
         powered: bool,
-    ) {
+    ) -> bool {
         let origin = [pos.x, pos.y, pos.z].map(|coordinate| f64::from(coordinate) + 0.5);
         let pose = (block.connection, axis, rpm);
         if rpm == 0.0 && self.last_pose == Some(pose) && !time.is_multiple_of(20) {
-            return;
+            return false;
         }
         self.last_pose = Some(pose);
 
@@ -741,9 +746,9 @@ impl SteamDisplays {
             ^ (axis == 0 && block.connection == 0);
         let phase = ((time as f64 * f64::from(rpm) * 0.3 + axial_offset + stagger) % 360.0) as f32;
         let angle = if flipped { -phase } else { phase };
-        if powered && rpm != 0.0 {
-            self.emit_exhaust(world, time, pos, block.connection, yaw, angle);
-        }
+        let exhausted = powered
+            && rpm != 0.0
+            && self.emit_exhaust(world, time, pos, block.connection, yaw, angle);
         let angle = angle.to_radians();
 
         // SteamEngineRenderer's slider-crank geometry, in block units.
@@ -784,6 +789,7 @@ impl SteamDisplays {
                 },
             );
         }
+        exhausted
     }
 
     fn emit_exhaust(
@@ -794,7 +800,7 @@ impl SteamDisplays {
         connection: u8,
         yaw: f32,
         angle: f32,
-    ) {
+    ) -> bool {
         let angle = (angle + if angle < 0.0 { -105.0 } else { 285.0 }) % 360.0;
         let previous = std::mem::replace(&mut self.exhaust_angle, angle);
         let fired = if angle < 0.0 {
@@ -803,7 +809,7 @@ impl SteamDisplays {
             previous > 180.0 && angle < 180.0
         };
         if !fired {
-            return;
+            return false;
         }
 
         let random = RandomState::new().hash_one((pos, time));
@@ -825,6 +831,7 @@ impl SteamDisplays {
             std::array::from_fn(|i| origin[i] + plume[i] * 0.5),
             std::array::from_fn(|i| plume[i] - f64::from(facing[i]) * 0.75),
         );
+        true
     }
 
     fn clear(&mut self, world: World<'_>) {
