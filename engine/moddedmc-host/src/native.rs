@@ -152,7 +152,7 @@ pub fn load_all(dir: &Path, mut on_loaded: impl FnMut(Native, bool) -> bool) -> 
                     path.display()
                 );
                 if let Some(resources) = resources {
-                    if resources.join("data").is_dir() {
+                    if resources.join("data").is_dir() || resources.join("pack.mcmeta").is_file() {
                         pumpkin_core::data::datapack::register_builtin_datapack(
                             format!("mod/{}", module.id),
                             resources.clone(),
@@ -224,7 +224,7 @@ fn extract(path: &Path, cache: &Path) -> Result<(PathBuf, Option<PathBuf>), Stri
 }
 
 /// Marks fully extracted resources, so an interrupted extraction is redone.
-const EXTRACTED: &str = ".extracted";
+const EXTRACTED: &str = ".extracted-v2";
 
 fn extract_resources<R: Read + std::io::Seek>(
     zip: &mut zip::ZipArchive<R>,
@@ -239,7 +239,11 @@ fn extract_resources<R: Read + std::io::Seek>(
             let name = entry.name().unwrap_or_default();
             return Err(format!("unsafe path in mod package: {name}"));
         };
-        if !(relative.starts_with("data") || relative.starts_with("assets")) || entry.is_dir() {
+        if !(relative.starts_with("data")
+            || relative.starts_with("assets")
+            || relative == Path::new("pack.mcmeta"))
+            || entry.is_dir()
+        {
             continue;
         }
         let target = pack.join(relative);
