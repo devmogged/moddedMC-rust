@@ -26,7 +26,7 @@ class ProtocolTest {
 
     @Test
     void advertisesBigEndianVersionAndFlags() {
-        assertArrayEquals(new byte[] {0, 1, 0, 0, 0, 7}, Protocol.hello());
+        assertArrayEquals(new byte[] {0, 1, 0, 0, 0, 15}, Protocol.hello());
     }
 
     @Test
@@ -34,6 +34,8 @@ class ProtocolTest {
         assertNull(Protocol.answer(new byte[] {0, 1}));
         assertNull(Protocol.answer(new byte[] {0, 2, 0, 0, 0, 0}));
         assertNull(Protocol.answer(new byte[] {0, 1, 0, 0, 0, 1}));
+        assertNull(Protocol.answer(new byte[] {0, 1, 0, 0, 0, 8}));
+        assertNull(Protocol.answer(new byte[] {0, 1, 0, 0, 0, 9}));
         assertEquals(0, Protocol.answer(new byte[] {0, 1, 0, 0, 0, 0}).flags());
         var actionsOnly = Protocol.answer(new byte[] {0, 1, 0, 0, 0, 2});
         assertEquals(2, actionsOnly.flags());
@@ -50,6 +52,18 @@ class ProtocolTest {
         var answer = Protocol.answer(bytes);
         assertEquals(1, answer.flags());
         assertEquals("ab" + "00".repeat(31), answer.offer().manifest());
+        assertEquals("cd" + "00".repeat(19), answer.offer().zipSha1());
+    }
+
+    @Test
+    void acceptsZipOnlyOfferWithTheNegotiatedHash() {
+        var bytes = new byte[26];
+        bytes[1] = 1;
+        bytes[5] = 14;
+        bytes[6] = (byte) 0xcd;
+        var answer = Protocol.answer(bytes);
+        assertEquals(14, answer.flags());
+        assertNull(answer.offer().manifest());
         assertEquals("cd" + "00".repeat(19), answer.offer().zipSha1());
     }
 }

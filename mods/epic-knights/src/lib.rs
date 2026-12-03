@@ -35,8 +35,16 @@ fn map<const N: usize>(fields: [(&str, Value); N]) -> Value {
     )
 }
 fn modifier(id: &str, attribute: &str, amount: f32, slot: &str) -> Value {
+    let modifier_id = match (slot, attribute) {
+        ("mainhand", "attack_damage") => "minecraft:base_attack_damage".to_owned(),
+        ("mainhand", "attack_speed") => "minecraft:base_attack_speed".to_owned(),
+        ("mainhand", "entity_interaction_range") => {
+            "magistuarmory:base_entity_interaction_range_id".to_owned()
+        }
+        _ => format!("{id}/{attribute}"),
+    };
     map([
-        ("id", text(format!("{id}/{attribute}"))),
+        ("id", text(modifier_id)),
         ("type", text(format!("minecraft:{attribute}"))),
         ("amount", Value::Double(f64::from(amount))),
         ("operation", text("add_value")),
@@ -88,8 +96,19 @@ fn register_equipment(
     carrier: &str,
     components: HashMap<String, Value>,
 ) -> Result<(), RegistrationError> {
+    register_equipment_with_model(reg, path, name, carrier, carrier, components)
+}
+
+fn register_equipment_with_model(
+    reg: &mut Registry<'_>,
+    path: &str,
+    name: &str,
+    carrier: &str,
+    model_item: &str,
+    components: HashMap<String, Value>,
+) -> Result<(), RegistrationError> {
     let id = format!("magistuarmory:{path}");
-    let model = format!("minecraft:item/{carrier}");
+    let model = format!("minecraft:item/{model_item}");
     let carrier = format!("minecraft:{carrier}");
     let bytes = fastnbt::to_bytes(&HashMap::from([
         ("id", text(&carrier)),
@@ -111,6 +130,27 @@ fn register_equipment(
             &bytes,
         )
 }
+
+// Use a neutral carrier so the vanilla netherite upgrade instructions do not
+// appear alongside the custom smithing template's instructions.
+fn smithing_template_components(path: &str) -> Option<HashMap<String, Value>> {
+    let ingredient = match path {
+        "darkening_template" => "Black dye",
+        "gilding_template" => "Gold and silver ingots",
+        _ => return None,
+    };
+    let line = |value, color| map([("text", text(value)), ("color", text(color))]);
+    Some(HashMap::from([(
+        "minecraft:lore".into(),
+        Value::List(vec![
+            line("Applies to:", "gray"),
+            line("  Select Epic Knights armor", "blue"),
+            line("Ingredients:", "gray"),
+            line(ingredient, "blue"),
+        ]),
+    )]))
+}
+
 fn weapon(
     reg: &mut Registry<'_>,
     path: &str,
@@ -587,6 +627,14 @@ fn armor_equip_sound(id: &str) -> Option<&'static str> {
 
 fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     let id = format!("magistuarmory:{}", armor.id);
+    // MedievalArmorItem.java:24-28 delegates to vanilla humanoidArmor.
+    let modifier_id = match armor.slot {
+        "head" => "minecraft:armor.helmet",
+        "chest" => "minecraft:armor.chestplate",
+        "legs" => "minecraft:armor.leggings",
+        "feet" => "minecraft:armor.boots",
+        _ => unreachable!("unknown catalog armor slot"),
+    };
     let attributes = [
         ("armor", armor.defense),
         ("armor_toughness", armor.toughness),
@@ -594,7 +642,15 @@ fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     ]
     .into_iter()
     .filter(|(_, amount)| *amount != 0.0)
-    .map(|(attribute, amount)| modifier(&id, attribute, amount, armor.slot))
+    .map(|(attribute, amount)| {
+        map([
+            ("id", text(modifier_id)),
+            ("type", text(format!("minecraft:{attribute}"))),
+            ("amount", Value::Double(f64::from(amount))),
+            ("operation", text("add_value")),
+            ("slot", text(armor.slot)),
+        ])
+    })
     .collect();
     let mut components =
         equipment_components(armor.durability, armor.enchant, armor.repair, attributes);
@@ -707,6 +763,17 @@ impl Mod for EpicKnights {
             .on_tick(reg, tick)?;
         let items = ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         for (path, carrier) in catalog::MATERIALS {
+            if let Some(components) = smithing_template_components(path) {
+                register_equipment_with_model(
+                    reg,
+                    path,
+                    &label(path),
+                    "paper",
+                    carrier,
+                    components,
+                )?;
+                continue;
+            }
             items.add_item(
                 reg,
                 &Item {
@@ -827,6 +894,32 @@ mod tests {
     use std::collections::HashSet;
 
     #[test]
+    fn smithing_templates_describe_their_own_ingredients() {
+        for (path, ingredient) in [
+            ("darkening_template", "Black dye"),
+            ("gilding_template", "Gold and silver ingots"),
+        ] {
+            let components = smithing_template_components(path).unwrap();
+            let Value::List(lines) = &components["minecraft:lore"] else {
+                panic!("expected template lore");
+            };
+            assert_eq!(lines.len(), 4);
+            assert_eq!(
+                lines[1],
+                map([
+                    ("text", text("  Select Epic Knights armor")),
+                    ("color", text("blue"))
+                ])
+            );
+            assert_eq!(
+                lines[3],
+                map([("text", text(ingredient)), ("color", text("blue"))])
+            );
+        }
+        assert!(smithing_template_components("steel_ingot").is_none());
+    }
+
+    #[test]
     fn release_stats() {
         let steel = catalog::TIERS.iter().find(|t| t.id == "steel").unwrap();
         let pike = catalog::WEAPONS.iter().find(|w| w.id == "pike").unwrap();
@@ -882,6 +975,32 @@ mod tests {
             "medieval_bag",
         ] {
             assert!(ids.insert(id.to_owned()));
+        }
+    }
+
+    #[test]
+    fn melee_modifiers_use_release_ids_even_with_two_handed_penalty() {
+        let id = "magistuarmory:iron_pike";
+        let (weapon, tier) = weapon_profile(id).unwrap();
+        for level in [0, weapon.two_handed] {
+            let attributes = weapon_attributes(id, weapon, tier, level);
+            let ids: Vec<_> = attributes
+                .iter()
+                .map(|attribute| {
+                    let Value::Compound(fields) = attribute else {
+                        panic!("attribute modifier");
+                    };
+                    fields["id"].clone()
+                })
+                .collect();
+            assert_eq!(
+                ids,
+                vec![
+                    text("minecraft:base_attack_damage"),
+                    text("minecraft:base_attack_speed"),
+                    text("magistuarmory:base_entity_interaction_range_id"),
+                ]
+            );
         }
     }
 
