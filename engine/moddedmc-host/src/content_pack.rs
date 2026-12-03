@@ -779,6 +779,43 @@ fn record_carrier_model(
     );
 }
 
+// Older cuboid models sometimes place a face UV rectangle partly outside its
+// sprite. The 26.3 baker rejects these faces during translucency analysis.
+// Translate a rectangle that fits back into the sprite, preserving its size
+// and any reversed axes. Leave larger rectangles alone for explicit handling.
+fn fit_face_uvs(model: &mut Value) {
+    let Some(elements) = model.get_mut("elements").and_then(Value::as_array_mut) else {
+        return;
+    };
+    for element in elements {
+        let Some(faces) = element.get_mut("faces").and_then(Value::as_object_mut) else {
+            continue;
+        };
+        for face in faces.values_mut() {
+            let Some(uv) = face.get_mut("uv") else {
+                continue;
+            };
+            let Ok(mut coords) = serde_json::from_value::<[f64; 4]>(uv.clone()) else {
+                continue;
+            };
+            let mut changed = false;
+            for axis in 0..2 {
+                let low = coords[axis].min(coords[axis + 2]);
+                let high = coords[axis].max(coords[axis + 2]);
+                if high - low <= 16.0 && (low < 0.0 || high > 16.0) {
+                    let shift = if low < 0.0 { -low } else { 16.0 - high };
+                    coords[axis] += shift;
+                    coords[axis + 2] += shift;
+                    changed = true;
+                }
+            }
+            if changed {
+                *uv = json!(coords);
+            }
+        }
+    }
+}
+
 impl Pack {
     fn fallback_models(&mut self) -> io::Result<()> {
         self.json(
@@ -1630,6 +1667,7 @@ impl Pack {
             self.missing = true;
             return PLACEHOLDER;
         };
+        fit_face_uvs(&mut model);
         if let Some(Value::String(parent)) = model.get_mut("parent")
             && parent.contains(':')
         {
@@ -2262,6 +2300,27 @@ const PLACEHOLDER_PNG: &[u8] = &[
     0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 152, 213, 146, 10, 0, 3,
     63, 1, 132, 169, 23, 106, 243, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
 ];
+
+#[cfg(test)]
+mod face_uv_tests {
+    use super::{fit_face_uvs, json};
+
+    #[test]
+    fn out_of_bounds_face_uvs_keep_their_extent_and_direction() {
+        let mut model = json!({"elements": [{"faces": {
+            "north": {"uv": [14, 4, 20, 10]},
+            "south": {"uv": [20, 10, 14, 4]},
+            "east": {"uv": [1, -2, 5, 4]},
+            "west": {"uv": [0, 0, 16, 16]}
+        }}]});
+        fit_face_uvs(&mut model);
+        let faces = &model["elements"][0]["faces"];
+        assert_eq!(faces["north"]["uv"], json!([10.0, 4.0, 16.0, 10.0]));
+        assert_eq!(faces["south"]["uv"], json!([16.0, 10.0, 10.0, 4.0]));
+        assert_eq!(faces["east"]["uv"], json!([1.0, 0.0, 5.0, 6.0]));
+        assert_eq!(faces["west"]["uv"], json!([0, 0, 16, 16]));
+    }
+}
 
 #[cfg(test)]
 mod pane_model_tests {
