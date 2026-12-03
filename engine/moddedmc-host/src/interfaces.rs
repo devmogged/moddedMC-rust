@@ -98,6 +98,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::content::ARROW_AMMO).cast()
         }
         (abi::BLOCK_WORLD, 1) => ptr::from_ref(&crate::content::WORLD).cast(),
+        (abi::MULTI_ENTITY_CAS, 1) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS).cast()
+        }
         (abi::BLOCK_PHYSICS, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::content::BLOCK_PHYSICS).cast()
