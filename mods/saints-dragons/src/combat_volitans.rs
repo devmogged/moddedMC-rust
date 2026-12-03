@@ -1429,6 +1429,10 @@ fn burrow_approach_grounded(on_ground: bool, wet: bool, height_delta: f64) -> bo
     on_ground && !wet && height_delta.abs() <= 6.0
 }
 
+fn burrow_arrival_radius(width: f64) -> f64 {
+    (width * 0.75).max(1.5)
+}
+
 // Return (burst exit, quiet exit). A hidden target can be pursued only
 // toward its last visible ground anchor.
 fn burrow_pursuit_exit(
@@ -1632,7 +1636,9 @@ fn start(
         burrow_progress: tick_count(),
         burrow_particle_pos: None,
         burrow_chunk_pos: None,
-        burrow_destination: None,
+        burrow_destination: (kind == Attack::Burrow)
+            .then(|| water::anchor(world, id).map(|a| a.position))
+            .flatten(),
         rider: false,
         left_claw: kind == Attack::Claw && crate::ai::random(2) == 0,
         released: false,
@@ -2246,6 +2252,15 @@ fn run_action(
             }
         }
         Attack::Burrow => {
+            // Ground combat remembers visible anchors even during the entry animation.
+            if !a.rider
+                && a.exit.is_none()
+                && let Some((id, (tv, _, center, _))) = target
+                && clear_line(world, aim(mob, v), center)
+            {
+                a.burrow_destination =
+                    Some(crate::combat::air::movement_view(world, id, tv).position);
+            }
             if age == 13
                 && let Some((center, state)) = burrow_ground(world, mob, v.position)
             {
@@ -2261,20 +2276,25 @@ fn run_action(
                 } else if let Some((id, (tv, _, center, _))) = target {
                     let visible = clear_line(world, aim(mob, v), center);
                     let anchor = crate::combat::air::movement_view(world, id, tv);
-                    if visible {
-                        a.burrow_destination = Some(anchor.position);
-                    }
                     let target_wet = water::anchor(world, id)
                         .map_or_else(|| wet(world, anchor.position), |a| a.wet);
-                    burrow_pursuit_exit(
-                        visible,
-                        target_wet,
-                        anchor.position[1] - v.position[1],
-                        gap,
-                        a.burrow_destination
-                            .map(|p| length_squared(offset(p, v.position))),
-                        tick_count().saturating_sub(a.burrow_progress),
-                    )
+                    let follow_range = mob
+                        .attribute_value("minecraft:follow_range")
+                        .filter(|range| *range > 0.0)
+                        .unwrap_or(32.0);
+                    if distance(v.position, tv.position) > follow_range {
+                        (false, true)
+                    } else {
+                        burrow_pursuit_exit(
+                            visible,
+                            target_wet,
+                            anchor.position[1] - v.position[1],
+                            gap,
+                            a.burrow_destination
+                                .map(|p| length_squared(offset(p, v.position))),
+                            tick_count().saturating_sub(a.burrow_progress),
+                        )
+                    }
                 } else {
                     (false, true)
                 };
@@ -2314,6 +2334,9 @@ fn run_action(
                 } else if !a.rider
                     && let Some(destination) = a.burrow_destination
                 {
+                    let arrival = mob
+                        .body()
+                        .map_or(1.5, |b| burrow_arrival_radius(b.max[0] - b.min[0]));
                     chase(
                         world,
                         mob,
@@ -2323,7 +2346,7 @@ fn run_action(
                         Medium::Ground,
                         distance(v.position, destination),
                         true,
-                        0.0,
+                        arrival,
                     );
                 }
             }
@@ -4334,6 +4357,13 @@ mod tests {
             burrow_pursuit_exit(false, false, 0.0, 4.0, Some(9.0), 50),
             (false, true)
         );
+    }
+
+    #[test]
+    fn burrow_arrival_uses_scaled_dragon_width() {
+        assert_eq!(burrow_arrival_radius(1.0), 1.5);
+        assert_eq!(burrow_arrival_radius(2.0), 1.5);
+        assert_eq!(burrow_arrival_radius(6.0), 4.5);
     }
 
     #[test]
