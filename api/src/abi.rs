@@ -4677,6 +4677,27 @@ pub struct PlayerDeathV1 {
     pub on_drops: unsafe extern "C" fn(reg: Reg, callback: PlayerDeathCallback) -> i32,
 }
 
+pub const PLAYER_DAMAGE: &str = "moddedmc:player_damage";
+
+/// Borrowed player, world and incoming damage registry key. True vetoes the hit.
+pub type PlayerPreDamageFn = unsafe extern "C" fn(WorldRef, PlayerRef, Str) -> bool;
+
+#[repr(C)]
+pub struct PlayerDamageV1 {
+    pub size: usize,
+    pub on_pre_damage: unsafe extern "C" fn(Reg, PlayerPreDamageFn) -> i32,
+    /// Writes the previous damage registry key, or returns false when absent or expired.
+    pub last_damage_type: unsafe extern "C" fn(PlayerRef, Sink) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn player_damage_v1_layout() {
+    assert_eq!(std::mem::offset_of!(PlayerDamageV1, on_pre_damage), 8);
+    assert_eq!(std::mem::offset_of!(PlayerDamageV1, last_damage_type), 16);
+    assert_eq!(size_of::<PlayerDamageV1>(), 24);
+}
+
 pub const NATIVE_ENTITIES: &str = "moddedmc:native_entities";
 
 pub mod native_entity_phase {
