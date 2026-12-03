@@ -565,7 +565,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_can_survive), 112);
         assert_eq!(offset_of!(ContentV1, set_state_shapes), 120);
         assert_eq!(offset_of!(ContentV1, set_block_itemless), 128);
-        assert_eq!(size_of::<ContentV1>(), 136);
+        assert_eq!(offset_of!(ContentV1, allow_sneak_use), 136);
+        assert_eq!(size_of::<ContentV1>(), 144);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1239,6 +1240,8 @@ pub struct ContentV1 {
     ) -> i32,
     /// Suppress the staged block's generated item; empty alias means air.
     pub set_block_itemless: unsafe extern "C" fn(reg: Reg, block: Str, alias: Str) -> i32,
+    /// Opt a staged block into use while sneaking with either hand occupied.
+    pub allow_sneak_use: unsafe extern "C" fn(reg: Reg, block: Str) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);

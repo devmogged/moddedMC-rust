@@ -1181,6 +1181,17 @@ impl Content {
             })
     }
 
+    /// Require support for block use while sneaking with occupied hands.
+    pub fn require_sneak_use(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, allow_sneak_use))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.allow_sneak_use",
+                version: 1,
+            })
+    }
+
     /// Suppress the generated item for a staged block. Pick-block and asItem
     /// return the existing alias item, or air when no alias is supplied.
     pub fn set_block_itemless(
@@ -1200,6 +1211,22 @@ impl Content {
                 s(id),
                 s(alias.unwrap_or_default()),
             )
+        })
+    }
+
+    /// Opt a staged block into normal block callbacks while sneaking with either hand occupied.
+    pub fn allow_sneak_use(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, allow_sneak_use))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field is size checked; registration and id are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).allow_sneak_use).read())(reg.reg, s(id))
         })
     }
 
