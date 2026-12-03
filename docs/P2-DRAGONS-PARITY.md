@@ -172,8 +172,20 @@ camera. The visual transform uses the release's unscaled seat offsets and full
 bone rotation. The controlling rider's sneak key maps to descent during dry
 flight on Cindervane, Ignivorus, Raevyx and Volitans. Dry ground takeoff needs a
 new ascend press, and an already-held ascend can still breach water.
-Real-client checks for camera alignment, first-frame seat placement and airborne
-input remain in the scenario checklists.
+The headless mount scenario passed 25 riding assertions across all eight
+species, including Cindervane guest seating and owner reclaim. The Cindervane
+flight scenario verified restart persistence and landing. It also measured the
+dragon at Y=100 after the ceiling cleared with ascend held, then observed
+takeoff and airborne descent metadata after a fresh press.
+[Mount scenario](../tests/scenarios/p2-mount.txt) ?
+[Cindervane flight scenario](../tests/scenarios/p2a-cindervane-riding.txt)
+
+The scenarios used implementation `28bc4e990`, Pumpkin `b508a0a4e1` and
+an `.mmc` with SHA-256
+`4ecca3a989a0a18a6cfb391315454e767750381f27c639e65c93334a44e4f726`.
+Local logs are in `run/codex-riderseat-mount-track` and
+`run/codex-riderseat-takeoff-height`. Real-client checks for camera alignment,
+first-frame seat placement and airborne input remain in the scenario checklists.
 
 Varasuchus AI uses the released half-health phase threshold, 21/33-tick
 phase transition, 30-tick attack cadence and 14-hit slash barrage. Its
