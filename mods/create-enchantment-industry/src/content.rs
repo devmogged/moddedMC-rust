@@ -202,6 +202,7 @@ impl Mod for EnchantmentIndustry {
     fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
         crate::hatch_controls::click(&player, action);
         crate::blaze_enchanting::click(&player, action);
+        crate::blaze_forger::click(&player, action);
     }
 }
 

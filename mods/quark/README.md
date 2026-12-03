@@ -401,9 +401,20 @@ ingredient conservation, stacked placement, axe tag, loot and persistence.
 The generated resource pack contains both released models and their
 textures, distinct carrier variants, and both exact two-box collision
 descriptors, without missing-asset warnings. Manual visual/collision/light
-checks remain pending. Fire behavior (flammability 30, spread 60) needs
-#279; bamboo mats are a separate slice, and module
+checks remain pending. Fire behavior (flammability 30, spread 60) is now
+registered through #279, including lava ignition. Bamboo mats are a separate slice, and module
 configuration is not yet ported.
+
+Japanese palette fire verification: `quark-japanese-fire.txt` exercised all five
+paper variants (spread 60, burn 30) and both bamboo mats (spread 5, burn 20),
+with isolated lava ignition chambers and a nonflammable stone control. Dry
+lantern and mat combustion, wet wall survival and restart assertions passed.
+Run `quark-japanese-fire-05`, engine `4031d35d52fb30b35f3b9d5d7727495bb1065031`.
+MMC SHA-256 `2609298CB0D5E80C1AB618D702A1DE2D4D6C963CE0348FFA92B42F2AA8DB241F`,
+scenario `4AC0D7AB1B19E6D4EE5052C195D7144B90950D29D1ECA216B9D8EC13D6194D38`,
+log `CF70E1E648EE95CDA1F4FB86A8AABDE712FD43CBDD8C515DA6BABA2E27E95537`.
+The exact odds are source-derived, not statistically fitted. Client fire visuals
+and timing comparison remain pending.
 
 SHA-256: DLL `48E1CA7F7FC1773099D7092307FC7DF7BD48C962FC1A605BE8D4DAE8C6ECD9D3`,
 MMC `5F4CE4FDA837103FB6A9F063C01766496771EB21A603CCBF8BDAB3F5BAA984B4`,
@@ -840,8 +851,10 @@ no required tool; the existing release hoe/slab/stair tags apply. The
 full-cube moss template avoids borrowing vanilla hay's fall reduction.
 Four release crafting recipes (including reversible wheat conversion)
 and three loot tables are copied byte-for-byte. The source's full-block
-fall-damage multiplier (default 0.5) needs #396; the slab and stair
-classes inherit flammability but not the fall override. Native fire and
+fall-damage multiplier (default 0.5) uses the #396 native landing interface;
+the slab and stair classes inherit flammability but not the fall override.
+`config/quark/thatch.json` accepts `fallDamageMultiplier` from 0 to 1 at startup;
+invalid values log an error and fall back to 0.5. Native fire and
 compost registration now preserve Zeta's burn odds 300, spread odds 0,
 no lava ignition, and full-block compost chance 0.65. Module settings
 remain pending, vertical slabs require #293, and the stone slab/stair
@@ -866,6 +879,23 @@ source; the scenario verifies the gameplay path, not a statistical fit.
 SHA-256: MMC `9E89BC2BE5330D6EE22CC601F000E2A3032D1677CCD43FA77588277CF154C0DA`,
 scenario `33871115B8A32D34FB75E1BD1D1A16AAFED09251FC75C28ACD7FCCA15722EB81`,
 log `F803181C6A6543566B7C8D47F4C1F7BA3A67A0B6D1352796EE3A41AB0F99A0E1`.
+
+Three fresh landing scenarios (default, 0 and 1) passed on Pumpkin
+`a43a69cb2`. Confined, gravity-enabled pigs landed from the same height:
+stone, a double thatch slab and a top thatch stair took four damage; the
+full block took two, zero and four respectively. A short safe fall caused
+no damage, and a new full-block landing after restart repeated each result.
+The initial NoAI fixture did not fall; the corrected fixture verifies
+ground contact and actual health. Thirteen unit tests passed. SHA-256:
+DLL `573480C32C5F86E153FA07317389EE86DA436F9BA549E01C872227E58C575EBF`,
+MMC `1CDF43DBB22104AEB30F3E175EE612E579DE2D67EB4A08E52A15ABED9F206ED9`,
+server `5F537056EECB0A4293430618178D45076C49BF0B31DFD13D0E35161F036ED978`.
+Scenario hashes (default/0/1): `2BE025AA12BAAA489E95BA3034C18F96768B3735CCFA520910031F757D404C56`,
+`65E27D62066A126F64EC1E7CAD188AFE83EA74DC30CE32532FA52837CCA669BB`,
+`B9DD0127AF6004E5068450DF00D82B664C4790D94F6822BD47CBBC00ADFDF86A`.
+Log hashes (default/0/1): `8FAE80DE63BEADD22251BC52466412FF8089AEF10B6141FC5664CAE2299809E6`,
+`3853CB80EEEC6DD0DE93F244CA4275AEEDD28FD611A1B0970EAB904FC4F31F7C`,
+`10C20AE119CBA45E145437DBFA2F578A06C0FE5F2C20FD7D3BB9D76FE0A3F5D2`.
 
 ## Sturdy stone
 

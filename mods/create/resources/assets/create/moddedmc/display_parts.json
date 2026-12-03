@@ -11,6 +11,8 @@
   "doors/train_door/block_top": "create:block/train_door/block_top",
   "analog_lever/handle": "create:block/analog_lever/handle",
   "logistics/postbox_flag": "create:block/package_postbox/flag",
+  "logistics/table_cloth/price_side": "create:block/table_cloth/price_tag_side",
+  "logistics/table_cloth/price_top": "create:block/table_cloth/price_tag_top",
   "logistics/chain/guard": "create:block/moddedmc/chain/guard",
   "logistics/chain/span_1": "create:block/moddedmc/chain/span_1",
   "logistics/chain/span_2": "create:block/moddedmc/chain/span_2",
