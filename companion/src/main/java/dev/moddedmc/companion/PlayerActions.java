@@ -37,6 +37,7 @@ import net.minecraft.world.entity.Display.ItemDisplay;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.EntityHitResult;
 
 public final class PlayerActions {
     private static final int VERSION = 1, PRESSED = 1, HELD = 2, RELEASED = 4;
@@ -79,7 +80,10 @@ public final class PlayerActions {
             boostTicks = 0;
             lastBoneReportTick = Integer.MIN_VALUE;
             lastBoneReportEntity = -1;
-            if (enabled) listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[] {VERSION, 0})));
+            if (enabled) {
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[] {VERSION, 0})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[] {VERSION, 9})));
+            }
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
             MultipartTargeting.clear();
@@ -133,7 +137,7 @@ public final class PlayerActions {
         ClientTickEvents.END_CLIENT_TICK.register(PlayerActions::tick);
     }
 
-    private record Definition(String id, String translation, String key, int phases) {}
+    private record Definition(String id, String translation, String key, int phases, boolean targeted) {}
 
     private record SneakAction(Entity vehicle, int tick, String id) {}
 
@@ -148,10 +152,12 @@ public final class PlayerActions {
             for (int i = 0; i < count; i++) {
                 String id = field(data), translation = field(data), key = field(data);
                 int phases = Byte.toUnsignedInt(data.get());
+                boolean targeted = (phases & 128) != 0;
+                phases &= 127;
                 if (!id.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") || !ids.add(id)
                         || id.length() > 128 || translation.isEmpty() || translation.length() > 128
                         || key.isEmpty() || key.length() > 64 || phases == 0 || (phases & ~7) != 0) return null;
-                result.add(new Definition(id, translation, key, phases));
+                result.add(new Definition(id, translation, key, phases, targeted));
             }
             return data.hasRemaining() ? null : result;
         } catch (RuntimeException invalid) { return null; }
@@ -365,6 +371,16 @@ public final class PlayerActions {
     private static void send(Minecraft client, Definition action, int phase) {
         if ((action.phases & phase) == 0) return;
         byte[] id = action.id.getBytes(StandardCharsets.UTF_8);
+        if (action.targeted) {
+            if (!(client.hitResult instanceof EntityHitResult hit)) return;
+            Entity target = hit.getEntity();
+            UUID uuid = target.getUUID();
+            var data = ByteBuffer.allocate(24 + id.length);
+            data.put((byte) VERSION).put((byte) 10).put((byte) phase).put((byte) id.length).put(id)
+                    .putInt(target.getId()).putLong(uuid.getMostSignificantBits()).putLong(uuid.getLeastSignificantBits());
+            client.getConnection().send(new ServerboundCustomPayloadPacket(new Packet(data.array())));
+            return;
+        }
         var data = ByteBuffer.allocate(4 + id.length);
         data.put((byte) VERSION).put((byte) 2).put((byte) phase).put((byte) id.length).put(id);
         client.getConnection().send(new ServerboundCustomPayloadPacket(new Packet(data.array())));

@@ -520,6 +520,37 @@ impl Effects {
         unsafe { ((&raw const (*api).teams_allow_damage).read())(world.raw(), owner, target) }
     }
 
+    /// Require the effective PvP and player harm queries.
+    pub fn require_pvp(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, can_harm_player))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.pvp",
+                version: 1,
+            })
+    }
+
+    /// Whether the server configuration and world's PvP gamerule permit PvP.
+    /// Returns false on an older host.
+    pub fn pvp_allowed(self, world: World<'_>) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, pvp_allowed)) else {
+            return false;
+        };
+        // SAFETY: checked table prefix; the world is borrowed for this call.
+        unsafe { ((&raw const (*api).pvp_allowed).read())(world.raw()) }
+    }
+
+    /// Whether two loaded players may engage in PvP under the server and team rules.
+    /// Returns false for missing players or an older host.
+    pub fn can_harm_player(self, world: World<'_>, attacker: i32, target: i32) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, can_harm_player)) else {
+            return false;
+        };
+        // SAFETY: checked table prefix; the world is borrowed for this call.
+        unsafe { ((&raw const (*api).can_harm_player).read())(world.raw(), attacker, target) }
+    }
+
     pub fn require_projectile_owner(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, projectile_can_hit))

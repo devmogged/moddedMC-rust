@@ -744,7 +744,7 @@ fn transfer_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> boo
 
 fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool {
     match target {
-        Target::Player(id) => {
+        Target::Player(id) | Target::PlayerExperience(id) => {
             !values.contains_key(&checkpoint_key(*id)) && transfer_available(values, target)
         }
         Target::Entity(id) | Target::Publication(id) => {
@@ -2728,6 +2728,81 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn experience_archive_replays_once_after_restart() -> std::io::Result<()> {
+        use crate::menu_checkpoint::transfer::player::write_experience;
+        struct Interrupted<'a>(PlayerStorage<'a>);
+        impl Storage for Interrupted<'_> {
+            fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+                self.0.read(target)
+            }
+            fn apply(&mut self, _: &TransferEdit) -> Result<(), ReplayError> {
+                Err(ReplayError::Unavailable)
+            }
+        }
+        let root = std::env::temp_dir().join(format!("mmc-xp-transfer-{}", Uuid::new_v4()));
+        let path = root.join("moddedmc").join("saved_data.nbt");
+        let player_path = root.join("players").join("data");
+        let player = Uuid::new_v4();
+        let storage = ServerPlayerData::new(player_path.clone(), Duration::from_secs(60), true);
+        let mut nbt = NbtCompound::new();
+        nbt.put_int("Unrelated", 42);
+        write_experience(&mut nbt, 17).unwrap();
+        storage.save_menu_snapshot(&player, None, nbt).unwrap();
+        let target = Target::PlayerExperience(player);
+        let mut transfer = Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![
+                TransferEdit {
+                    target: Target::Archive("fixture:xp".into()),
+                    before: None,
+                    after: Some(10i32.to_le_bytes().to_vec()),
+                },
+                TransferEdit {
+                    target: target.clone(),
+                    before: Some(18i32.to_le_bytes().to_vec()),
+                    after: Some(7i32.to_le_bytes().to_vec()),
+                },
+            ],
+        };
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut PlayerStorage(&storage)),
+            TransferOutcome::Rejected(ReplayError::Stale)
+        );
+        transfer.edits[1].before = Some(17i32.to_le_bytes().to_vec());
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut Interrupted(PlayerStorage(&storage))),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        assert!(!super::target_available(
+            &decode(&std::fs::read(&path)?).unwrap(),
+            &Target::Player(player)
+        ));
+        saves().remove(&path);
+        drop(storage);
+        let storage = ServerPlayerData::new(player_path, Duration::from_secs(60), true);
+        let mut adapter = PlayerStorage(&storage);
+        for _ in 0..2 {
+            assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+            assert_eq!(adapter.read(&target), Ok(transfer.edits[1].after.clone()));
+            let values = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(values.get("fixture:xp"), transfer.edits[0].after.as_ref());
+            assert!(!values.contains_key(&super::transfer_key(transfer.id)));
+            saves().remove(&path);
+        }
+        assert_eq!(
+            storage
+                .load_persisted_data(&player)
+                .unwrap()
+                .unwrap()
+                .get_int("Unrelated"),
+            Some(42)
+        );
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn mod_container_extract_replays_once_after_restart() -> std::io::Result<()> {
         let stack = |count| {
             Nbt::from(ItemStack::new(count, &Item::DIAMOND).to_nbt().unwrap())
@@ -4525,6 +4600,106 @@ mod tests {
 
     #[test]
     #[allow(clippy::unwrap_used)]
+    fn block_give_overflow_recovers_cell_player_and_publication_once() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("mmc-block-give-{}", Uuid::new_v4()));
+        let path = root.join("moddedmc").join("saved_data.nbt");
+        let player = Uuid::new_v4();
+        let (_, mut nbt) = fixture_journal(player, "fixture:block_give", b"");
+        let mut image = Image::from_nbt(player, &nbt).unwrap();
+        image.slots[..36].fill(ItemStack::new(64, &Item::STONE));
+        image.slots[0] = ItemStack::new(61, &Item::DIAMOND);
+        image.revision = 1;
+        image.write_nbt(&mut nbt).unwrap();
+        let storage = death_player_storage(&root);
+        storage.save_menu_snapshot(&player, None, nbt).unwrap();
+        let cell = Target::Cell {
+            dimension: String::new(),
+            pos: [1, 64, 2],
+        };
+        let transfer = crate::player_transactions::fixture_block_give_overflow_transfer(
+            image,
+            TransferEdit {
+                target: cell.clone(),
+                before: Some(vec![7]),
+                after: Some(vec![0]),
+            },
+            &ItemStack::new(7, &Item::DIAMOND),
+        )
+        .unwrap();
+        let Target::Publication(output) = transfer.edits[2].target else {
+            return Err(std::io::Error::other("missing overflow publication"));
+        };
+        let output_key = super::drop_key(output);
+        persist(&path, &HashMap::new())?;
+        let mut adapter = CursorStorage {
+            player: PlayerStorage(&storage),
+            source: DiskImages {
+                values: HashMap::from([(cell.clone(), vec![8])]),
+                fail_after: Some(0),
+                ..DiskImages::default()
+            },
+        };
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut adapter),
+            TransferOutcome::Rejected(ReplayError::Stale)
+        );
+        assert_eq!(
+            adapter.read(&Target::Player(player)),
+            Ok(transfer.edits[0].before.clone())
+        );
+        assert!(decode(&std::fs::read(&path)?).unwrap().is_empty());
+        adapter.source.values.insert(cell.clone(), vec![7]);
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut adapter),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        assert!(
+            !decode(&std::fs::read(&path)?)
+                .unwrap()
+                .contains_key(&output_key)
+        );
+        let source_disk = adapter.source.values;
+        saves().remove(&path);
+        drop(storage);
+        let restarted = death_player_storage(&root);
+        let mut adapter = CursorStorage {
+            player: PlayerStorage(&restarted),
+            source: DiskImages {
+                values: source_disk,
+                ..DiskImages::default()
+            },
+        };
+        for _ in 0..2 {
+            super::recover_transfers(&path, &mut adapter).unwrap();
+            let image = Image::decode(
+                player,
+                &adapter.read(&Target::Player(player)).unwrap().unwrap(),
+            )
+            .unwrap();
+            assert_eq!(image.slots[0].item_count, 64);
+            assert_eq!(image.revision, 2);
+            assert_eq!(adapter.read(&cell), Ok(Some(vec![0])));
+            assert_eq!(adapter.source.writes, 1);
+            let settled = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(settled.len(), 1);
+            let plan = super::DropPlan::decode(output, &settled[&output_key]).unwrap();
+            let bytes =
+                Nbt::from(plan.record.get_compound("Item").unwrap().clone()).write_canonical();
+            let ground = crate::stacks::read_stack(moddedmc_api::abi::Str::new(&bytes)).unwrap();
+            assert_eq!(ground.item_count, 4);
+            assert!(ground.are_items_and_components_equal(&ItemStack::new(7, &Item::DIAMOND)));
+        }
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut adapter),
+            TransferOutcome::Rejected(ReplayError::Stale)
+        );
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn block_compare_recovers_player_and_cell_once() -> std::io::Result<()> {
         use moddedmc_api::abi::{PlayerSlotEdit, Str};
 

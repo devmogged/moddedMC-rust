@@ -413,13 +413,15 @@ redstone setting persist and can be copied by Configuration Cards.
 Held matching items are deposited into digital network storage; the
 stock menu provides single-item and full-stack withdrawal controls.
 Transfers preserve exact item components and use guarded player/storage
-edits. The menu title shows the amount at opening or refresh, not the
+edits. Item withdrawals insert what fits and drop excess at the player,
+using atomic give v4 to debit the owning storage block in the same durable
+transaction. The menu title shows the amount at opening or refresh, not the
 released block-face rendering. Redstone is checked explicitly even on
 creative networks. Slot 47 selects the alternate fluid ghost factory;
 plain water/lava buckets can be configured as item or fluid keys. The
 typed fluid filter uses the existing exact whole-bucket player/digital
 storage transaction, and both extraction buttons withdraw one bucket.
-Network-provided empty buckets, overflow drops, arbitrary fluid containers,
+Network-provided empty buckets, fluid overflow drops, arbitrary fluid containers,
 cross-block partial fluid moves, and the real front-face attack gesture
 (#332) remain pending. A second empty-hand use within the released 500 ms
 window visits exact matches of the last inserted item or filled bucket,
@@ -429,8 +431,8 @@ saved. Every accepted slot is committed with the destination preimage.
 Empty item withdrawal offers an autocrafting request for the exact configured
 resource when it is craftable and absent from the network, with the source's
 250 ms cooldown after a successful extraction. The request rechecks live
-redstone and permissions before starting. External storage transfers, fluid
-autocrafting, and overflow drops remain unsupported. The stock menu is a
+redstone and permissions before starting. External storage transfers and fluid
+autocrafting remain unsupported. The stock menu is a
 provisional alternative to the attack gesture; the dedicated scenarios track
 the item, fluid, repeat-insertion and autocrafting behavior.
 

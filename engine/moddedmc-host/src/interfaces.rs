@@ -87,6 +87,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::trade_compost::COMPOSTABILITY).cast()
         }
+        (abi::VANILLA_ITEM_OVERRIDES, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::trade_compost::VANILLA_ITEM_OVERRIDES).cast()
+        }
         (abi::WANDERING_TRADES, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::trade_compost::WANDERING_TRADES).cast()
@@ -169,6 +173,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MOB_LIFECYCLE, 1) => ptr::from_ref(&crate::mobs::MOB_LIFECYCLE).cast(),
 
         (abi::MOB_PRESENTATION, 1) => ptr::from_ref(&crate::mob_presentation::TABLE).cast(),
+        (abi::BLOCK_ENTITY_PRESENTATION, 1) => {
+            ptr::from_ref(&crate::block_entity_presentation::TABLE).cast()
+        }
         (abi::MOB_AI, 1) => ptr::from_ref(&crate::mob_ai::MOB_AI).cast(),
         (abi::RESOURCES, 1) => {
             native::request_pre_world();
@@ -213,6 +220,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ATOMIC_GIVE, 1) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE).cast(),
         (abi::ATOMIC_GIVE, 2) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V2).cast(),
         (abi::ATOMIC_GIVE, 3) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V3).cast(),
+        (abi::ATOMIC_GIVE, 4) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V4).cast(),
         (abi::BLOCK_OUTPUT, 1) => ptr::from_ref(&crate::block_output::TABLE).cast(),
         (abi::ACTOR_TRANSACTION, 1) => {
             ptr::from_ref(&crate::player_transactions::ACTOR_TRANSACTIONS).cast()

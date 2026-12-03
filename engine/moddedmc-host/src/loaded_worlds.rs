@@ -159,6 +159,7 @@ mod tests {
                 physical: Block::STONE.default_state,
                 luminance: None,
                 face_support: None,
+                connections: None,
                 water_fill: None,
                 random_ticks: false,
                 carrier: Block::NOTE_BLOCK.default_state.id,

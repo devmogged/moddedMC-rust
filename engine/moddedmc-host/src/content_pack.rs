@@ -594,8 +594,14 @@ impl Pack {
     fn fallback_models(&mut self) -> io::Result<()> {
         self.json(
             "assets/moddedmc/models/block/empty.json",
-            &json!({"elements": []}),
+            &json!({"elements": [], "textures": {"particle": "moddedmc:block/empty"}}),
         )?;
+        // The client resolves a particle sprite even for a model with no geometry.
+        // Keep invisible carriers invisible without baking a missing texture.
+        self.files.insert(
+            "assets/moddedmc/textures/block/empty.png".to_owned(),
+            TRANSPARENT_PNG.to_vec(),
+        );
         self.json(
             "assets/moddedmc/models/block/placeholder.json",
             &json!({
@@ -1950,6 +1956,13 @@ fn matching_client_assets(zip: &mut ZipArchive<File>) -> bool {
     })
 }
 
+// One fully transparent RGBA pixel, including a valid PNG header and checksums.
+const TRANSPARENT_PNG: &[u8] = &[
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0,
+    0, 0, 31, 21, 196, 137, 0, 0, 0, 11, 73, 68, 65, 84, 120, 156, 99, 96, 0, 2, 0, 0, 5, 0, 1,
+    122, 94, 171, 63, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+];
+
 const PLACEHOLDER_PNG: &[u8] = &[
     137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0,
     0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 152, 213, 146, 10, 0, 3,
@@ -1996,7 +2009,25 @@ mod pane_model_tests {
 
 #[cfg(test)]
 mod model_merge_tests {
-    use super::{ModelFace, Pack, json};
+    use super::{ModelFace, Pack, TRANSPARENT_PNG, Value, json};
+
+    #[test]
+    fn invisible_carrier_has_a_particle_sprite_without_geometry() -> std::io::Result<()> {
+        let mut pack = Pack::default();
+        pack.fallback_models()?;
+        let path = "assets/moddedmc/models/block/empty.json";
+        let model: Value = serde_json::from_slice(&pack.files[path])?;
+        assert_eq!(
+            model,
+            json!({"elements": [], "textures": {"particle": "moddedmc:block/empty"}})
+        );
+        assert_eq!(
+            pack.files["assets/moddedmc/textures/block/empty.png"],
+            TRANSPARENT_PNG
+        );
+        assert!(!pack.missing);
+        Ok(())
+    }
 
     #[test]
     fn south_panel_turns_up_with_the_released_face_uv_order() {
@@ -2066,6 +2097,52 @@ mod model_merge_tests {
 #[cfg(test)]
 mod sound_volume_tests {
     use super::{ASSET_ROOTS, ItemAssets, Pack, PoisonError, add_asset_root, fs};
+
+    #[test]
+    fn namespace_assets_include_custom_sound_subtitle_translations() -> std::io::Result<()> {
+        let namespace = format!("subtitle_test_{}", uuid::Uuid::new_v4().simple());
+        let root = std::env::temp_dir().join(&namespace);
+        let assets = root.join("assets").join(&namespace);
+        fs::create_dir_all(assets.join("lang"))?;
+        fs::write(
+            assets.join("sounds.json"),
+            br#"{"click":{"subtitle":"subtitle.test.click","sounds":[]}}"#,
+        )?;
+        for (locale, label) in [("en_us", "Click"), ("de_de", "Klick")] {
+            fs::write(
+                assets.join("lang").join(format!("{locale}.json")),
+                serde_json::to_vec(&serde_json::json!({
+                    "subtitle.test.click": label,
+                    "item.test.unrelated": "Unrelated"
+                }))?,
+            )?;
+        }
+        add_asset_root(root.clone());
+        let mut pack = Pack::default();
+        let result = pack.namespace_assets(
+            &[],
+            &[ItemAssets {
+                id: format!("{namespace}:machine"),
+                model: "minecraft:item/paper".into(),
+            }],
+        );
+        ASSET_ROOTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|path| path != &root);
+        fs::remove_dir_all(&root)?;
+        result?;
+        assert!(
+            pack.files
+                .contains_key(&format!("assets/{namespace}/sounds.json"))
+        );
+        for (locale, label) in [("en_us", "Click"), ("de_de", "Klick")] {
+            let path = format!("assets/{namespace}/lang/{locale}.json");
+            let actual: serde_json::Value = serde_json::from_slice(&pack.files[&path])?;
+            assert_eq!(actual, serde_json::json!({"subtitle.test.click": label}));
+        }
+        Ok(())
+    }
 
     #[test]
     fn namespace_assets_include_sound_volume_catalog_without_custom_sounds() -> std::io::Result<()>
