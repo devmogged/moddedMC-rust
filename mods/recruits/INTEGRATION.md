@@ -131,6 +131,15 @@ Do not report any tests run until their actual output is inspected.
 
 ## Integration audit: movement, combat and persistence
 
+- Owned recruits now lose morale when unsaturated (hunger below 90 and
+  morale above 35), lose two additional points when starving (hunger at most
+  1), and recover two points when below 65 morale and either saturated or at
+  least 85% healthy. All conditions use the original morale for that update.
+  Nobles are exempt. The loaded guard checks morale before hunger every
+  1,200 ticks (AbstractRecruitEntity.java:1509–1532,1622–1628;
+  RecruitEatGoal.java:28–35). Hunger still aggregates the source's fractional
+  per-second decrease into whole points per minute; native morale potion
+  effects and inventory eating remain separate gaps.
 - `AbstractRecruitEntity.shouldAttackOnNeutral` allows monsters; the port
   searches visible monsters in neutral mode, while passive never attacks.
   `RecruitRangedBowAttackGoal` and `RecruitMeleeAttackGoal` drop blocked

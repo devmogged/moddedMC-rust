@@ -496,11 +496,16 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             false
         }
         goal_phase::TICK => {
-            if tick_count().is_multiple_of(1200) {
+            if tick_count().is_multiple_of(1200)
+                && let Some(mobs) = MOBS.get()
+            {
                 let mut next = state.clone();
-                if next.needs_interval()
-                    && let Some(mobs) = MOBS.get()
-                {
+                // RecruitEatGoal.java:28–35 checks morale before hunger.
+                let healthy = mobs
+                    .health(mob)
+                    .is_some_and(|(health, maximum)| health >= maximum * 0.85);
+                let morale_changed = next.update_morale(healthy);
+                if next.needs_interval() || morale_changed {
                     let _ = mobs.set_state(mob, &next.encode());
                 }
             }
