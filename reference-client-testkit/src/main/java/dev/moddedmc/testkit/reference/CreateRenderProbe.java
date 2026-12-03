@@ -2,6 +2,10 @@ package dev.moddedmc.testkit.reference;
 
 import com.simibubi.create.AllPartialModels;
 import com.simibubi.create.content.kinetics.base.RotatingInstance;
+import com.mojang.logging.LogUtils;
+import dev.engine_room.flywheel.api.backend.BackendManager;
+import dev.engine_room.flywheel.backend.engine.InstanceHandleImpl;
+import dev.engine_room.flywheel.backend.engine.indirect.IndirectInstancer;
 import dev.engine_room.flywheel.api.visualization.VisualizationManager;
 import dev.engine_room.flywheel.impl.visualization.VisualManagerImpl;
 import dev.engine_room.flywheel.impl.visualization.storage.BlockEntityStorage;
@@ -21,6 +25,7 @@ import org.joml.Quaternionf;
 public final class CreateRenderProbe {
     private static volatile Frame frame;
     private static long sequence;
+    private static String lastUnavailable;
     private record Frame(long sequence, float seconds) {}
     record Sample(String block, String model, String renderer, long frame, float seconds,
                   float degreesPerSecond, Quaternionf rotation) {}
@@ -31,14 +36,15 @@ public final class CreateRenderProbe {
 
     static Sample sample(Minecraft client, BlockPos pos) {
         Frame observed = frame;
-        if (observed == null || client.level == null || !client.level.hasChunkAt(pos)) return null;
+        if (client.level == null || !client.level.hasChunkAt(pos)) return unavailable("chunk not loaded");
+        if (observed == null) return unavailable("frame uniform not observed; backend=" + BackendManager.currentBackend().getClass().getName());
         var manager = VisualizationManager.get(client.level);
         if (manager == null || !(manager.blockEntities() instanceof VisualManagerImpl<?, ?> impl)
-                || !(impl.getStorage() instanceof BlockEntityStorage storage)) return null;
+                || !(impl.getStorage() instanceof BlockEntityStorage storage)) return unavailable("no block visual storage; backend=" + BackendManager.currentBackend().getClass().getName());
         var visual = storage.visualAtPos(pos.asLong());
-        if (!(visual instanceof CreateVisualAccess access)) return null;
+        if (!(visual instanceof CreateVisualAccess access)) return unavailable("no matching visual at " + pos + ": " + (visual == null ? "null" : visual.getClass().getName()));
         RotatingInstance instance = access.testkit$instance();
-        if (instance == null || !instance.handle().isVisible()) return null;
+        if (instance == null || !isDrawable(instance)) return unavailable("rotating instance not visible at " + pos);
 
         // Model identity is the actual object supplied to the visual's instancer,
         // compared with the release's reload-aware partial model cache.
@@ -46,7 +52,7 @@ public final class CreateRenderProbe {
         for (PartialModel candidate : new PartialModel[]{AllPartialModels.SHAFT, AllPartialModels.COGWHEEL}) {
             if (access.testkit$model() == Models.partial(candidate)) { partial = candidate; break; }
         }
-        if (partial == null) return null; // Other Create visual families are not covered yet.
+        if (partial == null) return unavailable("unrecognized partial model at " + pos);
         BakedModel baked = partial.get();
         if (baked == null || baked == client.getModelManager().getMissingModel()
                 || access.testkit$model().meshes().isEmpty()) throw new IllegalStateException("Missing kinetic partial model");
@@ -64,6 +70,28 @@ public final class CreateRenderProbe {
         return new Sample(BuiltInRegistries.BLOCK.getKey(client.level.getBlockState(pos).getBlock()).toString(),
                 partial.modelLocation().toString(), visual.getClass().getName(), observed.sequence(), observed.seconds(),
                 instance.rotationalSpeed, rotation);
+    }
+
+    private static Sample unavailable(String reason) {
+        if (!reason.equals(lastUnavailable)) {
+            lastUnavailable = reason;
+            LogUtils.getLogger().info("Create render probe waiting: {}", reason);
+        }
+        return null;
+    }
+
+    private static boolean isDrawable(RotatingInstance instance) {
+        var handle = instance.handle();
+        if (handle.isVisible()) return true;
+        // Flywheel 1.0.6's isVisible checks AbstractInstancer, but the indirect
+        // backend stores live handles in InstancePage (not AbstractInstancer).
+        // fromState resolves only a live page; hidden/deleted handles do not
+        // resolve to an instancer. Do not bypass visibility for those states.
+        if (handle instanceof InstanceHandleImpl<?> internal && internal.index >= 0) {
+            var instancer = IndirectInstancer.fromState(internal.state);
+            return instancer != null && !instancer.draws().isEmpty();
+        }
+        return false;
     }
 
     private static void checkSprites(BakedModel model, Direction side) {
