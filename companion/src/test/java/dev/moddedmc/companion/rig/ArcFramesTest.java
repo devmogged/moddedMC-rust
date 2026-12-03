@@ -6,6 +6,19 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ArcFramesTest {
     @Test
+    void expandingImpactUsesLinearRadiusAndQuadraticOpacity() {
+        float[] ages = {0, 4, 8, 12, 15.5f, 16};
+        float[] radii = {6.4f, 14, 21.6f, 29.2f, 35.85f, 36.8f};
+        float[] alphas = {1, 0.9375f, 0.75f, 0.4375f, 0.0615234375f, 0};
+        for (int i = 0; i < ages.length; i++) {
+            float progress = ages[i] / 16;
+            assertEquals(radii[i], ArcFrames.expandingRadius(6.4f, 36.8f, progress), 1e-5);
+            assertEquals(alphas[i], ArcFrames.quadraticOpacity(progress), 1e-6);
+        }
+        assertEquals(7.56f, ArcFrames.expandingRadius(2.24f, 12.88f, 0.5f), 1e-5);
+    }
+
+    @Test
     void beamTilesFadeAtSeamsAndReachFullOpacityInside() {
         assertEquals(0, ArcFrames.edgeFade(0, 0.28f), 1e-6);
         assertEquals(0, ArcFrames.edgeFade(1, 0.28f), 1e-6);
