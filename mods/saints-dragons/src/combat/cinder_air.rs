@@ -209,6 +209,7 @@ impl Course {
             30.0,
             !diving,
             diving,
+            0.0,
         );
         true
     }

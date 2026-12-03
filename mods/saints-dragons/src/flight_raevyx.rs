@@ -812,6 +812,7 @@ pub(super) fn goal(
                     12.0,
                     !cruise.dive,
                     cruise.dive,
+                    0.0,
                 );
             } else {
                 flight.home = view.position;
