@@ -1,0 +1,59 @@
+# Inspect the same engine and whistle outlets at rest and while sounding.
+seed 12345
+area -8 145 -8 9 160 9
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 9 161 9 minecraft:air
+cmd fill -8 148 -8 9 148 9 minecraft:smooth_stone
+cmd fill -7 149 7 8 156 7 minecraft:polished_deepslate
+cmd setblock 1 149 -4 minecraft:smooth_stone
+cmd setblock 4 149 -4 minecraft:smooth_stone
+
+# Four tank blocks, a side-mounted engine, and a separately driven water pump.
+cmd setblock -2 149 1 minecraft:magma_block
+cmd fill -2 150 1 -2 153 1 create:fluid_tank
+cmd fill -2 157 1 -2 158 1 create:fluid_tank
+cmd setblock -2 154 1 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+cmd setblock -2 155 1 create:mechanical_pump[facing=down,waterlogged=false]
+cmd setblock -2 156 1 create:fluid_pipe[down=true,up=true,north=false,south=false,west=false,east=false,waterlogged=false]
+cmd setblock -4 153 0 create:creative_motor[facing=up]
+cmd setblock -4 154 0 create:shaft[axis=y,waterlogged=false]
+cmd setblock -4 155 0 create:large_cogwheel[axis=y,waterlogged=false]
+cmd setblock -3 155 1 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 1 151 1 create:shaft[axis=z,waterlogged=false]
+cmd setblock 1 151 2 create:shaft[axis=z,waterlogged=false]
+cmd setblock -1 151 1 create:steam_engine[face=wall,facing=east,waterlogged=false]
+
+cmd setblock 4 150 1 create:fluid_tank
+cmd setblock 4 151 1 create:steam_whistle[facing=east,powered=false,size=medium,wall=false]
+cmd setblock 5 151 1 minecraft:redstone_block
+tick 20
+cmd kinetics -4 153 0 0
+tick 5
+
+client join
+client wait_resource_pack
+client camera {"pos":[1.5,150,-3.5],"yaw":21.8,"pitch":10}
+client screenshot {"name":"cold-engine","hide_hud":true}
+client camera {"pos":[4.5,150,-3.5],"yaw":0,"pitch":8}
+client screenshot {"name":"cold-whistle","hide_hud":true}
+
+cmd setblock 4 149 1 minecraft:magma_block
+client-step 12 assert_sound {"id":"create:whistle"}
+client screenshot {"name":"powered-whistle","hide_hud":true}
+cmd setblock 5 151 1 minecraft:air
+tick 25
+client screenshot {"name":"released-whistle","hide_hud":true}
+
+cmd data merge block -2 157 1 {TankContent:{Fluid:{id:"minecraft:water",amount:12000}}}
+cmd kinetics -4 153 0 32
+client camera {"pos":[1.5,150,-3.5],"yaw":21.8,"pitch":10}
+client-step 180 assert_sound {"id":"create:steam"}
+client screenshot {"name":"running-engine","hide_hud":true}
+tick 16
+client screenshot {"name":"running-engine-later","hide_hud":true}
+client assert_no_render_errors
+stop

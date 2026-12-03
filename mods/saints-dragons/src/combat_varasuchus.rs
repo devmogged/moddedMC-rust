@@ -287,6 +287,7 @@ impl Guard {
 struct State {
     active: Option<Running>,
     claw: Option<Running>,
+    fast_animation: Option<(&'static str, u64)>,
     horn_hits: Vec<i32>,
     tail_hit_applied: bool,
     barrage_hits_applied: usize,
@@ -294,6 +295,7 @@ struct State {
     next: u64,
     ready: [u64; 7],
     last_hurt: Option<i32>,
+    next_roost_poll: u64,
     linger: u16,
     water_history: WaterHistory,
     left_claw: bool,
@@ -684,6 +686,42 @@ impl State {
         self.active
             .filter(|r| now < r.end)
             .or_else(|| self.claw.filter(|r| now < r.end))
+    }
+
+    fn movement_trigger(&self, now: u64, phase_two: bool) -> Option<&'static str> {
+        self.jump
+            .clip(now, phase_two)
+            .or_else(|| self.guard.map(Guard::clip))
+            .or_else(|| (now < self.flex_end).then_some(if phase_two { "flex2" } else { "flex" }))
+            .or_else(|| self.dash.map(|dash| dash.clip))
+    }
+
+    fn animation_layers(
+        &self,
+        now: u64,
+        phase_two: bool,
+        movement: Option<&'static str>,
+        wild_ride: bool,
+    ) -> crate::visuals::AnimationLayers {
+        let active = self.active.filter(|r| now < r.end);
+        crate::visuals::AnimationLayers {
+            movement: self
+                .movement_trigger(now, phase_two)
+                .or_else(|| active.filter(|r| r.attack == Attack::Shift).map(|r| r.clip))
+                .or_else(|| {
+                    (wild_ride || !self.controls_locked(now))
+                        .then_some(movement)
+                        .flatten()
+                }),
+            action: active
+                .filter(|r| matches!(r.attack, Attack::Bite | Attack::Bite2 | Attack::Horn))
+                .map(|r| r.clip),
+            fast_action: self
+                .fast_animation
+                .filter(|&(_, end)| now < end)
+                .map(|(clip, _)| clip),
+            ..Default::default()
+        }
     }
 
     fn can_start_attack(&self, attack: Attack, now: u64) -> bool {
@@ -1807,8 +1845,75 @@ fn target_at(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<([f64; 3], f6
     })?
 }
 
+const ROOST_DEFENSE: u8 = 4;
+
+fn roost_intruder_eligible(player: bool, game_mode: Option<i32>, inside: bool) -> bool {
+    player && matches!(game_mode, Some(0 | 2)) && inside
+}
+
+fn roost_intruder(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
+    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
+        return false;
+    };
+    entities.with_entity(world, id, |other| {
+        enemy(world, mob, other)
+            && other.view().is_some_and(|view| {
+                roost_intruder_eligible(
+                    view.kind & ENTITY_PLAYER != 0,
+                    mobs.game_mode(other),
+                    crate::roost::inside_structure(world, mob, view.position),
+                )
+            })
+    }) == Some(true)
+}
+
+fn recent_attacker(mob: Entity<'_>, id: i32) -> bool {
+    MOB_AI
+        .get()
+        .and_then(|ai| ai.last_hurt_by(mob))
+        .is_some_and(|(attacker, stamp)| {
+            attacker == id
+                && stamp > 0
+                && mob
+                    .age()
+                    .is_some_and(|now| (0..600).contains(&now.saturating_sub(stamp)))
+        })
+}
+
+fn roost_retains(priority: u8, suspended: bool, recent: bool, intruder: bool) -> bool {
+    if priority == ROOST_DEFENSE {
+        intruder
+    } else {
+        !suspended || (priority == 3 && recent)
+    }
+}
+
+#[test]
+fn roost_defense_filters_players_and_retains_only_valid_defense() {
+    assert!(roost_intruder_eligible(true, Some(0), true));
+    assert!(roost_intruder_eligible(true, Some(2), true));
+    assert!(!roost_intruder_eligible(true, Some(1), true));
+    assert!(!roost_intruder_eligible(true, Some(3), true));
+    assert!(!roost_intruder_eligible(false, Some(0), true));
+    assert!(!roost_intruder_eligible(true, Some(0), false));
+    assert!(roost_retains(ROOST_DEFENSE, true, false, true));
+    assert!(!roost_retains(ROOST_DEFENSE, false, false, false));
+    assert!(roost_retains(3, true, true, false));
+    assert!(!roost_retains(3, true, false, false));
+    assert!(!roost_retains(7, true, true, true));
+    assert!(roost_retains(7, false, false, false));
+}
+
 fn retained(world: World<'_>, mob: Entity<'_>, id: i32, at: [f64; 3], target: [f64; 3]) -> bool {
     let priority = crate::senses::ground_target_priority(mob);
+    if !roost_retains(
+        priority,
+        crate::roost::suspends_wandering(world, mob),
+        priority == 3 && recent_attacker(mob, id),
+        priority == ROOST_DEFENSE && wild_aggression(mob) && roost_intruder(world, mob, id),
+    ) {
+        return false;
+    }
     let range = mob
         .attribute_value("minecraft:follow_range")
         .unwrap_or(32.0)
@@ -1875,6 +1980,7 @@ fn nearest(
 }
 
 /// VarasuchusTargetingBehaviour: owner defense, retaliation, wild baby defense and hunting.
+#[allow(clippy::too_many_lines)]
 pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase != goal_phase::TICK {
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
@@ -1922,14 +2028,17 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && let Some((id, stamp)) = ai.last_hurt_by(mob)
         && s.last_hurt != Some(stamp)
         && usable(id)
-        && (!defending_roost
-            || (stamp > 0
-                && mob
-                    .age()
-                    .is_some_and(|now| (0..600).contains(&now.saturating_sub(stamp)))))
+        && (!defending_roost || recent_attacker(mob, id))
     {
         state(mob, |s| s.last_hurt = Some(stamp));
         found = Some((id, 3, true));
+    }
+    if found.is_none() && wild_aggression(mob) && tick_count() >= s.next_roost_poll {
+        state(mob, |s| s.next_roost_poll = tick_count() + 11);
+        found = crate::senses::recognized_player(world, mob, |id| {
+            usable(id) && roost_intruder(world, mob, id)
+        })
+        .map(|id| (id, ROOST_DEFENSE, false));
     }
     if found.is_none()
         && !defending_roost
@@ -1967,7 +2076,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 s.baby_protection_target = marked;
             });
         }
-    } else if protecting {
+    } else if protecting && crate::senses::ground_target_priority(mob) != ROOST_DEFENSE {
         ai.set_target(world, mob, None);
         clear_baby_protection(mob);
     } else if !defending_roost
@@ -1978,7 +2087,12 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         let at = view.position;
         if hunger::level(mob) <= 60
             && (tick_count() / 10).is_multiple_of(8)
-            && let Some(id) = nearest(world, mob, at, 32.0, is_prey)
+            && let Some(id) = nearest(world, mob, at, 32.0, |other| {
+                is_prey(other)
+                    && other
+                        .view()
+                        .is_some_and(|v| crate::roost::allows_wander_target(world, mob, v.position))
+            })
             && crate::senses::choose_ground_target(world, mob, id, 7, false, s.active.is_some())
         {
             state(mob, |s| {
@@ -2078,6 +2192,12 @@ fn start(world: World<'_>, mob: Entity<'_>, attack: Attack, phase_two: bool, wet
         } else {
             s.active = running;
             s.horn_hits.clear();
+        }
+        match attack {
+            // The triggered claw clip outlives its five-tick damage ability.
+            Attack::Claw => s.fast_animation = Some((clip, now + 12)),
+            Attack::Tail | Attack::Barrage => s.fast_animation = Some((clip, end)),
+            _ => {}
         }
         if attack == Attack::Barrage {
             s.barrage_hits_applied = 0;
@@ -2193,25 +2313,21 @@ pub(crate) fn ambient_blocks(mob: Entity<'_>) -> (bool, bool) {
 
 pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
     let s = snapshot(mob);
-    if let Some(clip) = s.jump.clip(tick_count(), Saved::load(mob).phase_two) {
-        return Some(clip);
-    }
-    if let Some(guard) = s.guard {
-        return Some(guard.clip());
-    }
-    if tick_count() < s.flex_end {
-        return Some(if Saved::load(mob).phase_two {
-            "flex2"
-        } else {
-            "flex"
-        });
-    }
-    if let Some(dash) = s.dash {
-        return Some(dash.clip);
-    }
-    // shortcut: the client clip protocol selects one animation; concurrent claw
-    // damage still runs, but cannot layer its fast-action controller over a bite.
-    s.running_attack(tick_count()).map(|r| r.clip)
+    let now = tick_count();
+    s.movement_trigger(now, Saved::load(mob).phase_two)
+        .or_else(|| s.running_attack(now).map(|r| r.clip))
+}
+
+pub(crate) fn animation_layers(
+    mob: Entity<'_>,
+    movement: Option<&'static str>,
+) -> crate::visuals::AnimationLayers {
+    snapshot(mob).animation_layers(
+        tick_count(),
+        Saved::load(mob).phase_two,
+        movement,
+        crate::wild::active(mob),
+    )
 }
 pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(view)) = (MOB_AI.get(), mob.view()) else {
@@ -2224,6 +2340,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     // The upstream brain runs pursuit independently of its 32-block attack
     // behaviour. Keep moving while a committed target remains retained.
     let valid = eligible(mob)
+        && !crate::roost::outside_territory(world, mob)
         && target.is_some_and(|(id, (p, _, _))| retained(world, mob, id, view.position, p));
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => {
@@ -2858,6 +2975,16 @@ mod tests {
             end: 10,
             clip: "claw_left",
         });
+        s.fast_animation = Some(("claw_left", 17));
+        let overlap = s.animation_layers(8, true, Some("run2"), false);
+        assert_eq!(overlap.movement, Some("run2"));
+        assert_eq!(overlap.action, Some("bite2"));
+        assert_eq!(overlap.fast_action, Some("claw_left"));
+        assert_eq!(
+            s.animation_layers(12, true, None, false).fast_action,
+            Some("claw_left")
+        );
+        assert_eq!(s.animation_layers(17, true, None, false).fast_action, None);
         s.ready[super::Attack::Claw as usize] = 13;
         assert!(!s.can_start_attack(super::Attack::Claw, 8));
         assert!(!s.can_start_attack(super::Attack::Claw, 12));

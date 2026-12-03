@@ -181,7 +181,19 @@ For an item model ID `example:hinge`, add `assets/example/moddedmc/rigs/hinge.js
 
 The geometry and animation IDs resolve to `assets/example/geckolib/models/hinge.geo.json` and `assets/example/geckolib/animations/hinge.animation.json`. The texture uses its full resource path. The default clip comes from the descriptor. A server can select another clip in the same animation file by setting the string `moddedmc:rig_clip` in the display item's `minecraft:custom_data`. An unknown clip uses the default. Without GeckoLib or a valid rig, the client renders the regular item model.
 
+Animation `sound_effects` keyframes play locally on the same GeckoLib controller clock as the bones. An effect such as `"click"` resolves in the animation resource's namespace; an explicit ID such as `"minecraft:block.lever.click"` keeps its namespace. The sound is positional and is not played in standalone previews. Mods should leave gameplay sounds on the server and avoid also declaring those cues as local keyframes. The Saints Dragons port preserves the original dragon profiles' server-owned action and vocal sounds while playing Ivy's client animation cues locally.
+
 Optional `scale`, `y_offset` and `yaw_offset` fields adjust the rig relative to the item display. `transition_ticks` (0–20, default 3) controls the animation controller's blending duration. `hide_parts` lists item model IDs used only by the multipart stock model. The companion suppresses those IDs while the replacement rig's resources are available.
+
+A rig can declare an ordered `controllers` array with up to 16 entries, such as
+`[{"name":"movement"},{"name":"attack","transition_ticks":1}]`. Each entry has
+a unique name and an optional transition length in ticks (0–20, default 3).
+Set the `moddedmc:rig_clips` compound in the display item's `minecraft:custom_data`
+to map controller names to clip strings. Each controller plays its selected
+clip independently. Later controllers override the rotations, positions and
+scales they key, while earlier controllers retain the other transforms. Missing
+or unknown clips stop their controller. An empty compound stops every controller.
+Omit the compound to play the legacy `moddedmc:rig_clip` or the rig's default.
 
 An optional `textures` object maps names to full texture resource IDs. The server can set `moddedmc:rig_texture` in the display stack's `minecraft:custom_data` to select one of those names. An unknown name or unavailable texture uses the descriptor's default `texture`.
 

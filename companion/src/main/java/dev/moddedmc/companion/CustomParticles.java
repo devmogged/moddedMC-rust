@@ -5,29 +5,41 @@ import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.data.AtlasIds;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 
 /** Pack-defined animated particles without changing the vanilla particle registry. */
 final class CustomParticles {
+    private static final Map<Identifier, Profile> PROFILES = new HashMap<>();
     private CustomParticles() {}
 
     static void register() {
+        ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(
+                Identifier.fromNamespaceAndPath("moddedmc", "custom_particles"),
+                (ResourceManagerReloadListener) resources -> PROFILES.clear());
         PayloadTypeRegistry.clientboundPlay().register(Packet.TYPE, Packet.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(Packet.TYPE, (packet, context) -> {
             var client = context.client();
@@ -68,9 +80,11 @@ final class CustomParticles {
     }
 
     private record Profile(List<TextureAtlasSprite> frames, int lifetime, float startSize, float endSize,
-                           boolean flat, float fadeIn, float fadeOut) {}
+                           boolean flat, float fadeIn, float fadeOut, int radialQuads) {}
 
     private static Profile profile(Minecraft client, Identifier id) throws IOException {
+        var cached = PROFILES.get(id);
+        if (cached != null) return cached;
         var resources = client.getResourceManager();
         var catalog = resources.getResource(Identifier.fromNamespaceAndPath(id.getNamespace(), "moddedmc/particles.json"));
         var definition = resources.getResource(Identifier.fromNamespaceAndPath(id.getNamespace(), "particles/" + id.getPath() + ".json"));
@@ -81,9 +95,11 @@ final class CustomParticles {
         float startSize = entry.get("start_size").getAsFloat(), endSize = entry.get("end_size").getAsFloat();
         float fadeIn = entry.get("fade_in_ticks").getAsFloat(), fadeOut = entry.get("fade_out_fraction").getAsFloat();
         boolean flat = entry.get("flat").getAsBoolean();
+        int radialQuads = entry.has("radial_quads") ? entry.get("radial_quads").getAsInt() : 0;
         if (lifetime < 1 || lifetime > 1200 || !Float.isFinite(startSize) || !Float.isFinite(endSize)
                 || startSize <= 0 || endSize <= 0 || Math.max(startSize, endSize) > 64
-                || !Float.isFinite(fadeIn) || fadeIn <= 0 || !Float.isFinite(fadeOut) || fadeOut <= 0 || fadeOut > 1) return null;
+                || !Float.isFinite(fadeIn) || fadeIn <= 0 || !Float.isFinite(fadeOut) || fadeOut <= 0 || fadeOut > 1
+                || radialQuads < 0 || radialQuads > 8) return null;
         var textures = JsonParser.parseString(definition.get().readAllAsString()).getAsJsonObject().getAsJsonArray("textures");
         if (textures.isEmpty() || textures.size() > 256) return null;
         var atlas = client.getAtlasManager().getAtlasOrThrow(AtlasIds.PARTICLES);
@@ -93,22 +109,38 @@ final class CustomParticles {
             if (sprite == atlas.missingSprite()) return null;
             sprites.add(sprite);
         }
-        return new Profile(List.copyOf(sprites), lifetime, startSize, endSize, flat, fadeIn, fadeOut);
+        var profile = new Profile(List.copyOf(sprites), lifetime, startSize, endSize, flat, fadeIn, fadeOut, radialQuads);
+        PROFILES.put(id, profile);
+        return profile;
     }
 
     private static final class Animated extends SingleQuadParticle {
         private final Profile profile;
         private final float angle;
+        private final Quaternionf radialRotation;
+        private final BlockPos lightOrigin;
 
         Animated(ClientLevel level, Vec3 at, Vec3 velocity, Profile profile) {
             super(level, at.x, at.y, at.z, profile.frames.getFirst());
             this.profile = profile;
             lifetime = profile.lifetime;
             hasPhysics = false;
-            setParticleSpeed(velocity.x, velocity.y, velocity.z);
             angle = random.nextFloat() * (float) (Math.PI * 2);
+            if (profile.radialQuads > 0) {
+                radialRotation = new Quaternionf().rotationY((float) (Math.atan2(velocity.x, velocity.z) - Math.PI))
+                        .rotateX((float) (Math.atan2(velocity.y, Math.hypot(velocity.x, velocity.z)) - Math.PI / 2));
+                lightOrigin = BlockPos.containing(at);
+                // SingleQuadParticle centers every quad. Move that center half a quad out from the nozzle.
+                var center = at.add(velocity.normalize().scale(profile.startSize));
+                setPos(center.x, center.y, center.z);
+                xo = x; yo = y; zo = z;
+            } else {
+                radialRotation = null;
+                lightOrigin = null;
+                setParticleSpeed(velocity.x, velocity.y, velocity.z);
+            }
             double radius = Math.max(profile.startSize, profile.endSize) * 1.5;
-            double height = profile.flat ? 1 : radius;
+            double height = profile.flat && radialRotation == null ? 1 : radius;
             setBoundingBox(new AABB(x - radius, y - height, z - radius, x + radius, y + height, z + radius));
         }
 
@@ -120,6 +152,17 @@ final class CustomParticles {
         }
 
         @Override public void extract(QuadParticleRenderState state, Camera camera, float partial) {
+            if (radialRotation != null) {
+                setSprite(profile.frames.get(age * (profile.frames.size() - 1) / lifetime));
+                quadSize = profile.startSize;
+                var rotation = new Quaternionf(radialRotation).rotateY(angle);
+                float step = (float) (Math.PI * 2 / profile.radialQuads);
+                for (int i = 0; i < profile.radialQuads; i++) {
+                    extractRotatedQuad(state, camera, rotation, partial);
+                    rotation.rotateY(step);
+                }
+                return;
+            }
             float time = age + partial;
             float progress = Math.clamp(time / lifetime, 0, 1);
             int index = Math.min(profile.frames.size() - 1, (int) (progress * profile.frames.size()));
@@ -134,8 +177,14 @@ final class CustomParticles {
             }
         }
 
-        @Override protected Layer getLayer() { return Layer.TRANSLUCENT; }
-        @Override protected int getLightCoords(float partial) { return 0xF000F0; }
+        @Override protected Layer getLayer() { return radialRotation == null ? Layer.TRANSLUCENT : Layer.OPAQUE; }
+
+        @Override protected int getLightCoords(float partial) {
+            if (lightOrigin == null) return 0xF000F0;
+            return level.hasChunk(SectionPos.blockToSectionCoord(lightOrigin.getX()),
+                    SectionPos.blockToSectionCoord(lightOrigin.getZ()))
+                    ? LightCoordsUtil.getLightCoords(level, lightOrigin) : 0;
+        }
     }
 
     private record Packet(byte[] bytes) implements CustomPacketPayload {

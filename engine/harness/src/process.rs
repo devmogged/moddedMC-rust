@@ -266,7 +266,18 @@ impl Server {
         dir: PathBuf,
         subject_mods: Option<&Path>,
     ) -> Result<Self, String> {
-        let socket = TcpListener::bind(("127.0.0.1", 0)).map_err(|error| error.to_string())?;
+        Self::start_at(program, scenario, dir, subject_mods, None)
+    }
+
+    pub fn start_at(
+        program: &ServerProgram,
+        scenario: &Scenario,
+        dir: PathBuf,
+        subject_mods: Option<&Path>,
+        requested_port: Option<u16>,
+    ) -> Result<Self, String> {
+        let socket = TcpListener::bind(("127.0.0.1", requested_port.unwrap_or(0)))
+            .map_err(|error| format!("reserving isolated server port: {error}"))?;
         let port = socket
             .local_addr()
             .map_err(|error| error.to_string())?
@@ -277,15 +288,80 @@ impl Server {
             ServerProgram::Oracle(oracle) => Some(oracle.minecraft.as_str()),
             ServerProgram::Pumpkin(_) => None,
         };
-        configure(scenario, &dir, port, advertised_java.is_some())?;
+        configure(
+            scenario,
+            &dir,
+            port,
+            advertised_java.is_some(),
+            requested_port.is_none(),
+        )?;
         if let ServerProgram::Oracle(oracle) = program {
             oracle.mount(&dir)?;
         }
         if let Some(mods) = subject_mods {
             oracle::stage_subject_mods(mods, &dir)?;
         }
-        let command = program.command();
+        for file in &scenario.world_files {
+            let target = dir.join("world").join(&file.dest);
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+            }
+            fs::copy(&file.source, &target).map_err(|e| {
+                format!(
+                    "staging world-file {} at {}: {e}",
+                    file.source.display(),
+                    target.display()
+                )
+            })?;
+        }
+        let pack_socket =
+            if requested_port.is_some() && matches!(program, ServerProgram::Pumpkin(_)) {
+                Some(
+                    TcpListener::bind((
+                        "127.0.0.1",
+                        port.checked_add(1).ok_or("no resource-pack port")?,
+                    ))
+                    .map_err(|error| format!("reserving isolated resource-pack port: {error}"))?,
+                )
+            } else {
+                None
+            };
         drop(socket);
+        drop(pack_socket);
+        Self::boot(program, dir, port, requested_port.is_some())
+    }
+
+    pub fn restart_client(mut self, program: &ServerProgram, index: usize) -> Result<Self, String> {
+        self.request_stop()?;
+        self.finish_stop()?;
+        let dir = self.dir.clone();
+        let port = self.port;
+        drop(self);
+        fs::rename(
+            dir.join("console.log"),
+            dir.join(format!("console-{index}.log")),
+        )
+        .map_err(|error| error.to_string())?;
+        Self::boot(program, dir, port, true)
+    }
+
+    fn boot(
+        program: &ServerProgram,
+        dir: PathBuf,
+        port: u16,
+        isolated_client: bool,
+    ) -> Result<Self, String> {
+        let advertised_java = match program {
+            ServerProgram::Vanilla(_) => Some("26.3"),
+            ServerProgram::Oracle(oracle) => Some(oracle.minecraft.as_str()),
+            ServerProgram::Pumpkin(_) => None,
+        };
+        let mut command = program.command();
+        if isolated_client {
+            command
+                .env_remove("MODDEDMC_PACK_URL")
+                .env_remove("MODDEDMC_PACK_BIND");
+        }
         let process = Process::spawn(command, &dir, "console")?;
         let mut server = Self {
             process,
@@ -552,7 +628,13 @@ fn feedback(line: &str, vanilla: bool, legacy_console: bool) -> Option<&str> {
     }
 }
 
-fn configure(scenario: &Scenario, dir: &Path, port: u16, vanilla: bool) -> Result<(), String> {
+fn configure(
+    scenario: &Scenario,
+    dir: &Path,
+    port: u16,
+    vanilla: bool,
+    persist_player_data: bool,
+) -> Result<(), String> {
     let get = |key: &str, fallback: &'static str| {
         scenario
             .properties
@@ -595,7 +677,8 @@ hardcore = {hardcore}\nspawn_protection = {protection}\nwhite_list = false\nenfo
 [networking.java]\naddress = \"127.0.0.1:{port}\"\nonline_mode = false\nencryption = false\n\
 view_distance = {view}\nsimulation_distance = {simulation}\nmax_players = {players}\n\
 [networking.java.compression]\nenabled = false\n[networking.bedrock]\nenabled = false\n\
-[telemetry]\nenabled = false\n"
+[telemetry]\nenabled = false\n\
+[player_data]\nsave_player_data = {persist_player_data}\n"
             ),
         )]
     };

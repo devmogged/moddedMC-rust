@@ -47,6 +47,7 @@ mod native;
 mod native_entity;
 mod pack_screen;
 mod player_actions;
+mod player_damage;
 mod player_death;
 mod player_transactions;
 mod resources;
@@ -86,7 +87,10 @@ use pumpkin_core::{
                 entity_death::EntityDeathEvent,
                 entity_potion_effect::EntityPotionEffectEvent,
             },
-            player::player_interact_entity_event::PlayerInteractEntityEvent,
+            player::{
+                player_interact_entity_event::PlayerInteractEntityEvent,
+                player_join::PlayerJoinEvent,
+            },
         },
         block::block_break::BlockBreakEvent,
         dialog::dialog_click_action::DialogClickActionEvent,
@@ -168,6 +172,7 @@ pub struct Staging<'a> {
     commands: Vec<(String, String, u64)>,
     command_trees: Vec<interfaces::CommandTree>,
     on_stopping: Option<abi::StopCallback>,
+    on_player_join: Option<abi::PlayerJoinCallback>,
     content: Vec<content::Registration>,
     content_items: Vec<content::ItemRegistration>,
     content_hooks: content::Hooks,
@@ -175,6 +180,7 @@ pub struct Staging<'a> {
     mob_ai: std::collections::BTreeMap<String, mob_ai::TypeAi>,
     saved_keys: Vec<(u64, String)>,
     player_death: Option<abi::PlayerDeathCallback>,
+    player_damage: Option<abi::PlayerPreDamageFn>,
     brewed_potion: Option<abi::BrewedPotionFn>,
     pre_actions: interaction::PreActions,
     projectile_impact: Option<abi::ProjectileImpactFn>,
@@ -298,6 +304,7 @@ pub fn attach(server: &Arc<Server>) {
     let _ = pumpkin_core::item::items::bone_meal::install_bonemeal_hook(content::dispatch_bonemeal);
     pack_screen::attach(server);
     let pm = &server.plugin_manager;
+    pm.register_blocking::<PlayerJoinEvent, _>(Arc::new(JoinHandler), EventPriority::Normal, None);
     pm.register_blocking::<ServerTickStartEvent, _>(
         Arc::new(TickHandler),
         EventPriority::Normal,
@@ -561,15 +568,21 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
                 register_legacy_mods(server);
             }
             console::run_queued(server);
+            mob_ai::journal_pending_deaths();
             saved_data::publish_drops(server).await;
             if event.tick % DISCOVERY_INTERVAL == 0 {
                 let started = Instant::now();
                 discover(server);
                 stats::TIMING.add_discover(started);
             }
-            tick_due(event.tick);
-            content::tick(server, event.tick as u64);
-            beam_wires::tick(server);
+            // Pumpkin updates this decision before the start event. Use the same
+            // gate as Server::tick: skip frozen waits but dispatch the last step
+            // even when no further steps remain queued.
+            if server.tick_rate_manager.runs_game_elements() {
+                tick_due(event.tick);
+                content::tick(server, event.tick as u64);
+                beam_wires::tick(server);
+            }
             effects::tick_display(event.tick as u64);
             mob_presentation::tick(server, event.tick as u64);
         })
@@ -607,6 +620,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         commands,
         command_trees,
         on_stopping,
+        on_player_join,
         definitions,
         content_items,
         content_hooks,
@@ -614,6 +628,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         ai,
         saved_keys,
         player_death_callback,
+        player_damage_callback,
         brewed_potion_callback,
         pre_actions,
         projectile_impact_callback,
@@ -645,6 +660,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             commands: Vec::new(),
             command_trees: Vec::new(),
             on_stopping: None,
+            on_player_join: None,
             content: Vec::new(),
             content_items: Vec::new(),
             content_hooks: content::Hooks::default(),
@@ -652,6 +668,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             mob_ai: std::collections::BTreeMap::new(),
             saved_keys: Vec::new(),
             player_death: None,
+            player_damage: None,
             brewed_potion: None,
             pre_actions: interaction::PreActions::default(),
             projectile_impact: None,
@@ -682,6 +699,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.commands,
             staging.command_trees,
             staging.on_stopping,
+            staging.on_player_join,
             staging.content,
             staging.content_items,
             staging.content_hooks,
@@ -689,6 +707,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.mob_ai,
             staging.saved_keys,
             staging.player_death,
+            staging.player_damage,
             staging.brewed_potion,
             staging.pre_actions,
             staging.projectile_impact,
@@ -741,11 +760,15 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     if let Some(callback) = on_stopping {
         interfaces::register_stopping(callback);
     }
+    if let Some(callback) = on_player_join {
+        interfaces::register_join(callback);
+    }
     content::register(mod_idx, definitions, content_items, content_hooks);
     mobs::register(module.id, mobs);
     mob_ai::register(ai);
     saved_data::register(module.id, saved_keys);
     player_death::register(module.id, player_death_callback);
+    player_damage::register(player_damage_callback);
     interaction::register_brewed_potion(brewed_potion_callback);
     interaction::register_pre_actions(&pre_actions);
     entities::register_projectile_impact(projectile_impact_callback);
@@ -999,7 +1022,7 @@ fn tick_due(tick: i32) {
         return;
     };
     let started = Instant::now();
-    let batches = collect_batches(tick);
+    let batches = collect_batches();
     stats::TIMING.add_collect(started, batches.iter().map(|b| b.entries.len()).sum());
     for batch in batches {
         let Some(module) = module(batch.mod_idx) else {
@@ -1038,7 +1061,7 @@ fn tick_due(tick: i32) {
     }
 }
 
-fn collect_batches(tick: u64) -> Vec<Batch> {
+fn collect_batches() -> Vec<Batch> {
     let registry = read(&HOST.registry);
     let index = lock(&HOST.index);
     let mut batches: Vec<Batch> = Vec::new();
@@ -1046,12 +1069,16 @@ fn collect_batches(tick: u64) -> Vec<Batch> {
         let Some(world) = world_index.world.upgrade() else {
             continue;
         };
+        // The server iteration counter advances even while frozen. Use the
+        // world's simulation clock so interval phases are not skipped on resume.
+        let tick = world.get_world_age();
         for (&entity_type, phases) in &world_index.by_type {
             let def = &registry.entity_types[entity_type];
             let Some(interval) = def.tick_interval else {
                 continue;
             };
-            let Some(positions) = phases.get(&((tick % u64::from(interval)) as usize)) else {
+            let Some(positions) = phases.get(&(tick.rem_euclid(i64::from(interval)) as usize))
+            else {
                 continue;
             };
             if positions.is_empty() {
@@ -1209,6 +1236,20 @@ fn block_item(block: &BlockType) -> Option<ItemStack> {
     );
     stack.set_custom_name(block.display_name.clone());
     Some(stack)
+}
+
+struct JoinHandler;
+
+impl EventRwHandler<PlayerJoinEvent> for JoinHandler {
+    fn handle<'a>(
+        &'a self,
+        _server: &'a Arc<Server>,
+        event: &'a mut PlayerJoinEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            interfaces::player_join(&event.player);
+        })
+    }
 }
 
 struct UseHandler;

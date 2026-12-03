@@ -38,6 +38,7 @@ cmd kinetics 1030 105 1027
 cmd data get block 1027 104 1026 Boiler
 wait 0.4
 expect-all create:shaft.*Speed=0 && PassiveHeat: 1b && Engines: 1
+reject \[bot\] (custom particle: .*create:steam_jet|sound: (?:create:steam|block\.candle\.extinguish))
 bot expect entity minecraft:item_display near 1030.5 105.5 1026.5 within 0.05 count 2
 wait 0.4
 expect ^\[bot\] expect entity ok minecraft:item_display
@@ -86,6 +87,8 @@ cmd kinetics 1030 105 1027
 cmd fluidpipe 1027 104 1026
 wait 0.4
 expect-all create:shaft.*Speed=-16 .*Capacity=2048 && shape=plain.*Tank\(empty 0/32000 mB\)
+await 6 \[bot\] custom particle: .*"particle":"create:steam_jet".*"position":\[(?:1028\.99\d*|1029\.0\d*),105\.
+await 6 \[bot\] sound: create:steam$
 
 cmd setblock 1027 103 1026 create:blaze_burner
 cmd tp tester 1028.5 103 1028.5
@@ -127,6 +130,8 @@ cmd kinetics 1030 105 1027
 cmd data get block 1030 105 1026 EnginePos
 wait 0.4
 expect-all create:shaft.*Speed=-64 .*Capacity=16384 && \[I; 2, 0, 0\]
+await 6 \[bot\] custom particle: .*"particle":"create:steam_jet".*"position":\[(?:1028\.99\d*|1029\.0\d*),105\.
+await 6 \[bot\] sound: create:steam$
 cmd tp tester 1029.5 105 1028.5
 cmd item replace entity tester weapon.mainhand with create:wrench
 wait 0.5

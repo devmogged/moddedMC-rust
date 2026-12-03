@@ -20,6 +20,7 @@ pub(super) struct Course {
     was_busy: bool,
     last_seen: Option<air::Point>,
     grounded_since: Option<u64>,
+    maternal_anchor: Option<air::Point>,
 }
 
 impl Course {
@@ -61,7 +62,9 @@ impl Course {
             feet[1] = surface_height.unwrap_or(view.position[1] - 6.0);
         }
         let target_air = target_view.is_some_and(|v| air::target_airborne(world, id, v, 2.0));
+        let protecting = crate::cindervane_wild::protecting(mob.id());
         let takeoff = view.on_ground
+            && !protecting
             && (surface || anchor.is_some_and(|v| air::target_high(world, view, v)))
             && visible
             && !abilities.busy()
@@ -87,6 +90,12 @@ impl Course {
         if visible {
             self.last_seen = Some(feet);
         }
+        if protecting && !abilities.busy() {
+            let anchor = *self.maternal_anchor.get_or_insert(view.position);
+            air::land_at(world, mob, view, anchor, 0.0, 0.45);
+            return true;
+        }
+        self.maternal_anchor = None;
         if takeoff {
             air::steer(
                 world,

@@ -59,6 +59,8 @@ static COMMANDS: abi::CommandsV1 = abi::CommandsV1 {
 static LIFECYCLE: abi::LifecycleV1 = abi::LifecycleV1 {
     size: size_of::<abi::LifecycleV1>(),
     on_stopping,
+    on_player_join,
+    send_component,
 };
 
 #[allow(clippy::too_many_lines)] // One flat name→table match; splitting hides the registry.
@@ -180,6 +182,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::PLAYER_DEATH, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::player_death::PLAYER_DEATH).cast()
+        }
+        (abi::PLAYER_DAMAGE, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::player_damage::PLAYER_DAMAGE).cast()
         }
         (abi::INVENTORY_MENU, 1) => {
             native::request_pre_world();
@@ -355,6 +361,58 @@ unsafe extern "C" fn on_stopping(reg: Reg, callback: StopCallback) -> i32 {
     }
     *slot = Some(callback);
     code::OK
+}
+
+static JOIN_CALLBACKS: Mutex<Vec<abi::PlayerJoinCallback>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_player_join(reg: Reg, callback: abi::PlayerJoinCallback) -> i32 {
+    // SAFETY: live staging for this registration.
+    let slot = &mut unsafe { staging(reg) }.on_player_join;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn register_join(callback: abi::PlayerJoinCallback) {
+    lock(&JOIN_CALLBACKS).push(callback);
+}
+
+pub fn player_join(player: &Arc<pumpkin_core::entity::player::Player>) {
+    let callbacks = lock(&JOIN_CALLBACKS).clone();
+    let world = player.world();
+    for callback in callbacks {
+        // SAFETY: both Arc handles and the profile UUID live throughout the call.
+        unsafe {
+            callback(
+                Arc::as_ptr(&world).cast(),
+                native::player_ref(player),
+                ptr::from_ref(player.gameprofile.id.as_bytes()),
+            );
+        }
+    }
+}
+
+unsafe extern "C" fn send_component(
+    player: abi::PlayerRef,
+    component: Str,
+    action_bar: bool,
+) -> bool {
+    // SAFETY: the player and component string are borrowed for this call.
+    let (Some(player), component) = (unsafe { native::player(player) }, unsafe {
+        component.str()
+    }) else {
+        return false;
+    };
+    if component.len() > 64 * 1024 {
+        return false;
+    }
+    let Ok(component) = serde_json::from_str::<TextComponent>(component) else {
+        return false;
+    };
+    player.send_system_message_raw(&component, action_bar);
+    true
 }
 
 pub fn register_stopping(callback: StopCallback) {
