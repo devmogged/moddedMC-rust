@@ -1,4 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+};
 
 use glob::Pattern;
 use regex::Regex;
@@ -63,11 +66,22 @@ pub struct Allow {
     pub line: usize,
 }
 
+/// A file copied into the isolated world before the server first starts.
+pub struct WorldFile {
+    /// Relative to the scenario file until the runner resolves it.
+    pub source: PathBuf,
+    /// Relative to the world directory.
+    pub dest: PathBuf,
+}
+
+const MAX_WORLD_FILES: usize = 16;
+
 pub struct Scenario {
     pub seed: i64,
     pub area: Area,
     pub properties: BTreeMap<String, String>,
     pub ids: BTreeMap<String, String>,
+    pub world_files: Vec<WorldFile>,
     pub steps: Vec<Step>,
     pub allows: Vec<Allow>,
 }
@@ -79,6 +93,7 @@ struct Parser {
     area: Option<Area>,
     properties: BTreeMap<String, String>,
     ids: BTreeMap<String, String>,
+    world_files: Vec<WorldFile>,
     explicit_rules: bool,
     started: bool,
     stopped: bool,
@@ -127,6 +142,7 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
         area: parser.area.ok_or("scenario requires an area")?,
         properties: parser.properties,
         ids: parser.ids,
+        world_files: parser.world_files,
         steps: parser.steps,
         allows: parser.allows,
     })
@@ -228,6 +244,24 @@ impl Parser {
                 }
                 self.ids.insert(subject.into(), reference.into());
             }
+            "world-file" if self.client_mode => {
+                let (source, dest) = split(rest);
+                let dest = relative_path(dest).ok_or(
+                    "world-file requires a source and a relative destination inside the world",
+                )?;
+                if source.is_empty()
+                    || self.world_files.len() == MAX_WORLD_FILES
+                    || self.world_files.iter().any(|file| file.dest == dest)
+                {
+                    return Err(format!(
+                        "world-file needs a source, a unique destination and at most {MAX_WORLD_FILES} files"
+                    ));
+                }
+                self.world_files.push(WorldFile {
+                    source: source.into(),
+                    dest,
+                });
+            }
             "properties" => {
                 let (key, value) = rest
                     .split_once('=')
@@ -294,7 +328,11 @@ fn client_action(rest: &str, server_ticks: u32) -> Result<ClientAction, String> 
     if object.contains_key("token") {
         return Err("client authentication is managed by the harness".into());
     }
-    let default_timeout = if matches!(command, "join" | "reconnect" | "wait_resource_pack") {
+    // Terrain-ready captures on a cold client routinely take longer than 10 s.
+    let default_timeout = if matches!(
+        command,
+        "join" | "reconnect" | "wait_resource_pack" | "camera" | "wait_chunks" | "screenshot"
+    ) {
         60_000
     } else {
         10_000
@@ -310,7 +348,12 @@ fn client_action(rest: &str, server_ticks: u32) -> Result<ClientAction, String> 
     if command == "join" && !object.is_empty() {
         return Err("join uses the isolated server address supplied by the harness".into());
     }
-    if server_ticks != 0 && matches!(command, "join" | "reconnect" | "teleport" | "assert_result") {
+    if server_ticks != 0
+        && matches!(
+            command,
+            "join" | "reconnect" | "teleport" | "camera" | "assert_result"
+        )
+    {
         return Err("this harness command cannot use client-step".into());
     }
     Ok(ClientAction {
@@ -540,6 +583,22 @@ fn probe(rest: &str) -> Result<String, String> {
     Ok(text)
 }
 
+/// A `/`-separated path of plain names that cannot leave the directory it is joined to.
+fn relative_path(text: &str) -> Option<PathBuf> {
+    let parts = text.split('/').collect::<Vec<_>>();
+    parts
+        .iter()
+        .all(|part| {
+            !part.is_empty()
+                && *part != "."
+                && *part != ".."
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+        })
+        .then(|| parts.iter().collect())
+}
+
 fn split(text: &str) -> (&str, &str) {
     text.split_once(char::is_whitespace)
         .map_or((text, ""), |(first, rest)| (first, rest.trim()))
@@ -624,5 +683,31 @@ mod client_tests {
     fn client_scenarios_accept_utf8_bom() {
         let source = "\u{feff}area 0 -64 0 0 319 0\nstart\ncmd setblock 0 64 0 minecraft:stone\nclient join\nclient assert_model {\"pos\":[0,64,0],\"expected\":\"minecraft:block/stone\"}\nstop\n";
         assert!(parse_client(source).is_ok());
+    }
+
+    #[test]
+    fn world_files_stay_inside_the_world() {
+        let scenario = |line: &str| {
+            format!(
+                "{line}\narea 0 -64 0 0 319 0\nstart\nclient join\nclient assert_model {{\"pos\":[0,64,0],\"expected\":\"minecraft:block/stone\"}}\nstop\n"
+            )
+        };
+        let parsed = parse_client(&scenario(
+            "world-file ../fixtures/seed.dat moddedmc/registry.dat",
+        ));
+        assert!(parsed.is_ok_and(|s| s.world_files[0].dest.ends_with("registry.dat")));
+        for dest in [
+            "../registry.dat",
+            "/registry.dat",
+            "moddedmc//registry.dat",
+            "a\\b",
+        ] {
+            let source = scenario(&format!("world-file ../fixtures/seed.dat {dest}"));
+            assert!(parse_client(&source).is_err(), "{dest} must be rejected");
+        }
+        let headless = "area 0 -64 0 0 319 0\nstart\nprobe time query gametime\nstop\n";
+        assert!(parse(headless).is_ok());
+        let headless = format!("world-file ../fixtures/seed.dat registry.dat\n{headless}");
+        assert!(parse(&headless).is_err(), "world-file is client-only");
     }
 }

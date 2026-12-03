@@ -278,24 +278,10 @@ impl Run<'_> {
                 args = json!({"host":"127.0.0.1","port":server.port});
                 "join"
             }
-            "teleport" => {
-                let position = args["pos"]
-                    .as_array()
-                    .filter(|pos| pos.len() == 3)
-                    .ok_or("teleport requires three coordinates")?;
-                let coords = position
-                    .iter()
-                    .map(|value| {
-                        value
-                            .as_f64()
-                            .filter(|n| n.is_finite())
-                            .ok_or("invalid teleport coordinate")
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
-                let output = server.command(&format!(
-                    "tp {USERNAME} {} {} {}",
-                    coords[0], coords[1], coords[2]
-                ))?;
+            // Both are composites: the server moves the player, the client waits for it.
+            "teleport" | "camera" => {
+                let camera = action.command == "camera";
+                let output = server.command(&teleport_command(&args, camera)?)?;
                 if output.is_empty() || rejection(&output) {
                     return Ok((
                         Status::Fail,
@@ -303,7 +289,7 @@ impl Run<'_> {
                         Some("server rejected teleport".into()),
                     ));
                 }
-                "wait_position"
+                if camera { "camera" } else { "wait_position" }
             }
             command => command,
         };
@@ -342,6 +328,33 @@ impl Run<'_> {
     }
 }
 
+/// The console teleport for the run's offline player, with the camera's exact rotation.
+fn teleport_command(args: &Value, camera: bool) -> Result<String, String> {
+    let number = |value: &Value, error: &str| {
+        value
+            .as_f64()
+            .filter(|n| n.is_finite())
+            .ok_or_else(|| error.to_owned())
+    };
+    let pos = args["pos"]
+        .as_array()
+        .filter(|pos| pos.len() == 3)
+        .ok_or("teleport and camera require three coordinates")?
+        .iter()
+        .map(|value| number(value, "invalid teleport coordinate"))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut command = format!("tp {USERNAME} {} {} {}", pos[0], pos[1], pos[2]);
+    if camera {
+        let yaw = number(&args["yaw"], "camera requires a finite yaw")?;
+        let pitch = number(&args["pitch"], "camera requires a finite pitch")?;
+        if !(-90.0..=90.0).contains(&pitch) {
+            return Err("camera pitch must be between -90 and 90".into());
+        }
+        command = format!("{command} {yaw} {pitch}");
+    }
+    Ok(command)
+}
+
 fn advance(server: &mut Server, elapsed: &mut u64, count: u32) -> Result<(), String> {
     server.verify_clock(*elapsed)?;
     server.begin_step(count)?;
@@ -371,9 +384,44 @@ fn record_metrics(metrics: &mut Metrics, command: &str, reply: &Reply) {
     }
 }
 
+const MAX_WORLD_FILE_BYTES: u64 = 64 << 20;
+
+/// Fixtures may only come from the directory above the scenario's (the repository's `tests/`).
+fn resolve_world_files(path: &Path, scenario: &mut Scenario) -> Result<(), String> {
+    if scenario.world_files.is_empty() {
+        return Ok(());
+    }
+    let canonical = |path: &Path| {
+        path.canonicalize()
+            .map_err(|error| format!("{}: {error}", path.display()))
+    };
+    let scenario_dir = canonical(path)?
+        .parent()
+        .map(Path::to_path_buf)
+        .ok_or("scenario has no directory")?;
+    let root = scenario_dir
+        .parent()
+        .ok_or("world-file needs the scenario inside a tests directory")?;
+    for file in &mut scenario.world_files {
+        let source = canonical(&scenario_dir.join(&file.source))?;
+        let metadata = fs::metadata(&source).map_err(|error| error.to_string())?;
+        if !source.starts_with(root) || !metadata.is_file() || metadata.len() > MAX_WORLD_FILE_BYTES
+        {
+            return Err(format!(
+                "world-file {} must be a file of at most 64 MiB under {}",
+                file.source.display(),
+                root.display()
+            ));
+        }
+        file.source = source;
+    }
+    Ok(())
+}
+
 pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
     let source = fs::read_to_string(path).map_err(|error| error.to_string())?;
-    let scenario = scenario::parse_client(&source)?;
+    let mut scenario = scenario::parse_client(&source)?;
+    resolve_world_files(path, &mut scenario)?;
     let artifacts = RunArtifacts::new(path, &options.target, &options.cache)?;
     let mut report = ClientReport::new(path.to_path_buf(), artifacts.directory.clone());
     let slot = ClientSlot::acquire();
