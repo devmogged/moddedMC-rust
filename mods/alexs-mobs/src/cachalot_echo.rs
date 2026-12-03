@@ -300,34 +300,67 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
+// AMItemRegistry.java:134; ItemFuel.java:10-16.
+fn ambergris_defaults() -> super::MobNbt {
+    use fastnbt::Value;
+    super::MobNbt::from([
+        ("id".into(), Value::String("minecraft:paper".into())),
+        (
+            "components".into(),
+            Value::Compound(super::MobNbt::from([(
+                "minecraft:cooking_fuel".into(),
+                Value::Compound(super::MobNbt::from([(
+                    "burn_time".into(),
+                    Value::Int(12800),
+                )])),
+            )])),
+        ),
+    ])
+}
+
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let items = items::require().map_err(missing)?;
     // Tooth is already registered by pack6_ingredients.
-    for (id, display_name, model) in [
-        (
-            "alexsmobs:ambergris",
-            "Ambergris",
-            "minecraft:item/clay_ball",
-        ),
-        (ITEM, "Echolocator", "minecraft:item/compass"),
-    ] {
-        items.add_item(
-            reg,
-            &Item {
-                id,
-                display_name,
-                carrier: "minecraft:paper",
-                model,
-            },
-        )?;
-    }
+    items::require_defaults().map_err(missing)?.add_item(
+        reg,
+        &Item {
+            id: "alexsmobs:ambergris",
+            display_name: "Ambergris",
+            carrier: "minecraft:paper",
+            model: "minecraft:item/clay_ball",
+        },
+        &fastnbt::to_bytes(&ambergris_defaults())
+            .map_err(|_| RegistrationError::InvalidDefinition)?,
+    )?;
+    items.add_item(
+        reg,
+        &Item {
+            id: ITEM,
+            display_name: "Echolocator",
+            carrier: "minecraft:paper",
+            model: "minecraft:item/compass",
+        },
+    )?;
     items.item_durability(reg, ITEM, 100)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ambergris_is_release_fuel_without_a_container_remainder() {
+        use fastnbt::Value;
+        let data = ambergris_defaults();
+        let Value::Compound(components) = &data["components"] else {
+            panic!("components")
+        };
+        let Value::Compound(fuel) = &components["minecraft:cooking_fuel"] else {
+            panic!("fuel")
+        };
+        assert_eq!(fuel["burn_time"], Value::Int(12800));
+        assert_eq!(components.len(), 1);
+    }
     #[test]
     fn actor_payload_distinguishes_player_and_whale_echoes() {
         let mut echo = Echo {
