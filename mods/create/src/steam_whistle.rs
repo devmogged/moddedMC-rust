@@ -489,8 +489,7 @@ pub(crate) struct Whistle {
     rim: ModelDisplay,
     last_pose: Option<(u8, u8, i32)>,
     animation: f32,
-    last_sound: Option<(u8, i32)>,
-    next_sound: u64,
+    last_sound: Option<(i32, u8, i32)>,
 }
 
 pub(crate) fn collect(
@@ -569,7 +568,7 @@ const WHISTLE_SOUNDS: [&str; 3] = [
     "create:whistle",
     "create:whistle_low",
 ];
-const SAMPLE_DURATION_TICKS: f32 = 60.0;
+const UNTIL_EMITTER_STOPS: u32 = i32::MAX as u32;
 const MOUTHS: [&str; 3] = [
     "create:moddedmc/parts/steam_whistle/small_mouth",
     "create:moddedmc/parts/steam_whistle/medium_mouth",
@@ -583,6 +582,11 @@ const RIMS: [&str; 3] = [
 
 impl Whistle {
     fn clear(&mut self, world: World<'_>) {
+        if let Some((entity, size, _)) = self.last_sound.take()
+            && let Some(effects) = EFFECTS.get()
+        {
+            effects.stop_entity_audio(world, entity, WHISTLE_SOUNDS[usize::from(size)]);
+        }
         self.mouth.clear(world);
         self.rim.clear(world);
     }
@@ -596,27 +600,46 @@ impl Whistle {
         time: u64,
         sounding: bool,
     ) {
-        let sound = sounding.then_some((block.size, pitch));
-        let new_sound = self.last_sound != sound;
-        let steam_started = self.last_sound.is_none_or(|(size, _)| size != block.size);
-        if new_sound {
-            // The client stops the old entity-bound sound as soon as its emitter is removed.
-            self.mouth.clear(world);
-            self.last_pose = None;
-            self.last_sound = sound;
-            self.next_sound = time;
-        }
-        let old_mouth = self.mouth.entity_id();
         self.display(world, pos, block, pitch, time, sounding);
-        if self.mouth.entity_id() != old_mouth {
-            self.next_sound = time;
+        let Some(effects) = EFFECTS.get() else {
+            return;
+        };
+        let sound = self
+            .mouth
+            .entity_id()
+            .filter(|_| sounding)
+            .map(|entity| (entity, block.size, pitch));
+        let previous = self.last_sound;
+        if let Some((entity, size, _)) = previous
+            && sound
+                .is_none_or(|(new_entity, new_size, _)| new_entity != entity || new_size != size)
+        {
+            effects.stop_entity_audio(world, entity, WHISTLE_SOUNDS[usize::from(size)]);
+            self.last_sound = None;
         }
-
-        let (Some((size, pitch)), Some(effects)) = (sound, EFFECTS.get()) else {
+        let Some((entity, size, pitch)) = sound else {
             return;
         };
         let frequency = 2.0f32.powf(-(pitch as f32) / OCTAVE);
-        if new_sound {
+        if self.last_sound != sound {
+            if !effects.start_entity_audio(
+                world,
+                entity,
+                WHISTLE_SOUNDS[usize::from(size)],
+                SOUND_RECORDS,
+                1.0,
+                frequency,
+                UNTIL_EMITTER_STOPS,
+                true,
+            ) {
+                return;
+            }
+            self.last_sound = sound;
+        }
+        let steam_started = previous.is_none_or(|(previous_entity, previous_size, _)| {
+            previous_entity != entity || previous_size != size
+        });
+        if steam_started {
             effects.play_sound(
                 world,
                 [pos.x, pos.y, pos.z].map(|axis| f64::from(axis) + 0.5),
@@ -639,20 +662,6 @@ impl Whistle {
                 f64::from(pos.z) + 0.5 - z * outlet,
             ];
             steam_jet(world, position, [-x * 1.5, 1.0, -z * 1.5]);
-        }
-        if time >= self.next_sound
-            && self.mouth.entity_id().is_some_and(|entity| {
-                effects.play_entity_sound(
-                    world,
-                    entity,
-                    WHISTLE_SOUNDS[usize::from(size)],
-                    SOUND_RECORDS,
-                    1.0,
-                    frequency,
-                )
-            })
-        {
-            self.next_sound = time + (SAMPLE_DURATION_TICKS / frequency).round() as u64;
         }
     }
 
