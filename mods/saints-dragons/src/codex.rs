@@ -10,8 +10,11 @@ use std::{
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Menu, MenuButton, Player, RegistrationError, Registry,
-    content::World,
-    entities::Entity,
+    content::{
+        World,
+        loaded_worlds::{self, LoadedWorlds},
+    },
+    entities::{ENTITY_ALIVE, Entity},
     interaction::{UseItem, UseMob, UseResult},
     items::{Item, ItemDefaults},
     saved_data::{self, Key, SavedData},
@@ -23,6 +26,7 @@ use crate::{ENTITIES, MOBS, allies, appearance::Appearance, binders, eggs, roste
 pub const ID: &str = "saintsdragons:draconic_codex";
 pub const NAME: &str = "Draconic Codex";
 static SAVES: OnceLock<SavedData> = OnceLock::new();
+static WORLDS: OnceLock<LoadedWorlds> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
 static RECORDS: Mutex<()> = Mutex::new(());
 const ACTION: &str = "saintsdragons:codex/";
@@ -76,7 +80,18 @@ fn full_hunger() -> i32 {
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = SAVES.set(saved_data::require()?);
+    let _ = WORLDS.set(loaded_worlds::require()?);
     Ok(())
+}
+
+/// Visit each loaded dimension without loading chunks. Saved data is already
+/// shared by all these worlds.
+pub fn loaded_worlds(mut visit: impl for<'world> FnMut(World<'world>)) {
+    if let Some(worlds) = WORLDS.get() {
+        for dimension in moddedmc_api::dimensions() {
+            let _ = worlds.with_world(dimension, &mut visit);
+        }
+    }
 }
 
 pub fn register(items: ItemDefaults, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -135,6 +150,9 @@ pub(crate) fn snapshot(
     let (owner, happiness) = taming::codex_stats(dragon)?;
     let (current, max) = mobs.health(dragon)?;
     let view = dragon.view()?;
+    if current <= 0.0 || dragon.flags() & ENTITY_ALIVE == 0 {
+        return None;
+    }
     let species = roster::names().find(|(id, _)| *id == kind)?.1;
     let name = bound_name
         .map(str::to_owned)
@@ -185,20 +203,93 @@ fn store_record(world: World<'_>, record: Record, insert: bool) {
     let Some(mut records) = records(world) else {
         return;
     };
+    if upsert(&mut records, record, insert) {
+        write(world, &records);
+    }
+}
+
+fn upsert(records: &mut Vec<Record>, record: Record, insert: bool) -> bool {
     if let Some(old) = records
         .iter_mut()
         .find(|old| old.owner == record.owner && old.dragon == record.dragon)
     {
         if *old == record {
-            return;
+            return false;
         }
         *old = record;
     } else if insert {
         records.push(record);
     } else {
+        return false;
+    }
+    true
+}
+
+/// Refresh tracked dragons periodically while loaded, preserving their last
+/// snapshot when the chunk unloads. Taming, hatching and binder transitions
+/// register immediately through remember/remember_record.
+pub fn track(world: World<'_>, dragon: Entity<'_>, first: bool) {
+    if !first && !(moddedmc_api::tick_count().wrapping_add(dragon.id() as u64)).is_multiple_of(100)
+    {
         return;
     }
-    write(world, &records);
+    if let Some(record) = snapshot(world, dragon, None) {
+        store_record(world, record, first);
+    }
+}
+
+/// Java's codex request discovers all loaded owned dragons, including ones
+/// absent from the saved list. Never discard an entry merely because its
+/// entity is unloaded or in a binder.
+fn refresh_owned(world: World<'_>, owner: [u8; 16]) -> Option<Vec<Record>> {
+    let entities = ENTITIES.get()?;
+    let mobs = MOBS.get()?;
+    let mut live = Vec::new();
+    let mut dead = Vec::new();
+    loaded_worlds(|level| {
+        for id in entities.entities_matching(level, [-30_000_000.0; 3], [30_000_000.0; 3], -1, 0) {
+            let _ = entities.with_entity(level, id, |dragon| {
+                if !mobs
+                    .kind(dragon)
+                    .is_some_and(|kind| kind.starts_with("saintsdragons:"))
+                    || !taming::codex_stats(dragon).is_some_and(|(id, _)| id == owner)
+                {
+                    return;
+                }
+                if let Some(record) = snapshot(level, dragon, None) {
+                    live.push(record);
+                } else if mobs.health(dragon).is_some_and(|(health, _)| health <= 0.0)
+                    && let Some(uuid) = mobs.uuid(dragon)
+                {
+                    dead.push(uuid);
+                }
+            });
+        }
+    });
+    let _guard = RECORDS.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut entries = records(world)?;
+    let mut changed = false;
+    for record in live {
+        changed |= upsert(&mut entries, record, true);
+    }
+    for dragon in dead {
+        let before = entries.len();
+        retain_other_records(&mut entries, owner, dragon);
+        changed |= before != entries.len();
+    }
+    if changed {
+        write(world, &entries);
+    }
+    Some(owned_records(entries, owner))
+}
+
+fn owned_records(entries: Vec<Record>, owner: [u8; 16]) -> Vec<Record> {
+    let mut owned: Vec<_> = entries
+        .into_iter()
+        .filter(|record| record.owner == owner)
+        .collect();
+    owned.sort_by_key(|record| record.name.to_lowercase());
+    owned
 }
 
 pub fn remove(world: World<'_>, dragon: Entity<'_>) {
@@ -257,9 +348,7 @@ fn button(label: String, nonce: u64, operation: &str, index: usize) -> MenuButto
 }
 
 fn show(world: World<'_>, viewer: Entity<'_>, selected: Option<Entity<'_>>) -> UseResult {
-    let (Some(player), Some(mobs), Some(entities)) =
-        (viewer.as_player(), MOBS.get(), ENTITIES.get())
-    else {
+    let (Some(player), Some(mobs)) = (viewer.as_player(), MOBS.get()) else {
         return UseResult::Fail;
     };
     let Some(owner) = mobs.uuid(viewer) else {
@@ -271,28 +360,9 @@ fn show(world: World<'_>, viewer: Entity<'_>, selected: Option<Entity<'_>>) -> U
             remember(world, mob, None);
             mobs.uuid(mob)
         });
-    let Some(records) = records(world) else {
+    let Some(mut owned) = refresh_owned(world, owner) else {
         return UseResult::Fail;
     };
-    let mut owned: Vec<_> = records
-        .into_iter()
-        .filter(|record| record.owner == owner)
-        .collect();
-    for record in &mut owned {
-        if record.bound {
-            continue;
-        }
-        if let Some(Some(current)) =
-            entities.with_entity_uuid(world, record.dragon, |level, dragon| {
-                snapshot(level, dragon, None)
-            })
-            && current.owner == owner
-        {
-            store_record(world, current.clone(), false);
-            *record = current;
-        }
-    }
-    owned.sort_by_key(|record| record.name.to_lowercase());
     owned.truncate(128);
     let mut lines = Vec::new();
     for record in owned.iter().take(24) {
@@ -911,24 +981,7 @@ mod tests {
 
     #[test]
     fn removing_a_record_preserves_other_owners_and_dragons() {
-        let record = Record {
-            owner: [0; 16],
-            dragon: [1; 16],
-            name: "Ember".into(),
-            species: "Cindervane".into(),
-            health: [80.0, 80.0],
-            armor: None,
-            hunger: 100,
-            happiness: 100,
-            coating: "default".into(),
-            young: false,
-            female: Some(true),
-            biome: None,
-            brushing: None,
-            dimension: "minecraft:overworld".into(),
-            position: [0; 3],
-            bound: true,
-        };
+        let record = fixture_record();
         let mut entries = vec![
             record.clone(),
             Record {
@@ -945,5 +998,73 @@ mod tests {
         assert_eq!(entries[0].owner, [2; 16]);
         assert_eq!(entries[1].dragon, [3; 16]);
         assert!(ecology_text("Cindervane").contains("carriers"));
+    }
+
+    fn fixture_record() -> Record {
+        Record {
+            owner: [0; 16],
+            dragon: [1; 16],
+            name: "Ember".into(),
+            species: "Cindervane".into(),
+            health: [80.0, 80.0],
+            armor: None,
+            hunger: 100,
+            happiness: 100,
+            coating: "default".into(),
+            young: false,
+            female: Some(true),
+            biome: None,
+            brushing: None,
+            dimension: "minecraft:overworld".into(),
+            position: [0; 3],
+            bound: true,
+        }
+    }
+
+    #[test]
+    fn moving_between_dimensions_updates_the_same_record() {
+        let original = fixture_record();
+        let mut entries = vec![original.clone()];
+        let moved = Record {
+            dimension: "minecraft:the_nether".into(),
+            position: [45, 70, -8],
+            bound: false,
+            ..original
+        };
+        assert!(upsert(&mut entries, moved.clone(), false));
+        assert!(!upsert(&mut entries, moved.clone(), true));
+        assert_eq!(entries.len(), 1);
+        assert!(entries[0] == moved);
+        retain_other_records(&mut entries, moved.owner, moved.dragon);
+        assert!(entries.is_empty());
+        assert!(!upsert(&mut entries, moved, false));
+    }
+
+    #[test]
+    fn owner_listing_includes_unloaded_and_bound_dragons_across_dimensions() {
+        let record = fixture_record();
+        let mut entries = vec![
+            record.clone(),
+            Record {
+                owner: [2; 16],
+                ..record.clone()
+            },
+        ];
+        assert!(upsert(
+            &mut entries,
+            Record {
+                dragon: [3; 16],
+                name: "Ash".into(),
+                dimension: "minecraft:the_end".into(),
+                bound: false,
+                ..record
+            },
+            true
+        ));
+        let owned = owned_records(entries, [0; 16]);
+        assert_eq!(owned.len(), 2);
+        assert_eq!(owned[0].dimension, "minecraft:the_end");
+        assert_eq!(owned[1].dimension, "minecraft:overworld");
+        assert!(owned[1].bound);
     }
 }
