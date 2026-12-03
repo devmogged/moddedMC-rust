@@ -142,13 +142,12 @@ impl Formation {
         let index = (0..)
             .find(|index| self.slots.values().all(|slot| slot.index != *index))
             .unwrap();
-        let slot = self.slots.entry(id).or_insert(Slot {
+        self.slots.entry(id).or_insert(Slot {
             index,
             catch_up: false,
             velocity: [0.0; 3],
             updated: now.saturating_sub(UPDATE),
-        });
-        slot
+        })
     }
 }
 
