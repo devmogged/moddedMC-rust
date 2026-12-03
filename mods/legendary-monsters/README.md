@@ -222,13 +222,13 @@ It keeps its original 3.5-block reach, initial nine-tick windup and later
 survives world reload without serializing transient world-local entity IDs. It ignores
 arrow, trident, fire-in-block and fall damage. The source loot is one to three
 Infected Chorus Fruits. That fruit is consumable with the correct five
-nutrition, 0.2 saturation modifier and 1.6-second use time; it does not apply
-the original custom `ChorusInfection` (160 ticks) yet. Chorusling's attack also
-needs that original infection for 60 ticks on unblocked victims, plus the
-40-tick shield cooldown. The native attack now attempts to apply the correctly
-named 60-tick infection after a successful unblocked hit; the vanilla entity
-interface will return false until the shared host registers that custom status
-effect. Accurate shield state/cooldowns require a generic host extension.
+nutrition, 0.2 saturation modifier and 1.6-second use time; applying the
+original custom `ChorusInfection` (160 ticks) on consumption needs #1025.
+Chorusling's attack now applies the registered harmful infection for 60 ticks.
+The released effect overrides `applyEffectTick` but not the inherited scheduling
+predicate, so its random damage/teleport helper is not called by ordinary effect
+ticks. Accurate shield state and the 40-tick shield cooldown still require a
+generic host extension.
 The source `chorusling_attack` sound is now sent to nearby stock clients once
 on entering each nine-tick swing window; audible playback requires the owner's
 original licensed sound assets. The original attack also deals **8** damage
@@ -700,6 +700,19 @@ all four crafting outputs and inputs, slot-specific attributes and
 carried/worn effect controls, no invented night vision, preservation
 of unrelated effects, and restart persistence. The independent release
 artifact audit passed with 107 recipes and 74 standalone model paths.
+
+## Chorus Infection (2026-12-03)
+
+The fresh/restart scenario `legendary-monsters-chorus-infection.txt` passed
+in `run/w9-legendary-chorus-infection-v2` on server `c08190672687`, using
+the debug package (712591 bytes, SHA-256
+`F87363E665C500AB1880D353F4C663E191E55119CADF314B95B47B8A45CAC987`).
+A real Chorusling strike applied the registered effect, which expired after
+the attacker was removed. A separate long-duration instance preserved the
+target's health and position, survived restart and was removed by effect clear.
+The first scenario incorrectly required a serialized zero amplifier and used
+the effect command, which does not resolve this custom ID; v2 uses native NBT
+and the actual attack. Custom client icon and fruit completion remain open.
 
 ## Rights
 

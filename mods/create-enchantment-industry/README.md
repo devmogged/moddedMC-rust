@@ -33,6 +33,28 @@ XP per nugget. Sneaking selects one nugget instead of the entire stack.
 The host owns orb subdivision and motion; exact release trajectories and
 live nugget pickup still require acceptance testing.
 
+## Classic Blaze Enchanter (Fabric 2.5.4)
+
+The block is registered in all 16 directional heat states, but the release
+disables its interactions by default. To enable it, set
+`{"classicBlazeEnchanter":true}` in the server's
+`config/create-enchantment-industry/classic.json` before startup. The same
+file accepts the release's normal/super cost coefficient keys and
+`classicBlazeEnchanterSuperEnchantingCurseLevelDroppingRate`.
+
+Set a filled ordinary or super enchanting template on the ghost filter.
+Compatible equipment can enter by hand, direct belt input or Mechanical Arm.
+The machine chooses one eligible weighted upgrade per 200-tick operation,
+reserves its exact result and cost across saves, and debits the XP on completion.
+The input remains unavailable to arms until no eligible upgrades remain.
+Its two tanks share the Blaze machines' bottom pipe endpoint.
+
+Ordinary processing, disabled-default behavior, direct belt input and arm
+extraction passed headless restart scenarios. Covered super processing has
+unit coverage; exposed lightning, automatic belt-funnel/neighbor output,
+nondefault tank capacity, the dependency-gated smithing recipe, advancement,
+sounds, renderer and exact client feedback are still outstanding.
+
 ## Printer (Fabric 2.5.4)
 
 Create exposes the printer's existing single 4,000 mB tank on UP and all

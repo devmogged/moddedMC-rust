@@ -213,6 +213,7 @@ impl Mod for LegendaryMonsters {
         let _ = INTERACTION.set(interaction);
         let effects = moddedmc_api::effects::require()?;
         effects.require_effect_flags()?;
+        effects.require_custom_effects()?;
         let _ = EFFECTS.set(effects);
         Ok(())
     }
@@ -233,6 +234,7 @@ impl Mod for LegendaryMonsters {
         let defaults = DEFAULTS.get().ok_or(RegistrationError::InvalidDefinition)?;
         flavor::register(*defaults, registry)?;
         annihilation_bottle::register(*defaults, registry)?;
+        wilds::register_effects(registry)?;
         wilds::register_food(*defaults, registry)?;
         for &(id, display_name, carrier) in EPIC_MATERIALS {
             defaults.add_item(

@@ -369,9 +369,13 @@ card to test connectivity, redstone and restart independently of paid held-item
 installation. With the staged-hand CAS fix (#614), the survival scenario also
 binds, installs and retrieves the exact card, deposits items across the bridge,
 and verifies remote access after restart.
-The native world handle cannot look up another dimension, so interdimensional
-links remain unsupported. Original block status models and menu layout require
-client verification.
+The Transmitter exposes the release's inactive, error and active block states,
+recomputed on its scheduled tick from redstone, controller power and live
+receiver membership. Old facing-only states remain readable and normalize on
+load/tick. The stock models use lapis, redstone and emerald placeholders; the
+released artwork and menu layout still need client verification. Scoped
+loaded-world access exists, but interdimensional links remain unsupported
+until storage participants can be transacted across dimensions (#598, #541).
 
 The Constructor has persistent nine-slot item ghost filters, three scheduling
 modes (default, round robin and random), redstone settings, paid speed, stack
@@ -382,9 +386,17 @@ autocrafting calculator without duplicating an active request. The round-robin
 cursor persists across restart. The native item-drop path restores the guarded
 cell preimage if spawning fails, but cannot make world entity creation and
 storage changes crash-atomic. External sources are refused until their
-ownership can be transferred safely. Block placement, fluid placement,
-fireworks, export-status indicators and the released random dispense spread
-are still pending.
+ownership can be transferred safely. Drop position and triangular velocity
+follow the released vanilla dispenser behavior for all six directions, with
+an independent deterministic random stream per work tick. Block placement,
+fluid placement and fireworks are still pending. Constructor task results
+have separate stock-menu indicators for resource missing, autocrafting started
+or already running, and autocrafting missing resources. Only attempted filters
+change their last result; unchanged compact filter indices retain it, while
+block replacement and restart reset it. The status is refreshed on menu open
+and configuration actions. Live updates while the ghost editor stays open
+need managed-menu cursor actions (#362); the original sprite placement also
+remains a graphical client parity task.
 
 ## Current boundaries
 
@@ -560,8 +572,13 @@ stored FE across restart. Creative Controllers supply infinite energy; the
 non-energy gameplay scenarios use them so they do not depend on an FE source.
 Near depletion the native implementation allocates the current balance in
 coordinate order rather than reproducing Java's per-node tick order and
-20-tick activeness hysteresis. Controller item energy on mining/placement,
-energy-aware block rendering, and exact activeness timing remain unimplemented.
+20-tick activeness hysteresis. Both Controller blocks publish the released
+`energy_type` states (off below 1%, nearly off from 1%, nearly on from 30%,
+on from 40%), updated once per second with the current topology. The legacy
+directional state IDs remain registered and normalize without changing charge.
+Stock clients use distinct vanilla placeholder models for these states.
+Controller item energy on mining/placement, original artwork and exact
+activeness timing remain unimplemented.
 
 Also, **atomic live transfers are not crash durability**. The host's new
 transfer operation protects physical slot moves during a running session.

@@ -1,0 +1,59 @@
+# A disconnected load-free Controller retains energy while exposing the four
+# released display thresholds. Old directional states migrate in place.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1022 100 1022 1034 105 1034 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:controller[facing=west]
+await Changed the block
+await-cmd 5 Test passed && execute if block 1025 100 1025 refinedstorage:controller[energy_type=off]
+cmd data merge block 1025 100 1025 {stored:9L}
+await Modified block data
+wait 1.5
+await-cmd 5 Test passed && execute if block 1025 100 1025 refinedstorage:controller[energy_type=off]
+cmd data merge block 1025 100 1025 {stored:10L}
+await Modified block data
+await-cmd 5 Test passed && execute if block 1025 100 1025 refinedstorage:controller[energy_type=nearly_off]
+cmd data merge block 1025 100 1025 {stored:299L}
+await Modified block data
+wait 1.5
+await-cmd 5 Test passed && execute if block 1025 100 1025 refinedstorage:controller[energy_type=nearly_off]
+cmd data merge block 1025 100 1025 {stored:300L}
+await Modified block data
+await-cmd 5 Test passed && execute if block 1025 100 1025 refinedstorage:controller[energy_type=nearly_on]
+cmd data merge block 1025 100 1025 {stored:399L}
+await Modified block data
+wait 1.5
+await-cmd 5 Test passed && execute if block 1025 100 1025 refinedstorage:controller[energy_type=nearly_on]
+cmd data merge block 1025 100 1025 {stored:400L}
+await Modified block data
+await-cmd 5 Test passed && execute if block 1025 100 1025 refinedstorage:controller[energy_type=on]
+cmd setblock 1026 100 1025 refinedstorage:creative_controller
+await Changed the block
+await-cmd 5 Test passed && execute if block 1025 100 1025 refinedstorage:controller[energy_type=off]
+cmd setblock 1026 100 1025 minecraft:air
+await Changed the block
+await-cmd 5 Test passed && execute if block 1025 100 1025 refinedstorage:controller[energy_type=on]
+cmd setblock 1030 100 1025 refinedstorage:creative_controller
+await Changed the block
+await-cmd 5 Test passed && execute if block 1030 100 1025 refinedstorage:creative_controller[energy_type=on]
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+await-cmd 5 following block data: 400L$ && data get block 1025 100 1025 stored
+await-cmd 5 Test passed && execute if block 1025 100 1025 refinedstorage:controller[energy_type=on]
+await-cmd 5 Test passed && execute if block 1030 100 1025 refinedstorage:creative_controller[energy_type=on]
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

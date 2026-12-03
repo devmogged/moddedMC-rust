@@ -468,6 +468,11 @@ pub fn insert(
     item: &TransportedItemStack,
     simulate: bool,
 ) -> i32 {
+    if let Some(accepted) =
+        crate::portable_storage::insert(world, kinetics, pos, &item.item, simulate)
+    {
+        return accepted;
+    }
     if crate::creative_crate::is_at(world, pos) {
         return crate::creative_crate::insert(&item.item);
     }
@@ -527,6 +532,9 @@ fn extract_custom(
     accepts: Option<&dyn Fn(&Value) -> bool>,
 ) -> Option<Value> {
     let pos = crate::belt_tunnel::item_target(kinetics, pos);
+    if kinetics.portable_interfaces.storage_at(pos) {
+        return crate::portable_storage::extract(world, kinetics, pos, amount, simulate, accepts);
+    }
     if crate::creative_crate::is_at(world, pos) {
         return crate::creative_crate::extract_batch(world, pos, amount, accepts);
     }

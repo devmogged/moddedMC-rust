@@ -1,4 +1,5 @@
 //! Fabric CEI 2.5.4 Blaze Enchanter fuel and directional heat states.
+use crate::{blaze_automation::Machine, classic_enchanting};
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -15,33 +16,38 @@ use std::{
 
 const ID: &str = "create_enchantment_industry:blaze_enchanter";
 const FORGER: &str = "create_enchantment_industry:blaze_forger";
+const CLASSIC: &str = "create_enchantment_industry:classic_blaze_enchanter";
 const XP: &str = "create_enchantment_industry:experience";
 const CAPACITY: u32 = 4000;
 const FACES: [&str; 4] = ["north", "east", "south", "west"];
 const HEATS: [&str; 4] = ["smouldering", "fading", "kindled", "seething"];
 type Tag = HashMap<String, Value>;
 static CONTENT: OnceLock<Content> = OnceLock::new();
-static STATES: OnceLock<HashMap<u32, (bool, usize, usize)>> = OnceLock::new();
+static STATES: OnceLock<HashMap<u32, (Machine, usize, usize)>> = OnceLock::new();
 static LOADED: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> = LazyLock::new(Mutex::default);
 
 fn properties(face: usize, heat: usize) -> String {
     format!("blaze={},facing={}", HEATS[heat], FACES[face])
 }
-fn state(forger: bool, face: usize, heat: usize) -> Option<u32> {
-    let id = if forger { FORGER } else { ID };
+pub(super) fn state(machine: Machine, face: usize, heat: usize) -> Option<u32> {
+    let id = match machine {
+        Machine::Enchanter => ID,
+        Machine::Forger => FORGER,
+        Machine::Classic => CLASSIC,
+    };
     CONTENT
         .get()?
         .state(&format!("{id}[{}]", properties(face, heat)))
 }
-fn kind(id: u32) -> Option<(bool, usize, usize)> {
+pub(super) fn kind(id: u32) -> Option<(Machine, usize, usize)> {
     STATES
         .get_or_init(|| {
-            [false, true]
+            [Machine::Enchanter, Machine::Forger, Machine::Classic]
                 .into_iter()
-                .flat_map(|forger| {
+                .flat_map(|machine| {
                     (0..4).flat_map(move |face| {
                         (0..4).filter_map(move |heat| {
-                            Some((state(forger, face, heat)?, (forger, face, heat)))
+                            Some((state(machine, face, heat)?, (machine, face, heat)))
                         })
                     })
                 })
@@ -54,11 +60,11 @@ pub fn is_state(id: u32) -> bool {
     kind(id).is_some()
 }
 pub fn is_forger(id: u32) -> bool {
-    kind(id).is_some_and(|(forger, _, _)| forger)
+    kind(id).is_some_and(|(machine, _, _)| machine == Machine::Forger)
 }
 pub fn place(ctx: Placement<'_>) -> Option<u32> {
     state(
-        is_forger(ctx.state),
+        kind(ctx.state)?.0,
         ((ctx.yaw / 90.).round() as i32).rem_euclid(4) as usize,
         0,
     )
@@ -69,6 +75,7 @@ pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     moddedmc_api::stacks::require()?
         .require_extension(moddedmc_api::stacks::StacksExtension::Component)?;
     moddedmc_api::player_transactions::require()?;
+    classic_enchanting::load_settings();
     let _ = CONTENT.set(c);
     Ok(())
 }
@@ -104,6 +111,11 @@ pub fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationEr
             "Blaze Forger",
             "create_enchantment_industry:item/blaze_forger",
         ),
+        (
+            CLASSIC,
+            "Classic Blaze Enchanter",
+            "create_enchantment_industry:item/classic_blaze_enchanter",
+        ),
     ] {
         c.add_block(
             reg,
@@ -125,6 +137,31 @@ pub fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationEr
                 map_color: None,
             },
         )?;
+        if id == CLASSIC && !classic_enchanting::enabled() {
+            continue;
+        }
+        let arm = moddedmc_api::services::create_arm_io::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        for properties in &props {
+            let selector = format!("{id}[{properties}]");
+            if !arm.declare_state(
+                &selector,
+                crate::blaze_automation::arm_insert,
+                crate::blaze_automation::propose_arm_extract,
+            ) {
+                return Err(RegistrationError::InvalidDefinition);
+            }
+            if id == CLASSIC {
+                let offer = if properties.starts_with("blaze=seething,") {
+                    classic_enchanting::direct_input::<true>
+                } else {
+                    classic_enchanting::direct_input::<false>
+                };
+                if !crate::drain_processing::declare_direct_input(&selector, offer) {
+                    return Err(RegistrationError::InvalidDefinition);
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -248,11 +285,73 @@ fn insert(amounts: &mut [u32; 2], index: usize, quantity: u32, partial: bool) ->
     amounts[index] += quantity.min(available);
     true
 }
+fn refuel(
+    data: &mut Tag,
+    current: usize,
+    creative_fuel: bool,
+    ordinary_fuel: Option<(usize, u32)>,
+    partial: bool,
+) -> Option<usize> {
+    let mut amounts = amounts(data)?;
+    let next = if creative_fuel {
+        let next = match current {
+            0 | 1 => 2,
+            2 => 3,
+            _ => 0,
+        };
+        if creative(data) && current == 2 {
+            data.insert("CreativeNormal".into(), Value::Byte(1));
+        }
+        data.insert("isCreative".into(), Value::Byte(1));
+        creative_tanks(data, &mut amounts, next, false);
+        next
+    } else {
+        if creative(data) {
+            return None;
+        }
+        let (index, quantity) = ordinary_fuel?;
+        if !insert(&mut amounts, index, quantity, partial) {
+            return None;
+        }
+        heat(amounts)
+    };
+    store(data, amounts)?;
+    Some(next)
+}
+
+pub(super) enum ArmFuel {
+    NotFuel,
+    Rejected,
+    Accepted {
+        heat: usize,
+        returned: Option<&'static str>,
+    },
+}
+
+/// Unlike hand fuelling, arm fuelling must accept the entire fuel value.
+pub(super) fn arm_fuel(data: &mut Tag, current: usize, id: &str, count: i32) -> ArmFuel {
+    let creative_fuel = id == "create:creative_blaze_cake";
+    let bucket = id == "create_enchantment_industry:experience_bucket";
+    let ordinary_fuel = if bucket { Some((0, 1000)) } else { fuel(id) };
+    if !creative_fuel && ordinary_fuel.is_none() {
+        return ArmFuel::NotFuel;
+    }
+    if count <= 0 || (bucket && count != 1) {
+        return ArmFuel::Rejected;
+    }
+    match refuel(data, current, creative_fuel, ordinary_fuel, false) {
+        Some(heat) => ArmFuel::Accepted {
+            heat,
+            returned: bucket.then_some("minecraft:bucket"),
+        },
+        None => ArmFuel::Rejected,
+    }
+}
 fn commit(world: World<'_>, pos: Pos, old: &EntitySnapshot, data: &Tag, heat: usize) -> bool {
-    let Some((forger, face, _)) = kind(old.state) else {
+    let Some((machine, face, _)) = kind(old.state) else {
         return false;
     };
-    let Some(target) = state(forger, face, heat) else {
+    let Some(target) = state(machine, face, heat) else {
         return false;
     };
     let Ok(bytes) = fastnbt::to_bytes(data) else {
@@ -265,15 +364,14 @@ fn commit(world: World<'_>, pos: Pos, old: &EntitySnapshot, data: &Tag, heat: us
     }
 }
 pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
-    let Some((forger, _, current)) = kind(ctx.state) else {
+    let Some((machine, _, current)) = kind(ctx.state) else {
         return BlockUseResult::Pass;
     };
+    if machine == Machine::Classic && !classic_enchanting::enabled() {
+        return BlockUseResult::Pass;
+    }
     if ctx.stack.count() == 0 {
-        return if forger {
-            crate::blaze_forger::interact(ctx)
-        } else {
-            crate::blaze_enchanting::interact(ctx, current)
-        };
+        return interact(machine, ctx, current);
     }
     let Some(stack) = ctx
         .stack
@@ -288,11 +386,7 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let creative_fuel = id == "create:creative_blaze_cake";
     let ordinary_fuel = fuel(id);
     if !creative_fuel && ordinary_fuel.is_none() {
-        return if forger {
-            crate::blaze_forger::interact(ctx)
-        } else {
-            crate::blaze_enchanting::interact(ctx, current)
-        };
+        return interact(machine, ctx, current);
     }
     let Some(old) = ctx
         .world
@@ -304,38 +398,27 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Ok(mut data) = fastnbt::from_bytes::<Tag>(&old.nbt) else {
         return BlockUseResult::Fail;
     };
-    let Some(mut amounts) = amounts(&data) else {
+    if amounts(&data).is_none() {
         return BlockUseResult::Fail;
+    }
+    let Some(next) = refuel(&mut data, current, creative_fuel, ordinary_fuel, true) else {
+        return BlockUseResult::Pass;
     };
-    let next = if creative_fuel {
-        let next = match current {
-            0 | 1 => 2,
-            2 => 3,
-            _ => 0,
-        };
-        if creative(&data) && current == 2 {
-            data.insert("CreativeNormal".into(), Value::Byte(1));
-        }
-        data.insert("isCreative".into(), Value::Byte(1));
-        creative_tanks(&mut data, &mut amounts, next, false);
-        next
-    } else {
-        if creative(&data) {
-            return BlockUseResult::Pass;
-        }
-        let (index, quantity) = ordinary_fuel.unwrap();
-        if !insert(&mut amounts, index, quantity, true) {
-            return BlockUseResult::Pass;
-        }
-        heat(amounts)
-    };
-    if store(&mut data, amounts).is_none() || !commit(ctx.world, ctx.position, &old, &data, next) {
+    if !commit(ctx.world, ctx.position, &old, &data, next) {
         return BlockUseResult::Fail;
     }
     if !ctx.creative {
         ctx.stack.shrink(1);
     }
     BlockUseResult::Success
+}
+
+fn interact(machine: Machine, ctx: &mut UseBlock<'_>, heat: usize) -> BlockUseResult {
+    match machine {
+        Machine::Enchanter => crate::blaze_enchanting::interact(ctx, heat),
+        Machine::Forger => crate::blaze_forger::interact(ctx),
+        Machine::Classic => classic_enchanting::interact(ctx, heat),
+    }
 }
 
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
@@ -371,7 +454,7 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         let Some(old) = world.entity_snapshot(pos) else {
             return false;
         };
-        let Some((forger, _, current)) = kind(old.state) else {
+        let Some((machine, _, current)) = kind(old.state) else {
             return false;
         };
         if let Ok(mut data) = fastnbt::from_bytes::<Tag>(&old.nbt)
@@ -381,7 +464,7 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             // Only the vanilla dimensions have known skylight/ceiling semantics.
             // Do not guess for custom dimensions or unavailable heightmaps.
             let blocked = current == 3
-                && (if forger {
+                && (if machine == Machine::Forger {
                     crate::blaze_forger::needs_lightning_check(&data)
                 } else {
                     data.contains_key("HeldItem") && !data.contains_key("ActiveEnchanting")
@@ -393,16 +476,24 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                         .is_some_and(|top| top - 1 > pos.y),
                     _ => false,
                 };
-            let changed = if forger {
-                crate::blaze_forger::tick(&mut data, &mut amounts, current, is_creative, blocked)
-            } else {
-                crate::blaze_enchanting::tick(
+            let changed = match machine {
+                Machine::Forger => crate::blaze_forger::tick(
                     &mut data,
                     &mut amounts,
                     current,
                     is_creative,
                     blocked,
-                )
+                ),
+                Machine::Enchanter => crate::blaze_enchanting::tick(
+                    &mut data,
+                    &mut amounts,
+                    current,
+                    is_creative,
+                    blocked,
+                ),
+                Machine::Classic => {
+                    classic_enchanting::tick(&mut data, &mut amounts, current, is_creative, blocked)
+                }
             };
             let next = if is_creative { current } else { heat(amounts) };
             if (changed || next != current) && store(&mut data, amounts).is_some() {
@@ -428,6 +519,49 @@ mod tests {
         let mut data = Tag::new();
         store(&mut data, amounts).unwrap();
         assert_eq!(super::amounts(&data), Some(amounts));
+    }
+
+    #[test]
+    fn arm_requires_full_fuel_and_preserves_recognized_rejection() {
+        let mut data = Tag::new();
+        store(&mut data, [3999, 0]).unwrap();
+        let old = data.clone();
+        assert!(matches!(
+            arm_fuel(&mut data, 1, "create:experience_nugget", 2),
+            ArmFuel::Rejected
+        ));
+        assert_eq!(data, old);
+        assert!(matches!(
+            arm_fuel(&mut data, 1, "minecraft:stick", 1),
+            ArmFuel::NotFuel
+        ));
+        assert!(matches!(
+            arm_fuel(
+                &mut data,
+                1,
+                "create_enchantment_industry:super_experience_nugget",
+                2
+            ),
+            ArmFuel::Accepted {
+                heat: 3,
+                returned: None
+            }
+        ));
+        assert_eq!(amounts(&data), Some([3999, 3]));
+        let mut data = Tag::new();
+        assert!(matches!(
+            arm_fuel(
+                &mut data,
+                0,
+                "create_enchantment_industry:experience_bucket",
+                1
+            ),
+            ArmFuel::Accepted {
+                returned: Some("minecraft:bucket"),
+                ..
+            }
+        ));
+        assert_eq!(amounts(&data), Some([1000, 0]));
     }
 
     #[test]

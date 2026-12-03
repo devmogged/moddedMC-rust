@@ -183,6 +183,7 @@ impl BlockMovementChecks {
             || crate::addon_mounted_energy::registered(&entry.name)
             || crate::addon_mounted_energy::interface(&entry.name)
             || crate::portable_interface::is_interface(&entry.name)
+            || entry.name == crate::depot::ID
             || seat::is_seat(&entry.name)
             || bogey::is_bogey(&entry.name)
             || crate::sail::is_sail(&entry.name)
@@ -459,7 +460,7 @@ impl Blocks {
             let Ok(item) = fastnbt::from_bytes::<Value>(&drop) else {
                 continue;
             };
-            let remaining = self.insert_into_chests(&item, info.max_count as i32);
+            let remaining = self.insert_mounted_items(&item, info.max_count as i32, false);
             if remaining == info.count as i32 {
                 stacks.spawn(world, at, [0.0; 3], &drop);
             } else if remaining > 0
@@ -470,7 +471,12 @@ impl Blocks {
         }
     }
 
-    fn insert_into_chests(&mut self, item: &Value, max_count: i32) -> i32 {
+    pub(crate) fn insert_mounted_items(
+        &mut self,
+        item: &Value,
+        max_count: i32,
+        simulate: bool,
+    ) -> i32 {
         const CHEST_SIZE: u8 = 27;
         let mut count = belt_inventory::count(item);
         let Value::Compound(offered) = item else {
@@ -478,8 +484,16 @@ impl Blocks {
         };
         for merge in [true, false] {
             for block in &mut self.block_list {
-                if self.palette[block.palette_index()].name == crate::item_vault::ID {
-                    if let Some(tag) = &mut block.nbt {
+                let storage = &self.palette[block.palette_index()];
+                let mut simulated;
+                let tag = if simulate {
+                    simulated = block.nbt.clone();
+                    simulated.as_mut()
+                } else {
+                    block.nbt.as_mut()
+                };
+                if storage.name == crate::item_vault::ID {
+                    if let Some(tag) = tag {
                         count =
                             crate::item_vault::mounted::insert(tag, item, max_count, count, merge);
                     }
@@ -488,9 +502,19 @@ impl Blocks {
                     }
                     continue;
                 }
-                if crate::toolbox::blocks().any(|id| id == self.palette[block.palette_index()].name)
-                {
-                    if let Some(tag) = &mut block.nbt {
+                if storage.name == crate::depot::ID {
+                    if let Some(tag) = tag {
+                        count = crate::depot::insert_mounted(
+                            tag, item, max_count, count, merge, simulate,
+                        );
+                    }
+                    if count == 0 {
+                        return 0;
+                    }
+                    continue;
+                }
+                if crate::toolbox::blocks().any(|id| id == storage.name) {
+                    if let Some(tag) = tag {
                         count = crate::toolbox::insert_mounted(tag, item, max_count, count, merge);
                     }
                     if count == 0 {
@@ -498,8 +522,8 @@ impl Blocks {
                     }
                     continue;
                 }
-                if self.palette[block.palette_index()].name == crate::creative_crate::ID {
-                    if let Some(tag) = &block.nbt
+                if storage.name == crate::creative_crate::ID {
+                    if let Some(tag) = tag
                         && (!merge
                             || crate::creative_crate::mounted_sample(tag).is_some_and(|sample| {
                                 crate::filtering::same_item(sample, item, true)
@@ -510,10 +534,15 @@ impl Blocks {
                     }
                     continue;
                 }
-                if !self.palette[block.palette_index()].is_mounted_chest() {
+                if !storage.is_simple_mounted_storage()
+                    || (storage.name.ends_with("shulker_box")
+                        && crate::processing_recipes::item_id(item).is_some_and(|id| {
+                            id.starts_with("minecraft:") && id.ends_with("shulker_box")
+                        }))
+                {
                     continue;
                 }
-                let Some(nbt) = &mut block.nbt else { continue };
+                let Some(nbt) = tag else { continue };
                 let Value::List(items) = nbt
                     .entry("Items".into())
                     .or_insert_with(|| Value::List(Vec::new()))
@@ -954,6 +983,8 @@ impl Blocks {
                 block.nbt = Some(fastnbt::from_bytes(&fastnbt::to_bytes(&data).ok()?).ok()?);
             } else if entry.name == tank_runtime::ID {
                 block.nbt = Some(mounted_tank::capture(world, position, anchor)?);
+            } else if entry.name == crate::depot::ID {
+                block.nbt = Some(kinetics.depots.get(&position)?.capture_mounted()?);
             } else if entry.name == crate::item_vault::ID {
                 block.nbt = Some(crate::item_vault::mounted::capture(
                     world, position, anchor,
@@ -1259,6 +1290,7 @@ impl Blocks {
                 } else if matches!(
                     entry.name.as_str(),
                     saw::ID
+                        | crate::depot::ID
                         | PIPE
                         | GLASS_PIPE
                         | ENCASED_PIPE
@@ -1321,6 +1353,7 @@ impl Blocks {
                     crate::item_vault::ID => world.set_entity(update.position, &saved),
                     crate::redstone_link::ID => world.set_entity(update.position, &saved),
                     crate::creative_crate::ID => world.set_entity(update.position, &saved),
+                    crate::depot::ID => world.set_entity(update.position, &saved),
                     name if crate::toolbox::blocks().any(|id| id == name) => {
                         world.set_entity(update.position, &saved)
                     }
@@ -1390,6 +1423,11 @@ impl Blocks {
                         }
                     }
                 }
+                if entry.name == crate::depot::ID
+                    && let Some(tag) = &block.nbt
+                {
+                    crate::depot::drop_mounted(world, pos, tag);
+                }
             }
             if let Some(Value::List(items)) = block.nbt.and_then(|mut nbt| nbt.remove("Items")) {
                 for mut item in items {
@@ -1405,14 +1443,15 @@ impl Blocks {
     }
 }
 
-pub fn detach_moved_belts(world: World<'_>, remove: &[BlockUpdate], kinetics: &mut Kinetics) {
+pub fn detach_moved_inventories(world: World<'_>, remove: &[BlockUpdate], kinetics: &mut Kinetics) {
     let Some(states) = states() else { return };
     let mut level = WorldLevel { world, states };
-    // Content events arrive next tick. Stop the captured belt before the current transport tick.
+    // Content events arrive next tick. Stop captured storage before the current transport tick.
     for update in remove {
         if matches!(kinetics.kind(update.position), Some(Kind::Belt(_))) {
             kinetics.remove_moved(&mut level, update.position);
         }
+        crate::depot::detach_moved(world, update.position, &mut kinetics.depots);
     }
 }
 
@@ -1461,6 +1500,7 @@ pub struct ContraptionDisplays {
     crate_samples: Option<Vec<crate::creative_crate::MountedSample>>,
     pipe_fittings: Option<fittings::MountedPipes>,
     portable_interfaces: Option<Vec<crate::portable_interface::Mounted>>,
+    depots: Option<Vec<(usize, crate::depot::MountedDisplay)>>,
     pump_cogs: Option<Vec<([i32; 3], u8, ModelDisplay)>>,
     fluid_valves: Option<Vec<valve::Mounted>>,
     encased_cogwheels: Option<
@@ -1839,6 +1879,11 @@ impl ContraptionDisplays {
                 interface.clear(world);
             }
         }
+        if let Some(depots) = self.depots.take() {
+            for (_, mut display) in depots {
+                display.clear(world);
+            }
+        }
         if let Some(cogs) = self.pump_cogs.take() {
             for (_, _, mut display) in cogs {
                 display.clear(world);
@@ -2164,6 +2209,28 @@ impl ContraptionDisplays {
         for interface in interfaces {
             interface.show(world, transform, translation, interpolation, blocks);
         }
+        let depots = self.depots.get_or_insert_with(|| {
+            blocks
+                .block_list
+                .iter()
+                .enumerate()
+                .filter_map(|(index, block)| {
+                    (blocks.palette.get(block.palette_index())?.name == crate::depot::ID)
+                        .then_some((index, crate::depot::MountedDisplay::default()))
+                })
+                .collect()
+        });
+        for (index, display) in depots {
+            if let Some(block) = blocks.block_list.get(*index) {
+                display.show(
+                    world,
+                    block.nbt.as_ref().and_then(|tag| tag.get("HeldItem")),
+                    block.local_pos(),
+                    interpolation,
+                    |shown| transform.item_display(shown, translation),
+                );
+            }
+        }
         let pump_cogs = self.pump_cogs.get_or_insert_with(|| {
             blocks
                 .block_list
@@ -2469,6 +2536,15 @@ impl PaletteEntry {
         )
     }
 
+    pub(crate) fn is_simple_mounted_storage(&self) -> bool {
+        self.is_mounted_chest()
+            || self.name == "minecraft:barrel"
+            || self
+                .name
+                .strip_prefix("minecraft:")
+                .is_some_and(|id| id.ends_with("shulker_box"))
+    }
+
     fn connected_chest(&self, position: Pos) -> Option<Pos> {
         if !self.is_mounted_chest() {
             return None;
@@ -2491,7 +2567,7 @@ impl PaletteEntry {
     }
 
     fn has_storage(&self) -> bool {
-        self.name == "minecraft:furnace" || self.is_mounted_chest()
+        self.name == "minecraft:furnace" || self.is_simple_mounted_storage()
     }
 }
 

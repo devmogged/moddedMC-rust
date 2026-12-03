@@ -4,7 +4,12 @@ use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use moddedmc_api::{Pos, content::World};
 
-use crate::{contraption::Blocks, kinetics::Be, trains::TrainRuntime};
+use crate::{
+    contraption::Blocks,
+    kinetics::Be,
+    portable_interface::{Connection, Controller, actuator_bodies},
+    trains::TrainRuntime,
+};
 
 use super::{
     mounted_tank,
@@ -19,18 +24,12 @@ struct Body<'a> {
     controller: Controller,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) enum Controller {
-    Actuator(Pos),
-    Train(i32),
-}
-
 #[derive(Default)]
 pub(super) struct DockedFluids<'a> {
     bodies: Vec<Body<'a>>,
     ports: HashMap<Pos, Pos>,
     owners: HashMap<Pos, usize>,
-    pub(super) extensions: HashMap<Pos, f64>,
+    pub(super) extensions: HashMap<Pos, Connection>,
     pub(super) changed: HashSet<Controller>,
 }
 
@@ -46,22 +45,7 @@ impl<'a> DockedFluids<'a> {
         let mut result = Self::default();
         let mut ports = HashMap::new();
         let actuator_bodies = blocks.iter_mut().flat_map(|(&actuator, be)| {
-            be.bearing
-                .as_mut()
-                .into_iter()
-                .flat_map(|bearing| bearing.data.dock_bodies())
-                .chain(
-                    be.piston
-                        .as_mut()
-                        .and_then(|piston| piston.mounted_blocks()),
-                )
-                .chain(
-                    be.pulley
-                        .as_mut()
-                        .and_then(|pulley| pulley.mounted_blocks()),
-                )
-                .chain(be.gantries.iter_mut().map(|gantry| gantry.mounted_blocks()))
-                .map(move |body| (Controller::Actuator(actuator), body))
+            actuator_bodies(be).map(move |body| (Controller::Actuator(actuator), body))
         });
         let train_bodies = trains
             .dock_bodies()
@@ -72,12 +56,18 @@ impl<'a> DockedFluids<'a> {
             for (pos, extension) in body
                 .docks
                 .values()
-                .filter_map(|dock| dock.fluid_target(world, now))
+                .filter_map(|dock| dock.native_target(world, now))
             {
                 match ports.entry(pos) {
                     Entry::Vacant(entry) => {
                         entry.insert(Some(index));
-                        result.extensions.insert(pos, extension);
+                        result.extensions.insert(
+                            pos,
+                            Connection {
+                                controller: Some(controller),
+                                extension,
+                            },
+                        );
                     }
                     Entry::Occupied(mut entry) if *entry.get() != Some(index) => {
                         entry.insert(None);
@@ -197,7 +187,7 @@ impl Transfer {
             mounted.changed.insert(body.controller);
         }
         for dock in body.blocks.docks.values_mut() {
-            dock.keep_fluid_alive(self.port);
+            dock.keep_native_alive(self.port);
         }
         true
     }

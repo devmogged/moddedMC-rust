@@ -1217,7 +1217,7 @@ pub fn pressure_tick(
     let extensions = std::mem::take(&mut mounted.extensions);
     drop(mounted);
     kinetics.portable_interfaces.sync(world, extensions);
-    use super::mounted_transfer::Controller;
+    use crate::portable_interface::Controller;
     let trains = changed
         .into_iter()
         .filter_map(|controller| match controller {

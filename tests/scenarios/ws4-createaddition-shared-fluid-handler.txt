@@ -1,0 +1,51 @@
+# Separate DLL calls the actual host handler API; no private burner access.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/createaddition_fluid_fixture.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2424.5 100 2424.5
+await-cmd 30 Test passed && execute if loaded 2420 99 2420 if loaded 2435 103 2435
+cmd fill 2420 100 2420 2435 104 2435 minecraft:air
+cmd fill 2420 99 2420 2435 99 2435 minecraft:stone
+cmd setblock 2422 100 2422 createaddition:liquid_blaze_burner[blaze=smouldering,facing=east]
+await-cmd 8 fixture face=0 empty 0/1000 && burnerfluidfixture 2422 100 2422 0 0 0
+cmd burnerfluidfixture 2422 100 2422 1 1 650
+await 5 fixture face=1 op=1 moved=650
+await-cmd 5 fixture face=2 empty 0/1000 && burnerfluidfixture 2422 100 2422 2 0 0
+cmd burnerfluidfixture 2422 100 2422 2 2 650
+await 5 fixture face=2 op=2 moved=650
+await-cmd 5 Tank\(minecraft:water 650/1000 mB\) && fluidpipe 2422 100 2422
+cmd burnerfluidfixture 2422 100 2422 3 5 100
+await 5 fixture face=3 op=5 moved=0
+cmd burnerfluidfixture 2422 100 2422 3 3 300
+await 5 fixture face=3 op=3 moved=300
+await-cmd 5 fixture face=4 minecraft:water 650/1000 && burnerfluidfixture 2422 100 2422 4 0 0
+cmd burnerfluidfixture 2422 100 2422 4 2 700
+await 5 fixture face=4 op=2 moved=350
+await-cmd 5 fixture face=5 minecraft:water 1000/1000 && burnerfluidfixture 2422 100 2422 5 0 0
+await-cmd 5 fixture face=6 no handler && burnerfluidfixture 2422 100 2422 6 0 0
+await-cmd 5 fixture face=0 no handler && burnerfluidfixture 2424 100 2424 0 0 0
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+await-cmd 10 fixture face=0 minecraft:water 1000/1000 && burnerfluidfixture 2422 100 2422 0 0 0
+cmd burnerfluidfixture 2422 100 2422 5 4 650
+await 5 fixture face=5 op=4 moved=650
+await-cmd 5 Tank\(minecraft:water 350/1000 mB\) && fluidpipe 2422 100 2422
+cmd burnerfluidfixture 2422 100 2422 0 4 1000
+await 5 fixture face=0 op=4 moved=350
+await-cmd 5 fixture face=1 empty 0/1000 && burnerfluidfixture 2422 100 2422 1 0 0
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+await-cmd 10 fixture face=5 empty 0/1000 && burnerfluidfixture 2422 100 2422 5 0 0
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop

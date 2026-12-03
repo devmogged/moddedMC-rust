@@ -186,6 +186,10 @@ impl DepotBehaviour {
             || !self.processing_output_buffer.is_empty()
     }
 
+    pub(crate) fn capture_mounted(&self) -> Option<HashMap<String, Value>> {
+        fastnbt::from_bytes(&self.save().ok()?).ok()
+    }
+
     pub(crate) fn stock_slots(
         &self,
     ) -> (
@@ -344,6 +348,117 @@ impl DepotBehaviour {
     }
 }
 
+pub(crate) fn mounted_stack(tag: &HashMap<String, Value>) -> Option<TransportedItemStack> {
+    fastnbt::from_value(tag.get("HeldItem")?).ok()
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct MountedDisplay {
+    saved: Option<Value>,
+    item: Option<TransportedItemStack>,
+}
+
+impl MountedDisplay {
+    pub(crate) fn show(
+        &mut self,
+        world: World<'_>,
+        saved: Option<&Value>,
+        local: [i32; 3],
+        interpolation: i32,
+        transform: impl FnOnce(moddedmc_api::stacks::ItemDisplay) -> moddedmc_api::stacks::ItemDisplay,
+    ) {
+        if self.saved.as_ref() != saved {
+            self.clear(world);
+            self.saved = saved.cloned();
+            self.item = saved.and_then(|tag| fastnbt::from_value(tag).ok());
+        }
+        if let (Some(item), Some(&stacks), Some(&displays)) =
+            (&mut self.item, STACKS.get(), DISPLAYS.get())
+        {
+            let [x, y, z] = local.map(f64::from);
+            let mut pose = item_display(
+                [x + 0.5, y + 15.0 / 16.0, z + 0.5],
+                item.angle,
+                item.places_block(stacks),
+            );
+            pose.interpolation = interpolation;
+            render_stack(world, displays, item, transform(pose));
+        }
+    }
+
+    pub(crate) fn clear(&mut self, world: World<'_>) {
+        if let Some(item) = self.item.take() {
+            remove_display(world, &item);
+        }
+        self.saved = None;
+    }
+}
+
+pub(crate) fn insert_mounted(
+    tag: &mut HashMap<String, Value>,
+    item: &Value,
+    max: i32,
+    remaining: i32,
+    merge: bool,
+    simulate: bool,
+) -> i32 {
+    let stored = mounted_stack(tag);
+    if merge != stored.is_some()
+        || stored
+            .as_ref()
+            .is_some_and(|stack| !crate::filtering::same_item(&stack.item, item, true))
+    {
+        return remaining;
+    }
+    let before = stored.as_ref().map_or(0, |stack| count(&stack.item));
+    let inserted = remaining.min(max.saturating_sub(before).max(0));
+    if inserted == 0 {
+        return remaining;
+    }
+    if simulate {
+        return remaining - inserted;
+    }
+    let merged = with_count(item, before + inserted);
+    let stack = if let Some(mut stack) = stored {
+        stack.item = merged;
+        stack
+    } else {
+        TransportedItemStack::new(merged)
+    };
+    let Ok(data) = fastnbt::to_value(&stack) else {
+        return remaining;
+    };
+    tag.insert("HeldItem".into(), data);
+    remaining - inserted
+}
+
+pub(crate) fn take_mounted(
+    tag: &mut HashMap<String, Value>,
+    limit: i32,
+    simulate: bool,
+    accepts: impl Fn(&Value) -> bool,
+) -> Option<Value> {
+    let mut stack = mounted_stack(tag)?;
+    if !accepts(&stack.item) {
+        return None;
+    }
+    let before = count(&stack.item);
+    let amount = before.min(limit);
+    if amount <= 0 {
+        return None;
+    }
+    let taken = with_count(&stack.item, amount);
+    if !simulate {
+        if before == amount {
+            tag.remove("HeldItem");
+        } else {
+            stack.item = with_count(&stack.item, before - amount);
+            tag.insert("HeldItem".into(), fastnbt::to_value(&stack).ok()?);
+        }
+    }
+    Some(taken)
+}
+
 fn extract_matching(
     world: World<'_>,
     stack: &mut TransportedItemStack,
@@ -403,16 +518,12 @@ pub fn event(
     let pos = event.position;
     let after = is_depot(states, event.state);
     match event.reason {
-        content::LOADED if after => {
+        content::LOADED | content::MOVED_STATE_CHANGED if after => {
             depots
                 .entry(pos)
                 .or_insert_with(|| DepotBehaviour::load(world, pos));
         }
-        content::UNLOADED => {
-            if let Some(depot) = depots.remove(&pos) {
-                depot.remove(world, pos, false);
-            }
-        }
+        content::UNLOADED | content::MOVED_STATE_CHANGED => detach_moved(world, pos, depots),
         content::LOADED | content::NEIGHBOR_CHANGED => {}
         _ if after => {
             depots.entry(pos).or_insert_with(|| DepotBehaviour {
@@ -429,6 +540,20 @@ pub fn event(
     }
 }
 
+pub(crate) fn detach_moved(world: World<'_>, pos: Pos, depots: &mut HashMap<Pos, DepotBehaviour>) {
+    if let Some(depot) = depots.remove(&pos) {
+        depot.remove(world, pos, false);
+    }
+}
+
+pub(crate) fn drop_mounted(world: World<'_>, pos: Pos, tag: &HashMap<String, Value>) {
+    if let Some(depot) = fastnbt::to_bytes(tag)
+        .ok()
+        .and_then(|bytes| DepotBehaviour::decode(&bytes))
+    {
+        depot.remove(world, pos, true);
+    }
+}
 pub fn try_inserting_from_side(
     world: World<'_>,
     pos: Pos,

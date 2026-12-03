@@ -1005,3 +1005,27 @@ Additions SHA-256 60AD1E9CC3FFC4F3319138E1A6511DD74D303AD5E48B8FB6B91E9B338D8AF3
 Pack SHA-1 A3606950B8FFEAEB254EC4F4E17881567DF5041B;
 log `run/ca-rolling-visual-v1/scenario.log`. Full root workspace gate passed
 before debug packaging. No new states (378/400).
+
+Shared liquid burner fluid capability: the released NeoForge
+`LiquidBlazeBurnerBlockEntity.registerCapability` returns the same
+`SmartFluidTank` for every direction. Publish the native burner as an
+ID-only `moddedmc:fluid_handlers` provider, sharing the existing TankContent
+with Create pipes and fuel consumption. Simulation is read-only; committed
+transfers guard the exact entity preimage and reject a different fluid.
+Component-bearing fluids are declined rather than stripped (v1 limitation);
+native custom fluid registration remains #406.
+
+Fresh/restart `ws4-createaddition-shared-fluid-handler.txt` v2 passed using
+a separately linked fixture through the host service: simulated 650 mB
+insertion left the tank empty, committed insertion accepted 650, simulated
+300 extraction left it unchanged, lava rejected, 700 mB insertion accepted
+only 350, all six faces accessed the same tank, invalid face and air
+rejected. Restart retained 1000 mB; extraction of 650 then 350 emptied
+the tank, confirmed again after a second restart. Create's pipe query
+reported the identical balance. V1 could not exercise the provider because
+Sophisticated Backpacks failed registration (#1010); no Backpack
+interoperability claim. Server 9472eefc4bf8, seed 20261126, port 25610.
+Create SHA-256 9E389034D035DCF0E70F244471D68856519B2FCFE1DD8DD48523627BA0883FCF;
+Additions SHA-256 84D3366DE733EDB160739CA7B48BAC33DAEE5A5E8D7D568EE72DC8C68C63E625;
+fixture SHA-256 ACEFAF37C661B624DDD9878BB8BCFFADD93BC2C074923B8490F5921ABE4732FB.
+Log `run/ca-shared-fluid-v2/scenario.log`. No new states (378/400).

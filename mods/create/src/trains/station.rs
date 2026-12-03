@@ -702,7 +702,7 @@ fn use_assembly(
         if let Some(train) = data.trains.last_mut() {
             train.detach_glue(world);
         }
-        crate::contraption::detach_moved_belts(world, &removals, kinetics);
+        crate::contraption::detach_moved_inventories(world, &removals, kinetics);
     } else {
         return Ok(BlockUseResult::Pass);
     }

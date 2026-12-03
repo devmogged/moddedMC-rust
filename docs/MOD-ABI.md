@@ -1980,6 +1980,22 @@ container remainder itself. It must reject invalid state, stack or failed
 commit and must not re-enter Create's locked world state. This v1 contract does
 not promise crash-atomic transfer between the target and arm.
 
+### Create mechanical arm bidirectional providers
+
+`create:arm_io` v1 is a separate named service for exact state declarations
+that support both insertion and extraction. Existing `create:arm_deposit`
+declarations retain priority. Each add-on registers one pure callback pair;
+Create lends the current state and complete saved entity NBT, plus the offered
+stack for insertion. Insertion proposes a declared state of the same block and
+complete replacement entity (sink key 0), optionally returning a single-item
+container (key 1) only when the offer contains one item. A successful insertion
+consumes exactly one item. Extraction returns the complete replacement entity
+and the exact one-item output at the same sink keys. Neither callback may
+mutate world or inventory during simulation or commit. Create validates the
+proposal and entity identity, compares the expected extracted stack, and
+commits against the captured entity snapshot before updating the arm. The
+service does not guarantee crash atomicity between independently saved blocks.
+
 ### Create scroll value setting providers
 
 `create:value_settings` v1 lets an owner register one scroll setting per block
