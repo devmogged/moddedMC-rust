@@ -539,6 +539,7 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, set_block_material), 56);
         assert_eq!(offset_of!(ContentV1, trigger_bred_animals), 64);
         assert_eq!(offset_of!(ContentV1, set_beacon_color), 72);
+        assert_eq!(offset_of!(ContentV1, on_native_block_loot), 80);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
