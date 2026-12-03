@@ -1,16 +1,11 @@
 //! CAArmInteractions.LiquidBlazeBurnerPoint: deposit only, without forceOverflow.
 use super::*;
-use moddedmc_api::{
-    crafting,
-    services::create_arm::{self, ArmDeposits, Deposit},
-};
+use moddedmc_api::services::create_arm::{self, ArmDeposits, Deposit};
 
 static ARM: OnceLock<ArmDeposits> = OnceLock::new();
-static CRAFTING: OnceLock<crafting::Crafting> = OnceLock::new();
 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     let _ = ARM.set(create_arm::require()?);
-    let _ = CRAFTING.set(crafting::require()?);
     Ok(())
 }
 
@@ -25,28 +20,6 @@ fn bucket_fluid(id: &str) -> Option<&'static str> {
         "createaddition:seed_oil_bucket" => Some("createaddition:seed_oil"),
         "createaddition:bioethanol_bucket" => Some("createaddition:bioethanol"),
         _ => None,
-    }
-}
-
-fn solid_recipe(id: &str, stack: &[u8]) -> Option<Recipe> {
-    let tags = TAGS.get()?;
-    if tags.contains("item", "create:blaze_burner_fuel/special", id) {
-        Some(Recipe {
-            burn_time: 3200,
-            fuel: Fuel::Special,
-        })
-    } else if let Some((duration, _)) = STACKS.get()?.fuel(stack) {
-        Some(Recipe {
-            burn_time: duration.min(i32::MAX as u32) as i32,
-            fuel: Fuel::Normal,
-        })
-    } else if tags.contains("item", "create:blaze_burner_fuel/regular", id) {
-        Some(Recipe {
-            burn_time: 1600,
-            fuel: Fuel::Normal,
-        })
-    } else {
-        None
     }
 }
 

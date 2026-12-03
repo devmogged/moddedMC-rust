@@ -1,0 +1,39 @@
+# Test-only legacy fuel tags: a solid-fuel offer must return its crafting remainder.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+datapack tests/fixtures/createaddition-burner-remainders burner-remainders
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2319.5 100 2317.5 0 0
+await-cmd 30 Test passed && execute if loaded 2316 99 2316 if loaded 2324 104 2324
+cmd fill 2316 99 2316 2324 99 2324 minecraft:stone
+cmd fill 2316 100 2316 2324 104 2324 minecraft:air
+cmd setblock 2319 100 2319 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
+cmd setblock 2321 100 2319 createaddition:liquid_blaze_burner[blaze=smouldering,facing=west]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+wait 0.5
+bot use 2319 100 2319 north
+await-cmd 8 Test passed && execute if block 2319 100 2319 createaddition:liquid_blaze_burner[blaze=seething,facing=north]
+bot expect slot 36 minecraft:bucket 1
+await 5 ^\[bot\] expect inventory ok slot 36
+cmd item replace entity tester hotbar.0 with minecraft:milk_bucket
+wait 0.5
+bot use 2321 100 2319 north
+await-cmd 8 Test passed && execute if block 2321 100 2319 createaddition:liquid_blaze_burner[blaze=kindled,facing=west]
+bot expect slot 36 minecraft:bucket 1
+await 5 ^\[bot\] expect inventory ok slot 36
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+await-cmd 5 block data: 2$ && data get block 2319 100 2319 fuelLevel
+await-cmd 5 block data: 1$ && data get block 2321 100 2319 fuelLevel
+bot expect slot 36 minecraft:bucket 1
+await 5 ^\[bot\] expect inventory ok slot 36
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop

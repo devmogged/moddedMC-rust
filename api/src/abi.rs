@@ -2947,6 +2947,17 @@ pub struct ItemTransferHooksV1 {
 
 pub const ARCHIVE_ITEM_TRANSFER: &str = "moddedmc:archive_item_transfer";
 
+pub const EQUIPPED_ARCHIVE_TRANSACTION: &str = "moddedmc:equipped_archive_transaction";
+
+/// Owner-aware equipped slot compare; the archive and complete player image
+/// share one durable decision. The request contains 1..=41 slots and may
+/// guard selection, but cannot change selection, cursor or a dropped item.
+#[repr(C)]
+pub struct EquippedArchiveTransactionV1 {
+    pub size: usize,
+    pub compare: unsafe extern "C" fn(WorldRef, EntityRef, *const ArchiveItemEdit) -> bool,
+}
+
 #[repr(C)]
 pub struct StackCompare {
     pub expected: Str,
