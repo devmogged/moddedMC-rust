@@ -21,6 +21,8 @@ pub struct Config {
     pub wind_storm_min_strength: f64,
     pub ship_general_sail_cooldown: u16,
     pub ship_general_cannon_damage: f32,
+    pub ship_general_despawn_time_sunken: f64,
+    pub sail_damage_enable: bool,
     pub ship_general_biome_modifier: f64,
     pub ship_modifier_cog_biome: BiomeAffinity,
     pub ship_modifier_brigg_biome: BiomeAffinity,
@@ -42,6 +44,8 @@ impl Default for Config {
             wind_storm_min_strength: 0.7,
             ship_general_sail_cooldown: 30,
             ship_general_cannon_damage: 25.,
+            ship_general_despawn_time_sunken: 15.,
+            sail_damage_enable: true,
             ship_general_biome_modifier: 20.,
             ship_modifier_cog_biome: BiomeAffinity::Cold,
             ship_modifier_brigg_biome: BiomeAffinity::Cold,
@@ -64,6 +68,7 @@ impl Config {
             && (0. ..=1.).contains(&self.wind_storm_min_strength)
             && self.ship_general_sail_cooldown <= 1000
             && (0. ..=100.).contains(&self.ship_general_cannon_damage)
+            && (0. ..=600.).contains(&self.ship_general_despawn_time_sunken)
             && (0. ..=500.).contains(&self.ship_general_biome_modifier)
     }
 

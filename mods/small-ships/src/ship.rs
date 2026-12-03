@@ -1,3 +1,4 @@
+use crate::damage::{Wreck, sail_max_health};
 use serde::{Deserialize, Serialize};
 
 pub const WOODS: [&str; 11] = [
@@ -131,6 +132,14 @@ pub struct Ship {
     pub sail: u8,
     pub sail_cooldown: u16,
     pub health: f32,
+    // The release accumulates damage rather than repeatedly subtracting HP.
+    // Old saves contain only remaining health.
+    #[serde(default)]
+    pub hull_damage: Option<f32>,
+    #[serde(default)]
+    pub sail_health: Option<f32>,
+    #[serde(default)]
+    pub wreck: Wreck,
 }
 
 impl Ship {
@@ -145,14 +154,23 @@ impl Ship {
             sail: 0,
             sail_cooldown: 0,
             health: profile(kind)?.health,
+            hull_damage: Some(0.),
+            sail_health: Some(sail_max_health(kind)),
+            wreck: Wreck::Afloat,
         })
     }
 
     pub fn valid(&self) -> bool {
         self.wood < WOODS.len()
             && profile(self.kind).is_some_and(|p| {
-                self.health > 0.
+                self.health.is_finite()
                     && self.health <= p.health
+                    && self.hull_damage.is_none_or(|damage| {
+                        damage.is_finite() && damage >= 0. && self.health == p.health - damage
+                    })
+                    && (self.health >= 0.) == self.wreck.afloat()
+                    && self.wreck.valid()
+                    && (0. ..=sail_max_health(self.kind)).contains(&self.sail_hp())
                     && self.speed.abs() <= p.speed * 6. + 0.1
                     && self.rudder.abs() <= p.turn
             })
@@ -162,6 +180,11 @@ impl Ship {
 
     pub fn toggle_sail(&mut self) {
         self.sail = if self.sail == 0 { 1 } else { 0 };
+    }
+
+    pub fn sail_hp(&self) -> f32 {
+        self.sail_health
+            .unwrap_or_else(|| sail_max_health(self.kind))
     }
 
     #[cfg(test)]
@@ -211,6 +234,7 @@ impl Ship {
         let max_speed = max_speed * config.biome_speed_factor(self.kind, water_color);
         let target = if self.sail > 0 {
             (max_speed * f64::from(self.sail) / 4.
+                * crate::damage::sail_speed_factor(self, config.sail_damage_enable)
                 * wind.sail_factor(self.kind, f64::from(self.yaw), self.sail))
             .max(if keys & FORWARD != 0 {
                 max_speed * p.oars

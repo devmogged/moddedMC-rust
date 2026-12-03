@@ -66,6 +66,15 @@ pub fn cannon_sound() -> &'static str {
     cannon_event(available())
 }
 
+pub fn damage_sound(mast: bool) -> &'static str {
+    match (available(), mast) {
+        (true, true) => "smallships:sail_hit",
+        (true, false) => "smallships:ship_hit",
+        (false, true) => "minecraft:block.wool.break",
+        (false, false) => "minecraft:block.wood.hit",
+    }
+}
+
 fn cannon_event(original: bool) -> &'static str {
     if original {
         "smallships:cannon_shot"

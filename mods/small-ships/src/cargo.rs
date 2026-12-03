@@ -433,6 +433,21 @@ pub fn drop_contents(world: World<'_>, ship: Entity<'_>, kind: usize) {
     }
 }
 
+pub fn drop_cannons(world: World<'_>, position: [f64; 3], count: u8) {
+    let Some(stacks) = STACKS.get() else { return };
+    let stack: Stack = HashMap::from([
+        ("id".into(), Value::String("smallships:cannon".into())),
+        ("count".into(), Value::Int(1)),
+    ]);
+    let Ok(bytes) = fastnbt::to_bytes(&stack) else {
+        return;
+    };
+    let [x, y, z] = position;
+    for _ in 0..count {
+        stacks.spawn(world, [x, y + 4., z], [0., 0.1, 0.], &bytes);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
