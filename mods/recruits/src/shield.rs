@@ -11,7 +11,10 @@ use moddedmc_api::{
     stacks::{self, ItemStacks},
 };
 
-use crate::{MOBS, ai, model::{Class, Recruit, item_id}};
+use crate::{
+    MOBS, ai,
+    model::{Class, Recruit, item_id},
+};
 
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 
@@ -67,7 +70,11 @@ pub fn should_raise(
 
 /// RecruitShieldmanEntity.java:41-43; AbstractRecruitEntity.java:610-612.
 pub const fn disable_ticks(class: Class) -> u16 {
-    if matches!(class, Class::Shieldman | Class::Horseman) { 100 } else { 200 }
+    if matches!(class, Class::Shieldman | Class::Horseman) {
+        100
+    } else {
+        200
+    }
 }
 
 /// AbstractRecruitEntity.java:1389,1792-1803 applies exactly one durability
@@ -75,10 +82,7 @@ pub const fn disable_ticks(class: Class) -> u16 {
 /// pipeline can invoke it again for a successfully blocked hit.
 pub const WEAR_PER_CALL: i32 = 1;
 
-fn wear_offhand(
-    state: &mut Recruit,
-    damage: impl FnOnce(&[u8], i32) -> Option<Vec<u8>>,
-) -> bool {
+fn wear_offhand(state: &mut Recruit, damage: impl FnOnce(&[u8], i32) -> Option<Vec<u8>>) -> bool {
     let Some(stack) = state.equipment[1].as_deref() else {
         return false;
     };

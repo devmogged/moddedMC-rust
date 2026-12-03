@@ -9,6 +9,7 @@
 //! Right-click a recruit to cycle orders; sneak-click cycles aggression.
 
 pub mod ai;
+mod ammo;
 mod config;
 pub mod model;
 mod ranged;
@@ -86,6 +87,7 @@ impl Mod for Recruits {
         let commands = commands::require()?;
         units::initialize()?;
         shield::initialize()?;
+        ammo::initialize()?;
 
         let _ = MOBS.set(mobs);
         let _ = ENTITIES.set(entities);
