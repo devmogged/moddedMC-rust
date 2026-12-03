@@ -404,7 +404,7 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `logistics_factory::linked_gauge_status` exposes ordered exact filter stacks,
   quantities, demand, promises, satisfaction and release status colors to #71;
   display formatting and official-client verification remain separate. Unloaded-peer
-  cleanup, crafting UI, connection rendering and exact indicator visuals
+  cleanup, crafting UI, exact indicator animation
   and exact promise accounting across aliased inventories/unloads remain pending.
   Individual panel models, active/passive and restocker variants, red/white
   bulbs and exact filter item projections are implemented. The fresh/restart
@@ -412,6 +412,16 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   records the expected display entities, east/west mounting and cleanup on
   wrench removal and support destruction, using artifact SHA-256
   `AD6545FE2469090569F7BAEE69E4858DFCE796A9308E7E2869512A7C4AA8B9AA`.
+  Connection displays now use the release half-block routes, automatic obstacle
+  avoidance, four locked bend modes, ingredient status tints and redstone/display
+  support styles. The fresh/restart `create-logistics-factory-connection-visual.txt`
+  scenario passes route counts, real wrench input, support tints, persistence and
+  removal cleanup (`run/70-factory-connection-visual-v2`, SHA-256
+  `6A27206868B17507BA8C924B630CF81053E9B79E7F3F9D6E422F7C29826974BB`). The generated
+  resource pack contains all twelve tinted item definitions, their models and both
+  release textures. Explicit model aliases are needed because the host does not
+  follow dependencies of object-valued display parts. Animated UV scrolling and
+  pulsing tints remain pending.
   Actual client appearance, additive bulb glow and dynamic shapes remain pending.
   Global table and stock observation performance need improvement; no crash-atomic claim.
 - Stock identity/cache slice: canonical vanilla double-chest identity for summaries,

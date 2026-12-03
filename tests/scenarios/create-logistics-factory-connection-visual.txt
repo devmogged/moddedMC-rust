@@ -1,0 +1,58 @@
+# Automatic half-grid obstacle avoidance, locked wrench bends, support paths and restart cleanup.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3164.5 104 3164.5
+wait 3
+cmd fill 3156 97 3156 3175 110 3175 minecraft:air
+cmd fill 3156 99 3156 3175 99 3175 minecraft:stone
+cmd setblock 3162 100 3163 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3164 100 3165 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3163 100 3165 minecraft:stone
+cmd data merge block 3162 100 3163 {bottom_left:{Freq:[I;12,23,34,45],Filter:{id:"minecraft:iron_ingot",count:1},FilterAmount:0,Targeting:[{pos:[I;3164,100,3165],slot:"bottom_left"}]}}
+cmd data merge block 3164 100 3165 {bottom_left:{Freq:[I;12,23,34,45],Filter:{id:"minecraft:diamond",count:1},FilterAmount:5,TargetedBy:[{position:{pos:[I;3162,100,3163],slot:"bottom_left"},amount:1,arrow_bending:-1}]}}
+# The X-first path intersects stone. Automatic mode selects Z first.
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3164.5,y=100.5,z=3165.5,distance=..10,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/connections/arrow_north"}}}]
+await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:item_display,x=3164.5,y=100.5,z=3165.5,distance=..10,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/connections/line_north"}}}]
+await-cmd 8 ^Test passed\. Count: 4$ && execute if entity @e[type=minecraft:item_display,x=3164.5,y=100.5,z=3165.5,distance=..10,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/connections/line_west"}}}]
+# A wrench selects mode 0 even when its path crosses the obstacle.
+cmd item replace entity tester hotbar.0 with create:wrench
+cmd tp tester 3162.5 100 3165.5 180 30
+bot hotbar 0
+wait 0.5
+bot use 3162 100 3163 up main 0.25 0.125 0.75
+await-cmd 8 following block data: 0$ && data get block 3164 100 3165 bottom_left.TargetedBy[0].arrow_bending
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3164.5,y=100.5,z=3165.5,distance=..10,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/connections/arrow_west"}}}]
+await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:item_display,x=3164.5,y=100.5,z=3165.5,distance=..10,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/connections/line_west"}}}]
+await-cmd 8 ^Test passed\. Count: 4$ && execute if entity @e[type=minecraft:item_display,x=3164.5,y=100.5,z=3165.5,distance=..10,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/connections/line_north"}}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3164.5,y=100.5,z=3165.5,distance=..10,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/connections/arrow_north"}}}]
+# Support link paths use the reverse direction and dotted display segments.
+cmd setblock 3164 100 3167 create:display_link[facing=up,powered=false]
+cmd setblock 3166 100 3165 create:redstone_link[facing=up,powered=false,receiver=false]
+cmd data merge block 3164 100 3167 {LinkedGauges:[{pos:[I;3164,100,3165],slot:"bottom_left"}]}
+cmd data merge block 3166 100 3165 {LinkedGauges:[{pos:[I;3164,100,3165],slot:"bottom_left"}]}
+cmd data merge block 3164 100 3165 {bottom_left:{TargetedByLinks:[{position:{pos:[I;3164,100,3167],slot:"top_left"},amount:1,arrow_bending:0},{position:{pos:[I;3166,100,3165],slot:"top_left"},amount:1,arrow_bending:0}]}}
+await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:item_display,x=3164.5,y=100.5,z=3165.5,distance=..10,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/connections/dotted_north"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3164.5,y=100.5,z=3165.5,distance=..10,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/connections/arrow_south"}}}]
+await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:item_display,x=3164.5,y=100.5,z=3165.5,distance=..10,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/connections/dotted_north","minecraft:custom_model_data":{colors:[3971154]}}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3164.5,y=100.5,z=3165.5,distance=..10,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/connections/arrow_south","minecraft:custom_model_data":{colors:[5767425]}}}}]
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3164.5 104 3164.5
+await-cmd 10 following block data: 0$ && data get block 3164 100 3165 bottom_left.TargetedBy[0].arrow_bending
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3164.5,y=100.5,z=3165.5,distance=..10,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/connections/arrow_west"}}}]
+await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:item_display,x=3164.5,y=100.5,z=3165.5,distance=..10,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/connections/dotted_north"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3164.5,y=100.5,z=3165.5,distance=..10,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/connections/arrow_south"}}}]
+cmd setblock 3164 100 3165 minecraft:air
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3164.5,y=100.5,z=3165.5,distance=..10,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/connections/arrow_west"}}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3164.5,y=100.5,z=3165.5,distance=..10,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/connections/dotted_north"}}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3164.5,y=100.5,z=3165.5,distance=..10,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/factory/connections/arrow_south"}}}]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
