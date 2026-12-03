@@ -209,6 +209,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `state(selector)` | Resolve a block name or exact `namespace:path[key=value,...]` after registration. Missing definitions return `UNLOADED_STATE`. |
 | | `on_tick(reg, callback)` | Call the mod once per loaded dimension in the server tick with queued state, neighbor and chunk lifecycle changes. The callback and its world handle are synchronous. |
 | | `on_replaced(reg, callback)` | Report replacement of an owned block by another block type after the state write and before the old block entity is removed. The callback can copy the old entity NBT and must defer world writes to the mod tick. Moved replacements have their own event reason. Appended. |
+| | `on_native_block_loot(reg, callback)` | Transform each fully rolled native block loot stack before it spawns. Appended at byte 80 on 64-bit hosts; require with `Content::require_native_block_loot()`. |
 | | `MOVED_STATE_CHANGED` | Event reason for a replacement made with `UPDATE_MOVED`, so a mod can detach a moved block (vanilla `isMoving`) instead of treating it as broken. |
 | `moddedmc:items` v1 | `add_item(reg, definition)` | Stage an item with no block: its id, display name, the vanilla item it copies components from (stack size, food, tools), and its model. Stock clients see that vanilla item drawn with the model. Ids share one namespace with blocks. |
 | | `item_durability(reg, item, max_damage)` | Give a registered standalone item a single-item stack limit and damage components beginning at zero. Appended to `moddedmc:items` v1. |
@@ -1944,3 +1945,33 @@ Clipboard right-click capture writes the released `Row`/`Value` compound under
 the registered key; left-click paste depends on the cancellable attack hook.
 
 moddedmc:archive_item_transfer v3 appends foreign_player_clear after the complete v2 prefix. The synchronous stack predicate returns true on conflict; false from the host means conflict or unavailable evidence. The scan covers live players in all dimensions and persisted offline player inventories and cursors, excluding the specified live entity ID (or -1 for none). Live images supersede disk snapshots. The predicate must not reenter the host. This is an admission check, not a global custody reservation or transaction fence.
+
+### Native block loot transforms
+
+The appended `moddedmc:content` v1 field `on_native_block_loot` registers one
+callback per mod during content registration. Require the field in
+`Mod::start` using `Content::require_native_block_loot()`. The Rust SDK
+passes a `NativeBlockDrop` with a borrowed world, position, exact original
+state ID, optional full named-root block entity NBT (captured before
+destruction), and the complete named-root rolled item stack NBT including
+its item ID, count and persistent components.
+
+The callback runs after the native loot table and its tool, enchantment,
+explosion and other conditions, and after native block entity item
+components have been collected, but before spawning or explosion-stack
+merging. It does not reroll loot or create extra copies. It is not called
+for creative player breaks, custom content states, empty loot or read-only
+loot queries. The existing native creative special-case drops are unaffected.
+
+Return `NativeBlockLootResult::Keep`, `Replace(bytes)` or `Discard`.
+Raw C callbacks return 0 (keep), 1 (replace by sending one complete stack
+through the sink with key 0), or 2 (discard). The host keeps the original
+on invalid or missing replacement, including invalid count, excess stack
+size or oversized NBT; input snapshots over the existing NBT limits bypass
+the transform. Callbacks compose in mod registration order and subsequent
+callbacks see the current replacement stack, with the original block
+preimage unchanged. A discarded stack stops the chain.
+
+All inputs are borrowed for the synchronous call. Do not reenter loot
+generation, change the breaking block or retain borrowed handles. SDK
+panics fall back to keeping the current stack.
