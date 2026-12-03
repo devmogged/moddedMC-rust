@@ -547,7 +547,7 @@ fn above(at: [f64; 3], height: f64) -> [f64; 3] {
     [at[0], at[1] + height, at[2]]
 }
 
-fn fireball_impact_visible(impact: [f64; 3], viewer: [f64; 3]) -> bool {
+fn impact_visible(impact: [f64; 3], viewer: [f64; 3]) -> bool {
     impact
         .into_iter()
         .zip(viewer)
@@ -556,7 +556,7 @@ fn fireball_impact_visible(impact: [f64; 3], viewer: [f64; 3]) -> bool {
         <= 256.0_f64.powi(2)
 }
 
-fn fireball_ember_velocity(random: [f64; 3]) -> [f64; 3] {
+fn impact_ember_velocity(random: [f64; 3]) -> [f64; 3] {
     let angle = random[0] * std::f64::consts::TAU;
     let rise = 0.1 + random[1] * 0.75;
     let horizontal = (1.0 - rise * rise).sqrt();
@@ -566,6 +566,75 @@ fn fireball_ember_velocity(random: [f64; 3]) -> [f64; 3] {
         rise * speed,
         angle.sin() * horizontal * speed,
     ]
+}
+
+#[derive(Clone, Copy)]
+struct ImpactEmbers {
+    count: u32,
+    height: f64,
+    spread: [f64; 3],
+}
+
+const FIREBALL_EMBERS: ImpactEmbers = ImpactEmbers {
+    count: 24,
+    height: 0.4,
+    spread: [0.12, 0.08, 0.12],
+};
+const CRASH_EMBERS: ImpactEmbers = ImpactEmbers {
+    count: 64,
+    height: 0.8,
+    spread: [1.5, 0.4, 1.5],
+};
+
+impl ImpactEmbers {
+    fn position(self, impact: [f64; 3], gaussian: [f64; 3]) -> [f64; 3] {
+        let origin = above(impact, self.height);
+        std::array::from_fn(|i| origin[i] + self.spread[i] * gaussian[i])
+    }
+}
+
+/// The release's impact emitter chooses its own outward/upward velocity for
+/// each particle independently of the packet's zero speed.
+fn impact_embers(world: World<'_>, at: [f64; 3], burst: ImpactEmbers) {
+    let (Some(effects), Some(entities)) = (crate::EFFECTS.get(), crate::ENTITIES.get()) else {
+        return;
+    };
+    let viewers: Vec<_> = entities
+        .players(world)
+        .into_iter()
+        .filter(|id| {
+            entities
+                .with_entity(world, *id, |player| {
+                    player
+                        .view()
+                        .is_some_and(|view| impact_visible(at, view.position))
+                })
+                .unwrap_or(false)
+        })
+        .collect();
+    if viewers.is_empty() {
+        return;
+    }
+    let random = || (crate::ai::random(1 << 24) as f64 + 0.5) / f64::from(1 << 24);
+    let gaussian = || (-2.0 * random().ln()).sqrt() * (std::f64::consts::TAU * random()).cos();
+    for _ in 0..burst.count {
+        let position = burst.position(at, std::array::from_fn(|_| gaussian()));
+        let velocity = impact_ember_velocity(std::array::from_fn(|_| random()));
+        for &viewer in &viewers {
+            // shortcut: use a vanilla ember sprite until the custom provider's
+            // friction, color and lifetime can be reproduced by the companion.
+            effects.particles_with_options(
+                world,
+                "minecraft:small_flame",
+                position,
+                velocity,
+                1.0,
+                0,
+                moddedmc_api::effects::ParticleOption::None,
+                Some(viewer),
+            );
+        }
+    }
 }
 
 /// CindervaneFireballEntity.spawnImpactEffects: two airborne sprites and a
@@ -600,47 +669,7 @@ pub fn cindervane_fireball_impact(world: World<'_>, at: [f64; 3], source: i32) {
             (true, false),
         );
     }
-    if let (Some(effects), Some(entities)) = (crate::EFFECTS.get(), crate::ENTITIES.get()) {
-        let viewers: Vec<_> = entities
-            .players(world)
-            .into_iter()
-            .filter(|id| {
-                entities
-                    .with_entity(world, *id, |player| {
-                        player
-                            .view()
-                            .is_some_and(|view| fireball_impact_visible(at, view.position))
-                    })
-                    .unwrap_or(false)
-            })
-            .collect();
-        if viewers.is_empty() {
-            return;
-        }
-        let random = || (crate::ai::random(1 << 24) as f64 + 0.5) / f64::from(1 << 24);
-        let gaussian = || (-2.0 * random().ln()).sqrt() * (std::f64::consts::TAU * random()).cos();
-        for _ in 0..24 {
-            let position = [
-                at[0] + 0.12 * gaussian(),
-                at[1] + 0.4 + 0.08 * gaussian(),
-                at[2] + 0.12 * gaussian(),
-            ];
-            let velocity = fireball_ember_velocity(std::array::from_fn(|_| random()));
-            for &viewer in &viewers {
-                // shortcut: use a vanilla ember sprite until moving custom particles are supported.
-                effects.particles_with_options(
-                    world,
-                    "minecraft:small_flame",
-                    position,
-                    velocity,
-                    1.0,
-                    0,
-                    moddedmc_api::effects::ParticleOption::None,
-                    Some(viewer),
-                );
-            }
-        }
-    }
+    impact_embers(world, at, FIREBALL_EMBERS);
 }
 
 fn impact_ground(
@@ -745,16 +774,7 @@ pub fn cindervane_crash(world: World<'_>, at: [f64; 3], source: i32) {
             (true, true),
         );
     }
-    if let Some(effects) = crate::EFFECTS.get() {
-        effects.particles(
-            world,
-            "minecraft:flame",
-            above(at, 0.8),
-            [1.5, 0.4, 1.5],
-            0.0,
-            64,
-        );
-    }
+    impact_embers(world, at, CRASH_EMBERS);
 }
 
 pub(crate) fn magma_pillar_impact(world: World<'_>, at: [f64; 3], scale: f32) {
@@ -1095,12 +1115,25 @@ mod tests {
     use super::*;
     #[test]
     fn fireball_impact_embers_rise_with_release_speed_and_viewer_range() {
-        let velocity = fireball_ember_velocity([0.25, 0.5, 0.5]);
+        let velocity = impact_ember_velocity([0.25, 0.5, 0.5]);
         assert!(velocity[0].abs() < 1e-9);
         assert!((velocity[1] - 0.171).abs() < 1e-9);
         assert!((velocity.into_iter().map(|v| v * v).sum::<f64>().sqrt() - 0.36).abs() < 1e-9);
-        assert!(fireball_impact_visible([0.0; 3], [0.0, 256.0, 0.0]));
-        assert!(!fireball_impact_visible([0.0; 3], [200.0, 200.0, 0.0]));
+        assert!(impact_visible([0.0; 3], [0.0, 256.0, 0.0]));
+        assert!(!impact_visible([0.0; 3], [200.0, 200.0, 0.0]));
+    }
+    #[test]
+    fn crash_impact_embers_use_release_count_height_and_spread() {
+        assert_eq!(CRASH_EMBERS.count, 64);
+        let point = CRASH_EMBERS.position([10.0, 20.0, 30.0], [-1.0, 2.0, 0.5]);
+        for (actual, expected) in point.into_iter().zip([8.5, 21.6, 30.75]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+        assert_eq!(FIREBALL_EMBERS.count, 24);
+        let point = FIREBALL_EMBERS.position([10.0, 20.0, 30.0], [-1.0, 2.0, 0.5]);
+        for (actual, expected) in point.into_iter().zip([9.88, 20.56, 30.06]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
     }
     #[test]
     fn skyfall_ring_carries_release_dimensions_and_animation_age() {
