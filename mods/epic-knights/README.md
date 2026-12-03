@@ -67,7 +67,11 @@ coordinator owns packaging and live scenario execution.
   laceration with a server-side max-health modifier. Bonus calculations
   approximate source mitigation using armor, toughness and resistance;
   enchantment protection, absorption consumption and custom damage sources
-  are not reproduced. Laceration lasts for its calculated duration; the
+  are not reproduced. Halberd dismount rolls use a uniform integer from 0
+  through 19 scaled by incoming damage relative to the active weapon damage
+  modifier; the SDK has no access to the world's seeded random stream, so
+  the mod uses its own random generator. The player hit hooks do not expose
+  nonplayer attackers. Laceration lasts for its calculated duration; the
   source's conditional tick removal and custom client icon are not reproduced.
   Lances use right-click raised/lowered state, mounted forward speed and mass
   for charge damage, impact motion, dismount and attack-period cooldowns.

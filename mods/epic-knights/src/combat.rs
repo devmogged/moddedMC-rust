@@ -15,11 +15,7 @@ use moddedmc_api::{
     player_transactions::SlotEdit,
     tags,
 };
-use std::{
-    cell::Cell,
-    collections::HashMap,
-    hash::{BuildHasher, Hasher, RandomState},
-};
+use std::{cell::Cell, collections::HashMap};
 
 const LACERATION: &str = "magistuarmory:laceration";
 const RAISED: &str = "magistuarmory:lance_raised";
@@ -308,6 +304,8 @@ fn charge_target_allowed(attacker_root: i32, target_root: i32) -> bool {
     attacker_root != target_root
 }
 
+// MedievalWeaponItem.java:110-113 (10.18): a uniform integer in [0, 20),
+// multiplied by the incoming damage relative to the current weapon modifier.
 fn roll_dismount(scale: f32, roll: u8) -> bool {
     f32::from(roll) * scale >= 14.0
 }
@@ -429,7 +427,7 @@ fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<
         return;
     }
     if weapon.halberd && target.vehicle().is_some() {
-        let roll = (RandomState::new().build_hasher().finish() % 20) as u8;
+        let roll = rand::random_range(0..20);
         if roll_dismount(pending.scale, roll) {
             target.stop_riding();
         }
@@ -538,10 +536,24 @@ mod tests {
         assert_eq!(charge_bonus(-projected, 0.233, 2.0, 10.0), 0.0);
     }
     #[test]
-    fn halberd_roll_and_laceration_refresh() {
+    fn halberd_dismount_probability_matches_release() {
+        // MedievalWeaponItem.java:110-113, 162-165.
+        let successes = |scale| (0..20).filter(|&roll| roll_dismount(scale, roll)).count();
+        assert_eq!(successes(0.5), 0);
+        assert_eq!(successes(1.0), 6);
+        assert_eq!(successes(2.0), 13);
         assert!(!roll_dismount(1.0, 13));
         assert!(roll_dismount(1.0, 14));
-        assert!(!roll_dismount(0.5, 19));
+        let (weapon, tier) = weapon_profile("magistuarmory:iron_concavehalberd").unwrap();
+        assert!(weapon.halberd);
+        let full = weapon_stats(weapon, tier, 0).0;
+        let penalized = weapon_stats(weapon, tier, weapon.two_handed).0;
+        assert_eq!(successes(penalized / penalized), 6);
+        assert!(successes(penalized / full) <= 6);
+    }
+
+    #[test]
+    fn laceration_refresh() {
         assert_eq!(laceration(1.5, None), (75, 1));
         assert_eq!(laceration(4.0, Some((300, 1))), (300, 2));
         assert_eq!(laceration(0.5, Some((10, 2))), (25, 2));
