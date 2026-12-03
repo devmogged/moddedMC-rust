@@ -160,6 +160,7 @@ pub(crate) fn blocks() -> impl Iterator<Item = &'static str> {
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::ContentEntityTransaction)?;
     content.require_extension(WorldExtension::CompareState)?;
+    inventory_menu::require_before_slots()?;
     let _ = MENUS.set(inventory_menu::require_managed()?);
     Ok(())
 }
@@ -463,6 +464,27 @@ impl Port {
                 })
             })
             .collect()
+    }
+    fn matches_menu_preimage<'a>(
+        &self,
+        slots: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
+    ) -> bool {
+        self.slots().is_some_and(|current| {
+            slots.len() == current.len()
+                && current
+                    .iter()
+                    .zip(slots)
+                    .all(|(item, bytes)| match (item, bytes) {
+                        (None, None) => true,
+                        (Some(item), Some(bytes)) => {
+                            fastnbt::from_bytes::<Value>(bytes).is_ok_and(|before| {
+                                valid_box(&before)
+                                    && crate::filtering::same_item(item, &before, true)
+                            })
+                        }
+                        _ => false,
+                    })
+        })
     }
     fn inbound(&self, item: &Value) -> bool {
         self.accepts_packages
@@ -1087,6 +1109,13 @@ fn changed(mut event: ManagedChange<'_>) {
         return;
     };
     if before.incarnation != event.change.inventory || event.change.overflow().len() != 0 {
+        return;
+    }
+    if !event
+        .change
+        .before_slots()
+        .is_some_and(|slots| port.matches_menu_preimage(slots))
+    {
         return;
     }
     let Some(slots) = event
@@ -1918,6 +1947,22 @@ mod tests {
             address,
         )
         .unwrap()
+    }
+    #[test]
+    fn menu_preimage_rejects_replaced_package_and_changed_slots() {
+        let mut port = Port::default();
+        let mut slots = vec![None; SLOTS];
+        slots[0] = Some(box_item("Old"));
+        assert!(port.update(slots.clone()));
+        let before = port.bytes().unwrap();
+        assert!(port.matches_menu_preimage(before.iter().map(Option::as_deref)));
+        slots[0] = Some(box_item("New"));
+        assert!(port.update(slots.clone()));
+        assert!(!port.matches_menu_preimage(before.iter().map(Option::as_deref)));
+        slots[0] = None;
+        slots[1] = Some(box_item("Old"));
+        assert!(port.update(slots));
+        assert!(!port.matches_menu_preimage(before.iter().map(Option::as_deref)));
     }
     #[test]
     fn catch_owns_package_until_tenth_tick_and_survives_save() {
