@@ -148,6 +148,10 @@ coordinator owns packaging and live scenario execution.
   and rendering still need coordinator verification. Decoration attachment
   stores source slot-compatible entries, opaque tint and same-kind replacement
   in namespaced custom data without discarding existing armor components.
+  Vanilla turtle helmets accept head-slot decorations, including wearable
+  decorations, through the native recipe and finisher
+  (ArmorComponents.java:11-22; ArmorDecorationRecipe.java:54-76;
+  ArmorDecorationItem.java:86-90; WearableArmorDecorationItem.java:46-51).
   Dyeable standalone decorations expose their release default tints, and the
   first attachment adds a stock-client-visible decorated name without stacking
   the prefix on subsequent attachments. Crafting a decorated item alone
