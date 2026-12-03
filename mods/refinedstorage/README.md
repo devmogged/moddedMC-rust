@@ -460,7 +460,7 @@ accept even a partial quota leaves that input pending until #541.
 Fluid Storage Disks and Blocks use the released 64B, 256B, 1024B, 4096B
 and creative tiers. The eight drive slots are shared with item disks, but
 their quantities, capacities and resource identities are separate. Native
-fluid amounts are in mB. The stock wired Grid offers a separate fluid page:
+fluid amounts are in mB. The stock wired and wireless Grids offer a separate fluid page:
 using it with a plain vanilla water or lava bucket deposits 1000 mB, and
 clicking a listed fluid exchanges a plain empty bucket in the player's
 inventory for the corresponding filled bucket. A stacked empty bucket
@@ -468,8 +468,15 @@ requires a free inventory slot. Both sides of a bucket exchange commit in
 one exact-preimage player/block transaction. A bucket must fit entirely
 in one drive or storage block; cross-block partial transfers are pending
 #541. Other fluids' exact identifiers and component data are retained in
-storage, but their containers, wireless/crafting-grid fluid gestures,
+storage, but their containers, Crafting Grid fluid gestures,
 external fluid providers, full fluid filtering and graphics remain pending.
+Wireless deposit selection exchanges a supported filled bucket when the
+network has fluid capacity; wireless extraction uses the same whole-bucket
+operation. The exact remote slot, bucket edits and storage owner are committed
+together, including the source's configured insert/extract FE cost. Opening
+the fluid page and returning to items do not charge a second opening fee.
+Every fluid action rechecks the binding, dimension, range, permissions and
+remote nonce, including offhand access and creative remotes.
 The v3.2.1 Security Card and Fallback Security Card have their released
 recipes, single-stack defaults, and six editable permissions (insert,
 extract, autocrafting, open, build, security). Unset permissions default to

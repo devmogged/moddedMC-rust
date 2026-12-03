@@ -1877,7 +1877,7 @@ fn show_view(
                 }
             }
             let preferences = grid_preferences::get(world, player);
-            if role == Role::Grid {
+            if role == Role::Grid || (role == Role::Controller && opened.wireless()) {
                 slots[48] = Stack::of("minecraft:water_bucket")
                     .and_then(|icon| decorated(&icon, Some("Fluid storage"), &[], false));
                 controls.push(Control {
@@ -3452,8 +3452,13 @@ fn action(ctx: Action<'_>) {
     {
         return;
     }
-    if session.role == Role::Grid && ctx.tag == fluid_storage::OPEN {
-        let _ = fluid_storage::show(api, ctx.world, session.site, &ctx.player, 0);
+    if ctx.tag == fluid_storage::OPEN
+        && session.deposit.is_none()
+        && session.request.is_none()
+        && (session.role == Role::Grid
+            || (session.role == Role::Controller && session.opened.wireless()))
+    {
+        let _ = fluid_storage::show(api, ctx.world, session.site, &ctx.player, 0, session.opened);
         return;
     }
     if let Some(inventory) = &session.deposit {
@@ -3499,6 +3504,45 @@ fn action(ctx: Action<'_>) {
         ) else {
             return;
         };
+        if fluid_storage::from_bucket(item).is_some()
+            && let Some(targets) = storage_policy::targets(api, ctx.world, &net, true)
+            && targets.iter().any(|target| {
+                target
+                    .fluid_capacity(ctx.world)
+                    .is_some_and(|capacity| capacity > 0)
+            })
+        {
+            let moved = ctx
+                .player
+                .with_entity_context(|_, entity| {
+                    fluid_storage::deposit_bucket_charged(
+                        api,
+                        ctx.world,
+                        entity,
+                        slot,
+                        item,
+                        &targets,
+                        ctx.player.name(),
+                        Some(&charge),
+                    )
+                })
+                .unwrap_or(false);
+            ctx.player.action_bar(if moved {
+                "Stored 1000 mB in fluid storage"
+            } else {
+                "Fluid storage cannot accept a whole bucket"
+            });
+            let _ = show_view(
+                &ctx.player,
+                ctx.world,
+                session.site,
+                session.page,
+                session.opened,
+                None,
+                true,
+            );
+            return;
+        }
         let (accepted, voided) = ctx
             .player
             .with_entity_context(|_, entity| {
