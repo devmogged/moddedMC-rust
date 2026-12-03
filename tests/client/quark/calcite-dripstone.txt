@@ -13,6 +13,24 @@ cmd time set noon
 cmd weather clear
 cmd fill -9 150 -10 9 155 66 minecraft:air
 cmd fill -9 149 -10 9 149 66 minecraft:stone
+# Keep the wet sample rows isolated from the dry camera paths. Invisible
+# barriers two blocks away preserve the sample's immediate neighbors.
+cmd fill -9 150 10 9 150 10 minecraft:barrier
+cmd fill -9 150 14 9 150 14 minecraft:barrier
+cmd fill -9 150 11 -9 150 13 minecraft:barrier
+cmd fill 9 150 11 9 150 13 minecraft:barrier
+cmd fill -9 150 22 9 150 22 minecraft:barrier
+cmd fill -9 150 26 9 150 26 minecraft:barrier
+cmd fill -9 150 23 -9 150 25 minecraft:barrier
+cmd fill 9 150 23 9 150 25 minecraft:barrier
+cmd fill -9 150 46 9 150 46 minecraft:barrier
+cmd fill -9 150 50 9 150 50 minecraft:barrier
+cmd fill -9 150 47 -9 150 49 minecraft:barrier
+cmd fill 9 150 47 9 150 49 minecraft:barrier
+cmd fill -9 150 58 9 150 58 minecraft:barrier
+cmd fill -9 150 62 9 150 62 minecraft:barrier
+cmd fill -9 150 59 -9 150 61 minecraft:barrier
+cmd fill 9 150 59 9 150 61 minecraft:barrier
 
 # calcite-bricks
 cmd setblock -7 150 0 quark:calcite_bricks
