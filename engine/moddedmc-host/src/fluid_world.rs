@@ -52,7 +52,6 @@ fn provider(block: &str) -> Option<&'static Table> {
 fn vanilla_tank(state: BlockStateId) -> Option<(&'static str, u32)> {
     let block = state.to_block();
     match block.name {
-        "cauldron" => Some(("", 0)),
         "water_cauldron" => {
             let level = usize::from(WaterCauldronLikeProperties::from_state_id(state).level);
             Some((WATER, *LEVELS.get(level)?))
@@ -60,7 +59,7 @@ fn vanilla_tank(state: BlockStateId) -> Option<(&'static str, u32)> {
         "lava_cauldron" => Some((LAVA, BUCKET)),
         "water" if state == Block::WATER.default_state.id => Some((WATER, BUCKET)),
         "lava" if state == Block::LAVA.default_state.id => Some((LAVA, BUCKET)),
-        "water" | "lava" => Some(("", 0)),
+        "cauldron" | "water" | "lava" => Some(("", 0)),
         _ => None,
     }
 }
@@ -552,7 +551,8 @@ mod handler_tests {
         let chunk = ChunkData::empty_sync(0, 0);
         chunk.set_block_absolute_y(8, 64, 8, empty);
         world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
-        let (filled, accepted) = vanilla_transfer(empty, WATER, 700, true).unwrap();
+        let (filled, accepted) = vanilla_transfer(empty, WATER, 700, true)
+            .ok_or_else(|| std::io::Error::other("expected cauldron fill"))?;
         assert_eq!(accepted, 666);
         assert_eq!(
             world.get_block_state_id_if_loaded(&block_pos(pos)),
@@ -561,7 +561,8 @@ mod handler_tests {
         assert_eq!(commit_vanilla(&world, pos, empty, filled, accepted), 666);
         assert_eq!(vanilla_tank(filled), Some((WATER, 666)));
         assert!(vanilla_transfer(filled, LAVA, 1000, true).is_none());
-        let (next, extracted) = vanilla_transfer(filled, WATER, 1000, false).unwrap();
+        let (next, extracted) = vanilla_transfer(filled, WATER, 1000, false)
+            .ok_or_else(|| std::io::Error::other("expected cauldron drain"))?;
         assert_eq!(extracted, 666);
         assert_eq!(next, empty);
         assert_eq!(commit_vanilla(&world, pos, empty, filled, accepted), 0);
@@ -595,7 +596,7 @@ mod handler_tests {
                 Str::from(if amount == 0 { "" } else { OIL }),
                 amount,
                 2000,
-            )
+            );
         };
         true
     }
@@ -643,7 +644,7 @@ mod handler_tests {
         let pos = Pos::default();
         let block = "fluid_test:tank";
         let raw = std::ptr::null();
-        let mut tank = (String::new(), 0_u32, 0_u32);
+        let mut tank = (String::new(), 0u32, 0u32);
         let ctx = (&raw mut tank).cast();
         // SAFETY: the test provider ignores the world and all other arguments are live.
         unsafe {
