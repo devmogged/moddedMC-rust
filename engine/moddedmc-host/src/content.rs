@@ -5438,6 +5438,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     entity_horizontal_collision,
     entity_in_wall,
     teleport_with_passengers: crate::entities::teleport_with_passengers,
+    compare_data_archive: crate::entities::compare_data_archive,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
