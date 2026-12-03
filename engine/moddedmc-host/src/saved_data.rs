@@ -1903,6 +1903,12 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "journaled extraction not implemented yet"]
+    fn mod_container_extract_replays_once_after_restart() {
+        todo!("verify conservation across recovery");
+    }
+
+    #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn mod_container_insert_replays_once_after_restart() -> std::io::Result<()> {
         let root = std::env::temp_dir().join(format!("mmc-container-insert-{}", Uuid::new_v4()));
