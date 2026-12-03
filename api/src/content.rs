@@ -199,6 +199,25 @@ mod extension_tests {
     }
 
     #[test]
+    fn safe_landing_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, safe_landing_y),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(!WorldExtension::SafeLanding.available(api));
+        assert_eq!(world.safe_landing_y(0, 0), None);
+        assert!(WorldExtension::SafeLanding.available(InterfacePrefix {
+            size: size_of::<abi::BlockWorldV1>(),
+            ..api
+        }));
+    }
+
+    #[test]
     fn biome_water_color_requires_appended_field() {
         let api = InterfacePrefix {
             ptr: std::ptr::null(),
