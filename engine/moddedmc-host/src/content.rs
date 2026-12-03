@@ -787,7 +787,11 @@ fn landing_column(
     state_at: impl Fn(i32) -> Option<BlockStateId>,
 ) -> Option<i32> {
     let free = |id: BlockStateId| {
-        !landing_hazard(id) && BlockState::from_id(id).get_block_collision_shapes().next().is_none()
+        !landing_hazard(id)
+            && BlockState::from_id(id)
+                .get_block_collision_shapes()
+                .next()
+                .is_none()
     };
     // Both feet and head must be inside build height, with support below.
     let first = bottom.checked_add(1)?;
@@ -870,8 +874,17 @@ mod landing_tests {
     #[test]
     fn finds_highest_supported_standing_position() {
         assert_eq!(
-            column(&[&Block::STONE, &Block::AIR, &Block::AIR, &Block::STONE,
-                &Block::AIR, &Block::AIR], 3),
+            column(
+                &[
+                    &Block::STONE,
+                    &Block::AIR,
+                    &Block::AIR,
+                    &Block::STONE,
+                    &Block::AIR,
+                    &Block::AIR
+                ],
+                3
+            ),
             Some(4)
         );
         assert_eq!(column(&[&Block::AIR; 5], 0), None);
@@ -894,8 +907,16 @@ mod landing_tests {
     #[test]
     fn rejects_fluid_surface_and_submerged_support() {
         assert_eq!(
-            column(&[&Block::STONE, &Block::WATER, &Block::WATER,
-                &Block::AIR, &Block::AIR], 2),
+            column(
+                &[
+                    &Block::STONE,
+                    &Block::WATER,
+                    &Block::WATER,
+                    &Block::AIR,
+                    &Block::AIR
+                ],
+                2
+            ),
             None
         );
         assert_eq!(
