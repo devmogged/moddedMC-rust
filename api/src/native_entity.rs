@@ -619,6 +619,13 @@ impl Actors {
         unsafe { (table.clicked_hit)(actor.raw(), &raw mut hit) }.then_some(hit.0)
     }
 
+    /// Query a direct passenger's stable seat from an interaction callback.
+    pub fn passenger_seat(self, actor: Entity<'_>, passenger_id: i32) -> Option<usize> {
+        let table = SEATS.get()?;
+        // SAFETY: the actor is borrowed for this call.
+        usize::try_from(unsafe { (table.passenger_seat)(actor.raw(), passenger_id) }).ok()
+    }
+
     /// Read a native actor's saved payload from a borrowed entity, including in
     /// `Interaction::on_use_actor` callbacks.
     pub fn data(self, actor: Entity<'_>) -> Option<Vec<u8>> {
