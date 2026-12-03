@@ -20,6 +20,8 @@ struct Settings {
     murmur_spawn_height: i32,
     skreechers_summon_warden: bool,
     bunfungus_transformation: bool,
+    warped_mosco_transformation: bool,
+    warped_mosco_mob_triggers: Vec<String>,
     #[serde(deserialize_with = "underminer_distance")]
     underminer_disappear_distance: f64,
     #[serde(deserialize_with = "probability")]
@@ -42,6 +44,8 @@ impl Default for Settings {
             murmur_spawn_height: -30,
             skreechers_summon_warden: true,
             bunfungus_transformation: true,
+            warped_mosco_transformation: true,
+            warped_mosco_mob_triggers: Vec::new(),
             underminer_disappear_distance: 8.,
             emu_pants_dodge_chance: 0.45,
             mungus_biome_transformation_type: 2,
@@ -110,6 +114,15 @@ pub fn skreechers_summon_warden() -> bool {
 
 pub fn bunfungus_transformation() -> bool {
     with_settings(|s| s.bunfungus_transformation)
+}
+
+pub fn warped_mosco_transformation() -> (bool, Vec<String>) {
+    with_settings(|s| {
+        (
+            s.warped_mosco_transformation,
+            s.warped_mosco_mob_triggers.clone(),
+        )
+    })
 }
 
 pub fn underminer_disappear_distance() -> f64 {
@@ -243,6 +256,14 @@ mod tests {
         let settings: Settings =
             serde_json::from_str(r#"{"bunfungusTransformation":false}"#).unwrap();
         assert!(!settings.bunfungus_transformation);
+    }
+
+    #[test]
+    fn warped_mosco_transformation_defaults_to_enabled_and_can_be_disabled() {
+        assert!(Settings::default().warped_mosco_transformation);
+        let settings: Settings =
+            serde_json::from_str(r#"{"warpedMoscoTransformation":false}"#).unwrap();
+        assert!(!settings.warped_mosco_transformation);
     }
 
     #[test]

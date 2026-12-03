@@ -261,6 +261,25 @@ pub type RandomTick = fn(World<'_>, Pos, u32);
 
 pub type Replaced = fn(World<'_>, &ContentEvent);
 
+/// A fully rolled native block drop and its pre-break snapshot.
+pub struct NativeBlockDrop<'a> {
+    pub world: World<'a>,
+    pub position: Pos,
+    pub state: u32,
+    /// Complete named-root block entity NBT, absent for blocks without one.
+    pub block_entity: Option<&'a [u8]>,
+    /// Complete named-root item stack NBT, including count and components.
+    pub stack: &'a [u8],
+}
+
+pub enum NativeBlockLootResult {
+    Keep,
+    Replace(Vec<u8>),
+    Discard,
+}
+
+pub type NativeBlockLoot = fn(NativeBlockDrop<'_>) -> NativeBlockLootResult;
+
 pub struct State<'a> {
     pub properties: &'a str,
     pub physical: &'a str,
@@ -533,6 +552,7 @@ static WORLD_TABLE: OnceLock<InterfacePrefix<abi::BlockWorldV1>> = OnceLock::new
 static TICK: OnceLock<Tick> = OnceLock::new();
 static RANDOM_TICK: OnceLock<RandomTick> = OnceLock::new();
 static REPLACED: OnceLock<Replaced> = OnceLock::new();
+static NATIVE_BLOCK_LOOT: OnceLock<NativeBlockLoot> = OnceLock::new();
 static PLACE: OnceLock<Place> = OnceLock::new();
 
 pub fn require() -> Result<Content, InterfaceUnavailable> {
@@ -585,6 +605,38 @@ unsafe extern "C" fn random_tick(raw: abi::WorldRef, pos: Pos, state: u32) {
             );
         }
     });
+}
+
+unsafe extern "C" fn native_block_loot(
+    raw: abi::WorldRef,
+    position: Pos,
+    state: u32,
+    block_entity: abi::Str,
+    stack: abi::Str,
+    out: abi::Sink,
+) -> u8 {
+    guard("native block loot", 0, || {
+        let Some((world, callback)) = World::borrowed(raw).zip(NATIVE_BLOCK_LOOT.get()) else {
+            return 0;
+        };
+        // SAFETY: both NBT inputs are borrowed for this synchronous call.
+        let (entity, stack) = unsafe { (block_entity.bytes(), stack.bytes()) };
+        match callback(NativeBlockDrop {
+            world,
+            position,
+            state,
+            block_entity: (!entity.is_empty()).then_some(entity),
+            stack,
+        }) {
+            NativeBlockLootResult::Keep => 0,
+            NativeBlockLootResult::Replace(bytes) => {
+                // SAFETY: the host copies the replacement before returning.
+                unsafe { (out.put)(out.ctx, 0, abi::Str::new(&bytes)) };
+                1
+            }
+            NativeBlockLootResult::Discard => 2,
+        }
+    })
 }
 
 unsafe extern "C" fn replaced(world: abi::WorldRef, event: *const ContentEvent) {
@@ -750,6 +802,35 @@ impl Content {
             })?;
         }
         Ok(())
+    }
+
+    /// Require the append-only native block loot callback before registering it.
+    pub fn require_native_block_loot(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, on_native_block_loot))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.on_native_block_loot",
+                version: 1,
+            })
+    }
+
+    /// Transform real drops after vanilla conditions and item components are applied.
+    /// The callback must not mutate the breaking block or reenter loot generation.
+    pub fn on_native_block_loot(
+        self,
+        reg: &mut Registry<'_>,
+        callback: NativeBlockLoot,
+    ) -> Result<(), RegistrationError> {
+        self.require_native_block_loot()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        NATIVE_BLOCK_LOOT
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table field is size checked, registration is live, and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_native_block_loot).read())(reg.reg, native_block_loot)
+        })
     }
 
     pub fn require_block_material(self) -> Result<(), InterfaceUnavailable> {
