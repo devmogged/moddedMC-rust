@@ -25,7 +25,7 @@ struct Callbacks {
 }
 
 impl Callbacks {
-    fn source(&self, source: Source) -> abi::WorldgenSource {
+    const fn source(&self, source: Source) -> abi::WorldgenSource {
         abi::WorldgenSource {
             world_seed: source.world_seed,
             seed: source.seed,
@@ -71,7 +71,7 @@ impl Handler for Callbacks {
     }
 }
 
-fn vector(pos: Pos) -> Vector3<i32> {
+const fn vector(pos: Pos) -> Vector3<i32> {
     Vector3::new(pos.x, pos.y, pos.z)
 }
 
@@ -118,6 +118,7 @@ unsafe extern "C" fn register(reg: Reg, raw: *const abi::WorldgenFeatureDefiniti
     let Some(def) = (unsafe { raw.as_ref() }) else {
         return code::INVALID_DEFINITION;
     };
+    // SAFETY: the definition's identifier is borrowed for this registration call.
     let id = unsafe { def.id.str() };
     if id.len() > 256
         || !crate::valid_id(id)
@@ -127,6 +128,7 @@ unsafe extern "C" fn register(reg: Reg, raw: *const abi::WorldgenFeatureDefiniti
     {
         return code::INVALID_DEFINITION;
     }
+    // SAFETY: the registrar refers to the current mod's live staging context.
     let staging = unsafe { crate::native::staging(reg) };
     if staging.worldgen_features.iter().any(|f| f.id == id)
         || crate::lock(&PENDING).iter().any(|f| f.id == id)
