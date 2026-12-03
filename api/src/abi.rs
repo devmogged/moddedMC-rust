@@ -675,6 +675,12 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_bonemeal), 240);
         assert_eq!(offset_of!(InteractionV1, on_pre_mine), 248);
         assert_eq!(offset_of!(InteractionV1, on_pre_attack), 256);
+        assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
+        assert_eq!(
+            offset_of!(EquippedArchiveTransactionV1, compare_item_use),
+            16
+        );
+        assert_eq!(size_of::<EquippedArchiveTransactionV1>(), 24);
         assert_eq!(size_of::<NativeEntitiesV1>(), 40);
         assert_eq!(size_of::<NativeEntitiesV1Visual>(), 56);
         assert_eq!(offset_of!(NativeEntitiesV1Seats, configure_seats), 56);

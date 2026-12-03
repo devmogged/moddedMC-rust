@@ -24,13 +24,19 @@ pub fn require_transfer_hooks() -> Result<TransferHooks, InterfaceUnavailable> {
 pub struct ArchiveTransfers(&'static abi::ArchiveItemTransferV1);
 
 #[derive(Clone, Copy)]
-pub struct EquippedArchiveTransactions(&'static abi::EquippedArchiveTransactionV1);
+pub struct EquippedArchiveTransactions(InterfacePrefix<abi::EquippedArchiveTransactionV1>);
 
 pub fn require_equipped_archive_transactions()
 -> Result<EquippedArchiveTransactions, InterfaceUnavailable> {
-    // SAFETY: require the complete new v1 table.
-    unsafe { crate::require_interface(abi::EQUIPPED_ARCHIVE_TRANSACTION, 1) }
-        .map(EquippedArchiveTransactions)
+    // SAFETY: the original v1 prefix ends before the appended item-use operation.
+    unsafe {
+        InterfacePrefix::require(
+            abi::EQUIPPED_ARCHIVE_TRANSACTION,
+            1,
+            std::mem::offset_of!(abi::EquippedArchiveTransactionV1, compare_item_use),
+        )
+    }
+    .map(EquippedArchiveTransactions)
 }
 
 impl EquippedArchiveTransactions {
@@ -40,6 +46,12 @@ impl EquippedArchiveTransactions {
     /// Do not write the archive separately. Selection may be compared, but
     /// selection changes, cursor changes and dropped items are not supported.
     pub fn compare(self, world: World<'_>, player: Entity<'_>, edit: ArchiveEdit<'_>) -> bool {
+        let Some(table) = self.0.upto(std::mem::offset_of!(
+            abi::EquippedArchiveTransactionV1,
+            compare
+        )) else {
+            return false;
+        };
         if edit.slots.is_empty()
             || edit.selected_after.is_some()
             || edit.cursor.is_some()
@@ -49,7 +61,55 @@ impl EquippedArchiveTransactions {
         }
         with_raw_archive(edit, |raw| {
             // SAFETY: descriptors and handles are borrowed for this synchronous call.
-            unsafe { (self.0.compare)(world.raw(), player.raw(), raw) }
+            unsafe { ((&raw const (*table).compare).read())(world.raw(), player.raw(), raw) }
+        })
+    }
+
+    /// Require the appended journaled content item-use operation at startup.
+    pub fn require_item_use(self) -> Result<Self, InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::EquippedArchiveTransactionV1,
+                compare_item_use
+            ))
+            .map(|_| self)
+            .ok_or(InterfaceUnavailable {
+                name: abi::EQUIPPED_ARCHIVE_TRANSACTION,
+                version: 1,
+            })
+    }
+
+    /// Opt in to a durable archive exchange during a legacy or phased content
+    /// item-use callback. At least one changed slot must be a borrowed hand.
+    /// Do not mutate the callback stacks before this operation, or write the
+    /// archive separately. The host mirrors the committed stacks and suppresses
+    /// ordinary callback writeback. Only one decision per callback is supported.
+    /// Older hosts return false; selection, cursor and dropped-item changes are
+    /// unsupported.
+    pub fn compare_item_use(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        edit: ArchiveEdit<'_>,
+    ) -> bool {
+        let Some(table) = self.0.upto(std::mem::offset_of!(
+            abi::EquippedArchiveTransactionV1,
+            compare_item_use
+        )) else {
+            return false;
+        };
+        if edit.slots.is_empty()
+            || edit.selected_after.is_some()
+            || edit.cursor.is_some()
+            || edit.item.is_some()
+        {
+            return false;
+        }
+        with_raw_archive(edit, |raw| {
+            // SAFETY: the appended field was checked and the descriptors are borrowed for the call.
+            unsafe {
+                ((&raw const (*table).compare_item_use).read())(world.raw(), player.raw(), raw)
+            }
         })
     }
 }
