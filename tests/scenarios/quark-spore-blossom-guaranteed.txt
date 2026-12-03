@@ -50,6 +50,20 @@ await 5 Found 1 matching item
 await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=1027.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"minecraft:spore_blossom",count:1}}]
 cmd kill @e[type=minecraft:item,x=1027.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"minecraft:spore_blossom"}}]
 cmd clear tester minecraft:spore_blossom
+# A dispenser uses the same native bonemeal event and consumes exactly one.
+cmd setblock 1026 106 1027 minecraft:dispenser[facing=east]
+cmd item replace block 1026 106 1027 container.0 with minecraft:bone_meal 3
+cmd setblock 1025 106 1027 minecraft:redstone_block
+await-cmd 10 block data: 2$ && data get block 1026 106 1027 Items[0].count
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=1027.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"minecraft:spore_blossom",count:1}}]
+cmd setblock 1025 106 1027 minecraft:air
+cmd kill @e[type=minecraft:item,x=1027.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"minecraft:spore_blossom"}}]
+cmd setblock 1025 106 1027 minecraft:redstone_block
+await-cmd 10 block data: 1$ && data get block 1026 106 1027 Items[0].count
+await-cmd 5 Test passed && execute if block 1027 106 1027 minecraft:spore_blossom
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=1027.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"minecraft:spore_blossom",count:1}}]
+cmd kill @e[type=minecraft:item,x=1027.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"minecraft:spore_blossom"}}]
+cmd setblock 1025 106 1027 minecraft:air
 cmd save-all flush
 await 10 Saved the game
 bot quit
