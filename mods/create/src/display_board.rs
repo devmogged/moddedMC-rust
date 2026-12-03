@@ -727,7 +727,7 @@ pub(crate) fn target_width(world: World<'_>, states: &StateIds, pos: Pos) -> Opt
 pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     let states = crate::states()?;
     states.display_boards.get(&ctx.state)?;
-    if ctx.sneaking || !ctx.main_hand || !ctx.player.is_some_and(|p| p.may_build()) {
+    if ctx.sneaking || !ctx.player.is_some_and(|p| p.may_build()) {
         return None;
     }
     let Some(pos) = controller(ctx.world, states, ctx.position) else {
