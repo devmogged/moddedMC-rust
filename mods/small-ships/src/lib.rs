@@ -157,6 +157,8 @@ impl Mod for SmallShips {
         effects.require_game_events()?;
         effects.require_mob_explosion()?;
         effects.require_pvp()?;
+        let actors = native_entity::require()?;
+        actors.require_seats()?;
         let _ = API.set(Interfaces {
             content,
             entities,
@@ -469,9 +471,7 @@ fn actor_event(event: Event<'_>) -> bool {
                                     cannons(actor.entity).is_some_and(|mut data| {
                                         data.normalize(pr.cannons)
                                             && api.mobs.passengers(actor.entity).len()
-                                                >= pr
-                                                    .seats
-                                                    .saturating_sub(usize::from(data.installed))
+                                                >= seats::usable(kind, seats::gun_mask(&data))
                                     })
                                 }))
                     })
@@ -497,6 +497,24 @@ fn actor_event(event: Event<'_>) -> bool {
     let mut helm = None;
     match event.phase {
         Phase::Loaded => {
+            let mut offsets = Vec::with_capacity(pr.seats);
+            let mut dismounts = Vec::with_capacity(pr.seats);
+            for seat_id in 0..pr.seats {
+                let Some(seat) = seats::by_id(ship.kind, seat_id) else {
+                    return false;
+                };
+                offsets.push(seat.attachment());
+                dismounts.push(seat.dismount());
+            }
+            actor.entity.change(&EntityChange {
+                mask: SET_YAW,
+                yaw: ship.yaw,
+                ..Default::default()
+            });
+            if !actor.configure_seats(&offsets, &dismounts) || !actor.set_seat_dismounts(&dismounts)
+            {
+                return false;
+            }
             let cargo_fills = cargo::page_fills(actor.entity, ship.kind);
             LIVE.lock().unwrap().insert(
                 id,
@@ -533,25 +551,14 @@ fn actor_event(event: Event<'_>) -> bool {
                     let Some(uuid) = api.mobs.uuid(rider).filter(|uuid| *uuid != [0; 16]) else {
                         return false;
                     };
-                    let Some((mut seats, driver)) =
+                    let Some((mut seats, _)) =
                         current_seats(api, event.world, actor.entity, &passengers)
                     else {
                         return false;
                     };
-                    if rider.vehicle() == Some(id) {
-                        if !passengers.contains(&rider.id()) {
-                            return false;
-                        }
-                        if driver == Some(rider.id()) {
-                            return true;
-                        }
-                        // The carrier has no clicked seat position. A guest can
-                        // deliberately take the vacant helm by using the ship again.
-                        return seats.assign_driver(uuid) && save_seats(actor.entity, &seats);
-                    }
-                    if rider.vehicle().is_some()
-                        || passengers.contains(&rider.id())
-                        || passengers.len() >= pr.seats.saturating_sub(usize::from(guns.installed))
+                    let mounted = rider.vehicle() == Some(id);
+                    if mounted != passengers.contains(&rider.id())
+                        || (!mounted && rider.vehicle().is_some())
                         || api
                             .mobs
                             .player_input(rider)
@@ -559,12 +566,57 @@ fn actor_event(event: Event<'_>) -> bool {
                     {
                         return false;
                     }
-                    if !rider.start_riding(id, true) {
+                    let Some(occupied) = passengers.iter().try_fold(0u64, |mask, &passenger| {
+                        let seat = actor.passenger_seat(passenger)?;
+                        (seat < pr.seats).then_some(mask | (1 << seat))
+                    }) else {
                         return false;
-                    }
-                    if seats.assign_driver(uuid) && !save_seats(actor.entity, &seats) {
-                        rider.stop_riding();
+                    };
+                    let (Some(view), Some(rider_view)) = (actor.entity.view(), rider.view()) else {
                         return false;
+                    };
+                    let hit = actor.clicked_hit();
+                    let relative = hit.unwrap_or_else(|| {
+                        std::array::from_fn(|i| rider_view.position[i] - view.position[i])
+                    });
+                    let Some(target) = seats::choose(
+                        ship.kind,
+                        occupied,
+                        seats::gun_mask(&guns),
+                        relative,
+                        ship.yaw,
+                        true,
+                        !mounted && hit.is_some(),
+                    ) else {
+                        return false;
+                    };
+                    if mounted {
+                        let Some(previous) = actor.passenger_seat(rider.id()) else {
+                            return false;
+                        };
+                        if !actor.switch_seat(rider.id(), target) {
+                            return false;
+                        }
+                        if previous == 0 || target == 0 {
+                            seats.clear_absent_driver(false);
+                            if target == 0 {
+                                seats.assign_driver(uuid);
+                            }
+                            if !save_seats(actor.entity, &seats) {
+                                actor.switch_seat(rider.id(), previous);
+                                return false;
+                            }
+                        }
+                    } else {
+                        if !actor.mount_seat(rider, target, true) {
+                            return false;
+                        }
+                        if target == 0
+                            && (!seats.assign_driver(uuid) || !save_seats(actor.entity, &seats))
+                        {
+                            rider.stop_riding();
+                            return false;
+                        }
                     }
                     true
                 })
@@ -685,9 +737,11 @@ fn current_seats(
         for &id in passengers {
             // An unresolved passenger is not proof that the saved driver left.
             let present = api.entities.with_entity(world, id, |rider| {
-                api.mobs
-                    .uuid(rider)
-                    .map(|uuid| rider.vehicle() == Some(entity.id()) && seats.is_driver(uuid))
+                api.mobs.uuid(rider).map(|uuid| {
+                    rider.vehicle() == Some(entity.id())
+                        && api.actors.passenger_seat(entity, id) == Some(0)
+                        && seats.is_driver(uuid)
+                })
             })??;
             if present {
                 found = Some(id);
@@ -808,9 +862,18 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
                 return 0;
             };
             if ctx.item == "smallships:cannon" {
-                if passengers.len() >= pr.seats.saturating_sub(usize::from(data.installed))
-                    || !data.install(pr.cannons)
-                {
+                if !data.normalize(pr.cannons) || !data.install(pr.cannons) {
+                    return 0;
+                }
+                let mask = seats::gun_mask(&data);
+                // Do not place a temporary field cannon over an occupied carriage.
+                // The release's dockyard installation ejects its rider.
+                if passengers.iter().any(|&id| {
+                    api.actors
+                        .passenger_seat(entity, id)
+                        .and_then(|seat| seats::by_id(kind, seat))
+                        .is_none_or(|seat| seat.blocked(mask))
+                }) {
                     return 0;
                 }
                 return u32::from(
