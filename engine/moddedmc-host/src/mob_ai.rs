@@ -640,10 +640,10 @@ impl NavigationGoal {
         }
         match self.kind {
             native_goal::ESCAPE_DANGER => {
-                selector.add_goal(self.priority, EscapeDangerGoal::new(self.speed))
+                selector.add_goal(self.priority, EscapeDangerGoal::new(self.speed));
             }
             native_goal::WANDER => {
-                selector.add_goal(self.priority, Box::new(WanderAroundGoal::new(self.speed)))
+                selector.add_goal(self.priority, Box::new(WanderAroundGoal::new(self.speed)));
             }
             native_goal::WATER_AVOIDING_WANDER => {
                 selector.add_goal(
