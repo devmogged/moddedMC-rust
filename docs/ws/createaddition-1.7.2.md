@@ -1330,3 +1330,27 @@ fixture `915F7EB111BEFEA96A4EB74E0390478553659E07264F6D72B9B0093D7138CC32`.
 Log `run/ca-burner-itemless-v3/scenario.log`. The root workspace gate
 passed; cached Create asset packaging required removing exactly the two
 factory panel animated texture entries now provided by tracked resources.
+
+Electric motor threshold oracle: `tests/oracle/createaddition-motor-energy.txt`
+passed on original NeoForge 21.1.248 / Create 6.0.10 / Additions 1.7.2.
+At 32 RPM, 120 FE never starts the shaft; 121 FE starts on the first
+stepped tick, continues for two more, and stops on the fourth. Both shafts
+remain stopped after restart. Log `run/ca-oracle-motor-energy-v2/scenario.log`.
+The native counterpart `ws4-createaddition-motor-energy.txt` uses an
+independent DLL to inject FE via the stationary energy service and read
+the connected shaft through Create's public kinetic service. Simulation
+leaves the balance unchanged; the same four-tick sequence passes with
+balances 121, 61, 1, 0 FE and the other motor retains 120 FE after restart.
+Native v2 omitted the fixture DLL; v3 proved live motor timing but exposed
+the one-tick lag of saved shaft NBT (Create's flush precedes the add-on's
+tick). V4 measures the live connected shaft rather than its cached save
+and passes every assertion. The saved-NBT and display flush timing is not
+claimed to match Java. No production changes or new states.
+Native packages from `9c1f3a5f4` (Create/Additions source unchanged from
+their gated builds on `93625489a`), shared server `ffe2dafc9c4c`, port
+25610, seed 20261126. Create SHA-256
+`4C9993789458306E683AEF88B4D63FAF3F76D1103E76200CFEAAC755B45939D4`;
+Additions `497D678C0563886EA7C4326AD1C79BA53BA8EE0C737ACDE90A2F0E0C8734D6FC`;
+fixture `845101473A7221850AECF6499A667CF694712CEDAA59E4F92A5DB35EC875DE21`;
+server `9D5C775EBFB4D65B8BC35AB27658915C97C52D762A68334950BE1BFFAFFC2304`.
+Logs `run/ca-native-motor-energy-v{2,3,4}/scenario.log`.
