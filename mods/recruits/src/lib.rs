@@ -47,6 +47,7 @@ const ORDERS: [&str; 15] = [
     "return",
     "wander",
     "protect",
+    "face",
     "work",
     "neutral",
     "aggressive",
