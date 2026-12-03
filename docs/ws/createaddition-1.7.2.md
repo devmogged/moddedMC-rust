@@ -1049,3 +1049,56 @@ Additions SHA-256 636BFF09FFEC4E5E1DEA8800056FA61C710A90EEA209D1C5F979B8C1AD8A2F
 Log `run/ca-arm-burner-v2/scenario.log`. No new states (378/400).
 Arbitrary item-fluid capability drain/replacement remains #406; stock-client
 point highlighting and claw motion remain visual checks.
+
+The arm regression also passed v3 with Create's bidirectional arm integration
+(#1041) and shared server `2b78066c1a3b`; Create SHA-256
+`F317E34EC9FABC2D781F0671EA6B7407D68820BA6ABC7D700D85A8E95EED391F`,
+Additions SHA-256 `7C76B88545EF86BCF02A24C8BA200EFD209A5804CF5A0B0A743929DA0A8B1DF4`.
+Log `run/ca-arm-burner-v3/scenario.log`. Final workspace gate passed at
+`1e58aa50d`, merged #1056 (`37d687c4`). The native extra liquid burner block
+item is tracked by #1042; released `asItem()` aliases Create's ordinary blaze
+burner, and there is no released standalone burner item definition.
+
+Current data inventory: comparing every released data path directly with
+`mods/createaddition/resources` gives 136/154 recipe files, 62/62 tags,
+20/20 loot tables and 25/26 recipe advancements. Missing recipes are 7
+Immersive Engineering, 1 JEED, 2 Mekanism, 7 Tinkers' Construct and 1
+ComputerCraft-conditioned Digital Adapter. The sole missing advancement
+is the same Digital Adapter recipe. All 53 released common configuration
+keys are represented in the startup TOML; ClientConfig and ServerConfig
+are empty in the source. These are source/data coverage counts only;
+runtime and real-client acceptance are tracked independently.
+
+Tagged solid-fuel crafting remainders: the exact 1.7.2 `tryInsert` bytecode
+calls `ItemStack.hasCraftingRemainingItem` and `getCraftingRemainingItem`
+after successful fuel acceptance, independently of whether a furnace burn
+time or legacy Create tag supplied the recipe. Previously hand-fed tagged
+non-furnace fuel lost this remainder. Share the fuel lookup and crafting
+remainder API between hand and arm, retaining their distinct overflow rules.
+Test-only tags designate water bucket as special fuel and milk bucket as
+regular fuel (neither is a production liquid-burning recipe). Baseline
+`ca-burner-remainders-baseline` reproduced both heat changes but returned air
+instead of the bucket. Corrected fresh/restart `ca-burner-remainders-v1`
+returned exactly one bucket for each and persisted fuel levels 2/1 and the
+bucket after restart. The ordinary hand-fueling regression also passed.
+Source `d70f7234b`, shared server `2f2200d8af27`, port 25610, seed 20261126.
+Create SHA-256 `029E2B5EDC842E975FDC9841F9D7630309D3AF81118424B7E367AB4E5590390D`;
+Additions SHA-256 `F2EA4BCC4DBB142A743859676A4EBF99C91B35E90ECF8CCD279C2A382B229C91`.
+Logs `run/ca-burner-remainders-baseline/scenario.log`,
+`run/ca-burner-remainders-v1/scenario.log` and
+`run/ca-burner-remainders-manual-regression/scenario.log`. Full workspace gate
+passed before packaging. No new states.
+
+The arm regression on those same packages passed as well, including exact
+residual stack components, reload of the special tag and lava bucket return
+across two restarts (`run/ca-burner-remainders-arm-regression/scenario.log`).
+
+Release loot execution: `ws4-createaddition-release-loot.txt` passed all 20
+released block loot tables through `loot give ... mine` with a diamond
+pickaxe. The 17 ordinary self-drops each yielded exactly one, both cake
+tables yielded zero, and the liquid burner yielded exactly one Create
+blaze burner and one straw, never itself. All 19 positive item identities
+and the three negative checks persisted across restart. Same packages and
+server as the tagged fuel regression; log `run/ca-release-loot-v1/scenario.log`.
+This tests registered loot execution and inventory persistence, not actual
+mining duration, explosion probability or every tool enchantment.

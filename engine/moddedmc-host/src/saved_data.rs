@@ -2051,6 +2051,118 @@ mod tests {
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     #[allow(clippy::too_many_lines)]
+    fn equipped_compare_recovers_armor_swap_once() -> std::io::Result<()> {
+        use crate::menu_checkpoint::transfer::player::PlayerStorage;
+        use moddedmc_api::abi::{PlayerSlotEdit, Str};
+
+        struct Interrupted<'a>(PlayerStorage<'a>);
+        impl Storage for Interrupted<'_> {
+            fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+                self.0.read(target)
+            }
+            fn apply(&mut self, _: &TransferEdit) -> Result<(), ReplayError> {
+                Err(ReplayError::Unavailable)
+            }
+        }
+
+        let root = std::env::temp_dir().join(format!("mmc-equipped-{}", Uuid::new_v4()));
+        let path = root.join("moddedmc").join("saved_data.nbt");
+        let player = Uuid::new_v4();
+        let owner = "fixture:equipped";
+        let (_, mut nbt) = fixture_journal(player, owner, b"");
+        let mut before = Image::from_nbt(player, &nbt).unwrap();
+        let iron = ItemStack::new(1, &Item::IRON_CHESTPLATE);
+        let diamond = ItemStack::new(1, &Item::DIAMOND_CHESTPLATE);
+        let gold = ItemStack::new(2, &Item::GOLD_INGOT);
+        let hand = ItemStack::new(3, &Item::DIAMOND);
+        before.slots[38] = iron.clone();
+        before.slots[0] = gold.clone();
+        before.revision = 1;
+        before.write_nbt(&mut nbt).unwrap();
+        let storage = death_player_storage(&root);
+        storage.save_menu_snapshot(&player, None, nbt).unwrap();
+        let bytes = |item: &ItemStack| Nbt::from(item.to_nbt().unwrap()).write_canonical().to_vec();
+        let expected = bytes(&iron);
+        let replacement = bytes(&diamond);
+        let expected_hand = bytes(&gold);
+        let replacement_hand = bytes(&hand);
+        let archive = |armor: &[u8], held: &[u8]| {
+            let mut image = Vec::new();
+            image.extend_from_slice(&armor.len().to_le_bytes());
+            image.extend_from_slice(armor);
+            image.extend_from_slice(held);
+            image
+        };
+        let owner_before = archive(&replacement, &replacement_hand);
+        let owner_after = archive(&expected, &expected_hand);
+        let transfer = crate::player_transactions::fixture_equipped_compare_transfer(
+            before,
+            owner,
+            &[
+                PlayerSlotEdit {
+                    slot: 38,
+                    expected: Str::new(&expected),
+                    replacement: Str::new(&replacement),
+                },
+                PlayerSlotEdit {
+                    slot: 0,
+                    expected: Str::new(&expected_hand),
+                    replacement: Str::new(&replacement_hand),
+                },
+            ],
+            owner_before.clone(),
+            owner_after.clone(),
+        )
+        .unwrap();
+        persist(&path, &HashMap::from([(owner.to_owned(), owner_before)]))?;
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut Interrupted(PlayerStorage(&storage))),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        let disk = decode(&std::fs::read(&path)?).unwrap();
+        assert_eq!(disk[owner], owner_after);
+        assert_eq!(
+            Transfer::decode(transfer.id, &disk[&super::transfer_key(transfer.id)]),
+            Some(transfer.clone())
+        );
+        assert_eq!(
+            PlayerStorage(&storage)
+                .read(&Target::Player(player))
+                .unwrap(),
+            transfer.edits[1].before
+        );
+        saves().remove(&path);
+        drop(storage);
+
+        let restarted = death_player_storage(&root);
+        let mut adapter = PlayerStorage(&restarted);
+        assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+        assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+        let image = Image::decode(
+            player,
+            &adapter.read(&Target::Player(player)).unwrap().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(bytes(&image.slots[38]), replacement);
+        assert_eq!(bytes(&image.slots[0]), replacement_hand);
+        assert_eq!(image.revision, 2);
+        assert_eq!(
+            decode(&std::fs::read(&path)?).unwrap(),
+            HashMap::from([(owner.to_owned(), owner_after)])
+        );
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut adapter),
+            TransferOutcome::Rejected(ReplayError::Stale)
+        );
+        saves().remove(&path);
+        drop(restarted);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
     fn overflow_give_recovers_player_credit_and_one_ground_publication() -> std::io::Result<()> {
         use crate::menu_checkpoint::{Image, transfer::player::PlayerStorage};
         use pumpkin_core::data::player_server::ServerPlayerData;
