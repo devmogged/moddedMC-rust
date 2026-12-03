@@ -320,7 +320,8 @@ pub fn tick(_: World<'_>, mob: Entity<'_>) {
         state.segments = 5 + super::random(4) as u8;
         state.save(mob);
     }
-    // The host accepts origin-relative hit regions, but has no centipede model.
+    // shortcut: straight, level hit regions until the host can render and animate
+    // the released linked body and tail with terrain-following segment transforms.
     let (sin, cos) = f64::from(v.yaw).to_radians().sin_cos();
     let regions: Vec<_> = (0..=state.segments)
         .map(|i| {
