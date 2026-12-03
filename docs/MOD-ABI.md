@@ -142,6 +142,10 @@ The Rust SDK checks the host's size before reading `get_interface` and checks th
 | | `noise_biomes(world, positions, count, out)` | Sample up to 256 quart-coordinate positions; the sink key is the input index. False on invalid input or unsupported generator. |
 | | `height_bounds(world, bottom, top)` | Dimension's minimum block Y and exclusive maximum block Y. |
 | | `registry_snapshot(biomes, structures)` | Appended at the end of worldgen lookup v1. Require `worldgen_lookup::require_registry()`; SDK returns an owned `RegistrySnapshot` or `None` on failure. Each sink receives the full loaded registry, including entries with no eligible dimensions. Consecutive keys start at zero; the first value for each key is the namespaced registry ID, subsequent values for that key are its eligible dimension IDs. Both outputs must be discarded if the call returns false. Biomes use the active generator's possible biome set; structures use their allowed biome set intersected with that generator's biome set, independently of enabled placements. Unknown generators or unavailable worlds fail the entire snapshot. Does not load chunks. Read a fresh snapshot after generator or registry changes; the host does not cache results. |
+| `moddedmc:worldgen_features` v1 | `register(reg, definition)` | Startup-only registration of a native noise-world decoration feature. Dimension and biome identifiers are allowlists (empty means all); step 0–10 selects the vanilla decoration step. Features run after vanilla work at that step, ordered by signed order then identifier. |
+| | `read(region, pos)` | Exact runtime state in an available carver-or-later chunk (including completed neighbors) in the 3×3 generation neighborhood, or `UNLOADED_STATE`. Does not load terrain. |
+| | `replace(region, pos, expected, next)` | Exact-state compare-and-replace within the fresh target chunk and declared horizontal source radius. Rejects invalid states, out-of-bounds coordinates, unchanged states and vanilla block entity creation/removal. Initializes default native content entity NBT and removes obsolete native records; preserves same-type native entity data. Updates generation heightmaps and post-processing. |
+| | `surface_height(region, x, z)` | Frozen post-carver world-surface height (exclusive) of an available proto chunk, or `i32::MIN` for unavailable columns (including completed chunks without that snapshot). |
 | `moddedmc:worldgen_structures` | `structures(world, out)` | Enumerate locatable structures with enabled placements in the current generator. |
 | | `placements(world, target, out)` | Sink key is the placement index; value is a little-endian signed 32-bit spacing in chunks (zero for concentric rings). Indices refer to the active registry. |
 | | `spread_candidate(world, placement, x, z, out)` | Resolve a random-spread placement candidate from a chunk position. The output is a chunk position, not a confirmed structure start. |
@@ -176,6 +180,27 @@ In Rust, require `content::loaded_worlds::require()` in `Mod::start` and use
 `LoadedWorlds::with_world(id, |world| ...)`. It returns the visitor's result as `Some` and
 returns `None` if the visitor was skipped or panicked. Keep owned results such as a copied block
 state or the dimension ID.
+
+### Native world generation features
+
+Use `worldgen_features::require()` in `Mod::start` and
+`Features::register` in the registration callback. The source callback is pure:
+it receives the world seed, a stable feature-ID/source-chunk seed, source chunk
+coordinates, inclusive bottom and exclusive top Y, and the registration tag.
+Return at most 64 block-coordinate anchors belonging to that source chunk.
+Invalid anchors are ignored. The host replays source selection for all source
+chunks whose declared radius (0–128 blocks) can intersect the current target
+chunk, without loading those source chunks. Biome filtering samples the source
+anchor's uncached noise biome; `column_biome` samples at top Y minus one instead.
+`below_base_surface` tests the deterministic base noise column, not the final
+carved or decorated surface. Use the generation-region height and state reads
+for local terrain predicates. The placement callback receives the source data,
+anchor, target coordinates and independent target seed. All callbacks can run
+concurrently on generation threads: use only the borrowed generation region,
+not live-world operations. The host neither advances vanilla RNG streams nor
+replays features in existing full chunks. Source geometry is deterministic;
+callbacks that inspect neighboring decoration may observe generation order or
+existing player edits. Flat and plugin-provided generators are not affected.
 
 ## Packaging
 

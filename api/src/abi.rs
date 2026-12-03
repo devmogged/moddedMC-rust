@@ -5120,6 +5120,67 @@ pub struct WorldgenLookupRegistry {
 /// Dimension-specific structure placement and deterministic start lookup.
 pub const WORLDGEN_STRUCTURES: &str = "moddedmc:worldgen_structures";
 
+/// Native noise-world decoration, registered before worlds load.
+pub const WORLDGEN_FEATURES: &str = "moddedmc:worldgen_features";
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct WorldgenSource {
+    pub world_seed: u64,
+    pub seed: u64,
+    pub chunk_x: i32,
+    pub chunk_z: i32,
+    pub bottom_y: i32,
+    pub top_y: i32,
+    pub tag: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct WorldgenPlacement {
+    pub source: WorldgenSource,
+    pub anchor: Pos,
+    pub target_seed: u64,
+    pub chunk_x: i32,
+    pub chunk_z: i32,
+}
+
+/// Produce at most capacity anchor positions in the source chunk; the return
+/// count must not exceed capacity. Source selection must be pure and deterministic.
+pub type WorldgenSourcesFn = unsafe extern "C" fn(WorldgenSource, *mut Pos, usize) -> usize;
+/// Region is an exclusive borrow for this callback, not a WorldRef.
+pub type WorldgenGenerateFn = unsafe extern "C" fn(*mut c_void, WorldgenPlacement);
+
+#[repr(C)]
+pub struct WorldgenFeatureDefinition {
+    pub id: Str,
+    pub dimensions: *const Str,
+    pub dimension_count: usize,
+    pub biomes: *const Str,
+    pub biome_count: usize,
+    pub tag: u64,
+    pub order: i32,
+    pub radius: u16,
+    pub step: u8,
+    /// Bit 0: sample noise biome at the top of the dimension. Bit 1: reject
+    /// anchors above the base noise surface. Other bits must be zero.
+    pub flags: u8,
+    pub sources: WorldgenSourcesFn,
+    pub generate: WorldgenGenerateFn,
+}
+
+#[repr(C)]
+pub struct WorldgenFeaturesV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, *const WorldgenFeatureDefinition) -> i32,
+    /// Unavailable (including outside the bounded generation region): UNLOADED_STATE.
+    pub read: unsafe extern "C" fn(*mut c_void, Pos) -> u32,
+    /// Exact-state replacement in the fresh target chunk within the anchor radius.
+    pub replace: unsafe extern "C" fn(*mut c_void, Pos, u32, u32) -> bool,
+    /// Post-carver WORLD_SURFACE_WG height (exclusive), or i32::MIN if unavailable.
+    pub surface_height: unsafe extern "C" fn(*mut c_void, i32, i32) -> i32,
+}
+
 /// Generate a container's loot using the active world's datapacks and player context.
 pub const CONTAINER_LOOT: &str = "moddedmc:container_loot";
 
