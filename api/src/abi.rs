@@ -1392,6 +1392,12 @@ pub struct BlockWorldV1 {
     /// Whether a loaded position is in a piece of the specified registered structure.
     /// Returns 1 for inside, 0 for outside, -1 for unavailable or unknown structure.
     pub has_named_structure_piece_at: unsafe extern "C" fn(WorldRef, Pos, Str) -> i32,
+    /// Snapshot an occupied loaded lectern: state, incarnation, page and serialized book stack.
+    pub lectern_book_snapshot:
+        unsafe extern "C" fn(WorldRef, Pos, *mut u32, *mut u64, *mut i32, Sink) -> bool,
+    /// Compare the complete snapshot and replace the live book, clamping the requested page.
+    pub compare_lectern_book:
+        unsafe extern "C" fn(WorldRef, Pos, u32, u64, i32, Str, Str, i32) -> bool,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1516,7 +1522,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, has_named_structure_piece_at) + size_of::<usize>()
+            offset_of!(BlockWorldV1, compare_lectern_book) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -1529,6 +1535,8 @@ mod block_world_layout {
         );
         assert_eq!(offset_of!(BlockWorldV1, write_entity_archive), 520);
         assert_eq!(offset_of!(BlockWorldV1, has_named_structure_piece_at), 528);
+        assert_eq!(offset_of!(BlockWorldV1, lectern_book_snapshot), 536);
+        assert_eq!(offset_of!(BlockWorldV1, compare_lectern_book), 544);
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);

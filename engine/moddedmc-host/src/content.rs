@@ -222,6 +222,8 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     compare_replace_content_entity_archive,
     compare_content_entity_archive,
     has_named_structure_piece_at,
+    lectern_book_snapshot,
+    compare_lectern_book,
 };
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
@@ -4837,6 +4839,92 @@ unsafe extern "C" fn content_entity_snapshot(
     // SAFETY: bytes and the sink are live until the synchronous call returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
+}
+
+unsafe extern "C" fn lectern_book_snapshot(
+    raw: WorldRef,
+    pos: Pos,
+    state: *mut u32,
+    incarnation: *mut u64,
+    page: *mut i32,
+    out: Sink,
+) -> bool {
+    // SAFETY: the world and distinct output pointers are borrowed for the call.
+    let (Some(world), Some(state), Some(incarnation), Some(page)) = (unsafe {
+        (
+            world(raw),
+            state.as_mut(),
+            incarnation.as_mut(),
+            page.as_mut(),
+        )
+    }) else {
+        return false;
+    };
+    if world.level.cancel_token.is_cancelled()
+        || world
+            .get_block_state_id_if_loaded(&block_pos(pos))
+            .is_none()
+    {
+        return false;
+    }
+    let Some((current, identity, current_page, book)) =
+        world.lectern_book_snapshot(&block_pos(pos))
+    else {
+        return false;
+    };
+    let bytes = Nbt::from(book).write_canonical();
+    if bytes.len() > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    *state = current.as_u32();
+    *incarnation = identity;
+    *page = current_page;
+    // SAFETY: the stack bytes are borrowed by the synchronous sink.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+unsafe extern "C" fn compare_lectern_book(
+    raw: WorldRef,
+    pos: Pos,
+    state: u32,
+    incarnation: u64,
+    expected_page: i32,
+    expected: Str,
+    replacement: Str,
+    page: i32,
+) -> bool {
+    if expected.len > abi::MAX_STACK_BYTES || replacement.len > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: world and NBT are borrowed for this call.
+    let (Some(world), Some(expected), Some(saved)) = (unsafe {
+        (
+            world(raw).and_then(shared),
+            read_nbt(expected.bytes()),
+            read_nbt(replacement.bytes()),
+        )
+    }) else {
+        return false;
+    };
+    let (Some(state), Some(book)) = (
+        BlockStateId::from_runtime_id(state),
+        crate::stacks::read_stack(replacement),
+    ) else {
+        return false;
+    };
+    if world.level.cancel_token.is_cancelled() || book.to_nbt().as_ref() != Some(&saved) {
+        return false;
+    }
+    world.compare_lectern_book(
+        &block_pos(pos),
+        state,
+        incarnation,
+        expected_page,
+        &expected,
+        book,
+        page,
+    )
 }
 
 unsafe extern "C" fn compare_content_entity(
