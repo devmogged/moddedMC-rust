@@ -79,5 +79,24 @@ bot click-match create:elevator_floor/ /floor/102
 await 5 \[bot\] did: click-match create:elevator_floor/ /floor/102
 wait 0.4
 await-cmd 8 following block data: 104$ && data get block 2390 108 2390 Pulley.Elevator.Target
+
+# A disassembled elevator still has a column after its server restarts.
+cmd tp tester 2390.5 107 2393.5 180 0
+await 6 \[bot\] teleported to .*2390\.5.*2393\.5
+bot use 2390 108 2390
+await-cmd 8 ^Test passed$ && execute if block 2390 105 2390 create:contraption_controls
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if block 2390 105 2390 create:contraption_controls
+cmd tp tester 2391.5 103 2392.5 -90 0
+await 6 \[bot\] teleported to .*2391\.5.*2392\.5
+bot look -90 0
+await 6 did: look -90 0
+cmd item replace entity tester weapon.mainhand with create:redstone_contact
+bot place 2392 101 2390 up
+await-cmd 8 ^Test passed$ && execute if block 2392 102 2390 create:elevator_contact[facing=west]
+await-cmd 8 following block data: "1"$ && data get block 2392 102 2390 ShortName
 reject (?i)panicked|trapped|could not save|\[bot\] error
 stop

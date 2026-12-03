@@ -1072,9 +1072,8 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::ivy::target_tick(world, mob);
         crate::ivy::experience_tick(world, mob);
     }
-    let volitans_clip = (name == "volitans")
-        .then(|| crate::combat_volitans::ambient(world, mob))
-        .flatten();
+    let volitans_animation =
+        (name == "volitans").then(|| crate::combat_volitans::ambient(world, mob));
     if swarm::damage(name).is_some() {
         crate::dragon_config::apply(mob, name, &species.attributes());
     }
@@ -1174,6 +1173,18 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     } else {
         None
     };
+    let movement_override = clip;
+    let vara_movement = (name == "varasuchus").then(|| {
+        if crate::wild::active(mob) {
+            crate::wild::ride_clip(wet)
+        } else if let Some(clip) = crate::combat_varasuchus::sit_clip(mob) {
+            clip
+        } else if wet {
+            crate::combat_varasuchus::swimming_clip(mob, view)
+        } else {
+            crate::combat_varasuchus::ground_clip(mob, view)
+        }
+    });
     let clip = clip.or_else(|| {
         if name == "nulljaw" {
             let mounted = MOBS
@@ -1230,19 +1241,12 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     } else {
         clip
     };
-    let clip = if name == "volitans" {
-        crate::baby::eating_clip(mob.id())
-            .or_else(|| {
-                crate::stun::volitans_stunned(mob).then_some(if wet {
-                    "underwater_stunned"
-                } else {
-                    "stunned"
-                })
-            })
-            .or(clip)
-    } else {
-        clip
-    };
+    let volitans_stun = (name == "volitans" && crate::stun::volitans_stunned(mob))
+        .then_some(if wet { "underwater_stunned" } else { "stunned" });
+    let volitans_eat = (name == "volitans")
+        .then(|| crate::baby::eating_clip(mob.id()))
+        .flatten();
+    let clip = volitans_eat.or(volitans_stun).or(clip);
     let clip = if name == "atroxiia" {
         let wet = crate::combat_atroxiia::wet(world, mob);
         let sit = crate::combat_atroxiia::sit_tick(mob, wet);
@@ -1261,29 +1265,34 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         clip
     };
     let clip = clip
-        .or(volitans_clip)
+        .or(volitans_animation.and_then(|animation| animation.clip))
         .or_else(|| swarm::clip(mob.id(), moddedmc_api::tick_count()))
         .or_else(|| crate::rider_flight::visual_clip(mob.id(), moddedmc_api::tick_count()))
-        .or_else(|| {
-            (name == "varasuchus").then(|| {
-                if crate::wild::active(mob) {
-                    crate::wild::ride_clip(wet)
-                } else if let Some(clip) = crate::combat_varasuchus::sit_clip(mob) {
-                    clip
-                } else if wet {
-                    crate::combat_varasuchus::swimming_clip(mob, view)
-                } else {
-                    crate::combat_varasuchus::ground_clip(mob, view)
-                }
-            })
-        })
+        .or(vara_movement)
         .unwrap_or_else(|| species.clip(view, wet));
     let clip = if name == crate::ivy::SPECIES && crate::dance::tick(world, mob, name) {
         "dance"
     } else {
         clip
     };
-    visuals::tick_species(world, mob, name, view, clip);
+    let layers = vara_movement
+        .map(|movement| {
+            let mut layers = crate::combat_varasuchus::animation_layers(
+                mob,
+                movement_override.or(Some(movement)),
+            );
+            layers.interaction = crate::baby::eating_clip(mob.id());
+            layers
+        })
+        .or_else(|| {
+            volitans_animation.map(|animation| {
+                let mut layers =
+                    animation.layers(volitans_stun.or(movement_override), species.clip(view, wet));
+                layers.interaction = volitans_eat;
+                layers
+            })
+        });
+    visuals::tick_species_layered(world, mob, name, view, clip, layers);
     false
 }
 
