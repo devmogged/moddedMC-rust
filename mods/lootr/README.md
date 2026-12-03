@@ -68,7 +68,7 @@ the corresponding host-side eligible-container support and live verification.
 The released block-entity blacklist data is included, but its registry is
 not yet queryable by the host (#977). Structure-tag evaluation requires
 structure identity and bounding-box queries (#974).
-Team UUIDs, full lock predicates, richer text components, actual opener
+Full lock predicates, richer text components, actual opener
 signals, visuals, structure/table filtering and break rules remain pending.
 
 ### Next source-matched block and lifecycle slices
@@ -487,8 +487,7 @@ container bindings, allocation high-water marks and other owners' claims.
 Affected live menu epochs are retired after the shard commit, allowing the
 host to return held cursor items. Each changed shard is committed separately;
 a fenced or failed shard reports partial completion rather than global success.
-Offline profile-name lookup for `/lootr clear <profile>` and upstream team
-identity resolution remain separate parity gaps.
+Offline profile-name lookup for `/lootr clear <profile>` remains a parity gap.
 
 The full root gate at `e97d14c2` printed `check: passed`, including legacy
 migration and partial-commit retry unit regressions. The gated debug package
@@ -500,6 +499,19 @@ cursor returned to her inventory, a repeated clear reported no inventories,
 and Bob's four emeralds remained in his own claim after restart. Both cleared
 chests reopened empty. Log: `run/w9-lootr-cclear-v1/scenario.log`.
 Graphical menu-close and cursor correction remain manual client checks.
+
+### Scoreboard team inventories
+
+`team_loot=true` in `config/lootr/lifecycle.txt` opts into the released
+MinecraftDefaultTeamResolver behavior (default: false). Team members share
+the inventory and opener marker keyed by Java's version-3 UUID of the
+scoreboard team's UTF-8 name; unteamed players retain their individual UUID.
+Sneak-use and selector clearing resolve the same owner. Open menus are
+invalidated when the resolved owner changes, and clicks recheck the owner
+and exact inventory preimage before committing. Concurrent stale views
+cannot overwrite another member's changes; reopen to obtain the latest
+contents. Alternate third-party team resolvers and live synchronized
+shared-menu updates remain outside this slice. Host-backed verification is pending.
 
 ### Comparator configuration (2026-12-02)
 
