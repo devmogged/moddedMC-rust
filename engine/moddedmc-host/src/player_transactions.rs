@@ -3176,6 +3176,18 @@ pub fn compare_callback_hand(
     true
 }
 
+fn hand_entity_edits(
+    slot: usize,
+    expected: Str,
+    replacement: Str,
+    payload: &abi::ActorPayloadEdit,
+) -> Option<(Edit, (NbtTag, NbtTag))> {
+    let edit = hand_block_edit(slot, expected, replacement)?;
+    let before = payload_tag(payload.expected)?;
+    let after = payload_tag(payload.replacement)?;
+    (before != after).then_some((edit, (before, after)))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn compare_callback_entity(
     world: &World,
@@ -3196,15 +3208,13 @@ pub fn compare_callback_entity(
     } else {
         return false;
     };
-    let (Some(edit), Some(before), Some(after), Some(server)) = (
-        hand_block_edit(slot, expected, replacement),
-        payload_tag(payload.expected),
-        payload_tag(payload.replacement),
+    let (Some((edit, payload)), Some(server)) = (
+        hand_entity_edits(slot, expected, replacement, payload),
         world.server.upgrade(),
     ) else {
         return false;
     };
-    if before == after || saved_data::external_checkpoint().is_some() {
+    if saved_data::external_checkpoint().is_some() {
         return false;
     }
     let actor = target.get_entity();
@@ -3223,7 +3233,7 @@ pub fn compare_callback_entity(
                 kind,
                 Some(player),
                 std::slice::from_ref(&edit),
-                Some((before, after)),
+                Some(payload),
                 Vec::new(),
                 Some(save),
                 None,
@@ -3238,6 +3248,48 @@ pub fn compare_callback_entity(
     }
     player.sync_hand_slot(edit.slot, edit.replacement);
     true
+}
+
+#[cfg(test)]
+pub fn fixture_hand_entity_transfer(
+    mut image: Image,
+    slot: usize,
+    expected: Str,
+    replacement: Str,
+    payload: &abi::ActorPayloadEdit,
+    record: &NbtCompound,
+    mob: bool,
+) -> Option<Transfer> {
+    let kind = if mob {
+        PayloadKind::Mob
+    } else {
+        PayloadKind::Actor
+    };
+    let (edit, payload) = hand_entity_edits(slot, expected, replacement, payload)?;
+    let saved = record.get_compound("data")?;
+    if !actor_matches(saved, kind, Some(&payload), &[]) {
+        return None;
+    }
+    let mut replacement = saved.clone();
+    commit_actor(&mut replacement, kind, Some(payload), Vec::new());
+    let after_record = actor_record_after(record, saved, &replacement)?;
+    let actor = record.get_uuid("UUID")?;
+    let (before, after) = player_slot_images(&mut image, &[edit])?;
+    Some(Transfer {
+        id: Uuid::new_v4(),
+        edits: vec![
+            TransferEdit {
+                target: Target::Entity(actor),
+                before: Some(entity::encode("world", actor, record)?),
+                after: Some(entity::encode("world", actor, &after_record)?),
+            },
+            TransferEdit {
+                target: Target::Player(image.player),
+                before: Some(before),
+                after: Some(after),
+            },
+        ],
+    })
 }
 
 #[cfg(test)]
