@@ -211,6 +211,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     bonemeal,
     has_structure_piece_at,
     set_biome_section,
+    safe_landing_y,
 };
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
@@ -895,6 +896,176 @@ unsafe extern "C" fn surface_height(raw: WorldRef, x: i32, z: i32, heightmap: u8
     }
     // Pumpkin keeps the top block's y; vanilla answers the free y above it.
     world.get_heightmap_height(kind, x, z) + 1
+}
+
+// At most one outstanding locator chunk fetch across the host. A timed-out
+// caller does not cancel Pumpkin's fetch: it must finish to release its ticket.
+static LANDING_FETCH: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+
+fn landing_hazard(id: BlockStateId) -> bool {
+    matches!(
+        id.to_block().id,
+        BlockId::FIRE
+            | BlockId::SOUL_FIRE
+            | BlockId::MAGMA_BLOCK
+            | BlockId::CAMPFIRE
+            | BlockId::SOUL_CAMPFIRE
+            | BlockId::CACTUS
+            | BlockId::SWEET_BERRY_BUSH
+            | BlockId::WITHER_ROSE
+            | BlockId::POWDER_SNOW
+            | BlockId::POINTED_DRIPSTONE
+            | BlockId::NETHER_PORTAL
+            | BlockId::END_PORTAL
+            | BlockId::END_GATEWAY
+            | BlockId::VOID_AIR
+    ) || Fluid::of_block_state(id).id != Fluid::EMPTY.id
+}
+
+fn landing_column(
+    bottom: i32,
+    top: i32,
+    surface: i32,
+    state_at: impl Fn(i32) -> Option<BlockStateId>,
+) -> Option<i32> {
+    let free = |id: BlockStateId| {
+        !landing_hazard(id)
+            && BlockState::from_id(id)
+                .get_block_collision_shapes()
+                .next()
+                .is_none()
+    };
+    // Both feet and head must be inside build height, with support below.
+    let first = bottom.checked_add(1)?;
+    let last = top.checked_sub(1)?.min(surface.saturating_add(1));
+    for y in (first..=last).rev() {
+        let (Some(support), Some(feet), Some(head)) =
+            (state_at(y - 1), state_at(y), state_at(y + 1))
+        else {
+            return None;
+        };
+        if !landing_hazard(support)
+            && BlockState::from_id(support).is_side_solid(BlockDirection::Up)
+            && free(feet)
+            && free(head)
+        {
+            return Some(y);
+        }
+    }
+    None
+}
+
+unsafe extern "C" fn safe_landing_y(raw: WorldRef, x: i32, z: i32) -> i32 {
+    use pumpkin_world::{chunk::ChunkHeightmapType, level::SyncChunk};
+
+    // SAFETY: the caller borrows the world for the duration of this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return i32::MIN;
+    };
+    let pos = BlockPos::new(x, 0, z);
+    if !World::is_valid_horizontally(pos)
+        || !lock(&world.worldborder).is_within_bounds(f64::from(x) + 0.5, f64::from(z) + 0.5, -0.3)
+    {
+        return i32::MIN;
+    }
+    let bottom = world.get_bottom_y();
+    let top = world.get_top_y();
+    let chunk_pos = pos.chunk_position();
+    let scan = move |chunk: &SyncChunk| {
+        let surface = lock(&chunk.heightmap).get(ChunkHeightmapType::WorldSurface, x, z, bottom);
+        landing_column(bottom, top, surface, |y| {
+            chunk.section.get_block_absolute_y(
+                x.rem_euclid(16) as usize,
+                y,
+                z.rem_euclid(16) as usize,
+            )
+        })
+    };
+    if let Some(y) = world.level.read_chunk_sync(&chunk_pos, scan) {
+        return y.unwrap_or(i32::MIN);
+    }
+    let (Some(server), Ok(permit)) = (world.server.upgrade(), LANDING_FETCH.try_acquire()) else {
+        return i32::MIN;
+    };
+    let level = world.level.clone();
+    let (send, receive) = std::sync::mpsc::sync_channel(1);
+    // Do not cancel get_or_fetch_chunk on timeout: its native force ticket is
+    // released after the fetch completes. The permit caps outstanding work.
+    drop(server.runtime.spawn(async move {
+        let y = level.get_or_fetch_chunk(chunk_pos, scan).await;
+        let _ = send.send(y);
+        drop(permit);
+    }));
+    receive
+        .recv_timeout(std::time::Duration::from_secs(1))
+        .ok()
+        .flatten()
+        .unwrap_or(i32::MIN)
+}
+
+#[cfg(test)]
+mod landing_tests {
+    use super::*;
+
+    fn column(blocks: &[&Block], surface: i32) -> Option<i32> {
+        landing_column(0, blocks.len() as i32 - 1, surface, |y| {
+            blocks.get(y as usize).map(|block| block.default_state.id)
+        })
+    }
+
+    #[test]
+    fn finds_highest_supported_standing_position() {
+        assert_eq!(
+            column(
+                &[
+                    &Block::STONE,
+                    &Block::AIR,
+                    &Block::AIR,
+                    &Block::STONE,
+                    &Block::AIR,
+                    &Block::AIR
+                ],
+                3
+            ),
+            Some(4)
+        );
+        assert_eq!(column(&[&Block::AIR; 5], 0), None);
+        assert_eq!(column(&[&Block::STONE, &Block::AIR], 0), None);
+    }
+
+    #[test]
+    fn rejects_lava_and_fire() {
+        assert_eq!(column(&[&Block::LAVA; 5], 4), None);
+        assert_eq!(
+            column(&[&Block::STONE, &Block::FIRE, &Block::AIR, &Block::AIR], 1),
+            None
+        );
+        assert_eq!(
+            column(&[&Block::MAGMA_BLOCK, &Block::AIR, &Block::AIR], 0),
+            None
+        );
+    }
+
+    #[test]
+    fn rejects_fluid_surface_and_submerged_support() {
+        assert_eq!(
+            column(
+                &[
+                    &Block::STONE,
+                    &Block::WATER,
+                    &Block::WATER,
+                    &Block::AIR,
+                    &Block::AIR
+                ],
+                2
+            ),
+            None
+        );
+        assert_eq!(
+            column(&[&Block::STONE, &Block::AIR, &Block::WATER, &Block::AIR], 2),
+            None
+        );
+    }
 }
 
 unsafe extern "C" fn can_see_sky(raw: WorldRef, pos: Pos) -> bool {
@@ -4873,19 +5044,34 @@ unsafe extern "C" fn can_survive(raw: WorldRef, pos: Pos, state: u32) -> i32 {
     if world.get_block_state_id_if_loaded(&pos).is_none() {
         return -1;
     }
-    // Pumpkin's `can_place_at` with a world is vanilla `canSurvive`; neighbour updates call it.
-    let survives = world.block_registry.can_place_at(
-        None,
+    i32::from(candidate_survives(
+        &world.block_registry,
         Some(world),
         world,
+        &pos,
+        id,
+    ))
+}
+
+/// Dispatch the proposed state, not the state currently occupying the target.
+fn candidate_survives(
+    registry: &pumpkin_core::block::registry::BlockRegistry,
+    world: Option<&World>,
+    accessor: &dyn pumpkin_world::world::BlockAccessor,
+    pos: &BlockPos,
+    id: BlockStateId,
+) -> bool {
+    registry.can_place_at(
+        None,
+        world,
+        accessor,
         None,
         Block::from_state_id(id),
         BlockState::from_id(id),
-        &pos,
+        pos,
         None,
         None,
-    );
-    i32::from(survives)
+    )
 }
 
 unsafe extern "C" fn block_item(state: u32, out: Sink) -> bool {
@@ -5834,6 +6020,62 @@ mod tests {
         drop(server);
         std::fs::remove_dir_all(root)?;
         Ok(())
+    }
+
+    #[test]
+    fn native_survival_checks_candidate_before_placement() {
+        use pumpkin_core::block::registry::default_registry;
+        use pumpkin_data::{BlockState, BlockStateId};
+        use pumpkin_util::math::position::BlockPos;
+        use pumpkin_world::world::BlockAccessor;
+
+        struct Support {
+            pos: BlockPos,
+            block: &'static Block,
+        }
+        impl BlockAccessor for Support {
+            fn get_block(&self, pos: &BlockPos) -> &'static Block {
+                if *pos == self.pos {
+                    self.block
+                } else {
+                    &Block::AIR
+                }
+            }
+            fn get_block_state(&self, pos: &BlockPos) -> &'static BlockState {
+                self.get_block(pos).default_state
+            }
+            fn get_block_state_id(&self, pos: &BlockPos) -> BlockStateId {
+                self.get_block_state(pos).id
+            }
+            fn get_block_and_state(&self, pos: &BlockPos) -> (&'static Block, &'static BlockState) {
+                (self.get_block(pos), self.get_block_state(pos))
+            }
+        }
+
+        let registry = default_registry();
+        let target = BlockPos::new(0, 64, 0);
+        for (candidate, support, expected) in [
+            (&Block::TORCH, &Block::STONE, true),
+            (&Block::TORCH, &Block::AIR, false),
+            (&Block::OAK_SAPLING, &Block::DIRT, true),
+            (&Block::OAK_SAPLING, &Block::STONE, false),
+        ] {
+            let accessor = Support {
+                pos: target.down(),
+                block: support,
+            };
+            assert_eq!(
+                super::candidate_survives(
+                    &registry,
+                    None,
+                    &accessor,
+                    &target,
+                    candidate.default_state.id,
+                ),
+                expected,
+            );
+            assert_eq!(accessor.get_block_state_id(&target), BlockStateId::AIR);
+        }
     }
 
     #[test]

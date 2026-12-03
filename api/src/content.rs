@@ -199,6 +199,25 @@ mod extension_tests {
     }
 
     #[test]
+    fn safe_landing_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, safe_landing_y),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(!WorldExtension::SafeLanding.available(api));
+        assert_eq!(world.safe_landing_y(0, 0), None);
+        assert!(WorldExtension::SafeLanding.available(InterfacePrefix {
+            size: size_of::<abi::BlockWorldV1>(),
+            ..api
+        }));
+    }
+
+    #[test]
     fn biome_water_color_requires_appended_field() {
         let api = InterfacePrefix {
             ptr: std::ptr::null(),
@@ -324,6 +343,7 @@ pub enum WorldExtension {
     Bonemeal,
     StructurePieces,
     BiomeSections,
+    SafeLanding,
 }
 
 impl WorldExtension {
@@ -500,6 +520,10 @@ impl WorldExtension {
             Self::BiomeSections => (
                 std::mem::offset_of!(abi::BlockWorldV1, set_biome_section),
                 "moddedmc:block_world.set_biome_section",
+            ),
+            Self::SafeLanding => (
+                std::mem::offset_of!(abi::BlockWorldV1, safe_landing_y),
+                "moddedmc:block_world.safe_landing_y",
             ),
         }
     }
@@ -1703,6 +1727,17 @@ impl World<'_> {
             )
         }
         .then_some(out)
+    }
+
+    /// Highest safe standing Y in this column. May fetch one missing chunk;
+    /// None means unavailable (including an older host) or no safe standing position.
+    pub fn safe_landing_y(self, x: i32, z: i32) -> Option<i32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, safe_landing_y))?;
+        // SAFETY: the field is size-checked and the world is borrowed.
+        let y = unsafe { ((&raw const (*api).safe_landing_y).read())(self.raw, x, z) };
+        (y != i32::MIN).then_some(y)
     }
 
     /// Whether the biome at `pos` is `biomes`, a biome id or a `#tag`; `None` when unloaded.

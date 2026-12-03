@@ -19,6 +19,7 @@ pub mod create_threshold_observables;
 pub mod create_transport;
 pub mod create_value_settings;
 pub mod create_wrench;
+pub mod fluid_handlers;
 pub mod item_energy;
 pub mod stationary_energy;
 

@@ -664,6 +664,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_use_actor), 224);
         assert_eq!(offset_of!(InteractionV1, on_player_block_permission), 232);
         assert_eq!(offset_of!(InteractionV1, on_bonemeal), 240);
+        assert_eq!(offset_of!(InteractionV1, on_pre_mine), 248);
+        assert_eq!(offset_of!(InteractionV1, on_pre_attack), 256);
         assert_eq!(size_of::<NativeEntitiesV1>(), 40);
         assert_eq!(size_of::<NativeEntitiesV1Visual>(), 56);
         assert_eq!(offset_of!(NativeEntitiesV1Seats, configure_seats), 56);
@@ -1277,6 +1279,8 @@ pub struct BlockWorldV1 {
     /// Replace all 64 quart-biome cells of the loaded section containing pos.
     /// IDs are in x-fastest, then z, then y order. No chunk is loaded.
     pub set_biome_section: unsafe extern "C" fn(WorldRef, Pos, *const Str, usize) -> bool,
+    /// Highest safe standing Y in one generated column; i32::MIN if unavailable or unsafe.
+    pub safe_landing_y: unsafe extern "C" fn(WorldRef, i32, i32) -> i32,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1388,12 +1392,16 @@ mod block_world_layout {
             offset_of!(BlockWorldV1, bonemeal) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<BlockWorldV1>(),
+            offset_of!(BlockWorldV1, set_biome_section),
+            offset_of!(BlockWorldV1, has_structure_piece_at) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(BlockWorldV1, safe_landing_y),
             offset_of!(BlockWorldV1, set_biome_section) + size_of::<usize>()
         );
         assert_eq!(
-            offset_of!(BlockWorldV1, set_biome_section),
-            offset_of!(BlockWorldV1, has_structure_piece_at) + size_of::<usize>()
+            size_of::<BlockWorldV1>(),
+            offset_of!(BlockWorldV1, safe_landing_y) + size_of::<usize>()
         );
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
@@ -1975,10 +1983,18 @@ pub struct InteractionV1 {
         unsafe extern "C" fn(reg: Reg, callback: PlayerBlockPermissionFn) -> i32,
     /// Before bone meal growth on a vanilla block. True handles growth and spends one item.
     pub on_bonemeal: unsafe extern "C" fn(reg: Reg, callback: BonemealFn) -> i32,
+    /// Observe a player's start-dig action before the held tool is evaluated.
+    pub on_pre_mine: unsafe extern "C" fn(reg: Reg, callback: PreMineFn) -> i32,
+    /// Observe a direct player attack before the held weapon is evaluated.
+    pub on_pre_attack: unsafe extern "C" fn(reg: Reg, callback: PreAttackFn) -> i32,
 }
 
 /// The actor is null for dispenser use. True skips vanilla growth.
 pub type BonemealFn = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32) -> bool;
+
+/// The world, player and target are borrowed for the synchronous callbacks.
+pub type PreMineFn = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32);
+pub type PreAttackFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef);
 
 /// Return false to veto the action. State is the intended placement or existing destruction
 /// state; the world and player are borrowed for this synchronous, read-only decision.
@@ -2680,6 +2696,11 @@ pub struct CraftingV1 {
         *mut c_void,
         AnvilCommitFn,
     ) -> bool,
+    /// Match the live positioned grid. Keys 0, 1 and 2 match `match_recipe`.
+    /// For each row-major cell i, key 3 + 2*i is repeated for each ordered
+    /// ingredient alternative (registered item ID); key 4 + 2*i is remainder NBT.
+    /// Empty cells emit neither key. False means no match or invalid input.
+    pub match_placement: unsafe extern "C" fn(WorldRef, u8, u8, *const Str, Sink) -> bool,
 }
 
 /// Called synchronously at most once. False must leave the caller's record unchanged.
