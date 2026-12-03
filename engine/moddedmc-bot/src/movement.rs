@@ -32,6 +32,7 @@ use crate::{
     controls::{Controls, yaw_sin_cos},
     entities::Entities,
     fluids::{self, Contact, Kind},
+    particles::Observations,
     terrain::World,
     vehicles::Ride,
 };
@@ -60,6 +61,7 @@ pub struct Player {
     pub mode: Mode,
     pub controls: Controls,
     pub entities: Entities,
+    pub particles: Observations,
     pub vehicle: Option<i32>,
     driving: bool,
     ride: Option<Ride>,
@@ -83,6 +85,9 @@ pub struct Player {
 
 impl Player {
     pub fn observe(&mut self, packet: &RawPacket) -> Result<(), String> {
+        if packet.id == p::LEVEL_PARTICLES.0 {
+            self.particles.observe(&packet.payload);
+        }
         if let Err(error) = self.world.observe(packet.id, &packet.payload) {
             self.terrain_error = Some(error.clone());
             if self.mode != Mode::Off {

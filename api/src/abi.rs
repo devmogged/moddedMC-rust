@@ -567,6 +567,9 @@ mod layout {
         assert_eq!(offset_of!(ContentItemDefinition, carrier), 32);
         assert_eq!(ITEM_STACKS_V1_BASE_SIZE, 40);
         assert_eq!(CRAFTING_V1_BASE_SIZE, 24);
+        assert_eq!(offset_of!(CraftingV1, match_placement), 120);
+        assert_eq!(offset_of!(CraftingV1, smithing_ingredient), 128);
+        assert_eq!(size_of::<CraftingV1>(), 136);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
@@ -590,6 +593,10 @@ mod layout {
         assert_eq!(
             offset_of!(ItemStacksV1Match, registry_id),
             offset_of!(ItemStacksV1Match, in_tag) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(ItemStacksV1Match, registry_name),
+            offset_of!(ItemStacksV1Match, registry_id) + size_of::<usize>()
         );
         assert_eq!(offset_of!(GroundArchiveSpawnV1, spawn), size_of::<usize>());
         assert_eq!(
@@ -678,7 +685,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, teleport_with_passengers), 648);
         assert_eq!(offset_of!(EntitiesV1, compare_data_archive), 664);
         assert_eq!(offset_of!(EntitiesV1, discard_journaled), 656);
-        assert_eq!(size_of::<EntitiesV1>(), 672);
+        assert_eq!(offset_of!(EntitiesV1, is_arthropod), 672);
+        assert_eq!(size_of::<EntitiesV1>(), 680);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -699,6 +707,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, compare_hand_block), 264);
         assert_eq!(offset_of!(InteractionV1, stack_write_journaled), 272);
         assert_eq!(offset_of!(InteractionV1, compare_hand_entity), 280);
+        assert_eq!(offset_of!(InteractionV1, on_use_living), 288);
+        assert_eq!(size_of::<InteractionV1>(), 296);
         assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
         assert_eq!(
             offset_of!(EquippedArchiveTransactionV1, compare_item_use),
@@ -1392,6 +1402,12 @@ pub struct BlockWorldV1 {
     /// Whether a loaded position is in a piece of the specified registered structure.
     /// Returns 1 for inside, 0 for outside, -1 for unavailable or unknown structure.
     pub has_named_structure_piece_at: unsafe extern "C" fn(WorldRef, Pos, Str) -> i32,
+    /// Current difficulty: 0 peaceful, 1 easy, 2 normal, 3 hard; -1 unavailable.
+    pub difficulty: unsafe extern "C" fn(WorldRef) -> i32,
+    /// Generator sea level; i32::MIN if unavailable.
+    pub sea_level: unsafe extern "C" fn(WorldRef) -> i32,
+    /// Vanilla BlockState.canOcclude: 1 true, 0 false, -1 unavailable.
+    pub block_can_occlude: unsafe extern "C" fn(WorldRef, Pos) -> i32,
     /// Highest safe standing Y in an already loaded column; never fetches chunks.
     /// Returns i32::MIN if unavailable or unsafe.
     pub safe_landing_y_loaded: unsafe extern "C" fn(WorldRef, i32, i32) -> i32,
@@ -1532,7 +1548,10 @@ mod block_world_layout {
         );
         assert_eq!(offset_of!(BlockWorldV1, write_entity_archive), 520);
         assert_eq!(offset_of!(BlockWorldV1, has_named_structure_piece_at), 528);
-        assert_eq!(offset_of!(BlockWorldV1, safe_landing_y_loaded), 536);
+        assert_eq!(offset_of!(BlockWorldV1, difficulty), 536);
+        assert_eq!(offset_of!(BlockWorldV1, sea_level), 544);
+        assert_eq!(offset_of!(BlockWorldV1, block_can_occlude), 552);
+        assert_eq!(offset_of!(BlockWorldV1, safe_landing_y_loaded), 560);
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
@@ -1917,6 +1936,8 @@ pub struct EntitiesV1 {
     ) -> bool,
     /// Journal an exact custom compound replacement with a registered archive replacement.
     pub compare_data_archive: unsafe extern "C" fn(EntityRef, Str, Str, Str, u64, Str, Str) -> bool,
+    /// Native entity type arthropod tag: 1 true, 0 false, -1 unavailable.
+    pub is_arthropod: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]
@@ -2171,6 +2192,8 @@ pub struct InteractionV1 {
         replacement: Str,
         payload: *const ActorPayloadEdit,
     ) -> bool,
+    /// Right-click with this mod's content item on a living entity, before target interaction.
+    pub on_use_living: unsafe extern "C" fn(reg: Reg, callback: UseMobFn) -> i32,
 }
 
 /// The actor is null for dispenser use. True skips vanilla growth.
@@ -2786,6 +2809,8 @@ pub struct ItemStacksV1Match {
     pub in_tag: unsafe extern "C" fn(Str, Str) -> i32,
     /// Live numeric registry ID of a canonical namespaced item identifier; -1 if unknown.
     pub registry_id: unsafe extern "C" fn(Str) -> i32,
+    /// Canonical namespaced item identifier for a live numeric registry ID; false if unknown.
+    pub registry_name: unsafe extern "C" fn(u32, Sink) -> bool,
 }
 
 pub const GROUND_ARCHIVE_SPAWN: &str = "moddedmc:ground_archive_spawn";
@@ -2938,6 +2963,9 @@ pub struct CraftingV1 {
     /// ingredient alternative (registered item ID); key 4 + 2*i is remainder NBT.
     /// Empty cells emit neither key. False means no match or invalid input.
     pub match_placement: unsafe extern "C" fn(WorldRef, u8, u8, *const Str, Sink) -> bool,
+    /// Whether a saved stack is accepted by the live smithing recipes for role
+    /// 0 (template), 1 (base), or 2 (addition). Invalid inputs return false.
+    pub smithing_ingredient: unsafe extern "C" fn(WorldRef, u8, Str) -> bool,
 }
 
 /// Called synchronously at most once. False must leave the caller's record unchanged.
@@ -3582,6 +3610,23 @@ fn atomic_give_v3_layout() {
     assert_eq!(
         std::mem::offset_of!(AtomicGiveV3, give_archive_or_drop),
         size_of::<AtomicGiveV2>()
+    );
+}
+
+/// Owner-aware give with an exact loaded content block entity debit.
+#[repr(C)]
+pub struct AtomicGiveV4 {
+    pub base: AtomicGiveV3,
+    pub give_block_or_drop:
+        unsafe extern "C" fn(WorldRef, EntityRef, Str, *const ContentEntityEdit) -> bool,
+}
+
+#[test]
+fn atomic_give_v4_layout() {
+    assert_eq!(std::mem::offset_of!(AtomicGiveV4, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(AtomicGiveV4, give_block_or_drop),
+        size_of::<AtomicGiveV3>()
     );
 }
 
