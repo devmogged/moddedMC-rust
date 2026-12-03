@@ -438,6 +438,46 @@ impl Effects {
         }
     }
 
+    /// Send a pack-defined particle to clients within radius. Count zero spawns
+    /// one particle with velocity equal to spread times speed, as in Java.
+    #[allow(clippy::too_many_arguments)]
+    pub fn custom_particles(
+        self,
+        world: World<'_>,
+        particle: &str,
+        position: [f64; 3],
+        spread: [f64; 3],
+        speed: f32,
+        count: u32,
+        radius: f32,
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, custom_particles)) else {
+            return false;
+        };
+        // SAFETY: the table prefix is checked; world and particle are borrowed for this call.
+        unsafe {
+            ((&raw const (*api).custom_particles).read())(
+                world.raw(),
+                crate::s(particle),
+                abi::Vec3(position),
+                abi::Vec3(spread),
+                speed,
+                count,
+                radius,
+            )
+        }
+    }
+
+    pub fn require_custom_particles(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, custom_particles))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.custom_particles",
+                version: 1,
+            })
+    }
+
     /// Require native mob explosions and scoreboard damage admission.
     pub fn require_mob_explosion(self) -> Result<(), InterfaceUnavailable> {
         self.0

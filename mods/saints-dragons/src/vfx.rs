@@ -312,7 +312,7 @@ fn ribbon(
     }
 }
 
-/// World-fixed fissure particle, independent of the saved damage actor.
+/// The released particle is centered at the snapped damage actor, with no extra Y offset.
 pub fn fissure_decal(world: World<'_>, at: [f64; 3], yaw: f32, radius: f32, duration: u32) {
     ground_decal(
         world,
@@ -321,6 +321,7 @@ pub fn fissure_decal(world: World<'_>, at: [f64; 3], yaw: f32, radius: f32, dura
         radius,
         duration,
         "saintsdragons:textures/particle/shared/ground/ground_crack_fissure.png",
+        0.0,
     );
 }
 
@@ -332,6 +333,7 @@ pub fn ground_crack(world: World<'_>, at: [f64; 3], yaw: f32) {
         7.0,
         34,
         "saintsdragons:textures/particle/shared/ground/ground_crack.png",
+        0.005,
     );
 }
 
@@ -407,6 +409,7 @@ fn ground_decal(
     radius: f32,
     duration: u32,
     texture: &str,
+    y_offset: f32,
 ) {
     let (Some(displays), Some(dimension)) = (DISPLAYS.get(), world.dimension_id()) else {
         return;
@@ -420,6 +423,7 @@ fn ground_decal(
                 ("yaw".to_owned(), Value::Float(yaw)),
                 ("radius".to_owned(), Value::Float(radius)),
                 ("lifetime".to_owned(), Value::Int(duration as i32)),
+                ("y_offset".to_owned(), Value::Float(y_offset)),
             ])),
         )]),
     );

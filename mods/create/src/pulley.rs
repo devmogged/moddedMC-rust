@@ -191,6 +191,28 @@ pub struct RopePulley {
 }
 
 impl RopePulley {
+    pub(crate) fn floor_motion_mut(&mut self) -> Option<&mut ElevatorMotion> {
+        self.data.elevator.as_mut().filter(|_| self.data.running)
+    }
+
+    pub(crate) fn can_use_floor_control(
+        &self,
+        pulley: Pos,
+        display: i32,
+        player: &moddedmc_api::Player<'_>,
+    ) -> bool {
+        const MAX_FLOOR_REQUEST_DISTANCE: f64 = 50.0;
+        if !self.displays.has_console(display) {
+            return false;
+        }
+        let [x, y, z] = [pulley.x, pulley.y - 1, pulley.z].map(f64::from);
+        let p = player.position();
+        (p.x - x - 0.5).powi(2)
+            + (p.y - y + f64::from(self.data.offset)).powi(2)
+            + (p.z - z - 0.5).powi(2)
+            <= MAX_FLOOR_REQUEST_DISTANCE.powi(2)
+    }
+
     pub(crate) fn mounted_blocks(&mut self) -> Option<&mut Blocks> {
         self.data.running.then_some(&mut self.data.blocks)
     }
@@ -289,6 +311,9 @@ impl RopePulley {
         };
         if blocks.capture_entities(world, anchor, kinetics).is_none() {
             return false;
+        }
+        if is_elevator {
+            blocks.prepare_elevator_controls();
         }
         let sources: HashSet<_> = blocks
             .positions(anchor)
@@ -615,7 +640,12 @@ impl RopePulley {
         rpm: f32,
         kinetics: &mut Kinetics,
     ) -> bool {
-        let used = self.displays.apply_clicks(world, &mut self.data.blocks);
+        let used = if let Some(motion) = &self.data.elevator {
+            self.displays
+                .apply_elevator_clicks(world, &mut self.data.blocks, pos, motion)
+        } else {
+            self.displays.apply_clicks(world, &mut self.data.blocks)
+        };
         if matches!(kinetics.kind(pos), Some(Kind::Elevator(_))) {
             if let Some([x, y, z]) = self.data.mirror_parent {
                 let parent = Pos { x, y, z };

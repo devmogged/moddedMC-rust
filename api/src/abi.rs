@@ -687,6 +687,12 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_pre_mine), 248);
         assert_eq!(offset_of!(InteractionV1, on_pre_attack), 256);
         assert_eq!(offset_of!(InteractionV1, compare_hand_block), 264);
+        assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
+        assert_eq!(
+            offset_of!(EquippedArchiveTransactionV1, compare_item_use),
+            16
+        );
+        assert_eq!(size_of::<EquippedArchiveTransactionV1>(), 24);
         assert_eq!(size_of::<NativeEntitiesV1>(), 40);
         assert_eq!(size_of::<NativeEntitiesV1Visual>(), 56);
         assert_eq!(offset_of!(NativeEntitiesV1Seats, configure_seats), 56);
@@ -2470,6 +2476,8 @@ pub struct EffectsV1 {
     ) -> bool,
     /// Spawn a vanilla lightning bolt with its visual-only flag (no damage or fire).
     pub spawn_visual_lightning: unsafe extern "C" fn(WorldRef, Vec3) -> bool,
+    /// Force a resource-pack custom particle on viewers within the given radius.
+    pub custom_particles: unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3, f32, u32, f32) -> bool,
 }
 
 #[repr(C)]
@@ -2577,7 +2585,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, spawn_visual_lightning),
         projectile_prefix + 7 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 8 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, custom_particles),
+        projectile_prefix + 8 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 9 * pointer);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
@@ -3188,6 +3200,8 @@ pub const EQUIPPED_ARCHIVE_TRANSACTION: &str = "moddedmc:equipped_archive_transa
 pub struct EquippedArchiveTransactionV1 {
     pub size: usize,
     pub compare: unsafe extern "C" fn(WorldRef, EntityRef, *const ArchiveItemEdit) -> bool,
+    /// Opt-in compare during legacy or phased content item-use callbacks.
+    pub compare_item_use: unsafe extern "C" fn(WorldRef, EntityRef, *const ArchiveItemEdit) -> bool,
 }
 
 #[repr(C)]
@@ -3707,6 +3721,14 @@ pub struct BlockDisplayClick {
 }
 
 #[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BlockDisplayClickWithPlayer {
+    pub click: BlockDisplayClick,
+    /// Player entity ID from the server that received the click.
+    pub player: i32,
+}
+
+#[repr(C)]
 pub struct BlockDisplaysV1Use {
     pub base: BlockDisplaysV1,
     /// Start accepting use packets for this transient display.
@@ -3714,6 +3736,12 @@ pub struct BlockDisplaysV1Use {
     /// Read the oldest pending click. The mod checks the ray against its current local shapes.
     pub next_click:
         unsafe extern "C" fn(world: WorldRef, id: i32, click: *mut BlockDisplayClick) -> bool,
+    /// Read the same queue with the authenticated player ID.
+    pub next_click_with_player: unsafe extern "C" fn(
+        world: WorldRef,
+        id: i32,
+        click: *mut BlockDisplayClickWithPlayer,
+    ) -> bool,
 }
 
 pub const MOBS: &str = "moddedmc:mobs";
@@ -4428,6 +4456,8 @@ pub struct MobAiV1 {
     pub add_vanilla_tempt: unsafe extern "C" fn(Reg, Str, Str, u8, f64, bool) -> i32,
     /// Stage a native navigation goal for a registered mod mob type.
     pub add_navigation_goal: unsafe extern "C" fn(Reg, Str, u32, u8, f64) -> i32,
+    /// Stage a native random swimming goal with its vanilla tick interval.
+    pub add_random_swimming: unsafe extern "C" fn(Reg, Str, u8, f64, i32) -> i32,
 }
 
 pub type ArmorWearCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
@@ -4475,7 +4505,8 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, on_armor_wear), 120);
         assert_eq!(offset_of!(MobAiV1, add_vanilla_tempt), 128);
         assert_eq!(offset_of!(MobAiV1, add_navigation_goal), 136);
-        assert_eq!(size_of::<MobAiV1>(), 144);
+        assert_eq!(offset_of!(MobAiV1, add_random_swimming), 144);
+        assert_eq!(size_of::<MobAiV1>(), 152);
         assert_eq!(offset_of!(GoalDefinition, key), 16);
         assert_eq!(offset_of!(GoalDefinition, controls), 28);
         assert_eq!(offset_of!(GoalDefinition, callback), 32);
@@ -5148,6 +5179,67 @@ pub struct WorldgenLookupRegistry {
 
 /// Dimension-specific structure placement and deterministic start lookup.
 pub const WORLDGEN_STRUCTURES: &str = "moddedmc:worldgen_structures";
+
+/// Native noise-world decoration, registered before worlds load.
+pub const WORLDGEN_FEATURES: &str = "moddedmc:worldgen_features";
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct WorldgenSource {
+    pub world_seed: u64,
+    pub seed: u64,
+    pub chunk_x: i32,
+    pub chunk_z: i32,
+    pub bottom_y: i32,
+    pub top_y: i32,
+    pub tag: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct WorldgenPlacement {
+    pub source: WorldgenSource,
+    pub anchor: Pos,
+    pub target_seed: u64,
+    pub chunk_x: i32,
+    pub chunk_z: i32,
+}
+
+/// Produce at most capacity anchor positions in the source chunk; the return
+/// count must not exceed capacity. Source selection must be pure and deterministic.
+pub type WorldgenSourcesFn = unsafe extern "C" fn(WorldgenSource, *mut Pos, usize) -> usize;
+/// Region is an exclusive borrow for this callback, not a WorldRef.
+pub type WorldgenGenerateFn = unsafe extern "C" fn(*mut c_void, WorldgenPlacement);
+
+#[repr(C)]
+pub struct WorldgenFeatureDefinition {
+    pub id: Str,
+    pub dimensions: *const Str,
+    pub dimension_count: usize,
+    pub biomes: *const Str,
+    pub biome_count: usize,
+    pub tag: u64,
+    pub order: i32,
+    pub radius: u16,
+    pub step: u8,
+    /// Bit 0: sample noise biome at the top of the dimension. Bit 1: reject
+    /// anchors above the base noise surface. Other bits must be zero.
+    pub flags: u8,
+    pub sources: WorldgenSourcesFn,
+    pub generate: WorldgenGenerateFn,
+}
+
+#[repr(C)]
+pub struct WorldgenFeaturesV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, *const WorldgenFeatureDefinition) -> i32,
+    /// Unavailable (including outside the bounded generation region): UNLOADED_STATE.
+    pub read: unsafe extern "C" fn(*mut c_void, Pos) -> u32,
+    /// Exact-state replacement in the fresh target chunk within the anchor radius.
+    pub replace: unsafe extern "C" fn(*mut c_void, Pos, u32, u32) -> bool,
+    /// Post-carver WORLD_SURFACE_WG height (exclusive), or i32::MIN if unavailable.
+    pub surface_height: unsafe extern "C" fn(*mut c_void, i32, i32) -> i32,
+}
 
 /// Generate a container's loot using the active world's datapacks and player context.
 pub const CONTAINER_LOOT: &str = "moddedmc:container_loot";

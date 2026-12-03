@@ -98,6 +98,23 @@ static AUTOMATION: OnceLock<ItemInput> = OnceLock::new();
 static ACTIVE: Mutex<Option<HashMap<usize, HashSet<Pos>>>> = Mutex::new(None);
 static DIRTY_SCREEN: Mutex<Option<HashMap<usize, HashSet<Pos>>>> = Mutex::new(None);
 static ANIMATING: Mutex<Option<HashMap<(usize, Pos), i64>>> = Mutex::new(None);
+const JAW_DURATION_TICKS: i64 = 20;
+
+fn jaw_clip(was_lit: bool, lit: bool) -> Option<&'static str> {
+    match (was_lit, lit) {
+        (false, true) => Some("close"),
+        (true, false) => Some("open"),
+        _ => None,
+    }
+}
+
+fn jaw_end_tick(start: i64) -> i64 {
+    start.saturating_add(JAW_DURATION_TICKS)
+}
+
+fn jaw_sound_pitch(roll: f32) -> f32 {
+    0.9 + roll * 0.1
+}
 static MENUS: OnceLock<Managed> = OnceLock::new();
 static KIND: OnceLock<MenuKind> = OnceLock::new();
 
@@ -947,7 +964,7 @@ fn sync_lit(world: World<'_>, pos: Pos, previous: u32, lit: bool) -> bool {
         return false;
     };
     let next = states[index % 4 + usize::from(lit) * 4];
-    if next == previous {
+    let Some(clip) = jaw_clip(index >= 4, lit) else {
         if cfg!(feature = "original-assets")
             && let Some(now) = world.game_time()
             && let Some(effects) = crate::EFFECTS.get()
@@ -963,20 +980,20 @@ fn sync_lit(world: World<'_>, pos: Pos, previous: u32, lit: bool) -> bool {
             }
         }
         return false;
-    }
+    };
     if !world.compare_state(pos, previous, next) {
         return false;
     }
     if let Some(effects) = crate::EFFECTS.get() {
         if cfg!(feature = "original-assets")
             && let Some(now) = world.game_time()
-            && effects.block_animation(world, pos, if lit { "close" } else { "open" })
+            && effects.block_animation(world, pos, clip)
         {
             ANIMATING
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .get_or_insert_with(HashMap::new)
-                .insert((world.id(), pos), now.saturating_add(20));
+                .insert((world.id(), pos), jaw_end_tick(now));
         }
         let sound = if cfg!(feature = "original-assets") {
             if lit {
@@ -999,7 +1016,7 @@ fn sync_lit(world: World<'_>, pos: Pos, previous: u32, lit: bool) -> bool {
             sound,
             moddedmc_api::effects::SOUND_BLOCKS,
             0.5,
-            0.9 + crate::ai::random(1000) as f32 * 0.0001,
+            jaw_sound_pitch(crate::ai::random(1 << 24) as f32 / (1 << 24) as f32),
         );
     }
     true
@@ -1307,6 +1324,19 @@ mod tests {
         });
         assert!(!machine.insert_one(&fuel, 64, true));
         assert!(!machine.insert_one(&input, 64, false));
+    }
+
+    #[test]
+    fn jaw_transition_follows_processing_lock_for_twenty_ticks() {
+        assert_eq!(jaw_clip(false, false), None);
+        assert_eq!(jaw_clip(true, true), None);
+        assert_eq!(jaw_clip(false, true), Some("close"));
+        assert_eq!(jaw_clip(true, false), Some("open"));
+        assert_eq!(jaw_end_tick(100), 120);
+        assert_eq!(jaw_end_tick(i64::MAX), i64::MAX);
+        assert!((jaw_sound_pitch(0.0) - 0.9).abs() < 1e-6);
+        assert!((jaw_sound_pitch(0.5) - 0.95).abs() < 1e-6);
+        assert!((jaw_sound_pitch(1.0) - 1.0).abs() < 1e-6);
     }
 
     #[test]
