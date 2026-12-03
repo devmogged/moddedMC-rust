@@ -132,7 +132,9 @@ fn mesh_textures(bytes: &[u8]) -> Option<Vec<String>> {
             (texture.len() <= 256
                 && valid_model(texture)
                 && path.starts_with("textures/")
-                && path.ends_with(".png"))
+                && std::path::Path::new(path)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("png")))
             .then(|| texture.to_owned())
         })
         .collect()
