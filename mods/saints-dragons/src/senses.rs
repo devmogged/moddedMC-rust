@@ -27,6 +27,76 @@ struct Track {
     assess_until: u64,
 }
 
+// DragonTargetTrack is independent of the investigation destination. A fresh
+// sound can extend identity memory without restarting the ongoing search.
+const TARGET_TRACK_TICKS: u64 = 240;
+const LAST_SEEN_TICKS: u64 = 120;
+const RECENT_SIGHT_TICKS: u64 = 8;
+
+#[derive(Clone, Copy)]
+struct TargetTrack {
+    evidence: Track,
+    search_until: Option<u64>,
+    disengaged: bool,
+}
+
+impl TargetTrack {
+    fn new(mut evidence: Track) -> Self {
+        evidence.expires = evidence.observed + TARGET_TRACK_TICKS;
+        Self {
+            search_until: Some(evidence.expires),
+            evidence,
+            disengaged: false,
+        }
+    }
+
+    fn active(self, now: u64) -> bool {
+        now < self.evidence.expires
+    }
+
+    fn searchable(self, now: u64) -> bool {
+        self.active(now) && !self.disengaged && self.search_until.is_some_and(|end| now < end)
+    }
+
+    fn mark_visible(&mut self, at: [f64; 3], now: u64) {
+        self.evidence.at = at;
+        self.evidence.observed = now;
+        self.evidence.expires = now + TARGET_TRACK_TICKS;
+        self.evidence.kind = None;
+        self.evidence.confidence = 1.0;
+        self.search_until = None;
+        self.disengaged = false;
+    }
+
+    fn mark_lost(&mut self, now: u64) {
+        if self.search_until.is_none() {
+            let end = now + TARGET_TRACK_TICKS;
+            self.search_until = Some(end);
+            self.evidence.expires = self.evidence.expires.max(end);
+        }
+    }
+
+    fn observe(&mut self, evidence: Track) {
+        if self.evidence.source != evidence.source || evidence.observed <= self.evidence.observed {
+            return;
+        }
+        self.evidence.at = evidence.at;
+        self.evidence.observed = evidence.observed;
+        self.evidence.confidence = (self.evidence.confidence * 0.65).max(evidence.confidence);
+        if self.evidence.kind.is_some() {
+            self.evidence.kind = evidence.kind;
+        }
+        self.evidence.expires = self
+            .evidence
+            .expires
+            .max(evidence.observed + TARGET_TRACK_TICKS);
+        if self.disengaged {
+            self.search_until = Some(evidence.observed + TARGET_TRACK_TICKS);
+            self.disengaged = false;
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Attention {
     source: Option<[u8; 16]>,
@@ -144,6 +214,7 @@ struct Memory {
     heard: Option<(u64, u64, f64)>,
     heard_target: Option<([u8; 16], u64, u64, f64)>,
     last_sight: Option<([u8; 16], u64)>,
+    target_track: Option<TargetTrack>,
     track: Option<Track>,
     investigation: Option<Investigation>,
     searched: Vec<([f64; 3], u64, u64)>,
@@ -188,11 +259,60 @@ impl Memory {
     fn clear_combat(&mut self) {
         self.ground_target = None;
         self.last_sight = None;
+        self.target_track = None;
         self.heard_target = None;
         self.track = None;
         self.investigation = None;
         self.projectile_threat = None;
         self.contacts.clear();
+    }
+
+    fn observe_target(&mut self, evidence: Track, visible: bool) {
+        if let Some(old) = self.target_track
+            && old.evidence.source != evidence.source
+        {
+            self.forget_target(old.evidence.source);
+        }
+        let track = self
+            .target_track
+            .get_or_insert_with(|| TargetTrack::new(evidence));
+        if visible {
+            track.mark_visible(evidence.at, evidence.observed);
+            self.last_sight = evidence.source.map(|uuid| (uuid, evidence.observed));
+            self.track = None;
+            self.investigation = None;
+        } else {
+            track.observe(evidence);
+        }
+    }
+
+    fn forget_target(&mut self, source: Option<[u8; 16]>) {
+        self.target_track = None;
+        self.last_sight = None;
+        self.heard_target = None;
+        if self.track.is_some_and(|t| t.source == source) {
+            self.track = None;
+            self.investigation = None;
+        }
+    }
+
+    fn lose_target(&mut self, now: u64) {
+        if let Some(track) = self.target_track.as_mut() {
+            track.mark_lost(now);
+            if track.search_until.is_some_and(|end| now >= end) {
+                track.disengaged = true;
+            }
+        }
+    }
+
+    fn finish_search(&mut self, evidence: Track) {
+        if let Some(target) = self.target_track.as_mut()
+            && target.evidence.source == evidence.source
+            && target.evidence.observed <= evidence.observed
+        {
+            target.disengaged = true;
+        }
+        self.track = None;
     }
 
     /// DragonInvestigation.remember: preserve coalesced destinations and give
@@ -760,14 +880,6 @@ pub(crate) fn has_attention(id: i32) -> bool {
     })
 }
 
-fn occluded(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
-    eye(mob).zip(eye(target)).is_some_and(|(from, to)| {
-        world
-            .raycast(from, to, Some(mob.id()))
-            .is_none_or(|(block, _)| block.is_some())
-    })
-}
-
 pub(crate) fn recognizes(mob: Entity<'_>, target: Entity<'_>) -> bool {
     visual_contact(mob, target).is_some_and(|c| c.recognized)
 }
@@ -793,8 +905,10 @@ fn sample_contact(
     let (old, familiar) = memory(mob.id(), |m| {
         (
             m.contacts.get(&uuid).copied(),
-            m.track
-                .is_some_and(|t| t.source == Some(uuid) && t.expires > now),
+            m.target_track
+                .is_some_and(|t| t.evidence.source == Some(uuid) && t.active(now))
+                || m.track
+                    .is_some_and(|t| t.source == Some(uuid) && t.expires > now),
         )
     });
     if old.is_some_and(|c| c.checked == now) {
@@ -1481,6 +1595,16 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         if m.heard_target.is_some_and(|(_, _, until, _)| until <= now) {
             m.heard_target = None;
         }
+        if m.last_sight
+            .is_some_and(|(_, at)| now.saturating_sub(at) >= LAST_SEEN_TICKS)
+        {
+            m.last_sight = None;
+        }
+        if let Some(t) = m.target_track
+            && !t.active(now)
+        {
+            m.forget_target(t.evidence.source);
+        }
         m.cursor
     });
     if now.is_multiple_of(200)
@@ -1716,7 +1840,13 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                     return;
                 }
                 let target_source = source
-                    .filter(|(id, _)| ai_api.target(mob) == Some(*id))
+                    .filter(|(id, uuid)| {
+                        ai_api.target(mob) == Some(*id)
+                            || (ai_api.target(mob).is_none()
+                                && m.target_track.is_some_and(|t| {
+                                    t.active(now) && t.evidence.source == Some(*uuid)
+                                }))
+                    })
                     .and(source_uuid);
                 let target_accepted = target_source.is_some_and(|uuid| {
                     if m.heard_target.is_some_and(|(old_uuid, time, _, old)| {
@@ -1728,24 +1858,20 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                     m.heard_target = Some((uuid, observed, expires, c));
                     true
                 });
-                if let Some(track) = m.track.as_mut().filter(|t| {
-                    target_accepted && t.source == target_source && observed > t.observed
-                }) {
-                    track.at = at;
-                    track.confidence = (track.confidence * 0.65).max(c);
-                    track.observed = observed;
-                    track.expires = track.expires.max(expires);
-                } else if target_accepted && m.track.is_none_or(|t| t.source != target_source) {
-                    m.track = Some(Track {
-                        source: target_source,
-                        at,
-                        kind: Some(sound),
-                        observed,
-                        expires,
-                        confidence: c,
-                        hostile: true,
-                        assess_until: now,
-                    });
+                if target_accepted {
+                    m.observe_target(
+                        Track {
+                            source: target_source,
+                            at,
+                            kind: Some(sound),
+                            observed,
+                            expires,
+                            confidence: c,
+                            hostile: true,
+                            assess_until: now,
+                        },
+                        false,
+                    );
                 } else if investigate
                     && c >= 0.15
                     && ai_api.target(mob).is_none()
@@ -1769,44 +1895,103 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     if let Some(id) = ai_api.target(mob) {
         let observation = entities
             .with_entity(world, id, |target| {
+                let body = target.body()?;
                 Some((
                     mobs.uuid(target)?,
-                    target.view()?.position,
+                    std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5),
                     visible(world, mob, target),
+                    abilities::enemy(world, mob, target),
                 ))
             })
             .flatten();
-        if let Some((uuid, at, true)) = observation {
+        if let Some((uuid, at, true, true)) = observation {
             memory(mob.id(), |m| {
-                m.last_sight = Some((uuid, now));
-                m.track = Some(Track {
-                    source: Some(uuid),
-                    at,
-                    kind: None,
-                    observed: now,
-                    expires: now + 240,
-                    confidence: 1.0,
-                    hostile: true,
-                    assess_until: now,
+                m.observe_target(
+                    Track {
+                        source: Some(uuid),
+                        at,
+                        kind: None,
+                        observed: now,
+                        expires: now + TARGET_TRACK_TICKS,
+                        confidence: 1.0,
+                        hostile: true,
+                        assess_until: now,
+                    },
+                    true,
+                );
+            });
+        } else {
+            let keep = memory(mob.id(), |m| {
+                if let Some((uuid, _, _, valid)) = observation
+                    && (!valid
+                        || m.target_track
+                            .is_some_and(|t| t.evidence.source != Some(uuid)))
+                {
+                    m.forget_target(m.target_track.map_or(Some(uuid), |t| t.evidence.source));
+                }
+                m.lose_target(now);
+                observation.is_some_and(|(uuid, _, _, valid)| {
+                    valid
+                        && m.last_sight.is_some_and(|(seen, tick)| {
+                            seen == uuid && now.saturating_sub(tick) < RECENT_SIGHT_TICKS
+                        })
                 })
             });
-        } else if observation.is_some_and(|(uuid, _, _)| {
-            memory(mob.id(), |m| {
-                m.track.is_some_and(|t| t.hostile && t.source == Some(uuid))
-                    && !m
-                        .last_sight
-                        .is_some_and(|(seen, tick)| seen == uuid && now.saturating_sub(tick) < 8)
+            if !keep && !crate::combat::holding(mob, id) {
+                // The host target is the live combat binding. The UUID and
+                // evidence remain in target_track for non-omniscient pursuit.
+                ai_api.set_target(world, mob, None);
+            }
+        }
+    } else {
+        memory(mob.id(), |m| m.lose_target(now));
+    }
+    let retained = memory(mob.id(), |m| m.target_track.filter(|t| t.active(now)));
+    if ai_api.target(mob).is_none()
+        && free(mob)
+        && !rescue_active(mob.id())
+        && let Some(target) = retained
+    {
+        let resolved = target
+            .evidence
+            .source
+            .and_then(|uuid| mobs.by_uuid(world, &uuid));
+        if let Some(id) = resolved
+            && let Some((valid, recognized, body)) = entities.with_entity(world, id, |e| {
+                (
+                    abilities::enemy(world, mob, e),
+                    recognizes(mob, e),
+                    e.body(),
+                )
             })
-        }) && entities.with_entity(world, id, |target| {
-            target
-                .perception_state()
-                .is_some_and(|state| state.invisible)
-                || occluded(world, mob, target)
-        }) == Some(true)
         {
-            // An invisible or occluded target leaves a last-known position for
-            // investigation; a target merely outside the view cone is retained.
-            ai_api.set_target(world, mob, None);
+            if !valid {
+                memory(mob.id(), |m| m.forget_target(target.evidence.source));
+            } else if recognized && let Some(body) = body {
+                ai_api.set_target(world, mob, Some(id));
+                let at = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
+                memory(mob.id(), |m| {
+                    m.observe_target(
+                        Track {
+                            at,
+                            observed: now,
+                            ..target.evidence
+                        },
+                        true,
+                    );
+                });
+            }
+        }
+        if ai_api.target(mob).is_none() && target.searchable(now) {
+            let mut evidence = target.evidence;
+            evidence.expires = evidence.observed + investigation_ttl(mob, evidence.at);
+            if now < evidence.expires {
+                memory(mob.id(), |m| {
+                    if m.target_track.is_some() {
+                        m.remember_track(evidence);
+                    }
+                });
+            }
         }
     }
     memory(mob.id(), |m| {
@@ -2040,7 +2225,7 @@ pub fn investigate(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     if m.searched.iter().any(|(at, observed, _)| {
                         track.observed <= *observed && distance(*at, track.at) <= reach
                     }) {
-                        m.track = None;
+                        m.finish_search(track);
                         return None;
                     }
                     let state = m.investigation.get_or_insert(Investigation {
@@ -2082,7 +2267,7 @@ pub fn investigate(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     };
                     if elapsed >= limit {
                         memory(mob.id(), |m| {
-                            m.track = None;
+                            m.finish_search(track);
                             m.searched.push((state.origin, track.observed, now + 600));
                             if m.searched.len() > 4 {
                                 m.searched.remove(0);
@@ -2457,6 +2642,120 @@ fn catch_intersects(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sight(source: [u8; 16], now: u64) -> Track {
+        Track {
+            source: Some(source),
+            at: [1.0, 2.0, 3.0],
+            kind: None,
+            observed: now,
+            expires: now + TARGET_TRACK_TICKS,
+            confidence: 1.0,
+            hostile: true,
+            assess_until: now,
+        }
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn lost_contact_starts_one_search_window_and_sight_restarts_it() {
+        // DragonTargetTrack.java:148-172
+        let source = [1; 16];
+        let mut memory = Memory::default();
+        memory.observe_target(sight(source, 100), true);
+        let visible = memory.target_track.unwrap();
+        assert!(!visible.searchable(100));
+        assert_eq!(visible.evidence.expires, 340);
+        memory.lose_target(101);
+        memory.lose_target(150);
+        let lost = memory.target_track.unwrap();
+        assert_eq!(lost.search_until, Some(341));
+        assert!(lost.searchable(340));
+        assert!(!lost.active(341));
+        memory.observe_target(sight(source, 200), true);
+        let reacquired = memory.target_track.unwrap();
+        assert_eq!(reacquired.search_until, None);
+        assert_eq!(reacquired.evidence.expires, 440);
+        assert!(memory.track.is_none());
+    }
+
+    #[test]
+    fn new_sound_extends_identity_but_does_not_restart_lost_search() {
+        // DragonTargetTrack.java:125-145
+        let mut target = TargetTrack::new(sight([1; 16], 100));
+        target.mark_visible([0.0; 3], 100);
+        target.mark_lost(101);
+        let sound = Track {
+            kind: Some(Sound::Step),
+            observed: 200,
+            at: [5.0; 3],
+            confidence: 0.8,
+            ..target.evidence
+        };
+        target.observe(sound);
+        assert_eq!(target.evidence.kind, None);
+        assert_eq!(target.evidence.at, [5.0; 3]);
+        assert_eq!(target.evidence.expires, 440);
+        assert_eq!(target.search_until, Some(341));
+        assert!(target.active(341));
+        assert!(!target.searchable(341));
+        target.observe(Track {
+            observed: 199,
+            at: [9.0; 3],
+            ..sound
+        });
+        assert_eq!(target.evidence.at, [5.0; 3]);
+        target.observe(Track {
+            source: Some([2; 16]),
+            observed: 210,
+            ..sound
+        });
+        assert_eq!(target.evidence.observed, 200);
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn completed_search_keeps_identity_for_recognition_but_stops_searching() {
+        // DragonTargetTrack.java:185-198; DragonTargetMemory.java:90-107
+        let mut memory = Memory::default();
+        let evidence = sight([3; 16], 100);
+        memory.observe_target(evidence, true);
+        memory.lose_target(101);
+        memory.track = Some(evidence);
+        memory.finish_search(evidence);
+        let target = memory.target_track.unwrap();
+        assert!(target.active(150));
+        assert!(!target.searchable(150));
+        assert!(memory.track.is_none());
+        memory.observe_target(
+            Track {
+                observed: 151,
+                kind: Some(Sound::Step),
+                ..evidence
+            },
+            false,
+        );
+        assert!(memory.target_track.unwrap().searchable(151));
+        memory.clear_combat();
+        assert!(memory.target_track.is_none());
+    }
+
+    #[test]
+    fn invalid_target_forgets_its_investigation_but_not_unrelated_evidence() {
+        // DragonPerception.java:23-36; DragonTargetLifecycle.java:14-25
+        let mut memory = Memory::default();
+        let old = sight([1; 16], 100);
+        let new = sight([2; 16], 101);
+        memory.observe_target(old, true);
+        memory.track = Some(old);
+        memory.observe_target(new, false);
+        assert!(memory.track.is_none());
+        assert!(memory.last_sight.is_none());
+        memory.track = Some(old);
+        memory.forget_target(new.source);
+        assert!(memory.target_track.is_none());
+        assert!(memory.track.is_some_and(|t| t.source == old.source));
+    }
 
     #[test]
     fn rescue_launch_accepts_ground_or_aerial_and_volitans_lava() {
