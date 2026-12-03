@@ -545,6 +545,7 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, set_beacon_color), 72);
         assert_eq!(offset_of!(ContentV1, on_native_block_loot), 80);
         assert_eq!(offset_of!(ContentV1, on_neighbor_shape), 88);
+        assert_eq!(offset_of!(ContentV1, set_model_tint), 96);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1112,6 +1113,15 @@ pub struct ContentV1 {
     pub on_native_block_loot: unsafe extern "C" fn(reg: Reg, callback: NativeBlockLoot) -> i32,
     /// Appended. Register one synchronous neighbor-shape callback per mod.
     pub on_neighbor_shape: unsafe extern "C" fn(reg: Reg, callback: ContentNeighborShape) -> i32,
+    /// Register one model tint index on a staged block; kind 0=fixed, 1=grass, 2=foliage, 3=water.
+    pub set_model_tint: unsafe extern "C" fn(
+        reg: Reg,
+        block: Str,
+        index: u8,
+        kind: u8,
+        rgb: u32,
+        item_rgb: u32,
+    ) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);

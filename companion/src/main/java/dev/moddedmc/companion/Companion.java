@@ -8,6 +8,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.fabricmc.api.ClientModInitializer;
@@ -16,6 +17,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworkin
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.color.block.BlockTintSource;
 import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -43,6 +45,7 @@ public final class Companion implements ClientModInitializer {
         private volatile SlidingDoorShapes slidingDoors = SlidingDoorShapes.EMPTY;
         private volatile CarrierShapes carrierShapes = CarrierShapes.EMPTY;
         private volatile Map<BlockState, Integer> beaconColors = Map.of();
+        private volatile Map<BlockState, List<BlockTintSource>> modelTints = Map.of();
 
         private Session(Protocol.Offer offer) {
             this.offer = offer;
@@ -128,6 +131,11 @@ public final class Companion implements ClientModInitializer {
         return current == null ? null : current.carrierShapes.shapes().get(state);
     }
 
+    public static List<BlockTintSource> modelTints(BlockState state) {
+        var current = session;
+        return current == null ? null : current.modelTints.get(state);
+    }
+
     public static Integer beaconColor(BlockState state) {
         var current = session;
         return current == null ? null : current.beaconColors.get(state);
@@ -178,6 +186,7 @@ public final class Companion implements ClientModInitializer {
         current.slidingDoors = SlidingDoorShapes.load(local);
         current.carrierShapes = CarrierShapes.load(local);
         current.beaconColors = BeaconColors.load(local);
+        current.modelTints = ModelTints.load(local);
         LOGGER.info("Loaded verified moddedMC asset pack {}", current.offer.manifest());
         return local;
     }

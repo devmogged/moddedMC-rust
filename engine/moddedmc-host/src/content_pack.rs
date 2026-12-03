@@ -53,7 +53,15 @@ pub struct Catalog {
 
 type CatalogFiles = (Vec<u8>, HashMap<String, Bytes>);
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash, serde::Serialize)]
+pub struct ModelTint {
+    pub kind: u8,
+    pub rgb: u32,
+    pub item_rgb: u32,
+}
+
 pub struct BlockAssets {
+    pub model_tints: BTreeMap<u8, ModelTint>,
     pub id: String,
     pub item_model: String,
     pub states: Vec<StateAssets>,
@@ -189,6 +197,7 @@ pub fn hex(bytes: &[u8]) -> String {
     result
 }
 
+#[allow(clippy::too_many_lines)]
 fn build_pack(
     mut pack: Pack,
     blocks: &[BlockAssets],
@@ -215,9 +224,10 @@ fn build_pack(
         let Some((namespace, path)) = block.id.split_once(':') else {
             continue;
         };
-        pack.item(
+        pack.tinted_item(
             &format!("assets/{namespace}/items/{path}.json"),
             &block.item_model,
+            &block.model_tints,
         )?;
         if let Some(first) = block.states.first().filter(|assets| assets.wall.is_some()) {
             let id = pack.wall_item(namespace, path, &first.model)?;
@@ -281,6 +291,7 @@ fn build_pack(
             }
         }
     }
+    pack.model_tint_catalog(blocks)?;
     pack.scaffolding_catalog(blocks)?;
     pack.beacon_colors(blocks)?;
     pack.trapdoor_catalog(blocks)?;
@@ -1111,6 +1122,50 @@ impl Pack {
             }
         }
         Ok(())
+    }
+
+    fn model_tint_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+        let mut catalog = BTreeMap::new();
+        for assets in blocks
+            .iter()
+            .filter(|assets| !assets.model_tints.is_empty())
+        {
+            let Some(block) = Block::from_name(&assets.id) else {
+                continue;
+            };
+            for state in block.states {
+                catalog.insert(state.id.vanilla_view().as_u16(), &assets.model_tints);
+            }
+        }
+        if !catalog.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/model_tints.json",
+                &serde_json::to_value(catalog)?,
+            )?;
+        }
+        Ok(())
+    }
+
+    fn tinted_item(
+        &mut self,
+        path: &str,
+        id: &str,
+        tints: &BTreeMap<u8, ModelTint>,
+    ) -> io::Result<()> {
+        let Some((&last, _)) = tints.last_key_value() else {
+            return self.item(path, id);
+        };
+        let colors: Vec<_> = (0..=last)
+            .map(|index| {
+                let color = tints.get(&index).map_or(0xFF_FFFF, |tint| tint.item_rgb);
+                json!({"type": "minecraft:constant", "value": color})
+            })
+            .collect();
+        let model = self.model(id);
+        self.json(
+            path,
+            &json!({"model": {"type": "minecraft:model", "model": model, "tints": colors}}),
+        )
     }
 
     fn item(&mut self, path: &str, id: &str) -> io::Result<()> {
