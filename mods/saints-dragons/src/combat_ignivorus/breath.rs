@@ -320,7 +320,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 });
             }
         }
-        apply_terrain(world, breaking, cooking, ignition);
+        apply_terrain(world, mob, breaking, cooking, ignition);
         stream.sections.retain(|s| !s.finished());
     }
     // Keep the hit cooldown and emission guard after the last section expires.
@@ -338,6 +338,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
 
 fn apply_terrain(
     world: World<'_>,
+    mob: Entity<'_>,
     breaking: Vec<(Pos, u32)>,
     cooking: HashSet<Pos>,
     ignition: Vec<Vec3>,
@@ -347,24 +348,20 @@ fn apply_terrain(
             .get()
             .is_some_and(|m| m.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true));
     if griefing {
-        let (mut broken, mut attempts) = (0, 0);
-        for (pos, expected) in breaking {
-            if broken >= 8 || attempts >= 16 {
-                break;
-            }
+        break_impacts(breaking, |pos, expected| {
             let mut state = [moddedmc_api::content::UNLOADED_STATE];
             if !world.read(&[pos], &mut state)
                 || state[0] != expected
                 || !world.destroy_speed(pos).is_some_and(|h| h >= 0.0)
                 || world.block_entity(pos).is_some()
             {
-                continue;
+                return None;
             }
             let Some(name) = crate::CONTENT
                 .get()
                 .and_then(|c| c.describe_state(state[0]))
             else {
-                continue;
+                return None;
             };
             let id = name.split('[').next().unwrap_or(&name);
             if matches!(
@@ -374,13 +371,10 @@ fn apply_terrain(
                 .get()
                 .is_some_and(|tags| tags.contains("block", "minecraft:dragon_immune", id))
             {
-                continue;
+                return None;
             }
-            attempts += 1;
-            if world.destroy(pos, true) {
-                broken += 1;
-            }
-        }
+            Some(world.break_block_as_entity(mob, pos, expected, true) == Some(true))
+        });
     }
     if let Some(containers) = crate::CONTAINERS.get() {
         for pos in cooking {
@@ -399,6 +393,24 @@ fn apply_terrain(
     if griefing && crate::config::gameplay("fireDragonBlockIgnitionEnabled") {
         for point in ignition {
             ignite_impact(world, point);
+        }
+    }
+}
+
+// None means ineligible; a veto or unavailable host consumes an attempt, but
+// only a successful exact-state removal consumes the break budget.
+fn break_impacts(
+    impacts: impl IntoIterator<Item = (Pos, u32)>,
+    mut attempt: impl FnMut(Pos, u32) -> Option<bool>,
+) {
+    let (mut broken, mut attempts) = (0, 0);
+    for (pos, expected) in impacts {
+        if broken >= 8 || attempts >= 16 {
+            break;
+        }
+        if let Some(success) = attempt(pos, expected) {
+            attempts += 1;
+            broken += usize::from(success);
         }
     }
 }
@@ -458,6 +470,24 @@ fn ignite_impact(world: World<'_>, point: Vec3) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn break_budget_counts_vetoes_as_attempts_and_preserves_expected_state() {
+        let impacts = (0..32).map(|x| (Pos { x, y: 0, z: 0 }, 42));
+        let mut seen = Vec::new();
+        break_impacts(impacts.clone(), |pos, expected| {
+            assert_eq!(expected, 42);
+            seen.push(pos.x);
+            (pos.x >= 2).then_some(false)
+        });
+        assert_eq!(seen, (0..18).collect::<Vec<_>>());
+        seen.clear();
+        break_impacts(impacts, |pos, _| {
+            seen.push(pos.x);
+            Some(pos.x % 2 == 1)
+        });
+        assert_eq!(seen, (0..16).collect::<Vec<_>>());
+    }
+
     #[test]
     fn expanding_lane_contact_is_continuous() {
         let sweep = Sweep {
