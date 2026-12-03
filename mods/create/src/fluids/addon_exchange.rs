@@ -83,7 +83,13 @@ unsafe extern "C" fn exchange(
             if attached != owner {
                 return 0;
             }
-            super::cei_blaze::exchange(&mut data, heat, &request, drain)
+            super::cei_blaze::exchange(
+                &mut data,
+                heat,
+                &request,
+                drain,
+                super::cei_blaze::capacity(state),
+            )
         } else {
             if attached != owner {
                 return 0;

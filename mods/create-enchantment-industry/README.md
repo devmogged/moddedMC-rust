@@ -42,7 +42,10 @@ disables its interactions by default. To enable it, set
 `{"classicBlazeEnchanter":true}` in the server's
 `config/create-enchantment-industry/classic.json` before startup. The same
 file accepts the release's normal/super cost coefficient keys and
-`classicBlazeEnchanterSuperEnchantingCurseLevelDroppingRate`.
+`classicBlazeEnchanterSuperEnchantingCurseLevelDroppingRate` and
+`classicBlazeEnchanterFluidCapacity` (default 4,000 mB, minimum 1,000 mB).
+The configured capacity applies independently to both tanks and is shared by
+the block's fuel handling and Create pipe transfers.
 
 Set a filled ordinary or super enchanting template on the ghost filter.
 Compatible equipment can enter by hand, direct belt input or Mechanical Arm.
@@ -55,8 +58,8 @@ Ordinary processing, disabled-default behavior, direct belt input, arm
 extraction, automatic neighbor and pulling-funnel output, manual fuel,
 bottom pipe transfer and covered super processing passed headless scenarios
 with restarts. A blocked pulling funnel prevents adjacent export, and a
-completed item never ejects into free air. Exposed lightning, nondefault tank
-capacity, the dependency-gated smithing recipe, advancement, sounds, renderer
+completed item never ejects into free air. Exposed lightning, the
+dependency-gated smithing recipe, advancement, sounds, renderer
 and exact client feedback are still outstanding.
 
 ## Printer (Fabric 2.5.4)

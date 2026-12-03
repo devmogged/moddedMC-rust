@@ -50,7 +50,7 @@ pub fn propose_arm_insert(state: u32, saved: &[u8], stack: &[u8]) -> Option<ArmI
     let Value::Int(count) = *item.get("count")? else {
         return None;
     };
-    match blaze_fuel::arm_fuel(&mut data, heat, id, count) {
+    match blaze_fuel::arm_fuel(machine, &mut data, heat, id, count) {
         blaze_fuel::ArmFuel::Rejected => None,
         blaze_fuel::ArmFuel::NotFuel => Some(ArmInsertion {
             state,
