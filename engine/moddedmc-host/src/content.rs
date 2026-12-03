@@ -96,6 +96,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_block_material,
     trigger_bred_animals,
     set_beacon_color,
+    on_native_block_loot,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -1021,6 +1022,7 @@ struct Runtime {
     overlays: HashMap<u32, content_pack::OverlayModel>,
     ticks: BTreeMap<usize, abi::ContentTick>,
     replaced: BTreeMap<usize, abi::ContentReplaced>,
+    native_block_loot: BTreeMap<usize, abi::NativeBlockLoot>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
@@ -1046,6 +1048,7 @@ pub struct Hooks {
     pub tick: Option<abi::ContentTick>,
     pub protected_break: Option<abi::ProtectedBreakFn>,
     pub replaced: Option<abi::ContentReplaced>,
+    pub native_block_loot: Option<abi::NativeBlockLoot>,
     pub entity_inside: Option<abi::EntityInside>,
     pub use_on_block: Option<abi::UseOnBlockFn>,
     pub pre_use_on_block: Option<abi::UseOnBlockFn>,
@@ -1070,6 +1073,7 @@ struct Pending {
     items: Vec<(usize, ItemRegistration)>,
     ticks: BTreeMap<usize, abi::ContentTick>,
     replaced: BTreeMap<usize, abi::ContentReplaced>,
+    native_block_loot: BTreeMap<usize, abi::NativeBlockLoot>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
@@ -1092,6 +1096,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     items: Vec::new(),
     ticks: BTreeMap::new(),
     replaced: BTreeMap::new(),
+    native_block_loot: BTreeMap::new(),
     entity_inside: BTreeMap::new(),
     use_on_block: BTreeMap::new(),
     pre_use_on_block: BTreeMap::new(),
@@ -2252,6 +2257,19 @@ unsafe extern "C" fn on_replaced(reg: Reg, callback: abi::ContentReplaced) -> i3
     code::OK
 }
 
+unsafe extern "C" fn on_native_block_loot(reg: Reg, callback: abi::NativeBlockLoot) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration is live for the call.
+    let slot = &mut unsafe { native::staging(reg) }.content_hooks.native_block_loot;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
 unsafe extern "C" fn state(text: Str) -> u32 {
     // SAFETY: the selector is borrowed for this call.
     let text = unsafe { text.str() };
@@ -2293,6 +2311,9 @@ pub fn register(
     }
     if let Some(callback) = hooks.replaced {
         pending.replaced.insert(owner, callback);
+    }
+    if let Some(callback) = hooks.native_block_loot {
+        pending.native_block_loot.insert(owner, callback);
     }
     if let Some(inside) = hooks.entity_inside {
         pending.entity_inside.insert(owner, inside);
@@ -2797,6 +2818,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         mut items,
         ticks,
         replaced,
+        native_block_loot,
         entity_inside,
         use_on_block,
         pre_use_on_block,
@@ -2852,6 +2874,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         overlays: HashMap::new(),
         ticks,
         replaced,
+        native_block_loot,
         entity_inside,
         use_on_block,
         pre_use_on_block,
@@ -2925,6 +2948,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
 
 fn install_runtime(runtime: Runtime) -> io::Result<()> {
     let has_conversion = !runtime.conversion.is_empty();
+    let has_native_block_loot = !runtime.native_block_loot.is_empty();
     if RUNTIME.set(runtime).is_err()
         || !install_content_behaviour(Arc::new(Behaviour))
         || !crate::interaction::install()
@@ -2937,11 +2961,93 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
         || !crate::mobs::install_breeding()
         || !crate::mobs::install_egg_laying()
         || (has_conversion && !container_conversion::install(propose_container_conversion))
+        || (has_native_block_loot
+            && !pumpkin_core::block::install_block_loot_transform(transform_native_block_loot))
         || !engine::observe(observe)
     {
         return Err(io::Error::other("content hooks already installed"));
     }
     Ok(())
+}
+
+fn transform_native_block_loot(
+    world: &World,
+    position: BlockPos,
+    state: BlockStateId,
+    entity: Option<&NbtCompound>,
+    stacks: Vec<ItemStack>,
+) -> Vec<ItemStack> {
+    let Some(runtime) = RUNTIME.get() else {
+        return stacks;
+    };
+    let entity = entity.map(|saved| Nbt::from(saved.clone()).write_canonical());
+    if entity.as_ref().is_some_and(|bytes| bytes.len() > abi::MAX_BLOCK_ENTITY_BYTES) {
+        return stacks;
+    }
+    let entity = entity.as_deref().unwrap_or_default();
+    stacks
+        .into_iter()
+        .filter_map(|stack| {
+            transform_native_stack(
+                ptr::from_ref(world).cast(),
+                abi_pos(position),
+                state.as_u32(),
+                entity,
+                stack,
+                runtime.native_block_loot.values().copied(),
+            )
+        })
+        .collect()
+}
+
+fn transform_native_stack(
+    world: WorldRef,
+    position: Pos,
+    state: u32,
+    entity: &[u8],
+    mut stack: ItemStack,
+    callbacks: impl IntoIterator<Item = abi::NativeBlockLoot>,
+) -> Option<ItemStack> {
+    for callback in callbacks {
+        let Some(saved) = stack.to_nbt() else {
+            break;
+        };
+        let bytes = Nbt::from(saved).write_canonical();
+        if bytes.len() > abi::MAX_STACK_BYTES {
+            break;
+        }
+        let mut replacement: Result<Option<ItemStack>, ()> = Ok(None);
+        let sink = Sink {
+            ctx: ptr::from_mut(&mut replacement).cast(),
+            put: collect_native_stack,
+        };
+        // SAFETY: all inputs and the output sink are borrowed synchronously.
+        match unsafe {
+            callback(world, position, state, Str::new(entity), Str::new(&bytes), sink)
+        } {
+            1 => {
+                if let Ok(Some(item)) = replacement {
+                    stack = item;
+                }
+            }
+            2 => return None,
+            _ => {}
+        }
+    }
+    Some(stack)
+}
+
+unsafe extern "C" fn collect_native_stack(ctx: *mut c_void, key: u64, bytes: Str) {
+    // SAFETY: the callback's sink points to the live result slot.
+    let output = unsafe { &mut *ctx.cast::<Result<Option<ItemStack>, ()>>() };
+    if key != 0 || !matches!(output, Ok(None)) {
+        *output = Err(());
+        return;
+    }
+    *output = crate::stacks::read_stack(bytes)
+        .filter(|stack| !stack.is_empty() && stack.item_count <= stack.get_max_stack_size())
+        .map(|stack| Some(stack))
+        .ok_or(());
 }
 
 pub static CONTAINER_CONVERSION: abi::ContainerConversionV1 = abi::ContainerConversionV1 {
