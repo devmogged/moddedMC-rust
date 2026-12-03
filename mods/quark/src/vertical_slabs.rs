@@ -62,7 +62,7 @@ fn selector(id: &str, index: usize) -> String {
     format!(
         "{id}[type={},waterlogged={}]",
         TYPES[index / 2],
-        index % 2 != 0
+        !index.is_multiple_of(2)
     )
 }
 
