@@ -2,6 +2,8 @@ package dev.moddedmc.testkit.reference;
 
 import com.mojang.logging.LogUtils;
 import com.mojang.blaze3d.platform.NativeImage;
+import dev.moddedmc.testkit.Transport;
+import dev.moddedmc.testkit.Wire;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,6 +14,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.lwjgl.glfw.GLFW;
 
@@ -21,12 +24,17 @@ public final class ReferenceTestkit {
     private boolean smokeCaptured;
     private boolean focusObserved;
     private long titleSince;
+    private Transport transport;
+    private ReferenceClientCommands commands;
 
     public ReferenceTestkit() {
         if (enabled()) {
             LogUtils.getLogger().info("Reference client testkit loaded (NeoForge 1.21.1)");
             if ("1".equals(System.getenv("MODDEDMC_TESTKIT_BOOTSTRAP_SMOKE"))) {
                 NeoForge.EVENT_BUS.addListener(this::captureBootstrap);
+            } else {
+                NeoForge.EVENT_BUS.addListener(this::frame);
+                NeoForge.EVENT_BUS.addListener(this::tick);
             }
         }
     }
@@ -34,6 +42,52 @@ public final class ReferenceTestkit {
     public static boolean enabled() {
         String token = System.getenv("MODDEDMC_TESTKIT_TOKEN");
         return token != null && token.matches("[0-9a-fA-F]{64,}");
+    }
+
+    private void frame(RenderFrameEvent.Post event) {
+        Minecraft client = Minecraft.getInstance();
+        if (GLFW.glfwGetWindowAttrib(client.getWindow().getWindow(), GLFW.GLFW_FOCUSED) != 0) {
+            LogUtils.getLogger().error("Reference client acquired desktop focus; terminating owned run");
+            client.stop();
+            return;
+        }
+        if (commands != null) { commands.onFrame(); return; }
+        if (client.getOverlay() != null || !(client.screen instanceof TitleScreen)) return;
+        try {
+            Path dir = Path.of(System.getenv("MODDEDMC_TESTKIT_RUN_DIR")).toRealPath();
+            if (!client.gameDirectory.toPath().toRealPath().equals(dir.resolve("game").toRealPath())) {
+                throw new IOException("Reference game directory mismatch");
+            }
+            String username = System.getenv("MODDEDMC_TESTKIT_USERNAME");
+            if (!client.getUser().getName().equals(username)) throw new IOException("Reference username mismatch");
+            transport = new Transport(Integer.parseInt(System.getenv("MODDEDMC_TESTKIT_PORT")),
+                    System.getenv("MODDEDMC_TESTKIT_TOKEN"), "1.21.1", "neoforge", ReferenceClientCommands.CAPABILITIES);
+            commands = new ReferenceClientCommands(client, dir);
+            transport.start(dir, username);
+            LogUtils.getLogger().info("Reference client wire ready");
+        } catch (IOException | RuntimeException failure) {
+            LogUtils.getLogger().error("Reference client wire startup failed", failure);
+            client.stop();
+        }
+    }
+
+    private void tick(ClientTickEvent.Post event) {
+        if (transport == null || commands == null) return;
+        commands.onTick();
+        if (transport.isClosed()) {
+            try { transport.close(); } catch (IOException failure) {
+                LogUtils.getLogger().warn("Reference transport close failed", failure);
+            }
+            Minecraft.getInstance().stop();
+            return;
+        }
+        Wire.Request request = transport.poll();
+        if (request == null) return;
+        commands.submit(request.command(), request.args(), request.deadline()).whenComplete((reply, failure) -> {
+            if (failure != null) request.reply().complete(Wire.error(request.id(), "FAIL", "INTERNAL", "Client dispatch failed"));
+            else if ("PASS".equals(reply.status())) request.reply().complete(Wire.pass(request.id(), reply.result()));
+            else request.reply().complete(Wire.error(request.id(), reply.status(), reply.code(), reply.message()));
+        });
     }
 
     // Temporary bootstrap probe: prove the pinned client renders a real frame,

@@ -34,8 +34,8 @@ function Assert-PlainCachePath([string]$Path) {
 }
 
 if ($PrepareOnly -and $BootstrapSmoke) { throw 'Choose preparation or a graphical smoke run.' }
-if (-not $PrepareOnly -and -not $BootstrapSmoke) {
-    throw 'Reference wire adapter not yet available; only the bootstrap smoke is supported.'
+if (-not $PrepareOnly -and -not $BootstrapSmoke -and $env:MODDEDMC_TESTKIT_TOKEN -notmatch '^[0-9a-fA-F]{64,}$') {
+    throw 'Reference wire launch requires the harness-owned graphical slot and per-run token.'
 }
 if (-not [IO.Path]::IsPathRooted($RunDir)) { $RunDir = Join-Path $root $RunDir }
 $RunDir = Assert-PlainCachePath $RunDir
@@ -82,6 +82,21 @@ $wrapperProperties = Assert-PlainCachePath (Join-Path $wrapper 'gradle-wrapper.p
 Copy-Item -LiteralPath (Join-Path $root 'companion\gradle\wrapper\gradle-wrapper.jar') -Destination $wrapperJar -Force
 Copy-Item -LiteralPath (Join-Path $project 'gradle-wrapper.properties') -Destination $wrapperProperties -Force
 
+# Extract only the exact release's three bundled libraries for javac. They are
+# compileOnly; the runtime still loads the untouched Create release through FML.
+$oracleLibs = Assert-PlainCachePath (Join-Path $bootstrap 'oracle-libs')
+[IO.Directory]::CreateDirectory($oracleLibs) | Out-Null
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$archive = [IO.Compression.ZipFile]::OpenRead($createJar)
+try {
+    foreach ($name in @('flywheel-neoforge-1.21.1-1.0.6.jar', 'ponder-neoforge-1.0.82+mc1.21.1.jar', 'Registrate-MC1.21-1.3.0+67.jar')) {
+        $entry = $archive.GetEntry("META-INF/jarjar/$name")
+        if ($null -eq $entry) { throw "Pinned Create library missing: $name" }
+        $destination = Assert-PlainCachePath (Join-Path $oracleLibs $name)
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $destination, $true)
+    }
+} finally { $archive.Dispose() }
+
 [IO.Directory]::CreateDirectory((Split-Path $RunDir -Parent)) | Out-Null
 New-Item -ItemType Directory -Path $RunDir | Out-Null
 $game = Join-Path $RunDir 'game'
@@ -111,11 +126,16 @@ $env:MODDEDMC_TESTKIT_USERNAME = $Username
 $tasks = if ($PrepareOnly) { @('classes', 'prepareClientRun') } else { @('runClient') }
 . (Join-Path $PSScriptRoot 'client-owned-job.ps1')
 $arguments = @('-classpath', $wrapperJar, 'org.gradle.wrapper.GradleWrapperMain', '-p', $project,
-    "-PreferenceGameDirectory=$game", "-PreferenceUsername=$Username") + $tasks + @('--console=plain')
+    "-PreferenceGameDirectory=$game", "-PreferenceUsername=$Username",
+    "-PreferenceOracleJar=$createJar", "-PreferenceOracleLibs=$oracleLibs") + $tasks + @('--console=plain')
 if ($PrepareOnly) { exit ([ModdedMc.ClientOwnedJob]::Run($java, $arguments, $root)) }
+if (-not $BootstrapSmoke) {
+    Remove-Item Env:MODDEDMC_TESTKIT_BOOTSTRAP_SMOKE -ErrorAction SilentlyContinue
+    exit ([ModdedMc.ClientOwnedJob]::Run($java, $arguments, $root))
+}
 
-# Manual smoke runs use exactly B's machine-wide file lock. The eventual
-# protocol launch will instead be called with the harness already holding it.
+# Manual smoke runs use exactly B's machine-wide file lock. The protocol
+# launch above is called with the harness already holding it.
 $slot = [IO.File]::Open((Join-Path $env:PUBLIC 'moddedmc-harness-client-slot.lock'),
     [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::ReadWrite)
 $held = $false

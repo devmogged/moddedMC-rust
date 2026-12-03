@@ -35,9 +35,13 @@ use crate::{
 };
 
 mod archive_insert;
+mod ground_insert;
 #[cfg(test)]
 pub use archive_insert::transfer as native_insert_transfer;
 pub use archive_insert::{ARCHIVE_INSERT, ARCHIVE_STACKED_INSERT};
+pub use ground_insert::GROUND_INSERT;
+#[cfg(test)]
+pub use ground_insert::debit;
 
 /// The container behind `NeoForge`'s `Capabilities.ItemHandler.BLOCK` and the side it was asked for.
 struct Handler {
