@@ -5484,7 +5484,7 @@ mod tests {
     use super::{block_item, describe_state, state};
 
     #[test]
-    fn native_block_loot_preserves_components_and_changes_count() {
+    fn native_block_loot_preserves_components_and_changes_count() -> Result<(), &'static str> {
         use moddedmc_api::abi::{Pos, WorldRef};
         use pumpkin_data::{
             data_component_impl::CustomDataImpl, item::Item, item_stack::ItemStack,
@@ -5536,14 +5536,15 @@ mod tests {
         let result = super::transform_native_stack(
             std::ptr::null(), pos, state, &entity, stack.clone(),
             [replace as moddedmc_api::abi::NativeBlockLoot],
-        ).expect("replacement");
+        ).ok_or("replacement missing")?;
         assert_eq!(result.item_count, 3);
         assert_eq!(result.item.id, stack.item.id);
-        assert_eq!(result.get_data_component::<CustomDataImpl>().unwrap().data, custom);
+        assert_eq!(result.get_data_component::<CustomDataImpl>().map(|data| &data.data), Some(&custom));
         assert!(super::transform_native_stack(
             std::ptr::null(), pos, state, &entity, stack,
             [replace as moddedmc_api::abi::NativeBlockLoot, discard],
         ).is_none());
+        Ok(())
     }
 
     #[tokio::test(flavor = "multi_thread")]
