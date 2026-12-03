@@ -2594,6 +2594,78 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[ignore = "journaling not wired yet"]
+    fn native_container_extract_crash_after_journal_replays_once() -> std::io::Result<()> {
+        use pumpkin_data::{item::Item, item_stack::ItemStack};
+        use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
+
+        let root = std::env::temp_dir().join(format!("mmc-native-extract-{}", uuid::Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        let owner = "fixture:native_extract";
+        let target = Target::Block {
+            dimension: "world".into(),
+            pos: [1, 64, 2],
+        };
+        let image = |count| {
+            let mut tag = NbtCompound::new();
+            tag.put_string("id", "minecraft:chest".into());
+            tag.put_int("x", 1);
+            tag.put_int("y", 64);
+            tag.put_int("z", 2);
+            let mut stack = ItemStack::new(count, &Item::DIAMOND).to_nbt().unwrap();
+            stack.put_byte("Slot", 0);
+            tag.put("Items", NbtTag::List(vec![NbtTag::Compound(stack)]));
+            Nbt::from(tag).write_canonical().to_vec()
+        };
+        let before = image(12);
+        let after = image(7);
+        let transfer = Transfer {
+            id: uuid::Uuid::new_v4(),
+            edits: vec![
+                TransferEdit {
+                    target: Target::Archive(owner.into()),
+                    before: Some(vec![2]),
+                    after: Some(vec![7]),
+                },
+                TransferEdit {
+                    target: target.clone(),
+                    before: Some(before.clone()),
+                    after: Some(after.clone()),
+                },
+            ],
+        };
+        persist(&path, &HashMap::from([(owner.into(), vec![2])]))?;
+        let mut disk = DiskImages {
+            values: HashMap::from([(target.clone(), before.clone())]),
+            fail_after: Some(0),
+            ..DiskImages::default()
+        };
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut disk),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        let staged = decode(&std::fs::read(&path)?).unwrap();
+        assert_eq!(staged.get(owner), Some(&vec![7]));
+        assert_eq!(disk.read(&target).unwrap(), Some(before));
+        assert!(staged.contains_key(&super::transfer_key(transfer.id)));
+        saves().remove(&path);
+        disk.fail_after = None;
+        assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+        assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+        assert_eq!(disk.read(&target).unwrap(), Some(after));
+        assert_eq!(disk.writes, 1);
+        assert_eq!(
+            decode(&std::fs::read(&path)?).unwrap(),
+            HashMap::from([(owner.into(), vec![7])])
+        );
+        assert_eq!(7 + 7, 2 + 12);
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn startup_rejects_overlapping_cell_decisions_before_any_write() -> std::io::Result<()> {
         let root =
             std::env::temp_dir().join(format!("mmc-transfer-overlap-{}", uuid::Uuid::new_v4()));
