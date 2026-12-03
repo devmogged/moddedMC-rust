@@ -138,6 +138,25 @@ mod extension_tests {
     }
 
     #[test]
+    fn solid_render_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, block_solid_render),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(!WorldExtension::SolidRender.available(api));
+        assert_eq!(world.block_solid_render(Pos::default()), None);
+        assert!(WorldExtension::SolidRender.available(InterfacePrefix {
+            size: size_of::<abi::BlockWorldV1>(),
+            ..api
+        }));
+    }
+
+    #[test]
     fn falling_block_requires_appended_field() {
         let api = InterfacePrefix {
             ptr: std::ptr::null(),
@@ -356,6 +375,7 @@ pub enum WorldExtension {
     StructurePieces,
     BiomeSections,
     SafeLanding,
+    SolidRender,
 }
 
 impl WorldExtension {
@@ -536,6 +556,10 @@ impl WorldExtension {
             Self::SafeLanding => (
                 std::mem::offset_of!(abi::BlockWorldV1, safe_landing_y),
                 "moddedmc:block_world.safe_landing_y",
+            ),
+            Self::SolidRender => (
+                std::mem::offset_of!(abi::BlockWorldV1, block_solid_render),
+                "moddedmc:block_world.block_solid_render",
             ),
         }
     }
@@ -1547,6 +1571,19 @@ impl World<'_> {
             .upto(std::mem::offset_of!(abi::BlockWorldV1, block_solid))?;
         // SAFETY: the appended field is size checked and the world is borrowed.
         match unsafe { ((&raw const (*api).block_solid).read())(self.raw, pos) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Vanilla `BlockState.isSolidRender`, or `None` for an unavailable position or older host.
+    pub fn block_solid_render(self, pos: Pos) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, block_solid_render))?;
+        // SAFETY: the appended field is size checked and the world is borrowed.
+        match unsafe { ((&raw const (*api).block_solid_render).read())(self.raw, pos) } {
             0 => Some(false),
             1 => Some(true),
             _ => None,

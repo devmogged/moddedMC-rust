@@ -213,6 +213,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     has_structure_piece_at,
     set_biome_section,
     safe_landing_y,
+    block_solid_render,
 };
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
@@ -530,6 +531,13 @@ unsafe extern "C" fn block_solid(raw: WorldRef, pos: Pos) -> i32 {
     world
         .get_block_state_id_if_loaded(&block_pos(pos))
         .map_or(-1, |id| i32::from(BlockState::from_id(id).is_solid()))
+}
+
+unsafe extern "C" fn block_solid_render(raw: WorldRef, pos: Pos) -> i32 {
+    // SAFETY: the world handle is borrowed for this call.
+    unsafe { world(raw) }
+        .and_then(|world| world.get_block_state_id_if_loaded(&block_pos(pos)))
+        .map_or(-1, |id| i32::from(id.is_solid_render()))
 }
 
 unsafe extern "C" fn block_movement_properties(
@@ -5726,6 +5734,45 @@ mod tests {
     use pumpkin_data::Block;
 
     use super::{block_item, describe_state, state};
+
+    #[tokio::test]
+    async fn solid_render_distinguishes_opaque_floor_from_glass() -> std::io::Result<()> {
+        use moddedmc_api::abi::Pos;
+        use pumpkin_config::world::LevelConfig;
+        use pumpkin_core::{block::registry::default_registry, world::World};
+        use pumpkin_data::{BlockStateId, dimension::Dimension};
+        use pumpkin_util::{math::vector2::Vector2, world_seed::Seed};
+        use pumpkin_world::{chunk::ChunkData, level::Level, world_info::LevelData};
+        use std::sync::{Arc, Weak};
+
+        let folder =
+            std::env::temp_dir().join(format!("moddedmc-solid-render-{}", uuid::Uuid::new_v4()));
+        let dimension = Dimension::OVERWORLD.clone();
+        let world = World::load(
+            Level::from_root_folder(
+                &LevelConfig::default(),
+                folder.clone(),
+                0,
+                dimension.clone(),
+            ),
+            Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
+            dimension,
+            default_registry(),
+            Weak::new(),
+        );
+        let chunk = ChunkData::empty_sync(0, 0);
+        chunk.set_block_absolute_y(8, 64, 8, Block::STONE.default_state.id);
+        chunk.set_block_absolute_y(9, 64, 8, Block::GLASS.default_state.id);
+        chunk.set_block_absolute_y(10, 64, 8, BlockStateId::AIR);
+        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
+        let raw = std::ptr::from_ref(world.as_ref()).cast();
+        // SAFETY: the world stays alive for these synchronous queries.
+        let query = |x| unsafe { super::block_solid_render(raw, Pos { x, y: 64, z: 8 }) };
+        assert_eq!([8, 9, 10, 32].map(query), [1, 0, 0, -1]);
+        world.level.shutdown().await;
+        drop(world);
+        std::fs::remove_dir_all(folder)
+    }
 
     #[tokio::test]
     #[allow(clippy::too_many_lines)]

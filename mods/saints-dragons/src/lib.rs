@@ -151,6 +151,7 @@ impl Mod for SaintsDragons {
         content.require_extension(WorldExtension::CompareState)?;
         content.require_extension(WorldExtension::LightningInteraction)?;
         content.require_extension(WorldExtension::BlockSolid)?;
+        content.require_extension(WorldExtension::SolidRender)?;
         content.require_extension(WorldExtension::PlayingJukebox)?;
         content.require_extension(WorldExtension::MonsterSpawnDark)?;
         content.require_extension(WorldExtension::RawBrightness)?;
