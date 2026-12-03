@@ -2183,10 +2183,3 @@ mod tests {
         Ok(())
     }
 }
-
-#[cfg(test)]
-#[test]
-#[ignore = "ground debit crash recovery regression pending"]
-fn ground_container_debit_survives_restart() {
-    todo!()
-}

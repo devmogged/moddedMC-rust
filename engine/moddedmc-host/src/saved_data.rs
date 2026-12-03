@@ -2611,6 +2611,120 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
+    fn ground_container_debit_survives_restart() -> std::io::Result<()> {
+        for custom in [false, true] {
+            for amount in [3, 7] {
+                for boundary in [0, 1] {
+                    let root = std::env::temp_dir()
+                        .join(format!("mmc-ground-container-{}", Uuid::new_v4()));
+                    let path = root.join("data.nbt");
+                    let id = Uuid::new_v4();
+                    let stack = ItemStack::new(7, &Item::DIAMOND);
+                    let mut record = NbtCompound::new();
+                    record.put_uuid("UUID", id);
+                    record.put_string("id", "minecraft:item".into());
+                    record.put_short("PickupDelay", 0);
+                    record.put_compound("Item", stack.to_nbt().unwrap());
+                    let expected = Nbt::from(stack.to_nbt().unwrap()).write_canonical();
+                    let (source, offered, remaining) =
+                        crate::containers::debit("world", id, &record, &expected, amount).unwrap();
+                    assert!(crate::containers::debit("world", id, &record, &expected, 8).is_none());
+                    assert!(crate::containers::debit("world", id, &record, &[], amount).is_none());
+                    assert!(offered.are_items_and_components_equal(&stack));
+                    assert_eq!(u32::from(offered.item_count), amount);
+                    assert_eq!(u32::from(remaining.item_count) + amount, 7);
+                    assert_eq!(source.after.is_none(), amount == 7);
+                    let target = if custom {
+                        Target::Cell {
+                            dimension: "world".into(),
+                            pos: [1, 64, 2],
+                        }
+                    } else {
+                        Target::Block {
+                            dimension: "world".into(),
+                            pos: [1, 64, 2],
+                        }
+                    };
+                    let receiver = |count| {
+                        let mut tag = NbtCompound::new();
+                        tag.put_string("id", "minecraft:chest".into());
+                        tag.put_int("x", 1);
+                        tag.put_int("y", 64);
+                        tag.put_int("z", 2);
+                        let mut item = stack.copy_with_count(count).to_nbt().unwrap();
+                        item.put_byte("Slot", 0);
+                        tag.put("Items", NbtTag::List(vec![NbtTag::Compound(item)]));
+                        tag
+                    };
+                    let before = receiver(2);
+                    let after = receiver(2 + offered.item_count);
+                    let transfer = crate::containers::native_insert_transfer(
+                        source.clone(),
+                        target.clone(),
+                        before,
+                        after,
+                    );
+                    let mut disk = DiskImages {
+                        values: transfer
+                            .edits
+                            .iter()
+                            .map(|edit| (edit.target.clone(), edit.before.clone().unwrap()))
+                            .collect(),
+                        fail_after: Some(boundary),
+                        ..DiskImages::default()
+                    };
+                    persist(&path, &HashMap::new())?;
+                    assert_eq!(
+                        super::commit_transfer(&path, &transfer, &mut disk),
+                        TransferOutcome::CommittedPending(ReplayError::Unavailable)
+                    );
+                    assert!(
+                        decode(&std::fs::read(&path)?)
+                            .unwrap()
+                            .contains_key(&super::transfer_key(transfer.id))
+                    );
+                    saves().remove(&path);
+                    disk.fail_after = None;
+                    assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+                    assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+                    assert_eq!(disk.writes, 2);
+                    assert_eq!(disk.read(&source.target), Ok(source.after));
+                    let ground = disk.values.get(&Target::Entity(id)).map(|bytes| {
+                        let wrapper = crate::content::read_nbt(bytes).unwrap();
+                        let record = wrapper.get_compound("record").unwrap();
+                        ItemStack::read_item_stack(record.get_compound("Item").unwrap()).unwrap()
+                    });
+                    let received = crate::content::read_nbt(&disk.values[&target]).unwrap();
+                    let NbtTag::Compound(item) = &received.get_list("Items").unwrap()[0] else {
+                        panic!("missing receiver item")
+                    };
+                    let received = ItemStack::read_item_stack(item).unwrap();
+                    assert!(received.are_items_and_components_equal(&stack));
+                    assert!(
+                        ground
+                            .as_ref()
+                            .is_none_or(|ground| ground.are_items_and_components_equal(&stack))
+                    );
+                    assert_eq!(
+                        ground.map_or(0, |ground| ground.item_count) + received.item_count,
+                        9
+                    );
+                    assert!(decode(&std::fs::read(&path)?).unwrap().is_empty());
+                    assert_eq!(
+                        super::commit_transfer(&path, &transfer, &mut disk),
+                        TransferOutcome::Rejected(ReplayError::Stale)
+                    );
+                    saves().remove(&path);
+                    std::fs::remove_dir_all(root)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn native_container_insert_crash_after_journal_replays_once() -> std::io::Result<()> {
         use pumpkin_data::{item::Item, item_stack::ItemStack};
         use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};

@@ -5,7 +5,10 @@ use crate::{
     content::{block_pos, world},
     menu_checkpoint::{
         dimension_key,
-        transfer::{Edit, ReplayError, Storage, Target, Transfer, block::wait},
+        transfer::{
+            Edit, ReplayError, Storage, Target, Transfer,
+            block::{BlockStorage, wait},
+        },
     },
     saved_data::{self, TransferOutcome},
     stacks::read_stack,
@@ -93,18 +96,19 @@ fn insert_trial(
 // The inventory lock protects the real slot while the world checkpoint
 // excludes replacement and snapshots. Flush the complete block preimage
 // before deciding; publish the private inventory trial only after retirement.
-struct NativeStorage<'a, 'b> {
+struct NativeStorage<'a, 'b, 'c, S> {
     server: &'a Server,
     checkpoint: &'a BlockCellCheckpoint<'b>,
     chunk: &'a SyncChunk,
     position: BlockPos,
     target: Target,
+    other: &'c mut S,
 }
 
-impl Storage for NativeStorage<'_, '_> {
+impl<S: Storage> Storage for NativeStorage<'_, '_, '_, S> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
         if target != &self.target {
-            return Err(ReplayError::Unavailable);
+            return self.other.read(target);
         }
         let records = self
             .chunk
@@ -117,7 +121,10 @@ impl Storage for NativeStorage<'_, '_> {
     }
 
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
-        if edit.target != self.target || self.read(&edit.target)? != edit.before {
+        if edit.target != self.target {
+            return self.other.apply(edit);
+        }
+        if self.read(&edit.target)? != edit.before {
             return Err(ReplayError::Stale);
         }
         let after = edit
@@ -153,7 +160,6 @@ pub fn transfer(
     }
 }
 
-#[allow(clippy::too_many_lines)]
 unsafe extern "C" fn insert(
     raw: WorldRef,
     position: Pos,
@@ -183,6 +189,31 @@ unsafe extern "C" fn insert(
     let Some(archive) = archive_edit(archive) else {
         return false;
     };
+    let (Some(server), Some(gate)) = (world.server.upgrade(), world.try_entity_checkpoint()) else {
+        return false;
+    };
+    let mut other = BlockStorage {
+        server: &server,
+        root: &world.level.level_folder.root_folder,
+    };
+    insert_from(
+        world, &server, &gate, position, face, slot, &expected, &offered, archive, &mut other,
+    )
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+pub(super) fn insert_from(
+    world: &pumpkin_core::world::World,
+    server: &Server,
+    gate: &tokio::sync::MutexGuard<'_, ()>,
+    position: Pos,
+    face: u8,
+    slot: u32,
+    expected: &ItemStack,
+    offered: &ItemStack,
+    source: Edit,
+    other: &mut impl Storage,
+) -> bool {
     let side = if face == NO_FACE {
         None
     } else if let Some(side) = BlockDirection::all().get(usize::from(face)) {
@@ -191,11 +222,7 @@ unsafe extern "C" fn insert(
         return false;
     };
     let pos = block_pos(position);
-    let (Some(server), Some(dimension), Some(gate)) = (
-        world.server.upgrade(),
-        dimension_key(world),
-        world.try_entity_checkpoint(),
-    ) else {
+    let Some(dimension) = dimension_key(world) else {
         return false;
     };
     let Some(state) = world.get_block_state_id_if_loaded(&pos) else {
@@ -227,7 +254,7 @@ unsafe extern "C" fn insert(
     };
     let path = saved_data::world_save_path(world);
     world
-        .with_block_checkpoint(&gate, pos, |checkpoint| {
+        .with_block_checkpoint(gate, pos, |checkpoint| {
             // The entity lifecycle gate prevents unload; the block gate prevents
             // replacement or a competing block snapshot while we edit this chunk.
             let (_, relative) = pos.chunk_and_chunk_relative_position();
@@ -257,11 +284,11 @@ unsafe extern "C" fn insert(
                 .container
                 .try_update_inventory(&mut |current, trial| {
                     let Some(after) =
-                        insert_trial(&handler, slot, &expected, &offered, &before, current, trial)
+                        insert_trial(&handler, slot, expected, offered, &before, current, trial)
                     else {
                         return false;
                     };
-                    let decision = transfer(archive.clone(), target.clone(), before.clone(), after);
+                    let decision = transfer(source.clone(), target.clone(), before.clone(), after);
                     // Refresh the pending record under both fences, then force it to disk
                     // before the archive decision. No live inventory write has occurred.
                     let Ok(mut records) = chunk.pending_block_entities.lock() else {
@@ -269,15 +296,16 @@ unsafe extern "C" fn insert(
                     };
                     records.insert(pos, before.clone());
                     drop(records);
-                    if wait(&server, checkpoint.flush()).is_err() {
+                    if wait(server, checkpoint.flush()).is_err() {
                         return false;
                     }
                     let mut storage = NativeStorage {
-                        server: &server,
+                        server,
                         checkpoint,
                         chunk: &chunk,
                         position: pos,
                         target: target.clone(),
+                        other: &mut *other,
                     };
                     match saved_data::commit_transfer(&path, &decision, &mut storage) {
                         TransferOutcome::Rejected(_) => false,
