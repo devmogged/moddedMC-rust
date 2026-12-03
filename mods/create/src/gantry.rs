@@ -393,6 +393,8 @@ pub struct GantryContraption {
     gantry_axis: u8,
     facing: u8,
     offset: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sequenced_offset_limit: Option<f64>,
     blocks: Blocks,
     #[serde(skip)]
     displays: ContraptionDisplays,
@@ -492,6 +494,11 @@ impl GantryContraption {
             self.show(world);
             return false;
         };
+        let speed = crate::sequenced_gearshift::limit_step(self.sequenced_offset_limit, speed);
+        if speed == 0.0 {
+            self.show(world);
+            return false;
+        }
         let order = if positive(shaft.facing) { 1.0 } else { -1.0 };
         let axis = self.offset
             * if positive(self.gantry_axis) {
@@ -547,6 +554,10 @@ impl GantryContraption {
             return self.disassemble(world, checks);
         }
         self.offset = next_offset;
+        crate::sequenced_gearshift::spend_step(
+            &mut self.sequenced_offset_limit,
+            next_offset - before,
+        );
         collider::collide_entities(
             world,
             &mut self.blocks,
@@ -590,6 +601,7 @@ fn try_assemble(
         gantry_axis: shaft.facing,
         facing: carriage.facing,
         offset: 0.0,
+        sequenced_offset_limit: be.sequence.and_then(|sequence| sequence.distance(be.speed)),
         blocks,
         displays: ContraptionDisplays::default(),
         age: 0,

@@ -14,6 +14,24 @@ impl ModelDisplay {
         self.entity
     }
 
+    pub(crate) fn show_shaft_half(
+        &mut self,
+        world: World<'_>,
+        face: u8,
+        spin: [f32; 4],
+        shown: ItemDisplay,
+        transform: impl FnOnce(ItemDisplay) -> ItemDisplay,
+    ) {
+        self.show(
+            world,
+            "create:moddedmc/parts/encased_cogwheel/shaft",
+            &transform(ItemDisplay {
+                rotation: crate::steam_engine::compose(spin, crate::motor_orientation(face)),
+                ..shown
+            }),
+        );
+    }
+
     pub(crate) fn show(&mut self, world: World<'_>, model: &str, transform: &ItemDisplay) {
         self.show_item(world, model, transform, || {
             let stack = fastnbt::nbt!({

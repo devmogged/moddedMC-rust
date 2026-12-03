@@ -116,6 +116,7 @@ pub enum Kind {
     /// Axis and `powered`.
     Clutch(u8, bool),
     Gearshift(u8, bool),
+    SequencedGearshift(crate::sequenced_gearshift::Gearshift),
     EncasedShaft(u8),
     Turntable,
     Arm(bool),
@@ -276,6 +277,7 @@ impl Kind {
             | Self::Press(axis)
             | Self::Valve(axis) => axis,
             Self::ChainDrive(drive) => drive.axis,
+            Self::SequencedGearshift(gear) => gear.axis(),
             Self::Deployer {
                 facing,
                 along_first,
@@ -359,7 +361,7 @@ impl Kind {
     const fn shaft_halves(self) -> bool {
         matches!(
             self,
-            Self::Gearbox(_) | Self::Clutch(..) | Self::Gearshift(..)
+            Self::Gearbox(_) | Self::Clutch(..) | Self::Gearshift(..) | Self::SequencedGearshift(_)
         )
     }
 
@@ -516,6 +518,8 @@ pub struct Be {
     pub(crate) addon: Option<crate::addon_kinetics::Node>,
     serial: u64,
     pub speed: f32,
+    pub(crate) sequence: Option<crate::sequenced_gearshift::Context>,
+    pub(crate) gearshift: Option<Box<crate::sequenced_gearshift::Program>>,
     pub source: Option<Pos>,
     pub network: Option<i64>,
     pub capacity: f32,
@@ -572,6 +576,8 @@ impl Be {
             addon: None,
             serial: 0,
             speed: 0.0,
+            sequence: None,
+            gearshift: matches!(kind, Kind::SequencedGearshift(_)).then(Box::default),
             source: None,
             network: None,
             capacity: 0.0,
@@ -692,12 +698,31 @@ impl Be {
         if from_or_to_zero || direction_swap {
             self.flicker_tally += 5;
         }
+        if let Kind::Bearing(_) = self.kind
+            && let Some(bearing) = &mut self.bearing
+        {
+            bearing.data.sequenced_angle_limit = self
+                .sequence
+                .and_then(|sequence| sequence.angle(self.speed));
+        }
+        let distance = self
+            .sequence
+            .and_then(|sequence| sequence.distance(self.speed));
+        if let Some(piston) = &mut self.piston {
+            piston.data.sequenced_offset_limit = distance;
+        }
+        if let Kind::Pulley(_) = self.kind
+            && let Some(pulley) = &mut self.pulley
+        {
+            pulley.data.sequenced_offset_limit = distance;
+        }
         self.dirty = true;
     }
 
     /// `clearKineticInformation`.
     fn clear(&mut self) {
         self.speed = 0.0;
+        self.sequence = None;
         self.source = None;
         self.network = None;
         self.overstressed = false;
@@ -822,6 +847,7 @@ pub struct Kinetics {
     pub(crate) speed_controller_brackets: HashMap<Pos, (u8, crate::display_model::ModelDisplay)>,
     pub(crate) brackets: crate::bracket::Active,
     pub(crate) encased_cogwheel_visuals: crate::encased_cogwheel::Visuals,
+    pub(crate) gearshift_visuals: crate::sequenced_gearshift::Visuals,
     pub(crate) chain_package_visuals: crate::logistics_chain::PackageVisuals,
     pub(crate) chain_riders: HashMap<i32, crate::logistics_chain::Rider>,
     pub(crate) pending_arm_points: HashMap<(i32, Pos), Vec<crate::arm::Selection>>,
@@ -1295,6 +1321,48 @@ impl Kinetics {
                 self.update_generated_rotation(level, pos);
             }
         }
+        if matches!(self.kind(pos), Some(Kind::SequencedGearshift(_))) {
+            self.tick_gearshift(level, pos);
+        }
+    }
+
+    fn tick_gearshift(&mut self, level: &mut dyn Level, pos: Pos) {
+        let Some(be) = self.bes.get_mut(&pos) else {
+            return;
+        };
+        let Kind::SequencedGearshift(mut gear) = be.kind else {
+            return;
+        };
+        let effective = be.get_speed();
+        let Some(program) = &mut be.gearshift else {
+            return;
+        };
+        let previous = program.stamp();
+        let active = program.active_index();
+        let had_output = program.output_multiplier() != 0.0;
+        let edited = program.has_edit();
+        let state = program.tick(
+            level.has_neighbor_signal(pos),
+            gear.state,
+            effective,
+            be.speed,
+        );
+        let changed = program.active_index() != active;
+        let reconnect = changed && (program.active_index() >= 0 || had_output);
+        if changed {
+            be.sequence = program.context(be.speed);
+        }
+        be.dirty |= edited || previous != program.stamp();
+        if state != gear.state {
+            gear.state = state;
+            be.kind = Kind::SequencedGearshift(gear);
+            level.set_kind(pos, be.kind);
+            be.dirty = true;
+        }
+        if reconnect {
+            self.detach_kinetics(level, pos);
+            self.attach(level, pos);
+        }
     }
 
     /// `KineticBlockEntity.initialize`, plus `CreativeMotorBlockEntity.initialize`.
@@ -1467,7 +1535,7 @@ impl Kinetics {
     }
 
     /// `getAxisModifier`: gearboxes and split shafts turn some faces against their source.
-    fn axis_modifier(pos: Pos, be: &Be, direction: u8) -> f32 {
+    pub(crate) fn axis_modifier(pos: Pos, be: &Be, direction: u8) -> f32 {
         if !(be.source.is_some() || be.is_source()) || !be.kind.shaft_halves() {
             return 1.0;
         }
@@ -1489,6 +1557,10 @@ impl Kinetics {
             // ClutchBlockEntity and GearshiftBlockEntity.getRotationSpeedModifier
             Kind::Clutch(_, true) if direction != source => 0.0,
             Kind::Gearshift(_, true) if direction != source => -1.0,
+            Kind::SequencedGearshift(_) if direction != source => be
+                .gearshift
+                .as_deref()
+                .map_or(0.0, crate::sequenced_gearshift::Program::output_multiplier),
             _ => 1.0,
         }
     }
@@ -1878,7 +1950,13 @@ impl Kinetics {
             self.remove_source(pos);
             return;
         };
-        let (network, source_speed) = (source_be.network, source_be.get_speed());
+        let (network, source_speed, sequence) =
+            (source_be.network, source_be.get_speed(), source_be.sequence);
+        if let Some(be) = self.bes.get_mut(&pos)
+            && be.gearshift.is_none()
+        {
+            be.sequence = sequence;
+        }
         self.set_network(pos, network);
         // GeneratingKineticBlockEntity.setSource
         if let Some(be) = self.bes.get_mut(&pos)
@@ -1900,6 +1978,7 @@ impl Kinetics {
         let previous = be.get_speed();
         be.speed = 0.0;
         be.source = None;
+        be.sequence = None;
         self.set_network(pos, None);
         if let Some(be) = self.bes.get_mut(&pos) {
             be.on_speed_changed(previous);

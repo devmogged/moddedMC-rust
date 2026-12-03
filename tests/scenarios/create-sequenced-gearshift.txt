@@ -1,0 +1,90 @@
+# Default 90-degree bearing turn and a programmed delay, edge wait and three-block reverse run.
+mods target\mods\create.mmc
+start
+expect registered content block create:sequenced_gearshift
+cmd difficulty peaceful
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2264.5 100 2262.5
+await-cmd 25 ^Test passed$ && execute if loaded 2257 98 2257 if loaded 2273 105 2266
+cmd fill 2257 99 2257 2273 105 2266 minecraft:air
+cmd fill 2257 98 2257 2273 98 2266 minecraft:stone
+cmd fill 2257 99 2262 2265 99 2262 minecraft:stone
+cmd recipe give tester create:crafting/kinetics/sequenced_gearshift
+await 5 Unlocked 1 recipe
+
+cmd setblock 2260 99 2260 create:creative_motor[facing=up]
+cmd setblock 2260 100 2260 create:sequenced_gearshift[axis=z,state=0,vertical=true]
+cmd setblock 2260 101 2260 create:mechanical_bearing[facing=up]
+cmd setblock 2260 102 2260 minecraft:slime_block
+cmd setblock 2261 102 2260 minecraft:cobblestone
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=2260.5,y=100.5,z=2260.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/encased_cogwheel/shaft"}}}]
+await-cmd 5 Speed=0(?:[, ]|$) && kinetics 2260 101 2260
+cmd setblock 2259 100 2260 minecraft:redstone_block
+await-cmd 12 ^Test passed$ && execute if block 2260 102 2259 minecraft:cobblestone if block 2261 102 2260 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 2260 100 2260 create:sequenced_gearshift[state=1]
+cmd setblock 2259 100 2260 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 2260 100 2260 create:sequenced_gearshift[state=0]
+
+cmd setblock 2266 99 2263 create:creative_motor[facing=up]
+cmd setblock 2266 100 2263 create:sequenced_gearshift[axis=z,state=0,vertical=true]
+cmd setblock 2266 101 2263 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2261 101 2263 2265 101 2263 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 2267 101 2263 minecraft:cobblestone
+cmd fill 2267 99 2263 2268 99 2263 minecraft:stone
+cmd setblock 2267 100 2263 minecraft:comparator[facing=west]
+cmd setblock 2268 100 2263 minecraft:redstone_wire
+cmd tp tester 2264.5 100 2262.5
+cmd gamemode survival tester
+bot hotbar 1
+await-cmd 8 following block data: -1$ && data get block 2266 100 2263 SequenceProgram.InstructionIndex
+bot use 2266 100 2263 north
+wait 0.35
+bot click-match create:sequenced_gearshift/ /row/0
+wait 0.35
+bot click-label Delay
+wait 0.35
+bot click-label Back
+wait 0.35
+bot click-match create:sequenced_gearshift/ /row/1
+wait 0.35
+bot click-label Await redstone pulse
+wait 0.35
+bot click-label Back
+wait 0.35
+bot click-match create:sequenced_gearshift/ /row/2
+wait 0.35
+bot click-label Move by distance
+wait 0.35
+bot click-label -1 blocks
+wait 0.35
+bot click-label -1 blocks
+wait 0.35
+bot click-match create:sequenced_gearshift/ /speed/3
+wait 0.35
+bot click-label Back
+wait 0.35
+bot click-label Save
+await-cmd 8 following block data: 3$ && data get block 2266 100 2263 SequenceProgram.Instructions[2].Value
+cmd kinetics 2266 99 2263 96
+cmd setblock 2266 100 2264 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2266 100 2263 create:sequenced_gearshift[state=2] if block 2268 100 2263 minecraft:redstone_wire[power=2]
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tp tester 2264.5 100 2262.5
+await-cmd 12 following block data: 1$ && data get block 2266 100 2263 SequenceProgram.InstructionIndex
+await-cmd 8 ^Test passed$ && execute if block 2267 101 2263 minecraft:cobblestone if block 2266 100 2263 create:sequenced_gearshift[state=2] if block 2268 100 2263 minecraft:redstone_wire[power=2]
+cmd setblock 2266 100 2264 minecraft:air
+await-cmd 8 following block data: 0b$ && data get block 2266 100 2263 SequenceProgram.PrevPowered
+cmd setblock 2266 100 2264 minecraft:redstone_block
+await-cmd 12 ^Test passed$ && execute if block 2269 101 2263 create:mechanical_piston_head[facing=east] if block 2270 101 2263 minecraft:cobblestone if block 2271 101 2263 minecraft:air if block 2266 100 2263 create:sequenced_gearshift[state=3] if block 2268 100 2263 minecraft:redstone_wire[power=3]
+bot expect block 2270 101 2263 minecraft:cobblestone
+await 6 ^\[bot\] expect block ok 2270 101 2263
+cmd setblock 2266 100 2264 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2266 100 2263 create:sequenced_gearshift[state=0] if block 2268 100 2263 minecraft:redstone_wire[power=0]
+reject (?i)panicked|trapped|\[bot\] error
+stop

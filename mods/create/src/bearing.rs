@@ -109,6 +109,8 @@ pub struct BearingData {
     running: bool,
     angle: f32,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) sequenced_angle_limit: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     contraption: Option<Contraption>,
     #[serde(skip_serializing_if = "Option::is_none")]
     clockwork: Option<ClockworkData>,
@@ -339,6 +341,7 @@ impl MechanicalBearing {
         let mut saved = BearingData {
             running: true,
             angle: 0.0,
+            sequenced_angle_limit: self.data.sequenced_angle_limit,
             contraption: Some(contraption),
             clockwork,
         };
@@ -581,9 +584,13 @@ impl MechanicalBearing {
                 speed
             };
             let before = self.data.angle;
-            let step = speed * 360.0 / 60.0 / 20.0;
+            let step = crate::sequenced_gearshift::limit_step(
+                self.data.sequenced_angle_limit,
+                speed * 360.0 / 60.0 / 20.0,
+            );
             let angle = (before + step) % 360.0;
             self.data.angle = angle;
+            let mut moved = true;
             if let Some(contraption) = &mut self.data.contraption
                 && let Some(anchor) = contraption.anchor()
             {
@@ -593,6 +600,7 @@ impl MechanicalBearing {
                     collider::Frame::rotating(anchor, axis, angle),
                 ) {
                     self.data.angle = before;
+                    moved = false;
                 }
                 collider::collide_rotating(
                     world,
@@ -602,6 +610,9 @@ impl MechanicalBearing {
                     before,
                     self.data.angle,
                 );
+            }
+            if moved {
+                crate::sequenced_gearshift::spend_step(&mut self.data.sequenced_angle_limit, step);
             }
             let windmill_step =
                 windmill.then_some(if self.data.angle == before { 0.0 } else { step });
