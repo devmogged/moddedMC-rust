@@ -860,6 +860,26 @@ impl Entities {
 }
 
 impl Entity<'_> {
+    /// Native navigation malus at a block. Negative values are blocked.
+    /// Returns None for actors without navigation or hosts without this extension.
+    pub fn path_malus(self, pos: Pos) -> Option<f32> {
+        let host = crate::HOST.load(std::sync::atomic::Ordering::Acquire);
+        if host.is_null() {
+            return None;
+        }
+        // SAFETY: the size field is part of every supported host prefix.
+        if unsafe { (&raw const (*host).size).read() }
+            < std::mem::offset_of!(abi::HostApi, actor_path_malus) + std::mem::size_of::<usize>()
+        {
+            return None;
+        }
+        // SAFETY: the checked prefix contains the function and the actor is borrowed.
+        let malus = unsafe {
+            ((&raw const (*host).actor_path_malus).read())(self.raw, pos.x, pos.y, pos.z)
+        };
+        malus.is_finite().then_some(malus)
+    }
+
     /// Read the player's native burning, sprinting and block destruction state.
     /// Returns None for non-players or hosts without the extension.
     pub fn player_activity(self) -> Option<abi::PlayerActivity> {

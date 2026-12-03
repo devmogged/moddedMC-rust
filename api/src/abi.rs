@@ -211,6 +211,8 @@ pub struct HostApi {
     pub get_interface: unsafe extern "C" fn(name: Str, version: u32) -> *const c_void,
     /// Native carrier goal and attack-target control (optional ABI 1 suffix).
     pub mob_goal_control: *const MobGoalControlV1,
+    /// Native navigation malus at a block for this actor; NaN if unavailable.
+    pub actor_path_malus: unsafe extern "C" fn(actor: EntityRef, x: i32, y: i32, z: i32) -> f32,
 }
 
 /// Native goal classes, independent of Pumpkin's Rust types.
@@ -474,11 +476,12 @@ mod layout {
             (offset_of!(HostApi, dimension), 136),
             (offset_of!(HostApi, get_interface), 144),
             (offset_of!(HostApi, mob_goal_control), 152),
+            (offset_of!(HostApi, actor_path_malus), 160),
         ];
         for (i, (actual, expected)) in fields.into_iter().enumerate() {
             assert_eq!(actual, expected, "HostApi field #{i} moved");
         }
-        assert!(size_of::<HostApi>() >= 152);
+        assert!(size_of::<HostApi>() >= 168);
     }
 
     #[test]
