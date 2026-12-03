@@ -1795,15 +1795,15 @@ fn tick_attack(
                             state.hit_ticks.push(age);
                         }
                         state.note_aggro(hit, moddedmc_api::tick_count());
-                        if supercharged {
-                            if let (Some(effects), Some(at)) = (
+                        if supercharged
+                            && let (Some(effects), Some(at)) = (
                                 EFFECTS.get(),
                                 entities
                                     .with_entity(world, hit, |t| t.view().map(|v| v.position))
                                     .flatten(),
-                            ) {
-                                effects.spawn_visual_lightning(world, at);
-                            }
+                            )
+                        {
+                            effects.spawn_visual_lightning(world, at);
                         }
                     }
                 }
