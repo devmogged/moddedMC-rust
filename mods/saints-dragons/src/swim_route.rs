@@ -292,6 +292,13 @@ fn swim(
     }
 }
 
+/// DragonSwimFollowBehaviour.java:106-113: species swim speed times the
+/// follow modifier, with a catch-up boost beyond fifteen blocks.
+fn follow_swim_speed(volitans: bool, base_speed: f64, distance_squared: f64) -> f64 {
+    let modifier = if volitans { 0.24 } else { 0.25 };
+    base_speed * modifier * if distance_squared > 225.0 { 1.5 } else { 1.0 }
+}
+
 /// Follow a submerged sleep-depth target with the same routed steering as swimming AI.
 pub(crate) fn sleep_depth(world: World<'_>, mob: Entity<'_>, v: EntityView, target: Point) -> bool {
     let next = crate::flight_route::swim_waypoint(world, mob, v.position, target);
@@ -823,13 +830,22 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                             > if volitans { 400.0 } else { 256.0 }
                 });
                 if let Some(target) = follow {
+                    let base_speed = if volitans {
+                        1.42
+                    } else {
+                        crate::dragon_config::extra("varasuchus", "swim_speed", 1.45)
+                    };
                     swim(
                         world,
                         mob,
                         v,
                         &mut c,
                         target,
-                        if volitans { 0.24 } else { 0.25 },
+                        follow_swim_speed(
+                            volitans,
+                            base_speed,
+                            length_squared(offset(target, v.position)),
+                        ),
                         8.0,
                     );
                 } else {
@@ -859,6 +875,20 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn swim_follow_scales_species_speed_and_boosts_distant_targets() {
+        // DragonSwimFollowBehaviour.java:106-110; VolitansStatProfile.java:97,172;
+        // VarasuchusStatProfile.java:80 and Varasuchus.java:777-780.
+        for (volitans, base_speed, near, far) in [
+            (true, 1.42, 0.3408, 0.5112),
+            (false, 1.45, 0.3625, 0.54375),
+            (false, 2.0, 0.5, 0.75),
+        ] {
+            assert!((follow_swim_speed(volitans, base_speed, 225.0) - near).abs() < 1e-9);
+            assert!((follow_swim_speed(volitans, base_speed, 225.01) - far).abs() < 1e-9);
+        }
+    }
+
     #[test]
     fn swim_wander_samples_only_top_three_blocks_of_first_water_column() {
         let usable = |y| (4..=9).contains(&y) || (0..=2).contains(&y);
