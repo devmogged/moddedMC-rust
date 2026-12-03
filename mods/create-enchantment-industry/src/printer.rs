@@ -417,6 +417,54 @@ fn black_ink(fluid: &str) -> bool {
             .is_some_and(|tags| tags.contains("fluid", "c:dyes/black", fluid))
 }
 
+// Exact Fabric 2.5.4 printing/custom_name data maps. The source replaces
+// the root Style with the dye's style, leaving child components intact.
+fn printed_name(name: &Value, fluid: &str) -> Option<(i32, Value)> {
+    if fluid == XP {
+        return Some((COST, name.clone()));
+    }
+    const RGB: [&str; 16] = [
+        "#FFFFFF", "#FF681F", "#FF00FF", "#9AC0CD", "#FFFF00", "#BFFF00", "#FF69B4", "#808080",
+        "#D3D3D3", "#00FFFF", "#A020F0", "#0000FF", "#8B4513", "#00FF00", "#FF0000", "#000000",
+    ];
+    let native_color = dye_color(fluid);
+    let tags = TAGS.get();
+    if native_color.is_none() && !tags.is_some_and(|tags| tags.contains("fluid", "c:dyes", fluid)) {
+        return None;
+    }
+    let color = COLORS
+        .iter()
+        .position(|color| {
+            tags.is_some_and(|tags| tags.contains("fluid", &format!("c:dyes/{color}"), fluid))
+        })
+        .or_else(|| COLORS.iter().position(|color| Some(*color) == native_color));
+    let Some(color) = color else {
+        return Some((250, name.clone()));
+    };
+    let mut component = match name {
+        Value::String(text) => Tag::from([("text".into(), Value::String(text.clone()))]),
+        Value::Compound(component) => component.clone(),
+        _ => return None,
+    };
+    for key in [
+        "color",
+        "bold",
+        "italic",
+        "underlined",
+        "strikethrough",
+        "obfuscated",
+        "font",
+        "insertion",
+        "click_event",
+        "hover_event",
+        "shadow_color",
+    ] {
+        component.remove(key);
+    }
+    component.insert("color".into(), Value::String(RGB[color].into()));
+    Some((250, Value::Compound(component)))
+}
+
 fn default_fluid(template: &Tag) -> &str {
     if template_name(template).is_some() || book_cost(template).is_some() {
         XP
@@ -475,14 +523,12 @@ fn output(template: &Tag, input: &Tag, fluid_id: &str) -> Option<(i32, Tag)> {
         return Some((10, result));
     }
     if let Some(new_name) = template_name(template) {
-        if fluid_id != XP {
+        let (cost, new_name) = printed_name(new_name, fluid_id)?;
+        if name(input) == Some(&new_name) {
             return None;
         }
-        if name(input) == Some(new_name) {
-            return None;
-        }
-        components.insert(NAME.into(), new_name.clone());
-        return Some((COST, result));
+        components.insert(NAME.into(), new_name);
+        return Some((cost, result));
     }
     if let Some((cost, content)) = written_book(template) {
         if !item_is(input, "minecraft:book") || !black_ink(fluid_id) {
@@ -762,6 +808,32 @@ mod tests {
         debit(&mut data, compound(active.get("Fluid")).unwrap()).unwrap();
         assert!(fluid(&data).is_none());
         assert!(plan(&data, &input).is_none());
+    }
+
+    #[test]
+    fn dye_name_uses_released_rgb_cost_and_replaces_only_root_style() {
+        let original = Value::Compound(Tag::from([
+            ("text".into(), Value::String("Brand".into())),
+            ("bold".into(), Value::Byte(1)),
+            (
+                "extra".into(),
+                Value::List(vec![Value::String(" child".into())]),
+            ),
+        ]));
+        let (cost, printed) = printed_name(&original, "create_dragons_plus:red_dye").unwrap();
+        assert_eq!(cost, 250);
+        let Value::Compound(printed) = printed else {
+            panic!("styled text")
+        };
+        assert_eq!(printed["text"], Value::String("Brand".into()));
+        assert_eq!(printed["color"], Value::String("#FF0000".into()));
+        assert_eq!(
+            printed["extra"],
+            Value::List(vec![Value::String(" child".into())])
+        );
+        assert!(!printed.contains_key("bold"));
+        assert_eq!(printed_name(&original, XP), Some((10, original.clone())));
+        assert!(printed_name(&original, "minecraft:water").is_none());
     }
 
     #[test]

@@ -1135,6 +1135,8 @@ value-box appearance and feedback sounds remain client checks.
 
 ## CEI printer (issue #69; pending manual execution)
 
+- Pump XP horizontally and through the top; verify bottom rejection, tank fill/empty, reverse extraction, ghost template, visible fluid/head motion and 125 mB enchanted-book debit. With the synthetic printing fixture verify 25 mB water per paper-to-two-books recipe and restart. Headless pipe, recipe, name and book scenarios passed. Repeat with registered dyes once #987 is available: written book, copy, banner, package address/pattern and colored name (250 mB); check exact color, sound, output and restart. Schematic copy additionally requires the actual filled schematic. [Pipes](../tests/scenarios/cei-printer-pipes.txt) [Recipe](../tests/scenarios/cei-printer-recipe.txt)
+
 - With Fabric 2.5.4 assets, place a printer facing each horizontal direction over a depot, click a named name tag in the front ghost slot (should retain the original), feed an iron ingot, and compare tank rendering, print head timing, sound and label. Supply 9 mB ordinary XP, then refill to 21 mB; expect exactly one renamed ingot and 11 mB remaining across restart. The headless scenario verifies name, template, fluid and restart; client appearance and other printing modes are pending.
 - Set an enchanted book with Efficiency II and Mending I as the ghost template, then feed a named ordinary book. At 124 mB ordinary XP it should wait; refill to 130 mB and expect the named enchanted book with both enchantments, 5 mB remaining, and the template retained. Compare head animation and tooltip; the headless scenario verifies the item, cost and two restarts, but the real client remains unchecked.
 

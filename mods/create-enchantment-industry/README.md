@@ -53,8 +53,8 @@ tags and acquisition recipes. CEI does not register or substitute them.
 Once registered, test real black dye acquisition and pipe supply, exact
 debits, insufficient/wrong fluid rejection and restart for all black-dye
 modes; test matching red dye and incorrect color for banner printing.
-The release's 250 mB dye custom-name/RGB style mode also remains to be
-implemented and tested with actual dye. Injecting unregistered fluid IDs
+The release's 250 mB dye custom-name/RGB style mode has a default data-map
+transformation and focused test; live registered dye remains unverified. Injecting unregistered fluid IDs
 does not establish live acceptance.
 
 The schematic copying transformation preserves the original stack's
