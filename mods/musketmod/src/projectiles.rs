@@ -317,7 +317,16 @@ fn step(
     if submerged && is_lava(&fluid) {
         return false;
     }
-    let water = submerged && is_water(&fluid);
+    let water = touches_water(b.flight.position, |pos| {
+        if pos.x == cell.x && pos.y == cell.y && pos.z == cell.z {
+            return is_water(&fluid).then_some(f64::from(heights.height));
+        }
+        if is_water(&world.fluid_id(pos)?) {
+            host.fluid.heights(world, pos).map(|h| f64::from(h.height))
+        } else {
+            None
+        }
+    });
     let Some(mut segment) = b.flight.advance(water) else {
         return false;
     };
@@ -493,6 +502,27 @@ fn is_lava(fluid: &str) -> bool {
     matches!(fluid, "minecraft:lava" | "minecraft:flowing_lava")
 }
 
+/// BulletEntity.java:75-79,147-154: the 0.5 by 0.5 bullet checks its
+/// bounding box for water before moving, even if its position is in air.
+fn touches_water(position: Vec3, mut water_height: impl FnMut(Pos) -> Option<f64>) -> bool {
+    // Minecraft's fluid contact scan deflates the entity box by 0.001.
+    let [x, y, z] = position.0;
+    let min = [x - 0.249, y + 0.001, z - 0.249];
+    let max = [x + 0.249, y + 0.499, z + 0.249];
+    for x in min[0].floor() as i32..max[0].ceil() as i32 {
+        for y in min[1].floor() as i32..max[1].ceil() as i32 {
+            for z in min[2].floor() as i32..max[2].ceil() as i32 {
+                if water_height(Pos { x, y, z })
+                    .is_some_and(|height| f64::from(y) + height >= min[1])
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 /// Walk the segment in voxel order, querying each cell's actual fluid shape.
 fn first_fluid_entry(
     segment: Segment,
@@ -626,6 +656,18 @@ mod tests {
             (pos.x == 3).then_some((Vec3([3.0, 0.8, 0.5]), true))
         });
         assert_eq!(entry, Some((2.5, true)));
+    }
+    #[test]
+    fn water_contact_uses_source_bullet_bounds_before_moving() {
+        // BulletEntity.java:75-79,147-154. The bullet overlaps the next
+        // block horizontally, despite its center remaining in air.
+        let water = |pos: Pos| (pos.x == 1 && pos.y == 0 && pos.z == 0).then_some(0.75);
+        assert!(touches_water(Vec3([0.9, 0.5, 0.5]), water));
+        assert!(!touches_water(Vec3([0.7, 0.5, 0.5]), water));
+        assert!(!touches_water(Vec3([0.9, 0.8, 0.5]), water));
+        assert!(!touches_water(Vec3([0.75, 0.5, 0.5]), water));
+        let above = |pos: Pos| (pos.y == 1).then_some(1.0);
+        assert!(touches_water(Vec3([-0.1, 0.8, -0.1]), above));
     }
     #[test]
     fn minecraft_rotation_points_along_expected_axes() {
