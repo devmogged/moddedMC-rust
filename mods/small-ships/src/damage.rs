@@ -124,6 +124,22 @@ impl Wreck {
         }
     }
 
+    // Ship.java:1610-1618 emits on even ticks after advancing the clock.
+    // Use the release's base entity width, not the multipart hull footprint.
+    fn sinking_particle_spread(self, kind: usize) -> Option<f64> {
+        match self {
+            Self::Sinking { ticks, .. } if !ticks.is_multiple_of(2) => {
+                let width = match kind {
+                    0 | 3 => 1.,
+                    1 | 2 | 4 | 5 | 6 => 3.5,
+                    _ => return None,
+                };
+                Some(width * 0.6)
+            }
+            _ => None,
+        }
+    }
+
     // SinkingAnimation#getSinkSpeed: each variant uses a quadratic descent.
     pub fn descend(&mut self) -> Option<(f64, bool)> {
         let Self::Sinking { animation, ticks } = *self else {
@@ -511,6 +527,7 @@ pub fn cannon_hit(
 
 // Returns false once the wreck is removed; called under the ship action lock.
 pub fn tick_wreck(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &mut Ship) -> bool {
+    let spread = ship.wreck.sinking_particle_spread(ship.kind);
     if let Some((descent, finished)) = ship.wreck.descend() {
         if !save(api, actor, ship) {
             return true;
@@ -518,6 +535,21 @@ pub fn tick_wreck(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &
         if let Some(view) = actor.view() {
             let [x, y, z] = view.position;
             actor.set_position([x, y - descent, z]);
+            if let Some(spread) = spread {
+                for (particle, height, vertical) in [
+                    ("minecraft:bubble", 0.5, 0.3),
+                    ("minecraft:splash", 1., 0.1),
+                ] {
+                    api.effects.particles(
+                        world,
+                        particle,
+                        [x, y - descent + height, z],
+                        [spread, vertical, spread],
+                        0.,
+                        50,
+                    );
+                }
+            }
         }
         if finished {
             for id in api.mobs.passengers(actor) {
@@ -598,6 +630,30 @@ mod tests {
                 hull_hit(&mut restored, 1., 999, 2),
                 Some(HullResult::Damaged)
             );
+        }
+    }
+
+    #[test]
+    fn sinking_particles_follow_the_persisted_clock_and_base_width() {
+        for (kind, width) in [1., 3.5, 3.5, 1., 3.5, 3.5, 3.5].into_iter().enumerate() {
+            let spread = width * 0.6;
+            assert_eq!(Wreck::Afloat.sinking_particle_spread(kind), None);
+            for animation in 0..4 {
+                let mut wreck = Wreck::Sinking {
+                    animation,
+                    ticks: 0,
+                };
+                let total = duration(animation);
+                for tick in 1..=total {
+                    assert_eq!(
+                        wreck.sinking_particle_spread(kind),
+                        tick.is_multiple_of(2).then_some(spread)
+                    );
+                    wreck.descend().unwrap();
+                }
+                assert!(wreck.sunken());
+                assert_eq!(wreck.sinking_particle_spread(kind), None);
+            }
         }
     }
 
