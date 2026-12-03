@@ -8,7 +8,7 @@ botstart tester
 wait 3
 expect \[bot\] joined as tester
 cmd tp tester 2174.5 100 2172.5 0 0
-wait 2
+await-cmd 30 Test passed && execute if loaded 2167 99 2168 if loaded 2184 104 2188
 cmd fill 2167 99 2168 2184 99 2188 minecraft:stone
 cmd fill 2167 100 2168 2184 104 2188 minecraft:air
 cmd gamemode survival tester
@@ -21,12 +21,10 @@ cmd setblock 2174 100 2172 create:depot
 cmd item replace entity tester hotbar.0 with minecraft:sand 2
 wait 0.5
 bot use 2174 100 2172
-wait 5
+await-cmd 20 block data: "minecraft:diamond" && data get block 2174 100 2172 HeldItem.Item.id
+await-cmd 5 block data: 4$ && data get block 2174 100 2172 HeldItem.Item.count
 bot use 2174 100 2172
-wait 0.5
-bot expect slot 36 minecraft:diamond 4
-wait 0.5
-expect ^\[bot\] expect inventory ok
+await-cmd 5 Found 4 matching item && clear tester minecraft:diamond 0
 
 # Loose item uses the same custom type and recipe; the timer is saved by ID.
 cmd setblock 2174 100 2172 minecraft:stone
@@ -44,42 +42,43 @@ start
 botstart tester
 wait 3
 expect \[bot\] joined as tester
-wait 2
+await-cmd 15 following entity data: "minecraft:diamond" && data get entity @e[type=minecraft:item,x=2174,y=101,z=2172,distance=..3,limit=1] Item.id
 cmd data merge entity @e[type=minecraft:item,x=2174,y=101,z=2172,distance=..3,limit=1] {PickupDelay:0s}
 cmd tp tester 2175.75 101 2172.5
-wait 1
-bot expect slot 36 minecraft:diamond 6
-wait 0.5
-expect ^\[bot\] expect inventory ok
+await-cmd 5 Found 6 matching item && clear tester minecraft:diamond 0
 
 # The fluid ingredient is a liquid block catalyst, not a waterlogged block.
 cmd tp tester 2174.5 100 2175.5 0 0
 cmd setblock 2170 101 2176 create:creative_motor[facing=east]
 cmd setblock 2171 101 2176 create:encased_fan[facing=east]
-cmd setblock 2172 100 2176 minecraft:stone
+cmd setblock 2172 100 2176 create:depot
 cmd setblock 2172 101 2176 minecraft:oak_fence[waterlogged=true]
-cmd setblock 2174 100 2176 create:depot
+# Test at the fence itself: water flowing downstream from the waterlogged
+# fence is a real liquid catalyst there, but must not affect the upstream depot.
+await-cmd 10 create:encased_fan.*Speed=16 && kinetics 2171 101 2176
 cmd item replace entity tester hotbar.1 with minecraft:potato 2
 bot hotbar 1
 wait 0.5
-bot use 2174 100 2176
+bot use 2172 100 2176 up
+await-cmd 5 block data: "minecraft:potato" && data get block 2172 100 2176 HeldItem.Item.id
 wait 9
-bot use 2174 100 2176
-wait 0.5
-bot expect slot 37 minecraft:potato 2
-wait 0.5
-expect ^\[bot\] expect inventory ok
+await-cmd 5 Test passed && execute if block 2172 101 2176 minecraft:oak_fence[waterlogged=true]
+await-cmd 5 block data: "minecraft:potato" && data get block 2172 100 2176 HeldItem.Item.id
+await-cmd 5 block data: 2$ && data get block 2172 100 2176 HeldItem.Item.count
 cmd setblock 2172 101 2176 minecraft:water
-bot use 2174 100 2176
-wait 6
-bot use 2174 100 2176
-wait 0.5
-bot expect slot 37 minecraft:gold_ingot 2
-wait 0.5
-expect ^\[bot\] expect inventory ok
+await-cmd 20 block data: "minecraft:gold_ingot" && data get block 2172 100 2176 HeldItem.Item.id
+await-cmd 5 block data: 2$ && data get block 2172 100 2176 HeldItem.Item.count
+bot use 2172 100 2176 up
+await-cmd 5 Found 2 matching item && clear tester minecraft:gold_ingot 0
+cmd setblock 2172 101 2176 minecraft:air
+cmd setblock 2170 101 2176 minecraft:air
+cmd fill 2169 100 2174 2181 104 2188 minecraft:air replace minecraft:water
 
 # A slow belt exposes its transported stack to the block catalyst.
 cmd tp tester 2175.5 100 2180.5 0 0
+await-cmd 30 Test passed && execute if loaded 2169 99 2178 if loaded 2181 104 2188
+cmd fill 2169 99 2178 2181 99 2188 minecraft:stone
+cmd fill 2169 100 2178 2181 104 2188 minecraft:air
 cmd setblock 2170 101 2180 create:creative_motor[facing=east]
 cmd setblock 2171 101 2180 create:encased_fan[facing=east]
 cmd setblock 2172 101 2180 minecraft:soul_campfire[lit=true]
@@ -87,28 +86,29 @@ cmd setblock 2173 100 2178 create:creative_motor[facing=east]
 cmd setblock 2174 100 2178 create:shaft[axis=x,waterlogged=false]
 cmd setblock 2174 100 2182 create:shaft[axis=x,waterlogged=false]
 cmd setblock 2174 100 2183 create:depot
+await-cmd 10 create:shaft.*Speed= && kinetics 2174 100 2178
+await-cmd 10 create:shaft.*Speed= && kinetics 2174 100 2182
+await-cmd 5 Test passed && execute if block 2174 100 2179 minecraft:air if block 2174 100 2180 minecraft:air if block 2174 100 2181 minecraft:air
 bot hotbar 2
 cmd item replace entity tester hotbar.2 with create:belt_connector
 wait 0.5
 bot use 2174 100 2178
+await-cmd 6 entity data: \[B; && data get entity tester Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tick sprint 10t
+await 8 \[bot\].*commands.tick.sprint.report
 wait 0.5
 bot use 2174 100 2182
-wait 0.75
+await-cmd 12 Test passed && execute if block 2174 100 2180 create:belt
 cmd kinetics 2173 100 2178 1
-cmd kinetics 2174 100 2180
-wait 0.5
-expect create:belt.*at 2174 100 2180 Speed=1
+await-cmd 10 create:belt.*at 2174 100 2180 Speed=1 && kinetics 2174 100 2180
 cmd summon minecraft:item 2174.5 101.1 2180.4 {Item:{id:"minecraft:sand",count:1},PickupDelay:32767s}
 wait 5
 cmd kinetics 2173 100 2178 64
 cmd tp tester 2175.5 100 2183.5
-wait 3
+await-cmd 15 block data: "minecraft:diamond" && data get block 2174 100 2183 HeldItem.Item.id
 bot hotbar 3
 wait 0.5
 bot use 2174 100 2183
-wait 0.5
-bot expect slot 36 minecraft:diamond 8
-wait 0.5
-expect ^\[bot\] expect inventory ok
+await-cmd 5 Found 8 matching item && clear tester minecraft:diamond 0
 reject (?i)panicked|trapped|\[bot\] error
 stop

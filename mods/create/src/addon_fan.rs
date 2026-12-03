@@ -99,7 +99,9 @@ impl Catalyst {
         let fluid = FLUID_WORLD
             .get()
             .and_then(|api| api.inspect(world, pos))
-            .filter(|cell| cell.liquid_block)
+            // A fluid recipe names the fluid's legacy block, not a block
+            // carrying that fluid in its waterlogged property.
+            .filter(|cell| cell.liquid_block && !cell.has_waterlogged_property)
             .and_then(|cell| cell.fluid)
             .unwrap_or_default();
         Self {

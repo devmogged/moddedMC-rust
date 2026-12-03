@@ -94,7 +94,7 @@ impl Default for OutputBufferData {
 }
 
 impl DepotBehaviour {
-    pub fn fan_process(
+    pub(crate) fn fan_process(
         &mut self,
         world: World<'_>,
         pos: Pos,
