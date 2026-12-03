@@ -16,6 +16,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -70,6 +71,16 @@ class ModelTintsTest {
                 .get(state).get(0);
         var a = tint.colorInWorld(state, null, new BlockPos(-7, 64, -9));
         var b = tint.colorInWorld(state, null, new BlockPos(-6, 64, -9));
+        // Golden RGB values obtained by invoking the released Quark 4.1-489
+        // MyaliteColorLogic against mapped Minecraft 1.20.1.
+        assertEquals(0xffac3dcc, a);
+        assertEquals(0xffa93dcc, b);
+        assertEquals(0xff723dcc, tint.colorInWorld(state, null, BlockPos.ZERO));
+        assertEquals(0xffad3dcc, tint.colorInWorld(state, null, new BlockPos(0, 64, 0)));
+        assertEquals(0xffaf3dcc, tint.colorInWorld(state, null, new BlockPos(1, 64, 0)));
+        assertEquals(0xffb73dcc, tint.colorInWorld(state, null, new BlockPos(1024, 120, -900)));
+        assertEquals(0xff8a3dcc, tint.colorInWorld(state, null, new BlockPos(-29999999, 300, 29999999)));
+        assertEquals(0xff8c3dcc, tint.colorInWorld(state, null, new BlockPos(0, 150, 0)));
         assertNotEquals(a, b);
         assertEquals(a, tint.colorInWorld(state, null, new BlockPos(-7, 64, -9)));
         var reloaded = ModelTints.parse("{\"" + id + "\":{\"0\":{\"kind\":4,\"rgb\":0,\"item_rgb\":1193046,\"position_noise\":" + definition + "}}}")
@@ -92,6 +103,13 @@ class ModelTintsTest {
         assertNull(ModelTints.inventoryPosition(null, null));
         assertEquals(expected, contextual.colorInWorld(state, null,
                 ModelTints.inventoryPosition(new BlockPos(0, 64, 0), null)));
+        var catalog = ModelTints.parseItems("{\"test:stone\":{\"0\":{\"kind\":4,\"item_rgb\":1193046,\"position_noise\":" + noiseDefinition(1) + "},\"1\":{\"kind\":4,\"item_rgb\":1193046,\"position_noise\":" + noiseDefinition(0) + "}}}");
+        var items = catalog.get(Identifier.parse("test:stone"));
+        assertNull(items.get(1));
+        var noise = items.get(0);
+        assertEquals(expected, ModelTints.itemColor(noise, new BlockPos(0, 64, 0), new BlockPos(9, 70, 9)));
+        assertEquals(expected, ModelTints.itemColor(noise, null, new BlockPos(0, 64, 0)));
+        assertEquals(0xff123456, ModelTints.itemColor(noise, null, null));
     }
 
     @Test

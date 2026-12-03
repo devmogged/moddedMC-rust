@@ -2768,9 +2768,8 @@ unsafe extern "C" fn set_model_position_noise_tint(
         return code::INVALID_DEFINITION;
     }
     // SAFETY: the host owns staging; both borrowed inputs are used only during this call.
-    let (staging, id, Some(definition)) = unsafe {
-        (native::staging(reg), id.str(), definition.as_ref())
-    }
+    let (staging, id, Some(definition)) =
+        (unsafe { (native::staging(reg), id.str(), definition.as_ref()) })
     else {
         return code::INVALID_DEFINITION;
     };
@@ -9077,7 +9076,10 @@ mod tests {
         let catalog = serde_json::to_value(&registrations[0].model_tints)?;
         assert_eq!(catalog["3"]["kind"], 4);
         assert_eq!(catalog["3"]["position_noise"]["seed"], 4_543_543_i64);
-        assert_eq!(catalog["3"]["position_noise"]["octaves"], serde_json::json!([-4,-3,-2,-1,0,1,2,3,4]));
+        assert_eq!(
+            catalog["3"]["position_noise"]["octaves"],
+            serde_json::json!([-4, -3, -2, -1, 0, 1, 2, 3, 4])
+        );
         noise_definition.octaves[2] = -4;
         assert!(super::model_tint_position_noise(&noise_definition).is_none());
         noise_definition.octaves[2] = -2;

@@ -53,7 +53,7 @@ pub struct Catalog {
 
 type CatalogFiles = (Vec<u8>, HashMap<String, Bytes>);
 
-#[derive(Clone, PartialEq, serde::Serialize)]
+#[derive(Clone, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct ModelTint {
     pub kind: u8,
     pub rgb: u32,
@@ -62,7 +62,7 @@ pub struct ModelTint {
     pub position_noise: Option<ModelTintPositionNoise>,
 }
 
-#[derive(Clone, PartialEq, serde::Serialize)]
+#[derive(Clone, serde::Serialize)]
 pub struct ModelTintPositionNoise {
     pub seed: i64,
     pub octaves: Vec<i8>,
@@ -75,6 +75,44 @@ pub struct ModelTintPositionNoise {
     pub brightness: f32,
     pub item_fallback: u8,
     pub item_rgb: u32,
+}
+
+impl ModelTintPositionNoise {
+    fn float_key(&self) -> [u32; 7] {
+        [
+            self.position_scale,
+            self.domain_warp,
+            self.vertical_phase,
+            self.hue_scale,
+            self.hue_offset,
+            self.saturation,
+            self.brightness,
+        ]
+        .map(|value| if value == 0.0 { 0 } else { value.to_bits() })
+    }
+}
+
+impl PartialEq for ModelTintPositionNoise {
+    fn eq(&self, other: &Self) -> bool {
+        self.seed == other.seed
+            && self.octaves == other.octaves
+            && self.float_key() == other.float_key()
+            && self.item_fallback == other.item_fallback
+            && self.item_rgb == other.item_rgb
+    }
+}
+
+impl Eq for ModelTintPositionNoise {}
+
+impl std::hash::Hash for ModelTintPositionNoise {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        use std::hash::Hash;
+        self.seed.hash(state);
+        self.octaves.hash(state);
+        self.float_key().hash(state);
+        self.item_fallback.hash(state);
+        self.item_rgb.hash(state);
+    }
 }
 
 pub struct BlockAssets {
@@ -1333,6 +1371,7 @@ impl Pack {
 
     fn model_tint_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
         let mut catalog = BTreeMap::new();
+        let mut items = BTreeMap::new();
         for assets in blocks
             .iter()
             .filter(|assets| !assets.model_tints.is_empty())
@@ -1343,11 +1382,26 @@ impl Pack {
             for state in block.states {
                 catalog.insert(state.id.vanilla_view().as_u16(), &assets.model_tints);
             }
+            if assets.has_item
+                && assets.model_tints.values().any(|tint| {
+                    tint.position_noise
+                        .as_ref()
+                        .is_some_and(|noise| noise.item_fallback == 1)
+                })
+            {
+                items.insert(&assets.id, &assets.model_tints);
+            }
         }
         if !catalog.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/model_tints.json",
                 &serde_json::to_value(catalog)?,
+            )?;
+        }
+        if !items.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/item_model_tints.json",
+                &serde_json::to_value(items)?,
             )?;
         }
         Ok(())

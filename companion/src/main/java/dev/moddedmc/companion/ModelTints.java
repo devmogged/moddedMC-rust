@@ -8,15 +8,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.zip.ZipFile;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.color.block.BlockTintSource;
 import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.levelgen.synth.SimplexNoise;
-import net.minecraft.world.level.levelgen.LegacyRandomSource;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import org.slf4j.LoggerFactory;
@@ -24,19 +23,13 @@ import org.slf4j.LoggerFactory;
 /** Immutable per-carrier model tint declarations from the verified server pack. */
 final class ModelTints {
     private static final String ENTRY = "assets/moddedmc/moddedmc/model_tints.json";
+    private static final String ITEM_ENTRY = "assets/moddedmc/moddedmc/item_model_tints.json";
     private static final int MAX_BYTES = 1_048_576;
     private static final BlockTintSource WHITE = state -> 0xffffffff;
 
     record Tint(int kind, int rgb, int itemRgb, PositionNoise positionNoise) implements BlockTintSource {
         @Override
         public int color(BlockState state) {
-            if (positionNoise != null && positionNoise.itemFallback() == 1) {
-                var client = Minecraft.getInstance();
-                BlockPos hit = client.hitResult instanceof net.minecraft.world.phys.BlockHitResult blockHit
-                        ? blockHit.getBlockPos() : null;
-                BlockPos player = client.player == null ? null : client.player.blockPosition();
-                return 0xff000000 | positionNoise.color(inventoryPosition(hit, player));
-            }
             return 0xff000000 | (kind == 0 ? rgb : itemRgb);
         }
 
@@ -54,18 +47,18 @@ final class ModelTints {
         }
     }
 
-    record PositionNoise(List<SimplexNoise> octaves, List<Integer> octaveLevels, double scale,
-                         double inputFactor, float valueFactor, double warp, double phase,
+    record PositionNoise(List<LegacyTintNoise> octaves, float scale,
+                         double inputFactor, double valueFactor, float warp, float phase,
                          double hueScale, double hueOffset, float saturation, float brightness,
                          int itemFallback, int itemRgb) {
         int color(BlockPos pos) {
             if (pos == null) return itemRgb;
-            double x = pos.getX() * scale;
-            double y = pos.getY() * scale;
-            double z = pos.getZ() * scale;
-            double xv = x + Math.sin(z) * warp;
-            double zv = z + Math.cos(x) * warp;
-            double yv = y + Math.sin(y + phase) * warp;
+            float x = pos.getX() * scale;
+            float y = pos.getY() * scale;
+            float z = pos.getZ() * scale;
+            double xv = x + LegacyTintNoise.sin(z) * warp;
+            double zv = z + LegacyTintNoise.cos(x) * warp;
+            double yv = y + LegacyTintNoise.sin(y + phase) * warp;
             double value = sampleNoise(xv + yv, zv + yv * 2.0);
             float hue = (float) (value * hueScale + hueOffset);
             return java.awt.Color.HSBtoRGB(hue, saturation, brightness) & 0xffffff;
@@ -74,10 +67,10 @@ final class ModelTints {
         private double sampleNoise(double x, double y) {
             double sum = 0.0;
             double factor = inputFactor;
-            float amplitude = valueFactor;
+            double amplitude = valueFactor;
             for (int i = 0; i < octaves.size(); i++) {
                 var noise = octaves.get(i);
-                if (noise != null) sum += noise.get(x * factor, y * factor) * amplitude;
+                if (noise != null) sum += noise.sample(x * factor, y * factor) * amplitude;
                 factor /= 2.0;
                 amplitude *= 2.0f;
             }
@@ -85,18 +78,59 @@ final class ModelTints {
         }
     }
 
-    private static final class PositionedSimplexNoise extends SimplexNoise {
-        PositionedSimplexNoise(RandomSource random) {
-            super(random);
-        }
+    static BlockPos inventoryPosition(BlockPos view, BlockPos player) {
+        return view != null ? view : player;
+    }
 
-        double originSample() {
-            return get(offsetX, offsetY, offsetZ);
+    static int itemColor(PositionNoise noise) {
+        var client = Minecraft.getInstance();
+        BlockPos hit = client != null && client.hitResult instanceof net.minecraft.world.phys.BlockHitResult blockHit
+                && blockHit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK
+                ? blockHit.getBlockPos() : null;
+        BlockPos player = client == null || client.player == null ? null : client.player.blockPosition();
+        return itemColor(noise, hit, player);
+    }
+
+    static int itemColor(PositionNoise noise, BlockPos hit, BlockPos player) {
+        return 0xff000000 | noise.color(noise.itemFallback() == 1 ? inventoryPosition(hit, player) : null);
+    }
+
+    static Map<Identifier, Map<Integer, PositionNoise>> loadItems(Path verifiedPack) {
+        try (var zip = new ZipFile(verifiedPack.toFile())) {
+            var entry = zip.getEntry(ITEM_ENTRY);
+            if (entry == null) return Map.of();
+            try (var input = zip.getInputStream(entry)) {
+                byte[] bytes = input.readNBytes(MAX_BYTES + 1);
+                if (bytes.length > MAX_BYTES) throw new IOException("Item model tint catalog too large");
+                return parseItems(new String(bytes, StandardCharsets.UTF_8));
+            }
+        } catch (IOException | RuntimeException error) {
+            LoggerFactory.getLogger("moddedmc-companion").warn("Could not read item model tints", error);
+            return Map.of();
         }
     }
 
-    static BlockPos inventoryPosition(BlockPos view, BlockPos player) {
-        return view != null ? view : player;
+    static Map<Identifier, Map<Integer, PositionNoise>> parseItems(String json) throws IOException {
+        var catalog = new HashMap<Identifier, Map<Integer, PositionNoise>>();
+        for (var entry : JsonParser.parseString(json).getAsJsonObject().entrySet()) {
+            var id = Identifier.tryParse(entry.getKey());
+            if (id == null) throw new IOException("Invalid item model id");
+            var tints = new HashMap<Integer, PositionNoise>();
+            for (var item : entry.getValue().getAsJsonObject().entrySet()) {
+                int index = Integer.parseInt(item.getKey());
+                var value = item.getValue().getAsJsonObject();
+                int kind = value.get("kind").getAsBigDecimal().intValueExact();
+                int fallback = value.get("item_rgb").getAsBigDecimal().intValueExact();
+                if (index < 0 || index > 255 || kind < 0 || kind > 4 || fallback < 0 || fallback > 0xffffff)
+                    throw new IOException("Invalid item model tint");
+                if (kind == 4) {
+                    var noise = parsePositionNoise(value.getAsJsonObject("position_noise"), fallback);
+                    if (noise.itemFallback() == 1) tints.put(index, noise);
+                }
+            }
+            if (!tints.isEmpty()) catalog.put(id, Map.copyOf(tints));
+        }
+        return Map.copyOf(catalog);
     }
 
     static Map<BlockState, List<BlockTintSource>> load(Path verifiedPack) {
@@ -140,13 +174,13 @@ final class ModelTints {
 
     private static PositionNoise parsePositionNoise(com.google.gson.JsonObject value, int fallbackRgb) throws IOException {
         if (value == null) throw new IOException("Missing position noise definition");
-        long seed = value.get("seed").getAsLong();
+        long seed = value.get("seed").getAsBigDecimal().longValueExact();
         var octaveJson = value.getAsJsonArray("octaves");
         if (octaveJson == null || octaveJson.isEmpty() || octaveJson.size() > 16) throw new IOException("Invalid noise octaves");
         var octaveLevels = new ArrayList<Integer>();
         int previous = -13;
         for (var element : octaveJson) {
-            int octave = element.getAsInt();
+            int octave = element.getAsBigDecimal().intValueExact();
             if (octave < -12 || octave > 12 || octave <= previous) throw new IOException("Invalid noise octave");
             octaveLevels.add(octave);
             previous = octave;
@@ -158,46 +192,46 @@ final class ModelTints {
         double hueOffset = finite(value, "hue_offset");
         double saturation = finite(value, "saturation");
         double brightness = finite(value, "brightness");
-        int itemFallback = value.get("item_fallback").getAsInt();
+        int itemFallback = value.get("item_fallback").getAsBigDecimal().intValueExact();
         if (scale <= 0 || scale > 4 || Math.abs(warp) > 16 || Math.abs(phase) > 100
                 || Math.abs(hueScale) > 4 || Math.abs(hueOffset) > 4 || saturation < 0 || saturation > 1
                 || brightness < 0 || brightness > 1 || (itemFallback != 0 && itemFallback != 1)) {
             throw new IOException("Invalid position noise parameters");
         }
-        var random = new LegacyRandomSource(seed);
+        var random = new Random(seed);
         var noiseLevels = buildOctaves(random, octaveLevels);
         int highest = octaveLevels.get(octaveLevels.size() - 1);
         int total = highest - octaveLevels.get(0) + 1;
-        return new PositionNoise(noiseLevels, List.copyOf(octaveLevels), scale,
-                Math.scalb(1.0, highest), (float) (1.0 / (Math.scalb(1.0, total) - 1.0)), warp, phase,
+        return new PositionNoise(noiseLevels, (float) scale,
+                Math.scalb(1.0, highest), 1.0 / (Math.scalb(1.0, total) - 1.0), (float) warp, (float) phase,
                 hueScale, hueOffset, (float) saturation, (float) brightness, itemFallback, fallbackRgb);
     }
 
-    private static List<SimplexNoise> buildOctaves(RandomSource random, List<Integer> requested) {
+    private static List<LegacyTintNoise> buildOctaves(Random random, List<Integer> requested) {
         int lowest = requested.get(0);
         int highest = requested.get(requested.size() - 1);
         int count = highest - lowest + 1;
-        var levels = new ArrayList<SimplexNoise>(java.util.Collections.nCopies(count, null));
+        var levels = new ArrayList<LegacyTintNoise>(java.util.Collections.nCopies(count, null));
         int zeroIndex = highest;
-        var zero = new PositionedSimplexNoise(random);
+        var zero = new LegacyTintNoise(random);
         if (highest >= 0 && highest < count && requested.contains(0)) levels.set(highest, zero);
-        for (int i = Math.max(0, zeroIndex + 1); i < count; i++) {
-            if (requested.contains(zeroIndex - i)) levels.set(i, new PositionedSimplexNoise(random));
+        for (int i = zeroIndex + 1; i < count; i++) {
+            if (i >= 0 && requested.contains(zeroIndex - i)) levels.set(i, new LegacyTintNoise(random));
             else consumeNoise(random, 262);
         }
         if (highest > 0) {
             long seed = (long) (zero.originSample() * 9.223372036854776E18);
-            var highFrequencyRandom = new LegacyRandomSource(seed);
+            var highFrequencyRandom = new Random(seed);
             for (int i = zeroIndex - 1; i >= 0; i--) {
-                if (requested.contains(zeroIndex - i)) levels.set(i, new PositionedSimplexNoise(highFrequencyRandom));
+                if (i < count && requested.contains(zeroIndex - i)) levels.set(i, new LegacyTintNoise(highFrequencyRandom));
                 else consumeNoise(highFrequencyRandom, 262);
             }
         }
         return java.util.Collections.unmodifiableList(levels);
     }
 
-    private static void consumeNoise(RandomSource random, int count) {
-        random.consumeCount(count);
+    private static void consumeNoise(Random random, int count) {
+        for (int i = 0; i < count; i++) random.nextInt();
     }
 
     private static double finite(com.google.gson.JsonObject object, String key) throws IOException {

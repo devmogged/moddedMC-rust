@@ -1187,7 +1187,10 @@ impl Content {
     /// Require declarative position-noise model tints before registering content.
     pub fn require_model_position_noise_tint(self) -> Result<(), InterfaceUnavailable> {
         self.0
-            .upto(std::mem::offset_of!(abi::ContentV1, set_model_position_noise_tint))
+            .upto(std::mem::offset_of!(
+                abi::ContentV1,
+                set_model_position_noise_tint
+            ))
             .map(|_| ())
             .ok_or(InterfaceUnavailable {
                 name: "moddedmc:content.set_model_position_noise_tint",
@@ -1206,7 +1209,10 @@ impl Content {
     ) -> Result<(), RegistrationError> {
         let api = self
             .0
-            .upto(std::mem::offset_of!(abi::ContentV1, set_model_position_noise_tint))
+            .upto(std::mem::offset_of!(
+                abi::ContentV1,
+                set_model_position_noise_tint
+            ))
             .ok_or(RegistrationError::InvalidDefinition)?;
         // SAFETY: the field is size checked; registration, identifier and definition are borrowed.
         RegistrationError::from_code(unsafe {
