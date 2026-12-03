@@ -1151,3 +1151,43 @@ Together with the earlier diamond and tuff scenario this samples all five
 active crushing recipes. These samples establish output identities and
 restart retention, not probability distributions or Java-oracle parity.
 No production changes or new states.
+
+Redstone relay energy acceptance: fresh `ws4-createaddition-relay.txt`
+verified a finite 5000 FE alternator, two independent wire networks, a
+north-facing horizontal relay with separate input/output ports, and a Tesla
+sink. The wrong-side north redstone block left the relay off and the sink
+at zero, including after restart. East-side power enabled transfer of all
+5000 FE, leaving the producer and both network buffers empty. A second
+restart preserved the powered relay, both connections and sink energy;
+removing power switched the relay off without changing that balance.
+V1 failed three empty-sink checks because an untouched coil lacks the saved
+energy field; v2 seeded zero explicitly and passed. V3 passed again with
+fresh gated dev packages from `7ea35afb4`, shared server
+`254d7c75c032`, port 25610, seed 20261126.
+Create SHA-256 `51852D304380E47B2070FE3603CBF75EDF081F8C23167EEF0DE0CE6852928E08`;
+Additions SHA-256 `741F4832D6C842D42A04A32C374920B76D8A999A27BB86A002C13BD134199F42`.
+Logs `run/ca-relay-v{1,2,3}/scenario.log`. The additional wall-mounted
+`ws4-createaddition-relay-wall.txt` scenario passed on the same fresh
+artifacts: east-side power was ignored, power above delivered exactly
+5000 FE with empty source/buffers, and power below remained effective
+after restart. Both links and the sink balance persisted. Log
+`run/ca-relay-wall-v1/scenario.log`. Full workspace gate passed before
+packaging. No new states; exact two-tick timing, unloaded relay verification
+and real-client presentation are not established by these scenarios.
+
+Original Java relay oracle: the same console fixture
+`tests/oracle/createaddition-relay.txt` passed all eight settled-state
+probes on the original Create 6.0.10 and Additions 1.7.2 Java server
+(Minecraft 1.21.1, NeoForge 21.1.248, Java 21.0.5), and on the native
+26.3 server with the preceding fresh packages and shared server
+`254d7c75c032`. Both froze and stepped four ticks per transition.
+Horizontal and wall-mounted direction gating and settled powered state
+agree. This is a console comparison, not a full harness run or a
+tick-exact latency/FE/visual comparison. The existing shared NeoForge
+21.1.219 oracle rejected Additions because it requires 21.1.248 or newer;
+the corrected installation is isolated under ignored cache.
+Installer SHA-1 `E818014B2EF9CDAA76DC9FEDDDAF17F46ADE8FCE`;
+Create release SHA-1 `0E97E49837BED766E6F28A4C95B04885D6ACC353`;
+Additions release SHA-512 as recorded above.
+Logs `run/ca-oracle-relay-v2/scenario.log` and
+`run/ca-native-relay-probe-v1/scenario.log`. No runtime changes.
