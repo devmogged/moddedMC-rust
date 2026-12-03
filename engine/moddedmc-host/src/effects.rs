@@ -1763,8 +1763,8 @@ unsafe extern "C" fn rods(
                     y: pos.0.y,
                     z: pos.0.z,
                 },
-            )
-        };
+            );
+        }
     }
     true
 }
@@ -1834,8 +1834,8 @@ pub fn first_strike(world: &World, pos: Vector3<f64>, marker: Option<u64>) {
                 abi::Vec3([pos.x, pos.y, pos.z]),
                 marker.is_some(),
                 marker.unwrap_or_default(),
-            )
-        };
+            );
+        }
     }
 }
 
