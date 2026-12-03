@@ -496,6 +496,13 @@ Native carrier goal control is an optional append-only ABI 1 suffix at
 `mob_ai::require_goal_control()` during startup to check both the host and
 table sizes. Older hosts still serve all existing named interfaces.
 
+`HostApi::actor_path_malus` (offset 160 on 64-bit hosts) returns the actor's
+native navigation malus at block coordinates in its own world. Negative values
+are blocked, zero is preferred and positive values penalize the path. NaN means
+the actor has no navigation or the value is unavailable. The SDK's
+`Entity::path_malus(Pos)` returns None for that case or an older host whose
+table ends before this field.
+
 | Operation | Contract |
 | --- | --- |
 | `add(mob, kind, priority, speed, target_type)` | Add a native goal to a registered mod mob. Lower priority numbers take precedence. `SWIM`, `LOOK_AROUND`, `LOOK_AT_ENTITY`, `MELEE_ATTACK`, `WANDER`, `LEAP_AT_TARGET`, `ESCAPE_DANGER`, `FOLLOW_PARENT`, `RANDOM_SWIMMING`, `MOVE_TOWARDS_RESTRICTION` and `ZOMBIE_ATTACK` use the ordinary selector; `REVENGE` and `ACTIVE_TARGET` use the target selector. Speed is a positive finite movement multiplier (vertical impulse for leap); random swimming uses a 40-tick interval. Active target accepts a vanilla entity type or empty for any attackable target. `LOOK_AT_ENTITY` requires a vanilla entity type and uses speed as the look range, with vanilla 0.02 chance and normal eye targeting. Other parameters are ignored. Older hosts may reject newer goal kinds. |
