@@ -8,6 +8,7 @@ use super::{
     stacks,
 };
 
+pub mod replacement;
 mod screen;
 use pumpkin_inventory::wide_stack::WideStack;
 use screen::{CapacityRule, ConversionRule, ManagedScreen, Route, Rule, State, View, WideState};
@@ -429,16 +430,69 @@ fn mutate_impl(raw: *const abi::InventoryMenuMutation, limits: *const u32) -> bo
     let Some(raw) = (unsafe { raw.as_ref() }) else {
         return false;
     };
+    apply_replacement(
+        &abi::InventoryMenuReplacement {
+            world: raw.world,
+            kind: raw.kind,
+            inventory: raw.inventory,
+            stacks: raw.stacks,
+            access: raw.access,
+            count: raw.count,
+            limits,
+            archive: ptr::null(),
+            cell: ptr::null(),
+        },
+        |_, _| {
+            // SAFETY: the mod supplies a synchronous guarded write with a live callback context.
+            invoke_callback(|| unsafe { (raw.persist)(raw.persist_context) })
+        },
+    )
+}
+
+pub(super) unsafe extern "C" fn replace_journaled(
+    raw: *const abi::InventoryMenuReplacement,
+) -> bool {
+    if IN_CALLBACK.get() {
+        return false;
+    }
+    // SAFETY: the request and its participants are borrowed for this call.
+    let Some(raw) = (unsafe { raw.as_ref() }) else {
+        return false;
+    };
+    // SAFETY: the request borrows the optional participant descriptors.
+    let (archive, cell) = unsafe { (raw.archive.as_ref(), raw.cell.as_ref()) };
+    let mut publication = None;
+    let applied = apply_replacement(raw, |world, kind| {
+        let Some(change) = replacement::commit(world, kind.owner, archive, cell) else {
+            return false;
+        };
+        publication = change;
+        true
+    });
+    if let Some(change) = publication {
+        // SAFETY: the same world handle remains live for the synchronous call.
+        if let Some(world) = unsafe { crate::content::world(raw.world) } {
+            change.publish(world);
+        }
+    }
+    applied
+}
+
+fn apply_replacement(
+    raw: &abi::InventoryMenuReplacement,
+    persist: impl FnOnce(&pumpkin_core::world::World, Kind) -> bool,
+) -> bool {
+    let kind = lock(&KINDS).get(&raw.kind).copied();
     if !(9..=54).contains(&raw.count)
         || !raw.count.is_multiple_of(9)
         || raw.stacks.is_null()
         || raw.access.is_null()
-        || lock(&KINDS)
-            .get(&raw.kind)
-            .is_none_or(|kind| kind.managed.is_none())
     {
         return false;
     }
+    let Some(kind) = kind.filter(|kind| kind.managed.is_some()) else {
+        return false;
+    };
     // SAFETY: world is a borrowed handle from the mod's current callback.
     let Some(world) = (unsafe { crate::content::world(raw.world) }) else {
         return false;
@@ -455,7 +509,7 @@ fn mutate_impl(raw: *const abi::InventoryMenuMutation, limits: *const u32) -> bo
     };
     // SAFETY: the request borrows the complete stack array.
     let descriptors = unsafe { std::slice::from_raw_parts(raw.stacks, raw.count) };
-    let (stacks, wide) = if limits.is_null() {
+    let (stacks, wide) = if raw.limits.is_null() {
         let Some(stacks): Option<Vec<_>> = descriptors
             .iter()
             .copied()
@@ -476,7 +530,7 @@ fn mutate_impl(raw: *const abi::InventoryMenuMutation, limits: *const u32) -> bo
             return false;
         }
         // SAFETY: one logical limit per validated slot.
-        let limits = unsafe { std::slice::from_raw_parts(limits, raw.count) };
+        let limits = unsafe { std::slice::from_raw_parts(raw.limits, raw.count) };
         let Some(wide) = decode_wide(descriptors, limits) else {
             return false;
         };
@@ -484,8 +538,7 @@ fn mutate_impl(raw: *const abi::InventoryMenuMutation, limits: *const u32) -> bo
     };
     let view = view((world.uuid, raw.kind, raw.inventory));
     apply_mutation(&view, stacks, access, policies, wide, || {
-        // SAFETY: the mod supplies a synchronous guarded write with a live callback context.
-        invoke_callback(|| unsafe { (raw.persist)(raw.persist_context) })
+        persist(world, kind)
     })
 }
 

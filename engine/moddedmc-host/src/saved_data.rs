@@ -134,14 +134,17 @@ impl Transaction {
             EXTERNAL_CHECKPOINT.with(|slot| *slot.borrow_mut() = Some((checkpoint, false)));
             let scope = ExternalScope;
             let success = persist();
-            let committed = EXTERNAL_CHECKPOINT.with(|slot| {
-                slot.borrow_mut()
-                    .take()
-                    .is_some_and(|(_, committed)| committed)
-            });
+            let Some((checkpoint, mut committed)) =
+                EXTERNAL_CHECKPOINT.with(|slot| slot.borrow_mut().take())
+            else {
+                fail_stop("external callback lost its checkpoint");
+            };
             drop(scope);
             if committed && !success {
                 fail_stop("external callback rejected an already committed checkpoint");
+            }
+            if success && !committed {
+                committed = settle_external_player(self.world, &checkpoint);
             }
             self.checkpoint_committed = committed;
             self.committed = success;
@@ -252,6 +255,62 @@ impl Transaction {
         };
         transaction.committed
     }
+}
+
+/// A legacy callback cannot identify or acknowledge its durable backing image.
+/// Once it reports success, persist the host-owned player side before publishing
+/// the click. The callback itself is never replayed.
+fn settle_external_player(raw: WorldRef, checkpoint: &ExternalCheckpoint) -> bool {
+    // SAFETY: raw is borrowed from the live managed menu callback.
+    let Some(server) = (unsafe { content::world(raw) }).and_then(|world| world.server.upgrade())
+    else {
+        return false;
+    };
+    let storage = &server.player_data_storage;
+    if storage
+        .save_root()
+        .is_none_or(|root| root.join("moddedmc").join("saved_data.nbt") != checkpoint.path)
+    {
+        // Independent world roots retain the legacy path; their player files
+        // do not belong to this save's checkpoint archive.
+        return false;
+    }
+    let before = storage
+        .save_menu_preimage(
+            &checkpoint.player,
+            checkpoint.before_order,
+            checkpoint.before_nbt.clone(),
+        )
+        .unwrap_or_else(|error| fail_stop(&error.to_string()));
+    if menu_checkpoint::Image::from_nbt(checkpoint.player, &before)
+        .and_then(|image| image.encode())
+        .as_ref()
+        != Some(&checkpoint.before)
+    {
+        fail_stop("external menu player preimage changed after callback success");
+    }
+    let mut disk = menu_checkpoint::transfer::player::PlayerStorage(storage);
+    if commit_external_player(checkpoint, &mut disk) != TransferOutcome::Applied {
+        // Returning false here would roll back only the live player side of
+        // an already successful external write.
+        fail_stop("external menu player checkpoint could not settle");
+    }
+    true
+}
+
+fn commit_external_player(
+    checkpoint: &ExternalCheckpoint,
+    storage: &mut impl Storage,
+) -> TransferOutcome {
+    let transfer = Transfer {
+        id: Uuid::new_v4(),
+        edits: vec![TransferEdit {
+            target: Target::Player(checkpoint.player),
+            before: Some(checkpoint.before.clone()),
+            after: Some(checkpoint.after.clone()),
+        }],
+    };
+    commit_transfer(&checkpoint.path, &transfer, storage)
 }
 
 fn keys() -> MutexGuard<'static, HashMap<u64, RegisteredKey>> {
@@ -1287,12 +1346,184 @@ mod tests {
         )
     }
 
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn managed_menu_replacement_replays_exactly_once() -> std::io::Result<()> {
+        use pumpkin_inventory::wide_stack::WideStack;
+
+        for wide in [false, true] {
+            let root = std::env::temp_dir().join(format!("mmc-menu-mutate-{}", Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            let count = if wide { 1024 } else { 32 };
+            let moved = if wide { 512 } else { 16 };
+            let stack = |count: u32| {
+                let item = ItemStack::new(1, &Item::DIAMOND);
+                let tag = if wide {
+                    WideStack::new(&item, count).unwrap().to_nbt().unwrap()
+                } else {
+                    item.copy_with_count(u8::try_from(count).unwrap())
+                        .to_nbt()
+                        .unwrap()
+                };
+                Nbt::from(tag).write_canonical().to_vec()
+            };
+            let read_count = |bytes: &[u8]| {
+                if wide {
+                    crate::menu_checkpoint::read_wide(bytes).unwrap().count()
+                } else {
+                    u32::from(
+                        crate::stacks::read_stack(moddedmc_api::abi::Str::new(bytes))
+                            .unwrap()
+                            .item_count,
+                    )
+                }
+            };
+            let key = "fixture:managed";
+            let cell = Target::Cell {
+                dimension: "world".into(),
+                pos: [1, 64, 2],
+            };
+            let before = stack(count);
+            let after = stack(count - moved);
+            let source = stack(moved);
+            let values = HashMap::from([(key.to_owned(), before.clone())]);
+            persist(&path, &values)?;
+            let transfer = Transfer {
+                id: Uuid::new_v4(),
+                edits: vec![
+                    TransferEdit {
+                        target: Target::Archive(key.into()),
+                        before: Some(before),
+                        after: Some(after.clone()),
+                    },
+                    TransferEdit {
+                        target: cell.clone(),
+                        before: Some(vec![]),
+                        after: Some(source.clone()),
+                    },
+                ],
+            };
+            let mut disk = DiskImages {
+                values: HashMap::from([(cell.clone(), vec![])]),
+                fail_after: Some(0),
+                ..DiskImages::default()
+            };
+            assert_eq!(
+                crate::inventory_menu::managed::replacement::commit_images(
+                    &path,
+                    transfer.id,
+                    Some(transfer.edits[0].clone()),
+                    Some(transfer.edits[1].clone()),
+                    &mut disk,
+                ),
+                TransferOutcome::CommittedPending(ReplayError::Unavailable)
+            );
+            let journal_key = super::transfer_key(transfer.id);
+            let staged = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(
+                Transfer::decode(transfer.id, &staged[&journal_key]),
+                Some(transfer)
+            );
+            assert_eq!(staged[key], after);
+            assert_eq!(disk.writes, 0);
+
+            saves().remove(&path);
+            disk.fail_after = None;
+            super::recover_transfers(&path, &mut disk).unwrap();
+            let settled = decode(&std::fs::read(&path)?).unwrap();
+            assert!(!settled.contains_key(&journal_key));
+            assert_eq!(disk.values[&cell], source);
+            assert_eq!(
+                read_count(&settled[key]) + read_count(&disk.values[&cell]),
+                count
+            );
+            saves().remove(&path);
+            super::recover_transfers(&path, &mut disk).unwrap();
+            assert_eq!(disk.writes, 1);
+            assert_eq!(decode(&std::fs::read(&path)?).unwrap(), settled);
+            saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
     fn death_player_storage(root: &Path) -> ServerPlayerData {
         ServerPlayerData::new(
             root.join("players").join("data"),
             Duration::from_secs(60),
             true,
         )
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn external_menu_player_recovery_conserves_items() -> std::io::Result<()> {
+        struct InterruptedPlayer<'a>(PlayerStorage<'a>);
+
+        impl Storage for InterruptedPlayer<'_> {
+            fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+                self.0.read(target)
+            }
+
+            fn apply(&mut self, _: &TransferEdit) -> Result<(), ReplayError> {
+                Err(ReplayError::Unavailable)
+            }
+        }
+
+        let root = std::env::temp_dir().join(format!("mmc-external-menu-{}", Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        let player = Uuid::new_v4();
+        let mut before = Image {
+            player,
+            revision: 3,
+            selected: 0,
+            slots: vec![ItemStack::EMPTY.clone(); 41],
+            cursor: ItemStack::new(2, &Item::DIAMOND),
+        };
+        before.slots[0] = ItemStack::new(5, &Item::DIAMOND);
+        let mut nbt = NbtCompound::new();
+        before.write_nbt(&mut nbt).unwrap();
+        let storage = death_player_storage(&root);
+        storage
+            .save_menu_snapshot(&player, None, nbt.clone())
+            .unwrap();
+        let mut after = before;
+        after.cursor = ItemStack::EMPTY.clone();
+        after.revision += 1;
+        let mut disk = InterruptedPlayer(PlayerStorage(&storage));
+        let target = Target::Player(player);
+        let checkpoint = super::ExternalCheckpoint {
+            path: path.clone(),
+            player,
+            before_order: 0,
+            before_nbt: nbt,
+            before: disk.read(&target).unwrap().unwrap(),
+            after: after.encode().unwrap(),
+        };
+        // The legacy callback has successfully accepted the two cursor items.
+        // Its storage is independent of the player's durable checkpoint.
+        std::fs::write(root.join("external"), [2])?;
+        assert_eq!(
+            super::commit_external_player(&checkpoint, &mut disk),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        // Interrupt after the journal is durable, before the player file changes.
+        assert_eq!(disk.read(&target).unwrap(), Some(checkpoint.before));
+        saves().remove(&path);
+        drop(storage);
+        let restarted = death_player_storage(&root);
+        let mut disk = PlayerStorage(&restarted);
+        for _ in 0..2 {
+            super::recover_transfers(&path, &mut disk).unwrap();
+            assert_eq!(disk.read(&target).unwrap(), after.encode());
+            let actual = Image::decode(player, &disk.read(&target).unwrap().unwrap()).unwrap();
+            assert!(actual.cursor.is_empty());
+            assert!(actual.slots[0].are_equal(&ItemStack::new(5, &Item::DIAMOND)));
+            assert_eq!(std::fs::read(root.join("external"))?, [2]);
+            assert!(decode(&std::fs::read(&path)?).unwrap().is_empty());
+            saves().remove(&path);
+        }
+        std::fs::remove_dir_all(root)
     }
 
     #[allow(clippy::unwrap_used)]
@@ -1641,6 +1872,83 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn plain_compare_archive_recovers_both_owners_once() -> std::io::Result<()> {
+        struct Interrupted<'a>(PlayerStorage<'a>);
+        impl Storage for Interrupted<'_> {
+            fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+                self.0.read(target)
+            }
+            fn apply(&mut self, _: &TransferEdit) -> Result<(), ReplayError> {
+                Err(ReplayError::Unavailable)
+            }
+        }
+        let root = std::env::temp_dir().join(format!("mmc-plain-compare-{}", Uuid::new_v4()));
+        let path = root.join("moddedmc").join("saved_data.nbt");
+        let player = Uuid::new_v4();
+        let owner = "fixture:plain_compare";
+        let (_, mut nbt) = fixture_journal(player, owner, b"");
+        let mut before = Image::from_nbt(player, &nbt).unwrap();
+        before.slots[0] = ItemStack::new(7, &Item::DIAMOND);
+        before.revision = 1;
+        before.write_nbt(&mut nbt).unwrap();
+        let storage = death_player_storage(&root);
+        storage.save_menu_snapshot(&player, None, nbt).unwrap();
+        let revision = before.revision + 1;
+        let old = Nbt::from(before.slots[0].to_nbt().unwrap()).write_canonical();
+        let new = Nbt::from(ItemStack::new(2, &Item::DIAMOND).to_nbt().unwrap()).write_canonical();
+        let edit = moddedmc_api::abi::PlayerSlotEdit {
+            slot: 0,
+            expected: moddedmc_api::abi::Str::new(&old),
+            replacement: moddedmc_api::abi::Str::new(&new),
+        };
+        let transfer = crate::player_transactions::fixture_plain_compare_transfer(
+            before,
+            owner,
+            &[edit],
+            vec![0],
+            vec![5],
+        )
+        .unwrap();
+        persist(&path, &HashMap::from([(owner.into(), vec![0])]))?;
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut Interrupted(PlayerStorage(&storage))),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        assert_eq!(decode(&std::fs::read(&path)?).unwrap()[owner], vec![5]);
+        assert_eq!(
+            PlayerStorage(&storage)
+                .read(&Target::Player(player))
+                .unwrap(),
+            transfer.edits[1].before
+        );
+        saves().remove(&path);
+        drop(storage);
+        let restarted = death_player_storage(&root);
+        let mut adapter = PlayerStorage(&restarted);
+        for _ in 0..2 {
+            assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+            let image = Image::decode(
+                player,
+                &adapter.read(&Target::Player(player)).unwrap().unwrap(),
+            )
+            .unwrap();
+            let disk = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(image.slots[0].item_count + disk[owner][0], 7);
+            assert_eq!(image.slots[0].item_count, 2);
+            assert_eq!(image.revision, revision);
+            assert_eq!(disk.len(), 1);
+        }
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut adapter),
+            TransferOutcome::Rejected(ReplayError::Stale)
+        );
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn atomic_give_journals_debit_and_recovers_player_credit_once() -> std::io::Result<()> {
         use crate::menu_checkpoint::{Image, transfer::player::PlayerStorage};
         use pumpkin_core::data::player_server::ServerPlayerData;
@@ -1737,6 +2045,118 @@ mod tests {
             drop(restarted);
             std::fs::remove_dir_all(root)?;
         }
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
+    fn equipped_compare_recovers_armor_swap_once() -> std::io::Result<()> {
+        use crate::menu_checkpoint::transfer::player::PlayerStorage;
+        use moddedmc_api::abi::{PlayerSlotEdit, Str};
+
+        struct Interrupted<'a>(PlayerStorage<'a>);
+        impl Storage for Interrupted<'_> {
+            fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+                self.0.read(target)
+            }
+            fn apply(&mut self, _: &TransferEdit) -> Result<(), ReplayError> {
+                Err(ReplayError::Unavailable)
+            }
+        }
+
+        let root = std::env::temp_dir().join(format!("mmc-equipped-{}", Uuid::new_v4()));
+        let path = root.join("moddedmc").join("saved_data.nbt");
+        let player = Uuid::new_v4();
+        let owner = "fixture:equipped";
+        let (_, mut nbt) = fixture_journal(player, owner, b"");
+        let mut before = Image::from_nbt(player, &nbt).unwrap();
+        let iron = ItemStack::new(1, &Item::IRON_CHESTPLATE);
+        let diamond = ItemStack::new(1, &Item::DIAMOND_CHESTPLATE);
+        let gold = ItemStack::new(2, &Item::GOLD_INGOT);
+        let hand = ItemStack::new(3, &Item::DIAMOND);
+        before.slots[38] = iron.clone();
+        before.slots[0] = gold.clone();
+        before.revision = 1;
+        before.write_nbt(&mut nbt).unwrap();
+        let storage = death_player_storage(&root);
+        storage.save_menu_snapshot(&player, None, nbt).unwrap();
+        let bytes = |item: &ItemStack| Nbt::from(item.to_nbt().unwrap()).write_canonical().to_vec();
+        let expected = bytes(&iron);
+        let replacement = bytes(&diamond);
+        let expected_hand = bytes(&gold);
+        let replacement_hand = bytes(&hand);
+        let archive = |armor: &[u8], held: &[u8]| {
+            let mut image = Vec::new();
+            image.extend_from_slice(&armor.len().to_le_bytes());
+            image.extend_from_slice(armor);
+            image.extend_from_slice(held);
+            image
+        };
+        let owner_before = archive(&replacement, &replacement_hand);
+        let owner_after = archive(&expected, &expected_hand);
+        let transfer = crate::player_transactions::fixture_equipped_compare_transfer(
+            before,
+            owner,
+            &[
+                PlayerSlotEdit {
+                    slot: 38,
+                    expected: Str::new(&expected),
+                    replacement: Str::new(&replacement),
+                },
+                PlayerSlotEdit {
+                    slot: 0,
+                    expected: Str::new(&expected_hand),
+                    replacement: Str::new(&replacement_hand),
+                },
+            ],
+            owner_before.clone(),
+            owner_after.clone(),
+        )
+        .unwrap();
+        persist(&path, &HashMap::from([(owner.to_owned(), owner_before)]))?;
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut Interrupted(PlayerStorage(&storage))),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        let disk = decode(&std::fs::read(&path)?).unwrap();
+        assert_eq!(disk[owner], owner_after);
+        assert_eq!(
+            Transfer::decode(transfer.id, &disk[&super::transfer_key(transfer.id)]),
+            Some(transfer.clone())
+        );
+        assert_eq!(
+            PlayerStorage(&storage)
+                .read(&Target::Player(player))
+                .unwrap(),
+            transfer.edits[1].before
+        );
+        saves().remove(&path);
+        drop(storage);
+
+        let restarted = death_player_storage(&root);
+        let mut adapter = PlayerStorage(&restarted);
+        assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+        assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+        let image = Image::decode(
+            player,
+            &adapter.read(&Target::Player(player)).unwrap().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(bytes(&image.slots[38]), replacement);
+        assert_eq!(bytes(&image.slots[0]), replacement_hand);
+        assert_eq!(image.revision, 2);
+        assert_eq!(
+            decode(&std::fs::read(&path)?).unwrap(),
+            HashMap::from([(owner.to_owned(), owner_after)])
+        );
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut adapter),
+            TransferOutcome::Rejected(ReplayError::Stale)
+        );
+        saves().remove(&path);
+        drop(restarted);
+        std::fs::remove_dir_all(root)?;
         Ok(())
     }
 

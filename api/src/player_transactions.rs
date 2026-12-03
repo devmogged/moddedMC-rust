@@ -24,6 +24,37 @@ pub fn require_transfer_hooks() -> Result<TransferHooks, InterfaceUnavailable> {
 pub struct ArchiveTransfers(&'static abi::ArchiveItemTransferV1);
 
 #[derive(Clone, Copy)]
+pub struct EquippedArchiveTransactions(&'static abi::EquippedArchiveTransactionV1);
+
+pub fn require_equipped_archive_transactions()
+-> Result<EquippedArchiveTransactions, InterfaceUnavailable> {
+    // SAFETY: require the complete new v1 table.
+    unsafe { crate::require_interface(abi::EQUIPPED_ARCHIVE_TRANSACTION, 1) }
+        .map(EquippedArchiveTransactions)
+}
+
+impl EquippedArchiveTransactions {
+    /// Journal the archive owner and up to 41 physical player slots, including
+    /// armor. A supported staged hand must match and is mirrored on success.
+    /// The caller accounts for items in the opaque archive replacement.
+    /// Do not write the archive separately. Selection may be compared, but
+    /// selection changes, cursor changes and dropped items are not supported.
+    pub fn compare(self, world: World<'_>, player: Entity<'_>, edit: ArchiveEdit<'_>) -> bool {
+        if edit.slots.is_empty()
+            || edit.selected_after.is_some()
+            || edit.cursor.is_some()
+            || edit.item.is_some()
+        {
+            return false;
+        }
+        with_raw_archive(edit, |raw| {
+            // SAFETY: descriptors and handles are borrowed for this synchronous call.
+            unsafe { (self.0.compare)(world.raw(), player.raw(), raw) }
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct ArchiveCellTransfers(&'static abi::ArchiveItemTransferV2);
 
 #[derive(Clone, Copy)]
@@ -565,6 +596,7 @@ impl Transactions {
     /// participants fail without mutation. The mod must account for item
     /// conservation in its own opaque NBT. Ordinary saves persist the result;
     /// this is not a crash-durable transaction across player and chunk files.
+    /// Use compare_archive for transfers to or from a registered saved-data owner.
     pub fn compare(
         self,
         world: World<'_>,
@@ -590,7 +622,70 @@ impl Transactions {
             })
     }
 
+    /// Require the appended durable plain-slot archive transaction.
+    pub fn require_archive_compare(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::PlayerItemTransactionV1,
+                compare_archive
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::PLAYER_ITEM_TRANSACTION,
+                version: 1,
+            })
+    }
+
+    /// Compare 1–37 main/offhand slots and the exact registered archive image
+    /// in one durable decision. Do not separately write the archive.
+    /// The caller owns item accounting in the opaque archive format.
+    pub fn compare_archive(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        slots: &[SlotEdit<'_>],
+        key: crate::saved_data::Key,
+        expected: Option<&[u8]>,
+        replacement: &[u8],
+    ) -> bool {
+        let Some(table) = self.0.upto(std::mem::offset_of!(
+            abi::PlayerItemTransactionV1,
+            compare_archive
+        )) else {
+            return false;
+        };
+        if slots.is_empty() || slots.len() > 37 {
+            return false;
+        }
+        let edits: Vec<_> = slots
+            .iter()
+            .map(|edit| abi::PlayerSlotEdit {
+                slot: edit.slot,
+                expected: abi::Str::new(edit.expected),
+                replacement: abi::Str::new(edit.replacement),
+            })
+            .collect();
+        let archive = abi::OutputArchiveEdit {
+            key: key.0,
+            expected_present: expected.is_some(),
+            expected: abi::Str::new(expected.unwrap_or_default()),
+            replacement: abi::Str::new(replacement),
+        };
+        // SAFETY: upto checked the appended pointer; handles and edits are borrowed.
+        unsafe {
+            ((&raw const (*table).compare_archive).read())(
+                world.raw(),
+                player.raw(),
+                edits.as_ptr(),
+                edits.len(),
+                &archive,
+            )
+        }
+    }
+
     /// Compare all physical slots, including equipped armor, atomically.
+    /// For a durable exchange with a saved-data owner, use
+    /// require_equipped_archive_transactions instead.
     pub fn compare_equipped(
         self,
         world: World<'_>,

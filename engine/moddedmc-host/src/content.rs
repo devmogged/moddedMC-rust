@@ -16,9 +16,9 @@ use pumpkin_core::{
         BlockBehaviour, BlockHitResult, BlockIsReplacing, BrokenArgs, CanPlaceAtArgs,
         CanUpdateAtArgs, EmitsRedstonePowerArgs, ExplodeArgs, GetComparatorOutputArgs,
         GetRedstonePowerArgs, GetStateForNeighborUpdateArgs, ItemInputArgs, ItemOutputArgs,
-        NormalUseArgs, OnEntityCollisionArgs, OnLandedUponArgs, OnNeighborUpdateArgs, OnPlaceArgs,
-        OnScheduledTickArgs, PathComputationType, PlacedArgs, PlayerPlacedArgs,
-        PlayerWillDestroyArgs, RandomTickArgs, UseWithItemArgs,
+        ItemOutputCandidatesArgs, NormalUseArgs, OnEntityCollisionArgs, OnLandedUponArgs,
+        OnNeighborUpdateArgs, OnPlaceArgs, OnScheduledTickArgs, PathComputationType, PlacedArgs,
+        PlayerPlacedArgs, PlayerWillDestroyArgs, RandomTickArgs, UseWithItemArgs,
         blocks::{
             iron_bars::IronBarsBlock,
             ladder::LadderBlock,
@@ -1129,6 +1129,7 @@ pub struct Registration {
     native_placement: Option<NativePlacement>,
     item_input: Option<abi::ItemInputFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
+    item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     random_tick: Option<abi::ContentRandomTick>,
     physics: Option<content::BlockPhysics>,
     landing_damage_multiplier: Option<f32>,
@@ -1187,6 +1188,7 @@ struct RuntimeBlock {
     random_tick: Option<abi::ContentRandomTick>,
     item_input: Option<abi::ItemInputFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
+    item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     landing_damage_multiplier: Option<f32>,
 }
 
@@ -1525,6 +1527,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         random_tick: None,
         item_input: None,
         item_output: None,
+        item_output_candidates: None,
         physics: None,
         landing_damage_multiplier: None,
         fire: None,
@@ -1571,11 +1574,46 @@ unsafe extern "C" fn add_item_output(
     code::OK
 }
 
+unsafe extern "C" fn add_item_output_candidates(
+    reg: Reg,
+    block: Str,
+    candidates: abi::ItemOutputCandidatesFn,
+) -> i32 {
+    if reg.is_null() || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and the id are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), block.str()) };
+    let Some(block) = staging.content.iter_mut().find(|entry| entry.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.item_output.is_none() {
+        return code::INVALID_DEFINITION;
+    }
+    if block.item_output_candidates.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.item_output_candidates = Some(candidates);
+    code::OK
+}
+
 pub static ITEM_INPUT: abi::ItemInputV1 = abi::ItemInputV1 {
     size: size_of::<abi::ItemInputV1>(),
     add: add_item_input,
     add_output: add_item_output,
+    add_output_candidates: add_item_output_candidates,
 };
+
+unsafe extern "C" fn collect_item_output_candidate(ctx: *mut c_void, key: u64, _: Str) {
+    if key >= u64::from(abi::MAX_SPARSE_ITEM_OUTPUT_SLOTS) {
+        return;
+    }
+    // SAFETY: this synchronous callback only receives the live output vector below.
+    let slots = unsafe { &mut *ctx.cast::<Vec<u32>>() };
+    if slots.len() < abi::MAX_SPARSE_ITEM_OUTPUT_SLOTS as usize {
+        slots.push(key as u32);
+    }
+}
 
 unsafe extern "C" fn collect_item_output(ctx: *mut c_void, _key: u64, stack: Str) {
     // SAFETY: the synchronous callback supplies a live output slot and borrowed stack.
@@ -3121,6 +3159,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 random_tick: block.random_tick,
                 item_input: block.item_input,
                 item_output: block.item_output,
+                item_output_candidates: block.item_output_candidates,
                 landing_damage_multiplier: block.landing_damage_multiplier,
             },
         );
@@ -3532,11 +3571,44 @@ impl BlockBehaviour for Behaviour {
             .map_or(0, |(slots, _)| slots)
     }
 
+    fn item_output_candidates(&self, args: ItemOutputCandidatesArgs<'_>) -> Option<Vec<u32>> {
+        let candidates =
+            runtime_block(Block::from_state_id(args.state).id)?.item_output_candidates?;
+        if args.world.get_block_state_id(&args.position) != args.state {
+            return Some(Vec::new());
+        }
+        // SAFETY: the callback and sink borrow the world and output vector for this call.
+        let mut slots = unsafe {
+            let mut slots = Vec::<u32>::new();
+            let sink = Sink {
+                ctx: ptr::from_mut(&mut slots).cast(),
+                put: collect_item_output_candidate,
+            };
+            candidates(
+                ptr::from_ref(args.world).cast(),
+                abi_pos(args.position),
+                args.state.as_u32(),
+                args.face.to_index(),
+                sink,
+            );
+            slots
+        };
+        slots.sort_unstable();
+        slots.dedup();
+        Some(slots)
+    }
+
     fn extract_item(&self, args: ItemOutputArgs<'_>) -> Option<ItemStack> {
         if args.world.get_block_state_id(&args.position) != args.state {
             return None;
         }
-        let (slots, take) = runtime_block(Block::from_state_id(args.state).id)?.item_output?;
+        let block = runtime_block(Block::from_state_id(args.state).id)?;
+        let (slots, take) = block.item_output?;
+        let slots = if block.item_output_candidates.is_some() {
+            abi::MAX_SPARSE_ITEM_OUTPUT_SLOTS
+        } else {
+            slots
+        };
         if args.slot >= slots {
             return None;
         }
@@ -5260,6 +5332,8 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     on_item_loss: crate::entities::on_item_loss,
     player_activity: crate::entities::player_activity,
     on_item_explosion_immunity: crate::entities::on_item_explosion_immunity,
+    entity_horizontal_collision,
+    entity_in_wall,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -5347,6 +5421,22 @@ unsafe extern "C" fn entity_view(raw: abi::EntityRef, out: *mut abi::EntityView)
 unsafe extern "C" fn entity_eye_height(raw: abi::EntityRef) -> f64 {
     // SAFETY: the entity is borrowed for the duration of the call.
     unsafe { entity(raw) }.map_or(f64::NAN, |base| base.get_entity().get_eye_height())
+}
+
+unsafe extern "C" fn entity_horizontal_collision(raw: abi::EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for this synchronous call.
+    unsafe { entity(raw) }.map_or(-1, |base| {
+        i32::from(
+            base.get_entity()
+                .horizontal_collision
+                .load(Ordering::Relaxed),
+        )
+    })
+}
+
+unsafe extern "C" fn entity_in_wall(raw: abi::EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for this synchronous call.
+    unsafe { entity(raw) }.map_or(-1, |base| i32::from(base.get_entity().is_in_wall()))
 }
 
 unsafe extern "C" fn entity_water_contact(raw: abi::EntityRef) -> i32 {
@@ -5908,6 +5998,68 @@ mod tests {
         drop(server);
         std::fs::remove_dir_all(root)?;
         Ok(())
+    }
+
+    #[tokio::test]
+    async fn entity_collision_queries_use_native_state() -> std::io::Result<()> {
+        use pumpkin_config::world::LevelConfig;
+        use pumpkin_core::{
+            block::registry::default_registry,
+            entity::{Entity, EntityBase, living::LivingEntity},
+            world::World,
+        };
+        use pumpkin_data::{dimension::Dimension, entity::EntityType};
+        use pumpkin_util::{
+            math::{vector2::Vector2, vector3::Vector3},
+            world_seed::Seed,
+        };
+        use pumpkin_world::{chunk::ChunkData, level::Level, world_info::LevelData};
+        use std::sync::{Arc, Weak, atomic::Ordering};
+
+        let folder =
+            std::env::temp_dir().join(format!("moddedmc-collision-{}", uuid::Uuid::new_v4()));
+        let dimension = Dimension::OVERWORLD.clone();
+        let world = World::load(
+            Level::from_root_folder(
+                &LevelConfig::default(),
+                folder.clone(),
+                0,
+                dimension.clone(),
+            ),
+            Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
+            dimension,
+            default_registry(),
+            Weak::new(),
+        );
+        let chunk = ChunkData::empty_sync(0, 0);
+        chunk.set_block_absolute_y(8, 65, 8, Block::STONE.default_state.id);
+        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
+        let mob = LivingEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(8.5, 64.0, 8.5),
+            &EntityType::ZOMBIE,
+        ));
+        let base: &dyn EntityBase = &mob;
+        let raw = std::ptr::from_ref(&base).cast();
+        let native = base.get_entity();
+        let query = |entity| {
+            // SAFETY: the borrowed entity remains live and null denotes no entity.
+            unsafe {
+                [
+                    (super::ENTITIES.entity_horizontal_collision)(entity),
+                    (super::ENTITIES.entity_in_wall)(entity),
+                ]
+            }
+        };
+        assert_eq!(query(std::ptr::null()), [-1, -1]);
+        assert_eq!(query(raw), [0, 1]);
+        native.horizontal_collision.store(true, Ordering::Relaxed);
+        native.no_physics.store(true, Ordering::Relaxed);
+        assert_eq!(query(raw), [1, 0]);
+        drop(mob);
+        world.level.shutdown().await;
+        drop(world);
+        std::fs::remove_dir_all(folder)
     }
 
     #[tokio::test]
@@ -6516,6 +6668,7 @@ mod tests {
             placement: None,
             item_input: None,
             item_output: None,
+            item_output_candidates: None,
             random_tick: None,
             physics: None,
             fire: None,
@@ -6804,6 +6957,7 @@ mod tests {
                     native_placement: None,
                     item_input: None,
                     item_output: None,
+                    item_output_candidates: None,
                     random_tick: None,
                     physics: None,
                     landing_damage_multiplier: None,

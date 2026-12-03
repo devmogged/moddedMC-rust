@@ -3267,11 +3267,11 @@ fn terrain_clearance(
     motion: [f64; 3],
     mounted: bool,
     tick: u64,
+    stationary_chase: impl FnOnce() -> bool,
 ) -> Option<(Vec<moddedmc_api::Pos>, usize)> {
     let planar = [motion[0], 0.0, motion[2]];
     let speed_squared = planar[0].powi(2) + planar[2].powi(2);
-    // The host does not expose horizontalCollision/isInWall for the stationary AI exception.
-    if !mounted && (speed_squared < 0.01 || !tick.is_multiple_of(3)) {
+    if !mounted && (!tick.is_multiple_of(3) || (speed_squared < 0.01 && !stationary_chase())) {
         return None;
     }
     let probe = if mounted && speed_squared > 0.0004 {
@@ -3300,15 +3300,46 @@ fn ordinary_terrain_clearance_respects_cadence_budget_and_floor() {
         max: [2.0, 70.0, 2.0],
         ..Default::default()
     };
-    assert!(terrain_clearance(body, [0.0; 3], false, 3).is_none());
-    assert!(terrain_clearance(body, [0.2, 0.0, 0.0], false, 2).is_none());
-    let (wild, budget) = terrain_clearance(body, [0.2, 0.0, 0.0], false, 3).unwrap();
+    assert!(terrain_clearance(body, [0.0; 3], false, 3, || false).is_none());
+    assert!(terrain_clearance(body, [0.2, 0.0, 0.0], false, 2, || false).is_none());
+    let (wild, budget) = terrain_clearance(body, [0.2, 0.0, 0.0], false, 3, || false).unwrap();
     assert_eq!(budget, 8);
-    let (ridden, budget) = terrain_clearance(body, [0.2, 0.0, 0.0], true, 2).unwrap();
+    let (ridden, budget) = terrain_clearance(body, [0.2, 0.0, 0.0], true, 2, || false).unwrap();
     assert_eq!(budget, 24);
     assert!(ridden.iter().all(|p| p.y >= 65));
     assert!(ridden.iter().any(|p| p.x == 3));
     assert!(!wild.iter().any(|p| p.x == 3));
+}
+
+#[test]
+fn stationary_terrain_clearance_requires_stuck_target_chase_and_cadence() {
+    let body = moddedmc_api::abi::EntityBody {
+        min: [-2.0, 64.0, -2.0],
+        max: [2.0, 70.0, 2.0],
+        ..Default::default()
+    };
+    assert!(terrain_clearance(body, [0.0; 3], false, 3, || false).is_none());
+    assert!(terrain_clearance(body, [0.0; 3], false, 2, || true).is_none());
+    let (cells, budget) = terrain_clearance(body, [0.0; 3], false, 3, || true).unwrap();
+    assert_eq!(budget, 8);
+    assert!(cells.iter().all(|p| p.y >= 65));
+    assert!(terrain_clearance(body, [0.0; 3], true, 2, || unreachable!()).is_some());
+}
+
+fn stationary_collision_chase(world: World<'_>, mob: Entity<'_>) -> bool {
+    if mob.horizontal_collision() != Some(true) && mob.in_wall() != Some(true) {
+        return false;
+    }
+    MOB_AI
+        .get()
+        .and_then(|ai| ai.target(mob))
+        .is_some_and(|id| {
+            ENTITIES.get().and_then(|entities| {
+                entities.with_entity(world, id, |target| {
+                    target.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
+                })
+            }) == Some(true)
+        })
 }
 
 fn bulldoze_cells(
@@ -3484,6 +3515,7 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
             view.motion,
             mounted,
             crate::visuals::display_tick(world),
+            || stationary_collision_chase(world, mob),
         )
     {
         clear_terrain_cells(world, cells, limit);

@@ -336,7 +336,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `mob_experience_reward(mob)`, `experience_orb_value(orb)` | Appended at offsets 200 and 208; table size 216. Read the vanilla mob experience reward and live orb value after the spawn grace period. |
 | | `arrow_lifecycle(reg, item, tick, before_impact)` | Append at offset 216; table size 224. Bind callbacks to a previously registered custom ammunition item. The tick callback receives the native arrow and its transient impacted flag, including embedded ticks; the impact callback receives the arrow and optional target before native hit side effects, and may discard the arrow by returning true. Handles are borrowed synchronously. SDK: `Effects::require_arrow_lifecycle()`. |
 | | `player_afterimage(world, entity, profile, origin, destination)` | Append at offset 224. Broadcast a transient player echo trail to its trackers and self. Profile 0 captures six ticks of motion, profile 1 interpolates five fixed echoes along the segment. Both fade over eight ticks. |
-| | `custom_explosion(source, position, power, destroy, immune_states, immune_count, protected, protected_count)` | Append at offset 232; table size 240. Native source-attributed explosion. Default block state IDs in the borrowed immune slice resist and survive the explosion; all other blocks have zero resistance. Listed entity IDs skip explosion damage but retain native knockback. The destroy flag chooses destroy or keep. Native explosion fire remains unsupported. |
+| | `custom_explosion(source, position, power, destroy, immune_states, immune_count, protected, protected_count)` | Append at offset 232; table size 240. Native source-attributed explosion. Default block state IDs in the borrowed immune slice resist and survive the explosion; all other blocks have zero resistance. Listed entity IDs skip explosion damage but retain native knockback. The destroy flag chooses destroy or keep. This original operation never ignites blocks. |
 | | `register_custom_effect(reg, id, category, color, modifiers, count, tick)` / `effect_instance(entity, id, out)` | Append at offsets 240/248; table size 256. Register a namespaced server-only effect during pre-world mod registration, with native effect stacking, amplifier-scaled attribute modifiers, duration, milk/removal and saved NBT. Category: 0 beneficial, 1 harmful, 2 neutral. Callback receives the active instance before decrement (duration -1 means infinite); false ends the effect. Existing add/remove/has and enumeration APIs accept registered ids; query works for vanilla and custom effects. No custom effect registry id or icon is sent to stock clients; normal colored particles and attribute updates still work. SDK: `Effects::require_custom_effects()`, `register_custom_effect`, `effect_instance`. |
 | | `emit_game_event(world, event, position, source)` | Append at offset 256; table size 264. Dispatch a vanilla game event through native listeners and plugin cancellation, with a loaded source entity ID in the same world or -1 for no source. False for unknown event, nonfinite position, invalid world or missing source. True means dispatch was requested, not that a listener accepted it. SDK: `Effects::require_game_events()`, `Effects::emit_game_event`, or `World::emit_game_event(event_id, pos, source)` using the same ABI field (no new table entries). The SDK position is `[f64; 3]` and source is `Option<i32>`. |
 | | `mob_sounds(reg, kind, ambient, hurt, death, step)` | Append at offset 264; table size 272. During registration, replace the four native sounds of a mob staged by the same mod with namespaced vanilla or resource-pack sound keys. An empty key suppresses that sound; omitting registration leaves carrier behavior unchanged. Native timing and the entity's silent flag still apply, including after reload. SDK: `Effects::require_mob_sounds()`, `mob_sounds`. |
@@ -370,6 +370,8 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | `moddedmc:container_transfer` v1 | `transfer(world, source, source_face, source_slot, expected, destination, destination_face, destination_slot, amount)` | Live exact-preimage transfer between supported vanilla inventories. The complete saved item, count and components must still match the source. Resolve double chests to physical slots, enforce sided slot rules and stack limits, and return the actual moved count (zero for stale, malformed, unsupported or contended participants). Use `containers::require_transfers()` in `Mod::start` to reject older hosts. No cross-file crash durability; no mod-owned block entity or player participant in this version. |
 | `moddedmc:player_item_transaction` v1 | `compare(world, player, slots, count, entity)` | Live all-or-nothing exact saved-stack replacement of 1–37 distinct physical player slots (0–35 and offhand 40), with an optional single custom block entity guarded by position, state, incarnation and complete NBT. Empty stack bytes denote an empty slot. Invalid/stale inputs, invalid slot, overstacked replacement, unavailable entity or contended player locks return false with no mutation. Use `player_transactions::require()` in `Mod::start`. The mod owns item accounting inside its opaque entity NBT; this is not a journal or cross-file crash-durable commit. |
 | `moddedmc:player_item_transaction` v1 appended | `compare_equipped(world, player, slots, count, entity)` | Same live transaction, with up to 41 distinct physical slots including armor 36–39. Changed nonempty armor replacements must fit the native equipment slot and have count one. Require the appended function with `Transactions::require_equipment()`; legacy compare remains available on the old prefix. |
+| `moddedmc:player_item_transaction` v1 appended | `compare_archive(world, player, slots, count, archive)` | Durable exact compare of 1–37 main/offhand slots and a registered saved-data archive's old/new bytes, using the archive transfer journal. Require `Transactions::require_archive_compare()`. The existing live compare functions retain their behavior. |
+| `moddedmc:equipped_archive_transaction` v1 | `compare(world, player, edit)` | Durable exact-preimage exchange between a registered saved-data archive and 1–41 distinct player slots, including armor and offhand. Uses `ArchiveItemEdit` with an optional selected-slot guard; selection changes, cursor edits and dropped-item edits are not supported. The archive replacement and complete player image share one journal decision, and recovery finishes an interrupted decision exactly once. Changed armor must satisfy the native equipment rules. A supported staged hand must match its expected stack and is mirrored after commit. Reject invalid or stale inputs, contention and unsupported callbacks before committing; a pending committed decision requires recovery. The caller owns item accounting in the opaque archive and must not separately write the replacement. Use the SDK's equipped archive transaction extension; the existing live compare operations are unchanged. |
 | `moddedmc:atomic_give` v1 | `give(world, player, stack)` | Insert an entire nonempty saved stack into a live player's inventory, or return false without changing any slots or dropping overflow, regardless of game mode. Merge matching item and components in selected-slot, offhand, then main-slot order, then fill empty main slots up to native limits. Reject contention, invalid input, wrong world and staged held-stack callbacks. Use `player_transactions::require_atomic_give()`. The caller must handle source debit separately; this is not a cross-file durable transfer. |
 | `moddedmc:atomic_give` v2 | `give_archive(world, player, stack, archive)` | Append to the complete v1 prefix. Use a registered saved-data key and exact present, nonempty owner preimage plus a different replacement (empty is a present value). The host computes the same all-or-nothing insertion as v1, and commits the archive debit and complete player pre/post images through the existing durable transfer journal. The caller accounts for the stack in its opaque owner format and must not perform a second debit. |
 | | `give_actor(world, player, stack, actor, uuid, payload)` | Same insertion with a native actor's exact UUID and nonempty opaque payload preimage plus a different replacement. The actor must persist the debit in that replacement; the host journals its entity record and the player image together. The caller must not separately remove the same item or overwrite the committed payload. Both v2 calls reject missing/nonpersistent owners, stale preimages, unavailable participants, staged hand or external menu checkpoints and insufficient capacity before committing. Once the durable decision is recorded, an incomplete apply requires restart recovery rather than returning false. Require v2 with `player_transactions::require_durable_give()`; v1 remains live-only for compatibility. |
@@ -382,6 +384,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `furnace_heat(world, position, boost, min_lit, out)` | Read (zero boost and min_lit) or synchronously advance a loaded vanilla furnace, smoker or blast furnace. Mutations outside the world's serial content tick callback return false. Returns kind (1/2/3), cooking progress, total, remaining lit time and lit duration. With positive total, advance at most to total minus one, never reduce existing progress, raise remaining lit time and duration if below min_lit, update the lit block state and mark the entity dirty. `reached_end` is true only if this operation advances to total minus one. Never completes a recipe or loads chunks. Require the appended field with `Containers::require_furnace_heat`. |
 | `moddedmc:item_input` v1 | `add(reg, block, receive)` | Register an item input for a content block staged by the same mod. Hoppers and droppers offer one item as saved stack NBT with the current block state and the receiving face. Return 1 to accept or 0 to keep the item in the sender. A simulation must leave the receiver unchanged. |
 | | `add_output(reg, block, slots, take)` | Appended at byte 16; table size 24 on 64-bit hosts. Register 1–256 logical slots of a staged content block for hopper extraction. The callback receives the current state, face, slot, and expected one-item stack NBT; empty expected means read-only peek. Otherwise atomically remove the matching item or return false. On success send one saved item through the sink. A hopper checks available space and plugin cancellation before requesting removal. The Rust SDK's `register_outputs` registers one shared callback for multiple blocks with individual slot counts, using the existing ABI. |
+| | `add_output_candidates(reg, block, candidates)` | Appended at byte 24. After registering a fixed output, optionally let hoppers enumerate occupied physical slot IDs before peeking. Emit IDs below 262,144 as sink keys with empty payloads. The host sorts and deduplicates them. Enumeration is read-only and does not replace the guarded take callback. Older hosts and `moddedmc:containers` keep the fixed output slots. The Rust SDK exposes `require_output_candidates` and `register_output_candidates`. |
 | `moddedmc:block_displays` v1 | `spawn(world, state, display)`, `update`, `set_state`, `remove` | Block displays that are never saved, for blocks that aren't in the world (a moving contraption). The display gives the position, the model translation, a left rotation quaternion, per-axis scale, the transformation blend in ticks (`interpolation_duration`, restarted on each update), the position interpolation (`teleport_duration`) and a brightness override. Content states use their baked model on stock clients. When a placed block hides its carrier under a static display, the host can assign a separate baked carrier for the moving display. |
 | `moddedmc:block_displays` v1 extension | `enable_use(world, id)`, `next_click(world, id)` | Enable bounded transient use events for a live display. Each event contains a server-calculated ray clipped by world blocks, entities and the player's block reach, plus the player's position at the time of use. The owning mod must check the hit against its current local geometry before changing state. A display's queue is removed with the display. The SDK checks the appended fields on older hosts. |
 | `moddedmc:item_stacks` v1 | `entity_stack`, `set_entity_stack` | Read an item entity's stack, or replace it; an empty stack discards the entity. Stacks are vanilla saved `ItemStack` NBT (`id`, `count`, `components`) as Java named-root binary, at most 64 KiB, so mods can keep them in their own block entity data. |
@@ -437,6 +440,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `step_controlled_projectile_contact` | Byte 512. Opt-in native actor admission in addition to living targets; exact nearest target ID, published region index (or -1), multiplier, hit position and terrain block/border. With the block-impact flag, dispatch native block projectile behavior and the ProjectileLand game event without the carrier's own damage or removal. Requires `MobsExtension::ControlledProjectileContact`; previous sweeps remain living-only. |
 | | `on_death_tick` | Byte 520. Register one callback per logical mob kind, called synchronously with the native death animation counter (starting at 1), before removal. Independent of the immediate death callback. Requires `MobsExtension::DeathTicks`. |
 | | `take_riding_jump(mob, rider)` | Byte 528. Consume the latest horse-style released jump charge (0–100) from the mob's current first player passenger, within two player ticks of receipt. Returns -1 when absent, stale or invalid; zero is a valid charge. Requires `MobsExtension::RidingJump` (size 536 bytes). The owning mod checks eligibility and applies its own movement. |
+| | `set_ground_side_dismount(mob)` | Byte 536, size 544. Select the native horse-style dismount search for a registered mod mob. At dismount, scan the rider's main-arm side then the other side, using live widths, yaw, vehicle bounds, passenger poses and floor/collision checks; fall back to the vehicle position. Setting custom dismount offsets replaces this policy. Requires `MobsExtension::GroundSideDismount`. |
 | | `age(entity, out)`, `set_age(entity, ticks)` | Bytes 400 and 408. Native ageable carrier's signed growth age: negative is baby, zero is adult ready to breed, positive is cooldown. Setting age updates native baby metadata and hitbox; unsupported carriers reject the operation. Custom adult dimensions follow carrier baby proportions and the SCALE attribute. |
 | | `love_ticks(entity, out)`, `set_love_ticks(entity, ticks)` | Bytes 416 and 424. Native animal love timer; positive means in love, zero clears the timer and breeder credit. Negative ticks and positive ticks for nonzero age are rejected. Direct state update, without player attribution, item consumption or enter-love event. |
 | | `is_breeding_food(entity, item)` | Byte 432. Checks the carrier animal's native food predicate for the registered item ID, without consuming it. Unknown items and unsupported carriers return false. Require `MobsExtension::AgeAndBreeding` for all five operations; table size 440 bytes. |
@@ -1114,6 +1118,20 @@ logical slot, cursor debit and absence of overflow/drops. Rejected
 persistence rolls back the complete click. No conversion is allowed
 without a durable player checkpoint.
 
+The journal replacement extension appends `replace_journaled` (offset 168,
+176-byte table). Require it with `Managed::require_journal_replacement()`.
+`Managed::replace_journaled` accepts regular saved stacks or wide logical
+stacks (with one capacity per slot), plus an exact owned archive edit and/or
+a loaded cell edit. The host validates the proposed view, fences and flushes
+the cell preimage, journals the complete backing preimages and replacements,
+and settles the decision before publishing the new view. Recovery reapplies
+only missing after-images before any player is admitted. The mod is
+responsible for item accounting and for deriving the projection from its
+backing records. At least one durable participant must change. The existing
+`mutate`, `mutate_infinite` and `mutate_wide` callback operations retain
+their semantics; an arbitrary callback does not declare its persistent
+participants, so use the new entry for cross-owner crash atomicity.
+
 Negotiated companions receive a read-only play payload on
 `moddedmc:player_actions`: version 1, opcode 32, one unsigned screen id,
 one unsigned slot count (9 through 54, multiple of nine), then that many
@@ -1267,10 +1285,16 @@ reuses the same UUID and record rather than generating another entity. Once
 published, the item follows ordinary world-entity persistence rules.
 Full-inventory closes still retain the cursor rather than spilling an unjournaled
 entity. `ManagedChange::commit_external` retains its live compare-and-write
-semantics, not this saved-data crash guarantee; it cannot commit world drops.
-External block/entity storage and cancellable external spawn hooks require their
-own durable participant protocol. Checkpoints require persistent player data
-and the server's shared save root.
+semantics and cannot commit world drops. On a persistent player in the shared
+save root, a successful callback that has not already acknowledged a combined
+durable transfer journals the exact player inventory and cursor before the
+host publishes the click. Recovery settles that player image exactly once,
+without calling the mod again. The boolean callback does not identify a
+durable backing participant: a crash during the callback or before the
+player decision is recorded, or a separately lost backing record, can still
+split item ownership. Full cross-owner durability requires an acknowledged
+combined transaction. Independent save roots and nonpersistent players
+retain the legacy behavior.
 
 The host's internal transfer journal extends the same save-global archive with
 checksummed, bounded exact before/after images of persistent player UUIDs,
@@ -1381,6 +1405,13 @@ represented. Unchanged slots may guard carrier identity. The host persists the
 decision before applying the live changes, rejects contention and stale
 preimages, and fails closed if a committed decision requires recovery.
 The mod remains responsible for accounting within its opaque archive.
+For plain player-slot transfers, `Transactions::compare_archive` offers the
+same durable protocol with the original main/offhand slot limits. Supply the
+actual registered archive key and complete pre/post images; do not separately
+write that archive. The host cannot journal arbitrary caller-owned memory or
+files from the legacy slot-only compare signature. Such mods must move their
+durable inventory into registered saved data (or use the actor transfer
+interface for native actors) and submit both owners in one call.
 Version 2 (`player_transactions::require_archive_cell_transfers`) adds
 a complete loaded block cell transition alongside the archive and player.
 Compare the existing state, incarnation and full custom entity NBT (or
@@ -1804,6 +1835,11 @@ at startup when the corresponding group is mandatory.
   damage and knockback; false leaves normal explosion behavior. Any registered
   callback may veto, and a panic defaults to false. Mods can select individual
   stacks by their components; ordinary item damage and pickup are unaffected.
+- `entity_horizontal_collision(EntityRef) -> i32` (byte 632) reads the native
+  horizontal movement collision flag. `entity_in_wall(EntityRef) -> i32` (byte 640)
+  reads the native suffocating wall overlap. Both return 1 for true, 0 for false,
+  and -1 for unknown; the table size is 648 bytes. SDK `Entity::horizontal_collision()`
+  and `Entity::in_wall()` return `None` on older hosts or unknown results.
 - `Entity::attribute_value(id)` reads the computed living attribute, including
   modifiers. Invalid IDs and nonliving entities return `None`.
 - `Entity::ticks_frozen()` and `Entity::set_ticks_frozen(ticks)` read and write
@@ -2056,6 +2092,8 @@ interface; a provider must publish the query/transfer callbacks.
 `moddedmc:archive_item_transfer` v4 appends `compare_with_delay(world, player, edit, allow_finite_delay)` after the complete v3 prefix. Require it with `player_transactions::require_magnet_transfers()`. False preserves ordinary pickup-delay admission; true permits a finite positive delay for the dropped-item participant. The vanilla never-pickup sentinel (32767) is rejected in either case. The host checks the exact saved pickup delay under the entity checkpoint fence; UUID, stack preimage, conservation and journal semantics are unchanged. The caller decides when thrower-specific or mod-defined pickup restrictions prohibit collection.
 
 `moddedmc:effects` v1 appends `absorb_experience_orb(orb, expected_value)` after `ignite_at`. Require it with `Effects::require_orb_absorption()`. The expected value must be positive and match `experience_orb_value` (including its spawn grace period). True means the native removal claim succeeded and the orb was discarded without awarding player XP; false means the value was not consumed. A stale, unloaded, already removed or competing pickup fails closed. Only credit the mod-side counter after a true result; this operation is not a crash-durable transaction with mod storage.
+
+`moddedmc:effects` v1 appends `custom_explosion_with_fire(source, position, power, destroy, fire, immune_states, immune_count, protected, protected_count)` at byte 328 (table size 336) on 64-bit hosts. It has the same resistance, source and damage exclusions as `custom_explosion`, and independently enables native explosion fire after block interaction. Require `Effects::require_custom_explosion_fire()`; the SDK returns None when the field is absent. The old operation retains its original fire-disabled behavior.
 
 ### Native block loot transforms
 

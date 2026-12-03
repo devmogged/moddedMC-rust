@@ -9,6 +9,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RiderSeatsTest {
     @Test
+    void beamCameraUsesSyncedStateEvenWhenAnimationDiffers() {
+        assertTrue(DragonCamera.beaming(new RiderSeats.CameraRig("raevyx", "animation.raevyx.hurt", 0, null, 0, true)));
+        assertFalse(DragonCamera.beaming(new RiderSeats.CameraRig("raevyx", "animation.raevyx.lightning_beaming", 0, null, 0, false)));
+        assertFalse(DragonCamera.beaming(new RiderSeats.CameraRig("cindervane", "", 0, null, 0, true)));
+        assertFalse(DragonCamera.beaming(null));
+    }
+    @Test
     void sampledOffsetFollowsNewMountYawWithoutChangingHeight() {
         Vec3 local = RiderSeats.toLocal(new Vec3(2, 3, 0), 90);
         assertEquals(0, local.x, 1e-6);

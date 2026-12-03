@@ -9,7 +9,7 @@ use crate::{
 };
 use moddedmc_api::{
     content::World,
-    entities::{Entity, EntityChange, EntityView, SET_MOTION},
+    entities::{Entity, EntityChange, EntityView, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW},
 };
 use std::{
     collections::HashMap,
@@ -113,6 +113,17 @@ fn turned(from: Point, toward: Point, max_degrees: f64) -> Point {
     let d = (b - a + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
     let angle = a + d.clamp(-max_degrees.to_radians(), max_degrees.to_radians());
     [angle.cos(), 0.0, angle.sin()]
+}
+
+// DragonCombatAim.applyFacing/flightYaw: the shot owns the head and pitch,
+// while the torso approaches the same heading at six degrees per tick.
+fn breath_facing(yaw: f32, direction: Point) -> (f32, f32, f32) {
+    let head = (-direction[0]).atan2(direction[2]).to_degrees() as f32;
+    let pitch = (-direction[1])
+        .atan2(direction[0].hypot(direction[2]))
+        .to_degrees() as f32;
+    let delta = (head - yaw + 180.0).rem_euclid(360.0) - 180.0;
+    (yaw + delta.clamp(-6.0, 6.0), head, pitch)
 }
 
 fn high_above_floor(world: World<'_>, at: Point) -> bool {
@@ -237,6 +248,51 @@ impl Flight {
             !matches!(self.phase, Phase::BitePass | Phase::Egress),
             false,
         );
+    }
+    fn steer_breath(
+        &mut self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        view: EntityView,
+        direction: Point,
+    ) {
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+        }
+        if let Some(mobs) = MOBS.get() {
+            mobs.set_no_gravity(mob, true);
+        }
+        let (motion, clear) = self.route.map_or(([0.0; 3], false), |destination| {
+            shared::route_motion(
+                world,
+                mob,
+                view,
+                destination,
+                self.route_speed * shared::flight_speed(mob, "ignivorus", SPEED),
+                false,
+                false,
+            )
+        });
+        self.blocked = !clear;
+        let (yaw, head_yaw, pitch) = breath_facing(view.yaw, direction);
+        // The movement executor only turns the body when moving horizontally;
+        // applyFacing also turns it when the dragon is nearly stationary.
+        let yaw = if motion[0].hypot(motion[2]) > 0.01 || view.motion[0].hypot(view.motion[2]) < 0.1
+        {
+            yaw
+        } else {
+            view.yaw
+        };
+        mob.reset_fall_distance();
+        mob.change(&EntityChange {
+            mask: SET_MOTION | SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
+            motion,
+            yaw,
+            body_yaw: yaw,
+            head_yaw,
+            ..Default::default()
+        });
+        mob.set_pitch(pitch);
     }
     fn egress(&mut self, world: World<'_>, mob: Entity<'_>, view: EntityView, feet: Point) {
         self.phase(Phase::Egress);
@@ -599,14 +655,21 @@ fn tick_flight(
                     let look = (view.motion[0].hypot(view.motion[2]) * 16.0).clamp(16.0, 32.0);
                     let delta = sub(predicted(3.0), view.position);
                     let h = delta[0].hypot(delta[2]);
+                    let shot_heading = s.breath_visual_direction.map_or(heading, |direction| {
+                        if direction[0].hypot(direction[2]) > 0.001 {
+                            horizontal(direction, heading)
+                        } else {
+                            heading
+                        }
+                    });
                     let course = turned(
                         heading,
                         horizontal(
                             add(
-                                scale(toward, look.max(h)),
-                                scale(lateral(toward), 6.0 * f.side),
+                                scale(shot_heading, look.max(h)),
+                                scale(lateral(shot_heading), 6.0 * f.side),
                             ),
-                            toward,
+                            shot_heading,
                         ),
                         36.0,
                     );
@@ -660,7 +723,13 @@ fn tick_flight(
             }
             _ => unreachable!(),
         }
-        f.steer(world, mob, view, visible.then_some(feet));
+        if f.phase == Phase::BreathPass
+            && let Some(direction) = s.breath_visual_direction
+        {
+            f.steer_breath(world, mob, view, direction);
+        } else {
+            f.steer(world, mob, view, visible.then_some(feet));
+        }
         return if s.attack.is_some() {
             Tick::AdvanceAttack
         } else {
@@ -829,13 +898,29 @@ fn tick_flight(
             _ => {}
         }
     }
-    f.steer(world, mob, view, visible.then_some(feet));
+    if f.phase == Phase::BreathPass
+        && let Some(direction) = s.breath_visual_direction
+    {
+        f.steer_breath(world, mob, view, direction);
+    } else {
+        f.steer(world, mob, view, visible.then_some(feet));
+    }
     Tick::Moved
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn breath_pass_head_and_pitch_follow_shot_while_body_turns_six_degrees() {
+        let direction = super::super::look_direction(-170.0, 35.0);
+        let (body, head, pitch) = breath_facing(175.0, direction);
+        assert!((body - 181.0).abs() < 1e-4);
+        assert!((head + 170.0).abs() < 1e-4);
+        assert!((pitch - 35.0).abs() < 1e-4);
+        let (body, _, _) = breath_facing(-173.0, direction);
+        assert!((body + 170.0).abs() < 1e-4);
+    }
     #[test]
     fn java_takeoff_and_maneuver_windows_do_not_expire_early() {
         let mut f = Flight {

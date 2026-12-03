@@ -39,6 +39,7 @@ enum Rule {
     Bearing,
     /// BeltBlock removes a pulley's shaft.
     Belt,
+    SequencedGearshift,
     /// DeployerBlock switches mode from its front half, otherwise turns.
     Deployer,
     Fail,
@@ -160,6 +161,7 @@ fn rule(block: &str) -> Option<Rule> {
             Rule::Bearing
         }
         "create:belt" => Rule::Belt,
+        crate::sequenced_gearshift::ID => Rule::SequencedGearshift,
         "create:deployer" => Rule::Deployer,
         "create:andesite_casing"
         | "create:brass_casing"
@@ -380,6 +382,11 @@ pub(crate) fn use_on_block(context: &UseOnBlock<'_>, states: &StateIds) -> Optio
         Rule::Opposite => {
             if let Some(facing) = state.direction("facing") {
                 state.set_direction("facing", facing ^ 1);
+            }
+        }
+        Rule::SequencedGearshift if face_axis(face) != Y => {
+            if state.axis("axis") != Some(face_axis(face)) {
+                state.cycle_bool("vertical");
             }
         }
         _ => default_rotation(content, &mut state, face),

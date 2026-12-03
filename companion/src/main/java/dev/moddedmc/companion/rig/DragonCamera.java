@@ -34,9 +34,9 @@ public final class DragonCamera {
     }
 
     private static CameraType previousPerspective;
-    private static boolean beaming(RiderSeats.CameraRig rig) {
+    static boolean beaming(RiderSeats.CameraRig rig) {
         return rig != null && rig.species().equals("raevyx")
-                && rig.clip().endsWith(".lightning_beaming");
+                && rig.beaming();
     }
 
     public static void register() {
@@ -115,8 +115,9 @@ public final class DragonCamera {
             Vec3 delta = new Vec3(mount.getX() - mount.xo, mount.getY() - mount.yo, mount.getZ() - mount.zo);
             double speed = Math.max(velocity.length(), delta.length());
             double downward = Math.max(-velocity.y, -delta.y);
-            float intensity = (float) (Math.clamp((speed - 1.55) / 2.45, 0, 1)
-                    * Math.clamp((downward - .45) / .9, 0, 1)
+            double speedFactor = Math.clamp((speed - 1.55) / 2.45, 0, 1);
+            double diveFactor = speedFactor * Math.clamp((downward - .45) / .9, 0, 1);
+            float intensity = (float) (Math.max(diveFactor, speedFactor * rig.diveHold() / 60.0)
                     * Minecraft.getInstance().options.screenEffectScale().get());
             float fast = (mount.tickCount + partial) * 2.85f;
             float flutter = (mount.tickCount + partial) * 5.40f;

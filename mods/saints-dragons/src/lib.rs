@@ -155,6 +155,7 @@ impl Mod for SaintsDragons {
         content.require_extension(WorldExtension::PlayingJukebox)?;
         content.require_extension(WorldExtension::MonsterSpawnDark)?;
         content.require_extension(WorldExtension::RawBrightness)?;
+        content.require_extension(WorldExtension::FaceSturdy)?;
         content.require_extension(WorldExtension::DescribeState)?;
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::BlockEntities)?;
@@ -173,7 +174,7 @@ impl Mod for SaintsDragons {
         effects.require_entity_audio()?;
         effects.require_effect_flags()?;
         effects.require_arrow_lifecycle()?;
-        effects.require_custom_explosion()?;
+        effects.require_custom_explosion_fire()?;
         let _ = EFFECTS.set(effects);
         let commands = commands::require()?;
         commands.require_selectors()?;
@@ -244,6 +245,7 @@ impl Mod for SaintsDragons {
         mobs.require_extension(MobsExtension::LogicalBreeding)?;
         mobs.require_extension(MobsExtension::OffspringInitialization)?;
         mobs.require_extension(MobsExtension::RidingJump)?;
+        mobs.require_extension(MobsExtension::GroundSideDismount)?;
         let _ = MOBS.set(mobs);
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;

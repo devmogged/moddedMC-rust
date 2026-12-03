@@ -653,7 +653,9 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, on_item_loss), 608);
         assert_eq!(offset_of!(EntitiesV1, player_activity), 616);
         assert_eq!(offset_of!(EntitiesV1, on_item_explosion_immunity), 624);
-        assert_eq!(size_of::<EntitiesV1>(), 632);
+        assert_eq!(offset_of!(EntitiesV1, entity_horizontal_collision), 632);
+        assert_eq!(offset_of!(EntitiesV1, entity_in_wall), 640);
+        assert_eq!(size_of::<EntitiesV1>(), 648);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -1786,6 +1788,10 @@ pub struct EntitiesV1 {
     pub player_activity: unsafe extern "C" fn(EntityRef, *mut PlayerActivity) -> bool,
     /// True skips both explosion damage and knockback for the dropped stack.
     pub on_item_explosion_immunity: unsafe extern "C" fn(Reg, ItemExplosionImmunityFn) -> i32,
+    /// Native horizontal collision flag: 1 true, 0 false, -1 unknown.
+    pub entity_horizontal_collision: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Native suffocating wall overlap: 1 true, 0 false, -1 unknown.
+    pub entity_in_wall: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]
@@ -2344,6 +2350,18 @@ pub struct EffectsV1 {
     pub ignite_at: unsafe extern "C" fn(WorldRef, Pos, f32) -> bool,
     /// Consume an eligible orb of the expected XP value exactly once.
     pub absorb_experience_orb: unsafe extern "C" fn(EntityRef, u32) -> bool,
+    /// Custom explosion with an independent native fire flag.
+    pub custom_explosion_with_fire: unsafe extern "C" fn(
+        EntityRef,
+        Vec3,
+        f32,
+        bool,
+        bool,
+        *const u32,
+        usize,
+        *const i32,
+        usize,
+    ) -> bool,
 }
 
 #[repr(C)]
@@ -2443,7 +2461,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, absorb_experience_orb),
         projectile_prefix + 5 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 6 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, custom_explosion_with_fire),
+        projectile_prefix + 6 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 7 * pointer);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
@@ -2908,6 +2930,17 @@ pub struct ItemTransferHooksV1 {
 
 pub const ARCHIVE_ITEM_TRANSFER: &str = "moddedmc:archive_item_transfer";
 
+pub const EQUIPPED_ARCHIVE_TRANSACTION: &str = "moddedmc:equipped_archive_transaction";
+
+/// Owner-aware equipped slot compare; the archive and complete player image
+/// share one durable decision. The request contains 1..=41 slots and may
+/// guard selection, but cannot change selection, cursor or a dropped item.
+#[repr(C)]
+pub struct EquippedArchiveTransactionV1 {
+    pub size: usize,
+    pub compare: unsafe extern "C" fn(WorldRef, EntityRef, *const ArchiveItemEdit) -> bool,
+}
+
 #[repr(C)]
 pub struct StackCompare {
     pub expected: Str,
@@ -3037,6 +3070,14 @@ pub struct PlayerItemTransactionV1 {
         slots: *const PlayerSlotEdit,
         count: usize,
         entity: *const ContentEntityEdit,
+    ) -> bool,
+    /// Durable plain-slot compare with an explicit registered archive owner.
+    pub compare_archive: unsafe extern "C" fn(
+        world: WorldRef,
+        player: EntityRef,
+        slots: *const PlayerSlotEdit,
+        count: usize,
+        archive: *const OutputArchiveEdit,
     ) -> bool,
 }
 
@@ -3310,6 +3351,13 @@ pub type ItemOutputFn = unsafe extern "C" fn(
     out: Sink,
 ) -> bool;
 
+/// Emit each occupied output slot ID as the sink key with an empty payload.
+pub type ItemOutputCandidatesFn =
+    unsafe extern "C" fn(world: WorldRef, position: Pos, state: u32, face: u8, out: Sink);
+
+/// Sparse slot IDs are bounded to keep one enumeration below 1 MiB.
+pub const MAX_SPARSE_ITEM_OUTPUT_SLOTS: u32 = 1 << 18;
+
 #[repr(C)]
 pub struct ItemInputV1 {
     pub size: usize,
@@ -3317,6 +3365,8 @@ pub struct ItemInputV1 {
     pub add: unsafe extern "C" fn(reg: Reg, block: Str, receive: ItemInputFn) -> i32,
     pub add_output:
         unsafe extern "C" fn(reg: Reg, block: Str, slots: u32, take: ItemOutputFn) -> i32,
+    pub add_output_candidates:
+        unsafe extern "C" fn(reg: Reg, block: Str, candidates: ItemOutputCandidatesFn) -> i32,
 }
 
 pub const TAGS: &str = "moddedmc:tags";
@@ -3632,6 +3682,8 @@ pub struct MobsV1 {
     /// Consume a fresh released jump charge (0..=100) from the mob's first player rider.
     /// Returns -1 when unavailable.
     pub take_riding_jump: unsafe extern "C" fn(EntityRef, EntityRef) -> i32,
+    /// Select native ground-side dismount search using the live passenger and vehicle bounds.
+    pub set_ground_side_dismount: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
 #[repr(C)]
@@ -4006,8 +4058,12 @@ mod mobs_layout {
             offset_of!(MobsV1, on_death_tick) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, set_ground_side_dismount),
             offset_of!(MobsV1, take_riding_jump) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, set_ground_side_dismount) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
@@ -4621,6 +4677,28 @@ pub struct InventoryMenuV1Conversion {
     ) -> bool,
 }
 
+/// Explicit persistent participants for a managed inventory replacement.
+/// A null limits pointer selects regular stacks; a non-null pointer selects
+/// wide stacks with one logical capacity per slot.
+#[repr(C)]
+pub struct InventoryMenuReplacement {
+    pub world: WorldRef,
+    pub kind: u64,
+    pub inventory: u64,
+    pub stacks: *const Str,
+    pub access: *const u8,
+    pub count: usize,
+    pub limits: *const u32,
+    pub archive: *const OutputArchiveEdit,
+    pub cell: *const OutputCellEdit,
+}
+
+#[repr(C)]
+pub struct InventoryMenuV1JournalReplacement {
+    pub base: InventoryMenuV1Conversion,
+    pub replace_journaled: unsafe extern "C" fn(*const InventoryMenuReplacement) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {
@@ -4661,6 +4739,11 @@ fn inventory_menu_v1_managed_layout() {
         size_of::<InventoryMenuV1Capacity>()
     );
     assert_eq!(size_of::<InventoryMenuV1Conversion>(), 168);
+    assert_eq!(
+        offset_of!(InventoryMenuV1JournalReplacement, replace_journaled),
+        168
+    );
+    assert_eq!(size_of::<InventoryMenuV1JournalReplacement>(), 176);
     assert_eq!(
         offset_of!(InventoryMenuManagedChange, context),
         size_of::<InventoryMenuChange>()

@@ -203,6 +203,7 @@ impl BlockMovementChecks {
             || matches!(
                 entry.name.as_str(),
                 BELT | sticker::ID
+                    | crate::sequenced_gearshift::ID
                     | crate::desk_bell::ID
                     | crate::elevator::CONTACT
                     | drill::ID
@@ -1011,7 +1012,10 @@ impl Blocks {
                     entry.name.as_str(),
                     PIPE | GLASS_PIPE | ENCASED_PIPE | PUMP | smart_pipe::ID | valve::ID
                 )
-                || entry.name == saw::ID
+                || matches!(
+                    entry.name.as_str(),
+                    saw::ID | crate::sequenced_gearshift::ID
+                )
                 || chassis::is_chassis(&entry.name)
                 || bogey::is_bogey(&entry.name)
                 || kinetics.brackets.contains(position)
@@ -1029,6 +1033,19 @@ impl Blocks {
                     // Valve ticks run before bearing assembly and the block-entity flush.
                     if let Some(pointer) = kinetics.get(position).and_then(|be| be.valve) {
                         data.insert("Pointer".into(), fastnbt::to_value(pointer).ok()?);
+                    }
+                }
+                if entry.name == crate::sequenced_gearshift::ID {
+                    for field in ["Speed", "Source", "Network", "Sequence"] {
+                        data.remove(field);
+                    }
+                    if let Some(program) =
+                        kinetics.get(position).and_then(|be| be.gearshift.as_ref())
+                    {
+                        data.insert(
+                            "SequenceProgram".into(),
+                            fastnbt::to_value(program.as_ref()).ok()?,
+                        );
                     }
                 }
                 block.nbt = Some(data);
@@ -1354,6 +1371,7 @@ impl Blocks {
                     crate::redstone_link::ID => world.set_entity(update.position, &saved),
                     crate::creative_crate::ID => world.set_entity(update.position, &saved),
                     crate::depot::ID => world.set_entity(update.position, &saved),
+                    crate::sequenced_gearshift::ID => world.set_entity(update.position, &saved),
                     name if crate::toolbox::blocks().any(|id| id == name) => {
                         world.set_entity(update.position, &saved)
                     }
@@ -1508,6 +1526,13 @@ pub struct ContraptionDisplays {
             [i32; 3],
             crate::encased_cogwheel::Cogwheel,
             crate::encased_cogwheel::Parts,
+        )>,
+    >,
+    gearshifts: Option<
+        Vec<(
+            [i32; 3],
+            crate::sequenced_gearshift::Gearshift,
+            crate::sequenced_gearshift::ShaftHalves,
         )>,
     >,
     windmill_timing: Option<WindmillDisplayTiming>,
@@ -1902,6 +1927,11 @@ impl ContraptionDisplays {
         if let Some(cogs) = self.encased_cogwheels.take() {
             for (_, _, mut parts) in cogs {
                 parts.clear(world);
+            }
+        }
+        if let Some(gearshifts) = self.gearshifts.take() {
+            for (_, _, mut shafts) in gearshifts {
+                shafts.clear(world);
             }
         }
         if let Some(belts) = self.belts.take() {
@@ -2300,6 +2330,36 @@ impl ContraptionDisplays {
                     interpolation: 1,
                 },
                 0.0,
+                |shown| transform.item_display(shown, translation),
+            );
+        }
+        let gearshifts = self.gearshifts.get_or_insert_with(|| {
+            blocks
+                .block_list
+                .iter()
+                .filter_map(|block| {
+                    let gear = crate::sequenced_gearshift::from_palette(
+                        blocks.palette.get(block.palette_index())?,
+                    )?;
+                    Some((
+                        block.local_pos(),
+                        gear,
+                        crate::sequenced_gearshift::ShaftHalves::default(),
+                    ))
+                })
+                .collect()
+        });
+        for (pos, gear, shafts) in gearshifts {
+            shafts.show_mounted(
+                world,
+                *gear,
+                ItemDisplay {
+                    position: pos.map(|coord| f64::from(coord) + 0.5),
+                    rotation: [0.0, 0.0, 0.0, 1.0],
+                    scale: 1.0,
+                    context: 0,
+                    interpolation,
+                },
                 |shown| transform.item_display(shown, translation),
             );
         }
@@ -2762,6 +2822,29 @@ impl StructureTransform {
         }
         if let Some(cog) = crate::encased_cogwheel::transform(entry, self) {
             return cog;
+        }
+        if entry.name == crate::sequenced_gearshift::ID && self.axis != 1 {
+            if turns % 2 == 1 {
+                let same_axis = rotated
+                    .properties
+                    .get("axis")
+                    .is_some_and(|axis| axis == AXES[usize::from(self.axis)]);
+                let vertical = rotated
+                    .properties
+                    .get("vertical")
+                    .is_some_and(|value| value == "true");
+                if !same_axis || vertical {
+                    rotated
+                        .properties
+                        .insert("vertical".into(), (!vertical).to_string());
+                    if vertical && same_axis {
+                        rotated
+                            .properties
+                            .insert("axis".into(), AXES[usize::from(self.axis ^ 2)].into());
+                    }
+                }
+            }
+            return rotated;
         }
         if matches!(entry.name.as_str(), PIPE | ENCASED_PIPE) {
             for (face, direction) in DIRECTIONS.into_iter().enumerate() {

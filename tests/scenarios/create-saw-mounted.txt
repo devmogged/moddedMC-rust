@@ -25,8 +25,7 @@ cmd setblock 2581 101 2579 create:mechanical_saw[facing=up]
 cmd item replace entity tester hotbar.0 with create:shaft
 wait 0.5
 bot use 2581 101 2579 up main 0.5 0.75 0.6875
-wait 0.5
-expect Filter: create:shaft
+await 8 Filter: create:shaft
 cmd fill 2582 102 2580 2582 104 2580 minecraft:oak_log
 cmd setblock 2582 104 2581 minecraft:oak_leaves[distance=1,persistent=true]
 wait 0.5

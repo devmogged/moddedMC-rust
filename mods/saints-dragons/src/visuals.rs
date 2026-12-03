@@ -62,6 +62,10 @@ struct Rig {
     sneak_descends: bool,
     hidden: bool,
     equipment: u8,
+    pitch_key: Option<bool>,
+    dive_hold: Option<u8>,
+    bank: Option<[f32; 2]>,
+    beaming: bool,
 }
 
 struct Pose {
@@ -265,6 +269,10 @@ struct RigLink {
     mount: i32,
     sneak_descends: bool,
     dying: bool,
+    pitch_key: Option<bool>,
+    dive_hold: Option<u8>,
+    bank: Option<[f32; 2]>,
+    beaming: bool,
 }
 
 fn body_stack(
@@ -303,6 +311,31 @@ fn body_stack(
             Value::Int(i32::from(equipment)),
         ),
     ]);
+    if let Some(requested) = link.pitch_key {
+        custom.insert(
+            "moddedmc:rig_pitch_key".to_owned(),
+            Value::Byte(i8::from(requested)),
+        );
+    }
+    if let Some(hold) = link.dive_hold {
+        custom.insert(
+            "moddedmc:rig_dive_hold".to_owned(),
+            Value::Int(i32::from(hold)),
+        );
+    }
+    if let Some([previous, current]) = link.bank {
+        custom.insert(
+            "moddedmc:rig_bank_previous".to_owned(),
+            Value::Float(previous),
+        );
+        custom.insert("moddedmc:rig_bank".to_owned(), Value::Float(current));
+    }
+    if name == "raevyx" {
+        custom.insert(
+            "moddedmc:rig_beaming".to_owned(),
+            Value::Byte(i8::from(link.beaming)),
+        );
+    }
     if let Some(texture) = appearance.texture(species) {
         custom.insert("moddedmc:rig_texture".to_owned(), Value::String(texture));
     }
@@ -666,6 +699,11 @@ fn draw(
         mount: mount_id,
         sneak_descends,
         dying: false,
+        pitch_key: (species == "raevyx").then(|| crate::combat_raevyx::rider_key_pitch(mob)),
+        bank: (species == "raevyx").then(|| crate::combat::raevyx_bank_sample(mob)),
+        beaming: species == "raevyx" && crate::combat_raevyx::beaming(mob),
+        dive_hold: (species == "raevyx")
+            .then(|| crate::rider_flight::dive_hold(mob.id(), tick_count())),
     };
     let hidden = species == "nulljaw" && crate::combat_nulljaw::cloaked(mob);
     let equipment = if matches!(species, "cindervane" | "atroxiia" | "stegonaut") {
@@ -704,6 +742,10 @@ fn draw(
                 || rig.mount_id != mount_id
                 || rig.sneak_descends != sneak_descends
                 || rig.equipment != equipment
+                || rig.pitch_key != link.pitch_key
+                || rig.dive_hold != link.dive_hold
+                || rig.bank != link.bank
+                || rig.beaming != link.beaming
                 || rig.hidden != hidden)
                 && displays.set_item(
                     world,
@@ -718,6 +760,10 @@ fn draw(
                 rig.sneak_descends = sneak_descends;
                 rig.hidden = hidden;
                 rig.equipment = equipment;
+                rig.pitch_key = link.pitch_key;
+                rig.dive_hold = link.dive_hold;
+                rig.bank = link.bank;
+                rig.beaming = link.beaming;
             }
             if species_changed {
                 // A juvenile Cindervane has one display; its adult has five.
@@ -757,6 +803,10 @@ fn draw(
                                 rig.sneak_descends = sneak_descends;
                                 rig.hidden = hidden;
                                 rig.equipment = equipment;
+                                rig.pitch_key = link.pitch_key;
+                                rig.dive_hold = link.dive_hold;
+                                rig.bank = link.bank;
+                                rig.beaming = link.beaming;
                             }
                         }
                         rig.frames[i] = description;
@@ -806,6 +856,10 @@ fn draw(
                 sneak_descends,
                 hidden,
                 equipment,
+                pitch_key: link.pitch_key,
+                dive_hold: link.dive_hold,
+                bank: link.bank,
+                beaming: link.beaming,
             });
             true
         }
@@ -955,6 +1009,10 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
         mount: -1,
         sneak_descends: false,
         dying: true,
+        pitch_key: None,
+        dive_hold: None,
+        bank: None,
+        beaming: false,
     };
     let appearance = rig
         .appearance
@@ -1136,6 +1194,10 @@ mod tests {
                 mount: 42,
                 sneak_descends: true,
                 dying: false,
+                pitch_key: Some(true),
+                dive_hold: Some(42),
+                bank: Some([10.0, 20.0]),
+                beaming: false,
             },
             false,
             3,
@@ -1158,6 +1220,43 @@ mod tests {
             Value::String("saintsdragons:descend".to_owned())
         );
         assert_eq!(custom["moddedmc:rig_equipment"], Value::Int(3));
+        assert_eq!(custom["moddedmc:rig_pitch_key"], Value::Byte(1));
+        assert_eq!(custom["moddedmc:rig_dive_hold"], Value::Int(42));
+        assert_eq!(custom["moddedmc:rig_bank_previous"], Value::Float(10.0));
+        assert_eq!(custom["moddedmc:rig_bank"], Value::Float(20.0));
+    }
+
+    #[test]
+    fn raevyx_beam_metadata_is_independent_of_animation() {
+        for (clip, beaming) in [("hurt", true), ("lightning_beaming", false)] {
+            let stack: HashMap<String, Value> = fastnbt::from_bytes(&body_stack(
+                "raevyx",
+                clip,
+                &Appearance::default(),
+                RigLink {
+                    owner: 42,
+                    mount: 42,
+                    dying: false,
+                    pitch_key: None,
+                    dive_hold: None,
+                    bank: None,
+                    beaming,
+                },
+                false,
+                0,
+            ))
+            .unwrap();
+            let Value::Compound(components) = &stack["components"] else {
+                panic!()
+            };
+            let Value::Compound(custom) = &components["minecraft:custom_data"] else {
+                panic!()
+            };
+            assert_eq!(
+                custom["moddedmc:rig_beaming"],
+                Value::Byte(i8::from(beaming))
+            );
+        }
     }
 
     #[test]

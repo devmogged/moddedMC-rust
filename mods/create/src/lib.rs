@@ -96,6 +96,7 @@ mod mounted_bells;
 mod nixie_tube;
 mod placard;
 mod redstone_link;
+mod sequenced_gearshift;
 mod toolbox;
 mod value_settings;
 // WS-2 Create fluids
@@ -447,6 +448,7 @@ impl Mod for Create {
         lectern_controller::register(*content, registry)?;
         analog_lever::register(*content, registry)?;
         brass_diodes::register(*content, registry)?;
+        sequenced_gearshift::register(*content, registry)?;
         desk_bell::register(*content, registry)?;
         large_bells::register(*content, registry)?;
         item_vault::register(*content, registry)?;
@@ -505,6 +507,16 @@ impl Mod for Create {
                     .chain(toolbox::blocks().map(|block| (block, toolbox::SLOTS as u32))),
                 extract_item,
             )?;
+        let item_input = ITEM_INPUT
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        if item_input.require_output_candidates().is_ok() {
+            item_input.register_output_candidates(
+                registry,
+                &[portable_interface::STORAGE],
+                portable_storage::output_candidates,
+            )?;
+        }
         depot::register(*content, registry)?;
         deployer::register(*content, registry)?;
         chute::register(*content, registry)?;
@@ -681,6 +693,7 @@ impl Mod for Create {
         display_link::click(&player, action);
         value_settings::click(&player, action);
         brass_diodes::click(&player, action);
+        sequenced_gearshift::click(&player, action);
         clipboard::click(&player, action);
         logistics_config::click(&player, action);
         trains::schedule_mail::click(&player, action);
@@ -1232,6 +1245,7 @@ impl StateIds {
             Kind::Clutch(axis, powered) => (CLUTCH, axis, powered),
             Kind::Gearshift(axis, powered) => (GEARSHIFT, axis, powered),
             Kind::ChainDrive(drive) => return self.lookup(&drive.selector()),
+            Kind::SequencedGearshift(gear) => return self.lookup(&gear.selector()),
             _ => return None,
         };
         self.by_selector
@@ -1337,6 +1351,7 @@ fn states() -> Option<&'static StateIds> {
         lectern_controller::add_states(content, &mut ids);
         analog_lever::add_states(content, &mut ids);
         brass_diodes::add_states(content, &mut ids);
+        sequenced_gearshift::add_states(content, &mut ids);
         desk_bell::add_states(content, &mut ids);
         large_bells::add_states(content, &mut ids);
         item_vault::add_states(content, &mut ids);
@@ -1810,6 +1825,10 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
             AXES[usize::from(encased_axis(preferred, pillar_axis, look, args.sneak))],
             args.world.has_neighbor_signal(args.position)
         ),
+        Some(Kind::SequencedGearshift(_)) => {
+            let axis = preferred.filter(|_| !args.sneak).unwrap_or(face_axis(look));
+            sequenced_gearshift::placement(axis, args.yaw).selector()
+        }
         None if placed.block == depot::ID => {
             format!("{}[waterlogged={}]", depot::ID, states.wet(ids[6]))
         }
@@ -1860,6 +1879,10 @@ struct KineticData {
     conveyor: Option<logistics_chain::Data>,
     #[serde(default)]
     speed: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sequence: Option<sequenced_gearshift::Context>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sequence_program: Option<sequenced_gearshift::Program>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pointer: Option<fluids::valve::Pointer>,
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
@@ -1973,6 +1996,12 @@ fn load(world: World<'_>, pos: Pos, kind: Kind) -> Be {
         be.powered_shaft = Some(Box::new(data.powered_shaft.unwrap_or_default()));
     }
     be.speed = data.speed;
+    be.sequence = data.sequence;
+    if matches!(kind, Kind::SequencedGearshift(_)) {
+        let mut program = data.sequence_program.unwrap_or_default();
+        program.validate();
+        be.gearshift = Some(Box::new(program));
+    }
     if kind == Kind::ChainConveyor {
         be.conveyor = Some(Box::new(logistics_chain::Conveyor::load(
             data.conveyor.unwrap_or_default(),
@@ -2081,6 +2110,8 @@ fn load(world: World<'_>, pos: Pos, kind: Kind) -> Be {
 fn save(pos: Pos, be: &Be) -> KineticData {
     KineticData {
         speed: be.speed,
+        sequence: be.sequence,
+        sequence_program: be.gearshift.as_deref().cloned(),
         conveyor: be.conveyor.as_ref().map(|c| c.data.clone()),
         pointer: be.valve,
         powered_shaft: be.powered_shaft.as_deref().cloned(),
@@ -2211,7 +2242,11 @@ impl Level for WorldLevel<'_> {
             self.world.write(&[BlockUpdate {
                 position: pos,
                 state,
-                flags: content::UPDATE_CLIENTS,
+                flags: if matches!(kind, Kind::SequencedGearshift(_)) {
+                    content::UPDATE_ALL
+                } else {
+                    content::UPDATE_CLIENTS
+                },
             }]);
         }
     }
@@ -2317,6 +2352,16 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             kinetics
                 .encased_cogwheel_visuals
                 .event(world, pos, before, after);
+            if matches!(before, Some(Kind::SequencedGearshift(_)))
+                || matches!(after, Some(Kind::SequencedGearshift(_)))
+            {
+                kinetics.gearshift_visuals.event(
+                    world,
+                    pos,
+                    after,
+                    event.reason == content::UNLOADED,
+                );
+            }
             speed_controller::bracket_event(
                 world,
                 states,
@@ -2451,6 +2496,12 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                     {
                         kinetics.reconfigure(&mut level, pos, after);
                     }
+                    (
+                        Some(Kind::SequencedGearshift(before)),
+                        Some(after @ Kind::SequencedGearshift(next)),
+                    ) if before.axis() != next.axis() => {
+                        kinetics.reconfigure(&mut level, pos, after);
+                    }
                     (Some(before), Some(after)) if before.equivalent(after) => {
                         kinetics.set_kind(pos, after);
                     }
@@ -2468,14 +2519,18 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                             }
                         }
                         if let Some(kind) = after {
-                            let mut be =
-                                if matches!(kind, Kind::Arm(_) | Kind::Saw(_) | Kind::Valve(_))
-                                    && event.reason == content::MOVED_STATE_CHANGED
-                                {
-                                    load(world, pos, kind)
-                                } else {
-                                    Be::new(kind)
-                                };
+                            let mut be = if matches!(
+                                kind,
+                                Kind::Arm(_)
+                                    | Kind::Saw(_)
+                                    | Kind::Valve(_)
+                                    | Kind::SequencedGearshift(_)
+                            ) && event.reason == content::MOVED_STATE_CHANGED
+                            {
+                                load(world, pos, kind)
+                            } else {
+                                Be::new(kind)
+                            };
                             if let Kind::Belt(belt) = kind {
                                 let cased = states
                                     .by_id
@@ -2500,6 +2555,9 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let mut encased_cogwheel_visuals = std::mem::take(&mut kinetics.encased_cogwheel_visuals);
         encased_cogwheel_visuals.tick(world, time, kinetics);
         kinetics.encased_cogwheel_visuals = encased_cogwheel_visuals;
+        let mut gearshift_visuals = std::mem::take(&mut kinetics.gearshift_visuals);
+        gearshift_visuals.tick(world, time, kinetics);
+        kinetics.gearshift_visuals = gearshift_visuals;
         logistics_chain::tick(world, kinetics);
         water_wheel::tick(world, time, events, states, kinetics, &mut level);
         if let Some(&content) = CONTENT.get() {
@@ -3006,6 +3064,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
             && let Some(result) = brass_diodes::use_block(context, diode)
         {
             return result;
+        }
+        if let Some(Kind::SequencedGearshift(gear)) = states.kind(context.state) {
+            return sequenced_gearshift::use_block(context, gear).unwrap_or(BlockUseResult::Pass);
         }
         if let Some(&bell) = states.desk_bells.get(&context.state) {
             return with_world(context.world, |kinetics| {

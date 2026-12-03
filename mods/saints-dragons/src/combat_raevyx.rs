@@ -147,7 +147,6 @@ struct State {
     descend: bool,
     accelerate: bool,
     key_pitch: bool,
-    pitch_seen: u64,
     dash_left: bool,
 }
 
@@ -234,13 +233,23 @@ impl Default for State {
             descend: false,
             accelerate: false,
             key_pitch: false,
-            pitch_seen: 0,
             dash_left: false,
         }
     }
 }
 
 impl State {
+    // RideableDragonBase.handleRiderAction: the requested mode is latched by
+    // start/stop edges, independently of movement input and control locks.
+    fn update_pitch_request(&mut self, phase: u8, locked: bool) {
+        use moddedmc_api::player_actions::{ACTION_PRESSED, ACTION_RELEASED};
+        match phase {
+            ACTION_PRESSED if !locked => self.key_pitch = true,
+            ACTION_RELEASED => self.key_pitch = false,
+            _ => {}
+        }
+    }
+
     fn update_rider_dive(&mut self, rider: Option<i32>, diving: bool) -> bool {
         let exited = rider.is_some() && self.dive_rider == rider && self.rider_diving && !diving;
         self.dive_rider = rider;
@@ -368,6 +377,11 @@ impl State {
             && self.cadence <= 0
             && (attack != Attack::Beam || !self.beam_needs_followup)
             && (!matches!(attack, Attack::Beam | Attack::Roar | Attack::Rend) || self.major <= 0)
+    }
+
+    /// RaevyxBeamAbility sets DATA_BEAMING for the active section, not the startup clip.
+    fn beaming(&self) -> bool {
+        self.active == Some(Attack::Beam) && self.age >= 20
     }
 
     fn record_beam_followup(&mut self) {
@@ -3028,7 +3042,6 @@ fn rider_start(
         state.ascend = false;
         state.descend = false;
         state.accelerate = false;
-        state.key_pitch = false;
     }
     if attack == Attack::Dash {
         state.rider_cooldowns[attack.index()] = 30;
@@ -3112,7 +3125,6 @@ pub fn rider_action(
         state.ascend = false;
         state.descend = false;
         state.accelerate = false;
-        state.key_pitch = false;
         state.secondary_since = None;
         if phase != ACTION_RELEASED {
             state.save(mob);
@@ -3234,10 +3246,7 @@ pub fn rider_action(
             state.accelerate = phase != ACTION_RELEASED;
             state.movement_seen[2] = now;
         }
-        "moddedmc:mounted_use" if phase == ACTION_RELEASED || rider_ready(&state) => {
-            state.key_pitch = phase != ACTION_RELEASED;
-            state.pitch_seen = now;
-        }
+        "moddedmc:mounted_use" => state.update_pitch_request(phase, locked),
         _ => {}
     }
     state.save(mob);
@@ -3259,8 +3268,27 @@ pub fn rider_movement(mob: Entity<'_>) -> (bool, bool, bool, bool) {
 }
 
 pub(crate) fn rider_key_pitch(mob: Entity<'_>) -> bool {
-    let state = State::load(mob);
-    state.key_pitch && moddedmc_api::tick_count().saturating_sub(state.pitch_seen) <= 12
+    State::load(mob).key_pitch
+}
+
+pub(crate) fn beaming(mob: Entity<'_>) -> bool {
+    State::load(mob).beaming()
+}
+
+#[test]
+fn beam_state_tracks_active_section_and_interruption() {
+    let mut state = State::default();
+    state.start(Attack::Beam, 1, [0.0, 0.0, 1.0]);
+    state.age = 19;
+    assert!(!state.beaming());
+    state.age = 20;
+    assert!(state.beaming());
+    state.age = 21;
+    assert!(state.beaming());
+    state.finish(false);
+    assert!(!state.beaming());
+    state.start(Attack::Beam, 1, [0.0, 0.0, 1.0]);
+    assert!(!state.beaming());
 }
 
 pub(crate) fn ambient_blocks(mob: Entity<'_>) -> (bool, bool) {
@@ -3933,7 +3961,7 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
         && storm_clip.is_none()
         && !air::rider_dodging(mob)
         && !crate::rider_flight::landing_locked(mob.id(), now)
-        && !(state.key_pitch && now.saturating_sub(state.pitch_seen) <= 12)
+        && !state.key_pitch
         && rider.is_some_and(|id| {
             ENTITIES.get().is_some_and(|entities| {
                 entities.with_entity(world, id, |player| {
@@ -4196,6 +4224,21 @@ mod tests {
         assert!(passive_prey("minecraft:pig", false));
         assert!(!passive_prey("minecraft:pig", true));
         assert!(!passive_prey("minecraft:zombie", false));
+    }
+
+    #[test]
+    fn requested_pitch_mode_changes_only_on_input_edges() {
+        use moddedmc_api::player_actions::{ACTION_HELD, ACTION_PRESSED, ACTION_RELEASED};
+        let mut s = State::default();
+        s.update_pitch_request(ACTION_PRESSED, true);
+        s.update_pitch_request(ACTION_HELD, false);
+        assert!(!s.key_pitch);
+        s.update_pitch_request(ACTION_PRESSED, false);
+        s.clear_locked_movement(true);
+        s.update_pitch_request(ACTION_HELD, true);
+        assert!(s.key_pitch);
+        s.update_pitch_request(ACTION_RELEASED, true);
+        assert!(!s.key_pitch);
     }
 
     #[test]
