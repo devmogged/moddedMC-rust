@@ -950,11 +950,7 @@ fn give_edits(image: &Image, source: &ItemStack) -> Option<Vec<Edit>> {
 }
 
 #[cfg(test)]
-pub fn fixture_give_transfer(
-    mut image: Image,
-    key: &str,
-    source: &ItemStack,
-) -> Option<Transfer> {
+pub fn fixture_give_transfer(mut image: Image, key: &str, source: &ItemStack) -> Option<Transfer> {
     let before = image.encode()?;
     let edits = give_edits(&image, source)?;
     for edit in edits {
