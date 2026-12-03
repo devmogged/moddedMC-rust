@@ -63,6 +63,9 @@ if ($AllDragons) {
     # host's existing item-model dependency collector delivers them unchanged.
     $vfxTextures = [ordered]@{ layer0 = 'minecraft:item/paper' }
     $copies["$assets/particles/atroxiia_ice_burst.json"] = "$assets/particles/atroxiia_ice_burst.json"
+    $copies["$assets/particles/draconian_nucleus_particle.json"] = "$assets/particles/draconian_nucleus_particle.json"
+    $copies["$assets/textures/particle/draconian_swarm/draconian_nucleus_particle.png"] = "$assets/textures/particle/draconian_swarm/draconian_nucleus_particle.png"
+    $copies["$assets/textures/particle/draconian_swarm/draconian_nucleus_particle.png.mcmeta"] = "$assets/textures/particle/draconian_swarm/draconian_nucleus_particle.png.mcmeta"
     foreach ($series in @(
         @{ path = 'raevyx/beam/lightning_beam'; frames = 1 },
         @{ path = 'raevyx/beam/lightning_beam_aura'; frames = 1 },

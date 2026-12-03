@@ -111,6 +111,10 @@ impl Encounter {
     fn encounter_active(&self) -> bool {
         self.wave > 0 && !self.complete
     }
+
+    fn smoke_active(&self, now: i64) -> bool {
+        self.encounter_active() && self.effects_start.is_some_and(|start| now >= start)
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -353,6 +357,44 @@ fn animate(world: World<'_>, pos: Pos, active: bool) {
     }
 }
 
+// DraconianNucleusBlockEntity.spawnNucleusSmoke: one chance in five per tick,
+// with a narrow plume rising from just above the block.
+fn smoke_sample(pos: Pos, random: [f64; 4]) -> ([f64; 3], [f64; 3]) {
+    let [x, z, drift_x, drift_z] = random.map(|value| value - 0.5);
+    (
+        [
+            f64::from(pos.x) + 0.5 + x * 0.18,
+            f64::from(pos.y) + 1.05,
+            f64::from(pos.z) + 0.5 + z * 0.18,
+        ],
+        [drift_x * 0.006, 0.035, drift_z * 0.006],
+    )
+}
+
+fn smoke(world: World<'_>, pos: Pos, data: &Encounter, now: i64) {
+    if !data.smoke_active(now) || crate::ai::random(5) != 0 {
+        return;
+    }
+    let Some(effects) = EFFECTS.get() else { return };
+    let (at, velocity) = smoke_sample(
+        pos,
+        std::array::from_fn(|_| crate::ai::random(1_000_000) as f64 / 1_000_000.0),
+    );
+    if cfg!(feature = "original-assets") {
+        effects.custom_particles(
+            world,
+            "saintsdragons:draconian_nucleus_particle",
+            at,
+            velocity,
+            1.0,
+            0,
+            32.0,
+        );
+    } else {
+        effects.particles(world, "minecraft:smoke", at, velocity, 1.0, 0);
+    }
+}
+
 fn game_time(world: World<'_>) -> i64 {
     world
         .game_time()
@@ -464,6 +506,7 @@ pub fn tick(world: World<'_>, _time: u64, events: &[ContentEvent]) {
         let now = game_time(world);
         let migrated = data.migrate_timers(now);
         animate(world, pos, data.encounter_active());
+        smoke(world, pos, &data, now);
         if data.complete {
             if migrated {
                 save(world, pos, &data);
@@ -518,6 +561,7 @@ pub fn tick(world: World<'_>, _time: u64, events: &[ContentEvent]) {
                     data.wave += 1;
                     data.spawned = 0;
                     data.next_action = Some(now.saturating_add(40));
+                    data.effects_start = Some(now);
                     if data.music_start == 0 {
                         data.music_start = now.saturating_add(30);
                     }
@@ -901,5 +945,40 @@ mod tests {
         assert!(!data.encounter_active());
         data = Encounter::default();
         assert!(!data.encounter_active());
+    }
+
+    #[test]
+    fn nucleus_smoke_starts_at_deadline_and_stops_when_inactive() {
+        let mut encounter = Encounter {
+            effects_start: Some(1200),
+            ..Encounter::default()
+        };
+        assert!(!encounter.smoke_active(1200));
+        encounter.wave = 1;
+        assert!(!encounter.smoke_active(1199));
+        assert!(encounter.smoke_active(1200));
+        encounter.wave = 2;
+        encounter.effects_start = Some(1500);
+        assert!(encounter.smoke_active(1500));
+        encounter.wave = 3;
+        assert!(encounter.smoke_active(1600));
+        encounter.complete = true;
+        assert!(!encounter.smoke_active(1600));
+    }
+
+    #[test]
+    fn nucleus_smoke_uses_released_origin_and_drift() {
+        let pos = Pos {
+            x: 10,
+            y: 64,
+            z: -4,
+        };
+        let (at, velocity) = smoke_sample(pos, [0.0, 1.0, 0.0, 1.0]);
+        assert_eq!(at, [10.41, 65.05, -3.41]);
+        assert_eq!(velocity, [-0.003, 0.035, 0.003]);
+        assert_eq!(
+            smoke_sample(pos, [0.5; 4]),
+            ([10.5, 65.05, -3.5], [0.0, 0.035, 0.0])
+        );
     }
 }
