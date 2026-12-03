@@ -1270,6 +1270,10 @@ fn with_item_hands<R>(
         hand,
         stack,
         committed: &raw const committed,
+        // Item use has no clicked cell; block commits require a non-null world.
+        world: ptr::null(),
+        position: BlockPos::ZERO,
+        state: 0,
     };
     let held = ptr::from_mut(held);
     let other = other.map(ptr::from_mut);

@@ -5319,7 +5319,7 @@ impl Mod for Backpacks {
         let hooks = player_transactions::require_transfer_hooks()
             .map_err(|_| RegistrationError::InvalidDefinition)?;
         hooks.on_pickup(reg, transfers::pickup)?;
-        hooks.on_block_pick(reg, transfers::block_pick)?;
+        hooks.on_block_pick_journaled(reg, transfers::journaled_block_pick)?;
         host.entities.on_item_loss(reg, item_loss)?;
         host.entities
             .on_item_explosion_immunity(reg, item_explosion_immunity)?;

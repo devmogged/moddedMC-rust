@@ -248,6 +248,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `break_block_as_entity(world, source, pos, expected_state, drop)` | Byte 496. Entity-attributed block destruction, respecting mob griefing, entity-change cancellation and protected-block vetoes. Checks the exact loaded state again after callbacks. Returns 1 if broken, 0 if vetoed or changed, -1 if unavailable. Requires a live same-world source; does not load chunks. Require `WorldExtension::EntityBlockBreak`; SDK returns `Option<bool>`. |
 | | `compare_content_entity_archive(world, cell, archive)` | Byte 504. Durable exact compare of a loaded custom block entity (state, incarnation, complete saved NBT) and a registered saved-data archive with a persisted preimage. Both replacement images must change; the block state and identity remain unchanged. Rejects stale, malformed or unavailable participants, contention and nested external checkpoints before committing. A pending committed decision requires restart recovery. The caller owns item accounting and must not write the archive separately. Require `WorldExtension::ContentEntityArchiveTransaction` and use `World::compare_entity_archive`; legacy entity-only CAS remains live. |
 | | `compare_replace_content_entity_archive(world, cell, archive)` | Byte 512. Durable no-drop replacement/removal of a loaded custom block entity and its block state together with a registered saved-data archive. Requires an exact state, incarnation, complete saved NBT and persisted archive preimage; both images must change. The destination must differ from the source and support either complete custom entity NBT at the same coordinates or no entity with empty replacement NBT. Rejects stale or unavailable participants and nested external checkpoints. A committed pending decision requires restart recovery. The caller owns item accounting and must not write the archive separately. Require `WorldExtension::ContentEntityReplacementArchiveTransaction`; use `World::compare_replace_entity_archive`. |
+| | `write_entity_archive(world, pos, nbt, archive)` | Byte 520. Durably replace raw custom block entity NBT (64 KiB limit, keeping its registered id and position) and a registered saved-data archive in one journal decision. Requires a loaded live custom entity and a durable archive preimage; both images must change. Use during a serial world tick, since the raw write does not compare an earlier cell read. False means no decision committed; a committed failure requires restart recovery. The caller owns item accounting and must not write the archive separately. Require `WorldExtension::ContentEntityArchiveWrite`; SDK `World::set_entity_archive`. Legacy `write_entity` stays live-only. |
 | | `collision_shape(world, position, out, capacity)` | Vanilla `BlockState.getCollisionShape(level, pos)` with an empty context, as f64 boxes relative to the block (random offset included); returns the box count, -1 when unloaded. Appended: require `WorldExtension::CollisionShape`. |
 | | `describe_state(state, out)` | The full `namespace:block[key=value,...]` selector `Content::state` reads back, every property included. False for an unknown state. Appended: require `WorldExtension::DescribeState`. |
 | | `fluid_id(world, position, out)` | Vanilla `FluidState.getType()` registry id, the source id for waterlogged and aquatic blocks, `minecraft:empty` for none. False when unloaded. Appended: require `WorldExtension::FluidId`. |
@@ -681,6 +682,10 @@ vanilla offers. Counts must fit the respective item stack limits; offers
 whose items or counts cannot resolve when a trader generates offers are
 omitted. Existing saved offers are unaffected. Both interfaces commit only
 after successful mod registration.
+
+| Interface | Operation | Contract |
+| --- | --- | --- |
+| `moddedmc:villager_trades` v1 | `register(Reg, *const VillagerTradeDefinition) -> i32` | Pre-world registration; table size 16 bytes, register at byte 8 on 64-bit hosts. Add a fixed trade to a vanilla profession's level 1–5 pool. Cost and result are registered item IDs (custom items must be defined first), with nonzero counts, positive max uses, nonnegative XP and finite nonnegative price multiplier. Entries are sampled without replacement by native offer generation, including datapack pools; the number of selected offers is unchanged. Identical entries are deduplicated. Unresolvable items or counts exceeding stack limits are skipped. Native demand, pricing, restock and saved offers remain intact. Require via `villager_trades::require()`. Registration commits only on success. |
 
 The appended `moddedmc:block_world` v1 field `is_thundering(world)` reads the
 world's thunder state. Require `WorldExtension::Weather` before using it.
@@ -1370,6 +1375,10 @@ one actor kind per native mod. `Actors::spawn` creates a stock
 height, position, UUID and opaque state. Use a stable nonzero UUID to identify
 an actor across saves. Spawn rejects an already loaded UUID.
 
+| Extension | Operation | Contract |
+| --- | --- | --- |
+| Journaled spawn (appended at byte 128, after `set_data_journaled`) | `spawn_journaled(settings, player, slots, count, archive, block)` | Require `Actors::require_journaled_spawn()`. Select exactly one source via `SpawnSource`: player main/offhand slot debits, a registered persisted archive preimage and replacement, or a mod block entity preimage and replacement. The actor UUID must be new and its nonempty opaque payload must account for the removed inventory. The host journals the exact source and full actor record, retires the debit before publishing the actor, and recovers the same UUID after a restart. False means no decision was committed; after a committed decision an incomplete apply requires recovery. A true result may precede the actor's Loaded event. Never repeat the spawn or separately debit the source. Legacy spawn remains live-only. |
+
 Actor events borrow the world and actor. The host delivers `Loaded` when a
 carrier joins the world, `Tick` after the world's parallel entity workers
 have joined, and
@@ -1420,6 +1429,7 @@ native explosion exposure, damage and knockback. Vanilla interaction entities
 and actors spawned with `physics: false` remain explosion immune.
 
 `moddedmc:item_transfer_hooks` v1 (SDK `player_transactions::require_transfer_hooks`)
+
 registers synchronous pickup and block-pick handlers. Pickup is offered before
 native inventory insertion, including when the inventory is full, after the
 pickup delay and plugin cancellation checks. Returning true suppresses native
@@ -1432,6 +1442,19 @@ the legacy hooks do not themselves transfer or persist any items.
 | Interface | Appended function | Contract |
 | --- | --- | --- |
 | `moddedmc:item_transfer_hooks` v1 extension | `on_journaled_pickup(reg, callback)` | Opt-in read-only proposal returning a registered saved-data stack key or zero to decline. The host compares the exact offered stack and destination preimage, debits the entire ground entity and credits the destination in one durable journal decision. Initialize and durably save the key first (empty bytes for an empty slot). Nonmatching components, insufficient capacity, stale images and unavailable checkpoints reject without a debit. A committed but incomplete apply requires restart recovery. Read the destination after success; never increment it or mutate the source separately. Require `player_transactions::require_journaled_pickup_hooks()`. Legacy arbitrary pickup callbacks and direct player-slot insertion are not covered by this extension. |
+| `moddedmc:item_transfer_hooks` v1 extension | `on_block_pick_journaled(reg, callback)` | One exact archive debit and player inventory edit through the host's durable transfer journal. Register via `TransferHooks::on_block_pick_journaled` and submit the plan through `BlockPickTransaction::compare` without independent writes. |
+
+The appended `on_block_pick_journaled` registration accepts a planner callback
+with a host-owned `BlockPickTransaction`. The planner may read its archive and
+player snapshot, then submit one `ArchiveEdit` through `BlockPickTransaction::compare`.
+The edit must guard the current selected hotbar slot, place the exact picked
+stack in its destination hotbar slot and include the archive's exact present
+preimage and replacement. The host rejects cursor and dropped-item participants,
+armor/offhand edits, stale selections, malformed stacks and repeated commits.
+It writes the durable archive/player decision before publishing the new player
+image. A pending committed decision is completed by restart recovery. The
+planner must not mutate the archive, player or any other owner independently;
+callbacks that do so should continue using the legacy live-only registration.
 
 `moddedmc:archive_item_transfer` v1 (SDK `player_transactions::require_archive_transfers`)
 provides an exact archive read, a coherent player snapshot (41 physical slots,

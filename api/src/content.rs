@@ -377,6 +377,7 @@ pub enum WorldExtension {
     SafeLanding,
     SolidRender,
     EntityBlockBreak,
+    ContentEntityArchiveWrite,
     ContentEntityArchiveTransaction,
     ContentEntityReplacementArchiveTransaction,
 }
@@ -567,6 +568,10 @@ impl WorldExtension {
             Self::EntityBlockBreak => (
                 std::mem::offset_of!(abi::BlockWorldV1, break_block_as_entity),
                 "moddedmc:block_world.break_block_as_entity",
+            ),
+            Self::ContentEntityArchiveWrite => (
+                std::mem::offset_of!(abi::BlockWorldV1, write_entity_archive),
+                "moddedmc:block_world.write_entity_archive",
             ),
             Self::ContentEntityArchiveTransaction => (
                 std::mem::offset_of!(abi::BlockWorldV1, compare_content_entity_archive),
@@ -1254,6 +1259,34 @@ impl World<'_> {
         unsafe {
             ((&raw const (*self.api.ptr).write_entity).read())(self.raw, pos, abi::Str::new(nbt))
         }
+    }
+
+    /// Write custom NBT and replace a registered saved-data archive in one durable decision.
+    /// Like set_entity, this replaces the custom fields without comparing an earlier cell read.
+    /// Use from a serial world tick; the caller owns item accounting and must not write the
+    /// archive separately. Its expected image must already be durable.
+    pub fn set_entity_archive(
+        self,
+        pos: Pos,
+        nbt: &[u8],
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: the checked callback borrows the world, NBT and archive descriptor.
+        WorldExtension::ContentEntityArchiveWrite.available(self.api)
+            && unsafe {
+                ((&raw const (*self.api.ptr).write_entity_archive).read())(
+                    self.raw,
+                    pos,
+                    abi::Str::new(nbt),
+                    &archive,
+                )
+            }
     }
 
     pub fn rotate(self, pos: Pos, axis: u8, rpm: f32) -> bool {

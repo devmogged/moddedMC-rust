@@ -469,13 +469,38 @@ impl DropPlan {
                 part.is_empty() || part == "." || part == ".." || part.contains(['\\', ':'])
             }))
             || self.id() != Some(id)
-            || self.record.get_string("id") != Some("minecraft:item")
             || self.record.get_bool(DURABLE_ENTITY_MARKER) != Some(true)
             || self.record.get_list("Pos").is_none_or(|pos| {
                 pos.len() != 3 || pos.iter().enumerate().any(|(axis, tag)| !matches!(tag, NbtTag::Double(v) if v.is_finite() && v.abs() <= if axis == 1 { 20_000_000.0 } else { 30_000_000.0 }))
             })
             || self.record.get("Passengers").is_some()
         {
+            return false;
+        }
+        if self.record.get_string("id") == Some("minecraft:interaction") {
+            let Some(actor) = self
+                .record
+                .get_compound("data")
+                .and_then(|data| data.get_compound("moddedmc"))
+            else {
+                return false;
+            };
+            return expected.is_none()
+                && actor
+                    .get_string("native_actor")
+                    .is_some_and(|owner| !owner.is_empty())
+                && matches!(actor.get("native_actor_physics"), Some(NbtTag::Byte(0 | 1)))
+                && matches!(actor.get("native_actor_data"), Some(NbtTag::ByteArray(bytes)) if !bytes.is_empty() && bytes.len() <= moddedmc_api::abi::MAX_ENTITY_DATA_BYTES)
+                && self
+                    .record
+                    .get_float("width")
+                    .is_some_and(|width| (0.001..=16.0).contains(&width))
+                && self
+                    .record
+                    .get_float("height")
+                    .is_some_and(|height| (0.001..=16.0).contains(&height));
+        }
+        if self.record.get_string("id") != Some("minecraft:item") {
             return false;
         }
         let Some(item) = self.record.get_compound("Item") else {
