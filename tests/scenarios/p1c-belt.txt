@@ -97,16 +97,12 @@ wait 0.5
 # BeltBlock.useItemOn: an empty main hand takes the stacks within reach of the clicked segment.
 cmd clear tester
 cmd tp tester 2052.5 281 2013.5
-cmd summon minecraft:item 2050.5 281 2012.5 {Item:{id:"minecraft:iron_ingot",count:3},PickupDelay:32767}
-wait 1.5
-bot use 2050 280 2013
-wait 0.5
-cmd clear tester minecraft:iron_ingot 0
-wait 0.5
-expect Found 3 matching item
-cmd execute unless entity @e[type=item_display,x=2050.5,y=281,z=2013,distance=..1.2]
-wait 0.5
-expect Test passed
+await 8 \[bot\] teleported to .*2052\.5.*2013\.5
+cmd summon minecraft:item 2050.5 281 2013.5 {Item:{id:"minecraft:iron_ingot",count:3},PickupDelay:32767}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2050.5,y=280.9,z=2013.5,distance=..0.45,nbt={item:{id:"minecraft:iron_ingot",count:3}}]
+bot use 2050 280 2013 up
+await-cmd 8 Found 3 matching item && clear tester minecraft:iron_ingot 0
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=2050.5,y=281,z=2013.5,distance=..1.2,nbt={item:{id:"minecraft:iron_ingot"}}]
 
 # Breaking the middle turns both pulleys back into shafts and stops the far shaft.
 cmd setblock 2050 280 2012 minecraft:air

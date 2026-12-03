@@ -31,13 +31,13 @@ wait 0.5
 bot expect entity minecraft:block_display near 2340.5 101.5 2340.5 within 0.05 count 14
 await 6 ^\[bot\] expect entity ok
 cmd kinetics 2340 100 2340 -128
-await-cmd 8 ^Test passed$ && execute if block 2343 101 2340 create:mechanical_piston_head[facing=east]
+await-cmd 8 ^Test passed$ && execute if block 2343 101 2340 create:mechanical_piston_head[facing=east] if block 2344 104 2341 minecraft:cobblestone if block 2341 104 2341 minecraft:air
 bot expect block 2344 104 2341 minecraft:cobblestone
 await 6 ^\[bot\] expect block ok 2344 104 2341
 bot expect block 2341 104 2341 minecraft:air
 await 6 ^\[bot\] expect block ok 2341 104 2341
 cmd kinetics 2340 100 2340 128
-await-cmd 8 ^Test passed$ && execute if block 2337 101 2340 create:piston_extension_pole[facing=east,waterlogged=false]
+await-cmd 8 ^Test passed$ && execute if block 2337 101 2340 create:piston_extension_pole[facing=east,waterlogged=false] if block 2341 104 2341 minecraft:cobblestone if block 2344 104 2341 minecraft:air
 bot expect block 2341 104 2341 minecraft:cobblestone
 await 6 ^\[bot\] expect block ok 2341 104 2341
 bot expect block 2344 104 2341 minecraft:air
