@@ -552,3 +552,19 @@ server warning, successful repair, single sword withdrawal and persistence of
 the emptied slot after restart. Logs `run/w9-lootr-unresolved-notification-v2/`
 and `run/w9-lootr-unresolved-silent-v2/`. Localized/styled feedback and source
 empty-table claim parity are not asserted.
+
+### Conversion provider tags (2026-12-03)
+
+The released provider order and all 15 block/block-entity conversion tag
+files were checked against the Fabric 1.25.42.124 JAR. The gated debug
+package (586708 bytes, SHA-256
+`59A9B259662AC63C8C93A37B3F18862995B11D0C37F45C89D6AB85B2B5C261BC`)
+passed three fresh/restart scenarios on shared server `0cb912a141fd`:
+`w9-lootr-conversion-provider-tags-v2` preserves a vanilla east-facing chest
+and seed 12345 when the provider tag is replaced with an empty list;
+`w9-lootr-conversion-provider-priority-v1` selects the trapped provider over
+the ordinary chest provider, preserves facing and seed 34567, and persists
+the emptied private slot; `w9-lootr-deferred-conversion-v2` confirms default
+conversion and private inventory persistence. Logs are in their respective
+`run/` directories. The block-entity blacklist and structure restrictions
+still require the shared host capabilities in #977 and #974 respectively.
