@@ -9,6 +9,7 @@ cmd fill 1020 104 1020 1031 104 1030 minecraft:stone
 cmd fill 1020 105 1020 1031 109 1030 minecraft:air
 cmd setblock 1025 104 1025 minecraft:crafting_table
 cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:spawn_mobs false
 cmd gamemode survival smith
 cmd item replace entity smith hotbar.0 with minecraft:diamond 2
 cmd item replace entity smith hotbar.1 with legendary_monsters:air_rune
@@ -27,11 +28,10 @@ bot inventory-click 6 right
 wait 0.75
 bot expect slot 0 minecraft:paper 1
 await 5 expect inventory ok slot 0 paper 1
-bot inventory-click 0 left
-bot inventory-click 37 left
+bot inventory-click 0 shift-left
+wait 0.75
 bot inventory-close
-cmd clear smith legendary_monsters:atmospheric_boots 0
-await 5 Found 1 matching item
+await-cmd 10 Found 1 matching item && clear smith legendary_monsters:atmospheric_boots 0
 cmd clear smith minecraft:diamond 0
 await 5 No items were found on player smith
 cmd clear smith legendary_monsters:air_rune 0
@@ -56,11 +56,10 @@ bot inventory-click 5 left
 wait 0.75
 bot expect slot 0 minecraft:paper 1
 await 5 expect inventory ok slot 0 paper 1
-bot inventory-click 0 left
-bot inventory-click 38 left
+bot inventory-click 0 shift-left
+wait 0.75
 bot inventory-close
-cmd clear smith legendary_monsters:blastproof_helmet 0
-await 5 Found 1 matching item
+await-cmd 10 Found 1 matching item && clear smith legendary_monsters:blastproof_helmet 0
 cmd clear smith legendary_monsters:ancient_sandstone_shard 0
 await 5 No items were found on player smith
 cmd clear smith legendary_monsters:crystal_of_sandstorm 0
@@ -112,6 +111,7 @@ stop
 start
 botstart smith
 await 10 \[bot\] joined as smith
+wait 3
 await-cmd 10 is 3(?:\.0)?$ && attribute smith minecraft:armor get
 cmd damage smith 10 minecraft:explosion
 wait 0.5
