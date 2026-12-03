@@ -19,7 +19,7 @@ use moddedmc_api::{
 use crate::{
     ENTITIES, MOBS,
     ai::random,
-    spawns::{density, dragons_near, dry_ground},
+    spawns::{density, dragons_near, raevyx_spawn_space, stegonaut_spawn_space},
 };
 
 const SPECTATOR: i32 = 3;
@@ -285,7 +285,7 @@ fn find(world: World<'_>, index: usize, center: Pos, players: &[Player]) -> Opti
             // `Raevyx.canSpawnHere` for a natural spawn: the thunder check passed already.
             (world.in_biome(pos, RAEVYX.biomes) == Some(true)
                 && world.can_see_sky(pos)
-                && dry_ground(world, pos)
+                && raevyx_spawn_space(world, pos, true)
                 && density(world, RAEVYX.kind, pos)
                 && fits(world, &RAEVYX, pos))
             .then_some(pos)
@@ -300,7 +300,7 @@ fn find(world: World<'_>, index: usize, center: Pos, players: &[Player]) -> Opti
                     world.in_biome(pos, STEGONAUT.biomes) == Some(true)
                         && !world.can_see_sky(pos)
                         && player_clear(pos, players)
-                        && dry_ground(world, pos)
+                        && stegonaut_spawn_space(world, pos)
                         && fits(world, &STEGONAUT, pos)
                         && density(world, STEGONAUT.kind, pos)
                 })
@@ -356,8 +356,10 @@ fn near(world: World<'_>, index: usize, origin: Pos, players: &[Player]) -> Opti
             let (x, z) = (origin.x + offset(8), origin.z + offset(8));
             let y = world.surface_height(x, z, heightmap::MOTION_BLOCKING_NO_LEAVES)?;
             let pos = Pos { x, y, z };
-            (world.can_see_sky(pos) && dry_ground(world, pos) && fits(world, &RAEVYX, pos))
-                .then_some(pos)
+            (world.can_see_sky(pos)
+                && raevyx_spawn_space(world, pos, false)
+                && fits(world, &RAEVYX, pos))
+            .then_some(pos)
         }),
         1 => (0..12).find_map(|_| {
             let (x, z) = (origin.x + offset(6), origin.z + offset(6));
@@ -367,8 +369,7 @@ fn near(world: World<'_>, index: usize, origin: Pos, players: &[Player]) -> Opti
                 .find(|&pos| {
                     world.in_biome(pos, STEGONAUT.biomes) == Some(true)
                         && player_clear(pos, players)
-                        && dry_ground(world, pos)
-                        && !world.can_see_sky(pos)
+                        && stegonaut_spawn_space(world, pos)
                         && fits(world, &STEGONAUT, pos)
                 })
         }),
