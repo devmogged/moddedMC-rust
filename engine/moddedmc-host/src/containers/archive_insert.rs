@@ -58,6 +58,38 @@ fn items(stacks: &[ItemStack]) -> Vec<NbtTag> {
         .collect()
 }
 
+fn insert_trial(
+    handler: &Handler,
+    slot: usize,
+    expected: &ItemStack,
+    offered: &ItemStack,
+    before: &NbtCompound,
+    current: &[ItemStack],
+    trial: &mut [ItemStack],
+) -> Option<NbtCompound> {
+    if !supported(before)
+        || before.get_list("Items") != Some(items(current).as_slice())
+        || !current
+            .get(slot)
+            .is_some_and(|stack| same_stack(stack, expected))
+        || !handler
+            .container
+            .is_valid_slot_for_inventory(slot, offered, current)
+        || offered.is_empty()
+        || handler.room(slot, &current[slot], offered) != offered.item_count
+    {
+        return None;
+    }
+    if trial[slot].is_empty() {
+        trial[slot] = offered.clone();
+    } else {
+        trial[slot].increment(offered.item_count);
+    }
+    let mut after = before.clone();
+    after.put("Items", NbtTag::List(items(trial)));
+    Some(after)
+}
+
 // The inventory lock protects the real slot while the world checkpoint
 // excludes replacement and snapshots. Flush the complete block preimage
 // before deciding; publish the private inventory trial only after retirement.
@@ -224,24 +256,11 @@ unsafe extern "C" fn insert(
             let changed = handler
                 .container
                 .try_update_inventory(&mut |current, trial| {
-                    if before.get_list("Items") != Some(items(current).as_slice())
-                        || !current
-                            .get(slot)
-                            .is_some_and(|stack| same_stack(stack, &expected))
-                        || !handler
-                            .container
-                            .is_valid_slot_for_inventory(slot, &offered, current)
-                        || handler.room(slot, &current[slot], &offered) != offered.item_count
-                    {
+                    let Some(after) =
+                        insert_trial(&handler, slot, &expected, &offered, &before, current, trial)
+                    else {
                         return false;
-                    }
-                    if trial[slot].is_empty() {
-                        trial[slot] = offered.clone();
-                    } else {
-                        trial[slot].increment(offered.item_count);
-                    }
-                    let mut after = before.clone();
-                    after.put("Items", NbtTag::List(items(trial)));
+                    };
                     let decision = transfer(archive.clone(), target.clone(), before.clone(), after);
                     // Refresh the pending record under both fences, then force it to disk
                     // before the archive decision. No live inventory write has occurred.
@@ -274,4 +293,66 @@ unsafe extern "C" fn insert(
             changed.then_some(())
         })
         .is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pumpkin_core::block::entities::{BlockEntity, chest::ChestBlockEntity};
+    use pumpkin_data::item::Item;
+    use pumpkin_inventory::inventory::Inventory;
+
+    #[test]
+    fn exact_native_insert_plans_only_matching_complete_preimages() {
+        let pos = BlockPos::new(1, 64, 2);
+        let chest = Arc::new(ChestBlockEntity::new(pos));
+        let expected = ItemStack::new(60, &Item::DIAMOND);
+        chest.set_stack(0, expected.clone());
+        chest.set_stack(1, ItemStack::new(9, &Item::IRON_INGOT));
+        let mut before = NbtCompound::new();
+        chest.write_internal(&mut before);
+        let handler = Handler {
+            container: chest.clone(),
+            side: None,
+        };
+        let offered = ItemStack::new(4, &Item::DIAMOND);
+        let changed = chest.try_update_inventory(&mut |current, trial| {
+            assert!(
+                insert_trial(
+                    &handler,
+                    0,
+                    &expected,
+                    &ItemStack::new(5, &Item::DIAMOND),
+                    &before,
+                    current,
+                    trial
+                )
+                .is_none()
+            );
+            assert!(
+                insert_trial(
+                    &handler,
+                    0,
+                    &ItemStack::new(59, &Item::DIAMOND),
+                    &offered,
+                    &before,
+                    current,
+                    trial
+                )
+                .is_none()
+            );
+            let Some(after) =
+                insert_trial(&handler, 0, &expected, &offered, &before, current, trial)
+            else {
+                return false;
+            };
+            assert_eq!(after.get_list("Items"), Some(items(trial).as_slice()));
+            assert_eq!(trial[0].item_count, 64);
+            assert_eq!(trial[1].item_count, 9);
+            true
+        });
+        assert!(changed);
+        assert_eq!(chest.get_stack(0).item_count, 64);
+        assert_eq!(chest.get_stack(1).item_count, 9);
+    }
 }
