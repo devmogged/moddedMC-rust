@@ -166,7 +166,7 @@ fn transfer_slot(
     let planned = host.stacks.info(&taken).and_then(|info| {
         transfers::restock_plan(bag, upgrade_slot, &taken, info.max_count, &host.stacks)
     });
-    let Some((trial, moved)) = planned else {
+    let Some((mut trial, moved)) = planned else {
         refund(world, entity, request, slot, &taken);
         return Some(false);
     };
@@ -176,6 +176,7 @@ fn transfer_slot(
         refund(world, entity, request, slot, &taken);
         return Some(false);
     }
+    processing::automatic_compaction(world, &mut trial);
     store.bags.insert(canonical, trial);
     if transfers::commit(
         world,

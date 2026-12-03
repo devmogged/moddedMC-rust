@@ -149,6 +149,7 @@ pub(super) fn restock_plan(
     let count = amount(raw)?;
     let mut trial = bag.clone();
     let remaining = insert_with_void(&mut trial, raw, count, limit, native, false)?;
+    processing::schedule_insert_compaction(&mut trial, &bag.items);
     (remaining < count).then_some((trial, count - remaining))
 }
 
@@ -1251,6 +1252,26 @@ mod tests {
         filter.enabled = false;
         bag.upgrades[0] = filter.write(&upgrade);
         assert!(restock_plan(&bag, 0, &source, 64, &Exact).is_none());
+    }
+
+    #[test]
+    fn restock_schedules_compaction_only_for_slots_that_receive_items() {
+        let stone = marker("minecraft:stone").unwrap();
+        let mut bag = Bag::new(2);
+        bag.upgrades[0] = marker("sophisticatedbackpacks:restock_upgrade");
+        bag.upgrades[1] = marker("sophisticatedbackpacks:compacting_upgrade");
+        bag.items[0] = counted(&stone, 63);
+        bag.items[2] = counted(&stone, 64);
+        let source = counted(&stone, 5).unwrap();
+        let (trial, moved) = restock_plan(&bag, 0, &source, 64, &Exact).unwrap();
+        assert_eq!(moved, 5);
+        assert_eq!(amount(trial.items[0].as_deref().unwrap()), Some(64));
+        assert_eq!(amount(trial.items[1].as_deref().unwrap()), Some(4));
+        assert_eq!(
+            trial.pending_compact,
+            std::collections::BTreeMap::from([(0, false), (1, false)])
+        );
+        assert!(bag.pending_compact.is_empty());
     }
 
     #[test]
