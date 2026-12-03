@@ -555,6 +555,7 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_neighbor_shape), 88);
         assert_eq!(offset_of!(ContentV1, set_model_tint), 96);
         assert_eq!(offset_of!(ContentV1, set_glass_render), 104);
+        assert_eq!(offset_of!(ContentV1, on_can_survive), 112);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -597,6 +598,15 @@ mod layout {
         assert_eq!(
             offset_of!(ItemStacksV1Match, registry_name),
             offset_of!(ItemStacksV1Match, registry_id) + size_of::<usize>()
+        );
+        assert_eq!(offset_of!(FluidWorldV1Registry, base), 0);
+        assert_eq!(
+            offset_of!(FluidWorldV1Registry, registry_id),
+            size_of::<FluidWorldV1Flow>()
+        );
+        assert_eq!(
+            offset_of!(FluidWorldV1Registry, registry_name),
+            size_of::<FluidWorldV1Flow>() + size_of::<usize>()
         );
         assert_eq!(offset_of!(GroundArchiveSpawnV1, spawn), size_of::<usize>());
         assert_eq!(
@@ -1108,6 +1118,9 @@ pub struct NeighborShape {
 /// Return the new state, or the original state to keep it.
 pub type ContentNeighborShape = unsafe extern "C" fn(query: *const NeighborShape) -> u32;
 
+/// Inspect the candidate state and its surroundings without mutating the world.
+pub type ContentCanSurvive = unsafe extern "C" fn(world: WorldRef, pos: Pos, state: u32) -> bool;
+
 #[repr(C)]
 pub struct ContentMaterialDefinition {
     pub template: Str,
@@ -1153,6 +1166,8 @@ pub struct ContentV1 {
     ) -> i32,
     /// Glass-like rendering for a staged block: 0=cutout, 1=translucent.
     pub set_glass_render: unsafe extern "C" fn(reg: Reg, block: Str, layer: u8) -> i32,
+    /// Register one survival predicate per mod.
+    pub on_can_survive: unsafe extern "C" fn(reg: Reg, callback: ContentCanSurvive) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -1408,6 +1423,9 @@ pub struct BlockWorldV1 {
     pub sea_level: unsafe extern "C" fn(WorldRef) -> i32,
     /// Vanilla BlockState.canOcclude: 1 true, 0 false, -1 unavailable.
     pub block_can_occlude: unsafe extern "C" fn(WorldRef, Pos) -> i32,
+    /// Highest safe standing Y in an already loaded column; never fetches chunks.
+    /// Returns i32::MIN if unavailable or unsafe.
+    pub safe_landing_y_loaded: unsafe extern "C" fn(WorldRef, i32, i32) -> i32,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1532,7 +1550,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, block_can_occlude) + size_of::<usize>()
+            offset_of!(BlockWorldV1, safe_landing_y_loaded) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -1548,6 +1566,7 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, difficulty), 536);
         assert_eq!(offset_of!(BlockWorldV1, sea_level), 544);
         assert_eq!(offset_of!(BlockWorldV1, block_can_occlude), 552);
+        assert_eq!(offset_of!(BlockWorldV1, safe_landing_y_loaded), 560);
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);
@@ -1598,6 +1617,15 @@ pub struct FluidWorldV1Flow {
     pub base: FluidWorldV1TickControl,
     /// Read the flow vector of a loaded cell. Loaded dry cells return a zero vector.
     pub velocity: unsafe extern "C" fn(world: WorldRef, pos: Pos, out: *mut Vec3) -> bool,
+}
+
+#[repr(C)]
+pub struct FluidWorldV1Registry {
+    pub base: FluidWorldV1Flow,
+    /// Live numeric registry ID of a canonical fluid identifier; -1 if unknown.
+    pub registry_id: unsafe extern "C" fn(Str) -> i32,
+    /// Canonical namespaced fluid identifier for a live numeric ID; false if unknown.
+    pub registry_name: unsafe extern "C" fn(u32, Sink) -> bool,
 }
 
 pub const ENTITIES: &str = "moddedmc:entities";
