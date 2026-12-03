@@ -538,22 +538,52 @@ pub fn escape_supported(name: &str) -> bool {
 /// water column, rather than remaining indefinitely at the local surface.
 fn escape_roam_target(world: World<'_>, mob: Entity<'_>, position: Point) -> Option<Point> {
     let body = mob.body()?;
-    for _ in 0..28 {
-        let angle = crate::ai::random(360) as f64 * std::f64::consts::PI / 180.0;
-        let distance = 12.0 + crate::ai::random(24) as f64;
-        let x = (position[0] + angle.cos() * distance).floor() + 0.5;
-        let z = (position[2] + angle.sin() * distance).floor() + 0.5;
-        for dy in (-8..=32).rev() {
-            let target = [x, position[1].floor() + f64::from(dy) + 0.5, z];
-            if wet(world, target)
+    let origin = cell(position);
+    let (bottom, top) = moddedmc_api::worldgen_lookup::require()
+        .ok()?
+        .height_bounds(world)?;
+    let min_y = (bottom + 1).max(origin.y - 8);
+    let max_y = (top - 2).min(origin.y + 32);
+    let column = |x, z| {
+        (min_y..=max_y).rev().find_map(|y| {
+            let pos = Pos { x, y, z };
+            let target = center(pos);
+            (wet(world, target)
+                && clear(world, pos)
                 && crate::flight_route::box_clear(
                     world,
                     mob,
                     body,
                     position,
                     offset(target, position),
-                )
-            {
+                ))
+            .then_some(target)
+        })
+    };
+    let unit = || crate::ai::random(1 << 24) as f64 / (1 << 24) as f64;
+    for _ in 0..28 {
+        let angle = unit() * std::f64::consts::TAU;
+        let distance = 12.0 + unit() * 24.0;
+        let x = origin.x + (angle.cos() * distance).floor() as i32;
+        let z = origin.z + (angle.sin() * distance).floor() as i32;
+        if let Some(target) = column(x, z) {
+            return Some(target);
+        }
+    }
+    nearby_escape_column(|dx, dz| column(origin.x + dx, origin.z + dz))
+}
+
+// DragonWaterEscapeBehaviour.java:356-389: after random attempts,
+// try the perimeter of each four-block ring, nearest first.
+fn nearby_escape_column<T>(mut column: impl FnMut(i32, i32) -> Option<T>) -> Option<T> {
+    for radius in (4..=24).step_by(4) {
+        for offset in -radius..=radius {
+            if let Some(target) = column(offset, -radius).or_else(|| column(offset, radius)) {
+                return Some(target);
+            }
+        }
+        for offset in (-radius + 1)..radius {
+            if let Some(target) = column(-radius, offset).or_else(|| column(radius, offset)) {
                 return Some(target);
             }
         }
@@ -966,6 +996,29 @@ mod tests {
             assert!((follow_swim_speed(volitans, base_speed, 225.0) - near).abs() < 1e-9);
             assert!((follow_swim_speed(volitans, base_speed, 225.01) - far).abs() < 1e-9);
         }
+    }
+
+    #[test]
+    fn escape_roam_fallback_checks_nearby_rings_in_released_order() {
+        let mut visited = Vec::new();
+        let target = nearby_escape_column(|x, z| {
+            visited.push((x, z));
+            ((x, z) == (-4, 4) || (x, z) == (-8, -8)).then_some((x, z))
+        });
+        assert_eq!(target, Some((-4, 4)));
+        assert_eq!(visited, vec![(-4, -4), (-4, 4)]);
+
+        let mut visited = std::collections::HashSet::new();
+        assert_eq!(
+            nearby_escape_column(|x, z| {
+                assert!(visited.insert((x, z)));
+                None::<()>
+            }),
+            None
+        );
+        assert_eq!(visited.len(), 672);
+        assert!(visited.contains(&(24, 23)));
+        assert!(!visited.contains(&(0, 0)));
     }
 
     #[test]
