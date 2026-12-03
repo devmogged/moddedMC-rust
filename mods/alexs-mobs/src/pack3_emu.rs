@@ -164,17 +164,13 @@ fn hatch_animal_egg(hit: ProjectileImpact<'_>, kind: &str) {
     if !hit.projectile.discard() {
         return;
     }
-    let (Ok(mobs), Ok(lifecycle), Ok(entities)) = (
-        mobs::require(),
-        mobs::require_lifecycle(),
-        entities::require(),
-    ) else {
+    let (Ok(mobs), Ok(entities)) = (mobs::require(), entities::require()) else {
         return;
     };
     for _ in 0..count {
         if let Some(id) = mobs.spawn(hit.world, kind, hit.position) {
             entities.with_entity(hit.world, id, |baby| {
-                lifecycle.set_age(baby, -24000);
+                mobs.set_age(baby, -24000);
                 if kind == KIND {
                     super::pack3::set_emu_egg_variant(baby);
                 }
