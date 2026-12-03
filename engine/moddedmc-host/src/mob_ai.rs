@@ -609,6 +609,7 @@ pub struct TypeAi {
     use_mob: Option<abi::UseMobFn>,
     death: Option<abi::MobDeathFn>,
     death_tick: Option<abi::MobDeathTickFn>,
+    death_drops: Option<abi::MobDeathDropsFn>,
     merchant_close: Option<abi::MerchantCloseFn>,
 }
 
@@ -950,20 +951,52 @@ pub unsafe extern "C" fn on_death_tick(reg: Reg, kind: Str, callback: abi::MobDe
     code::OK
 }
 
+pub unsafe extern "C" fn on_death_drops_journaled(
+    reg: Reg,
+    kind: Str,
+    callback: abi::MobDeathDropsFn,
+) -> i32 {
+    // SAFETY: registration and kind are live for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.death_drops.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.death_drops = Some(callback);
+    code::OK
+}
+
 pub fn death_tick(base: &dyn EntityBase, tick: u8) {
-    let Some(callback) =
-        mobs::registered_kind(base).and_then(|kind| types().get(kind).and_then(|ai| ai.death_tick))
-    else {
+    let Some(kind) = mobs::registered_kind(base) else {
         return;
     };
+    let (callback, drops) = {
+        let types = types();
+        let Some(ai) = types.get(kind) else { return };
+        (ai.death_tick, ai.death_drops)
+    };
     let world = base.get_entity().world.load_full();
-    // SAFETY: world and entity remain alive for the synchronous callback.
-    unsafe {
-        callback(
-            ptr::from_ref(world.as_ref()).cast(),
-            ptr::from_ref(&base).cast(),
-            tick,
-        );
+    if let Some(callback) = callback {
+        // SAFETY: world and entity remain alive for the synchronous callback.
+        unsafe {
+            callback(
+                ptr::from_ref(world.as_ref()).cast(),
+                ptr::from_ref(&base).cast(),
+                tick,
+            );
+        }
+    }
+    if let Some(drops) = drops
+        && crate::entities::journal_death_drops(&world, base.get_entity(), kind, drops).is_none()
+        && base.get_living_entity().is_some_and(|living| {
+            tick >= living
+                .death_animation_ticks
+                .load(std::sync::atomic::Ordering::Relaxed)
+        })
+    {
+        // Never allow an opted-in corpse to disappear with an uncommitted inventory.
+        crate::saved_data::fail_stop("mob death inventory could not be journaled");
     }
 }
 
@@ -1108,6 +1141,7 @@ pub fn register(staged: BTreeMap<String, TypeAi>) {
         entry.use_mob = entry.use_mob.or(ai.use_mob);
         entry.death = entry.death.or(ai.death);
         entry.death_tick = entry.death_tick.or(ai.death_tick);
+        entry.death_drops = entry.death_drops.or(ai.death_drops);
         entry.merchant_close = entry.merchant_close.or(ai.merchant_close);
     }
 }
