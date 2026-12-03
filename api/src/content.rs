@@ -405,6 +405,7 @@ pub enum WorldExtension {
     ContentEntityArchiveWrite,
     ContentEntityArchiveTransaction,
     ContentEntityReplacementArchiveTransaction,
+    LoadedSafeLanding,
 }
 
 impl WorldExtension {
@@ -589,6 +590,10 @@ impl WorldExtension {
             Self::SafeLanding => (
                 std::mem::offset_of!(abi::BlockWorldV1, safe_landing_y),
                 "moddedmc:block_world.safe_landing_y",
+            ),
+            Self::LoadedSafeLanding => (
+                std::mem::offset_of!(abi::BlockWorldV1, safe_landing_y_loaded),
+                "moddedmc:block_world.safe_landing_y_loaded",
             ),
             Self::SolidRender => (
                 std::mem::offset_of!(abi::BlockWorldV1, block_solid_render),
@@ -2095,6 +2100,18 @@ impl World<'_> {
             .upto(std::mem::offset_of!(abi::BlockWorldV1, safe_landing_y))?;
         // SAFETY: the field is size-checked and the world is borrowed.
         let y = unsafe { ((&raw const (*api).safe_landing_y).read())(self.raw, x, z) };
+        (y != i32::MIN).then_some(y)
+    }
+
+    /// Highest safe standing Y in an already loaded column of this world.
+    /// Never fetches or generates chunks; None means unsafe or unavailable.
+    pub fn safe_landing_y_loaded(self, x: i32, z: i32) -> Option<i32> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::BlockWorldV1,
+            safe_landing_y_loaded
+        ))?;
+        // SAFETY: the field is size-checked and the world is borrowed.
+        let y = unsafe { ((&raw const (*api).safe_landing_y_loaded).read())(self.raw, x, z) };
         (y != i32::MIN).then_some(y)
     }
 
