@@ -26,6 +26,7 @@ const FOLLOW: u64 = 1;
 const GUARD_TARGET: u64 = 2;
 const FIGHT: u64 = 3;
 const WANDER: u64 = 4;
+const MOVE_TO: u64 = 5;
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
@@ -160,6 +161,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
     for (key, priority, controls) in [
         (GUARD_TARGET, 1, goal_control::TARGET),
         (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
+        (MOVE_TO, 3, goal_control::MOVE),
         (FOLLOW, 4, goal_control::MOVE),
         (WANDER, 8, goal_control::MOVE),
     ] {
@@ -965,10 +967,12 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         ai.stop(mob);
         return false;
     }
-    if !matches!(
-        state.order,
-        Order::Wander | Order::Hold | Order::HoldHere | Order::Return
-    ) {
+    if state.move_target.is_some()
+        || !matches!(
+            state.order,
+            Order::Wander | Order::Hold | Order::HoldHere | Order::Return
+        )
+    {
         return false;
     }
     let Some(current) = mob.view().map(|view| view.position) else {
@@ -1068,6 +1072,47 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
     }
 }
 
+// RecruitMoveToPosGoal.java:23-48: retry navigation every ten ticks and
+// switch to holding the actual arrival position within squared XZ distance 10.
+fn move_to(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
+    let Some(ai) = MOB_AI.get() else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        ai.stop(mob);
+        return false;
+    }
+    let Some(target) = state.move_target else {
+        return false;
+    };
+    if state.owner.is_none() || state.order != Order::Wander {
+        return false;
+    }
+    match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => true,
+        goal_phase::START | goal_phase::TICK => {
+            if phase == goal_phase::START || tick_count().is_multiple_of(10) {
+                let Some(current) = mob.view().map(|view| view.position) else {
+                    return false;
+                };
+                let mut next = state.clone();
+                if next.finish_move(current) {
+                    if MOBS
+                        .get()
+                        .is_some_and(|mobs| mobs.set_state(mob, &next.encode()))
+                    {
+                        ai.stop(mob);
+                    }
+                } else {
+                    let _ = ai.walk_to(mob, target.map(f64::from), 1.05);
+                }
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(state) = state(mob) else {
         return false;
@@ -1083,6 +1128,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         FIGHT => fight(phase, world, mob, &state),
         FOLLOW => follow(phase, world, mob, &state),
         WANDER => wander(phase, world, mob, &state),
+        MOVE_TO => move_to(phase, mob, &state),
         _ => false,
     }
 }

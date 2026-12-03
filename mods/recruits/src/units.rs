@@ -32,7 +32,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
     };
     let group = if let Some(color) = color {
         let Some(color) = banner_color(&format!("minecraft:{color}_banner")) else {
-            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|hold-here|return|wander|protect|forward|backward|passive|aggressive>");
+            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|hold-here|return|wander|protect|forward|backward|move|passive|aggressive>");
             return 0;
         };
         Some(color)
@@ -47,7 +47,8 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         "wander" => Some(Order::Wander),
         "protect" => Some(Order::Protect),
         "work" => Some(Order::Work),
-        "status" | "neutral" | "aggressive" | "raid" | "passive" | "forward" | "backward" => None,
+        "status" | "neutral" | "aggressive" | "raid" | "passive" | "forward" | "backward"
+        | "move" => None,
         _ => {
             command.reply("Unknown Recruits order. Use /recruits for help");
             return 0;
@@ -73,6 +74,23 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
             let owner = mobs.uuid(owner_entity)?;
             let owner_view = owner_entity.view()?;
             let center = owner_view.position;
+            // CommandEvents.java:134-145 selects a block within 100 blocks of the owner.
+            let move_target = if requested == "move" {
+                owner_entity.eye_height().and_then(|height| {
+                    let eye = [center[0], center[1] + height, center[2]];
+                    let yaw = f64::from(owner_view.yaw).to_radians();
+                    let pitch = f64::from(owner_view.pitch).to_radians();
+                    let end = [
+                        eye[0] - yaw.sin() * pitch.cos() * 100.0,
+                        eye[1] - pitch.sin() * 100.0,
+                        eye[2] + yaw.cos() * pitch.cos() * 100.0,
+                    ];
+                    let (block, _) = world.raycast(eye, end, Some(owner_entity.id()))?;
+                    block.map(|pos| [pos.x, pos.y, pos.z])
+                })
+            } else {
+                None
+            };
             let min = center.map(|value| value - 96.0);
             let max = center.map(|value| value + 96.0);
             let mut owned = 0usize;
@@ -119,10 +137,20 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                         if let Some(aggression) = aggression {
                             recruit.aggression = aggression;
                         }
-                        let changed =
-                            (order.is_some() || aggression.is_some() || advance.is_some())
-                                && write_state(mob, &recruit);
-                        if changed && (order.is_some() || advance.is_some()) {
+                        if order.is_some() || advance.is_some() {
+                            recruit.move_target = None;
+                        }
+                        if let Some(target) = move_target {
+                            recruit.move_to(target);
+                        }
+                        let changed = (order.is_some()
+                            || aggression.is_some()
+                            || advance.is_some()
+                            || move_target.is_some())
+                            && write_state(mob, &recruit);
+                        if changed
+                            && (order.is_some() || advance.is_some() || move_target.is_some())
+                        {
                             clear_movement_target(world, mob);
                         }
                         Some((class, changed))
@@ -753,6 +781,7 @@ fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: O
                     return false;
                 };
                 apply_movement(&mut other, command, location, position);
+                other.move_target = None;
                 if !write_state(entity, &other) {
                     return false;
                 }
@@ -957,6 +986,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         }
         if id == "minecraft:compass" {
             state.order = Order::Return;
+            state.move_target = None;
             if !write_state(mob, &state) {
                 return UseResult::Fail;
             }
@@ -968,6 +998,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         {
             state.anchor = at;
             state.order = Order::HoldHere;
+            state.move_target = None;
             if !write_state(mob, &state) {
                 return UseResult::Fail;
             }
