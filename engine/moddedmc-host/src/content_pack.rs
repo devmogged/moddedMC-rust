@@ -2068,6 +2068,49 @@ mod sound_volume_tests {
     use super::{ASSET_ROOTS, ItemAssets, Pack, PoisonError, add_asset_root, fs};
 
     #[test]
+    fn namespace_assets_include_custom_sound_subtitle_translations() -> std::io::Result<()> {
+        let namespace = format!("subtitle_test_{}", uuid::Uuid::new_v4().simple());
+        let root = std::env::temp_dir().join(&namespace);
+        let assets = root.join("assets").join(&namespace);
+        fs::create_dir_all(assets.join("lang"))?;
+        fs::write(
+            assets.join("sounds.json"),
+            br#"{"click":{"subtitle":"subtitle.test.click","sounds":[]}}"#,
+        )?;
+        for (locale, label) in [("en_us", "Click"), ("de_de", "Klick")] {
+            fs::write(
+                assets.join("lang").join(format!("{locale}.json")),
+                serde_json::to_vec(&serde_json::json!({
+                    "subtitle.test.click": label,
+                    "item.test.unrelated": "Unrelated"
+                }))?,
+            )?;
+        }
+        add_asset_root(root.clone());
+        let mut pack = Pack::default();
+        let result = pack.namespace_assets(
+            &[],
+            &[ItemAssets {
+                id: format!("{namespace}:machine"),
+                model: "minecraft:item/paper".into(),
+            }],
+        );
+        ASSET_ROOTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|path| path != &root);
+        fs::remove_dir_all(&root)?;
+        result?;
+        assert!(pack.files.contains_key(&format!("assets/{namespace}/sounds.json")));
+        for (locale, label) in [("en_us", "Click"), ("de_de", "Klick")] {
+            let path = format!("assets/{namespace}/lang/{locale}.json");
+            let actual: serde_json::Value = serde_json::from_slice(&pack.files[&path])?;
+            assert_eq!(actual, serde_json::json!({"subtitle.test.click": label}));
+        }
+        Ok(())
+    }
+
+    #[test]
     fn namespace_assets_include_sound_volume_catalog_without_custom_sounds() -> std::io::Result<()>
     {
         let namespace = format!("volume_test_{}", uuid::Uuid::new_v4().simple());
