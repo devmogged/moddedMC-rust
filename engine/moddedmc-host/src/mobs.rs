@@ -109,6 +109,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     step_controlled_projectile_contact: crate::entities::step_controlled_projectile_contact,
     on_death_tick: crate::mob_ai::on_death_tick,
     take_riding_jump,
+    set_ground_side_dismount,
 };
 
 unsafe extern "C" fn set_egg_lay_table(reg: Reg, kind: Str, table: Str) -> i32 {
@@ -647,6 +648,18 @@ unsafe extern "C" fn set_dismount_offsets(
     }
     base.get_entity()
         .set_custom_dismount(offsets.iter().map(|v| v.0).collect());
+    true
+}
+
+unsafe extern "C" fn set_ground_side_dismount(raw: EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for the call.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    if registered_kind(base).is_none() {
+        return false;
+    }
+    base.get_entity().set_ground_side_dismount();
     true
 }
 
@@ -2675,5 +2688,16 @@ mod riding_jump_tests {
         assert_eq!(released_jump_charge(None, 7, 20), -1);
         // SAFETY: null handles represent absent entities.
         assert_eq!(unsafe { take_riding_jump(ptr::null(), ptr::null()) }, -1);
+    }
+}
+
+#[cfg(test)]
+mod ground_side_dismount_tests {
+    use super::*;
+
+    #[test]
+    fn absent_mob_cannot_select_ground_side_dismount() {
+        // SAFETY: null represents an absent entity.
+        assert!(!unsafe { set_ground_side_dismount(ptr::null()) });
     }
 }

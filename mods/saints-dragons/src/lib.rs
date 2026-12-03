@@ -244,6 +244,7 @@ impl Mod for SaintsDragons {
         mobs.require_extension(MobsExtension::LogicalBreeding)?;
         mobs.require_extension(MobsExtension::OffspringInitialization)?;
         mobs.require_extension(MobsExtension::RidingJump)?;
+        mobs.require_extension(MobsExtension::GroundSideDismount)?;
         let _ = MOBS.set(mobs);
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
