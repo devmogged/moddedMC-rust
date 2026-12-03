@@ -59,6 +59,7 @@ struct Rig {
     species: String,
     appearance: Option<Appearance>,
     mount_id: i32,
+    sneak_descends: bool,
     hidden: bool,
     equipment: u8,
 }
@@ -262,6 +263,7 @@ pub fn invalidate_appearance(mob_id: i32) {
 struct RigLink {
     owner: i32,
     mount: i32,
+    sneak_descends: bool,
     dying: bool,
 }
 
@@ -301,6 +303,12 @@ fn body_stack(
             Value::Int(i32::from(equipment)),
         ),
     ]);
+    if link.sneak_descends {
+        custom.insert(
+            "moddedmc:rig_sneak_action".to_owned(),
+            Value::String("saintsdragons:descend".to_owned()),
+        );
+    }
     if let Some(texture) = appearance.texture(species) {
         custom.insert("moddedmc:rig_texture".to_owned(), Value::String(texture));
     }
@@ -639,9 +647,24 @@ fn draw(
                 .any(|&id| crate::combat::holding(mob, id))
         });
     let mount_id = if grabbed { -1 } else { mob.id() };
+    let sneak_descends = matches!(species, "cindervane" | "ignivorus" | "raevyx" | "volitans")
+        && !grabbed
+        && crate::MOBS
+            .get()
+            .is_some_and(|mobs| !mobs.passengers(mob).is_empty())
+        && !mob
+            .water_contact()
+            .is_some_and(|(water, _, lava)| water || lava)
+        && (!view.on_ground
+            || if species == "volitans" {
+                crate::combat_volitans::rider_airborne(mob)
+            } else {
+                crate::rider_flight::airborne(mob.id(), tick_count())
+            });
     let link = RigLink {
         owner: mob.id(),
         mount: mount_id,
+        sneak_descends,
         dying: false,
     };
     let hidden = species == "nulljaw" && crate::combat_nulljaw::cloaked(mob);
@@ -679,6 +702,7 @@ fn draw(
                 || species_changed
                 || rig.appearance.is_none()
                 || rig.mount_id != mount_id
+                || rig.sneak_descends != sneak_descends
                 || rig.equipment != equipment
                 || rig.hidden != hidden)
                 && displays.set_item(
@@ -691,6 +715,7 @@ fn draw(
                 species.clone_into(&mut rig.species);
                 rig.appearance = Some(appearance.clone());
                 rig.mount_id = mount_id;
+                rig.sneak_descends = sneak_descends;
                 rig.hidden = hidden;
                 rig.equipment = equipment;
             }
@@ -729,6 +754,7 @@ fn draw(
                                 species.clone_into(&mut rig.species);
                                 rig.appearance = Some(appearance.clone());
                                 rig.mount_id = mount_id;
+                                rig.sneak_descends = sneak_descends;
                                 rig.hidden = hidden;
                                 rig.equipment = equipment;
                             }
@@ -777,6 +803,7 @@ fn draw(
                 species: species.to_owned(),
                 appearance: Some(appearance),
                 mount_id,
+                sneak_descends,
                 hidden,
                 equipment,
             });
@@ -926,6 +953,7 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
     let link = RigLink {
         owner: mob.id(),
         mount: -1,
+        sneak_descends: false,
         dying: true,
     };
     let appearance = rig
@@ -1106,6 +1134,7 @@ mod tests {
             RigLink {
                 owner: 42,
                 mount: 42,
+                sneak_descends: true,
                 dying: false,
             },
             false,
@@ -1124,6 +1153,10 @@ mod tests {
             Value::String("animation.cindervane.takeoff".to_owned())
         );
         assert_eq!(custom["moddedmc:rig_mount"], Value::Int(42));
+        assert_eq!(
+            custom["moddedmc:rig_sneak_action"],
+            Value::String("saintsdragons:descend".to_owned())
+        );
         assert_eq!(custom["moddedmc:rig_equipment"], Value::Int(3));
     }
 

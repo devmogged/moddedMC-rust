@@ -167,7 +167,13 @@ clamps the offset to eight blocks. The [slash-grab scenario](../tests/scenarios/
 exercises the companion report with a headless rider. The
 [mount scenario](../tests/scenarios/p2-mount.txt) records manual companion
 acceptance checks; the bot verifies the logical riding lifecycle only.
-Visual seat and camera behavior still require a real companion client check.
+Fixed body displays now prepare the seat at the current render time for the rider and
+camera. The visual transform uses the release's unscaled seat offsets and full
+bone rotation. The controlling rider's sneak key maps to descent during dry
+flight on Cindervane, Ignivorus, Raevyx and Volitans. Dry ground takeoff needs a
+new ascend press, and an already-held ascend can still breach water.
+Real-client checks for camera alignment, first-frame seat placement and airborne
+input remain in the scenario checklists.
 
 Varasuchus AI uses the released half-health phase threshold, 21/33-tick
 phase transition, 30-tick attack cadence and 14-hit slash barrage. Its

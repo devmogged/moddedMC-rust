@@ -679,6 +679,10 @@ const DASH_CLIPS: [&str; 4] = [
 ];
 static RUNTIME: Mutex<Option<HashMap<i32, Runtime>>> = Mutex::new(None);
 
+pub(crate) fn rider_airborne(mob: Entity<'_>) -> bool {
+    with_runtime(mob, |rt| rt.rider.movement.aerial())
+}
+
 pub(crate) fn rescue_blocked(mob: Entity<'_>) -> bool {
     with_runtime(mob, |r| {
         r.action.is_some()
