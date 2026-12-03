@@ -943,14 +943,14 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
             let Some((_, driver)) = current_seats(api, ctx.world, entity, &passengers) else {
                 return 0;
             };
-            if driver != Some(player.id()) {
+            if !passengers.contains(&player.id()) {
                 return 0;
             }
             let Some(mut data) = cannons(entity) else {
                 return 0;
             };
             if ctx.item == "smallships:cannon" {
-                if !data.normalize(pr.cannons) || !data.install(pr.cannons) {
+                if driver != Some(player.id()) || !data.install(pr.cannons) {
                     return 0;
                 }
                 let mask = seats::gun_mask(&data);
@@ -972,6 +972,40 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
             let Some(ammo) = Ammo::from_item(ctx.item) else {
                 return 0;
             };
+            if !data.normalize(pr.cannons) {
+                return 0;
+            }
+            let guns = seats::gun_mask(&data);
+            let station = api
+                .actors
+                .passenger_seat(entity, player.id())
+                .and_then(|seat| seats::by_id(kind, seat))
+                .and_then(|seat| seat.gunner_slot(guns));
+            let is_driver = driver == Some(player.id());
+            if station.is_none() && !is_driver {
+                return 0;
+            }
+            let mut manned = 0;
+            if is_driver {
+                for id in passengers {
+                    let Some(seat) = api
+                        .actors
+                        .passenger_seat(entity, id)
+                        .and_then(|seat| seats::by_id(kind, seat))
+                    else {
+                        return 0;
+                    };
+                    if let Some(slot) = seat.gunner_slot(guns) {
+                        match api.entities.with_entity(ctx.world, id, |rider| {
+                            rider.as_player().is_some() && rider.vehicle() == Some(vehicle)
+                        }) {
+                            Some(true) => manned |= 1 << slot,
+                            Some(false) => (),
+                            None => return 0,
+                        }
+                    }
+                }
+            }
             let Some(now) = ctx.world.game_time() else {
                 return 0;
             };
@@ -994,6 +1028,15 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
                 f64::from(view.yaw),
                 f64::from(view.pitch),
             );
+            let (yaw_offset, pitch) = station.map_or((yaw_offset, pitch), |slot| {
+                ammo::station_aim(
+                    f64::from(hull.yaw),
+                    f64::from(view.yaw),
+                    f64::from(view.pitch),
+                    slot % 2 == 0,
+                )
+            });
+            let slots = ammo::firing_slots(right, manned, station, is_driver);
             let owner = std::array::from_fn(|i| {
                 i32::from_be_bytes(owner_uuid[i * 4..i * 4 + 4].try_into().unwrap())
             });
@@ -1002,7 +1045,7 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
             } else {
                 ctx.stack.count()
             };
-            let used = data.ignite(pr.cannons, right, now, ammo, available, |ammo| Charge {
+            let used = data.ignite(pr.cannons, slots, now, ammo, available, |ammo| Charge {
                 ammo: ammo.code(),
                 owner,
                 due: now.saturating_add(rand::random_range(10..20)),
