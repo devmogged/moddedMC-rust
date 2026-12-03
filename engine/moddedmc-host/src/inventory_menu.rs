@@ -763,6 +763,7 @@ mod registration_tests {
             worldgen_features: Vec::new(),
             loot_pools: None,
             loot_tables: None,
+            loot_weighted_entries: Vec::new(),
             crafting_finishers: Vec::new(),
             custom_effects: Vec::new(),
             trade_compost: crate::trade_compost::Registration::default(),
