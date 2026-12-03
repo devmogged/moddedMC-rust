@@ -6,11 +6,13 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonNull;
 import com.mojang.blaze3d.platform.NativeImage;
+import dev.moddedmc.testkit.ResourcePacks;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import net.minecraft.client.Camera;
@@ -40,7 +42,7 @@ import org.joml.Quaternionf;
  * The protocol transport owns authentication, request framing and socket deadlines.
  */
 final class ReferenceClientCommands {
-    static final List<String> CAPABILITIES = List.of("ping", "join", "disconnect", "reconnect",
+    static final List<String> CAPABILITIES = List.of("ping", "join", "disconnect", "reconnect", "wait_resource_pack",
             "wait_ticks", "wait_position", "look_at", "move", "jump", "sneak", "use", "attack",
             "hotbar_select", "key_press", "open_screen", "close_screen", "read_screen", "slot_click",
             "screenshot", "assert_model", "assert_render_state_changes", "frame_stats", "jvm_stats", "shutdown");
@@ -173,6 +175,23 @@ final class ReferenceClientCommands {
                 cancelJoin();
                 defer(future, deadline, false, false, () -> client.player == null && client.level == null
                         ? obj("connected", false) : null);
+            }
+            case "wait_resource_pack" -> {
+                requirePlayer();
+                JsonElement requiredArg = a.get("required");
+                if (requiredArg != null && (!requiredArg.isJsonPrimitive() || !requiredArg.getAsJsonPrimitive().isBoolean()))
+                    throw bad("Expected boolean required");
+                boolean required = requiredArg == null || requiredArg.getAsBoolean();
+                UUID expected = a.has("id") ? UUID.fromString(string(a, "id")) : null;
+                defer(future, deadline, false, true, () -> {
+                    requirePlayer();
+                    try {
+                        JsonObject result = ResourcePacks.observe(client, expected, required);
+                        return result.remove("satisfied").getAsBoolean() ? result : null;
+                    } catch (ReflectiveOperationException failure) {
+                        throw blocked("UNSUPPORTED", "Pinned pack-manager observation unavailable");
+                    }
+                });
             }
             case "wait_ticks" -> {
                 int count = integer(a, "ticks", 0, 6000);

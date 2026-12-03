@@ -13,8 +13,8 @@ def oracleLibs = providers.gradleProperty('referenceOracleLibs')
 
 // Share the Java 21-compatible transport and codec; do not compile Fabric APIs.
 sourceSets.main.java {
-    srcDir(providers.gradleProperty('referenceCommonSource').getOrElse('../client-testkit/src/main/java'))
-    include 'dev/moddedmc/testkit/reference/**', 'dev/moddedmc/testkit/Transport.java', 'dev/moddedmc/testkit/Wire.java'
+    srcDir('../client-testkit/src/main/java')
+    include 'dev/moddedmc/testkit/reference/**', 'dev/moddedmc/testkit/Transport.java', 'dev/moddedmc/testkit/Wire.java', 'dev/moddedmc/testkit/ResourcePacks.java'
 }
 
 dependencies {
