@@ -2611,6 +2611,12 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[ignore = "ground spawn journal implementation pending"]
+    fn ground_spawn_crash_after_journal_replays_once() {
+        todo!("verify conservation across ground spawn restart");
+    }
+
+    #[test]
     fn native_container_insert_crash_after_journal_replays_once() -> std::io::Result<()> {
         use pumpkin_data::{item::Item, item_stack::ItemStack};
         use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
