@@ -158,8 +158,12 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 session.amount = price_delta(session.amount, delta);
                 fields.insert("FilterAmount".into(), Value::Int(session.amount));
             }
-            fastnbt::to_bytes(&fields)
-                .is_ok_and(|bytes| world.compare_entity(session.position, &before, &bytes))
+            let saved = fastnbt::to_bytes(&fields)
+                .is_ok_and(|bytes| world.compare_entity(session.position, &before, &bytes));
+            if saved {
+                crate::logistics_table::dirty(world, session.position);
+            }
+            saved
         })
         .unwrap_or(false);
     if success && op != "clear" {
@@ -522,6 +526,7 @@ pub(crate) fn use_shop(
         if fastnbt::to_bytes(&fields)
             .is_ok_and(|b| ctx.world.compare_entity(ctx.position, before, &b))
         {
+            crate::logistics_table::dirty(ctx.world, ctx.position);
             ctx.action_bar("Shop price updated");
             return BlockUseResult::Success;
         }

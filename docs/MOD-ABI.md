@@ -255,7 +255,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | `moddedmc:loaded_volume` v1 | `inspect(world, bounds, ignored_blocks, ignored_count, out)` | Inspect native block collision and water intersecting an absolute world-space box. False means invalid bounds, an unknown excluded block, or unavailable terrain, including the margin needed for overhanging collision shapes. Never loads a chunk. Use `loaded_volume::require()` and `inspect` in the SDK. |
 | `moddedmc:loaded_volume` v2 | `inspect_rotated(world, bounds, yaw_degrees, ignored_blocks, ignored_count, out)` | Same guarantees as v1, with exact horizontal footprint clipping against native collision shapes and fluid heights. Bounds describe the box before rotation about its vertical center axis; positive yaw rotates +X toward +Z. Retains the v1 query. Require with `loaded_volume::require_rotated()`. |
 | `moddedmc:volume_contacts` v1 | `blocks(world, volume, blocks, block_count, out, capacity)`, `entities(world, volume, except, out, capacity)` | Exact positive-volume intersections with matching block cells (including non-solid plants) or native live non-spectator entity bodies. Returns total count, or `usize::MAX` for invalid/unavailable input; never loads terrain. SDK `loaded_volume::require_contacts()` rejects incomplete results. Caller owns any additional multipart or custom hull geometry and chooses effects such as ice replacement. |
-| `moddedmc:loaded_cell_replace` v1 | `replace(world, observed_cell, next_state)` | Atomic loaded-cell replacement across block types, e.g. ice to water. Rejects stale, invalid, unloaded or unchanged state; normal neighbor/listener notifications, no mining loot. SDK `loaded_volume::require_cell_replace()`. |
+| `moddedmc:loaded_cell_replace` v1 | `replace(world, observed_cell, next_state)` | Atomic loaded-cell replacement across block types, e.g. ice to water. Rejects stale, invalid, unloaded or unchanged state; normal neighbor/listener notifications, no mining loot. SDK `loaded_volume::require_cell_replace()`. `CellReplace::replace_state(world, pos, expected, next)` uses exact runtime state IDs directly without a volume query, e.g. an empty cauldron to `minecraft:water_cauldron[level=1]`. A stale preimage leaves the block unchanged. `World::compare_state` remains restricted to the same block type. |
 | `moddedmc:actor_leashes` v1 | `holder(actor)`, `attach(actor, expected, holder)`, `attach_fence(actor, expected, pos)`, `detach(actor, expected, drop_lead)` | Native leash connections for managed nonliving actors; uses vanilla leash events, link packets and fence knots. Initial attach, transfer and detach compare the observed connection; a stale holder can be detached independently. Fence placement requires loaded fence terrain. SDK `native_entity::require_leashes()`. The mod owns rope persistence, pulling physics, snap thresholds and item consumption; restore using its saved holder UUID or fence position. |
 | `moddedmc:actor_controls` v1 | `submit(actor, rider, keys)`, `input(actor, rider)` | Native player keys or transient NPC key frames on a managed actor. Submission requires a live living non-player direct rider and known PLAYER_INPUT_* bits; frames expire after the next world tick, and are never saved. Reads validate current direct rider and return -1 if unavailable. SDK `native_entity::require_controls()`; owning mod still selects an eligible helm/driver and applies game-specific controls. |
 | | `water_evaporates(world, position)` | Read the world's 26.3 water evaporation setting for a loaded position. |
@@ -444,6 +444,34 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `on_armor_wear(reg, kind, callback)` | Appended at offset 120; table size 128. Requires `MobAiExtension::ArmorWear`. Observes accepted non-armor-bypassing damage after cooldown adjustment, before armor and toughness are read. |
 
 Require the tables from `Mod::start` and register definitions in `Mod::register`. Requesting `moddedmc:content` or `moddedmc:items` during startup moves that mod's registration before world load. Legacy mods continue to register on the first tick. State numbers are runtime handles. Store names and properties in mod-owned data. Mods with a placement hook can choose one of the placing block's states from the clicked face, look direction, sneak state and loaded neighbors.
+
+For precise player placement, require `moddedmc_api::content::placement::require()` (interface
+`moddedmc:block_placement` v1). After staging a block with no legacy placement
+callback, register one selector and one replacement predicate. The context
+includes the original clicked block, original clicked face, local hit XYZ
+relative to that block, candidate position, existing and default state IDs,
+player yaw/pitch/sneak, same-block replacement and source-water flags. The
+replacement predicate runs only for the same native block item, first on the
+clicked block and then on the adjacent candidate when appropriate. Compare
+`position` and `clicked_position` to distinguish the two queries; do not infer
+the original face from the engine's opposite-facing placement direction.
+Callbacks must not mutate the world or debit items. The selector returns an
+owned state ID, or `None` to reject the placement before collision, world mutation
+or item consumption. Invalid IDs and callback panics reject rather than falling
+back to the default state. Existing legacy placement callbacks are unchanged.
+
+Optional exact-state face support flags are down, up, north, south, west, east
+in bits 0–5 and down/up center support in bits 6–7. They affect native pane/wall
+connections and sturdy-face queries independently of the collision/outline boxes
+registered in `State`. For waterloggable shapes, stage corresponding dry/wet
+states with matching physical fluid flags, set water-fill eligibility for each
+state, and opt into water ticks on wet neighbor-shape updates. A dry state
+without a wet counterpart cannot accept water even when its override allows it.
+The mod chooses the result of a same-block merge (including whether it remains
+wet). These native server properties do not establish stock-client collision or
+render-model parity; validate those separately. Custom copper families preserve
+exact raw property maps on matching state transitions, including non-vanilla
+enum values.
 
 The Rust SDK exposes them through `moddedmc_api::content`, `moddedmc_api::items`, `moddedmc_api::stacks`, `moddedmc_api::interaction`, `moddedmc_api::effects`, `moddedmc_api::mobs` and `moddedmc_api::mob_ai`. See `mods/create` for registration, placement, loading saved NBT and processing batches, and `mods/saints-dragons` for mob types.
 

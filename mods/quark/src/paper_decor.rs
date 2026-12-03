@@ -1,7 +1,7 @@
 //! JapanesePaletteModule's paper lanterns and connecting paper walls.
 
 use moddedmc_api::{
-    RegistrationError, Registry,
+    RegistrationError, Registry, block_fire,
     block_physics::BlockPhysics,
     content::{Block, Content, ShapeBox, State},
 };
@@ -38,6 +38,7 @@ pub(crate) fn register(
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    let fire = block_fire::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for (path, display_name) in [
         ("paper_lantern", "Paper Lantern"),
         ("paper_lantern_sakura", "Decorated Paper Lantern"),
@@ -67,6 +68,8 @@ pub(crate) fn register(
             None,
         )?;
         configure_block(content, physics, registry, &id, &PAPER)?;
+        // PaperLanternBlock overrides Zeta's burn/spread rates; OldMaterials.wood ignites by lava.
+        fire.set(registry, &id, 60, 30, true, false)?;
     }
     for (path, display_name) in [
         ("paper_wall", "Paper Wall"),
@@ -74,6 +77,8 @@ pub(crate) fn register(
         ("paper_wall_sakura", "Decorated Paper Wall"),
     ] {
         register_pane(content, physics, registry, path, display_name, &PAPER)?;
+        // PaperWallBlock copies the parent material and overrides the same fire rates.
+        fire.set(registry, &format!("quark:{path}"), 60, 30, true, false)?;
     }
     Ok(())
 }

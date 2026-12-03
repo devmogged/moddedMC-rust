@@ -105,6 +105,8 @@ Single-line board sources use released alphabet, numeric, and wide-pixel flap la
 
 External single-line Display Link providers can now declare numeric or wide-pixel progress layouts per mode through the existing `create:display_sources` registration flags. Unflagged modes retain the alphabet layout; conflicting flags and multiline layout overrides are rejected. Registration and layout selection are unit-covered. Additions accumulator provider adoption and its live board/restart scenario are tracked with #67.
 
+Toolbox Deposit all matching items implements the selected-box release disposal action in the stock-client equip dialog. It scans all 36 main inventory/hotbar slots, fills only previously filtered compatible compartments, preserves exact component-bearing overflow and removes the player's bindings to that toolbox. The fresh/restart scenario verifies a full 256-item compartment, overflow, untouched mismatched/unfiltered items and disconnection even when the bound compartment and hotbar slot are empty. The release radial-menu multi-box shortcut remains a client gap.
+
 Smart Observer reads owned vault groups, Toolbox physical slots (not compartment ghost filters), and the Creative Crate's maximum-sized sample. The same read-only inventory path supports presence, count, list and package-address sources. Fresh/restart owned-storage scenario verifies combined vault counts, split membership, Toolbox filtering, unchanged inventories and bottomless sample clearing. Other mods' arbitrary item handlers and multi-tank handlers remain unexposed.
 
 Threshold Switch and Fill Level now measure native vault groups, Toolbox physical slots and both Creative Crate slots independently of the host automation slot limit. Fresh/restart scenario verifies filtered count 12/3840 in a three-member vault, split capacity 5/1280, Toolbox 9/2048, crate 64/128 (50% on both Nixie Tubes), clearing, a nonstackable sample's 65-slot-item capacity and a 480-slot vault's 30720-item capacity. Host comparator and arbitrary mod inventory support remain pending.
@@ -164,8 +166,11 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `create-logistics-package-water.txt` passed on SHA-256
   `DF6387C81D326F060D6328B5C58A5B7164EEFAF413677C8D9C998C58F611E385`:
   the carrier/display vanished, two item entities survived restart, and the
-  player collected exactly 17 diamonds and 11 emeralds. Waterlogged-block
-  and spawn-egg cases still need acceptance; spill is not crash-atomic.
+  player collected exactly 17 diamonds and 11 emeralds. The same exact
+  recovery passed for a waterlogged open trapdoor in
+  `create-logistics-package-waterlogged.txt` on artifact
+  `225A9587F68066941094B3ED9BDE58AE79D195FC9D554EAD39308EF42CC1E82A`.
+  Spawn-egg cases still need acceptance; spill is not crash-atomic.
 - First implementation slice: 36 Packager/Re-Packager block states, package payloads,
   address matching, redstone packaging, manual intake and pickup, fragmented order
   reassembly and persisted output queue. Unit-verified; fresh server and restart
@@ -422,8 +427,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   items with complete components, stock-cart programming, relative ticker
   target and owner, and a stock-limited shopping basket. Owners select currency
   by clicking with an item and adjust its independent 1–100 quantity using
-  an empty-hand sneak-use dialog. The released in-world price-tag interaction
-  and rendering remain pending. Creating a basket does not debit currency
+  an empty-hand sneak-use dialog. Shop price tags now project the released
+  top or side model depending on the adjacent cloth or supporting face, and
+  display the configured currency stack. The fresh/restart
+  `create-logistics-price-tag.txt` scenario passed on artifact
+  `225A9587F68066941094B3ED9BDE58AE79D195FC9D554EAD39308EF42CC1E82A`:
+  occlusion changes, exact currency replacement, restart reconstruction and
+  removal cleanup. The generated resource pack contains both released models
+  and their texture. Exact value-box interaction, quantity overlay and real
+  client appearance remain pending. Creating a basket does not debit currency
   or withdraw stock. Checkout uses the #306 atomic player-slot/ticker
   transaction, with exact component payments, a 27-slot persistent register
   and addressed strict stock dispatch. The player and register commit together;

@@ -20,6 +20,7 @@ mod monitor;
 mod network;
 mod player_storage;
 mod processing;
+mod regulator;
 mod request;
 mod security_card;
 mod security_manager;
@@ -34,6 +35,7 @@ mod transfer;
 mod upgrade;
 mod wireless;
 mod wireless_energy;
+mod wrench;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Player, Pos, RegistrationError, Registry,
@@ -484,6 +486,7 @@ impl Mod for RefinedStorage {
                 "minecraft:redstone",
             ),
             ("refinedstorage:upgrade", "Upgrade", "minecraft:repeater"),
+            (wrench::ID, "Wrench", "minecraft:iron_ingot"),
             (
                 "refinedstorage:speed_upgrade",
                 "Speed Upgrade",
@@ -494,6 +497,7 @@ impl Mod for RefinedStorage {
                 "Stack Upgrade",
                 "minecraft:hopper",
             ),
+            (regulator::ID, "Regulator Upgrade", "minecraft:comparator"),
             (
                 constructor::AUTOCRAFTING_UPGRADE,
                 "Autocrafting Upgrade",
@@ -621,6 +625,7 @@ impl Mod for RefinedStorage {
                 },
             };
             if id == configuration_card::ID
+                || id == wrench::ID
                 || id == bridge::CARD
                 || security_card::is_card(id)
                 || disk::Tier::from_item(id).is_some_and(disk::Tier::fluid)
@@ -2654,9 +2659,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     } else {
                         "Filter unchanged"
                     });
-                } else if item.id == "refinedstorage:stack_upgrade"
-                    || item.id == "refinedstorage:speed_upgrade"
-                {
+                } else if transfer::Upgrade::from_item(&item.id).is_some() {
                     let prepared = transfer::prepare(ctx.world, ctx.position, exporter, |port| {
                         port.install_item(&item).then_some(())
                     });
@@ -3313,6 +3316,10 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
 }
 
 fn use_pre_block(ctx: &mut interaction::UseOnBlock<'_>) -> interaction::UseResult {
+    let wrench_result = wrench::use_on(ctx);
+    if !matches!(wrench_result, interaction::UseResult::Pass) {
+        return wrench_result;
+    }
     if ctx.item == bridge::CARD {
         bridge::use_on(ctx)
     } else {
@@ -3321,7 +3328,9 @@ fn use_pre_block(ctx: &mut interaction::UseOnBlock<'_>) -> interaction::UseResul
 }
 
 fn use_immediate_item(ctx: &mut interaction::UseItem<'_>) -> interaction::UseResult {
-    if security_card::is_card(ctx.item) {
+    if ctx.item == regulator::ID {
+        regulator::use_item(ctx)
+    } else if security_card::is_card(ctx.item) {
         security_card::use_item(ctx)
     } else if ctx.item == bridge::CARD {
         bridge::use_item(ctx)
@@ -3335,6 +3344,9 @@ fn action(ctx: Action<'_>) {
         return;
     };
     if security_card::action(api, &ctx) {
+        return;
+    }
+    if regulator::action(api, &ctx) {
         return;
     }
     if fluid_storage::action(api, &ctx) {

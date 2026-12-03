@@ -13,7 +13,10 @@ use moddedmc_api::{
     container_loot::{self, ContainerLoot},
     content::{self, Content, EntitySnapshot, World, WorldExtension},
     entities::{self, EntitiesExtension},
-    interaction::{self, BlockUseResult, Interaction, InteractionExtension, UseBlock},
+    interaction::{
+        self, BlockUseResult, Interaction, InteractionExtension, PlayerBlockAction,
+        PlayerBlockPermission, UseBlock,
+    },
     inventory_menu::{self, Access, Change, MenuKind, Validated, Validity, ValiditySlots},
     mobs::{self, Mobs, MobsExtension},
     saved_data::{self, Key, SavedData},
@@ -86,6 +89,7 @@ impl Mod for Lootr {
         content.require_comparator_output()?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
@@ -183,6 +187,8 @@ impl Mod for Lootr {
                 ],
             )?;
         api.interaction.on_use_block(registry, used)?;
+        api.interaction
+            .on_player_block_permission(registry, block_permission)?;
         api.conversion.register(registry, convert)?;
         POLICY
             .set(policy)
@@ -757,6 +763,10 @@ struct ChestData {
 }
 
 impl ChestData {
+    fn protected(&self) -> bool {
+        self.table.as_ref().is_some_and(|table| !table.is_empty()) || self.reference != 0
+    }
+
     fn locked(&self) -> bool {
         // Vanilla 26.3's lowercase lock is an ItemPredicate. Until the host
         // exposes predicate evaluation, never grant access to a locked block.
@@ -828,6 +838,52 @@ impl ChestData {
         }
         Some(slots)
     }
+}
+
+fn block_permission(ctx: &PlayerBlockPermission<'_>) -> bool {
+    if ctx.action == PlayerBlockAction::Place {
+        return true;
+    }
+    let (Some(api), Some(config)) = (API.get(), POLICY.get()) else {
+        return false;
+    };
+    if variants::kind(api.content, ctx.state).is_none() {
+        return true;
+    }
+    if config.break_mode == lifecycle::BreakMode::Always {
+        return true;
+    }
+    // Read the existing block entity without allocating a loot identity or
+    // accessing any private inventory. A missing/malformed snapshot must not
+    // authorize the destruction of potentially unclaimed loot.
+    let Some(snapshot) = ctx.world.entity_snapshot(ctx.position) else {
+        return false;
+    };
+    let Ok(data) = fastnbt::from_bytes::<ChestData>(&snapshot.nbt) else {
+        return false;
+    };
+    if snapshot.state != ctx.state {
+        return false;
+    }
+    if config
+        .break_mode
+        .permits(data.protected(), ctx.creative, ctx.sneaking)
+    {
+        return true;
+    }
+    if let Some(player) = ctx.player.as_player() {
+        if config.break_mode == lifecycle::BreakMode::Never {
+            player.send_message(if ctx.creative {
+                "While in creative mode, you must sneak to break or destroy Lootr blocks and entities."
+            } else {
+                "Lootr blocks and entities cannot be broken or destroyed."
+            });
+        } else {
+            player.send_message("Breaking this block will prevent others from obtaining loot! Only break if really needed.");
+            player.send_message("To break the block anyway, sneak while breaking.");
+        }
+    }
+    false
 }
 
 fn assign_chest_id(bytes: &[u8], id: &str) -> Option<Vec<u8>> {

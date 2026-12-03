@@ -943,7 +943,7 @@ struct BorrowedHand {
     disjoint_selected: Option<usize>,
 }
 
-pub(crate) struct BorrowedHandGuard;
+pub struct BorrowedHandGuard;
 
 impl BorrowedHandGuard {
     fn new(player: &Player) -> Self {
