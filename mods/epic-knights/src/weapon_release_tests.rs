@@ -409,6 +409,38 @@ fn all_release_melee_variants_have_expected_components_and_properties() {
                 "{id}"
             );
             let components = weapon_components(&id, weapon, tier);
+            // MedievalWeaponItem.java:46-48,188-191,260-267 and
+            // MedievalShieldItem.java:63-69 (10.18): only block-capable
+            // weapons receive blocking properties; the cap is material-independent.
+            assert_eq!(
+                components.get("minecraft:blocks_attacks"),
+                (block > 0.0)
+                    .then(|| map([
+                        ("block_delay_seconds", Value::Float(0.25)),
+                        ("disable_cooldown_scale", Value::Float(1.0)),
+                        (
+                            "damage_reductions",
+                            Value::List(vec![map([
+                                ("horizontal_blocking_angle", Value::Float(90.0)),
+                                ("base", Value::Float(block)),
+                                ("factor", Value::Float(0.0)),
+                            ])])
+                        ),
+                        (
+                            "item_damage",
+                            map([
+                                ("threshold", Value::Float(3.0)),
+                                ("base", Value::Float(1.0)),
+                                ("factor", Value::Float(1.0)),
+                            ])
+                        ),
+                        ("bypassed_by", text("#minecraft:bypasses_shield")),
+                        ("block_sound", text("minecraft:item.shield.block")),
+                        ("disabled_sound", text("minecraft:item.shield.break")),
+                    ]))
+                    .as_ref(),
+                "{id}"
+            );
             let damage = base + 1.6 * bonus / rate;
             let speed = rate - density * size - 4.0;
             assert_eq!(
