@@ -377,6 +377,13 @@ pub(crate) fn is_filterable(id: &str) -> bool {
         .is_some_and(|tags| tags.contains("item", FILTER_TAG, id))
 }
 
+pub(crate) fn is_door_filter(filter: &Value) -> bool {
+    item_id(filter).is_some_and(|id| {
+        TAGS.get()
+            .is_some_and(|tags| tags.contains("item", "minecraft:doors", id))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
