@@ -4755,19 +4755,34 @@ unsafe extern "C" fn can_survive(raw: WorldRef, pos: Pos, state: u32) -> i32 {
     if world.get_block_state_id_if_loaded(&pos).is_none() {
         return -1;
     }
-    // Pumpkin's `can_place_at` with a world is vanilla `canSurvive`; neighbour updates call it.
-    let survives = world.block_registry.can_place_at(
-        None,
+    i32::from(candidate_survives(
+        &world.block_registry,
         Some(world),
         world,
+        &pos,
+        id,
+    ))
+}
+
+/// Dispatch the proposed state, not the state currently occupying the target.
+fn candidate_survives(
+    registry: &pumpkin_core::block::registry::BlockRegistry,
+    world: Option<&World>,
+    accessor: &dyn pumpkin_world::world::BlockAccessor,
+    pos: &BlockPos,
+    id: BlockStateId,
+) -> bool {
+    registry.can_place_at(
+        None,
+        world,
+        accessor,
         None,
         Block::from_state_id(id),
         BlockState::from_id(id),
-        &pos,
+        pos,
         None,
         None,
-    );
-    i32::from(survives)
+    )
 }
 
 unsafe extern "C" fn block_item(state: u32, out: Sink) -> bool {
@@ -5547,6 +5562,62 @@ mod tests {
         drop(server);
         std::fs::remove_dir_all(root)?;
         Ok(())
+    }
+
+    #[test]
+    fn native_survival_checks_candidate_before_placement() {
+        use pumpkin_core::block::registry::default_registry;
+        use pumpkin_data::{BlockState, BlockStateId};
+        use pumpkin_util::math::position::BlockPos;
+        use pumpkin_world::world::BlockAccessor;
+
+        struct Support {
+            pos: BlockPos,
+            block: &'static Block,
+        }
+        impl BlockAccessor for Support {
+            fn get_block(&self, pos: &BlockPos) -> &'static Block {
+                if *pos == self.pos {
+                    self.block
+                } else {
+                    &Block::AIR
+                }
+            }
+            fn get_block_state(&self, pos: &BlockPos) -> &'static BlockState {
+                self.get_block(pos).default_state
+            }
+            fn get_block_state_id(&self, pos: &BlockPos) -> BlockStateId {
+                self.get_block_state(pos).id
+            }
+            fn get_block_and_state(&self, pos: &BlockPos) -> (&'static Block, &'static BlockState) {
+                (self.get_block(pos), self.get_block_state(pos))
+            }
+        }
+
+        let registry = default_registry();
+        let target = BlockPos::new(0, 64, 0);
+        for (candidate, support, expected) in [
+            (&Block::TORCH, &Block::STONE, true),
+            (&Block::TORCH, &Block::AIR, false),
+            (&Block::OAK_SAPLING, &Block::DIRT, true),
+            (&Block::OAK_SAPLING, &Block::STONE, false),
+        ] {
+            let accessor = Support {
+                pos: target.down(),
+                block: support,
+            };
+            assert_eq!(
+                super::candidate_survives(
+                    &registry,
+                    None,
+                    &accessor,
+                    &target,
+                    candidate.default_state.id,
+                ),
+                expected,
+            );
+            assert_eq!(accessor.get_block_state_id(&target), BlockStateId::AIR);
+        }
     }
 
     #[test]
