@@ -9058,19 +9058,11 @@ mod tests {
             item_fallback: 1,
             item_rgb: 0x123456,
         };
+        let noise = super::model_tint_position_noise(&noise_definition)
+            .ok_or_else(|| std::io::Error::other("valid position noise rejected"))?;
+        assert_eq!(noise.octaves, [-4, -3, -2, -1, 0, 1, 2, 3, 4]);
         assert_eq!(
-            super::model_tint_position_noise(&noise_definition)
-                .expect("valid position noise")
-                .octaves,
-            [-4, -3, -2, -1, 0, 1, 2, 3, 4]
-        );
-        assert_eq!(
-            super::register_model_position_noise_tint(
-                &mut registrations,
-                "test:brown",
-                3,
-                super::model_tint_position_noise(&noise_definition).unwrap(),
-            ),
+            super::register_model_position_noise_tint(&mut registrations, "test:brown", 3, noise,),
             code::OK
         );
         let catalog = serde_json::to_value(&registrations[0].model_tints)?;
