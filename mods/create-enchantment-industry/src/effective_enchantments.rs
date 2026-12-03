@@ -1,8 +1,10 @@
 //! Effective registry metadata, refreshed when the server reloads datapacks.
+use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable,
     enchantments::{self, Enchantments, Entry},
     resources::{self, Resources},
+    stacks::{self, ItemStacks, StacksExtension},
 };
 use std::{
     collections::HashMap,
@@ -11,11 +13,15 @@ use std::{
 
 type Entries = Arc<[Entry]>;
 static API: OnceLock<(Enchantments, Resources)> = OnceLock::new();
+static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static CACHE: Mutex<Option<(u64, Entries)>> = Mutex::new(None);
 type ItemCache = (u64, HashMap<String, Entries>);
 static ITEMS: Mutex<Option<ItemCache>> = Mutex::new(None);
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    let stacks = stacks::require()?;
+    stacks.require_extension(StacksExtension::Component)?;
+    let _ = STACKS.set(stacks);
     let _ = API.set((enchantments::require()?, resources::require()?));
     Ok(())
 }
@@ -49,12 +55,38 @@ pub fn get<'a>(entries: &'a [Entry], id: &str) -> Option<&'a Entry> {
     entries.iter().find(|entry| entry.id == id)
 }
 
-pub fn item_enchantability(item: &str) -> Option<i32> {
+/// Use the actual stack's effective enchantable component, including removals
+/// and overrides. Registry defaults alone cannot describe a stack's patch.
+pub fn stack_enchantability(stack: &HashMap<String, Value>) -> Option<i32> {
     #[cfg(test)]
-    if API.get().is_none() {
+    if STACKS.get().is_none() {
+        if let Some(Value::Compound(components)) = stack.get("components") {
+            if components.contains_key("!minecraft:enchantable") {
+                return None;
+            }
+            if let Some(value) = components.get("minecraft:enchantable") {
+                return enchantability_value(value);
+            }
+        }
+        let Value::String(item) = stack.get("id")? else {
+            return None;
+        };
         return crate::legacy_enchantments::test_enchantability(item);
     }
-    API.get()?.0.item_enchantability(item)
+    let bytes = fastnbt::to_bytes(stack).ok()?;
+    let component = STACKS.get()?.component(&bytes, "minecraft:enchantable")?;
+    let data = fastnbt::from_bytes::<HashMap<String, Value>>(&component).ok()?;
+    enchantability_value(data.get("value")?)
+}
+
+fn enchantability_value(value: &Value) -> Option<i32> {
+    let Value::Compound(fields) = value else {
+        return None;
+    };
+    match fields.get("value")? {
+        Value::Int(n) if *n > 0 => Some(*n),
+        _ => None,
+    }
 }
 
 /// Resolve the registry and item support predicates from one generation.
