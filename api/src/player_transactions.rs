@@ -29,6 +29,32 @@ pub struct ArchiveCellTransfers(&'static abi::ArchiveItemTransferV2);
 #[derive(Clone, Copy)]
 pub struct PlayerCustody(&'static abi::ArchiveItemTransferV3);
 
+#[derive(Clone, Copy)]
+pub struct MagnetTransfers(&'static abi::ArchiveItemTransferV4);
+
+pub fn require_magnet_transfers() -> Result<MagnetTransfers, InterfaceUnavailable> {
+    // SAFETY: the entire published v4 table is required.
+    unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 4) }.map(MagnetTransfers)
+}
+
+impl MagnetTransfers {
+    /// Journal an archive transfer with optional admission of a finite pickup delay.
+    /// Never admits a never-pickup item. The caller must respect thrower-specific
+    /// pickup restrictions before opting in.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        edit: ArchiveEdit<'_>,
+        allow_finite_delay: bool,
+    ) -> bool {
+        with_raw_archive(edit, |raw| {
+            // SAFETY: the request and every borrowed descriptor are live for the call.
+            unsafe { (self.0.compare_with_delay)(world.raw(), player.raw(), raw, allow_finite_delay) }
+        })
+    }
+}
+
 pub fn require_player_custody() -> Result<PlayerCustody, InterfaceUnavailable> {
     // SAFETY: require the entire published v3 table.
     unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 3) }.map(PlayerCustody)
@@ -275,6 +301,14 @@ mod archive_cell_layout {
         assert_eq!(
             std::mem::offset_of!(crate::abi::ArchiveItemTransferV3, foreign_player_clear),
             std::mem::size_of::<crate::abi::ArchiveItemTransferV2>(),
+        );
+    }
+
+    #[test]
+    fn v4_preserves_the_complete_v3_table() {
+        assert_eq!(
+            std::mem::offset_of!(crate::abi::ArchiveItemTransferV4, compare_with_delay),
+            std::mem::size_of::<crate::abi::ArchiveItemTransferV3>(),
         );
     }
 }
