@@ -24,7 +24,11 @@ function Add-CrucibleRig($files, [string] $assets, [string] $sourceRoot) {
         foreach ($bone in $animations[$clip].bones.Keys) {
             $frames = $animations[$clip].bones[$bone].rotation
             if ($frames.Count -lt 2) { throw "Missing crucible $clip/$bone keyframes." }
-            $idle.bones[$bone] = @{ rotation = @{ '0.0' = $frames[[string](@($frames.Keys)[-1])] } }
+            $last = $frames[[string](@($frames.Keys)[-1])]
+            # Java clamps to the last keyframe even when the channel ends
+            # before the one-second animation (CLOSE ends at 0.4167 s).
+            $frames['1.0'] = $last
+            $idle.bones[$bone] = @{ rotation = @{ '0.0' = $last } }
         }
         $animations["${clip}_idle"] = $idle
     }
