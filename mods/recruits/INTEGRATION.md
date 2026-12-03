@@ -11,10 +11,11 @@ or art is redistributed.
 The source module contains:
 
 - `src/model.rs`: all 12 active upstream entity IDs; six worksite IDs;
-  source default emerald hire prices; versioned binary record (`RC\x05`,
+  source default emerald hire prices; versioned binary record (`RC\x06`,
   85-byte base + bounded original villager NBT + six length-prefixed equipment
   slots; version 4 adds one byte for the plain-arrow reserve, version 5 adds
-  fractional hunger and morale bytes). Versions 2–4 remain readable.
+  fractional hunger and morale bytes; version 6 stores hunger in sixtieths
+  instead of tenths). Versions 2–5 remain readable.
   Owner/group, movement/combat
   states, anchor, XP/levels, kills, morale, hunger, upkeep, banner color and
   complete item-stack NBT persist through restart. Known-invalid versions,
@@ -155,8 +156,10 @@ Do not report any tests run until their actual output is inspected.
   least 85% healthy. All conditions use the original morale for that update.
   Nobles are exempt. The loaded guard checks morale before hunger every
   1,200 ticks (AbstractRecruitEntity.java:1509–1532,1622–1628;
-  RecruitEatGoal.java:28–35). Hunger still aggregates the source's fractional
-  per-second decrease into whole points per minute. Morale changes during
+  RecruitEatGoal.java:28–35). Hunger decreases every 20 loaded ticks by
+  1/60 point while holding or 2/60 otherwise, using the current order and
+  preserving the fraction across saves (AbstractRecruitEntity.java:1563–1579).
+  Morale changes during
   combat, feeding, manual payment and the periodic owned-unit update apply
   the source's 200-tick native weakness, slowness, nausea, strength and
   resistance bands (AbstractRecruitEntity.java:840–843,1534–1560), without
@@ -167,7 +170,7 @@ Do not report any tests run until their actual output is inspected.
   bread and cooked beef, excluding the source default blacklist (poisonous
   potato, spider eye and pufferfish). Healing uses saturation; hunger below
   90 increases by five times nutrition plus saturation, capped at 100.
-  Hunger is stored to tenths and the source 2.5-point morale gain is
+  Hunger is stored to sixtieths and the source 2.5-point morale gain is
   preserved exactly. This is still manual feeding, not inventory-driven
   eating or synchronized item-use animation. See AbstractRecruitEntity.java:
   2296–2303, RecruitsServerConfig.java:97–98 and RecruitEatGoal.java:79–100.
