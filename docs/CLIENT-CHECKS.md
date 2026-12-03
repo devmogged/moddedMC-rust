@@ -55,6 +55,10 @@ Crafting, eating, the bowl return and the Nausea display passed on Fabric with F
 
 Automated stock-protocol checks have passed for a live Create wall world (runtime IDs 425,982–454,040), a Saints Dragons Crucible world (425,982–426,029) and a separate native kinetic add-on (425,982–454,045), including restart, as described in [STATE-IDS.md](STATE-IDS.md). The packet regression checks carrier projection explicitly. These bot and codec checks are not a visual inspection with the official client; the manual appearance and frame-timing checks above remain distinct. Combined Create/New Age startup is also constrained by the independent finite vanilla model-carrier allocator, not the runtime ID width.
 
+## Quark Abacus (issue #270; pending manual execution)
+
+- Craft the released Abacus, compare its inventory model, bind a block and click a second block three Manhattan steps away. Expect the coordinate message followed by `Abacus: 4 blocks` and the anchor to clear. Repeat after restart, with another separately marked Abacus in inventory, and at a distance of 48 or more steps. The protocol scenario verifies survival crafting, exact debit, both messages, persistence and stack isolation; the graphical action bar/model remain unchecked. The original continuous HUD, animated model and highlighted path are outstanding (#1026). [Scenario](../tests/scenarios/quark-abacus.txt).
+
 ## Quark compressed blocks (issue #270; pending manual execution)
 
 - **[review]** Use the Java 26.3 client with the matching companion and the local Quark 4.1-489 asset jar. Compare all 19 compressed block and inventory models against that release, particularly charcoal, glowberry sacks, blaze lantern and bonded leather.
