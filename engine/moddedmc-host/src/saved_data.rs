@@ -2233,6 +2233,84 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn journaled_block_pick_recovers_archive_debit_and_selected_slot_credit_once()
+    -> std::io::Result<()> {
+        struct Interrupted<'a>(PlayerStorage<'a>);
+        impl Storage for Interrupted<'_> {
+            fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+                self.0.read(target)
+            }
+            fn apply(&mut self, _: &TransferEdit) -> Result<(), ReplayError> {
+                Err(ReplayError::Unavailable)
+            }
+        }
+        let root = std::env::temp_dir().join(format!("mmc-block-pick-{}", Uuid::new_v4()));
+        let path = root.join("moddedmc").join("saved_data.nbt");
+        let player = Uuid::new_v4();
+        let owner = "fixture:block_pick";
+        let (_, mut nbt) = fixture_journal(player, owner, b"");
+        let mut before = Image::from_nbt(player, &nbt).unwrap();
+        before.selected = 4;
+        before.revision = 1;
+        before.write_nbt(&mut nbt).unwrap();
+        let storage = death_player_storage(&root);
+        storage.save_menu_snapshot(&player, None, nbt).unwrap();
+        let picked =
+            Nbt::from(ItemStack::new(2, &Item::DIAMOND).to_nbt().unwrap()).write_canonical();
+        let edit = moddedmc_api::abi::PlayerSlotEdit {
+            slot: 4,
+            expected: moddedmc_api::abi::Str::new(&[]),
+            replacement: moddedmc_api::abi::Str::new(&picked),
+        };
+        let transfer = crate::player_transactions::fixture_plain_compare_transfer(
+            before,
+            owner,
+            &[edit],
+            vec![5],
+            vec![3],
+        )
+        .unwrap();
+        persist(&path, &HashMap::from([(owner.into(), vec![5])]))?;
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut Interrupted(PlayerStorage(&storage))),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        assert_eq!(decode(&std::fs::read(&path)?).unwrap()[owner], vec![3]);
+        assert_eq!(
+            PlayerStorage(&storage)
+                .read(&Target::Player(player))
+                .unwrap(),
+            transfer.edits[1].before
+        );
+        saves().remove(&path);
+        drop(storage);
+        let restarted = death_player_storage(&root);
+        let mut adapter = PlayerStorage(&restarted);
+        for _ in 0..2 {
+            assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+            let image = Image::decode(
+                player,
+                &adapter.read(&Target::Player(player)).unwrap().unwrap(),
+            )
+            .unwrap();
+            let disk = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(image.selected, 4);
+            assert_eq!(image.slots[4].item_count, 2);
+            assert_eq!(image.slots[4].item_count + disk[owner][0], 5);
+            assert_eq!(image.revision, 2);
+            assert_eq!(disk.len(), 1);
+        }
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut adapter),
+            TransferOutcome::Rejected(ReplayError::Stale)
+        );
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn atomic_give_journals_debit_and_recovers_player_credit_once() -> std::io::Result<()> {
         use crate::menu_checkpoint::{Image, transfer::player::PlayerStorage};
         use pumpkin_core::data::player_server::ServerPlayerData;
