@@ -1,0 +1,78 @@
+# CLIENT-CHECKS: Atroxiia adult/juvenile pick ray, growth and reconnect subset.
+# Supply saints-dragons.mmc. Uses actual spawn/egg behavior; server scale probes
+# complement the real client's ray targets. Exact client width/height and F3+B
+# outlines need an adapter observation; this does not claim that visual check.
+seed 12345
+area -8 145 -8 16 158 8
+properties gamemode=creative
+start
+cmd time set midnight
+cmd weather clear
+cmd fill -6 150 -6 14 156 6 minecraft:air
+cmd fill -6 149 -6 14 149 6 minecraft:stone
+cmd summon minecraft:ravager 11.5 150 0.5 {UUID:[I;0,0,0,21],NoAI:1b,PersistenceRequired:1b,Tags:["w8_vanilla"]}
+cmd saintsdragons spawn atroxiia 0 150 0
+tick 5
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}},limit=1] add w8_adult
+cmd execute if entity @e[tag=w8_adult,limit=1] run say W8_ADULT_EXISTS
+expect W8_ADULT_EXISTS
+cmd setblock 6 150 0 saintsdragons:atroxiia_egg
+tick 5
+cmd data merge block 6 150 0 {HatchProgress:0.99999d}
+tick 40
+cmd tag @e[type=minecraft:ravager,tag=!w8_adult,nbt={data:{moddedmc:{mob:"saintsdragons:atroxiia"}}},limit=1] add w8_juvenile
+cmd execute if entity @e[tag=w8_juvenile,limit=1] run say W8_JUVENILE_EXISTS
+expect W8_JUVENILE_EXISTS
+cmd attribute @e[tag=w8_adult,limit=1] minecraft:scale base get
+expect is 1(?:\.0)?$
+cmd attribute @e[tag=w8_juvenile,limit=1] minecraft:scale base get
+expect is 0\.15(?:0+)?$
+cmd data merge entity @e[tag=w8_adult,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd data merge entity @e[tag=w8_juvenile,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[tag=w8_adult,limit=1] 0.5 150 0.5
+cmd tp @e[tag=w8_juvenile,limit=1] 6.5 150 0.5
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp @e[tag=w8_adult,limit=1] 0.5 150 0.5
+cmd tp @e[tag=w8_juvenile,limit=1] 6.5 150 0.5
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":22.9}
+client look_at {"pos":[0.5,150.35,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client camera {"pos":[1.25,150,-2.5],"yaw":0,"pitch":22.9}
+client look_at {"pos":[1.25,150.35,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client screenshot {"name":"adult-offset-pick"}
+client camera {"pos":[6.5,150,-2.5],"yaw":0,"pitch":22.9}
+client look_at {"pos":[6.5,150.35,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client camera {"pos":[7.25,150,-2.5],"yaw":0,"pitch":22.9}
+client look_at {"pos":[7.25,150.35,0.5]}
+client assert_result {"pointer":"/target/type","equals":"block"}
+client screenshot {"name":"juvenile-offset-miss"}
+client camera {"pos":[11.5,150,-2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[11.5,151.62,0.5]}
+client assert_result {"pointer":"/target/entity","equals":"00000000-0000-0000-0000-000000000015"}
+client screenshot {"name":"ordinary-ravager-control"}
+# Force maturity through the real growth callback, not a manual scale change.
+cmd data merge entity @e[tag=w8_juvenile,limit=1] {NoAI:0b,data:{"saintsdragons:growth":{remaining:1}}}
+tick 10
+cmd attribute @e[tag=w8_juvenile,limit=1] minecraft:scale base get
+expect is 1(?:\.0)?$
+cmd data merge entity @e[tag=w8_juvenile,limit=1] {NoAI:1b}
+cmd tp @e[tag=w8_juvenile,limit=1] 6.5 150 0.5
+tick 5
+client camera {"pos":[7.25,150,-2.5],"yaw":0,"pitch":22.9}
+client look_at {"pos":[7.25,150.35,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client screenshot {"name":"grown-offset-pick"}
+client disconnect
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp @e[tag=w8_juvenile,limit=1] 6.5 150 0.5
+client camera {"pos":[7.25,150,-2.5],"yaw":0,"pitch":22.9}
+client look_at {"pos":[7.25,150.35,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client screenshot {"name":"grown-offset-reconnect"}
+client disconnect
+stop
