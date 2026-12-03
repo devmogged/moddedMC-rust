@@ -682,6 +682,10 @@ whose items or counts cannot resolve when a trader generates offers are
 omitted. Existing saved offers are unaffected. Both interfaces commit only
 after successful mod registration.
 
+| Interface | Operation | Contract |
+| --- | --- | --- |
+| `moddedmc:villager_trades` v1 | `register(Reg, *const VillagerTradeDefinition) -> i32` | Pre-world registration; table size 16 bytes, register at byte 8 on 64-bit hosts. Add a fixed trade to a vanilla profession's level 1–5 pool. Cost and result are registered item IDs (custom items must be defined first), with nonzero counts, positive max uses, nonnegative XP and finite nonnegative price multiplier. Entries are sampled without replacement by native offer generation, including datapack pools; the number of selected offers is unchanged. Identical entries are deduplicated. Unresolvable items or counts exceeding stack limits are skipped. Native demand, pricing, restock and saved offers remain intact. Require via `villager_trades::require()`. Registration commits only on success. |
+
 The appended `moddedmc:block_world` v1 field `is_thundering(world)` reads the
 world's thunder state. Require `WorldExtension::Weather` before using it.
 `dimension_id(world)` returns the loaded world's static dimension identifier.
