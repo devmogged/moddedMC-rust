@@ -202,6 +202,7 @@ unsafe extern "C" fn insert(
 }
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+#[allow(clippy::needless_pass_by_value)]
 pub(super) fn insert_from(
     world: &pumpkin_core::world::World,
     server: &Server,

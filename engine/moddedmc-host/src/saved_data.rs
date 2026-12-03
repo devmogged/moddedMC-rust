@@ -2696,9 +2696,11 @@ mod tests {
                         ItemStack::read_item_stack(record.get_compound("Item").unwrap()).unwrap()
                     });
                     let received = crate::content::read_nbt(&disk.values[&target]).unwrap();
-                    let NbtTag::Compound(item) = &received.get_list("Items").unwrap()[0] else {
-                        panic!("missing receiver item")
-                    };
+                    let item = match &received.get_list("Items").unwrap()[0] {
+                        NbtTag::Compound(item) => Some(item),
+                        _ => None,
+                    }
+                    .unwrap();
                     let received = ItemStack::read_item_stack(item).unwrap();
                     assert!(received.are_items_and_components_equal(&stack));
                     assert!(

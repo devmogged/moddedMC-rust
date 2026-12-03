@@ -184,6 +184,8 @@ unsafe extern "C" fn native(
     .is_some()
 }
 
+// Outer None rejects the insert; inner None means no block cell change.
+#[allow(clippy::option_option)]
 fn custom_plan(
     raw: WorldRef,
     position: Pos,
