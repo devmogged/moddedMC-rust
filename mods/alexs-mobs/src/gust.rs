@@ -222,6 +222,12 @@ fn event(event: Event<'_>) -> bool {
             if v.get("lasso_owner").is_some() {
                 return super::pack6h_lasso::event(event, &data);
             }
+            if v.get("fart_owner").is_some() {
+                return super::fart::event(event, &data);
+            }
+            if v.get("tendon_segment_owner").is_some() {
+                return super::tendon_whip::event(event, &data);
+            }
         }
         if serde_json::from_slice::<serde_json::Value>(&data)
             .is_ok_and(|v| v.get("cachalot_echo_owner").is_some())

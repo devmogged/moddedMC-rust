@@ -184,6 +184,7 @@ fn track_feeders(world: World<'_>, now: u64, events: &[ContentEvent]) {
     super::rainbow_glass::tick(world, events);
     super::pack6j_blocks::tick(world, events);
     super::pack6m_blocks::tick(world, events);
+    super::skunk_spray::tick(world);
     super::gust::tick_makers(world, now, events);
     super::pack6k_items::tick(world);
     super::equipment::tick_shells(world, now);
@@ -191,6 +192,7 @@ fn track_feeders(world: World<'_>, now: u64, events: &[ContentEvent]) {
     super::pack3_capuchin_combat::tick_flights(world);
     super::guster::tick_shots(world);
     super::pack6_weapons::tick(world);
+    super::tendon_whip::tick_players(world);
     super::pack3_peel::check_support(world, events);
     super::cachalot_whale::tick_beached_spawner(world, now);
     let (Some(dimension), Ok(content)) = (world.dimension_id(), content::require()) else {
@@ -664,6 +666,12 @@ fn use_feeder(click: &mut UseBlock<'_>) -> BlockUseResult {
     let Ok(content) = content::require() else {
         return BlockUseResult::Pass;
     };
+    if content
+        .describe_state(click.state)
+        .is_some_and(|name| name.starts_with(super::skunk_spray::SPRAY))
+    {
+        return super::skunk_spray::bottle_collect(click);
+    }
     if content
         .describe_state(click.state)
         .is_some_and(|name| name.starts_with(super::pack6f_blocks::CAPSID))
