@@ -180,8 +180,10 @@ fn track_feeders(world: World<'_>, now: u64, events: &[ContentEvent]) {
     super::triops::tick_eggs(world, events);
     super::jerboa::tick_fleet(world);
     super::pack6f_blocks::tick(world, events);
+    super::sculk_boomer::tick(world, now, events);
     super::rainbow_glass::tick(world, events);
     super::pack6j_blocks::tick(world, events);
+    super::pack6m_blocks::tick(world, events);
     super::gust::tick_makers(world, now, events);
     super::pack6k_items::tick(world);
     super::equipment::tick_shells(world, now);
@@ -597,6 +599,9 @@ pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
     if name.split('[').next() == Some(super::pack6n_table::ID) {
         return super::pack6n_table::place(placement);
     }
+    if name.split('[').next() == Some(super::pack6m_blocks::MUCUS) {
+        return super::pack6m_blocks::place(placement);
+    }
     if name.split('[').next() == Some(super::rainbow_glass::ID) {
         return super::rainbow_glass::place(placement);
     }
@@ -608,6 +613,9 @@ pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
     }
     if name.starts_with("alexsmobs:gustmaker") {
         return super::gust::place(placement);
+    }
+    if name.split('[').next() == Some(super::sculk_boomer::ID) {
+        return super::sculk_boomer::place(placement);
     }
     if content.state(super::pack3_peel::ID) == Some(placement.state) {
         return super::pack3_peel::place(placement);

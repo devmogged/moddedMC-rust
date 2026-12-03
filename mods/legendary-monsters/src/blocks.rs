@@ -2,7 +2,7 @@
 use moddedmc_api::{
     RegistrationError, Registry,
     block_physics::BlockPhysics,
-    content::{Block, Content, Placement, State},
+    content::{Block, BlockMaterial, Content, Placement, State},
 };
 
 // These are RotatedPillarBlock constructors in the released ModBlocks bytecode,
@@ -285,6 +285,43 @@ pub fn register(
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    // Released IndestructibleBlock copies Netherite's properties and changes
+    // only the sound and piston reaction. It has neither a loot table nor
+    // mining tags. Reinforced deepslate supplies an explicit BLOCK piston
+    // reaction and opaque full-cube shape without pickaxe mining tags (#317).
+    // Bedrock's reaction is Normal: it is immovable only through its hardness,
+    // so it cannot supply this shape with the finite source hardness.
+    let id = "legendary_monsters:indestructible_block";
+    content.add_block(
+        registry,
+        &Block {
+            id,
+            display_name: "Indestructible Block",
+            entity: "",
+            item_model: "legendary_monsters:item/indestructible_block",
+            states: &[State {
+                properties: "",
+                physical: "minecraft:reinforced_deepslate",
+                model: "legendary_monsters:block/indestructible_block",
+                rotating_model: "",
+                x: 0,
+                y: 0,
+                orientation: [0., 0., 0., 1.],
+                shape: &[],
+            }],
+        },
+        None,
+    )?;
+    content.set_block_material(
+        registry,
+        id,
+        &BlockMaterial {
+            template: "minecraft:bedrock",
+            map_color: Some("color_black"),
+            hardness: None,
+        },
+    )?;
+    physics.set(registry, id, 50.0, 1200.0, true, "minecraft:stone")?;
     for (id, name, template, strength, tool, sound) in [
         (
             "enderitium_block",

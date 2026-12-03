@@ -2206,7 +2206,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     logistics_factory::tick(world, events);
     logistics_packager::tick(world, time, events);
     logistics_port::tick(world, time, events);
-    logistics_table::tick(world, events);
+    logistics_table::tick(world, time, events);
     with_world(world, |kinetics| {
         let mut level = WorldLevel { world, states };
         let mut gantry_changed = false;

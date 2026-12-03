@@ -224,8 +224,13 @@ One successful task consumes one operation's quota, aggregating matching
 exact item variants across physical providers in priority order. Fuzzy
 selection never changes the transferred item's components. Legacy native
 deny-list mode is retained separately; released exporter filters are an
-allow-list. Cross-owner digital exports and regulator/autocrafting upgrades
-remain pending.
+allow-list. Paid Regulator Upgrades retain a configured minimum exact item
+amount in an Importer's attached inventory, and cap the Exporter's attached
+inventory at its configured target. Up to four regulators are supported;
+the first positive matching amount wins. The stock-client menu uses a
+non-consuming resource ghost and quantity step controls, with exact held-slot
+validation and a 16 FE/t upgrade cost. Fluid regulator configuration,
+cross-owner digital transfers and exporter autocrafting remain pending.
 The network's automation tick index reconstructs from loaded block events
 after a clean restart.
 
@@ -340,6 +345,13 @@ fireworks, export-status indicators and the released random dispense spread
 are still pending.
 
 ## Current boundaries
+
+The released Wrench recipe and single-stack item are available. Normal use
+cycles directional devices through their release direction order using a
+state-only compare-and-set, preserving the block entity and checking live
+BUILD permission. Non-directional devices remain unchanged. The existing
+six-state display carriers omit vertical roll; sneak dismantling and the
+original wrench sound remain unimplemented.
 
 The v3.2.1 Storage Monitor registers its released recipe and 4 FE/t
 default energy usage. Its exact item ghost, fuzzy display mode and
