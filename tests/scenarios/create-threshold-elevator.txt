@@ -1,0 +1,59 @@
+# Elevator observable: primary tracks Y, passive unpowered mirror keeps its own offset,
+# and disassembly resets the elevator observable to its maximum. -Seed 20261126
+mods target\mods\create.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2392.5 106 2394.5
+wait 3
+cmd fill 2386 96 2386 2396 96 2396 minecraft:stone
+cmd fill 2386 97 2386 2396 110 2396 minecraft:air
+cmd setblock 2389 108 2390 create:creative_motor[facing=east]
+await-cmd 5 ^create:creative_motor.*Speed= && kinetics 2389 108 2390
+cmd kinetics 2389 108 2390 128
+cmd setblock 2390 108 2390 create:elevator_pulley[facing=north]
+cmd setblock 2390 108 2389 create:elevator_pulley[facing=north]
+cmd setblock 2390 100 2390 minecraft:slime_block
+cmd setblock 2390 100 2389 minecraft:stone
+cmd setblock 2391 100 2390 create:redstone_contact[facing=east,powered=false]
+cmd setblock 2392 100 2390 create:redstone_contact[facing=west,powered=false]
+cmd setblock 2392 104 2390 create:redstone_contact[facing=west,powered=false]
+cmd setblock 2393 100 2390 minecraft:redstone_lamp
+cmd setblock 2393 104 2390 minecraft:redstone_lamp
+cmd setblock 2391 108 2390 create:stockpile_switch[facing=west,level=0,powered=false,target=wall]
+cmd setblock 2391 108 2389 create:stockpile_switch[facing=west,level=0,powered=false,target=wall]
+await-cmd 5 following block data: 108$ && data get block 2391 108 2390 CurrentAmount
+await-cmd 5 following block data: 108$ && data get block 2391 108 2389 CurrentAmount
+await-cmd 5 following block data: -64$ && data get block 2391 108 2390 CurrentMinAmount
+cmd tp tester 2390.5 107 2393.5
+wait 0.5
+bot use 2390 108 2390
+await-cmd 8 Test passed && execute if block 2393 100 2390 minecraft:redstone_lamp[lit=true]
+await-cmd 5 following block data: 101$ && data get block 2391 108 2390 CurrentAmount
+await-cmd 5 following block data: 108$ && data get block 2391 108 2389 CurrentAmount
+cmd setblock 2392 104 2391 minecraft:redstone_block
+await-cmd 12 Test passed && execute if block 2393 104 2390 minecraft:redstone_lamp[lit=true]
+await-cmd 5 following block data: 105$ && data get block 2391 108 2390 CurrentAmount
+await-cmd 5 following block data: 108$ && data get block 2391 108 2389 CurrentAmount
+cmd setblock 2392 104 2391 minecraft:air
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 following block data: 105$ && data get block 2391 108 2390 CurrentAmount
+await-cmd 5 following block data: 108$ && data get block 2391 108 2389 CurrentAmount
+cmd tp tester 2390.5 107 2392.5
+wait 0.5
+bot use 2390 108 2389
+await-cmd 8 Test passed && execute if block 2390 104 2390 minecraft:slime_block
+await-cmd 5 following block data: 108$ && data get block 2391 108 2390 CurrentAmount
+await-cmd 5 following block data: 108$ && data get block 2391 108 2389 CurrentAmount
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 following block data: 108$ && data get block 2391 108 2390 CurrentAmount
+await-cmd 5 following block data: 108$ && data get block 2391 108 2389 CurrentAmount
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
