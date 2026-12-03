@@ -260,6 +260,13 @@ name = "create-central-kitchen"
 version = "0.1.0"
 
 [[package]]
+name = "create-copper-zinc"
+version = "0.1.0"
+dependencies = [
+ "moddedmc-api",
+]
+
+[[package]]
 name = "create-enchantment-industry"
 version = "0.1.0"
 dependencies = [

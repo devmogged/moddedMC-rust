@@ -93,7 +93,7 @@ the issue, that pin governs.
 | Create | Sol; W4 #70; W5 #71 | doing (Sol/W4/W5, #30/#70/#71) | Kinetics, contraptions, belts, boilers, trains and mail (#472), packages/chain spans #555, displays/controls #520; trains, palette/doors #13-#42/#58/#64/#66 and client checks remain. |
 | Create: New Age | W2 released to host work | doing (owner client check, #68) | 36 blocks, 18 items, 652 states, 55 recipes; #558/#569/#571/#573 passed; #543/#394/#563/#568/#576-#578 and real client remain. W2 free for host. |
 | Create: Central Kitchen | unclaimed | todo | Unpacking planner and exact stack identity #225 merged; full Farmer's Delight/arm/deployer/transport hooks not accepted; no dedicated issue found. |
-| Create: Copper and Zinc | unclaimed | todo | No main crate or dedicated issue found; pin 2.0.0, review license and recipes. |
+| Create: Copper and Zinc | W6 | done (#1209) | Pinned 2.0.0; all six mixing/crushing/milling recipes, three survival/restart scenarios and real 26.3 client material models verified (#1248). |
 | Create: Enchantment Industry | W3 | doing (W3, #69) | 2.5.4 grindstone, XP fluids/hatch/basin and lantern #561; printer/Blaze Enchanter/hyper-enchanting, recipes and client remain. |
 | Create Recycle Everything | unclaimed | todo | No main crate or dedicated issue found; 1.0.2 recycling and three item types. |
 | Create: Ultimate Factory | unclaimed | todo | No main crate or dedicated issue found; 2.2.4 recipe/automation compatibility. |

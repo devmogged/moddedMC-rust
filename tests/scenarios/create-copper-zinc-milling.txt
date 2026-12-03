@@ -1,0 +1,43 @@
+# Both released recipes use the real Create machine and preserve output across restart.
+mods target/mods/create.mmc target/mods/create-copper-zinc.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2250.5 101 2240.5
+await-cmd 30 ^Test passed && execute if loaded 2240 99 2237 if loaded 2260 106 2250
+cmd fill 2240 99 2237 2260 99 2250 minecraft:stone
+cmd fill 2240 100 2237 2260 106 2250 minecraft:air
+cmd gamemode survival tester
+cmd setblock 2247 101 2244 create:millstone
+cmd setblock 2247 100 2244 create:creative_motor[facing=up]
+await-cmd 15 Speed= && kinetics 2247 100 2244
+cmd kinetics 2247 100 2244 0
+cmd summon minecraft:item 2247.5 103 2244.5 {Item:{id:"create:asurine",count:64},PickupDelay:32767s}
+await-cmd 10 block data: 64$ && data get block 2247 101 2244 InputInventory.Items[0].count
+cmd kinetics 2247 100 2244 256
+cmd setblock 2254 101 2244 create:millstone
+cmd setblock 2254 100 2244 create:creative_motor[facing=up]
+await-cmd 15 Speed= && kinetics 2254 100 2244
+cmd kinetics 2254 100 2244 0
+cmd summon minecraft:item 2254.5 103 2244.5 {Item:{id:"create:veridium",count:64},PickupDelay:32767s}
+await-cmd 10 block data: 64$ && data get block 2254 101 2244 InputInventory.Items[0].count
+cmd kinetics 2254 100 2244 256
+await-cmd 110 block data: .*create:(crushed_raw_zinc|zinc_nugget) && data get block 2247 101 2244 OutputInventory.Items
+await-cmd 120 Found no elements matching InputInventory && data get block 2247 101 2244 InputInventory.Items[0]
+await-cmd 110 block data: .*create:(crushed_raw_copper|copper_nugget) && data get block 2254 101 2244 OutputInventory.Items
+await-cmd 120 Found no elements matching InputInventory && data get block 2254 101 2244 InputInventory.Items[0]
+cmd save-all flush
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2250.5 101 2240.5
+await-cmd 30 ^Test passed && execute if loaded 2240 99 2237 if loaded 2260 106 2250
+await-cmd 110 block data: .*create:(crushed_raw_zinc|zinc_nugget) && data get block 2247 101 2244 OutputInventory.Items
+await-cmd 120 Found no elements matching InputInventory && data get block 2247 101 2244 InputInventory.Items[0]
+await-cmd 110 block data: .*create:(crushed_raw_copper|copper_nugget) && data get block 2254 101 2244 OutputInventory.Items
+await-cmd 120 Found no elements matching InputInventory && data get block 2254 101 2244 InputInventory.Items[0]
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
