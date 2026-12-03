@@ -119,9 +119,14 @@ Versioning:
 
 The Rust SDK checks the host's size before reading `get_interface` and checks the returned table's size before using its functions. Require interfaces in `Mod::start` to refuse startup with a log line naming the missing interface.
 
-`moddedmc:enchantments` v1 is a separate 24-byte table (64-bit), with
+`moddedmc:enchantments` v1 is a separate 32-byte table (64-bit), with
 `snapshot(item, ctx, visit)` at offset 8 and `item_enchantability(item)`
-at offset 16. The snapshot visits the merged enchantment registry in network
+at offset 16. The appended `add_enchantment_support(reg, enchantment, item, primary)`
+at offset 24 stages admission for an item already registered by the calling mod.
+The enchantment must be a known vanilla ID. Support is additive; primary implies
+supported, and repeated additions cannot revoke admission. Failed mod registration
+publishes nothing. The enchanting table uses primary admission; anvils and
+`/enchant` use supported admission. The snapshot visits the merged enchantment registry in network
 order (vanilla entries retain their slots, new datapack entries are appended).
 Each visit borrows the canonical ID, a 36-byte C metadata value (eight i32
 fields followed by u32 flags at offset 32), and the resolved exclusive ID
@@ -137,7 +142,9 @@ zero for known items without it and -1 for unknown items.
 
 SDK: `enchantments::require()`, `snapshot(Some(item_id))` (or `None` to omit
 item predicates), `Snapshot::entries`, `get`, `compatible` and
-`item_enchantability`. Compatibility rejects equal IDs and either direction
+`item_enchantability`. Mods needing admission registration call
+`require_admission()` at startup and `add_enchantment_support` during registration.
+The original 24-byte read-only prefix remains supported. Compatibility rejects equal IDs and either direction
 of the exclusive set; an unknown ID returns None. All copied snapshot data
 is read-only with respect to the server. Refresh after datapack reloads.
 

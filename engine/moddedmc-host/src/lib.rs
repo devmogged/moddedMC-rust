@@ -206,6 +206,7 @@ pub struct Staging<'a> {
     crafting_finishers: Vec<(String, abi::CraftingFinishFn)>,
     custom_effects: Vec<custom_effects::Registration>,
     trade_compost: trade_compost::Registration,
+    enchantment_support: Vec<enchantments::Support>,
 }
 
 /// Occupied tick phases only, so a long interval costs nothing for phases nobody uses.
@@ -660,6 +661,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         crafting_finishers,
         custom_effects,
         trade_compost,
+        enchantment_support,
     ) = {
         let registry = read(&HOST.registry);
         let mut staging = Staging {
@@ -702,6 +704,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             crafting_finishers: Vec::new(),
             custom_effects: Vec::new(),
             trade_compost: trade_compost::Registration::default(),
+            enchantment_support: Vec::new(),
         };
         let result = module.register(&mut staging);
         (
@@ -743,6 +746,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.crafting_finishers,
             staging.custom_effects,
             staging.trade_compost,
+            staging.enchantment_support,
         )
     };
     let result = match result {
@@ -808,6 +812,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     crafting::register_finishers(module.id, crafting_finishers);
     custom_effects::commit(custom_effects);
     trade_compost::commit(trade_compost);
+    enchantments::commit(enchantment_support);
     lock(&HOST.commands).push(PendingCommands {
         module,
         legacy: commands,
