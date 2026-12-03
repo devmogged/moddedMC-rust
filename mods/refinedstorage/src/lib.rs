@@ -105,6 +105,7 @@ const STORAGE_REMOVE: u64 = 1610;
 const STORAGE_RESOURCE: u64 = STORAGE_REMOVE + storage_policy::SLOTS as u64;
 const REMOVE_UPGRADE: u64 = 1500;
 const DETECTOR_STEP: u64 = 1510;
+const DETECTOR_DECIMAL_STEP: u64 = 1520;
 const EXTERNAL_ALLOW: u64 = 600;
 const EXTERNAL_INSERT: u64 = 601;
 const EXTERNAL_EXTRACT: u64 = 602;
@@ -1615,6 +1616,21 @@ fn show_view(
                     tag: DETECTOR_STEP + index as u64,
                 });
             }
+            for (index, step) in detector::DECIMAL_STEPS.iter().enumerate() {
+                let slot = 36 + index;
+                let icon = if *step < 0 {
+                    "minecraft:red_stained_glass_pane"
+                } else {
+                    "minecraft:lime_stained_glass_pane"
+                };
+                let label = format!("{:+.3}", *step as f64 / 1000.0);
+                slots[slot] =
+                    Stack::of(icon).and_then(|icon| decorated(&icon, Some(&label), &[], false));
+                controls.push(Control {
+                    slot: slot as u8,
+                    tag: DETECTOR_DECIMAL_STEP + index as u64,
+                });
+            }
             slots[53] = Stack::of("minecraft:bucket").and_then(|icon| {
                 decorated(
                     &icon,
@@ -1635,7 +1651,7 @@ fn show_view(
                 "{} - {} {}{}",
                 definition.label,
                 config.mode.name(),
-                config.amount,
+                config.display_amount(),
                 if config.fluid.is_some() { " B" } else { "" }
             )
         }
@@ -4430,6 +4446,13 @@ fn action(ctx: Action<'_>) {
                 {
                     let step = detector::STEPS[(tag - DETECTOR_STEP) as usize];
                     detector::update(ctx.world, session.site, |config| config.step(step))
+                }
+                tag if (DETECTOR_DECIMAL_STEP
+                    ..DETECTOR_DECIMAL_STEP + detector::DECIMAL_STEPS.len() as u64)
+                    .contains(&tag) =>
+                {
+                    let step = detector::DECIMAL_STEPS[(tag - DETECTOR_DECIMAL_STEP) as usize];
+                    detector::update(ctx.world, session.site, |config| config.decimal_step(step))
                 }
                 _ => false,
             };

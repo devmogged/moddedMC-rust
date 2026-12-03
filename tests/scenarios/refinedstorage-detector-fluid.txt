@@ -52,8 +52,23 @@ wait 0.5
 expect Stored 1000 mB in fluid storage
 await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:detector[powered=true]
 await-cmd 5 Test passed && execute if block 1027 100 1025 minecraft:redstone_lamp[lit=true]
+bot hotbar 8
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 39 left
+wait 0.5
+bot inventory-close
+await-cmd 5 following block data: 100s$ && data get block 1026 100 1025 refinedstorage_detector.fraction
+await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:detector[powered=false]
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 36 left
+wait 0.5
+bot inventory-close
+await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:detector[powered=true]
 cmd item replace entity tester hotbar.1 with minecraft:water_bucket
 await Replaced a slot on tester
+bot hotbar 1
 bot use 1025 100 1024
 wait 0.5
 expect Stored 1000 mB in fluid storage
@@ -65,6 +80,12 @@ bot inventory-click 45 left
 wait 0.5
 bot inventory-close
 await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:detector[powered=true]
+bot use 1026 100 1025
+wait 0.5
+bot inventory-click 39 left
+wait 0.5
+bot inventory-close
+await-cmd 5 following block data: 100s$ && data get block 1026 100 1025 refinedstorage_detector.fraction
 bot quit
 stop
 start
@@ -74,6 +95,7 @@ cmd tp tester 1025.5 101 1023.5
 await Teleported tester
 wait 2
 await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:detector[powered=true]
+await-cmd 5 following block data: 100s$ && data get block 1026 100 1025 refinedstorage_detector.fraction
 bot hotbar 8
 bot use 1025 100 1024
 wait 0.5

@@ -288,11 +288,14 @@ digital and external storage, including after restart. Without a filter or
 a network it is off. Its stock-client carrier is a target block, so redstone dust
 connects to it.
 Slot 53 selects the alternate fluid ghost factory for plain water/lava
-buckets. Fluid thresholds are displayed in whole buckets and normalized to
+buckets. Fluid thresholds are displayed in buckets and normalized to
 mB before comparison; the same numeric threshold is retained when changing
 resource type. Fuzzy mode matches fluid ID regardless of components. Only
 visible digital fluid storage participates until external fluid integration
-is available. The stock amount controls do not offer fractional entry.
+is available. Slots 36–41 adjust the displayed amount by 0.1, 0.01 or 0.001
+in either direction. The fraction survives restart and resource changes;
+item comparisons truncate it, while fluid comparisons use whole mB. The
+stock menu does not have the released free-form decimal text field.
 
 Each External Storage interface has its own saved stock menu for item
 allow/deny filters, highest-first priority, insertion and extraction
