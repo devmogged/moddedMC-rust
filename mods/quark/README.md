@@ -401,9 +401,20 @@ ingredient conservation, stacked placement, axe tag, loot and persistence.
 The generated resource pack contains both released models and their
 textures, distinct carrier variants, and both exact two-box collision
 descriptors, without missing-asset warnings. Manual visual/collision/light
-checks remain pending. Fire behavior (flammability 30, spread 60) needs
-#279; bamboo mats are a separate slice, and module
+checks remain pending. Fire behavior (flammability 30, spread 60) is now
+registered through #279, including lava ignition. Bamboo mats are a separate slice, and module
 configuration is not yet ported.
+
+Japanese palette fire verification: `quark-japanese-fire.txt` exercised all five
+paper variants (spread 60, burn 30) and both bamboo mats (spread 5, burn 20),
+with isolated lava ignition chambers and a nonflammable stone control. Dry
+lantern and mat combustion, wet wall survival and restart assertions passed.
+Run `quark-japanese-fire-05`, engine `4031d35d52fb30b35f3b9d5d7727495bb1065031`.
+MMC SHA-256 `2609298CB0D5E80C1AB618D702A1DE2D4D6C963CE0348FFA92B42F2AA8DB241F`,
+scenario `4AC0D7AB1B19E6D4EE5052C195D7144B90950D29D1ECA216B9D8EC13D6194D38`,
+log `CF70E1E648EE95CDA1F4FB86A8AABDE712FD43CBDD8C515DA6BABA2E27E95537`.
+The exact odds are source-derived, not statistically fitted. Client fire visuals
+and timing comparison remain pending.
 
 SHA-256: DLL `48E1CA7F7FC1773099D7092307FC7DF7BD48C962FC1A605BE8D4DAE8C6ECD9D3`,
 MMC `5F4CE4FDA837103FB6A9F063C01766496771EB21A603CCBF8BDAB3F5BAA984B4`,
