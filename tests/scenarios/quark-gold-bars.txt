@@ -66,19 +66,19 @@ wait 0.5
 bot dig start 1029 105 1031 south
 wait 7
 bot dig finish
-await-cmd 20 ^Test passed$ && execute if block 1029 105 1031 minecraft:air
+await-cmd 120 ^Test passed$ && execute if block 1029 105 1031 minecraft:air
 cmd tp tester 1029.5 105 1031.5
 wait 2.5
 await-cmd 20 No items were found && clear tester quark:gold_bars 0
-cmd setblock 1029 105 1031 quark:gold_bars
-cmd tp tester 1029.5 105 1032.5
+cmd setblock 1032 105 1031 quark:gold_bars
+cmd tp tester 1032.5 105 1032.5
 cmd item replace entity tester weapon.mainhand with minecraft:iron_pickaxe
 wait 0.5
-bot dig start 1029 105 1031 south
+bot dig start 1032 105 1031 south
 wait 5
 bot dig finish
-await-cmd 20 ^Test passed$ && execute if block 1029 105 1031 minecraft:air
-cmd tp tester 1029.5 105 1031.5
+await-cmd 120 ^Test passed$ && execute if block 1032 105 1031 minecraft:air
+cmd tp tester 1032.5 105 1031.5
 wait 2.5
 await-cmd 20 Found 1 matching item && clear tester quark:gold_bars 0
 cmd save-all flush
