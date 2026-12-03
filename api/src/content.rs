@@ -571,6 +571,7 @@ impl WorldExtension {
             Self::ContentEntityArchiveWrite => (
                 std::mem::offset_of!(abi::BlockWorldV1, write_entity_archive),
                 "moddedmc:block_world.write_entity_archive",
+            ),
             Self::ContentEntityArchiveTransaction => (
                 std::mem::offset_of!(abi::BlockWorldV1, compare_content_entity_archive),
                 "moddedmc:block_world.compare_content_entity_archive",
