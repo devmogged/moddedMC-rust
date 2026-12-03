@@ -40,6 +40,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         None
     };
     let order = match requested {
+        "face" => None,
         "follow" => Some(Order::Follow),
         "hold" => Some(Order::Hold),
         "hold-here" => Some(Order::HoldHere),
@@ -107,6 +108,22 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             return None;
                         }
                         let class = recruit.class.profile().id;
+                        if requested == "face" {
+                            let Some(view) = mob.view() else {
+                                return Some((class, false));
+                            };
+                            if !owner_view.yaw.is_finite() {
+                                return Some((class, false));
+                            }
+                            // The no-formation face order refreshes the current post.
+                            recruit.order = Order::Hold;
+                            recruit.anchor = view.position;
+                            let changed = write_state(mob, &recruit);
+                            if changed {
+                                ai::request_face(mob.id(), owner_view.yaw);
+                            }
+                            return Some((class, changed));
+                        }
                         if let Some(distance) = advance {
                             let Some(anchor) = advance_post(
                                 mob.view()?.position,
