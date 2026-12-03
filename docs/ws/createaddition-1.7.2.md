@@ -1312,5 +1312,21 @@ save exists. Thus the fixture's initial explicit creative-mode change is
 not a valid setup for the second boot. The corrected fixture declares
 `properties gamemode=creative`, asserts that mode on both joins, and retains
 both exact item-count assertions with screenshots on both boots. The
-corrected run is pending the graphical slot; no restart-client acceptance
-is claimed yet. Visual cage/texture parity remains #1173 and PRs #1254/#1260.
+corrected run passed all 35 steps on those same packages and harness/server:
+creative mode, exact one ordinary burner from the real pick key, and
+terrain-ready screenshots on both boots. Both inspected screenshots show
+the named ordinary Blaze Burner in the hotbar and held item. The dark cage,
+opening underneath and purple texture visible after restart are separate
+rendering defects, not item-identity failures. Visual cage/texture parity
+remains #1173 and PRs #1254/#1260. Report
+`target/client-runs/c9d5eab72d08ba3dc0507cb909c11e14/run-000001a23dd5a3b8-47f79356f1044c3bb2c5b3470d67f6ef/report.json`.
+
+Fresh gated dev rebuild on rebased `6aa8b5df0` also passed the complete
+headless itemless fresh/restart scenario on server `4b37bb0e192b`, port
+25610, seed 20261126. Create SHA-256
+`CF2A66E30F7B42BD764586547E367CDEFCFBAAE0F49F8527146FB0CF1F0D83F8`;
+Additions `CBB9DEFC8CC87BE72FF0F13F97275F5783C2B61D72E0C8745787EB70AFF306A5`;
+fixture `915F7EB111BEFEA96A4EB74E0390478553659E07264F6D72B9B0093D7138CC32`.
+Log `run/ca-burner-itemless-v3/scenario.log`. The root workspace gate
+passed; cached Create asset packaging required removing exactly the two
+factory panel animated texture entries now provided by tracked resources.

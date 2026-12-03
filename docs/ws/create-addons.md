@@ -251,7 +251,9 @@ The #1042 itemless registration extension now also preserves the released
 absence of a burner item and aliases its block-item lookup to the ordinary
 Create blaze burner. Fresh/restart `ws4-createaddition-burner-itemless.txt`
 passed on shared server `79c598a9e29a`; see the release ledger for hashes.
-Creative inventory and pick-block client presentation remain unverified.
+Real-client creative pick-block selects exactly one ordinary burner before
+and after restart; both screenshots show its name and held item. Cage and
+texture parity remain separate work.
 Shared heat/pipe interfaces, arm integration, extra fluids and client checks
 remain pending.
 

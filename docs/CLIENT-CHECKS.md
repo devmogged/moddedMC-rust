@@ -1010,7 +1010,9 @@ fuel and loot. The itemless registration regression verifies absent direct
 item identity, the ordinary burner alias, straw consumption and released loot
 across restart. Actual creative pick-block is scripted in
 [createaddition-burner-itemless](../tests/client/createaddition-burner-itemless.txt);
-the first run was blocked before joining by the occupied graphical slot.
+passed all 35 steps, including Creative mode and exact one ordinary burner
+before and after restart. Both inspected screenshots show the named burner
+in the hotbar. The cage still needs visual parity (#1173, #1254, #1260).
 The full-package heat scenario also verified heated/superheated mixing and
 boiler heat across restart and removal. The pipe scenario verified
 bidirectional transfer, default 1000 mB capacity, restart and pumped lava
