@@ -563,8 +563,9 @@ impl Transactions {
     /// Compare and replace all slots and the optional block entity together.
     /// Duplicate slots, invalid stacks, mismatches, contention and unavailable
     /// participants fail without mutation. The mod must account for item
-    /// conservation in its own opaque NBT. Ordinary saves persist the result;
-    /// this is not a crash-durable transaction across player and chunk files.
+    /// conservation in its own opaque NBT. Hosts with durable block comparison
+    /// journal the player and block together; slot-only calls remain live.
+    /// Older hosts provide only live atomicity.
     pub fn compare(
         self,
         world: World<'_>,

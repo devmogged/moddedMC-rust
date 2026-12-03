@@ -2128,7 +2128,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "block compare does not yet journal the player and cell together"]
     #[allow(clippy::unwrap_used)]
     fn block_compare_recovers_player_and_cell_once() -> std::io::Result<()> {
         let root = std::env::temp_dir().join(format!("mmc-block-compare-{}", Uuid::new_v4()));
@@ -2145,7 +2144,7 @@ mod tests {
         after.slots[0] = ItemStack::new(2, &Item::DIAMOND);
         after.revision += 1;
         let cell = Target::Cell {
-            dimension: "minecraft:overworld".into(),
+            dimension: String::new(),
             pos: [1, 64, 2],
         };
         let transfer = Transfer {

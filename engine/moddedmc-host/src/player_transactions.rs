@@ -2223,29 +2223,78 @@ unsafe extern "C" fn compare_actor_with_block(
     false
 }
 
-fn compare_block<T>(
+fn compare_block(
     world: &World,
+    player: &Player,
     block: &abi::ContentEntityEdit,
-    prepare: impl Fn() -> Option<T>,
-) -> Option<T> {
-    if block.expected.len > abi::MAX_BLOCK_ENTITY_BYTES
-        || block.replacement.len > abi::MAX_BLOCK_ENTITY_BYTES
-        || block.expected.ptr.is_null()
-        || block.replacement.ptr.is_null()
+    edits: &[Edit],
+    staged: &crate::interaction::TransactionAccess,
+) -> Option<()> {
+    let block = actor_block_edit(block)?;
+    let server = world.server.upgrade()?;
+    if server.player_data_storage.save_root()? != &world.level.level_folder.root_folder
+        || player.get_entity().is_removed()
+        || saved_data::external_checkpoint().is_some()
     {
         return None;
     }
-    let state = BlockStateId::from_runtime_id(block.state)?;
-    // SAFETY: both NBT slices are borrowed by the caller for the ABI call.
-    let (expected, replacement) = unsafe { (block.expected.bytes(), block.replacement.bytes()) };
-    world.compare_content_entity_with(
-        &crate::content::block_pos(block.position),
-        state,
-        block.incarnation,
-        &crate::content::read_nbt(expected)?,
-        &crate::content::read_nbt(replacement)?,
-        prepare,
-    )
+    server.player_data_storage.with_transfer_save(player, |save| {
+        let gate = world.try_entity_checkpoint()?;
+        let prepared = prepare(player.inventory(), edits)?;
+        if edits
+            .iter()
+            .any(|edit| !staged.matches(player, edit.slot, &edit.expected))
+        {
+            return None;
+        }
+        let path = saved_data::world_save_path(world);
+        let (checkpoint, metadata) =
+            direct_player_checkpoint(player, &prepared, save, edits, path.clone())?;
+        let persisted = server.player_data_storage.save_menu_preimage(
+            &checkpoint.player,
+            checkpoint.before_order,
+            checkpoint.before_nbt,
+        ).ok()?;
+        if Image::from_nbt(checkpoint.player, &persisted)?.encode()? != checkpoint.before {
+            return None;
+        }
+        let dimension = menu_checkpoint::dimension_key(world)?;
+        let position = block.position;
+        let pos = [position.0.x, position.0.y, position.0.z];
+        let state = block.before.state;
+        let ((), change) = world.with_block_checkpoint(&gate, position, |cell| {
+            let (mut storage, cell_edit) = LiveCellStorage::prepare(
+                &server,
+                cell,
+                dimension,
+                pos,
+                block.before,
+                state,
+                Some(block.after),
+                menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
+            )?;
+            let mut transfer = Transfer {
+                id: Uuid::new_v4(),
+                edits: vec![TransferEdit {
+                    target: Target::Player(checkpoint.player),
+                    before: Some(checkpoint.before),
+                    after: Some(checkpoint.after),
+                }],
+            };
+            transfer.edits.extend(cell_edit);
+            complete_archive(saved_data::commit_transfer(&path, &transfer, &mut storage))?;
+            player.menu_checkpoint.store(metadata);
+            prepared.commit(edits);
+            for edit in edits {
+                if !same(&edit.expected, &edit.replacement) {
+                    staged.mirror(edit.slot, &edit.replacement);
+                }
+            }
+            Some(())
+        })?;
+        debug_assert!(change.is_none());
+        Some(())
+    })
 }
 
 unsafe extern "C" fn compare(
@@ -2308,18 +2357,19 @@ fn compare_impl(
         Some(prepared)
     };
     // SAFETY: a non-null optional participant is borrowed for this call.
-    let prepared = unsafe { entity.as_ref() }.map_or_else(prepare_player, |entity| {
-        compare_block(world, entity, prepare_player)
-    });
-    let Some(prepared) = prepared else {
-        return false;
-    };
-    prepared.commit(&edits);
-    // Both participants are now committed. Mirror any changed staged slot
-    // before notifying the client; the outer callback suppresses its writeback.
-    for edit in &edits {
-        if !same(&edit.expected, &edit.replacement) {
-            staged.mirror(edit.slot, &edit.replacement);
+    if let Some(entity) = unsafe { entity.as_ref() } {
+        if compare_block(world, player, entity, &edits, &staged).is_none() {
+            return false;
+        }
+    } else {
+        let Some(prepared) = prepare_player() else {
+            return false;
+        };
+        prepared.commit(&edits);
+        for edit in &edits {
+            if !same(&edit.expected, &edit.replacement) {
+                staged.mirror(edit.slot, &edit.replacement);
+            }
         }
     }
     for edit in edits {
