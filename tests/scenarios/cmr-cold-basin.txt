@@ -1,0 +1,46 @@
+# CMR release's frozen mixing recipes require a freezing cooler; no heat or normal cooling is insufficient.
+mods target\mods\create.mmc target\mods\create-more-recipes.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1029.5 99 1026.5 90 45
+await-cmd 30 Test passed && execute if loaded 1021 98 1021 if loaded 1033 107 1032
+cmd fill 1021 99 1021 1033 108 1032 minecraft:air
+cmd fill 1021 98 1021 1033 98 1032 minecraft:stone
+cmd setblock 1027 99 1026 cmr:snowman_cooler[facing=east,snowman=idle]
+cmd setblock 1027 100 1026 create:basin
+cmd setblock 1027 102 1026 create:mechanical_mixer
+cmd setblock 1026 101 1026 create:creative_motor[facing=up]
+cmd setblock 1026 102 1026 create:cogwheel[axis=y,waterlogged=false]
+wait 1
+cmd kinetics 1026 101 1026 64
+cmd data merge block 1027 100 1026 {InputTanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}}},{TankContent:{}}]}
+cmd summon minecraft:item 1027.5 101.6 1026.5 {Item:{id:"minecraft:ice",count:1},PickupDelay:32767s}
+wait 6
+await-cmd 5 minecraft:ice && data get block 1027 100 1026 InputItems.Items[0].id
+await-cmd 5 block data: 1000$ && data get block 1027 100 1026 InputTanks[0].TankContent.Fluid.amount
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:snowball
+wait 0.5
+bot use 1027 99 1026 east
+await-cmd 5 Test passed && execute if block 1027 99 1026 cmr:snowman_cooler[facing=east,snowman=cooling]
+wait 6
+await-cmd 5 minecraft:ice && data get block 1027 100 1026 InputItems.Items[0].id
+await-cmd 5 block data: 1000$ && data get block 1027 100 1026 InputTanks[0].TankContent.Fluid.amount
+cmd item replace entity tester weapon.mainhand with cmr:frozen_cake
+wait 0.5
+bot use 1027 99 1026 east
+await-cmd 5 Test passed && execute if block 1027 99 1026 cmr:snowman_cooler[facing=east,snowman=freezing]
+await-cmd 15 minecraft:packed_ice && data get block 1027 100 1026 OutputItems.Items[0].id
+await-cmd 5 Found no elements matching InputTanks && data get block 1027 100 1026 InputTanks[0].TankContent.Fluid
+bot quit
+stop
+start
+botstart tester
+wait 3
+await-cmd 5 minecraft:packed_ice && data get block 1027 100 1026 OutputItems.Items[0].id
+await-cmd 5 Test passed && execute if block 1027 99 1026 cmr:snowman_cooler[facing=east,snowman=freezing]
+reject (?i)panicked|trapped|failed to register|registration failed|dependencies missing
+bot quit
+stop

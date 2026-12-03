@@ -18,11 +18,16 @@ use moddedmc_api::{
     InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     content::{
         self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State,
-        UNLOADED_STATE, UPDATE_ALL, World,
+        UNLOADED_STATE, UPDATE_ALL, World, WorldExtension,
     },
+    crafting::{self, Crafting},
     effects::{self, Effects, ParticleOption},
-    interaction::{self, BlockUseResult, Interaction, InteractionExtension, UseBlock},
+    entities::{self, EntitiesExtension},
+    interaction::{
+        self, BlockUseResult, Interaction, InteractionExtension, UseBlock, UseOnBlock, UseResult,
+    },
     items::{self, Item, Items},
+    mobs::{self, Mobs, MobsExtension, ProjectileImpact},
     resources::{self, Resources},
     services::{
         create_fluid_tanks,
@@ -52,6 +57,8 @@ static TAGS: OnceLock<Tags> = OnceLock::new();
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
+static CRAFTING: OnceLock<Crafting> = OnceLock::new();
+static MOBS: OnceLock<Mobs> = OnceLock::new();
 static STATES: OnceLock<CoolerStates> = OnceLock::new();
 static BLOCK_SPOUT_STATES: OnceLock<BlockSpoutStates> = OnceLock::new();
 static RECIPE_BOOK: Mutex<Option<Arc<RecipeBook>>> = Mutex::new(None);
@@ -72,13 +79,20 @@ struct CreateMoreRecipes;
 
 impl Mod for CreateMoreRecipes {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
-        let _ = CONTENT.set(content::require()?);
+        let content = content::require()?;
+        content.require_extension(WorldExtension::ContentEntityTransaction)?;
+        let _ = CONTENT.set(content);
         let _ = ITEMS.set(items::require()?);
         let _ = RESOURCES.set(resources::require()?);
         let _ = STACKS.set(stacks::require()?);
         let effects = effects::require()?;
         effects.require_particle_options()?;
         let _ = EFFECTS.set(effects);
+        let _ = CRAFTING.set(crafting::require()?);
+        entities::require()?.require_extension(EntitiesExtension::Carriers)?;
+        let mobs = mobs::require()?;
+        mobs.require_extension(MobsExtension::ProjectileImpacts)?;
+        let _ = MOBS.set(mobs);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         let _ = INTERACTION.set(interaction);
@@ -193,6 +207,13 @@ impl Mod for CreateMoreRecipes {
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
             .on_use_block(registry, use_block)?;
+        INTERACTION
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .on_use_on_block(registry, capture_spawner)?;
+        MOBS.get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .on_projectile_impact(registry, projectile_impact)?;
         content.on_tick(registry, tick)
     }
 }
@@ -389,21 +410,49 @@ impl CoolerEntry {
         }
     }
 
-    fn save(&mut self, world: World<'_>, pos: Pos) {
+    fn save(&mut self, world: World<'_>, pos: Pos) -> bool {
         let mut saved = CoolerSaved::from_cooler(self.cooler);
         saved.goggles = self.goggles;
         saved.train_hat = self.train_hat;
-        self.unsaved = !fastnbt::to_bytes(&saved).is_ok_and(|bytes| world.set_entity(pos, &bytes));
+        self.unsaved = !world.entity_snapshot(pos).is_some_and(|snapshot| {
+            if !states().by_id.contains_key(&snapshot.state) {
+                return false;
+            }
+            let Ok(mut fields) = fastnbt::from_bytes::<HashMap<String, Value>>(&snapshot.nbt)
+            else {
+                return false;
+            };
+            let Ok(encoded) = fastnbt::to_bytes(&saved) else {
+                return false;
+            };
+            let Ok(owned) = fastnbt::from_bytes::<HashMap<String, Value>>(&encoded) else {
+                return false;
+            };
+            for key in [
+                "fuelLevel",
+                "burnTimeRemaining",
+                "isCreative",
+                "Goggles",
+                "TrainHat",
+            ] {
+                fields.remove(key);
+            }
+            fields.extend(owned);
+            fastnbt::to_bytes(&fields)
+                .is_ok_and(|bytes| world.compare_entity(pos, &snapshot, &bytes))
+        });
+        !self.unsaved
     }
 
     fn update_state(&mut self, world: World<'_>, pos: Pos) {
         let wanted = self.cooler.heat();
-        if self.state_heat != wanted
+        if !self.unsaved
+            && self.state_heat != wanted
             && let Some(id) = states().lookup(self.facing, wanted)
             && world.write(&[BlockUpdate {
                 position: pos,
                 state: id,
-                flags: content::UPDATE_CLIENTS,
+                flags: UPDATE_ALL,
             }]) == 1
         {
             self.state_heat = wanted;
@@ -777,62 +826,225 @@ fn held_id(context: &UseBlock<'_>) -> Option<String> {
 }
 
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
-    if !context.with_item {
-        return BlockUseResult::Pass;
-    }
     let Some(&(facing, heat)) = states().by_id.get(&context.state) else {
         return BlockUseResult::Pass;
     };
-    let Some(id) = held_id(context) else {
-        return BlockUseResult::TryEmptyHand;
-    };
-    let fuel = if id == CREATIVE_BLAZE_CAKE {
-        None
-    } else if TAGS
-        .get()
-        .is_some_and(|tags| tags.contains("item", "cmr:snowman_cooler_fuel/special", &id))
-    {
-        Some(Fuel::Special)
-    } else if TAGS
-        .get()
-        .is_some_and(|tags| tags.contains("item", "cmr:snowman_cooler_fuel/regular", &id))
-    {
-        Some(Fuel::Normal)
-    } else {
-        return BlockUseResult::TryEmptyHand;
-    };
-
+    let id = held_id(context);
     let mut locked = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
     let worlds = locked.get_or_insert_with(HashMap::new);
     let coolers = &mut worlds.entry(context.world.id()).or_default().coolers;
     let entry = coolers
         .entry(context.position)
         .or_insert_with(|| CoolerEntry::load(context.world, context.position, facing, heat));
-    let accepted = match fuel {
-        None => {
-            entry.cooler.apply_creative_fuel();
-            true
-        }
-        Some(fuel) => entry.cooler.refuel(fuel, true, false),
-    };
-    if !accepted {
-        return BlockUseResult::TryEmptyHand;
-    }
+    let mut next = *entry;
+    if context.with_item && id.as_deref() == Some("create:goggles") && !entry.goggles {
+        next.goggles = true;
+    } else if !context.with_item && entry.goggles {
+        next.goggles = false;
+    } else if !context.with_item {
+        return BlockUseResult::Pass;
+    } else {
+        let Some(id) = id else {
+            return BlockUseResult::TryEmptyHand;
+        };
+        let fuel = if id == CREATIVE_BLAZE_CAKE {
+            None
+        } else if TAGS
+            .get()
+            .is_some_and(|tags| tags.contains("item", "cmr:snowman_cooler_fuel/special", &id))
+        {
+            Some(Fuel::Special)
+        } else if TAGS
+            .get()
+            .is_some_and(|tags| tags.contains("item", "cmr:snowman_cooler_fuel/regular", &id))
+        {
+            Some(Fuel::Normal)
+        } else {
+            return BlockUseResult::TryEmptyHand;
+        };
 
-    if fuel.is_some() && !context.creative {
-        context.stack.shrink(1);
-        if id == "minecraft:powder_snow_bucket" {
-            let mut bucket = std::collections::HashMap::new();
-            bucket.insert("id".to_owned(), Value::String("minecraft:bucket".into()));
-            bucket.insert("count".to_owned(), Value::Int(1));
-            if let Ok(bytes) = fastnbt::to_bytes(&Value::Compound(bucket)) {
-                context.give(&bytes);
+        let accepted = match fuel {
+            None => {
+                next.cooler.apply_creative_fuel();
+                true
+            }
+            Some(fuel) => next.cooler.refuel(fuel, true, false),
+        };
+        if !accepted {
+            return BlockUseResult::TryEmptyHand;
+        }
+
+        if !next.save(context.world, context.position) {
+            return BlockUseResult::Pass;
+        }
+        if fuel.is_some() && !context.creative {
+            let remainder = context
+                .stack
+                .read()
+                .and_then(|bytes| CRAFTING.get()?.remainder(&bytes))
+                .filter(|bytes| !bytes.is_empty())
+                .or_else(|| {
+                    (id == "minecraft:powder_snow_bucket")
+                        .then(|| item_nbt("minecraft:bucket"))
+                        .flatten()
+                });
+            let consumed = match remainder {
+                Some(bytes) if context.stack.count() == 1 => context.stack.write(&bytes),
+                Some(bytes) if context.give(&bytes) => {
+                    context.stack.shrink(1);
+                    true
+                }
+                Some(_) => false,
+                None => {
+                    context.stack.shrink(1);
+                    true
+                }
+            };
+            if !consumed {
+                entry.save(context.world, context.position);
+                return BlockUseResult::Pass;
             }
         }
+        *entry = next;
+        entry.update_state(context.world, context.position);
+        return BlockUseResult::Success;
     }
-    entry.save(context.world, context.position);
+    if !next.save(context.world, context.position) {
+        return BlockUseResult::Pass;
+    }
+    *entry = next;
     entry.update_state(context.world, context.position);
     BlockUseResult::Success
+}
+
+fn item_nbt(id: &str) -> Option<Vec<u8>> {
+    fastnbt::to_bytes(&Value::Compound(HashMap::from([
+        ("id".to_owned(), Value::String(id.to_owned())),
+        ("count".to_owned(), Value::Int(1)),
+    ])))
+    .ok()
+}
+
+fn capturable_spawner(data: &HashMap<String, Value>, capturable: impl Fn(&str) -> bool) -> bool {
+    if !matches!(data.get("id"), Some(Value::String(id)) if id == "minecraft:mob_spawner") {
+        return false;
+    }
+    let allowed = |data: &Value| {
+        let Value::Compound(fields) = data else {
+            return false;
+        };
+        let Some(Value::Compound(entity)) = fields.get("entity") else {
+            return false;
+        };
+        matches!(entity.get("id"), Some(Value::String(id)) if capturable(id))
+    };
+    match data.get("SpawnPotentials") {
+        Some(Value::List(list)) if !list.is_empty() => list.iter().any(|entry| {
+            matches!(entry, Value::Compound(entry) if entry.get("data").is_some_and(allowed))
+        }),
+        _ => data.get("SpawnData").is_some_and(allowed),
+    }
+}
+
+fn capture_spawner(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item != EMPTY_COOLER {
+        return UseResult::Pass;
+    }
+    let Some(data) = context
+        .world
+        .block_entity(context.position)
+        .and_then(|bytes| fastnbt::from_bytes::<HashMap<String, Value>>(&bytes).ok())
+    else {
+        return UseResult::Pass;
+    };
+    if !capturable_spawner(&data, |id| {
+        TAGS.get()
+            .is_some_and(|tags| tags.contains("entity_type", "cmr:snowman_cooler_capturable", id))
+    }) {
+        return UseResult::Pass;
+    }
+    let Some(bytes) = item_nbt(COOLER) else {
+        return UseResult::Fail;
+    };
+    if !context.creative && context.stack.count() == 1 {
+        if !context.stack.write(&bytes) {
+            return UseResult::Fail;
+        }
+    } else if !context.give(&bytes) {
+        return UseResult::Fail;
+    } else if !context.creative {
+        context.stack.shrink(1);
+    }
+    if let Some(effects) = EFFECTS.get() {
+        // The public sound ABI currently exposes neutral rather than hostile.
+        let _ = effects.play_sound(
+            context.world,
+            center(context.position),
+            "minecraft:entity.snow_golem.hurt",
+            effects::SOUND_NEUTRAL,
+            0.25,
+            0.75,
+        );
+        let _ = effects.play_sound(
+            context.world,
+            center(context.position),
+            "minecraft:item.bucket.fill_powder_snow",
+            effects::SOUND_NEUTRAL,
+            0.5,
+            0.75,
+        );
+    }
+    UseResult::Success
+}
+
+fn center(pos: Pos) -> [f64; 3] {
+    [pos.x, pos.y, pos.z].map(|coord| f64::from(coord) + 0.5)
+}
+
+fn projectile_impact(impact: ProjectileImpact<'_>) -> bool {
+    if impact.world_border || impact.projectile.type_id() != "minecraft:snowball" {
+        return false;
+    }
+    let Some(pos) = impact.block else {
+        return false;
+    };
+    let mut state = [UNLOADED_STATE];
+    if !impact.world.read(&[pos], &mut state) {
+        return false;
+    }
+    let Some(&(facing, heat)) = states().by_id.get(&state[0]) else {
+        return false;
+    };
+    let mut locked = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
+    let entries = locked
+        .get_or_insert_with(HashMap::new)
+        .entry(impact.world.id())
+        .or_default();
+    let entry = entries
+        .coolers
+        .entry(pos)
+        .or_insert_with(|| CoolerEntry::load(impact.world, pos, facing, heat));
+    let mut next = *entry;
+    if next.cooler.snowball_impact() && !next.save(impact.world, pos) {
+        return false;
+    }
+    if !impact.projectile.discard() {
+        entry.save(impact.world, pos);
+        return false;
+    }
+    *entry = next;
+    entry.update_state(impact.world, pos);
+    if let Some(effects) = EFFECTS.get() {
+        let _ = effects.play_sound(
+            impact.world,
+            center(pos),
+            "create:blaze_munch",
+            effects::SOUND_BLOCKS,
+            0.5,
+            1.0,
+        );
+    }
+    true
 }
 
 moddedmc_api::export_mod!(CreateMoreRecipes);
@@ -840,6 +1052,47 @@ moddedmc_api::export_mod!(CreateMoreRecipes);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capture_uses_weighted_candidates_and_falls_back_only_when_empty() {
+        let mut data = HashMap::from([
+            ("id".into(), Value::String("minecraft:mob_spawner".into())),
+            (
+                "SpawnData".into(),
+                Value::Compound(HashMap::from([(
+                    "entity".into(),
+                    Value::Compound(HashMap::from([(
+                        "id".into(),
+                        Value::String("minecraft:snow_golem".into()),
+                    )])),
+                )])),
+            ),
+        ]);
+        let allowed = |id: &str| id == "minecraft:snow_golem";
+        assert!(capturable_spawner(&data, allowed));
+        let zombie = Value::Compound(HashMap::from([(
+            "data".into(),
+            Value::Compound(HashMap::from([(
+                "entity".into(),
+                Value::Compound(HashMap::from([(
+                    "id".into(),
+                    Value::String("minecraft:zombie".into()),
+                )])),
+            )])),
+        )]));
+        data.insert("SpawnPotentials".into(), Value::List(vec![zombie.clone()]));
+        assert!(!capturable_spawner(&data, allowed));
+        data.insert(
+            "SpawnPotentials".into(),
+            Value::List(vec![
+                zombie,
+                Value::Compound(HashMap::from([("data".into(), data["SpawnData"].clone())])),
+            ]),
+        );
+        assert!(capturable_spawner(&data, allowed));
+        data.insert("SpawnPotentials".into(), Value::List(vec![]));
+        assert!(capturable_spawner(&data, allowed));
+    }
 
     #[test]
     fn facing_matches_player_opposite_direction() {

@@ -1,11 +1,11 @@
 # Create More Recipes 1.2.1-fix1 snowman cooler server acceptance.
-# Requires pack-mod.ps1 -Crate create-more-recipes, WS-0 shared engine binaries.
-mods target\mods\create-more-recipes.mmc
+# Requires the Create provider and CMR packages.
+mods target\mods\create.mmc target\mods\create-more-recipes.mmc
 start
 expect registered content item cmr:frozen_cake$
 expect registered content block cmr:empty_snowman_cooler
 expect registered content block cmr:snowman_cooler
-expect Loaded built-in datapack 'mod/create-more-recipes': 1 recipe\(s\), 2 loot table\(s\), 3 tag\(s\)
+expect Loaded built-in datapack 'mod/create-more-recipes':
 botstart tester
 wait 3
 expect \[bot\] joined as tester

@@ -24,6 +24,7 @@ await-cmd 5 Test passed && execute if block 1027 99 1026 minecraft:air
 # Start another cycle, restart before its completion, and prove exactly one debit.
 cmd setblock 1027 98 1026 minecraft:dirt
 wait 1
+await-cmd 2 block data: ([1-8][0-9]|9[0-9])$ && data get block 1027 100 1026 ProcessingTicks
 bot quit
 stop
 start
@@ -36,6 +37,28 @@ await-cmd 5 Test passed && execute if block 1027 100 1026 cmr:block_spout[signal
 await-cmd 5 block data: 7$ && data get block 1027 100 1026 Tanks[0].Custom
 wait 6
 await-cmd 5 Test passed && execute if block 1027 98 1026 minecraft:grass_block
+# Fill a fresh spout through Create's actual pipe network, from above.
+cmd setblock 1027 100 1026 minecraft:air
+cmd setblock 1027 100 1026 cmr:block_spout[signal=0]
+cmd setblock 1027 101 1026 create:fluid_pipe
+cmd setblock 1027 102 1026 create:mechanical_pump[facing=down,waterlogged=false]
+cmd setblock 1027 103 1026 create:fluid_pipe
+cmd setblock 1027 104 1026 create:fluid_tank
+cmd setblock 1025 100 1025 create:creative_motor[facing=up]
+cmd setblock 1025 101 1025 create:shaft[axis=y,waterlogged=false]
+cmd setblock 1025 102 1025 create:large_cogwheel[axis=y,waterlogged=false]
+cmd setblock 1026 102 1026 create:cogwheel[axis=y,waterlogged=false]
+wait 1
+cmd kinetics 1025 100 1025 64
+cmd data merge block 1027 104 1026 {Size:1,Height:1,Window:1b,TankContent:{Fluid:{id:"minecraft:water",amount:1000}}}
+await-cmd 20 block data: 1000$ && data get block 1027 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 Tank\(empty 0/8000 mB\) && fluidpipe 1027 104 1026
+cmd setblock 1027 98 1026 minecraft:dirt
+await-cmd 12 Test passed && execute if block 1027 98 1026 minecraft:grass_block
+await-cmd 5 block data: 500$ && data get block 1027 100 1026 Tanks[0].TankContent.Fluid.amount
+cmd setblock 1027 102 1026 create:mechanical_pump[facing=up,waterlogged=false]
+await-cmd 20 Tank\(minecraft:water 500/8000 mB\) && fluidpipe 1027 104 1026
+await-cmd 5 Test passed && execute if block 1027 100 1026 cmr:block_spout[signal=0]
 reject (?i)panicked|trapped|failed to register|registration failed|dependencies missing
 bot quit
 stop
