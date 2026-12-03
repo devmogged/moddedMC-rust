@@ -23,7 +23,9 @@ const RESTED_PRESSURE: f32 = 15.0;
 struct Pressure {
     #[serde(rename = "SleepPressure")]
     value: f32,
+    #[serde(default)]
     age: i64,
+    #[serde(default)]
     delay: i64,
     #[serde(
         rename = "SleepCommandSnapshot",
@@ -43,12 +45,27 @@ impl Pressure {
             },
             age: 0,
             command_snapshot: None,
-            delay: if preferred {
-                60 + crate::ai::random(21) as i64
-            } else {
-                100 + crate::ai::random(201) as i64
-            },
+            delay: Self::initial_delay(preferred),
         }
+    }
+
+    fn initial_delay(preferred: bool) -> i64 {
+        if preferred {
+            60 + crate::ai::random(21) as i64
+        } else {
+            100 + crate::ai::random(201) as i64
+        }
+    }
+
+    // Java saves pressure and command snapshot, but starts with fresh
+    // transition, disturbance and action cooldown state on load.
+    fn reset_after_load(&mut self, preferred: bool, still_locked: bool) -> Option<i32> {
+        self.value = self.value.clamp(0.0, 100.0);
+        self.age = 0;
+        self.delay = Self::initial_delay(preferred);
+        self.command_snapshot
+            .take()
+            .filter(|command| still_locked && (0..=2).contains(command))
     }
 
     fn read(mob: Entity<'_>) -> Option<Self> {
@@ -91,6 +108,25 @@ fn preferred_time(name: &str, night: bool) -> bool {
         !night
     } else {
         night
+    }
+}
+
+pub(crate) fn on_load(world: World<'_>, mob: Entity<'_>, name: &str) {
+    if owner_durations(name).is_none() || sleep_clip(mob.id()).is_some() {
+        return;
+    }
+    if let Some(mut pressure) = Pressure::read(mob) {
+        // The Rust order field also represents the temporary sleep sit lock.
+        // Recover the pre-sleep order rather than persisting that lock forever.
+        let preferred = !taming::is_tamed(mob) && preferred_time(name, night(world));
+        if let Some(snapshot) =
+            pressure.reset_after_load(preferred, taming::order_name(mob) == "stay")
+        {
+            taming::sleep_unlock_command(mob, name, snapshot);
+        }
+        if let Ok(nbt) = fastnbt::to_bytes(&pressure) {
+            mob.set_data(PRESSURE_DATA, &nbt);
+        }
     }
 }
 
@@ -1334,6 +1370,26 @@ mod tests {
         let bytes = fastnbt::to_bytes(&p).unwrap();
         let saved: Pressure = fastnbt::from_bytes(&bytes).unwrap();
         assert_eq!(saved.value, p.value);
+    }
+
+    #[test]
+    fn sleep_reload_preserves_pressure_but_clears_transient_lock() {
+        let saved = Pressure {
+            value: 87.5,
+            age: 900,
+            delay: 2,
+            command_snapshot: Some(2),
+        };
+        let mut restored: Pressure =
+            fastnbt::from_bytes(&fastnbt::to_bytes(&saved).unwrap()).unwrap();
+        assert_eq!(restored.reset_after_load(true, true), Some(2));
+        assert_eq!(restored.value, 87.5);
+        assert_eq!(restored.age, 0);
+        assert!((60..=80).contains(&restored.delay));
+        assert_eq!(restored.command_snapshot, None);
+        let mut changed_order = saved;
+        assert_eq!(changed_order.reset_after_load(false, false), None);
+        assert!((100..=300).contains(&changed_order.delay));
     }
 
     #[test]
