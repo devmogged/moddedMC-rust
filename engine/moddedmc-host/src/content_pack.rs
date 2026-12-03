@@ -1055,6 +1055,10 @@ impl Pack {
                 let Some(bytes) = self.read_asset(source, &key) else {
                     return false;
                 };
+                let metadata = format!("{key}.mcmeta");
+                if let Some(bytes) = self.read_asset(source, &metadata) {
+                    sprites.push((metadata, bytes));
+                }
                 sprites.push((key, bytes));
             }
             self.files.extend(sprites);
@@ -2100,6 +2104,51 @@ mod model_merge_tests {
 #[cfg(test)]
 mod sound_volume_tests {
     use super::{ASSET_ROOTS, ItemAssets, Pack, PoisonError, add_asset_root, fs};
+
+    #[test]
+    fn custom_particle_assets_preserve_optional_animation_metadata() -> std::io::Result<()> {
+        let namespace = format!("particle_test_{}", uuid::Uuid::new_v4().simple());
+        let root = std::env::temp_dir().join(&namespace);
+        let prefix = format!("assets/{namespace}");
+        let definition = format!("{prefix}/particles/smoke.json");
+        let catalog = format!("{prefix}/moddedmc/particles.json");
+        let sprite = format!("{prefix}/textures/particle/smoke.png");
+        let metadata = format!("{sprite}.mcmeta");
+        let animation = br#"{"animation":{"frametime":3,"interpolate":true}}"#;
+        for (path, bytes) in [
+            (
+                &definition,
+                serde_json::to_vec(&serde_json::json!({
+                    "textures": [format!("{namespace}:smoke")]
+                }))?,
+            ),
+            (&catalog, br#"{"smoke":{}}"#.to_vec()),
+            (&sprite, super::TRANSPARENT_PNG.to_vec()),
+            (&metadata, animation.to_vec()),
+        ] {
+            let file = root.join(path);
+            if let Some(parent) = file.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(file, bytes)?;
+        }
+        add_asset_root(root.clone());
+        let mut pack = Pack::default();
+        let result = pack.custom_particle_assets(&namespace);
+        ASSET_ROOTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|path| path != &root);
+        fs::remove_dir_all(&root)?;
+        result?;
+        assert_eq!(
+            pack.files.get(&metadata).map(Vec::as_slice),
+            Some(animation.as_slice())
+        );
+        assert!(pack.files.contains_key(&sprite));
+        assert!(pack.files.contains_key(&catalog));
+        Ok(())
+    }
 
     #[test]
     fn namespace_assets_include_custom_sound_subtitle_translations() -> std::io::Result<()> {
