@@ -52,6 +52,12 @@ coordinator owns packaging and live scenario execution.
   rather than being dealt as a separate release damage source. Native wear
   uses the blocked amount; the release's additional attacker-dependent wear
   and weight-dependent maximum use duration require host support.
+  Block-capable melee weapons use the same native directional blocking
+  component, five-tick activation and their material-independent release
+  damage caps. Native blocking approximates the release: the attack-strength
+  and shield-in-either-hand restrictions, direct-hit/random parry checks,
+  weight-dependent use duration, separate overflow damage and custom wear
+  remain pending. Native blocking can also affect projectiles and explosions.
   Dyeable armor retains its release default color component. Standalone
   decorations have their original IDs and one-item stack limits, with standard
   crafting recipes imported when available. Decoration rendering is pending.
@@ -94,7 +100,7 @@ coordinator owns packaging and live scenario execution.
   are excluded. Nonqualifying living-target strikes
   deal zero damage. Native swing/durability handling still applies, and
   lance-specific armor/blocking wear, break drops, and model animation are
-  pending. Nonplayer melee, sword blocking, exact shield overflow and
+  pending. Nonplayer melee, exact weapon parry and shield overflow, and
   ranged draw/velocity remain pending. The release has no separate blunt
   stun, generic mounted-target damage multiplier, or special sweep penalty.
 - Imported standard shaped, blasting and smithing transform recipes are available
