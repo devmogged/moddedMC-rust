@@ -346,6 +346,13 @@ are still pending.
 
 ## Current boundaries
 
+The released Wrench recipe and single-stack item are available. Normal use
+cycles directional devices through their release direction order using a
+state-only compare-and-set, preserving the block entity and checking live
+BUILD permission. Non-directional devices remain unchanged. The existing
+six-state display carriers omit vertical roll; sneak dismantling and the
+original wrench sound remain unimplemented.
+
 The v3.2.1 Storage Monitor registers its released recipe and 4 FE/t
 default energy usage. Its exact item ghost, fuzzy display mode and
 redstone setting persist and can be copied by Configuration Cards.
