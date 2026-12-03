@@ -222,7 +222,7 @@ fn valid_debit(before: &ItemStack, after: &ItemStack) -> bool {
                 && after.are_items_and_components_equal(before)))
 }
 
-fn debit_record(
+pub fn debit_record(
     record: &NbtCompound,
     id: Uuid,
     before: &ItemStack,

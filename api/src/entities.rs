@@ -94,6 +94,7 @@ pub enum EntitiesExtension {
     ItemExplosionImmunity,
     MountedTeleport,
     JournaledData,
+    JournaledDiscard,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -601,6 +602,10 @@ impl Entities {
             EntitiesExtension::JournaledData => (
                 std::mem::offset_of!(abi::EntitiesV1, compare_data_archive),
                 "moddedmc:entities.compare_data_archive",
+            ),
+            EntitiesExtension::JournaledDiscard => (
+                std::mem::offset_of!(abi::EntitiesV1, discard_journaled),
+                "moddedmc:entities.discard_journaled",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1252,6 +1257,56 @@ impl Entity<'_> {
         };
         // SAFETY: the entity is live for this callback.
         unsafe { ((&raw const (*api).discard).read())(self.raw) }
+    }
+
+    /// Durably discard this saved root entity and replace the caller's archive.
+    /// Run during the serial world tick. The pure planner receives the complete
+    /// saved entity NBT and must account for its contents in the replacement.
+    /// Return None to reject; do not mutate the world or any inventory in the
+    /// planner. On success the archive already contains the replacement.
+    pub fn discard_journaled<F: FnOnce(&[u8]) -> Option<Vec<u8>>>(
+        self,
+        world: crate::content::World<'_>,
+        key: crate::saved_data::Key,
+        expected: Option<&[u8]>,
+        plan: F,
+    ) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, discard_journaled))
+        else {
+            return false;
+        };
+        unsafe extern "C" fn visit<F: FnOnce(&[u8]) -> Option<Vec<u8>>>(
+            ctx: *mut c_void,
+            record: abi::Str,
+            out: abi::Sink,
+        ) -> bool {
+            // SAFETY: ctx points to the live callback slot; the record is borrowed.
+            let (callback, record) = unsafe { (&mut *ctx.cast::<Option<F>>(), record.bytes()) };
+            let Some(plan) = callback.take() else {
+                return false;
+            };
+            let Some(replacement) = guard("journaled discard plan", None, || plan(record)) else {
+                return false;
+            };
+            // SAFETY: the host copies the replacement before the sink returns.
+            unsafe { (out.put)(out.ctx, 0, abi::Str::new(&replacement)) };
+            true
+        }
+        let mut callback = Some(plan);
+        // SAFETY: the table field is size checked and all arguments live for the call.
+        unsafe {
+            ((&raw const (*api).discard_journaled).read())(
+                world.raw(),
+                self.raw,
+                key.0,
+                expected.is_some(),
+                abi::Str::new(expected.unwrap_or_default()),
+                (&raw mut callback).cast(),
+                visit::<F>,
+            )
+        }
     }
 
     /// Vanilla `Entity.startRiding(vehicle, force)`.

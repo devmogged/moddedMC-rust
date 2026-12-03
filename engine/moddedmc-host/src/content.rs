@@ -215,6 +215,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     safe_landing_y,
     block_solid_render,
     break_block_as_entity,
+    compare_replace_content_entity_archive,
     compare_content_entity_archive,
 };
 
@@ -4741,6 +4742,96 @@ unsafe extern "C" fn compare_replace_content_entity(
     )
 }
 
+pub fn commit_content_entity_replacement(
+    path: &Path,
+    archive: crate::menu_checkpoint::transfer::Edit,
+    cell: crate::menu_checkpoint::transfer::Edit,
+    storage: &mut impl crate::menu_checkpoint::transfer::Storage,
+) -> crate::saved_data::TransferOutcome {
+    let transfer = crate::menu_checkpoint::transfer::Transfer {
+        id: uuid::Uuid::new_v4(),
+        edits: vec![archive, cell],
+    };
+    crate::saved_data::commit_persisted_archive_transfer(path, &transfer, storage)
+}
+
+fn journal_content_entity_replacement(
+    world: &World,
+    cell: &abi::OutputCellEdit,
+    archive: &abi::OutputArchiveEdit,
+) -> Option<()> {
+    use crate::menu_checkpoint::{
+        self,
+        transfer::block::{BlockStorage, LiveCellStorage},
+    };
+    use crate::saved_data::{self, TransferOutcome};
+    use pumpkin_core::world::BlockCellSnapshot;
+
+    if cell.incarnation == 0 || saved_data::external_checkpoint().is_some() {
+        return None;
+    }
+    let state = BlockStateId::from_runtime_id(cell.state)?;
+    let destination = BlockStateId::from_runtime_id(cell.replacement_state)?;
+    if state == destination {
+        return None;
+    }
+    let before = BlockCellSnapshot {
+        state,
+        incarnation: cell.incarnation,
+        entity: Some(crate::block_output::optional_entity(cell.expected)??),
+    };
+    let after = crate::block_output::optional_entity(cell.replacement)?;
+    let archive = crate::block_output::archive_edit(archive)?;
+    let server = world.server.upgrade()?;
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let position = block_pos(cell.position);
+    let pos = [position.0.x, position.0.y, position.0.z];
+    let root = &world.level.level_folder.root_folder;
+    let path = saved_data::world_save_path(world);
+    let gate = world.try_entity_checkpoint()?;
+    let ((), change) = world.with_block_checkpoint(&gate, position, |checkpoint| {
+        let (mut storage, edit) = LiveCellStorage::prepare(
+            &server,
+            checkpoint,
+            dimension,
+            pos,
+            before,
+            destination,
+            after,
+            BlockStorage {
+                server: &server,
+                root,
+            },
+        )?;
+        match commit_content_entity_replacement(&path, archive, edit?, &mut storage) {
+            TransferOutcome::Rejected(_) => None,
+            TransferOutcome::Applied => Some(()),
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("content entity replacement requires recovery")
+            }
+        }
+    })?;
+    drop(gate);
+    if let Some(change) = change {
+        change.publish(world);
+    }
+    Some(())
+}
+
+unsafe extern "C" fn compare_replace_content_entity_archive(
+    raw: WorldRef,
+    cell: *const abi::OutputCellEdit,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: the ABI borrows the world and both descriptors for this call.
+    let (Some(world), Some(cell), Some(archive)) =
+        (unsafe { (world(raw), cell.as_ref(), archive.as_ref()) })
+    else {
+        return false;
+    };
+    journal_content_entity_replacement(world, cell, archive).is_some()
+}
+
 unsafe extern "C" fn write_entity(raw: WorldRef, pos: Pos, nbt: Str) -> bool {
     if nbt.len > MAX_STATE_BYTES {
         return false;
@@ -5554,6 +5645,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     entity_in_wall,
     teleport_with_passengers: crate::entities::teleport_with_passengers,
     compare_data_archive: crate::entities::compare_data_archive,
+    discard_journaled: crate::entities::discard_journaled,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {

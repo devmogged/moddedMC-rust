@@ -1,0 +1,91 @@
+# A door filter in the first carriage controls automatic doors in both carriages.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2451.5 102 2447.5 90 35
+await-cmd 30 ^Test passed$ && execute if loaded 2434 98 2445 if loaded 2459 108 2455
+cmd fill 2434 98 2445 2459 109 2455 minecraft:stone hollow
+cmd fill 2435 99 2446 2458 99 2454 minecraft:stone
+cmd item replace entity tester weapon.mainhand with create:track 32
+cmd tp tester 2454.5 101 2447.5 90 35
+await 6 \[bot\] teleported to .*2454\.5.*2447\.5
+bot use 2456 99 2449 up
+await-cmd 8 ^Test passed$ && execute if block 2456 100 2449 create:track
+cmd tp tester 2437.5 101 2447.5 90 35
+await 6 \[bot\] teleported to .*2437\.5.*2447\.5
+bot use 2436 99 2449 up
+await-cmd 8 ^Test passed$ && execute if block 2436 100 2449 create:track
+bot use 2436 100 2449
+wait 0.5
+cmd tp tester 2454.5 101 2447.5 90 35
+await 6 \[bot\] teleported to .*2454\.5.*2447\.5
+bot use 2456 100 2449
+await-cmd 10 Create railway: Graphs=1 Nodes=3 DirectedEdges=4 && railway 2448 100 2449
+cmd item replace entity tester weapon.mainhand with create:track_station
+cmd tp tester 2451.5 101 2447.5 90 35
+await 6 \[bot\] teleported to .*2451\.5.*2447\.5
+bot use 2449 100 2449
+wait 0.5
+bot use 2451 99 2450
+await-cmd 8 Track Station targets 2449 100 2449 Connected && station 2451 100 2450
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot use 2451 100 2450
+await-cmd 8 Assembling$ && station 2451 100 2450
+
+cmd item replace entity tester weapon.mainhand with create:railway_casing 2
+bot use 2450 100 2449
+await-cmd 8 ^Test passed$ && execute if block 2450 101 2449 create:small_bogey
+cmd tp tester 2453.5 101 2447.5 90 35
+await 6 \[bot\] teleported to .*2453\.5.*2447\.5
+bot use 2454 100 2449
+await-cmd 8 ^Test passed$ && execute if block 2454 101 2449 create:small_bogey
+cmd setblock 2450 102 2449 minecraft:slime_block
+cmd setblock 2450 103 2449 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 2450 102 2450 create:contraption_controls[facing=north,open=false,virtual=false,waterlogged=false]
+cmd setblock 2451 102 2449 minecraft:stone
+cmd setblock 2451 103 2449 create:andesite_door[facing=north,half=lower,hinge=left,open=false,powered=false]
+cmd setblock 2451 104 2449 create:andesite_door[facing=north,half=upper,hinge=left,open=false,powered=false]
+cmd setblock 2454 102 2449 minecraft:slime_block
+cmd setblock 2455 102 2449 minecraft:stone
+cmd setblock 2455 103 2449 create:andesite_door[facing=north,half=lower,hinge=left,open=false,powered=false]
+cmd setblock 2455 104 2449 create:andesite_door[facing=north,half=upper,hinge=left,open=false,powered=false]
+cmd tp tester 2451.5 102 2452.5 180 5
+await 6 \[bot\] teleported to .*2451\.5.*2452\.5
+cmd item replace entity tester weapon.mainhand with create:andesite_door
+bot use 2450 102 2450 up main 0.5 0.875 0.34375
+await-cmd 8 following block data: "create:andesite_door"$ && data get block 2450 102 2450 Filter.id
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.4
+bot use 2451 100 2450
+await-cmd 10 Docked Carriages=2 WheelPoints=4$ && station 2451 100 2450
+bot input none
+wait 0.7
+bot expect entity minecraft:block_display near 2450.5 101.5 2449.5 within 0.125 state minecraft:waxed_copper_door[open=true] count 2
+bot expect entity minecraft:block_display near 2454.5 101.5 2449.5 within 0.125 state minecraft:waxed_copper_door[open=true] count 2
+await 8 \[bot\] expect entity ok minecraft:block_display
+
+cmd tp tester 2450.5 104.25 2450.5 0 90
+await 6 \[bot\] teleported to .*2450\.5.*2450\.5
+bot use-display 2450.5 101.5 2449.5 offset -0.5 0.5 0.5
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2450.5,y=102.5,z=2450.5,distance=..0.125,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/contraption_controls/indicator_4"}}}]
+bot expect entity minecraft:block_display near 2454.5 101.5 2449.5 within 0.125 state minecraft:waxed_copper_door[open=false] count 2
+await 8 \[bot\] expect entity ok minecraft:block_display
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd tp tester 2450.5 104.25 2450.5 0 90
+await 6 \[bot\] teleported to .*2450\.5.*2450\.5
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2450.5,y=102.5,z=2450.5,distance=..0.125,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/contraption_controls/indicator_4"}}}]
+bot expect entity minecraft:block_display near 2454.5 101.5 2449.5 within 0.125 state minecraft:waxed_copper_door[open=false] count 2
+await 8 \[bot\] expect entity ok minecraft:block_display
+bot use-display 2450.5 101.5 2449.5 offset -0.5 0.5 0.5
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2450.5,y=102.5,z=2450.5,distance=..0.125,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/contraption_controls/indicator_0"}}}]
+bot expect entity minecraft:block_display near 2454.5 101.5 2449.5 within 0.125 state minecraft:waxed_copper_door[open=true] count 2
+await 8 \[bot\] expect entity ok minecraft:block_display
+reject (?i)panicked|trapped|could not save|\[bot\] error
+stop
