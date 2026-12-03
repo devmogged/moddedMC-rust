@@ -14,6 +14,8 @@ cmd setblock 3201 300 3200 minecraft:stone
 cmd setblock 3203 300 3200 minecraft:oak_log
 cmd setblock 3203 300 3202 minecraft:oak_slab[type=bottom,waterlogged=true]
 cmd setblock 3203 300 3204 minecraft:cauldron
+cmd setblock 3202 300 3206 minecraft:torch
+cmd setblock 3204 300 3206 minecraft:stone
 await 30 Changed the block at 3203, 300, 3204
 bot cmd abi_outline_check
 await abi outline passed=true

@@ -226,6 +226,26 @@ mod extension_tests {
     }
 
     #[test]
+    fn outline_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, outline),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(!WorldExtension::Outline.available(api));
+        assert!(WorldExtension::FilteredOutline.available(api));
+        assert!(world.outline([0.; 3], [1.; 3]).is_none());
+        assert!(WorldExtension::Outline.available(InterfacePrefix {
+            size: size_of::<abi::BlockWorldV1>(),
+            ..api
+        }));
+    }
+
+    #[test]
     fn structure_piece_query_requires_appended_field() {
         let api = InterfacePrefix {
             ptr: std::ptr::null(),
@@ -452,6 +472,7 @@ pub enum WorldExtension {
     LoadedSafeLanding,
     CompareTransition,
     ComparatorOutputUpdate,
+    Outline,
 }
 
 /// The world's current Minecraft difficulty.
@@ -677,6 +698,10 @@ impl WorldExtension {
             Self::ComparatorOutputUpdate => (
                 std::mem::offset_of!(abi::BlockWorldV1, update_comparator_output),
                 "moddedmc:block_world.update_comparator_output",
+            ),
+            Self::Outline => (
+                std::mem::offset_of!(abi::BlockWorldV1, outline),
+                "moddedmc:block_world.outline",
             ),
             Self::MobWorldQueries => (
                 std::mem::offset_of!(abi::BlockWorldV1, block_can_occlude),
@@ -2547,6 +2572,25 @@ impl World<'_> {
                 abi::Vec3(from),
                 abi::Vec3(to),
                 s(tag),
+                &raw mut out,
+            )
+        }
+        .then_some(out)
+    }
+
+    /// First block outline hit (no fluids or entities), or the miss endpoint.
+    /// Uses the empty collision context; None means unavailable or invalid input.
+    pub fn outline(self, from: [f64; 3], to: [f64; 3]) -> Option<abi::OutlineHit> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, outline))?;
+        let mut out = abi::OutlineHit::default();
+        // SAFETY: size-checked field, borrowed world and writable output.
+        unsafe {
+            ((&raw const (*api).outline).read())(
+                self.raw,
+                abi::Vec3(from),
+                abi::Vec3(to),
                 &raw mut out,
             )
         }

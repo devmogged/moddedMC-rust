@@ -239,6 +239,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     structure_bounds_at,
     compare_transition,
     update_comparator_output,
+    outline,
 };
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
@@ -1099,6 +1100,43 @@ unsafe extern "C" fn filtered_outline(
     tag: Str,
     out: *mut abi::OutlineHit,
 ) -> bool {
+    let Some(members) = crate::tags::resolve(Str::from("block"), tag) else {
+        return false;
+    };
+    let members: HashSet<_> = members
+        .iter()
+        .filter_map(|id| Block::from_registry_key(id))
+        .map(|b| b.id)
+        .collect();
+    // SAFETY: forwarded borrowed world and output pointer.
+    unsafe {
+        outline_impl(
+            raw,
+            from,
+            to,
+            Some(&|block| members.contains(&block.id)),
+            out,
+        )
+    }
+}
+
+unsafe extern "C" fn outline(
+    raw: WorldRef,
+    from: abi::Vec3,
+    to: abi::Vec3,
+    out: *mut abi::OutlineHit,
+) -> bool {
+    // SAFETY: forwarded borrowed world and output pointer.
+    unsafe { outline_impl(raw, from, to, None, out) }
+}
+
+unsafe fn outline_impl(
+    raw: WorldRef,
+    from: abi::Vec3,
+    to: abi::Vec3,
+    filter: Option<&dyn Fn(&Block) -> bool>,
+    out: *mut abi::OutlineHit,
+) -> bool {
     use pumpkin_world::clip::{
         BlockHitResult, clip_outline_with_interaction_override, traverse_blocks,
     };
@@ -1121,14 +1159,6 @@ unsafe extern "C" fn filtered_outline(
     if (to - from).length_squared() > 256.0 * 256.0 {
         return false;
     }
-    let Some(members) = crate::tags::resolve(Str::from("block"), tag) else {
-        return false;
-    };
-    let members: HashSet<_> = members
-        .iter()
-        .filter_map(|id| Block::from_registry_key(id))
-        .map(|b| b.id)
-        .collect();
     let read = |pos: &BlockPos| {
         if world.is_in_height_limit(pos.0.y) {
             world.get_block_state_if_loaded(pos)
@@ -1143,7 +1173,7 @@ unsafe extern "C" fn filtered_outline(
             // Stop the traversal immediately; the caller receives failure.
             return Some(BlockHitResult::miss(to, BlockDirection::Up, *pos));
         };
-        if members.contains(&state.id.to_block().id) {
+        if filter.is_none_or(|matches| matches(state.id.to_block())) {
             clip_outline_with_interaction_override(state, pos, from, to)
         } else {
             None
@@ -1169,7 +1199,7 @@ unsafe extern "C" fn filtered_outline(
         face: hit.direction as u8,
         hit: !hit.is_miss,
         inside: hit.is_inside,
-        tagged: members.contains(&state.id.to_block().id),
+        tagged: filter.is_some_and(|matches| matches(state.id.to_block())),
     };
     true
 }
