@@ -4428,6 +4428,8 @@ pub struct MobAiV1 {
     pub add_vanilla_tempt: unsafe extern "C" fn(Reg, Str, Str, u8, f64, bool) -> i32,
     /// Stage a native navigation goal for a registered mod mob type.
     pub add_navigation_goal: unsafe extern "C" fn(Reg, Str, u32, u8, f64) -> i32,
+    /// Stage a native random swimming goal with its vanilla tick interval.
+    pub add_random_swimming: unsafe extern "C" fn(Reg, Str, u8, f64, i32) -> i32,
 }
 
 pub type ArmorWearCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
@@ -4475,7 +4477,8 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, on_armor_wear), 120);
         assert_eq!(offset_of!(MobAiV1, add_vanilla_tempt), 128);
         assert_eq!(offset_of!(MobAiV1, add_navigation_goal), 136);
-        assert_eq!(size_of::<MobAiV1>(), 144);
+        assert_eq!(offset_of!(MobAiV1, add_random_swimming), 144);
+        assert_eq!(size_of::<MobAiV1>(), 152);
         assert_eq!(offset_of!(GoalDefinition, key), 16);
         assert_eq!(offset_of!(GoalDefinition, controls), 28);
         assert_eq!(offset_of!(GoalDefinition, callback), 32);

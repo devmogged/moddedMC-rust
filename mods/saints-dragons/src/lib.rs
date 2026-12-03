@@ -259,6 +259,7 @@ impl Mod for SaintsDragons {
         ai.require_extension(MobAiExtension::Heal)?;
         ai.require_extension(MobAiExtension::ArmorWear)?;
         ai.require_extension(MobAiExtension::NavigationGoals)?;
+        ai.require_extension(MobAiExtension::RandomSwimming)?;
         let _ = MOB_AI.set(ai);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::MobUse)?;
