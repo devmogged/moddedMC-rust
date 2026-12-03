@@ -73,30 +73,25 @@ fn insert_with_void(
         return Some(0);
     }
     for empty in [false, true] {
-        if empty && allow_void && processing::slot_overflow_matches(bag, raw, native) {
-            // A matching partial or full stack makes the empty-slot insertion
-            // itself consume the remainder, even if components differ.
-            if bag.items.iter().enumerate().any(|(i, slot)| {
-                slot.is_none()
-                    && !mob_catcher::blocked(bag, i)
-                    && bag.settings.accepts(i, raw, native)
-            }) {
-                return Some(0);
-            }
-        }
         let blocked: Vec<_> = (0..bag.items.len())
             .map(|i| mob_catcher::blocked(bag, i))
             .collect();
-        for (index, slot) in bag.items.iter_mut().enumerate() {
+        for (index, blocked) in blocked.into_iter().enumerate() {
             if remaining == 0 {
                 return Some(0);
             }
-            if blocked[index]
-                || slot.is_none() != empty
+            if blocked
+                || bag.items[index].is_none() != empty
                 || !bag.settings.accepts(index, raw, native)
             {
                 continue;
             }
+            // Recheck before each empty slot: a previous insertion in this
+            // same operation may have created the matching overflow stack.
+            if empty && allow_void && processing::slot_overflow_matches(bag, raw, native) {
+                return Some(0);
+            }
+            let slot = &mut bag.items[index];
             let current = match slot.as_deref() {
                 Some(existing) if equal_resource(existing, raw, native) => amount(existing)?,
                 Some(_) => continue,
@@ -1064,6 +1059,21 @@ mod tests {
         assert_eq!(insert_pickup(&mut bag, &diamond, 5, 64, &Exact), Some(5));
         bag.items.fill(counted(&diamond, 64));
         assert_eq!(insert_pickup(&mut bag, &stone, 5, 64, &Exact), Some(5));
+    }
+
+    #[test]
+    fn slot_overflow_rechecks_after_first_empty_slot_is_filled() {
+        let raw = marker("minecraft:stone").unwrap();
+        let upgrade = marker("sophisticatedbackpacks:advanced_void_upgrade").unwrap();
+        let mut bag = Bag::new(2);
+        bag.upgrades[0] = marker("sophisticatedbackpacks:stack_downgrade_tier_1");
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        filter.set_template(0, Some(&raw));
+        filter.void_mode = filters::VoidMode::SlotOverflow;
+        bag.upgrades[1] = filter.write(&upgrade);
+        assert_eq!(insert_pickup(&mut bag, &raw, 17, 64, &Exact), Some(0));
+        assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(8));
+        assert!(bag.items[1..].iter().all(Option::is_none));
     }
 
     #[test]
