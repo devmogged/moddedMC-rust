@@ -771,6 +771,7 @@ pub const FLUID_WORLD: &str = "moddedmc:fluid_world";
 pub const ITEMS: &str = "moddedmc:items";
 pub const ITEM_DEFAULTS: &str = "moddedmc:item_defaults";
 pub const COMPOSTABILITY: &str = "moddedmc:compostability";
+pub const VANILLA_ITEM_OVERRIDES: &str = "moddedmc:vanilla_item_overrides";
 pub const WANDERING_TRADES: &str = "moddedmc:wandering_trades";
 
 #[repr(C)]
@@ -778,6 +779,24 @@ pub struct CompostabilityV1 {
     pub size: usize,
     pub register: unsafe extern "C" fn(Reg, Str, f32) -> i32,
 }
+
+#[repr(C)]
+pub struct VanillaItemOverridesV1 {
+    pub size: usize,
+    pub compost: unsafe extern "C" fn(Reg, Str, f32) -> i32,
+    pub fuel: unsafe extern "C" fn(Reg, Str, u16) -> i32,
+    /// Empty remainder explicitly suppresses the native remainder.
+    pub remainder: unsafe extern "C" fn(Reg, Str, Str) -> i32,
+}
+
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    assert!(std::mem::offset_of!(VanillaItemOverridesV1, size) == 0);
+    assert!(std::mem::offset_of!(VanillaItemOverridesV1, compost) == 8);
+    assert!(std::mem::offset_of!(VanillaItemOverridesV1, fuel) == 16);
+    assert!(std::mem::offset_of!(VanillaItemOverridesV1, remainder) == 24);
+    assert!(std::mem::size_of::<VanillaItemOverridesV1>() == 32);
+};
 
 #[repr(C)]
 pub struct WanderingTradeDefinition {
