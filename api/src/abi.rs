@@ -3287,12 +3287,28 @@ pub struct BlockOutputV1Protected {
     pub protect: unsafe extern "C" fn(Reg, ProtectedBreakFn) -> i32,
 }
 
+/// Maximum number of saved item stacks in one durable block break.
+pub const MAX_BLOCK_BREAK_DROPS: usize = 64;
+
+#[repr(C)]
+pub struct BlockOutputV1BreakDrops {
+    pub base: BlockOutputV1Protected,
+    /// Remove a custom cell and queue all its saved item outputs atomically.
+    pub break_drops:
+        unsafe extern "C" fn(WorldRef, *const OutputCellEdit, *const Str, usize) -> bool,
+}
+
 #[test]
 fn block_output_protected_layout() {
     assert_eq!(std::mem::offset_of!(BlockOutputV1Protected, base), 0);
     assert_eq!(
         std::mem::offset_of!(BlockOutputV1Protected, protect),
         size_of::<BlockOutputV1>()
+    );
+    assert_eq!(std::mem::offset_of!(BlockOutputV1BreakDrops, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(BlockOutputV1BreakDrops, break_drops),
+        size_of::<BlockOutputV1Protected>()
     );
 }
 
