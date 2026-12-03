@@ -1987,6 +1987,182 @@ pub unsafe extern "C" fn discard_journaled(
     .is_some()
 }
 
+/// One decision removes the source root before any output becomes publishable.
+pub fn death_drop_transfer(
+    id: Uuid,
+    before: Vec<u8>,
+    plans: &[crate::menu_checkpoint::DropPlan],
+) -> Option<crate::menu_checkpoint::transfer::Transfer> {
+    use crate::menu_checkpoint::transfer::{Edit, Target, Transfer};
+    let mut edits = Vec::with_capacity(plans.len() + 1);
+    edits.push(Edit {
+        target: Target::Entity(id),
+        before: Some(before),
+        after: None,
+    });
+    for plan in plans {
+        edits.push(Edit {
+            target: Target::Publication(plan.id()?),
+            before: None,
+            after: Some(plan.encode()?),
+        });
+    }
+    Some(Transfer {
+        id: Uuid::new_v4(),
+        edits,
+    })
+}
+
+struct DeathDropStorage<'a, 'g> {
+    source: crate::menu_checkpoint::transfer::entity::LiveEntityStorage<'a, 'g>,
+    outputs: crate::block_output::OutputAbsence<'a>,
+}
+
+impl crate::menu_checkpoint::transfer::Storage for DeathDropStorage<'_, '_> {
+    fn read(
+        &mut self,
+        target: &crate::menu_checkpoint::transfer::Target,
+    ) -> Result<Option<Vec<u8>>, crate::menu_checkpoint::transfer::ReplayError> {
+        use crate::menu_checkpoint::transfer::Target;
+        if *target == Target::Entity(self.source.id) {
+            crate::menu_checkpoint::transfer::Storage::read(&mut self.source, target)
+        } else {
+            crate::menu_checkpoint::transfer::Storage::read(&mut self.outputs, target)
+        }
+    }
+
+    fn apply(
+        &mut self,
+        edit: &crate::menu_checkpoint::transfer::Edit,
+    ) -> Result<(), crate::menu_checkpoint::transfer::ReplayError> {
+        crate::menu_checkpoint::transfer::Storage::apply(&mut self.source, edit)
+    }
+}
+
+#[derive(Default)]
+struct DeathDropPlan {
+    stacks: Vec<Vec<u8>>,
+    invalid: bool,
+}
+
+unsafe extern "C" fn collect_death_drop(ctx: *mut c_void, key: u64, bytes: Str) {
+    // SAFETY: the host owns the live synchronous sink context.
+    let plan = unsafe { &mut *ctx.cast::<DeathDropPlan>() };
+    if key != plan.stacks.len() as u64
+        || plan.stacks.len() >= abi::MAX_BLOCK_BREAK_DROPS
+        || bytes.len == 0
+        || bytes.len > abi::MAX_STACK_BYTES
+        || bytes.ptr.is_null()
+    {
+        plan.invalid = true;
+        return;
+    }
+    // SAFETY: the bounded bytes remain borrowed for this call.
+    plan.stacks.push(unsafe { bytes.bytes() }.to_vec());
+}
+
+/// Called on the serial server tick, outside the entity mutation guard.
+pub fn journal_death_drops(
+    world: &pumpkin_core::world::World,
+    actor: &Entity,
+    kind: &str,
+    plan: abi::MobDeathDropsFn,
+) -> Option<()> {
+    use crate::menu_checkpoint::{
+        self,
+        transfer::entity::{self as image, LiveEntityStorage},
+    };
+    use crate::saved_data::{self, TransferOutcome};
+    let server = world.server.upgrade()?;
+    let gate = world.try_entity_checkpoint()?;
+    let mutation = actor.try_checkpoint_mutation()?;
+    if actor.is_removed()
+        || actor.get_vehicle().is_some()
+        || !std::ptr::eq(world, actor.world.load().as_ref())
+    {
+        return None;
+    }
+    let id = actor.entity_uuid;
+    let pos = actor.chunk_pos.load();
+    let root = &world.level.level_folder.root_folder;
+    for candidate in server
+        .worlds
+        .load()
+        .iter()
+        .filter(|candidate| candidate.level.level_folder.root_folder == *root)
+    {
+        let (live, dormant) = candidate.entity_uuid_locations(id)?;
+        if !dormant.is_empty()
+            || if std::ptr::eq(world, candidate.as_ref()) {
+                live.as_slice() != [pos]
+            } else {
+                !live.is_empty()
+            }
+        {
+            return None;
+        }
+    }
+    menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
+        .ok()?;
+    let record = world.checkpointed_entity_record(&gate, pos, id)?;
+    if record
+        .get_list("Passengers")
+        .is_some_and(|list| !list.is_empty())
+        || record.get_numeric_float("Health")? > 0.0
+    {
+        return None;
+    }
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let before = image::encode(&dimension, id, &record)?;
+    let record = Nbt::from(record).write_canonical();
+    if record.len() > abi::MAX_BLOCK_ENTITY_BYTES {
+        return None;
+    }
+    let mut result = DeathDropPlan::default();
+    let sink = abi::Sink {
+        ctx: (&raw mut result).cast(),
+        put: collect_death_drop,
+    };
+    // SAFETY: the pure planner and sink borrow only the checkpointed image.
+    if !unsafe { plan(Str::new(kind.as_bytes()), Str::new(&record), sink) } || result.invalid {
+        return None;
+    }
+    let stacks: Vec<_> = result.stacks.iter().map(|stack| Str::new(stack)).collect();
+    let plans = crate::block_output::ground_drop_plans(world, actor.pos.load(), &stacks)?;
+    let ids = plans
+        .iter()
+        .map(crate::menu_checkpoint::DropPlan::id)
+        .collect::<Option<Vec<_>>>()?;
+    let transfer = death_drop_transfer(id, before, &plans)?;
+    let mut storage = DeathDropStorage {
+        source: LiveEntityStorage {
+            server: &server,
+            world,
+            gate: &gate,
+            pos,
+            id,
+            dimension,
+        },
+        outputs: crate::block_output::OutputAbsence {
+            server: &server,
+            world,
+            ids: &ids,
+        },
+    };
+    match saved_data::commit_transfer(&saved_data::world_save_path(world), &transfer, &mut storage)
+    {
+        TransferOutcome::Rejected(_) => return None,
+        TransferOutcome::CommittedPending(_) => {
+            saved_data::fail_stop("mob death drops require recovery")
+        }
+        TransferOutcome::Applied => {}
+    }
+    actor.removed.store(true, Ordering::Release);
+    drop(mutation);
+    actor.remove();
+    Some(())
+}
+
 /// Vanilla `Entity.startRiding(vehicle, force)`. Pumpkin handles mount admission, events and
 /// detaching the previous vehicle.
 pub unsafe extern "C" fn start_riding(raw: abi::EntityRef, vehicle: i32, force: bool) -> bool {

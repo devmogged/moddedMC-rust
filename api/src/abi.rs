@@ -4034,6 +4034,8 @@ pub struct MobsV1 {
     pub set_ground_side_dismount: unsafe extern "C" fn(EntityRef) -> bool,
     /// Journal an exact mod mob state replacement with a registered archive replacement.
     pub compare_state_archive: unsafe extern "C" fn(EntityRef, Str, Str, u64, Str, Str) -> bool,
+    /// Register a pure plan for durable mod-owned inventory drops from a dying mob.
+    pub on_death_drops_journaled: unsafe extern "C" fn(Reg, Str, MobDeathDropsFn) -> i32,
 }
 
 #[repr(C)]
@@ -4075,6 +4077,9 @@ pub type MerchantCloseFn =
 /// A mod mob dying; the entity is still in the world.
 pub type MobDeathFn = unsafe extern "C" fn(world: WorldRef, mob: EntityRef);
 pub type MobDeathTickFn = unsafe extern "C" fn(world: WorldRef, mob: EntityRef, tick: u8);
+/// The saved root entity image and logical kind are borrowed. Emit each saved
+/// stack at consecutive sink keys starting at zero; false rejects the plan.
+pub type MobDeathDropsFn = unsafe extern "C" fn(kind: Str, record: Str, drops: Sink) -> bool;
 
 /// `SpawnDefinition.location`: vanilla `SpawnPlacementTypes`.
 pub mod spawn_location {
@@ -4416,8 +4421,12 @@ mod mobs_layout {
             offset_of!(MobsV1, set_ground_side_dismount) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, on_death_drops_journaled),
             offset_of!(MobsV1, compare_state_archive) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, on_death_drops_journaled) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
