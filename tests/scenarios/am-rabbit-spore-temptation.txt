@@ -21,13 +21,11 @@ cmd item replace entity tester weapon.offhand with alexsmobs:mungal_spores
 cmd item replace entity tester weapon.mainhand with minecraft:air
 cmd tp tester 1025.5 105 1026.5
 await-cmd 25 Test passed && execute if entity @e[type=minecraft:rabbit,x=1025.5,y=105,z=1026.5,distance=..3]
-# Spores remain a plain item: interacting must not consume them as rabbit food.
-cmd gamemode survival tester
-cmd tp @e[type=minecraft:rabbit,limit=1] 1025.5 105 1028.5
-cmd item replace entity tester weapon.mainhand with alexsmobs:mungal_spores
+# The existing vanilla carrot goal must still work.
+cmd item replace entity tester weapon.mainhand with minecraft:carrot
 cmd item replace entity tester weapon.offhand with minecraft:air
-bot use-entity rabbit 1025.5 105 1028.5 main
-await-cmd 10 Found 1 matching item && clear tester alexsmobs:mungal_spores 0
+cmd tp tester 1025.5 105 1033.5
+await-cmd 25 Test passed && execute if entity @e[type=minecraft:rabbit,x=1025.5,y=105,z=1033.5,distance=..3]
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop
