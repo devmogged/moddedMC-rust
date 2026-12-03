@@ -158,6 +158,10 @@ pub struct Ship {
     pub sail_health: Option<f32>,
     #[serde(default)]
     pub sail_color: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub staff_banner: Option<Vec<u8>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub banner_return: Option<Vec<u8>>,
     #[serde(default)]
     pub wreck: Wreck,
 }
@@ -177,6 +181,8 @@ impl Ship {
             hull_damage: Some(0.),
             sail_health: Some(sail_max_health(kind)),
             sail_color: 0,
+            staff_banner: None,
+            banner_return: None,
             wreck: Wreck::Afloat,
         })
     }
@@ -198,6 +204,14 @@ impl Ship {
             && self.yaw.is_finite()
             && self.sail <= 4
             && usize::from(self.sail_color) < SAIL_COLORS.len()
+            && self
+                .staff_banner
+                .as_deref()
+                .is_none_or(crate::banner::valid_bytes)
+            && self
+                .banner_return
+                .as_deref()
+                .is_none_or(crate::banner::valid_bytes)
     }
 
     pub fn sail_color_name(&self) -> &'static str {

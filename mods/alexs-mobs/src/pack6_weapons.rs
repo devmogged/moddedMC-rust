@@ -131,6 +131,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 
 fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     super::pack6a::finish_fish_oil(ctx);
+    super::cosmic_cod::finish_food(ctx);
     if ctx.item == RAY
         && (ctx.phase != ItemUsePhase::Start
             || ctx

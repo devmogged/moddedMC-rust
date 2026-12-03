@@ -227,7 +227,7 @@ pub fn autonomous_landing(id: i32) -> Option<bool> {
         .as_ref()
         .and_then(|states| states.get(&id))
         .and_then(|state| state.active.as_ref())
-        .map(|flight| flight.landing)
+        .map(|flight| flight.landing && flight.cruise.is_none())
 }
 
 pub(crate) fn autonomous_takeoff(id: i32) -> bool {

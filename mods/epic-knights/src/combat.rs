@@ -13,7 +13,7 @@ use moddedmc_api::{
     interaction::{self, InteractionExtension, UseItem, UseResult},
     mobs::{self, MobsExtension},
     player_transactions::SlotEdit,
-    tags,
+    stacks, tags,
 };
 use std::{
     cell::Cell,
@@ -37,6 +37,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_custom_effects()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
     tags::require()?;
+    stacks::require()?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
@@ -420,6 +421,32 @@ fn lance_wear(
     }
 }
 
+// LanceItem.java:64-80,301-308 (10.18): recover the shaft and
+// the material-specific fragments when the lance breaks.
+fn lance_break_drops(tier: Tier) -> impl Iterator<Item = (&'static str, i32)> {
+    let material: &[(&str, i32)] = match tier.id {
+        "iron" => &[("minecraft:iron_ingot", 1)],
+        "gold" => &[("minecraft:gold_ingot", 1)],
+        "diamond" => &[("minecraft:diamond", 1)],
+        "netherite" => &[("minecraft:netherite_ingot", 1), ("minecraft:diamond", 1)],
+        "steel" => &[("magistuarmory:steel_ingot", 1)],
+        _ => &[],
+    };
+    std::iter::once(("minecraft:stick", 2)).chain(material.iter().copied())
+}
+
+fn drop_broken_lance(world: World<'_>, attacker: Entity<'_>, tier: Tier) {
+    let (Some(view), Ok(stacks)) = (attacker.view(), stacks::require()) else {
+        return;
+    };
+    let [x, y, z] = view.position;
+    for (id, count) in lance_break_drops(tier) {
+        if let Ok(stack) = fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": count})) {
+            stacks.spawn(world, [x, y + 1.0, z], [0.0, 0.18, 0.0], &stack);
+        }
+    }
+}
+
 // The native pre/post hooks are synchronous on the same thread. Replace the
 // pending record on every relevant pre-hit, including rejected hits.
 thread_local! { static PENDING: Cell<Option<Pending>> = const { Cell::new(None) }; }
@@ -590,13 +617,15 @@ fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<
         // Native held-item damage provides break handling and creative immunity.
         // The lance's weapon component disables the normal post-hit wear.
         if pending.lance_wear > 0
-            && attacker
-                .player_selected_slot()
-                .and_then(|slot| attacker.player_inventory_item(slot))
-                .as_deref()
-                == Some(item)
+            && let Some(slot) = attacker.player_selected_slot()
+            && attacker.player_inventory_item(slot).as_deref() == Some(item)
+            && attacker.player_damage_held_item(pending.lance_wear)
         {
-            attacker.player_damage_held_item(pending.lance_wear);
+            // The native call returns true for any durability change. Only
+            // recover materials if the original one-item stack was removed.
+            if attacker.player_inventory_item(slot).is_none() {
+                drop_broken_lance(world, attacker, tier);
+            }
         }
     }
 }
@@ -635,6 +664,29 @@ mod tests {
         assert!(!history.ready(2, 1210, 4.0));
     }
 
+    #[test]
+    fn lance_break_drops_match_release_materials() {
+        // LanceItem.java:64-80 (10.18).
+        for tier in crate::catalog::TIERS {
+            let mut expected = vec![("minecraft:stick", 2)];
+            match tier.id {
+                "iron" => expected.push(("minecraft:iron_ingot", 1)),
+                "gold" => expected.push(("minecraft:gold_ingot", 1)),
+                "diamond" => expected.push(("minecraft:diamond", 1)),
+                "netherite" => {
+                    expected.extend([("minecraft:netherite_ingot", 1), ("minecraft:diamond", 1)])
+                }
+                "steel" => expected.push(("magistuarmory:steel_ingot", 1)),
+                _ => {}
+            }
+            assert_eq!(
+                lance_break_drops(*tier).collect::<Vec<_>>(),
+                expected,
+                "{}",
+                tier.id
+            );
+        }
+    }
     #[test]
     fn shield_in_either_hand_prevents_weapon_blocking() {
         // MedievalWeaponItem.java:219-229 checks both hands for ShieldItem.
