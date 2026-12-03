@@ -12,6 +12,8 @@ struct Settings {
     wandering_trader_offers: bool,
     limit_guster_spawns_to_weather: bool,
     raccoon_steal_from_chests: bool,
+    acacia_blossoms_drop_from_leaves: bool,
+    acacia_blossom_chance: u32,
     seagull_stealing: bool,
     seagull_stealing_blacklist: Vec<String>,
     spawn_rolls: BTreeMap<String, u32>,
@@ -40,6 +42,8 @@ impl Default for Settings {
             wandering_trader_offers: true,
             limit_guster_spawns_to_weather: true,
             raccoon_steal_from_chests: true,
+            acacia_blossoms_drop_from_leaves: true,
+            acacia_blossom_chance: 130,
             seagull_stealing: true,
             seagull_stealing_blacklist: Vec::new(),
             spawn_rolls: BTreeMap::new(),
@@ -97,6 +101,15 @@ pub fn limit_guster_spawns_to_weather() -> bool {
 
 pub fn raccoon_steal_from_chests() -> bool {
     with_settings(|s| s.raccoon_steal_from_chests)
+}
+
+pub fn acacia_blossoms() -> (bool, u32) {
+    with_settings(|s| {
+        (
+            s.acacia_blossoms_drop_from_leaves,
+            s.acacia_blossom_chance.min(i32::MAX as u32),
+        )
+    })
 }
 
 pub fn seagull_stealing() -> bool {
