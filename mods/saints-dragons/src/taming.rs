@@ -729,10 +729,10 @@ pub fn regrow(mob: Entity<'_>) {
         return;
     }
     let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
-    if let (Some(mobs), Some(mut state)) = (MOBS.get(), tamed(mob)) {
-        if state.tick_regrowth() {
-            mobs.set_state(mob, &state.encode());
-        }
+    if let (Some(mobs), Some(mut state)) = (MOBS.get(), tamed(mob))
+        && state.tick_regrowth()
+    {
+        mobs.set_state(mob, &state.encode());
     }
 }
 
