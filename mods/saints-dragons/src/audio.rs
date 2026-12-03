@@ -444,6 +444,7 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("varasuchus", "phase2_start") => 38,
         ("varasuchus", "phase2_end") => 17,
         ("varasuchus", "bucking") => 90,
+        ("varasuchus", "tail_swipe") => 100,
         ("ignivorus", "grumble1") => 56,
         ("ignivorus", "grumble2") => 61,
         ("ignivorus", "grumble3") => 55,
@@ -453,6 +454,7 @@ fn moving_duration(sound: &str) -> Option<u32> {
         ("nulljaw", "grumble1") => 81,
         ("nulljaw", "grumble2") => 73,
         ("nulljaw", "grumble3") => 35,
+        ("nulljaw", "bite") => 40,
         ("atroxiia", "grumble1" | "grumble2") => 40,
         ("atroxiia", "grumble3") => 60,
         ("atroxiia", "flex") => 80,
@@ -1098,6 +1100,17 @@ mod tests {
     fn raevyx_dodge_sound_follows_entity_for_release_duration() {
         assert_eq!(moving_duration("saintsdragons:raevyx_dodge"), Some(35));
         assert_eq!(moving_duration("saintsdragons:raevyx_dash"), Some(56));
+    }
+    #[test]
+    fn nulljaw_bite_sound_follows_entity_for_release_duration() {
+        assert_eq!(moving_duration("saintsdragons:nulljaw_bite"), Some(40));
+    }
+    #[test]
+    fn varasuchus_tail_swipe_outlasts_first_phase_dash() {
+        assert_eq!(
+            moving_duration("saintsdragons:varasuchus_tail_swipe"),
+            Some(100)
+        );
     }
     #[test]
     fn stegonaut_vocal_profile_matches_release() {

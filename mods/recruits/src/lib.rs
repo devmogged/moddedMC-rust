@@ -40,13 +40,14 @@ pub static MOB_HEALTH: OnceLock<MobHealth> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static COMMANDS: OnceLock<Commands> = OnceLock::new();
 
-const ORDERS: [&str; 14] = [
+const ORDERS: [&str; 15] = [
     "status",
     "follow",
     "hold",
     "return",
     "wander",
     "protect",
+    "face",
     "work",
     "neutral",
     "aggressive",
@@ -55,6 +56,7 @@ const ORDERS: [&str; 14] = [
     "hold-here",
     "forward",
     "backward",
+    "move",
 ];
 const GROUP_TAG: u64 = 100;
 
@@ -85,6 +87,7 @@ impl Mod for Recruits {
         content.require_extension(WorldExtension::CollisionShape)?;
         content.require_extension(WorldExtension::Dimension)?;
         content.require_extension(WorldExtension::MobWorldQueries)?;
+        content.require_extension(WorldExtension::Raycast)?;
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
         let mob_health = mobs::require_health()?;

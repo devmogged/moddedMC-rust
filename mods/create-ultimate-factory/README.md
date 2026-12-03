@@ -35,3 +35,10 @@ loaded together on a single reference server.
 
 Pack as `create-ultimate-factory.mmc` with dependency `create`. See #1210
 for validation and evidence.
+
+`tests/client/create-ultimate-factory-processing.txt` checks real client
+insertion, processing and collection for all five machine types. Its strict
+Create motor/display and render diagnostics require the shared rendering fix
+#1173. The core Create crushing wheel placeholder (#1394) and invisible basin
+contents (#1405) remain separately tracked presentation defects; this recipe
+add-on does not define its own machine models or renderers.

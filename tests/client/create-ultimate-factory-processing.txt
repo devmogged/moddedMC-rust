@@ -1,0 +1,184 @@
+# Actual Create processing and client collection of Ultimate Factory outputs.
+# Strict model/render assertions require the shared Create rendering fix #1173
+# (PR #1384). Validated with its corrected candidate; unfixed main is not
+# a passing visual baseline. Do not weaken these assertions to accommodate it.
+seed 12345
+area -8 145 -5 18 157 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -5 18 157 8 minecraft:air
+cmd fill -8 148 -5 18 148 8 minecraft:smooth_stone
+# Raised observation strips keep the player outside the fan stream and give
+# a steep enough ray to reach the depot top rather than its front face.
+cmd fill -2 149 0 6 149 0 minecraft:smooth_stone
+cmd fill 0 149 4 6 149 4 minecraft:smooth_stone
+
+# Fan haunting and splashing stations.
+cmd setblock -5 150 2 create:creative_motor[facing=east]
+cmd setblock -4 150 2 create:encased_fan[facing=east]
+cmd setblock -3 150 2 minecraft:soul_campfire[lit=true]
+cmd setblock -1 149 2 create:depot
+cmd setblock 1 150 2 create:creative_motor[facing=east]
+cmd setblock 2 150 2 create:encased_fan[facing=east]
+cmd setblock 3 150 2 minecraft:oak_fence[waterlogged=true]
+cmd setblock 5 149 2 create:depot
+
+# Separate press and mixer basins, using the released calcite and gunpowder recipes.
+cmd setblock 0 149 6 create:basin
+cmd setblock 0 151 6 create:mechanical_press[facing=east]
+cmd setblock -1 151 6 create:creative_motor[facing=east]
+cmd setblock 6 149 6 create:basin
+cmd setblock 6 151 6 create:mechanical_mixer
+cmd setblock 5 150 6 create:creative_motor[facing=up]
+cmd setblock 5 151 6 create:cogwheel[axis=y,waterlogged=false]
+
+# Crushing output depot; place the wheels after loading it so the controller
+# above the depot cannot occlude the player's ray.
+cmd setblock 12 150 2 create:depot
+cmd setblock 12 150 0 minecraft:smooth_stone
+tick 20
+cmd kinetics -5 150 2 128
+cmd kinetics 1 150 2 128
+cmd kinetics -1 151 6 128
+cmd kinetics 5 150 6 128
+tick 10
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+
+# Insert both fan inputs using the actual client.
+cmd item replace entity TestClient hotbar.0 with minecraft:charcoal 2
+cmd tp TestClient -0.5 150 0.5
+tick 2
+client camera {"pos":[-0.5,150,0.5],"yaw":0,"pitch":40}
+# The server depot top is 13/16 of a block; aim below the carrier's full-cube top.
+client look_at {"pos":[-0.5,149.78,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,149,2]}
+client-step 5 use
+tick 2
+cmd data get block -1 149 2 HeldItem.Item.id
+expect minecraft:charcoal
+cmd item replace entity TestClient hotbar.0 with minecraft:packed_ice 2
+# Settle player movement on the solid platform before the precise camera capture.
+cmd tp TestClient 5.5 150 0.5
+tick 2
+client camera {"pos":[5.5,150,0.5],"yaw":0,"pitch":40}
+client look_at {"pos":[5.5,149.78,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,2]}
+client-step 5 use
+tick 2
+cmd data get block 5 149 2 HeldItem.Item.id
+expect minecraft:packed_ice
+
+# Feed basin ingredients and prepare the crushing output depot.
+cmd summon minecraft:item 0.5 150.6 6.5 {Item:{id:"minecraft:gravel",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 0.5 150.6 6.5 {Item:{id:"minecraft:bone_meal",count:3},PickupDelay:32767s}
+cmd summon minecraft:item 6.5 150.6 6.5 {Item:{id:"minecraft:coal",count:2},PickupDelay:32767s}
+cmd summon minecraft:item 6.5 150.6 6.5 {Item:{id:"minecraft:blaze_powder",count:1},PickupDelay:32767s}
+cmd item replace entity TestClient hotbar.0 with minecraft:stone 64
+cmd tp TestClient 12.5 151 0.5
+tick 2
+client camera {"pos":[12.5,151,0.5],"yaw":0,"pitch":40}
+client look_at {"pos":[12.5,150.78,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,150,2]}
+client-step 5 use
+tick 2
+cmd data get block 12 150 2 HeldItem.Item.id
+expect minecraft:stone
+cmd setblock 11 151 2 create:crushing_wheel[axis=z]
+cmd setblock 13 151 2 create:crushing_wheel[axis=z]
+cmd setblock 11 151 1 create:creative_motor[facing=south]
+cmd setblock 13 151 1 create:creative_motor[facing=south]
+tick 20
+cmd kinetics 11 151 1 -128
+cmd kinetics 13 151 1 128
+tick 10
+cmd execute if block 12 151 2 create:crushing_wheel_controller[facing=down,valid=true]
+expect Test passed
+cmd summon minecraft:item 12.5 153 2.5 {Item:{id:"minecraft:dead_brain_coral_block",count:8},PickupDelay:32767s}
+tick 500
+
+cmd data get block -1 149 2 HeldItem.Item.id
+expect minecraft:coal
+cmd data get block 5 149 2 HeldItem.Item.id
+expect minecraft:blue_ice
+cmd data get block 0 149 6 OutputItems.Items[0].id
+expect minecraft:calcite
+cmd data get block 6 149 6 OutputItems.Items[0].id
+expect minecraft:gunpowder
+cmd data get block 12 151 2 Inventory.Items
+expect minecraft:bone_meal
+cmd data get block 12 151 2 Inventory.Items[{id:"minecraft:bone_meal"}].count
+# Eight corals each yield three bone meal and may yield three more.
+expect block data: (24|27|30|33|36|39|42|45|48)$
+
+client hotbar_select {"slot":8}
+cmd tp TestClient -0.5 150 0.5
+tick 2
+client camera {"pos":[-0.5,150,0.5],"yaw":0,"pitch":37}
+client assert_model {"pos":[-1,149,2],"expected":"create:block/depot/block"}
+client screenshot {"name":"ultimate-haunting"}
+client look_at {"pos":[-0.5,149.78,2.5]}
+client-step 5 use
+tick 2
+cmd clear TestClient minecraft:coal 0
+expect Found 2 matching item\(s\) on player TestClient
+client hotbar_select {"slot":7}
+cmd tp TestClient 5.5 150 0.5
+tick 2
+client camera {"pos":[5.5,150,0.5],"yaw":0,"pitch":37}
+client assert_model {"pos":[5,149,2],"expected":"create:block/depot/block"}
+client screenshot {"name":"ultimate-splashing"}
+client look_at {"pos":[5.5,149.78,2.5]}
+client-step 5 use
+tick 2
+cmd clear TestClient minecraft:blue_ice 0
+expect Found 2 matching item\(s\) on player TestClient
+
+client hotbar_select {"slot":6}
+cmd tp TestClient 0.5 150 4.5
+tick 2
+client camera {"pos":[0.5,150,4.5],"yaw":0,"pitch":35}
+client assert_model {"pos":[0,149,6],"expected":"create:block/basin/block"}
+client screenshot {"name":"ultimate-compacting"}
+client look_at {"pos":[0.5,149.6,6.5]}
+client-step 5 use
+cmd clear TestClient minecraft:calcite 0
+expect Found 1 matching item\(s\) on player TestClient
+client hotbar_select {"slot":5}
+cmd tp TestClient 6.5 150 4.5
+tick 2
+client camera {"pos":[6.5,150,4.5],"yaw":0,"pitch":35}
+client assert_model {"pos":[6,149,6],"expected":"create:block/basin/block"}
+client screenshot {"name":"ultimate-mixing"}
+client look_at {"pos":[6.5,149.6,6.5]}
+client-step 5 use
+cmd clear TestClient minecraft:gunpowder 0
+expect Found 3 matching item\(s\) on player TestClient
+
+cmd setblock 12 150 -3 minecraft:smooth_stone
+cmd tp TestClient 12.5 151 -2.5
+tick 2
+client camera {"pos":[12.5,151,-2.5],"yaw":0,"pitch":10}
+client screenshot {"name":"ultimate-crushing"}
+# Release the blocked output, then collect actual ejected items as the player.
+cmd setblock 12 150 2 minecraft:air
+tick 40
+cmd tp TestClient 12.5 149 2.5
+tick 40
+cmd clear TestClient minecraft:bone_meal 0
+expect Found (24|27|30|33|36|39|42|45|48) matching item\(s\) on player TestClient
+client camera {"pos":[12.5,151,-2.5],"yaw":0,"pitch":10}
+client screenshot {"name":"ultimate-crushing-output"}
+# Core Create motor texture/display regression (#1173). The intentionally
+# substituted crushing wheel mesh and absent basin contents are separately
+# tracked core presentation defects (#1394, #1405).
+client assert_model {"pos":[-5,150,2],"expected":"create:block/creative_motor/block"}
+client assert_model {"pos":[-5,150,2],"expected":"create:moddedmc/display/creative_motor/3"}
+client assert_no_render_errors
+stop
