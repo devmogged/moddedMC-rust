@@ -1,7 +1,7 @@
 //! Mimicube from Alex's Mobs 1.22.9.
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry, abi,
-    content::{self, World, WorldExtension},
+    content::{self, Difficulty, World, WorldExtension},
     effects,
     entities::{self, Entity, EntityChange},
     equipment,
@@ -18,16 +18,69 @@ pub const KIND: &str = "alexsmobs:mimicube";
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
-    main: String,
-    off: String,
-    helmet: String,
-    main_food: u32,
-    off_food: u32,
+    main: Gear,
+    off: Gear,
+    helmet: Gear,
     eating: u32,
     jump_delay: u32,
     attack_tick: u8,
     cooldown: u8,
     airborne: bool,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Gear {
+    item: String,
+    food: u32,
+    modifiers: Vec<Modifier>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Modifier {
+    #[serde(rename = "type")]
+    attribute: String,
+    amount: f64,
+    operation: String,
+    #[serde(default)]
+    slot: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Modifiers {
+    value: Vec<Modifier>,
+}
+
+impl Gear {
+    fn copy(item: String, stack: Option<Vec<u8>>, slot: &str) -> Self {
+        let mut gear = Self {
+            item,
+            ..Default::default()
+        };
+        if let (Some(stack), Ok(stacks)) = (stack, stacks::require()) {
+            if stacks::require_inspection().is_ok_and(|i| i.food(&stack).is_some()) {
+                gear.food = stacks.info(&stack).map_or(0, |i| i.count);
+            }
+            if let Some(modifiers) = stacks
+                .component(&stack, "minecraft:attribute_modifiers")
+                .and_then(|bytes| fastnbt::from_bytes::<Modifiers>(&bytes).ok())
+            {
+                gear.modifiers = modifiers
+                    .value
+                    .into_iter()
+                    .filter(|m| {
+                        m.amount.is_finite()
+                            && match m.slot.as_deref() {
+                                None | Some("any") => true,
+                                Some("hand") => slot == "mainhand" || slot == "offhand",
+                                Some("armor") => slot == "head",
+                                Some(s) => s == slot,
+                            }
+                    })
+                    .collect();
+            }
+        }
+        gear
+    }
 }
 
 impl State {
@@ -43,24 +96,58 @@ impl State {
             m.set_state(mob, &bytes);
         }
     }
+
+    fn attribute(&self, name: &str, base: f64) -> f64 {
+        let (mut add, mut multiply_base, mut multiply_total) = (0., 0., 1.);
+        for modifier in [&self.main, &self.off, &self.helmet]
+            .into_iter()
+            .flat_map(|g| &g.modifiers)
+            .filter(|m| {
+                m.attribute
+                    .strip_prefix("minecraft:")
+                    .unwrap_or(m.attribute.as_str())
+                    == name.strip_prefix("minecraft:").unwrap_or(name)
+            })
+        {
+            match modifier.operation.as_str() {
+                "add_value" => add += modifier.amount,
+                "add_multiplied_base" => multiply_base += modifier.amount,
+                "add_multiplied_total" => multiply_total *= 1. + modifier.amount,
+                _ => {}
+            }
+        }
+        let result = (base + add) * (1. + multiply_base) * multiply_total;
+        if result.is_finite() {
+            result.max(0.)
+        } else {
+            base
+        }
+    }
+
+    // Native equipment writes are unavailable, but effective stack attributes are readable.
+    fn apply_stats(&self, mob: Entity<'_>) {
+        if let Ok(health) = mobs::require_health() {
+            for (name, base) in [
+                ("minecraft:attack_damage", 2.),
+                ("minecraft:armor", 0.),
+                ("minecraft:armor_toughness", 0.),
+                ("minecraft:knockback_resistance", 0.),
+            ] {
+                health.set_attribute(mob, name, self.attribute(name, base));
+            }
+        }
+    }
 }
 
 // EntityMimicube.java:205-226: only nonempty slots replace the previous copies.
-fn copy_hand(player: Entity<'_>, slot: u32, item: &mut String, food: &mut u32) {
+fn copy_hand(player: Entity<'_>, slot: u32, gear: &mut Gear, name: &str) {
     let Some(id) = player
         .player_inventory_item(slot)
         .filter(|id| !id.is_empty() && id != "minecraft:air")
     else {
         return;
     };
-    *item = id;
-    *food = player
-        .player_inventory_stack(slot)
-        .and_then(|stack| {
-            stacks::require_inspection().ok()?.food(&stack)?;
-            Some(stacks::require().ok()?.info(&stack)?.count)
-        })
-        .unwrap_or(0);
+    *gear = Gear::copy(id, player.player_inventory_stack(slot), name);
 }
 
 pub fn hurt(world: World<'_>, mob: Entity<'_>) -> bool {
@@ -75,12 +162,17 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>) -> bool {
                 && !head.is_empty()
                 && head != "minecraft:air"
             {
-                s.helmet = head;
+                let stack = attacker
+                    .player_inventory_item(39)
+                    .filter(|id| id == &head)
+                    .and_then(|_| attacker.player_inventory_stack(39));
+                s.helmet = Gear::copy(head, stack, "head");
             }
             if let Some(slot) = attacker.player_selected_slot() {
-                copy_hand(attacker, slot, &mut s.main, &mut s.main_food);
-                copy_hand(attacker, 40, &mut s.off, &mut s.off_food);
+                copy_hand(attacker, slot, &mut s.main, "mainhand");
+                copy_hand(attacker, 40, &mut s.off, "offhand");
             }
+            s.apply_stats(mob);
             s.save(mob);
         });
     }
@@ -103,7 +195,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     ) else {
         return;
     };
+    let mut s = State::load(mob);
     if mob.age() == Some(1) {
+        s.apply_stats(mob);
         for (kind, priority, speed, target) in [
             (native::REVENGE, 1, 1., ""),
             (native::ACTIVE_TARGET, 2, 1., "minecraft:player"),
@@ -115,7 +209,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             goals.add(mob, kind, priority, speed, target);
         }
     }
-    let mut s = State::load(mob);
     let target = ai.target(mob).and_then(|id| {
         es.with_entity(world, id, |e| e.view().map(|t| (id, t.position)))
             .flatten()
@@ -125,11 +218,16 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         let d = super::pack2_items::distance(v.position, p);
         let visible = goals.target_predicates(mob, id) & predicate::LINE_OF_SIGHT != 0;
         let ranged = matches!(
-            s.main.as_str(),
+            s.main.item.as_str(),
             "minecraft:bow" | "minecraft:crossbow" | "minecraft:trident"
         );
         if s.attack_tick == 2 && d < 2.3 && visible {
-            ai.attack(world, mob, id, 2.);
+            ai.attack(
+                world,
+                mob,
+                id,
+                mob.attribute_value("minecraft:attack_damage").unwrap_or(2.) as f32,
+            );
         }
         if s.cooldown == 0 && s.attack_tick == 0 && visible {
             if ranged && d <= 15. && d > 0. {
@@ -139,7 +237,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                 let aim = [delta[0], delta[1] + horizontal * 0.2, delta[2]];
                 let length = aim[0].hypot(aim[1]).hypot(aim[2]);
                 if length > 0. {
-                    let (projectile, shot) = if s.main == "minecraft:trident" {
+                    let (projectile, shot) = if s.main.item == "minecraft:trident" {
                         ("minecraft:trident", "minecraft:entity.drowned.shoot")
                     } else {
                         ("minecraft:arrow", "minecraft:entity.skeleton.shoot")
@@ -156,7 +254,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                         .is_some()
                     {
                         sound(world, v.position, shot);
-                        s.cooldown = 30;
+                        s.cooldown = if world.difficulty() == Some(Difficulty::Hard) {
+                            10
+                        } else {
+                            30
+                        };
                     }
                 }
             } else if d < 2.3 {
@@ -203,20 +305,21 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         });
     }
     // EntityMimicube.java:264-309: copied food heals five health after 100 ticks.
-    if m.health(mob).is_some_and(|(hp, max)| hp < max) && (s.off_food > 0 || s.main_food > 0) {
+    if m.health(mob).is_some_and(|(hp, max)| hp < max) && (s.off.food > 0 || s.main.food > 0) {
         s.eating += 1;
-        if s.eating % 6 == 0 {
+        if s.eating.is_multiple_of(6) {
             sound(world, v.position, "minecraft:entity.generic.eat");
         }
         if s.eating >= 100 {
-            let (item, count) = if s.off_food > 0 {
-                (&mut s.off, &mut s.off_food)
+            let gear = if s.off.food > 0 {
+                &mut s.off
             } else {
-                (&mut s.main, &mut s.main_food)
+                &mut s.main
             };
-            *count -= 1;
-            if *count == 0 {
-                item.clear();
+            gear.food -= 1;
+            if gear.food == 0 {
+                *gear = Gear::default();
+                s.apply_stats(mob);
             }
             m.heal(mob, 5.);
             s.eating = 0;
@@ -247,6 +350,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mob_ai::require()?.require_extension(MobAiExtension::DamageSource)?;
     mob_ai::require_goal_control()?;
     stacks::require_inspection()?;
+    stacks::require()?.require_extension(stacks::StacksExtension::Component)?;
+    mobs::require_health()?.require_attributes()?;
     mobs::require_loot()?.require_select_default()?;
     effects::require()?.require_mob_sounds()?;
     Ok(())
@@ -265,6 +370,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 ("minecraft:attack_damage", 2.),
                 ("minecraft:movement_speed", 0.45),
                 ("minecraft:follow_range", 32.),
+                ("minecraft:armor", 0.),
+                ("minecraft:armor_toughness", 0.),
+                ("minecraft:knockback_resistance", 0.),
             ],
         },
     )?;
