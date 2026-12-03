@@ -306,10 +306,12 @@ pub fn random_tick(world: World<'_>, pos: Pos, id: u32) {
         if let Some((mask, age, wet)) = c.describe_state(current[0]).as_deref().and_then(parse) {
             let next = next_age(age)
                 .map_or_else(|| c.state("minecraft:air"), |age| state(c, mask, age, wet));
-            if let Some(next) = next {
-                if replace(world, p, current[0], next) && p != pos && age < 3 {
-                    schedule(world, p);
-                }
+            if let Some(next) = next
+                && replace(world, p, current[0], next)
+                && p != pos
+                && age < 3
+            {
+                schedule(world, p);
             }
         }
     }
