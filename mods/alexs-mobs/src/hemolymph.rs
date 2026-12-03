@@ -443,7 +443,7 @@ mod tests {
             ]
         );
         let legacy: Hemolymph = serde_json::from_value(serde_json::json!({
-            "hemolymph_owner": [0; 16], "left_owner": false, "motion": [1., 0., 0.]
+            "hemolymph_owner": vec![0; 16], "left_owner": false, "motion": [1., 0., 0.]
         }))
         .unwrap();
         assert!(!legacy.blood);
