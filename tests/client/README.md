@@ -102,6 +102,32 @@ The render-error assertion returned an empty error list, verifying the fix
 for #1137. Reports are retained under `cache/client-runs/w8-integrated-quark-037a/`.
 This is evidence for the pinned artifacts, not a run against subsequent main.
 
+## Create rotation acceptance
+
+The merged #1173 rendering fix (`975ade45e`) was exercised with its final
+server SHA-256 `0B4D51ABFC3C054CE88954B52A863DDE7BB429462EA748108A05610B062E2887`,
+runner `8E7919B6519201D4B0D8D2E8161FEEA005E77ABFA385BE8DF0D8D185A9DEEFB0`,
+and Create package `412E41601FAB2C5C7AD469239177F4BDAFBF79ED76C14D8129E86FF6E7D3D59F`.
+The companion/testkit source is identical to the merged fix, and the locally
+built companion SHA-256 is `A995B8E1826A3AB150287BE47199890E3E2A33D38B3F698E156378F2AFB3F49E`.
+`create/shaft-cogwheel.txt` passed 22/22 steps, including the exact display
+models, changing rendered quaternions for both shaft and cogwheel, and zero
+render errors. Inspected both screenshots: purple motor, gray shaft, brown
+cogwheel, continuous stone floor without the earlier white artifact; the
+shared full-cube selection outline is still the known #1370 limitation.
+120-frame sample: p50 16.67 ms, p95 17.27 ms, p99 455.07 ms (not a performance
+acceptance claim). Report `cache/client-runs/w8-create-rotation-0b4d-report.json`.
+
+## Refined Storage inventory acceptance pending
+
+`refinedstorage/grid-transfer.txt` passed 24 steps before the inventory debit
+assertion failed on server tree `4b37bb0e192b`, RS MMC SHA-256
+`441514DD8C94636C2D6EE0078408146D2C8677791D3CFFF616F761D235D090B6`.
+The screenshot shows the actual action-bar rejection, `Drive is full, missing
+or changed`, with the held storage disk intact; server drive NBT did not show
+installed disks. Tracked in #1433; report `cache/client-runs/w8-rs-4b37-v2-report.json`.
+Do not relax the debit assertion or mark this check accepted.
+
 ## Evidence rules
 
 Run reports must distinguish PASS, FAIL, BLOCKED, NOT_RUN and MANUAL_REVIEW.
