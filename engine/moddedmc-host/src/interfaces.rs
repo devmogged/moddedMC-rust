@@ -111,6 +111,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::content::BLOCK_PLACEMENT).cast()
         }
         (abi::FLUID_WORLD, 1) => ptr::from_ref(&crate::fluid_world::FLUID_WORLD).cast(),
+        (moddedmc_api::services::fluid_handlers::NAME, 1) => {
+            ptr::from_ref(&crate::fluid_world::FLUID_HANDLERS).cast()
+        }
         (abi::LOADED_VOLUME, 1) => ptr::from_ref(&crate::loaded_volume::LOADED_VOLUME).cast(),
         (abi::LOADED_VOLUME, 2) => ptr::from_ref(&crate::loaded_volume::ROTATED_VOLUME).cast(),
         (abi::VOLUME_CONTACTS, 1) => ptr::from_ref(&crate::loaded_volume::CONTACTS).cast(),

@@ -1,0 +1,103 @@
+# Quark 4.1-489: custom parent slab geometry, crafting, materials and thatch fire.
+mods target/mods/quark.mmc
+start
+reject (?i)some content pack assets are missing|failed to register|carrier slots exhausted
+expect-all registered content block quark:granite_bricks_vertical_slab \(10 states\) && registered content block quark:yellow_shingles_vertical_slab \(10 states\) && registered content block quark:rusty_iron_plate_vertical_slab \(10 states\) && registered content block quark:thatch_vertical_slab \(10 states\)
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:random_tick_speed 0
+cmd tp tester 1027.5 105 1033.5
+wait 2
+cmd fill 1023 105 1023 1035 110 1039 minecraft:air
+cmd fill 1023 104 1023 1035 104 1039 minecraft:stone
+cmd setblock 1027 105 1032 minecraft:crafting_table
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:granite_bricks_slab 3
+await-cmd 20 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/vertslabs/granite_bricks_vertical_slab=true}]
+bot use 1027 105 1032 south
+wait 1
+bot inventory-click 37 left
+wait 0.5
+bot inventory-click 1 right
+wait 0.5
+bot inventory-click 4 right
+wait 0.5
+bot inventory-click 7 right
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 10 Found 3 matching item && clear tester quark:granite_bricks_vertical_slab 0
+await-cmd 10 No items were found && clear tester quark:granite_bricks_slab 0
+cmd item replace entity tester hotbar.1 with quark:vertical_oak_planks
+await-cmd 20 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/vertslabs/granite_bricks_vertical_slab_revert=true}]
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:granite_bricks_vertical_slab
+bot use 1027 105 1032 south
+wait 1
+bot inventory-click 37 left
+wait 0.5
+bot inventory-click 1 left
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 10 Found 1 matching item && clear tester quark:granite_bricks_slab 0
+await-cmd 10 No items were found && clear tester quark:granite_bricks_vertical_slab 0
+cmd clear tester
+cmd setblock 1027 105 1032 minecraft:air
+cmd item replace entity tester hotbar.0 with quark:granite_bricks_vertical_slab 5
+wait 0.5
+bot place 1025 104 1030 up main 0.5 1.0 0.8
+bot place 1026 104 1030 up main 0.5 1.0 0.2
+bot place 1027 104 1030 up main 0.8 1.0 0.5
+bot place 1028 104 1030 up main 0.2 1.0 0.5
+await-cmd 5 Test passed && execute if block 1025 105 1030 quark:granite_bricks_vertical_slab[type=north,waterlogged=false] if block 1026 105 1030 quark:granite_bricks_vertical_slab[type=south,waterlogged=false] if block 1027 105 1030 quark:granite_bricks_vertical_slab[type=west,waterlogged=false] if block 1028 105 1030 quark:granite_bricks_vertical_slab[type=east,waterlogged=false]
+await-cmd 5 Found 1 matching item && clear tester quark:granite_bricks_vertical_slab 0
+bot place 1025 105 1030 north main 0.5 0.5 0.5
+await-cmd 5 Test passed && execute if block 1025 105 1030 quark:granite_bricks_vertical_slab[type=double,waterlogged=false]
+await-cmd 5 No items were found && clear tester quark:granite_bricks_vertical_slab 0
+cmd loot give tester mine 1025 105 1030 minecraft:iron_pickaxe
+await-cmd 5 Found 2 matching item && clear tester quark:granite_bricks_vertical_slab 0
+cmd item replace entity tester hotbar.0 with quark:yellow_shingles_vertical_slab
+wait 0.5
+bot place 1029 104 1030 up main 0.5 1.0 0.8
+await-cmd 5 Test passed && execute if block 1029 105 1030 quark:yellow_shingles_vertical_slab[type=north] if block 1029 105 1030 #quark:vertical_slabs if block 1029 105 1030 #minecraft:mineable/pickaxe
+cmd item replace entity tester hotbar.0 with quark:rusty_iron_plate_vertical_slab
+wait 0.5
+bot place 1030 104 1030 up main 0.2 1.0 0.5
+await-cmd 5 Test passed && execute if block 1030 105 1030 quark:rusty_iron_plate_vertical_slab[type=east]
+cmd setblock 1031 105 1030 quark:dirt_bricks_vertical_slab[type=west,waterlogged=true]
+await-cmd 5 Test passed && execute if block 1031 105 1030 #minecraft:mineable/shovel
+# Thatch uses its horizontal parent's burn odds, but wet halves survive.
+cmd gamemode creative tester
+cmd tp tester 3004.5 300 3004.5
+cmd weather clear 100000
+wait 3
+cmd fill 2998 299 2998 3015 299 3015 minecraft:stone
+cmd fill 2998 300 2998 3015 305 3015 minecraft:air
+cmd gamerule minecraft:fire_spread_radius_around_player 128
+cmd gamerule minecraft:random_tick_speed 3
+cmd setblock 3000 299 3000 minecraft:netherrack
+cmd setblock 3000 300 3000 minecraft:fire
+cmd setblock 3001 300 3000 quark:thatch_vertical_slab[type=north,waterlogged=false]
+cmd setblock 3004 299 3000 minecraft:netherrack
+cmd setblock 3004 300 3000 minecraft:fire
+cmd setblock 3005 300 3000 quark:thatch_vertical_slab[type=east,waterlogged=true]
+await-cmd 40 Test passed && execute unless block 3001 300 3000 quark:thatch_vertical_slab if block 3005 300 3000 quark:thatch_vertical_slab[type=east,waterlogged=true]
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+reject (?i)some content pack assets are missing|failed to register|carrier slots exhausted
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 60 Test passed && execute if loaded 3005 300 3000 if block 3005 300 3000 quark:thatch_vertical_slab[type=east,waterlogged=true] unless block 3001 300 3000 quark:thatch_vertical_slab
+cmd tp tester 1027.5 105 1033.5
+await-cmd 60 Test passed && execute if loaded 1025 105 1030 if block 1025 105 1030 quark:granite_bricks_vertical_slab[type=double,waterlogged=false] if block 1029 105 1030 quark:yellow_shingles_vertical_slab[type=north] if block 1030 105 1030 quark:rusty_iron_plate_vertical_slab[type=east] if block 1031 105 1030 quark:dirt_bricks_vertical_slab[type=west,waterlogged=true]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|some content pack assets are missing|\[bot\] error
+bot quit
+stop

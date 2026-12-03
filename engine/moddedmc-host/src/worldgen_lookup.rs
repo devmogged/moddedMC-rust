@@ -2,7 +2,7 @@
 use moddedmc_api::abi::{self, Pos, Sink, Str, WorldRef};
 use pumpkin_data::{
     biome::Biome,
-    structures::{StructureKeys, StructurePlacementType, StructureSet},
+    structures::{Structure, StructureKeys, StructurePlacementType, StructureSet},
 };
 use pumpkin_world::{
     biome::BiomeSupplier,
@@ -13,14 +13,22 @@ use pumpkin_world::{
         },
         noise::router::multi_noise_sampler::MultiNoiseSampler,
         structure::placement::{RingLayout, get_structure_chunk_in_region},
+        structure::structure_biome_ids,
     },
 };
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
-pub static LOOKUP: abi::WorldgenLookupV1 = abi::WorldgenLookupV1 {
-    size: size_of::<abi::WorldgenLookupV1>(),
-    biomes,
-    noise_biomes,
-    height_bounds,
+pub static LOOKUP: abi::WorldgenLookupRegistry = abi::WorldgenLookupRegistry {
+    base: abi::WorldgenLookupV1 {
+        size: size_of::<abi::WorldgenLookupRegistry>(),
+        biomes,
+        noise_biomes,
+        height_bounds,
+    },
+    registry_snapshot,
 };
 
 pub static STRUCTURES: abi::WorldgenStructuresV1 = abi::WorldgenStructuresV1 {
@@ -33,13 +41,127 @@ pub static STRUCTURES: abi::WorldgenStructuresV1 = abi::WorldgenStructuresV1 {
 };
 
 fn emit(out: &Sink, key: u64, name: &str) {
-    let id = if name.contains(':') {
+    let id = full_id(name);
+    // SAFETY: identifier bytes remain live until the synchronous sink returns.
+    unsafe { (out.put)(out.ctx, key, Str::from(id.as_str())) };
+}
+
+type Catalog = BTreeMap<String, BTreeSet<String>>;
+
+fn full_id(name: &str) -> String {
+    if name.contains(':') {
         name.to_owned()
     } else {
         format!("minecraft:{name}")
+    }
+}
+
+fn catalog_snapshot<'a>(
+    dimensions: impl IntoIterator<Item = (&'a str, &'a WorldGenerator)>,
+    structure_names: &[&str],
+) -> Option<(Catalog, Catalog)> {
+    let mut biomes = Catalog::new();
+    let mut structures = Catalog::new();
+    let mut biome_names = BTreeMap::new();
+    for id in 0..Biome::registry_size() {
+        let id = u8::try_from(id).ok()?;
+        let biome = Biome::from_id(id)?;
+        let name = full_id(biome.registry_id);
+        if biomes.insert(name.clone(), BTreeSet::new()).is_some() {
+            return None;
+        }
+        biome_names.insert(u16::from(id), name);
+    }
+    let mut structure_biomes = Vec::new();
+    for name in structure_names {
+        let key = StructureKeys::from_name(name)?;
+        let name = full_id(name);
+        if structures.insert(name.clone(), BTreeSet::new()).is_some() {
+            return None;
+        }
+        structure_biomes.push((name, structure_biome_ids(key, Structure::get(&key))?));
+    }
+    let mut seen_dimensions = BTreeSet::new();
+    for (dimension, generator) in dimensions {
+        let dimension = full_id(dimension);
+        if !seen_dimensions.insert(dimension.clone()) {
+            return None;
+        }
+        let possible: BTreeSet<u16> = match generator {
+            WorldGenerator::Noise(generator) => generator.possible_biomes.iter().copied().collect(),
+            WorldGenerator::Flat(generator) => {
+                [u16::from(Biome::from_name(&generator.biome)?.id)].into()
+            }
+            WorldGenerator::Custom(_) => return None,
+        };
+        for id in &possible {
+            biomes
+                .get_mut(biome_names.get(id)?)?
+                .insert(dimension.clone());
+        }
+        // Eligibility is based on the structure's biome holder set, independent
+        // of whether a placement is enabled or even registered for that structure.
+        for (name, allowed) in &structure_biomes {
+            if allowed.iter().any(|id| possible.contains(id)) {
+                structures.get_mut(name)?.insert(dimension.clone());
+            }
+        }
+    }
+    if seen_dimensions.is_empty() {
+        return None;
+    }
+    Some((biomes, structures))
+}
+
+fn emit_catalog(out: &Sink, entries: Catalog) {
+    for (key, (id, dimensions)) in entries.into_iter().enumerate() {
+        emit(out, key as u64, &id);
+        for dimension in dimensions {
+            emit(out, key as u64, &dimension);
+        }
+    }
+}
+
+unsafe extern "C" fn registry_snapshot(biomes: Sink, structures: Sink) -> bool {
+    let Some(server) = crate::native::SERVER.get() else {
+        return false;
     };
-    // SAFETY: identifier bytes remain live until the synchronous sink returns.
-    unsafe { (out.put)(out.ctx, key, Str::from(id.as_str())) };
+    let worlds = server.worlds.load_full();
+    if server.stop_token.is_cancelled()
+        || worlds
+            .iter()
+            .any(|world| world.level.cancel_token.is_cancelled())
+    {
+        return false;
+    }
+    let generators: Vec<_> = worlds
+        .iter()
+        .map(|world| world.level.world_gen.load_full())
+        .collect();
+    let names = StructureKeys::all_names();
+    let Some((biome_entries, structure_entries)) = catalog_snapshot(
+        worlds
+            .iter()
+            .zip(&generators)
+            .map(|(world, generator)| (world.dimension.minecraft_name, generator.as_ref())),
+        names,
+    ) else {
+        return false;
+    };
+    // Reject a snapshot if any of its source registries or generators changed while reading.
+    if !std::ptr::eq(names, StructureKeys::all_names())
+        || !Arc::ptr_eq(&worlds, &server.worlds.load_full())
+        || worlds.iter().zip(&generators).any(|(world, generator)| {
+            world.level.cancel_token.is_cancelled()
+                || !Arc::ptr_eq(generator, &world.level.world_gen.load_full())
+        })
+        || server.stop_token.is_cancelled()
+    {
+        return false;
+    }
+    emit_catalog(&biomes, biome_entries);
+    emit_catalog(&structures, structure_entries);
+    true
 }
 
 unsafe extern "C" fn biomes(raw: WorldRef, out: Sink) -> bool {
@@ -329,4 +451,45 @@ unsafe extern "C" fn noise_biomes(
         WorldGenerator::Custom(_) => return false,
     }
     true
+}
+
+#[cfg(test)]
+mod registry_tests {
+    use super::*;
+    use pumpkin_data::dimension::Dimension;
+    use pumpkin_util::world_seed::Seed;
+
+    #[test]
+    fn global_catalog_preserves_ids_and_dimension_eligibility() -> Result<(), &'static str> {
+        let overworld = WorldGenerator::Noise(Box::new(VanillaGenerator::new_with_settings(
+            Seed(42),
+            Dimension::OVERWORLD,
+            None,
+        )));
+        let nether = WorldGenerator::Noise(Box::new(VanillaGenerator::new_with_settings(
+            Seed(42),
+            Dimension::THE_NETHER,
+            None,
+        )));
+        let (biomes, structures) = catalog_snapshot(
+            [
+                ("minecraft:overworld", &overworld),
+                ("minecraft:the_nether", &nether),
+            ],
+            StructureKeys::all_names(),
+        )
+        .ok_or("registry snapshot unavailable")?;
+        assert_eq!(biomes.len(), Biome::registry_size());
+        assert_eq!(structures.len(), StructureKeys::all_names().len());
+        assert!(biomes["minecraft:plains"].contains("minecraft:overworld"));
+        assert_eq!(
+            biomes["minecraft:nether_wastes"],
+            BTreeSet::from(["minecraft:the_nether".into()])
+        );
+        assert!(biomes["minecraft:the_end"].is_empty());
+        assert!(structures["minecraft:village_plains"].contains("minecraft:overworld"));
+        assert!(!structures["minecraft:village_plains"].contains("minecraft:the_nether"));
+        assert!(structures["minecraft:end_city"].is_empty());
+        Ok(())
+    }
 }

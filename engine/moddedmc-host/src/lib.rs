@@ -175,6 +175,7 @@ pub struct Staging<'a> {
     saved_keys: Vec<(u64, String)>,
     player_death: Option<abi::PlayerDeathCallback>,
     brewed_potion: Option<abi::BrewedPotionFn>,
+    pre_actions: interaction::PreActions,
     projectile_impact: Option<abi::ProjectileImpactFn>,
     inventory_menu: inventory_menu::Registration,
     native_actor: Option<native_entity::Registration>,
@@ -273,6 +274,7 @@ pub fn attach(server: &Arc<Server>) {
     );
     companion::attach(server, HAS_MODS.load(Ordering::Relaxed));
     player_actions::attach(server);
+    interaction::attach_pre_mine(server);
     let _ = pumpkin_core::entity::item::install_item_destroyed_hook(entities::item_destroyed);
     let _ = pumpkin_core::entity::item::install_item_loss_veto(entities::item_loss);
     let _ = pumpkin_core::entity::item::install_item_explosion_immunity(
@@ -609,6 +611,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         saved_keys,
         player_death_callback,
         brewed_potion_callback,
+        pre_actions,
         projectile_impact_callback,
         inventory_menu_kind,
         native_actor_kind,
@@ -644,6 +647,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             saved_keys: Vec::new(),
             player_death: None,
             brewed_potion: None,
+            pre_actions: interaction::PreActions::default(),
             projectile_impact: None,
             inventory_menu: inventory_menu::Registration::default(),
             native_actor: None,
@@ -678,6 +682,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.saved_keys,
             staging.player_death,
             staging.brewed_potion,
+            staging.pre_actions,
             staging.projectile_impact,
             staging.inventory_menu,
             staging.native_actor,
@@ -732,6 +737,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     saved_data::register(module.id, saved_keys);
     player_death::register(module.id, player_death_callback);
     interaction::register_brewed_potion(brewed_potion_callback);
+    interaction::register_pre_actions(&pre_actions);
     entities::register_projectile_impact(projectile_impact_callback);
     inventory_menu::register(module.id, inventory_menu_kind);
     native_entity::register(module.id, native_actor_kind);
