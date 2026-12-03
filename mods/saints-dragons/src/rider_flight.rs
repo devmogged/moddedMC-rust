@@ -136,6 +136,18 @@ struct Session {
     roll: Roll,
 }
 
+impl Session {
+    fn begin(rider: i32, tick: u64, grounded: bool, wet: bool) -> Self {
+        Self {
+            rider,
+            tick,
+            // Infer the initial aerial state once; later falls are not flight.
+            airborne: !grounded && !wet,
+            ..Self::default()
+        }
+    }
+}
+
 #[derive(Default)]
 struct Roll {
     accumulated: f64,
@@ -244,12 +256,15 @@ pub(crate) fn forget(id: i32) {
     }
 }
 
-pub(crate) fn hold_locked(id: i32, rider: i32, now: u64) {
+pub(crate) fn hold_locked(id: i32, rider: i32, now: u64, grounded: bool, wet: bool) {
     let mut lock = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(session) = lock.as_mut().and_then(|sessions| sessions.get_mut(&id))
-        && session.rider == rider
-        && now.saturating_sub(session.tick) <= 1
-    {
+    let session = lock
+        .get_or_insert_with(HashMap::new)
+        .entry(id)
+        .or_insert_with(|| Session::begin(rider, now, grounded, wet));
+    if session.rider != rider || now.saturating_sub(session.tick) > 1 {
+        *session = Session::begin(rider, now, grounded, wet);
+    } else {
         session.throttle.hold = session
             .throttle
             .hold
@@ -393,14 +408,11 @@ pub(crate) fn motion(
     if now.is_multiple_of(100) {
         sessions.retain(|_, s| now.saturating_sub(s.tick) <= 1);
     }
-    let session = sessions.entry(mob).or_default();
-    let new_session = session.rider != rider || session.tick.checked_add(1) != Some(now);
-    if new_session {
-        *session = Session {
-            rider,
-            tick: now,
-            ..Session::default()
-        };
+    let session = sessions
+        .entry(mob)
+        .or_insert_with(|| Session::begin(rider, now, input.grounded, input.wet));
+    if session.rider != rider || now.saturating_sub(session.tick) > 1 {
+        *session = Session::begin(rider, now, input.grounded, input.wet);
     }
     session.tick = now;
     session.diving = false;
@@ -534,11 +546,6 @@ pub(crate) fn motion(
             session.airborne = true;
             session.takeoff_until = now + duration;
             current[1] = current[1].max(initial);
-        } else if !input.grounded && (kind != "saintsdragons:ignivorus" || new_session) {
-            // IgnivorusRiderController.java:45-65 and Ignivorus.java:1450-1460:
-            // Ground travel does not switch into flight when the dragon falls.
-            // Retain inference only when attaching to an already airborne mount.
-            session.airborne = true;
         } else {
             return None;
         }
@@ -1146,8 +1153,8 @@ mod tests {
                 ..Session::default()
             },
         );
-        hold_locked(id, 1, 11);
-        hold_locked(id, 1, 12);
+        hold_locked(id, 1, 11, false, false);
+        hold_locked(id, 1, 12, false, false);
         assert_eq!(dive_hold(id, 12), 57);
         assert_eq!(dive_hold(id, 14), 0);
         assert_eq!(roll(id, 12), 0.0);
@@ -1361,8 +1368,7 @@ mod tests {
         }
     }
     #[test]
-    fn ignivorus_ground_ride_falling_off_ledge_does_not_start_flight() {
-        let kind = "saintsdragons:ignivorus";
+    fn ground_ride_falling_off_ledge_does_not_start_flight() {
         let id = -196;
         let input = |grounded, up| Input {
             strafe: 0.0,
@@ -1383,17 +1389,29 @@ mod tests {
             key_pitch: false,
             flight_speed: None,
         };
-        assert!(motion(kind, id, 1, 1, [0.0; 3], input(true, false)).is_none());
-        assert!(motion(kind, id, 1, 2, [0.0, -0.2, 0.0], input(false, false)).is_none());
-        assert!(!airborne(id, 2));
-        assert!(motion(kind, id, 1, 3, [0.0, -0.4, 0.0], input(false, true)).is_none());
-        assert!(!airborne(id, 3));
-        assert!(motion(kind, id, 1, 4, [0.0; 3], input(true, false)).is_none());
-        assert!(motion(kind, id, 1, 5, [0.0; 3], input(true, true)).is_some());
-        assert!(airborne(id, 5));
-        assert!(motion(kind, id, 1, 6, [0.0; 3], input(false, false)).is_some());
-        assert!(airborne(id, 6));
-        forget(id);
+        for kind in [
+            crate::CINDERVANE,
+            "saintsdragons:raevyx",
+            "saintsdragons:ignivorus",
+        ] {
+            assert!(motion(kind, id, 1, 1, [0.0; 3], input(true, false)).is_none());
+            assert!(motion(kind, id, 1, 2, [0.0, -0.2, 0.0], input(false, false)).is_none());
+            assert!(!airborne(id, 2));
+            assert!(motion(kind, id, 1, 3, [0.0, -0.4, 0.0], input(false, true)).is_none());
+            assert!(!airborne(id, 3));
+            assert!(motion(kind, id, 1, 4, [0.0; 3], input(true, false)).is_none());
+            assert!(motion(kind, id, 1, 5, [0.0; 3], input(true, true)).is_some());
+            assert!(airborne(id, 5));
+            assert!(motion(kind, id, 1, 6, [0.0; 3], input(false, false)).is_some());
+            assert!(airborne(id, 6));
+            forget(id);
+            assert!(motion(kind, id, 1, 7, [0.0; 3], input(false, false)).is_some());
+            assert!(airborne(id, 7));
+            assert_ne!(visual_clip(id, 7), Some("takeoff"));
+            assert!(motion(kind, id, 2, 8, [0.0; 3], input(true, false)).is_none());
+            assert!(!airborne(id, 8));
+            forget(id);
+        }
     }
 
     #[test]
@@ -1421,17 +1439,30 @@ mod tests {
         };
         assert!(motion(kind, id, 1, 1, [0.0; 3], input(true, false)).is_none());
         for now in 2..=4 {
-            hold_locked(id, 1, now);
+            hold_locked(id, 1, now, false, false);
         }
         assert!(motion(kind, id, 1, 5, [0.0, -0.2, 0.0], input(false, false)).is_none());
         assert!(!airborne(id, 5));
         assert!(motion(kind, id, 1, 6, [0.0; 3], input(true, true)).is_some());
         for now in 7..=9 {
-            hold_locked(id, 1, now);
+            hold_locked(id, 1, now, false, false);
         }
         assert!(motion(kind, id, 1, 10, [0.0; 3], input(false, false)).is_some());
         assert!(airborne(id, 10));
         assert_eq!(visual_clip(id, 10), Some("takeoff"));
+        forget(id);
+    }
+
+    #[test]
+    fn locked_session_infers_initial_medium_before_controls_resume() {
+        let id = -1968;
+        hold_locked(id, 1, 1, true, false);
+        hold_locked(id, 1, 2, false, false);
+        assert!(!airborne(id, 2));
+        hold_locked(id, 2, 3, false, false);
+        assert!(airborne(id, 3));
+        hold_locked(id, 3, 4, false, true);
+        assert!(!airborne(id, 4));
         forget(id);
     }
 
