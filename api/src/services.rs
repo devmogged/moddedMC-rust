@@ -7,6 +7,7 @@ use crate::{
 };
 
 pub mod create_assembly;
+pub mod create_arm;
 pub mod create_bearings;
 pub mod create_display_sources;
 pub mod create_fluid_pumps;

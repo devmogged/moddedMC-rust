@@ -1,0 +1,100 @@
+# The CMR release's deposit-only arm point, fuel threshold and container.
+mods target\mods\create.mmc target\mods\create-more-recipes.mmc
+start
+botstart tester
+wait 3
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 2052.5 105 2012.5
+await-cmd 30 Test passed && execute if loaded 2045 99 2005 if loaded 2056 109 2020
+cmd fill 2045 100 2005 2056 109 2020 minecraft:air
+cmd fill 2045 99 2005 2056 99 2020 minecraft:stone
+cmd tp tester 2052.5 100 2012.5
+cmd gamemode survival tester
+cmd setblock 2049 99 2012 create:creative_motor[facing=up]
+cmd setblock 2049 100 2012 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2049 100 2013 create:depot
+cmd setblock 2051 100 2013 cmr:snowman_cooler[facing=east,snowman=idle]
+wait 0.5
+cmd kinetics 2049 99 2012 128
+cmd item replace entity tester hotbar.0 with create:mechanical_arm
+wait 0.5
+bot use 2049 100 2013 up
+wait 0.5
+expect Take items here
+bot use 2051 100 2013 up
+wait 0.5
+expect Deposit items here
+# Cycling the cooler's point cannot change it into an extraction point.
+bot use 2051 100 2013 up
+wait 0.5
+expect Deposit items here
+bot use 2050 99 2012 up
+wait 0.5
+cmd kinetics 2050 100 2012
+wait 0.5
+expect create:mechanical_arm\[ceiling=false\].*Speed=-128
+
+# Creative cake is not shrunk by the release's simulated arm offer.
+cmd item replace entity tester hotbar.0 with create:creative_blaze_cake
+wait 0.5
+bot use 2049 100 2013 up
+wait 5
+await-cmd 5 block data: "create:creative_blaze_cake" && data get block 2049 100 2013 HeldItem.Item.id
+await-cmd 5 Test passed && execute if block 2051 100 2013 cmr:snowman_cooler[facing=east,snowman=idle]
+bot use 2049 100 2013 up
+wait 0.5
+bot expect slot 36 create:creative_blaze_cake 1
+wait 0.5
+expect ^\[bot\] expect inventory ok slot 36
+
+# One normal fuel at a time; the other two stay on the depot with their NBT.
+cmd item replace entity tester hotbar.0 with minecraft:snow_block[minecraft:custom_data={Marker:71}] 3
+wait 0.5
+bot use 2049 100 2013 up
+await-cmd 10 block data: 1$ && data get block 2051 100 2013 fuelLevel
+await-cmd 5 Test passed && execute if block 2051 100 2013 cmr:snowman_cooler[facing=east,snowman=cooling]
+await-cmd 5 block data: 2$ && data get block 2049 100 2013 HeldItem.Item.count
+await-cmd 5 block data: 71$ && data get block 2049 100 2013 HeldItem.Item.components."minecraft:custom_data".Marker
+wait 3
+await-cmd 5 block data: 2$ && data get block 2049 100 2013 HeldItem.Item.count
+cmd save-all flush
+bot quit
+stop
+
+start
+botstart tester
+wait 5
+await-cmd 5 block data: 1$ && data get block 2051 100 2013 fuelLevel
+await-cmd 5 block data: 2$ && data get block 2049 100 2013 HeldItem.Item.count
+bot use 2049 100 2013 up
+wait 0.5
+bot expect slot 36 minecraft:snow_block 2
+wait 0.5
+expect ^\[bot\] expect inventory ok slot 36
+
+# The same persisted point accepts special fuel over an active normal burn.
+cmd item replace entity tester hotbar.0 with cmr:frozen_cake
+wait 0.5
+bot use 2049 100 2013 up
+await-cmd 10 block data: 2$ && data get block 2051 100 2013 fuelLevel
+await-cmd 5 Test passed && execute if block 2051 100 2013 cmr:snowman_cooler[facing=east,snowman=freezing]
+
+# An idle replacement cooler accepts a powder snow bucket; the bucket stays
+# in the arm's claw and can be recovered by the player.
+cmd setblock 2051 100 2013 minecraft:air
+wait 0.5
+cmd setblock 2051 100 2013 cmr:snowman_cooler[facing=east,snowman=idle]
+cmd item replace entity tester hotbar.0 with minecraft:powder_snow_bucket
+wait 0.5
+bot use 2049 100 2013 up
+await-cmd 10 block data: "minecraft:bucket" && data get block 2050 100 2012 Arm.HeldItem.id
+await-cmd 5 block data: 1$ && data get block 2051 100 2013 fuelLevel
+bot use 2050 100 2012 up
+wait 0.5
+bot expect slot 36 minecraft:bucket 1
+wait 0.5
+expect ^\[bot\] expect inventory ok slot 36
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
