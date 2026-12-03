@@ -17,6 +17,7 @@ mod grindstone_machine;
 mod hand_polishing;
 mod hatch_controls;
 mod legacy_enchantments;
+mod lightning_charge;
 mod printer;
 mod printer_recipes;
 
