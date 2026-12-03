@@ -4,6 +4,7 @@ import java.nio.ByteBuffer;
 import java.util.UUID;
 import net.minecraft.world.entity.EntityAttachments;
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -45,6 +46,25 @@ class CarrierDimensionsTest {
         assertEquals(16.0, box.minY);
         assertEquals(eyes, dimensions.eyeHeight());
         assertSame(carrier.attachments(), dimensions.attachments());
+    }
+
+    @Test
+    void growthMakesTheSameCarrierPickableOutsideItsJuvenileBox() {
+        var juvenile = CarrierDimensions.decode(packet(1, 42, 0.48f, 0.7125f, 0.605625f));
+        var grown = CarrierDimensions.decode(packet(1, 42, 3.2f, 4.75f, 4.0375f));
+        assertNotNull(juvenile);
+        assertNotNull(grown);
+        assertTrue(grown.matches(juvenile.entity(), juvenile.uuid()));
+
+        var carrier = new EntityDimensions(1.95f, 2.2f, 1.5f, EntityAttachments.createDefault(1.95f, 2.2f), false);
+        var juvenileDimensions = juvenile.size().applyTo(carrier);
+        var juvenileBox = juvenileDimensions.makeBoundingBox(8.0, 16.0, -2.0);
+        var grownBox = grown.size().applyTo(juvenileDimensions).makeBoundingBox(8.0, 16.0, -2.0);
+
+        var start = new Vec3(9.25, 16.5, -5.0);
+        var end = new Vec3(9.25, 16.5, -1.0);
+        assertTrue(juvenileBox.clip(start, end).isEmpty());
+        assertTrue(grownBox.clip(start, end).isPresent());
     }
 
     @Test
