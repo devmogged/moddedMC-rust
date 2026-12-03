@@ -218,6 +218,9 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     block_solid_render,
     break_block_as_entity,
     write_entity_archive,
+    difficulty: world_difficulty,
+    sea_level,
+    block_can_occlude,
     compare_replace_content_entity_archive,
     compare_content_entity_archive,
     has_named_structure_piece_at,
@@ -566,6 +569,25 @@ unsafe extern "C" fn block_solid_render(raw: WorldRef, pos: Pos) -> i32 {
     unsafe { world(raw) }
         .and_then(|world| world.get_block_state_id_if_loaded(&block_pos(pos)))
         .map_or(-1, |id| i32::from(id.is_solid_render()))
+}
+
+unsafe extern "C" fn world_difficulty(raw: WorldRef) -> i32 {
+    // SAFETY: the world handle is borrowed for this call.
+    unsafe { world(raw) }.map_or(-1, |world| {
+        i32::from(world.level_info.load().difficulty as u8)
+    })
+}
+
+unsafe extern "C" fn sea_level(raw: WorldRef) -> i32 {
+    // SAFETY: the world handle is borrowed for this call.
+    unsafe { world(raw) }.map_or(i32::MIN, |world| world.sea_level)
+}
+
+unsafe extern "C" fn block_can_occlude(raw: WorldRef, pos: Pos) -> i32 {
+    // SAFETY: the world handle is borrowed for this call.
+    unsafe { world(raw) }
+        .and_then(|world| world.get_block_state_id_if_loaded(&block_pos(pos)))
+        .map_or(-1, |id| i32::from(id.can_occlude()))
 }
 
 unsafe extern "C" fn block_movement_properties(
@@ -5983,6 +6005,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     teleport_with_passengers: crate::entities::teleport_with_passengers,
     compare_data_archive: crate::entities::compare_data_archive,
     discard_journaled: crate::entities::discard_journaled,
+    is_arthropod: entity_is_arthropod,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -6108,6 +6131,19 @@ unsafe extern "C" fn entity_type_id(raw: abi::EntityRef) -> Str {
     let name =
         unsafe { entity(raw) }.map_or("", |base| base.get_entity().entity_type.resource_name);
     Str::new(name.as_bytes())
+}
+
+unsafe extern "C" fn entity_is_arthropod(raw: abi::EntityRef) -> i32 {
+    use pumpkin_data::tag::{self, Taggable};
+
+    // SAFETY: the entity is borrowed for this synchronous call.
+    unsafe { entity(raw) }.map_or(-1, |base| {
+        i32::from(
+            base.get_entity()
+                .entity_type
+                .has_tag(&tag::EntityType::MINECRAFT_ARTHROPOD),
+        )
+    })
 }
 
 unsafe extern "C" fn entity_change(raw: abi::EntityRef, change: *const abi::EntityChange) -> bool {
@@ -6845,18 +6881,28 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn solid_render_distinguishes_opaque_floor_from_glass() -> std::io::Result<()> {
+    async fn native_mob_world_queries() -> std::io::Result<()> {
         use moddedmc_api::abi::Pos;
         use pumpkin_config::world::LevelConfig;
-        use pumpkin_core::{block::registry::default_registry, world::World};
-        use pumpkin_data::{BlockStateId, dimension::Dimension};
-        use pumpkin_util::{math::vector2::Vector2, world_seed::Seed};
+        use pumpkin_core::{
+            block::registry::default_registry,
+            entity::{Entity, EntityBase, living::LivingEntity},
+            world::World,
+        };
+        use pumpkin_data::{BlockStateId, dimension::Dimension, entity::EntityType};
+        use pumpkin_util::{
+            Difficulty,
+            math::{vector2::Vector2, vector3::Vector3},
+            world_seed::Seed,
+        };
         use pumpkin_world::{chunk::ChunkData, level::Level, world_info::LevelData};
         use std::sync::{Arc, Weak};
 
         let folder =
             std::env::temp_dir().join(format!("moddedmc-solid-render-{}", uuid::Uuid::new_v4()));
         let dimension = Dimension::OVERWORLD.clone();
+        let mut level_data = LevelData::default(Seed(0));
+        level_data.difficulty = Difficulty::Hard;
         let world = World::load(
             Level::from_root_folder(
                 &LevelConfig::default(),
@@ -6864,7 +6910,7 @@ mod tests {
                 0,
                 dimension.clone(),
             ),
-            Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
+            Arc::new(Arc::new(level_data).into()),
             dimension,
             default_registry(),
             Weak::new(),
@@ -6878,6 +6924,31 @@ mod tests {
         // SAFETY: the world stays alive for these synchronous queries.
         let query = |x| unsafe { super::block_solid_render(raw, Pos { x, y: 64, z: 8 }) };
         assert_eq!([8, 9, 10, 32].map(query), [1, 0, 0, -1]);
+        // SAFETY: the world stays alive and null denotes an unavailable handle.
+        unsafe {
+            assert_eq!((super::WORLD.difficulty)(raw), 3);
+            assert_eq!((super::WORLD.sea_level)(raw), 63);
+            assert_eq!((super::WORLD.difficulty)(std::ptr::null()), -1);
+            assert_eq!((super::WORLD.sea_level)(std::ptr::null()), i32::MIN);
+        };
+        // SAFETY: the world stays alive for these synchronous queries.
+        let query = |x| unsafe { (super::WORLD.block_can_occlude)(raw, Pos { x, y: 64, z: 8 }) };
+        assert_eq!([8, 9, 10, 32].map(query), [1, 0, 0, -1]);
+        for (kind, expected) in [(&EntityType::SPIDER, 1), (&EntityType::ZOMBIE, 0)] {
+            let mob = LivingEntity::new(Entity::new(
+                world.clone(),
+                Vector3::new(8.5, 64.0, 8.5),
+                kind,
+            ));
+            let base: &dyn EntityBase = &mob;
+            // SAFETY: the entity is borrowed for the query.
+            let arthropod =
+                unsafe { (super::ENTITIES.is_arthropod)(std::ptr::from_ref(&base).cast()) };
+            assert_eq!(arthropod, expected);
+        }
+        // SAFETY: null denotes an unavailable handle.
+        let unavailable = unsafe { (super::ENTITIES.is_arthropod)(std::ptr::null()) };
+        assert_eq!(unavailable, -1);
         world.level.shutdown().await;
         drop(world);
         std::fs::remove_dir_all(folder)
