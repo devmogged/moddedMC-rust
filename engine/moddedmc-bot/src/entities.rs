@@ -28,6 +28,7 @@ pub struct Entities {
 
 pub struct Tracked {
     pub kind: &'static EntityType,
+    pub uuid: uuid::Uuid,
     anchor: Vector3<f64>,
     pub position: Vector3<f64>,
     pub yaw: f32,
@@ -190,6 +191,7 @@ impl Entities {
                         spawn.entity_id.0,
                         Tracked {
                             kind,
+                            uuid: spawn.entity_uuid,
                             anchor: spawn.position,
                             position: spawn.position,
                             yaw: unpack_degrees(spawn.yaw),
