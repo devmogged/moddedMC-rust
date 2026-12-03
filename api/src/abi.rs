@@ -1260,6 +1260,9 @@ pub struct BlockWorldV1 {
     /// Whether a loaded position is inside any generated structure piece.
     /// Returns 1 for inside, 0 for outside, -1 if unavailable.
     pub has_structure_piece_at: unsafe extern "C" fn(WorldRef, Pos) -> i32,
+    /// Replace all 64 quart-biome cells of the loaded section containing pos.
+    /// IDs are in x-fastest, then z, then y order. No chunk is loaded.
+    pub set_biome_section: unsafe extern "C" fn(WorldRef, Pos, *const Str, usize) -> bool,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1372,6 +1375,10 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
+            offset_of!(BlockWorldV1, set_biome_section) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(BlockWorldV1, set_biome_section),
             offset_of!(BlockWorldV1, has_structure_piece_at) + size_of::<usize>()
         );
         assert_eq!(size_of::<OutlineHit>(), 40);
@@ -3486,6 +3493,8 @@ pub struct MobsV1 {
         bool,
         *mut ControlledProjectileContact,
     ) -> i32,
+    /// Register a callback observing the native death animation counter before removal.
+    pub on_death_tick: unsafe extern "C" fn(Reg, Str, MobDeathTickFn) -> i32,
 }
 
 #[repr(C)]
@@ -3526,6 +3535,7 @@ pub type MerchantCloseFn =
 
 /// A mod mob dying; the entity is still in the world.
 pub type MobDeathFn = unsafe extern "C" fn(world: WorldRef, mob: EntityRef);
+pub type MobDeathTickFn = unsafe extern "C" fn(world: WorldRef, mob: EntityRef, tick: u8);
 
 /// `SpawnDefinition.location`: vanilla `SpawnPlacementTypes`.
 pub mod spawn_location {
@@ -3851,8 +3861,12 @@ mod mobs_layout {
             offset_of!(MobsV1, on_bred) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, on_death_tick),
             offset_of!(MobsV1, step_controlled_projectile_contact) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, on_death_tick) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

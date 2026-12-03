@@ -121,6 +121,40 @@ fn transform(id: u8) -> (&'static str, &'static str) {
         _ => ("minecraft:mycelium", "alexsmobs:mungus_replace_mushroom"),
     }
 }
+fn transformation_biome(mushroom: Option<u8>) -> &'static str {
+    match mushroom {
+        Some(2) => "minecraft:crimson_forest",
+        Some(3) => "minecraft:warped_forest",
+        _ => "minecraft:mushroom_fields",
+    }
+}
+
+// Java's reversion samples quart Y starting at the truncated entity Y,
+// rather than the bottom of the selected section.
+fn restoration_quarts(p: Pos) -> [Pos; 64] {
+    std::array::from_fn(|i| Pos {
+        x: p.x.div_euclid(16) * 4 + (i % 4) as i32,
+        y: p.y.div_euclid(4) + (i / 16) as i32,
+        z: p.z.div_euclid(16) * 4 + (i / 4 % 4) as i32,
+    })
+}
+
+fn transform_biome(world: World<'_>, p: Pos, s: &State, reverting: bool) {
+    if reverting {
+        let Some(ids) = moddedmc_api::worldgen_lookup::require()
+            .ok()
+            .and_then(|lookup| lookup.noise_biomes(world, &restoration_quarts(p)))
+        else {
+            return;
+        };
+        if ids.len() == 64 {
+            let names = std::array::from_fn(|i| ids[i].as_str());
+            world.set_biome_section(p, &names);
+        }
+    } else {
+        world.set_biome_section(p, &[transformation_biome(s.mushroom); 64]);
+    }
+}
 fn pos(p: [f64; 3]) -> Pos {
     Pos {
         x: p[0].floor() as i32,
@@ -226,7 +260,7 @@ fn grow(world: World<'_>, p: Pos, state: u32) -> bool {
     }
     false
 }
-fn spread(world: World<'_>, mob: Entity<'_>, s: &State, reverting: bool) {
+fn spread(world: World<'_>, mob: Entity<'_>, s: &State, reverting: bool, mode: u8) {
     let (Some(v), Ok(c), Ok(tags)) = (mob.view(), content::require(), tags::require()) else {
         return;
     };
@@ -242,7 +276,11 @@ fn spread(world: World<'_>, mob: Entity<'_>, s: &State, reverting: bool) {
             5,
         );
     }
-    // shortcut: the block world interface cannot mutate or restore biome palettes.
+    if mode == 2 {
+        let mut p = pos(v.position);
+        p.y = v.position[1] as i32;
+        transform_biome(world, p, s, reverting);
+    }
     if reverting {
         return;
     }
@@ -306,12 +344,13 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if s.beam < 0 {
         s.beam += 1;
     }
-    if s.reverting > 0 {
-        s.reverting -= 1;
-        if s.reverting == 0 {
-            spread(world, mob, &s, true);
-        }
-    }
+    advance_reversion(
+        world,
+        mob,
+        &mut s,
+        super::config::mungus_biome_transformation_type(),
+        1,
+    );
     s.save(mob);
 }
 pub(super) fn mosco_ready(mob: Entity<'_>) -> bool {
@@ -325,11 +364,31 @@ pub(super) fn disable_explosion(mob: Entity<'_>) {
     s.save(mob);
 }
 
-fn death(world: World<'_>, mob: Entity<'_>) {
-    let s = State::load(mob);
-    // The death callback precedes removal; the SDK does not expose death tick 19.
-    if !s.explosion_disabled && s.count >= 5 && adult(mob) {
-        spread(world, mob, &s, false);
+fn death_tick(world: World<'_>, mob: Entity<'_>, tick: u8) {
+    let mut s = State::load(mob);
+    let mode = super::config::mungus_biome_transformation_type();
+    let adult = adult(mob);
+    let eligible = death_spread_eligible(&s, adult, mode);
+    if death_spread_due(&s, adult, tick, mode) {
+        spread(world, mob, &s, s.reverting > 0, mode);
+    }
+    if s.reverting > 0 && mode == 2 {
+        advance_reversion(world, mob, &mut s, mode, if eligible { 3 } else { 1 });
+        s.save(mob);
+    }
+}
+fn death_spread_eligible(s: &State, adult: bool, mode: u8) -> bool {
+    mode > 0 && !s.explosion_disabled && s.count >= 5 && adult
+}
+fn death_spread_due(s: &State, adult: bool, tick: u8, mode: u8) -> bool {
+    tick == 19 && death_spread_eligible(s, adult, mode)
+}
+fn advance_reversion(world: World<'_>, mob: Entity<'_>, s: &mut State, mode: u8, step: u8) {
+    if mode == 2 && s.reverting > 0 {
+        s.reverting = s.reverting.saturating_sub(step);
+        if s.reverting == 0 {
+            spread(world, mob, s, true, mode);
+        }
     }
 }
 fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, final_damage: f32) {
@@ -422,7 +481,9 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         return UseResult::Success;
     }
     if item == "minecraft:poisonous_potato" && adult(mob) {
-        s.reverting = 20;
+        if s.reverting == 0 {
+            s.reverting = 20;
+        }
     } else if s.feed(&item) {
         s.reverting = 0;
         plant_sound(click.world, mob);
@@ -615,6 +676,9 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     world.block_solid(offset(check.position, 0, -1, 0)) == Some(true)
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    mobs::require()?.require_extension(mobs::MobsExtension::DeathTicks)?;
+    content::require()?.require_extension(content::WorldExtension::BiomeSections)?;
+    moddedmc_api::worldgen_lookup::require()?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
     stacks::require()?.require_damage()?;
@@ -697,7 +761,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     entities::require()
         .map_err(missing)?
         .on_damage_accepted(reg, KIND, hurt)?;
-    m.on_death(reg, KIND, death)?;
+    m.on_death_tick(reg, KIND, death_tick)?;
     Ok(())
 }
 #[cfg(test)]
@@ -740,10 +804,84 @@ mod tests {
         assert!((24000..48000).contains(&egg_time()));
     }
     #[test]
+    fn spread_occurs_only_on_death_tick_nineteen() {
+        let mut s = State {
+            count: 5,
+            ..Default::default()
+        };
+        assert_eq!(
+            (0..=20)
+                .filter(|&tick| death_spread_due(&s, true, tick, 2))
+                .collect::<Vec<_>>(),
+            vec![19]
+        );
+        assert!(!death_spread_due(&s, false, 19, 2));
+        assert!(!death_spread_due(&s, true, 19, 0));
+        assert!(death_spread_due(&s, true, 19, 1));
+        s.explosion_disabled = true;
+        assert!(!death_spread_due(&s, true, 19, 2));
+        s.explosion_disabled = false;
+        s.count = 4;
+        assert!(!death_spread_due(&s, true, 19, 2));
+    }
+    #[test]
     fn fungus_mapping_matches_release() {
         assert_eq!(transform(0).0, "minecraft:mycelium");
         assert_eq!(transform(1), transform(0));
         assert_eq!(transform(2).0, "minecraft:crimson_nylium");
         assert_eq!(transform(3).0, "minecraft:warped_nylium");
+        assert_eq!(transformation_biome(Some(0)), "minecraft:mushroom_fields");
+        assert_eq!(transformation_biome(Some(1)), "minecraft:mushroom_fields");
+        assert_eq!(transformation_biome(Some(2)), "minecraft:crimson_forest");
+        assert_eq!(transformation_biome(Some(3)), "minecraft:warped_forest");
+        assert_eq!(transformation_biome(None), "minecraft:mushroom_fields");
+    }
+    #[test]
+    fn restoration_samples_source_quart_order_and_negative_chunks() {
+        let cells = restoration_quarts(Pos {
+            x: -1,
+            y: -43,
+            z: -17,
+        });
+        assert_eq!(
+            cells[0],
+            Pos {
+                x: -4,
+                y: -11,
+                z: -8
+            }
+        );
+        assert_eq!(
+            cells[3],
+            Pos {
+                x: -1,
+                y: -11,
+                z: -8
+            }
+        );
+        assert_eq!(
+            cells[4],
+            Pos {
+                x: -4,
+                y: -11,
+                z: -7
+            }
+        );
+        assert_eq!(
+            cells[16],
+            Pos {
+                x: -4,
+                y: -10,
+                z: -8
+            }
+        );
+        assert_eq!(
+            cells[63],
+            Pos {
+                x: -1,
+                y: -8,
+                z: -5
+            }
+        );
     }
 }

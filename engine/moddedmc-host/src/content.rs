@@ -209,7 +209,148 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     mob_explosion_from,
     bonemeal,
     has_structure_piece_at,
+    set_biome_section,
 };
+
+fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
+    use pumpkin_world::chunk::palette::BiomePalette;
+    let mut palette = BiomePalette::Homogeneous(ids[0]);
+    for (index, &id) in ids.iter().enumerate() {
+        palette.set(index % 4, index / 16, index / 4 % 4, id);
+    }
+    palette
+}
+
+fn replace_section_biomes(
+    sections: &pumpkin_world::chunk::ChunkSections,
+    y: i32,
+    ids: &[u8; 64],
+) -> bool {
+    let mut palettes = sections
+        .biome_sections
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(last) = palettes.len().checked_sub(1) else {
+        return false;
+    };
+    let index = (i64::from(y) - i64::from(sections.min_y))
+        .div_euclid(16)
+        .clamp(0, last as i64) as usize;
+    palettes[index] = biome_palette(ids);
+    true
+}
+
+fn send_biome_sections(
+    world: &World,
+    chunk: &pumpkin_world::chunk::ChunkData,
+) -> Result<(), pumpkin_protocol::ser::WritingError> {
+    use pumpkin_protocol::{
+        java::client::play::{CChunksBiomes, ChunkBiomeEntry},
+        ser::NetworkWriteExt,
+    };
+    use pumpkin_world::chunk::palette::NetworkPalette;
+    let mut payload = Vec::new();
+    {
+        let sections = chunk
+            .section
+            .biome_sections
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for section in sections.iter() {
+            let network = section.convert_network();
+            payload.write_u8(network.bits_per_entry)?;
+            match network.palette {
+                NetworkPalette::Single(id) => payload.write_var_int(&i32::from(id).into())?,
+                NetworkPalette::Indirect(ids) => {
+                    payload.write_var_int(&(ids.len() as i32).into())?;
+                    for id in ids {
+                        payload.write_var_int(&i32::from(id).into())?;
+                    }
+                }
+                NetworkPalette::Direct => {}
+            }
+            for word in network.packed_data {
+                payload.write_i64_be(word)?;
+            }
+        }
+    }
+    let entries = [ChunkBiomeEntry {
+        chunk_x: chunk.x,
+        chunk_z: chunk.z,
+        data: &payload,
+    }];
+    world.broadcast_to_chunk(
+        BlockPos::new(chunk.x * 16, 0, chunk.z * 16).chunk_position(),
+        &CChunksBiomes::new(&entries),
+    );
+    Ok(())
+}
+
+unsafe extern "C" fn set_biome_section(
+    raw: WorldRef,
+    pos: Pos,
+    ids: *const Str,
+    count: usize,
+) -> bool {
+    use pumpkin_data::biome::Biome;
+    if count != 64 || ids.is_null() {
+        return false;
+    }
+    // SAFETY: the world and identifier array are borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    // SAFETY: the caller provides count readable identifiers for this call.
+    let names = unsafe { std::slice::from_raw_parts(ids, count) };
+    let mut values = [0; 64];
+    for (value, name) in values.iter_mut().zip(names) {
+        // SAFETY: identifier bytes are borrowed for the duration of the call.
+        let Some(biome) = Biome::from_name(unsafe { name.str() }) else {
+            return false;
+        };
+        *value = biome.id;
+    }
+    let Some(chunk) = world
+        .level
+        .loaded_chunks
+        .get(&block_pos(pos).chunk_position())
+        .map(|chunk| Arc::clone(chunk.value()))
+    else {
+        return false;
+    };
+    if !replace_section_biomes(&chunk.section, pos.y, &values) {
+        return false;
+    }
+    chunk.dirty.store(true, Ordering::Relaxed);
+    if let Err(error) = send_biome_sections(world, &chunk) {
+        tracing::warn!("Failed to send biome section update: {error}");
+    }
+    true
+}
+
+#[test]
+fn biome_section_replacement_preserves_other_sections_and_cell_order() {
+    use pumpkin_world::chunk::ChunkSections;
+    let sections = ChunkSections::new(3, -64);
+    let ids = std::array::from_fn(|i| (i % 7 + 1) as u8);
+    assert!(replace_section_biomes(&sections, -47, &ids));
+    for (i, &id) in ids.iter().enumerate() {
+        assert_eq!(
+            sections.get_noise_biome(1, i % 4, i / 16, i / 4 % 4),
+            Some(id)
+        );
+        assert_eq!(
+            sections.get_noise_biome(0, i % 4, i / 16, i / 4 % 4),
+            Some(0)
+        );
+        assert_eq!(
+            sections.get_noise_biome(2, i % 4, i / 16, i / 4 % 4),
+            Some(0)
+        );
+    }
+    assert!(replace_section_biomes(&sections, -100, &[9; 64]));
+    assert_eq!(sections.get_noise_biome(0, 3, 3, 3), Some(9));
+}
 
 unsafe extern "C" fn has_structure_piece_at(raw: WorldRef, pos: Pos) -> i32 {
     use pumpkin_data::structures::StructureKeys;
