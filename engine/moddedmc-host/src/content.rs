@@ -508,7 +508,7 @@ fn read_structure_bounds(
     if boxes.len() < 6 || !boxes.len().is_multiple_of(6) {
         return -1;
     }
-    let mut boxes = boxes.chunks_exact(6);
+    let mut boxes = boxes.as_chunks::<6>().0.iter();
     let Some(overall) = boxes.next() else {
         return -1;
     };
@@ -522,7 +522,7 @@ fn read_structure_bounds(
     count
 }
 
-fn decode_structure_bounds(coordinates: &[i32]) -> abi::StructureBounds {
+const fn decode_structure_bounds(coordinates: &[i32; 6]) -> abi::StructureBounds {
     abi::StructureBounds {
         min: Pos {
             x: coordinates[0],
@@ -1688,6 +1688,7 @@ fn fractional_shape(
 }
 
 #[test]
+#[expect(clippy::panic, reason = "fixture assertions")]
 fn fractional_shape_preserves_exact_bounds_and_empty_shapes() {
     let bounds = abi::CollisionBox {
         min: [1.5 / 16.0, -9.0 / 16.0, 4.5 / 16.0],
@@ -1729,11 +1730,13 @@ unsafe extern "C" fn set_state_shapes(
     let collision = if collision_count == 0 {
         &[]
     } else {
+        // SAFETY: the mod passes `collision_count` readable boxes for this call.
         unsafe { std::slice::from_raw_parts(collision, collision_count) }
     };
     let outline = if outline_count == 0 {
         &[]
     } else {
+        // SAFETY: the mod passes `outline_count` readable boxes for this call.
         unsafe { std::slice::from_raw_parts(outline, outline_count) }
     };
     let (Some(collision), Some(outline)) = (fractional_shape(collision), fractional_shape(outline))
@@ -1773,7 +1776,7 @@ fn entity_collision_shape(
     };
     let mut out = [abi::CollisionBox::default(); MAX_NATIVE_SHAPE_BOXES];
     // SAFETY: the mod's registered callback receives a live borrowed context and writable buffer.
-    let count = unsafe { callback(&context, out.as_mut_ptr(), out.len()) };
+    let count = unsafe { callback(&raw const context, out.as_mut_ptr(), out.len()) };
     fractional_shape(out.get(..count)?)
 }
 

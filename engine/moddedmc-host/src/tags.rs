@@ -81,7 +81,10 @@ fn collect(
             }
         }
     }
-    for (value, remove) in loaded.iter().flat_map(|entry| entry.operations()) {
+    for (value, remove) in loaded
+        .iter()
+        .flat_map(pumpkin_core::data::datapack::tag_loader::DynamicTagEntry::operations)
+    {
         if remove {
             let mut removed = BTreeSet::new();
             add(value, &mut removed);
