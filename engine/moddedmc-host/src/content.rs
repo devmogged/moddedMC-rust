@@ -4605,7 +4605,13 @@ unsafe extern "C" fn can_survive(raw: WorldRef, pos: Pos, state: u32) -> i32 {
     if world.get_block_state_id_if_loaded(&pos).is_none() {
         return -1;
     }
-    i32::from(candidate_survives(&world.block_registry, Some(world), world, &pos, id))
+    i32::from(candidate_survives(
+        &world.block_registry,
+        Some(world),
+        world,
+        &pos,
+        id,
+    ))
 }
 
 /// Dispatch the proposed state, not the state currently occupying the target.
@@ -5185,10 +5191,7 @@ mod tests {
 
     #[test]
     fn native_survival_checks_candidate_before_placement() {
-        use pumpkin_core::block::{
-            blocks::{plant::sapling::SaplingBlock, torches::TorchBlock},
-            registry::BlockRegistry,
-        };
+        use pumpkin_core::block::registry::default_registry;
         use pumpkin_data::{BlockState, BlockStateId};
         use pumpkin_util::math::position::BlockPos;
         use pumpkin_world::world::BlockAccessor;
@@ -5216,9 +5219,7 @@ mod tests {
             }
         }
 
-        let mut registry = BlockRegistry::default();
-        registry.register(TorchBlock);
-        registry.register(SaplingBlock);
+        let registry = default_registry();
         let target = BlockPos::new(0, 64, 0);
         for (candidate, support, expected) in [
             (&Block::TORCH, &Block::STONE, true),
