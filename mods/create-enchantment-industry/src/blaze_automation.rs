@@ -1,17 +1,18 @@
 //! Machine-side proposals for the Fabric 2.5.4 mechanical arm interaction
-//! points. These machines do not expose Fabric sided item storage or a
-//! DirectBeltInputBehaviour. The arm provider must commit against the exact
+//! points. Modern machines do not expose Fabric sided item storage or a
+//! DirectBeltInputBehaviour; Classic also accepts direct belt input. The arm provider must commit against the exact
 //! machine preimage before it changes its carried stack.
-use crate::{blaze_enchanting, blaze_forger, blaze_fuel};
+use crate::{blaze_enchanting, blaze_forger, blaze_fuel, classic_enchanting};
 use fastnbt::Value;
 use std::collections::HashMap;
 
 type Tag = HashMap<String, Value>;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Machine {
     Enchanter,
     Forger,
+    Classic,
 }
 
 /// One accepted item, plus the complete replacement machine state.
@@ -37,7 +38,10 @@ pub(crate) fn arm_insert(
 /// The arm fuel path has priority over the processing inventory, including
 /// when a recognized fuel does not fit.
 pub fn propose_arm_insert(state: u32, saved: &[u8], stack: &[u8]) -> Option<ArmInsertion> {
-    let (forger, face, heat) = blaze_fuel::kind(state)?;
+    let (machine, face, heat) = blaze_fuel::kind(state)?;
+    if machine == Machine::Classic && !classic_enchanting::enabled() {
+        return None;
+    }
     let mut data: Tag = fastnbt::from_bytes(saved).ok()?;
     let item: Tag = fastnbt::from_bytes(stack).ok()?;
     let Value::String(id) = item.get("id")? else {
@@ -48,18 +52,11 @@ pub fn propose_arm_insert(state: u32, saved: &[u8], stack: &[u8]) -> Option<ArmI
     };
     match blaze_fuel::arm_fuel(&mut data, heat, id, count) {
         blaze_fuel::ArmFuel::Rejected => None,
-        blaze_fuel::ArmFuel::NotFuel => {
-            let machine = if forger {
-                Machine::Forger
-            } else {
-                Machine::Enchanter
-            };
-            Some(ArmInsertion {
-                state,
-                entity: propose_insert(machine, heat == 3, saved, stack)?,
-                returned: None,
-            })
-        }
+        blaze_fuel::ArmFuel::NotFuel => Some(ArmInsertion {
+            state,
+            entity: propose_insert(machine, heat == 3, saved, stack)?,
+            returned: None,
+        }),
         blaze_fuel::ArmFuel::Accepted { heat, returned } => {
             let returned = match returned {
                 Some(id) => Some(
@@ -72,7 +69,7 @@ pub fn propose_arm_insert(state: u32, saved: &[u8], stack: &[u8]) -> Option<ArmI
                 None => None,
             };
             Some(ArmInsertion {
-                state: blaze_fuel::state(forger, face, heat)?,
+                state: blaze_fuel::state(machine, face, heat)?,
                 entity: fastnbt::to_bytes(&data).ok()?,
                 returned,
             })
@@ -81,12 +78,7 @@ pub fn propose_arm_insert(state: u32, saved: &[u8], stack: &[u8]) -> Option<ArmI
 }
 
 pub fn propose_arm_extract(state: u32, saved: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
-    let (forger, _, heat) = blaze_fuel::kind(state)?;
-    let machine = if forger {
-        Machine::Forger
-    } else {
-        Machine::Enchanter
-    };
+    let (machine, _, heat) = blaze_fuel::kind(state)?;
     propose_extract(machine, heat == 3, saved)
 }
 
@@ -104,6 +96,7 @@ pub fn propose_insert(
     let accepted = match machine {
         Machine::Enchanter => blaze_enchanting::automation_insert(&mut data, item, special),
         Machine::Forger => blaze_forger::automation_insert(&mut data, item, special),
+        Machine::Classic => classic_enchanting::automation_insert(&mut data, item, special),
     };
     if accepted {
         fastnbt::to_bytes(&data).ok()
@@ -123,6 +116,7 @@ pub fn propose_extract(
     let item = match machine {
         Machine::Enchanter => blaze_enchanting::automation_extract(&mut data),
         Machine::Forger => blaze_forger::automation_extract(&mut data, special),
+        Machine::Classic => classic_enchanting::automation_extract(&mut data, special),
     }?;
     Some((
         fastnbt::to_bytes(&item).ok()?,
