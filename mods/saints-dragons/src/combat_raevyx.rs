@@ -863,12 +863,13 @@ fn roar_electrocute(world: World<'_>, target: Entity<'_>) {
         let from = roar_arc_endpoint(at, radius, roar_unit(), roar_unit(), roar_unit());
         let to = roar_arc_endpoint(at, radius, roar_unit(), roar_unit(), roar_unit());
         let steps = ((distance(from, to) * 4.0) as u32).max(2);
-        // The host has vanilla particles, but no custom RaevyxLightningStormData payload.
         for i in 0..=steps {
             let pos = std::array::from_fn(|axis| {
                 from[axis] + (to[axis] - from[axis]) * f64::from(i) / f64::from(steps)
             });
-            effects.particles(world, "minecraft:electric_spark", pos, [0.0; 3], 0.0, 1);
+            if !crate::vfx::storm_particle(world, pos, 0.8) {
+                effects.particles(world, "minecraft:electric_spark", pos, [0.0; 3], 0.0, 1);
+            }
         }
     }
 }
@@ -955,6 +956,13 @@ fn chain(
                     return_after_discharge = true;
                 }
                 arc(world, [at[0], at[1] + 0.35, at[2]], at);
+                for _ in 0..2 {
+                    let pos = at.map(|v| {
+                        let radius = (-2.0 * roar_unit().max(f64::MIN_POSITIVE).ln()).sqrt();
+                        v + radius * (std::f64::consts::TAU * roar_unit()).cos() * 0.08
+                    });
+                    crate::vfx::storm_particle(world, pos, 1.25);
+                }
                 if let Some(effects) = EFFECTS.get() {
                     effects.particles(world, "minecraft:electric_spark", at, [0.25; 3], 0.02, 10);
                 }
@@ -1787,11 +1795,15 @@ fn tick_attack(
                             state.hit_ticks.push(age);
                         }
                         state.note_aggro(hit, moddedmc_api::tick_count());
-                        if supercharged {
-                            // shortcut: a cosmetic lightning bolt entity needs visual-only spawn support.
-                            if let Some(at) = entities.with_entity(world, hit, center).flatten() {
-                                arc(world, [at[0], at[1] + 3.0, at[2]], at);
-                            }
+                        if supercharged
+                            && let (Some(effects), Some(at)) = (
+                                EFFECTS.get(),
+                                entities
+                                    .with_entity(world, hit, |t| t.view().map(|v| v.position))
+                                    .flatten(),
+                            )
+                        {
+                            effects.spawn_visual_lightning(world, at);
                         }
                     }
                 }
@@ -2054,8 +2066,14 @@ fn tick_attack(
                 for _ in 0..count {
                     let id = state.roar_targets[state.roar_cursor % count];
                     state.roar_cursor += 1;
-                    if target_view(world, mob, id).is_none() {
+                    let Some(target) = target_view(world, mob, id) else {
                         continue;
+                    };
+                    if let Some(effects) = EFFECTS.get() {
+                        let mut at = target.position;
+                        at[0] += roar_unit() * 2.0 - 1.0;
+                        at[2] += roar_unit() * 2.0 - 1.0;
+                        effects.spawn_visual_lightning(world, at);
                     }
                     lightning(world, mob, id, 5.0, false);
                     entities.with_entity(world, id, |t| {

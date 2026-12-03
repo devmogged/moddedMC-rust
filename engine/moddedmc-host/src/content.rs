@@ -1131,6 +1131,7 @@ pub struct Registration {
     native_placement: Option<NativePlacement>,
     item_input: Option<abi::ItemInputFn>,
     item_insert_plan: Option<abi::ContainerInsertPlanFn>,
+    item_extract_plan: Option<abi::ContainerExtractPlanFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     random_tick: Option<abi::ContentRandomTick>,
@@ -1191,6 +1192,7 @@ struct RuntimeBlock {
     random_tick: Option<abi::ContentRandomTick>,
     item_input: Option<abi::ItemInputFn>,
     item_insert_plan: Option<abi::ContainerInsertPlanFn>,
+    item_extract_plan: Option<abi::ContainerExtractPlanFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     landing_damage_multiplier: Option<f32>,
@@ -1531,6 +1533,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         random_tick: None,
         item_input: None,
         item_insert_plan: None,
+        item_extract_plan: None,
         item_output: None,
         item_output_candidates: None,
         physics: None,
@@ -1599,6 +1602,29 @@ pub unsafe extern "C" fn add_item_insert_plan(
         return code::INVALID_DEFINITION;
     }
     block.item_insert_plan = Some(plan);
+    code::OK
+}
+
+pub unsafe extern "C" fn add_item_extract_plan(
+    reg: Reg,
+    block: Str,
+    plan: abi::ContainerExtractPlanFn,
+) -> i32 {
+    if reg.is_null() || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and the id are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), block.str()) };
+    let Some(block) = staging.content.iter_mut().find(|entry| entry.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.item_extract_plan.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    if block.item_output.is_none() {
+        return code::INVALID_DEFINITION;
+    }
+    block.item_extract_plan = Some(plan);
     code::OK
 }
 
@@ -3187,6 +3213,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 random_tick: block.random_tick,
                 item_input: block.item_input,
                 item_insert_plan: block.item_insert_plan,
+                item_extract_plan: block.item_extract_plan,
                 item_output: block.item_output,
                 item_output_candidates: block.item_output_candidates,
                 landing_damage_multiplier: block.landing_damage_multiplier,
@@ -3466,6 +3493,10 @@ fn item_input(block: &Block) -> Option<abi::ItemInputFn> {
 
 pub fn item_insert_plan(block: &Block) -> Option<abi::ContainerInsertPlanFn> {
     runtime_block(block.id)?.item_insert_plan
+}
+
+pub fn item_extract_plan(block: &Block) -> Option<abi::ContainerExtractPlanFn> {
+    runtime_block(block.id)?.item_extract_plan
 }
 
 fn runtime_block(id: BlockId) -> Option<&'static RuntimeBlock> {
@@ -6967,6 +6998,7 @@ mod tests {
             placement: None,
             item_input: None,
             item_insert_plan: None,
+            item_extract_plan: None,
             item_output: None,
             item_output_candidates: None,
             random_tick: None,
@@ -7257,6 +7289,7 @@ mod tests {
                     native_placement: None,
                     item_input: None,
                     item_insert_plan: None,
+                    item_extract_plan: None,
                     item_output: None,
                     item_output_candidates: None,
                     random_tick: None,

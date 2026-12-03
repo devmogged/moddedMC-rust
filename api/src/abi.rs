@@ -2383,6 +2383,8 @@ pub struct EffectsV1 {
         *const i32,
         usize,
     ) -> bool,
+    /// Spawn a vanilla lightning bolt with its visual-only flag (no damage or fire).
+    pub spawn_visual_lightning: unsafe extern "C" fn(WorldRef, Vec3) -> bool,
 }
 
 #[repr(C)]
@@ -2486,7 +2488,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, custom_explosion_with_fire),
         projectile_prefix + 6 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 7 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, spawn_visual_lightning),
+        projectile_prefix + 7 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 8 * pointer);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
@@ -2838,6 +2844,27 @@ pub struct JournaledContainerInsertV1 {
     pub insert: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u64, Str) -> bool,
 }
 
+pub const JOURNALED_CONTAINER_EXTRACT: &str = "moddedmc:journaled_container_extract";
+
+/// Pure source plan: return the replacement entity at sink key zero and
+/// exactly one saved item at key one, or reject without effects.
+pub type ContainerExtractPlanFn =
+    unsafe extern "C" fn(state: u32, face: u8, slot: u32, entity: Str, out: Sink) -> bool;
+
+#[repr(C)]
+pub struct JournaledContainerExtractV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, ContainerExtractPlanFn) -> i32,
+    /// Credit one item to the registered destination key and update the source.
+    pub extract: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u64, Str) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(JournaledContainerExtractV1, size) == 0);
+    assert!(std::mem::offset_of!(JournaledContainerExtractV1, register) == size_of::<usize>());
+    assert!(std::mem::offset_of!(JournaledContainerExtractV1, extract) == 2 * size_of::<usize>());
+};
+
 /// The side for a container lookup without one, NeoForge's `null` side: every slot, no face rules.
 pub const NO_FACE: u8 = 6;
 
@@ -2949,6 +2976,21 @@ pub struct ContainerTransferV1 {
         destination_slot: u32,
         amount: u32,
     ) -> u32,
+}
+
+pub const CONTAINER_ARCHIVE_STACKED_INSERT: &str = "moddedmc:container_archive_stacked_insert";
+
+/// Durable insertion of an entire offered stack from a registered archive.
+#[repr(C)]
+pub struct ContainerArchiveStackedInsertV1 {
+    pub size: usize,
+    pub insert_stacked: unsafe extern "C" fn(
+        world: WorldRef,
+        destination: Pos,
+        face: u8,
+        offered: Str,
+        archive: *const OutputArchiveEdit,
+    ) -> bool,
 }
 
 pub const PLAYER_ITEM_TRANSACTION: &str = "moddedmc:player_item_transaction";
