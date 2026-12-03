@@ -1,0 +1,60 @@
+# CLIENT-CHECKS #72: wide runtime state IDs / mixed wall model.
+# Before first startup B must stage fixtures/wide-state/registry.dat at
+# world/moddedmc/registry.dat in a NEW disposable world. Never seed an existing
+# save. After the run check the persisted registry with verify-registry.ps1.
+# Requires Create 6.0.10 release assets. Native packet ID bounds retain their
+# independent codec/headless regression; this tests the real-client projection.
+seed 20261126
+area -8 145 -8 8 158 8
+properties gamemode=survival
+start
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock -1 150 0 minecraft:cobblestone_wall
+cmd setblock 1 150 0 minecraft:stone
+cmd setblock 0 151 0 minecraft:stone_slab[type=bottom]
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client teleport {"pos":[0.5,150,-2.5]}
+cmd item replace entity TestClient hotbar.0 with create:cut_andesite_wall 1
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.99,0.5]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block 0 150 0 create:cut_andesite_wall[east=tall,north=none,south=none,up=false,waterlogged=false,west=tall] if block -1 150 0 minecraft:cobblestone_wall[east=low] run say W8_WIDE_WALL_TALL
+expect W8_WIDE_WALL_TALL
+client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/wall/cut_andesite_wall"}
+client assert_model {"pos":[-1,150,0]}
+client look_at {"pos":[0.5,150.5,0.5]}
+client screenshot {"name":"wide-wall-tall"}
+cmd setblock 0 151 0 minecraft:stone_slab[type=top]
+cmd setblock 0 150 1 minecraft:glass_pane
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block 0 150 0 create:cut_andesite_wall[east=low,west=low,south=low,up=true] run say W8_WIDE_WALL_PANE
+expect W8_WIDE_WALL_PANE
+client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/wall/cut_andesite_wall"}
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,150.5,0.5]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block 0 150 0 create:cut_andesite_wall[waterlogged=true] run say W8_WIDE_WALL_WET
+expect W8_WIDE_WALL_WET
+client screenshot {"name":"wide-wall-waterlogged"}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client teleport {"pos":[0.5,150,-2.5]}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if block 0 150 0 create:cut_andesite_wall[east=low,west=low,south=low,up=true,waterlogged=true] if block -1 150 0 minecraft:cobblestone_wall[east=low] run say W8_WIDE_WALL_RESTART
+expect W8_WIDE_WALL_RESTART
+client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/wall/cut_andesite_wall"}
+client assert_model {"pos":[-1,150,0]}
+client look_at {"pos":[0.5,150.5,0.5]}
+client screenshot {"name":"wide-wall-restart"}
+client assert_no_render_errors
+client disconnect
+stop
