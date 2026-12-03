@@ -457,7 +457,9 @@ the held health, failed and successful feeds, and the timeout.
 
 Crouch-feeding a tame adult its species' food puts it in love for 30 seconds. A
 tame female and male of the same species in love find each other within the
-species' partner range. A sitting dragon gets up when it has a mate. The pair
+species' partner range. A sitting dragon gets up when it has a mate. The lower
+Java UUID (signed high and low halves) coordinates the pair independently of
+temporary entity IDs. The pair
 court for three to five seconds, then lay their species' egg on the nearest open
 ground between them. The egg belongs to the mother's owner and holds a random
 baby gender. Both parents then wait 6,000 ticks before they can breed again. The

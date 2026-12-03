@@ -409,6 +409,17 @@ fn courtship(mob: Entity<'_>) -> Option<Courtship> {
     })
 }
 
+/// DragonBreedBehaviour.java:125: Java UUID.compareTo compares signed 64-bit halves.
+fn coordinates(first: [u8; 16], second: [u8; 16]) -> bool {
+    let key = |uuid: [u8; 16]| {
+        (
+            i64::from_be_bytes(uuid[..8].try_into().unwrap()),
+            i64::from_be_bytes(uuid[8..].try_into().unwrap()),
+        )
+    };
+    key(first) < key(second)
+}
+
 pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let now = tick_count();
     let Some(breeder) = breeder(mob) else {
@@ -425,10 +436,21 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let Some(partner) = find_mate(world, mob, breeder) else {
                 return false;
             };
-            // `start`: the dragon with the lower id lays the egg after 60 to 109 ticks.
+            let Some(mobs) = MOBS.get() else {
+                return false;
+            };
+            let Some(first_uuid) = mobs.uuid(mob) else {
+                return false;
+            };
+            let Some(Some(second_uuid)) = ENTITIES.get().and_then(|entities| {
+                entities.with_entity(world, partner, |other| mobs.uuid(other))
+            }) else {
+                return false;
+            };
+            // `start`: the dragon with the lower Java UUID coordinates the pair.
             let egg_at = now + breeder.courtship_ticks();
             let ends = now + MAX_ATTEMPT_TICKS;
-            let (first, second) = if mob.id() < partner {
+            let (first, second) = if coordinates(first_uuid, second_uuid) {
                 (egg_at, u64::MAX)
             } else {
                 (u64::MAX, egg_at)
@@ -655,6 +677,20 @@ fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn coordinator_uses_java_signed_uuid_order() {
+        // DragonBreedBehaviour.java:125, including UUID.compareTo's signed halves.
+        let zero = [0; 16];
+        let mut negative_high = zero;
+        negative_high[0] = 0x80;
+        let mut negative_low = zero;
+        negative_low[8] = 0x80;
+        assert!(coordinates(negative_high, negative_low));
+        assert!(coordinates(negative_low, zero));
+        assert!(!coordinates(zero, negative_low));
+        assert!(!coordinates(zero, zero));
+    }
 
     #[test]
     fn contact_uses_inflated_boxes_not_radial_or_fixed_height_distance() {
