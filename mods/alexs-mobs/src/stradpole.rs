@@ -222,6 +222,14 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
                 let parent = s.parent.and_then(|uuid| m.by_uuid(world, &uuid));
                 if let Some(parent) = parent {
                     es.with_entity(world, parent, |source| {
+                        let Some(source_view) = source.view() else {
+                            return;
+                        };
+                        if source_view.kind & (entities::ENTITY_LIVING | entities::ENTITY_PLAYER)
+                            == 0
+                        {
+                            return;
+                        }
                         es.with_entity(world, id, |target| {
                             if target.view().is_some_and(|v| {
                                 v.kind & (entities::ENTITY_LIVING | entities::ENTITY_PLAYER) != 0
@@ -231,7 +239,11 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
                                 if m.hurt_from(target, e, source, "minecraft:mob_projectile", 3.)
                                     == Some(true)
                                 {
-                                    super::straddler::knockback(target, v.position);
+                                    super::straddler::knockback(
+                                        target,
+                                        source_view.position,
+                                        v.position,
+                                    );
                                 }
                                 s.launched = false;
                             }
