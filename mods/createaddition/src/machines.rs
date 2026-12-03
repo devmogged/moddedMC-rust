@@ -1483,7 +1483,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     for (source, face) in deferred {
         output_external(world, source, face);
     }
-    crate::rolling_runtime::tick(world, events, *kinetics);
+    crate::rolling_runtime::tick(world, tick, events, *kinetics);
     crate::accumulator::tick(world, tick, events);
     crate::wire_runtime::tick(world, tick, events);
     crate::tesla::tick(world, events);
