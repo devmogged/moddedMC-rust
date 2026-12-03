@@ -383,6 +383,59 @@ fn center(pos: Pos) -> [f64; 3] {
     ]
 }
 
+/// The constructor calls vanilla DefaultDispenseItemBehavior.spawnItem with
+/// spread 6, using the incoming direction and the center of its target cell.
+struct DispenseMotion {
+    position: [f64; 3],
+    direction: [f64; 3],
+    seed: u64,
+}
+
+impl DispenseMotion {
+    fn new(site: Pos, target: Pos, seed: u64) -> Self {
+        let direction = [
+            f64::from(site.x) - f64::from(target.x),
+            f64::from(site.y) - f64::from(target.y),
+            f64::from(site.z) - f64::from(target.z),
+        ];
+        let mut position = center(target);
+        if direction[1] < 0.0 {
+            position[1] -= 0.05;
+        }
+        position[1] -= if direction[1] != 0.0 { 0.125 } else { 0.15625 };
+        Self {
+            position,
+            direction,
+            seed,
+        }
+    }
+
+    fn next(&mut self) -> [f64; 3] {
+        // SplitMix64 samples independent uniform values without another crate
+        // or a global RNG lock. The source uses the world's RandomSource;
+        // the distribution is identical, not its particular seeded sequence.
+        let seed = &mut self.seed;
+        dispense_velocity(self.direction, || {
+            *seed = seed.wrapping_add(0x9e3779b97f4a7c15);
+            let mut value = *seed;
+            value = (value ^ (value >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+            value = (value ^ (value >> 27)).wrapping_mul(0x94d049bb133111eb);
+            value ^= value >> 31;
+            (value >> 11) as f64 / ((1u64 << 53) as f64)
+        })
+    }
+}
+
+fn dispense_velocity(direction: [f64; 3], mut uniform: impl FnMut() -> f64) -> [f64; 3] {
+    let speed = uniform() * 0.1 + 0.2;
+    let mut triangle = |mode| mode + 0.0172275 * 6.0 * (uniform() - uniform());
+    [
+        triangle(direction[0] * speed),
+        triangle(0.2),
+        triangle(direction[2] * speed),
+    ]
+}
+
 /// Each accepted digital extraction owns the exact stack until it becomes
 /// an entity. A rejected spawn restores the guarded preimage. This does not
 /// claim cross-owner crash atomicity or support external storage.
@@ -390,8 +443,7 @@ fn dispense(
     api: Runtime,
     world: World<'_>,
     net: &Network,
-    site: Pos,
-    target: Pos,
+    motion: &mut DispenseMotion,
     filter: &Stack,
     quota: u32,
 ) -> bool {
@@ -399,23 +451,6 @@ fn dispense(
         return false;
     };
     let mut remaining = quota;
-    // The release constructs the strategy with the operating face's
-    // opposite (incoming direction), not the block's outgoing face.
-    let direction = [
-        f64::from(site.x - target.x),
-        f64::from(site.y - target.y),
-        f64::from(site.z - target.z),
-    ];
-    let mut pos = center(target);
-    if direction[1] < 0.0 {
-        pos[1] -= 0.05;
-    }
-    pos[1] -= if direction[1] != 0.0 { 0.125 } else { 0.15625 };
-    let motion = [
-        direction[0] * 0.25,
-        direction[1] * 0.25 + 0.2,
-        direction[2] * 0.25,
-    ];
     for source in sources {
         if remaining == 0 {
             break;
@@ -430,7 +465,12 @@ fn dispense(
         if !world.compare_entity(source.site, &before, &bytes) {
             break;
         }
-        if api.stacks.spawn(world, pos, motion, &raw).is_none() {
+        let velocity = motion.next();
+        if api
+            .stacks
+            .spawn(world, motion.position, velocity, &raw)
+            .is_none()
+        {
             let after = EntitySnapshot {
                 state: before.state,
                 incarnation: before.incarnation,
@@ -499,8 +539,9 @@ pub fn work(
     let index = state.index;
     let seed =
         now ^ (site.x as u64).rotate_left(17) ^ (site.z as u64).rotate_left(39) ^ site.y as u64;
+    let mut motion = DispenseMotion::new(site, target, seed ^ 0x4b60_04e2_f00d_2259);
     state.execute(seed, |filter| {
-        if dispense(api, world, net, site, target, filter, quota) {
+        if dispense(api, world, net, &mut motion, filter, quota) {
             true
         } else {
             if autocraft {
@@ -523,6 +564,45 @@ pub fn work(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dispense_uses_vanilla_position_and_triangular_velocity_on_every_axis() {
+        let site = Pos {
+            x: 10,
+            y: 80,
+            z: -20,
+        };
+        for face in 0..6 {
+            let target = network::neighbor(site, face).unwrap();
+            let mut motion = DispenseMotion::new(site, target, 42);
+            let expected_y = f64::from(target.y)
+                + match face {
+                    1 => 0.325, // Incoming down: 0.45 - 0.125
+                    0 => 0.375, // Incoming up: 0.5 - 0.125
+                    _ => 0.34375,
+                };
+            assert!((motion.position[1] - expected_y).abs() < 1e-12);
+            let center = dispense_velocity(motion.direction, || 0.5);
+            assert_eq!(
+                center,
+                [motion.direction[0] * 0.25, 0.2, motion.direction[2] * 0.25]
+            );
+            let mut distinct = false;
+            for _ in 0..64 {
+                let velocity = motion.next();
+                distinct |= velocity != center;
+                assert!((velocity[1] - 0.2).abs() <= 0.0172275 * 6.0);
+                for axis in [0, 2] {
+                    assert!((velocity[axis] - center[axis]).abs() <= 0.153365);
+                }
+            }
+            assert!(distinct);
+        }
+        let mut samples = [0.5, 0.75, 0.25, 0.0, 0.5, 0.25, 0.75].into_iter();
+        let actual = dispense_velocity([1.0, 0.0, 0.0], || samples.next().unwrap());
+        let deviation = 0.0172275 * 6.0 * 0.5;
+        assert_eq!(actual, [0.25 + deviation, 0.2 - deviation, -deviation]);
+    }
 
     #[test]
     fn released_scheduling_and_upgrade_limits_survive_restart() {
