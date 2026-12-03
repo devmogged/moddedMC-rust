@@ -417,6 +417,64 @@ impl AtomicGive {
     }
 }
 
+/// Owner-aware all-or-nothing give backed by the host's durable journal.
+#[derive(Clone, Copy)]
+pub struct DurableGive(&'static abi::AtomicGiveV2);
+
+pub fn require_durable_give() -> Result<DurableGive, InterfaceUnavailable> {
+    // SAFETY: the complete v2 table is required.
+    unsafe { crate::require_interface(abi::ATOMIC_GIVE, 2) }.map(DurableGive)
+}
+
+impl DurableGive {
+    /// Compare a registered archive's exact current bytes and replace them
+    /// with the debited image while inserting the entire stack. The caller
+    /// must account for the stack in the opaque archive format.
+    pub fn give_archive(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        stack: &[u8],
+        key: crate::saved_data::Key,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        let archive = abi::OutputArchiveEdit {
+            key: key.0,
+            expected_present: true,
+            expected: abi::Str::new(expected),
+            replacement: abi::Str::new(replacement),
+        };
+        // SAFETY: all handles and descriptor bytes are borrowed for the call.
+        unsafe { (self.0.give_archive)(world.raw(), player.raw(), abi::Str::new(stack), &archive) }
+    }
+
+    /// Compare and replace a native actor's exact opaque payload in the same
+    /// durable transaction as the player's inventory credit.
+    #[allow(clippy::too_many_arguments)]
+    pub fn give_actor(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        stack: &[u8],
+        actor: Entity<'_>,
+        uuid: &[u8; 16],
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        let payload = abi::ActorPayloadEdit {
+            expected: abi::Str::new(expected),
+            replacement: abi::Str::new(replacement),
+        };
+        // SAFETY: all handles and descriptor bytes are borrowed for the call.
+        unsafe {
+            (self.0.give_actor)(
+                world.raw(), player.raw(), abi::Str::new(stack), actor.raw(), uuid, &payload,
+            )
+        }
+    }
+}
+
 /// Physical inventory slot; 0..=35 are main, 36..=39 armor, 40 offhand.
 /// Armor requires compare_equipped.
 /// Expected and replacement are complete saved item stacks; empty bytes mean empty.
