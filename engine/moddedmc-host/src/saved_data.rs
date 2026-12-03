@@ -447,6 +447,17 @@ pub fn output_archive_key(handle: u64) -> Option<String> {
     transfer_key_name(handle)
 }
 
+pub fn pickup_archive_image(path: &Path, key: &str) -> Option<Vec<u8>> {
+    let mut all = saves();
+    let Loaded::Ready(save) = get_or_load(&mut all, path) else {
+        return None;
+    };
+    if !participant_available(&save.values, key) {
+        return None;
+    }
+    save.values.get(key).cloned()
+}
+
 fn decode(bytes: &[u8]) -> Result<HashMap<String, Vec<u8>>, String> {
     if bytes.len() > MAX_TOTAL_BYTES {
         return Err("saved data exceeds maximum file size".into());

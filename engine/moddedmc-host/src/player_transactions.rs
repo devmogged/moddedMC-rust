@@ -25,13 +25,22 @@ use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::position::BlockPos;
 use uuid::Uuid;
 
-static PICKUP: Mutex<Vec<abi::ItemPickupFn>> = Mutex::new(Vec::new());
+#[derive(Clone, Copy)]
+pub enum PickupHook {
+    Legacy(abi::ItemPickupFn),
+    Journaled(abi::JournaledItemPickupFn),
+}
+
+static PICKUP: Mutex<Vec<PickupHook>> = Mutex::new(Vec::new());
 static BLOCK_PICK: Mutex<Vec<abi::BlockPickFn>> = Mutex::new(Vec::new());
 
-pub static TRANSFER_HOOKS: abi::ItemTransferHooksV1 = abi::ItemTransferHooksV1 {
-    size: size_of::<abi::ItemTransferHooksV1>(),
-    on_pickup,
-    on_block_pick,
+pub static TRANSFER_HOOKS: abi::ItemTransferHooksV1Journaled = abi::ItemTransferHooksV1Journaled {
+    base: abi::ItemTransferHooksV1 {
+        size: size_of::<abi::ItemTransferHooksV1Journaled>(),
+        on_pickup,
+        on_block_pick,
+    },
+    on_journaled_pickup,
 };
 
 pub static ARCHIVE_TRANSFER: abi::ArchiveItemTransferV1 = abi::ArchiveItemTransferV1 {
@@ -946,7 +955,20 @@ unsafe extern "C" fn on_pickup(reg: abi::Reg, callback: abi::ItemPickupFn) -> i3
     if staging.item_pickup.is_some() {
         return abi::code::DUPLICATE_ID;
     }
-    staging.item_pickup = Some(callback);
+    staging.item_pickup = Some(PickupHook::Legacy(callback));
+    abi::code::OK
+}
+
+unsafe extern "C" fn on_journaled_pickup(
+    reg: abi::Reg,
+    callback: abi::JournaledItemPickupFn,
+) -> i32 {
+    // SAFETY: registration is borrowed during mod registration.
+    let staging = unsafe { crate::native::staging(reg) };
+    if staging.item_pickup.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    staging.item_pickup = Some(PickupHook::Journaled(callback));
     abi::code::OK
 }
 
@@ -960,7 +982,7 @@ unsafe extern "C" fn on_block_pick(reg: abi::Reg, callback: abi::BlockPickFn) ->
     abi::code::OK
 }
 
-pub fn register_transfer_hooks(pickup: Option<abi::ItemPickupFn>, pick: Option<abi::BlockPickFn>) {
+pub fn register_transfer_hooks(pickup: Option<PickupHook>, pick: Option<abi::BlockPickFn>) {
     if let Some(callback) = pickup {
         PICKUP
             .lock()
@@ -977,6 +999,140 @@ pub fn register_transfer_hooks(pickup: Option<abi::ItemPickupFn>, pick: Option<a
     }
 }
 
+fn pickup_stack_image(stack: &ItemStack) -> Option<Vec<u8>> {
+    Some(
+        pumpkin_nbt::Nbt::from(stack.to_nbt()?)
+            .write_canonical()
+            .to_vec(),
+    )
+}
+
+/// Both images are derived by the host; the callback supplies only a destination.
+pub fn journaled_pickup_transfer(
+    dimension: &str,
+    id: Uuid,
+    record: &NbtCompound,
+    owner: String,
+    expected: &[u8],
+    destination: &[u8],
+) -> Option<(Transfer, ItemStack)> {
+    let source = ItemStack::read_item_stack(record.get_compound("Item")?)?;
+    if source.is_empty() || pickup_stack_image(&source)?.as_slice() != expected {
+        return None;
+    }
+    debit_record(record, id, &source, ItemStack::EMPTY, false).ok()?;
+    let credit = if destination.is_empty() {
+        source.clone()
+    } else {
+        let mut existing = crate::stacks::read_stack(Str::new(destination))?;
+        if existing.is_empty()
+            || !existing.are_items_and_components_equal(&source)
+            || pickup_stack_image(&existing)?.as_slice() != destination
+        {
+            return None;
+        }
+        existing.set_count(existing.item_count.checked_add(source.item_count)?);
+        existing
+    };
+    if credit.item_count > credit.get_max_stack_size() {
+        return None;
+    }
+    let after = pickup_stack_image(&credit)?;
+    if after.len() > abi::MAX_STACK_BYTES {
+        return None;
+    }
+    Some((
+        Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![
+                TransferEdit {
+                    target: Target::Entity(id),
+                    before: Some(entity::encode(dimension, id, record)?),
+                    after: None,
+                },
+                TransferEdit {
+                    target: Target::Archive(owner),
+                    before: Some(destination.to_vec()),
+                    after: Some(after),
+                },
+            ],
+        },
+        source,
+    ))
+}
+
+fn journaled_pickup(
+    item: &pumpkin_core::entity::item::ItemEntity,
+    player: &Player,
+    key: u64,
+    expected: &[u8],
+) -> Option<()> {
+    let owner = saved_data::output_archive_key(key)?;
+    let base = item.get_entity();
+    let world = player.world();
+    let server = world.server.upgrade()?;
+    let root = &world.level.level_folder.root_folder;
+    let path = saved_data::world_save_path(&world);
+    let destination = saved_data::pickup_archive_image(&path, &owner)?;
+    let gate = world.try_entity_checkpoint()?;
+    let mutation = base.try_checkpoint_mutation()?;
+    let id = base.entity_uuid;
+    let pos = base.chunk_pos.load();
+    if base.is_removed()
+        || base.get_vehicle().is_some()
+        || item.get_pickup_delay() != 0
+        || !std::ptr::eq(world.as_ref(), base.world.load().as_ref())
+    {
+        return None;
+    }
+    for candidate in server
+        .worlds
+        .load()
+        .iter()
+        .filter(|candidate| candidate.level.level_folder.root_folder == *root)
+    {
+        let (live, dormant) = candidate.entity_uuid_locations(id)?;
+        if !dormant.is_empty()
+            || if std::ptr::eq(world.as_ref(), candidate.as_ref()) {
+                live.as_slice() != [pos]
+            } else {
+                !live.is_empty()
+            }
+        {
+            return None;
+        }
+    }
+    menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
+        .ok()?;
+    let record = world.checkpointed_entity_record(&gate, pos, id)?;
+    let dimension = menu_checkpoint::dimension_key(&world)?;
+    let (transfer, source) =
+        journaled_pickup_transfer(&dimension, id, &record, owner, expected, &destination)?;
+    let mut live = item.get_item_stack().try_lock().ok()?;
+    if pickup_stack_image(&live)?.as_slice() != expected {
+        return None;
+    }
+    let mut storage = LiveEntityStorage {
+        server: &server,
+        world: &world,
+        gate: &gate,
+        pos,
+        id,
+        dimension,
+    };
+    complete_archive(saved_data::commit_persisted_archive_transfer(
+        &path,
+        &transfer,
+        &mut storage,
+    ))?;
+    *live = ItemStack::EMPTY.clone();
+    drop(live);
+    drop(mutation);
+    item.finish_transfer_pickup(player, &source, 0);
+    drop(gate);
+    Some(())
+}
+
 fn dispatch_pickup(
     item: &pumpkin_core::entity::item::ItemEntity,
     player: &std::sync::Arc<pumpkin_core::entity::player::Player>,
@@ -986,7 +1142,8 @@ fn dispatch_pickup(
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone();
     let world = player.world();
-    let player: &dyn EntityBase = player.as_ref();
+    let live_player = player.as_ref();
+    let player: &dyn EntityBase = live_player;
     let entity: &dyn EntityBase = item;
     for callback in callbacks {
         let Some(nbt) = item
@@ -998,15 +1155,31 @@ fn dispatch_pickup(
             return false;
         };
         let bytes = pumpkin_nbt::Nbt::from(nbt).write_canonical();
-        // SAFETY: all borrowed handles and stack bytes remain live during dispatch.
-        if unsafe {
-            callback(
-                std::sync::Arc::as_ptr(&world).cast(),
-                (&raw const player).cast(),
-                (&raw const entity).cast(),
-                Str::new(&bytes),
-            )
-        } {
+        let handled = match callback {
+            PickupHook::Legacy(callback) => {
+                // SAFETY: all borrowed handles and stack bytes remain live during dispatch.
+                unsafe {
+                    callback(
+                        std::sync::Arc::as_ptr(&world).cast(),
+                        (&raw const player).cast(),
+                        (&raw const entity).cast(),
+                        Str::new(&bytes),
+                    )
+                }
+            }
+            PickupHook::Journaled(callback) => {
+                // SAFETY: borrowed handles and stack bytes remain live during dispatch.
+                let key = unsafe {
+                    callback(
+                        std::sync::Arc::as_ptr(&world).cast(),
+                        (&raw const player).cast(),
+                        Str::new(&bytes),
+                    )
+                };
+                key != 0 && journaled_pickup(item, live_player, key, &bytes).is_some()
+            }
+        };
+        if handled {
             return true;
         }
         // A committed debit must not fall through to vanilla even if a mod
