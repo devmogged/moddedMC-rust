@@ -387,14 +387,28 @@ pub(super) fn crash_imprint(world: World<'_>, position: [f64; 3]) {
 
 /// Final fire placement runs after the impact effects have sampled the ground.
 pub(super) fn crash_ignite(world: World<'_>, position: [f64; 3]) {
-    if !griefing(world) {
+    crash_fire_positions(
+        position,
+        griefing(world) && crate::config::gameplay("fireDragonBlockIgnitionEnabled"),
+        || unit_random() as f32,
+        |pos| ignite(world, pos, false),
+    );
+}
+
+fn crash_fire_positions(
+    position: [f64; 3],
+    allowed: bool,
+    mut sample: impl FnMut() -> f32,
+    mut place: impl FnMut(Pos),
+) {
+    if !allowed {
         return;
     }
     let center = cell(position);
     for dx in -3..=3 {
         for dz in -3..=3 {
-            if unit_random() <= 0.45 {
-                ignite(world, offset(center, dx, 0, dz), false);
+            if sample() <= 0.45_f32 {
+                place(offset(center, dx, 0, dz));
             }
         }
     }
@@ -403,6 +417,33 @@ pub(super) fn crash_ignite(world: World<'_>, position: [f64; 3]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn crash_fire_samples_only_when_allowed_and_uses_impact_floor() {
+        crash_fire_positions(
+            [0.0; 3],
+            false,
+            || panic!("sampled disabled fire"),
+            |_| panic!("placed disabled fire"),
+        );
+        let mut samples = 0;
+        let mut placed = Vec::new();
+        crash_fire_positions(
+            [-0.5, 7.9, 2.1],
+            true,
+            || {
+                samples += 1;
+                if samples == 1 || samples == 49 {
+                    0.45
+                } else {
+                    0.46
+                }
+            },
+            |p| placed.push((p.x, p.y, p.z)),
+        );
+        assert_eq!(samples, 49);
+        assert_eq!(placed, [(-4, 7, -1), (2, 7, 5)]);
+    }
 
     #[test]
     fn aura_ignition_samples_follow_the_actual_body_center() {
