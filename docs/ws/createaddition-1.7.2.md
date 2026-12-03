@@ -1102,3 +1102,27 @@ and the three negative checks persisted across restart. Same packages and
 server as the tagged fuel regression; log `run/ca-release-loot-v1/scenario.log`.
 This tests registered loot execution and inventory persistence, not actual
 mining duration, explosion probability or every tool enchantment.
+
+Ordinary recipe acceptance: `ws4-createaddition-ordinary-crafting.txt`
+passed every unconditional released ordinary crafting recipe (14 shaped,
+10 shapeless), using actual survival crafting-table clicks rather than
+granting the output. Exact output counts and consumption of each ingredient
+were checked, with the last output in each group of six retained across four
+restarts. The Immersive Engineering fabric sail and ComputerCraft digital
+adapter recipes are dependency-gated exclusions. The test uses representative
+registered ingredients for tag slots, not every possible member of each tag.
+Same Create/Additions packages and shared server as the preceding loot test;
+log `run/ca-ordinary-crafting-v1/scenario.log`. No new states.
+
+Standalone Tesla charging acceptance: all 52 unconditional released recipes
+passed simultaneously on separate depots/coils: 18 Create roof deoxidations,
+27 vanilla copper deoxidations, six electrum conversions and Channeling I.
+Each coil was seeded with exactly the released FE cost; each returned one
+correct output and zero remaining energy, including the enchanted book's
+stored enchantment. All output IDs/counts, energy balances and the book
+enchantment persisted across restart. The fixture increases only coil
+capacity to 1000000 FE to admit the released expensive recipes; rates are
+unchanged. The conditional AE2 certus recipe is not exercised. Same packages
+and shared server as the preceding loot test; log
+`run/ca-all-charging-v1/scenario.log`. This checks cost, result and persistence,
+not exact processing latency or graphical feedback. No new states.

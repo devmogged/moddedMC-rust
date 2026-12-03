@@ -1,0 +1,878 @@
+# All 24 unconditional released ordinary recipes. Actual survival crafting-table clicks.
+# One item per input slot, so unstackable ingredients (e.g. two capacitors) stay distinct.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2319.5 101 2317.5
+await-cmd 30 Test passed && execute if loaded 2316 99 2316 if loaded 2324 104 2324
+cmd fill 2316 99 2316 2324 99 2324 minecraft:stone
+cmd fill 2316 100 2316 2324 104 2324 minecraft:air
+cmd setblock 2319 100 2319 minecraft:crafting_table
+cmd tp tester 2319.5 100 2317.5
+cmd gamemode survival tester
+# crafting/barbed_wire
+cmd clear tester
+cmd item replace entity tester hotbar.0 with createaddition:iron_wire 1
+cmd item replace entity tester hotbar.1 with createaddition:iron_wire 1
+cmd item replace entity tester hotbar.2 with createaddition:iron_wire 1
+cmd item replace entity tester hotbar.3 with createaddition:iron_wire 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 6 left
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 8 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 2 matching item && clear tester createaddition:barbed_wire 0
+await-cmd 5 No items were found && clear tester createaddition:iron_wire 0
+# crafting/biomass_pallet_block
+cmd clear tester
+cmd item replace entity tester hotbar.0 with createaddition:biomass_pellet 1
+cmd item replace entity tester hotbar.1 with createaddition:biomass_pellet 1
+cmd item replace entity tester hotbar.2 with createaddition:biomass_pellet 1
+cmd item replace entity tester hotbar.3 with createaddition:biomass_pellet 1
+cmd item replace entity tester hotbar.4 with createaddition:biomass_pellet 1
+cmd item replace entity tester hotbar.5 with createaddition:biomass_pellet 1
+cmd item replace entity tester hotbar.6 with createaddition:biomass_pellet 1
+cmd item replace entity tester hotbar.7 with createaddition:biomass_pellet 1
+cmd item replace entity tester hotbar.8 with createaddition:biomass_pellet 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 3 left
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 41 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+bot inventory-click 42 left
+wait 0.2
+bot inventory-click 6 left
+wait 0.2
+bot inventory-click 43 left
+wait 0.2
+bot inventory-click 7 left
+wait 0.2
+bot inventory-click 44 left
+wait 0.2
+bot inventory-click 8 left
+wait 0.2
+bot inventory-click 45 left
+wait 0.2
+bot inventory-click 9 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester createaddition:biomass_pellet_block 0
+await-cmd 5 No items were found && clear tester createaddition:biomass_pellet 0
+# crafting/biomass_pellet_from_biomass_pallet_block
+cmd clear tester
+cmd item replace entity tester hotbar.0 with createaddition:biomass_pellet_block 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 9 matching item && clear tester createaddition:biomass_pellet 0
+await-cmd 5 No items were found && clear tester createaddition:biomass_pellet_block 0
+# crafting/capacitor_1
+cmd clear tester
+cmd item replace entity tester hotbar.0 with createaddition:zinc_sheet 1
+cmd item replace entity tester hotbar.1 with create:copper_sheet 1
+cmd item replace entity tester hotbar.2 with minecraft:redstone_torch 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 7 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester createaddition:capacitor 0
+await-cmd 5 No items were found && clear tester createaddition:zinc_sheet 0
+await-cmd 5 No items were found && clear tester create:copper_sheet 0
+await-cmd 5 No items were found && clear tester minecraft:redstone_torch 0
+# crafting/capacitor_2
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:copper_sheet 1
+cmd item replace entity tester hotbar.1 with createaddition:zinc_sheet 1
+cmd item replace entity tester hotbar.2 with minecraft:redstone_torch 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 7 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester createaddition:capacitor 0
+await-cmd 5 No items were found && clear tester create:copper_sheet 0
+await-cmd 5 No items were found && clear tester createaddition:zinc_sheet 0
+await-cmd 5 No items were found && clear tester minecraft:redstone_torch 0
+# crafting/connector
+cmd clear tester
+cmd item replace entity tester hotbar.0 with createaddition:copper_rod 1
+cmd item replace entity tester hotbar.1 with create:andesite_alloy 1
+cmd item replace entity tester hotbar.2 with minecraft:slime_ball 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 3 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 3 matching item && clear tester createaddition:connector 0
+await-cmd 5 No items were found && clear tester createaddition:copper_rod 0
+await-cmd 5 No items were found && clear tester create:andesite_alloy 0
+await-cmd 5 No items were found && clear tester minecraft:slime_ball 0
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+await-cmd 5 Found 3 matching item && clear tester createaddition:connector 0
+# crafting/copper_spool
+cmd clear tester
+cmd item replace entity tester hotbar.0 with createaddition:copper_wire 1
+cmd item replace entity tester hotbar.1 with createaddition:copper_wire 1
+cmd item replace entity tester hotbar.2 with createaddition:spool 1
+cmd item replace entity tester hotbar.3 with createaddition:copper_wire 1
+cmd item replace entity tester hotbar.4 with createaddition:copper_wire 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 6 left
+wait 0.2
+bot inventory-click 41 left
+wait 0.2
+bot inventory-click 8 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester createaddition:copper_spool 0
+await-cmd 5 No items were found && clear tester createaddition:copper_wire 0
+await-cmd 5 No items were found && clear tester createaddition:spool 0
+# crafting/diamond_grit_sandpaper
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:paper 1
+cmd item replace entity tester hotbar.1 with createaddition:diamond_grit 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester createaddition:diamond_grit_sandpaper 0
+await-cmd 5 No items were found && clear tester minecraft:paper 0
+await-cmd 5 No items were found && clear tester createaddition:diamond_grit 0
+# crafting/electrum_amulet
+cmd clear tester
+cmd item replace entity tester hotbar.0 with createaddition:electrum_wire 1
+cmd item replace entity tester hotbar.1 with createaddition:electrum_wire 1
+cmd item replace entity tester hotbar.2 with createaddition:electrum_ingot 1
+cmd item replace entity tester hotbar.3 with createaddition:zinc_sheet 1
+cmd item replace entity tester hotbar.4 with createaddition:electrum_wire 1
+cmd item replace entity tester hotbar.5 with createaddition:diamond_grit 1
+cmd item replace entity tester hotbar.6 with createaddition:electrum_ingot 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 3 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+bot inventory-click 41 left
+wait 0.2
+bot inventory-click 6 left
+wait 0.2
+bot inventory-click 42 left
+wait 0.2
+bot inventory-click 7 left
+wait 0.2
+bot inventory-click 43 left
+wait 0.2
+bot inventory-click 8 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester createaddition:electrum_amulet 0
+await-cmd 5 No items were found && clear tester createaddition:electrum_wire 0
+await-cmd 5 No items were found && clear tester createaddition:electrum_ingot 0
+await-cmd 5 No items were found && clear tester createaddition:zinc_sheet 0
+await-cmd 5 No items were found && clear tester createaddition:diamond_grit 0
+# crafting/electrum_block
+cmd clear tester
+cmd item replace entity tester hotbar.0 with createaddition:electrum_ingot 1
+cmd item replace entity tester hotbar.1 with createaddition:electrum_ingot 1
+cmd item replace entity tester hotbar.2 with createaddition:electrum_ingot 1
+cmd item replace entity tester hotbar.3 with createaddition:electrum_ingot 1
+cmd item replace entity tester hotbar.4 with createaddition:electrum_ingot 1
+cmd item replace entity tester hotbar.5 with createaddition:electrum_ingot 1
+cmd item replace entity tester hotbar.6 with createaddition:electrum_ingot 1
+cmd item replace entity tester hotbar.7 with createaddition:electrum_ingot 1
+cmd item replace entity tester hotbar.8 with createaddition:electrum_ingot 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 3 left
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 41 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+bot inventory-click 42 left
+wait 0.2
+bot inventory-click 6 left
+wait 0.2
+bot inventory-click 43 left
+wait 0.2
+bot inventory-click 7 left
+wait 0.2
+bot inventory-click 44 left
+wait 0.2
+bot inventory-click 8 left
+wait 0.2
+bot inventory-click 45 left
+wait 0.2
+bot inventory-click 9 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester createaddition:electrum_block 0
+await-cmd 5 No items were found && clear tester createaddition:electrum_ingot 0
+# crafting/electrum_ingot_from_electrum_block
+cmd clear tester
+cmd item replace entity tester hotbar.0 with createaddition:electrum_block 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 9 matching item && clear tester createaddition:electrum_ingot 0
+await-cmd 5 No items were found && clear tester createaddition:electrum_block 0
+# crafting/electrum_ingot_from_nugget
+cmd clear tester
+cmd item replace entity tester hotbar.0 with createaddition:electrum_nugget 1
+cmd item replace entity tester hotbar.1 with createaddition:electrum_nugget 1
+cmd item replace entity tester hotbar.2 with createaddition:electrum_nugget 1
+cmd item replace entity tester hotbar.3 with createaddition:electrum_nugget 1
+cmd item replace entity tester hotbar.4 with createaddition:electrum_nugget 1
+cmd item replace entity tester hotbar.5 with createaddition:electrum_nugget 1
+cmd item replace entity tester hotbar.6 with createaddition:electrum_nugget 1
+cmd item replace entity tester hotbar.7 with createaddition:electrum_nugget 1
+cmd item replace entity tester hotbar.8 with createaddition:electrum_nugget 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 3 left
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 41 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+bot inventory-click 42 left
+wait 0.2
+bot inventory-click 6 left
+wait 0.2
+bot inventory-click 43 left
+wait 0.2
+bot inventory-click 7 left
+wait 0.2
+bot inventory-click 44 left
+wait 0.2
+bot inventory-click 8 left
+wait 0.2
+bot inventory-click 45 left
+wait 0.2
+bot inventory-click 9 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester createaddition:electrum_ingot 0
+await-cmd 5 No items were found && clear tester createaddition:electrum_nugget 0
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+await-cmd 5 Found 1 matching item && clear tester createaddition:electrum_ingot 0
+# crafting/electrum_nugget
+cmd clear tester
+cmd item replace entity tester hotbar.0 with createaddition:electrum_ingot 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 9 matching item && clear tester createaddition:electrum_nugget 0
+await-cmd 5 No items were found && clear tester createaddition:electrum_ingot 0
+# crafting/electrum_spool
+cmd clear tester
+cmd item replace entity tester hotbar.0 with createaddition:electrum_wire 1
+cmd item replace entity tester hotbar.1 with createaddition:electrum_wire 1
+cmd item replace entity tester hotbar.2 with createaddition:spool 1
+cmd item replace entity tester hotbar.3 with createaddition:electrum_wire 1
+cmd item replace entity tester hotbar.4 with createaddition:electrum_wire 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 6 left
+wait 0.2
+bot inventory-click 41 left
+wait 0.2
+bot inventory-click 8 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester createaddition:electrum_spool 0
+await-cmd 5 No items were found && clear tester createaddition:electrum_wire 0
+await-cmd 5 No items were found && clear tester createaddition:spool 0
+# crafting/festive_spool
+cmd clear tester
+cmd item replace entity tester hotbar.0 with createaddition:copper_spool 1
+cmd item replace entity tester hotbar.1 with minecraft:redstone 1
+cmd item replace entity tester hotbar.2 with createaddition:biomass 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 3 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester createaddition:festive_spool 0
+await-cmd 5 No items were found && clear tester createaddition:copper_spool 0
+await-cmd 5 No items were found && clear tester minecraft:redstone 0
+await-cmd 5 No items were found && clear tester createaddition:biomass 0
+# crafting/gold_spool
+cmd clear tester
+cmd item replace entity tester hotbar.0 with createaddition:gold_wire 1
+cmd item replace entity tester hotbar.1 with createaddition:gold_wire 1
+cmd item replace entity tester hotbar.2 with createaddition:spool 1
+cmd item replace entity tester hotbar.3 with createaddition:gold_wire 1
+cmd item replace entity tester hotbar.4 with createaddition:gold_wire 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 6 left
+wait 0.2
+bot inventory-click 41 left
+wait 0.2
+bot inventory-click 8 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester createaddition:gold_spool 0
+await-cmd 5 No items were found && clear tester createaddition:gold_wire 0
+await-cmd 5 No items were found && clear tester createaddition:spool 0
+# crafting/large_connector
+cmd clear tester
+cmd item replace entity tester hotbar.0 with createaddition:gold_rod 1
+cmd item replace entity tester hotbar.1 with create:andesite_alloy 1
+cmd item replace entity tester hotbar.2 with create:andesite_alloy 1
+cmd item replace entity tester hotbar.3 with minecraft:slime_ball 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 3 left
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 2 matching item && clear tester createaddition:large_connector 0
+await-cmd 5 No items were found && clear tester createaddition:gold_rod 0
+await-cmd 5 No items were found && clear tester create:andesite_alloy 0
+await-cmd 5 No items were found && clear tester minecraft:slime_ball 0
+# crafting/modular_accumulator
+cmd clear tester
+cmd item replace entity tester hotbar.0 with createaddition:copper_rod 1
+cmd item replace entity tester hotbar.1 with createaddition:capacitor 1
+cmd item replace entity tester hotbar.2 with create:brass_casing 1
+cmd item replace entity tester hotbar.3 with createaddition:capacitor 1
+cmd item replace entity tester hotbar.4 with createaddition:electrum_wire 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 6 left
+wait 0.2
+bot inventory-click 41 left
+wait 0.2
+bot inventory-click 8 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester createaddition:modular_accumulator 0
+await-cmd 5 No items were found && clear tester createaddition:copper_rod 0
+await-cmd 5 No items were found && clear tester createaddition:capacitor 0
+await-cmd 5 No items were found && clear tester create:brass_casing 0
+await-cmd 5 No items were found && clear tester createaddition:electrum_wire 0
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+await-cmd 5 Found 1 matching item && clear tester createaddition:modular_accumulator 0
+# crafting/portable_energy_interface
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:brass_casing 1
+cmd item replace entity tester hotbar.1 with create:chute 1
+cmd item replace entity tester hotbar.2 with createaddition:copper_spool 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 3 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester createaddition:portable_energy_interface 0
+await-cmd 5 No items were found && clear tester create:brass_casing 0
+await-cmd 5 No items were found && clear tester create:chute 0
+await-cmd 5 No items were found && clear tester createaddition:copper_spool 0
+# crafting/redstone_relay
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:redstone 1
+cmd item replace entity tester hotbar.1 with createaddition:connector 1
+cmd item replace entity tester hotbar.2 with create:electron_tube 1
+cmd item replace entity tester hotbar.3 with createaddition:connector 1
+cmd item replace entity tester hotbar.4 with minecraft:stone 1
+cmd item replace entity tester hotbar.5 with minecraft:stone 1
+cmd item replace entity tester hotbar.6 with minecraft:stone 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 6 left
+wait 0.2
+bot inventory-click 41 left
+wait 0.2
+bot inventory-click 7 left
+wait 0.2
+bot inventory-click 42 left
+wait 0.2
+bot inventory-click 8 left
+wait 0.2
+bot inventory-click 43 left
+wait 0.2
+bot inventory-click 9 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester createaddition:redstone_relay 0
+await-cmd 5 No items were found && clear tester minecraft:redstone 0
+await-cmd 5 No items were found && clear tester createaddition:connector 0
+await-cmd 5 No items were found && clear tester create:electron_tube 0
+await-cmd 5 No items were found && clear tester minecraft:stone 0
+# crafting/rolling_mill
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:iron_sheet 1
+cmd item replace entity tester hotbar.1 with create:shaft 1
+cmd item replace entity tester hotbar.2 with create:iron_sheet 1
+cmd item replace entity tester hotbar.3 with create:andesite_alloy 1
+cmd item replace entity tester hotbar.4 with create:shaft 1
+cmd item replace entity tester hotbar.5 with create:andesite_alloy 1
+cmd item replace entity tester hotbar.6 with create:andesite_alloy 1
+cmd item replace entity tester hotbar.7 with create:andesite_casing 1
+cmd item replace entity tester hotbar.8 with create:andesite_alloy 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 3 left
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 41 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+bot inventory-click 42 left
+wait 0.2
+bot inventory-click 6 left
+wait 0.2
+bot inventory-click 43 left
+wait 0.2
+bot inventory-click 7 left
+wait 0.2
+bot inventory-click 44 left
+wait 0.2
+bot inventory-click 8 left
+wait 0.2
+bot inventory-click 45 left
+wait 0.2
+bot inventory-click 9 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester createaddition:rolling_mill 0
+await-cmd 5 No items were found && clear tester create:iron_sheet 0
+await-cmd 5 No items were found && clear tester create:shaft 0
+await-cmd 5 No items were found && clear tester create:andesite_alloy 0
+await-cmd 5 No items were found && clear tester create:andesite_casing 0
+# crafting/servo_motor
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:mechanical_bearing 1
+cmd item replace entity tester hotbar.1 with createaddition:electric_motor 1
+cmd item replace entity tester hotbar.2 with create:electron_tube 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 3 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester createaddition:servo_motor 0
+await-cmd 5 No items were found && clear tester create:mechanical_bearing 0
+await-cmd 5 No items were found && clear tester createaddition:electric_motor 0
+await-cmd 5 No items were found && clear tester create:electron_tube 0
+# crafting/small_light_connector
+cmd clear tester
+cmd item replace entity tester hotbar.0 with createaddition:iron_wire 1
+cmd item replace entity tester hotbar.1 with minecraft:glass 1
+cmd item replace entity tester hotbar.2 with createaddition:connector 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 3 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester createaddition:small_light_connector 0
+await-cmd 5 No items were found && clear tester createaddition:iron_wire 0
+await-cmd 5 No items were found && clear tester minecraft:glass 0
+await-cmd 5 No items were found && clear tester createaddition:connector 0
+# crafting/spool
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:iron_sheet 1
+cmd item replace entity tester hotbar.1 with createaddition:iron_rod 1
+cmd item replace entity tester hotbar.2 with create:iron_sheet 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 7 left
+wait 0.2
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 24 matching item && clear tester createaddition:spool 0
+await-cmd 5 No items were found && clear tester create:iron_sheet 0
+await-cmd 5 No items were found && clear tester createaddition:iron_rod 0
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+await-cmd 5 Found 24 matching item && clear tester createaddition:spool 0
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop
