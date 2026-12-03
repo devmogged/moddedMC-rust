@@ -48,18 +48,27 @@ fn check(tag: u64, world: World<'_>, entity: Entity<'_>) -> Option<bool> {
     }
     let first = crafting.match_placement(world, 3, 3, &grid)?;
     let choices = crafting.enumerate_recipes(world, 3, 3, &grid, 64)?;
-    let choice = choices
-        .matches
-        .into_iter()
-        .find(|r| r.id.as_deref() == Some("placement_test:02_selected"))?;
+    let expected_alternatives = |id: &str| match id {
+        "placement_test:01_first" => Some(["minecraft:diamond", "minecraft:emerald"]),
+        "placement_test:02_selected" => Some(["minecraft:diamond", "minecraft:coal"]),
+        _ => None,
+    };
+    // Filesystem recipe enumeration order is not specified. Require the actual
+    // non-first choice, whichever of the two fixture definitions it is.
+    if choices.truncated || choices.matches.len() != 2 || choices.matches[0].id != first.recipe.id {
+        return Some(false);
+    }
+    let choice = choices.matches.into_iter().nth(1)?;
+    let first_alternatives = expected_alternatives(first.recipe.id.as_deref()?)?;
+    let chosen_alternatives = expected_alternatives(choice.id.as_deref()?)?;
     let placement = crafting.match_selected_placement(world, 3, 3, &grid, &choice)?;
     let remainder: std::collections::HashMap<String, fastnbt::Value> =
         fastnbt::from_bytes(placement.cells[8].remainder.as_deref()?).ok()?;
-    let passed = first.recipe.id.as_deref() == Some("placement_test:01_first")
-        && first.cells[4].alternatives == ["minecraft:diamond", "minecraft:emerald"]
+    let passed = first.recipe.id != choice.id
+        && first.cells[4].alternatives == first_alternatives
         && placement.recipe.id == choice.id
         && placement.recipe.result == choice.result
-        && placement.cells[4].alternatives == ["minecraft:diamond", "minecraft:coal"]
+        && placement.cells[4].alternatives == chosen_alternatives
         && placement.cells[8].alternatives == ["minecraft:milk_bucket"]
         && remainder.get("id") == Some(&fastnbt::Value::String("minecraft:bucket".into()))
         && placement.cells.iter().enumerate().all(|(i, cell)| {
