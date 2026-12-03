@@ -26,6 +26,19 @@ reports, screenshots and reference goldens in ignored directories. The first
 five scenarios require the actual client and its observations; the older
 headless scenarios remain useful server-side checks only.
 
+The subject-only command confirmed by part B is:
+
+```powershell
+moddedmc-harness client tests/client/pack/quark-join.txt --subject <pack-dev.exe> --subject-mods <quark-only-directory> --json
+```
+
+Use the same command with each scenario and its own subject mod directory.
+The runner uses the offline name `TestClient`. `client-step` advances the
+server concurrently with the requested client operation; `assert_result`
+checks the last wire observation (successive assertions retain that result).
+`timeout_ms` is runner metadata, not a command argument. The command and
+all scenarios still need execution against the merged runner.
+
 ## Model regression fixture (Windows x64)
 
 The test crate under `fixtures/model-probe` is independent of production mod
