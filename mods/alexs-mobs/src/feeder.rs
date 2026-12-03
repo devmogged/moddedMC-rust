@@ -190,6 +190,7 @@ fn track_feeders(world: World<'_>, now: u64, events: &[ContentEvent]) {
     super::pack3_capuchin_combat::tick_flights(world);
     super::guster::tick_shots(world);
     super::pack6_weapons::tick(world);
+    super::tendon_whip::tick_players(world);
     super::pack3_peel::check_support(world, events);
     super::cachalot_whale::tick_beached_spawner(world, now);
     let (Some(dimension), Ok(content)) = (world.dimension_id(), content::require()) else {

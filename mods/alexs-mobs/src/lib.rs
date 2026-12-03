@@ -102,6 +102,7 @@ mod straddlite;
 mod stradpole;
 mod sugar_glider;
 mod tasmanian_devil;
+mod tendon_whip;
 mod terrapin;
 mod tiger;
 mod toucan;
@@ -1281,6 +1282,7 @@ impl Mod for AlexsMobs {
         pack6k_items::register(reg)?;
         pack6m_blocks::register(reg)?;
         skunk_spray::register(reg)?;
+        tendon_whip::register(reg)?;
         pack6f_blocks::register(reg)?;
         sculk_boomer::register(reg)?;
         rainbow_glass::register(reg)?;
