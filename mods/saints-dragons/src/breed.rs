@@ -10,7 +10,7 @@ use moddedmc_api::{
     Pos,
     abi::EntityBody,
     content::World,
-    entities::{Entity, EntityChange, SET_MOTION},
+    entities::{ENTITY_ALIVE, ENTITY_FLYING, Entity, EntityChange, SET_MOTION},
     interaction::{UseMob, UseResult},
     mob_ai::goal_phase,
     tick_count,
@@ -291,30 +291,46 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
 
 /// `breedingAllowed` and the age half of `canMate`.
 fn ready(world: World<'_>, mob: Entity<'_>, breeder: &Breeder) -> bool {
+    let wet = mob.water_contact().map_or_else(
+        || position(mob).is_some_and(|at| crate::eggs::water_at(world, block(at))),
+        |(water, _, _)| water,
+    );
     crate::config::gameplay("dragonBreedingEnabled")
         && taming::is_tamed(mob)
+        && mob.flags() & ENTITY_ALIVE != 0
         && !crate::eggs::is_juvenile(mob)
-        && (breeder.name != "volitans"
-            || (position(mob).is_some_and(|at| crate::eggs::water_at(world, block(at)))
+        && breeding_medium(
+            breeder.name,
+            wet,
+            breeder.name == "volitans" && crate::combat_volitans::is_burrowing(mob),
+            breeder.name == "volitans" && crate::roost::sleep_clip(mob.id()).is_some(),
+            breeder.name == "volitans"
                 && MOBS
                     .get()
-                    .is_some_and(|mobs| mobs.passengers(mob).is_empty())))
-        && MOBS
-            .get()
-            .and_then(|mobs| mobs.health(mob))
-            .is_some_and(|(health, max)| breeding_health(breeder.name, health, max))
+                    .is_some_and(|mobs| !mobs.passengers(mob).is_empty()),
+        )
         && {
             let state = Breeding::load(mob);
             state.love > 0 && state.cooldown == 0
         }
 }
 
-fn breeding_health(name: &str, health: f32, max: f32) -> bool {
-    health > 0.0
-        && (!matches!(
-            name,
-            "volitans" | "ignivorus" | "varasuchus" | "stegonaut" | "raevyx"
-        ) || health >= max)
+/// DragonBreedBehaviour.java:205-214 and DragonEntity.java:798-816 do not
+/// invoke the species' canBreed() health predicate. The two overrides differ
+/// only in medium/locks (VolitansUnderwaterBreedBehaviour.java:65-75,
+/// NulljawBreedBehaviour.java:28-34).
+fn breeding_medium(name: &str, wet: bool, burrowing: bool, sleeping: bool, mounted: bool) -> bool {
+    match name {
+        "nulljaw" => true,
+        "volitans" => wet && !burrowing && !sleeping && !mounted,
+        _ => !wet,
+    }
+}
+
+fn aerial(mob: Entity<'_>) -> bool {
+    mob.flags() & ENTITY_FLYING != 0
+        || crate::flight::active(mob.id())
+        || crate::rider_flight::airborne(mob.id(), tick_count())
 }
 
 fn position(mob: Entity<'_>) -> Option<[f64; 3]> {
@@ -524,7 +540,12 @@ fn tick(world: World<'_>, mob: Entity<'_>, breeder: &Breeder, now: u64) {
     }
     if close && now >= court.egg_at {
         entities.with_entity(world, court.partner, |partner| {
-            lay(world, mob, partner, breeder)
+            // DragonBreedBehaviour.java:216-224 rejects aerial egg laying;
+            // the underwater/live-birth behaviours override that requirement.
+            if matches!(breeder.name, "volitans" | "nulljaw") || (!aerial(mob) && !aerial(partner))
+            {
+                lay(world, mob, partner, breeder);
+            }
         });
     }
 }
@@ -659,28 +680,27 @@ mod tests {
     }
 
     #[test]
-    fn volitans_requires_full_health_to_breed() {
-        assert!(!breeding_health("volitans", 159.0, 160.0));
-        assert!(breeding_health("volitans", 160.0, 160.0));
-        assert!(breeding_health("nulljaw", 159.0, 160.0));
-        assert!(!breeding_health("ignivorus", 159.9, 160.0));
-        assert!(breeding_health("ignivorus", 160.0, 160.0));
-        assert!(!breeding_health("varasuchus", 159.9, 160.0));
-        assert!(breeding_health("varasuchus", 160.0, 160.0));
-        assert!(!breeding_health("volitans", 0.0, 160.0));
-    }
-
-    #[test]
-    fn stegonaut_requires_full_health_to_breed() {
-        assert!(!breeding_health("stegonaut", 99.0, 100.0));
-        assert!(breeding_health("stegonaut", 100.0, 100.0));
-        assert!(!breeding_health("stegonaut", 0.0, 100.0));
-    }
-
-    #[test]
-    fn raevyx_requires_full_health_to_breed() {
-        assert!(!breeding_health("raevyx", 99.9, 100.0));
-        assert!(breeding_health("raevyx", 100.0, 100.0));
+    fn breeding_medium_and_locks_match_the_actual_brain_predicates() {
+        // DragonBreedBehaviour.java:205-214, VolitansUnderwaterBreedBehaviour.java:65-75,
+        // NulljawBreedBehaviour.java:28-34. Species canBreed() is not called here.
+        for name in [
+            "raevyx",
+            "stegonaut",
+            "ignivorus",
+            "varasuchus",
+            "cindervane",
+            "atroxiia",
+        ] {
+            assert!(breeding_medium(name, false, false, false, false));
+            assert!(!breeding_medium(name, true, false, false, false));
+        }
+        assert!(breeding_medium("nulljaw", true, false, false, false));
+        assert!(breeding_medium("nulljaw", false, false, false, false));
+        assert!(breeding_medium("volitans", true, false, false, false));
+        assert!(!breeding_medium("volitans", false, false, false, false));
+        assert!(!breeding_medium("volitans", true, true, false, false));
+        assert!(!breeding_medium("volitans", true, false, true, false));
+        assert!(!breeding_medium("volitans", true, false, false, true));
     }
 
     #[test]
