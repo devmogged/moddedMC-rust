@@ -5,7 +5,7 @@
 //!   break <x> <y> <z>      start digging the block (instant in Creative)
 //!   click <action-id>      press a dialog button whose action is a custom click
 //!   click-match <prefix> <suffix>  press the unique matching action in the latest dialog
-//!   use-display <x> <y> <z> [block state]  use a block display via the companion channel
+//!   use-display <x> <y> <z> [state | offset <dx> <dy> <dz>]  use a block display via the companion channel
 //!   action <id> <pressed|held|released>  send a companion semantic action
 //!   rig-bone <name> <x> <y> <z> [count]  report a mounted rig's world-space bone
 //!   bytes                 report cumulative TCP payload bytes with `MODDEDMC_BOT_BENCH` set

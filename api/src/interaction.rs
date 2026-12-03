@@ -322,6 +322,7 @@ pub enum InteractionExtension {
     Bonemeal,
     /// Global player start-dig and direct attack observers.
     PreActions,
+    HandBlockTransaction,
 }
 
 /// Called before vanilla block growth; a true result handles the application.
@@ -851,6 +852,43 @@ unsafe extern "C" fn use_block(
 }
 
 impl UseBlock<'_> {
+    /// Atomically exchange the actual held stack and the clicked custom block entity.
+    /// Both complete preimages must match and both replacements must change.
+    /// Empty stack bytes mean an empty hand. The mod owns item accounting in entity NBT.
+    /// On success the host mirrors the committed hand; do not separately write either participant.
+    /// Returns false for an older host, stale inputs or a callback without a physical hand.
+    pub fn compare_hand_block(
+        &self,
+        expected_hand: &[u8],
+        replacement_hand: &[u8],
+        expected_entity: &crate::content::EntitySnapshot,
+        replacement_entity: &[u8],
+    ) -> bool {
+        if !self.with_item
+            || self.api.size
+                < std::mem::offset_of!(abi::InteractionV1, compare_hand_block) + size_of::<usize>()
+        {
+            return false;
+        }
+        let cell = abi::ContentEntityEdit {
+            position: self.position,
+            state: expected_entity.state,
+            incarnation: expected_entity.incarnation,
+            expected: abi::Str::new(&expected_entity.nbt),
+            replacement: abi::Str::new(replacement_entity),
+        };
+        // SAFETY: the appended field is size checked and all arguments are borrowed for this call.
+        unsafe {
+            ((&raw const (*self.api.ptr).compare_hand_block).read())(
+                self.raw_player,
+                self.stack.raw,
+                abi::Str::new(expected_hand),
+                abi::Str::new(replacement_hand),
+                &cell,
+            )
+        }
+    }
+
     /// Add food exhaustion to the player who clicked the block.
     pub fn add_exhaustion(&self, amount: f32) {
         if self.api.size
@@ -1164,6 +1202,10 @@ impl Interaction {
             InteractionExtension::PreActions => (
                 std::mem::offset_of!(abi::InteractionV1, on_pre_attack),
                 "moddedmc:interaction.pre_actions",
+            ),
+            InteractionExtension::HandBlockTransaction => (
+                std::mem::offset_of!(abi::InteractionV1, compare_hand_block),
+                "moddedmc:interaction.compare_hand_block",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {

@@ -1174,3 +1174,51 @@ after restart. Both links and the sink balance persisted. Log
 `run/ca-relay-wall-v1/scenario.log`. Full workspace gate passed before
 packaging. No new states; exact two-tick timing, unloaded relay verification
 and real-client presentation are not established by these scenarios.
+
+Original Java relay oracle: the same console fixture
+`tests/oracle/createaddition-relay.txt` passed all eight settled-state
+probes on the original Create 6.0.10 and Additions 1.7.2 Java server
+(Minecraft 1.21.1, NeoForge 21.1.248, Java 21.0.5), and on the native
+26.3 server with the preceding fresh packages and shared server
+`254d7c75c032`. Both froze and stepped four ticks per transition.
+Horizontal and wall-mounted direction gating and settled powered state
+agree. This is a console comparison, not a full harness run or a
+tick-exact latency/FE/visual comparison. The existing shared NeoForge
+21.1.219 oracle rejected Additions because it requires 21.1.248 or newer;
+the corrected installation is isolated under ignored cache.
+Installer SHA-1 `E818014B2EF9CDAA76DC9FEDDDAF17F46ADE8FCE`;
+Create release SHA-1 `0E97E49837BED766E6F28A4C95B04885D6ACC353`;
+Additions release SHA-512 as recorded above.
+Logs `run/ca-oracle-relay-v2/scenario.log` and
+`run/ca-native-relay-probe-v1/scenario.log`. No runtime changes.
+
+Relay scheduled transitions: the exact 1.7.2 bytecode schedules a two-tick
+neighbor update and turns an unpowered relay on unconditionally when that
+scheduled tick fires. Native v1 differed at four of eight timing probes:
+content callbacks continued during freeze, and a short pulse cancelled the
+pending transition. Use the persisted world game clock, schedule only on
+neighbor changes or new placement, retain the first pending deadline, and
+store it in the saved wire graph across unload/restart. The original Java
+server and rebuilt native server pass the same strict
+`tests/oracle/createaddition-relay-timing.txt`: frozen waits, rising/falling
+edge after two stepped ticks, one-tick pulse latch and neighbor-triggered
+reset. Both also pass `tests/oracle/createaddition-relay-restart.txt`:
+a pending rising edge with its input already removed fires after restart
+and stays powered. Unit tests cover the transition truth table and saved
+deadline retention/removal. General host simulation during freeze is
+tracked separately by #1104; this change corrects relay state transitions
+only, not tick-exact FE graph timing or client rendering.
+Native artifacts from base `ca125a35d`, server `254d7c75c032`, port 25610,
+seed 20261126. Create SHA-256
+`9653CB57AF0994D752B0959ABB518131868A3F8187F4234DE1DA49F87157403B`;
+Additions SHA-256
+`26AAB9E25AB8A3553CF1DCA52BA0B40826B6AF450D53FA34418DB5298E29C2FC`.
+Logs `run/ca-oracle-relay-timing-v2/scenario.log`,
+`run/ca-native-relay-timing-v3/scenario.log`,
+`run/ca-oracle-relay-restart-v1/scenario.log` and
+`run/ca-native-relay-restart-v1/scenario.log`. Both ordinary horizontal
+and wall-mounted energy regressions passed on these same artifacts:
+5000 FE delivered, empty producer/buffers and two restarts per fixture.
+Logs `run/ca-relay-v4/scenario.log` and
+`run/ca-relay-wall-v2/scenario.log`. Full workspace gate passed before
+packaging. No new states.

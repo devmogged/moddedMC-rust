@@ -25,6 +25,7 @@ use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::position::BlockPos;
 use uuid::Uuid;
 
+<<<<<<< ours
 static PICKUP: Mutex<Vec<abi::ItemPickupFn>> = Mutex::new(Vec::new());
 #[derive(Clone, Copy)]
 enum BlockPickHook {
@@ -39,6 +40,24 @@ pub static TRANSFER_HOOKS: abi::ItemTransferHooksV1 = abi::ItemTransferHooksV1 {
     on_pickup,
     on_block_pick,
     on_block_pick_journaled,
+=======
+#[derive(Clone, Copy)]
+pub enum PickupHook {
+    Legacy(abi::ItemPickupFn),
+    Journaled(abi::JournaledItemPickupFn),
+}
+
+static PICKUP: Mutex<Vec<PickupHook>> = Mutex::new(Vec::new());
+static BLOCK_PICK: Mutex<Vec<abi::BlockPickFn>> = Mutex::new(Vec::new());
+
+pub static TRANSFER_HOOKS: abi::ItemTransferHooksV1Journaled = abi::ItemTransferHooksV1Journaled {
+    base: abi::ItemTransferHooksV1 {
+        size: size_of::<abi::ItemTransferHooksV1Journaled>(),
+        on_pickup,
+        on_block_pick,
+    },
+    on_journaled_pickup,
+>>>>>>> theirs
 };
 
 pub static ARCHIVE_TRANSFER: abi::ArchiveItemTransferV1 = abi::ArchiveItemTransferV1 {
@@ -229,7 +248,7 @@ fn valid_debit(before: &ItemStack, after: &ItemStack) -> bool {
                 && after.are_items_and_components_equal(before)))
 }
 
-fn debit_record(
+pub fn debit_record(
     record: &NbtCompound,
     id: Uuid,
     before: &ItemStack,
@@ -953,7 +972,20 @@ unsafe extern "C" fn on_pickup(reg: abi::Reg, callback: abi::ItemPickupFn) -> i3
     if staging.item_pickup.is_some() {
         return abi::code::DUPLICATE_ID;
     }
-    staging.item_pickup = Some(callback);
+    staging.item_pickup = Some(PickupHook::Legacy(callback));
+    abi::code::OK
+}
+
+unsafe extern "C" fn on_journaled_pickup(
+    reg: abi::Reg,
+    callback: abi::JournaledItemPickupFn,
+) -> i32 {
+    // SAFETY: registration is borrowed during mod registration.
+    let staging = unsafe { crate::native::staging(reg) };
+    if staging.item_pickup.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    staging.item_pickup = Some(PickupHook::Journaled(callback));
     abi::code::OK
 }
 
@@ -967,6 +999,7 @@ unsafe extern "C" fn on_block_pick(reg: abi::Reg, callback: abi::BlockPickFn) ->
     abi::code::OK
 }
 
+<<<<<<< ours
 unsafe extern "C" fn on_block_pick_journaled(
     reg: abi::Reg,
     callback: abi::JournaledBlockPickFn,
@@ -985,6 +1018,9 @@ pub fn register_transfer_hooks(
     pick: Option<abi::BlockPickFn>,
     journaled_pick: Option<abi::JournaledBlockPickFn>,
 ) {
+=======
+pub fn register_transfer_hooks(pickup: Option<PickupHook>, pick: Option<abi::BlockPickFn>) {
+>>>>>>> theirs
     if let Some(callback) = pickup {
         PICKUP
             .lock()
@@ -1008,6 +1044,149 @@ pub fn register_transfer_hooks(
     }
 }
 
+fn pickup_stack_image(stack: &ItemStack) -> Option<Vec<u8>> {
+    Some(
+        pumpkin_nbt::Nbt::from(stack.to_nbt()?)
+            .write_canonical()
+            .to_vec(),
+    )
+}
+
+/// Both images are derived by the host; the callback supplies only a destination.
+pub fn journaled_pickup_transfer(
+    dimension: &str,
+    id: Uuid,
+    record: &NbtCompound,
+    owner: String,
+    expected: &[u8],
+    destination: &[u8],
+) -> Option<(Transfer, ItemStack)> {
+    let source = ItemStack::read_item_stack(record.get_compound("Item")?)?;
+    if source.is_empty() || pickup_stack_image(&source)?.as_slice() != expected {
+        return None;
+    }
+    if debit_record(record, id, &source, ItemStack::EMPTY, false)
+        .ok()?
+        .is_some()
+    {
+        return None;
+    }
+    let credit = if destination.is_empty() {
+        source.clone()
+    } else {
+        let mut existing = crate::stacks::read_stack(Str::new(destination))?;
+        if existing.is_empty()
+            || !existing.are_items_and_components_equal(&source)
+            || pickup_stack_image(&existing)?.as_slice() != destination
+        {
+            return None;
+        }
+        let total = existing.item_count.checked_add(source.item_count)?;
+        if total > existing.get_max_stack_size() {
+            return None;
+        }
+        existing.set_count(total);
+        existing
+    };
+    if credit.item_count > credit.get_max_stack_size() {
+        return None;
+    }
+    let after = pickup_stack_image(&credit)?;
+    if after.len() > abi::MAX_STACK_BYTES {
+        return None;
+    }
+    Some((
+        Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![
+                TransferEdit {
+                    target: Target::Entity(id),
+                    before: Some(entity::encode(dimension, id, record)?),
+                    after: None,
+                },
+                TransferEdit {
+                    target: Target::Archive(owner),
+                    before: Some(destination.to_vec()),
+                    after: Some(after),
+                },
+            ],
+        },
+        source,
+    ))
+}
+
+fn journaled_pickup(
+    item: &pumpkin_core::entity::item::ItemEntity,
+    player: &Player,
+    key: u64,
+    expected: &[u8],
+) -> Option<()> {
+    let owner = saved_data::output_archive_key(key)?;
+    let base = item.get_entity();
+    let world = player.world();
+    let server = world.server.upgrade()?;
+    let root = &world.level.level_folder.root_folder;
+    let path = saved_data::world_save_path(&world);
+    let destination = saved_data::pickup_archive_image(&path, &owner)?;
+    let gate = world.try_entity_checkpoint()?;
+    let mutation = base.try_checkpoint_mutation()?;
+    let id = base.entity_uuid;
+    let pos = base.chunk_pos.load();
+    if base.is_removed()
+        || base.get_vehicle().is_some()
+        || item.get_pickup_delay() != 0
+        || !std::ptr::eq(world.as_ref(), base.world.load().as_ref())
+    {
+        return None;
+    }
+    for candidate in server
+        .worlds
+        .load()
+        .iter()
+        .filter(|candidate| candidate.level.level_folder.root_folder == *root)
+    {
+        let (live, dormant) = candidate.entity_uuid_locations(id)?;
+        if !dormant.is_empty()
+            || if std::ptr::eq(world.as_ref(), candidate.as_ref()) {
+                live.as_slice() != [pos]
+            } else {
+                !live.is_empty()
+            }
+        {
+            return None;
+        }
+    }
+    menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
+        .ok()?;
+    let record = world.checkpointed_entity_record(&gate, pos, id)?;
+    let dimension = menu_checkpoint::dimension_key(&world)?;
+    let (transfer, source) =
+        journaled_pickup_transfer(&dimension, id, &record, owner, expected, &destination)?;
+    let mut live = item.get_item_stack().try_lock().ok()?;
+    if pickup_stack_image(&live)?.as_slice() != expected {
+        return None;
+    }
+    let mut storage = LiveEntityStorage {
+        server: &server,
+        world: &world,
+        gate: &gate,
+        pos,
+        id,
+        dimension,
+    };
+    complete_archive(saved_data::commit_persisted_archive_transfer(
+        &path,
+        &transfer,
+        &mut storage,
+    ))?;
+    *live = ItemStack::EMPTY.clone();
+    drop(live);
+    drop(mutation);
+    item.finish_transfer_pickup(player, &source, 0);
+    drop(gate);
+    Some(())
+}
+
 fn dispatch_pickup(
     item: &pumpkin_core::entity::item::ItemEntity,
     player: &std::sync::Arc<pumpkin_core::entity::player::Player>,
@@ -1017,7 +1196,8 @@ fn dispatch_pickup(
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone();
     let world = player.world();
-    let player: &dyn EntityBase = player.as_ref();
+    let live_player = player.as_ref();
+    let player: &dyn EntityBase = live_player;
     let entity: &dyn EntityBase = item;
     for callback in callbacks {
         let Some(nbt) = item
@@ -1029,15 +1209,31 @@ fn dispatch_pickup(
             return false;
         };
         let bytes = pumpkin_nbt::Nbt::from(nbt).write_canonical();
-        // SAFETY: all borrowed handles and stack bytes remain live during dispatch.
-        if unsafe {
-            callback(
-                std::sync::Arc::as_ptr(&world).cast(),
-                (&raw const player).cast(),
-                (&raw const entity).cast(),
-                Str::new(&bytes),
-            )
-        } {
+        let handled = match callback {
+            PickupHook::Legacy(callback) => {
+                // SAFETY: all borrowed handles and stack bytes remain live during dispatch.
+                unsafe {
+                    callback(
+                        std::sync::Arc::as_ptr(&world).cast(),
+                        (&raw const player).cast(),
+                        (&raw const entity).cast(),
+                        Str::new(&bytes),
+                    )
+                }
+            }
+            PickupHook::Journaled(callback) => {
+                // SAFETY: borrowed handles and stack bytes remain live during dispatch.
+                let key = unsafe {
+                    callback(
+                        std::sync::Arc::as_ptr(&world).cast(),
+                        (&raw const player).cast(),
+                        Str::new(&bytes),
+                    )
+                };
+                key != 0 && journaled_pickup(item, live_player, key, &bytes).is_some()
+            }
+        };
+        if handled {
             return true;
         }
         // A committed debit must not fall through to vanilla even if a mod
@@ -2093,13 +2289,29 @@ fn actor_block_edit(block: &abi::ContentEntityEdit) -> Option<ActorBlockEdit> {
     })
 }
 
+pub fn commit_actor_transfer(
+    path: &std::path::Path,
+    transfer: &Transfer,
+    storage: &mut impl Storage,
+) -> TransferOutcome {
+    if transfer
+        .edits
+        .iter()
+        .any(|edit| matches!(edit.target, Target::Archive(_)))
+    {
+        saved_data::commit_persisted_archive_transfer(path, transfer, storage)
+    } else {
+        saved_data::commit_transfer(path, transfer, storage)
+    }
+}
+
 fn commit_actor_decision(
     path: &std::path::Path,
     transfer: &Transfer,
     storage: &mut impl Storage,
 ) -> Option<()> {
     if !transfer.edits.is_empty() {
-        match saved_data::commit_transfer(path, transfer, storage) {
+        match commit_actor_transfer(path, transfer, storage) {
             TransferOutcome::Rejected(_) => return None,
             TransferOutcome::CommittedPending(_) => {
                 saved_data::fail_stop("actor transfer requires recovery")
@@ -2108,6 +2320,76 @@ fn commit_actor_decision(
         }
     }
     Some(())
+}
+
+pub unsafe extern "C" fn set_actor_data_journaled(
+    raw: WorldRef,
+    actor: EntityRef,
+    uuid: *const [u8; 16],
+    payload: *const abi::ActorPayloadEdit,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: the handles and descriptors are borrowed for the synchronous call.
+    let (Some(world), Some(actor), Some(uuid), Some(payload), Some(archive)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(actor)
+                .and_then(|base| base.cast_any().downcast_ref::<InteractionEntity>()),
+            uuid.as_ref(),
+            payload.as_ref(),
+            archive.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let actor = &actor.entity;
+    if *uuid == [0; 16]
+        || actor.entity_uuid.as_bytes() != uuid
+        || saved_data::external_checkpoint().is_some()
+        || (!archive.expected_present && archive.expected.len != 0)
+        || archive.expected.len > abi::MAX_SAVED_DATA_BYTES
+        || archive.replacement.len > abi::MAX_SAVED_DATA_BYTES
+        || (archive.expected.len != 0 && archive.expected.ptr.is_null())
+        || (archive.replacement.len != 0 && archive.replacement.ptr.is_null())
+    {
+        return false;
+    }
+    let (Some(before), Some(after), Some(key)) = (
+        payload_tag(payload.expected),
+        payload_tag(payload.replacement),
+        saved_data::transfer_key_name(archive.key),
+    ) else {
+        return false;
+    };
+    // SAFETY: the bounded archive images are borrowed through the call.
+    let (expected, replacement) = unsafe {
+        (
+            archive
+                .expected_present
+                .then(|| archive.expected.bytes().to_vec()),
+            Some(archive.replacement.bytes().to_vec()),
+        )
+    };
+    if before == after || expected == replacement {
+        return false;
+    }
+    durable_actor_compare(
+        world,
+        actor,
+        None,
+        &[],
+        Some((before, after)),
+        Vec::new(),
+        None,
+        None,
+        None,
+        vec![TransferEdit {
+            target: Target::Archive(key),
+            before: expected,
+            after: replacement,
+        }],
+    )
+    .is_some()
 }
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
@@ -2588,6 +2870,63 @@ fn compare_block(
             debug_assert!(change.is_none());
             Some(())
         })
+}
+
+fn hand_block_edit(slot: usize, expected: Str, replacement: Str) -> Option<Edit> {
+    let expected = parse_stack(expected)?;
+    let replacement = parse_stack(replacement)?;
+    if same(&expected, &replacement)
+        || (!replacement.is_empty() && replacement.item_count > replacement.get_max_stack_size())
+    {
+        return None;
+    }
+    Some(Edit {
+        slot,
+        expected,
+        replacement,
+    })
+}
+
+pub fn compare_callback_hand(
+    world: &World,
+    player: &Player,
+    slot: usize,
+    expected: Str,
+    replacement: Str,
+    cell: &abi::ContentEntityEdit,
+    staged: &crate::interaction::TransactionAccess,
+) -> bool {
+    let Some(edit) = hand_block_edit(slot, expected, replacement) else {
+        return false;
+    };
+    let Some(block) = actor_block_edit(cell) else {
+        return false;
+    };
+    if block.before.entity.as_ref() == Some(&block.after)
+        || compare_block(world, player, cell, std::slice::from_ref(&edit), staged).is_none()
+    {
+        return false;
+    }
+    player.sync_hand_slot(edit.slot, edit.replacement);
+    true
+}
+
+#[cfg(test)]
+pub fn fixture_hand_block_transfer(
+    mut image: Image,
+    slot: usize,
+    expected: Str,
+    replacement: Str,
+    cell: TransferEdit,
+) -> Option<Transfer> {
+    let edit = hand_block_edit(slot, expected, replacement)?;
+    let (before, after) = player_slot_images(&mut image, &[edit])?;
+    Some(player_block_transfer(
+        image.player,
+        before,
+        after,
+        Some(cell),
+    ))
 }
 
 unsafe extern "C" fn compare(

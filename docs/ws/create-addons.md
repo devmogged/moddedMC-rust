@@ -90,6 +90,14 @@ buffers, and power removal after a second restart. No added states.
 The wall-mounted fixture also verifies top/bottom power, horizontal
 power rejection, 5000 FE transfer and persistence. Graphical presentation
 remains a separate check.
+The original Java 1.7.2 reference and native server also pass the same
+eight settled-state relay probes; see the release ledger for the isolated
+NeoForge 21.1.248 setup and evidence.
+The relay scheduler now follows the released two-tick neighbor delay and
+short-pulse latch, retaining pending deadlines in saved graph data.
+Both the strict timing fixture and pending-transition restart fixture pass
+on the exact Java release and rebuilt native server. General native content
+freeze semantics are tracked separately in #1104.
 
 Branch: `ws/create-addons`. Survey date: 2026-11-20. The target server is Java 26.3; versions below are the **mod's own latest available releases**, even when built for another Minecraft version. Work in a separate `.mmc` crate for each addon. The Create host is provided by `mods/create`, and WS-0 owns the shared ABI and inter-mod services.
 

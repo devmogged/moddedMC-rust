@@ -6,10 +6,12 @@ use crate::{
 };
 
 pub type Pickup = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]) -> bool;
+pub type JournaledPickup = fn(World<'_>, Entity<'_>, &[u8]) -> Option<crate::saved_data::Key>;
 pub type BlockPick = fn(World<'_>, Entity<'_>, &[u8]) -> bool;
 pub type JournaledBlockPick =
     for<'a> fn(World<'a>, Entity<'a>, &'a [u8], BlockPickTransaction<'a>) -> bool;
 static PICKUP: std::sync::OnceLock<Pickup> = std::sync::OnceLock::new();
+static JOURNALED_PICKUP: std::sync::OnceLock<JournaledPickup> = std::sync::OnceLock::new();
 static BLOCK_PICK: std::sync::OnceLock<BlockPick> = std::sync::OnceLock::new();
 static JOURNALED_BLOCK_PICK: std::sync::OnceLock<JournaledBlockPick> = std::sync::OnceLock::new();
 
@@ -48,6 +50,53 @@ impl BlockPickTransaction<'_> {
             unsafe { (self.commit)(self.context, raw) }
         })
     }
+}
+
+#[derive(Clone, Copy)]
+pub struct JournaledPickupHooks(&'static abi::ItemTransferHooksV1Journaled);
+
+pub fn require_journaled_pickup_hooks() -> Result<JournaledPickupHooks, InterfaceUnavailable> {
+    crate::content::require()?;
+    crate::entities::require()?;
+    // SAFETY: require the complete extended v1 table, including the appended field.
+    unsafe { crate::require_interface(abi::ITEM_TRANSFER_HOOKS, 1) }.map(JournaledPickupHooks)
+}
+
+impl JournaledPickupHooks {
+    /// Register a read-only proposal. Return an initialized, durably saved
+    /// stack key (empty bytes for an empty slot) or decline with None.
+    /// The host owns both the debit and credit. Never write either separately.
+    pub fn on_pickup(
+        self,
+        reg: &mut crate::Registry<'_>,
+        callback: JournaledPickup,
+    ) -> Result<(), crate::RegistrationError> {
+        if !std::ptr::fn_addr_eq(*JOURNALED_PICKUP.get_or_init(|| callback), callback) {
+            return Err(crate::RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: registration is live during this call.
+        crate::RegistrationError::from_code(unsafe {
+            (self.0.on_journaled_pickup)(reg.reg, journaled_pickup)
+        })
+    }
+}
+
+unsafe extern "C" fn journaled_pickup(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::Str,
+) -> u64 {
+    crate::guard("journaled item pickup proposal", 0, || {
+        let (Some(world), Some(player), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(player),
+            JOURNALED_PICKUP.get(),
+        ) else {
+            return 0;
+        };
+        // SAFETY: stack bytes are borrowed for the callback.
+        callback(world, player, unsafe { stack.bytes() }).map_or(0, |key| key.0)
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -394,7 +443,9 @@ impl TransferHooks {
             return Err(crate::RegistrationError::InvalidDefinition);
         };
         // SAFETY: registration is live during this call.
-        crate::RegistrationError::from_code(unsafe { ((&raw const (*table).on_pickup).read())(reg.reg, pickup) })
+        crate::RegistrationError::from_code(unsafe {
+            ((&raw const (*table).on_pickup).read())(reg.reg, pickup)
+        })
     }
 
     /// Called for a survival block pick only when vanilla found no slot.
@@ -413,7 +464,9 @@ impl TransferHooks {
             return Err(crate::RegistrationError::InvalidDefinition);
         };
         // SAFETY: registration is live during this call.
-        crate::RegistrationError::from_code(unsafe { ((&raw const (*table).on_block_pick).read())(reg.reg, block_pick) })
+        crate::RegistrationError::from_code(unsafe {
+            ((&raw const (*table).on_block_pick).read())(reg.reg, block_pick)
+        })
     }
 
     /// Register a block-pick planner whose archive/player edit is committed

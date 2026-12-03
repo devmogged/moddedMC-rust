@@ -165,6 +165,33 @@ client-thread callback to join an external server via vanilla connection flow
 rather than replacing the test loop preemptively. The JAR's WindowMixin has
 event-cancellation and synthetic focus hooks; that is code evidence only,
 not proof of Windows unfocused rendering or absence of focus stealing.
-Loom is pinned to `1.19.6`; the client gametest run configuration, external
-join and Windows rendering behavior still need a live isolated launch.
-No on-screen result is claimed by this protocol-only change.
+Loom is pinned to `1.19.6`. The implemented `scripts/client.ps1` runs
+`runClientGameTest` using an isolated game directory, the companion jar, and
+the separate testkit. It uses the vanilla connection screen on the client
+thread to join a loopback server, without an account or launcher profile.
+
+## Subject adapter evidence and limits
+
+Hand-driven Windows runs on the real 26.3 client joined a main-built Rust
+server as `W9Test`. The framebuffer screenshot was inspected; it showed the
+world, HUD and join message. The native SDL window is created with
+`NOT_FOCUSABLE` and activation hints disabled; window creation and completed
+frames are sampled for input focus. The adapter refuses to continue if these
+checks fail. `ping` and `join` report `native_window_unfocused`.
+
+A subsequent run observed six baked stone quads with the actual
+`minecraft:block/stone_mirrored` model and stone sprite; an assertion expecting
+dirt failed. It observed a vanilla sheep renderer, one note-block sound,
+five flame particles, and a native inventory pickup/drag of eight items into
+two stacks of four. These are real-client checks, not visual parity claims
+for any port. The first frame sample included chunk loading and is not a
+performance baseline.
+
+The subject adapter reads activated server packs and pending reload state,
+actual baked variant identities, extracted mob/item-display render states,
+and display rotation (the currently supported render-state property).
+Sound and particle observations retain 6000 client ticks; older requests
+are BLOCKED. Render diagnostics include renderer/reload errors and failed
+asset warnings since startup, with bounded history. Actual required custom
+pack delivery, custom mob rendering and Create rotation need their own
+scenario results; the vanilla smoke does not establish them.
