@@ -697,6 +697,7 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_pre_attack), 256);
         assert_eq!(offset_of!(InteractionV1, compare_hand_block), 264);
         assert_eq!(offset_of!(InteractionV1, stack_write_journaled), 272);
+        assert_eq!(offset_of!(InteractionV1, compare_hand_entity), 280);
         assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
         assert_eq!(
             offset_of!(EquippedArchiveTransactionV1, compare_item_use),
@@ -2153,6 +2154,15 @@ pub struct InteractionV1 {
         expected: Str,
         replacement: Str,
         archive: *const OutputArchiveEdit,
+    ) -> bool,
+    /// Durable compare of the active entity-use hand and clicked entity's opaque payload.
+    pub compare_hand_entity: unsafe extern "C" fn(
+        player: EntityRef,
+        stack: StackRef,
+        target: EntityRef,
+        expected: Str,
+        replacement: Str,
+        payload: *const ActorPayloadEdit,
     ) -> bool,
 }
 
