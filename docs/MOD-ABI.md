@@ -948,6 +948,11 @@ The payload is opaque bytes. Mods can use named-root binary NBT, JSON or their o
 encoding. The host stores owner-qualified keys in a save-global snapshot at
 `<save>/moddedmc/saved_data.nbt`, separate from per-dimension world data. It loads once per save and flushes dirty data on world save and shutdown via an atomic temporary file rename. Corrupt or unreadable files fail closed without silent replacement. A crash before world save can lose recent writes; `write` does not flush immediately. Each save is bounded to 64 MiB and 4096 keys and shared by all its dimensions. The host never loads chunks; `WorldRef` is borrowed for the current callback only.
 
+| Interface | Operation | Contract |
+| --- | --- | --- |
+| moddedmc:saved_data v1 extension | compare_transfer(world, source_key, source_before, source_after, destination_key, destination_before, destination_after) | Appended after commit (byte 40 on 64-bit). Both distinct registered records must already be durably present and match their exact preimages. The host journals both replacements in a single durable decision; false means no decision committed. The caller owns item accounting in opaque bytes and must not separately write either replacement. Use SavedData::compare_transfer; older hosts return None. Legacy write and commit remain single-record operations. |
+
+
 Mods require this interface in `Mod::start`, reserve their handles in `Mod::register`,
 and read from the first appropriate world callback after worlds load (e.g. the registered
 Create content-tick callback). Do not read a world in `Mod::start`; do not persist

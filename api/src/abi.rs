@@ -4345,6 +4345,21 @@ pub struct SavedDataV1Commit {
     /// previous in-memory value intact. Does not commit chunk or player data.
     pub commit: unsafe extern "C" fn(world: WorldRef, key: u64, value: Str) -> bool,
 }
+/// Append-only extension for durable exchanges between two registered archive records.
+#[repr(C)]
+pub struct SavedDataV1Transfer {
+    pub base: SavedDataV1Commit,
+    /// Compare both present preimages and atomically persist both replacements.
+    pub compare_transfer: unsafe extern "C" fn(WorldRef, u64, Str, Str, u64, Str, Str) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(SavedDataV1Transfer, base) == 0);
+    assert!(
+        std::mem::offset_of!(SavedDataV1Transfer, compare_transfer)
+            == size_of::<SavedDataV1Commit>()
+    );
+};
 
 #[cfg(all(test, target_pointer_width = "64"))]
 mod saved_data_layout {
