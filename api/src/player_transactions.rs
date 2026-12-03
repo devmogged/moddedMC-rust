@@ -794,6 +794,40 @@ impl DurableOverflowGive {
     }
 }
 
+/// Durable give or drop from an exact loaded custom block entity.
+#[derive(Clone, Copy)]
+pub struct DurableBlockOverflowGive(&'static abi::AtomicGiveV4);
+
+pub fn require_durable_block_overflow_give()
+-> Result<DurableBlockOverflowGive, InterfaceUnavailable> {
+    // SAFETY: the complete v4 table is required.
+    unsafe { crate::require_interface(abi::ATOMIC_GIVE, 4) }.map(DurableBlockOverflowGive)
+}
+
+impl DurableBlockOverflowGive {
+    /// Debit the complete guarded block entity image, insert what fits and
+    /// durably queue overflow at the player. The caller owns item accounting.
+    pub fn give_block(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        stack: &[u8],
+        block: BlockEntityEdit<'_>,
+    ) -> bool {
+        let cell = abi::ContentEntityEdit {
+            position: block.position,
+            state: block.expected.state,
+            incarnation: block.expected.incarnation,
+            expected: abi::Str::new(&block.expected.nbt),
+            replacement: abi::Str::new(block.replacement),
+        };
+        // SAFETY: all handles and descriptor bytes are borrowed for the call.
+        unsafe {
+            (self.0.give_block_or_drop)(world.raw(), player.raw(), abi::Str::new(stack), &cell)
+        }
+    }
+}
+
 /// Physical inventory slot; 0..=35 are main, 36..=39 armor, 40 offhand.
 /// Armor requires compare_equipped.
 /// Expected and replacement are complete saved item stacks; empty bytes mean empty.

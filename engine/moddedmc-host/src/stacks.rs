@@ -594,6 +594,16 @@ unsafe extern "C" fn registry_id(item: Str) -> i32 {
     Item::from_registry_key(name).map_or(-1, |item| i32::from(item.id))
 }
 
+unsafe extern "C" fn registry_name(id: u32, out: Sink) -> bool {
+    let Some(item) = u16::try_from(id).ok().and_then(Item::from_id) else {
+        return false;
+    };
+    let name = item.identifier();
+    // SAFETY: the name is live until the synchronous sink returns.
+    unsafe { (out.put)(out.ctx, 0, Str::new(name.as_bytes())) };
+    true
+}
+
 pub static ITEM_STACKS: abi::ItemStacksV1Match = abi::ItemStacksV1Match {
     base: abi::ItemStacksV1Pickup {
         base: abi::ItemStacksV1Damage {
@@ -620,6 +630,7 @@ pub static ITEM_STACKS: abi::ItemStacksV1Match = abi::ItemStacksV1Match {
     match_components,
     in_tag,
     registry_id,
+    registry_name,
 };
 
 pub static ITEM_INSPECTION: abi::ItemInspectionV1Mending = abi::ItemInspectionV1Mending {
@@ -1113,6 +1124,26 @@ mod tests {
         assert_eq!(lookup("minecraft:missing"), -1);
         assert_eq!(lookup("minecraft:registry_test:first"), -1);
         assert_eq!(lookup(""), -1);
+        let reverse = |id: u32| {
+            let mut out = Vec::new();
+            let sink = Sink {
+                ctx: (&raw mut out).cast(),
+                put: collect,
+            };
+            // SAFETY: the sink fills out synchronously.
+            let found = unsafe { (ITEM_STACKS.registry_name)(id, sink) };
+            found.then(|| String::from_utf8(out).ok()).flatten()
+        };
+        for name in [
+            "minecraft:paper",
+            "minecraft:air",
+            "registry_test:first",
+            "registry_test:second",
+        ] {
+            let id = u32::try_from(lookup(name)).map_err(std::io::Error::other)?;
+            assert_eq!(reverse(id).as_deref(), Some(name));
+        }
+        assert_eq!(reverse(u32::MAX), None);
         Ok(())
     }
 
