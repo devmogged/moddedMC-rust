@@ -63,12 +63,12 @@ and sampled collision are approximations, water-only placement omits vanilla
 land launch and full buoyancy; wind, biome speed penalties, automatic
 mob boarding, fixed seats, seat switching, individual gunner stations,
 hold-first ammo selection, hull/mast-specific ammo impacts, full block-impact parity, fine-grain powder,
-ground cannons, banners/shields, sails/hull repair,
+ground cannons, sail banners, heraldry rendering, sails/hull repair,
 leashing, ship upgrades, dockyard jobs, dockyard ship construction, loot,
 sounds and animations remain.
 The release mounts cannons through dockyard work; field installation is a
 temporary shortcut until that system exists. Sail dyeing now uses the held-stack
-actor interaction; banners and shields remain outstanding.
+actor interaction; field shields and staff banners now have separate parity slices.
 Hull damage, cannon mast damage, sinking and wreck drops are implemented; native damage callbacks lack the struck region for ordinary mast hits. Shield mitigation and sinking pose animations remain pending; live verification is pending.
 
 ## December 1 static verification slice
@@ -490,6 +490,24 @@ rejecting full or malformed saved records. Hull damage uses the default
 recognition, configurable reduction, removal/refunds and dockyard work remain
 outstanding. Like existing held-item actions, mounting is not crash-atomic.
 Unit fixtures cover the released mitigation and saved stack bounds;
+CI and live verification remain pending.
+
+### Staff banners
+
+`Bannerable.java:23-45` persists the full staff-banner stack, consumes one
+held banner outside creative and returns the previous banner one at a time
+at ship height plus four. `Ship.java:1225-1235` orders this after lead and
+sail interactions and before shields. All seven hulls accept the sixteen
+vanilla banner items from either hand. The actor payload preserves the
+complete stack components, and survival fitting uses the existing hand/actor
+transaction. Replacement persists a pending return before spawning it;
+failed spawns retry on ticks, and another fitting cannot overwrite the return.
+The spawn and subsequent clear are not crash-atomic, and destructive removal
+before return can lose the pending item. A transient vanilla item display
+follows the stock mast and is removed on unload/removal. Exact per-hull
+staff geometry, rendered patterns, wave animation, modded banners and the
+separate dockyard sail banner remain outstanding. Tests cover normalization,
+component preservation, invalid stacks and replacement payload persistence.
 CI and live verification remain pending.
 
 ### Sail dyeing
