@@ -1,0 +1,20 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:tnt"
+    }
+  ],
+  "results": [
+    {
+      "count": 1,
+      "id": "minecraft:gunpowder"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:gunpowder"
+    }
+  ],
+  "processing_time": 100
+}

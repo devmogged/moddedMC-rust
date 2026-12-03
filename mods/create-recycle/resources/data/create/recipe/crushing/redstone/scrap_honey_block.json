@@ -1,0 +1,15 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:honey_block"
+    }
+  ],
+  "results": [
+    {
+      "count": 12,
+      "id": "minecraft:sugar"
+    }
+  ],
+  "processing_time": 100
+}

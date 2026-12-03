@@ -1,0 +1,15 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:lapis_block"
+    }
+  ],
+  "results": [
+    {
+      "count": 9,
+      "id": "minecraft:lapis_lazuli"
+    }
+  ],
+  "processing_time": 100
+}

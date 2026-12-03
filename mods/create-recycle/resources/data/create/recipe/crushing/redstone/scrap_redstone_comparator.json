@@ -1,0 +1,24 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:comparator"
+    }
+  ],
+  "results": [
+    {
+      "count": 2,
+      "id": "minecraft:stone"
+    },
+    {
+      "count": 2,
+      "id": "minecraft:redstone"
+    },
+    {
+      "chance": 0.25,
+      "count": 1,
+      "id": "minecraft:quartz"
+    }
+  ],
+  "processing_time": 100
+}

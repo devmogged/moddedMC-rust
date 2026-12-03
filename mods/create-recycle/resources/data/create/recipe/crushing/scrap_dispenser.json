@@ -1,0 +1,25 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:dispenser"
+    }
+  ],
+  "results": [
+    {
+      "count": 3,
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "chance": 0.25,
+      "count": 1,
+      "id": "minecraft:redstone"
+    },
+    {
+      "chance": 0.25,
+      "count": 1,
+      "id": "minecraft:string"
+    }
+  ],
+  "processing_time": 100
+}

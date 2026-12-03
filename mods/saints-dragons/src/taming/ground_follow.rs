@@ -86,6 +86,9 @@ fn standable(
 }
 
 pub(super) fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, owner_id: i32) -> bool {
+    if !crate::ai::can_use_ground_navigation(world, mob) {
+        return false;
+    }
     let (Some(entities), Some(ai), Some(view), Some(body)) =
         (ENTITIES.get(), MOB_AI.get(), mob.view(), mob.body())
     else {
@@ -187,7 +190,14 @@ pub(super) fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, owner_id: i3
                 return false;
             }
             ai.look_at(mob, look);
-            if distance <= stop * stop {
+            if distance <= stop * stop
+                || crate::ai::ground_arrived(
+                    view.position,
+                    target,
+                    if mounted { 1.0 } else { stop },
+                    mounted,
+                )
+            {
                 ai.stop(mob);
             } else {
                 let (_, _, speed) =

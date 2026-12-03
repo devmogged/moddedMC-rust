@@ -1,0 +1,25 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:conduit"
+    }
+  ],
+  "results": [
+    {
+      "count": 2,
+      "id": "minecraft:nautilus_shell"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:nautilus_shell"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:heart_of_the_sea"
+    }
+  ],
+  "processing_time": 100
+}

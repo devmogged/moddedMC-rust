@@ -1,0 +1,24 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:stonecutter"
+    }
+  ],
+  "results": [
+    {
+      "count": 2,
+      "id": "minecraft:cobblestone"
+    },
+    {
+      "count": 2,
+      "id": "minecraft:iron_nugget"
+    },
+    {
+      "chance": 0.25,
+      "count": 2,
+      "id": "minecraft:iron_nugget"
+    }
+  ],
+  "processing_time": 100
+}

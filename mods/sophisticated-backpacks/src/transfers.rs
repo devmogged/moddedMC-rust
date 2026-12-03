@@ -48,11 +48,7 @@ fn insert_with_void(
     allow_void: bool,
 ) -> Option<u32> {
     use filters::VoidMode;
-    if limit == 0
-        || !ordinary(raw)
-        || bag.infinity() != 0
-        || !filters::io_allowed(&bag.upgrades, raw, true, &bag.items, &bag.settings, native)
-    {
+    if limit == 0 || !ordinary(raw) || bag.infinity() != 0 {
         return Some(remaining);
     }
     if allow_void && processing::void_matches(bag, raw, VoidMode::Always, false, native) {
@@ -172,7 +168,6 @@ pub(super) fn deposit_offer(
     let raw = bag.items.get(slot)?.as_deref()?;
     let filter = deposit::filter(bag, upgrade_slot)?;
     if !ordinary(raw)
-        || !filters::io_allowed(&bag.upgrades, raw, false, &bag.items, &bag.settings, native)
         // Inventory mode matches the destination's initial contents, never
         // the backpack's memory slots.
         || filter.matches(raw, target, &settings::Settings::default(), native) != Some(true)
@@ -221,9 +216,7 @@ fn insert_pickup(
 }
 
 fn extract(bag: &mut Bag, raw: &[u8], limit: u32, native: &impl filters::Native) -> Option<u32> {
-    if !ordinary(raw)
-        || !filters::io_allowed(&bag.upgrades, raw, false, &bag.items, &bag.settings, native)
-    {
+    if !ordinary(raw) {
         return Some(0);
     }
     if bag.infinity() != 0 {
@@ -527,6 +520,9 @@ fn pickup_inner(
         if eligible {
             for target in inception::ordered(&store, id, &ids, inception::inventories_enabled()) {
                 let bag = store.bags.get_mut(&target)?;
+                if !filters::processing_allowed(bag, target != id, raw, true, &host.stacks) {
+                    continue;
+                }
                 let previous = remaining;
                 let before_items = bag.items.clone();
                 remaining = insert_pickup(bag, raw, remaining, info.max_count, &host.stacks)?;
@@ -675,6 +671,9 @@ fn pick_inner(
         }
         for source in inception::ordered(&store, id, &ids, inception::inventories_enabled()) {
             let bag = store.bags.get_mut(&source)?;
+            if !filters::processing_allowed(bag, source != id, raw, false, &host.stacks) {
+                continue;
+            }
             let mut trial = bag.clone();
             let moved = extract(&mut trial, raw, limit, &host.stacks)?;
             if moved == 0 {
@@ -685,6 +684,13 @@ fn pick_inner(
             if !previous.is_empty() {
                 let mut stash = trial.clone();
                 let stashed = ordinary(previous)
+                    && filters::processing_allowed(
+                        &stash,
+                        source != id,
+                        previous,
+                        true,
+                        &host.stacks,
+                    )
                     && insert(
                         &mut stash,
                         previous,
@@ -840,6 +846,9 @@ fn refill(world: World<'_>, player: Entity<'_>) -> Option<bool> {
                 for source in inception::ordered(&store, id, &ids, inception::inventories_enabled())
                 {
                     let bag = store.bags.get_mut(&source)?;
+                    if !filters::processing_allowed(bag, source != id, raw, false, &host.stacks) {
+                        continue;
+                    }
                     let before_items = bag.items.clone();
                     changed |= refill_one(
                         bag,

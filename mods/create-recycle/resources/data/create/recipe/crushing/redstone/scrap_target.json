@@ -1,0 +1,19 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:target"
+    }
+  ],
+  "results": [
+    {
+      "count": 3,
+      "id": "minecraft:wheat"
+    },
+    {
+      "count": 2,
+      "id": "minecraft:redstone"
+    }
+  ],
+  "processing_time": 100
+}

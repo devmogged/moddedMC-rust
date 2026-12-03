@@ -1,0 +1,25 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:jukebox"
+    }
+  ],
+  "results": [
+    {
+      "count": 4,
+      "id": "minecraft:stick"
+    },
+    {
+      "chance": 0.5,
+      "count": 4,
+      "id": "minecraft:stick"
+    },
+    {
+      "chance": 0.25,
+      "count": 1,
+      "id": "create_crush_everything:diamond_shard"
+    }
+  ],
+  "processing_time": 100
+}

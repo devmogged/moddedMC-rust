@@ -954,6 +954,10 @@ pub struct Projectile {
     pub source_machine: Option<[u8; 16]>,
     #[serde(default)]
     pub left_owner: bool,
+    // The host calls Loaded both for an explicit launch and for a restored
+    // carrier. Only the former uses the launch constructor's profile.
+    #[serde(default)]
+    fresh_launch: bool,
     pub position: [f64; 3],
     pub velocity: [f64; 3],
     pub age: u16,
@@ -987,6 +991,7 @@ impl Projectile {
             team_owner: Some(shot.team_owner),
             source_machine: None,
             left_owner: false,
+            fresh_launch: true,
             position: shot.origin,
             velocity: shot.velocity,
             age: 0,
@@ -1001,6 +1006,25 @@ impl Projectile {
             embedded: None,
         };
         projectile.validate().then_some(projectile)
+    }
+
+    /// Catapult projectile classes do not serialize their custom damage
+    /// fields: entity-type reconstruction runs their factory constructors
+    /// again. Ballista's inherited arrow NBT instead restores its damage.
+    pub fn on_actor_loaded(&mut self, config: Config) -> bool {
+        if std::mem::take(&mut self.fresh_launch) {
+            return true;
+        }
+        if self.ammunition == Ammunition::BallistaBolt {
+            return false;
+        }
+        self.damage = config.damage(self.ammunition);
+        self.blast_power = config.blast(self.ammunition);
+        self.fire_radius = config.fire_radius(self.ammunition);
+        self.configured_damage = Some(self.damage);
+        self.configured_blast = Some(self.blast_power);
+        self.configured_fire_radius = Some(self.fire_radius);
+        true
     }
 
     pub fn validate(&self) -> bool {
@@ -1078,6 +1102,7 @@ impl Projectile {
         if !self.validate() || self.embedded.is_some() || self.age >= 3200 {
             return false;
         }
+        self.fresh_launch = false;
         self.age = self.age.saturating_add(1);
         for axis in 0..3 {
             self.position[axis] += self.velocity[axis];
@@ -2299,6 +2324,49 @@ mod tests {
             });
             assert!(Machine::decode(&serde_json::to_vec(&invalid).unwrap()).is_none());
         }
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn factory_load_restores_catapult_profile_but_keeps_arrow_nbt_damage() {
+        let launch_config: Config = serde_json::from_str(
+            r#"{"catapultCobbleDamage":80,"catapultCobbleDestruction":4,"ballistaProjectileDamage":30}"#,
+        ).unwrap();
+        let reload_config: Config = serde_json::from_str(
+            r#"{"catapultCobbleDamage":100,"catapultCobbleDestruction":5,"ballistaProjectileDamage":40}"#,
+        ).unwrap();
+        let shot = Shot {
+            ammunition: Ammunition::Cobble,
+            origin: [0.0; 3],
+            velocity: [1.0, 0.0, 0.0],
+            owner: OWNER,
+            team_owner: OWNER,
+            pellet_index: 0,
+            pellet_count: 1,
+        };
+        let mut cobble = Projectile::new_configured(shot, launch_config).unwrap();
+        assert!(cobble.on_actor_loaded(reload_config));
+        assert_eq!((cobble.damage, cobble.blast_power), (80.0, 4.0));
+        assert!(cobble.record_entity_contact([8; 16], Some(true)));
+        assert_eq!((cobble.damage, cobble.blast_power), (40.0, 2.0));
+        let mut restored = Projectile::decode(&cobble.encode().unwrap()).unwrap();
+        assert!(restored.on_actor_loaded(reload_config));
+        assert_eq!((restored.damage, restored.blast_power), (100.0, 5.0));
+        assert!(restored.validate());
+        assert_eq!(restored.hit_entities, vec![[8; 16]]);
+
+        let mut bolt = Projectile::new_configured(
+            Shot {
+                ammunition: Ammunition::BallistaBolt,
+                ..shot
+            },
+            launch_config,
+        )
+        .unwrap();
+        assert!(bolt.on_actor_loaded(reload_config));
+        let mut bolt = Projectile::decode(&bolt.encode().unwrap()).unwrap();
+        assert!(!bolt.on_actor_loaded(reload_config));
+        assert_eq!(bolt.damage, 30.0);
     }
 
     #[test]

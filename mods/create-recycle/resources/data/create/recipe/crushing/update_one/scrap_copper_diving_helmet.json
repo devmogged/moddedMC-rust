@@ -1,0 +1,20 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "create:copper_diving_helmet"
+    }
+  ],
+  "results": [
+    {
+      "count": 2,
+      "id": "minecraft:copper_ingot"
+    },
+    {
+      "chance": 0.5,
+      "count": 3,
+      "id": "create:copper_nugget"
+    }
+  ],
+  "processing_time": 100
+}

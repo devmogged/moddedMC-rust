@@ -347,7 +347,12 @@ mod tests {
         assert!(ClientSlot::acquire_at(&path).is_err());
         drop(first);
         assert!(path.exists());
-        assert!(ClientSlot::acquire_at(&path).is_ok());
+        // A concurrently spawned test child can briefly inherit the locked handle before exec.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while ClientSlot::acquire_at(&path).is_err() {
+            assert!(Instant::now() < deadline, "slot was not released");
+            thread::sleep(Duration::from_millis(20));
+        }
     }
 
     #[test]

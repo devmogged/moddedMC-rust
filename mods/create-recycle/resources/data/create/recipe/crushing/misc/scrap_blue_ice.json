@@ -1,0 +1,15 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:blue_ice"
+    }
+  ],
+  "results": [
+    {
+      "count": 9,
+      "id": "minecraft:packed_ice"
+    }
+  ],
+  "processing_time": 100
+}

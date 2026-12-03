@@ -1,0 +1,24 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:lava_bucket"
+    }
+  ],
+  "results": [
+    {
+      "count": 4,
+      "id": "minecraft:iron_nugget"
+    },
+    {
+      "chance": 0.5,
+      "count": 4,
+      "id": "minecraft:iron_nugget"
+    },
+    {
+      "count": 1,
+      "id": "minecraft:magma_block"
+    }
+  ],
+  "processing_time": 100
+}

@@ -1,6 +1,9 @@
 //! Fabric CEI 2.5.4 enchanter and forger: bottom/unsided combined storage.
 //! Ordinary insertion only; both segments permit extraction (CDP Fabric 1.11.9).
-use std::collections::HashMap;
+use std::{
+    collections::{HashMap, HashSet},
+    sync::OnceLock,
+};
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -21,28 +24,57 @@ const IDS: [&str; 3] = [
 const XP: &str = "create_enchantment_industry:experience";
 const CAPACITY: u32 = 4000;
 type Tag = HashMap<String, Value>;
+static CLASSIC_STATES: OnceLock<HashSet<u32>> = OnceLock::new();
 
 pub(super) fn states(content: Content) -> impl Iterator<Item = (u32, EndpointKind)> {
-    IDS.into_iter().flat_map(move |block| {
-        ["north", "east", "south", "west"]
-            .into_iter()
-            .flat_map(move |face| {
-                ["smouldering", "fading", "kindled", "seething"]
-                    .into_iter()
-                    .enumerate()
-                    .filter_map(move |(heat, name)| {
-                        content
-                            .state(&format!("{block}[blaze={name},facing={face}]"))
-                            .map(|id| (id, EndpointKind::CeiBlaze(heat as u8)))
-                    })
-            })
-    })
+    let states: Vec<_> = IDS
+        .into_iter()
+        .flat_map(|block| {
+            ["north", "east", "south", "west"]
+                .into_iter()
+                .flat_map(move |face| {
+                    ["smouldering", "fading", "kindled", "seething"]
+                        .into_iter()
+                        .enumerate()
+                        .filter_map(move |(heat, name)| {
+                            content
+                                .state(&format!("{block}[blaze={name},facing={face}]"))
+                                .map(|id| (id, EndpointKind::CeiBlaze(heat as u8)))
+                        })
+                })
+        })
+        .collect();
+    let classic: HashSet<_> = ["north", "east", "south", "west"]
+        .into_iter()
+        .flat_map(|face| {
+            ["smouldering", "fading", "kindled", "seething"]
+                .into_iter()
+                .filter_map(move |heat| {
+                    content.state(&format!(
+                        "create_enchantment_industry:classic_blaze_enchanter[blaze={heat},facing={face}]"
+                    ))
+                })
+        })
+        .collect();
+    let _ = CLASSIC_STATES.set(classic);
+    states.into_iter()
 }
 
-fn read(data: &Tag) -> Option<[TankInventory; 2]> {
+pub(super) fn capacity(state: u32) -> u32 {
+    if CLASSIC_STATES
+        .get()
+        .is_some_and(|states| states.contains(&state))
+    {
+        super::cei_classic_capacity::get()
+    } else {
+        CAPACITY
+    }
+}
+
+fn read(data: &Tag, capacity: u32) -> Option<[TankInventory; 2]> {
     let mut tanks = [
-        TankInventory::new(CAPACITY, 1).ok()?,
-        TankInventory::new(CAPACITY, 1).ok()?,
+        TankInventory::new(capacity, 1).ok()?,
+        TankInventory::new(capacity, 1).ok()?,
     ];
     if let Some(value) = data.get("Tanks") {
         let Value::List(segments) = value else {
@@ -60,7 +92,7 @@ fn read(data: &Tag) -> Option<[TankInventory; 2]> {
                 return None;
             };
             if let Some(Value::Compound(fluid)) = fields.get("Fluid")
-                && !matches!(fluid.get("amount"), Some(Value::Int(n)) if (1..=CAPACITY as i32).contains(n))
+                && !matches!(fluid.get("amount"), Some(Value::Int(n)) if (1..=capacity as i32).contains(n))
             {
                 return None;
             }
@@ -105,8 +137,8 @@ fn creative_slot(data: &Tag, heat: u8) -> Option<usize> {
     }
 }
 
-fn describe(data: &Tag) -> Option<TankInventory> {
-    let tanks = read(data)?;
+fn describe(data: &Tag, capacity: u32) -> Option<TankInventory> {
+    let tanks = read(data, capacity)?;
     Some(
         tanks
             .iter()
@@ -116,7 +148,9 @@ fn describe(data: &Tag) -> Option<TankInventory> {
     )
 }
 pub(super) fn load(world: World<'_>, pos: Pos) -> Option<TankInventory> {
-    describe(&super::smart_tank::read(world, pos)?)
+    let entity = world.entity_snapshot(pos)?;
+    let data = fastnbt::from_bytes(&entity.nbt).ok()?;
+    describe(&data, capacity(entity.state))
 }
 
 /// An isolated transfer proposal backed by a guarded entity snapshot. A refund
@@ -145,7 +179,8 @@ impl Transfer {
             return None;
         }
         let data: Tag = fastnbt::from_bytes(&old.nbt).ok()?;
-        let original = read(&data)?;
+        let capacity = capacity(old.state);
+        let original = read(&data, capacity)?;
         let creative = creative_slot(&data, heat);
         if request.id != XP && creative.is_none() {
             return None;
@@ -167,7 +202,7 @@ impl Transfer {
                 if creative.is_some() {
                     i32::MAX as u32
                 } else {
-                    CAPACITY * 2
+                    capacity.saturating_mul(2).min(i32::MAX as u32)
                 },
                 1,
             )
@@ -248,7 +283,7 @@ impl Transfer {
         true
     }
     pub(super) fn cached(&self) -> Option<TankInventory> {
-        describe(&self.data)
+        describe(&self.data, capacity(self.old.state))
     }
 }
 
@@ -280,8 +315,14 @@ fn exchange_tanks(
     moved
 }
 
-pub(super) fn exchange(data: &mut Tag, heat: u8, request: &FluidStack, drain: bool) -> u32 {
-    let Some(mut tanks) = read(data) else {
+pub(super) fn exchange(
+    data: &mut Tag,
+    heat: u8,
+    request: &FluidStack,
+    drain: bool,
+    capacity: u32,
+) -> u32 {
+    let Some(mut tanks) = read(data, capacity) else {
         return 0;
     };
     let moved = exchange_tanks(&mut tanks, request, drain, creative_slot(data, heat));
@@ -304,14 +345,20 @@ mod tests {
     #[test]
     fn combined_tank_insert_and_extract_order() {
         let mut data = Tag::new();
-        let mut tanks = read(&data).unwrap();
+        let mut tanks = read(&data, CAPACITY).unwrap();
         tanks[0].fill(&xp(3900), false);
         tanks[1].fill(&xp(250), false);
         store(&mut data, &tanks).unwrap();
-        assert_eq!(exchange(&mut data, 3, &xp(200), false), 100);
-        assert_eq!(read(&data).unwrap().map(|tank| tank.amount()), [4000, 250]);
-        assert_eq!(exchange(&mut data, 3, &xp(4100), true), 4100);
-        assert_eq!(read(&data).unwrap().map(|tank| tank.amount()), [0, 150]);
+        assert_eq!(exchange(&mut data, 3, &xp(200), false, CAPACITY), 100);
+        assert_eq!(
+            read(&data, CAPACITY).unwrap().map(|tank| tank.amount()),
+            [4000, 250]
+        );
+        assert_eq!(exchange(&mut data, 3, &xp(4100), true, CAPACITY), 4100);
+        assert_eq!(
+            read(&data, CAPACITY).unwrap().map(|tank| tank.amount()),
+            [0, 150]
+        );
         assert_eq!(
             exchange(
                 &mut data,
@@ -321,22 +368,44 @@ mod tests {
                     amount: 10,
                     components: None
                 },
-                false
+                false,
+                CAPACITY
             ),
             0
         );
-        assert_eq!(exchange(&mut data, 3, &xp(200), true), 150);
-        assert_eq!(read(&data).unwrap().map(|tank| tank.amount()), [0, 0]);
+        assert_eq!(exchange(&mut data, 3, &xp(200), true, CAPACITY), 150);
+        assert_eq!(
+            read(&data, CAPACITY).unwrap().map(|tank| tank.amount()),
+            [0, 0]
+        );
+    }
+
+    #[test]
+    fn nondefault_capacity_applies_to_both_classic_tanks() {
+        let mut data = Tag::new();
+        let mut tanks = read(&data, 6000).unwrap();
+        tanks[0].fill(&xp(5900), false);
+        tanks[1].fill(&xp(500), false);
+        store(&mut data, &tanks).unwrap();
+        assert_eq!(exchange(&mut data, 0, &xp(200), false, 6000), 100);
+        assert_eq!(
+            read(&data, 6000).unwrap().map(|tank| tank.amount()),
+            [6000, 500]
+        );
+        assert!(read(&data, 4000).is_none());
     }
     #[test]
     fn creative_special_supplies_after_finite_ordinary_is_consumed() {
         let mut data = Tag::from([("isCreative".into(), Value::Byte(1))]);
-        let mut tanks = read(&data).unwrap();
+        let mut tanks = read(&data, CAPACITY).unwrap();
         tanks[0].fill(&xp(100), false);
         tanks[1].fill(&xp(4000), false);
         store(&mut data, &tanks).unwrap();
-        assert_eq!(exchange(&mut data, 3, &xp(9000), true), 9000);
-        assert_eq!(read(&data).unwrap().map(|tank| tank.amount()), [0, 4000]);
+        assert_eq!(exchange(&mut data, 3, &xp(9000), true, CAPACITY), 9000);
+        assert_eq!(
+            read(&data, CAPACITY).unwrap().map(|tank| tank.amount()),
+            [0, 4000]
+        );
     }
 
     #[test]
@@ -345,14 +414,20 @@ mod tests {
             ("isCreative".into(), Value::Byte(1)),
             ("CreativeNormal".into(), Value::Byte(1)),
         ]);
-        let mut tanks = read(&data).unwrap();
+        let mut tanks = read(&data, CAPACITY).unwrap();
         tanks[0].fill(&xp(4000), false);
         tanks[1].fill(&xp(4000), false);
         store(&mut data, &tanks).unwrap();
-        assert_eq!(exchange(&mut data, 3, &xp(9000), true), 9000);
-        assert_eq!(read(&data).unwrap().map(|tank| tank.amount()), [4000, 4000]);
+        assert_eq!(exchange(&mut data, 3, &xp(9000), true, CAPACITY), 9000);
+        assert_eq!(
+            read(&data, CAPACITY).unwrap().map(|tank| tank.amount()),
+            [4000, 4000]
+        );
         data.remove("CreativeNormal");
-        assert_eq!(exchange(&mut data, 3, &xp(9000), true), 9000);
-        assert_eq!(read(&data).unwrap().map(|tank| tank.amount()), [0, 4000]);
+        assert_eq!(exchange(&mut data, 3, &xp(9000), true, CAPACITY), 9000);
+        assert_eq!(
+            read(&data, CAPACITY).unwrap().map(|tank| tank.amount()),
+            [0, 4000]
+        );
     }
 }

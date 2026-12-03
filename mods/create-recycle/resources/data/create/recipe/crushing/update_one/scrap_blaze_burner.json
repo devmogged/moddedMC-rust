@@ -1,0 +1,28 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "create:blaze_burner"
+    }
+  ],
+  "results": [
+    {
+      "count": 3,
+      "id": "minecraft:blaze_powder"
+    },
+    {
+      "chance": 0.5,
+      "count": 3,
+      "id": "minecraft:blaze_powder"
+    },
+    {
+      "count": 1,
+      "id": "create:cinder_flour"
+    },
+    {
+      "count": 9,
+      "id": "minecraft:iron_nugget"
+    }
+  ],
+  "processing_time": 100
+}

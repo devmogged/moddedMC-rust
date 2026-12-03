@@ -1,0 +1,15 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:honeycomb_block"
+    }
+  ],
+  "results": [
+    {
+      "count": 4,
+      "id": "minecraft:honeycomb"
+    }
+  ],
+  "processing_time": 100
+}
