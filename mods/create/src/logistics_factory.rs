@@ -925,43 +925,80 @@ fn crafting_context(panel: &Compound) -> Vec<Value> {
         .collect();
     vec![fastnbt::nbt!({"pattern":{"entries":entries},"count":1i32})]
 }
-fn issue_ingredients(world: World<'_>, pos: Pos, panel: &Compound) -> bool {
+type RequestFeedback = Vec<((Pos, usize), bool)>;
+
+struct IngredientGroup {
+    item: Value,
+    amount: i32,
+    sources: Vec<(Pos, usize)>,
+}
+
+fn issue_ingredients(
+    world: World<'_>,
+    pos: Pos,
+    panel: &Compound,
+    feedback: &mut RequestFeedback,
+) -> bool {
     let Some(connections) = list::<Connection>(panel, "TargetedBy") else {
         return false;
     };
     if connections.is_empty() || connections.len() > 9 {
         return false;
     }
-    let mut groups: HashMap<Frequency, Vec<(Value, i32)>> = HashMap::new();
+    let mut groups: HashMap<Frequency, Vec<IngredientGroup>> = HashMap::new();
+    let mut empty = Vec::new();
     for link in connections {
         let Some((source, slot)) = link.position.location() else {
             return false;
         };
-        if !near(pos, source) || link.amount <= 0 || link.amount > 4096 {
+        if !near(pos, source) || link.amount < 0 || link.amount > 4096 {
             return false;
         }
         let Some((_, _, fields)) = snapshot(world, source) else {
             return false;
         };
-        let Some(source) = slot_fields(&fields, slot) else {
+        let Some(source_panel) = slot_fields(&fields, slot) else {
             return false;
         };
-        let (Some(freq), Some(item)) = (stock::frequency(&source), filter(&source)) else {
+        let Some(freq) = stock::frequency(&source_panel) else {
             return false;
+        };
+        let Some(item) = filter(&source_panel) else {
+            empty.push(((source, slot), false));
+            continue;
         };
         let entries = groups.entry(freq).or_default();
-        if let Some((_, n)) = entries.iter_mut().find(|(s, _)| same_item(s, item, true)) {
-            *n = n.saturating_add(link.amount);
+        if let Some(group) = entries.iter_mut().find(|g| same_item(&g.item, item, true)) {
+            group.amount = group.amount.saturating_add(link.amount);
+            group.sources.push((source, slot));
         } else {
-            entries.push((item.clone(), link.amount));
+            entries.push(IngredientGroup {
+                item: item.clone(),
+                amount: link.amount,
+                sources: vec![(source, slot)],
+            });
         }
+    }
+    // Release feedback describes availability of each consolidated ingredient,
+    // not whether the later all-or-nothing packaging transaction succeeds.
+    feedback.extend(empty);
+    for (freq, entries) in &groups {
+        let summary = stock::summary(world, *freq);
+        for group in entries {
+            let success = group.amount > 0 && quantity(&summary, &group.item) >= group.amount;
+            feedback.extend(group.sources.iter().map(|&source| (source, success)));
+        }
+    }
+    if feedback.iter().any(|(_, success)| !success) {
+        return false;
     }
     let crafts = crafting_context(panel);
     let mut orders = Vec::new();
-    for (freq, items) in groups {
+    for (freq, entries) in groups {
         if stock::unavailable_links(world, freq) != Some(0) {
             return false;
         }
+        let items: Vec<_> = entries.into_iter().map(|g| (g.item, g.amount)).collect();
         let order = Order {
             ordered_stacks: Entries {
                 entries: items
@@ -1007,7 +1044,14 @@ fn issue_ingredients(world: World<'_>, pos: Pos, panel: &Compound) -> bool {
             .collect(),
     )
 }
-fn monitor(world: World<'_>, pos: Pos, panel: &mut Compound, restock: Option<Pos>, now: i64) {
+fn monitor(
+    world: World<'_>,
+    pos: Pos,
+    panel: &mut Compound,
+    restock: Option<Pos>,
+    now: i64,
+    feedback: &mut RequestFeedback,
+) {
     let Some(freq) = stock::frequency(panel) else {
         return;
     };
@@ -1127,7 +1171,7 @@ fn monitor(world: World<'_>, pos: Pos, panel: &mut Compound, restock: Option<Pos
             local.add(&item, n, now);
             put_promises(panel, &local);
         }
-    } else if network::exists(world, freq) && issue_ingredients(world, pos, panel) {
+    } else if network::exists(world, freq) && issue_ingredients(world, pos, panel, feedback) {
         let _ = network::promise(
             world,
             freq,
@@ -1233,13 +1277,14 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
         }
         flag(&mut fields, "Restocker", restock.is_some());
         let mut confirmations = 0;
-        for slot in 0..4 {
+        let mut feedback: [RequestFeedback; 4] = std::array::from_fn(|_| Vec::new());
+        for (slot, effects) in feedback.iter_mut().enumerate() {
             let Some(mut panel) = slot_fields(&fields, slot) else {
                 continue;
             };
             check_redstone(world, &mut panel);
             let was_satisfied = boolean(&panel, "Satisfied");
-            monitor(world, pos, &mut panel, restock, now);
+            monitor(world, pos, &mut panel, restock, now, effects);
             if newly_satisfied(was_satisfied, &panel) {
                 confirmations += 1;
             }
@@ -1249,7 +1294,7 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
             for _ in 0..confirmations {
                 play_confirmation(world, pos);
             }
-            visual::update(world, pos, s, &fields, now);
+            visual::update(world, pos, s, &fields, now, &feedback);
         }
     }
 }

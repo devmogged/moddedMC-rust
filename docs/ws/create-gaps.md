@@ -515,9 +515,23 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `6A27206868B17507BA8C924B630CF81053E9B79E7F3F9D6E422F7C29826974BB`). The generated
   resource pack contains all twelve tinted item definitions, their models and both
   release textures. Explicit model aliases are needed because the host does not
-  follow dependencies of object-valued display parts. Animated UV scrolling and
-  pulsing tints remain pending.
+  follow dependencies of object-valued display parts. Ingredient requests now
+  pulse each path independently from the consolidated exact-item availability
+  check, with the released success/failure colors, height and exponential
+  decay. Fresh/restart `create-logistics-factory-pulse.txt` passes on SHA-256
+  `806EFF9635467C83342E173319C0A19D6061AB5963B02F6D1CCA8F26A398E897`:
+  sufficient and insufficient inputs pulse simultaneously without a partial
+  debit, then return to the base tint and reconstruct without a stale pulse.
+  Ingredient paths now select the release's eight-frame animated connection
+  texture at its two-tick frame rate only while the address, network, satisfaction
+  and redstone states allow the renderer to scroll. Support links and dotted
+  display paths remain static. The generated pack contains the animated texture,
+  metadata and directional line/arrow aliases. The real-client capture below
+  still needs to run after the harness server-console fence is fixed (#1035).
   Actual client appearance, additive bulb glow and dynamic shapes remain pending.
+  A fixed-camera real-client pulse capture is defined in
+  `tests/client/create-logistics-factory-pulse.txt`; it is not yet run because
+  the harness server-console fence is incompatible with current Pumpkin (#1035).
   Global table and stock observation performance need improvement; no crash-atomic claim.
 - Stock identity/cache slice: canonical vanilla double-chest identity for summaries,
   request allocation, restock exclusion and observation; save-global decoded network

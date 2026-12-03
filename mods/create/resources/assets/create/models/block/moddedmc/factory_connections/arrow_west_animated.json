@@ -1,0 +1,1 @@
+{"textures":{"surface":"create:block/factory_panel_connections_animated"},"elements":[{"faces":{"down":{"texture":"#surface","rotation":180,"uv":[8,16,16,12],"tintindex":0},"up":{"texture":"#surface","rotation":180,"uv":[8,12,16,16],"tintindex":0}},"from":[-8,0.1,-2],"to":[0,0.15,2]}]}
