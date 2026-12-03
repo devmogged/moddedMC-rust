@@ -5770,8 +5770,14 @@ mod tests {
         unsafe {
             assert_eq!(super::block_solid_render(raw, Pos { x: 8, y: 64, z: 8 }), 1);
             assert_eq!(super::block_solid_render(raw, Pos { x: 9, y: 64, z: 8 }), 0);
-            assert_eq!(super::block_solid_render(raw, Pos { x: 10, y: 64, z: 8 }), 0);
-            assert_eq!(super::block_solid_render(raw, Pos { x: 32, y: 64, z: 8 }), -1);
+            assert_eq!(
+                super::block_solid_render(raw, Pos { x: 10, y: 64, z: 8 }),
+                0
+            );
+            assert_eq!(
+                super::block_solid_render(raw, Pos { x: 32, y: 64, z: 8 }),
+                -1
+            );
         }
         world.level.shutdown().await;
         drop(world);
