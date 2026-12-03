@@ -2344,7 +2344,7 @@ fn execute_impact(world: World<'_>, mob: Entity<'_>, a: Attack, t: i64) {
         _ => None,
     } && let Some(effects) = crate::EFFECTS.get()
     {
-        effects.screen_shake(world, mob.id(), 20.0, intensity, hold, 0.18);
+        crate::config::screen_shake(effects, world, mob.id(), 20.0, intensity, hold, 0.18);
     }
     if a == Attack::Quake {
         crate::particles::quake(world, mob, t);

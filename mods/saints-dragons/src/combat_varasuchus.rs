@@ -892,7 +892,7 @@ fn clear_shift_shake(world: World<'_>, mob: Entity<'_>, active: Option<Running>)
     if active.is_some_and(|r| r.attack == Attack::Shift)
         && let Some(effects) = EFFECTS.get()
     {
-        effects.screen_shake(world, mob.id(), 18.0, 0.0, 0, 0.02);
+        crate::config::screen_shake(effects, world, mob.id(), 18.0, 0.0, 0, 0.02);
     }
 }
 fn phase_shift_sound_ticks(phase_two: bool, wet: bool) -> u32 {
@@ -2224,7 +2224,8 @@ fn start(world: World<'_>, mob: Entity<'_>, attack: Attack, phase_two: bool, wet
         saved.phase_two = phase_two;
         saved.save(mob);
         if phase_two && let Some(effects) = EFFECTS.get() {
-            effects.screen_shake(
+            crate::config::screen_shake(
+                effects,
                 world,
                 mob.id(),
                 18.0,

@@ -77,13 +77,34 @@ pub fn spawning_enabled(kind: &str) -> bool {
 }
 
 pub fn gameplay(key: &str) -> bool {
-    boolean(
-        SETTINGS
-            .get()
-            .and_then(|s| s.server.as_ref()?.get("gameplay")),
-        key,
-        true,
-    )
+    boolean(gameplay_settings(), key, true)
+}
+
+fn gameplay_settings() -> Option<&'static Value> {
+    SETTINGS.get()?.server.as_ref()?.get("gameplay")
+}
+
+// DragonEntity.java:1242-1260 clears both instantaneous and held shakes
+// when the server switch is disabled.
+pub(crate) fn screen_shake(
+    effects: moddedmc_api::effects::Effects,
+    world: moddedmc_api::world::World<'_>,
+    entity: i32,
+    radius: f32,
+    intensity: f32,
+    hold: u32,
+    decay: f32,
+) {
+    let (intensity, hold) = screen_shake_from(gameplay_settings(), intensity, hold);
+    effects.screen_shake(world, entity, radius, intensity, hold, decay);
+}
+
+fn screen_shake_from(root: Option<&Value>, intensity: f32, hold: u32) -> (f32, u32) {
+    if boolean(root, "screenShakeEnabled", true) {
+        (intensity, hold)
+    } else {
+        (0.0, 0)
+    }
 }
 
 /// Released Dragonlord ground fissure settings, sampled when the actor is created.
@@ -250,6 +271,19 @@ fn spawn_settings_from(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn server_screen_shake_switch_clears_instant_and_held_shakes() {
+        // SaintsDragonsConfig.java:65,231; DragonEntity.java:1242-1260.
+        let disabled: Value = toml::from_str("screenShakeEnabled = false").unwrap();
+        let enabled: Value = toml::from_str("screenShakeEnabled = true").unwrap();
+        for hold in [0, 40] {
+            assert_eq!(screen_shake_from(None, 1.5, hold), (1.5, hold));
+            assert_eq!(screen_shake_from(Some(&enabled), 1.5, hold), (1.5, hold));
+            assert_eq!(screen_shake_from(Some(&disabled), 1.5, hold), (0.0, 0));
+        }
+        assert_eq!(screen_shake_from(Some(&enabled), 0.0, 0), (0.0, 0));
+    }
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
