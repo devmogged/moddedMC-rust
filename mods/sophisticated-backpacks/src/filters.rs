@@ -279,6 +279,33 @@ impl Filter {
         true
     }
 
+    /// Upstream filter slots reject an ItemResource already present in the
+    /// filter. Compare effective components, including damage, rather than
+    /// just the serialized component patch.
+    pub fn set_io_template(
+        &mut self,
+        slot: usize,
+        raw: Option<&[u8]>,
+        native: &impl Native,
+    ) -> bool {
+        if let Some(raw) = raw {
+            let Some(template) = ghost(raw) else {
+                return false;
+            };
+            let id = item_id(&template);
+            for (index, existing) in self.templates.iter().enumerate() {
+                if index != slot
+                    && let Some(existing) = existing
+                    && item_id(existing) == id
+                    && native.components(existing, &template, true, true) != Some(false)
+                {
+                    return false;
+                }
+            }
+        }
+        self.set_template(slot, raw)
+    }
+
     fn resource_matches(&self, template: &[u8], raw: &[u8], native: &impl Native) -> Option<bool> {
         let a = item_id(template)?;
         let b = item_id(raw)?;
@@ -442,6 +469,68 @@ mod tests {
     fn stack(id: &str) -> Vec<u8> {
         super::super::marker(id).unwrap()
     }
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn io_ghost_slots_reject_equivalent_effective_resources() {
+        struct EffectiveDamage;
+        impl Native for EffectiveDamage {
+            fn components(
+                &self,
+                a: &[u8],
+                b: &[u8],
+                components: bool,
+                damage: bool,
+            ) -> Option<bool> {
+                assert!(components && damage);
+                fn damage(raw: &[u8]) -> Option<i32> {
+                    match stack_fields(raw)?.get("components") {
+                        None => Some(0),
+                        Some(Value::Compound(c)) => match c.get("minecraft:damage") {
+                            None => Some(0),
+                            Some(Value::Int(n)) => Some(*n),
+                            _ => None,
+                        },
+                        _ => None,
+                    }
+                }
+                Some(damage(a)? == damage(b)?)
+            }
+            fn tag(&self, _: &[u8], _: &str) -> Option<bool> {
+                None
+            }
+        }
+        let pickaxe = stack("minecraft:diamond_pickaxe");
+        let with_damage = |damage| {
+            let mut fields = stack_fields(&pickaxe).unwrap();
+            fields.insert(
+                "components".into(),
+                Value::Compound(HashMap::from([(
+                    "minecraft:damage".into(),
+                    Value::Int(damage),
+                )])),
+            );
+            fastnbt::to_bytes(&fields).unwrap()
+        };
+        let explicit_zero = with_damage(0);
+        let worn = with_damage(1);
+        for id in ["filter_upgrade", "advanced_filter_upgrade"] {
+            let raw = stack(&format!("sophisticatedbackpacks:{id}"));
+            let mut filter = Filter::read(&raw).unwrap();
+            assert!(filter.set_io_template(0, Some(&pickaxe), &EffectiveDamage));
+            assert!(!filter.set_io_template(1, Some(&explicit_zero), &EffectiveDamage));
+            assert!(filter.templates[1].is_none());
+            assert!(filter.set_io_template(1, Some(&worn), &EffectiveDamage));
+            assert!(filter.set_io_template(
+                2,
+                Some(&stack("minecraft:iron_pickaxe")),
+                &EffectiveDamage
+            ));
+            assert!(filter.set_io_template(0, None, &EffectiveDamage));
+            assert!(filter.set_io_template(0, Some(&explicit_zero), &EffectiveDamage));
+            assert_eq!(Filter::read(&filter.write(&raw).unwrap()), Some(filter));
+        }
+    }
+
     #[test]
     fn persistent_templates_and_upgrade_tier_expansion() {
         let raw = stack("sophisticatedbackpacks:pickup_upgrade");

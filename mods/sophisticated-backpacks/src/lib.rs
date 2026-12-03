@@ -4432,10 +4432,17 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
                 event.player.action_bar("Select an edible food item.");
                 return;
             }
-            if !filter.set_template(
-                (tag - GHOST) as usize,
-                (!cursor.is_empty()).then_some(cursor.as_slice()),
-            ) {
+            let slot = (tag - GHOST) as usize;
+            let template = (!cursor.is_empty()).then_some(cursor.as_slice());
+            let changed = if kind == Kind::Io {
+                let Ok(native) = moddedmc_api::stacks::require() else {
+                    return;
+                };
+                filter.set_io_template(slot, template, &native)
+            } else {
+                filter.set_template(slot, template)
+            };
+            if !changed {
                 return;
             }
         }
