@@ -215,8 +215,13 @@ fn roll_from(root: &Json, rng: &mut dyn FnMut(u64) -> u64) -> Option<Vec<Value>>
     }
     // IvyTradeRegistry.java:105-117,225-232 adds even an empty rolled result in 1.20.1.
     // Java 26.3 ItemStack.STREAM_CODEC cannot encode it; omit that offer, without rerolling.
+    // ItemCost.STREAM_CODEC can send zero or air, but ItemCost.CODEC (the saved
+    // Offers ABI) requires a positive count and Item.CODEC excludes air. The
+    // native 26.3 merchant also clamps the required primary payment to at least
+    // one. Do not turn the 1.20.1 empty payment into a different, paid trade.
     recipes.retain(|recipe| {
-        matches!(recipe, Value::Compound(fields) if !empty_stack(&fields["sell"]))
+        matches!(recipe, Value::Compound(fields)
+            if !empty_stack(&fields["sell"]) && !empty_stack(&fields["buy"]))
     });
     Some(recipes)
 }
@@ -379,6 +384,28 @@ mod tests {
             panic!()
         };
         assert_eq!(sell["id"], Value::String("minecraft:book".into()));
+        assert_eq!(roll_from(&root, &mut |bound| bound - 1).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn empty_primary_costs_are_omitted_without_discarding_valid_offers() {
+        let root = serde_json::json!({"trades": [
+            {"cost_a": {"item": "minecraft:egg", "count": {"min": 0, "max": 1}},
+             "result": {"item": "minecraft:book"}},
+            {"cost_a": {"item": "minecraft:air"}, "cost_b": {"item": "minecraft:coal"},
+             "result": {"item": "minecraft:diamond"}},
+            {"cost_a": {"item": "minecraft:egg"}, "result": {"item": "minecraft:coal"}}
+        ]});
+        assert!(valid_source(&root, |_| true, |_| true));
+        let recipes = roll_from(&root, &mut |_| 0).unwrap();
+        assert_eq!(recipes.len(), 1);
+        let Value::Compound(recipe) = &recipes[0] else {
+            panic!()
+        };
+        let Value::Compound(sell) = &recipe["sell"] else {
+            panic!()
+        };
+        assert_eq!(sell["id"], Value::String("minecraft:coal".into()));
         assert_eq!(roll_from(&root, &mut |bound| bound - 1).unwrap().len(), 2);
     }
 
