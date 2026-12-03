@@ -1255,7 +1255,7 @@ pub(crate) fn impact_ally(world: World<'_>, mob: Entity<'_>, target: Entity<'_>)
     crate::allies::is_ally(world, mob, target) || village_defender(target.type_id())
 }
 
-fn village_defender(kind: &str) -> bool {
+pub(crate) fn village_defender(kind: &str) -> bool {
     matches!(
         kind.trim_start_matches("minecraft:"),
         "iron_golem" | "villager" | "wandering_trader"

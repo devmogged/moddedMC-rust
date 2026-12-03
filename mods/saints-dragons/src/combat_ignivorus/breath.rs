@@ -230,6 +230,10 @@ impl Section {
     }
 }
 
+fn target_kind_allowed(kind: &str, juvenile: bool) -> bool {
+    !abilities::village_defender(kind) && !(kind == "saintsdragons:ignivorus" && juvenile)
+}
+
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Some(key), Some(entities), Some(mobs), Some(ai)) =
         (key(world, mob), ENTITIES.get(), MOBS.get(), MOB_AI.get())
@@ -288,6 +292,10 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                     if !abilities::enemy(world, mob, target) {
                         return;
                     }
+                    let kind = mobs.kind(target).unwrap_or_else(|| target.type_id());
+                    if !target_kind_allowed(kind, crate::eggs::is_juvenile(target)) {
+                        return;
+                    }
                     let (Some(uuid), Some(body)) = (mobs.uuid(target), target.body()) else {
                         return;
                     };
@@ -304,10 +312,6 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                         return;
                     }
                     attempted.insert(uuid);
-                    let kind = mobs.kind(target).unwrap_or_else(|| target.type_id());
-                    if kind == "saintsdragons:ignivorus" && crate::eggs::is_juvenile(target) {
-                        return;
-                    }
                     let immune = crate::TAGS.get().is_some_and(|tags| {
                         tags.contains("entity_type", "saintsdragons:immune_to/fire", kind)
                     });
@@ -467,6 +471,21 @@ fn ignite_impact(world: World<'_>, point: Vec3) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn breath_excludes_village_defenders_and_only_ignivorus_hatchlings() {
+        for kind in [
+            "minecraft:villager",
+            "minecraft:wandering_trader",
+            "minecraft:iron_golem",
+        ] {
+            assert!(!target_kind_allowed(kind, false));
+        }
+        assert!(!target_kind_allowed("saintsdragons:ignivorus", true));
+        assert!(target_kind_allowed("saintsdragons:ignivorus", false));
+        assert!(target_kind_allowed("saintsdragons:raevyx", true));
+        assert!(target_kind_allowed("minecraft:zombie_villager", false));
+    }
+
     #[test]
     fn break_budget_counts_vetoes_as_attempts_and_preserves_expected_state() {
         let impacts = (0..32).map(|x| (Pos { x, y: 0, z: 0 }, 42));
