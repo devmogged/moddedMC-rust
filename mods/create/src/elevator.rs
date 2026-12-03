@@ -259,7 +259,7 @@ pub(crate) fn player_placed(world: World<'_>, pos: Pos, state: u32, states: &Sta
     let Some(mut contact) = states.contacts.get(&state).copied() else {
         return;
     };
-    if !contact.elevator && active_column(world, pos, contact.facing) {
+    if !contact.elevator && column_exists(world, states, pos, contact.facing) {
         contact.elevator = true;
         contact.powering = contact.powered;
         contact.powered = world.has_neighbor_signal(pos);
@@ -267,21 +267,49 @@ pub(crate) fn player_placed(world: World<'_>, pos: Pos, state: u32, states: &Sta
     }
 }
 
-fn active_column(world: World<'_>, pos: Pos, facing: u8) -> bool {
-    facing >= 2
-        && crate::with_world(world, |kinetics| {
-            kinetics
-                .positions(|kind| matches!(kind, Kind::Elevator(_)))
-                .into_iter()
-                .filter_map(|pos| kinetics.get(pos)?.pulley.as_ref())
-                .any(|pulley| pulley.is_in_elevator_column(pos, facing))
+fn column_exists(world: World<'_>, states: &StateIds, pos: Pos, facing: u8) -> bool {
+    if facing < 2 {
+        return false;
+    }
+    crate::with_world(world, |kinetics| {
+        kinetics
+            .positions(|kind| matches!(kind, Kind::Elevator(_)))
+            .into_iter()
+            .filter_map(|pos| kinetics.get(pos)?.pulley.as_ref())
+            .any(|pulley| pulley.is_in_elevator_column(pos, facing))
+    }) || column_floors(world, states, pos, facing).any(|floor| floor != pos)
+}
+
+fn column_floors(
+    world: World<'_>,
+    states: &StateIds,
+    pos: Pos,
+    facing: u8,
+) -> impl Iterator<Item = Pos> {
+    let positions: Vec<_> = moddedmc_api::worldgen_lookup::require()
+        .ok()
+        .and_then(|lookup| lookup.height_bounds(world))
+        .into_iter()
+        .flat_map(|(min, max)| (min..max).map(|y| Pos { y, ..pos }))
+        .collect();
+    let mut ids = vec![UNLOADED_STATE; positions.len()];
+    world.read(&positions, &mut ids);
+    positions
+        .into_iter()
+        .zip(ids)
+        .filter_map(move |(at, state)| {
+            states
+                .contacts
+                .get(&state)
+                .filter(|contact| contact.elevator && contact.facing == facing)?;
+            Some(at)
         })
 }
 
 pub(crate) fn rotated_contact(world: World<'_>, pos: Pos, state: u32) -> Option<u32> {
     let states = crate::states()?;
     let mut contact = *states.contacts.get(&state)?;
-    let elevator = active_column(world, pos, contact.facing);
+    let elevator = column_exists(world, states, pos, contact.facing);
     if elevator != contact.elevator {
         contact.elevator = elevator;
         contact.calling = false;
@@ -368,6 +396,17 @@ pub(crate) fn sync_floors(
         };
         if let Some(pulley) = &mut be.pulley {
             be.dirty |= pulley.sync_elevator_floors(world, states, pos, &changed);
+        }
+    }
+    for pos in changed {
+        let Some(contact) = read_contact(world, states, pos).filter(|contact| contact.elevator)
+        else {
+            continue;
+        };
+        if contact_data(world, states, pos, contact.facing).is_some_and(|(_, fields)| {
+            !matches!(fields.get("ShortName"), Some(Value::String(name)) if !name.trim().is_empty())
+        }) {
+            init_floor_names(world, states, contact.facing, column_floors(world, states, pos, contact.facing));
         }
     }
 }
@@ -514,58 +553,13 @@ impl ElevatorMotion {
         self.init_floor_names(world, states);
     }
 
-    fn contact_data(
-        &self,
-        world: World<'_>,
-        states: &StateIds,
-        y: i32,
-    ) -> Option<(content::EntitySnapshot, crate::filtering::Compound)> {
-        let pos = self.at(y);
-        let before = world.entity_snapshot(pos)?;
-        let contact = states.contacts.get(&before.state)?;
-        if !contact.elevator || contact.facing != self.side {
-            return None;
-        }
-        let fields = fastnbt::from_bytes(&before.nbt).ok()?;
-        Some((before, fields))
-    }
-
     fn init_floor_names(&self, world: World<'_>, states: &StateIds) {
-        let contacts: Vec<_> = self
-            .floors
-            .iter()
-            .map(|&y| self.contact_data(world, states, y))
-            .collect();
-        let mut names: Vec<_> = contacts
-            .iter()
-            .map(|contact| {
-                let (_, fields) = contact.as_ref()?;
-                Some(match fields.get("ShortName") {
-                    Some(Value::String(name)) => name.clone(),
-                    _ => String::new(),
-                })
-            })
-            .collect();
-        if !names.iter().flatten().any(|name| name.trim().is_empty()) {
-            return;
-        }
-        init_names(&mut names);
-        for ((&y, contact), name) in self.floors.iter().zip(contacts).zip(names) {
-            let (Some((before, mut fields)), Some(name)) = (contact, name) else {
-                continue;
-            };
-            let name = Value::String(name);
-            if fields.get("ShortName") == Some(&name) {
-                continue;
-            }
-            fields.insert("ShortName".into(), name);
-            fields
-                .entry("LongName".into())
-                .or_insert_with(|| Value::String(String::new()));
-            if let Ok(bytes) = fastnbt::to_bytes(&fields) {
-                world.compare_entity(self.at(y), &before, &bytes);
-            }
-        }
+        init_floor_names(
+            world,
+            states,
+            self.side,
+            self.floors.iter().map(|&y| self.at(y)),
+        );
     }
 
     /// Broadcast the name of the visited floor to every contact in this column.
@@ -583,7 +577,7 @@ impl ElevatorMotion {
         if self.last_reported_floor.is_none() {
             self.init_floor_names(world, states);
         }
-        let Some((_, fields)) = self.contact_data(world, states, y) else {
+        let Some((_, fields)) = contact_data(world, states, self.at(y), self.side) else {
             return false;
         };
         let Some(Value::String(name)) = fields.get("ShortName") else {
@@ -591,7 +585,8 @@ impl ElevatorMotion {
         };
         let name = Value::String(name.clone());
         for &floor in &self.floors {
-            let Some((before, mut fields)) = self.contact_data(world, states, floor) else {
+            let Some((before, mut fields)) = contact_data(world, states, self.at(floor), self.side)
+            else {
                 continue;
             };
             if fields.get("LastReportedCurrentFloor") == Some(&name) {
@@ -654,7 +649,7 @@ impl ElevatorMotion {
     pub(crate) fn request_floor(&mut self, world: World<'_>, states: &StateIds, y: i32) -> bool {
         if y == self.target
             || !self.floors.contains(&y)
-            || self.contact_data(world, states, y).is_none()
+            || contact_data(world, states, self.at(y), self.side).is_none()
         {
             return false;
         }
@@ -670,7 +665,7 @@ impl ElevatorMotion {
         self.floors
             .iter()
             .filter_map(|&y| {
-                let (_, data) = self.contact_data(world, states, y)?;
+                let (_, data) = contact_data(world, states, self.at(y), self.side)?;
                 let short = match data.get("ShortName") {
                     Some(Value::String(name)) if !name.is_empty() => name.clone(),
                     _ => y.to_string(),
@@ -704,6 +699,62 @@ impl ElevatorMotion {
         {
             contact.powering = powered;
             write_contact(world, pos, contact, content::UPDATE_ALL);
+        }
+    }
+}
+
+fn contact_data(
+    world: World<'_>,
+    states: &StateIds,
+    pos: Pos,
+    facing: u8,
+) -> Option<(content::EntitySnapshot, crate::filtering::Compound)> {
+    let before = world.entity_snapshot(pos)?;
+    let contact = states.contacts.get(&before.state)?;
+    if !contact.elevator || contact.facing != facing {
+        return None;
+    }
+    let fields = fastnbt::from_bytes(&before.nbt).ok()?;
+    Some((before, fields))
+}
+
+fn init_floor_names(
+    world: World<'_>,
+    states: &StateIds,
+    facing: u8,
+    floors: impl Iterator<Item = Pos>,
+) {
+    let contacts: Vec<_> = floors
+        .map(|pos| (pos, contact_data(world, states, pos, facing)))
+        .collect();
+    let mut names: Vec<_> = contacts
+        .iter()
+        .map(|(_, contact)| {
+            let (_, fields) = contact.as_ref()?;
+            Some(match fields.get("ShortName") {
+                Some(Value::String(name)) => name.clone(),
+                _ => String::new(),
+            })
+        })
+        .collect();
+    if !names.iter().flatten().any(|name| name.trim().is_empty()) {
+        return;
+    }
+    init_names(&mut names);
+    for ((pos, contact), name) in contacts.into_iter().zip(names) {
+        let (Some((before, mut fields)), Some(name)) = (contact, name) else {
+            continue;
+        };
+        let name = Value::String(name);
+        if fields.get("ShortName") == Some(&name) {
+            continue;
+        }
+        fields.insert("ShortName".into(), name);
+        fields
+            .entry("LongName".into())
+            .or_insert_with(|| Value::String(String::new()));
+        if let Ok(bytes) = fastnbt::to_bytes(&fields) {
+            world.compare_entity(pos, &before, &bytes);
         }
     }
 }
