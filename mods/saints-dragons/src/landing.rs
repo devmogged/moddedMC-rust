@@ -18,6 +18,7 @@ use std::{
 
 type Point = [f64; 3];
 const TOUCHDOWN_HEIGHT: f64 = 3.0;
+pub(crate) const FAILURE_RETRY_TICKS: u64 = 100;
 #[derive(Default)]
 struct Search {
     anchor: Point,
@@ -28,6 +29,7 @@ struct Search {
     best: Option<(Point, f64)>,
     water: Option<(Point, f64)>,
     selected: Option<Point>,
+    retry_until: u64,
     touched: u64,
 }
 static SEARCHES: LazyLock<Mutex<HashMap<i32, Search>>> =
@@ -161,6 +163,15 @@ pub fn forget(id: i32) {
         .remove(&id);
 }
 
+/// A recovery flight is part of the same failed landing request.
+pub(crate) fn reanchor_recovery(id: i32, anchor: Point, now: u64) {
+    let mut searches = SEARCHES.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(search) = searches.get_mut(&id) {
+        search.anchor = anchor;
+        search.touched = now;
+    }
+}
+
 /// True only after this tick's search exhausted all columns without a site.
 pub(crate) fn search_exhausted(id: i32) -> bool {
     SEARCHES
@@ -197,17 +208,22 @@ impl Search {
         }
     }
 
-    fn finish(&mut self) -> Option<Point> {
+    fn finish(&mut self, now: u64) -> Option<Point> {
         self.selected = self.best.or(self.water).map(|(p, _)| p);
         if self.selected.is_none() {
             self.sample = 0;
             self.columns.clear();
+            self.retry_until = now + FAILURE_RETRY_TICKS;
         }
         self.selected
     }
 
+    fn cooling_down(&self, now: u64) -> bool {
+        now < self.retry_until
+    }
+
     fn exhausted(&self, now: u64) -> bool {
-        self.touched == now && self.sample == 0 && self.selected.is_none()
+        self.retry_until == now + FAILURE_RETRY_TICKS && self.selected.is_none()
     }
 }
 
@@ -329,9 +345,13 @@ pub(crate) fn choose(
         .or_insert_with(|| Search::new(anchor, v.position, separation, now));
     if length_squared(offset(s.anchor, anchor)) > 16.0
         || s.separation != separation
-        || now.saturating_sub(s.touched) > 2
+        || (!s.cooling_down(now) && now.saturating_sub(s.touched) > 2)
     {
         *s = Search::new(anchor, v.position, separation, now);
+    }
+    if s.cooling_down(now) {
+        s.touched = now;
+        return None;
     }
     if s.sample == 0 && s.selected.is_none() {
         *s = Search::new(anchor, v.position, separation, now);
@@ -345,7 +365,7 @@ pub(crate) fn choose(
     }
     for _ in 0..4 {
         let Some((x, z)) = sample(s.sample) else {
-            return s.finish();
+            return s.finish(now);
         };
         s.sample += 1;
         let col = cell(add(s.anchor, [x, 0.0, z]));
@@ -458,7 +478,7 @@ mod tests {
         assert!(search.selected.is_none());
         search.consider(closer, false);
         search.consider([5.0, 10.0, 0.0], true);
-        assert_eq!(search.finish(), Some(closer));
+        assert_eq!(search.finish(2), Some(closer));
     }
 
     #[test]
@@ -467,21 +487,26 @@ mod tests {
         let mut search = Search::new([0.0; 3], [0.0; 3], 5.0, 1);
         search.consider([5.0, 0.0, 0.0], true);
         search.consider([-5.0, 0.0, 0.0], true);
-        assert_eq!(search.finish(), Some([5.0, 0.0, 0.0]));
+        assert_eq!(search.finish(2), Some([5.0, 0.0, 0.0]));
     }
 
     #[test]
     fn only_completed_unsuccessful_landing_search_needs_reposition() {
-        // DragonAIMovementController.java:430-446: recover only after no safe site.
+        // DragonAIMovementController.java:35, 296-305, 430-446:
+        // recover only after no safe site, then wait 100 ticks.
         let mut search = Search {
             touched: 10,
             sample: 4,
             ..Default::default()
         };
         assert!(!search.exhausted(10));
-        search.sample = 0;
+        assert_eq!(search.finish(10), None);
         assert!(search.exhausted(10));
         assert!(!search.exhausted(11));
+        assert!(search.cooling_down(109));
+        assert!(!search.cooling_down(110));
+        let replacement = Search::new([10.0, 0.0, 0.0], [0.0; 3], 0.0, 11);
+        assert!(!replacement.cooling_down(11));
         search.selected = Some([0.0; 3]);
         assert!(!search.exhausted(10));
     }

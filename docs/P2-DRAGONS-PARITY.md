@@ -941,7 +941,7 @@ Volitans and Varasuchus swim follow now scale their released 0.24/0.25 follow mo
 
 ## Ranked remaining parity work (source audit at `f07c64d`)
 
-Landing-site scoring (`DragonLandingSites.java:61-94`): the shared autonomous/pack/combat search now ranks every distinct sampled column using the released separation and distance weights, retains the first tie, and uses water only as a fallback. The Rust search still spreads the 32-block scan across ticks with a fixed scoring origin; purpose-specific scan bounds, retry timing and complete native route state transitions remain outstanding.
+Landing-site scoring (`DragonLandingSites.java:61-94`): the shared autonomous/pack/combat search now ranks every distinct sampled column using the released separation and distance weights, retains the first tie, and uses water only as a fallback. Failed searches wait 100 ticks before retrying (`DragonAIMovementController.java:35,296-305,430-446`), including during Raevyx recovery flight; a changed destination clears the cooldown. Combat landing stall detection still approximates native route termination. The Rust search spreads the 32-block scan across ticks with a fixed scoring origin; purpose-specific scan bounds and complete native route state transitions remain outstanding.
 
 Mounted Cindervane, Ignivorus and Raevyx now retain their species throttle,
 takeoff/landing locks, dive momentum and barrel-roll visual state during a ride.
