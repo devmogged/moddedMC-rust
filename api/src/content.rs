@@ -1604,13 +1604,18 @@ impl World<'_> {
         expected: u32,
         drop: bool,
     ) -> Option<bool> {
-        let api = self
-            .api
-            .upto(std::mem::offset_of!(abi::BlockWorldV1, break_block_as_entity))?;
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::BlockWorldV1,
+            break_block_as_entity
+        ))?;
         // SAFETY: the appended field is size checked and both handles are borrowed.
         match unsafe {
             ((&raw const (*api).break_block_as_entity).read())(
-                self.raw, source.raw(), pos, expected, drop,
+                self.raw,
+                source.raw(),
+                pos,
+                expected,
+                drop,
             )
         } {
             0 => Some(false),
