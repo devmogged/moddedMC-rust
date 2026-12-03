@@ -565,7 +565,9 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_can_survive), 112);
         assert_eq!(offset_of!(ContentV1, set_state_shapes), 120);
         assert_eq!(offset_of!(ContentV1, set_block_itemless), 128);
-        assert_eq!(size_of::<ContentV1>(), 136);
+        assert_eq!(offset_of!(ContentV1, allow_sneak_use), 136);
+        assert_eq!(offset_of!(ContentV1, on_comparator_output), 144);
+        assert_eq!(size_of::<ContentV1>(), 152);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -732,7 +734,9 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_use_living), 288);
         assert_eq!(offset_of!(InteractionV1, on_block_item_placed), 296);
         assert_eq!(offset_of!(InteractionV1, on_item_use_stages), 304);
-        assert_eq!(size_of::<InteractionV1>(), 312);
+        assert_eq!(offset_of!(InteractionV1, on_block_attack_start), 312);
+        assert_eq!(offset_of!(InteractionV1, on_pre_use_living), 320);
+        assert_eq!(size_of::<InteractionV1>(), 328);
         assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
         assert_eq!(
             offset_of!(EquippedArchiveTransactionV1, compare_item_use),
@@ -1149,6 +1153,10 @@ pub type ContentTick =
 
 pub type ContentRandomTick = unsafe extern "C" fn(world: WorldRef, pos: Pos, state: u32);
 
+/// Synchronous read-only analog query. Return a strength from 0 to 15.
+pub type ContentComparatorOutput =
+    unsafe extern "C" fn(world: WorldRef, pos: Pos, state: u32) -> u8;
+
 pub type ContentReplaced = unsafe extern "C" fn(world: WorldRef, event: *const ContentEvent);
 
 /// Transform one fully rolled native block loot stack. Return 0 to keep it,
@@ -1238,6 +1246,11 @@ pub struct ContentV1 {
     ) -> i32,
     /// Suppress the staged block's generated item; empty alias means air.
     pub set_block_itemless: unsafe extern "C" fn(reg: Reg, block: Str, alias: Str) -> i32,
+    /// Opt a staged block into use while sneaking with either hand occupied.
+    pub allow_sneak_use: unsafe extern "C" fn(reg: Reg, block: Str) -> i32,
+    /// Enable live comparator output for every state of a staged block.
+    pub on_comparator_output:
+        unsafe extern "C" fn(reg: Reg, block: Str, callback: ContentComparatorOutput) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -1517,6 +1530,8 @@ pub struct BlockWorldV1 {
     /// Empty event means none; source -1 means no entity.
     pub compare_transition:
         unsafe extern "C" fn(WorldRef, BlockUpdate, u32, Str, Vec3, i32) -> bool,
+    /// Notify comparators adjacent to or one solid block away from a loaded position.
+    pub update_comparator_output: unsafe extern "C" fn(WorldRef, Pos) -> bool,
 }
 
 /// Inclusive integer block bounds of a structure start or piece.
@@ -1649,7 +1664,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, compare_transition) + size_of::<usize>()
+            offset_of!(BlockWorldV1, update_comparator_output) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -1670,6 +1685,7 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, compare_lectern_book), 576);
         assert_eq!(offset_of!(BlockWorldV1, structure_bounds_at), 584);
         assert_eq!(offset_of!(BlockWorldV1, compare_transition), 592);
+        assert_eq!(offset_of!(BlockWorldV1, update_comparator_output), 600);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -2385,6 +2401,26 @@ pub struct InteractionV1 {
     pub on_block_item_placed: unsafe extern "C" fn(reg: Reg, callback: BlockItemPlacedFn) -> i32,
     /// Alternative to on_item_use; legacy callbacks never receive TICK.
     pub on_item_use_stages: unsafe extern "C" fn(reg: Reg, callback: ItemUseStagesFn) -> i32,
+    /// Global Java start-dig callback. True handles the attack and prevents mining.
+    pub on_block_attack_start: unsafe extern "C" fn(Reg, BlockAttackStartFn) -> i32,
+    /// Global right-click on a living target, before item and target ownership dispatch.
+    pub on_pre_use_living: unsafe extern "C" fn(reg: Reg, callback: UseMobFn) -> i32,
+}
+
+/// Borrowed world, player and canonical main-hand stack NBT (empty for an empty hand).
+/// Face is the validated vanilla direction index. True suppresses native mining.
+pub type BlockAttackStartFn = unsafe extern "C" fn(*const BlockAttackStartContext) -> bool;
+
+/// Borrowed context for synchronous block attack dispatch.
+#[repr(C)]
+pub struct BlockAttackStartContext {
+    pub world: WorldRef,
+    pub player: EntityRef,
+    pub position: Pos,
+    pub state: u32,
+    pub face: u8,
+    pub stack: Str,
+    pub sneaking: bool,
 }
 
 /// The actor is null for dispenser use. True skips vanilla growth.
@@ -2501,6 +2537,36 @@ pub type UseBlockFn = unsafe extern "C" fn(
 ) -> i32;
 
 pub const EFFECTS: &str = "moddedmc:effects";
+pub const LIGHTNING: &str = "moddedmc:lightning";
+
+pub type RodVisit = unsafe extern "C" fn(*mut c_void, Pos);
+/// Marker presence is separate from its value: every u64, including zero, is valid.
+pub type FirstStrikeFn = unsafe extern "C" fn(WorldRef, Vec3, bool, u64);
+
+#[repr(C)]
+pub struct LightningV1 {
+    pub size: usize,
+    /// Bit 0: skylight; bit 1: ceiling.
+    pub dimension_flags: unsafe extern "C" fn(WorldRef) -> u8,
+    /// Visit loaded lightning rod POIs within a three-dimensional radius (0..=128).
+    pub rods: unsafe extern "C" fn(WorldRef, Pos, u32, *mut c_void, RodVisit) -> bool,
+    /// Spawn a real bolt with the supplied origin marker.
+    pub spawn: unsafe extern "C" fn(WorldRef, Vec3, u64) -> bool,
+    /// Stage one first-strike observer per mod.
+    pub on_first_strike: unsafe extern "C" fn(Reg, FirstStrikeFn) -> i32,
+}
+
+#[cfg(test)]
+#[test]
+fn lightning_v1_layout() {
+    use std::mem::{offset_of, size_of};
+    let pointer = size_of::<usize>();
+    assert_eq!(offset_of!(LightningV1, dimension_flags), pointer);
+    assert_eq!(offset_of!(LightningV1, rods), 2 * pointer);
+    assert_eq!(offset_of!(LightningV1, spawn), 3 * pointer);
+    assert_eq!(offset_of!(LightningV1, on_first_strike), 4 * pointer);
+    assert_eq!(size_of::<LightningV1>(), 5 * pointer);
+}
 
 /// Vanilla `SoundSource` ids, in declaration order.
 pub const SOUND_MASTER: u8 = 0;
