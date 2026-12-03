@@ -27,6 +27,7 @@ pub struct Config {
     pub ship_general_biome_modifier: f64,
     pub ship_general_container_modifier: f64,
     pub ship_general_cannon_modifier: f64,
+    pub ship_general_shield_damage_reduction: f64,
     pub ship_modifier_cog_biome: BiomeAffinity,
     pub ship_modifier_brigg_biome: BiomeAffinity,
     pub ship_modifier_galley_biome: BiomeAffinity,
@@ -53,6 +54,7 @@ impl Default for Config {
             ship_general_biome_modifier: 20.,
             ship_general_container_modifier: 10.,
             ship_general_cannon_modifier: 2.5,
+            ship_general_shield_damage_reduction: 3.,
             ship_modifier_cog_biome: BiomeAffinity::Cold,
             ship_modifier_brigg_biome: BiomeAffinity::Cold,
             ship_modifier_galley_biome: BiomeAffinity::Warm,
@@ -79,6 +81,7 @@ impl Config {
             && (0. ..=500.).contains(&self.ship_general_biome_modifier)
             && (-500. ..=500.).contains(&self.ship_general_container_modifier)
             && (-500. ..=500.).contains(&self.ship_general_cannon_modifier)
+            && (-500. ..=500.).contains(&self.ship_general_shield_damage_reduction)
     }
 
     // SmallShipsConfig.java:274-275; ContainerShip.java:415-418.
@@ -173,6 +176,8 @@ mod tests {
             r#"{"shipGeneralBiomeModifier":501}"#,
             r#"{"shipGeneralContainerModifier":501}"#,
             r#"{"shipGeneralContainerModifier":-501}"#,
+            r#"{"shipGeneralShieldDamageReduction":501}"#,
+            r#"{"shipGeneralShieldDamageReduction":-501}"#,
         ] {
             assert!(!serde_json::from_str::<Config>(invalid).unwrap().valid());
         }

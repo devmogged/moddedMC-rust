@@ -37,15 +37,21 @@ fn load(actor: Entity<'_>) -> Option<Shields> {
 }
 
 // Shieldable.java:119-137; SmallShipsConfig.java:290-291.
-fn factor(count: usize) -> f32 {
-    1. - count as f32 * 0.03
+fn factor(count: usize, reduction: f64) -> f32 {
+    // The saved hull model cannot represent negative damage or healing wrecks.
+    (1. - (count as f64 * reduction / 100.) as f32).max(0.)
 }
 
 pub(crate) fn damage_factor(actor: Entity<'_>, kind: usize) -> f32 {
     if kind != DRAKKAR {
         return 1.;
     }
-    load(actor).map_or(1., |shields| factor(shields.slots.len()))
+    load(actor).map_or(1., |shields| {
+        factor(
+            shields.slots.len(),
+            crate::config::get().ship_general_shield_damage_reduction,
+        )
+    })
 }
 
 pub(crate) fn use_actor(ctx: &mut UseMob<'_>) -> UseResult {
@@ -125,11 +131,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn protection_matches_release_default() {
+    fn protection_matches_release_configuration() {
         // Shieldable.java:119-137; DrakkarEntity.java:155-156.
-        assert_eq!(factor(0), 1.);
-        assert!((factor(6) - 0.82).abs() < 0.00001);
-        assert!((factor(CAPACITY) - 0.7).abs() < 0.00001);
+        let default = crate::config::Config::default().ship_general_shield_damage_reduction;
+        assert!((factor(0, default) - 1.).abs() < 0.00001);
+        assert!((factor(6, default) - 0.82).abs() < 0.00001);
+        assert!((factor(CAPACITY, default) - 0.7).abs() < 0.00001);
+        let configured: crate::config::Config =
+            serde_json::from_str(r#"{"shipGeneralShieldDamageReduction":12.5}"#).unwrap();
+        assert!((factor(4, configured.ship_general_shield_damage_reduction) - 0.5).abs() < 0.00001);
+        assert!((factor(4, -5.) - 1.2).abs() < 0.00001);
+        assert!(factor(10, 15.).abs() < 0.00001);
     }
 
     #[test]
