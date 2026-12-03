@@ -376,7 +376,7 @@ unsafe fn validate_mod_api(api: *const ModApi) -> Result<(), String> {
 // ---------------------------------------------------------------- host functions
 
 /// The host table handed to one mod.
-fn host_api(id: &str) -> HostApi {
+pub fn host_api(id: &str) -> HostApi {
     let dir = Path::new("config").join(id);
     // Mods used to be Pumpkin plugins with their data in plugins/<id>; keep it.
     let old = Path::new("plugins").join(id);

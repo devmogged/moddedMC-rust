@@ -1293,78 +1293,146 @@ fn dispatch_entity_use(
 #[cfg(test)]
 mod living_item_tests {
     use super::*;
+    use moddedmc_api::{
+        InterfaceUnavailable, Mod, RegistrationError, Registry,
+        entities::{self, EntitiesExtension},
+        interaction::{self, InteractionExtension, UseMob, UseResult},
+        items,
+    };
     use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
     use pumpkin_core::{
         data::VanillaData,
-        entity::{Entity, living::LivingEntity, player::Player},
+        entity::{Entity, RemovalReason, passive::snow_golem::SnowGolemEntity, player::Player},
         net::{ClientPlatform, GameProfile, PlayerConfig, SimulatedPlayerClient},
     };
     use pumpkin_data::item_stack::ItemStack;
     use pumpkin_protocol::java::server::play::ActionType;
     use pumpkin_util::{GameMode, Hand};
 
-    unsafe extern "C" fn capture(
-        _: WorldRef,
-        _: EntityRef,
-        stack: abi::StackRef,
-        target: EntityRef,
-        context: *const abi::UseMob,
-    ) -> i32 {
-        // SAFETY: this is invoked with the host's borrowed callback handles.
-        let (stack, context) = unsafe { (crate::interaction::stack(stack), context.as_ref()) };
-        let (Some(stack), Some(context)) = (stack, context) else {
-            return abi::USE_PASS;
-        };
-        // SAFETY: the callback borrows the live entity.
-        let Some(target_base) = (unsafe { target.cast::<&dyn EntityBase>().as_ref() }) else {
-            return abi::USE_PASS;
-        };
-        if target_base.get_entity().entity_type != &EntityType::SNOW_GOLEM
-            || context.main_hand == context.creative
-        {
-            return abi::USE_PASS;
+    const CAPTURE_ITEM: &str = "living_use_test:capture";
+
+    struct Fixture;
+
+    impl Mod for Fixture {
+        fn start(&self) -> Result<(), InterfaceUnavailable> {
+            moddedmc_api::content::require()?;
+            entities::require()?.require_extension(EntitiesExtension::Carriers)?;
+            items::require()?;
+            let interaction = interaction::require()?;
+            interaction.require_extension(InteractionExtension::BlockUse)?;
+            interaction.require_extension(InteractionExtension::PreLivingUse)?;
+            interaction.require_extension(InteractionExtension::LivingItemUse)
         }
-        // SAFETY: the clicked target is live for this call.
-        if !unsafe { crate::entities::discard(target) } {
-            return abi::USE_FAIL;
+
+        fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+            items::require()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .add_item(
+                    reg,
+                    &items::Item {
+                        id: CAPTURE_ITEM,
+                        display_name: "Capture fixture",
+                        carrier: "minecraft:stick",
+                        model: "minecraft:item/stick",
+                    },
+                )?;
+            let interaction =
+                interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+            interaction.on_pre_use_living(reg, |use_| {
+                if use_.stack.count() == 0 {
+                    UseResult::Consume
+                } else {
+                    UseResult::Pass
+                }
+            })?;
+            interaction.on_use_living(reg, capture)
         }
-        stack.item_count -= 1;
-        abi::USE_CONSUME
     }
 
-    unsafe extern "C" fn handle_empty(
-        _: WorldRef,
-        _: EntityRef,
-        stack: abi::StackRef,
-        _: EntityRef,
-        _: *const abi::UseMob,
-    ) -> i32 {
-        // SAFETY: the callback borrows the live hand copy.
-        if unsafe { crate::interaction::stack(stack) }.is_some_and(|stack| stack.is_empty()) {
-            abi::USE_CONSUME
-        } else {
-            abi::USE_PASS
+    fn capture(use_: &mut UseMob<'_>) -> UseResult {
+        let Some(target) = use_.mob else {
+            return UseResult::Pass;
+        };
+        if target.type_id() != EntityType::SNOW_GOLEM.resource_name
+            || use_.main_hand == use_.creative
+        {
+            return UseResult::Pass;
         }
+        if use_.creative {
+            let Some(stack) = ItemStack::new(1, &Item::BUCKET).to_nbt() else {
+                return UseResult::Fail;
+            };
+            if !use_
+                .stack
+                .write(&pumpkin_nbt::Nbt::from(stack).write_canonical())
+            {
+                return UseResult::Fail;
+            }
+        } else {
+            use_.stack.shrink(1);
+        }
+        if target.discard() {
+            UseResult::Consume
+        } else {
+            UseResult::Fail
+        }
+    }
+
+    #[test]
+    fn item_owner_handles_vanilla_living_entity_before_native_interaction() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("mmc-living-use-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root)?;
+        let result = std::process::Command::new(std::env::current_exe()?)
+            .current_dir(&root)
+            .env("MODDEDMC_PACK_BIND", "127.0.0.1:0")
+            .args([
+                "--ignored",
+                "--exact",
+                "mob_ai::living_item_tests::registered_living_use_child",
+                "--nocapture",
+            ])
+            .output()?;
+        assert!(result.status.success(), "{result:?}");
+        assert!(String::from_utf8_lossy(&result.stdout).contains("1 passed"));
+        std::fs::remove_dir_all(root)?;
+        Ok(())
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn item_owner_handles_vanilla_living_entity_before_native_interaction()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let root = std::env::temp_dir().join(format!("mmc-living-use-{}", uuid::Uuid::new_v4()));
+    #[ignore = "isolated process for the content registry and mod SDK"]
+    async fn registered_living_use_child() -> Result<(), Box<dyn std::error::Error>> {
+        let host = Box::leak(Box::new(crate::native::host_api("living_use_test")));
+        // SAFETY: the fixture's host and mod ABI tables live until the child exits.
+        let api = unsafe { moddedmc_api::export(host, "0.1.0", || Fixture).as_ref() }
+            .ok_or("fixture startup failed")?;
+        assert!(crate::register_mod(
+            0,
+            crate::native::Native {
+                api,
+                id: "living_use_test",
+                pre_world: true,
+            },
+        ));
+
+        let world_dir = std::path::Path::new("world");
+        let mut config = AdvancedConfiguration::default();
+        crate::content::open_world(world_dir, &mut config)?;
         let server = Server::new(
             BasicConfiguration {
-                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                default_level_name: "world".into(),
                 allow_nether: false,
                 allow_end: false,
                 ..Default::default()
             },
-            AdvancedConfiguration::default(),
+            config,
             TelemetryConfig::default(),
             VanillaData::default(),
             vec![],
         )
         .await?;
         let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        let item =
+            Item::from_registry_key(CAPTURE_ITEM).ok_or("Fixture item was not registered")?;
         let player = Arc::new(Player::new(
             Arc::new(ClientPlatform::SimulatedPlayer(
                 SimulatedPlayerClient::default(),
@@ -1379,76 +1447,101 @@ mod living_item_tests {
             &world,
             GameMode::Survival,
         ));
-        let owner = |id| (id == Item::STICK.id).then_some(capture as abi::UseMobFn);
+
         for (mode, hand) in [
             (GameMode::Survival, Hand::Right),
             (GameMode::Creative, Hand::Left),
         ] {
-            player.gamemode.store(mode);
-            let other = if hand == Hand::Right {
-                Hand::Left
-            } else {
-                Hand::Right
-            };
-            player
-                .inventory()
-                .set_stack_in_hand(hand, ItemStack::new(3, &Item::STICK));
-            player
-                .inventory()
-                .set_stack_in_hand(other, ItemStack::new(5, &Item::DIRT));
-            let target: Arc<dyn EntityBase> = Arc::new(LivingEntity::new(Entity::new(
-                world.clone(),
-                Vector3::new(8.5, 65.0, 8.5),
-                &EntityType::SNOW_GOLEM,
-            )));
-            let make_event = |hand| {
-                PlayerInteractEntityEvent::new(
-                    &player,
-                    target.clone(),
-                    ActionType::InteractAt,
-                    None,
-                    false,
-                )
-                .with_hand(hand)
-            };
-            let mut unrelated = make_event(other);
-            dispatch_entity_use(&mut unrelated, [handle_empty as abi::UseMobFn], owner);
-            assert!(!unrelated.cancelled());
-            player
-                .inventory()
-                .set_stack_in_hand(hand, ItemStack::EMPTY.clone());
-            let mut general = make_event(hand);
-            general.action = ActionType::Interact;
-            dispatch_entity_use(&mut general, [handle_empty as abi::UseMobFn], owner);
-            assert!(!general.cancelled());
-            let mut empty = make_event(hand);
-            dispatch_entity_use(&mut empty, [handle_empty as abi::UseMobFn], owner);
-            assert!(empty.cancelled());
-            assert!(player.inventory().get_stack_in_hand(hand).is_empty());
-            player
-                .inventory()
-                .set_stack_in_hand(hand, ItemStack::new(3, &Item::STICK));
-            let claim = LivingUseGuard::claim(target.get_entity().entity_id).ok_or("claim")?;
-            let mut busy = make_event(hand);
-            dispatch_entity_use(&mut busy, [], owner);
-            assert!(busy.cancelled());
-            assert!(LivingUseGuard::claim(target.get_entity().entity_id).is_none());
-            drop(claim);
-            let mut click = make_event(hand);
-            dispatch_entity_use(&mut click, [handle_empty as abi::UseMobFn], owner);
-            assert!(click.cancelled());
-            assert_eq!(player.inventory().get_stack_in_hand(hand).item_count, 2);
-            assert_eq!(player.inventory().get_stack_in_hand(other).item_count, 5);
-            let mut stale = make_event(hand);
-            dispatch_entity_use(&mut stale, [], owner);
-            assert!(stale.cancelled());
-            assert_eq!(player.inventory().get_stack_in_hand(hand).item_count, 2);
+            assert_living_use(&server, &world, &player, item, mode, hand).await?;
         }
-        drop(player);
         server.shutdown().await;
-        drop(world);
-        drop(server);
-        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    async fn assert_living_use(
+        server: &Arc<Server>,
+        world: &Arc<World>,
+        player: &Arc<Player>,
+        item: &'static Item,
+        mode: GameMode,
+        hand: Hand,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        player.gamemode.store(mode);
+        let other = if hand == Hand::Right {
+            Hand::Left
+        } else {
+            Hand::Right
+        };
+        let inventory = player.inventory();
+        let input = ItemStack::new(if mode == GameMode::Creative { 1 } else { 3 }, item);
+        let untouched = ItemStack::new(5, &Item::DIRT);
+        inventory.set_stack_in_hand(other, untouched.clone());
+
+        let target: Arc<dyn EntityBase> = SnowGolemEntity::new(Entity::new(
+            world.clone(),
+            Vector3::new(8.5, 65.0, 8.5),
+            &EntityType::SNOW_GOLEM,
+        ));
+        assert!(world.spawn_entity(target.clone()));
+        let target_id = target.get_entity().entity_id;
+        let make_event = |target: Arc<dyn EntityBase>, action, hand| {
+            PlayerInteractEntityEvent::new(player, target, action, None, false).with_hand(hand)
+        };
+
+        inventory.set_stack_in_hand(hand, untouched.clone());
+        let mut unrelated = make_event(target.clone(), ActionType::InteractAt, hand);
+        UseMobHandler.handle(server, &mut unrelated).await;
+        assert!(!unrelated.cancelled());
+
+        inventory.set_stack_in_hand(hand, ItemStack::EMPTY.clone());
+        let mut general = make_event(target.clone(), ActionType::Interact, hand);
+        UseMobHandler.handle(server, &mut general).await;
+        assert!(!general.cancelled());
+        let mut empty = make_event(target.clone(), ActionType::InteractAt, hand);
+        UseMobHandler.handle(server, &mut empty).await;
+        assert!(empty.cancelled());
+        assert!(inventory.get_stack_in_hand(hand).is_empty());
+
+        inventory.set_stack_in_hand(hand, input.clone());
+        let mut other_target = make_event(player.clone(), ActionType::InteractAt, hand);
+        UseMobHandler.handle(server, &mut other_target).await;
+        assert!(!other_target.cancelled());
+        assert!(inventory.get_stack_in_hand(hand).are_equal(&input));
+
+        let claim = LivingUseGuard::claim(target_id).ok_or("claim")?;
+        let mut busy = make_event(target.clone(), ActionType::InteractAt, hand);
+        UseMobHandler.handle(server, &mut busy).await;
+        assert!(busy.cancelled());
+        assert!(inventory.get_stack_in_hand(hand).are_equal(&input));
+        drop(claim);
+
+        // Simulate another removal winning its atomic claim before setting the removed flag.
+        target
+            .get_entity()
+            .removal_reason
+            .store(Some(RemovalReason::Killed));
+        let base = target.as_ref();
+        // SAFETY: the fixture borrows the live entity for the duration of the call.
+        assert!(!unsafe { crate::entities::discard(ptr::from_ref(&base).cast()) });
+        target.get_entity().removal_reason.store(None);
+
+        let mut click = make_event(target.clone(), ActionType::InteractAt, hand);
+        UseMobHandler.handle(server, &mut click).await;
+        assert!(click.cancelled());
+        assert!(world.get_entity_by_id(target_id).is_none());
+        let expected = if mode == GameMode::Creative {
+            ItemStack::new(1, &Item::BUCKET)
+        } else {
+            ItemStack::new(2, item)
+        };
+        assert!(inventory.get_stack_in_hand(hand).are_equal(&expected));
+        assert!(inventory.get_stack_in_hand(other).are_equal(&untouched));
+
+        inventory.set_stack_in_hand(hand, input.clone());
+        let mut stale = make_event(target, ActionType::InteractAt, hand);
+        UseMobHandler.handle(server, &mut stale).await;
+        assert!(stale.cancelled());
+        assert!(inventory.get_stack_in_hand(hand).are_equal(&input));
         Ok(())
     }
 }
