@@ -646,7 +646,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, water_contact), 600);
         assert_eq!(offset_of!(EntitiesV1, on_item_loss), 608);
         assert_eq!(offset_of!(EntitiesV1, player_activity), 616);
-        assert_eq!(size_of::<EntitiesV1>(), 624);
+        assert_eq!(offset_of!(EntitiesV1, on_item_explosion_immunity), 624);
+        assert_eq!(size_of::<EntitiesV1>(), 632);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -1728,6 +1729,8 @@ pub struct EntitiesV1 {
     /// Read a player's native burning, sprinting and active block destruction flags.
     /// False for a non-player or null handle/output.
     pub player_activity: unsafe extern "C" fn(EntityRef, *mut PlayerActivity) -> bool,
+    /// True skips both explosion damage and knockback for the dropped stack.
+    pub on_item_explosion_immunity: unsafe extern "C" fn(Reg, ItemExplosionImmunityFn) -> i32,
 }
 
 #[repr(C)]
@@ -1766,6 +1769,8 @@ pub type DamageRejectedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
 pub type ItemDestroyedFn = unsafe extern "C" fn(WorldRef, Str, Str);
 /// Saved stack NBT and a damage registry key, "despawn" or "void". True vetoes.
 pub type ItemLossFn = unsafe extern "C" fn(WorldRef, Str, Str) -> bool;
+/// Borrowed saved dropped-stack NBT. True ignores the explosion.
+pub type ItemExplosionImmunityFn = unsafe extern "C" fn(WorldRef, Str) -> bool;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
