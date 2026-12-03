@@ -6,11 +6,15 @@ import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.ChunkPos;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Client-thread terrain observations and test-only capture state. */
 public final class CaptureState {
     private CaptureState() {}
     public static volatile boolean hideHud;
+    private static final AtomicInteger activeCompiles = new AtomicInteger();
+    public static void compileStarted() { activeCompiles.incrementAndGet(); }
+    public static void compileFinished() { activeCompiles.decrementAndGet(); }
 
     static JsonObject terrain(Minecraft mc) {
         var camera = mc.gameRenderer.mainCamera();
@@ -45,10 +49,11 @@ public final class CaptureState {
         }
         boolean complete = renderer.hasRenderedAllSections();
         boolean lightWork = light.hasLightWork();
+        int compiling = activeCompiles.get();
         boolean ready = complete && missingChunks == 0 && unlitChunks == 0 &&
-            !lightWork && visible > 0 && pending == 0 && mc.gui.overlay() == null;
+            !lightWork && visible > 0 && pending == 0 && compiling == 0 && mc.gui.overlay() == null;
         return Wire.object("ready", ready, "terrain_complete", complete,
-            "compile_queue", dispatcher.getCompileQueueSize(), "visible_sections", visible,
+            "compile_queue", dispatcher.getCompileQueueSize(), "active_compiles", compiling, "visible_sections", visible,
             "pending_sections", pending, "missing_nearby_chunks", missingChunks,
             "unlit_nearby_chunks", unlitChunks, "light_work", lightWork,
             "overlay", mc.gui.overlay() != null);

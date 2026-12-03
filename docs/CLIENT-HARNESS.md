@@ -105,7 +105,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `wait_position` | `pos`, optional `tolerance` (default 0.1) | actual pos; after harness-issued server teleport |
 | `look_at` | `pos` OR `yaw`, `pitch` | yaw, pitch, target if hit |
 | `camera` | `pos` (player feet), `yaw`, `pitch`, optional `tolerance` (default 0.01 blocks, max 0.1) | actual camera eye pos, yaw/pitch, target; requires prior server teleport; three stable ticks in first person |
-| `wait_chunks` | none | ready, terrain_complete, compile_queue, visible_sections, pending_sections, missing_nearby_chunks, unlit_nearby_chunks, light_work, overlay; stable terrain readiness |
+| `wait_chunks` | none | ready, terrain_complete, compile_queue, active_compiles, visible_sections, pending_sections, missing_nearby_chunks, unlit_nearby_chunks, light_work, overlay; stable terrain readiness |
 | `move` | `direction` (forward/back/left/right), `ticks` | actual pos; hold then release real mapping |
 | `jump`, `sneak`, `use`, `attack` | optional `ticks` (default 1) | actual action/ticks; through normal client input |
 | `hotbar_select` | `slot` (0–8) | selected slot |
@@ -156,7 +156,7 @@ from the game framebuffer, not a desktop capture. Safe screenshot names match
 `[A-Za-z0-9_-]{1,80}`; append `.png` in `screenshots/`. Reject traversal and
 existing output names, and do not allow arbitrary file paths from the wire.
 The subject screenshot waits for three stable terrain-ready ticks by default:
-vanilla's terrain-complete predicate, loaded and lit 3x3 camera chunks,
+vanilla's terrain-complete predicate and no active dispatcher workers, loaded and lit 3x3 camera chunks,
 compiled visible meshes with uploaded geometry, no pending light work or
 resource-reload overlay. A deadline without readiness fails with diagnostics.
 The saved PNG is checked for spatial RGB deviation and near-black coverage in
