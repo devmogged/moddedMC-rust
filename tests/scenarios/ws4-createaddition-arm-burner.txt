@@ -1,0 +1,114 @@
+# Released deposit-only point, bounded fuel and returned bucket, including restart.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+datapack tests/fixtures/createaddition-arm-fuel-tag arm-fuel-tag
+start
+cmd datapack disable "file/arm-fuel-tag"
+await 10 Disabling data pack \[file/arm-fuel-tag\]
+botstart tester
+wait 3
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 2052.5 105 2012.5
+await-cmd 30 Test passed && execute if loaded 2045 99 2005 if loaded 2056 109 2020
+cmd fill 2045 100 2005 2056 109 2020 minecraft:air
+cmd fill 2045 99 2005 2056 99 2020 minecraft:stone
+cmd tp tester 2052.5 100 2012.5
+cmd gamemode survival tester
+cmd setblock 2049 99 2012 create:creative_motor[facing=up]
+cmd setblock 2049 100 2012 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2049 100 2013 create:depot
+cmd setblock 2051 100 2013 createaddition:liquid_blaze_burner[blaze=smouldering,facing=east]
+wait 0.5
+cmd kinetics 2049 99 2012 128
+cmd item replace entity tester hotbar.0 with create:mechanical_arm
+wait 0.5
+bot use 2049 100 2013 up
+wait 0.5
+expect Take items here
+bot use 2051 100 2013 up
+wait 0.5
+expect Deposit items here
+bot use 2051 100 2013 up
+wait 0.5
+expect Deposit items here
+bot use 2050 99 2012 up
+wait 0.5
+cmd kinetics 2050 100 2012
+wait 0.5
+expect create:mechanical_arm\[ceiling=false\].*Speed=-128
+# Creative cake is never shrunk in the source's simulated offer.
+cmd item replace entity tester hotbar.0 with create:creative_blaze_cake
+wait 0.5
+bot use 2049 100 2013 up
+wait 3
+await-cmd 5 block data: "create:creative_blaze_cake" && data get block 2049 100 2013 HeldItem.Item.id
+await-cmd 5 Test passed && execute if block 2051 100 2013 createaddition:liquid_blaze_burner[blaze=smouldering,facing=east]
+bot use 2049 100 2013 up
+wait 0.5
+await-cmd 5 following entity data: "create:creative_blaze_cake" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+# Seed an active normal burn so just one coal can be accepted without overflow.
+cmd data merge block 2051 100 2013 {fuelLevel:1,burnTimeRemaining:8000}
+cmd setblock 2051 100 2013 createaddition:liquid_blaze_burner[blaze=kindled,facing=east]
+cmd data merge block 2051 100 2013 {fuelLevel:1,burnTimeRemaining:8000}
+cmd item replace entity tester hotbar.0 with minecraft:coal[minecraft:custom_data={Marker:71}] 3
+wait 0.5
+bot use 2049 100 2013 up
+await-cmd 12 block data: 2$ && data get block 2049 100 2013 HeldItem.Item.count
+await-cmd 5 block data: 71$ && data get block 2049 100 2013 HeldItem.Item.components."minecraft:custom_data".Marker
+wait 2
+await-cmd 5 block data: 2$ && data get block 2049 100 2013 HeldItem.Item.count
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+await-cmd 5 block data: 2$ && data get block 2049 100 2013 HeldItem.Item.count
+await-cmd 5 block data: 1$ && data get block 2051 100 2013 fuelLevel
+bot use 2049 100 2013 up
+wait 0.5
+bot expect slot 36 minecraft:coal 2
+await 5 ^\[bot\] expect inventory ok slot 36
+await-cmd 5 following entity data: 71$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+cmd item replace entity tester hotbar.0 with create:blaze_cake
+wait 0.5
+bot use 2049 100 2013 up
+# The released 6.0.10 jar has a data map but no legacy special fuel tag.
+# Additions 1.7.2 checks that tag, so the default cake remains untouched.
+wait 3
+await-cmd 5 block data: "create:blaze_cake" && data get block 2049 100 2013 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2049 100 2013 HeldItem.Item.count
+await-cmd 5 block data: 1$ && data get block 2051 100 2013 fuelLevel
+cmd datapack enable "file/arm-fuel-tag" last
+await 10 Loaded datapack 'arm-fuel-tag'
+# With an explicit legacy tag the very same item must be accepted.
+await-cmd 12 block data: 2$ && data get block 2051 100 2013 fuelLevel
+await-cmd 5 Test passed && execute if block 2051 100 2013 createaddition:liquid_blaze_burner[blaze=seething,facing=east]
+# Replacing the burner keeps the saved point identity; one bucket enters the tank.
+cmd setblock 2051 100 2013 minecraft:air
+wait 0.5
+cmd setblock 2051 100 2013 createaddition:liquid_blaze_burner[blaze=smouldering,facing=east]
+cmd item replace entity tester hotbar.0 with minecraft:lava_bucket
+wait 0.5
+bot use 2049 100 2013 up
+await-cmd 12 block data: "minecraft:bucket" && data get block 2050 100 2012 Arm.HeldItem.id
+await-cmd 5 block data: 1$ && data get block 2051 100 2013 fuelLevel
+await-cmd 5 block data: 400$ && data get block 2051 100 2013 TankContent.Fluid.amount
+bot use 2050 100 2012 up
+wait 0.5
+bot expect slot 36 minecraft:bucket 1
+await 5 ^\[bot\] expect inventory ok slot 36
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 3
+await-cmd 5 block data: 1$ && data get block 2051 100 2013 fuelLevel
+await-cmd 5 block data: 400$ && data get block 2051 100 2013 TankContent.Fluid.amount
+bot expect slot 36 minecraft:bucket 1
+await 5 ^\[bot\] expect inventory ok slot 36
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop

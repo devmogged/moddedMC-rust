@@ -1029,3 +1029,23 @@ Create SHA-256 9E389034D035DCF0E70F244471D68856519B2FCFE1DD8DD48523627BA0883FCF;
 Additions SHA-256 84D3366DE733EDB160739CA7B48BAC33DAEE5A5E8D7D568EE72DC8C68C63E625;
 fixture SHA-256 ACEFAF37C661B624DDD9878BB8BCFFADD93BC2C074923B8490F5921ABE4732FB.
 Log `run/ca-shared-fluid-v2/scenario.log`. No new states (378/400).
+
+Mechanical Arm liquid burner: all 20 released directional/heat states
+register deposit-only points through Create's shared arm service. The exact
+1.7.2 CAArmInteractions point quotes without overflow and consumes one
+accepted item, preserving remaining stack components and returning containers.
+The 1.7.2 burner bytecode uses the legacy special/regular fuel tags; the
+6.0.10 release JAR ships only the superheated data map, not the legacy tag.
+Do not substitute data-map behavior for this add-on's tag lookup.
+Fresh/restart `ws4-createaddition-arm-burner.txt` v2 passed: creative cake
+untouched, one of three marked coal accepted without overflow, two marked
+coal retained and recovered after restart, untagged blaze cake rejected,
+test-only tag hot reload enabled seething, one lava bucket returned in the
+claw and 400 mB retained across a second restart. V1 failed the untagged
+cake expectation; v2 corrects the fixture rather than changing release logic.
+Shared server 1c2f4dc72915, port 25610, seed 20261126.
+Create SHA-256 DA9A81D8824518B288F5618E625678AC9B03FAF6C101486A1E751054C6F56438;
+Additions SHA-256 636BFF09FFEC4E5E1DEA8800056FA61C710A90EEA209D1C5F979B8C1AD8A2FEC.
+Log `run/ca-arm-burner-v2/scenario.log`. No new states (378/400).
+Arbitrary item-fluid capability drain/replacement remains #406; stock-client
+point highlighting and claw motion remain visual checks.

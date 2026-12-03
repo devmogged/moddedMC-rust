@@ -1008,6 +1008,14 @@ controls against the released settings board. Stock-client left/right clicks
 and sneak coarse adjustment pass the bot scenario; original scroll interaction,
 value-box appearance and feedback sounds remain client checks.
 
+Liquid burner arm point: select a depot and a liquid burner with the Mechanical
+Arm item. Check the deposit-only point highlight, claw motion and fuel sounds.
+Offer creative blaze cake (untouched), coal near the burn capacity (one accepted
+without overflowing), then a lava bucket (empty bucket in the claw). With a
+datapack supplying the legacy special fuel tag, offer a tagged blaze cake and
+check the seething transition. Compare with Additions 1.7.2, restart, and inspect
+the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createaddition-arm-burner.txt)
+
 ## Create Enchantment Industry 2.5.4 (issue #69; pending)
 
 - Experience hatch: attach to a Create fluid tank, deposit 15 XP with a ten-point cap, restart, sneak-withdraw ten and then the remainder with unlimited count. Bot verified exact XP/fluid conservation across two restarts. Check horizontal placement, waterlogging, appearance, wrenching, scroll/filter controls and other fluid endpoints in the official client; the latter mechanics are not yet fully implemented.

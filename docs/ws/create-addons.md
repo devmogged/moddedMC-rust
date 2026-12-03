@@ -65,6 +65,14 @@ inspection agreed. The Backpacks consumer registration failure is tracked
 separately (#1010); component-bearing fluid exchange and native fluids
 remain limited by the host contract. No new states.
 
+W1 liquid burner Mechanical Arm point: all 20 burner states expose
+deposit-only insertion through `create:arm_deposit`. Fresh/restart scenario
+verifies bounded solid fuel, creative cake rejection, exact residual stack
+components, legacy special fuel tag reload, and returned lava bucket plus
+400 mB retained liquid. Arbitrary foreign fluid containers need a shared
+item-fluid capability (#406); client motion/highlights remain unchecked.
+No new states.
+
 Branch: `ws/create-addons`. Survey date: 2026-11-20. The target server is Java 26.3; versions below are the **mod's own latest available releases**, even when built for another Minecraft version. Work in a separate `.mmc` crate for each addon. The Create host is provided by `mods/create`, and WS-0 owns the shared ABI and inter-mod services.
 
 ## M0: addon inventory and dependencies
