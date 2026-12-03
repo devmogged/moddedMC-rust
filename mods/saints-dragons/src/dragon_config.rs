@@ -108,12 +108,10 @@ fn cindervane_food_chance_from(root: Option<&Value>, item: &str) -> f64 {
     let hearty = chance("taming_chance_hearty").unwrap_or(2.0);
     match item {
         crate::taming::HEARTY_MEAL => hearty,
-        "minecraft:chicken" => chance("taming_chance_chicken").unwrap_or_else(|| {
-            if base > hearty {
-                (base + hearty) * 0.5
-            } else {
-                base
-            }
+        "minecraft:chicken" => chance("taming_chance_chicken").unwrap_or(if base > hearty {
+            (base + hearty) * 0.5
+        } else {
+            base
         }),
         _ => base,
     }
