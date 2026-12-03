@@ -539,6 +539,7 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, set_block_material), 56);
         assert_eq!(offset_of!(ContentV1, trigger_bred_animals), 64);
         assert_eq!(offset_of!(ContentV1, set_beacon_color), 72);
+        assert_eq!(offset_of!(ContentV1, on_native_block_loot), 80);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1005,6 +1006,17 @@ pub type ContentRandomTick = unsafe extern "C" fn(world: WorldRef, pos: Pos, sta
 
 pub type ContentReplaced = unsafe extern "C" fn(world: WorldRef, event: *const ContentEvent);
 
+/// Transform one fully rolled native block loot stack. Return 0 to keep it,
+/// 1 to replace it through the sink, or 2 to discard it.
+pub type NativeBlockLoot = unsafe extern "C" fn(
+    world: WorldRef,
+    pos: Pos,
+    state: u32,
+    block_entity: Str,
+    stack: Str,
+    out: Sink,
+) -> u8;
+
 #[repr(C)]
 pub struct ContentMaterialDefinition {
     pub template: Str,
@@ -1036,6 +1048,7 @@ pub struct ContentV1 {
         unsafe extern "C" fn(player: EntityRef, parent: Str, partner: Str, child: Str) -> bool,
     /// Set the 0xRRGGBB beacon color of a staged block or an exact state selector.
     pub set_beacon_color: unsafe extern "C" fn(reg: Reg, selector: Str, rgb: u32) -> i32,
+    pub on_native_block_loot: unsafe extern "C" fn(reg: Reg, callback: NativeBlockLoot) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
