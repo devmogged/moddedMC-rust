@@ -3,13 +3,13 @@ use crate::{
     CONTENT, DIRECTIONS, STACKS, StateIds,
     belt_inventory::{count, with_count},
     belt_tunnel::{read, shift},
-    directed_detector::orientation,
     filtering::{Compound, compound, same_item},
     logistics_network::{self as network, Frequency, Promises},
     logistics_packager as packager,
     logistics_stock::{self as stock, Entries, Entry, Order},
     processing_recipes::item_id,
 };
+mod visual;
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     Menu, MenuButton, Player, Pos, RegistrationError, Registry,
@@ -87,7 +87,9 @@ impl GaugeState {
     }
     fn angles(self) -> (i16, i16) {
         let x = [0, 180, 90][usize::from(self.face)];
-        let y = [0, 0, 180, 0, 90, 270][usize::from(self.facing)]
+        // Catnip AngleHelper.horizontalAngle negates toYRot on the X axis.
+        // Confirmed against the Ponder jar bundled in Create 6.0.10.
+        let y = [0, 0, 180, 0, -90, 90][usize::from(self.facing)]
             + if self.face == 1 { 180 } else { 0 };
         (x, y)
     }
@@ -141,16 +143,17 @@ pub(crate) fn register(
         .collect();
     let states: Vec<_> = variants
         .iter()
-        .map(|(s, p, shape)| {
-            let (x, y) = s.angles();
+        .map(|(_, p, shape)| {
             State {
                 properties: p,
                 physical: "minecraft:iron_block",
                 model: "",
-                rotating_model: "create:block/factory_gauge/panel",
+                // Particle-only released base; occupied slots are projected
+                // independently from their persisted panel data.
+                rotating_model: "create:block/factory_gauge/block",
                 x: 0,
                 y: 0,
-                orientation: orientation(x, y),
+                orientation: [0., 0., 0., 1.],
                 shape,
             }
         })
@@ -1142,7 +1145,9 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
         let positions = loaded.entry(world.id()).or_default();
         for e in events {
             if e.reason == content::UNLOADED || state(e.state).is_none() {
-                positions.remove(&e.position);
+                if positions.remove(&e.position) {
+                    visual::clear(world, e.position);
+                }
             } else {
                 positions.insert(e.position);
             }
@@ -1154,6 +1159,7 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
     };
     for pos in positions {
         let Some((_, s, _)) = snapshot(world, pos) else {
+            visual::clear(world, pos);
             continue;
         };
         let support = shift(pos, s.outward() ^ 1);
@@ -1169,6 +1175,7 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
             .is_some_and(|shape| shape.is_empty())
         {
             let _ = world.destroy(pos, true);
+            visual::clear(world, pos);
             continue;
         }
         if let Some(p) = restock {
@@ -1194,8 +1201,8 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
             monitor(world, pos, &mut panel, restock, now);
             put(&mut fields, slot, panel);
         }
-        if fields != old {
-            let _ = save(world, pos, &before, &fields);
+        if fields == old || save(world, pos, &before, &fields) {
+            visual::update(world, pos, s, &fields, now);
         }
     }
 }

@@ -296,8 +296,11 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   and removal of connections on either endpoint's destruction. The ordered
   connection state, passive redstone, restart and cleanup pass the bot scenario;
   the actual status display is tracked under #71.
-  Wall/ceiling placement, real-client visual checks and dynamic
-  shapes remain pending. Connect a satisfied gauge to a
+  Check independent quarter-panel bodies, active/passive and restocker models,
+  exact displayed filter items, red/white bulbs and removal cleanup. The bot
+  scenario observes the expected display entities on floor and east/west wall
+  mounts and after restart; actual client appearance, additive bulb glow,
+  ceiling placement and dynamic shapes remain pending. Connect a satisfied gauge to a
   transmitting Redstone Link and a receiving link to another gauge; expect the
   receiver to pause that gauge. Remove stock, restart and break the link; the
   floor-mounted bot scenario verifies the signals, persistence and cleanup.
