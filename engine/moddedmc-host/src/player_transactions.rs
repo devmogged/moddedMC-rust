@@ -60,6 +60,20 @@ pub static ARCHIVE_TRANSFER_V3: abi::ArchiveItemTransferV3 = abi::ArchiveItemTra
     foreign_player_clear,
 };
 
+pub static ARCHIVE_TRANSFER_V4: abi::ArchiveItemTransferV4 = abi::ArchiveItemTransferV4 {
+    base: abi::ArchiveItemTransferV3 {
+        base: abi::ArchiveItemTransferV2 {
+            size: size_of::<abi::ArchiveItemTransferV4>(),
+            compare: compare_archive,
+            read_archive: saved_data::read_transfer_value,
+            snapshot_player,
+            compare_cell: compare_archive_cell,
+        },
+        foreign_player_clear,
+    },
+    compare_with_delay: compare_archive_with_delay,
+};
+
 unsafe extern "C" fn foreign_player_clear(
     raw: WorldRef,
     except: i32,
