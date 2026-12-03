@@ -106,7 +106,6 @@ impl Eq for ModelTintPositionNoise {}
 
 impl std::hash::Hash for ModelTintPositionNoise {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        use std::hash::Hash;
         self.seed.hash(state);
         self.octaves.hash(state);
         self.float_key().hash(state);

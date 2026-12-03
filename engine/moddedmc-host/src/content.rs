@@ -9044,7 +9044,7 @@ mod tests {
             serde_json::to_value(&registrations[0].model_tints)?,
             serde_json::json!({"2": {"kind": 1, "rgb": 0, "item_rgb": 0x123456}})
         );
-        let mut noise_definition = abi::ContentModelPositionNoiseTint {
+        let mut noise_definition = super::abi::ContentModelPositionNoiseTint {
             seed: 4_543_543,
             octave_count: 9,
             octaves: [-4, -3, -2, -1, 0, 1, 2, 3, 4, 0, 0, 0, 0, 0, 0, 0],
@@ -9075,7 +9075,7 @@ mod tests {
         );
         let catalog = serde_json::to_value(&registrations[0].model_tints)?;
         assert_eq!(catalog["3"]["kind"], 4);
-        assert_eq!(catalog["3"]["position_noise"]["seed"], 4_543_543_i64);
+        assert_eq!(catalog["3"]["position_noise"]["seed"], 4_543_543i64);
         assert_eq!(
             catalog["3"]["position_noise"]["octaves"],
             serde_json::json!([-4, -3, -2, -1, 0, 1, 2, 3, 4])
