@@ -40,8 +40,11 @@ See the acceptance ledger; client decoration/overlay remain separate checks.
 
 W1 liquid burner visuals: transient released head/hat/goggles parts select
 the live heat and basin/tank pose, and rebuild without duplication after
-restart. Native scenario and generated resource pack audit pass; client
-rendering, animation and OBJ cage remain separate work. The two rod groups
+restart. Native scenario and generated resource pack audit pass. The cage
+now has a 38-face conversion of the released OBJ, and all three heat-state
+cage display IDs resolve in the real client. Full client rendering remains
+open: #1173 atlas/particle and carrier lighting issues prevent full acceptance.
+The two rod groups
 now use converted release cuboids and heat textures with the source bobbing
 offsets. Fresh/restart scenario verifies animated position, heat changes and
 cleanup, with all four model definitions present in the pack. No new states.
