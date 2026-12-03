@@ -40,6 +40,28 @@ struct Course {
     breach: Option<(Point, u64)>,
     preference_failed: bool,
 }
+
+impl Course {
+    // A completed wander ends before another one can start. Failed initial
+    // searches must pass the release's 1-in-30 start roll again.
+    fn refresh_wander(&mut self, now: u64, position: Point, start: impl FnOnce() -> bool) -> bool {
+        if self
+            .roam
+            .is_some_and(|p| length_squared(offset(p, position)) <= 4.0)
+        {
+            self.roam = None;
+        }
+        let refresh = if self.roam.is_none() {
+            start()
+        } else {
+            now.saturating_sub(self.started) > 100
+        };
+        if refresh {
+            self.started = now;
+        }
+        refresh
+    }
+}
 static COURSES: LazyLock<Mutex<HashMap<i32, Course>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -812,14 +834,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     );
                 } else {
                     let now = tick_count();
-                    if c.roam
-                        .is_none_or(|p| length_squared(offset(p, v.position)) < 4.0)
-                        || now.saturating_sub(c.started) > 100
+                    if c.refresh_wander(now, v.position, || crate::ai::random(30) == 0)
+                        && let Some(target) = swim_wander_target(world, mob, v.position, volitans)
                     {
-                        c.started = now;
-                        if let Some(target) = swim_wander_target(world, mob, v.position, volitans) {
-                            c.roam = Some(target);
-                        }
+                        c.roam = Some(target);
                     }
                     if let Some(target) = c.roam {
                         let speed = if volitans {
@@ -848,6 +866,20 @@ mod tests {
         assert_eq!(swim_wander_column(0, 12, usable, |n| n - 1), Some(9));
         assert_eq!(swim_wander_column(0, 12, |y| y == 2, |_| 0), Some(2));
         assert_eq!(swim_wander_column(0, 12, |_| false, |_| 0), None);
+    }
+
+    #[test]
+    fn swim_wander_refresh_uses_start_roll_arrival_and_101_tick_replacement() {
+        let mut course = Course::default();
+        let position = [0.0; 3];
+        assert!(!course.refresh_wander(1, position, || false));
+        assert!(course.refresh_wander(2, position, || true));
+        course.roam = Some([6.0, 0.0, 0.0]);
+        assert!(!course.refresh_wander(102, position, || true));
+        assert!(course.refresh_wander(103, position, || false));
+        assert_eq!(course.roam, Some([6.0, 0.0, 0.0]));
+        assert!(!course.refresh_wander(104, [4.0, 0.0, 0.0], || false));
+        assert_eq!(course.roam, None);
     }
 
     #[test]
