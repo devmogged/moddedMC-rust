@@ -941,6 +941,8 @@ Ambient sound investigation now uses current visual contact rather than recognit
 
 Hearing now matches the released float confidence and attenuation arithmetic, including the minimum-confidence comparison, and preserves the exact sound position when the uncertainty radius is below 0.15 blocks (`DragonHearingListener.java:75-93,213-221`). Event delivery timing and random sampling still depend on the host journal and mod RNG.
 
+Projectile pressure now retains individual impact IDs across the 60-tick counting window reset, counts distinct impacts, and applies the three-tick duplicate cooldown when a recognized source has no distinct projectile ID (`DragonAwarenessMemory.java:113-148`, `DragonHearingListener.java:114-124`). Journal polling still approximates immediate Java event delivery.
+
 Volitans and Varasuchus swim follow now scale their released 0.24/0.25 follow modifiers by the species swim speed (including Varasuchus configuration), with a 1.5x catch-up multiplier beyond 15 blocks (`DragonSwimFollowBehaviour.java:106-113`). The existing submerged-owner follow uses separate start/stop distances: 20/8 blocks for Volitans, 20/16 for Varasuchus, 10/8 for juveniles following an owner, and a 12-block cap on mounted-owner start distance (`VolitansBrain.java:139-145`, `VarasuchusBrain.java:151-152`, `DragonSwimFollowBehaviour.java:71-92,162-185`, `DragonBabyOwnerFollowTuning.java:4-5`, `DragonOwnerFollowTarget.java:17,42-45`). Follow transitions discard the previous route and stop with 0.8 motion damping. Parent selection, exact mounted/shore target positions, behavior eligibility and water handoff remain separate parity work.
 
 ## Ranked remaining parity work (source audit at `f07c64d`)
