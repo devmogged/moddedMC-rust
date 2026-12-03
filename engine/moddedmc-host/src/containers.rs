@@ -58,13 +58,17 @@ fn handler(raw: WorldRef, position: Pos, face: u8) -> Option<Handler> {
     };
     // SAFETY: the world is live for the call.
     let world = shared(unsafe { world(raw) }?)?;
-    let container = HopperBlockEntity::get_block_container(&world, &block_pos(position))?;
+    let position = block_pos(position);
+    world.get_block_state_id_if_loaded(&position)?;
+    let container = HopperBlockEntity::get_block_container(&world, &position)?;
     Some(Handler { container, side })
 }
 
 // Output callbacks expose one-item peeks/CAS, not full inventories. Expose their
 // logical slots and append a single virtual ingress when an input callback exists.
 struct ContentHandler {
+    raw: WorldRef,
+    abi_position: Pos,
     world: Arc<World>,
     position: BlockPos,
     state: BlockStateId,
@@ -72,6 +76,7 @@ struct ContentHandler {
     behaviour: Arc<dyn BlockBehaviour>,
     outputs: u32,
     input: bool,
+    view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
 }
 
 thread_local! {
@@ -81,6 +86,7 @@ thread_local! {
 fn content_handler(raw: WorldRef, position: Pos, face: u8) -> Option<ContentHandler> {
     // SAFETY: the ABI caller keeps the world alive until this synchronous operation returns.
     let world = shared(unsafe { world(raw) }?)?;
+    let abi_position = position;
     let position = block_pos(position);
     let state = world.get_block_state_id_if_loaded(&position)?;
     let block = Block::from_state_id(state);
@@ -95,7 +101,10 @@ fn content_handler(raw: WorldRef, position: Pos, face: u8) -> Option<ContentHand
     } else {
         *BlockDirection::all().get(usize::from(face))?
     };
-    (input || outputs != 0).then_some(ContentHandler {
+    let view = crate::content::item_output_view(block);
+    let mut handler = ContentHandler {
+        raw,
+        abi_position,
         world,
         position,
         state,
@@ -103,7 +112,12 @@ fn content_handler(raw: WorldRef, position: Pos, face: u8) -> Option<ContentHand
         behaviour,
         outputs,
         input,
-    })
+        view,
+    };
+    if view.is_some() {
+        handler.outputs = handler.read_view(0, 0)?.0;
+    }
+    (input || outputs != 0 || view.is_some()).then_some(handler)
 }
 
 fn dispatch_content<T>(call: impl FnOnce() -> T) -> T {
@@ -123,6 +137,93 @@ fn dispatch_content<T>(call: impl FnOnce() -> T) -> T {
 impl ContentHandler {
     fn slots(&self) -> u32 {
         self.outputs + u32::from(self.input)
+    }
+
+    fn read_view(&self, start: u32, max: u32) -> Option<(u32, Vec<(u32, ItemStack)>)> {
+        let (page, _) = self.view?;
+        let mut result = ViewPage {
+            range: start..start.saturating_add(max),
+            entries: Vec::new(),
+            invalid: false,
+        };
+        let out = Sink {
+            ctx: (&raw mut result).cast(),
+            put: collect_view,
+        };
+        // SAFETY: the live world and result are borrowed for this synchronous read.
+        let count = dispatch_content(|| unsafe {
+            page(
+                self.raw,
+                self.abi_position,
+                self.state.as_u32(),
+                self.face.to_index(),
+                start,
+                max,
+                out,
+            )
+        });
+        let count = u32::try_from(count).ok()?;
+        if count > abi::MAX_SPARSE_ITEM_OUTPUT_SLOTS
+            || result.invalid
+            || result.entries.iter().any(|(slot, _)| *slot >= count)
+        {
+            return None;
+        }
+        result.entries.sort_unstable_by_key(|(slot, _)| *slot);
+        Some((count, result.entries))
+    }
+
+    fn stack(&self, slot: u32) -> Option<ItemStack> {
+        if self.view.is_some() {
+            if slot >= self.outputs {
+                return None;
+            }
+            return self.read_view(slot, 1)?.1.pop().map(|(_, stack)| stack);
+        }
+        self.extract(slot, true)
+    }
+
+    fn slot_limit(&self, slot: u32) -> u32 {
+        if slot >= self.slots() {
+            return 0;
+        }
+        if let Some((_, limit)) = self.view.filter(|_| slot < self.outputs) {
+            // SAFETY: the world is borrowed for this synchronous read.
+            dispatch_content(|| unsafe {
+                limit(
+                    self.raw,
+                    self.abi_position,
+                    self.state.as_u32(),
+                    self.face.to_index(),
+                    slot,
+                )
+            })
+        } else {
+            1
+        }
+    }
+
+    fn page(&self, start: u32, max: u32, out: &Sink) -> Option<u32> {
+        let range = page_range(self.slots(), start, max);
+        if self.view.is_some() {
+            let end = range.end.min(self.outputs);
+            if range.start < end {
+                let (count, entries) = self.read_view(range.start, end - range.start)?;
+                if count != self.outputs {
+                    return None;
+                }
+                for (slot, stack) in entries {
+                    put_at(&stack, slot, out);
+                }
+            }
+        } else {
+            for slot in range.clone() {
+                if let Some(stack) = self.extract(slot, true) {
+                    put_at(&stack, slot, out);
+                }
+            }
+        }
+        Some(range.end)
     }
 
     fn extract(&self, slot: u32, simulate: bool) -> Option<ItemStack> {
@@ -166,7 +267,56 @@ impl ContentHandler {
     }
 }
 
+struct ViewPage {
+    range: std::ops::Range<u32>,
+    entries: Vec<(u32, ItemStack)>,
+    invalid: bool,
+}
+
+unsafe extern "C" fn collect_view(ctx: *mut c_void, key: u64, stack: Str) {
+    // SAFETY: the callback borrows the live page collector synchronously.
+    let result = unsafe { &mut *ctx.cast::<ViewPage>() };
+    let Ok(slot) = u32::try_from(key) else {
+        result.invalid = true;
+        return;
+    };
+    if !result.range.contains(&slot)
+        || result.entries.iter().any(|(seen, _)| *seen == slot)
+        || stack.ptr.is_null()
+        || stack.len == 0
+    {
+        result.invalid = true;
+        return;
+    }
+    if let Some(stack) = read_stack(stack).filter(|stack| !stack.is_empty()) {
+        result.entries.push((slot, stack));
+    } else {
+        result.invalid = true;
+    }
+}
+
+fn page_range(total: u32, start: u32, max: u32) -> std::ops::Range<u32> {
+    let start = start.min(total);
+    start
+        ..start
+            .saturating_add(max.min(abi::MAX_CONTAINER_PAGE_SLOTS))
+            .min(total)
+}
+
 impl Handler {
+    fn page(&self, start: u32, max: u32, out: &Sink) -> u32 {
+        let total = u32::try_from(self.slots())
+            .unwrap_or(u32::MAX)
+            .min(i32::MAX as u32);
+        let range = page_range(total, start, max);
+        for slot in range.clone() {
+            if let Some(physical) = self.slot(slot) {
+                put_at(&self.container.get_stack(physical), slot, out);
+            }
+        }
+        range.end
+    }
+
     fn is<T: 'static>(&self) -> bool {
         self.container.as_any().is::<T>()
     }
@@ -542,10 +692,14 @@ pub static TRANSFER: abi::ContainerTransferV1 = abi::ContainerTransferV1 {
 
 /// Sends a stack to the sink as saved NBT; an empty stack sends nothing.
 fn put(stack: &ItemStack, out: &Sink) {
+    put_at(stack, 0, out);
+}
+
+fn put_at(stack: &ItemStack, slot: u32, out: &Sink) {
     if let Some(saved) = stack.to_nbt() {
         let bytes = Nbt::from(saved).write_canonical();
         // SAFETY: the bytes are live until the synchronous sink returns.
-        unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+        unsafe { (out.put)(out.ctx, u64::from(slot), Str::new(&bytes)) };
     }
 }
 
@@ -559,7 +713,7 @@ unsafe extern "C" fn slots(raw: WorldRef, position: Pos, face: u8) -> i32 {
 unsafe extern "C" fn stack(raw: WorldRef, position: Pos, face: u8, slot: u32, out: Sink) -> bool {
     let Some(handler) = handler(raw, position, face) else {
         let Some(stack) =
-            content_handler(raw, position, face).and_then(|handler| handler.extract(slot, true))
+            content_handler(raw, position, face).and_then(|handler| handler.stack(slot))
         else {
             return false;
         };
@@ -581,10 +735,24 @@ unsafe extern "C" fn slot_limit(raw: WorldRef, position: Pos, face: u8, slot: u3
     handler(raw, position, face)
         .and_then(|handler| Some(u32::from(handler.slot_limit(handler.slot(slot)?))))
         .unwrap_or_else(|| {
-            u32::from(
-                content_handler(raw, position, face).is_some_and(|handler| slot < handler.slots()),
-            )
+            content_handler(raw, position, face).map_or(0, |handler| handler.slot_limit(slot))
         })
+}
+
+unsafe extern "C" fn page(
+    raw: WorldRef,
+    position: Pos,
+    face: u8,
+    start: u32,
+    max: u32,
+    out: Sink,
+) -> i32 {
+    let next = if let Some(handler) = handler(raw, position, face) {
+        Some(handler.page(start, max, &out))
+    } else {
+        content_handler(raw, position, face).and_then(|handler| handler.page(start, max, &out))
+    };
+    next.and_then(|next| i32::try_from(next).ok()).unwrap_or(-1)
 }
 
 unsafe extern "C" fn insert(
@@ -774,6 +942,7 @@ pub static CONTAINERS: abi::ContainersV1 = abi::ContainersV1 {
     insert_stacked,
     extract,
     furnace_heat,
+    page,
 };
 
 pub fn commit_journal_insert(
@@ -1138,6 +1307,42 @@ mod tests {
             container: Arc::new(container),
             side,
         }
+    }
+
+    #[test]
+    fn large_container_pages_reach_the_final_slot() {
+        let handler = handler(
+            pumpkin_inventory::inventory::SimpleInventory::new(1620),
+            None,
+        );
+        let first = ItemStack::new(12, &Item::IRON_INGOT);
+        let last = ItemStack::new(31, &Item::GOLD_INGOT);
+        handler.container.set_stack(255, first.clone());
+        handler.container.set_stack(1619, last.clone());
+        assert_eq!(handler.slots(), 1620);
+        assert_eq!(handler.slot_limit(1619), 64);
+        let mut seen: Vec<(u64, ItemStack)> = Vec::new();
+        unsafe extern "C" fn collect(ctx: *mut c_void, key: u64, bytes: Str) {
+            // SAFETY: the test supplies the live vector for the call.
+            let seen = unsafe { &mut *ctx.cast::<Vec<(u64, ItemStack)>>() };
+            if let Some(stack) = read_stack(bytes) {
+                seen.push((key, stack));
+            }
+        }
+        let sink = Sink {
+            ctx: (&raw mut seen).cast(),
+            put: collect,
+        };
+        assert_eq!(handler.page(0, u32::MAX, &sink), 256);
+        assert_eq!(handler.page(256, 256, &sink), 512);
+        assert_eq!(handler.page(1536, 256, &sink), 1620);
+        assert_eq!(handler.page(1620, 256, &sink), 1620);
+        assert_eq!(seen.len(), 2);
+        assert_eq!(seen[0].0, 255);
+        assert!(same_stack(&seen[0].1, &first));
+        assert_eq!(seen[1].0, 1619);
+        assert!(same_stack(&seen[1].1, &last));
+        assert!(same_stack(&handler.container.get_stack(1619), &last));
     }
 
     #[test]
