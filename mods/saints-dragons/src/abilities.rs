@@ -1374,7 +1374,6 @@ fn fire_crash(world: World<'_>, mob: Entity<'_>, pos: [f64; 3]) {
         mob.hurt_by(mob.id(), "minecraft:player_explosion", self_damage);
     }
     terrain::crash_imprint(world, pos);
-    crate::vfx::cindervane_crash(world, pos, mob.id());
     if let Some(effects) = EFFECTS.get() {
         effects.play_sound(
             world,
@@ -1385,6 +1384,7 @@ fn fire_crash(world: World<'_>, mob: Entity<'_>, pos: [f64; 3]) {
             1.0,
         );
     }
+    crate::vfx::cindervane_crash(world, pos, mob.id());
     terrain::crash_ignite(world, pos);
 }
 
