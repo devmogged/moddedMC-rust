@@ -77,6 +77,7 @@ const PORT_POWER: u64 = 505;
 const PORT_CLEAR: u64 = 506;
 const PORT_FUZZY: u64 = 517;
 const PORT_SCHEDULE: u64 = 519;
+const PATTERN_FUZZY: u64 = 520;
 const CYCLE_RECIPE: u64 = 507;
 const VIEW_TYPE: u64 = 508;
 const CRAFT_STACK: u64 = 509;
@@ -349,12 +350,14 @@ impl Mod for RefinedStorage {
         entities.require_extension(EntitiesExtension::Players)?;
         let stacks = stacks::require()?;
         stacks.require_extension(StacksExtension::RegistryId)?;
+        let crafting = crafting::require()?;
+        crafting.require_match_placement()?;
         let _ = EARLY.set(Early {
             content,
             containers: containers::require()?,
             transfers: containers::require_transfers()?,
             player_transactions: player_transactions::require()?,
-            crafting: crafting::require()?,
+            crafting,
             interaction,
             menus: inventory_menu::require_actions()?,
             cursor: inventory_menu::require_cursor()?,
@@ -1064,8 +1067,10 @@ fn unique_recipe(
     world: World<'_>,
     pattern: &autocrafting::RecipePattern,
 ) -> bool {
-    selected_matching_recipe(crafting, world, &pattern.grid)
-        .is_some_and(|recipe| pattern.matches(&recipe))
+    selected_matching_recipe(crafting, world, &pattern.grid).is_some_and(|recipe| {
+        pattern.matches(&recipe)
+            && (!pattern.grid.fuzzy || pattern.grid.placement(crafting, world, &recipe).is_some())
+    })
 }
 
 /// Each stored item and its amount: drive disks, Storage Blocks, then the extractable
@@ -2189,6 +2194,27 @@ fn show_view(
                     }
                 }
                 if role == Role::PatternGrid {
+                    slots[35] = Stack::of(if pattern.fuzzy {
+                        "minecraft:lime_dye"
+                    } else {
+                        "minecraft:gray_dye"
+                    })
+                    .and_then(|icon| {
+                        decorated(
+                            &icon,
+                            Some(if pattern.fuzzy {
+                                "Fuzzy mode: On"
+                            } else {
+                                "Fuzzy mode: Off"
+                            }),
+                            &[],
+                            false,
+                        )
+                    });
+                    controls.push(Control {
+                        slot: 35,
+                        tag: PATTERN_FUZZY,
+                    });
                     pattern_type_button(pattern_type, &mut slots, &mut controls);
                 }
                 format!(
@@ -2512,6 +2538,10 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                         ctx.action_bar("No matching crafting recipe to encode");
                         return BlockUseResult::Success;
                     };
+                    if grid.fuzzy && grid.placement(api.crafting, ctx.world, &recipe).is_none() {
+                        ctx.action_bar("Fuzzy recipe placement unavailable for this recipe");
+                        return BlockUseResult::Success;
+                    }
                     let Some(record) = autocrafting::RecipePattern::from_live(grid, &recipe) else {
                         return BlockUseResult::Fail;
                     };
@@ -3709,6 +3739,14 @@ fn action(ctx: Action<'_>) {
             }
             if session.role == Role::PatternGrid {
                 let changed = match ctx.tag {
+                    PATTERN_FUZZY => {
+                        pattern_type(ctx.world, session.site)
+                            == Some(special::PatternType::Crafting)
+                            && craft::update(ctx.world, session.site, |pattern| {
+                                pattern.fuzzy = !pattern.fuzzy;
+                                true
+                            })
+                    }
                     PROCESSING_TOGGLE_MODE => cycle_pattern_type(ctx.world, session.site),
                     PATTERN_EDITOR_CLEAR => special::update(ctx.world, session.site, |editor| {
                         editor.clear();
@@ -4802,23 +4840,53 @@ fn pattern_layout(
 ) -> Option<task::Layout<autocrafting::Item>> {
     match pattern {
         autocrafting::Installed::Crafting(pattern) => {
-            if !unique_recipe(api.crafting, world, pattern) {
+            let selected = selected_matching_recipe(api.crafting, world, &pattern.grid)?;
+            if !pattern.matches(&selected) {
                 return None;
             }
-            let byproducts = pattern
-                .grid
-                .remainders(|ingredient| api.crafting.remainder(ingredient))?;
-            Some(task::Layout {
-                ingredients: pattern
-                    .grid
-                    .slots
-                    .iter()
+            let placement = pattern.grid.placement(api.crafting, world, &selected);
+            if pattern.grid.fuzzy && placement.is_none() {
+                return None;
+            }
+            let byproducts = if let Some(placement) = &placement {
+                craft::Pattern::placement_remainders(placement)?
+                    .into_iter()
                     .flatten()
-                    .map(|slot| task::Ingredient {
-                        amount: 1,
-                        inputs: vec![autocrafting::Item(slot.clone())],
-                    })
-                    .collect(),
+                    .collect()
+            } else {
+                // A non-first conflict choice still has the previous exact
+                // ingredient remainder behavior; its placement is unavailable.
+                pattern
+                    .grid
+                    .remainders(|ingredient| api.crafting.remainder(ingredient))?
+            };
+            let mut ingredients = Vec::new();
+            for (index, slot) in pattern.grid.slots.iter().enumerate() {
+                let Some(slot) = slot else { continue };
+                let inputs = if pattern.grid.fuzzy
+                    && matches!(
+                        selected.serializer.as_str(),
+                        "minecraft:crafting_shaped" | "minecraft:crafting_shapeless"
+                    ) {
+                    placement
+                        .as_ref()?
+                        .cells
+                        .get(index)?
+                        .alternatives
+                        .iter()
+                        .map(|id| Stack::of(id).map(autocrafting::Item))
+                        .collect::<Option<Vec<_>>>()?
+                } else {
+                    // Special recipes have no placement ingredient metadata.
+                    vec![autocrafting::Item(slot.clone())]
+                };
+                if inputs.is_empty() {
+                    return None;
+                }
+                ingredients.push(task::Ingredient { amount: 1, inputs });
+            }
+            Some(task::Layout {
+                ingredients,
                 outputs: resource_list(std::iter::once(&pattern.result)),
                 byproducts: resource_list(byproducts.iter()),
                 external: false,
@@ -4927,10 +4995,8 @@ fn pattern_type_button(
 fn per_page(role: Role, pattern_type: special::PatternType) -> usize {
     if pattern_type != special::PatternType::Crafting {
         27
-    } else if role == Role::CraftingGrid {
+    } else if matches!(role, Role::CraftingGrid | Role::PatternGrid) {
         35
-    } else if role == Role::PatternGrid {
-        36
     } else {
         PER_PAGE
     }

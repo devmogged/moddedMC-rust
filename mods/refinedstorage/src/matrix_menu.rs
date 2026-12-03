@@ -328,10 +328,10 @@ pub fn craft(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, sta
         let Some(choices) = matching_recipes(api.crafting, world, &pattern) else {
             break;
         };
-        let Some(result) = pattern
-            .selected_recipe(&choices)
-            .and_then(|recipe| Stack::parse(&recipe.result))
-        else {
+        let Some(selected) = pattern.selected_recipe(&choices) else {
+            break;
+        };
+        let Some(result) = Stack::parse(&selected.result) else {
             break;
         };
         // `onQuickCraft` stops at one stack of the result or when it changes.
@@ -351,15 +351,24 @@ pub fn craft(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, sta
         if crafted >= limit {
             break;
         }
-        let mut remainders: [Option<Stack>; matrix::SLOTS] = Default::default();
-        for (cell, remainder) in current.items.iter().zip(remainders.iter_mut()) {
-            if let Some(item) = cell {
-                *remainder = api
-                    .crafting
-                    .remainder(&item.raw)
-                    .and_then(|raw| Stack::parse(&raw));
+        let remainders = if let Some(placement) = pattern.placement(api.crafting, world, selected) {
+            let Some(remainders) = super::craft::Pattern::placement_remainders(&placement) else {
+                break;
+            };
+            remainders
+        } else {
+            // The host currently exposes placement only for its first match.
+            let mut remainders: [Option<Stack>; matrix::SLOTS] = Default::default();
+            for (cell, remainder) in current.items.iter().zip(remainders.iter_mut()) {
+                if let Some(item) = cell {
+                    *remainder = api
+                        .crafting
+                        .remainder(&item.raw)
+                        .and_then(|raw| Stack::parse(&raw));
+                }
             }
-        }
+            remainders
+        };
         let mut refilled = Vec::new();
         let mut leftover = Vec::new();
         let mut next = current.clone();

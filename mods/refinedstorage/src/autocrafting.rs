@@ -176,6 +176,7 @@ impl RecipePattern {
     pub fn same_recipe(&self, other: &Self) -> bool {
         self.id == other.id
             && self.serializer == other.serializer
+            && self.grid.fuzzy == other.grid.fuzzy
             && self.result.same_item(&other.result)
             && self.result.count == other.result.count
             && self
