@@ -844,6 +844,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             if !write_state(mob, &state) {
                 return UseResult::Fail;
             }
+            crate::ai::apply_morale_effects(mob, &state);
             let _ = mobs.heal(mob, food.saturation);
             if !ctx.creative {
                 ctx.stack.shrink(1);
@@ -857,6 +858,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             if !write_state(mob, &state) {
                 return UseResult::Fail;
             }
+            crate::ai::apply_morale_effects(mob, &state);
             if !ctx.creative {
                 ctx.stack.shrink(1);
             }

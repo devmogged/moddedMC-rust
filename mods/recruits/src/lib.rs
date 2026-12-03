@@ -22,6 +22,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     commands::{self, Argument, Commands, Node},
     content::{self, Block, BlockMaterial, Content, State, WorldExtension},
+    effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension},
     interaction::{self, Interaction, InteractionExtension},
     mob_ai::{self, MobAi, MobAiExtension},
@@ -36,6 +37,7 @@ pub static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 pub static CONTENT: OnceLock<Content> = OnceLock::new();
 pub static MOB_AI: OnceLock<MobAi> = OnceLock::new();
 pub static MOB_HEALTH: OnceLock<MobHealth> = OnceLock::new();
+static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static COMMANDS: OnceLock<Commands> = OnceLock::new();
 
 const ORDERS: [&str; 12] = [
@@ -85,6 +87,8 @@ impl Mod for Recruits {
         ai.require_extension(MobAiExtension::Combat)?;
         let mob_health = mobs::require_health()?;
         mob_health.require_attributes()?;
+        let effects = effects::require()?;
+        effects.require_effect_flags()?;
         let commands = commands::require()?;
         units::initialize()?;
         shield::initialize()?;
@@ -96,6 +100,7 @@ impl Mod for Recruits {
         let _ = CONTENT.set(content);
         let _ = MOB_AI.set(ai);
         let _ = MOB_HEALTH.set(mob_health);
+        let _ = EFFECTS.set(effects);
         let _ = COMMANDS.set(commands);
         Ok(())
     }

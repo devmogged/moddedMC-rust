@@ -156,8 +156,13 @@ Do not report any tests run until their actual output is inspected.
   Nobles are exempt. The loaded guard checks morale before hunger every
   1,200 ticks (AbstractRecruitEntity.java:1509–1532,1622–1628;
   RecruitEatGoal.java:28–35). Hunger still aggregates the source's fractional
-  per-second decrease into whole points per minute; native morale potion
-  effects and inventory eating remain separate gaps.
+  per-second decrease into whole points per minute. Morale changes during
+  combat, feeding, manual payment and the periodic owned-unit update apply
+  the source's 200-tick native weakness, slowness, nausea, strength and
+  resistance bands (AbstractRecruitEntity.java:840–843,1534–1560), without
+  replacing effects already present. Explicit melee damage still uses the
+  port's morale multiplier; native effect application is not exact damage
+  calculation parity. Inventory eating remains a separate gap.
 - Direct owner feeding now accepts native food components instead of only
   bread and cooked beef, excluding the source default blacklist (poisonous
   potato, spider eye and pufferfish). Healing uses saturation; hunger below
