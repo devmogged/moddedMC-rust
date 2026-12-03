@@ -314,7 +314,8 @@ fn apply_hull_hit(
         .unwrap()
         .get(&actor.id())
         .map_or(0, |l| l.sunken_ticks);
-    let Some(outcome) = hull_hit(&mut ship, amount, ticks, rand::random_range(0..4)) else {
+    let reduced = amount * crate::shields::damage_factor(actor, ship.kind);
+    let Some(outcome) = hull_hit(&mut ship, reduced, ticks, rand::random_range(0..4)) else {
         return false;
     };
     if !save(api, actor, &ship) {

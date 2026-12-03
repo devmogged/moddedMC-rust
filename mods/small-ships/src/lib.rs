@@ -9,6 +9,7 @@ mod dockyard;
 mod leash;
 mod rider_actions;
 mod seats;
+mod shields;
 mod ship;
 mod visuals;
 mod water_site;
@@ -213,7 +214,7 @@ impl Mod for SmallShips {
         }
         let _ = KIND.set(api.actors.register(registry, actor_event)?);
         api.actors.on_damage(registry, damage::native_hit)?;
-        api.interaction.on_use_actor(registry, leash::use_actor)?;
+        api.interaction.on_use_actor(registry, shields::use_actor)?;
         visuals::register(api.items, registry)?;
         cargo::register(registry)?;
         dockyard::register(api.content, registry)?;
