@@ -12,15 +12,21 @@ cmd setblock 2 151 4 minecraft:stone
 client join
 client wait_resource_pack
 cmd give TestClient quark:abacus 1
+client wait_ticks {"ticks":20}
 client hotbar_select {"slot":0}
 client camera {"pos":[0.5,149,0.5],"yaw":0,"pitch":-14.5}
 client use
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:bounds_pos"
+client wait_ticks {"ticks":5}
 client wait_ticks {"ticks":2}
 client screenshot {"name":"abacus-bound","hide_hud":false}
 
 client camera {"pos":[0.5,149,0.5],"yaw":-26.565,"pitch":-12.7}
 client use
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:bounds_pos"
+client wait_ticks {"ticks":5}
 client wait_ticks {"ticks":2}
 client screenshot {"name":"abacus-measured","hide_hud":false}
-client assert_no_render_errors
+client assert_model {"pos":[0,151,4],"expected":"minecraft:block/stone"}
+client assert_model {"pos":[2,151,4],"expected":"minecraft:block/stone"}
 stop
