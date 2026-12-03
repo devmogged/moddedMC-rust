@@ -1196,6 +1196,7 @@ pub struct RegisteredState {
     comparator_output: Option<u8>,
     luminance: Option<u8>,
     face_support: Option<u8>,
+    connections: Option<content::ConnectionOverrides>,
     predicates: Option<content::StatePredicates>,
     water_fill: Option<bool>,
     pub physical: &'static BlockState,
@@ -1526,6 +1527,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
             comparator_output: None,
             luminance: None,
             face_support: None,
+            connections: None,
             predicates: None,
             water_fill: None,
             physical,
@@ -1800,7 +1802,33 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     set: set_block_physics,
     set_landing_damage_multiplier,
     set_state_predicates,
+    set_connection_overrides,
 };
+
+unsafe extern "C" fn set_connection_overrides(
+    reg: Reg,
+    id: Str,
+    pane_mask: u8,
+    pane_values: u8,
+    wall_mask: u8,
+    wall_values: u8,
+) -> i32 {
+    let Some(connections) =
+        content::ConnectionOverrides::new(pane_mask, pane_values, wall_mask, wall_values)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: registration and identifier are borrowed for the call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(state) = staged_exact_state(&mut staging.content, id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if state.connections.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    state.connections = Some(connections);
+    code::OK
+}
 
 fn decode_state_predicates(
     piston: u8,
@@ -3203,6 +3231,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 physical: state.physical,
                 luminance: state.luminance,
                 face_support: state.face_support,
+                connections: state.connections,
                 predicates: state.predicates.clone().unwrap_or_default(),
                 water_fill: state.water_fill,
                 random_ticks: block.random_tick.is_some()
@@ -6565,6 +6594,7 @@ mod tests {
                 physical: Block::STONE.default_state,
                 luminance: None,
                 face_support: None,
+                connections: None,
                 predicates: pumpkin_data::content::StatePredicates::default(),
                 water_fill: None,
                 random_ticks: false,
@@ -7397,6 +7427,7 @@ mod tests {
                     physical,
                     shape: Vec::new(),
                     face_support: None,
+                    connections: None,
                     predicates: None,
                     water_fill: None,
                     visual: crate::content_pack::StateAssets {
@@ -7697,6 +7728,7 @@ mod tests {
                     comparator_output: None,
                     luminance: None,
                     face_support: None,
+                    connections: None,
                     predicates: None,
                     water_fill: None,
                     physical: Block::STONE.default_state,
