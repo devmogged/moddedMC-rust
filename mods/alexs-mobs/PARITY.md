@@ -271,3 +271,5 @@ Stink Bottle: successful residue placement now plays the frogspawn placement sou
 Rain frog: stopping the burrow goal replaces any existing burrow cooldown with the release's fresh 120–1319 tick delay, rather than retaining a longer delay from prior disturbance or feeding (EntityRainFrog.java:187–189,307,337–341,459–463). Regression coverage checks replacement, goal-state cleanup and countdown expiry; live verification remains pending.
 
 Banana slug: the priority-2 non-scared temptation goal now waits 100 ticks after stopping before it can reacquire food (EntityBananaSlug.java:157–163; vanilla TemptGoal.stop/canUse). The saved lifecycle countdown approximates the native selector's reduced tick delay and defaults to zero for existing saves. Regression coverage checks cooldown admission and expiry; native selector timing and live verification remain pending.
+
+Triops feeding: successful hand feeding and consumption of edible dropped food emit the mob-sourced EAT game event (EntityTriops.java:283–315), alongside existing healing and sound feedback. Live verification remains pending.
