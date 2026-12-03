@@ -2835,6 +2835,61 @@ pub struct DisplaysV1 {
     pub remove: unsafe extern "C" fn(world: WorldRef, id: i32),
 }
 
+/// A transient text display's complete visual settings.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextDisplay {
+    pub transform: BlockDisplay,
+    /// Vanilla billboard: 0 fixed, 1 vertical, 2 horizontal, 3 center.
+    pub billboard: u8,
+    /// Vanilla text alignment: 0 center, 1 left, 2 right.
+    pub alignment: u8,
+    pub opacity: u8,
+    /// Bit 0 shadow, bit 1 see-through, bit 2 default background.
+    pub flags: u8,
+    /// ARGB background, zero for transparent.
+    pub background: u32,
+    pub line_width: i32,
+}
+
+/// Opaque capability returned only to the spawning mod.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct TextDisplayHandle(pub [u8; 16]);
+
+#[repr(C)]
+pub struct DisplaysV1Text {
+    pub base: DisplaysV1,
+    /// Literal UTF-8 text (at most 4096 bytes), RGB color, and visual settings.
+    pub spawn_text: unsafe extern "C" fn(
+        world: WorldRef,
+        text: Str,
+        color: u32,
+        display: *const TextDisplay,
+        out: *mut TextDisplayHandle,
+    ) -> bool,
+    pub update_text: unsafe extern "C" fn(
+        world: WorldRef,
+        id: TextDisplayHandle,
+        display: *const TextDisplay,
+    ) -> bool,
+    pub set_text:
+        unsafe extern "C" fn(world: WorldRef, id: TextDisplayHandle, text: Str, color: u32) -> bool,
+    pub remove_text: unsafe extern "C" fn(world: WorldRef, id: TextDisplayHandle) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(DisplaysV1Text, spawn_text) == std::mem::size_of::<DisplaysV1>());
+    assert!(
+        std::mem::offset_of!(DisplaysV1Text, update_text)
+            == std::mem::size_of::<DisplaysV1>() + std::mem::size_of::<usize>()
+    );
+    assert!(
+        std::mem::size_of::<DisplaysV1Text>()
+            == std::mem::size_of::<DisplaysV1>() + 4 * std::mem::size_of::<usize>()
+    );
+};
+
 pub const CRAFTING: &str = "moddedmc:crafting";
 pub const MAX_CRAFTING_SIDE: u8 = 9;
 pub const MAX_CRAFTING_CHOICES: u16 = 64;

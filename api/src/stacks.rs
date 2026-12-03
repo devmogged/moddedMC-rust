@@ -11,6 +11,7 @@ use crate::{
 
 pub use abi::{FoodInfo, HungerInfo, ToolInfo};
 pub use abi::{ItemDisplay, MAX_STACK_BYTES, StackInfo};
+pub use abi::{TextDisplay, TextDisplayHandle};
 
 #[derive(Clone, Copy)]
 pub struct JournaledGroundTake(&'static abi::JournaledGroundTakeV1);
@@ -514,5 +515,51 @@ impl Displays {
     pub fn remove(self, world: World<'_>, id: i32) {
         // SAFETY: the world is borrowed for the call.
         unsafe { (self.0.remove)(world.raw(), id) }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct TextDisplays(&'static abi::DisplaysV1Text);
+
+pub fn require_text_displays() -> Result<TextDisplays, InterfaceUnavailable> {
+    // SAFETY: the full extended v1 table is required; older hosts reject it.
+    unsafe { require_interface(abi::DISPLAYS, 1) }.map(TextDisplays)
+}
+
+impl TextDisplays {
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        text: &str,
+        color: u32,
+        display: &TextDisplay,
+    ) -> Option<TextDisplayHandle> {
+        let mut id = TextDisplayHandle::default();
+        // SAFETY: world, text, display and output are borrowed for the call.
+        unsafe {
+            (self.0.spawn_text)(
+                world.raw(),
+                abi::Str::new(text.as_bytes()),
+                color,
+                display,
+                &mut id,
+            )
+        }
+        .then_some(id)
+    }
+
+    pub fn update(self, world: World<'_>, id: TextDisplayHandle, display: &TextDisplay) -> bool {
+        // SAFETY: world and display are borrowed for the call.
+        unsafe { (self.0.update_text)(world.raw(), id, display) }
+    }
+
+    pub fn set_text(self, world: World<'_>, id: TextDisplayHandle, text: &str, color: u32) -> bool {
+        // SAFETY: world and text are borrowed for the call.
+        unsafe { (self.0.set_text)(world.raw(), id, abi::Str::new(text.as_bytes()), color) }
+    }
+
+    pub fn remove(self, world: World<'_>, id: TextDisplayHandle) -> bool {
+        // SAFETY: world is borrowed for the call.
+        unsafe { (self.0.remove_text)(world.raw(), id) }
     }
 }
