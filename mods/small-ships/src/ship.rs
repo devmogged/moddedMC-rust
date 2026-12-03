@@ -190,6 +190,11 @@ impl Ship {
     pub fn valid(&self) -> bool {
         self.wood < WOODS.len()
             && profile(self.kind).is_some_and(|p| {
+                let max_cannon_factor = if self.kind == 6 {
+                    1.
+                } else {
+                    1. + 5. * f64::from(p.cannons)
+                };
                 self.health.is_finite()
                     && self.health <= p.health
                     && self.hull_damage.is_none_or(|damage| {
@@ -198,8 +203,9 @@ impl Ship {
                     && (self.health >= 0.) == self.wreck.afloat()
                     && self.wreck.valid()
                     && (0. ..=sail_max_health(self.kind)).contains(&self.sail_hp())
-                    // Maximum configured biome and cargo factors are each six.
-                    && self.speed.abs() <= p.speed * 36. + 0.1
+                    // Maximum biome and cargo factors are each six; the
+                    // cannon bonus can add five times the mount count.
+                    && self.speed.abs() <= p.speed * 36. * max_cannon_factor + 0.1
                     && self.rudder.abs() <= p.turn
             })
             && self.yaw.is_finite()
@@ -259,11 +265,15 @@ impl Ship {
         if input.is_none() {
             self.sail = 0;
         }
-        // Each mounted gun costs 2.5% of maximum speed; galleons are exempt.
+        // Each mounted gun costs the configured percentage; galleons are exempt.
         let max_speed = if self.kind == 6 {
             p.speed
         } else {
-            p.speed * (1. - f64::from(installed_cannons.min(p.cannons)) * 0.025)
+            p.speed
+                * (1.
+                    - f64::from(installed_cannons.min(p.cannons))
+                        * config.ship_general_cannon_modifier
+                        / 100.)
         };
         // Ship.java:843-848 multiplies the cargo factor with the other modifiers.
         let max_speed = max_speed * config.cargo_speed_factor(self.kind, cargo_fill);
@@ -496,6 +506,29 @@ mod tests {
                 assert!(cog.valid());
             }
             assert_cruising(cog.speed, base * 0.95 * 0.95 * factor);
+        }
+    }
+
+    #[test]
+    fn configured_cannon_modifier_scales_speed_and_preserves_galleon_exemption() {
+        for (json, factor) in [
+            (r#"{"shipGeneralCannonModifier":10}"#, 0.8),
+            (r#"{"shipGeneralCannonModifier":-50}"#, 2.),
+        ] {
+            let config: crate::config::Config = serde_json::from_str(json).unwrap();
+            for kind in [0, 6] {
+                let mut ship = Ship::new(0, kind, 0.).unwrap();
+                ship.sail = 4;
+                let base = profile(kind).unwrap().speed;
+                for _ in 0..500 {
+                    ship.advance_with_cargo(Some(0), 2, 0., crate::wind::Wind::CALM, None, &config);
+                }
+                assert_cruising(ship.speed, base * if kind == 6 { 1. } else { factor });
+                ship.speed = base * if kind == 6 { 36. } else { 36. * 21. };
+                assert!(ship.valid());
+                ship.speed += base;
+                assert!(!ship.valid());
+            }
         }
     }
 

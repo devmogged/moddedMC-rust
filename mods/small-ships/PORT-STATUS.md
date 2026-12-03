@@ -569,3 +569,13 @@ are retained. Aim uses the rider's stock look relative to their own mount.
 The original aim packets, Space firing, hold-first debit and powder remain
 outstanding. Regression fixtures cover seat admission, reserved mounts,
 independent firing and cooldown; CI and live checks remain pending.
+
+### Configurable cannon propulsion modifier
+
+`SmallShipsConfig.java:277-279`, `Cannonable.java:213-215` and
+`Ship.java:843-848` define the per-mounted-cannon percentage and its
+multiplication with the other speed factors. Server JSON now accepts
+`shipGeneralCannonModifier` (-500 to 500, default 2.5); galleons retain
+their exemption. Saved speed validation accounts for the maximum configured
+cannon boost. Regression coverage checks configured propulsion, the exemption
+and boosted saved speed; CI and live verification remain pending.
