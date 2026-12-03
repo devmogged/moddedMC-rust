@@ -4,6 +4,7 @@ import dev.moddedmc.companion.Companion;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -54,7 +55,8 @@ abstract class CarrierShapeMixin {
 
     @Inject(method = "isCollisionShapeFullBlock", at = @At("HEAD"), cancellable = true)
     private void moddedmc$notFullCollision(CallbackInfoReturnable<Boolean> result) {
-        if (Companion.carrierShape((BlockState)(Object)this) != null) result.setReturnValue(false);
+        var shape = Companion.carrierShape((BlockState)(Object)this);
+        if (shape != null) result.setReturnValue(Block.isShapeFullBlock(shape));
     }
 
     @Inject(method = "propagatesSkylightDown", at = @At("HEAD"), cancellable = true)

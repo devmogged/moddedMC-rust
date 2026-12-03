@@ -12,7 +12,7 @@ use std::{
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::World,
-    entities::{ENTITY_ALIVE, Entity},
+    entities::{ENTITY_ALIVE, Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_YAW},
     mob_ai::{Goal, MobAi, goal_control, goal_phase},
     tick_count,
 };
@@ -44,6 +44,58 @@ static LAST_ATTACK: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static BOW_DRAW: OnceLock<Mutex<HashMap<i32, BowDraw>>> = OnceLock::new();
 static CROSSBOW_CHARGE: OnceLock<Mutex<HashMap<i32, CrossbowCharge>>> = OnceLock::new();
 static WANDER_MEMORY: OnceLock<Mutex<HashMap<i32, WanderMemory>>> = OnceLock::new();
+static FACE_ROTATIONS: OnceLock<Mutex<HashMap<i32, FaceRotation>>> = OnceLock::new();
+
+// AbstractRecruitEntity.java:193–198,261–266: rotate for 40 idle ticks,
+// without consuming the timer while navigation is active.
+struct FaceRotation {
+    yaw: f32,
+    remaining: u8,
+}
+
+impl FaceRotation {
+    fn tick(&mut self, navigating: bool) -> Option<EntityChange> {
+        if navigating || self.remaining == 0 {
+            return None;
+        }
+        self.remaining -= 1;
+        Some(EntityChange {
+            mask: SET_YAW | SET_HEAD_YAW | SET_BODY_YAW,
+            yaw: self.yaw,
+            head_yaw: self.yaw,
+            body_yaw: self.yaw,
+            ..Default::default()
+        })
+    }
+}
+
+pub fn request_face(id: i32, yaw: f32) {
+    FACE_ROTATIONS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(id, FaceRotation { yaw, remaining: 40 });
+}
+
+fn tick_face(ai: MobAi, mob: Entity<'_>) {
+    let Some(rotations) = FACE_ROTATIONS.get() else {
+        return;
+    };
+    let change = {
+        let mut rotations = rotations.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(rotation) = rotations.get_mut(&mob.id()) else {
+            return;
+        };
+        let change = rotation.tick(ai.navigating(mob));
+        if rotation.remaining == 0 {
+            rotations.remove(&mob.id());
+        }
+        change
+    };
+    if let Some(change) = change {
+        mob.change(&change);
+    }
+}
 
 struct WanderMemory {
     home: [f64; 3],
@@ -180,6 +232,12 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
 
 pub fn clear(id: i32) {
     clear_ranged_charge(id);
+    if let Some(rotations) = FACE_ROTATIONS.get() {
+        rotations
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
     if let Some(map) = LAST_ATTACK.get() {
         map.lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -562,6 +620,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             false
         }
         goal_phase::TICK => {
+            tick_face(*ai, mob);
             if tick_count().is_multiple_of(20)
                 && let Some(mobs) = MOBS.get()
             {
@@ -1451,6 +1510,25 @@ mod tests {
         let mut crossbowman = Recruit::new(Class::Crossbowman, [0.; 3]);
         crossbowman.morale = 60;
         assert_eq!(effective_melee_damage(&crossbowman), 1.5);
+    }
+
+    #[test]
+    fn face_rotation_waits_for_navigation_and_expires_after_forty_idle_ticks() {
+        let mut rotation = FaceRotation {
+            yaw: -135.0,
+            remaining: 40,
+        };
+        for _ in 0..50 {
+            assert!(rotation.tick(true).is_none());
+        }
+        for _ in 0..40 {
+            let change = rotation.tick(false).expect("idle facing tick");
+            assert_eq!(change.mask, SET_YAW | SET_HEAD_YAW | SET_BODY_YAW);
+            for yaw in [change.yaw, change.head_yaw, change.body_yaw] {
+                assert!((yaw + 135.0).abs() < 0.001);
+            }
+        }
+        assert!(rotation.tick(false).is_none());
     }
 
     #[test]
