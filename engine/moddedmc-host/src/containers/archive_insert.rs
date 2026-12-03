@@ -14,7 +14,7 @@ use moddedmc_api::abi::{self, NO_FACE, Pos, Str, WorldRef};
 use pumpkin_core::{server::Server, world::BlockCellCheckpoint};
 use pumpkin_data::{
     Block, BlockDirection,
-    block_properties::{ChestLikeProperties, ChestType},
+    block_properties::{BlockProperties, ChestLikeProperties, ChestType},
     item_stack::ItemStack,
 };
 use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
