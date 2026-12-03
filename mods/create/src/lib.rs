@@ -38,6 +38,7 @@ mod addon_heat;
 mod addon_item_input;
 mod addon_item_output;
 mod addon_kinetics;
+mod advancements;
 mod addon_mounted_energy;
 mod addon_pumps;
 mod addon_stationary_energy;
@@ -2715,6 +2716,9 @@ fn redstone_connects(state: u32, direction: u8) -> bool {
 fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
     if let Some(states) = states() {
         elevator::player_placed(world, pos, state, states);
+        if states.steam_engines.contains_key(&state) || states.steam_whistles.contains_key(&state) {
+            advancements::record_placer(world, pos, player);
+        }
     }
     if toolbox::is_toolbox(state) {
         toolbox::player_placed(world, player, pos);
