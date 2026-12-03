@@ -1,0 +1,11 @@
+{
+  "steam_jet": {
+    "lifetime": 21,
+    "start_size": 0.375,
+    "end_size": 0.375,
+    "flat": false,
+    "fade_in_ticks": 1.0,
+    "fade_out_fraction": 1.0,
+    "radial_quads": 4
+  }
+}

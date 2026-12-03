@@ -11,9 +11,9 @@ blocked, and where to resume. There is no lock or lease tool. The old `mmc-coord
 retired, so never run `coord.mjs`.
 
 The goal is the whole buja pack (docs/BUJA.md) playing on this server like it does on Java, with
-friends joining from a stock 26.3 client. Keep going until that's done. The person you work for
+friends joining from a 26.3 Fabric client with the moddedMC companion installed. Keep going until that's done. The person you work for
 shouldn't have to steer you. Ask them only for things only they can do, like logging in or
-testing in a real client.
+judging a subjective visual comparison that the real-client harness cannot decide.
 
 ## Who owns what
 
@@ -26,10 +26,10 @@ testing in a real client.
 
 ## Pick and claim
 
-1. Read [docs/ENGINEERING-EXECUTION.md](../../../docs/ENGINEERING-EXECUTION.md) first. Inspect the exact worktree, branch, dirty/untracked paths, active workers and build processes. Start new work from fresh `origin/main` in an isolated worktree when the assigned checkout is dirty or shared. **Never run `scripts\clean.ps1`, reset, stash, checkout over, or remove files from a shared/dirty worktree** until every owner confirms it is disposable. Build-cache cleanup is a separate, scoped operation. Read your own open issues first: if you hold an implementation job, resume it from its last comment. An owner-client-check handoff is not a held implementation job.
+1. Read [docs/ENGINEERING-EXECUTION.md](../../../docs/ENGINEERING-EXECUTION.md) first. Inspect the exact worktree, branch, dirty/untracked paths, active workers and build processes. Start new work from fresh `origin/main` in an isolated worktree when the assigned checkout is dirty or shared. **Never run `scripts\clean.ps1`, reset, stash, checkout over, or remove files from a shared/dirty worktree** until every owner confirms it is disposable. Build-cache cleanup is a separate, scoped operation. Read your own open issues first: if you hold an implementation job, resume it from its last comment. An explicitly accepted manual-only owner handoff is not a held implementation job.
 2. Otherwise take the first unclaimed, dependency-ready job in the [Next list in docs/BACKLOG.md](../../../docs/BACKLOG.md#next).
    W2 and W7 claim separate host API issues first. Respect issue/branch ownership and skip
-   owner-client-check handoffs, which release the worker but stay open for the owner.
+   explicitly accepted manual-only owner handoffs, which release the worker but stay open for the owner.
    Hold one implementation job at a time; check current issues and do not duplicate a claim.
 3. A job is taken when an open issue for it is assigned to someone and that issue, or the
    matching branch or commits, moved in the last three days. An assigned issue that has been
@@ -62,14 +62,22 @@ testing in a real client.
 - Build, pack and run scenarios only from your own worktree's target dir (see section 4 of the
   execution playbook), so you never wait on or overwrite another worker. Every runtime result
   must identify the exact artifact it exercised.
+- For client-facing work, add or extend `tests/client/` and run it with the real-client harness
+  described in [docs/HARNESS.md](../../../docs/HARNESS.md) and
+  [docs/CLIENT-HARNESS.md](../../../docs/CLIENT-HARNESS.md). Use its single machine-wide graphical
+  slot, offline isolated game directory and in-client input; never use the owner's launcher,
+  account, saves or desktop focus. Inspect assertions and relevant framebuffer screenshots.
+  If the slot is busy, continue independent work. Missing capabilities are BLOCKED, not PASS.
 - Spend your time on the port. Don't write process docs about agents, don't open extra chats or
   workers, and don't re-audit the repo at the start of every turn.
 - When you find a separate bug, open an issue for it rather than widening your job.
 
 ## Finishing
 
-A job is done when it works in game and its scenarios pass. Write a real-client checklist for
-anything a bot can't see, like rendering, GUIs or sounds, and post it on the issue for your person.
-Close the issue when all acceptance is met; if the owner explicitly takes over a pending client check, leave it open with the owner-check title note and separate remaining code issues, then pick the next job. A source implementation, unit test, compile, bot scenario, forced-crash scenario and real stock-client check are separate evidence levels; never report one as another. Update the acceptance ledger when evidence changes.
+A job is done when it works in game and its applicable server and real-client scenarios pass.
+Convert every port's client checks to scenarios. Only checks requiring human judgment remain in
+`docs/CLIENT-CHECKS.md`, marked manual with the reason. Record the exact artifact, run report,
+assertion outcomes and what was actually visible in any inspected screenshots on the issue.
+Close the issue when all acceptance is met; if the owner explicitly takes over a pending manual check, leave it open with the owner-check title note and separate remaining code issues, then pick the next job. A source implementation, unit test, compile, bot scenario, forced-crash scenario, real-client assertion and inspected visual evidence are separate evidence levels; never report one as another. Update the acceptance ledger when evidence changes.
 
 Before a session ends for any reason (context, usage or time), commit and push only the owned, reviewed working slice and leave the handoff comment, so nothing lives only on your machine. Never stage the entire shared worktree or include another owner's dirty/untracked files.

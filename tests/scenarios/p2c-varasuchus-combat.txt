@@ -41,8 +41,10 @@ await 30 Successfully filled
 cmd tp @e[tag=vara_dragon,limit=1] 1025.5 120 1025.5 0 0
 # 8 raw horn damage against 17 effective armor gives 3.84 damage.
 await-cmd 5 Iron Golem has the following entity data: 96\.1[56][0-9]*f && data get entity @e[tag=vara_target,limit=1] Health
-cmd data merge entity @e[tag=vara_dragon,limit=1] {Health:90.0f}
-await-cmd 8 has the following entity data: 1b && data get entity @e[tag=vara_dragon,limit=1] data."saintsdragons:varasuchus_combat".PhaseTwo
+# At exactly half health the phase shift is eligible and the wounded water-seeking goal stays idle.
+cmd data merge entity @e[tag=vara_dragon,limit=1] {Health:100.0f}
+await-cmd 8 PhaseTwo: 1b && data get entity @e[tag=vara_dragon,limit=1] data."saintsdragons:varasuchus_combat"
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item_display,x=1025,y=120,z=1025,distance=..12,nbt={item:{components:{"minecraft:custom_data":{"moddedmc:rig_clip":"animation.varasuchus.phase2","moddedmc:rig_clips":{movement:"animation.varasuchus.phase2"}}}}}]
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop
