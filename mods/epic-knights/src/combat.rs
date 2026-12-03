@@ -100,9 +100,31 @@ fn set_raised(mut stack: StackNbt, raised: bool) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&stack).ok()
 }
 
+// MedievalWeaponItem.java:219-229 (10.18): a shield in either hand
+// prevents a weapon from entering its blocking stance.
+fn shield_prevents_weapon_block(item: &str, main: Option<&str>, off: Option<&str>) -> bool {
+    weapon_profile(item).is_some_and(|(weapon, _)| weapon.block_limit > 0.0)
+        && [main, off]
+            .into_iter()
+            .flatten()
+            .any(|held| held == "minecraft:shield" || crate::shield_profile(held).is_some())
+}
+
 fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
     if ctx.item == crate::heraldry::BAG {
         return crate::heraldry::open_bag(ctx);
+    }
+    if let Some(player) = ctx.player
+        && weapon_profile(ctx.item).is_some_and(|(weapon, _)| weapon.block_limit > 0.0)
+    {
+        let main = player
+            .player_selected_slot()
+            .and_then(|slot| player.player_inventory_item(slot));
+        let off = player.player_inventory_item(40);
+        if shield_prevents_weapon_block(ctx.item, main.as_deref(), off.as_deref()) {
+            // Pass would allow the host's native blocks_attacks fallback to start.
+            return UseResult::Fail;
+        }
     }
     if !weapon_profile(ctx.item).is_some_and(|(w, _)| w.id == "chivalrylance") {
         return UseResult::Pass;
@@ -489,6 +511,49 @@ fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+    #[test]
+    fn shield_in_either_hand_prevents_weapon_blocking() {
+        // MedievalWeaponItem.java:219-229 checks both hands for ShieldItem.
+        let weapon = "magistuarmory:steel_ranseur";
+        for shield in [
+            "minecraft:shield",
+            "magistuarmory:steel_rondache",
+            "magistuarmory:corruptedroundshield",
+        ] {
+            assert!(shield_prevents_weapon_block(
+                weapon,
+                Some(weapon),
+                Some(shield)
+            ));
+            assert!(shield_prevents_weapon_block(
+                weapon,
+                Some(shield),
+                Some(weapon)
+            ));
+            assert!(!shield_prevents_weapon_block(
+                shield,
+                Some(weapon),
+                Some(shield)
+            ));
+        }
+        assert!(!shield_prevents_weapon_block(weapon, Some(weapon), None));
+        assert!(!shield_prevents_weapon_block(
+            weapon,
+            Some(weapon),
+            Some("minecraft:torch")
+        ));
+        assert!(!shield_prevents_weapon_block(
+            weapon,
+            Some(weapon),
+            Some("other:steel_rondache")
+        ));
+        assert!(!shield_prevents_weapon_block(
+            "magistuarmory:steel_stylet",
+            None,
+            Some("minecraft:shield")
+        ));
+    }
+
     #[test]
     fn armor_piercing_uses_the_mitigated_part_of_the_hit() {
         let (weapon, tier) = weapon_profile("magistuarmory:silver_stylet").unwrap();
