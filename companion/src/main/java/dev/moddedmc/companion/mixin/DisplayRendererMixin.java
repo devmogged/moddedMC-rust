@@ -2,6 +2,7 @@ package dev.moddedmc.companion.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.moddedmc.companion.rig.DisplayRigs;
+import dev.moddedmc.companion.rig.DisplayMeshes;
 import dev.moddedmc.companion.rig.ArcFrames;
 import dev.moddedmc.companion.rig.RigFrame;
 import net.fabricmc.loader.api.FabricLoader;
@@ -32,6 +33,7 @@ abstract class DisplayRendererMixin {
     private void moddedmc$extractRig(Display entity, DisplayEntityRenderState state, float delta, CallbackInfo ci) {
         if (entity instanceof Display.ItemDisplay item) {
             RigFrame frame = ArcFrames.extract(item, delta);
+            if (frame == null) frame = DisplayMeshes.extract(item, state.lightCoords);
             if (frame == null && moddedmc$hasGeckoLib) {
                 frame = DisplayRigs.extract(item, state.lightCoords, delta);
             }

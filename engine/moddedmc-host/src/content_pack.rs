@@ -111,6 +111,57 @@ pub fn valid_model(name: &str) -> bool {
         })
 }
 
+fn mesh_textures(bytes: &[u8]) -> Option<Vec<String>> {
+    if bytes.len() > 2 * 1024 * 1024 {
+        return None;
+    }
+    let definition: Value = serde_json::from_slice(bytes).ok()?;
+    if definition.get("version")?.as_u64()? != 1 {
+        return None;
+    }
+    let layers = definition.get("layers")?.as_array()?;
+    if layers.is_empty() || layers.len() > 32 {
+        return None;
+    }
+    layers
+        .iter()
+        .map(|layer| {
+            let texture = layer.get("texture")?.as_str()?;
+            let (_, path) = texture.split_once(':')?;
+            (texture.len() <= 256
+                && valid_model(texture)
+                && path.starts_with("textures/")
+                && path.ends_with(".png"))
+            .then(|| texture.to_owned())
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod mesh_tests {
+    use super::mesh_textures;
+
+    #[test]
+    fn mesh_texture_paths_are_explicit_and_safe() {
+        assert_eq!(
+            mesh_textures(
+                br#"{"version":1,"layers":[{"texture":"example:textures/block/cage.png"}]}"#
+            ),
+            Some(vec!["example:textures/block/cage.png".to_owned()])
+        );
+        assert!(
+            mesh_textures(
+                br#"{"version":1,"layers":[{"texture":"example:textures/../cage.png"}]}"#
+            )
+            .is_none()
+        );
+        assert!(
+            mesh_textures(br#"{"version":2,"layers":[{"texture":"example:textures/cage.png"}]}"#)
+                .is_none()
+        );
+    }
+}
+
 pub fn configure(
     address: &SocketAddr,
     config: &mut JavaResourcePackConfig,
@@ -312,6 +363,7 @@ fn build_pack(
 fn overlay_item_path(pack: &mut Pack, namespace: &str, path: &str, index: usize) -> String {
     let id = format!("moddedmc/display/{path}/{index}");
     pack.rig(namespace, &id);
+    pack.mesh(namespace, &id);
     format!("assets/{namespace}/items/{id}.json")
 }
 
@@ -1164,6 +1216,7 @@ impl Pack {
             } else if part.get("model").is_some_and(Value::is_object) {
                 self.json(&item_path, &part)?;
             }
+            self.mesh(namespace, &format!("moddedmc/parts/{name}"));
         }
         Ok(())
     }
@@ -1176,6 +1229,7 @@ impl Pack {
                     &item.model,
                 )?;
                 self.rig(namespace, path);
+                self.mesh(namespace, path);
             }
         }
         Ok(())
@@ -1277,6 +1331,36 @@ impl Pack {
             &json!({"model": {"type": "minecraft:model", "model": model_id}}),
         )?;
         Ok(true)
+    }
+
+    fn mesh(&mut self, namespace: &str, item: &str) {
+        let descriptor = format!("assets/{namespace}/moddedmc/meshes/{item}.json");
+        let Some(path) = shipped_asset(&descriptor) else {
+            return;
+        };
+        let Some(bytes) = read_shipped_asset(&path) else {
+            self.missing = true;
+            return;
+        };
+        let Some(textures) = mesh_textures(&bytes) else {
+            self.missing = true;
+            return;
+        };
+        let mut assets = Vec::new();
+        for texture in textures {
+            let Some((namespace, path)) = texture.split_once(':') else {
+                return;
+            };
+            let key = format!("assets/{namespace}/{path}");
+            if namespace != "minecraft" && !self.files.contains_key(&key) {
+                let Some(data) = self.asset(namespace, &key) else {
+                    return;
+                };
+                assets.push((key, data));
+            }
+        }
+        self.files.extend(assets);
+        self.files.insert(descriptor, bytes);
     }
 
     fn rig(&mut self, namespace: &str, item: &str) {
