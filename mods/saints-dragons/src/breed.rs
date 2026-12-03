@@ -8,6 +8,7 @@ use std::{
 
 use moddedmc_api::{
     Pos,
+    abi::EntityBody,
     content::World,
     entities::{Entity, EntityChange, SET_MOTION},
     interaction::{UseMob, UseResult},
@@ -320,10 +321,6 @@ fn position(mob: Entity<'_>) -> Option<[f64; 3]> {
     mob.view().map(|view| view.position)
 }
 
-fn width(mob: Entity<'_>) -> f64 {
-    mob.body().map_or(1.0, |body| body.max[0] - body.min[0])
-}
-
 /// `findMate`: the nearest ready dragon of the same species and the other sex that hasn't paired
 /// with someone else.
 fn find_mate(world: World<'_>, mob: Entity<'_>, breeder: &Breeder) -> Option<i32> {
@@ -331,9 +328,15 @@ fn find_mate(world: World<'_>, mob: Entity<'_>, breeder: &Breeder) -> Option<i32
     let kind = mobs.kind(mob)?;
     let at = position(mob)?;
     let female = Appearance::is_female(mob);
-    let reach = breeder.range + width(mob) / 2.0;
+    let body = mob.body()?;
     let mut best: Option<(f64, i32)> = None;
-    for id in entities.entities_in(world, at.map(|c| c - reach), at.map(|c| c + reach), -1) {
+    // DragonBreedBehaviour.java:227-232 inflates the entire body on all axes.
+    for id in entities.entities_in(
+        world,
+        body.min.map(|c| c - breeder.range),
+        body.max.map(|c| c + breeder.range),
+        mob.id(),
+    ) {
         if id == mob.id() {
             continue;
         }
@@ -361,6 +364,15 @@ fn find_mate(world: World<'_>, mob: Entity<'_>, breeder: &Breeder) -> Option<i32
 
 fn distance_sqr(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
+}
+
+/// DragonBreedBehaviour.java:352-360: center distance or intersection with
+/// the first dragon's box inflated by (2, 0.5, 2).
+fn close_enough(distance: f64, limit: f64, body: EntityBody, other: EntityBody) -> bool {
+    distance <= limit.min(16.0)
+        || [2.0, 0.5, 2.0].into_iter().enumerate().all(|(i, margin)| {
+            body.min[i] - margin < other.max[i] && body.max[i] + margin > other.min[i]
+        })
 }
 
 /// Whether a ready dragon has a mate to court, so it gets up from sitting.
@@ -462,16 +474,20 @@ fn tick(world: World<'_>, mob: Entity<'_>, breeder: &Breeder, now: u64) {
     else {
         return;
     };
-    let Some(Some((other, other_width))) = entities.with_entity(world, court.partner, |other| {
-        position(other).map(|position| (position, width(other)))
+    let Some(body) = mob.body() else {
+        return;
+    };
+    let Some(Some((other, other_body))) = entities.with_entity(world, court.partner, |other| {
+        Some((position(other)?, other.body()?))
     }) else {
         return;
     };
-    // `closeEnough`: centers within the breed distance, or boxes within two blocks.
-    let horizontal = (at[0] - other[0]).hypot(at[2] - other[2]);
-    let close = distance_sqr(at, other) <= breeder.distance_sqr.min(16.0)
-        || (horizontal <= (width(mob) + other_width) / 2.0 + 2.0
-            && (at[1] - other[1]).abs() <= 2.5);
+    let close = close_enough(
+        distance_sqr(at, other),
+        breeder.distance_sqr,
+        body,
+        other_body,
+    );
     ai.look_at(mob, other);
     if close {
         ai.stop(mob);
@@ -548,6 +564,7 @@ fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder
             world,
             midpoint,
             taming::owner(mob).or_else(|| taming::owner(partner)),
+            MOBS.get().and_then(|mobs| mobs.uuid(mother)),
         )
     } else {
         crate::eggs::lay(
@@ -617,6 +634,29 @@ fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn contact_uses_inflated_boxes_not_radial_or_fixed_height_distance() {
+        // DragonBreedBehaviour.java:352-360.
+        let body = EntityBody {
+            min: [-1.0, 0.0, -1.0],
+            max: [1.0, 5.0, 1.0],
+            ..Default::default()
+        };
+        let diagonal = EntityBody {
+            min: [2.9, 4.0, 2.9],
+            max: [4.9, 6.0, 4.9],
+            ..Default::default()
+        };
+        assert!(close_enough(50.0, 16.0, body, diagonal));
+        let touching = EntityBody {
+            min: [3.0, 4.0, 2.9],
+            ..diagonal
+        };
+        assert!(!close_enough(50.0, 16.0, body, touching));
+        assert!(close_enough(16.0, 2500.0, body, touching));
+        assert!(!close_enough(16.1, 2500.0, body, touching));
+    }
 
     #[test]
     fn volitans_requires_full_health_to_breed() {

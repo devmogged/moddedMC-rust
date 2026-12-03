@@ -410,7 +410,12 @@ fn growth_attributes(mob: Entity<'_>, max: f64, armor: f64, scale: f64) -> bool 
 }
 
 /// NulljawBreedBehaviour creates a live juvenile with the coordinating parent's owner.
-pub fn birth_nulljaw(world: World<'_>, at: [f64; 3], owner: Option<[u8; 16]>) -> bool {
+pub fn birth_nulljaw(
+    world: World<'_>,
+    at: [f64; 3],
+    owner: Option<[u8; 16]>,
+    mother: Option<[u8; 16]>,
+) -> bool {
     let (Some(entities), Some(health)) = (ENTITIES.get(), MOB_HEALTH.get()) else {
         return false;
     };
@@ -438,7 +443,8 @@ pub fn birth_nulljaw(world: World<'_>, at: [f64; 3], owner: Option<[u8; 16]>) ->
             taming::inherit_owner(mob, uuid);
             crate::codex::remember(world, mob, None);
         }
-        // Wild juveniles resolve a nearby parent through the family goal.
+        // DragonEntity.java:819-827, 888-899 assigns the mother even to tame offspring.
+        crate::cindervane_wild::save_link(mob, crate::cindervane_wild::PARENT, mother);
         true
     }) == Some(true)
 }
@@ -949,9 +955,21 @@ fn block(world: World<'_>, pos: Pos) -> Option<u32> {
     world.read(&[pos], &mut state).then_some(state[0])
 }
 
-/// `DragonBreedBehaviour.findGroundBelow`: the air block over the first sturdy block within 8
+/// `DragonBreedBehaviour.findGroundBelow`: the air block over the first solid-render block within 8
 /// blocks down.
 fn ground_below(world: World<'_>, pos: Pos, air: u32) -> Option<Pos> {
+    land_floor(
+        pos,
+        |check| world.block_solid_render(check),
+        |above| block(world, above) == Some(air),
+    )
+}
+
+fn land_floor(
+    pos: Pos,
+    solid_render: impl Fn(Pos) -> Option<bool>,
+    air: impl Fn(Pos) -> bool,
+) -> Option<Pos> {
     (0..=8).find_map(|depth| {
         let check = Pos {
             y: pos.y - depth,
@@ -961,10 +979,7 @@ fn ground_below(world: World<'_>, pos: Pos, air: u32) -> Option<Pos> {
             y: check.y + 1,
             ..check
         };
-        (block(world, check).is_some_and(|state| state != air && state != UNLOADED_STATE)
-            && world.face_sturdy(check, 1)
-            && block(world, above) == Some(air))
-        .then_some(above)
+        (solid_render(check) == Some(true) && air(above)).then_some(above)
     })
 }
 
@@ -1119,6 +1134,32 @@ fn cindervane_piebald(female: bool, roll: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn land_nest_requires_solid_render_and_air_within_eight_blocks() {
+        // DragonBreedBehaviour.java:440-452.
+        let start = Pos { x: 0, y: 20, z: 0 };
+        let glass = Pos { y: 19, ..start };
+        let stone = Pos { y: 12, ..start };
+        assert_eq!(
+            land_floor(
+                start,
+                |p| {
+                    if p == glass {
+                        Some(false)
+                    } else if p == stone {
+                        Some(true)
+                    } else {
+                        None
+                    }
+                },
+                |p| p.y == 13 || p.y == 20
+            ),
+            Some(Pos { y: 13, ..start })
+        );
+        assert_eq!(land_floor(start, |p| Some(p == stone), |_| false), None);
+        assert_eq!(land_floor(start, |p| Some(p.y == 11), |_| true), None);
+    }
 
     #[test]
     fn placed_egg_credit_is_independent_of_hatchling_ownership() {
