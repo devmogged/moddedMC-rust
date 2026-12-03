@@ -18,5 +18,8 @@
     "liquid_burner/rods_large": "createaddition:block/liquid_burner/rods_large",
     "liquid_burner/super_rods_small": "createaddition:block/liquid_burner/super_rods_small",
     "liquid_burner/super_rods_large": "createaddition:block/liquid_burner/super_rods_large",
+    "liquid_burner/flame_fading": "createaddition:block/liquid_burner/flame_empty",
+    "liquid_burner/flame_kindled": "createaddition:block/liquid_burner/flame_empty",
+    "liquid_burner/flame_seething": "createaddition:block/liquid_burner/flame_empty",
     "rolling_mill/upper_shaft": "create:block/shaft"
 }

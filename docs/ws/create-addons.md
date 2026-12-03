@@ -287,6 +287,13 @@ texture parity remain separate work.
 Shared heat/pipe interfaces, arm integration, extra fluids and client checks
 remain pending.
 
+W1 liquid burner scrolling flame: 24 released OBJ quads per heat variant,
+full-bright mesh descriptors and source UV scroll rates. Fresh/two-restart
+visual-entity scenario passes flame activation, heat transition, removal,
+restoration and cleanup. The cached host omits the mesh descriptors from
+the generated resource pack; real rendering requires the updated #926
+artifact and strict #1259 client probe. No new states; see release ledger.
+
 W1 shared heat: Create's `create:heat` v1 table accepts exact heater state
 declarations. Liquid burners drive real heated/superheated basin recipes and
 boiler passive/active heat; the full-package scenario verified restart and

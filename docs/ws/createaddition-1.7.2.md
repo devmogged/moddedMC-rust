@@ -1878,3 +1878,25 @@ on the depot during restart. Item energy tooltip and bar are not established.
 Report `cache/ca-render-final/report-tesla-capacitor-v3.json`, run
 `f1dd8f8debbb148dff071697458d1849/run-000001a2428f3e30-9b40ba40426a4c598769b5e6ee212959`;
 compact evidence `cache/ca-render-final/evidence/tesla-capacitor-v3/`.
+
+Liquid burner scrolling flame: the exact Create 6.0.10 `blaze_flame.obj`
+(SHA-256 `002c953ad970f54518334a4be78da6a4edb38ae5f3c54e97f321b147dee511dc`)
+converts to 24 quads for each of the fading, kindled and seething meshes.
+The generator's check passes; the released 32x32 scrolling textures repeat
+each 16x16 quadrant. Full-bright descriptors preserve source UV geometry
+and heat-dependent scrolling rates. The stationary projection uses the
+existing discrete basin/tank activation and facing rather than the source
+viewer-local animation chaser. Fresh/two-restart
+`ws4-createaddition-liquid-burner-visuals.txt` passes the kindled-to-seething
+switch, removal/restoration of the machine above, restart reconstruction
+and flame cleanup, with the existing head/hat/rod checks intact.
+Create SHA-256 `DB2F4B5E04CF6455D4087FC34C04C7F219A6FD9E47E90FE5F5DFED824624EFD3`;
+Additions SHA-256 `19B786F85F7FB06462D8A86FD0250EE1A14E8D39661985171B11AFC2533ED841`;
+packed DLL SHA-256 `20AC3503A1FD276EF99B2419262A8967023859CFB986DA1B16DC2E0BCD76CD99`.
+Source base `c9a237e2a`, shared server `63e5c645faa7`, port 25610,
+seed 20261126. Log `run/ca-burner-flame-v1/scenario.log`.
+The cached server emits the three fallback item definitions but omits the
+mesh descriptors from pack `9301f1e2e4235c6c8c912ff8f1e7c9df194d6d36`;
+actual geometry, UV animation, full brightness and texture sampling are
+therefore not verified. Await a shared artifact with #926 and the strict
+client mesh probe requested in #1259. No new block states.

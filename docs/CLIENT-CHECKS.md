@@ -936,6 +936,14 @@ parts, observes normal/soul/smoke particles and repeats after restart. After
 screenshots show textured cages and colored heads. Shared carrier shape gaps
 (#1370), scrolling flame geometry and viewer-local tracking remain open.
 
+**[review]** Liquid burner scrolling flame: compare the 24-quad full-bright
+flame beneath a basin or fluid tank at fading, kindled and seething heat
+with the original release. Observe changing UVs over client ticks, normal
+versus soul textures, absence without a valid machine above, and restoration
+after restart. Headless entity lifecycle passes, but the cached host lacks
+mesh delivery (#926); the effective mesh and UV probe is tracked by #1259.
+Do not accept the empty fallback model as rendered flame evidence.
+
 - **[review]** Place and eat chocolate and honey cakes with full and depleted hunger. Check all seven bite models, three food points and 1.8 saturation gain, comparator output, candle conversion, no item drop, and support removal. Fill the baked bases with exactly 500 mB of chocolate or honey and compare spout visuals. Confirm biomass pellet block burns for 57,600 ticks. Headless fresh/restart food and fuel scenarios passed; native fluid sourcing and synchronous placement validation are still pending.
   [Cake model scenario](../tests/client/createaddition-cake-models.txt) passes 62/62 steps, including all fourteen textured bite models before and after restart. [Survival cake scenario](../tests/client/createaddition-cake-eating.txt) passes 78/78 steps: actual placement consumes the item, full hunger rejects a bite, both flavors restore three food points per bite (first bite 1.8 saturation), candle conversion consumes the candle, and both bitten cakes and candle cake survive restart. All four screenshots inspected; dark models before restart, floor occlusion and oversized selection outlines remain (#1472/#1370). Spout presentation remains open.
   [Cake support scenario](../tests/client/createaddition-cake-support.txt) passes 56/56 steps: unsupported placement retains the item, valid placement consumes it, both cakes persist across restart and disappear when their support is removed. The screenshot still shows dark textures and oversized outlines (#1472/#1370).
