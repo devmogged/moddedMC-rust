@@ -6,8 +6,10 @@ name: PR Limits
 #
 # Nothing is labeled, commented on or closed until the repository variable PR_LIMITS_ENFORCE is
 # "true". Until then every run only logs what it would do.
+# pull_request, not pull_request_target (blocked on public repos by default): fork PRs get a
+# read-only token, so the open-PR limit only applies to branch PRs; the daily run covers the rest.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened]
   schedule:
     - cron: "23 5 * * *"
@@ -58,7 +60,7 @@ jobs:
 
             const open = await github.paginate(github.rest.pulls.list, { ...repo, state: "open", per_page: 100 });
 
-            if (context.eventName === "pull_request_target") {
+            if (context.eventName === "pull_request") {
               const pr = context.payload.pull_request;
               if (isExempt(pr)) return;
               const mine = open.filter((p) => p.user.login === pr.user.login);
