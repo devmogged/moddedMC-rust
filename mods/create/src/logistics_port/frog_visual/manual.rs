@@ -1,38 +1,30 @@
 //! The released manual opening chase, driven by live managed-menu viewers.
-use std::collections::HashMap;
+use super::super::viewers::Viewers;
 
 #[derive(Default)]
 pub(super) struct ManualOpen {
-    incarnation: Option<u64>,
-    viewers: HashMap<String, u64>,
+    viewers: Viewers,
     pub(super) progress: f32,
 }
 
 impl ManualOpen {
     pub(super) fn bind(&mut self, incarnation: u64) {
-        if self.incarnation != Some(incarnation) {
-            *self = Self {
-                incarnation: Some(incarnation),
-                ..Self::default()
-            };
+        if self.viewers.bind(incarnation) {
+            self.progress = 0.;
         }
     }
 
     pub(super) fn opened(&mut self, incarnation: u64, viewer: &str, now: u64) {
         self.bind(incarnation);
-        self.viewers.insert(viewer.to_owned(), now);
+        self.viewers.opened(incarnation, viewer, now);
     }
 
     pub(super) fn observe(&mut self, incarnation: u64, viewer: &str, now: u64) {
-        if self.incarnation == Some(incarnation)
-            && let Some(seen) = self.viewers.get_mut(viewer)
-        {
-            *seen = now;
-        }
+        self.viewers.observe(incarnation, viewer, now);
     }
 
     pub(super) fn active(&self) -> bool {
-        self.progress > 0. || !self.viewers.is_empty()
+        self.progress > 0. || self.viewers.active()
     }
 
     /// Managed menu validity is polled by the native player tick. Allow for
@@ -40,14 +32,7 @@ impl ManualOpen {
     /// ticks. A closed or disconnected menu stops producing observations.
     /// Return true exactly when the opening chase reaches fully closed.
     pub(super) fn tick(&mut self, now: u64) -> bool {
-        // Keep recent successful opens for a short recovery window: a delayed
-        // validity poll can resume the animation without another use packet.
-        self.viewers
-            .retain(|_, seen| now.saturating_sub(*seen) <= 20);
-        let open = self
-            .viewers
-            .values()
-            .any(|seen| now.saturating_sub(*seen) <= 2);
+        let open = self.viewers.tick(now);
         let before = self.progress;
         self.progress = if open {
             (before + 0.35).min(1.)

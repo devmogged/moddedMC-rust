@@ -236,7 +236,14 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `EE6470E31E36A6EFF1B35040F53E46DD548F952FF3CD88BB4F2D95FBF5CCCF76`:
   one lowered display, raised display after insertion, reconstruction after
   restart, lowering on removal and cleanup on break. Actual client rendering,
-  sounds and particles still need visual verification. Total
+  sounds and particles still need visual verification. The Postbox now changes
+  its released `open` property on the first/last live menu viewer using a
+  guarded same-block state transition. The fresh/restart
+  `create-logistics-postbox-manual.txt` scenario passed on SHA-256
+  `72B78116433262612BA49E5A4B3BA6B6C8EAB183E9BBBE65819FF77DF5E9B17C`:
+  two viewers, exact 17-diamond package retention, closing after restart and
+  replacement isolation. Both barrel sound packets were observed; the
+  graphical-client appearance remains pending. Total
   logistics state allocation in the initial port slice: 293 of 1,200.
 - Chain Conveyor gameplay slice: one additional state (294/1,200 total).
   Reciprocal links consume chains according to distance and propagate real signed

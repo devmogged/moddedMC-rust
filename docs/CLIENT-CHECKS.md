@@ -171,6 +171,10 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   facing and Postbox waterlogging. Open the 18-slot inventory: packages can move
   in either direction by hand, ordinary items cannot, and closing and reopening
   retains the complete payload. Restart and repeat.
+  With two viewers of a Postbox, check the open model persists until the last
+  closes, and listen for barrel open/close sounds. Restart with a menu open:
+  the Postbox should close and retain its exact packages. The block-state,
+  inventory and sound-packet assertions passed; visual/audio checks remain.
   On the Postbox, observe the flag raise and wiggle when a package is inserted,
   lower when emptied, and recover from restart without duplicate displays.
   Listen for the assemble/disassemble sounds and check that loaded train mail

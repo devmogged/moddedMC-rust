@@ -1,6 +1,7 @@
 //! Persistent 18-slot package port inventories and server-authoritative menus.
 //! The transport target is independent of the inventory. No implicit global routing.
 mod frog_visual;
+mod viewers;
 mod visual;
 use crate::{
     CONTAINERS, CONTENT, DIRECTIONS, STACKS, StateIds,
@@ -158,6 +159,7 @@ pub(crate) fn blocks() -> impl Iterator<Item = &'static str> {
 }
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::ContentEntityTransaction)?;
+    content.require_extension(WorldExtension::CompareState)?;
     let _ = MENUS.set(inventory_menu::require_managed()?);
     Ok(())
 }
@@ -1042,8 +1044,12 @@ fn valid(v: Validity<'_>) -> bool {
         if before.incarnation != v.inventory {
             return false;
         }
-        if state(before.state).is_some_and(|s| s.block == FROG) {
-            frog_visual::manual_view(v.world, pos, v.inventory, v.player.name());
+        match state(before.state) {
+            Some(s) if s.block == FROG => {
+                frog_visual::manual_view(v.world, pos, v.inventory, v.player.name())
+            }
+            Some(_) => visual::manual_view(v.world, pos, v.inventory, v.player.name()),
+            None => return false,
         }
         true
     })
@@ -1225,6 +1231,8 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
                     );
                 }
             }
+        } else {
+            visual::manual_opened(world, pos, before.incarnation, player.name());
         }
         BlockUseResult::Success
     } else {
