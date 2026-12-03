@@ -73,6 +73,118 @@ fn ignivorus_water_handoff_clears_autonomous_flight() {
 
 static FLIGHTS: Mutex<Option<HashMap<i32, FlightState>>> = Mutex::new(None);
 
+const CINDER_FLIGHT: &str = "saintsdragons:cindervane_flight";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct CinderFlight {
+    flying: bool,
+    takeoff: bool,
+    hovering: bool,
+    landing: bool,
+    time_flying: i32,
+}
+
+impl CinderFlight {
+    fn load(mob: Entity<'_>) -> Self {
+        mob.data(CINDER_FLIGHT)
+            .and_then(|data| fastnbt::from_bytes(&data).ok())
+            .unwrap_or_default()
+    }
+
+    fn save(self, mob: Entity<'_>) {
+        if let Ok(data) = fastnbt::to_bytes(&self) {
+            mob.set_data(CINDER_FLIGHT, &data);
+        }
+    }
+
+    // RideableDragonBase.loadRideableData cancels both transient phases.
+    fn restored(mut self) -> Self {
+        self.takeoff = false;
+        self.landing = false;
+        self
+    }
+
+    fn tick(mut self, dry_ground: bool, previous_time: i32) -> Self {
+        if dry_ground && !self.takeoff {
+            self.flying = false;
+            self.landing = false;
+        }
+        self.time_flying = if self.flying {
+            previous_time.wrapping_add(1)
+        } else {
+            0
+        };
+        self
+    }
+}
+
+pub(crate) fn cinder_on_load(mob: Entity<'_>) {
+    let saved = CinderFlight::load(mob).restored();
+    if let Some(mobs) = MOBS.get() {
+        if saved.flying && mobs.passengers(mob).is_empty() {
+            released(mob);
+        }
+        mobs.set_no_gravity(mob, saved.flying || saved.hovering);
+    }
+    saved.save(mob);
+}
+
+pub(crate) fn cinder_tick(mob: Entity<'_>) {
+    let (Some(view), Some(mobs)) = (mob.view(), MOBS.get()) else {
+        return;
+    };
+    let now = tick_count();
+    let previous = CinderFlight::load(mob);
+    let autonomous = landing(mob.id());
+    let rider_clip = crate::rider_flight::visual_clip(mob.id(), now);
+    let flying = autonomous.is_some()
+        || crate::rider_flight::airborne(mob.id(), now)
+        || crate::combat::cindervane_combat_air(mob);
+    let takeoff = autonomous_takeoff(mob.id()) || rider_clip == Some("takeoff");
+    let hovering = rider_clip == Some("fly_idle");
+    let wet = mob.water_contact().is_some_and(|(water, _, _)| water);
+    let current = CinderFlight {
+        flying,
+        takeoff,
+        hovering,
+        landing: autonomous == Some(true) || rider_clip == Some("landing"),
+        time_flying: 0,
+    }
+    .tick(view.on_ground && !wet, previous.time_flying);
+    if current.flying {
+        mob.reset_fall_distance();
+    }
+    if previous != current {
+        current.save(mob);
+    }
+    if previous.flying && !current.flying && view.on_ground && !wet {
+        mobs.set_no_gravity(mob, false);
+    }
+}
+
+#[test]
+fn cindervane_flight_save_round_trip_cancels_transient_phases() {
+    for (takeoff, landing) in [(true, false), (false, true), (false, false)] {
+        let saved = CinderFlight {
+            flying: true,
+            takeoff,
+            hovering: true,
+            landing,
+            time_flying: 271,
+        };
+        let bytes = fastnbt::to_bytes(&saved).unwrap();
+        let loaded: CinderFlight = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(loaded, saved);
+        let restored = loaded.restored();
+        assert!(restored.flying && restored.hovering);
+        assert!(!restored.takeoff && !restored.landing);
+        assert_eq!(restored.tick(false, restored.time_flying).time_flying, 272);
+        assert_eq!(restored.tick(true, restored.time_flying).time_flying, 0);
+        assert!(!restored.tick(true, restored.time_flying).flying);
+    }
+}
+
 pub fn forget(id: i32) {
     crate::landing::forget(id);
     crate::flight_route::forget(id);

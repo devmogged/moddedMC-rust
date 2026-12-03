@@ -951,6 +951,9 @@ pub fn finalize_spawn(world: World<'_>, mob: Entity<'_>) {
     if kind == Some("saintsdragons:raevyx") {
         crate::combat_raevyx::on_load(mob);
     }
+    if kind == Some(crate::CINDERVANE) {
+        crate::flight::cinder_on_load(mob);
+    }
     if kind
         .and_then(|kind| kind.strip_prefix("saintsdragons:"))
         .and_then(swarm::damage)
