@@ -95,6 +95,7 @@ pub enum EntitiesExtension {
     MountedTeleport,
     JournaledData,
     JournaledDiscard,
+    Arthropod,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -606,6 +607,10 @@ impl Entities {
             EntitiesExtension::JournaledDiscard => (
                 std::mem::offset_of!(abi::EntitiesV1, discard_journaled),
                 "moddedmc:entities.discard_journaled",
+            ),
+            EntitiesExtension::Arthropod => (
+                std::mem::offset_of!(abi::EntitiesV1, is_arthropod),
+                "moddedmc:entities.is_arthropod",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1218,6 +1223,19 @@ impl Entity<'_> {
                 abi::Str::new(archive_expected),
                 abi::Str::new(archive_replacement),
             )
+        }
+    }
+
+    /// Native entity type membership in minecraft:arthropod.
+    pub fn is_arthropod(self) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, is_arthropod))?;
+        // SAFETY: the appended field is size checked and the entity is borrowed.
+        match unsafe { ((&raw const (*api).is_arthropod).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
         }
     }
 

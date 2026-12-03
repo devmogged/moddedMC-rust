@@ -756,6 +756,29 @@ unsafe extern "C" fn smithing_result(
     true
 }
 
+fn matches_smithing_role(role: u8, input: Str, provider: &dyn RecipeProvider) -> bool {
+    use pumpkin_inventory::smithing_table_screen_handler::{
+        is_smithing_addition_item, is_smithing_base_item, is_smithing_template_item,
+    };
+    let Some(stack) = read_stack(input).filter(|stack| !stack.is_empty()) else {
+        return false;
+    };
+    match role {
+        0 => is_smithing_template_item(stack.item, Some(provider)),
+        1 => is_smithing_base_item(stack.item, Some(provider)),
+        2 => is_smithing_addition_item(stack.item, Some(provider)),
+        _ => false,
+    }
+}
+
+unsafe extern "C" fn smithing_ingredient(raw: WorldRef, role: u8, input: Str) -> bool {
+    // SAFETY: the caller borrows the world and saved stack for this call.
+    let Some(server) = (unsafe { world(raw) }).and_then(|world| world.server.upgrade()) else {
+        return false;
+    };
+    matches_smithing_role(role, input, server.recipe_manager.as_ref())
+}
+
 const fn cooking_kind(kind: u8) -> Option<pumpkin_data::recipes::CookingRecipeKind> {
     use pumpkin_data::recipes::CookingRecipeKind::{Blasting, Smelting, Smoking};
     Some(match kind {
@@ -943,6 +966,7 @@ pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     cooking_fuel,
     anvil,
     match_placement,
+    smithing_ingredient,
 };
 
 type Finishers = HashMap<String, abi::CraftingFinishFn>;
@@ -1099,6 +1123,59 @@ mod placement_tests {
             item_id: "minecraft:gold_ingot".into(),
             count: 1,
         }
+    }
+
+    #[test]
+    fn smithing_roles_follow_live_recipe_provider() {
+        use pumpkin_inventory::smithing_table_screen_handler::smithing_result;
+        use pumpkin_protocol::codec::recipe::OwnedSmithingTransformRecipe;
+
+        struct SmithingProvider(Vec<DynamicRecipe>);
+        impl RecipeProvider for SmithingProvider {
+            fn get_dynamic_recipes(&self) -> Vec<DynamicRecipe> {
+                self.0.clone()
+            }
+        }
+        let ingredient = |id: &str| OwnedRecipeIngredient::Simple(id.into());
+        let mut provider = SmithingProvider(vec![DynamicRecipe::SmithingTransform(
+            OwnedSmithingTransformRecipe {
+                recipe_id: "test:smithing".into(),
+                template: ingredient("minecraft:paper"),
+                base: ingredient("minecraft:stick"),
+                addition: ingredient("minecraft:bowl"),
+                result: output(),
+            },
+        )]);
+        let template = ItemStack::new(1, &Item::PAPER);
+        let base = ItemStack::new(1, &Item::STICK);
+        let addition = ItemStack::new(1, &Item::BOWL);
+        let matches = |role, stack: &ItemStack, provider: &SmithingProvider| {
+            matches_smithing_role(role, Str::new(&saved_stack(stack).unwrap()), provider)
+        };
+        assert!(matches(0, &template, &provider));
+        assert!(matches(1, &base, &provider));
+        assert!(matches(2, &addition, &provider));
+        assert!(!matches(0, &base, &provider));
+        assert!(!matches(1, &addition, &provider));
+        assert!(!matches(2, &template, &provider));
+        assert!(!matches(3, &template, &provider));
+        assert!(!matches_smithing_role(0, Str::new(&[]), &provider));
+        assert_eq!(
+            smithing_result(&template, &base, &addition, Some(&provider))
+                .unwrap()
+                .item
+                .id,
+            Item::GOLD_INGOT.id
+        );
+        provider.0.clear();
+        assert!(!matches(0, &template, &provider));
+        assert!(!matches(1, &base, &provider));
+        assert!(!matches(2, &addition, &provider));
+        assert!(matches(
+            0,
+            &ItemStack::new(1, &Item::NETHERITE_UPGRADE_SMITHING_TEMPLATE),
+            &provider
+        ));
     }
 
     #[test]

@@ -337,6 +337,9 @@ pub struct NeighborShape<'a> {
 /// Return a replacement state, or None to use the host's default shape behavior.
 pub type ShapeUpdate = fn(NeighborShape<'_>) -> Option<u32>;
 
+/// Return false if this candidate state cannot survive at the position.
+pub type CanSurvive = fn(World<'_>, Pos, u32) -> bool;
+
 pub struct State<'a> {
     pub properties: &'a str,
     pub physical: &'a str,
@@ -408,6 +411,17 @@ pub enum WorldExtension {
     ContentEntityArchiveTransaction,
     ContentEntityReplacementArchiveTransaction,
     ComparatorOutputUpdate,
+    /// Current difficulty, generator sea level and native block occlusion.
+    MobWorldQueries,
+}
+
+/// The world's current Minecraft difficulty.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Difficulty {
+    Peaceful,
+    Easy,
+    Normal,
+    Hard,
 }
 
 impl WorldExtension {
@@ -617,6 +631,10 @@ impl WorldExtension {
                 std::mem::offset_of!(abi::BlockWorldV1, update_comparator_output),
                 "moddedmc:block_world.update_comparator_output",
             ),
+            Self::MobWorldQueries => (
+                std::mem::offset_of!(abi::BlockWorldV1, block_can_occlude),
+                "moddedmc:block_world.block_can_occlude",
+            ),
         }
     }
 
@@ -647,6 +665,7 @@ static COMPARATOR_OUTPUT: OnceLock<ComparatorOutput> = OnceLock::new();
 static REPLACED: OnceLock<Replaced> = OnceLock::new();
 static NATIVE_BLOCK_LOOT: OnceLock<NativeBlockLoot> = OnceLock::new();
 static NEIGHBOR_SHAPE: OnceLock<ShapeUpdate> = OnceLock::new();
+static CAN_SURVIVE: OnceLock<CanSurvive> = OnceLock::new();
 static PLACE: OnceLock<Place> = OnceLock::new();
 
 pub fn require() -> Result<Content, InterfaceUnavailable> {
@@ -778,6 +797,14 @@ unsafe extern "C" fn neighbor_shape(query: *const abi::NeighborShape) -> u32 {
             direction: query.direction,
         })
         .unwrap_or(UNLOADED_STATE)
+    })
+}
+
+unsafe extern "C" fn can_survive(raw: abi::WorldRef, pos: Pos, state: u32) -> bool {
+    guard("content survival", true, || {
+        World::borrowed(raw)
+            .zip(CAN_SURVIVE.get())
+            .is_none_or(|(world, callback)| callback(world, pos, state))
     })
 }
 
@@ -1171,6 +1198,36 @@ impl Content {
                 name: "moddedmc:content.on_neighbor_shape",
                 version: 1,
             })
+    }
+
+    pub fn require_can_survive(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, on_can_survive))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.on_can_survive",
+                version: 1,
+            })
+    }
+
+    /// Register a read-only predicate for this mod's blocks. False rejects placement
+    /// before item consumption or breaks an existing block during a neighbor update.
+    pub fn on_can_survive(
+        self,
+        reg: &mut Registry<'_>,
+        callback: CanSurvive,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, on_can_survive))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        CAN_SURVIVE
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the field is size checked and registration is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_can_survive).read())(reg.reg, can_survive)
+        })
     }
 
     /// Register a synchronous shape update for this mod's blocks. Return air to break
@@ -1849,6 +1906,44 @@ impl World<'_> {
             .upto(std::mem::offset_of!(abi::BlockWorldV1, block_solid))?;
         // SAFETY: the appended field is size checked and the world is borrowed.
         match unsafe { ((&raw const (*api).block_solid).read())(self.raw, pos) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Current world difficulty, or None on an older host.
+    pub fn difficulty(self) -> Option<Difficulty> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, difficulty))?;
+        // SAFETY: the appended field is size checked and the world is borrowed.
+        match unsafe { ((&raw const (*api).difficulty).read())(self.raw) } {
+            0 => Some(Difficulty::Peaceful),
+            1 => Some(Difficulty::Easy),
+            2 => Some(Difficulty::Normal),
+            3 => Some(Difficulty::Hard),
+            _ => None,
+        }
+    }
+
+    /// Sea level configured by this world's generator, or None if unavailable.
+    pub fn sea_level(self) -> Option<i32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, sea_level))?;
+        // SAFETY: the appended field is size checked and the world is borrowed.
+        let y = unsafe { ((&raw const (*api).sea_level).read())(self.raw) };
+        (y != i32::MIN).then_some(y)
+    }
+
+    /// Vanilla BlockState.canOcclude for a loaded position.
+    pub fn block_can_occlude(self, pos: Pos) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, block_can_occlude))?;
+        // SAFETY: the appended field is size checked and the world is borrowed.
+        match unsafe { ((&raw const (*api).block_can_occlude).read())(self.raw, pos) } {
             0 => Some(false),
             1 => Some(true),
             _ => None,
