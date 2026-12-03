@@ -42,6 +42,8 @@ abstract class DownloadQueueMixin {
         } catch (IOException error) {
             throw new UncheckedIOException("Could not assemble moddedMC assets", error);
         }
-        return HttpUtil.downloadFile(directory, url, headers, hashFunction, hash, maxSize, proxy, listener);
+        Path local = HttpUtil.downloadFile(directory, url, headers, hashFunction, hash, maxSize, proxy, listener);
+        if (hash != null) Companion.loadVerifiedZip(local, hash.toString());
+        return local;
     }
 }
