@@ -101,6 +101,48 @@ pub fn archive_edit(raw: &abi::OutputArchiveEdit) -> Option<Edit> {
     })
 }
 
+pub fn archive_drop_transfer(archive: Edit, plan: &DropPlan) -> Option<Transfer> {
+    if !matches!(archive.target, Target::Archive(_)) || archive.before.is_none() {
+        return None;
+    }
+    Some(Transfer {
+        id: Uuid::new_v4(),
+        edits: vec![
+            archive,
+            Edit {
+                target: Target::Publication(plan.id()?),
+                before: None,
+                after: Some(plan.encode()?),
+            },
+        ],
+    })
+}
+
+/// Reserve the absent output UUID and commit the already persisted source
+/// together with its deferred publication, using the same drop path as cells.
+pub fn commit_archive_drop(world: &World, archive: Edit, plan: &DropPlan) -> Option<()> {
+    let id = plan.id()?;
+    let transfer = archive_drop_transfer(archive, plan)?;
+    let server = world.server.upgrade()?;
+    let _gate = world.try_entity_checkpoint()?;
+    let mut storage = OutputAbsence {
+        server: &server,
+        world,
+        id,
+    };
+    match saved_data::commit_persisted_archive_transfer(
+        &saved_data::world_save_path(world),
+        &transfer,
+        &mut storage,
+    ) {
+        TransferOutcome::Rejected(_) => None,
+        TransferOutcome::Applied => Some(()),
+        TransferOutcome::CommittedPending(_) => {
+            saved_data::fail_stop("archive ground spawn requires recovery")
+        }
+    }
+}
+
 unsafe extern "C" fn item(
     raw: WorldRef,
     cell: *const abi::OutputCellEdit,
