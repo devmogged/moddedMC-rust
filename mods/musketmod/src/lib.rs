@@ -322,14 +322,6 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
                 ctx.action_bar("Place a paper cartridge in your offhand to reload.");
                 return ItemUseResult::Handled;
             };
-            // The source skips the final cocking stage when a reload resumes there.
-            if progress.ammo_committed && progress.stage >= timing.stages {
-                if ctx.stack.set_data(&[LOADED]) {
-                    projectiles::reload_sound(ctx.world, player, ReloadCue::Ready);
-                    ctx.action_bar("Loaded");
-                }
-                return ItemUseResult::Handled;
-            }
             ItemUseResult::Start(progress.remaining_ticks(timing))
         }
         ItemUseStagePhase::Tick => ItemUseResult::Handled,

@@ -1451,9 +1451,24 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         } else {
             (false, false, false, false)
         };
+    let water_contact = || {
+        mob.water_contact().map_or_else(
+            || {
+                let wet = crate::swim_route::wet(world, view.position);
+                (wet, wet)
+            },
+            |(water, submerged, lava)| (water || lava, submerged),
+        )
+    };
     if locked {
         if mobs.kind(mob) == Some("saintsdragons:raevyx") {
-            crate::rider_flight::hold_locked(mob.id(), rider.id(), tick_count());
+            crate::rider_flight::hold_locked(
+                mob.id(),
+                rider.id(),
+                tick_count(),
+                view.on_ground,
+                water_contact().0,
+            );
             if let Some(ai) = MOB_AI.get() {
                 ai.stop(mob);
                 ai.set_target(world, mob, None);
@@ -1503,7 +1518,13 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             crate::combat_ignivorus::rider_movement(mob, sprint);
         if locked {
             // Keep the explicit flight state through ability movement locks.
-            crate::rider_flight::hold_locked(mob.id(), rider.id(), tick_count());
+            crate::rider_flight::hold_locked(
+                mob.id(),
+                rider.id(),
+                tick_count(),
+                view.on_ground,
+                water_contact().0,
+            );
             rider.reset_fall_distance();
             mob.reset_fall_distance();
             return;
@@ -1529,20 +1550,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         crate::CINDERVANE | "saintsdragons:raevyx" | "saintsdragons:ignivorus"
     );
     if controlled_flight {
-        let (wet, submerged) = if matches!(
-            kind,
-            crate::CINDERVANE | "saintsdragons:ignivorus" | "saintsdragons:raevyx"
-        ) {
-            mob.water_contact().map_or_else(
-                || {
-                    let wet = crate::swim_route::wet(world, view.position);
-                    (wet, wet)
-                },
-                |(water, submerged, lava)| (water || lava, submerged),
-            )
-        } else {
-            (crate::swim_route::wet(world, view.position), false)
-        };
+        let (wet, submerged) = water_contact();
         let air_input = !matches!(kind, "saintsdragons:ignivorus" | "saintsdragons:raevyx")
             || !wet
             || crate::rider_flight::airborne(mob.id(), tick_count());
