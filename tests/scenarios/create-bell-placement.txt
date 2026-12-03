@@ -1,0 +1,62 @@
+# Haunted Bell placement starts the soul effect without ringing; Peculiar conversion retains placement orientation.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3005.5
+wait 3
+cmd fill 2994 97 2994 3008 110 3016 minecraft:air
+cmd fill 2994 97 2994 3008 99 3016 minecraft:stone
+cmd tp tester 2998.5 100 3005.5
+cmd gamemode survival tester
+cmd tick rate 5
+await 5 Set the target tick rate to 5
+cmd item replace entity tester hotbar.0 with create:haunted_bell
+bot hotbar 0
+wait 0.5
+bot use 3000 99 3004 up
+await-cmd 5 Test passed && execute if block 3000 100 3004 create:haunted_bell[attachment=floor]
+await-cmd 2 following block data: (20|1[0-9]|[1-9])b?$ && data get block 3000 100 3004 EffectTicks
+await-cmd 5 Found no elements matching "moddedmc:RingingDirection" && data get block 3000 100 3004 "moddedmc:RingingDirection"
+cmd setblock 3001 101 3007 minecraft:stone
+cmd setblock 3000 99 3007 minecraft:soul_sand
+cmd setblock 3000 100 3007 minecraft:soul_fire
+cmd tp tester 2998.5 100 3007.5
+cmd item replace entity tester hotbar.0 with create:peculiar_bell
+wait 0.5
+bot use 3001 101 3007 west main 0.0 0.5 0.5
+await-cmd 5 Test passed && execute if block 3000 101 3007 create:haunted_bell[attachment=single_wall,facing=east,powered=false]
+await-cmd 2 following block data: (20|1[0-9]|[1-9])b?$ && data get block 3000 101 3007 EffectTicks
+await-cmd 5 Found no elements matching "moddedmc:RingingDirection" && data get block 3000 101 3007 "moddedmc:RingingDirection"
+await-cmd 5 (No items were found|Found 0 matching items) && clear tester create:peculiar_bell 0
+cmd tick rate 20
+wait 2
+await-cmd 5 following block data: 0b?$ && data get block 3000 101 3007 EffectTicks
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 Test passed && execute if block 3000 100 3004 create:haunted_bell[attachment=floor] if block 3000 101 3007 create:haunted_bell[attachment=single_wall,facing=east,powered=false]
+await-cmd 5 following block data: 0b?$ && data get block 3000 100 3004 EffectTicks
+await-cmd 5 following block data: 0b?$ && data get block 3000 101 3007 EffectTicks
+await-cmd 5 Found no elements matching "moddedmc:RingingDirection" && data get block 3000 101 3007 "moddedmc:RingingDirection"
+# Conversion of an already-ringing Peculiar Bell creates a new, ready bell.
+cmd setblock 3001 101 3010 minecraft:stone
+cmd setblock 3000 101 3010 create:peculiar_bell[attachment=single_wall,facing=east,powered=false]
+cmd tp tester 2998.5 100 3010.5
+cmd tick rate 5
+await 5 Set the target tick rate to 5
+wait 0.5
+bot use 3000 101 3010 north main 0.5 0.5 0.0
+await-cmd 5 following block data: 2b?$ && data get block 3000 101 3010 "moddedmc:RingingDirection"
+cmd setblock 3000 99 3010 minecraft:soul_sand
+cmd setblock 3000 100 3010 minecraft:soul_fire
+await-cmd 5 Test passed && execute if block 3000 101 3010 create:haunted_bell[attachment=single_wall,facing=east]
+await-cmd 5 Found no elements matching "moddedmc:RingingDirection" && data get block 3000 101 3010 "moddedmc:RingingDirection"
+bot use 3000 101 3010 south main 0.5 0.5 1.0
+await-cmd 5 following block data: 3b?$ && data get block 3000 101 3010 "moddedmc:RingingDirection"
+cmd tick rate 20
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
