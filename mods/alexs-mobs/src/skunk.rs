@@ -159,6 +159,15 @@ fn flee_destination(at: [f64; 3], threat: [f64; 3]) -> [f64; 3] {
     [at[0] + dx * scale, at[1], at[2] + dz * scale]
 }
 
+fn avoid_speed(distance: Option<f64>) -> f64 {
+    // AvoidEntityGoal takes the far speed first and the near speed second.
+    if distance.is_some_and(|d| d < 7.) {
+        1.1
+    } else {
+        1.3
+    }
+}
+
 fn spray(world: World<'_>, mob: Entity<'_>, v: abi::EntityView) {
     let (Ok(es), Ok(fx), Ok(m)) = (entities::require(), effects::require(), mobs::require()) else {
         return;
@@ -400,10 +409,8 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 let at = s.threat.and_then(|id| position(world, id));
                 let speed = if key == PANIC {
                     1.5
-                } else if at.is_some_and(|p| items::distance(v.position, p) < 7.) {
-                    1.3
                 } else {
-                    1.1
+                    avoid_speed(at.map(|p| items::distance(v.position, p)))
                 };
                 if phase == goal_phase::START {
                     ai.walk_to(mob, dest, speed);
@@ -531,6 +538,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn avoidance_uses_release_far_and_near_speeds() {
+        assert!((avoid_speed(Some(6.99)) - 1.1).abs() < 1e-9);
+        assert!((avoid_speed(Some(7.)) - 1.3).abs() < 1e-9);
+        assert!((avoid_speed(Some(9.)) - 1.3).abs() < 1e-9);
+        assert!((avoid_speed(None) - 1.3).abs() < 1e-9);
+    }
     #[test]
     fn release_food_fears_and_empty_loot() {
         let read = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
