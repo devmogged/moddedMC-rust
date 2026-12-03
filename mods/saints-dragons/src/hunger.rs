@@ -71,6 +71,16 @@ impl Hunger {
     fn save(self, mob: Entity<'_>) -> bool {
         fastnbt::to_bytes(&self).is_ok_and(|nbt| mob.set_data(DATA, &nbt))
     }
+
+    // DragonHungerComponent.applyFeeding, independent of the happiness component.
+    fn apply_feeding(&mut self, amount: i32, enabled: bool) -> bool {
+        if !enabled || amount <= 0 {
+            return false;
+        }
+        let hungry = self.hunger < MAX;
+        self.hunger = (self.hunger + amount.min(MAX)).min(MAX);
+        hungry
+    }
 }
 
 // The happiness each dragon's speed was last set for; keeps attribute writes to changes.
@@ -86,9 +96,15 @@ pub fn level(mob: Entity<'_>) -> i32 {
 /// dragon's happiness by 8 or 4. Returns whether the dragon was hungry.
 pub fn feed(mob: Entity<'_>, hearty: bool) -> bool {
     let mut state = Hunger::load(mob);
+    // DragonEntity.applyFeedingHunger returns the pre-feed hunger status even
+    // when its hunger component declines the meal; happiness is independent.
     let hungry = state.hunger < MAX;
-    state.hunger = (state.hunger + if hearty { 20 } else { 10 }).min(MAX);
-    state.save(mob);
+    if state.apply_feeding(
+        if hearty { 20 } else { 10 },
+        crate::config::gameplay("hungerDecayEnabled"),
+    ) {
+        state.save(mob);
+    }
     taming::add_happiness(mob, if hearty { 8 } else { 4 });
     hungry
 }
@@ -269,6 +285,24 @@ pub fn forget(id: i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn feeding_respects_hunger_config() {
+        let mut state = Hunger {
+            hunger: 75,
+            decay: 123,
+            ..Hunger::default()
+        };
+        assert!(!state.apply_feeding(10, false));
+        assert!(!state.apply_feeding(20, false));
+        assert_eq!(state.hunger, 75);
+        assert_eq!(state.decay, 123);
+        assert!(state.apply_feeding(10, true));
+        assert_eq!(state.hunger, 85);
+        assert!(state.apply_feeding(20, true));
+        assert_eq!(state.hunger, 100);
+        assert!(!state.apply_feeding(10, true));
+    }
 
     #[test]
     fn multipliers_match_the_release() {
