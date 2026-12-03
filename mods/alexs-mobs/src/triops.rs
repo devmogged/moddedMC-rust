@@ -2,7 +2,7 @@
 use super::{pack2_items as food_items, random};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    content::{self, World, WorldExtension},
+    content::{self, ContentEvent, World, WorldExtension},
     effects,
     entities::{self, Entity},
     interaction::{self, UseMob, UseResult},
@@ -12,6 +12,10 @@ use moddedmc_api::{
     stacks,
 };
 use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+};
 
 pub const KIND: &str = "alexsmobs:triops";
 const BUCKET: &str = "alexsmobs:triops_bucket";
@@ -21,6 +25,130 @@ pub const BOTTOM: u64 = 0x5452_1003;
 pub const FOOD: u64 = 0x5452_1004;
 pub const LAY: u64 = 0x5452_1005;
 const EGG: &str = "alexsmobs:triops_eggs";
+
+#[derive(Serialize, Deserialize)]
+struct EggTimer {
+    due: i64,
+}
+
+static EGGS: LazyLock<Mutex<HashMap<usize, HashMap<Pos, i64>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn hatch_delay(roll: u64) -> i64 {
+    3600 + (roll % 8400) as i64
+}
+
+fn hatch_count(roll: u64) -> u64 {
+    2 + roll % 2
+}
+
+fn egg_survives(below: &str, here: &str) -> bool {
+    below == "minecraft:water" && here == "minecraft:empty"
+}
+
+fn egg_site(world: World<'_>, pos: Pos) -> Option<bool> {
+    let below = world.fluid_id(Pos {
+        y: pos.y - 1,
+        ..pos
+    })?;
+    let here = world.fluid_id(pos)?;
+    Some(egg_survives(&below, &here))
+}
+
+/// Frogspawn inherits a 3600..12000 tick placement delay. The SDK has no
+/// scheduled block callback, so persist the absolute due time in the egg.
+pub(super) fn tick_eggs(world: World<'_>, events: &[ContentEvent]) {
+    let (Ok(c), Ok(m), Ok(es), Some(now)) = (
+        content::require(),
+        mobs::require(),
+        entities::require(),
+        world.game_time(),
+    ) else {
+        return;
+    };
+    let (Some(egg), Some(air)) = (c.state(EGG), c.state("minecraft:air")) else {
+        return;
+    };
+    let mut timers = EGGS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&world.id())
+        .unwrap_or_default();
+    for event in events {
+        let p = event.position;
+        if event.reason == content::UNLOADED || event.state != egg {
+            timers.remove(&p);
+            continue;
+        }
+        let mut current = [content::UNLOADED_STATE];
+        if !world.read(&[p], &mut current) || current[0] != egg {
+            timers.remove(&p);
+            continue;
+        }
+        if egg_site(world, p) == Some(false) {
+            world.compare_state(p, egg, air);
+            timers.remove(&p);
+            continue;
+        }
+        if let std::collections::hash_map::Entry::Vacant(entry) = timers.entry(p) {
+            let due = world
+                .entity(p)
+                .and_then(|bytes| fastnbt::from_bytes::<EggTimer>(&bytes).ok())
+                .map_or_else(
+                    || now.saturating_add(hatch_delay(random(8400))),
+                    |timer| timer.due,
+                );
+            if fastnbt::to_bytes(&EggTimer { due }).is_ok_and(|bytes| world.set_entity(p, &bytes)) {
+                entry.insert(due);
+            }
+        }
+    }
+    timers.retain(|&p, due| {
+        if now < *due {
+            return true;
+        }
+        let mut state = [content::UNLOADED_STATE];
+        if !world.read(&[p], &mut state) || state[0] != egg {
+            return false;
+        }
+        let Some(survives) = egg_site(world, p) else {
+            return true;
+        };
+        if !world.compare_state(p, egg, air) {
+            return true;
+        }
+        if !survives {
+            return false;
+        }
+        for _ in 0..hatch_count(random(2)) {
+            if let Some(id) = m.spawn(
+                world,
+                KIND,
+                [f64::from(p.x), f64::from(p.y) - 0.5, f64::from(p.z)],
+            ) {
+                es.with_entity(world, id, |e| {
+                    m.make_persistent(e);
+                    let mut state = State::load(m, e);
+                    state.baby_age = -12000;
+                    state.save(m, e);
+                    e.change(&entities::EntityChange {
+                        mask: entities::SET_YAW,
+                        yaw: (1 + random(360)) as f32,
+                        ..Default::default()
+                    });
+                });
+            }
+        }
+        false
+    });
+    if !timers.is_empty() {
+        EGGS.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(world.id())
+            .or_default()
+            .extend(timers);
+    }
+}
 
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
@@ -466,6 +594,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_mob_sounds()?;
     entities::require()?.require_extension(entities::EntitiesExtension::WaterContact)?;
     content::require()?.require_extension(WorldExtension::FluidId)?;
+    content::require()?.require_extension(WorldExtension::GameTime)?;
     Ok(())
 }
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -562,7 +691,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         &content::Block {
             id: EGG,
             display_name: "Triops Eggs",
-            entity: "",
+            entity: EGG,
             item_model: "minecraft:item/frogspawn",
             states: &[content::State {
                 properties: "",
@@ -581,6 +710,25 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn egg_timer_and_clutch_match_frogspawn_and_triops() {
+        assert_eq!(hatch_delay(0), 3600);
+        assert_eq!(hatch_delay(8399), 11999);
+        assert_eq!(hatch_count(0), 2);
+        assert_eq!(hatch_count(1), 3);
+        assert!(egg_survives("minecraft:water", "minecraft:empty"));
+        assert!(!egg_survives("minecraft:flowing_water", "minecraft:empty"));
+        assert!(!egg_survives("minecraft:water", "minecraft:water"));
+        assert!(!egg_survives("minecraft:empty", "minecraft:empty"));
+        let timer = EggTimer { due: 9000 };
+        let saved = fastnbt::to_bytes(&timer).unwrap();
+        assert_eq!(fastnbt::from_bytes::<EggTimer>(&saved).unwrap().due, 9000);
+        let loot: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/alexsmobs/loot_table/blocks/triops_eggs.json"
+        ))
+        .unwrap();
+        assert_eq!(loot["pools"][0]["entries"][0]["name"], EGG);
+    }
     #[test]
     fn air_reserve_and_damage_cadence() {
         let mut s = State::default();

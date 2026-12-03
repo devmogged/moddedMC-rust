@@ -646,7 +646,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, water_contact), 600);
         assert_eq!(offset_of!(EntitiesV1, on_item_loss), 608);
         assert_eq!(offset_of!(EntitiesV1, player_activity), 616);
-        assert_eq!(size_of::<EntitiesV1>(), 624);
+        assert_eq!(offset_of!(EntitiesV1, on_item_explosion_immunity), 624);
+        assert_eq!(size_of::<EntitiesV1>(), 632);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -661,6 +662,9 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_player_destroyed), 216);
         assert_eq!(offset_of!(InteractionV1, on_use_actor), 224);
         assert_eq!(offset_of!(InteractionV1, on_player_block_permission), 232);
+        assert_eq!(offset_of!(InteractionV1, on_bonemeal), 240);
+        assert_eq!(offset_of!(InteractionV1, on_pre_mine), 248);
+        assert_eq!(offset_of!(InteractionV1, on_pre_attack), 256);
         assert_eq!(size_of::<NativeEntitiesV1>(), 40);
         assert_eq!(size_of::<NativeEntitiesV1Visual>(), 56);
         assert_eq!(offset_of!(NativeEntitiesV1Seats, configure_seats), 56);
@@ -1259,6 +1263,9 @@ pub struct BlockWorldV1 {
     /// Whether a loaded position is inside any generated structure piece.
     /// Returns 1 for inside, 0 for outside, -1 if unavailable.
     pub has_structure_piece_at: unsafe extern "C" fn(WorldRef, Pos) -> i32,
+    /// Replace all 64 quart-biome cells of the loaded section containing pos.
+    /// IDs are in x-fastest, then z, then y order. No chunk is loaded.
+    pub set_biome_section: unsafe extern "C" fn(WorldRef, Pos, *const Str, usize) -> bool,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1371,6 +1378,10 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
+            offset_of!(BlockWorldV1, set_biome_section) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(BlockWorldV1, set_biome_section),
             offset_of!(BlockWorldV1, has_structure_piece_at) + size_of::<usize>()
         );
         assert_eq!(size_of::<OutlineHit>(), 40);
@@ -1728,6 +1739,8 @@ pub struct EntitiesV1 {
     /// Read a player's native burning, sprinting and active block destruction flags.
     /// False for a non-player or null handle/output.
     pub player_activity: unsafe extern "C" fn(EntityRef, *mut PlayerActivity) -> bool,
+    /// True skips both explosion damage and knockback for the dropped stack.
+    pub on_item_explosion_immunity: unsafe extern "C" fn(Reg, ItemExplosionImmunityFn) -> i32,
 }
 
 #[repr(C)]
@@ -1766,6 +1779,8 @@ pub type DamageRejectedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
 pub type ItemDestroyedFn = unsafe extern "C" fn(WorldRef, Str, Str);
 /// Saved stack NBT and a damage registry key, "despawn" or "void". True vetoes.
 pub type ItemLossFn = unsafe extern "C" fn(WorldRef, Str, Str) -> bool;
+/// Borrowed saved dropped-stack NBT. True ignores the explosion.
+pub type ItemExplosionImmunityFn = unsafe extern "C" fn(WorldRef, Str) -> bool;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -1947,11 +1962,16 @@ pub struct InteractionV1 {
     /// Before a player places or destroys one of this mod's native blocks.
     pub on_player_block_permission:
         unsafe extern "C" fn(reg: Reg, callback: PlayerBlockPermissionFn) -> i32,
+    /// Before bone meal growth on a vanilla block. True handles growth and spends one item.
+    pub on_bonemeal: unsafe extern "C" fn(reg: Reg, callback: BonemealFn) -> i32,
     /// Observe a player's start-dig action before the held tool is evaluated.
     pub on_pre_mine: unsafe extern "C" fn(reg: Reg, callback: PreMineFn) -> i32,
     /// Observe a direct player attack before the held weapon is evaluated.
     pub on_pre_attack: unsafe extern "C" fn(reg: Reg, callback: PreAttackFn) -> i32,
 }
+
+/// The actor is null for dispenser use. True skips vanilla growth.
+pub type BonemealFn = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32) -> bool;
 
 /// The world, player and target are borrowed for the synchronous callbacks.
 pub type PreMineFn = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32);
@@ -3489,6 +3509,8 @@ pub struct MobsV1 {
         bool,
         *mut ControlledProjectileContact,
     ) -> i32,
+    /// Register a callback observing the native death animation counter before removal.
+    pub on_death_tick: unsafe extern "C" fn(Reg, Str, MobDeathTickFn) -> i32,
 }
 
 #[repr(C)]
@@ -3529,6 +3551,7 @@ pub type MerchantCloseFn =
 
 /// A mod mob dying; the entity is still in the world.
 pub type MobDeathFn = unsafe extern "C" fn(world: WorldRef, mob: EntityRef);
+pub type MobDeathTickFn = unsafe extern "C" fn(world: WorldRef, mob: EntityRef, tick: u8);
 
 /// `SpawnDefinition.location`: vanilla `SpawnPlacementTypes`.
 pub mod spawn_location {
@@ -3854,8 +3877,12 @@ mod mobs_layout {
             offset_of!(MobsV1, on_bred) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, on_death_tick),
             offset_of!(MobsV1, step_controlled_projectile_contact) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, on_death_tick) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

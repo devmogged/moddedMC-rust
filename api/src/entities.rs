@@ -91,6 +91,7 @@ pub enum EntitiesExtension {
     WaterContact,
     ItemLoss,
     PlayerActivity,
+    ItemExplosionImmunity,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -125,6 +126,8 @@ type ItemDestroyed = fn(World<'_>, &[u8], &str);
 static ITEM_DESTROYED: OnceLock<ItemDestroyed> = OnceLock::new();
 type ItemLoss = fn(World<'_>, &[u8], &str) -> bool;
 static ITEM_LOSS: OnceLock<ItemLoss> = OnceLock::new();
+type ItemExplosionImmunity = fn(World<'_>, &[u8]) -> bool;
+static ITEM_EXPLOSION_IMMUNITY: OnceLock<ItemExplosionImmunity> = OnceLock::new();
 type DamageAccepted = fn(World<'_>, Entity<'_>, &str, f32, f32, f32);
 static DAMAGE_ACCEPTED: OnceLock<DamageAccepted> = OnceLock::new();
 type DamageObserved = fn(World<'_>, Entity<'_>, &str, f32);
@@ -212,6 +215,17 @@ unsafe extern "C" fn item_loss(world: abi::WorldRef, stack: abi::Str, cause: abi
         };
         // SAFETY: both strings are borrowed for this synchronous callback.
         callback(world, unsafe { stack.bytes() }, unsafe { cause.str() })
+    })
+}
+
+unsafe extern "C" fn item_explosion_immunity(world: abi::WorldRef, stack: abi::Str) -> bool {
+    guard("item explosion immunity", false, || {
+        let (Some(world), Some(callback)) = (World::borrowed(world), ITEM_EXPLOSION_IMMUNITY.get())
+        else {
+            return false;
+        };
+        // SAFETY: saved stack bytes are borrowed for this synchronous callback.
+        callback(world, unsafe { stack.bytes() })
     })
 }
 
@@ -352,6 +366,31 @@ impl Entities {
         // SAFETY: checked table and borrowed registration; the trampoline is static.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).on_item_loss).read())(reg.reg, item_loss)
+        })
+    }
+
+    /// Ignore explosions (damage and knockback) for selected dropped stacks.
+    pub fn on_item_explosion_immunity(
+        self,
+        reg: &mut Registry<'_>,
+        callback: ItemExplosionImmunity,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::EntitiesV1,
+                on_item_explosion_immunity
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        ITEM_EXPLOSION_IMMUNITY
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: checked table and borrowed registration; the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_item_explosion_immunity).read())(
+                reg.reg,
+                item_explosion_immunity,
+            )
         })
     }
 
@@ -548,6 +587,10 @@ impl Entities {
             EntitiesExtension::PlayerActivity => (
                 std::mem::offset_of!(abi::EntitiesV1, player_activity),
                 "moddedmc:entities.player_activity",
+            ),
+            EntitiesExtension::ItemExplosionImmunity => (
+                std::mem::offset_of!(abi::EntitiesV1, on_item_explosion_immunity),
+                "moddedmc:entities.on_item_explosion_immunity",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {

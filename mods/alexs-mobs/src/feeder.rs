@@ -177,6 +177,7 @@ fn full_state(content: content::Content, id: u32) -> Option<Feeder> {
 }
 
 fn track_feeders(world: World<'_>, now: u64, events: &[ContentEvent]) {
+    super::triops::tick_eggs(world, events);
     super::jerboa::tick_fleet(world);
     super::pack6f_blocks::tick(world, events);
     super::sculk_boomer::tick(world, now, events);
@@ -595,6 +596,9 @@ pub fn goal(key: u64, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
     let content = content::require().ok()?;
     let name = content.describe_state(placement.state)?;
+    if name.split('[').next() == Some(super::pack6n_table::ID) {
+        return super::pack6n_table::place(placement);
+    }
     if name.split('[').next() == Some(super::pack6m_blocks::MUCUS) {
         return super::pack6m_blocks::place(placement);
     }
