@@ -33,10 +33,60 @@ XP per nugget. Sneaking selects one nugget instead of the entire stack.
 The host owns orb subdivision and motion; exact release trajectories and
 live nugget pickup still require acceptance testing.
 
+## Printer (Fabric 2.5.4)
+
+Create exposes the printer's existing single 4,000 mB tank on UP and all
+four horizontal faces, including the front, but not DOWN. Unsided access
+is also supported. Both insertion and extraction use the same tank;
+network writes guard the observed entity preimage and preserve the
+printer's template and processing state. `cei-printer-pipes.txt` exercises
+real pipe transfer, XP book printing (125 mB for Efficiency II + Mending I),
+reverse extraction, sided access, capacity and restart persistence.
+
+XP custom-name and enchanted-book printing are implemented. Written-book
+copying (10 mB black dye per page), supported Create item copying (10 mB
+black dye), one banner pattern (100 mB matching dye), package address
+(10 mB black dye) and package pattern (100 mB black dye) have native
+transformation tests. Their live acceptance is blocked by #987: Create
+Dragons Plus 1.11.9 owns the actual source/flowing dye IDs, dye buckets,
+tags and acquisition recipes. CEI does not register or substitute them.
+Once registered, test real black dye acquisition and pipe supply, exact
+debits, insufficient/wrong fluid rejection and restart for all black-dye
+modes; test matching red dye and incorrect color for banner printing.
+The release's 250 mB dye custom-name/RGB style mode also remains to be
+implemented and tested with actual dye. Injecting unregistered fluid IDs
+does not establish live acceptance.
+
+The schematic copying transformation preserves the original stack's
+components (including owner/file, anchor, rotation, mirror and bounds),
+sets count to one and requires `create:empty_schematic` plus 10 mB black
+dye. Full live acceptance additionally needs Create's actual filled
+`create:schematic` registration and file/upload/placement lifecycle;
+only the empty schematic is registered at present. CEI must not invent
+the filled item or its ownership contract.
+
+Standalone `create_enchantment_industry:printing` datapack recipes are
+supported for ordinary item/tag ingredients, fluid ID/tag, whole-mB
+amounts expressed in Fabric droplets (81 per mB), and one component-free
+result stack. The ghost template is not consumed. The exact release jar
+ships no instances of this recipe type; `cei-printer-recipe.txt` supplies
+a synthetic test fixture with real vanilla water. Remaining parity gaps:
+legacy SNBT-to-native-components migration and fluid NBT subset matching,
+Fabric load conditions, last-recipe priority for overlapping recipes,
+fractional-mB quantities, and source/flowing equivalence. Sequenced
+assembly needs a Create provider contract that retains and matches both
+ordered item ingredients and the fluid ingredient: `create_assembly` v1
+only queries a single input, and `Assembly::parse` accepts external steps
+with one ingredient. An authoritative result/advance with commit-safe
+preimages is required before consuming a step. Recipe-specific sound
+effects need a post-commit event callback; the existing transport offer
+is a pure proposal. Unsupported variants fail closed rather than silently
+discarding NBT or approximating fluid quantities.
+
 ## Missing
 
 This is **not** a complete enchantment-processing port. Blaze enchanters,
-printer, mechanical grindstone, world XP fluid, live experience hatch and
+remaining printer parity, mechanical grindstone, world XP fluid, live experience hatch and
 lantern, enchanting templates and other contents still depend on
 source-matched processing, item components, Create services, fluid handlers
 and host callbacks. Full original Fabric 2.5.4 oracle parity and stock-client

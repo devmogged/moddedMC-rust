@@ -15,5 +15,6 @@ mod hand_polishing;
 mod hatch_controls;
 mod legacy_enchantments;
 mod printer;
+mod printer_recipes;
 
 moddedmc_api::export_mod!(content::EnchantmentIndustry);

@@ -53,6 +53,7 @@ pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     if let Ok(tags) = moddedmc_api::tags::require() {
         let _ = TAGS.set(tags);
     }
+    crate::printer_recipes::require()?;
     Ok(())
 }
 
@@ -186,6 +187,22 @@ fn template_valid(template: &Tag) -> bool {
         || copy_template(template)
         || banner_pattern(template).is_some()
         || package(template)
+        || item_is(template, "create:schematic")
+        || recipe_template(template)
+}
+
+// Registry fallback is only considered if no built-in provider claimed the
+// template (a provider's explicit error does not fall through).
+fn recipe_template(template: &Tag) -> bool {
+    count(template) > 0
+        && matches!(template.get("id"), Some(Value::String(id)) if id != "minecraft:air")
+        && !package(template)
+        && !copy_item(template)
+        && !item_is(template, "create:schematic")
+        && !banner(template)
+        && !item_is(template, "minecraft:written_book")
+        && !item_is(template, "minecraft:enchanted_book")
+        && template_name(template).is_none()
 }
 
 fn component<'a>(stack: &'a Tag, key: &str) -> Option<&'a Value> {
@@ -278,7 +295,7 @@ fn written_book(template: &Tag) -> Option<(i32, Tag)> {
 
 fn copy_item(stack: &Tag) -> bool {
     // These are the native counterparts of the release's SupportsItemCopying
-    // implementations. The released schematic item has no native registration.
+    // implementations. SchematicItemCopying is a distinct built-in case.
     [
         "create:filter",
         "create:attribute_filter",
@@ -411,6 +428,16 @@ fn default_fluid(template: &Tag) -> &str {
 fn output(template: &Tag, input: &Tag, fluid_id: &str) -> Option<(i32, Tag)> {
     if count(input) <= 0 || !matches!(input.get("id"), Some(Value::String(_))) {
         return None;
+    }
+    if recipe_template(template) {
+        return crate::printer_recipes::find(template, input, Some(fluid_id));
+    }
+    // Fabric CopyPrintingBehaviour.SchematicItemCopying overrides createCopy:
+    // copyWithCount(1) of the source including every component. Create owns
+    // the actual schematic item registration; CEI never synthesizes it.
+    if item_is(template, "create:schematic") {
+        return (item_is(input, "create:empty_schematic") && black_ink(fluid_id))
+            .then(|| (10, one(template.clone())));
     }
     let mut result = one(input.clone());
     let Value::Compound(components) = result
@@ -594,6 +621,10 @@ fn process(offer: Offer<'_>) -> Proposal {
                 Some(Value::String(id)) => id.as_str(),
                 _ => return false,
             },
+            None if recipe_template(template) => {
+                return count(&input) > 0
+                    && crate::printer_recipes::find(template, &input, None).is_some();
+            }
             None => default_fluid(template),
         };
         output(template, &input, id).is_some()
@@ -871,6 +902,31 @@ mod tests {
             assert_eq!(name(&result), name(&original));
             assert!(component(&result, "minecraft:enchantments").is_none());
         }
+    }
+
+    #[test]
+    fn schematic_copy_preserves_all_payload_and_only_accepts_empty_schematic() {
+        let schematic = stack(
+            "create:schematic",
+            tag(fastnbt::nbt!({
+                "minecraft:custom_data": {
+                    "Owner": "Alex", "File": "factory.nbt", "Deployed": 1i8,
+                    "Anchor": {"X": 1, "Y": 64, "Z": -3},
+                    "Rotation": "CLOCKWISE_90", "Mirror": "NONE",
+                    "Bounds": {"X": 12, "Y": 8, "Z": 14}
+                },
+                "minecraft:custom_name": "Factory",
+                "minecraft:enchantments": {"minecraft:unbreaking": 1}
+            })),
+        );
+        let blank = stack("create:empty_schematic", Tag::new());
+        assert!(template_valid(&schematic));
+        assert!(output(&schematic, &schematic, BLACK_DYE).is_none());
+        assert!(output(&schematic, &blank, XP).is_none());
+        assert_eq!(
+            output(&schematic, &blank, BLACK_DYE),
+            Some((10, schematic.clone()))
+        );
     }
 
     fn banner_layer(pattern: &str, color: &str) -> Value {
