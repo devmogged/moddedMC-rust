@@ -785,8 +785,11 @@ fn wander_target(
                     }
                 }
             }
-            // shortcut: the host has no vanilla WalkNodeEvaluator path malus;
-            // loaded dry air and the final translated collision box are checked.
+            // GoalUtils.hasMalus rejects both blocked and penalized candidates.
+            // Older hosts retain the dry-air and collision checks.
+            if mob.path_malus(pos).is_some_and(|malus| malus != 0.0) {
+                return None;
+            }
             Some((pos, dry_air(pos)))
         })
     };
