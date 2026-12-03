@@ -115,6 +115,7 @@ pub fn available_mode(
 ) -> Option<(i32, Vec<Candidate<'static>>)> {
     let id = id.strip_prefix("minecraft:")?;
     let item = REGISTRY.1.get(id)?;
+    let settings = crate::processing_config::settings();
     let adjusted = adjusted_level(level, item.enchantability);
     let candidates = NORMAL
         .iter()
@@ -128,11 +129,12 @@ pub fn available_mode(
                 return None;
             }
             let e = REGISTRY.0.get(enchant)?;
-            // Released defaults extend every level by one except Infinity and Mending.
-            let extension = i32::from(special && !matches!(enchant, "infinity" | "mending"));
-            let level = available_level(adjusted, e.min, e.max, extension, |l| {
-                e.costs[(l - 1) as usize]
-            })?;
+            let extension = if special {
+                settings.extension(enchant, false).min(255 - e.max)
+            } else {
+                0
+            };
+            let level = available_level(adjusted, e.min, e.max, extension, |l| cost_at(e, l))?;
             Some(Candidate {
                 id: enchant,
                 level,
@@ -142,6 +144,23 @@ pub fn available_mode(
         })
         .collect();
     Some((adjusted, candidates))
+}
+fn cost_at(enchantment: &Enchantment, level: i32) -> (i32, i32) {
+    let index = (level - 1) as usize;
+    if let Some(&cost) = enchantment.costs.get(index) {
+        return cost;
+    }
+    // The release's vanilla cost windows are linear; the captured table
+    // includes one level past the ordinary cap to establish both slopes.
+    let last = enchantment.costs[enchantment.costs.len() - 1];
+    let previous = enchantment.costs[enchantment.costs.len() - 2];
+    let steps = (index + 1 - enchantment.costs.len()) as i32;
+    (
+        last.0
+            .wrapping_add((last.0 - previous.0).wrapping_mul(steps)),
+        last.1
+            .wrapping_add((last.1 - previous.1).wrapping_mul(steps)),
+    )
 }
 pub fn penalty_curses(id: &str) -> Vec<Candidate<'static>> {
     let Some((id, item)) = id
@@ -157,9 +176,10 @@ pub fn penalty_curses(id: &str) -> Vec<Candidate<'static>> {
                 return None;
             }
             let e = REGISTRY.0.get(enchant)?;
+            let level = e.max.min(crate::processing_config::settings().curse_max);
             Some(Candidate {
                 id: enchant,
-                level: 1,
+                level,
                 weight: e.weight,
                 anvil_cost: e.anvil,
             })
@@ -184,8 +204,10 @@ pub(crate) fn forging_metadata(id: &str) -> Option<(i32, i32)> {
 }
 pub(crate) fn classic_metadata(id: &str, level: i32) -> Option<(i32, i32, i32, i32)> {
     let e = REGISTRY.0.get(legacy_id(id)?)?;
-    let index = usize::try_from(level.checked_sub(1)?).ok()?;
-    let &(min_cost, max_cost) = e.costs.get(index)?;
+    if !(1..=255).contains(&level) {
+        return None;
+    }
+    let (min_cost, max_cost) = cost_at(e, level);
     Some((e.max, e.weight, min_cost, max_cost))
 }
 pub(crate) fn supports(item: &str, enchantment: &str) -> bool {

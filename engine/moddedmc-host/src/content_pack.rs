@@ -55,17 +55,72 @@ pub struct Catalog {
 
 type CatalogFiles = (Vec<u8>, HashMap<String, Bytes>);
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct ModelTint {
     pub kind: u8,
     pub rgb: u32,
     pub item_rgb: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position_noise: Option<ModelTintPositionNoise>,
+}
+
+#[derive(Clone, serde::Serialize)]
+pub struct ModelTintPositionNoise {
+    pub seed: i64,
+    pub octaves: Vec<i8>,
+    pub position_scale: f32,
+    pub domain_warp: f32,
+    pub vertical_phase: f32,
+    pub hue_scale: f32,
+    pub hue_offset: f32,
+    pub saturation: f32,
+    pub brightness: f32,
+    pub item_fallback: u8,
+    pub item_rgb: u32,
+}
+
+impl ModelTintPositionNoise {
+    fn float_key(&self) -> [u32; 7] {
+        [
+            self.position_scale,
+            self.domain_warp,
+            self.vertical_phase,
+            self.hue_scale,
+            self.hue_offset,
+            self.saturation,
+            self.brightness,
+        ]
+        .map(|value| if value == 0.0 { 0 } else { value.to_bits() })
+    }
+}
+
+impl PartialEq for ModelTintPositionNoise {
+    fn eq(&self, other: &Self) -> bool {
+        self.seed == other.seed
+            && self.octaves == other.octaves
+            && self.float_key() == other.float_key()
+            && self.item_fallback == other.item_fallback
+            && self.item_rgb == other.item_rgb
+    }
+}
+
+impl Eq for ModelTintPositionNoise {}
+
+impl std::hash::Hash for ModelTintPositionNoise {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.seed.hash(state);
+        self.octaves.hash(state);
+        self.float_key().hash(state);
+        self.item_fallback.hash(state);
+        self.item_rgb.hash(state);
+    }
 }
 
 pub struct BlockAssets {
     pub model_tints: BTreeMap<u8, ModelTint>,
     pub id: String,
     pub item_model: String,
+    pub has_item: bool,
     pub states: Vec<StateAssets>,
 }
 
@@ -111,6 +166,129 @@ pub fn valid_model(name: &str) -> bool {
                     !piece.is_empty() && piece != "." && piece != ".." && piece.bytes().all(byte)
                 })
         })
+}
+
+fn mesh_number(value: &Value, limit: f64) -> bool {
+    value
+        .as_f64()
+        .is_some_and(|n| n.is_finite() && n.abs() <= limit)
+}
+
+fn mesh_vector(value: &Value, size: usize, limit: f64) -> bool {
+    value
+        .as_array()
+        .is_some_and(|values| values.len() == size && values.iter().all(|v| mesh_number(v, limit)))
+}
+
+fn mesh_animation_valid(layer: &Value) -> bool {
+    if let Some(rotation) = layer.get("rotation")
+        && (!matches!(
+            rotation.get("axis").and_then(Value::as_str),
+            Some("x" | "y" | "z")
+        ) || !rotation
+            .get("pivot")
+            .is_some_and(|v| mesh_vector(v, 3, 256.0))
+            || !rotation
+                .get("degrees_per_tick")
+                .is_some_and(|v| mesh_number(v, 360.0)))
+    {
+        return false;
+    }
+    layer
+        .get("uv_scroll")
+        .is_none_or(|v| mesh_vector(v, 2, 1.0))
+}
+
+fn mesh_textures(bytes: &[u8]) -> Option<Vec<String>> {
+    if bytes.len() > 2 * 1024 * 1024 {
+        return None;
+    }
+    let definition: Value = serde_json::from_slice(bytes).ok()?;
+    if definition.get("version")?.as_u64()? != 1 {
+        return None;
+    }
+    let layers = definition.get("layers")?.as_array()?;
+    if layers.is_empty() || layers.len() > 32 {
+        return None;
+    }
+    layers
+        .iter()
+        .map(|layer| {
+            let texture = layer.get("texture")?.as_str()?;
+            let (_, path) = texture.split_once(':')?;
+            (mesh_animation_valid(layer)
+                && texture.len() <= 256
+                && valid_model(texture)
+                && path.starts_with("textures/")
+                && std::path::Path::new(path)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("png")))
+            .then(|| texture.to_owned())
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod mesh_tests {
+    use super::{Pack, mesh_textures};
+    use std::io::{self, Cursor, Read};
+    use zip::ZipArchive;
+
+    #[test]
+    fn mesh_texture_paths_are_explicit_and_safe() {
+        assert_eq!(
+            mesh_textures(
+                br#"{"version":1,"layers":[{"texture":"example:textures/block/cage.png"}]}"#
+            ),
+            Some(vec!["example:textures/block/cage.png".to_owned()])
+        );
+        assert!(
+            mesh_textures(
+                br#"{"version":1,"layers":[{"texture":"example:textures/../cage.png"}]}"#
+            )
+            .is_none()
+        );
+        assert!(
+            mesh_textures(br#"{"version":2,"layers":[{"texture":"example:textures/cage.png"}]}"#)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn mesh_animation_accepts_bounded_local_rates() {
+        let valid = br#"{"version":1,"layers":[{"texture":"example:textures/cage.png","rotation":{"axis":"y","pivot":[0.5,0,0.5],"degrees_per_tick":-12},"uv_scroll":[0.125,-0.25]}]}"#;
+        assert_eq!(
+            mesh_textures(valid),
+            Some(vec!["example:textures/cage.png".to_owned()])
+        );
+        for invalid in [
+            r#""rotation":{"axis":"w","pivot":[0,0,0],"degrees_per_tick":1}"#,
+            r#""rotation":{"axis":"x","pivot":[0,0],"degrees_per_tick":1}"#,
+            r#""rotation":{"axis":"z","pivot":[0,0,0],"degrees_per_tick":361}"#,
+            r#""uv_scroll":[2,0]"#,
+            r#""uv_scroll":["0.1",0]"#,
+            r#""uv_scroll":null"#,
+        ] {
+            let descriptor = format!(
+                r#"{{"version":1,"layers":[{{"texture":"example:textures/cage.png",{invalid}}}]}}"#
+            );
+            assert!(mesh_textures(descriptor.as_bytes()).is_none(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn animated_mesh_survives_pack_encoding() -> io::Result<()> {
+        let descriptor = "assets/example/moddedmc/meshes/arm.json";
+        let bytes = br#"{"version":1,"layers":[{"texture":"minecraft:textures/block/stone.png","rotation":{"axis":"y","pivot":[0.5,0,0.5],"degrees_per_tick":12},"uv_scroll":[0.125,0],"quads":[[[0,0,0,0,0],[1,0,0,1,0],[1,1,0,1,1],[0,1,0,0,1]]]}]}"#;
+        let mut pack = Pack::default();
+        pack.mesh_bytes(descriptor.to_owned(), bytes.to_vec());
+        assert!(!pack.missing);
+        let mut archive = ZipArchive::new(Cursor::new(pack.zip()?))?;
+        let mut encoded = Vec::new();
+        archive.by_name(descriptor)?.read_to_end(&mut encoded)?;
+        assert_eq!(encoded.as_slice(), bytes);
+        Ok(())
+    }
 }
 
 pub fn configure(
@@ -232,11 +410,13 @@ fn build_pack(
         let Some((namespace, path)) = block.id.split_once(':') else {
             continue;
         };
-        pack.tinted_item(
-            &format!("assets/{namespace}/items/{path}.json"),
-            &block.item_model,
-            &block.model_tints,
-        )?;
+        if block.has_item {
+            pack.tinted_item(
+                &format!("assets/{namespace}/items/{path}.json"),
+                &block.item_model,
+                &block.model_tints,
+            )?;
+        }
         if let Some(first) = block.states.first().filter(|assets| assets.wall.is_some()) {
             let id = pack.wall_item(namespace, path, &first.model)?;
             extend_wall_overlays(&mut display_models, registered, &block.states, &id);
@@ -319,6 +499,7 @@ fn build_pack(
 fn overlay_item_path(pack: &mut Pack, namespace: &str, path: &str, index: usize) -> String {
     let id = format!("moddedmc/display/{path}/{index}");
     pack.rig(namespace, &id);
+    pack.mesh(namespace, &id);
     format!("assets/{namespace}/items/{id}.json")
 }
 
@@ -601,8 +782,14 @@ impl Pack {
     fn fallback_models(&mut self) -> io::Result<()> {
         self.json(
             "assets/moddedmc/models/block/empty.json",
-            &json!({"elements": []}),
+            &json!({"elements": [], "textures": {"particle": "moddedmc:block/empty"}}),
         )?;
+        // The client resolves a particle sprite even for a model with no geometry.
+        // Keep invisible carriers invisible without baking a missing texture.
+        self.files.insert(
+            "assets/moddedmc/textures/block/empty.png".to_owned(),
+            TRANSPARENT_PNG.to_vec(),
+        );
         self.json(
             "assets/moddedmc/models/block/placeholder.json",
             &json!({
@@ -1053,6 +1240,10 @@ impl Pack {
                 let Some(bytes) = self.read_asset(source, &key) else {
                     return false;
                 };
+                let metadata = format!("{key}.mcmeta");
+                if let Some(bytes) = self.read_asset(source, &metadata) {
+                    sprites.push((metadata, bytes));
+                }
                 sprites.push((key, bytes));
             }
             self.files.extend(sprites);
@@ -1182,6 +1373,7 @@ impl Pack {
             } else if part.get("model").is_some_and(Value::is_object) {
                 self.json(&item_path, &part)?;
             }
+            self.mesh(namespace, &format!("moddedmc/parts/{name}"));
         }
         Ok(())
     }
@@ -1194,6 +1386,7 @@ impl Pack {
                     &item.model,
                 )?;
                 self.rig(namespace, path);
+                self.mesh(namespace, path);
             }
         }
         Ok(())
@@ -1201,6 +1394,7 @@ impl Pack {
 
     fn model_tint_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
         let mut catalog = BTreeMap::new();
+        let mut items = BTreeMap::new();
         for assets in blocks
             .iter()
             .filter(|assets| !assets.model_tints.is_empty())
@@ -1211,11 +1405,26 @@ impl Pack {
             for state in block.states {
                 catalog.insert(state.id.vanilla_view().as_u16(), &assets.model_tints);
             }
+            if assets.has_item
+                && assets.model_tints.values().any(|tint| {
+                    tint.position_noise
+                        .as_ref()
+                        .is_some_and(|noise| noise.item_fallback == 1)
+                })
+            {
+                items.insert(&assets.id, &assets.model_tints);
+            }
         }
         if !catalog.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/model_tints.json",
                 &serde_json::to_value(catalog)?,
+            )?;
+        }
+        if !items.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/item_model_tints.json",
+                &serde_json::to_value(items)?,
             )?;
         }
         Ok(())
@@ -1295,6 +1504,40 @@ impl Pack {
             &json!({"model": {"type": "minecraft:model", "model": model_id}}),
         )?;
         Ok(true)
+    }
+
+    fn mesh(&mut self, namespace: &str, item: &str) {
+        let descriptor = format!("assets/{namespace}/moddedmc/meshes/{item}.json");
+        let Some(path) = shipped_asset(&descriptor) else {
+            return;
+        };
+        let Some(bytes) = read_shipped_asset(&path) else {
+            self.missing = true;
+            return;
+        };
+        self.mesh_bytes(descriptor, bytes);
+    }
+
+    fn mesh_bytes(&mut self, descriptor: String, bytes: Vec<u8>) {
+        let Some(textures) = mesh_textures(&bytes) else {
+            self.missing = true;
+            return;
+        };
+        let mut assets = Vec::new();
+        for texture in textures {
+            let Some((namespace, path)) = texture.split_once(':') else {
+                return;
+            };
+            let key = format!("assets/{namespace}/{path}");
+            if namespace != "minecraft" && !self.files.contains_key(&key) {
+                let Some(data) = self.asset(namespace, &key) else {
+                    return;
+                };
+                assets.push((key, data));
+            }
+        }
+        self.files.extend(assets);
+        self.files.insert(descriptor, bytes);
     }
 
     fn rig(&mut self, namespace: &str, item: &str) {
@@ -2002,6 +2245,13 @@ fn matching_client_assets(zip: &mut ZipArchive<File>) -> bool {
     })
 }
 
+// One fully transparent RGBA pixel, including a valid PNG header and checksums.
+const TRANSPARENT_PNG: &[u8] = &[
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0,
+    0, 0, 31, 21, 196, 137, 0, 0, 0, 11, 73, 68, 65, 84, 120, 156, 99, 96, 0, 2, 0, 0, 5, 0, 1,
+    122, 94, 171, 63, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+];
+
 const PLACEHOLDER_PNG: &[u8] = &[
     137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0,
     0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 152, 213, 146, 10, 0, 3,
@@ -2048,7 +2298,25 @@ mod pane_model_tests {
 
 #[cfg(test)]
 mod model_merge_tests {
-    use super::{ModelFace, Pack, json};
+    use super::{ModelFace, Pack, TRANSPARENT_PNG, Value, json};
+
+    #[test]
+    fn invisible_carrier_has_a_particle_sprite_without_geometry() -> std::io::Result<()> {
+        let mut pack = Pack::default();
+        pack.fallback_models()?;
+        let path = "assets/moddedmc/models/block/empty.json";
+        let model: Value = serde_json::from_slice(&pack.files[path])?;
+        assert_eq!(
+            model,
+            json!({"elements": [], "textures": {"particle": "moddedmc:block/empty"}})
+        );
+        assert_eq!(
+            pack.files["assets/moddedmc/textures/block/empty.png"],
+            TRANSPARENT_PNG
+        );
+        assert!(!pack.missing);
+        Ok(())
+    }
 
     #[test]
     fn south_panel_turns_up_with_the_released_face_uv_order() {
@@ -2118,6 +2386,97 @@ mod model_merge_tests {
 #[cfg(test)]
 mod sound_volume_tests {
     use super::{ASSET_ROOTS, ItemAssets, Pack, PoisonError, add_asset_root, fs};
+
+    #[test]
+    fn custom_particle_assets_preserve_optional_animation_metadata() -> std::io::Result<()> {
+        let namespace = format!("particle_test_{}", uuid::Uuid::new_v4().simple());
+        let root = std::env::temp_dir().join(&namespace);
+        let prefix = format!("assets/{namespace}");
+        let definition = format!("{prefix}/particles/smoke.json");
+        let catalog = format!("{prefix}/moddedmc/particles.json");
+        let sprite = format!("{prefix}/textures/particle/smoke.png");
+        let metadata = format!("{sprite}.mcmeta");
+        let animation = br#"{"animation":{"frametime":3,"interpolate":true}}"#;
+        for (path, bytes) in [
+            (
+                &definition,
+                serde_json::to_vec(&serde_json::json!({
+                    "textures": [format!("{namespace}:smoke")]
+                }))?,
+            ),
+            (&catalog, br#"{"smoke":{}}"#.to_vec()),
+            (&sprite, super::TRANSPARENT_PNG.to_vec()),
+            (&metadata, animation.to_vec()),
+        ] {
+            let file = root.join(path);
+            if let Some(parent) = file.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(file, bytes)?;
+        }
+        add_asset_root(root.clone());
+        let mut pack = Pack::default();
+        let result = pack.custom_particle_assets(&namespace);
+        ASSET_ROOTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|path| path != &root);
+        fs::remove_dir_all(&root)?;
+        result?;
+        assert_eq!(
+            pack.files.get(&metadata).map(Vec::as_slice),
+            Some(animation.as_slice())
+        );
+        assert!(pack.files.contains_key(&sprite));
+        assert!(pack.files.contains_key(&catalog));
+        Ok(())
+    }
+
+    #[test]
+    fn namespace_assets_include_custom_sound_subtitle_translations() -> std::io::Result<()> {
+        let namespace = format!("subtitle_test_{}", uuid::Uuid::new_v4().simple());
+        let root = std::env::temp_dir().join(&namespace);
+        let assets = root.join("assets").join(&namespace);
+        fs::create_dir_all(assets.join("lang"))?;
+        fs::write(
+            assets.join("sounds.json"),
+            br#"{"click":{"subtitle":"subtitle.test.click","sounds":[]}}"#,
+        )?;
+        for (locale, label) in [("en_us", "Click"), ("de_de", "Klick")] {
+            fs::write(
+                assets.join("lang").join(format!("{locale}.json")),
+                serde_json::to_vec(&serde_json::json!({
+                    "subtitle.test.click": label,
+                    "item.test.unrelated": "Unrelated"
+                }))?,
+            )?;
+        }
+        add_asset_root(root.clone());
+        let mut pack = Pack::default();
+        let result = pack.namespace_assets(
+            &[],
+            &[ItemAssets {
+                id: format!("{namespace}:machine"),
+                model: "minecraft:item/paper".into(),
+            }],
+        );
+        ASSET_ROOTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|path| path != &root);
+        fs::remove_dir_all(&root)?;
+        result?;
+        assert!(
+            pack.files
+                .contains_key(&format!("assets/{namespace}/sounds.json"))
+        );
+        for (locale, label) in [("en_us", "Click"), ("de_de", "Klick")] {
+            let path = format!("assets/{namespace}/lang/{locale}.json");
+            let actual: serde_json::Value = serde_json::from_slice(&pack.files[&path])?;
+            assert_eq!(actual, serde_json::json!({"subtitle.test.click": label}));
+        }
+        Ok(())
+    }
 
     #[test]
     fn namespace_assets_include_sound_volume_catalog_without_custom_sounds() -> std::io::Result<()>

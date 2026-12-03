@@ -19,7 +19,6 @@ final class RigSoundKey {
                     if (key == null) return null;
                 }
                 if (!key.endsWith("_step") && !key.endsWith("_flap")) return null;
-                if (key.equals("volitans_step") || key.equals("ignivorus_step")) return null;
             }
         }
         return namespace + ":" + key;

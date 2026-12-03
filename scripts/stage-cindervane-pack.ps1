@@ -63,6 +63,9 @@ if ($AllDragons) {
     # host's existing item-model dependency collector delivers them unchanged.
     $vfxTextures = [ordered]@{ layer0 = 'minecraft:item/paper' }
     $copies["$assets/particles/atroxiia_ice_burst.json"] = "$assets/particles/atroxiia_ice_burst.json"
+    $copies["$assets/particles/draconian_nucleus_particle.json"] = "$assets/particles/draconian_nucleus_particle.json"
+    $copies["$assets/textures/particle/draconian_swarm/draconian_nucleus_particle.png"] = "$assets/textures/particle/draconian_swarm/draconian_nucleus_particle.png"
+    $copies["$assets/textures/particle/draconian_swarm/draconian_nucleus_particle.png.mcmeta"] = "$assets/textures/particle/draconian_swarm/draconian_nucleus_particle.png.mcmeta"
     foreach ($series in @(
         @{ path = 'raevyx/beam/lightning_beam'; frames = 1 },
         @{ path = 'raevyx/beam/lightning_beam_aura'; frames = 1 },
@@ -147,6 +150,24 @@ foreach ($name in $species) {
         author = 'Leon Saint'
     }
     if ($name -eq 'nulljaw') { $rig.transition_ticks = 2 }
+    if ($name -eq 'varasuchus') {
+        $rig.controllers = @(
+            @{ name = 'movement'; transition_ticks = 2 }
+            @{ name = 'varasuchusAction'; transition_ticks = 4 }
+            @{ name = 'varasuchusFastAction'; transition_ticks = 1 }
+            @{ name = 'interaction'; transition_ticks = 1 }
+        )
+    }
+    if ($name -eq 'volitans') {
+        $rig.controllers = @(
+            @{ name = 'movement'; transition_ticks = 2 }
+            @{ name = 'volitansAction'; transition_ticks = 4 }
+            @{ name = 'volitansFastAction'; transition_ticks = 1 }
+            @{ name = 'flight'; transition_ticks = 6 }
+            @{ name = 'volitansAirAction'; transition_ticks = 1 }
+            @{ name = 'interaction'; transition_ticks = 1 }
+        )
+    }
     if ($name -in @('cindervane','atroxiia','stegonaut')) {
         $rig.mounted_inventory = $true
         $rig.equipment_layers = @()

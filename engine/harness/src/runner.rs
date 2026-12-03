@@ -524,7 +524,7 @@ impl Bot {
         let verb = input.split_whitespace().next().unwrap_or_default();
         if matches!(
             verb,
-            "physics" | "physics-tick" | "expect" | "input" | "fly"
+            "physics" | "physics-tick" | "expect" | "input" | "fly" | "particles-clear"
         ) {
             self.fence()?;
             self.send_and_wait(input, None)?;

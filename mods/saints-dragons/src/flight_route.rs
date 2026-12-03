@@ -47,6 +47,21 @@ fn distance(a: Point, b: Point) -> f64 {
     length_squared(offset(a, b)).sqrt()
 }
 
+/// FlightRoutePolicy.needsNewRoute: an altitude or heading change can invalidate
+/// the current flight corridor even when the target has moved fewer than four blocks.
+fn needs_new_flight_route(at: Point, planned: Point, target: Point) -> bool {
+    if length_squared(offset(planned, target)) >= 16.0 || (planned[1] - target[1]).abs() >= 2.0 {
+        return true;
+    }
+    let previous = offset(planned, at);
+    let next = offset(target, at);
+    let previous_length = previous[0].hypot(previous[2]);
+    let next_length = next[0].hypot(next[2]);
+    previous_length >= 1.0
+        && next_length >= 1.0
+        && (previous[0] * next[0] + previous[2] * next[2]) / (previous_length * next_length) < 0.75
+}
+
 /// Swarm flight follows the furthest consecutive visible node within four
 /// blocks, advancing past intermediate nodes reached within 1.25 blocks.
 fn swarm_lookahead(
@@ -338,8 +353,206 @@ struct Search {
 
 struct Route {
     points: VecDeque<Point>,
+    anchor: Point,
     reached: bool,
     direct: bool,
+}
+
+impl Route {
+    fn should_extend(&self, at: Point) -> bool {
+        !self.reached && self.remaining(at) <= 16.0
+    }
+
+    fn remaining(&self, at: Point) -> f64 {
+        let Some(&first) = self.points.front() else {
+            return 0.0;
+        };
+        let segment = offset(first, self.anchor);
+        let progress = if length_squared(segment) < 1.0e-4 {
+            0.0
+        } else {
+            (crate::combat::air::dot(offset(at, self.anchor), segment) / length_squared(segment))
+                .clamp(0.0, 1.0)
+        };
+        let mut previous = add(self.anchor, scale(segment, progress));
+        distance(at, previous)
+            + self
+                .points
+                .iter()
+                .map(|&point| {
+                    let segment = distance(previous, point);
+                    previous = point;
+                    segment
+                })
+                .sum::<f64>()
+    }
+
+    fn usable(&self, at: Point, width: f64) -> bool {
+        self.points.len() >= 3
+            || self
+                .points
+                .back()
+                .is_some_and(|&end| distance(at, end) > (width * 0.5).max(2.0))
+    }
+
+    fn useful_result(&self, origin: Point, target: Point, width: f64) -> bool {
+        self.reached
+            || self.points.back().is_some_and(|&end| {
+                distance(end, target) + (width * 0.25).max(1.0) < distance(origin, target)
+            })
+    }
+}
+
+#[derive(Clone, Copy)]
+struct AirProgress {
+    last_position: Point,
+    position: Point,
+    last_sample: Option<u64>,
+    stuck_ticks: u8,
+    retries: u8,
+    retry_at: Option<u64>,
+    failed: bool,
+}
+
+impl AirProgress {
+    fn new(at: Point) -> Self {
+        Self {
+            last_position: at,
+            position: at,
+            last_sample: None,
+            stuck_ticks: 0,
+            retries: 0,
+            retry_at: None,
+            failed: false,
+        }
+    }
+
+    // AsyncFlightStuckDetector: twenty ticks without half a block of progress.
+    fn sample(&mut self, now: u64, at: Point, following: bool) -> bool {
+        self.position = at;
+        if !following || self.last_sample == Some(now) {
+            return false;
+        }
+        self.last_sample = Some(now);
+        if distance(self.last_position, at) < 0.5 {
+            self.stuck_ticks += 1;
+        } else {
+            self.last_position = at;
+            self.stuck_ticks = 0;
+            self.retries = 0;
+        }
+        self.stuck_ticks >= 20
+    }
+
+    fn fail(&mut self, now: u64) {
+        self.stuck_ticks = 0;
+        self.retries += 1;
+        self.failed = self.retries > 5;
+        self.retry_at = Some(now + 30);
+    }
+
+    fn in_backoff(&self, now: u64) -> bool {
+        self.retry_at.is_some_and(|retry_at| now < retry_at)
+    }
+}
+
+#[derive(Default)]
+struct DescentSteering {
+    leg: Option<DescentLeg>,
+    next_attempt: u64,
+    next_check: u64,
+}
+
+struct DescentLeg {
+    target: Point,
+    start: Point,
+    destination: Point,
+    expires: u64,
+}
+
+impl DescentSteering {
+    #[allow(clippy::too_many_arguments)]
+    fn guide(
+        &mut self,
+        at: Point,
+        motion: Point,
+        yaw: f32,
+        now: u64,
+        mut route: Point,
+        destination: Point,
+        final_landing: bool,
+        dive: bool,
+        speed: f64,
+        preferred_turn: f64,
+        mut clear: impl FnMut(Point, Point) -> bool,
+    ) -> Point {
+        use crate::combat::air::{dot, forward, length, unit};
+        let remaining = offset(destination, at);
+        if remaining[1] < -4.0 && route[1] > at[1] && clear(at, destination) {
+            route = add(at, scale(unit(remaining), length(remaining).min(16.0)));
+        }
+        if dive {
+            self.leg = None;
+            return route;
+        }
+        if let Some(leg) = &self.leg {
+            let mut direction = offset(leg.target, leg.start);
+            direction[1] = 0.0;
+            if final_landing
+                || distance(leg.destination, destination) > 12.0
+                || now >= leg.expires
+                || distance(at, leg.target) < 4.0
+                || dot(offset(at, leg.target), direction) >= 0.0
+                || (now >= self.next_check && !clear(at, leg.target))
+            {
+                self.leg = None;
+            } else {
+                if now >= self.next_check {
+                    self.next_check = now + 4;
+                }
+                return leg.target;
+            }
+        }
+        let next = offset(route, at);
+        if !final_landing
+            && remaining[1] < -12.0
+            && remaining[0].hypot(remaining[2]) < -remaining[1] * 1.4
+            && next[1] < -1.0
+            && next[0].hypot(next[2]) < -next[1] * 1.5
+            && now >= self.next_attempt
+        {
+            self.next_attempt = now + 12;
+            let heading = [motion[0], 0.0, motion[2]];
+            let heading = if length_squared(heading) < 0.04 {
+                forward(yaw)
+            } else {
+                unit(heading)
+            };
+            let len = (-remaining[1] * 0.7).clamp(12.0, 28.0);
+            for angle in [0.0, preferred_turn * 40.0, -preferred_turn * 40.0] {
+                let (sin, cos) = angle.to_radians().sin_cos();
+                let candidate = add(
+                    at,
+                    [
+                        (heading[0] * cos + heading[2] * sin) * len,
+                        -(-remaining[1] - 6.0).min(len * 0.65),
+                        (heading[2] * cos - heading[0] * sin) * len,
+                    ],
+                );
+                if clear(at, candidate) && clear(candidate, route) {
+                    self.leg = Some(DescentLeg {
+                        target: candidate,
+                        start: at,
+                        destination,
+                        expires: now + ((len / speed.max(0.3)).ceil() as u64 + 30).clamp(40, 120),
+                    });
+                    self.next_check = now + 4;
+                    return candidate;
+                }
+            }
+        }
+        route
+    }
 }
 
 impl Search {
@@ -447,6 +660,7 @@ impl Search {
         }
         Route {
             points,
+            anchor: self.origin,
             reached: reached && distance(self.target, self.requested) < 1.0e-4,
             direct: self.direct,
         }
@@ -621,11 +835,15 @@ impl SwarmProgress {
 struct Request {
     dimension: &'static str,
     target: Point,
+    active_target: Point,
     touched: u64,
     submitted: u64,
     swarm: bool,
     swim: bool,
     progress: Option<SwarmProgress>,
+    air: Option<AirProgress>,
+    descent: DescentSteering,
+    replan: bool,
     search: Option<Search>,
     route: Option<Route>,
     cells: HashMap<Pos, Option<Box<[CollisionBox]>>>,
@@ -694,17 +912,64 @@ pub fn swarm_waypoint(
     route_waypoint(world, mob, at, target, true, false)
 }
 
-/// A completed partial route that has exhausted its waypoints is not a successful
-/// arrival. Pending searches are deliberately not considered failed.
+/// Ordinary flight fails only after exhausting its recovery budget. An unfinished
+/// partial route or an active recovery is not a successful arrival or terminal failure.
 pub(crate) fn exhausted(id: i32, target: Point) -> bool {
     let planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
     planner.requests.get(&id).is_some_and(|r| {
-        distance(r.target, target) <= 4.0
-            && r.search.is_none()
-            && r.route
-                .as_ref()
-                .is_some_and(|p| !p.reached && p.points.is_empty())
+        if let Some(air) = r.air {
+            air.failed && !needs_new_flight_route(air.position, r.active_target, target)
+        } else {
+            distance(r.target, target) <= 4.0
+                && r.search.is_none()
+                && r.route
+                    .as_ref()
+                    .is_some_and(|p| !p.reached && p.points.is_empty())
+        }
     })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn guide_descent(
+    world: World<'_>,
+    mob: Entity<'_>,
+    body: moddedmc_api::entities::EntityBody,
+    view: moddedmc_api::entities::EntityView,
+    route: Point,
+    destination: Point,
+    taking_off: bool,
+    diving: bool,
+    speed: f64,
+) -> Point {
+    let mut planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(request) = planner.requests.get_mut(&mob.id()) else {
+        return route;
+    };
+    if request.air.is_none() || distance(view.position, route) < 1e-4 {
+        return route;
+    }
+    let turn = if crate::MOBS
+        .get()
+        .and_then(|m| m.uuid(mob))
+        .is_some_and(|id| id[15] & 1 != 0)
+    {
+        -1.0
+    } else {
+        1.0
+    };
+    request.descent.guide(
+        view.position,
+        view.motion,
+        view.yaw,
+        tick_count(),
+        route,
+        destination,
+        taking_off,
+        diving,
+        speed,
+        turn,
+        |from, to| crate::flight::corridor_clear(world, body, view.position, from, to),
+    )
 }
 
 /// Water routes use the same bounded search queue, but never cross a dry route cell.
@@ -741,6 +1006,40 @@ fn route_waypoint(
     let now = tick_count();
     let mut planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
     let age = mob.age().map_or(now, |age| age as u64);
+    let width = body.max[0] - body.min[0];
+    let ordinary_air = !swarm && !swim;
+    if ordinary_air
+        && let Some(r) = planner.requests.get_mut(&id)
+        && r.dimension == dimension
+        && let Some(air) = r.air.as_mut()
+    {
+        r.touched = now;
+        air.position = at;
+        if air.failed {
+            if !needs_new_flight_route(at, r.active_target, target) {
+                return (None, true);
+            }
+            *air = AirProgress::new(at);
+            r.replan = true;
+        }
+        r.active_target = target;
+        if air.retry_at.is_some() {
+            if air.in_backoff(now) {
+                // Pursuit updates cannot restart the backoff or refill its budget.
+                return (None, true);
+            }
+            air.retry_at = None;
+            r.replan = true;
+        }
+        let following =
+            r.route.is_some() && distance(at, target) > 1.5 * (width * 2.0).sqrt().max(1.0);
+        if air.sample(now, at, following) {
+            air.fail(now);
+            r.route = None;
+            r.search = None;
+            return (None, true);
+        }
+    }
     let replace = planner.requests.get_mut(&id).is_none_or(|r| {
         let stuck = r.progress.as_mut().is_some_and(|progress| {
             progress.sample(age, at, r.search.is_some() && r.route.is_none())
@@ -750,18 +1049,28 @@ fn route_waypoint(
             || r.swim != swim
             || stuck
             || (swarm && distance(r.target, target) >= 1.0)
+            || (ordinary_air
+                && r.search.is_none()
+                && now.saturating_sub(r.submitted) >= 6
+                && (r.replan || r.route.as_ref().is_some_and(|p| p.should_extend(at))))
             || (!swarm
                 && r.search.is_none()
-                && now.saturating_sub(r.submitted) >= 8
-                && distance(r.target, target) > 4.0)
-            || distance(r.target, target) > 24.0
+                && if swim {
+                    now.saturating_sub(r.submitted) >= 8 && distance(r.target, target) > 4.0
+                } else {
+                    now.saturating_sub(r.submitted) >= 6
+                        && needs_new_flight_route(at, r.target, target)
+                })
+            || (!ordinary_air && distance(r.target, target) > 24.0)
             || (!swarm
+                && !ordinary_air
                 && r.search.is_none()
                 && now.saturating_sub(r.submitted) >= 20
                 && r.route
                     .as_ref()
                     .is_none_or(|p| p.points.is_empty() && !p.reached))
-            || (r.search.is_none()
+            || (!ordinary_air
+                && r.search.is_none()
                 && now.saturating_sub(r.submitted) >= if swarm { 35 } else { 100 })
     });
     if replace {
@@ -784,13 +1093,41 @@ fn route_waypoint(
                 .ok()
                 .and_then(|lookup| lookup.height_bounds(world))
                 .unwrap_or((-64, 320));
-            // Keep a previously usable swarm path while its replacement is
-            // being calculated, as AsyncSwarmFlightController does.
+            // Continue following the old route while extending a useful partial path.
             let previous = planner.requests.get_mut(&id).and_then(|r| {
-                (swarm && r.swarm && r.dimension == dimension && !r.swim)
-                    .then(|| r.route.take())
-                    .flatten()
+                (r.dimension == dimension
+                    && !r.swim
+                    && ((swarm && r.swarm)
+                        || (ordinary_air
+                            && r.air.is_some()
+                            && r.route.as_ref().is_some_and(|p| {
+                                !p.points.is_empty()
+                                    && (!needs_new_flight_route(at, r.target, target)
+                                        || p.points.back().is_some_and(|&end| {
+                                            distance(end, target) + (width * 0.25).max(1.0)
+                                                < distance(at, target)
+                                        }))
+                            }))))
+                .then(|| r.route.take())
+                .flatten()
             });
+            let (air, descent) = if ordinary_air {
+                planner
+                    .requests
+                    .get_mut(&id)
+                    .filter(|r| r.dimension == dimension)
+                    .map_or(
+                        (Some(AirProgress::new(at)), DescentSteering::default()),
+                        |r| {
+                            (
+                                Some(r.air.unwrap_or_else(|| AirProgress::new(at))),
+                                std::mem::take(&mut r.descent),
+                            )
+                        },
+                    )
+            } else {
+                (None, DescentSteering::default())
+            };
             let progress = swarm.then(|| {
                 planner
                     .requests
@@ -804,11 +1141,15 @@ fn route_waypoint(
                 Request {
                     dimension,
                     target,
+                    active_target: target,
                     touched: now,
                     submitted: now,
                     swarm,
                     swim,
                     progress,
+                    air,
+                    descent,
+                    replan: false,
                     search: Some(Search::new(at, target, bounds, height)),
                     route: previous,
                     cells: HashMap::new(),
@@ -827,11 +1168,31 @@ fn route_waypoint(
         return (if swim { None } else { Some(target) }, true);
     }
     request.touched = now;
+    if request
+        .air
+        .is_some_and(|air| air.failed || air.in_backoff(now))
+    {
+        return (None, true);
+    }
     let Some(route) = request.route.as_mut() else {
-        return (if swim { None } else { Some(target) }, true);
+        return (
+            if swim || (ordinary_air && request.search.is_none()) {
+                None
+            } else {
+                Some(target)
+            },
+            true,
+        );
     };
     if route.direct && route.reached && !swim {
-        return (Some(target), true);
+        return (
+            Some(if ordinary_air && request.search.is_some() {
+                route.points.back().copied().unwrap_or(target)
+            } else {
+                target
+            }),
+            true,
+        );
     }
     if swarm && !route.points.is_empty() {
         return (
@@ -847,14 +1208,15 @@ fn route_waypoint(
         .front()
         .is_some_and(|&p| distance(at, p) <= arrival)
     {
-        route.points.pop_front();
+        if let Some(point) = route.points.pop_front() {
+            route.anchor = point;
+        }
     }
     (
-        route
-            .points
-            .front()
-            .copied()
-            .or_else(|| ((route.reached || swarm) && !swim).then_some(target)),
+        route.points.front().copied().or_else(|| {
+            ((route.reached || swarm || (ordinary_air && request.search.is_some())) && !swim)
+                .then_some(target)
+        }),
         true,
     )
 }
@@ -867,8 +1229,12 @@ pub fn blocked(id: i32) {
         && !request.swarm
         && request.search.is_none()
     {
-        request.route = None;
-        request.submitted = tick_count().saturating_sub(20);
+        if request.air.is_some() {
+            request.replan = true;
+        } else {
+            request.route = None;
+            request.submitted = tick_count().saturating_sub(20);
+        }
     }
 }
 
@@ -1012,7 +1378,34 @@ fn advance(
         });
         let yielded = result.is_err();
         if let Ok(Some(route)) = result {
-            r.route = Some(route);
+            if let Some(air) = r.air.as_mut() {
+                let width = search_bounds.max[0] - search_bounds.min[0];
+                let moved =
+                    needs_new_flight_route(search.origin, search.requested, r.active_target);
+                let still_useful = route.points.back().is_some_and(|&end| {
+                    distance(end, r.active_target) + (width * 0.25).max(1.0)
+                        < distance(search.origin, r.active_target)
+                });
+                if moved && !still_useful {
+                    r.replan = true;
+                } else if route.useful_result(search.origin, search.requested, width) {
+                    let mut route = route;
+                    if moved {
+                        route.reached = false;
+                        r.replan = true;
+                    }
+                    r.route = Some(route);
+                } else if !r
+                    .route
+                    .as_ref()
+                    .is_some_and(|p| p.usable(air.position, width))
+                {
+                    air.fail(now);
+                    r.route = None;
+                }
+            } else {
+                r.route = Some(route);
+            }
             r.search = None;
             if r.swarm {
                 r.submitted = now;
@@ -1034,6 +1427,148 @@ fn advance(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn partial_route_extends_within_sixteen_blocks_and_requires_useful_progress() {
+        let route = Route {
+            anchor: [0.0; 3],
+            points: VecDeque::from([[10.0, 0.0, 0.0], [20.0, 0.0, 0.0]]),
+            reached: false,
+            direct: false,
+        };
+        assert!(!route.should_extend([3.99, 0.0, 0.0]));
+        assert!(route.should_extend([4.0, 0.0, 0.0]));
+        assert!(route.usable([4.0, 0.0, 0.0], 4.0));
+        assert!(!route.usable([18.0, 0.0, 0.0], 4.0));
+        assert!(route.useful_result([0.0; 3], [30.0, 0.0, 0.0], 4.0));
+        assert!(!route.useful_result([19.0, 0.0, 0.0], [30.0, 0.0, 0.0], 4.0));
+    }
+
+    #[test]
+    fn flight_recovery_backs_off_thirty_ticks_and_fails_after_five_retries() {
+        let mut progress = AirProgress::new([0.0; 3]);
+        for tick in 0..19 {
+            assert!(!progress.sample(tick, [0.0; 3], true));
+        }
+        assert!(progress.sample(19, [0.0; 3], true));
+        for retry in 0..5 {
+            let now = 19 + retry * 30;
+            progress.fail(now);
+            assert!(!progress.failed);
+            assert!(progress.in_backoff(now + 29));
+            assert!(!progress.in_backoff(now + 30));
+        }
+        progress.fail(169);
+        assert!(progress.failed);
+
+        let mut progress = AirProgress::new([0.0; 3]);
+        progress.fail(0);
+        assert!(!progress.sample(30, [0.49, 0.0, 0.0], true));
+        assert_eq!(progress.retries, 1);
+        assert!(!progress.sample(31, [0.5, 0.0, 0.0], true));
+        assert_eq!(progress.retries, 0);
+        assert_eq!(progress.stuck_ticks, 0);
+    }
+
+    #[test]
+    fn descent_approach_retains_leg_checks_corridor_and_skips_explicit_dives() {
+        let at = [0.0, 30.0, 0.0];
+        let destination = [0.0, 10.0, 0.0];
+        let mut steering = DescentSteering::default();
+        let leg = steering.guide(
+            at,
+            [0.0; 3],
+            0.0,
+            0,
+            destination,
+            destination,
+            false,
+            false,
+            1.0,
+            1.0,
+            |_, _| true,
+        );
+        assert_eq!(leg, [0.0, 30.0 - 14.0 * 0.65, 14.0]);
+        assert_eq!(steering.next_attempt, 12);
+        assert_eq!(steering.next_check, 4);
+        assert_eq!(steering.leg.as_ref().map(|leg| leg.expires), Some(44));
+        assert_eq!(
+            steering.guide(
+                at,
+                [0.0; 3],
+                0.0,
+                3,
+                destination,
+                destination,
+                false,
+                false,
+                1.0,
+                1.0,
+                |_, _| false
+            ),
+            leg
+        );
+        assert_eq!(
+            steering.guide(
+                at,
+                [0.0; 3],
+                0.0,
+                4,
+                destination,
+                destination,
+                false,
+                false,
+                1.0,
+                1.0,
+                |_, _| false
+            ),
+            destination
+        );
+        assert!(steering.leg.is_none());
+        assert_eq!(
+            steering.guide(
+                at,
+                [0.0; 3],
+                0.0,
+                12,
+                destination,
+                destination,
+                false,
+                true,
+                1.0,
+                1.0,
+                |_, _| true
+            ),
+            destination
+        );
+        assert!(steering.leg.is_none());
+    }
+
+    #[test]
+    fn flight_route_replans_for_altitude_heading_and_distance() {
+        let at = [0.0; 3];
+        assert!(needs_new_flight_route(
+            at,
+            [10.0, 0.0, 0.0],
+            [14.0, 0.0, 0.0]
+        ));
+        assert!(needs_new_flight_route(
+            at,
+            [10.0, 0.0, 0.0],
+            [10.0, 2.0, 0.0]
+        ));
+        assert!(needs_new_flight_route(at, [2.0, 0.0, 0.0], [0.0, 0.0, 2.0]));
+        assert!(!needs_new_flight_route(
+            at,
+            [0.5, 0.0, 0.0],
+            [0.0, 0.0, 0.5]
+        ));
+        assert!(!needs_new_flight_route(
+            at,
+            [10.0, 0.0, 0.0],
+            [11.0, 1.0, 1.0]
+        ));
+    }
+
     #[test]
     fn swarm_stuck_recovery_samples_entity_age_and_resets_after_motion() {
         let mut progress = SwarmProgress::new([0.0; 3]);
@@ -1101,11 +1636,15 @@ mod tests {
                 Request {
                     dimension,
                     target,
+                    active_target: target,
                     touched: 0,
                     submitted: 0,
                     swarm: false,
                     swim: false,
                     progress: None,
+                    air: Some(AirProgress::new(origin)),
+                    descent: DescentSteering::default(),
+                    replan: false,
                     search: Some(Search::new(origin, target, bounds, (-64, 320))),
                     route: None,
                     cells: HashMap::new(),

@@ -1,0 +1,21 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:redstone_torch"
+    }
+  ],
+  "results": [
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:stick"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:redstone"
+    }
+  ],
+  "processing_time": 100
+}

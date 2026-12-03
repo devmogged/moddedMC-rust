@@ -1,0 +1,20 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "create:brass_sheet"
+    }
+  ],
+  "results": [
+    {
+      "count": 3,
+      "id": "create:brass_nugget"
+    },
+    {
+      "chance": 0.5,
+      "count": 3,
+      "id": "create:brass_nugget"
+    }
+  ],
+  "processing_time": 100
+}

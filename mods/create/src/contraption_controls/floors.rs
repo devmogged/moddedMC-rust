@@ -75,8 +75,10 @@ fn show(world: World<'_>, player: &Player<'_>, motion: &ElevatorMotion, mut sess
     let slice = floors.iter().skip(session.page * PAGE_SIZE).take(PAGE_SIZE);
     let mut buttons = Vec::new();
     session.offered.clear();
-    for (y, short, long) in slice {
-        session.offered.push(*y);
+    for (y, short, long, reachable) in slice {
+        if *reachable {
+            session.offered.push(*y);
+        }
         buttons.push(MenuButton {
             label: short.clone(),
             tooltip: long.clone(),
@@ -104,7 +106,10 @@ fn show(world: World<'_>, player: &Player<'_>, motion: &ElevatorMotion, mut sess
             action: format!("{PREFIX}{nonce}/close/0"),
         });
         "No floors".into()
-    } else if let Some((_, label, _)) = floors.iter().find(|(y, _, _)| *y == motion.target) {
+    } else if let Some((_, label, _, _)) = floors
+        .iter()
+        .find(|(y, _, _, reachable)| *reachable && *y == motion.target)
+    {
         format!("Destination {label}")
     } else {
         "Choose a floor".into()

@@ -2,6 +2,126 @@
 
 use crate::{InterfaceUnavailable, Pos, abi, content::World, require_interface};
 
+pub use abi::FluidHeights;
+
+#[derive(Clone, Copy)]
+pub struct FluidGeometry(&'static abi::FluidWorldV1Geometry);
+
+/// Require the appended vanilla fluid geometry queries.
+pub fn require_geometry() -> Result<FluidGeometry, InterfaceUnavailable> {
+    // SAFETY: this is the appended geometry table for moddedmc:fluid_world v1.
+    unsafe { require_interface::<abi::FluidWorldV1Geometry>(abi::FLUID_WORLD, 1) }
+        .map(FluidGeometry)
+}
+
+impl FluidGeometry {
+    /// Own height and world-aware height (full when matching fluid is above).
+    /// Dry cells return zero heights; unavailable positions return None.
+    pub fn heights(self, world: World<'_>, pos: Pos) -> Option<FluidHeights> {
+        let mut out = FluidHeights::default();
+        // SAFETY: the world and output are borrowed for this call.
+        unsafe { (self.0.heights)(world.raw(), pos, &raw mut out) }.then_some(out)
+    }
+
+    /// Vanilla fluid-shape hit in world coordinates for this cell alone.
+    /// Returns None for a miss or unavailable cell. Does not clip blocks or entities.
+    pub fn clip(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        from: [f64; 3],
+        to: [f64; 3],
+    ) -> Option<[f64; 3]> {
+        let mut out = abi::Vec3::default();
+        // SAFETY: the world and output are borrowed for this call.
+        unsafe {
+            (self.0.clip)(
+                world.raw(),
+                pos,
+                abi::Vec3(from),
+                abi::Vec3(to),
+                &raw mut out,
+            )
+        }
+        .then_some(out.0)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct FluidRegistration(&'static abi::FluidWorldV1Registration);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FluidIdentity {
+    pub source: String,
+    pub flowing: String,
+    pub bucket: String,
+}
+
+pub fn require_registration() -> Result<FluidRegistration, InterfaceUnavailable> {
+    // SAFETY: this is the appended registration table for moddedmc:fluid_world v1.
+    unsafe { require_interface::<abi::FluidWorldV1Registration>(abi::FLUID_WORLD, 1) }
+        .map(FluidRegistration)
+}
+
+impl FluidRegistration {
+    /// Declare a fluid pair for a previously staged filled bucket. This does not install
+    /// world fluid states or bucket interactions.
+    pub fn register_pair(
+        self,
+        reg: &mut crate::Registry<'_>,
+        source: &str,
+        flowing: &str,
+        bucket: &str,
+    ) -> Result<(), crate::RegistrationError> {
+        // SAFETY: the registrar and names are borrowed for this call.
+        crate::RegistrationError::from_code(unsafe {
+            (self.0.register_pair)(
+                reg.reg,
+                abi::Str::from(source),
+                abi::Str::from(flowing),
+                abi::Str::from(bucket),
+            )
+        })
+    }
+
+    pub fn by_fluid(self, id: &str) -> Option<FluidIdentity> {
+        self.identity(id, false)
+    }
+
+    pub fn by_bucket(self, id: &str) -> Option<FluidIdentity> {
+        self.identity(id, true)
+    }
+
+    fn identity(self, id: &str, by_bucket: bool) -> Option<FluidIdentity> {
+        let mut values = [String::new(), String::new(), String::new()];
+        let sink = abi::Sink {
+            ctx: (&raw mut values).cast(),
+            put: collect_identity,
+        };
+        // SAFETY: the id and sink context are borrowed for this call.
+        if !unsafe { (self.0.identity)(abi::Str::from(id), by_bucket, sink) } {
+            return None;
+        }
+        let [source, flowing, bucket] = values;
+        Some(FluidIdentity {
+            source,
+            flowing,
+            bucket,
+        })
+    }
+}
+
+unsafe extern "C" fn collect_identity(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+    // SAFETY: the caller supplies the borrowed array and string for this synchronous sink.
+    let (values, value) = unsafe { (&mut *ctx.cast::<[String; 3]>(), value.str()) };
+    if let Some(slot) = usize::try_from(key)
+        .ok()
+        .and_then(|index| values.get_mut(index))
+    {
+        *slot = value.to_owned();
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct FluidWorld {
     base: &'static abi::FluidWorldV1,
@@ -10,6 +130,38 @@ pub struct FluidWorld {
 
 #[derive(Clone, Copy)]
 pub struct FluidFlow(&'static abi::FluidWorldV1Flow);
+
+#[derive(Clone, Copy)]
+pub struct FluidRegistry(&'static abi::FluidWorldV1Registry);
+
+/// Require the appended live fluid registry queries.
+pub fn require_registry() -> Result<FluidRegistry, InterfaceUnavailable> {
+    // SAFETY: this is the appended registry table for moddedmc:fluid_world v1.
+    unsafe { require_interface::<abi::FluidWorldV1Registry>(abi::FLUID_WORLD, 1) }
+        .map(FluidRegistry)
+}
+
+impl FluidRegistry {
+    /// Resolve a canonical namespaced fluid identifier to its live numeric ID.
+    pub fn registry_id(self, fluid: &str) -> Option<u32> {
+        // SAFETY: the registry name is borrowed for the call.
+        u32::try_from(unsafe { (self.0.registry_id)(abi::Str::from(fluid)) }).ok()
+    }
+
+    /// Resolve a live numeric ID to its canonical namespaced fluid identifier.
+    pub fn registry_name(self, id: u32) -> Option<String> {
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the sink borrows data for this synchronous call.
+        if !unsafe { (self.0.registry_name)(id, sink) } {
+            return None;
+        }
+        String::from_utf8(data).ok()
+    }
+}
 
 pub fn require_flow() -> Result<FluidFlow, InterfaceUnavailable> {
     // SAFETY: this is the appended flow table type for moddedmc:fluid_world v1.

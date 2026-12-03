@@ -12,7 +12,7 @@ use moddedmc_api::{
     container_conversion::{self, Candidate, Conversion, Decision},
     container_loot::{self, ContainerLoot},
     content::{self, Content, EntitySnapshot, World, WorldExtension},
-    entities::{self, EntitiesExtension},
+    entities::{self, EntitiesExtension, Entity},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, PlayerBlockAction,
         PlayerBlockPermission, UseBlock,
@@ -121,6 +121,14 @@ impl Mod for Lootr {
         let policy = refresh_config(std::fs::read_to_string(
             moddedmc_api::data_dir().join("lifecycle.txt"),
         ))?;
+        if policy.team_loot {
+            api.mobs
+                .require_extension(MobsExtension::PetsSeats)
+                .map_err(|_| RegistrationError::InvalidDefinition)?;
+            entities::require()
+                .and_then(|api| api.require_extension(EntitiesExtension::GlobalLookup))
+                .map_err(|_| RegistrationError::InvalidDefinition)?;
+        }
         if policy.replace_when_decayed {
             api.content
                 .require_extension(WorldExtension::ContentEntityReplacement)
@@ -292,12 +300,15 @@ fn clear_selected(command: &moddedmc_api::Command<'_>) -> i32 {
     let (Some(runtime), Ok(commands)) = (RUNTIME.get().copied(), commands::require()) else {
         return 0;
     };
+    let Some(policy) = POLICY.get() else {
+        return 0;
+    };
     let mut success = true;
     let resolved = commands.select(command, "entities", Argument::Entities, |world, entity, name| {
         if entity.as_player().is_none() {
             return;
         }
-        let Some(owner) = runtime.api.mobs.uuid(entity) else {
+        let Some(owner) = inventory_owner(runtime.api.mobs, entity, policy.team_loot) else {
             success = false;
             return;
         };
@@ -1038,6 +1049,27 @@ struct ViewContext {
     // The actual persisted expiry is distinct from a scheduler probe time.
     #[serde(default)]
     expires_at: Option<i64>,
+    #[serde(default)]
+    team_owner: Option<String>,
+}
+
+/// Java UUID.nameUUIDFromBytes on the scoreboard team's UTF-8 name.
+fn owner_for_team(player: [u8; 16], team: Option<&str>) -> [u8; 16] {
+    let Some(team) = team else { return player };
+    let mut uuid = md5::compute(team.as_bytes()).0;
+    uuid[6] = (uuid[6] & 0x0f) | 0x30;
+    uuid[8] = (uuid[8] & 0x3f) | 0x80;
+    uuid
+}
+
+fn inventory_owner(mobs: Mobs, entity: Entity<'_>, team_loot: bool) -> Option<[u8; 16]> {
+    let player = mobs.uuid(entity)?;
+    let team = if team_loot { mobs.team(entity) } else { None };
+    Some(owner_for_team(player, team.as_deref()))
+}
+
+fn owner_hex(owner: [u8; 16]) -> String {
+    format!("{:032x}", u128::from_be_bytes(owner))
 }
 
 fn within_reach(player: &Player<'_>, site: &state::Site) -> bool {
@@ -1057,6 +1089,17 @@ fn valid(view: Validity<'_>) -> bool {
     if !within_reach(&view.player, &context.site) {
         trace("validity reach failed");
         return false;
+    }
+    if let Some(expected) = context.team_owner {
+        let Some(runtime) = RUNTIME.get() else {
+            return false;
+        };
+        let current = view.player.with_entity_context(|_, entity| {
+            inventory_owner(runtime.api.mobs, entity, true).map(owner_hex)
+        });
+        if current.flatten().as_deref() != Some(expected.as_str()) {
+            return false;
+        }
     }
     let Some(now) = clock(view.world) else {
         return false;
@@ -1138,7 +1181,10 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(player) = entity.as_player() else {
         return failed("use context entity is not a player");
     };
-    let Some(owner) = runtime.api.mobs.uuid(entity) else {
+    let Some(policy) = POLICY.get() else {
+        return failed("lifecycle policy unavailable");
+    };
+    let Some(owner) = inventory_owner(runtime.api.mobs, entity, policy.team_loot) else {
         return failed("owner UUID missing");
     };
     let world = context.world;
@@ -1146,9 +1192,6 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     if clock(world).is_none() {
         return failed("persisted game time unavailable");
     }
-    let Some(policy) = POLICY.get() else {
-        return failed("lifecycle policy unavailable");
-    };
     let Some(kind) = container_kind(runtime.api.content, world, pos) else {
         return failed("container block state changed");
     };
@@ -1337,6 +1380,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             incarnation: incarnation as i64,
             epoch,
             expires_at,
+            team_owner: policy.team_loot.then(|| owner_hex(owner)),
         }) else {
             return failed("view context encoding failed");
         };
@@ -1387,6 +1431,25 @@ fn changed(mut change: Change<'_>) {
     let Some(runtime) = RUNTIME.get().copied() else {
         return;
     };
+    let Some(policy) = POLICY.get() else {
+        return;
+    };
+    let owner = if policy.team_loot {
+        let Some(owner) = entities::require()
+            .ok()
+            .and_then(|entities| {
+                entities.with_entity_uuid(change.world, change.player_uuid, |_, entity| {
+                    inventory_owner(runtime.api.mobs, entity, true)
+                })
+            })
+            .flatten()
+        else {
+            return;
+        };
+        owner
+    } else {
+        change.player_uuid
+    };
     let Ok(_guard) = LOCK.lock() else { return };
     let Some(now) = clock(change.world) else {
         return;
@@ -1397,10 +1460,7 @@ fn changed(mut change: Change<'_>) {
     let Some(mut shard) = archive(runtime, change.world, index) else {
         return;
     };
-    let Some(record) = shard.archive.get(id, change.player_uuid) else {
-        return;
-    };
-    let Some(policy) = POLICY.get() else {
+    let Some(record) = shard.archive.get(id, owner) else {
         return;
     };
     // The budgeted scheduler may not yet have serviced a due claim. Also
@@ -1413,7 +1473,7 @@ fn changed(mut change: Change<'_>) {
     {
         return;
     }
-    let Some(record) = shard.archive.get_mut(id, change.player_uuid) else {
+    let Some(record) = shard.archive.get_mut(id, owner) else {
         return;
     };
     if !site_matches(change.world, record) {
@@ -1451,6 +1511,42 @@ moddedmc_api::export_mod!(Lootr);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn scoreboard_team_owners_share_one_persisted_claim() {
+        let alice = [1; 16];
+        let bob = [2; 16];
+        let red = owner_for_team(alice, Some("red"));
+        assert_eq!(owner_hex(red), "bda9643ac6603722a28f238714274da4");
+        assert_eq!(red, owner_for_team(bob, Some("red")));
+        assert_ne!(red, owner_for_team(bob, Some("blue")));
+        assert_eq!(owner_for_team(alice, None), alice);
+        assert_eq!(owner_for_team(bob, None), bob);
+        let mut archive = state::Archive::default();
+        let chest = "00000000000000000000000000000001";
+        let id = archive
+            .open_bounded(chest, red, SIZE, shards::MAX_ID, || Some(vec![None; SIZE]))
+            .unwrap();
+        assert_eq!(
+            archive.open_bounded(
+                chest,
+                owner_for_team(bob, Some("red")),
+                SIZE,
+                shards::MAX_ID,
+                || None
+            ),
+            Some(id)
+        );
+        assert!(archive.get(id, bob).is_none());
+        assert!(!lifecycle::Config::default().team_loot);
+        assert!(
+            lifecycle::Config::parse("team_loot=true")
+                .unwrap()
+                .team_loot
+        );
+        assert!(lifecycle::Config::parse("team_loot=1").is_none());
+    }
 
     #[test]
     fn unchanged_private_claim_reopens_without_a_shard_write() {
@@ -1510,6 +1606,7 @@ mod tests {
                 incarnation: 17,
                 epoch,
                 expires_at,
+                team_owner: None,
             };
             let restored: ViewContext =
                 fastnbt::from_bytes(&fastnbt::to_bytes(&context).unwrap()).unwrap();
@@ -1672,7 +1769,7 @@ mod tests {
         for invalid in [
             "decay_all=true",
             "decay_dimensions=minecraft:overworld",
-            "refresh_value=0",
+            "refresh_value=-1",
             "unknown=true",
         ] {
             assert!(refresh_config(Ok(invalid.into())).is_err());

@@ -32,7 +32,7 @@ public final class Testkit implements FabricClientGameTest {
     private static final List<String> CAPABILITIES = List.of("hello", "ping", "join",
         "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "open_screen",
-        "close_screen", "read_screen", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model",
+        "close_screen", "read_screen", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
         "wait_resource_pack", "assert_sound", "assert_particle", "frame_stats",
         "assert_renderer", "assert_render_state_changes", "assert_no_render_errors",
         "jvm_stats", "log_tail", "shutdown");
@@ -490,8 +490,35 @@ public final class Testkit implements FabricClientGameTest {
                 if (!identities.contains(expected))
                     throw fail("ASSERTION", "Expected baked model " + expected + "; observed " + identities);
             }
-            return Wire.object("block", block, "models", identities, "particle_sprite", particle,
+            var result = Wire.object("block", block, "models", identities, "particle_sprite", particle,
                 "quad_sprites", sprites, "quads", quads, "missing", false);
+            if (a.has("expected_rgb")) {
+                int index = integer(a, "tint_index", 0, 255, 0);
+                int expected = Wire.integer(a, "expected_rgb", 0, 0xffffff);
+                var tint = mc.getBlockColors().getTintSource(state, index);
+                if (tint == null) throw fail("ASSERTION", "No tint source for " + block + " index " + index);
+                int color = tint.colorInWorld(state, mc.level, pos) & 0xffffff;
+                if (color != expected) throw fail("ASSERTION", "Expected RGB " + expected + "; observed " + color);
+                result.addProperty("tint_rgb", color);
+            }
+            return result;
+        });
+    }
+
+    private JsonObject itemTint(JsonObject a) {
+        requireConnected();
+        int expected = Wire.integer(a, "expected_rgb", 0, 0xffffff);
+        return ctx.computeOnClient(mc -> {
+            var stack = mc.player.getMainHandItem();
+            if (stack.isEmpty()) throw fail("ASSERTION", "No held item");
+            var state = new net.minecraft.client.renderer.item.TrackingItemStackRenderState();
+            mc.getItemModelResolver().updateForLiving(state, stack, net.minecraft.world.item.ItemDisplayContext.GUI, mc.player);
+            if (!(state.getModelIdentity() instanceof List<?> elements))
+                throw blocked("UNSUPPORTED", "Item model tint identity unavailable");
+            var colors = elements.stream().filter(Integer.class::isInstance).map(Integer.class::cast)
+                .map(color -> color & 0xffffff).toList();
+            if (!colors.contains(expected)) throw fail("ASSERTION", "Expected item RGB " + expected + "; observed " + colors);
+            return Wire.object("item_rgb", colors);
         });
     }
     private JsonObject assertRenderer(Wire.Request r) {
@@ -631,6 +658,7 @@ public final class Testkit implements FabricClientGameTest {
             }
             case "screenshot" -> screenshot(r);
             case "assert_model" -> model(a);
+            case "assert_item_tint" -> itemTint(a);
             case "assert_renderer" -> assertRenderer(r);
             case "assert_render_state_changes" -> assertRenderStateChanges(r);
             case "assert_sound" -> assertEvent(r, "sound");

@@ -24,6 +24,7 @@ const STORED: &str = "minecraft:stored_enchantments";
 #[derive(Clone, Copy)]
 struct Settings {
     enabled: bool,
+    capacity: u32,
     normal_cost: f64,
     special_cost: f64,
     curse_rate: f64,
@@ -32,6 +33,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             enabled: false,
+            capacity: 4000,
             normal_cost: 1.,
             special_cost: 1.,
             curse_rate: 0.25,
@@ -51,6 +53,11 @@ impl Settings {
             enabled: value["classicBlazeEnchanter"]
                 .as_bool()
                 .unwrap_or(defaults.enabled),
+            capacity: value["classicBlazeEnchanterFluidCapacity"]
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .filter(|n| (1000..=i32::MAX as u32).contains(n))
+                .unwrap_or(defaults.capacity),
             normal_cost: number(
                 "classicBlazeEnchanterNormalEnchantingCostCoefficient",
                 defaults.normal_cost,
@@ -92,6 +99,9 @@ fn settings() -> Settings {
 }
 pub(super) fn enabled() -> bool {
     settings().enabled
+}
+pub(super) fn capacity() -> u32 {
+    settings().capacity
 }
 
 #[repr(C)]
@@ -235,9 +245,13 @@ fn choices<'a>(filter: &'a Tag, input: &Tag, special: bool) -> Option<Vec<Choice
         } else {
             *template_level
         };
-        let extension = i32::from(
-            special && !matches!(name.as_str(), "minecraft:infinity" | "minecraft:mending"),
-        );
+        let extension = if special {
+            crate::processing_config::settings()
+                .extension(name, false)
+                .min(255 - maximum)
+        } else {
+            0
+        };
         if proposed <= previous
             || proposed > maximum + extension
             || !legacy::supports(id(input)?, name)
@@ -595,6 +609,25 @@ mod tests {
     fn released_feature_default_and_filter_rules() {
         assert!(!Settings::parse(&serde_json::json!({})).enabled);
         assert!(Settings::parse(&serde_json::json!({"classicBlazeEnchanter":true})).enabled);
+        assert_eq!(Settings::parse(&serde_json::json!({})).capacity, 4000);
+        assert_eq!(
+            Settings::parse(&serde_json::json!({"classicBlazeEnchanterFluidCapacity":6000}))
+                .capacity,
+            6000
+        );
+        assert_eq!(
+            Settings::parse(&serde_json::json!({"classicBlazeEnchanterFluidCapacity":999}))
+                .capacity,
+            4000
+        );
+        let settings = Settings::parse(&serde_json::json!({
+            "classicBlazeEnchanterNormalEnchantingCostCoefficient":1.25,
+            "classicBlazeEnchanterSuperEnchantingCostCoefficient":2.0,
+            "classicBlazeEnchanterSuperEnchantingCurseLevelDroppingRate":0.75
+        }));
+        assert_eq!(settings.normal_cost, 1.25);
+        assert_eq!(settings.special_cost, 2.0);
+        assert_eq!(settings.curse_rate, 0.75);
         let mut data = machine(filter(false, "minecraft:efficiency", 4));
         assert!(!admit(&mut data, stack("minecraft:book", 1), false));
         assert!(!admit(

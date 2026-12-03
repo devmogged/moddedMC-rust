@@ -1,6 +1,9 @@
-use std::sync::{
-    Mutex, OnceLock,
-    atomic::{AtomicU64, Ordering},
+use std::{
+    collections::BTreeMap,
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use moddedmc_api::{
@@ -8,6 +11,7 @@ use moddedmc_api::{
     content::{self, Content, ContentEvent, World, WorldExtension},
     effects::{self, Effects},
     entities::{self, ENTITY_PLAYER, Entities, EntitiesExtension, Entity},
+    fluid_world::{self, FluidGeometry},
     interaction::Stack,
     mobs::{self, Mobs, MobsExtension, ProjectileStep},
     stacks::{self, ItemStacks},
@@ -26,6 +30,7 @@ struct Host {
     effects: Effects,
     stacks: ItemStacks,
     tags: Tags,
+    fluid: FluidGeometry,
 }
 
 static HOST: OnceLock<Host> = OnceLock::new();
@@ -39,6 +44,31 @@ struct Bullet {
     flight: Flight,
     flame: bool,
     impact_roll: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct PelletHit {
+    target: i32,
+    owner: i32,
+    carrier: i32,
+    damage: f32,
+    ignite_ticks: u32,
+}
+
+fn combined_pellets(hits: &[PelletHit]) -> BTreeMap<i32, PelletHit> {
+    let mut combined: BTreeMap<i32, PelletHit> = BTreeMap::new();
+    for &hit in hits {
+        combined
+            .entry(hit.target)
+            .and_modify(|entry| {
+                entry.damage += hit.damage;
+                entry.ignite_ticks = (entry.ignite_ticks + hit.ignite_ticks).min(100);
+                entry.owner = hit.owner;
+                entry.carrier = hit.carrier;
+            })
+            .or_insert(hit);
+    }
+    combined
 }
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
@@ -65,7 +95,6 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     let mobs = mobs::require()?;
     for extension in [
         MobsExtension::Taming,
-        MobsExtension::PetsSeats,
         MobsExtension::ControlledProjectiles,
         MobsExtension::ControlledProjectileHit,
     ] {
@@ -73,13 +102,17 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     }
     let stacks = stacks::require()?;
     stacks.require_damage()?;
+    let effects = effects::require()?;
+    effects.require_mob_explosion()?;
+    effects.require_pvp()?;
     let _ = HOST.set(Host {
         content,
         entities,
         mobs,
         stacks,
-        effects: effects::require()?,
+        effects,
         tags: tags::require()?,
+        fluid: fluid_world::require_geometry()?,
     });
     Ok(())
 }
@@ -124,7 +157,7 @@ pub fn fire(
     let view = player.view()?;
     let mut origin = view.position;
     origin[1] += player.eye_height()?;
-    profile.base_damage += 0.5 * f64::from(power);
+    profile.base_damage += crate::config::get().damage_per_power_level * f64::from(power);
     let direction = aim(view.yaw, view.pitch);
     let mut seed = SEED.fetch_add(1, Ordering::Relaxed) ^ (player.id() as u64).rotate_left(32);
     let mut bullets = Vec::with_capacity(usize::from(profile.pellets));
@@ -215,38 +248,79 @@ fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
         *active = other;
         local
     };
+    let mut pellets = Vec::new();
     local.retain_mut(|b| {
         host.entities
             .with_entity(world, b.id, |carrier| {
-                if step(host, world, b, carrier) {
+                let before = pellets.len();
+                if step(host, world, b, carrier, &mut pellets) {
                     true
                 } else {
-                    carrier.discard();
+                    // Keep the damage source alive until the combined hit is applied.
+                    if pellets.len() == before {
+                        carrier.discard();
+                    }
                     false
                 }
             })
             .unwrap_or(false)
     });
+    apply_pellets(host, world, &pellets);
     ACTIVE
         .lock()
         .unwrap_or_else(|err| err.into_inner())
         .extend(local);
 }
 
-fn step(host: &Host, world: World<'_>, b: &mut Bullet, carrier: Entity<'_>) -> bool {
+fn apply_pellets(host: &Host, world: World<'_>, hits: &[PelletHit]) {
+    for hit in combined_pellets(hits).into_values() {
+        host.entities.with_entity(world, hit.owner, |owner| {
+            host.entities.with_entity(world, hit.carrier, |carrier| {
+                host.entities.with_entity(world, hit.target, |target| {
+                    host.mobs.reset_hurt_cooldown(target);
+                    if host
+                        .mobs
+                        .hurt_from(target, carrier, owner, "musketmod:bullet", hit.damage)
+                        == Some(true)
+                        && hit.ignite_ticks > 0
+                    {
+                        host.mobs.set_on_fire(target, hit.ignite_ticks);
+                    }
+                });
+            });
+        });
+    }
+    for hit in hits {
+        host.entities
+            .with_entity(world, hit.carrier, |entity| entity.discard());
+    }
+}
+
+fn step(
+    host: &Host,
+    world: World<'_>,
+    b: &mut Bullet,
+    carrier: Entity<'_>,
+    pellets: &mut Vec<PelletHit>,
+) -> bool {
     let [x, y, z] = b.flight.position.0.map(|v| v.floor() as i32);
     let Some(fluid) = world.fluid_id(Pos { x, y, z }) else {
         return false;
     };
-    let water = matches!(
-        fluid.as_str(),
-        "minecraft:water" | "minecraft:flowing_water"
-    );
-    let Some(segment) = b.flight.advance(water) else {
+    let cell = Pos { x, y, z };
+    let Some(heights) = host.fluid.heights(world, cell) else {
+        return false;
+    };
+    let submerged = b.flight.position.0[1] < f64::from(y) + f64::from(heights.height);
+    if submerged && is_lava(&fluid) {
+        return false;
+    }
+    let water = submerged && is_water(&fluid);
+    let Some(mut segment) = b.flight.advance(water) else {
         return false;
     };
     let movement = segment.to.plus(segment.from.scale(-1.0));
-    let Some((hit, target)) =
+    let Some((mut hit, target)) =
         host.mobs
             .step_controlled_projectile_hit(carrier, movement.0, |entity| {
                 entity.id() != b.owner && entity.is_attackable().unwrap_or(false)
@@ -254,6 +328,10 @@ fn step(host: &Host, world: World<'_>, b: &mut Bullet, carrier: Entity<'_>) -> b
     else {
         return false;
     };
+    if !water && !apply_fluid_entry(host, world, &mut b.flight, carrier, &mut segment, &mut hit) {
+        return false;
+    }
+    let movement = segment.to.plus(segment.from.scale(-1.0));
     match hit {
         ProjectileStep::Miss(position) => {
             b.flight.position = Vec3(position);
@@ -269,13 +347,10 @@ fn step(host: &Host, world: World<'_>, b: &mut Bullet, carrier: Entity<'_>) -> b
             if let Some((target_id, multiplier)) = target {
                 host.entities.with_entity(world, b.owner, |owner| {
                     host.entities.with_entity(world, target_id, |target| {
-                        // The current damage ABI does not expose the server's PvP
-                        // gamerule or scoreboard friendly-fire permission.
-                        if target.view().is_none_or(|v| v.kind & ENTITY_PLAYER != 0)
-                            || host.mobs.allied(owner, target)
-                        {
+                        let Some(damage_multiplier) = damage_multiplier(host, world, owner, target)
+                        else {
                             return;
-                        }
+                        };
                         let headshot = host.tags.contains(
                             "entity_type",
                             "musketmod:headshotable",
@@ -293,17 +368,29 @@ fn step(host: &Host, world: World<'_>, b: &mut Bullet, carrier: Entity<'_>) -> b
                         let mut impact = b.flight;
                         impact.velocity = movement;
                         if let Some(damage) = impact.hit_damage(headshot, false) {
+                            let damage = damage as f32 * multiplier * damage_multiplier;
+                            let ignite = b.flame
+                                && !impact.touched_water
+                                && target.type_id() != "minecraft:enderman";
+                            if impact.pellets > 1 {
+                                pellets.push(PelletHit {
+                                    target: target_id,
+                                    owner: b.owner,
+                                    carrier: b.id,
+                                    damage,
+                                    ignite_ticks: if ignite { 20 } else { 0 },
+                                });
+                                return;
+                            }
                             host.mobs.reset_hurt_cooldown(target);
                             if host.mobs.hurt_from(
                                 target,
                                 carrier,
                                 owner,
                                 "musketmod:bullet",
-                                damage as f32 * multiplier,
+                                damage,
                             ) == Some(true)
-                                && b.flame
-                                && !impact.touched_water
-                                && target.type_id() != "minecraft:enderman"
+                                && ignite
                             {
                                 host.mobs.set_on_fire(target, 100);
                             }
@@ -313,6 +400,147 @@ fn step(host: &Host, world: World<'_>, b: &mut Bullet, carrier: Entity<'_>) -> b
             }
             false
         }
+    }
+}
+
+fn apply_fluid_entry(
+    host: &Host,
+    world: World<'_>,
+    flight: &mut Flight,
+    carrier: Entity<'_>,
+    segment: &mut Segment,
+    hit: &mut ProjectileStep,
+) -> bool {
+    let position = match *hit {
+        ProjectileStep::Miss(position)
+        | ProjectileStep::Block(position)
+        | ProjectileStep::Entity(position) => position,
+    };
+    let clipped = Segment {
+        from: segment.from,
+        to: Vec3(position),
+    };
+    let movement = segment.to.plus(segment.from.scale(-1.0));
+    let speed = movement.length();
+    if speed <= f64::EPSILON {
+        return true;
+    }
+    let Some((entry, lava)) = first_fluid_entry(clipped, |pos| {
+        let fluid = world.fluid_id(pos)?;
+        if !is_water(&fluid) && !is_lava(&fluid) {
+            return None;
+        }
+        host.fluid
+            .clip(world, pos, clipped.from.0, clipped.to.0)
+            .map(|point| (Vec3(point), is_lava(&fluid)))
+    }) else {
+        return true;
+    };
+    let hit_distance = clipped.to.plus(clipped.from.scale(-1.0)).length();
+    let collision = !matches!(hit, ProjectileStep::Miss(_));
+    if collision && entry >= hit_distance {
+        return true;
+    }
+    if lava {
+        return false;
+    }
+    let (new_speed, reaches_hit) = water_speed(speed, entry, collision.then_some(hit_distance));
+    let movement = movement.scale(new_speed / speed);
+    segment.to = segment.from.plus(movement);
+    flight.touched_water = true;
+    flight.travelled += new_speed - speed;
+    flight.velocity = movement;
+    flight.velocity.0[1] -= ballistics::GRAVITY * (1.0 - flight.drop_reduction);
+    if !reaches_hit {
+        carrier.set_position(segment.to.0);
+        *hit = ProjectileStep::Miss(segment.to.0);
+    }
+    true
+}
+
+fn damage_multiplier(
+    host: &Host,
+    world: World<'_>,
+    owner: Entity<'_>,
+    target: Entity<'_>,
+) -> Option<f32> {
+    let (shooter, victim) = (owner.view()?, target.view()?);
+    let pvp = shooter.kind & ENTITY_PLAYER != 0 && victim.kind & ENTITY_PLAYER != 0;
+    let allowed = if pvp {
+        host.effects.can_harm_player(world, owner.id(), target.id())
+    } else {
+        host.effects
+            .teams_allow_damage(world, owner.id(), target.id())
+    };
+    admitted_damage(
+        pvp,
+        allowed,
+        crate::config::get().pvp_damage_multiplier as f32,
+    )
+}
+
+fn admitted_damage(pvp: bool, allowed: bool, pvp_multiplier: f32) -> Option<f32> {
+    allowed.then_some(if pvp { pvp_multiplier } else { 1.0 })
+}
+
+fn is_water(fluid: &str) -> bool {
+    matches!(fluid, "minecraft:water" | "minecraft:flowing_water")
+}
+
+fn is_lava(fluid: &str) -> bool {
+    matches!(fluid, "minecraft:lava" | "minecraft:flowing_lava")
+}
+
+/// Walk the segment in voxel order, querying each cell's actual fluid shape.
+fn first_fluid_entry(
+    segment: Segment,
+    mut clip: impl FnMut(Pos) -> Option<(Vec3, bool)>,
+) -> Option<(f64, bool)> {
+    let start = segment.from.0;
+    let delta = segment.to.plus(segment.from.scale(-1.0)).0;
+    let mut cell = start.map(|v| v.floor() as i32);
+    let step = delta.map(|v| {
+        if v > 0.0 {
+            1
+        } else if v < 0.0 {
+            -1
+        } else {
+            0
+        }
+    });
+    let mut next: [f64; 3] = std::array::from_fn(|axis| {
+        if step[axis] == 0 {
+            f64::INFINITY
+        } else {
+            let edge = f64::from(cell[axis]) + f64::from(i32::from(step[axis] > 0));
+            (edge - start[axis]) / delta[axis]
+        }
+    });
+    loop {
+        let [x, y, z] = cell;
+        if let Some((point, lava)) = clip(Pos { x, y, z }) {
+            return Some((point.plus(segment.from.scale(-1.0)).length(), lava));
+        }
+        let entry = next.into_iter().fold(f64::INFINITY, f64::min);
+        if entry > 1.0 {
+            return None;
+        }
+        for axis in 0..3 {
+            if next[axis] <= entry {
+                cell[axis] += step[axis];
+                next[axis] += 1.0 / delta[axis].abs();
+            }
+        }
+    }
+}
+
+fn water_speed(speed: f64, entry: f64, hit: Option<f64>) -> (f64, bool) {
+    let attenuate = |time: f64| speed * (1.0 - time + time * ballistics::WATER_FRICTION.powf(time));
+    let slowed = attenuate((1.0 - entry / speed).clamp(0.0, 1.0));
+    match hit {
+        Some(distance) if distance <= entry => (speed, true),
+        Some(distance) if distance < slowed => (attenuate((distance - entry) / speed), true),
+        _ => (slowed, false),
     }
 }
 
@@ -363,9 +591,77 @@ fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment
 mod tests {
     use super::*;
     #[test]
+    fn damage_admission_respects_host_permissions_and_pvp_multiplier() {
+        assert_eq!(admitted_damage(true, false, 0.5), None);
+        assert_eq!(admitted_damage(false, false, 0.5), None);
+        assert_eq!(admitted_damage(true, true, 0.5), Some(0.5));
+        assert_eq!(admitted_damage(false, true, 0.5), Some(1.0));
+    }
+    #[test]
+    fn water_crossing_slows_a_fast_bullet_before_a_distant_hit() {
+        let segment = Segment {
+            from: Vec3([0.5, 0.5, 0.5]),
+            to: Vec3([9.5, 0.5, 0.5]),
+        };
+        let entry = first_fluid_entry(segment, |pos| {
+            (pos.x == 2).then_some((Vec3([2.0, 0.5, 0.5]), false))
+        });
+        assert_eq!(entry, Some((1.5, false)));
+        let (speed, reaches) = water_speed(9.0, 1.5, Some(8.0));
+        assert!(!reaches);
+        assert!(speed > 5.4 && speed < 8.0);
+        let (near_speed, reaches) = water_speed(9.0, 1.5, Some(3.0));
+        assert!(reaches && near_speed > speed && near_speed < 9.0);
+    }
+    #[test]
+    fn fluid_shape_miss_does_not_hide_later_lava_surface() {
+        let segment = Segment {
+            from: Vec3([0.5, 0.8, 0.5]),
+            to: Vec3([4.5, 0.8, 0.5]),
+        };
+        // The first fluid cell is below the ray; the next clips its surface.
+        let entry = first_fluid_entry(segment, |pos| {
+            (pos.x == 3).then_some((Vec3([3.0, 0.8, 0.5]), true))
+        });
+        assert_eq!(entry, Some((2.5, true)));
+    }
+    #[test]
     fn minecraft_rotation_points_along_expected_axes() {
         assert_eq!(aim(0.0, 0.0), Vec3([0.0, 0.0, 1.0]));
         assert!((aim(90.0, 0.0).0[0] + 1.0).abs() < 1e-9);
         assert!((aim(0.0, 90.0).0[1] + 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn pellets_combine_per_target_with_last_source_and_capped_ignition() {
+        let first = PelletHit {
+            target: 1,
+            owner: 2,
+            carrier: 3,
+            damage: 2.5,
+            ignite_ticks: 20,
+        };
+        let last = PelletHit {
+            owner: 4,
+            carrier: 5,
+            ..first
+        };
+        let other = PelletHit {
+            target: 6,
+            ignite_ticks: 0,
+            ..first
+        };
+        let combined = combined_pellets(&[first, first, first, other, first, first, last]);
+        assert_eq!(combined.len(), 2);
+        assert_eq!(
+            combined.get(&1),
+            Some(&PelletHit {
+                damage: 15.0,
+                ignite_ticks: 100,
+                ..last
+            })
+        );
+        assert_eq!(combined.get(&6), Some(&other));
+        assert!(combined_pellets(&[]).is_empty());
     }
 }

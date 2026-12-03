@@ -1,0 +1,25 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "tag": "create:scrap_wood_and_leather"
+    }
+  ],
+  "results": [
+    {
+      "count": 1,
+      "id": "minecraft:stick"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:stick"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:leather"
+    }
+  ],
+  "processing_time": 100
+}

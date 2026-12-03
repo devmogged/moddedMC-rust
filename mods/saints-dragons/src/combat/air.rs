@@ -621,13 +621,14 @@ fn flight_velocity(
             speed = speed.min((delta[0].hypot(delta[2]) * 0.08).max(0.12));
         }
     }
+    let desired_vertical = if delta[1].abs() < 0.1 {
+        0.0
+    } else {
+        direction[1]
+    };
     let mut target = [
         steering[0] * speed,
-        if delta[1].abs() < 0.1 {
-            0.0
-        } else {
-            direction[1] * vertical_speed
-        },
+        desired_vertical * vertical_speed,
         steering[2] * speed,
     ];
     if takeoff {
@@ -669,7 +670,7 @@ fn flight_velocity(
     if takeoff && current[1] > 0.0 {
         desired[1] = desired[1].max(current[1].min(0.12));
     }
-    if !takeoff && direction[1].abs() <= 0.1 && desired[1].abs() < 0.04 {
+    if !takeoff && desired_vertical.abs() <= 0.1 && desired[1].abs() < 0.04 {
         desired[1] = 0.0;
     }
     desired
@@ -718,12 +719,15 @@ pub(crate) fn route_motion(
     }
     let width = body.max[0] - body.min[0];
     let tolerance = 1.5 * (width * 2.0).sqrt().max(1.0);
+    let taking_off = view.on_ground;
+    let diving = diving && !taking_off;
+    let waypoint = flight_route::guide_descent(
+        world, mob, body, view, waypoint, dest, taking_off, diving, speed,
+    );
     let final_leg = length(offset(waypoint, dest)) < 0.1;
     let delta = offset(waypoint, view.position);
     let clear = |motion| flight_route::motion_clear(world, mob, body, view.position, motion);
     let direction = unit(delta);
-    let taking_off = view.on_ground;
-    let diving = diving && !taking_off;
     // Match the released controller's bounded lookahead, including while the
     // async search is pending. Do not fly blindly into an unconfirmed corridor.
     let lookahead = (6.0 + length(view.motion) * 8.0).clamp(6.0, 24.0);
@@ -976,6 +980,34 @@ mod tests {
             false,
         );
         assert!(launch[1] > 0.0 && launch[1] <= 0.12);
+    }
+
+    #[test]
+    fn vertical_target_deadzone_clears_residual_climb() {
+        let delta = [0.11, 0.09, 0.0];
+        let motion = flight_velocity(
+            [0.0, 0.03, 0.0],
+            delta,
+            unit(delta),
+            0.2,
+            None,
+            false,
+            false,
+            false,
+        );
+        assert_eq!(motion[1], 0.0);
+        let delta = [0.11, 0.11, 0.0];
+        let motion = flight_velocity(
+            [0.0, 0.03, 0.0],
+            delta,
+            unit(delta),
+            0.2,
+            None,
+            false,
+            false,
+            false,
+        );
+        assert!(motion[1] > 0.0);
     }
 
     #[test]

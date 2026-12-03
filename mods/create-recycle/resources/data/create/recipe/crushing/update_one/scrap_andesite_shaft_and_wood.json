@@ -1,0 +1,21 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "tag": "create:scrap_andesite_shaft_and_wood"
+    }
+  ],
+  "results": [
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "create:shaft"
+    },
+    {
+      "chance": 0.5,
+      "count": 2,
+      "id": "minecraft:stick"
+    }
+  ],
+  "processing_time": 100
+}

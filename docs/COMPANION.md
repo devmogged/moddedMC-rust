@@ -185,6 +185,16 @@ Animation `sound_effects` keyframes play locally on the same GeckoLib controller
 
 Optional `scale`, `y_offset` and `yaw_offset` fields adjust the rig relative to the item display. `transition_ticks` (0–20, default 3) controls the animation controller's blending duration. `hide_parts` lists item model IDs used only by the multipart stock model. The companion suppresses those IDs while the replacement rig's resources are available.
 
+A rig can declare an ordered `controllers` array with up to 16 entries, such as
+`[{"name":"movement"},{"name":"attack","transition_ticks":1}]`. Each entry has
+a unique name and an optional transition length in ticks (0–20, default 3).
+Set the `moddedmc:rig_clips` compound in the display item's `minecraft:custom_data`
+to map controller names to clip strings. Each controller plays its selected
+clip independently. Later controllers override the rotations, positions and
+scales they key, while earlier controllers retain the other transforms. Missing
+or unknown clips stop their controller. An empty compound stops every controller.
+Omit the compound to play the legacy `moddedmc:rig_clip` or the rig's default.
+
 An optional `textures` object maps names to full texture resource IDs. The server can set `moddedmc:rig_texture` in the display stack's `minecraft:custom_data` to select one of those names. An unknown name or unavailable texture uses the descriptor's default `texture`.
 
 Optional `preview_geometry` references a separate posed GeckoLib geometry for
@@ -247,6 +257,20 @@ companion matches the live entity ID and UUID before returning state to a
 renderer, expires state after 60 ticks without refresh, and clears the
 catalog on disconnect or dimension change. Stock clients ignore the
 channel. No Java source model or animation code is transferred by it.
+
+### Carrier dimensions
+
+The play channel `moddedmc:entity_dimensions` sends the effective dimensions
+of a mob registered with `mob_geometry` after its spawn packet and when its
+size changes. Version 1 is 33 bytes in network byte order. It contains a u8
+version, an i32 network entity ID, the two u64 halves of its UUID, and f32
+width, height and eye height. All dimensions are in blocks and already
+include the server's age and attribute scaling.
+
+The negotiated companion applies each update to the living entity with that
+ID and UUID and rebuilds its bounding box immediately. The dimensions follow
+the entity's lifetime and apply to picking, interaction reach and the hitbox
+debug view. A carrier still uses its usual attachment points.
 
 ### Worn armor
 
@@ -317,6 +341,41 @@ animated geometry as the body.
 ## Item display parts
 
 A mod can put an object mapping part paths to block or item models in `assets/<namespace>/moddedmc/display_parts.json`. For example, `{"hinge/arm": "example:block/hinge_arm"}` supplies the item model `example:moddedmc/parts/hinge/arm`. Put that ID in a vanilla item's `minecraft:item_model` component and show it with the existing item display interface. The generated resource pack includes the referenced model and textures. This works in stock clients and requires no additional registry entries.
+
+### Textured display meshes
+
+An item display can replace its item geometry with a pack-defined mesh, without GeckoLib.
+For item model `example:moddedmc/parts/hinge/arm`, ship
+`assets/example/moddedmc/meshes/moddedmc/parts/hinge/arm.json`:
+
+```json
+{
+  "version": 1,
+  "layers": [{
+    "texture": "example:textures/block/arm.png",
+    "full_bright": true,
+    "rotation": {"axis": "y", "pivot": [0.5,0,0.5], "degrees_per_tick": 12},
+    "uv_scroll": [0.125,0],
+    "quads": [[[0,0,0,0,1], [1,0,0,1,1], [1,1,0,1,0], [0,1,0,0,0]]]
+  }]
+}
+```
+
+Each quad contains four ordered vertices, each `[x,y,z,u,v]`. Positions are in
+display-local blocks and UVs are normalized texture coordinates. Winding determines
+the face normal. Layers select a full PNG resource ID and optionally full brightness
+(default false). The display's ordinary transform and light apply. The host copies
+descriptors and textures for declared display parts, standalone items and generated
+block overlays. The client reloads definitions with the pack and ignores invalid or
+missing resources. Limits are 2 MiB per descriptor, 32 layers and 8192 quads.
+Optional layer rotation uses a local positive X, Y or Z axis (`"x"`, `"y"`, `"z"`),
+a pivot in display-local blocks (each component within ±256), and signed degrees
+per tick (within ±360). Optional `uv_scroll` supplies signed U and V texture
+repeats per tick (within ±1); use a repeating standalone texture. Both sample
+the display's client age including partial ticks; they require no server animation
+packets and restart when the display is recreated. Each layer can animate separately.
+Mods can select different mesh descriptors by changing the item model. Viewer-local
+tracking, smoothed state transitions and particles are not yet part of this contract.
 
 ## Scaffolding shapes
 

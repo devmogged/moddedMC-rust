@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "create_crush_everything:feather_fluff",
+    "create_crush_everything:feather_fluff",
+    "create_crush_everything:feather_fluff",
+    "create_crush_everything:feather_fluff"
+  ],
+  "result": {
+    "count": 1,
+    "id": "minecraft:feather"
+  }
+}

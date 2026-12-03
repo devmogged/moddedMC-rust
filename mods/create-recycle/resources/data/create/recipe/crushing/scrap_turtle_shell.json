@@ -1,0 +1,20 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:turtle_helmet"
+    }
+  ],
+  "results": [
+    {
+      "count": 1,
+      "id": "minecraft:turtle_scute"
+    },
+    {
+      "chance": 0.25,
+      "count": 1,
+      "id": "minecraft:turtle_scute"
+    }
+  ],
+  "processing_time": 100
+}

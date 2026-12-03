@@ -21,6 +21,7 @@
 
 pub mod abi;
 pub mod block_displays;
+pub mod block_entity_presentation;
 pub mod block_fire;
 pub mod block_light;
 pub mod block_output;
@@ -33,6 +34,7 @@ pub mod containers;
 pub mod content;
 pub mod crafting;
 pub mod effects;
+pub mod enchantments;
 pub mod entities;
 pub mod equipment;
 pub mod fluid_world;
@@ -41,6 +43,7 @@ pub mod inventory_menu;
 pub mod item_input;
 pub mod items;
 pub mod lifecycle;
+pub mod lightning;
 pub mod loaded_volume;
 pub mod mob_ai;
 pub mod mobs;

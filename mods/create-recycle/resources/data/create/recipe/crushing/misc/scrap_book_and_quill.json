@@ -1,0 +1,35 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:writable_book"
+    }
+  ],
+  "results": [
+    {
+      "count": 1,
+      "id": "minecraft:paper"
+    },
+    {
+      "chance": 0.25,
+      "count": 1,
+      "id": "minecraft:paper"
+    },
+    {
+      "chance": 0.5,
+      "count": 1,
+      "id": "minecraft:leather"
+    },
+    {
+      "chance": 0.25,
+      "count": 1,
+      "id": "minecraft:feather"
+    },
+    {
+      "chance": 0.25,
+      "count": 1,
+      "id": "minecraft:ink_sac"
+    }
+  ],
+  "processing_time": 100
+}

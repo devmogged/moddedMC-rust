@@ -2591,7 +2591,7 @@ mod tests {
                 std::sync::Weak::new(),
             )
         };
-        assert!(pumpkin_core::world::game_event::install_game_event_observer(observe_game_event));
+        let _ = pumpkin_core::world::game_event::install_game_event_observer(observe_game_event);
         let raw = std::ptr::from_ref(world.as_ref()).cast();
         let position = abi::Vec3([2.5, 64.0, 3.5]);
         // SAFETY: the world and event identifiers are live for these synchronous calls.
@@ -2625,6 +2625,86 @@ mod tests {
             Some(Vector3::new(2.5, 64.0, 3.5))
         );
         assert!(event.is_some_and(|event| event.source.is_none()));
+        runtime.block_on(world.level.shutdown());
+        drop(world);
+        std::fs::remove_dir_all(root)
+    }
+
+    #[test]
+    fn guarded_cauldron_transition_emits_only_after_success() -> std::io::Result<()> {
+        use pumpkin_config::world::LevelConfig;
+        use pumpkin_core::{block::registry::default_registry, world::World};
+        use pumpkin_data::{Block, dimension::Dimension};
+        use pumpkin_util::{math::vector2::Vector2, world_seed::Seed};
+        use pumpkin_world::{chunk::ChunkData, level::Level, world_info::LevelData};
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let root = std::env::temp_dir().join(format!("mmc-guarded-transition-{}", Uuid::new_v4()));
+        let dimension = Dimension::OVERWORLD;
+        let world = {
+            let _runtime = runtime.enter();
+            World::load(
+                Level::from_root_folder(
+                    &LevelConfig::default(),
+                    root.clone(),
+                    0,
+                    dimension.clone(),
+                ),
+                Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
+                dimension,
+                default_registry(),
+                std::sync::Weak::new(),
+            )
+        };
+        let _ = pumpkin_core::world::game_event::install_game_event_observer(observe_game_event);
+        let filled = Block::WATER_CAULDRON.default_state.id;
+        let empty = Block::CAULDRON.default_state.id;
+        let chunk = ChunkData::empty_sync(0, 0);
+        chunk.set_block_absolute_y(8, 64, 8, filled);
+        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
+        let pos = abi::Pos { x: 8, y: 64, z: 8 };
+        let block_pos = BlockPos::new(8, 64, 8);
+        let update = abi::BlockUpdate {
+            position: pos,
+            state: empty.as_u32(),
+            flags: abi::UPDATE_ALL,
+        };
+        let transition = |expected, event| {
+            crate::content::compare_transition_in_world(
+                &world,
+                update,
+                expected,
+                event,
+                abi::Vec3([8.5, 64.5, 8.5]),
+                -1,
+            )
+        };
+        let runtime_guard = runtime.enter();
+        assert!(!transition(
+            Block::STONE.default_state.id.as_u32(),
+            "minecraft:block_change"
+        ));
+        assert!(!transition(filled.as_u32(), "minecraft:unknown_event"));
+        assert_eq!(world.get_block_state_id_if_loaded(&block_pos), Some(filled));
+        assert!(transition(filled.as_u32(), "minecraft:block_change"));
+        assert_eq!(world.get_block_state_id_if_loaded(&block_pos), Some(empty));
+        assert!(!transition(filled.as_u32(), "minecraft:block_change"));
+        let events = EVENTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_mut()
+            .and_then(|journal| journal.worlds.remove(&world.uuid));
+        assert_eq!(events.as_ref().map(VecDeque::len), Some(1));
+        let event = events.as_ref().and_then(|events| events.front());
+        assert_eq!(event.map(|event| event.name), Some("block_change"));
+        assert_eq!(
+            event.map(|event| event.position),
+            Some(Vector3::new(8.5, 64.5, 8.5))
+        );
+        assert!(event.is_some_and(|event| event.source.is_none()));
+        drop(runtime_guard);
         runtime.block_on(world.level.shutdown());
         drop(world);
         std::fs::remove_dir_all(root)

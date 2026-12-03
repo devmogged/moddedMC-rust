@@ -242,9 +242,8 @@ public final class ArcFrames {
         return (pose, collector, camera) -> {
             // Preserve the authoritative impact point; only replace the visual origin.
             Vec3 locator = RigLocators.position(source, "beamBone", delta);
-            Vec3 candidate = locator == null ? start : locator.subtract(midpoint);
-            Vec3 origin = candidate.distanceToSqr(start) <= 64 && candidate.distanceToSqr(end) > 0.0025
-                    ? candidate : start;
+            Vec3 origin = beamOrigin(start, midpoint, locator);
+            if (origin.distanceToSqr(end) <= 0.000001) return;
             Vec3 direction = end.subtract(origin).normalize();
             Vec3 a = direction.cross(Math.abs(direction.y) > 0.85 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0)).normalize();
             Vec3 b = direction.cross(a).normalize();
@@ -269,8 +268,8 @@ public final class ArcFrames {
                                 return;
                             }
                             for (int i = 0; i < layer.repeats; i++) {
-                                Vec3 p = start.lerp(end, (double) i / layer.repeats);
-                                Vec3 q = start.lerp(end, (double) (i + 1) / layer.repeats);
+                                Vec3 p = beamStart.lerp(end, (double) i / layer.repeats);
+                                Vec3 q = beamStart.lerp(end, (double) (i + 1) / layer.repeats);
                                 texturedQuad(matrix, vertices, p, q, a.scale(layer.width), layer);
                                 if (!flat) texturedQuad(matrix, vertices, p, q, b.scale(layer.width), layer);
                             }
@@ -285,6 +284,11 @@ public final class ArcFrames {
                         layers.getFirst().g(), layers.getFirst().b(), firstPerson);
             }
         };
+    }
+
+    /** The release uses the interpolated animated mouth whenever it exists. */
+    static Vec3 beamOrigin(Vec3 fallback, Vec3 midpoint, Vec3 locator) {
+        return locator == null ? fallback : locator.subtract(midpoint);
     }
 
     record TextureLayer(Identifier texture, float width, float alpha, int repeats,

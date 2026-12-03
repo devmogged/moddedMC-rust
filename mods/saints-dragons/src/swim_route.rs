@@ -40,6 +40,28 @@ struct Course {
     breach: Option<(Point, u64)>,
     preference_failed: bool,
 }
+
+impl Course {
+    // A completed wander ends before another one can start. Failed initial
+    // searches must pass the release's 1-in-30 start roll again.
+    fn refresh_wander(&mut self, now: u64, position: Point, start: impl FnOnce() -> bool) -> bool {
+        if self
+            .roam
+            .is_some_and(|p| length_squared(offset(p, position)) <= 4.0)
+        {
+            self.roam = None;
+        }
+        let refresh = if self.roam.is_none() {
+            start()
+        } else {
+            now.saturating_sub(self.started) > 100
+        };
+        if refresh {
+            self.started = now;
+        }
+        refresh
+    }
+}
 static COURSES: LazyLock<Mutex<HashMap<i32, Course>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -499,6 +521,66 @@ fn escape_roam_target(world: World<'_>, mob: Entity<'_>, position: Point) -> Opt
     None
 }
 
+// DragonSwimWanderBehaviour chooses the uppermost uninterrupted water
+// column and samples one of its top three blocks.
+fn swim_wander_column(
+    min_y: i32,
+    max_y: i32,
+    mut usable: impl FnMut(i32) -> bool,
+    mut random: impl FnMut(u64) -> u64,
+) -> Option<i32> {
+    let mut water = None;
+    for y in (min_y..=max_y).rev() {
+        if usable(y) {
+            let (top, _) = water.unwrap_or((y, y));
+            water = Some((top, y));
+        } else if water.is_some() {
+            break;
+        }
+    }
+    let (top, bottom) = water?;
+    let lower = bottom.max(top - 2);
+    Some(lower + random((top - lower + 1) as u64) as i32)
+}
+
+fn swim_wander_target(
+    world: World<'_>,
+    mob: Entity<'_>,
+    position: Point,
+    volitans: bool,
+) -> Option<Point> {
+    let (bottom, top) = moddedmc_api::worldgen_lookup::require()
+        .ok()?
+        .height_bounds(world)?;
+    let start_y = cell(position).y;
+    let min_y = (bottom + 1).max(start_y - 12);
+    let max_y = (top - 2).min(start_y + 12);
+    let unit = || crate::ai::random(1 << 24) as f64 / (1 << 24) as f64;
+    for range in [96.0_f64, 64.0, 40.0, 24.0, 12.0] {
+        for _ in 0..6 {
+            let angle = unit() * std::f64::consts::TAU;
+            let distance = range * (0.5 + 0.5 * unit());
+            let x = (position[0] + angle.cos() * distance).floor() as i32;
+            let z = (position[2] + angle.sin() * distance).floor() as i32;
+            if let Some(y) = swim_wander_column(
+                min_y,
+                max_y,
+                |y| {
+                    let pos = Pos { x, y, z };
+                    wet(world, center(pos)) && clear(world, pos)
+                },
+                crate::ai::random,
+            ) {
+                let target = center(Pos { x, y, z });
+                if volitans || crate::roost::allows_wander_target(world, mob, target) {
+                    return Some(target);
+                }
+            }
+        }
+    }
+    None
+}
+
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(mobs), Some(ai), Some(v)) = (MOBS.get(), MOB_AI.get(), mob.view()) else {
         return false;
@@ -752,23 +834,18 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     );
                 } else {
                     let now = tick_count();
-                    if c.roam
-                        .is_none_or(|p| length_squared(offset(p, v.position)) < 4.0)
-                        || now.saturating_sub(c.started) > 60
+                    if c.refresh_wander(now, v.position, || crate::ai::random(30) == 0)
+                        && let Some(target) = swim_wander_target(world, mob, v.position, volitans)
                     {
-                        c.started = now;
-                        c.roam = (0..28).find_map(|_| {
-                            let delta = [
-                                crate::ai::random(25) as f64 - 12.0,
-                                crate::ai::random(9) as f64 - 4.0,
-                                crate::ai::random(25) as f64 - 12.0,
-                            ];
-                            let target = add(v.position, delta);
-                            wet(world, target).then_some(target)
-                        });
+                        c.roam = Some(target);
                     }
                     if let Some(target) = c.roam {
-                        swim(world, mob, v, &mut c, target, 0.20, 6.0);
+                        let speed = if volitans {
+                            1.42
+                        } else {
+                            crate::dragon_config::extra("varasuchus", "swim_speed", 1.45)
+                        };
+                        swim(world, mob, v, &mut c, target, speed * 0.20, 6.0);
                     }
                 }
             }
@@ -782,6 +859,29 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn swim_wander_samples_only_top_three_blocks_of_first_water_column() {
+        let usable = |y| (4..=9).contains(&y) || (0..=2).contains(&y);
+        assert_eq!(swim_wander_column(0, 12, usable, |_| 0), Some(7));
+        assert_eq!(swim_wander_column(0, 12, usable, |n| n - 1), Some(9));
+        assert_eq!(swim_wander_column(0, 12, |y| y == 2, |_| 0), Some(2));
+        assert_eq!(swim_wander_column(0, 12, |_| false, |_| 0), None);
+    }
+
+    #[test]
+    fn swim_wander_refresh_uses_start_roll_arrival_and_101_tick_replacement() {
+        let mut course = Course::default();
+        let position = [0.0; 3];
+        assert!(!course.refresh_wander(1, position, || false));
+        assert!(course.refresh_wander(2, position, || true));
+        course.roam = Some([6.0, 0.0, 0.0]);
+        assert!(!course.refresh_wander(102, position, || true));
+        assert!(course.refresh_wander(103, position, || false));
+        assert_eq!(course.roam, Some([6.0, 0.0, 0.0]));
+        assert!(!course.refresh_wander(104, [4.0, 0.0, 0.0], || false));
+        assert_eq!(course.roam, None);
+    }
+
     #[test]
     fn shore_ring_visits_each_column_once() {
         let cells: std::collections::HashSet<_> =

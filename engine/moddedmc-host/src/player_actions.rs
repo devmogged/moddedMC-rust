@@ -43,6 +43,9 @@ pub fn wide_menu_counts(player: &Player, sync_id: u8, counts: &[u32]) -> bool {
 }
 const MAX_ACTIONS: usize = 128;
 const PHASES: u8 = abi::ACTION_PRESSED | abi::ACTION_HELD | abi::ACTION_RELEASED;
+const TARGET_FLAG: u8 = 128;
+const TARGET_CATALOG: u8 = 9;
+const TARGET_INPUT: u8 = 10;
 const BUILTIN_KEY: &str = "moddedmc:mounted";
 const QUERY_RATE_KEY: &str = "\0mount";
 const BONE_RATE_KEY: &str = "\0bone";
@@ -282,7 +285,13 @@ pub struct Registration {
     translation: String,
     key: String,
     phases: u8,
-    callback: abi::PlayerActionCallback,
+    callback: Callback,
+}
+
+#[derive(Clone, Copy)]
+enum Callback {
+    Plain(abi::PlayerActionCallback),
+    Target(abi::TargetActionCallback),
 }
 
 static ACTIONS: LazyLock<Mutex<BTreeMap<String, Vec<Registration>>>> =
@@ -291,6 +300,7 @@ static CLIENTS: LazyLock<Mutex<HashMap<i32, Client>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 struct Client {
+    targets: bool,
     window: Instant,
     count: u32,
     last: HashMap<String, [Option<Instant>; 3]>,
@@ -299,6 +309,7 @@ struct Client {
 impl Client {
     fn new() -> Self {
         Self {
+            targets: false,
             window: Instant::now(),
             count: 0,
             last: HashMap::new(),
@@ -334,6 +345,7 @@ pub static PLAYER_ACTIONS: abi::PlayerActionsV1 = abi::PlayerActionsV1 {
     size: size_of::<abi::PlayerActionsV1>(),
     add,
     subscribe,
+    add_target,
 };
 
 unsafe extern "C" fn add(
@@ -344,6 +356,28 @@ unsafe extern "C" fn add(
     phases: u8,
     callback: abi::PlayerActionCallback,
 ) -> i32 {
+    register(reg, id, translation, key, phases, Callback::Plain(callback))
+}
+
+unsafe extern "C" fn add_target(
+    reg: Reg,
+    id: Str,
+    translation: Str,
+    key: Str,
+    phases: u8,
+    callback: abi::TargetActionCallback,
+) -> i32 {
+    register(
+        reg,
+        id,
+        translation,
+        key,
+        phases,
+        Callback::Target(callback),
+    )
+}
+
+fn register(reg: Reg, id: Str, translation: Str, key: Str, phases: u8, callback: Callback) -> i32 {
     // SAFETY: registration and all strings are borrowed for this call.
     let (staging, id, translation, key) =
         unsafe { (native::staging(reg), id.str(), translation.str(), key.str()) };
@@ -410,7 +444,7 @@ unsafe extern "C" fn subscribe(
         translation: id.to_owned(),
         key: BUILTIN_KEY.to_owned(),
         phases,
-        callback,
+        callback: Callback::Plain(callback),
     });
     code::OK
 }
@@ -433,21 +467,29 @@ pub fn namespaces() -> std::collections::BTreeSet<String> {
         .collect()
 }
 
-fn list() -> Vec<u8> {
+fn list(targets: bool) -> Vec<u8> {
     let actions = lock(&ACTIONS);
-    encode_catalog(&actions)
+    encode_catalog(&actions, targets)
 }
 
-fn encode_catalog(actions: &BTreeMap<String, Vec<Registration>>) -> Vec<u8> {
+fn encode_catalog(actions: &BTreeMap<String, Vec<Registration>>, targets: bool) -> Vec<u8> {
+    let visible = actions
+        .values()
+        .filter(|entries| targets || matches!(entries[0].callback, Callback::Plain(_)));
     let mut data = vec![VERSION, 1];
-    data.extend_from_slice(&(actions.len() as u16).to_be_bytes());
-    for entries in actions.values() {
+    data.extend_from_slice(&(visible.clone().count() as u16).to_be_bytes());
+    for entries in visible {
         let action = &entries[0];
         for field in [&action.id, &action.translation, &action.key] {
             data.push(field.len() as u8);
             data.extend_from_slice(field.as_bytes());
         }
-        data.push(entries.iter().fold(0, |mask, entry| mask | entry.phases));
+        let flag = if matches!(action.callback, Callback::Target(_)) {
+            TARGET_FLAG
+        } else {
+            0
+        };
+        data.push(entries.iter().fold(flag, |mask, entry| mask | entry.phases));
     }
     data
 }
@@ -460,6 +502,93 @@ fn parse(data: &[u8]) -> Option<(&str, u8)> {
         return None;
     }
     Some((std::str::from_utf8(id).ok()?, *phase))
+}
+
+fn parse_target(data: &[u8]) -> Option<(&str, u8, i32, uuid::Uuid)> {
+    let [VERSION, TARGET_INPUT, phase, len, rest @ ..] = data else {
+        return None;
+    };
+    let len = usize::from(*len);
+    if rest.len() != len + 20 || !matches!(*phase, 1 | 2 | 4) {
+        return None;
+    }
+    let (id, target) = rest.split_at(len);
+    Some((
+        std::str::from_utf8(id).ok()?,
+        *phase,
+        i32::from_be_bytes(target[..4].try_into().ok()?),
+        uuid::Uuid::from_slice(&target[4..]).ok()?,
+    ))
+}
+
+fn target_eligible(
+    same_world: bool,
+    alive: bool,
+    distance_sq: f64,
+    reach: f64,
+    visible: impl FnOnce() -> bool,
+) -> bool {
+    same_world && alive && distance_sq < reach * reach && visible()
+}
+
+fn valid_target(player: &Player, target: &dyn EntityBase) -> bool {
+    let base = target.get_entity();
+    let source = player.get_entity();
+    target_eligible(
+        Arc::ptr_eq(&player.world(), &base.world.load_full()),
+        base.is_alive()
+            && target
+                .get_living_entity()
+                .is_none_or(pumpkin_core::entity::living::LivingEntity::is_alive),
+        base.bounding_box
+            .load()
+            .squared_magnitude(player.eye_position()),
+        player.entity_interaction_range(),
+        || source.has_line_of_sight(base),
+    )
+}
+
+fn handle_target(player: &Player, data: &[u8]) {
+    let Some((id, phase, entity_id, uuid)) = parse_target(data) else {
+        return;
+    };
+    let callback = {
+        let actions = lock(&ACTIONS);
+        actions.get(id).and_then(|entries| {
+            entries.iter().find_map(|entry| match entry.callback {
+                Callback::Target(callback) if entry.phases & phase != 0 => Some(callback),
+                _ => None,
+            })
+        })
+    };
+    let Some(callback) = callback else {
+        return;
+    };
+    if !lock(&CLIENTS)
+        .get_mut(&player.entity_id())
+        .is_some_and(|client| client.targets && client.permit(id, phase, Instant::now()))
+    {
+        return;
+    }
+    let world = player.world();
+    let Some(target) = world.get_entity_by_id(entity_id) else {
+        return;
+    };
+    let entity: &dyn EntityBase = player;
+    let target: &dyn EntityBase = target.as_ref();
+    if target.get_entity().entity_uuid != uuid || !valid_target(player, target) {
+        return;
+    }
+    // SAFETY: the world, both entities and id remain borrowed for the synchronous callback.
+    unsafe {
+        callback(
+            Arc::as_ptr(&world).cast(),
+            (&raw const entity).cast(),
+            (&raw const target).cast(),
+            Str::from(id),
+            phase,
+        );
+    };
 }
 
 fn mounted_mod_id(player: &dyn EntityBase) -> Option<i32> {
@@ -530,6 +659,46 @@ fn handle_multipart(server: &Server, player: &Player, data: &[u8]) -> bool {
 }
 
 struct Payload;
+fn dispatch_plain(player: &Player, id: &str, phase: u8) {
+    let entity: &dyn EntityBase = player;
+    if builtin_phases(id).is_some() && mounted_mod_id(entity).is_none() {
+        return;
+    }
+    // Copy callbacks and drop the registry lock before invoking mod code.
+    let callbacks: Vec<_> = {
+        let actions = lock(&ACTIONS);
+        let Some(entries) = actions.get(id) else {
+            return;
+        };
+        entries
+            .iter()
+            .filter_map(|a| match a.callback {
+                Callback::Plain(callback) if a.phases & phase != 0 => Some(callback),
+                _ => None,
+            })
+            .collect()
+    };
+    if callbacks.is_empty()
+        || !lock(&CLIENTS)
+            .get_mut(&player.entity_id())
+            .is_some_and(|c| c.permit(id, phase, Instant::now()))
+    {
+        return;
+    }
+    let world = player.world();
+    for callback in callbacks {
+        // SAFETY: world, entity and action id are borrowed for this synchronous callback.
+        unsafe {
+            callback(
+                Arc::as_ptr(&world).cast(),
+                (&raw const entity).cast(),
+                Str::from(id),
+                phase,
+            );
+        };
+    }
+}
+
 impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
     fn handle<'a>(
         &'a self,
@@ -556,12 +725,31 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
                 };
                 if fresh {
                     JavaPlayer(player)
-                        .send_custom_payload(CHANNEL, &list())
+                        .send_custom_payload(CHANNEL, &list(false))
+                        .await;
+                }
+                return;
+            }
+            if event.data.as_ref() == [VERSION, TARGET_CATALOG] {
+                let upgraded = lock(&CLIENTS).get_mut(&player_id).is_some_and(|client| {
+                    if client.targets {
+                        return false;
+                    }
+                    client.targets = true;
+                    true
+                });
+                if upgraded {
+                    JavaPlayer(player)
+                        .send_custom_payload(CHANNEL, &list(true))
                         .await;
                 }
                 return;
             }
             if !player.living_entity.is_alive() {
+                return;
+            }
+            if event.data.get(1) == Some(&TARGET_INPUT) {
+                handle_target(player, &event.data);
                 return;
             }
             let entity: &dyn EntityBase = player.as_ref();
@@ -592,44 +780,8 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
                     .await;
                 return;
             }
-            let Some((id, phase)) = parse(&event.data) else {
-                return;
-            };
-            if builtin_phases(id).is_some() && mounted_mod_id(entity).is_none() {
-                return;
-            }
-            // Copy callbacks and drop the registry lock before invoking mod code.
-            let callbacks: Vec<_> = {
-                let actions = lock(&ACTIONS);
-                let Some(entries) = actions.get(id) else {
-                    return;
-                };
-                entries
-                    .iter()
-                    .filter(|a| a.phases & phase != 0)
-                    .map(|a| a.callback)
-                    .collect()
-            };
-            if callbacks.is_empty() {
-                return;
-            }
-            if !lock(&CLIENTS)
-                .get_mut(&player_id)
-                .is_some_and(|c| c.permit(id, phase, Instant::now()))
-            {
-                return;
-            }
-            let world = player.world();
-            for callback in callbacks {
-                // SAFETY: world, entity and action id are borrowed for this synchronous callback.
-                unsafe {
-                    callback(
-                        Arc::as_ptr(&world).cast(),
-                        (&raw const entity).cast(),
-                        Str::from(id),
-                        phase,
-                    );
-                }
+            if let Some((id, phase)) = parse(&event.data) {
+                dispatch_plain(player, id, phase);
             }
         })
     }
@@ -698,13 +850,13 @@ mod tests {
             translation: id.to_owned(),
             key: BUILTIN_KEY.to_owned(),
             phases,
-            callback,
+            callback: Callback::Plain(callback),
         };
         let actions = BTreeMap::from([(
             id.to_owned(),
             vec![entry(abi::ACTION_PRESSED), entry(abi::ACTION_RELEASED)],
         )]);
-        let data = encode_catalog(&actions);
+        let data = encode_catalog(&actions, false);
         let mut expected = vec![VERSION, 1, 0, 1];
         for field in [id, id, BUILTIN_KEY] {
             expected.push(field.len() as u8);
@@ -712,6 +864,24 @@ mod tests {
         }
         expected.push(abi::ACTION_PRESSED | abi::ACTION_RELEASED);
         assert_eq!(data, expected);
+    }
+
+    #[test]
+    fn targeted_action_rejects_invalid_targets() {
+        assert!(target_eligible(true, true, 4.0, 3.0, || true));
+        assert!(!target_eligible(true, true, 10.0, 3.0, || true));
+        assert!(!target_eligible(true, false, 4.0, 3.0, || true));
+        assert!(!target_eligible(false, true, 4.0, 3.0, || true));
+        assert!(!target_eligible(true, true, f64::NAN, 3.0, || true));
+        assert!(!target_eligible(true, true, 4.0, 3.0, || false));
+        let mut packet = vec![VERSION, TARGET_INPUT, 1, 3, b'a', b':', b'b'];
+        packet.extend_from_slice(&42i32.to_be_bytes());
+        packet.extend_from_slice(&[7; 16]);
+        assert_eq!(
+            parse_target(&packet),
+            Some(("a:b", 1, 42, uuid::Uuid::from_bytes([7; 16])))
+        );
+        assert!(parse_target(&packet[..packet.len() - 1]).is_none());
     }
 
     #[test]

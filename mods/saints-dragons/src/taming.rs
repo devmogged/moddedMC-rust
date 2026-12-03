@@ -163,6 +163,18 @@ impl Tamed {
         data[23] = u8::from(self.chest);
         data
     }
+
+    // DragonGroomingComponent.tick counts only ticks while the dragon is loaded.
+    fn tick_regrowth(&mut self) -> bool {
+        if self.regrowth == 0 {
+            return false;
+        }
+        self.regrowth -= 1;
+        if self.regrowth == 0 {
+            self.plucked = false;
+        }
+        true
+    }
 }
 
 fn tamed(mob: Entity<'_>) -> Option<Tamed> {
@@ -712,22 +724,44 @@ fn wear_tool(click: &mut UseMob<'_>, original: &[u8], limit: i32) -> bool {
     fastnbt::to_bytes(&stack).is_ok_and(|bytes| click.stack.write(&bytes))
 }
 
-// shortcut: advance loaded regrowth in one-second steps to avoid a state write every tick.
 pub fn regrow(mob: Entity<'_>) {
-    if !(tick_count().wrapping_add(mob.id() as u64)).is_multiple_of(20) {
-        return;
-    }
     if !tamed(mob).is_some_and(|state| state.regrowth > 0) {
         return;
     }
     let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
-    if let (Some(mobs), Some(mut state)) = (MOBS.get(), tamed(mob)) {
-        state.regrowth = state.regrowth.saturating_sub(20);
-        if state.regrowth == 0 {
-            state.plucked = false;
-        }
+    if let (Some(mobs), Some(mut state)) = (MOBS.get(), tamed(mob))
+        && state.tick_regrowth()
+    {
         mobs.set_state(mob, &state.encode());
     }
+}
+
+#[test]
+#[expect(clippy::unwrap_used, reason = "fixture assertions")]
+fn grooming_regrowth_counts_loaded_ticks_and_survives_reload() {
+    let mut state = Tamed {
+        owner: [1; 16],
+        order: Order::Sit,
+        saddle: false,
+        chest: false,
+        regrowth: REGROWTH_TICKS,
+        happiness: 50,
+        plucked: true,
+    };
+    for _ in 0..7 {
+        assert!(state.tick_regrowth());
+    }
+    assert_eq!(state.regrowth, REGROWTH_TICKS - 7);
+    state = Tamed::decode(&state.encode()).unwrap();
+    for _ in 0..REGROWTH_TICKS - 8 {
+        assert!(state.tick_regrowth());
+    }
+    assert_eq!(state.regrowth, 1);
+    assert!(state.plucked);
+    assert!(state.tick_regrowth());
+    assert_eq!(state.regrowth, 0);
+    assert!(!state.plucked);
+    assert!(!state.tick_regrowth());
 }
 
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {

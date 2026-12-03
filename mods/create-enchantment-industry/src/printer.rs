@@ -149,27 +149,26 @@ fn item_is(stack: &Tag, id: &str) -> bool {
     matches!(stack.get("id"), Some(Value::String(actual)) if actual == id)
 }
 
-// The released defaults have empty custom-cost and denylist maps. Unknown
-// enchantments fail closed until effective registry metadata is exposed.
+// The released defaults have empty custom-cost and denylist maps.
 fn book_cost(template: &Tag) -> Option<i32> {
     if !item_is(template, "minecraft:enchanted_book") {
         return None;
     }
     let enchants = compound(compound(template.get("components"))?.get(ENCHANTMENTS))?;
+    let registry = crate::effective_enchantments::entries()?;
     let mut total = 0i32;
     for (id, value) in enchants {
         let Value::Int(level @ 1..=255) = value else {
             return None;
         };
+        let entry = crate::effective_enchantments::get(&registry, id)?;
         for l in 1..=*level {
-            let min = match id.as_str() {
-                "minecraft:binding_curse" | "minecraft:vanishing_curse" => 25,
-                _ => crate::disenchant::cost(id, l)??,
-            };
+            let min = crate::effective_enchantments::minimum_cost(entry, l);
             let xp = match min {
-                30.. => 9 * min - 158,
-                15..=29 => 5 * min - 38,
-                _ => 2 * min + 7,
+                30.. => min.checked_mul(9)?.checked_sub(158)?,
+                15..=29 => min.checked_mul(5)?.checked_sub(38)?,
+                0..=14 => min.checked_mul(2)?.checked_add(7)?,
+                _ => return None,
             };
             total = total.checked_add(xp)?;
             if total > CAPACITY {
@@ -884,6 +883,20 @@ mod tests {
             panic!("expected compound")
         };
         data
+    }
+    #[test]
+    fn book_cost_resolves_custom_enchantments_including_curses() {
+        let template = tag(fastnbt::nbt!({
+            "id":"minecraft:enchanted_book","count":1i32,
+            "components":{"minecraft:stored_enchantments":{"cei_test:ordinary":2i32,"cei_test:curse":1i32}}
+        }));
+        // Ordinary I: 21, II: 27, curse I: 15.
+        assert_eq!(book_cost(&template), Some(63));
+        let unknown = tag(fastnbt::nbt!({
+            "id":"minecraft:enchanted_book","count":1i32,
+            "components":{"minecraft:stored_enchantments":{"cei_test:unknown":1i32}}
+        }));
+        assert_eq!(book_cost(&unknown), None);
     }
 
     fn stack(id: &str, components: Tag) -> Tag {

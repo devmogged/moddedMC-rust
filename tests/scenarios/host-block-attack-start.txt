@@ -1,0 +1,48 @@
+# Build fixture and copy DLL to target/fixtures/.
+mods target\fixtures\host_block_attack_start_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3102.5 300 3102.5
+wait 4
+cmd fill 3098 299 3098 3106 299 3106 minecraft:stone
+cmd fill 3098 300 3098 3106 304 3106 minecraft:air
+cmd setblock 3100 300 3100 minecraft:dirt
+cmd setblock 3101 300 3100 minecraft:dirt
+cmd setblock 3102 300 3100 minecraft:dirt
+cmd item replace entity tester hotbar.0 with minecraft:stick 2
+wait 1
+# Handled creative attack, including an unsolicited finish, must preserve the block.
+bot dig start 3100 300 3100 south
+await 5 attack_start x=3100 face=3 sneaking=false held=true handled=true
+bot dig finish
+await-cmd 5 ^Test passed$ && execute if block 3100 300 3100 minecraft:dirt
+bot expect block 3100 300 3100 minecraft:dirt
+await 5 \[bot\] expect block ok 3100 300 3100
+await-cmd 5 Found 2 matching item && clear tester minecraft:stick 0
+# Passing the callback preserves the native creative break.
+bot dig start 3101 300 3100 north
+await 5 attack_start x=3101 face=2 sneaking=false held=true handled=false
+await-cmd 5 ^Test passed$ && execute if block 3101 300 3100 minecraft:air
+# Survival cancellation also prevents a later finish, drops and item debit.
+cmd gamemode survival tester
+bot input sneak
+wait 1
+bot dig start 3102 300 3100 south
+await 5 attack_start x=3102 face=3 sneaking=true held=true handled=true
+wait 2
+bot dig finish
+await-cmd 5 ^Test passed$ && execute if block 3102 300 3100 minecraft:dirt
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=3102,y=300,z=3100,distance=..4]
+await-cmd 5 Found 2 matching item && clear tester minecraft:stick 0
+bot input none
+cmd clear tester
+wait 1
+bot dig start 3102 300 3100 south
+await 5 attack_start x=3102 face=3 sneaking=false held=false handled=true
+bot dig finish
+await-cmd 5 ^Test passed$ && execute if block 3102 300 3100 minecraft:dirt
+reject \[bot\] error
+stop

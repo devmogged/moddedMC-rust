@@ -11,6 +11,7 @@ use crate::{
 
 pub use abi::{FoodInfo, HungerInfo, ToolInfo};
 pub use abi::{ItemDisplay, MAX_STACK_BYTES, StackInfo};
+pub use abi::{TextDisplay, TextDisplayHandle};
 
 #[derive(Clone, Copy)]
 pub struct JournaledGroundTake(&'static abi::JournaledGroundTakeV1);
@@ -343,6 +344,7 @@ impl ItemStacks {
             StacksExtension::Fuel => FUEL,
             StacksExtension::Match => offset_of!(Table, in_tag),
             StacksExtension::RegistryId => offset_of!(Table, registry_id),
+            StacksExtension::RegistryName => offset_of!(Table, registry_name),
         };
         if self.0.upto(field).is_some() {
             Ok(())
@@ -353,6 +355,7 @@ impl ItemStacks {
                     StacksExtension::Fuel => "moddedmc:item_stacks.fuel",
                     StacksExtension::Match => "moddedmc:item_stacks.match",
                     StacksExtension::RegistryId => "moddedmc:item_stacks.registry_id",
+                    StacksExtension::RegistryName => "moddedmc:item_stacks.registry_name",
                 },
                 version: 1,
             })
@@ -457,6 +460,21 @@ impl ItemStacks {
             unsafe { ((&raw const (*table).registry_id).read())(abi::Str::new(item.as_bytes())) };
         u32::try_from(id).ok()
     }
+
+    /// Resolve a live numeric registry ID to its canonical namespaced item identifier.
+    /// Returns None for an unknown ID or a host without the appended operation.
+    pub fn registry_name(self, id: u32) -> Option<String> {
+        let table = self.0.upto(offset_of!(Table, registry_name))?;
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the field is size-checked and the sink borrows data for the call.
+        unsafe { ((&raw const (*table).registry_name).read())(id, sink) }
+            .then(|| String::from_utf8(data).ok())
+            .flatten()
+    }
 }
 
 /// Item stack functions added after the first ABI 1 release.
@@ -466,6 +484,7 @@ pub enum StacksExtension {
     Fuel,
     Match,
     RegistryId,
+    RegistryName,
 }
 
 #[cfg(test)]
@@ -481,6 +500,21 @@ mod tests {
         assert!(old.require_extension(StacksExtension::Match).is_ok());
         assert!(old.require_extension(StacksExtension::RegistryId).is_err());
         assert_eq!(old.registry_id("minecraft:paper"), None);
+        let forward_only = ItemStacks(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: offset_of!(Table, registry_name),
+        });
+        assert!(
+            forward_only
+                .require_extension(StacksExtension::RegistryId)
+                .is_ok()
+        );
+        assert!(
+            forward_only
+                .require_extension(StacksExtension::RegistryName)
+                .is_err()
+        );
+        assert_eq!(forward_only.registry_name(0), None);
     }
 }
 
@@ -514,5 +548,51 @@ impl Displays {
     pub fn remove(self, world: World<'_>, id: i32) {
         // SAFETY: the world is borrowed for the call.
         unsafe { (self.0.remove)(world.raw(), id) }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct TextDisplays(&'static abi::DisplaysV1Text);
+
+pub fn require_text_displays() -> Result<TextDisplays, InterfaceUnavailable> {
+    // SAFETY: the full extended v1 table is required; older hosts reject it.
+    unsafe { require_interface(abi::DISPLAYS, 1) }.map(TextDisplays)
+}
+
+impl TextDisplays {
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        text: &str,
+        color: u32,
+        display: &TextDisplay,
+    ) -> Option<TextDisplayHandle> {
+        let mut id = TextDisplayHandle::default();
+        // SAFETY: world, text, display and output are borrowed for the call.
+        unsafe {
+            (self.0.spawn_text)(
+                world.raw(),
+                abi::Str::new(text.as_bytes()),
+                color,
+                display,
+                &mut id,
+            )
+        }
+        .then_some(id)
+    }
+
+    pub fn update(self, world: World<'_>, id: TextDisplayHandle, display: &TextDisplay) -> bool {
+        // SAFETY: world and display are borrowed for the call.
+        unsafe { (self.0.update_text)(world.raw(), id, display) }
+    }
+
+    pub fn set_text(self, world: World<'_>, id: TextDisplayHandle, text: &str, color: u32) -> bool {
+        // SAFETY: world and text are borrowed for the call.
+        unsafe { (self.0.set_text)(world.raw(), id, abi::Str::new(text.as_bytes()), color) }
+    }
+
+    pub fn remove(self, world: World<'_>, id: TextDisplayHandle) -> bool {
+        // SAFETY: world is borrowed for the call.
+        unsafe { (self.0.remove_text)(world.raw(), id) }
     }
 }

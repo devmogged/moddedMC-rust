@@ -1,0 +1,24 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "tag": "create:scrap_wood_and_book"
+    }
+  ],
+  "results": [
+    {
+      "count": 4,
+      "id": "minecraft:stick"
+    },
+    {
+      "count": 1,
+      "id": "minecraft:book"
+    },
+    {
+      "chance": 0.25,
+      "count": 1,
+      "id": "minecraft:book"
+    }
+  ],
+  "processing_time": 100
+}

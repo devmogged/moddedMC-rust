@@ -257,6 +257,38 @@ impl State {
         exited
     }
 
+    fn clear_dive_charge(&mut self) {
+        self.dive_ticks = 0;
+        self.dive_drop = 0.0;
+        self.dive_peak = 0.0;
+        self.dive_ring_cooldown = 0;
+    }
+
+    fn dive_armed(&self) -> bool {
+        self.dive_ticks >= 8 && self.dive_drop >= 12.0 && self.dive_peak >= 1.45
+    }
+
+    // The release charges only during a descending rider dive and emits a
+    // sonic ring on the first armed tick, then after three cooldown ticks.
+    fn charge_dive(&mut self, diving: bool, movement: Option<[f64; 3]>) -> bool {
+        let Some(delta) = movement.filter(|d| diving && d[1] < 0.0) else {
+            self.clear_dive_charge();
+            return false;
+        };
+        self.dive_ticks += 1;
+        self.dive_drop -= delta[1];
+        self.dive_peak = self.dive_peak.max(flight::length_squared(delta).sqrt());
+        if !self.dive_armed() {
+            return false;
+        }
+        if self.dive_ring_cooldown > 0 {
+            self.dive_ring_cooldown -= 1;
+            return false;
+        }
+        self.dive_ring_cooldown = 3;
+        true
+    }
+
     fn note_aggro(&mut self, id: i32, now: u64) {
         let expires = now + 200;
         if let Some(entry) = self.recent_aggro.iter_mut().find(|entry| entry.id == id) {
@@ -2888,16 +2920,43 @@ fn beam_fallback(view: EntityView) -> [f64; 3] {
     )
 }
 
+#[test]
+fn beam_origin_uses_released_head_rotation_and_model_offsets() {
+    let position = [10.0, 20.0, 30.0];
+    let neutral = EntityView {
+        position,
+        ..Default::default()
+    };
+    assert_eq!(
+        beam_fallback(neutral),
+        [
+            10.0 - 0.5 / 16.0,
+            20.0 + 47.26875 / 16.0,
+            30.0 + 98.75 / 16.0
+        ]
+    );
+    let turned = EntityView {
+        head_yaw: 90.0,
+        pitch: 90.0,
+        ..neutral
+    };
+    let expected = [
+        10.0 - 47.26875 / 16.0,
+        20.0 - 98.75 / 16.0,
+        30.0 - 0.5 / 16.0,
+    ];
+    assert!(distance(beam_fallback(turned), expected) < 1e-9);
+}
+
 fn rider_beam(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &State) {
     let Some(entities) = ENTITIES.get() else {
         return;
     };
     let dir = state.direction;
-    let fallback = beam_fallback(view);
-    let from = taming::owner(mob)
-        .and_then(|owner| MOBS.get()?.rig_bone_position(mob, "beamBone", Some(&owner)))
-        .filter(|point| distance(*point, fallback) <= 3.0)
-        .unwrap_or(fallback);
+    // The Java server has no client-rendered locator cache. Both AI and ridden
+    // damage originate at the head-rotation fallback; the client renders the
+    // animated beamBone separately.
+    let from = beam_fallback(view);
     let to = clipped_beam(world, mob, from, dir);
     let radius = 1.2;
     beam_wires(world, mob, from, to, radius);
@@ -3959,19 +4018,14 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
             target.map(|(_, target)| flight::offset(target.position, view.position)),
         );
     }
-    let diving = rider.is_some_and(|id| {
-        ENTITIES.get().is_some_and(|entities| {
-            entities.with_entity(world, id, |player| {
-                player.body().is_some_and(|b| b.input[2] > 0.01)
-                    && player.view().is_some_and(|v| v.pitch > 30.0)
-            }) == Some(true)
-        })
-    }) && state.flex_ticks == 0
-        && state.active != Some(Attack::Rend)
-        && storm_clip.is_none();
-    let wet = world
-        .fluid_id(flight::cell(view.position))
-        .is_some_and(|id| id.ends_with("water"));
+    let wet = mob.water_contact().map_or_else(
+        || {
+            world
+                .fluid_id(flight::cell(view.position))
+                .is_some_and(|id| id.ends_with("water"))
+        },
+        |(body, eyes, _)| body || eyes,
+    );
     let flight_diving = !wet
         && !view.on_ground
         && state.flex_ticks == 0
@@ -4004,33 +4058,19 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
         crate::advancements::award_uuid(world, owner, "raevyx_dive_exit", "raevyx_dive_exit");
     }
     if wet || view.on_ground {
-        if !wet && state.dive_ticks >= 8 && state.dive_drop >= 12.0 && state.dive_peak >= 1.45 {
+        if !wet && state.dive_armed() {
             let speed = state.dive_peak;
             impact(world, mob, &mut state, speed);
         }
-        state.dive_ticks = 0;
-        state.dive_drop = 0.0;
-        state.dive_peak = 0.0;
-        state.dive_ring_cooldown = 0;
+        state.clear_dive_charge();
     } else if rider.is_none() {
         // Upstream preserves an armed charge when the controlling owner dismounts in midair.
-    } else if diving && let Some(delta) = movement.filter(|d| d[1] < 0.0) {
-        state.dive_ticks += 1;
-        state.dive_drop -= delta[1];
-        state.dive_peak = state.dive_peak.max(flight::length_squared(delta).sqrt());
-        if state.dive_ticks >= 8 && state.dive_drop >= 12.0 && state.dive_peak >= 1.45 {
-            if state.dive_ring_cooldown == 0 {
-                crate::particles::dive_sonic_ring(world, mob, view, unit(delta));
-                state.dive_ring_cooldown = 3;
-            } else {
-                state.dive_ring_cooldown -= 1;
-            }
-        }
-    } else {
-        state.dive_ticks = 0;
-        state.dive_drop = 0.0;
-        state.dive_peak = 0.0;
-        state.dive_ring_cooldown = 0;
+    } else if state.charge_dive(
+        flight_diving && crate::rider_flight::diving(mob.id(), now),
+        movement,
+    ) && let Some(delta) = movement
+    {
+        crate::particles::dive_sonic_ring(world, mob, view, unit(delta));
     }
     let clip = dodge_clip
         .or(storm_clip)
@@ -4270,6 +4310,28 @@ mod tests {
         assert!(!s.update_rider_dive(Some(2), false));
         assert!(!s.update_rider_dive(Some(2), true));
         assert!(!s.update_rider_dive(None, false));
+    }
+
+    #[test]
+    fn sonic_ring_requires_armed_descent_and_resets_when_dive_ends() {
+        let mut s = State::default();
+        let falling = Some([0.0, -1.5, 0.0]);
+        for _ in 0..7 {
+            assert!(!s.charge_dive(true, falling));
+        }
+        assert!(!s.dive_armed());
+        assert!(s.charge_dive(true, falling));
+        assert!(s.dive_armed());
+        for _ in 0..3 {
+            assert!(!s.charge_dive(true, falling));
+        }
+        assert!(s.charge_dive(true, falling));
+        assert!(!s.charge_dive(false, falling));
+        assert!(!s.dive_armed());
+        assert_eq!(s.dive_ring_cooldown, 0);
+        assert!(!s.charge_dive(true, falling));
+        assert!(!s.charge_dive(true, Some([0.0, 0.1, 0.0])));
+        assert_eq!(s.dive_ticks, 0);
     }
 
     #[test]

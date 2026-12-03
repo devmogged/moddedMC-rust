@@ -1,0 +1,39 @@
+# Natural lightning converts a directly struck experience block or the
+# support behind a rod, including horizontal rods. The release defaults
+# natural-strike chance to 1; a solitary block avoids stochastic assertions.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+cmd weather clear
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3008.5 305 3008.5
+await-cmd 30 Test passed && execute if loaded 2998 299 2998 if loaded 3010 305 3010
+cmd fill 2998 300 2998 3010 306 3010 minecraft:air
+cmd fill 2998 299 2998 3010 299 3010 minecraft:stone
+cmd setblock 3000 300 3000 create:experience_block
+cmd setblock 3004 300 3000 create:experience_block
+cmd setblock 3004 301 3000 minecraft:lightning_rod[facing=up]
+cmd setblock 3000 300 3005 create:experience_block
+cmd setblock 3001 300 3005 minecraft:lightning_rod[facing=east]
+cmd setblock 3008 300 3000 create:experience_block
+await-cmd 5 Test passed && execute if block 3000 300 3000 create:experience_block if block 3004 301 3000 minecraft:lightning_rod[facing=up] if block 3001 300 3005 minecraft:lightning_rod[facing=east]
+cmd summon minecraft:lightning_bolt 3000.5 301 3000.5
+await-cmd 10 Test passed && execute if block 3000 300 3000 create_enchantment_industry:super_experience_block
+cmd summon minecraft:lightning_bolt 3004.5 302 3000.5
+await-cmd 10 Test passed && execute if block 3004 300 3000 create_enchantment_industry:super_experience_block
+cmd summon minecraft:lightning_bolt 3001.5 301 3005.5
+await-cmd 10 Test passed && execute if block 3000 300 3005 create_enchantment_industry:super_experience_block
+await-cmd 5 Test passed && execute if block 3008 300 3000 create:experience_block
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3008.5 305 3008.5
+await-cmd 30 Test passed && execute if loaded 2998 299 2998 if loaded 3010 305 3010
+await-cmd 5 Test passed && execute if block 3000 300 3000 create_enchantment_industry:super_experience_block if block 3004 300 3000 create_enchantment_industry:super_experience_block if block 3000 300 3005 create_enchantment_industry:super_experience_block if block 3008 300 3000 create:experience_block
+reject (?i)panicked|trapped|failed to register|dependencies missing|registration failed
+bot quit
+stop

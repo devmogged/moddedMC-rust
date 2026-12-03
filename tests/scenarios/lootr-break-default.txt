@@ -41,6 +41,8 @@ wait 6
 bot dig finish
 wait 1
 await-cmd 5 ^Test passed$ && execute if block 1024 100 1025 minecraft:air
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1024.5,y=100.5,z=1025.5,distance=..2,nbt={Item:{id:"minecraft:chest",count:1}}]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"lootr:chest"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wooden_sword"}}]
 bot input none
 cmd gamemode creative alice
 wait 1
@@ -61,6 +63,7 @@ wait 0.5
 bot break 1025 100 1025
 wait 1
 await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 minecraft:air
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:barrel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]
 reject \[bot\] error:|panicked|Unknown item
 bot quit
 stop

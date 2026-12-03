@@ -1,0 +1,24 @@
+{
+  "type": "create:crushing",
+  "ingredients": [
+    {
+      "item": "minecraft:enchanted_golden_apple"
+    }
+  ],
+  "results": [
+    {
+      "count": 8,
+      "id": "minecraft:gold_ingot"
+    },
+    {
+      "chance": 0.5,
+      "count": 8,
+      "id": "minecraft:gold_ingot"
+    },
+    {
+      "count": 8,
+      "id": "create:experience_nugget"
+    }
+  ],
+  "processing_time": 100
+}

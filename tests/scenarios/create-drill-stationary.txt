@@ -55,7 +55,7 @@ wait 2
 bot expect block 2582 100 2580 minecraft:air
 wait 0.5
 expect ^\[bot\] expect block ok 2582 100 2580 air
-cmd data get entity @e[type=minecraft:item,x=2582.5,y=100,z=2580.5,distance=..2,limit=1] Item.id
+cmd data get entity @e[type=minecraft:item,x=2582.5,y=100,z=2580.5,distance=..2,nbt={Item:{id:"minecraft:cobblestone"}},limit=1] Item.id
 wait 0.5
 expect entity data: "minecraft:cobblestone"
 

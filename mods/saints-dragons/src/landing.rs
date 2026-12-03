@@ -375,6 +375,17 @@ pub fn motion(
     }
     let approach = add(point, [0.0, TOUCHDOWN_HEIGHT, 0.0]);
     let waypoint = crate::flight_route::waypoint(world, mob, v.position, approach, false);
+    let waypoint = crate::flight_route::guide_descent(
+        world,
+        mob,
+        body,
+        v,
+        waypoint,
+        point,
+        v.on_ground,
+        false,
+        speed,
+    );
     let d = offset(waypoint, v.position);
     let norm = length_squared(d).sqrt().max(speed);
     let step = [
