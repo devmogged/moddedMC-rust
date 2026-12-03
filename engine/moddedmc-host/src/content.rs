@@ -97,6 +97,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     trigger_bred_animals,
     set_beacon_color,
     on_native_block_loot,
+    on_neighbor_shape,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -1194,6 +1195,7 @@ struct Runtime {
     ticks: BTreeMap<usize, abi::ContentTick>,
     replaced: BTreeMap<usize, abi::ContentReplaced>,
     native_block_loot: BTreeMap<usize, abi::NativeBlockLoot>,
+    neighbor_shapes: BTreeMap<usize, abi::ContentNeighborShape>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
@@ -1220,6 +1222,7 @@ pub struct Hooks {
     pub protected_break: Option<abi::ProtectedBreakFn>,
     pub replaced: Option<abi::ContentReplaced>,
     pub native_block_loot: Option<abi::NativeBlockLoot>,
+    pub neighbor_shape: Option<abi::ContentNeighborShape>,
     pub entity_inside: Option<abi::EntityInside>,
     pub use_on_block: Option<abi::UseOnBlockFn>,
     pub pre_use_on_block: Option<abi::UseOnBlockFn>,
@@ -1245,6 +1248,7 @@ struct Pending {
     ticks: BTreeMap<usize, abi::ContentTick>,
     replaced: BTreeMap<usize, abi::ContentReplaced>,
     native_block_loot: BTreeMap<usize, abi::NativeBlockLoot>,
+    neighbor_shapes: BTreeMap<usize, abi::ContentNeighborShape>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
@@ -1268,6 +1272,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     ticks: BTreeMap::new(),
     replaced: BTreeMap::new(),
     native_block_loot: BTreeMap::new(),
+    neighbor_shapes: BTreeMap::new(),
     entity_inside: BTreeMap::new(),
     use_on_block: BTreeMap::new(),
     pre_use_on_block: BTreeMap::new(),
@@ -2443,6 +2448,19 @@ unsafe extern "C" fn on_native_block_loot(reg: Reg, callback: abi::NativeBlockLo
     code::OK
 }
 
+unsafe extern "C" fn on_neighbor_shape(reg: Reg, callback: abi::ContentNeighborShape) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration is live for the call.
+    let slot = &mut unsafe { native::staging(reg) }.content_hooks.neighbor_shape;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
 unsafe extern "C" fn state(text: Str) -> u32 {
     // SAFETY: the selector is borrowed for this call.
     let text = unsafe { text.str() };
@@ -2487,6 +2505,9 @@ pub fn register(
     }
     if let Some(callback) = hooks.native_block_loot {
         pending.native_block_loot.insert(owner, callback);
+    }
+    if let Some(callback) = hooks.neighbor_shape {
+        pending.neighbor_shapes.insert(owner, callback);
     }
     if let Some(inside) = hooks.entity_inside {
         pending.entity_inside.insert(owner, inside);
@@ -2992,6 +3013,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         ticks,
         replaced,
         native_block_loot,
+        neighbor_shapes,
         entity_inside,
         use_on_block,
         pre_use_on_block,
@@ -3048,6 +3070,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         ticks,
         replaced,
         native_block_loot,
+        neighbor_shapes,
         entity_inside,
         use_on_block,
         pre_use_on_block,
@@ -3367,6 +3390,22 @@ fn runtime_block(id: BlockId) -> Option<&'static RuntimeBlock> {
     RUNTIME.get()?.blocks.get(&id.as_u16())
 }
 
+fn native_neighbor_shape(
+    args: &GetStateForNeighborUpdateArgs<'_>,
+    callback: abi::ContentNeighborShape,
+) -> Option<BlockStateId> {
+    let query = abi::NeighborShape {
+        world: ptr::from_ref(args.world).cast(),
+        position: abi_pos(*args.position),
+        state: args.state_id.as_u32(),
+        neighbor_position: abi_pos(*args.neighbor_position),
+        neighbor_state: args.neighbor_state_id.as_u32(),
+        direction: args.direction as u8,
+    };
+    // SAFETY: query and world are borrowed for the synchronous callback; the mod stays loaded.
+    BlockStateId::from_runtime_id(unsafe { callback(&raw const query) })
+}
+
 struct DefaultBlockBehaviour;
 
 impl BlockBehaviour for DefaultBlockBehaviour {}
@@ -3574,6 +3613,13 @@ impl BlockBehaviour for Behaviour {
                 Fluid::WATER.flow.tick_delay,
                 TickPriority::Normal,
             );
+        }
+        if let Some(callback) = RUNTIME
+            .get()
+            .and_then(|runtime| runtime.neighbor_shapes.get(&block.owner))
+            && let Some(state) = native_neighbor_shape(&args, *callback)
+        {
+            return state;
         }
         if block.stairs {
             return StairBlock.get_state_for_neighbor_update(args);
@@ -5680,6 +5726,123 @@ mod tests {
     use pumpkin_data::Block;
 
     use super::{block_item, describe_state, state};
+
+    #[tokio::test]
+    #[allow(clippy::too_many_lines)]
+    async fn native_neighbor_shape_breaks_unsupported_block_with_loot() -> std::io::Result<()> {
+        use moddedmc_api::abi::NeighborShape;
+        use pumpkin_config::world::LevelConfig;
+        use pumpkin_core::{
+            block::{
+                BlockBehaviour, BlockMetadata, GetStateForNeighborUpdateArgs,
+                registry::default_registry,
+            },
+            entity::item::ItemEntity,
+            world::World,
+        };
+        use pumpkin_data::{
+            BlockDirection, BlockId, BlockStateId, dimension::Dimension, item::Item,
+        };
+        use pumpkin_util::{
+            math::{position::BlockPos, vector2::Vector2},
+            world_seed::Seed,
+        };
+        use pumpkin_world::{
+            chunk::ChunkData, level::Level, world::BlockFlags, world_info::LevelData,
+        };
+        use std::sync::{Arc, Weak};
+
+        // Exercise the native adapter through Pumpkin's real neighbor cascade using
+        // a vanilla flower's deterministic loot table and a local block registry.
+        struct SupportedFlower;
+        impl BlockMetadata for SupportedFlower {
+            fn ids() -> Box<[BlockId]> {
+                [Block::DANDELION.id].into()
+            }
+        }
+        unsafe extern "C" fn shape(query: *const NeighborShape) -> u32 {
+            // SAFETY: the adapter passes a live query for this call.
+            let query = unsafe { &*query };
+            if query.direction == BlockDirection::Down as u8
+                && query.neighbor_state == BlockStateId::AIR.as_u32()
+                && query.neighbor_position.y == query.position.y - 1
+            {
+                BlockStateId::AIR.as_u32()
+            } else {
+                query.state
+            }
+        }
+        impl BlockBehaviour for SupportedFlower {
+            fn get_state_for_neighbor_update(
+                &self,
+                args: GetStateForNeighborUpdateArgs<'_>,
+            ) -> BlockStateId {
+                super::native_neighbor_shape(&args, shape).unwrap_or(args.state_id)
+            }
+        }
+
+        let folder =
+            std::env::temp_dir().join(format!("moddedmc-neighbor-{}", uuid::Uuid::new_v4()));
+        let dimension = Dimension::OVERWORLD.clone();
+        let mut registry = default_registry();
+        Arc::get_mut(&mut registry)
+            .ok_or_else(|| std::io::Error::other("test registry shared"))?
+            .register(SupportedFlower);
+        let world = World::load(
+            Level::from_root_folder(
+                &LevelConfig::default(),
+                folder.clone(),
+                0,
+                dimension.clone(),
+            ),
+            Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
+            dimension,
+            registry,
+            Weak::new(),
+        );
+        let chunk = ChunkData::empty_sync(0, 0);
+        let flower = Block::DANDELION.default_state.id;
+        let support = Block::DIRT.default_state.id;
+        chunk.set_block_absolute_y(8, 64, 8, flower);
+        chunk.set_block_absolute_y(8, 63, 8, support);
+        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
+        let pos = BlockPos::new(8, 64, 8);
+        let below = BlockPos::new(8, 63, 8);
+        world.replace_with_state_for_neighbor_update(
+            &pos,
+            BlockDirection::Down,
+            BlockFlags::NOTIFY_ALL,
+        );
+        assert_eq!(world.get_block_state_id_if_loaded(&pos), Some(flower));
+        assert!(world.entities.load().is_empty());
+
+        world.set_block_state(&below, BlockStateId::AIR, BlockFlags::NOTIFY_ALL);
+        assert_eq!(
+            world.get_block_state_id_if_loaded(&pos),
+            Some(BlockStateId::AIR)
+        );
+        let drops: usize = world
+            .entities
+            .load()
+            .iter()
+            .filter_map(|entity| entity.cast_any().downcast_ref::<ItemEntity>())
+            .map(|entity| {
+                let stack = entity
+                    .get_item_stack()
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if stack.item == &Item::DANDELION {
+                    usize::from(stack.item_count)
+                } else {
+                    0
+                }
+            })
+            .sum();
+        assert_eq!(drops, 1);
+        world.level.shutdown().await;
+        drop(world);
+        std::fs::remove_dir_all(folder)
+    }
 
     #[test]
     fn native_block_loot_preserves_components_and_changes_count() -> Result<(), &'static str> {

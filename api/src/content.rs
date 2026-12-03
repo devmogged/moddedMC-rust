@@ -279,6 +279,18 @@ pub enum NativeBlockLootResult {
 }
 
 pub type NativeBlockLoot = fn(NativeBlockDrop<'_>) -> NativeBlockLootResult;
+/// A synchronous shape update. The direction points from this block to its neighbor.
+pub struct NeighborShape<'a> {
+    pub world: World<'a>,
+    pub position: Pos,
+    pub state: u32,
+    pub neighbor_position: Pos,
+    pub neighbor_state: u32,
+    pub direction: u8,
+}
+
+/// Return a replacement state, or None to use the host's default shape behavior.
+pub type ShapeUpdate = fn(NeighborShape<'_>) -> Option<u32>;
 
 pub struct State<'a> {
     pub properties: &'a str,
@@ -553,6 +565,7 @@ static TICK: OnceLock<Tick> = OnceLock::new();
 static RANDOM_TICK: OnceLock<RandomTick> = OnceLock::new();
 static REPLACED: OnceLock<Replaced> = OnceLock::new();
 static NATIVE_BLOCK_LOOT: OnceLock<NativeBlockLoot> = OnceLock::new();
+static NEIGHBOR_SHAPE: OnceLock<ShapeUpdate> = OnceLock::new();
 static PLACE: OnceLock<Place> = OnceLock::new();
 
 pub fn require() -> Result<Content, InterfaceUnavailable> {
@@ -654,6 +667,29 @@ unsafe extern "C" fn replaced(world: abi::WorldRef, event: *const ContentEvent) 
             unsafe { &*event },
         );
     });
+}
+
+unsafe extern "C" fn neighbor_shape(query: *const abi::NeighborShape) -> u32 {
+    guard("content neighbor shape", UNLOADED_STATE, || {
+        let Some((&api, callback)) = WORLD_TABLE.get().zip(NEIGHBOR_SHAPE.get()) else {
+            return UNLOADED_STATE;
+        };
+        // SAFETY: the host borrows the query and world for this synchronous call.
+        let query = unsafe { &*query };
+        callback(NeighborShape {
+            world: World {
+                raw: query.world,
+                api,
+                scope: PhantomData,
+            },
+            position: query.position,
+            state: query.state,
+            neighbor_position: query.neighbor_position,
+            neighbor_state: query.neighbor_state,
+            direction: query.direction,
+        })
+        .unwrap_or(UNLOADED_STATE)
+    })
 }
 
 unsafe extern "C" fn tick(
@@ -939,6 +975,37 @@ impl Content {
             });
         }
         Ok(())
+    }
+
+    pub fn require_neighbor_shape(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, on_neighbor_shape))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.on_neighbor_shape",
+                version: 1,
+            })
+    }
+
+    /// Register a synchronous shape update for this mod's blocks. Return air to break
+    /// the block through the normal drop and replacement path. Do not write the world
+    /// from this callback; return the desired state instead.
+    pub fn on_neighbor_shape(
+        self,
+        reg: &mut Registry<'_>,
+        callback: ShapeUpdate,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, on_neighbor_shape))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        NEIGHBOR_SHAPE
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the field is size checked and registration is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_neighbor_shape).read())(reg.reg, neighbor_shape)
+        })
     }
 
     /// Observe a replacement of one of this mod's blocks before its entity is removed.

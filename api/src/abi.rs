@@ -540,6 +540,7 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, trigger_bred_animals), 64);
         assert_eq!(offset_of!(ContentV1, set_beacon_color), 72);
         assert_eq!(offset_of!(ContentV1, on_native_block_loot), 80);
+        assert_eq!(offset_of!(ContentV1, on_neighbor_shape), 88);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1016,6 +1017,19 @@ pub type NativeBlockLoot = unsafe extern "C" fn(
     stack: Str,
     out: Sink,
 ) -> u8;
+/// Borrowed synchronous neighbor-shape query; direction points from the block to its neighbor.
+#[repr(C)]
+pub struct NeighborShape {
+    pub world: WorldRef,
+    pub position: Pos,
+    pub state: u32,
+    pub neighbor_position: Pos,
+    pub neighbor_state: u32,
+    pub direction: u8,
+}
+
+/// Return the new state, or the original state to keep it.
+pub type ContentNeighborShape = unsafe extern "C" fn(query: *const NeighborShape) -> u32;
 
 #[repr(C)]
 pub struct ContentMaterialDefinition {
@@ -1049,6 +1063,8 @@ pub struct ContentV1 {
     /// Set the 0xRRGGBB beacon color of a staged block or an exact state selector.
     pub set_beacon_color: unsafe extern "C" fn(reg: Reg, selector: Str, rgb: u32) -> i32,
     pub on_native_block_loot: unsafe extern "C" fn(reg: Reg, callback: NativeBlockLoot) -> i32,
+    /// Appended. Register one synchronous neighbor-shape callback per mod.
+    pub on_neighbor_shape: unsafe extern "C" fn(reg: Reg, callback: ContentNeighborShape) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
