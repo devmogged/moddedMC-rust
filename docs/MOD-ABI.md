@@ -748,6 +748,21 @@ server-side value, not a vanilla wire component, so probabilities such as
 0.9 remain exact. Other items retain their vanilla component behavior.
 Require it via `items::require_compostability()`.
 
+The pre-world `moddedmc:vanilla_item_overrides` v1 table has size (byte 0),
+`compost(Reg, Str, f32) -> i32` (8), `fuel(Reg, Str, u16) -> i32` (16),
+and `remainder(Reg, Str, Str) -> i32` (24). Require it in startup with
+`items::require_vanilla_overrides()`. During registration, pass a canonical
+`minecraft:` item ID other than air. Compost probabilities must be finite and
+within [0, 1]; fuel is normal furnace ticks (zero disables fuel, blast furnaces
+and smokers use half the duration). Remainder accepts a vanilla item ID or an
+empty string to explicitly suppress all crafting remainders (SDK: `None`).
+Unspecified properties retain vanilla behavior. Overrides apply to native
+player and automated operations and host queries, not wire components.
+Any mod may opt in; the last successful registration in host registration
+order wins independently for each item/property, including repeated calls
+within one mod. Failed registration transactions publish no overrides.
+Overrides are process-local and rebuilt on restart from enabled mods.
+
 The pre-world interface `moddedmc:wandering_trades` v1 starts with its byte
 size and exposes `register(Reg, *const WanderingTradeDefinition) -> i32`.
 Use `wandering_trades::require()` and register after defining any custom items
