@@ -657,7 +657,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, entity_horizontal_collision), 632);
         assert_eq!(offset_of!(EntitiesV1, entity_in_wall), 640);
         assert_eq!(offset_of!(EntitiesV1, teleport_with_passengers), 648);
-        assert_eq!(size_of::<EntitiesV1>(), 656);
+        assert_eq!(offset_of!(EntitiesV1, discard_journaled), 656);
+        assert_eq!(size_of::<EntitiesV1>(), 664);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -1814,6 +1815,18 @@ pub struct EntitiesV1 {
         *mut c_void,
         unsafe extern "C" fn(*mut c_void, bool),
     ) -> bool,
+    /// Atomically discard a saved root entity and credit a registered archive.
+    /// The pure planner receives the complete saved entity NBT and emits one
+    /// replacement archive value at sink key zero.
+    pub discard_journaled: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        u64,
+        bool,
+        Str,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, Str, Sink) -> bool,
+    ) -> bool,
 }
 
 #[repr(C)]
@@ -2506,6 +2519,16 @@ fn effects_v1_layout() {
 pub const MAX_STACK_DATA: usize = 1024;
 
 pub const ITEM_STACKS: &str = "moddedmc:item_stacks";
+
+pub const JOURNALED_GROUND_TAKE: &str = "moddedmc:journaled_ground_take";
+
+#[repr(C)]
+pub struct JournaledGroundTakeV1 {
+    pub size: usize,
+    /// Debit one item from the exact entity stack and credit a registered
+    /// saved-data key whose current stack equals the destination preimage.
+    pub take_one: unsafe extern "C" fn(EntityRef, u64, Str, Str) -> bool,
+}
 
 /// Longest saved stack the host accepts.
 pub const MAX_STACK_BYTES: usize = 64 * 1024;
@@ -4532,6 +4555,28 @@ pub type NativeEntityDamageDetailsFn =
 pub struct NativeEntitiesV1DamageDetails {
     pub base: NativeEntitiesV1Combat,
     pub on_damage_details: unsafe extern "C" fn(Reg, NativeEntityDamageDetailsFn) -> i32,
+}
+
+#[repr(C)]
+pub struct NativeEntitiesV1JournaledData {
+    pub base: NativeEntitiesV1DamageDetails,
+    /// Exact opaque actor payload and registered archive replacement in one durable decision.
+    pub set_data_journaled: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const [u8; 16],
+        *const ActorPayloadEdit,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+#[test]
+fn native_actor_journaled_data_layout() {
+    assert_eq!(std::mem::offset_of!(NativeEntitiesV1JournaledData, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(NativeEntitiesV1JournaledData, set_data_journaled),
+        size_of::<NativeEntitiesV1DamageDetails>()
+    );
 }
 
 #[test]

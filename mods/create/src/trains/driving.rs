@@ -300,8 +300,14 @@ impl TrainRuntime {
                 continue;
             };
             let mut used = false;
+            let mut door_toggles = Vec::new();
             for (carriage, display) in train.carriages.iter_mut().zip(shown) {
-                used |= display.apply_clicks(world, carriage);
+                used |= display.apply_clicks(world, carriage, &mut door_toggles);
+            }
+            for (filter, disabled) in door_toggles {
+                for carriage in &mut train.carriages {
+                    carriage.blocks.set_actor_filter_disabled(&filter, disabled);
+                }
             }
             if used {
                 changed_blocks.push(train.id);
