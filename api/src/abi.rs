@@ -557,6 +557,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, set_glass_render), 104);
         assert_eq!(offset_of!(ContentV1, on_can_survive), 112);
         assert_eq!(offset_of!(ContentV1, set_state_shapes), 120);
+        assert_eq!(offset_of!(ContentV1, set_block_itemless), 128);
+        assert_eq!(size_of::<ContentV1>(), 136);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1206,6 +1208,8 @@ pub struct ContentV1 {
         outline_count: usize,
         callback: Option<ContentCollisionShape>,
     ) -> i32,
+    /// Suppress the staged block's generated item; empty alias means air.
+    pub set_block_itemless: unsafe extern "C" fn(reg: Reg, block: Str, alias: Str) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
