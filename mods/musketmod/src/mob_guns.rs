@@ -25,8 +25,13 @@ impl GunMob {
             return None;
         }
         match self {
-            Self::Pillager if roll < 0.2 => Some("musketmod:pillager_weapon"),
-            Self::Skeleton if difficulty != Difficulty::Easy && roll < 0.05 => {
+            Self::Pillager if roll < crate::config::get().pistol_pillager_chance => {
+                Some("musketmod:pillager_weapon")
+            }
+            Self::Skeleton
+                if difficulty != Difficulty::Easy
+                    && roll < crate::config::get().musket_skeleton_chance =>
+            {
                 Some("musketmod:skeleton_weapon")
             }
             _ => None,

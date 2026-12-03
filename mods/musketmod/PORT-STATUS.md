@@ -14,11 +14,13 @@ Implemented in code:
 - Additive vanilla chest loot registration with source template and pistol probabilities. Two outpost ammo rolls use fixed three cartridges instead of uniform 1–5, preserving the expected count but not the distribution.
 - Pure mob gun rules: pillager 20% and non-Easy skeleton 5% equipment table selection, native goal decision logic for approach/strafe/reload/fire and difficulty-dependent spread/delays, and drop-compensated aim. The original equipment tables and dispenser projectile profile are already present. These rules are unit-testable, not registered as live vanilla behavior; see HOST-REQUIREMENTS.md.
 
+Server configuration: edit the upstream-style `key = value` settings in `<server>/config/musketmod/musketmod.txt` and restart. The file is created with the 1.5.4 defaults for all 32 saved gameplay keys; missing or invalid entries fall back independently. The live gun profiles, reload timing, durability, bayonet attributes, Power, range and headshot damage use these settings. Mob equipment and dispenser settings feed their existing pure rules; PvP multiplier and scope zoom are loaded for future host/client support. `alwaysAim` is client-only and not saved by the source configuration.
+
 Remaining parity:
 - No elapsed use progress callbacks or full-inventory atomic cartridge debit: partial reloads cancel rather than preserving source stages.
 - Player damage and allied damage are conservatively suppressed because the existing damage ABI does not check PvP/friendly-fire permissions. Mob damage is implemented; server runtime validation is pending.
 - Exact water entry, previous-frame hitbox fallback, deferred combined pellet damage, TNT priming, mob equipment/AI, dispenser cartridges, scoped zoom, source audio and client model predicates remain incomplete.
 - Live projectile state is process-local, not restart-persistent. Firing and ammo mutation are not a durable cross-world transaction. The host owns the controlled carrier lifecycle.
-- Source configuration overrides and full enchantment/loot parity remain incomplete. Native enchanting must use resolved supported/primary item tags and the per-enchantment additions instead of static vanilla item IDs; see HOST-REQUIREMENTS.md.
+- Full enchantment/loot parity remains incomplete. Native enchanting must use resolved supported/primary item tags and the per-enchantment additions instead of static vanilla item IDs; see HOST-REQUIREMENTS.md.
 
 Runtime validation: tests/scenarios/musketmod-reload-fire.txt plus moved regression scenarios are supplied for the coordinator. No server, pack or scenario run in this worker.
