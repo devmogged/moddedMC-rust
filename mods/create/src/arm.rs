@@ -182,7 +182,7 @@ impl PointType {
             _ => match states.by_id.get(&state).map(|entry| entry.block) {
                 Some(crate::basin::ID) => Some(Self::Basin),
                 Some(crate::depot::ID) => Some(Self::Depot),
-                _ => crate::addon_arm::name(state).map(|name| Self::Addon(name.to_owned())),
+                _ => addon_name(state).map(|name| Self::Addon(name.to_owned())),
             },
         }
     }
@@ -198,6 +198,16 @@ impl PointType {
         )
     }
 
+    fn can_take_at(&self, world: World<'_>, pos: Pos) -> bool {
+        match self {
+            Self::Addon(name) => {
+                crate::addon_arm_io::name(crate::belt_tunnel::read(world, pos))
+                    == Some(name.as_str())
+            }
+            _ => self.can_take(),
+        }
+    }
+
     fn insert(
         &self,
         world: World<'_>,
@@ -207,6 +217,12 @@ impl PointType {
         simulate: bool,
     ) -> (i32, Option<Value>) {
         if let Self::Addon(name) = self {
+            if crate::addon_arm_io::name(crate::belt_tunnel::read(world, pos))
+                == Some(name.as_str())
+            {
+                return crate::addon_arm_io::insert(world, pos, name, item, simulate)
+                    .unwrap_or((0, None));
+            }
             return crate::addon_arm::insert(world, pos, name, item, simulate).unwrap_or((0, None));
         }
         if *self == Self::BlazeBurner {
@@ -227,6 +243,10 @@ impl PointType {
         };
         (accepted, None)
     }
+}
+
+fn addon_name(state: u32) -> Option<&'static str> {
+    crate::addon_arm::name(state).or_else(|| crate::addon_arm_io::name(state))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -278,6 +298,7 @@ fn edit_point(
     pos: Pos,
     kind: PointType,
     clear: bool,
+    can_take: bool,
 ) -> Option<&'static str> {
     let pos = [pos.x, pos.y, pos.z];
     let entry = setup.points.iter().position(|point| point.pos == pos);
@@ -286,7 +307,7 @@ fn edit_point(
         "Point removed"
     } else if let Some(index) = entry {
         let point = &mut setup.points[index];
-        point.take = kind.can_take() && !point.take;
+        point.take = can_take && !point.take;
         point.kind = kind;
         if point.take {
             "Take items here"
@@ -295,7 +316,7 @@ fn edit_point(
         }
     } else if setup.points.len() < MAX_POINTS {
         // The source creates a deposit point and immediately cycles it on the first click.
-        let take = kind.can_take();
+        let take = can_take;
         setup.points.push(Selection { pos, kind, take });
         if take {
             "Take items here"
@@ -326,6 +347,7 @@ pub(crate) fn select_custom(
         return None;
     }
     let setup = load_setup(&item, context.world.dimension_id()?);
+    let can_take = kind.can_take_at(context.world, context.position);
     if let Some(status) = edit_point(
         setup,
         item,
@@ -333,6 +355,7 @@ pub(crate) fn select_custom(
         context.position,
         kind,
         context.sneaking,
+        can_take,
     ) {
         context.action_bar(status);
         Some(BlockUseResult::Success)
@@ -357,8 +380,16 @@ pub(crate) fn select(context: &mut UseOnBlock<'_>, states: &StateIds) -> UseResu
     let setup = load_setup(&item, dimension);
     let pos = context.position;
     if let Some(kind) = PointType::at(context.world, states, pos) {
-        let Some(status) = edit_point(setup, item, &mut context.stack, pos, kind, context.sneaking)
-        else {
+        let can_take = kind.can_take_at(context.world, pos);
+        let Some(status) = edit_point(
+            setup,
+            item,
+            &mut context.stack,
+            pos,
+            kind,
+            context.sneaking,
+            can_take,
+        ) else {
             return UseResult::Fail;
         };
         context.action_bar(status);
@@ -381,7 +412,7 @@ pub(crate) fn select(context: &mut UseOnBlock<'_>, states: &StateIds) -> UseResu
         .into_iter()
         .filter_map(|point| {
             let target = point.position();
-            if point.take && !point.kind.can_take() {
+            if point.take && !point.kind.can_take_at(context.world, target) {
                 return None;
             }
             let moved = Selection {
@@ -475,14 +506,13 @@ impl Arm {
 
     fn valid_target(&self, setup: &Context<'_>, index: usize) -> Option<(&Selection, Pos)> {
         let point = self.interaction_points.get(index)?;
-        if point.take && !point.kind.can_take() {
+        let target = point.target(setup.pos)?;
+        if point.take && !point.kind.can_take_at(setup.world, target) {
             return None;
         }
-        let target = point.target(setup.pos)?;
         let valid = match &point.kind {
             PointType::Addon(name) => {
-                crate::addon_arm::name(crate::belt_tunnel::read(setup.world, target))
-                    == Some(name.as_str())
+                addon_name(crate::belt_tunnel::read(setup.world, target)) == Some(name.as_str())
             }
             _ => PointType::at(setup.world, setup.states, target).as_ref() == Some(&point.kind),
         };
@@ -587,8 +617,8 @@ impl Arm {
                     return changed;
                 }
                 let mut last = self.last_input;
-                let next = self.choose(setup, true, &mut last, |_, target| {
-                    extract(setup.world, kinetics, target, 64, true)
+                let next = self.choose(setup, true, &mut last, |point, target| {
+                    extract(setup.world, kinetics, target, &point.kind, 64, true, None)
                         .is_some_and(|item| self.amount_fit(setup, kinetics, &item) > 0)
                 });
                 self.last_input = last;
@@ -598,14 +628,23 @@ impl Arm {
                 }
             }
             Phase::MoveToInput => {
-                if let Some((_, target)) = self
+                if let Some((point, target)) = self
                     .target_point_index
                     .and_then(|i| self.valid_target(setup, i))
-                    && let Some(sample) = extract(setup.world, kinetics, target, 64, true)
+                    && let Some(sample) =
+                        extract(setup.world, kinetics, target, &point.kind, 64, true, None)
                 {
                     let amount = self.amount_fit(setup, kinetics, &sample);
                     if amount > 0 {
-                        self.held_item = extract(setup.world, kinetics, target, amount, false);
+                        self.held_item = extract(
+                            setup.world,
+                            kinetics,
+                            target,
+                            &point.kind,
+                            amount,
+                            false,
+                            Some(&sample),
+                        );
                     }
                 }
                 self.phase(
@@ -674,9 +713,14 @@ fn extract(
     world: World<'_>,
     kinetics: &mut Kinetics,
     pos: Pos,
+    kind: &PointType,
     amount: i32,
     simulate: bool,
+    expected: Option<&Value>,
 ) -> Option<Value> {
+    if let PointType::Addon(name) = kind {
+        return crate::addon_arm_io::extract(world, pos, name, amount, simulate, expected);
+    }
     crate::funnel::extract_at(
         world,
         kinetics,

@@ -61,7 +61,7 @@ unsafe extern "C" fn declare_state(selector: abi::Str, callback: Callback) -> bo
     .unwrap_or(false)
 }
 
-fn block_name(selector: &str) -> Option<&str> {
+pub(crate) fn block_name(selector: &str) -> Option<&str> {
     let (block, _) = selector.split_once('[')?;
     let (namespace, path) = block.split_once(':')?;
     (!namespace.is_empty() && !path.is_empty() && selector.ends_with(']')).then_some(block)
