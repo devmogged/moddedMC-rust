@@ -14,6 +14,15 @@ pub use abi::{MAX_CRAFTING_CHOICES, MAX_CRAFTING_SIDE};
 #[derive(Clone, Copy)]
 pub struct Crafting(InterfacePrefix<abi::CraftingV1>);
 
+/// Input slot roles at a smithing table.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SmithingRole {
+    Template = 0,
+    Base = 1,
+    Addition = 2,
+}
+
 #[derive(Default)]
 pub struct RecipeMatch {
     /// Product as saved stack NBT.
@@ -708,6 +717,22 @@ impl Crafting {
             )
         }
         .then_some(data)
+    }
+
+    /// Whether any live smithing recipe accepts this saved stack in the given role.
+    /// Returns false for invalid or empty stacks and hosts without this capability.
+    pub fn smithing_ingredient(self, world: World<'_>, role: SmithingRole, stack: &[u8]) -> bool {
+        let Some(table) = self.0.upto(offset_of!(abi::CraftingV1, smithing_ingredient)) else {
+            return false;
+        };
+        // SAFETY: the size check covers the field; the world and stack live for the call.
+        unsafe {
+            ((&raw const (*table).smithing_ingredient).read())(
+                world.raw(),
+                role as u8,
+                abi::Str::new(stack),
+            )
+        }
     }
 
     /// The stack returned to the grid when this ingredient is consumed, as saved NBT.
