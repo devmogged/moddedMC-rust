@@ -138,14 +138,69 @@ shaft position failed. A real right-click opened `Brown Toolbox`, whose
 68 slots and empty cursor were observed; its screenshot showed the original
 toolbox layout. The framebuffer was 1280x720 and the client shut down.
 These are reference-only observations, not a claim of differential parity.
-The comparison against the 26.3 subject remains tracked in #1039.
+
+### Graphical Create differential
+
+Build the harness and native server from the current tree, and package
+`create.mmc` into a directory containing only Create. Install the pinned
+NeoForge server oracle in the shared repository cache as above. From the
+repository root run the two clients sequentially (Windows):
+
+```powershell
+powershell -NoProfile -File scripts/client-compare.ps1 `
+    -Harness engine/target/pack/moddedmc-harness.exe `
+    -Subject engine/target/pack/pack-dev.exe -SubjectMods target/mods `
+    -Port 25650
+```
+
+The default scenario is `tests/client/create/differential-kinetics-toolbox.txt`.
+Use an unused game/adjacent resource-pack port pair. The harness owns the
+single machine-wide graphical slot separately for each run, starts each
+isolated server and client, and cleans up their owned process trees. The
+reference uses the pinned original Create jar; the subject uses the same jar
+for its licensed resource assets. Neither uses a personal Minecraft profile.
+The oracle has local mod assets rather than a downloaded server pack; the
+scenario observes completed reloads and then checks the actual rendered models.
+
+The fixture drives a shaft and small cogwheel from a creative motor, checks
+their mapped model IDs (`idmap`) and observed rotation changes, and opens a
+Brown Toolbox through an actual right-click. The menu comparison checks a
+toolbox title, the full nonempty item totals (including five iron ingots) and
+the carried stack, rather than comparing raw slot numbers or screen classes.
+It records both clients' frame and JVM metrics. Exact model identities are
+checked on their respective versions, not merely inferred from block names.
+
+The subject and reference reports are retained separately under
+`target/client-differential/subject` and `target/client-differential/reference`.
+The subject run's `differential/comparison.json` includes semantic checks and
+metrics from both clients, plus a labeled side-by-side PNG for each retained
+frame pair. Recompare existing reports without starting clients with
+`-SubjectReport <path-to-report.json> -ReferenceReport <path-to-report.json>`.
+The original scenario lines must still match both reports. `-Scenario` can
+select another fixture; `-MenuTitlePattern`, `-MenuItem` and `-MenuCount` set
+the shared menu expectation for that fixture.
+
+The default fixed-camera tolerance is 0.15 blocks and one degree; the image
+diagnostics report mean absolute RGB error (normalized to 0–1) and the
+fraction of pixels with any channel differing by more than 32/255. The default
+review thresholds are 0.15 mean error and 0.35 changed-pixel fraction, adjustable
+with `-MeanTolerance`, `-ChangedTolerance` and `-ChannelTolerance`. These are
+diagnostics, not proof of visual equivalence: every image pair stays
+`MANUAL_REVIEW`. Exit 1 signals a failed assertion, incompatible camera or
+invalid evidence; exit 2 signals a blocked run or a completed comparison still
+requiring visual review. Inspect `semantic_status` and the individual frames
+before marking a visual acceptance item complete. The synthetic comparator
+controls run with `powershell -NoProfile -File scripts/test-client-compare.ps1`.
 
 Cross-version comparisons must keep equivalent camera positions, view angles
 and semantic assertions. Different lighting, UI layout, render pipelines and
 version-specific models mean exact pixels and screen class names are not
-portable assertions. Saints Dragons on 1.20.1 needs a separate pinned
-loader/JDK adapter and verified server-tick control; it is not part of this
-bootstrap.
+portable assertions. In particular, original Create uses Flywheel partial models
+and a different Toolbox layout; the subject uses its own display models and
+menu. Saints Dragons on 1.20.1 needs a separate pinned loader/JDK, a matching
+client-testkit adapter with renderer/animation observations, release assets,
+ID maps, and independently verified server-tick control. Do not use the
+Create launcher or assume its rotation probe applies to that release.
 
 ## Running it
 
