@@ -173,6 +173,7 @@ fn spray(world: World<'_>, mob: Entity<'_>, v: abi::EntityView) {
         return;
     };
     let end = block.map_or(end, |p| {
+        super::skunk_spray::deposit(world, p, eye, delta);
         let min = [f64::from(p.x), f64::from(p.y), f64::from(p.z)];
         let t = (0..3)
             .filter(|&i| delta[i].abs() > 1e-9)
@@ -209,8 +210,7 @@ fn spray(world: World<'_>, mob: Entity<'_>, v: abi::EntityView) {
             }
         });
     }
-    // shortcut: multiface spray residue, advancement trigger and the lingering
-    // effect cloud need additional host support. Only direct spray is applied.
+    // The advancement trigger and original lingering effect cloud need host support.
 }
 
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
@@ -433,6 +433,8 @@ fn death(_: World<'_>, mob: Entity<'_>) {
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let c = content::require()?;
     c.require_extension(WorldExtension::Raycast)?;
+    c.require_extension(WorldExtension::FaceSturdy)?;
+    moddedmc_api::loaded_volume::require_cell_replace()?;
     entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
     entities::require()?.require_extension(EntitiesExtension::Carriers)?;
     mobs::require()?.require_extension(mobs::MobsExtension::LogicalBreeding)?;
