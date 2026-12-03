@@ -3060,6 +3060,14 @@ pub struct PlayerItemTransactionV1 {
         count: usize,
         entity: *const ContentEntityEdit,
     ) -> bool,
+    /// Durable plain-slot compare with an explicit registered archive owner.
+    pub compare_archive: unsafe extern "C" fn(
+        world: WorldRef,
+        player: EntityRef,
+        slots: *const PlayerSlotEdit,
+        count: usize,
+        archive: *const OutputArchiveEdit,
+    ) -> bool,
 }
 
 pub const ATOMIC_GIVE: &str = "moddedmc:atomic_give";
