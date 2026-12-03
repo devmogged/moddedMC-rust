@@ -40,8 +40,10 @@ Matching Redstone Contacts placed on an assembled column become Elevator Contact
 receive default names and enter the onboard selector. Removing a stop invalidates its pending
 selector action. Matching contacts still join the column and receive a default name after
 disassembly and a server restart. The deck and the original stops survive both restarts in the
-scenario. The assembled elevator currently surveys its reachable range. The original scroll
-selector and onboard floor label remain.
+scenario. Assembly surveys the whole column. Stops beyond the pulley's range get a name and
+appear as unreachable. An onboard selection leaves the destination alone, and a redstone call
+from an unreachable stop cannot move the cabin there. The original scroll selector and onboard
+floor label remain.
 
 Stone slabs, stairs and walls move on contraptions and retain their stock-client models. Stair corners and wall arms update against their new neighbors on disassembly.
 
