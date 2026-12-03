@@ -63,12 +63,12 @@ and sampled collision are approximations, water-only placement omits vanilla
 land launch and full buoyancy; wind, biome speed penalties, automatic
 mob boarding, fixed seats, seat switching, individual gunner stations,
 hold-first ammo selection, hull/mast-specific ammo impacts, full block-impact parity, fine-grain powder,
-ground cannons, sail dyes/banners/shields, sails/hull damage and repair,
+ground cannons, banners/shields, sails/hull repair,
 leashing, ship upgrades, dockyard jobs, dockyard ship construction, loot,
 sounds and animations remain.
 The release mounts cannons through dockyard work; field installation is a
-temporary shortcut until that system exists. Dyeing an actor needs a held-stack
-interaction with the actual hand, which the native actor callback lacks.
+temporary shortcut until that system exists. Sail dyeing now uses the held-stack
+actor interaction; banners and shields remain outstanding.
 Hull damage, cannon mast damage, sinking and wreck drops are implemented; native damage callbacks lack the struck region for ordinary mast hits. Shield mitigation and sinking pose animations remain pending; live verification is pending.
 
 ## December 1 static verification slice
@@ -388,7 +388,7 @@ the companion and GeckoLib for faithful rendering; without them the displays
 show their stock item models. The coordinator must inspect all hull families
 and stages in a real client, including UV orientation, hull alignment, stage
 switching, lifecycle and fallback. Rudder, cannon, paddle, wave and sinking
-animation, sail dye/damage state, heraldry and HUD remain outstanding.
+animation, heraldry and HUD remain outstanding.
 
 The rig metadata publishes the mounted actor UUID and actual helm entity ID.
 The companion validates both IDs before applying the release camera behavior:
@@ -491,3 +491,15 @@ recognition, configurable reduction, removal/refunds and dockyard work remain
 outstanding. Like existing held-item actions, mounting is not crash-atomic.
 Unit fixtures cover the released mitigation and saved stack bounds;
 CI and live verification remain pending.
+
+### Sail dyeing
+
+`Sailable.java:46-67,101-114` saves the canvas color and consumes one dye
+from the interacting hand only when the color changes; `Ship.java:602`
+defaults to white. The actor-use hook now handles all sixteen vanilla dyes
+after lead handling, with a durable hand/actor payload comparison for
+survival and no debit in creative. Old ship payloads default to white.
+Stock wool displays change color and optional rig displays select the matching
+intact or torn texture. Tests cover all dyes, same-color rejection, save
+migration, invalid colors and torn rig textures. CI and live checks remain
+pending. No host or ABI changes.

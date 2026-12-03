@@ -3,16 +3,96 @@ use crate::{
     API, Interfaces, LIVE, SHIP_ACTION_LOCK,
     ammo::Ammo,
     audio, cargo, config, dockyard,
-    ship::{Ship, profile},
+    ship::{SAIL_COLORS, Ship, profile},
 };
 use moddedmc_api::{
     abi::{MultipartRegion, SOUND_NEUTRAL},
     content::World,
     entities::{ENTITY_SNEAKING, Entity},
+    interaction::{UseMob, UseResult},
     native_entity::DamageEvent,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+
+// Sailable.java:104-110: applying the current dye is a no-op.
+fn changed_sail_color(current: u8, item: &str) -> Option<u8> {
+    let color = item.strip_prefix("minecraft:")?.strip_suffix("_dye")?;
+    let index = SAIL_COLORS
+        .iter()
+        .position(|&candidate| candidate == color)? as u8;
+    (index != current).then_some(index)
+}
+
+// The actor-use callback already holds SHIP_ACTION_LOCK and checked the UUID
+// and dockyard lock. Use the actual clicked hand, including the offhand.
+pub(crate) fn dye_sail(api: &Interfaces, ctx: &UseMob<'_>, actor: Entity<'_>) -> UseResult {
+    use fastnbt::Value;
+    let Some(before_hand) = ctx.stack.read() else {
+        return UseResult::Pass;
+    };
+    let Ok(mut stack) = fastnbt::from_bytes::<HashMap<String, Value>>(&before_hand) else {
+        return UseResult::Pass;
+    };
+    let Some(Value::String(item)) = stack.get("id") else {
+        return UseResult::Pass;
+    };
+    if changed_sail_color(u8::MAX, item).is_none() {
+        return UseResult::Pass;
+    }
+    let Some(before_ship) = api.actors.data(actor) else {
+        return UseResult::Pass;
+    };
+    let Ok(mut ship) = serde_json::from_slice::<Ship>(&before_ship) else {
+        return UseResult::Pass;
+    };
+    if !ship.valid() || !ship.wreck.afloat() {
+        return UseResult::Pass;
+    }
+    let Some(color) = changed_sail_color(ship.sail_color, item) else {
+        return UseResult::Pass;
+    };
+    let count = ctx.stack.count();
+    if count == 0 {
+        return UseResult::Pass;
+    }
+    ship.sail_color = color;
+    let Ok(after_ship) = serde_json::to_vec(&ship) else {
+        return UseResult::Fail;
+    };
+    let saved = if ctx.creative {
+        api.actors.set_data(actor, &after_ship)
+    } else {
+        let after_hand = if count == 1 {
+            Vec::new()
+        } else {
+            let Ok(count) = i32::try_from(count - 1) else {
+                return UseResult::Fail;
+            };
+            stack.insert("count".into(), Value::Int(count));
+            let Ok(bytes) = fastnbt::to_bytes(&stack) else {
+                return UseResult::Fail;
+            };
+            bytes
+        };
+        ctx.compare_hand_entity(&before_hand, &after_hand, &before_ship, &after_ship)
+    };
+    if !saved {
+        return UseResult::Fail;
+    }
+    if let Some(view) = actor.view() {
+        let [x, y, z] = view.position;
+        api.effects.play_sound(
+            ctx.world,
+            [x, y + 4., z],
+            "minecraft:block.wool.hit",
+            SOUND_NEUTRAL,
+            15.,
+            1.5,
+        );
+    }
+    UseResult::Success
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Wreck {
@@ -466,6 +546,29 @@ pub fn tick_wreck(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn release_dyes_change_only_to_a_different_vanilla_color() {
+        // Sailable.java:46-67,104-110; Ship.java:602 starts with white.
+        for (index, color) in SAIL_COLORS.iter().enumerate() {
+            let item = format!("minecraft:{color}_dye");
+            assert_eq!(changed_sail_color(u8::MAX, &item), Some(index as u8));
+            assert_eq!(changed_sail_color(index as u8, &item), None);
+        }
+        assert_eq!(changed_sail_color(0, "other:red_dye"), None);
+        assert_eq!(changed_sail_color(0, "minecraft:red_wool"), None);
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        let mut legacy = serde_json::to_value(&ship).unwrap();
+        legacy.as_object_mut().unwrap().remove("sail_color");
+        let old: Ship = serde_json::from_value(legacy).unwrap();
+        assert_eq!(old.sail_color_name(), "white");
+        ship.sail_color = changed_sail_color(0, "minecraft:red_dye").unwrap();
+        let restored: Ship = serde_json::from_slice(&serde_json::to_vec(&ship).unwrap()).unwrap();
+        assert!(restored.valid());
+        assert_eq!(restored.sail_color_name(), "red");
+        ship.sail_color = 16;
+        assert!(!ship.valid());
+    }
 
     #[test]
     fn hull_damage_accumulates_and_sinks_strictly_above_health() {

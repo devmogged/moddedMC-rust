@@ -67,6 +67,7 @@ struct Live {
     displays: [Option<i32>; 4],
     rig: visuals::LiveRig,
     cargo_fills: [f64; 4],
+    displayed_sail_color: u8,
 }
 static LIVE: LazyLock<Mutex<HashMap<i32, Live>>> = LazyLock::new(Mutex::default);
 static SHOTS: LazyLock<Mutex<HashMap<i32, Shot>>> = LazyLock::new(Mutex::default);
@@ -123,6 +124,7 @@ impl Mod for SmallShips {
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::ActorUse)?;
+        interaction.require_extension(InteractionExtension::HandEntityTransaction)?;
         for extension in [
             WorldExtension::FluidId,
             WorldExtension::CollisionShape,
@@ -537,6 +539,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     displays: [None; 4],
                     rig: visuals::LiveRig::default(),
                     cargo_fills,
+                    displayed_sail_color: ship.sail_color,
                 },
             );
             damage::publish_regions(api, actor.entity, &ship);
@@ -815,6 +818,7 @@ fn eject_blocked(
 fn draw(api: &Interfaces, world: World<'_>, ship: &Ship, position: [f64; 3], live: &mut Live) {
     let Some(pr) = profile(ship.kind) else { return };
     let wood = format!("minecraft:{}_planks", WOODS[ship.wood]);
+    let wool = format!("minecraft:{}_wool", ship.sail_color_name());
     let yaw = -ship.yaw.to_radians() / 2.;
     let rotation = [0., yaw.sin(), 0., yaw.cos()];
     let parts = [
@@ -825,7 +829,7 @@ fn draw(api: &Interfaces, world: World<'_>, ship: &Ship, position: [f64; 3], liv
         ),
         (wood.as_str(), [-0.12, 0.2, -0.12], [0.24, 3., 0.24]),
         (
-            "minecraft:white_wool",
+            wool.as_str(),
             [-1., 1.2, -0.08],
             [2., f32::from(ship.sail) * 0.45 + 0.02, 0.16],
         ),
@@ -845,6 +849,12 @@ fn draw(api: &Interfaces, world: World<'_>, ship: &Ship, position: [f64; 3], liv
         let Some(state) = api.content.state(block) else {
             continue;
         };
+        if index == 2 && live.displayed_sail_color != ship.sail_color {
+            if let Some(id) = slot.take() {
+                api.displays.remove(world, id);
+            }
+            live.displayed_sail_color = ship.sail_color;
+        }
         let angle = -ship.yaw.to_radians();
         let translation = [
             offset[0] * angle.cos() + offset[2] * angle.sin(),

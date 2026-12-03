@@ -16,6 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import net.minecraft.client.Camera;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -43,7 +44,7 @@ import org.joml.Quaternionf;
  */
 final class ReferenceClientCommands {
     static final List<String> CAPABILITIES = List.of("ping", "join", "disconnect", "reconnect", "wait_resource_pack",
-            "wait_ticks", "wait_position", "look_at", "move", "jump", "sneak", "use", "attack",
+            "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move", "jump", "sneak", "use", "attack",
             "hotbar_select", "key_press", "open_screen", "close_screen", "read_screen", "slot_click",
             "screenshot", "assert_model", "assert_render_state_changes", "frame_stats", "jvm_stats", "shutdown");
     private static final Gson GSON = new Gson();
@@ -52,6 +53,18 @@ final class ReferenceClientCommands {
     private long ticks;
     private int lastPort;
     private Pending pending;
+    private static final class TerrainWait {
+        long lastTick = -1;
+        int stable;
+        JsonObject latest;
+        boolean observe(Minecraft client, long tick) {
+            if (lastTick == tick) return stable >= 3;
+            lastTick = tick;
+            latest = ReferenceCaptureState.terrain(client);
+            stable = latest.get("ready").getAsBoolean() ? stable + 1 : 0;
+            return stable >= 3;
+        }
+    }
 
     record Reply(String status, JsonObject result, String code, String message) {
         static Reply pass(JsonObject result) { return new Reply("PASS", result, null, null); }
@@ -214,6 +227,41 @@ final class ReferenceClientCommands {
                 look(a);
                 defer(future, deadline, true, false, this::view);
             }
+            case "camera" -> {
+                requirePlayer();
+                Vec3 feet = vector(a, "pos");
+                double yaw = number(a, "yaw"), pitch = number(a, "pitch");
+                double tolerance = a.has("tolerance") ? number(a, "tolerance") : .01;
+                if (Math.abs(pitch) > 90 || tolerance <= 0 || tolerance > .1) throw bad("Invalid camera arguments");
+                client.options.setCameraType(CameraType.FIRST_PERSON);
+                long[] last = {-1};
+                int[] stable = {0};
+                defer(future, deadline, true, true, () -> {
+                    requirePlayer();
+                    if (last[0] == ticks) return null;
+                    last[0] = ticks;
+                    if (client.player.position().distanceTo(feet) > tolerance || !client.player.isAlive()) {
+                        stable[0] = 0;
+                        return null;
+                    }
+                    client.player.setYRot((float)(yaw % 360));
+                    client.player.setXRot((float)pitch);
+                    Camera cam = client.gameRenderer.getMainCamera();
+                    boolean matches = cam.isInitialized() && cam.getPosition().distanceTo(feet.add(0, client.player.getEyeHeight(), 0)) <= tolerance
+                            && Math.abs(Math.IEEEremainder(cam.getYRot()-yaw,360)) < .05
+                            && Math.abs(cam.getXRot()-pitch) < .05;
+                    stable[0] = matches ? stable[0]+1 : 0;
+                    return stable[0] >= 3 ? view() : null;
+                });
+            }
+            case "wait_chunks" -> {
+                requirePlayer();
+                var terrain = new TerrainWait();
+                defer(future, deadline, true, true, () -> {
+                    requirePlayer();
+                    return terrain.observe(client, ticks) ? terrain.latest : null;
+                });
+            }
             case "move", "jump", "sneak", "use", "attack", "key_press" -> hold(command, a, deadline, future);
             case "hotbar_select" -> {
                 requirePlayer();
@@ -259,10 +307,25 @@ final class ReferenceClientCommands {
                 defer(future, deadline, false, false, () -> ticks > start ? screen(a) : null);
             }
             case "screenshot" -> {
+                requirePlayer();
                 String name = string(a, "name");
                 if (!name.matches("[A-Za-z0-9_-]{1,80}")) throw bad("Invalid screenshot name");
+                boolean hideHud = bool(a, "hide_hud", false);
+                boolean waitChunks = bool(a, "wait_chunks", true);
                 if (a.has("pos") || a.has("yaw") || a.has("pitch")) look(a);
-                defer(future, deadline, true, false, () -> capture(name));
+                boolean oldHud = client.options.hideGui;
+                long start = ticks;
+                var terrain = new TerrainWait();
+                client.options.hideGui = hideHud;
+                pending = new Pending(future, deadline, true, true, () -> {
+                    requirePlayer();
+                    if (!client.player.isAlive()) throw failed("ASSERTION", "Cannot capture dead player");
+                    if (ticks-start < 2 || (waitChunks && !terrain.observe(client, ticks))) return null;
+                    JsonObject result = capture(name);
+                    result.addProperty("hide_hud", hideHud);
+                    result.add("terrain", waitChunks ? terrain.latest : obj("skipped", true));
+                    return result;
+                }, () -> client.options.hideGui = oldHud, ReferenceClientCommands::noop);
             }
             case "assert_model" -> {
                 requirePlayer();
@@ -275,7 +338,8 @@ final class ReferenceClientCommands {
                         throw failed("ASSERTION", "Expected " + expected + ", observed " + sample.model());
                     }
                     return obj("block", sample.block(), "model", sample.model(), "missing", false,
-                            "renderer", sample.renderer());
+                            "renderer", sample.renderer(), "degrees_per_second", sample.degreesPerSecond(),
+                            "render_seconds", sample.seconds(), "frame", sample.frame());
                 });
             }
             case "assert_render_state_changes" -> {
@@ -292,7 +356,10 @@ final class ReferenceClientCommands {
                     if (!first[0].model().equals(sample.model())) throw failed("ASSERTION", "Rendered model changed during rotation observation");
                     if (sample.frame() > first[0].frame() && Math.abs(first[0].rotation().dot(sample.rotation())) < .99999f) changed[0] = sample;
                     if (ticks - start[0] < duration) return null;
-                    if (changed[0] == null) throw failed("ASSERTION", "No rotation change in rendered frames");
+                    if (changed[0] == null) throw failed("ASSERTION", "No rotation change in rendered frames: speed "
+                            + first[0].degreesPerSecond() + " -> " + sample.degreesPerSecond()
+                            + " degrees/s, render seconds " + first[0].seconds() + " -> " + sample.seconds()
+                            + ", frames " + first[0].frame() + " -> " + sample.frame());
                     return obj("before", quaternion(first[0].rotation()), "after", quaternion(changed[0].rotation()),
                             "observed_change", true, "model", sample.model(), "frame_before", first[0].frame(),
                             "frame_after", changed[0].frame());
@@ -418,8 +485,24 @@ final class ReferenceClientCommands {
             try (NativeImage image = Screenshot.takeScreenshot(client.getMainRenderTarget())) {
                 image.writeToFile(temp);
                 Files.move(temp, destination);
+                var buffered = javax.imageio.ImageIO.read(destination.toFile());
+                if (buffered == null || buffered.getWidth() != 1280 || buffered.getHeight() != 720)
+                    throw failed("ASSERTION", "Invalid screenshot dimensions or PNG");
+                long count=0, bright=0;
+                double[] sum=new double[3], squares=new double[3];
+                for(int y=108;y<612;y+=2) for(int x=128;x<1152;x+=2) {
+                    int pixel=buffered.getRGB(x,y), r=pixel>>16&255, g=pixel>>8&255, b=pixel&255;
+                    sum[0]+=r;sum[1]+=g;sum[2]+=b; squares[0]+=r*r;squares[1]+=g*g;squares[2]+=b*b;
+                    if(Math.max(r,Math.max(g,b))>=24) bright++;
+                    count++;
+                }
+                double variance=0;
+                for(int i=0;i<3;i++) variance+=Math.max(0,squares[i]/count-Math.pow(sum[i]/count,2));
+                double deviation=Math.sqrt(variance/3), brightFraction=(double)bright/count;
+                if(deviation<2 || brightFraction<.01) throw failed("ASSERTION", "Blank framebuffer: retained " + name + ".png");
                 return obj("path", "screenshots/" + name + ".png", "width", image.getWidth(),
-                        "height", image.getHeight(), "camera", connected() ? view() : null);
+                        "height", image.getHeight(), "camera", connected() ? view() : null,
+                        "pixel_deviation", deviation, "bright_fraction", brightFraction);
             }
         } catch (IOException failure) {
             throw failed("IO", "Could not save screenshot");
@@ -457,7 +540,7 @@ final class ReferenceClientCommands {
     }
     private static double percentile(double[] sorted, double q) { return sorted[(int) Math.ceil(q * sorted.length) - 1]; }
     private static double[] xyz(Vec3 v) { return new double[]{v.x, v.y, v.z}; }
-    private static JsonObject obj(Object... pairs) {
+    static JsonObject obj(Object... pairs) {
         JsonObject o = new JsonObject();
         for (int i = 0; i < pairs.length; i += 2) o.add((String) pairs[i], GSON.toJsonTree(pairs[i + 1]));
         return o;
@@ -466,6 +549,12 @@ final class ReferenceClientCommands {
         JsonElement v = a.get(key);
         if (v == null || !v.isJsonPrimitive() || !v.getAsJsonPrimitive().isString()) throw bad("Expected string " + key);
         return v.getAsString();
+    }
+    private static boolean bool(JsonObject a, String key, boolean fallback) {
+        if (!a.has(key)) return fallback;
+        JsonElement value = a.get(key);
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()) throw bad("Expected boolean " + key);
+        return value.getAsBoolean();
     }
     private static double number(JsonObject a, String key) { return number(a.get(key), key); }
     private static double number(JsonElement v, String key) {

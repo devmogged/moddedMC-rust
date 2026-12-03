@@ -277,7 +277,7 @@ impl Pair {
             Action::Join(name) => self.join(name),
             Action::Bot { name, input } => self.bot(name, input),
             Action::Snapshot { packets, .. } => self.capture(check, last, perturb, *packets),
-            Action::Client(_) | Action::Restart => {
+            Action::Client(_) | Action::Live(_) | Action::Freeze | Action::Restart => {
                 Err("client steps require the client subcommand".into())
             }
         }

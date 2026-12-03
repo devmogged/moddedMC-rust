@@ -470,6 +470,31 @@ fn remember_path_node(history: &mut VecDeque<Point>, point: Point) {
 }
 
 impl Route {
+    // AsyncFlightPathResolver.java:173-187; FlightRoutePolicy.java:8.
+    // Search::finish appends the exact target after the last grid node.
+    fn retarget_endpoint(
+        &mut self,
+        target: Point,
+        mut clear: impl FnMut(Point, Point) -> bool,
+    ) -> bool {
+        let Some(&end) = self.points.back() else {
+            return length_squared(offset(self.anchor, target)) < 1.0e-8;
+        };
+        if length_squared(offset(end, target)) < 1.0e-8 {
+            return true;
+        }
+        let anchor = self
+            .points
+            .len()
+            .checked_sub(2)
+            .map_or(self.anchor, |index| self.points[index]);
+        if length_squared(offset(anchor, target)) > 24.0 * 24.0 || !clear(anchor, target) {
+            return false;
+        }
+        *self.points.back_mut().unwrap() = target;
+        true
+    }
+
     // AsyncFlightPathGeometry.java:24-96 and AsyncFlightPathResolver.java:190-211,
     // 281-300. Recover progress across the next seven segments, then walk along
     // the path instead of cutting across a sharp horizontal corner.
@@ -1329,6 +1354,18 @@ fn route_waypoint(
             air.retry_at = None;
             r.replan = true;
         }
+        if r.search.is_none()
+            && !r.replan
+            && !needs_new_flight_route(at, r.target, target)
+            && let Some(route) = r.route.as_mut()
+            && route.reached
+            && !route.retarget_endpoint(target, |start, end| {
+                crate::flight::corridor_clear(world, body, at, start, end)
+            })
+        {
+            route.reached = false;
+            r.replan = true;
+        }
         let following =
             r.route.is_some() && distance(at, target) > 1.5 * (width * 2.0).sqrt().max(1.0);
         if air.sample(now, at, following) {
@@ -1755,9 +1792,9 @@ fn advance(
                     r.replan = true;
                 } else if route.useful_result(search.origin, search.requested, width) {
                     let mut route = route;
+                    r.replan = moved;
                     if moved {
                         route.reached = false;
-                        r.replan = true;
                     }
                     r.route = Some(route);
                 } else if !r
@@ -1859,6 +1896,34 @@ mod tests {
             safe_direct_air_lookahead([0.0; 3], [30.0, 0.0, 0.0], 6.0, |_| false),
             None
         );
+    }
+
+    #[test]
+    fn flight_endpoint_retargets_from_last_grid_node_only_when_clear() {
+        // AsyncFlightPathResolver.java:173-187; FlightRoutePolicy.java:8.
+        let grid = [10.0, 0.0, 0.0];
+        let mut route = Route {
+            anchor: [0.0; 3],
+            history: VecDeque::new(),
+            points: VecDeque::from([grid, [10.5, 0.0, 0.0]]),
+            reached: true,
+            direct: false,
+        };
+        let first = [11.0, 0.0, 0.0];
+        assert!(route.retarget_endpoint(first, |from, to| from == grid && to == first));
+        assert_eq!(route.points, VecDeque::from([grid, first]));
+        let second = [12.0, 0.0, 0.0];
+        assert!(!route.retarget_endpoint(second, |_, _| false));
+        assert_eq!(route.points.back(), Some(&first));
+        assert!(!route.retarget_endpoint([34.01, 0.0, 0.0], |_, _| true));
+        assert!(route.retarget_endpoint([34.0, 0.0, 0.0], |from, _| from == grid));
+        assert_eq!(route.points.len(), 2);
+        route.points.pop_front();
+        route.anchor = grid;
+        assert!(route.retarget_endpoint(second, |from, to| from == grid && to == second));
+        route.anchor = route.points.pop_front().unwrap();
+        assert!(route.retarget_endpoint(second, |_, _| false));
+        assert!(!route.retarget_endpoint(first, |_, _| true));
     }
 
     #[test]
