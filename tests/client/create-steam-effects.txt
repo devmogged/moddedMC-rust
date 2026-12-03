@@ -43,6 +43,7 @@ client screenshot {"name":"cold-whistle","hide_hud":true}
 
 cmd setblock 4 149 1 minecraft:magma_block
 client-step 12 assert_sound {"id":"create:whistle"}
+client-step 12 assert_particle {"id":"create:steam_jet"}
 client screenshot {"name":"powered-whistle","hide_hud":true}
 client-step 90 wait_ticks {"ticks":90,"timeout_ms":12000}
 client assert_sound {"id":"create:whistle","since_tick":0}
@@ -58,6 +59,7 @@ cmd kinetics -4 153 0 32
 client camera {"pos":[1.5,150,-3.5],"yaw":21.8,"pitch":10}
 client wait_chunks
 client-step 100 assert_sound {"id":"create:steam"}
+client-step 16 assert_particle {"id":"create:steam_jet"}
 cmd kinetics 1 151 2
 expect Speed=-?64
 client screenshot {"name":"running-engine","hide_hud":true}
