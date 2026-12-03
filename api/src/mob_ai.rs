@@ -159,6 +159,7 @@ pub enum MobAiExtension {
     HurtFinal,
     Heal,
     ArmorWear,
+    VanillaTempt,
 }
 
 #[derive(Clone, Copy)]
@@ -294,6 +295,10 @@ impl MobAi {
                 std::mem::offset_of!(abi::MobAiV1, on_armor_wear),
                 "moddedmc:mob_ai.on_armor_wear",
             ),
+            MobAiExtension::VanillaTempt => (
+                std::mem::offset_of!(abi::MobAiV1, add_vanilla_tempt),
+                "moddedmc:mob_ai.add_vanilla_tempt",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -412,6 +417,35 @@ impl MobAi {
         // SAFETY: both output slots are writable for the duration of the call.
         unsafe { ((&raw const (*api).damage_source).read())(&raw mut causing, &raw mut direct) }
             .then_some((causing, direct))
+    }
+
+    /// Add a separate native temptation goal to a vanilla mob type. This does not change breeding food.
+    pub fn add_vanilla_tempt(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        item: &str,
+        priority: u8,
+        speed: f64,
+        can_scare: bool,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_vanilla_tempt))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: registration and both strings are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_vanilla_tempt).read())(
+                reg.reg,
+                s(kind),
+                s(item),
+                priority,
+                speed,
+                can_scare,
+            )
+        })
     }
 
     /// Set the mod's goal handler, once, before adding goals. Needs `moddedmc:entities`.

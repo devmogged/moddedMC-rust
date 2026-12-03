@@ -3,6 +3,7 @@ use super::*;
 use moddedmc_api::{
     Pos,
     fluid_world::{self, FluidCell},
+    services::fluid_handlers,
 };
 use std::collections::{HashSet, VecDeque};
 
@@ -183,8 +184,6 @@ fn adjacent_transfer(
     };
     let max = max_transfer(bag, CONFIG.get().copied().unwrap_or_default());
     let local = inception::ordered(store, id, members, inception::upgrades_enabled());
-    // shortcut: needs host sided fluid-handler enumeration and transactional
-    // transfer for tanks/pipes owned by other mods. Backpacks share one archive.
     // shortcut: needs host player block-interaction permission query.
     for [dx, dy, dz] in DIRECTIONS {
         let target_pos = [
@@ -232,6 +231,172 @@ fn adjacent_transfer(
     false
 }
 
+// Plan a transfer in storage order without changing the authoritative archive.
+fn fluid_trial(
+    store: &Store,
+    routes: &[u64],
+    fluid: &str,
+    amount: u32,
+    input: bool,
+) -> Option<(Store, u32)> {
+    let mut trial = store.clone();
+    let mut remaining = amount;
+    for id in routes {
+        remaining -= tank::transfer_bag(trial.bags.get_mut(id)?, fluid, remaining, input)?;
+        if remaining == 0 {
+            break;
+        }
+    }
+    Some((trial, amount - remaining))
+}
+
+// The host quote is read-only. Debit the source before crediting the receiver,
+// and compensate rejected or partial transfers using the exact original image.
+// shortcut: the v1 external service has no shared crash-durable transaction
+// with the backpack archive; a crash or rejected compensation can lose fluid.
+fn exchange_external(
+    store: &mut Store,
+    routes: &[u64],
+    fluid: &str,
+    limit: u32,
+    input: bool,
+    mut transfer: impl FnMut(u32, bool, bool) -> u32,
+    mut commit: impl FnMut(&Store) -> bool,
+) -> bool {
+    let Some((_, local)) = fluid_trial(store, routes, fluid, limit, input) else {
+        return false;
+    };
+    if local == 0 {
+        return false;
+    }
+    let quoted = transfer(local, !input, true).min(local);
+    if quoted == 0 {
+        return false;
+    }
+    if input {
+        let moved = transfer(quoted, false, false).min(quoted);
+        if moved == 0 {
+            return false;
+        }
+        if let Some((trial, accepted)) = fluid_trial(store, routes, fluid, moved, true)
+            && accepted == moved
+            && commit(&trial)
+        {
+            *store = trial;
+            return true;
+        }
+        if transfer(moved, true, false) != moved {
+            moddedmc_api::error("Backpack pump: external fluid refund failed");
+            return true;
+        }
+        return false;
+    }
+    let Some((reserved, accepted)) = fluid_trial(store, routes, fluid, quoted, false) else {
+        return false;
+    };
+    if accepted != quoted || !commit(&reserved) {
+        return false;
+    }
+    let moved = transfer(quoted, true, false).min(quoted);
+    if moved == quoted {
+        *store = reserved;
+        return true;
+    }
+    if let Some((partial, accepted)) = fluid_trial(store, routes, fluid, moved, false)
+        && accepted == moved
+        && commit(&partial)
+    {
+        *store = partial;
+    } else {
+        *store = reserved;
+        moddedmc_api::error("Backpack pump: local fluid refund failed");
+        return true;
+    }
+    moved > 0
+}
+
+fn external_handlers(
+    world: World<'_>,
+    store: &mut Store,
+    id: u64,
+    members: &[u64],
+    pos: [i32; 3],
+    pump: &Pump,
+    mut commit: impl FnMut(&Store) -> bool,
+) -> bool {
+    if !pump.handlers {
+        return false;
+    }
+    let (Ok(handlers), Some(bag), Some(dimension)) = (
+        fluid_handlers::require(),
+        store.bags.get(&id),
+        world.dimension_id(),
+    ) else {
+        return false;
+    };
+    let max = max_transfer(bag, CONFIG.get().copied().unwrap_or_default());
+    let routes = inception::ordered(store, id, members, inception::upgrades_enabled());
+    for (face, delta) in DIRECTIONS.into_iter().enumerate() {
+        let Some(target) = offset(pos, delta) else {
+            continue;
+        };
+        // Backpacks share the same archive and are handled atomically above.
+        if store
+            .placed
+            .values()
+            .any(|p| p.dimension == dimension && p.position == [target.x, target.y, target.z])
+        {
+            continue;
+        }
+        // Java's adjacent handler path does not pick up free world sources.
+        if fluid_world::require()
+            .ok()
+            .and_then(|f| f.inspect(world, target))
+            .is_some_and(|cell| cell.liquid_block)
+        {
+            continue;
+        }
+        let opposite = (face as u8) ^ 1;
+        let Some(remote) = handlers.tanks(world, target, opposite) else {
+            continue;
+        };
+        let sources: Vec<(String, u32)> = if pump.input {
+            remote.into_iter().map(|t| (t.fluid, t.amount)).collect()
+        } else {
+            routes
+                .iter()
+                .filter_map(|id| store.bags.get(id))
+                .flat_map(|bag| bag.upgrades.iter().flatten())
+                .filter_map(|raw| tank::Tank::decode(raw))
+                .filter_map(|t| Some((t.fluid?, t.amount)))
+                .collect()
+        };
+        for (fluid, amount) in sources {
+            if amount == 0 || !pump.matches(&fluid) {
+                continue;
+            }
+            if exchange_external(
+                store,
+                &routes,
+                &fluid,
+                max.min(amount),
+                pump.input,
+                |amount, insert, simulate| {
+                    if insert {
+                        handlers.insert(world, target, opposite, &fluid, amount, simulate)
+                    } else {
+                        handlers.extract(world, target, opposite, &fluid, amount, simulate)
+                    }
+                },
+                &mut commit,
+            ) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn handler_tick(
     world: World<'_>,
     store: &mut Store,
@@ -271,11 +436,13 @@ fn handler_tick(
                     && loaded_placement(world, placement)
             },
         );
-        let committed = moved && commit(&candidate);
+        let mut committed = moved && commit(&candidate);
         if committed {
             *store = candidate;
-            changed = true;
+        } else if !moved {
+            committed = external_handlers(world, store, id, members, pos, &pump, &mut commit);
         }
+        changed |= committed;
         next.insert(
             key,
             (
@@ -973,7 +1140,7 @@ fn advanced_tick(
                                 && live_placement(world, store, other, placement)
                         },
                     );
-                let committed = moved
+                let mut committed = moved
                     && if let Some((entity, tier)) = carried {
                         PlayerPump::new(world, entity, Some((root, tier)))
                             .is_some_and(|p| p.commit(&trial, &p.snapshot.slots))
@@ -982,6 +1149,18 @@ fn advanced_tick(
                     };
                 if committed {
                     *store = trial;
+                } else if permitted && !moved {
+                    committed =
+                        external_handlers(world, store, id, members, pos, &pump, |candidate| {
+                            if let Some((entity, tier)) = carried {
+                                PlayerPump::new(world, entity, Some((root, tier)))
+                                    .is_some_and(|p| p.commit(candidate, &p.snapshot.slots))
+                            } else {
+                                write(world, candidate)
+                            }
+                        });
+                }
+                if committed {
                     changed = true;
                     HANDLER_COOLDOWN
                 } else if last_hand.is_some_and(|at| at.saturating_add(30) > now) {
@@ -1028,7 +1207,7 @@ pub(super) fn tick(
     let mut expected = before.clone();
     let members = inception::held_members(&store, id, &snapshot);
     let mut moved = false;
-    for upgrade in inception::upgrade_bags(&members) {
+    for upgrade in inception::upgrade_bags(&members).filter(|_| entity.may_build()) {
         moved |= handler_tick(
             world,
             &mut store,
@@ -1077,6 +1256,65 @@ pub(super) fn tick(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn external_pump_accounts_for_partial_acceptance_and_refunds() {
+        let mut store = Store::default();
+        let mut bag = Bag::new(0);
+        let raw = marker(tank::ID).unwrap();
+        let mut tank = tank::Tank::default();
+        assert_eq!(tank.insert("test:oil", 1000, 12000), 1000);
+        bag.upgrades[0] = tank.encode(&raw);
+        store.bags.insert(1, bag);
+        let mut durable = store.clone();
+        let mut remote = 0;
+        let amount = |s: &Store| {
+            tank::Tank::decode(s.bags[&1].upgrades[0].as_deref().unwrap())
+                .unwrap()
+                .amount
+        };
+        assert!(exchange_external(
+            &mut store,
+            &[1],
+            "test:oil",
+            1000,
+            false,
+            |amount, insert, simulate| {
+                assert!(insert);
+                if simulate {
+                    amount
+                } else {
+                    let accepted = amount.min(333);
+                    remote += accepted;
+                    accepted
+                }
+            },
+            |trial| {
+                durable = trial.clone();
+                true
+            },
+        ));
+        assert_eq!((amount(&store), amount(&durable), remote), (667, 667, 333));
+        assert!(!exchange_external(
+            &mut store,
+            &[1],
+            "test:oil",
+            333,
+            true,
+            |amount, insert, simulate| {
+                if simulate {
+                    return amount.min(remote);
+                }
+                if insert {
+                    remote += amount;
+                } else {
+                    remote -= amount;
+                }
+                amount
+            },
+            |_| false,
+        ));
+        assert_eq!((amount(&store), remote), (667, 333));
+    }
     #[test]
     fn basic_pump_uses_only_adjacent_loaded_handlers_in_direction_order() {
         let mut store = Store::default();

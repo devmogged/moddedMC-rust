@@ -95,12 +95,15 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     on_random_tick,
     set_block_material,
     trigger_bred_animals,
+    set_beacon_color,
+    on_native_block_loot,
     on_neighbor_shape,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
     add_item,
     item_durability,
+    crafting_remainder,
 };
 pub static ITEM_DEFAULTS: abi::ItemDefaultsV1Block = abi::ItemDefaultsV1Block {
     base: abi::ItemDefaultsV1 {
@@ -208,7 +211,149 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     mob_explosion_from,
     bonemeal,
     has_structure_piece_at,
+    set_biome_section,
+    safe_landing_y,
 };
+
+fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
+    use pumpkin_world::chunk::palette::BiomePalette;
+    let mut palette = BiomePalette::Homogeneous(ids[0]);
+    for (index, &id) in ids.iter().enumerate() {
+        palette.set(index % 4, index / 16, index / 4 % 4, id);
+    }
+    palette
+}
+
+fn replace_section_biomes(
+    sections: &pumpkin_world::chunk::ChunkSections,
+    y: i32,
+    ids: &[u8; 64],
+) -> bool {
+    let mut palettes = sections
+        .biome_sections
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(last) = palettes.len().checked_sub(1) else {
+        return false;
+    };
+    let index = (i64::from(y) - i64::from(sections.min_y))
+        .div_euclid(16)
+        .clamp(0, last as i64) as usize;
+    palettes[index] = biome_palette(ids);
+    true
+}
+
+fn send_biome_sections(
+    world: &World,
+    chunk: &pumpkin_world::chunk::ChunkData,
+) -> Result<(), pumpkin_protocol::ser::WritingError> {
+    use pumpkin_protocol::{
+        java::client::play::{CChunksBiomes, ChunkBiomeEntry},
+        ser::NetworkWriteExt,
+    };
+    use pumpkin_world::chunk::palette::NetworkPalette;
+    let mut payload = Vec::new();
+    {
+        let sections = chunk
+            .section
+            .biome_sections
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for section in sections.iter() {
+            let network = section.convert_network();
+            payload.write_u8(network.bits_per_entry)?;
+            match network.palette {
+                NetworkPalette::Single(id) => payload.write_var_int(&i32::from(id).into())?,
+                NetworkPalette::Indirect(ids) => {
+                    payload.write_var_int(&(ids.len() as i32).into())?;
+                    for id in ids {
+                        payload.write_var_int(&i32::from(id).into())?;
+                    }
+                }
+                NetworkPalette::Direct => {}
+            }
+            for word in network.packed_data {
+                payload.write_i64_be(word)?;
+            }
+        }
+    }
+    let entries = [ChunkBiomeEntry {
+        chunk_x: chunk.x,
+        chunk_z: chunk.z,
+        data: &payload,
+    }];
+    world.broadcast_to_chunk(
+        BlockPos::new(chunk.x * 16, 0, chunk.z * 16).chunk_position(),
+        &CChunksBiomes::new(&entries),
+    );
+    Ok(())
+}
+
+unsafe extern "C" fn set_biome_section(
+    raw: WorldRef,
+    pos: Pos,
+    ids: *const Str,
+    count: usize,
+) -> bool {
+    use pumpkin_data::biome::Biome;
+    if count != 64 || ids.is_null() {
+        return false;
+    }
+    // SAFETY: the world and identifier array are borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    // SAFETY: the caller provides count readable identifiers for this call.
+    let names = unsafe { std::slice::from_raw_parts(ids, count) };
+    let mut values = [0; 64];
+    for (value, name) in values.iter_mut().zip(names) {
+        // SAFETY: identifier bytes are borrowed for the duration of the call.
+        let Some(biome) = Biome::from_name(unsafe { name.str() }) else {
+            return false;
+        };
+        *value = biome.id;
+    }
+    let Some(chunk) = world
+        .level
+        .loaded_chunks
+        .get(&block_pos(pos).chunk_position())
+        .map(|chunk| Arc::clone(chunk.value()))
+    else {
+        return false;
+    };
+    if !replace_section_biomes(&chunk.section, pos.y, &values) {
+        return false;
+    }
+    chunk.dirty.store(true, Ordering::Relaxed);
+    if let Err(error) = send_biome_sections(world, &chunk) {
+        tracing::warn!("Failed to send biome section update: {error}");
+    }
+    true
+}
+
+#[test]
+fn biome_section_replacement_preserves_other_sections_and_cell_order() {
+    use pumpkin_world::chunk::ChunkSections;
+    let sections = ChunkSections::new(3, -64);
+    let ids = std::array::from_fn(|i| (i % 7 + 1) as u8);
+    assert!(replace_section_biomes(&sections, -47, &ids));
+    for (i, &id) in ids.iter().enumerate() {
+        assert_eq!(
+            sections.get_noise_biome(1, i % 4, i / 16, i / 4 % 4),
+            Some(id)
+        );
+        assert_eq!(
+            sections.get_noise_biome(0, i % 4, i / 16, i / 4 % 4),
+            Some(0)
+        );
+        assert_eq!(
+            sections.get_noise_biome(2, i % 4, i / 16, i / 4 % 4),
+            Some(0)
+        );
+    }
+    assert!(replace_section_biomes(&sections, -100, &[9; 64]));
+    assert_eq!(sections.get_noise_biome(0, 3, 3, 3), Some(9));
+}
 
 unsafe extern "C" fn has_structure_piece_at(raw: WorldRef, pos: Pos) -> i32 {
     use pumpkin_data::structures::StructureKeys;
@@ -754,6 +899,176 @@ unsafe extern "C" fn surface_height(raw: WorldRef, x: i32, z: i32, heightmap: u8
     world.get_heightmap_height(kind, x, z) + 1
 }
 
+// At most one outstanding locator chunk fetch across the host. A timed-out
+// caller does not cancel Pumpkin's fetch: it must finish to release its ticket.
+static LANDING_FETCH: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+
+fn landing_hazard(id: BlockStateId) -> bool {
+    matches!(
+        id.to_block().id,
+        BlockId::FIRE
+            | BlockId::SOUL_FIRE
+            | BlockId::MAGMA_BLOCK
+            | BlockId::CAMPFIRE
+            | BlockId::SOUL_CAMPFIRE
+            | BlockId::CACTUS
+            | BlockId::SWEET_BERRY_BUSH
+            | BlockId::WITHER_ROSE
+            | BlockId::POWDER_SNOW
+            | BlockId::POINTED_DRIPSTONE
+            | BlockId::NETHER_PORTAL
+            | BlockId::END_PORTAL
+            | BlockId::END_GATEWAY
+            | BlockId::VOID_AIR
+    ) || Fluid::of_block_state(id).id != Fluid::EMPTY.id
+}
+
+fn landing_column(
+    bottom: i32,
+    top: i32,
+    surface: i32,
+    state_at: impl Fn(i32) -> Option<BlockStateId>,
+) -> Option<i32> {
+    let free = |id: BlockStateId| {
+        !landing_hazard(id)
+            && BlockState::from_id(id)
+                .get_block_collision_shapes()
+                .next()
+                .is_none()
+    };
+    // Both feet and head must be inside build height, with support below.
+    let first = bottom.checked_add(1)?;
+    let last = top.checked_sub(1)?.min(surface.saturating_add(1));
+    for y in (first..=last).rev() {
+        let (Some(support), Some(feet), Some(head)) =
+            (state_at(y - 1), state_at(y), state_at(y + 1))
+        else {
+            return None;
+        };
+        if !landing_hazard(support)
+            && BlockState::from_id(support).is_side_solid(BlockDirection::Up)
+            && free(feet)
+            && free(head)
+        {
+            return Some(y);
+        }
+    }
+    None
+}
+
+unsafe extern "C" fn safe_landing_y(raw: WorldRef, x: i32, z: i32) -> i32 {
+    use pumpkin_world::{chunk::ChunkHeightmapType, level::SyncChunk};
+
+    // SAFETY: the caller borrows the world for the duration of this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return i32::MIN;
+    };
+    let pos = BlockPos::new(x, 0, z);
+    if !World::is_valid_horizontally(pos)
+        || !lock(&world.worldborder).is_within_bounds(f64::from(x) + 0.5, f64::from(z) + 0.5, -0.3)
+    {
+        return i32::MIN;
+    }
+    let bottom = world.get_bottom_y();
+    let top = world.get_top_y();
+    let chunk_pos = pos.chunk_position();
+    let scan = move |chunk: &SyncChunk| {
+        let surface = lock(&chunk.heightmap).get(ChunkHeightmapType::WorldSurface, x, z, bottom);
+        landing_column(bottom, top, surface, |y| {
+            chunk.section.get_block_absolute_y(
+                x.rem_euclid(16) as usize,
+                y,
+                z.rem_euclid(16) as usize,
+            )
+        })
+    };
+    if let Some(y) = world.level.read_chunk_sync(&chunk_pos, scan) {
+        return y.unwrap_or(i32::MIN);
+    }
+    let (Some(server), Ok(permit)) = (world.server.upgrade(), LANDING_FETCH.try_acquire()) else {
+        return i32::MIN;
+    };
+    let level = world.level.clone();
+    let (send, receive) = std::sync::mpsc::sync_channel(1);
+    // Do not cancel get_or_fetch_chunk on timeout: its native force ticket is
+    // released after the fetch completes. The permit caps outstanding work.
+    drop(server.runtime.spawn(async move {
+        let y = level.get_or_fetch_chunk(chunk_pos, scan).await;
+        let _ = send.send(y);
+        drop(permit);
+    }));
+    receive
+        .recv_timeout(std::time::Duration::from_secs(1))
+        .ok()
+        .flatten()
+        .unwrap_or(i32::MIN)
+}
+
+#[cfg(test)]
+mod landing_tests {
+    use super::*;
+
+    fn column(blocks: &[&Block], surface: i32) -> Option<i32> {
+        landing_column(0, blocks.len() as i32 - 1, surface, |y| {
+            blocks.get(y as usize).map(|block| block.default_state.id)
+        })
+    }
+
+    #[test]
+    fn finds_highest_supported_standing_position() {
+        assert_eq!(
+            column(
+                &[
+                    &Block::STONE,
+                    &Block::AIR,
+                    &Block::AIR,
+                    &Block::STONE,
+                    &Block::AIR,
+                    &Block::AIR
+                ],
+                3
+            ),
+            Some(4)
+        );
+        assert_eq!(column(&[&Block::AIR; 5], 0), None);
+        assert_eq!(column(&[&Block::STONE, &Block::AIR], 0), None);
+    }
+
+    #[test]
+    fn rejects_lava_and_fire() {
+        assert_eq!(column(&[&Block::LAVA; 5], 4), None);
+        assert_eq!(
+            column(&[&Block::STONE, &Block::FIRE, &Block::AIR, &Block::AIR], 1),
+            None
+        );
+        assert_eq!(
+            column(&[&Block::MAGMA_BLOCK, &Block::AIR, &Block::AIR], 0),
+            None
+        );
+    }
+
+    #[test]
+    fn rejects_fluid_surface_and_submerged_support() {
+        assert_eq!(
+            column(
+                &[
+                    &Block::STONE,
+                    &Block::WATER,
+                    &Block::WATER,
+                    &Block::AIR,
+                    &Block::AIR
+                ],
+                2
+            ),
+            None
+        );
+        assert_eq!(
+            column(&[&Block::STONE, &Block::AIR, &Block::WATER, &Block::AIR], 2),
+            None
+        );
+    }
+}
+
 unsafe extern "C" fn can_see_sky(raw: WorldRef, pos: Pos) -> bool {
     // SAFETY: the world is borrowed for this call.
     unsafe { world(raw) }.is_some_and(|world| world.can_see_sky(&block_pos(pos)))
@@ -825,6 +1140,7 @@ pub struct ItemRegistration {
     bucket_mob: Option<String>,
     egg_mob: Option<String>,
     arrow: Option<ArrowRegistration>,
+    crafting_remainder: Option<String>,
 }
 
 struct ArrowRegistration {
@@ -878,12 +1194,14 @@ struct Runtime {
     overlays: HashMap<u32, content_pack::OverlayModel>,
     ticks: BTreeMap<usize, abi::ContentTick>,
     replaced: BTreeMap<usize, abi::ContentReplaced>,
+    native_block_loot: BTreeMap<usize, abi::NativeBlockLoot>,
     neighbor_shapes: BTreeMap<usize, abi::ContentNeighborShape>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     item_use: BTreeMap<usize, abi::ItemUseFn>,
     vanilla_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
+    bonemeal: BTreeMap<usize, abi::BonemealFn>,
     use_item: BTreeMap<usize, abi::UseItemFn>,
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
     player_block_permission: BTreeMap<usize, abi::PlayerBlockPermissionFn>,
@@ -903,12 +1221,14 @@ pub struct Hooks {
     pub tick: Option<abi::ContentTick>,
     pub protected_break: Option<abi::ProtectedBreakFn>,
     pub replaced: Option<abi::ContentReplaced>,
+    pub native_block_loot: Option<abi::NativeBlockLoot>,
     pub neighbor_shape: Option<abi::ContentNeighborShape>,
     pub entity_inside: Option<abi::EntityInside>,
     pub use_on_block: Option<abi::UseOnBlockFn>,
     pub pre_use_on_block: Option<abi::UseOnBlockFn>,
     pub item_use: Option<abi::ItemUseFn>,
     pub vanilla_use_on_block: Option<abi::UseOnBlockFn>,
+    pub bonemeal: Option<abi::BonemealFn>,
     pub use_item: Option<abi::UseItemFn>,
     pub player_placed: Option<abi::PlayerPlacedFn>,
     pub player_block_permission: Option<abi::PlayerBlockPermissionFn>,
@@ -927,12 +1247,14 @@ struct Pending {
     items: Vec<(usize, ItemRegistration)>,
     ticks: BTreeMap<usize, abi::ContentTick>,
     replaced: BTreeMap<usize, abi::ContentReplaced>,
+    native_block_loot: BTreeMap<usize, abi::NativeBlockLoot>,
     neighbor_shapes: BTreeMap<usize, abi::ContentNeighborShape>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     item_use: BTreeMap<usize, abi::ItemUseFn>,
     vanilla_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
+    bonemeal: BTreeMap<usize, abi::BonemealFn>,
     use_item: BTreeMap<usize, abi::UseItemFn>,
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
     player_block_permission: BTreeMap<usize, abi::PlayerBlockPermissionFn>,
@@ -949,12 +1271,14 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     items: Vec::new(),
     ticks: BTreeMap::new(),
     replaced: BTreeMap::new(),
+    native_block_loot: BTreeMap::new(),
     neighbor_shapes: BTreeMap::new(),
     entity_inside: BTreeMap::new(),
     use_on_block: BTreeMap::new(),
     pre_use_on_block: BTreeMap::new(),
     item_use: BTreeMap::new(),
     vanilla_use_on_block: BTreeMap::new(),
+    bonemeal: BTreeMap::new(),
     use_item: BTreeMap::new(),
     player_placed: BTreeMap::new(),
     player_block_permission: BTreeMap::new(),
@@ -1083,6 +1407,16 @@ unsafe fn read_shape(
     Some(shape)
 }
 
+fn block_id_exists(staging: &crate::Staging<'_>, id: &str) -> bool {
+    let pending = lock(&PENDING);
+    staging.blocks.iter().any(|b| b.id == id)
+        || staging.registry.block(id).is_some()
+        || staging.content.iter().any(|b| b.id == id)
+        || staging.content_items.iter().any(|i| i.id == id)
+        || pending.blocks.iter().any(|(_, b)| b.id == id)
+        || pending.items.iter().any(|(_, i)| i.id == id)
+}
+
 #[allow(clippy::too_many_lines)]
 unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition) -> i32 {
     // SAFETY: the host owns staging and the definition is borrowed by the registration call.
@@ -1111,13 +1445,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
     {
         return code::INVALID_DEFINITION;
     }
-    if staging.blocks.iter().any(|b| b.id == id)
-        || staging.registry.block(id).is_some()
-        || staging.content.iter().any(|b| b.id == id)
-        || staging.content_items.iter().any(|i| i.id == id)
-        || lock(&PENDING).blocks.iter().any(|(_, b)| b.id == id)
-        || lock(&PENDING).items.iter().any(|(_, i)| i.id == id)
-    {
+    if block_id_exists(staging, id) {
         return code::DUPLICATE_ID;
     }
     let mut registered: Vec<RegisteredState> = Vec::with_capacity(states.len());
@@ -1169,6 +1497,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
                 trapdoor: false,
                 wall: None,
                 pane: false,
+                beacon_color: None,
             },
         });
     }
@@ -1589,6 +1918,43 @@ unsafe extern "C" fn set_block_material(
     code::OK
 }
 
+unsafe extern "C" fn set_beacon_color(reg: Reg, id: Str, rgb: u32) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the id is borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    register_beacon_color(&mut staging.content, id, rgb)
+}
+
+fn register_beacon_color(blocks: &mut [Registration], id: &str, rgb: u32) -> i32 {
+    if rgb > 0xFF_FFFF {
+        return code::INVALID_DEFINITION;
+    }
+    let all = !id.contains('[');
+    let Some((name, props)) = selector(id) else {
+        return code::INVALID_DEFINITION;
+    };
+    let Some(block) = blocks.iter_mut().find(|block| block.id == name) else {
+        return code::INVALID_DEFINITION;
+    };
+    let matches = |state: &RegisteredState| all || state.properties == props;
+    if !block.states.iter().any(matches) {
+        return code::INVALID_DEFINITION;
+    }
+    if block
+        .states
+        .iter()
+        .any(|state| matches(state) && state.visual.beacon_color.is_some())
+    {
+        return code::DUPLICATE_ID;
+    }
+    for state in block.states.iter_mut().filter(|state| matches(state)) {
+        state.visual.beacon_color = Some(rgb);
+    }
+    code::OK
+}
+
 unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) -> i32 {
     // SAFETY: the host owns staging and the definition is borrowed by the registration call.
     let (staging, Some(def)) = (unsafe { (native::staging(reg), def.as_ref()) }) else {
@@ -1635,6 +2001,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         bucket_mob: None,
         egg_mob: None,
         arrow: None,
+        crafting_remainder: None,
     });
     code::OK
 }
@@ -1663,6 +2030,25 @@ unsafe extern "C" fn item_durability(reg: Reg, item: Str, max_damage: u16) -> i3
         return code::DUPLICATE_ID;
     }
     definition.max_damage = Some(max_damage);
+    code::OK
+}
+
+unsafe extern "C" fn crafting_remainder(reg: Reg, item: Str, remainder: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registration and identifiers are borrowed for this call.
+    let (staging, item, remainder) = unsafe { (native::staging(reg), item.str(), remainder.str()) };
+    if !remainder.contains(':') || !known_item(staging, remainder) {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(definition) = staging.content_items.iter_mut().find(|i| i.id == item) else {
+        return code::INVALID_DEFINITION;
+    };
+    if definition.crafting_remainder.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    definition.crafting_remainder = Some(remainder.into());
     code::OK
 }
 
@@ -2047,6 +2433,21 @@ unsafe extern "C" fn on_replaced(reg: Reg, callback: abi::ContentReplaced) -> i3
     code::OK
 }
 
+unsafe extern "C" fn on_native_block_loot(reg: Reg, callback: abi::NativeBlockLoot) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration is live for the call.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .native_block_loot;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
 unsafe extern "C" fn on_neighbor_shape(reg: Reg, callback: abi::ContentNeighborShape) -> i32 {
     if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
@@ -2102,6 +2503,9 @@ pub fn register(
     if let Some(callback) = hooks.replaced {
         pending.replaced.insert(owner, callback);
     }
+    if let Some(callback) = hooks.native_block_loot {
+        pending.native_block_loot.insert(owner, callback);
+    }
     if let Some(callback) = hooks.neighbor_shape {
         pending.neighbor_shapes.insert(owner, callback);
     }
@@ -2131,6 +2535,9 @@ pub fn register(
     }
     if let Some(callback) = hooks.vanilla_use_on_block {
         pending.vanilla_use_on_block.insert(owner, callback);
+    }
+    if let Some(callback) = hooks.bonemeal {
+        pending.bonemeal.insert(owner, callback);
     }
     if let Some(callback) = hooks.use_block {
         pending.use_block.insert(owner, callback);
@@ -2192,6 +2599,7 @@ fn split_items(
                             )) as Box<dyn DataComponentImpl>,
                         )]
                     }),
+                    crafting_remainder: item.crafting_remainder,
                 },
                 content_pack::ItemAssets {
                     id: item.id,
@@ -2321,13 +2729,18 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let mut straight_carriers = crate::content_stairs::STRAIGHT_CARRIERS.into_iter();
     let mut corner_carriers = crate::content_stairs::corner_carriers();
     let mut assigned = HashMap::new();
+    let mut beacon_carriers = HashMap::new();
     let mut definitions = Vec::with_capacity(blocks.len());
     let mut order: Vec<_> = (0..blocks.len()).collect();
-    // Keep the assigned carriers for existing content. The roof cubes can supply
+    // Reserve distinct carriers for tinted states first. The roof cubes can supply
     // their carrier to a double slab with the same model.
     order.sort_by_key(|&index| {
         let block = &blocks[index].1;
         (
+            block
+                .states
+                .iter()
+                .all(|state| state.visual.beacon_color.is_none()),
             block.copper_stage.is_some(),
             block.copper_stage.is_some() && block.states.len() > 1,
         )
@@ -2394,6 +2807,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 visual.rotating_model.is_empty(),
                 visual.x.rem_euclid(360),
                 visual.y.rem_euclid(360),
+                visual.beacon_color,
             );
             let (carrier, replacement) = if let Some(carrier) = ladder_carrier {
                 crate::content_ladders::allocate(state.physical.id, carrier)
@@ -2459,6 +2873,11 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                     }
                 }
             };
+            let visual = &state.visual;
+            if visual.beacon_color.is_some() && carrier == replacement {
+                return Err(io::Error::other("beacon color requires a reserved carrier"));
+            }
+            check_beacon_carrier(&mut beacon_carriers, carrier, visual.beacon_color)?;
             states.push(StateDefinition {
                 properties: state.properties.clone(),
                 physical: state.physical,
@@ -2489,6 +2908,19 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         );
     }
     Ok(definitions)
+}
+
+fn check_beacon_carrier(
+    colors: &mut HashMap<BlockStateId, Option<u32>>,
+    carrier: BlockStateId,
+    color: Option<u32>,
+) -> io::Result<()> {
+    if *colors.entry(carrier).or_insert(color) != color {
+        return Err(io::Error::other(
+            "custom beacon colors exceed distinct carrier slots",
+        ));
+    }
+    Ok(())
 }
 
 fn open_registry(
@@ -2580,12 +3012,14 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         mut items,
         ticks,
         replaced,
+        native_block_loot,
         neighbor_shapes,
         entity_inside,
         use_on_block,
         pre_use_on_block,
         item_use,
         vanilla_use_on_block,
+        bonemeal,
         use_item,
         player_placed,
         player_block_permission,
@@ -2635,12 +3069,14 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         overlays: HashMap::new(),
         ticks,
         replaced,
+        native_block_loot,
         neighbor_shapes,
         entity_inside,
         use_on_block,
         pre_use_on_block,
         item_use,
         vanilla_use_on_block,
+        bonemeal,
         use_item,
         player_placed,
         player_block_permission,
@@ -2708,6 +3144,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
 
 fn install_runtime(runtime: Runtime) -> io::Result<()> {
     let has_conversion = !runtime.conversion.is_empty();
+    let has_native_block_loot = !runtime.native_block_loot.is_empty();
     if RUNTIME.set(runtime).is_err()
         || !install_content_behaviour(Arc::new(Behaviour))
         || !crate::interaction::install()
@@ -2720,11 +3157,103 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
         || !crate::mobs::install_breeding()
         || !crate::mobs::install_egg_laying()
         || (has_conversion && !container_conversion::install(propose_container_conversion))
+        || (has_native_block_loot
+            && !pumpkin_core::block::install_block_loot_transform(transform_native_block_loot))
         || !engine::observe(observe)
     {
         return Err(io::Error::other("content hooks already installed"));
     }
     Ok(())
+}
+
+fn transform_native_block_loot(
+    world: &World,
+    position: BlockPos,
+    state: BlockStateId,
+    entity: Option<&NbtCompound>,
+    stacks: Vec<ItemStack>,
+) -> Vec<ItemStack> {
+    let Some(runtime) = RUNTIME.get() else {
+        return stacks;
+    };
+    let entity = entity.map(|saved| Nbt::from(saved.clone()).write_canonical());
+    if entity
+        .as_ref()
+        .is_some_and(|bytes| bytes.len() > abi::MAX_BLOCK_ENTITY_BYTES)
+    {
+        return stacks;
+    }
+    let entity = entity.as_deref().unwrap_or_default();
+    stacks
+        .into_iter()
+        .filter_map(|stack| {
+            transform_native_stack(
+                ptr::from_ref(world).cast(),
+                abi_pos(position),
+                state.as_u32(),
+                entity,
+                stack,
+                runtime.native_block_loot.values().copied(),
+            )
+        })
+        .collect()
+}
+
+fn transform_native_stack(
+    world: WorldRef,
+    position: Pos,
+    state: u32,
+    entity: &[u8],
+    mut stack: ItemStack,
+    callbacks: impl IntoIterator<Item = abi::NativeBlockLoot>,
+) -> Option<ItemStack> {
+    for callback in callbacks {
+        let Some(saved) = stack.to_nbt() else {
+            break;
+        };
+        let bytes = Nbt::from(saved).write_canonical();
+        if bytes.len() > abi::MAX_STACK_BYTES {
+            break;
+        }
+        let mut replacement: Result<Option<ItemStack>, ()> = Ok(None);
+        let sink = Sink {
+            ctx: ptr::from_mut(&mut replacement).cast(),
+            put: collect_native_stack,
+        };
+        // SAFETY: all inputs and the output sink are borrowed synchronously.
+        match unsafe {
+            callback(
+                world,
+                position,
+                state,
+                Str::new(entity),
+                Str::new(&bytes),
+                sink,
+            )
+        } {
+            1 => {
+                if let Ok(Some(item)) = replacement {
+                    stack = item;
+                }
+            }
+            2 => return None,
+            _ => {}
+        }
+    }
+    Some(stack)
+}
+
+unsafe extern "C" fn collect_native_stack(ctx: *mut c_void, key: u64, bytes: Str) {
+    // SAFETY: the callback's sink points to the live result slot.
+    let output = unsafe { &mut *ctx.cast::<Result<Option<ItemStack>, ()>>() };
+    if key != 0 || !matches!(output, Ok(None)) {
+        *output = Err(());
+        return;
+    }
+    *output = crate::stacks::read_stack(bytes)
+        .filter(|stack| !stack.is_empty() && stack.item_count <= stack.get_max_stack_size())
+        .map(Some)
+        .ok_or(());
 }
 
 pub static CONTAINER_CONVERSION: abi::ContainerConversionV1 = abi::ContainerConversionV1 {
@@ -4561,19 +5090,34 @@ unsafe extern "C" fn can_survive(raw: WorldRef, pos: Pos, state: u32) -> i32 {
     if world.get_block_state_id_if_loaded(&pos).is_none() {
         return -1;
     }
-    // Pumpkin's `can_place_at` with a world is vanilla `canSurvive`; neighbour updates call it.
-    let survives = world.block_registry.can_place_at(
-        None,
+    i32::from(candidate_survives(
+        &world.block_registry,
         Some(world),
         world,
+        &pos,
+        id,
+    ))
+}
+
+/// Dispatch the proposed state, not the state currently occupying the target.
+fn candidate_survives(
+    registry: &pumpkin_core::block::registry::BlockRegistry,
+    world: Option<&World>,
+    accessor: &dyn pumpkin_world::world::BlockAccessor,
+    pos: &BlockPos,
+    id: BlockStateId,
+) -> bool {
+    registry.can_place_at(
+        None,
+        world,
+        accessor,
         None,
         Block::from_state_id(id),
         BlockState::from_id(id),
-        &pos,
+        pos,
         None,
         None,
-    );
-    i32::from(survives)
+    )
 }
 
 unsafe extern "C" fn block_item(state: u32, out: Sink) -> bool {
@@ -4705,6 +5249,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     water_contact: entity_water_contact,
     on_item_loss: crate::entities::on_item_loss,
     player_activity: crate::entities::player_activity,
+    on_item_explosion_immunity: crate::entities::on_item_explosion_immunity,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -5123,6 +5668,58 @@ pub unsafe extern "C" fn on_vanilla_use_on_block(reg: Reg, callback: abi::UseOnB
     code::OK
 }
 
+pub unsafe extern "C" fn on_bonemeal(reg: Reg, callback: abi::BonemealFn) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration is live for this call.
+    let slot = &mut unsafe { native::staging(reg) }.content_hooks.bonemeal;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn dispatch_bonemeal(
+    world: &World,
+    actor: Option<&dyn EntityBase>,
+    pos: BlockPos,
+    state: BlockStateId,
+) -> bool {
+    let Some(runtime) = RUNTIME.get() else {
+        return false;
+    };
+    if runtime.bonemeal.is_empty() || content::state(state.as_u32()).is_some() {
+        return false;
+    }
+    dispatch_bonemeal_callbacks(runtime.bonemeal.values().copied(), world, actor, pos, state)
+}
+
+fn dispatch_bonemeal_callbacks(
+    mut callbacks: impl Iterator<Item = abi::BonemealFn>,
+    world: &World,
+    actor: Option<&dyn EntityBase>,
+    pos: BlockPos,
+    state: BlockStateId,
+) -> bool {
+    let _hand = actor
+        .and_then(EntityBase::get_player)
+        .map(crate::interaction::BorrowedHandGuard::item_on_block);
+    let actor = actor
+        .as_ref()
+        .map_or(ptr::null(), |actor| ptr::from_ref(actor).cast());
+    // SAFETY: world and optional actor are borrowed for the synchronous dispatch.
+    callbacks.any(|callback| unsafe {
+        callback(
+            ptr::from_ref(world).cast(),
+            actor,
+            abi_pos(pos),
+            state.as_u32(),
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use moddedmc_api::abi::{Sink, Str};
@@ -5244,6 +5841,549 @@ mod tests {
         world.level.shutdown().await;
         drop(world);
         std::fs::remove_dir_all(folder)
+    }
+
+    #[test]
+    fn native_block_loot_preserves_components_and_changes_count() -> Result<(), &'static str> {
+        use moddedmc_api::abi::{Pos, WorldRef};
+        use pumpkin_data::{
+            data_component_impl::CustomDataImpl, item::Item, item_stack::ItemStack,
+        };
+        use pumpkin_nbt::{Nbt, compound::NbtCompound};
+
+        unsafe extern "C" fn replace(
+            _: WorldRef,
+            pos: Pos,
+            state: u32,
+            entity: Str,
+            stack: Str,
+            out: Sink,
+        ) -> u8 {
+            // SAFETY: input bytes are borrowed for this callback.
+            let (stack, entity) = unsafe { (stack.bytes(), entity.bytes()) };
+            let (Some(mut saved), Some(entity)) = (super::read_nbt(stack), super::read_nbt(entity))
+            else {
+                return 0;
+            };
+            if pos != (Pos { x: 3, y: 64, z: 5 })
+                || state != Block::BARREL.default_state.id.as_u32()
+                || entity.get_numeric_int("energy") != Some(150)
+                || saved.get_numeric_int("count") != Some(1)
+            {
+                return 0;
+            }
+            saved.put_int("count", 3);
+            let bytes = Nbt::from(saved).write_canonical();
+            // SAFETY: the live host sink copies these bytes.
+            unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+            1
+        }
+        unsafe extern "C" fn discard(_: WorldRef, _: Pos, _: u32, _: Str, _: Str, _: Sink) -> u8 {
+            2
+        }
+
+        let mut custom = NbtCompound::new();
+        custom.put_int("stored_energy", 150);
+        let mut stack = ItemStack::new(1, &Item::BARREL);
+        stack.set_data_component(CustomDataImpl::new(custom.clone()));
+        let mut entity = NbtCompound::new();
+        entity.put_int("energy", 150);
+        let entity = Nbt::from(entity).write_canonical();
+        let pos = Pos { x: 3, y: 64, z: 5 };
+        let state = Block::BARREL.default_state.id.as_u32();
+        let result = super::transform_native_stack(
+            std::ptr::null(),
+            pos,
+            state,
+            &entity,
+            stack.clone(),
+            [replace as moddedmc_api::abi::NativeBlockLoot],
+        )
+        .ok_or("replacement missing")?;
+        assert_eq!(result.item_count, 3);
+        assert_eq!(result.item.id, stack.item.id);
+        assert_eq!(
+            result
+                .get_data_component::<CustomDataImpl>()
+                .map(|data| &data.data),
+            Some(&custom)
+        );
+        assert!(
+            super::transform_native_stack(
+                std::ptr::null(),
+                pos,
+                state,
+                &entity,
+                stack,
+                [replace as moddedmc_api::abi::NativeBlockLoot, discard],
+            )
+            .is_none()
+        );
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn creative_break_skips_native_block_loot_callback()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{
+            block::install_block_loot_transform,
+            data::VanillaData,
+            entity::player::Player,
+            net::{ClientPlatform, GameProfile, PlayerConfig, SimulatedPlayerClient},
+            server::Server,
+            world::World,
+        };
+        use pumpkin_data::{BlockStateId, item_stack::ItemStack};
+        use pumpkin_nbt::compound::NbtCompound;
+        use pumpkin_util::{
+            GameMode,
+            math::{position::BlockPos, vector2::Vector2},
+        };
+        use pumpkin_world::{chunk::ChunkData, world::BlockFlags};
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+
+        static TARGET: AtomicUsize = AtomicUsize::new(0);
+        static CALLS: AtomicUsize = AtomicUsize::new(0);
+        fn hook(
+            world: &World,
+            _: BlockPos,
+            _: BlockStateId,
+            _: Option<&NbtCompound>,
+            stacks: Vec<ItemStack>,
+        ) -> Vec<ItemStack> {
+            if std::ptr::from_ref(world) as usize == TARGET.load(Ordering::Relaxed) {
+                CALLS.fetch_add(1, Ordering::Relaxed);
+            }
+            stacks
+        }
+        assert!(install_block_loot_transform(hook));
+        let root = std::env::temp_dir().join(format!("mmc-block-loot-{}", uuid::Uuid::new_v4()));
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                spawn_protection: 0,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        world
+            .level
+            .loaded_chunks
+            .insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
+        TARGET.store(Arc::as_ptr(&world) as usize, Ordering::Relaxed);
+        let player = Arc::new(Player::new(
+            Arc::new(ClientPlatform::SimulatedPlayer(
+                SimulatedPlayerClient::default(),
+            )),
+            GameProfile {
+                id: uuid::Uuid::new_v4(),
+                name: "LootTest".into(),
+                properties: Arc::new(Vec::new()).into(),
+                profile_actions: None,
+            },
+            PlayerConfig::default(),
+            &world,
+            GameMode::Survival,
+        ));
+        let pos = BlockPos::new(3, 64, 3);
+        for mode in [GameMode::Survival, GameMode::Creative] {
+            player.gamemode.store(mode);
+            world.set_block_state(&pos, Block::DIRT.default_state.id, BlockFlags::FORCE_STATE);
+            assert!(player.break_block(&pos));
+            assert_eq!(CALLS.load(Ordering::Relaxed), 1);
+        }
+        TARGET.store(0, Ordering::Relaxed);
+        drop(player);
+        server.shutdown().await;
+        drop(world);
+        drop(server);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "keep the shared world and native use scenarios together"
+    )]
+    async fn bonemeal_player_and_dispenser_consume_only_when_handled_or_grown()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use moddedmc_api::abi::{BonemealFn, EntityRef, Pos, WorldRef};
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{
+            block::registry::BlockActionResult,
+            data::VanillaData,
+            entity::{EntityBase, player::Player},
+            item::{
+                ItemBehaviour,
+                items::bone_meal::{BoneMealItem, install_bonemeal_hook},
+            },
+            net::{ClientPlatform, GameProfile, PlayerConfig, SimulatedPlayerClient},
+            server::Server,
+            world::World,
+        };
+        use pumpkin_data::{BlockDirection, BlockStateId, item::Item, item_stack::ItemStack};
+        use pumpkin_util::{
+            GameMode,
+            math::{position::BlockPos, vector2::Vector2, vector3::Vector3},
+        };
+        use pumpkin_world::{chunk::ChunkData, world::BlockFlags};
+        use std::sync::Arc;
+
+        unsafe extern "C" fn pass(_: WorldRef, _: EntityRef, _: Pos, _: u32) -> bool {
+            false
+        }
+        unsafe extern "C" fn handle(
+            world: WorldRef,
+            actor: EntityRef,
+            pos: Pos,
+            state: u32,
+        ) -> bool {
+            // SAFETY: the host borrows the live world for this callback.
+            let Some(world) = (unsafe { super::world(world) }) else {
+                return false;
+            };
+            // SAFETY: the host borrows the optional actor for this callback.
+            let actor = unsafe { super::entity(actor) };
+            if world.get_block_state_id(&super::block_pos(pos)).as_u32() != state {
+                return false;
+            }
+            match pos.x {
+                2 => {
+                    actor.and_then(EntityBase::get_player).is_some()
+                        && state == Block::STONE.default_state.id.as_u32()
+                }
+                3 => actor.is_none() && state == Block::STONE.default_state.id.as_u32(),
+                6 => actor.is_none() && state == Block::WHEAT.default_state.id.as_u32(),
+                _ => false,
+            }
+        }
+        fn hook(
+            world: &World,
+            actor: Option<&dyn EntityBase>,
+            pos: BlockPos,
+            state: BlockStateId,
+        ) -> bool {
+            let callbacks: [BonemealFn; 2] = [pass, handle];
+            super::dispatch_bonemeal_callbacks(callbacks.into_iter(), world, actor, pos, state)
+        }
+        assert!(install_bonemeal_hook(hook));
+
+        let root = std::env::temp_dir().join(format!("mmc-bonemeal-{}", uuid::Uuid::new_v4()));
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        world
+            .level
+            .loaded_chunks
+            .insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
+        let player = Player::new(
+            Arc::new(ClientPlatform::SimulatedPlayer(
+                SimulatedPlayerClient::default(),
+            )),
+            GameProfile {
+                id: uuid::Uuid::new_v4(),
+                name: "BonemealTest".into(),
+                properties: Arc::new(Vec::new()).into(),
+                profile_actions: None,
+            },
+            PlayerConfig::default(),
+            &world,
+            GameMode::Survival,
+        );
+        for x in [2, 3, 4] {
+            world.set_block_state(
+                &BlockPos::new(x, 64, 3),
+                Block::STONE.default_state.id,
+                BlockFlags::FORCE_STATE,
+            );
+        }
+        let player_target = BlockPos::new(2, 64, 3);
+        for (mode, expected) in [(GameMode::Survival, 1), (GameMode::Creative, 2)] {
+            player.gamemode.store(mode);
+            let mut stack = ItemStack::new(2, &Item::BONE_MEAL);
+            assert!(matches!(
+                BoneMealItem.use_on_block(
+                    &mut stack,
+                    &player,
+                    player_target,
+                    BlockDirection::Up,
+                    Vector3::new(0.5, 0.5, 0.5),
+                    &Block::STONE,
+                    &server
+                ),
+                BlockActionResult::SuccessServer
+            ));
+            assert_eq!(stack.item_count, expected);
+        }
+        // The dispenser calls this same native primitive with no actor.
+        let mut stack = ItemStack::new(2, &Item::BONE_MEAL);
+        assert!(BoneMealItem::grow_crop(
+            &mut stack,
+            &world,
+            &BlockPos::new(3, 64, 3),
+            None
+        ));
+        assert_eq!(stack.item_count, 1);
+        assert!(!BoneMealItem::grow_crop(
+            &mut stack,
+            &world,
+            &BlockPos::new(4, 64, 3),
+            None
+        ));
+        assert_eq!(stack.item_count, 1);
+        for x in [6, 7] {
+            world.set_block_state(
+                &BlockPos::new(x, 63, 3),
+                Block::FARMLAND.default_state.id,
+                BlockFlags::FORCE_STATE,
+            );
+            world.set_block_state(
+                &BlockPos::new(x, 64, 3),
+                Block::WHEAT.default_state.id,
+                BlockFlags::FORCE_STATE,
+            );
+        }
+        let mut stack = ItemStack::new(2, &Item::BONE_MEAL);
+        for (x, should_grow) in [(6, false), (7, true)] {
+            let pos = BlockPos::new(x, 64, 3);
+            assert!(BoneMealItem::grow_crop(&mut stack, &world, &pos, None));
+            assert_eq!(
+                world.get_block_state_id(&pos) != Block::WHEAT.default_state.id,
+                should_grow
+            );
+        }
+        assert_eq!(stack.item_count, 0);
+        drop(player);
+        server.shutdown().await;
+        drop(world);
+        drop(server);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    fn native_survival_checks_candidate_before_placement() {
+        use pumpkin_core::block::registry::default_registry;
+        use pumpkin_data::{BlockState, BlockStateId};
+        use pumpkin_util::math::position::BlockPos;
+        use pumpkin_world::world::BlockAccessor;
+
+        struct Support {
+            pos: BlockPos,
+            block: &'static Block,
+        }
+        impl BlockAccessor for Support {
+            fn get_block(&self, pos: &BlockPos) -> &'static Block {
+                if *pos == self.pos {
+                    self.block
+                } else {
+                    &Block::AIR
+                }
+            }
+            fn get_block_state(&self, pos: &BlockPos) -> &'static BlockState {
+                self.get_block(pos).default_state
+            }
+            fn get_block_state_id(&self, pos: &BlockPos) -> BlockStateId {
+                self.get_block_state(pos).id
+            }
+            fn get_block_and_state(&self, pos: &BlockPos) -> (&'static Block, &'static BlockState) {
+                (self.get_block(pos), self.get_block_state(pos))
+            }
+        }
+
+        let registry = default_registry();
+        let target = BlockPos::new(0, 64, 0);
+        for (candidate, support, expected) in [
+            (&Block::TORCH, &Block::STONE, true),
+            (&Block::TORCH, &Block::AIR, false),
+            (&Block::OAK_SAPLING, &Block::DIRT, true),
+            (&Block::OAK_SAPLING, &Block::STONE, false),
+        ] {
+            let accessor = Support {
+                pos: target.down(),
+                block: support,
+            };
+            assert_eq!(
+                super::candidate_survives(
+                    &registry,
+                    None,
+                    &accessor,
+                    &target,
+                    candidate.default_state.id,
+                ),
+                expected,
+            );
+            assert_eq!(accessor.get_block_state_id(&target), BlockStateId::AIR);
+        }
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn beacon_registration_survives_registry_reopen() -> std::io::Result<()> {
+        use moddedmc_api::abi::code;
+        use pumpkin_data::block_properties::{BlockProperties, OakFenceLikeProperties};
+        let make = |id: &str, template: &'static Block| super::Registration {
+            id: id.into(),
+            name: id.into(),
+            entity: id.into(),
+            default_entity: false,
+            item_model: String::new(),
+            item_components: None,
+            states: template
+                .states
+                .iter()
+                .map(|physical| super::RegisteredState {
+                    properties: if template == &Block::GLASS_PANE {
+                        OakFenceLikeProperties::from_state_id(physical.id)
+                            .to_props()
+                            .iter()
+                            .map(|prop| (prop.key_str().to_owned(), prop.value_str().to_owned()))
+                            .collect()
+                    } else {
+                        std::collections::BTreeMap::default()
+                    },
+                    comparator_output: None,
+                    luminance: None,
+                    physical,
+                    shape: Vec::new(),
+                    face_support: None,
+                    water_fill: None,
+                    visual: crate::content_pack::StateAssets {
+                        model: "test:block/glass".into(),
+                        rotating_model: String::new(),
+                        x: 0,
+                        y: 0,
+                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        bounded: false,
+                        uvlock: false,
+                        straight_stair_display: false,
+                        block_display_carrier: None,
+                        scaffolding: None,
+                        trapdoor: false,
+                        wall: None,
+                        pane: false,
+                        beacon_color: None,
+                    },
+                })
+                .collect(),
+            material: None,
+            placement: None,
+            item_input: None,
+            item_output: None,
+            random_tick: None,
+            physics: None,
+            fire: None,
+            landing_damage_multiplier: None,
+            native_placement: None,
+            copper_stage: None,
+            copper_ids: None,
+        };
+        let mut registrations = [
+            make("test:brown", &Block::GLASS),
+            make("test:clear", &Block::GLASS),
+            make("test:green", &Block::GLASS),
+            make("test:pane", &Block::GLASS_PANE),
+        ];
+        assert_eq!(
+            super::register_beacon_color(&mut registrations, "test:brown[]", 0x3f_1f_00),
+            code::OK
+        );
+        assert_eq!(
+            super::register_beacon_color(&mut registrations, "test:green", 0x00_ff_00),
+            code::OK
+        );
+        assert_eq!(
+            super::register_beacon_color(&mut registrations, "test:pane", 0x3f_1f_00),
+            code::OK
+        );
+        assert_eq!(
+            super::register_beacon_color(&mut registrations, "test:brown", 0),
+            code::DUPLICATE_ID
+        );
+        assert_eq!(
+            super::register_beacon_color(&mut registrations, "test:clear", 0x100_0000),
+            code::INVALID_DEFINITION
+        );
+        assert!(
+            registrations[1]
+                .states
+                .iter()
+                .all(|state| state.visual.beacon_color.is_none())
+        );
+        assert!(
+            registrations[3]
+                .states
+                .iter()
+                .all(|state| state.visual.beacon_color == Some(0x3f_1f_00))
+        );
+        let mut blocks: Vec<_> = registrations.into_iter().map(|block| (0, block)).collect();
+        let definitions = super::block_definitions(&mut blocks)?;
+        let carriers: std::collections::HashSet<_> = definitions
+            .iter()
+            .map(|block| block.states[0].carrier)
+            .collect();
+        assert_eq!(carriers.len(), 4);
+        let root = std::env::temp_dir().join(format!("mmc-beacon-{}", uuid::Uuid::new_v4()));
+        let path = root.join("registry.dat");
+        let initial = pumpkin_data::content::Registry::open(&path, &definitions, &[])?;
+        let reopened = pumpkin_data::content::Registry::open(&path, &definitions, &[])?;
+        for definition in &definitions {
+            let a = initial
+                .block(&definition.name)
+                .ok_or_else(|| std::io::Error::other("missing registered block"))?;
+            let b = reopened
+                .block(&definition.name)
+                .ok_or_else(|| std::io::Error::other("missing reopened block"))?;
+            assert_eq!(a.id, b.id);
+            for (left, right) in a.states.iter().zip(b.states) {
+                assert_eq!(left.id, right.id);
+                let left = initial
+                    .state(left.id.as_u32())
+                    .ok_or_else(|| std::io::Error::other("missing registered state"))?;
+                let right = reopened
+                    .state(right.id.as_u32())
+                    .ok_or_else(|| std::io::Error::other("missing reopened state"))?;
+                assert_eq!(left.carrier, right.carrier);
+            }
+        }
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    fn beacon_colors_do_not_alias_other_carriers() -> std::io::Result<()> {
+        let cube = Block::NOTE_BLOCK.default_state.id;
+        let pane = Block::WAXED_COPPER_BARS.default_state.id;
+        let mut colors = std::collections::HashMap::new();
+        super::check_beacon_carrier(&mut colors, cube, Some(0x3f_1f_00))?;
+        super::check_beacon_carrier(&mut colors, pane, Some(0x00_ff_00))?;
+        super::check_beacon_carrier(&mut colors, cube, Some(0x3f_1f_00))?;
+        assert!(super::check_beacon_carrier(&mut colors, cube, None).is_err());
+        assert!(super::check_beacon_carrier(&mut colors, pane, Some(0)).is_err());
+        Ok(())
     }
 
     #[test]
@@ -5425,6 +6565,7 @@ mod tests {
                         trapdoor: false,
                         wall: None,
                         pane: false,
+                        beacon_color: None,
                     },
                 };
                 let registration = super::Registration {

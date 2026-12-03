@@ -544,6 +544,8 @@ pub enum MobsExtension {
     EggLaying,
     OffspringInitialization,
     ControlledProjectileContact,
+    DeathTicks,
+    RidingJump,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -919,6 +921,27 @@ unsafe extern "C" fn spawn_rule(world: abi::WorldRef, check: *const abi::SpawnCh
 
 /// Hears a mod mob die, before its loot drops.
 pub type DeathHandler = fn(world: World<'_>, mob: Entity<'_>);
+pub type DeathTickHandler = fn(World<'_>, Entity<'_>, u8);
+static DEATH_TICKS: Mutex<BTreeMap<String, DeathTickHandler>> = Mutex::new(BTreeMap::new());
+
+unsafe extern "C" fn death_tick(world: abi::WorldRef, mob: abi::EntityRef, tick: u8) {
+    guard("mob death tick", (), || {
+        let (Some(world), Some(mob)) = (World::borrowed(world), Entity::borrowed(mob)) else {
+            return;
+        };
+        let Some(kind) = require().ok().and_then(|mobs| mobs.kind(mob)) else {
+            return;
+        };
+        let handler = DEATH_TICKS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(kind)
+            .copied();
+        if let Some(handler) = handler {
+            handler(world, mob, tick);
+        }
+    });
+}
 
 pub type MerchantCloseHandler = fn(World<'_>, Entity<'_>, Entity<'_>);
 static MERCHANT_CLOSE: Mutex<BTreeMap<String, MerchantCloseHandler>> = Mutex::new(BTreeMap::new());
@@ -1084,6 +1107,14 @@ impl Mobs {
             MobsExtension::ControlledProjectileContact => (
                 std::mem::offset_of!(abi::MobsV1, step_controlled_projectile_contact),
                 "moddedmc:mobs.controlled_projectile_contact",
+            ),
+            MobsExtension::DeathTicks => (
+                std::mem::offset_of!(abi::MobsV1, on_death_tick),
+                "moddedmc:mobs.death_ticks",
+            ),
+            MobsExtension::RidingJump => (
+                std::mem::offset_of!(abi::MobsV1, take_riding_jump),
+                "moddedmc:mobs.riding_jump",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1721,6 +1752,39 @@ impl Mobs {
         registered
     }
 
+    /// Observe native death animation ticks, including the final tick before removal.
+    pub fn on_death_tick(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        handler: DeathTickHandler,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, on_death_tick))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        {
+            let mut handlers = DEATH_TICKS.lock().unwrap_or_else(PoisonError::into_inner);
+            if handlers.contains_key(kind) {
+                return Err(RegistrationError::DuplicateId);
+            }
+            handlers.insert(kind.to_owned(), handler);
+        }
+        // SAFETY: registration is live and the trampoline is static.
+        let result = RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_death_tick).read())(reg.reg, s(kind), death_tick)
+        });
+        if result.is_err() {
+            DEATH_TICKS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(kind);
+        }
+        result
+    }
+
     /// Initialize a bred child before insertion, with the initiating parent first.
     pub fn on_bred(
         self,
@@ -2099,6 +2163,17 @@ impl Mobs {
         // SAFETY: the entity is live for this callback.
         let bits = unsafe { ((&raw const (*api).player_input).read())(player.raw()) };
         (bits >= 0).then_some(bits)
+    }
+
+    /// Consume the first player's released jump charge for this mount.
+    pub fn take_riding_jump(self, mob: Entity<'_>, rider: Entity<'_>) -> Option<i32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, take_riding_jump))?;
+        // SAFETY: both entities are live for this callback and the table has this field.
+        let power =
+            unsafe { ((&raw const (*api).take_riding_jump).read())(mob.raw(), rider.raw()) };
+        (0..=100).contains(&power).then_some(power)
     }
 
     /// 0 survival, 1 creative, 2 adventure, 3 spectator.

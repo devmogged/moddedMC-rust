@@ -23,6 +23,8 @@ const BLOOD_SPRAYER_DAMAGE: i32 = 100;
 const BLASTER: &str = "alexsmobs:hemolymph_blaster";
 const BLASTER_DAMAGE: i32 = 150;
 const SAC: &str = "alexsmobs:hemolymph_sac";
+const RAY: &str = "alexsmobs:stink_ray";
+const RAY_DAMAGE: i32 = 5;
 type Nbt = HashMap<String, Value>;
 
 struct Request {
@@ -93,12 +95,51 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         &defaults(BLOOD_SPRAYER_DAMAGE)?,
     )?;
+    items::require_defaults().map_err(missing)?.add_item(
+        reg,
+        &Item {
+            id: RAY,
+            display_name: "Stink Ray",
+            carrier: "minecraft:paper",
+            model: "minecraft:item/crossbow",
+        },
+        &defaults(RAY_DAMAGE)?,
+    )?;
+    for id in [
+        "alexsmobs:stink_ray_hand",
+        "alexsmobs:stink_ray_inventory",
+        "alexsmobs:stink_ray_empty_hand",
+        "alexsmobs:stink_ray_empty_inventory",
+    ] {
+        items::require().map_err(missing)?.add_item(
+            reg,
+            &Item {
+                id,
+                display_name: "Stink Ray",
+                carrier: "minecraft:paper",
+                model: "minecraft:item/crossbow",
+            },
+        )?;
+    }
+    interaction::require()
+        .map_err(missing)?
+        .item_use_animation(reg, RAY, u16::MAX)?;
     interaction::require()
         .map_err(missing)?
         .on_item_use(reg, use_item)
 }
 
 fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
+    if ctx.item == RAY
+        && (ctx.phase != ItemUsePhase::Start
+            || ctx
+                .stack
+                .read()
+                .and_then(|b| damage(&b))
+                .is_some_and(ray_usable))
+    {
+        return ray_use(ctx);
+    }
     if ctx.item == super::pack6h_lasso::ITEM {
         return super::pack6h_lasso::item_use(ctx);
     }
@@ -111,6 +152,7 @@ fn use_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     let item = match ctx.item {
         SAND => SAND,
         BLASTER => BLASTER,
+        RAY => RAY,
         _ => return ItemUseResult::Pass,
     };
     if ctx.phase != ItemUsePhase::Start {
@@ -144,6 +186,89 @@ fn hand_slot(player: Entity<'_>, main: bool) -> Option<u32> {
     } else {
         Some(40)
     }
+}
+
+fn ray_usable(damage: i32) -> bool {
+    (0..RAY_DAMAGE - 1).contains(&damage)
+}
+fn ray_speed(ticks: u64) -> Option<f64> {
+    if ticks < 10 {
+        return None;
+    }
+    let f = ticks.min(20) as f32 / 20.;
+    Some(f64::from(0.2_f32 + (f * f + f * 2.) / 3. * 0.4_f32))
+}
+fn ray_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
+    if ctx.phase == ItemUsePhase::Start {
+        return if ctx
+            .stack
+            .set_data(&moddedmc_api::tick_count().to_le_bytes())
+        {
+            ItemUseResult::Start(u16::MAX)
+        } else {
+            ItemUseResult::Handled
+        };
+    }
+    let start = ctx
+        .stack
+        .data()
+        .and_then(|b| <[u8; 8]>::try_from(b).ok())
+        .map(u64::from_le_bytes);
+    ctx.stack.set_data(&[]);
+    if ctx.phase != ItemUsePhase::Release {
+        return ItemUseResult::Handled;
+    }
+    let Some(speed) = start.and_then(|t| ray_speed(moddedmc_api::tick_count().saturating_sub(t)))
+    else {
+        return ItemUseResult::Handled;
+    };
+    let (Some(player), Some(before), Ok(m), Ok(s)) = (
+        ctx.player,
+        ctx.stack.read(),
+        mobs::require(),
+        stacks::require(),
+    ) else {
+        return ItemUseResult::Handled;
+    };
+    if !damage(&before).is_some_and(ray_usable) {
+        return ItemUseResult::Handled;
+    }
+    let (Some(owner), Some((from, velocity))) =
+        (m.uuid(player), launch(player, ctx.main_hand, speed, 10.))
+    else {
+        return ItemUseResult::Handled;
+    };
+    if !ctx.creative {
+        let Some(worn) = s.damage(&before, 1) else {
+            return ItemUseResult::Handled;
+        };
+        if !ctx.stack.write(&worn) {
+            return ItemUseResult::Handled;
+        }
+    }
+    if !super::fart::spawn(ctx.world, owner, from, velocity) {
+        if !ctx.creative {
+            ctx.stack.write(&before);
+        }
+        return ItemUseResult::Handled;
+    }
+    if let (Ok(fx), Some(v)) = (effects::require(), player.view()) {
+        fx.emit_game_event(
+            ctx.world,
+            "minecraft:item_interact_start",
+            v.position,
+            Some(player.id()),
+        );
+        fx.play_sound(
+            ctx.world,
+            v.position,
+            "alexsmobs:stink_ray",
+            effects::SOUND_PLAYERS,
+            1.,
+            0.9 + (super::random(10000) as f32 - super::random(10000) as f32) * 0.00002,
+        );
+    }
+    ItemUseResult::Handled
 }
 
 fn shrink_one(bytes: &[u8]) -> Option<Vec<u8>> {
@@ -202,6 +327,8 @@ fn find_ammo(player: Entity<'_>, item: &str) -> Option<(u32, Vec<u8>, Vec<u8>)> 
         let id = player.player_inventory_item(slot)?;
         if !(if item == SAND {
             tags.contains("item", "minecraft:sand", &id)
+        } else if item == RAY {
+            id == super::skunk_spray::BOTTLE
         } else {
             id == SAC
         }) {
@@ -245,6 +372,10 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
         || !player.player_item_ready(req.item, 0)
         || player.flags() & entities::ENTITY_ALIVE == 0
     {
+        return;
+    }
+    if req.item == RAY {
+        reload_ray(world, player, req);
         return;
     }
     let sand = req.item == SAND;
@@ -358,6 +489,50 @@ fn execute(world: World<'_>, player: Entity<'_>, req: &Request) {
     }
 }
 
+fn reload_ray(world: World<'_>, player: Entity<'_>, req: &Request) {
+    if damage(&req.stack).is_none_or(ray_usable) {
+        return;
+    }
+    let (Ok(m), Ok(tx), Some(restored)) = (
+        mobs::require(),
+        player_transactions::require(),
+        reload(&req.stack),
+    ) else {
+        return;
+    };
+    let creative = m.game_mode(player) == Some(1);
+    let ammo = if creative {
+        None
+    } else {
+        let Some(ammo) = find_ammo(player, RAY) else {
+            return;
+        };
+        Some(ammo)
+    };
+    let mut edits = vec![SlotEdit {
+        slot: req.slot,
+        expected: &req.stack,
+        replacement: &restored,
+    }];
+    if let Some((slot, before, after)) = &ammo {
+        edits.push(SlotEdit {
+            slot: *slot,
+            expected: before,
+            replacement: after,
+        });
+    }
+    if !tx.compare_equipped(world, player, &edits, None) {
+        return;
+    }
+    if let Some(bottle) = super::skunk_spray::stack("minecraft:glass_bottle") {
+        let given = player_transactions::require_atomic_give()
+            .is_ok_and(|g| g.give(world, player, &bottle));
+        if !given && let (Ok(s), Some(v)) = (stacks::require(), player.view()) {
+            s.spawn(world, v.position, [0., 0.04, 0.], &bottle);
+        }
+    }
+}
+
 pub(super) fn tick(world: World<'_>) {
     let requests = PENDING
         .lock()
@@ -377,6 +552,25 @@ pub(super) fn tick(world: World<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stink_ray_charge_and_capacity() {
+        assert!(ray_usable(0));
+        assert!(ray_usable(3));
+        assert!(!ray_usable(4));
+        assert_eq!(ray_speed(9), None);
+        assert!((ray_speed(10).unwrap() - 0.36666667).abs() < 1e-7);
+        assert!((ray_speed(20).unwrap() - 0.6).abs() < 1e-7);
+        assert_eq!(ray_speed(200), ray_speed(20));
+        let recipe: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/alexsmobs/recipe/stink_ray.json"
+        ))
+        .unwrap();
+        assert_eq!(recipe["result"]["id"], RAY);
+        assert_eq!(
+            recipe["key"]["S"]["item"],
+            super::super::skunk_spray::BOTTLE
+        );
+    }
     #[test]
     fn pocket_sand_debits_one_and_uses_release_durability() {
         let stack = fastnbt::to_bytes(&Nbt::from([

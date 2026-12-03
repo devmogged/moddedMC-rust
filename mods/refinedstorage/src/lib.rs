@@ -53,7 +53,7 @@ use moddedmc_api::{
     },
     items::{self, Item, Items},
     player_transactions::{self, Transactions},
-    stacks::{self, ItemStacks},
+    stacks::{self, ItemStacks, StacksExtension},
     tags::{self, Tags},
 };
 use network::{Network, Role};
@@ -347,6 +347,8 @@ impl Mod for RefinedStorage {
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Players)?;
+        let stacks = stacks::require()?;
+        stacks.require_extension(StacksExtension::RegistryId)?;
         let _ = EARLY.set(Early {
             content,
             containers: containers::require()?,
@@ -356,7 +358,7 @@ impl Mod for RefinedStorage {
             interaction,
             menus: inventory_menu::require_actions()?,
             cursor: inventory_menu::require_cursor()?,
-            stacks: stacks::require()?,
+            stacks,
             items: items::require()?,
             item_defaults: items::require_defaults()?,
             managed: inventory_menu::require_managed()?,
@@ -1865,6 +1867,7 @@ fn show_view(
                         sample: output.clone(),
                         total: 0,
                         last_modified: 0,
+                        registry_id: None,
                     });
                 }
             }
@@ -1886,6 +1889,11 @@ fn show_view(
                 )
             });
             let (sort, direction) = (preferences.sort, preferences.direction);
+            if sort == stack::Sort::Id {
+                for request in &mut requests {
+                    request.registry_id = api.stacks.registry_id(&request.sample.id);
+                }
+            }
             if sort == stack::Sort::LastModified {
                 let Some(targets) = storage_policy::targets(api, world, &net, true) else {
                     return false;
@@ -2660,6 +2668,10 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                         "Filter unchanged"
                     });
                 } else if transfer::Upgrade::from_item(&item.id).is_some() {
+                    if !exporter && item.id == constructor::AUTOCRAFTING_UPGRADE {
+                        ctx.action_bar("Autocrafting Upgrade requires an Exporter");
+                        return BlockUseResult::Success;
+                    }
                     let prepared = transfer::prepare(ctx.world, ctx.position, exporter, |port| {
                         port.install_item(&item).then_some(())
                     });
@@ -5643,7 +5655,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             continue;
         };
         let external = transfer::external_connections(world, net);
-        if external.is_empty() {
+        if external.is_empty() && definition.role == Role::Importer {
             continue;
         }
         let mut io = transfer::Live {
@@ -5672,7 +5684,21 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 ^ (site.x as u64).rotate_left(17)
                 ^ (site.z as u64).rotate_left(39)
                 ^ site.y as u64;
-            transfer::export_configured(&mut io, &external, attached, &mut policy, seed);
+            let fuzzy = policy.fuzzy;
+            transfer::export_with_missing(
+                &mut io,
+                &external,
+                attached,
+                &mut policy,
+                seed,
+                |filter, amount| {
+                    // Never craft a resource already available in digital storage
+                    // (its atomic export is a separate host dependency).
+                    if network_amount(api, world, net, filter, fuzzy) == Some(0) {
+                        request::ensure(api, world, site, net, filter, amount);
+                    }
+                },
+            );
             if index != policy.index {
                 transfer::update(world, site, true, |current| {
                     if current.scheduling != policy.scheduling || current.index != index {

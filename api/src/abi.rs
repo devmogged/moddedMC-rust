@@ -538,7 +538,9 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_random_tick), 48);
         assert_eq!(offset_of!(ContentV1, set_block_material), 56);
         assert_eq!(offset_of!(ContentV1, trigger_bred_animals), 64);
-        assert_eq!(offset_of!(ContentV1, on_neighbor_shape), 72);
+        assert_eq!(offset_of!(ContentV1, set_beacon_color), 72);
+        assert_eq!(offset_of!(ContentV1, on_native_block_loot), 80);
+        assert_eq!(offset_of!(ContentV1, on_neighbor_shape), 88);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -646,7 +648,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, water_contact), 600);
         assert_eq!(offset_of!(EntitiesV1, on_item_loss), 608);
         assert_eq!(offset_of!(EntitiesV1, player_activity), 616);
-        assert_eq!(size_of::<EntitiesV1>(), 624);
+        assert_eq!(offset_of!(EntitiesV1, on_item_explosion_immunity), 624);
+        assert_eq!(size_of::<EntitiesV1>(), 632);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -661,6 +664,9 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_player_destroyed), 216);
         assert_eq!(offset_of!(InteractionV1, on_use_actor), 224);
         assert_eq!(offset_of!(InteractionV1, on_player_block_permission), 232);
+        assert_eq!(offset_of!(InteractionV1, on_bonemeal), 240);
+        assert_eq!(offset_of!(InteractionV1, on_pre_mine), 248);
+        assert_eq!(offset_of!(InteractionV1, on_pre_attack), 256);
         assert_eq!(size_of::<NativeEntitiesV1>(), 40);
         assert_eq!(size_of::<NativeEntitiesV1Visual>(), 56);
         assert_eq!(offset_of!(NativeEntitiesV1Seats, configure_seats), 56);
@@ -1001,6 +1007,16 @@ pub type ContentRandomTick = unsafe extern "C" fn(world: WorldRef, pos: Pos, sta
 
 pub type ContentReplaced = unsafe extern "C" fn(world: WorldRef, event: *const ContentEvent);
 
+/// Transform one fully rolled native block loot stack. Return 0 to keep it,
+/// 1 to replace it through the sink, or 2 to discard it.
+pub type NativeBlockLoot = unsafe extern "C" fn(
+    world: WorldRef,
+    pos: Pos,
+    state: u32,
+    block_entity: Str,
+    stack: Str,
+    out: Sink,
+) -> u8;
 /// Borrowed synchronous neighbor-shape query; direction points from the block to its neighbor.
 #[repr(C)]
 pub struct NeighborShape {
@@ -1044,6 +1060,9 @@ pub struct ContentV1 {
     /// Trigger breeding criteria with two adult types and an optional juvenile type (empty for eggs).
     pub trigger_bred_animals:
         unsafe extern "C" fn(player: EntityRef, parent: Str, partner: Str, child: Str) -> bool,
+    /// Set the 0xRRGGBB beacon color of a staged block or an exact state selector.
+    pub set_beacon_color: unsafe extern "C" fn(reg: Reg, selector: Str, rgb: u32) -> i32,
+    pub on_native_block_loot: unsafe extern "C" fn(reg: Reg, callback: NativeBlockLoot) -> i32,
     /// Appended. Register one synchronous neighbor-shape callback per mod.
     pub on_neighbor_shape: unsafe extern "C" fn(reg: Reg, callback: ContentNeighborShape) -> i32,
 }
@@ -1066,6 +1085,8 @@ pub struct ItemsV1 {
     pub add_item: unsafe extern "C" fn(reg: Reg, def: *const ContentItemDefinition) -> i32,
     /// Set the maximum damage on a registered standalone, single-stack item.
     pub item_durability: unsafe extern "C" fn(reg: Reg, item: Str, max_damage: u16) -> i32,
+    /// Set the crafting remainder of an already staged standalone item.
+    pub crafting_remainder: unsafe extern "C" fn(reg: Reg, item: Str, remainder: Str) -> i32,
 }
 
 pub const ITEMS_V1_BASE_SIZE: usize = std::mem::offset_of!(ItemsV1, item_durability);
@@ -1271,6 +1292,11 @@ pub struct BlockWorldV1 {
     /// Whether a loaded position is inside any generated structure piece.
     /// Returns 1 for inside, 0 for outside, -1 if unavailable.
     pub has_structure_piece_at: unsafe extern "C" fn(WorldRef, Pos) -> i32,
+    /// Replace all 64 quart-biome cells of the loaded section containing pos.
+    /// IDs are in x-fastest, then z, then y order. No chunk is loaded.
+    pub set_biome_section: unsafe extern "C" fn(WorldRef, Pos, *const Str, usize) -> bool,
+    /// Highest safe standing Y in one generated column; i32::MIN if unavailable or unsafe.
+    pub safe_landing_y: unsafe extern "C" fn(WorldRef, i32, i32) -> i32,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1382,8 +1408,16 @@ mod block_world_layout {
             offset_of!(BlockWorldV1, bonemeal) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<BlockWorldV1>(),
+            offset_of!(BlockWorldV1, set_biome_section),
             offset_of!(BlockWorldV1, has_structure_piece_at) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(BlockWorldV1, safe_landing_y),
+            offset_of!(BlockWorldV1, set_biome_section) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<BlockWorldV1>(),
+            offset_of!(BlockWorldV1, safe_landing_y) + size_of::<usize>()
         );
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
@@ -1740,6 +1774,8 @@ pub struct EntitiesV1 {
     /// Read a player's native burning, sprinting and active block destruction flags.
     /// False for a non-player or null handle/output.
     pub player_activity: unsafe extern "C" fn(EntityRef, *mut PlayerActivity) -> bool,
+    /// True skips both explosion damage and knockback for the dropped stack.
+    pub on_item_explosion_immunity: unsafe extern "C" fn(Reg, ItemExplosionImmunityFn) -> i32,
 }
 
 #[repr(C)]
@@ -1778,6 +1814,8 @@ pub type DamageRejectedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
 pub type ItemDestroyedFn = unsafe extern "C" fn(WorldRef, Str, Str);
 /// Saved stack NBT and a damage registry key, "despawn" or "void". True vetoes.
 pub type ItemLossFn = unsafe extern "C" fn(WorldRef, Str, Str) -> bool;
+/// Borrowed saved dropped-stack NBT. True ignores the explosion.
+pub type ItemExplosionImmunityFn = unsafe extern "C" fn(WorldRef, Str) -> bool;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -1959,7 +1997,20 @@ pub struct InteractionV1 {
     /// Before a player places or destroys one of this mod's native blocks.
     pub on_player_block_permission:
         unsafe extern "C" fn(reg: Reg, callback: PlayerBlockPermissionFn) -> i32,
+    /// Before bone meal growth on a vanilla block. True handles growth and spends one item.
+    pub on_bonemeal: unsafe extern "C" fn(reg: Reg, callback: BonemealFn) -> i32,
+    /// Observe a player's start-dig action before the held tool is evaluated.
+    pub on_pre_mine: unsafe extern "C" fn(reg: Reg, callback: PreMineFn) -> i32,
+    /// Observe a direct player attack before the held weapon is evaluated.
+    pub on_pre_attack: unsafe extern "C" fn(reg: Reg, callback: PreAttackFn) -> i32,
 }
+
+/// The actor is null for dispenser use. True skips vanilla growth.
+pub type BonemealFn = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32) -> bool;
+
+/// The world, player and target are borrowed for the synchronous callbacks.
+pub type PreMineFn = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32);
+pub type PreAttackFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef);
 
 /// Return false to veto the action. State is the intended placement or existing destruction
 /// state; the world and player are borrowed for this synchronous, read-only decision.
@@ -2281,6 +2332,8 @@ pub struct EffectsV1 {
     pub projectile_can_hit: unsafe extern "C" fn(WorldRef, i32, i32, bool) -> bool,
     /// Native fire placement or lighting of a fixture at a loaded position.
     pub ignite_at: unsafe extern "C" fn(WorldRef, Pos, f32) -> bool,
+    /// Consume an eligible orb of the expected XP value exactly once.
+    pub absorb_experience_orb: unsafe extern "C" fn(EntityRef, u32) -> bool,
 }
 
 #[repr(C)]
@@ -2376,7 +2429,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, ignite_at),
         projectile_prefix + 4 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 5 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, absorb_experience_orb),
+        projectile_prefix + 5 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 6 * pointer);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
@@ -2661,6 +2718,11 @@ pub struct CraftingV1 {
         *mut c_void,
         AnvilCommitFn,
     ) -> bool,
+    /// Match the live positioned grid. Keys 0, 1 and 2 match `match_recipe`.
+    /// For each row-major cell i, key 3 + 2*i is repeated for each ordered
+    /// ingredient alternative (registered item ID); key 4 + 2*i is remainder NBT.
+    /// Empty cells emit neither key. False means no match or invalid input.
+    pub match_placement: unsafe extern "C" fn(WorldRef, u8, u8, *const Str, Sink) -> bool,
 }
 
 /// Called synchronously at most once. False must leave the caller's record unchanged.
@@ -2915,6 +2977,14 @@ pub struct ArchiveItemTransferV3 {
     ) -> bool,
 }
 
+#[repr(C)]
+pub struct ArchiveItemTransferV4 {
+    pub base: ArchiveItemTransferV3,
+    /// As compare, with explicit admission of finite dropped-item pickup delays.
+    pub compare_with_delay:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const ArchiveItemEdit, bool) -> bool,
+}
+
 /// A physical player inventory slot, with full saved stack NBT on either
 /// side. Empty bytes denote an empty slot. Armor slots 36..=39 require
 /// compare_equipped.
@@ -3072,6 +3142,35 @@ pub struct AtomicGiveV1 {
     /// Insert the entire saved stack into a live player's inventory or fail
     /// without changing slots or spawning an overflow drop.
     pub give: unsafe extern "C" fn(WorldRef, EntityRef, Str) -> bool,
+}
+
+/// Owner-aware insertion. The original live-only give remains at offset zero.
+#[repr(C)]
+pub struct AtomicGiveV2 {
+    pub base: AtomicGiveV1,
+    /// Debit a registered saved-data owner and credit the entire stack in
+    /// one durable decision. The caller accounts for the opaque owner bytes.
+    pub give_archive:
+        unsafe extern "C" fn(WorldRef, EntityRef, Str, *const OutputArchiveEdit) -> bool,
+    /// Debit the exact native actor payload and credit the entire stack in
+    /// one durable decision. The caller accounts for the opaque payload.
+    pub give_actor: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        Str,
+        EntityRef,
+        *const [u8; 16],
+        *const ActorPayloadEdit,
+    ) -> bool,
+}
+
+#[test]
+fn atomic_give_v2_layout() {
+    assert_eq!(std::mem::offset_of!(AtomicGiveV2, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(AtomicGiveV2, give_archive),
+        size_of::<AtomicGiveV1>()
+    );
 }
 
 /// Active structure-set membership, independent of a dimension's enabled placements.
@@ -3493,6 +3592,11 @@ pub struct MobsV1 {
         bool,
         *mut ControlledProjectileContact,
     ) -> i32,
+    /// Register a callback observing the native death animation counter before removal.
+    pub on_death_tick: unsafe extern "C" fn(Reg, Str, MobDeathTickFn) -> i32,
+    /// Consume a fresh released jump charge (0..=100) from the mob's first player rider.
+    /// Returns -1 when unavailable.
+    pub take_riding_jump: unsafe extern "C" fn(EntityRef, EntityRef) -> i32,
 }
 
 #[repr(C)]
@@ -3533,6 +3637,7 @@ pub type MerchantCloseFn =
 
 /// A mod mob dying; the entity is still in the world.
 pub type MobDeathFn = unsafe extern "C" fn(world: WorldRef, mob: EntityRef);
+pub type MobDeathTickFn = unsafe extern "C" fn(world: WorldRef, mob: EntityRef, tick: u8);
 
 /// `SpawnDefinition.location`: vanilla `SpawnPlacementTypes`.
 pub mod spawn_location {
@@ -3858,8 +3963,16 @@ mod mobs_layout {
             offset_of!(MobsV1, on_bred) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, on_death_tick),
             offset_of!(MobsV1, step_controlled_projectile_contact) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, take_riding_jump),
+            offset_of!(MobsV1, on_death_tick) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, take_riding_jump) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
@@ -3954,6 +4067,8 @@ pub struct MobAiV1 {
     pub on_heal: unsafe extern "C" fn(Reg, Str, HealCallback) -> i32,
     /// Hear accepted damage immediately before armor wear and mitigation.
     pub on_armor_wear: unsafe extern "C" fn(Reg, Str, ArmorWearCallback) -> i32,
+    /// Add an item-specific temptation goal to a vanilla mob type during registration.
+    pub add_vanilla_tempt: unsafe extern "C" fn(Reg, Str, Str, u8, f64, bool) -> i32,
 }
 
 pub type ArmorWearCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
@@ -3999,7 +4114,8 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, on_hurt_final), 104);
         assert_eq!(offset_of!(MobAiV1, on_heal), 112);
         assert_eq!(offset_of!(MobAiV1, on_armor_wear), 120);
-        assert_eq!(size_of::<MobAiV1>(), 128);
+        assert_eq!(offset_of!(MobAiV1, add_vanilla_tempt), 128);
+        assert_eq!(size_of::<MobAiV1>(), 136);
         assert_eq!(offset_of!(GoalDefinition, key), 16);
         assert_eq!(offset_of!(GoalDefinition, controls), 28);
         assert_eq!(offset_of!(GoalDefinition, callback), 32);
@@ -4568,6 +4684,16 @@ pub struct WorldgenLookupV1 {
     pub noise_biomes: unsafe extern "C" fn(WorldRef, *const Pos, usize, Sink) -> bool,
     /// Inclusive bottom and exclusive top in block coordinates.
     pub height_bounds: unsafe extern "C" fn(WorldRef, *mut i32, *mut i32) -> bool,
+}
+
+/// Append-only extension of the worldgen lookup v1 interface.
+#[repr(C)]
+pub struct WorldgenLookupRegistry {
+    pub base: WorldgenLookupV1,
+    /// Coherent snapshot of both registries. Each sink receives consecutive keys:
+    /// key 0..N identifies an entry, with its ID first and its dimensions thereafter.
+    /// False means unavailable; discard all output.
+    pub registry_snapshot: unsafe extern "C" fn(Sink, Sink) -> bool,
 }
 
 /// Dimension-specific structure placement and deterministic start lookup.

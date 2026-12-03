@@ -8,7 +8,7 @@ use moddedmc_api::{
     entities::{self, ENTITY_LIVING},
     interaction::{BlockUseResult, UseBlock},
     item_input::{self, Offer},
-    stacks,
+    stacks, tags,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -152,6 +152,7 @@ fn register_residue(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             super::terrapin::EGG,
             super::caiman::EGG,
             super::pack6m_blocks::MUCUS,
+            super::skunk_spray::SPRAY,
             RESIDUE,
         ],
         random_tick,
@@ -208,6 +209,10 @@ fn schedule_decay(world: World<'_>, pos: Pos) {
 
 fn random_tick(world: World<'_>, pos: Pos, state: u32) {
     let Ok(c) = content::require() else { return };
+    if is_block(c, state, super::skunk_spray::SPRAY) {
+        super::skunk_spray::random_tick(world, pos, state);
+        return;
+    }
     if is_block(c, state, super::pack6m_blocks::MUCUS) {
         super::pack6m_blocks::random_tick(world, pos, state);
         return;
@@ -604,11 +609,21 @@ static LOADED: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn capsid_recipe(item: &super::MobNbt) -> Option<(&'static str, u16)> {
+    capsid_recipe_with(item, |id| {
+        tags::require().is_ok_and(|t| t.contains("item", "minecraft:music_discs", id))
+    })
+}
+
+fn capsid_recipe_with(
+    item: &super::MobNbt,
+    is_disc: impl FnOnce(&str) -> bool,
+) -> Option<(&'static str, u16)> {
     use super::pack6f_extras::{CARVER, SHATTERED, WORM};
     match item.get("id") {
         Some(Value::String(id)) if id == "alexsmobs:mosquito_larva" => Some((WORM, 120)),
         Some(Value::String(id)) if id == "minecraft:cod" => Some(("alexsmobs:cosmic_cod", 120)),
         Some(Value::String(id)) if id == CARVER => Some((SHATTERED, 200)),
+        Some(Value::String(id)) if is_disc(id) => Some(("alexsmobs:music_disc_daze", 120)),
         _ => None,
     }
 }
@@ -690,6 +705,11 @@ mod tests {
             Some((WORM, 120))
         );
         assert_eq!(capsid_recipe(&item("minecraft:stone")), None);
+        assert_eq!(
+            capsid_recipe_with(&item("minecraft:music_disc_13"), |id| id
+                == "minecraft:music_disc_13"),
+            Some(("alexsmobs:music_disc_daze", 120))
+        );
     }
     #[test]
     fn residue_ages_three_times_then_disappears() {

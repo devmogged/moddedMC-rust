@@ -20,6 +20,7 @@ use crate::{
 
 const UPDATE: u64 = 4;
 const SLOT_LEASE: u64 = 100;
+const SLOT_CLEANUP: u64 = 20;
 // The current Rust autonomous controller uses raw blocks/tick rather than Java's
 // flight attribute multiplier. Scale its 1.25 cruise speed to the same basis.
 const SPEED: f64 = 1.0;
@@ -35,7 +36,6 @@ pub struct Leader {
 #[derive(Clone, Copy)]
 struct Slot {
     index: usize,
-    seen: u64,
     catch_up: bool,
     velocity: [f64; 3],
     updated: u64,
@@ -47,7 +47,8 @@ struct Formation {
     velocity: [f64; 3],
     moving: bool,
     updated: Option<u64>,
-    slots: HashMap<i32, Slot>,
+    slots: HashMap<[u8; 16], Slot>,
+    next_cleanup: u64,
 }
 
 #[derive(Default)]
@@ -78,9 +79,6 @@ pub fn forget(id: i32) {
     with(|state| {
         state.active.remove(&id);
         state.formations.remove(&id);
-        for formation in state.formations.values_mut() {
-            formation.slots.remove(&id);
-        }
     });
 }
 
@@ -133,23 +131,23 @@ impl Formation {
         self.updated = Some(now);
     }
 
-    fn slot(&mut self, id: i32, now: u64) -> &mut Slot {
-        // shortcut: lease inactive slots instead of resolving every stored UUID each cleanup;
-        // replace when the host provides pack lifecycle callbacks for unloaded entities.
-        self.slots
-            .retain(|_, slot| now.saturating_sub(slot.seen) <= SLOT_LEASE);
+    fn cleanup(&mut self, now: u64, mut valid: impl FnMut([u8; 16]) -> bool) {
+        if now >= self.next_cleanup {
+            self.slots.retain(|uuid, _| valid(*uuid));
+            self.next_cleanup = now + SLOT_CLEANUP;
+        }
+    }
+
+    fn slot(&mut self, id: [u8; 16], now: u64) -> &mut Slot {
         let index = (0..)
             .find(|index| self.slots.values().all(|slot| slot.index != *index))
             .unwrap();
-        let slot = self.slots.entry(id).or_insert(Slot {
+        self.slots.entry(id).or_insert(Slot {
             index,
-            seen: now,
             catch_up: false,
             velocity: [0.0; 3],
             updated: now.saturating_sub(UPDATE),
-        });
-        slot.seen = now;
-        slot
+        })
     }
 }
 
@@ -282,6 +280,16 @@ fn move_dragon(mob: Entity<'_>, view: EntityView, motion: [f64; 3]) {
 /// CindervanePackFollowBehaviour.followAirFormation, updated every four ticks.
 pub fn follow(world: World<'_>, mob: Entity<'_>, view: EntityView, leader: Leader) {
     let Some(body) = mob.body() else { return };
+    let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
+        return;
+    };
+    let Some(uuid) = mobs.uuid(mob) else { return };
+    let Some(leader_uuid) = entities
+        .with_entity(world, leader.id, |entity| mobs.uuid(entity))
+        .flatten()
+    else {
+        return;
+    };
     let now = tick_count();
     let refresh = with(|state| {
         state.active.insert(mob.id(), false);
@@ -291,7 +299,22 @@ pub fn follow(world: World<'_>, mob: Entity<'_>, view: EntityView, leader: Leade
         });
         let formation = state.formations.entry(leader.id).or_default();
         formation.update(leader.view, now);
-        let slot = formation.slot(mob.id(), now);
+        formation.cleanup(now, |member_uuid| {
+            mobs.by_uuid(world, &member_uuid)
+                .and_then(|id| {
+                    entities.with_entity(world, id, |member| {
+                        crate::cindervane_wild::pack_member(member)
+                            && crate::cindervane_wild::link(member, crate::cindervane_wild::PACK)
+                                == Some(leader_uuid)
+                            && member.view().is_some_and(|view| {
+                                length_squared(offset(view.position, leader.view.position))
+                                    <= (crate::cindervane_wild::PACK_RADIUS * 2.0).powi(2)
+                            })
+                    })
+                })
+                .unwrap_or(false)
+        });
+        let slot = formation.slot(uuid, now);
         now.saturating_sub(slot.updated) >= UPDATE || slot.updated == 0
     });
     let repel = if refresh {
@@ -302,7 +325,7 @@ pub fn follow(world: World<'_>, mob: Entity<'_>, view: EntityView, leader: Leade
     let (desired, destination) = with(|state| {
         let formation = state.formations.get_mut(&leader.id).unwrap();
         let (heading, velocity, moving) = (formation.heading, formation.velocity, formation.moving);
-        let slot = formation.slot(mob.id(), now);
+        let slot = formation.slot(uuid, now);
         if refresh {
             let error = offset(
                 slot_position(leader.view.position, leader.height, heading, slot.index),
@@ -370,13 +393,18 @@ mod tests {
     }
 
     #[test]
-    fn existing_members_keep_slots_and_expired_slots_are_reused() {
+    fn existing_members_keep_slots_and_departed_slots_are_reused() {
         let mut f = Formation::default();
-        assert_eq!(f.slot(1, 4).index, 0);
-        assert_eq!(f.slot(2, 4).index, 1);
-        assert_eq!(f.slot(2, 100).index, 1);
-        assert_eq!(f.slot(3, 105).index, 0);
-        assert_eq!(f.slot(2, 105).index, 1);
+        f.cleanup(0, |_| true);
+        assert_eq!(f.slot([1; 16], 4).index, 0);
+        assert_eq!(f.slot([2; 16], 4).index, 1);
+        f.cleanup(19, |_| false);
+        assert_eq!(f.slots.len(), 2);
+        f.cleanup(20, |uuid| uuid == [2; 16]);
+        assert_eq!(f.slot([3; 16], 20).index, 0);
+        assert_eq!(f.slot([2; 16], 20).index, 1);
+        f.cleanup(40, |_| true);
+        assert_eq!(f.slots.len(), 2);
     }
 
     #[test]

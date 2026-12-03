@@ -292,6 +292,7 @@ impl Tank {
 
 // shortcut: needs host item-fluid capability lookup for other mods' arbitrary
 // fluid containers (including partially filled and component-bearing tanks).
+// The sided block handler service only exchanges fluid IDs, not item stacks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Container {
     Bucket,
@@ -474,6 +475,34 @@ pub(super) fn max_in_out(bag: &Bag) -> u32 {
             config().max_input_output,
         )
         .max(BUCKET)
+}
+
+/// Move an arbitrary fluid ID through installed tanks in upgrade slot order.
+/// Keep the original upgrades intact if any changed tank cannot be encoded.
+pub(super) fn transfer_bag(bag: &mut Bag, fluid: &str, amount: u32, input: bool) -> Option<u32> {
+    let cap = capacity(bag, &bag.upgrades);
+    let limit = amount.min(max_in_out(bag));
+    let mut remaining = limit;
+    let mut upgrades = bag.upgrades.clone();
+    for raw in upgrades.iter_mut().flatten() {
+        if remaining == 0 {
+            break;
+        }
+        let Some(mut tank) = Tank::decode(raw) else {
+            continue;
+        };
+        let moved = if input {
+            tank.insert(fluid, remaining, cap)
+        } else {
+            tank.extract(fluid, remaining)
+        };
+        if moved != 0 {
+            *raw = tank.encode(raw)?;
+            remaining -= moved;
+        }
+    }
+    bag.upgrades = upgrades;
+    Some(limit - remaining)
 }
 
 pub(super) fn access() -> Vec<Access> {
@@ -703,6 +732,39 @@ pub(super) fn tick(world: World<'_>, now: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn external_fluid_ids_persist_without_mixing_or_altering_container_slots() {
+        let mut bag = Bag::new(0);
+        let raw = marker(ID).unwrap();
+        let mut tank = Tank::default();
+        tank.slots[1] = bucket("minecraft:bucket", 1);
+        tank.last_transfer = Some(17);
+        bag.upgrades[0] = tank.encode(&raw);
+        assert_eq!(
+            transfer_bag(&mut bag, "example:oil", 1500, true),
+            Some(1000)
+        );
+        assert_eq!(transfer_bag(&mut bag, "example:acid", 1000, true), Some(0));
+        let mut saved = Tank::decode(bag.upgrades[0].as_deref().unwrap()).unwrap();
+        assert_eq!(saved.fluid.as_deref(), Some("example:oil"));
+        assert_eq!(saved.amount, 1000);
+        assert_eq!(saved.slots, tank.slots);
+        assert_eq!(saved.last_transfer, Some(17));
+        assert!(
+            saved
+                .cursor_exchange(&bucket("minecraft:bucket", 1).unwrap(), 12000)
+                .is_none()
+        );
+        assert_eq!(
+            transfer_bag(&mut bag, "example:oil", 1000, false),
+            Some(1000)
+        );
+        assert_eq!(
+            Tank::decode(bag.upgrades[0].as_deref().unwrap()).unwrap(),
+            tank
+        );
+    }
 
     #[test]
     fn bucket_exchange_is_exact_and_persists_with_upgrade() {

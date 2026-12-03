@@ -1,0 +1,48 @@
+# Create accepts a name tag, clipboard or dye in either hand without consuming it.
+mods target\mods\create.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 104 3005.5
+wait 3
+cmd fill 2995 97 2995 3009 109 3011 minecraft:air
+cmd fill 2995 98 2995 3009 99 3011 minecraft:stone
+cmd setblock 3000 100 3004 create:nixie_tube[facing=south]
+cmd setblock 3000 100 3005 create:blue_nixie_tube[facing=south]
+cmd tp tester 3002.5 100 3005.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:stick
+cmd item replace entity tester weapon.offhand with minecraft:name_tag[minecraft:custom_name="ABCD"]
+bot hotbar 0
+wait 0.5
+bot use 3000 100 3004 up off 0.5 0.75 0.5
+await-cmd 5 following block data: .*ABCD && data get block 3000 100 3004 CustomText
+await-cmd 5 following block data: .*ABCD && data get block 3000 100 3005 CustomText
+await-cmd 5 following block data: 1$ && data get block 3000 100 3005 CustomTextIndex
+await-cmd 5 following entity data: 1$ && data get entity tester equipment.offhand.count
+cmd item replace entity tester weapon.offhand with minecraft:red_dye 2
+wait 0.5
+bot use 3000 100 3005 up off 0.5 0.75 0.5
+await-cmd 5 Test passed && execute if block 3000 100 3004 create:red_nixie_tube
+await-cmd 5 Test passed && execute if block 3000 100 3005 create:red_nixie_tube
+await-cmd 5 following entity data: 2$ && data get entity tester equipment.offhand.count
+cmd item replace entity tester weapon.offhand with create:clipboard[minecraft:custom_data={"create:clipboard_content":{type:"written",pages:[[{text:"WRONG"}],[{text:"WXYZ",checked:1b},{text:"SECOND"}]],previously_opened_page:1}}]
+wait 0.5
+bot use 3000 100 3005 up off 0.5 0.75 0.5
+await-cmd 5 following block data: .*WXYZ && data get block 3000 100 3004 CustomText
+await-cmd 5 following block data: .*WXYZ && data get block 3000 100 3005 CustomText
+await-cmd 5 following block data: 0$ && data get block 3000 100 3004 CustomTextIndex
+await-cmd 5 following block data: 1$ && data get block 3000 100 3005 CustomTextIndex
+await-cmd 5 following entity data: 1$ && data get entity tester equipment.offhand.count
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 Test passed && execute if block 3000 100 3005 create:red_nixie_tube
+await-cmd 5 following block data: .*WXYZ && data get block 3000 100 3004 CustomText
+await-cmd 5 following block data: .*WXYZ && data get block 3000 100 3005 CustomText
+await-cmd 5 following block data: 1$ && data get block 3000 100 3005 CustomTextIndex
+await-cmd 5 following entity data: 1$ && data get entity tester equipment.offhand.count
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

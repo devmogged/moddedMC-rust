@@ -2262,21 +2262,23 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let compost = items::require_compostability().map_err(missing)?;
     compost.register(reg, "alexsmobs:banana", 0.65)?;
     compost.register(reg, super::pack3_peel::ID, 1.)?;
-    moddedmc_api::wandering_trades::require()
-        .map_err(missing)?
-        .register(
-            reg,
-            &moddedmc_api::wandering_trades::Trade {
-                pool: moddedmc_api::wandering_trades::Pool::Uncommon,
-                cost: "minecraft:emerald",
-                cost_count: 1,
-                result: super::pack3_peel::ID,
-                result_count: 2,
-                max_uses: 1,
-                xp: 1,
-                price_multiplier: 0.05,
-            },
-        )?;
+    if crate::config::wandering_trader_offers() {
+        moddedmc_api::wandering_trades::require()
+            .map_err(missing)?
+            .register(
+                reg,
+                &moddedmc_api::wandering_trades::Trade {
+                    pool: moddedmc_api::wandering_trades::Pool::Uncommon,
+                    cost: "minecraft:emerald",
+                    cost_count: 1,
+                    result: super::pack3_peel::ID,
+                    result_count: 2,
+                    max_uses: 1,
+                    xp: 1,
+                    price_multiplier: 0.05,
+                },
+            )?;
+    }
     for (id, name, model, count) in [
         ("ancient_dart", "Ancient Dart", "arrow", 1),
         ("emu_egg", "Emu Egg", "egg", 8),

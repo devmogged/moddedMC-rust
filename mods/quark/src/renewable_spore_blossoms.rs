@@ -2,10 +2,10 @@
 use std::{fs, io::ErrorKind, sync::OnceLock};
 
 use moddedmc_api::{
-    InterfaceUnavailable,
-    abi::UNLOADED_STATE,
-    effects::{self, Effects, SOUND_BLOCKS},
-    interaction::{self, InteractionExtension, UseOnBlock, UseResult},
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::World,
+    entities::Entity,
+    interaction::{self, InteractionExtension},
     stacks::{self, ItemStacks},
 };
 use rand::Rng;
@@ -15,7 +15,6 @@ use crate::CONTENT;
 const DEFAULT_CHANCE: f64 = 0.2;
 static CHANCE: OnceLock<f64> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
-static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static BLOSSOM_STATE: OnceLock<u32> = OnceLock::new();
 static BLOSSOM_STACK: OnceLock<Vec<u8>> = OnceLock::new();
 
@@ -55,9 +54,8 @@ fn load_chance() -> f64 {
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let interaction = interaction::require()?;
-    interaction.require_extension(InteractionExtension::VanillaItemUse)?;
+    interaction.require_extension(InteractionExtension::Bonemeal)?;
     let _ = STACKS.set(stacks::require()?);
-    let _ = EFFECTS.set(effects::require()?);
     let _ = CHANCE.set(load_chance());
     Ok(())
 }
@@ -66,32 +64,34 @@ fn succeeds(chance: f64, roll: f64) -> bool {
     chance > 0.0 && roll < chance
 }
 
-pub(crate) fn bonemeal(args: &mut UseOnBlock<'_>) -> UseResult {
+pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    interaction::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_bonemeal(reg, bonemeal)
+}
+
+fn bonemeal(world: World<'_>, _actor: Option<Entity<'_>>, pos: Pos, observed: u32) -> bool {
     let chance = CHANCE.get().copied().unwrap_or_default();
-    if chance <= 0.0
-        || args.stack.count() == 0
-        || !matches!(args.item, "bone_meal" | "minecraft:bone_meal")
-    {
-        return UseResult::Pass;
+    if chance <= 0.0 {
+        return false;
     }
     let Some(content) = CONTENT.get() else {
-        return UseResult::Pass;
+        return false;
     };
     let state = if let Some(state) = BLOSSOM_STATE.get() {
         *state
     } else if let Some(state) = content.state("minecraft:spore_blossom") {
         *BLOSSOM_STATE.get_or_init(|| state)
     } else {
-        return UseResult::Pass;
+        return false;
     };
-    let mut observed = [UNLOADED_STATE];
-    if !args.world.read(&[args.position], &mut observed) || observed[0] != state {
-        return UseResult::Pass;
+    if observed != state {
+        return false;
     }
     let center = [
-        f64::from(args.position.x) + 0.5,
-        f64::from(args.position.y) + 0.5,
-        f64::from(args.position.z) + 0.5,
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.5,
+        f64::from(pos.z) + 0.5,
     ];
     let mut rng = rand::rng();
     if succeeds(chance, rng.random::<f64>()) {
@@ -108,35 +108,11 @@ pub(crate) fn bonemeal(args: &mut UseOnBlock<'_>) -> UseResult {
             rng.random_range(-0.1..0.1),
         ];
         if let Some(stacks) = STACKS.get() {
-            stacks.spawn(args.world, position, motion, data);
+            stacks.spawn(world, position, motion, data);
         }
     }
-    // The event consumes even unsuccessful rolls. Vanilla's outer creative use
-    // preserves the original count, as does Pumpkin's vanilla bone meal path.
-    if !args.creative {
-        args.stack.shrink(1);
-    }
-    // Generic visual/audio feedback; exact vanilla growth world-event and the
-    // dispenser path need the native bonemeal event hook.
-    if let Some(effects) = EFFECTS.get() {
-        effects.particles(
-            args.world,
-            "minecraft:happy_villager",
-            center,
-            [0.25; 3],
-            0.0,
-            15,
-        );
-        effects.play_sound(
-            args.world,
-            center,
-            "minecraft:item.bone_meal.use",
-            SOUND_BLOCKS,
-            1.0,
-            1.0,
-        );
-    }
-    UseResult::Success
+    // Host owns the single debit and native feedback, even on a failed roll.
+    true
 }
 
 #[cfg(test)]

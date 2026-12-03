@@ -433,9 +433,15 @@ impl RopePulley {
             world.write(&rope);
         }
         self.clear_displays(world);
-        // The released actuator retains its last grid offset after disassembly.
+        // Rope pulleys retain their last grid offset. ElevatorPulleyBlockEntity
+        // instead resets offset to -1, which the observable clamps to zero.
+        let offset = if self.data.elevator.is_some() {
+            0.0
+        } else {
+            length as f32
+        };
         self.data = PulleyData {
-            offset: length as f32,
+            offset,
             extension_range: self.data.extension_range,
             ..PulleyData::default()
         };
@@ -615,6 +621,7 @@ impl RopePulley {
                 self.clear_displays(world);
                 if state_at(world, parent) != UNLOADED_STATE {
                     self.data.mirror_parent = None;
+                    self.data.offset = 0.0;
                     return true;
                 }
                 return false;

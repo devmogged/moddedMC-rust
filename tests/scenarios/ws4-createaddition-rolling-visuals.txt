@@ -1,0 +1,40 @@
+# The released upper shaft is raised four pixels and counter-rotates on both axes.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2324.5 101 2324.5
+await-cmd 30 Test passed && execute if loaded 2320 100 2320 if loaded 2330 101 2330
+cmd fill 2320 100 2320 2330 105 2330 minecraft:air
+cmd fill 2320 99 2320 2330 99 2330 minecraft:stone
+cmd setblock 2323 100 2325 createaddition:rolling_mill[facing=east]
+cmd setblock 2327 100 2325 createaddition:rolling_mill[facing=north]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/rolling_mill/upper_shaft"}}}]
+await-cmd 8 entity data: 100\.75d?$ && data get entity @e[type=minecraft:item_display,x=2323.5,y=100.75,z=2325.5,distance=..0.05,limit=1,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/rolling_mill/upper_shaft"}}}] Pos[1]
+await-cmd 8 entity data: -0\.707[0-9]*f$ && data get entity @e[type=minecraft:item_display,x=2323.5,y=100.75,z=2325.5,distance=..0.05,limit=1] transformation.left_rotation[2]
+await-cmd 8 entity data: 0\.707[0-9]*f$ && data get entity @e[type=minecraft:item_display,x=2327.5,y=100.75,z=2325.5,distance=..0.05,limit=1] transformation.left_rotation[0]
+cmd setblock 2322 100 2325 create:creative_motor[facing=east]
+cmd setblock 2327 100 2324 create:creative_motor[facing=south]
+wait 2
+cmd kinetics 2322 100 2325 64
+cmd kinetics 2327 100 2324 -64
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=2323.5,y=100.75,z=2325.5,distance=..0.05,limit=1] transformation.left_rotation[0]
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=2327.5,y=100.75,z=2325.5,distance=..0.05,limit=1] transformation.left_rotation[2]
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 2324.5 101 2324.5
+await-cmd 15 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/rolling_mill/upper_shaft"}}}]
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=2323.5,y=100.75,z=2325.5,distance=..0.05,limit=1] transformation.left_rotation[0]
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=2327.5,y=100.75,z=2325.5,distance=..0.05,limit=1] transformation.left_rotation[2]
+cmd setblock 2323 100 2325 minecraft:air
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/rolling_mill/upper_shaft"}}}]
+cmd setblock 2327 100 2325 minecraft:air
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/rolling_mill/upper_shaft"}}}]
+reject (?i)panicked|trapped|failed to register|dependencies missing
+bot quit
+stop

@@ -22,6 +22,11 @@ const PATTERNS: &[(&str, &str, &str)] = &[
         "Banner Pattern (Brazil)",
         "#alexsmobs:pattern_for_brazil",
     ),
+    (
+        "alexsmobs:banner_pattern_new_mexico",
+        "Banner Pattern (Sun Symbol)",
+        "#alexsmobs:pattern_for_new_mexico",
+    ),
 ];
 
 fn defaults(tag: &str) -> Result<Vec<u8>, RegistrationError> {
@@ -92,6 +97,15 @@ mod tests {
                     "../resources/data/alexsmobs/tags/banner_pattern/pattern_for_brazil.json"
                 ),
                 include_str!("../resources/data/alexsmobs/banner_pattern/brazil.json"),
+            ),
+            (
+                "alexsmobs:tarantula_hawk_wing_fragment",
+                "alexsmobs:new_mexico",
+                include_str!("../resources/data/alexsmobs/recipe/banner_pattern_new_mexico.json"),
+                include_str!(
+                    "../resources/data/alexsmobs/tags/banner_pattern/pattern_for_new_mexico.json"
+                ),
+                include_str!("../resources/data/alexsmobs/banner_pattern/new_mexico.json"),
             ),
         ];
         assert_eq!(PATTERNS.len(), cases.len());

@@ -24,6 +24,7 @@ mod enderiophage;
 mod enderiophage_rocket;
 mod equipment;
 mod farseer;
+mod fart;
 mod feeder;
 mod flutter;
 mod flying_fish;
@@ -76,6 +77,9 @@ mod pack6j_blocks;
 mod pack6j_items;
 mod pack6k_items;
 mod pack6m_blocks;
+mod pack6n_discs;
+mod pack6n_items;
+mod pack6n_table;
 mod platypus;
 mod potoo;
 mod raccoon;
@@ -90,6 +94,7 @@ mod shoebill;
 mod skelewag;
 mod skreecher;
 mod skunk;
+mod skunk_spray;
 mod snow_leopard;
 mod soul_vulture;
 mod spectre;
@@ -100,6 +105,7 @@ mod straddlite;
 mod stradpole;
 mod sugar_glider;
 mod tasmanian_devil;
+mod tendon_whip;
 mod terrapin;
 mod tiger;
 mod toucan;
@@ -627,9 +633,6 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == insects::ROACH_TICK {
         return insects::roach_goal(phase, world, mob);
     }
-    if key == insects::FLY_TICK {
-        return insects::fly_goal(phase, world, mob);
-    }
     if matches!(
         key,
         pack5::ANACONDA_MELEE
@@ -1037,6 +1040,7 @@ impl Mod for AlexsMobs {
         moddedmc_api::resources::require()?;
         items::require()?;
         items::require_defaults()?;
+        moddedmc_api::block_light::require()?;
         let content = content::require()?;
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::Raycast)?;
@@ -1272,12 +1276,17 @@ impl Mod for AlexsMobs {
         pack6_food::register(reg)?;
         pack6_ingredients::register(reg)?;
         pack6_patterns::register(reg)?;
+        pack6n_discs::register(reg)?;
+        pack6n_items::register(reg)?;
+        pack6n_table::register(reg)?;
         pack6_weapons::register(reg)?;
         pack6h_lasso::register(reg)?;
         pack6f_extras::register(reg)?;
         ghostly_pickaxe::register(reg)?;
         pack6k_items::register(reg)?;
         pack6m_blocks::register(reg)?;
+        skunk_spray::register(reg)?;
+        tendon_whip::register(reg)?;
         pack6f_blocks::register(reg)?;
         sculk_boomer::register(reg)?;
         rainbow_glass::register(reg)?;
@@ -1285,6 +1294,7 @@ impl Mod for AlexsMobs {
         pack6j_items::register(reg)?;
         squid_grapple::register(reg)?;
         equipment::register(reg)?;
+        food::register_wandering_offers(reg)?;
         ai.add_goal(
             reg,
             &Goal {
@@ -1451,7 +1461,6 @@ mod tests {
             desert::RETALIATION_TARGET,
             desert::PLAYER_TARGET,
             insects::ROACH_TICK,
-            insects::FLY_TICK,
             feeder::SIP,
             feeder::COOLDOWNS,
             pack3::EAT,

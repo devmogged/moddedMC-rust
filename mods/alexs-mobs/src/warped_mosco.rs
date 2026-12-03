@@ -588,6 +588,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    moddedmc_api::items::require()?.require_crafting_remainder()?;
     let m = mobs::require()?;
     for extension in [
         MobsExtension::Taming,
@@ -689,6 +690,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
             &defaults,
         )?;
+    moddedmc_api::items::require()
+        .map_err(missing)?
+        .crafting_remainder(reg, MIXTURE, "minecraft:glass_bottle")?;
     Ok(())
 }
 
@@ -813,7 +817,7 @@ pub(super) fn mosquito_tick(world: World<'_>, mob: Entity<'_>) {
         return;
     }
     let Some(ticks) = sick_ticks(mob) else {
-        seek_mungus(world, mob, v.position);
+        seek_transformation_target(world, mob, v.position);
         return;
     };
     let ticks = ticks.saturating_add(1);
@@ -852,25 +856,45 @@ pub(super) fn mosquito_tick(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
+fn transformation_hit(mungus: bool, triggers: &[String], kind: &str) -> Option<(f32, bool)> {
+    if mungus {
+        Some((7., true))
+    } else if triggers.iter().any(|trigger| trigger == kind) {
+        Some((2., false))
+    } else {
+        None
+    }
+}
+
 // The normal mosquito feeding AI is not ported yet. Implement the released
-// Mungus transformation route independently using the existing carrier.
-fn seek_mungus(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
+// transformation routes independently using the existing carrier.
+fn seek_transformation_target(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
     let (Ok(m), Ok(es), Ok(ai)) = (mobs::require(), entities::require(), mob_ai::require()) else {
         return;
     };
-    let ready = |e: Entity<'_>| {
-        m.kind(e) == Some(super::mungus::KIND)
-            && e.flags() & entities::ENTITY_ALIVE != 0
-            && super::mungus::mosco_ready(e)
+    let (enabled, triggers) = super::config::warped_mosco_transformation();
+    let hit = |e: Entity<'_>| {
+        if e.flags() & entities::ENTITY_ALIVE == 0
+            || e.view()
+                .is_none_or(|v| v.kind & entities::ENTITY_LIVING == 0)
+            || matches!(m.game_mode(e), Some(1 | 3))
+        {
+            return None;
+        }
+        let kind = m.kind(e).unwrap_or_else(|| e.type_id());
+        let mungus = enabled && kind == super::mungus::KIND && super::mungus::mosco_ready(e);
+        transformation_hit(mungus, &triggers, kind)
     };
     if let Some(id) = mob.vehicle() {
         es.with_entity(world, id, |victim| {
-            if ready(victim) {
+            if let Some((damage, disable_explosion)) = hit(victim) {
                 let ticks = counter(mob, DRINK_STATE).unwrap_or(0).saturating_add(1);
                 if ticks >= 20 {
                     save_counter(mob, DRINK_STATE, 0);
-                    if victim.hurt_by(mob.id(), "minecraft:mob_attack", 7.) == Some(true) {
-                        super::mungus::disable_explosion(victim);
+                    if victim.hurt_by(mob.id(), "minecraft:mob_attack", damage) == Some(true) {
+                        if disable_explosion {
+                            super::mungus::disable_explosion(victim);
+                        }
                         save_counter(mob, SICK_STATE, 0);
                         mob.stop_riding();
                     }
@@ -898,7 +922,8 @@ fn seek_mungus(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
         .into_iter()
         .filter_map(|id| {
             es.with_entity(world, id, |e| {
-                ready(e)
+                hit(e)
+                    .is_some()
                     .then(|| e.view().map(|v| (id, dist2(v.position, position))))
                     .flatten()
             })
@@ -910,7 +935,7 @@ fn seek_mungus(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
     });
     if let Some(id) = id {
         es.with_entity(world, id, |e| {
-            if ready(e)
+            if hit(e).is_some()
                 && let Some(v) = e.view()
             {
                 ai.set_target(world, mob, Some(id));
@@ -929,6 +954,24 @@ fn seek_mungus(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn listed_mosco_triggers_use_normal_drink_damage_independent_of_mungus_flag() {
+        let triggers = vec!["minecraft:mooshroom".into(), "alexsmobs:mungus".into()];
+        assert_eq!(
+            transformation_hit(false, &triggers, "minecraft:mooshroom"),
+            Some((2., false))
+        );
+        assert_eq!(
+            transformation_hit(false, &triggers, "alexsmobs:mungus"),
+            Some((2., false))
+        );
+        assert_eq!(
+            transformation_hit(true, &triggers, "alexsmobs:mungus"),
+            Some((7., true))
+        );
+        assert_eq!(transformation_hit(false, &triggers, "minecraft:cow"), None);
+        assert_eq!(transformation_hit(false, &[], "minecraft:mooshroom"), None);
+    }
     #[test]
     fn conversion_boundary() {
         assert!(!conversion_due(160));

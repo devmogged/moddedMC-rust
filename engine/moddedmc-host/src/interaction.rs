@@ -11,9 +11,13 @@ use pumpkin_core::{
     block::registry::BlockActionResult,
     entity::{
         EntityBase,
-        player::{Player, install_brewed_potion_hook},
+        player::{Player, install_brewed_potion_hook, install_player_pre_attack_hook},
     },
     item::{ContentItemUse, ItemBehaviour, registry::install_content_behaviour},
+    plugin::{
+        BoxFuture, Cancellable, EventPriority, EventRwHandler,
+        block::block_damage::BlockDamageEvent,
+    },
     server::Server,
     world::World,
 };
@@ -65,7 +69,217 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_player_destroyed: crate::content::on_player_destroyed,
     on_use_actor: crate::native_entity::on_use_actor,
     on_player_block_permission: crate::content::on_player_block_permission,
+    on_bonemeal: crate::content::on_bonemeal,
+    on_pre_mine,
+    on_pre_attack,
 };
+
+#[derive(Default)]
+pub struct PreActions {
+    mine: Option<abi::PreMineFn>,
+    attack: Option<abi::PreAttackFn>,
+}
+
+static PRE_MINE_CALLBACKS: Mutex<Vec<abi::PreMineFn>> = Mutex::new(Vec::new());
+static PRE_ATTACK_CALLBACKS: Mutex<Vec<abi::PreAttackFn>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_pre_mine(reg: abi::Reg, callback: abi::PreMineFn) -> i32 {
+    // SAFETY: reg is the active mod registration.
+    let slot = &mut unsafe { crate::native::staging(reg) }.pre_actions.mine;
+    if slot.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    abi::code::OK
+}
+
+unsafe extern "C" fn on_pre_attack(reg: abi::Reg, callback: abi::PreAttackFn) -> i32 {
+    // SAFETY: reg is the active mod registration.
+    let slot = &mut unsafe { crate::native::staging(reg) }.pre_actions.attack;
+    if slot.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    abi::code::OK
+}
+
+pub fn register_pre_actions(actions: &PreActions) {
+    if let Some(callback) = actions.mine {
+        crate::lock(&PRE_MINE_CALLBACKS).push(callback);
+    }
+    if let Some(callback) = actions.attack {
+        let mut callbacks = crate::lock(&PRE_ATTACK_CALLBACKS);
+        if callbacks.is_empty() && !install_player_pre_attack_hook(dispatch_pre_attack) {
+            tracing::error!("moddedmc: pre-attack hook is already installed");
+            return;
+        }
+        callbacks.push(callback);
+    }
+}
+
+pub fn attach_pre_mine(server: &Arc<Server>) {
+    server
+        .plugin_manager
+        .register_blocking::<BlockDamageEvent, _>(
+            Arc::new(PreMineHandler),
+            EventPriority::Lowest,
+            None,
+        );
+}
+
+struct PreMineHandler;
+
+impl EventRwHandler<BlockDamageEvent> for PreMineHandler {
+    fn handle<'a>(
+        &'a self,
+        _server: &'a Arc<Server>,
+        event: &'a mut BlockDamageEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if event.cancelled() || event.player.is_spectator() {
+                return;
+            }
+            let callbacks = crate::lock(&PRE_MINE_CALLBACKS).clone();
+            if callbacks.is_empty() {
+                return;
+            }
+            let world = event.player.world();
+            let Some(state) = world.get_block_state_if_loaded(&event.block_pos) else {
+                return;
+            };
+            if state.is_air() {
+                return;
+            }
+            let player: &dyn EntityBase = event.player.as_ref();
+            let position = abi::Pos {
+                x: event.block_pos.0.x,
+                y: event.block_pos.0.y,
+                z: event.block_pos.0.z,
+            };
+            // SAFETY: world and player are borrowed until the synchronous dispatch returns.
+            unsafe {
+                dispatch_pre_mine_callbacks(
+                    &callbacks,
+                    Arc::as_ptr(&world).cast(),
+                    ptr::from_ref(&player).cast(),
+                    position,
+                    state.id.as_u32(),
+                );
+            }
+        })
+    }
+}
+
+fn dispatch_pre_attack(player: &Player, target: &dyn EntityBase) {
+    let callbacks = crate::lock(&PRE_ATTACK_CALLBACKS).clone();
+    let world = player.world();
+    let player: &dyn EntityBase = player;
+    // SAFETY: world and both entities are borrowed until the synchronous dispatch returns.
+    unsafe {
+        dispatch_pre_attack_callbacks(
+            &callbacks,
+            Arc::as_ptr(&world).cast(),
+            ptr::from_ref(&player).cast(),
+            ptr::from_ref(&target).cast(),
+        );
+    }
+}
+
+unsafe fn dispatch_pre_mine_callbacks(
+    callbacks: &[abi::PreMineFn],
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    position: abi::Pos,
+    state: u32,
+) {
+    for callback in callbacks {
+        // SAFETY: the caller keeps the borrowed handles live for every callback.
+        unsafe { callback(world, player, position, state) };
+    }
+}
+
+unsafe fn dispatch_pre_attack_callbacks(
+    callbacks: &[abi::PreAttackFn],
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    target: abi::EntityRef,
+) {
+    for callback in callbacks {
+        // SAFETY: the caller keeps the borrowed handles live for every callback.
+        unsafe { callback(world, player, target) };
+    }
+}
+
+#[cfg(test)]
+mod pre_action_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    #[allow(clippy::semicolon_if_nothing_returned)] // conflicts with the denied semicolon_outside_block
+    fn pre_mine_dispatches_global_observers_with_block_context() {
+        unsafe extern "C" fn observer(
+            world: abi::WorldRef,
+            player: abi::EntityRef,
+            position: abi::Pos,
+            state: u32,
+        ) {
+            // SAFETY: the test supplies a live counter as the opaque world handle.
+            let calls = unsafe { &*world.cast::<AtomicUsize>() };
+            if player != world && position == (abi::Pos { x: 4, y: 65, z: -3 }) && state == 42 {
+                calls.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+
+        let calls = AtomicUsize::new(0);
+        let player = 7u8;
+        // SAFETY: the test handles and callbacks are valid for the entire dispatch.
+        unsafe {
+            dispatch_pre_mine_callbacks(
+                &[observer, observer],
+                ptr::from_ref(&calls).cast(),
+                ptr::from_ref(&player).cast(),
+                abi::Pos { x: 4, y: 65, z: -3 },
+                42,
+            )
+        };
+        assert_eq!(calls.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    #[allow(clippy::semicolon_if_nothing_returned)] // conflicts with the denied semicolon_outside_block
+    fn pre_attack_dispatches_global_observers_with_target_context() {
+        unsafe extern "C" fn observer(
+            world: abi::WorldRef,
+            player: abi::EntityRef,
+            target: abi::EntityRef,
+        ) {
+            // SAFETY: the test supplies live values as opaque handles.
+            let calls = unsafe { &*world.cast::<AtomicUsize>() };
+            // SAFETY: the player handle points to the test's live u32.
+            let player_id = unsafe { *player.cast::<u32>() };
+            // SAFETY: the target handle points to the test's live u32.
+            let target_id = unsafe { *target.cast::<u32>() };
+            if player_id == 12 && target_id == 34 {
+                calls.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+
+        let calls = AtomicUsize::new(0);
+        let player = 12u32;
+        let target = 34u32;
+        // SAFETY: the test handles and callbacks are valid for the entire dispatch.
+        unsafe {
+            dispatch_pre_attack_callbacks(
+                &[observer, observer],
+                ptr::from_ref(&calls).cast(),
+                ptr::from_ref(&player).cast(),
+                ptr::from_ref(&target).cast(),
+            )
+        };
+        assert_eq!(calls.load(Ordering::Relaxed), 2);
+    }
+}
 
 static BREWED_POTION_CALLBACKS: Mutex<Vec<abi::BrewedPotionFn>> = Mutex::new(Vec::new());
 
@@ -942,7 +1156,7 @@ struct BorrowedHand {
     disjoint_selected: Option<usize>,
 }
 
-struct BorrowedHandGuard;
+pub struct BorrowedHandGuard;
 
 impl BorrowedHandGuard {
     fn new(player: &Player) -> Self {
@@ -955,7 +1169,7 @@ impl BorrowedHandGuard {
         Self
     }
 
-    fn item_on_block(player: &Player) -> Self {
+    pub(crate) fn item_on_block(player: &Player) -> Self {
         BORROWED_HANDS.with_borrow_mut(|hands| {
             hands.push(BorrowedHand {
                 player: ptr::from_ref(player),

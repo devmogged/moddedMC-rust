@@ -33,6 +33,30 @@ mod extension_tests {
     use super::*;
 
     #[test]
+    fn beacon_color_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::ContentV1, set_beacon_color),
+        };
+        let world = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: 0,
+        };
+        assert!(Content(api, world).require_beacon_color().is_err());
+        assert!(
+            Content(
+                InterfacePrefix {
+                    size: size_of::<abi::ContentV1>(),
+                    ..api
+                },
+                world
+            )
+            .require_beacon_color()
+            .is_ok()
+        );
+    }
+
+    #[test]
     fn weather_and_raycast_are_unavailable_on_old_hosts() {
         let api = InterfacePrefix {
             ptr: std::ptr::null(),
@@ -175,6 +199,25 @@ mod extension_tests {
     }
 
     #[test]
+    fn safe_landing_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, safe_landing_y),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(!WorldExtension::SafeLanding.available(api));
+        assert_eq!(world.safe_landing_y(0, 0), None);
+        assert!(WorldExtension::SafeLanding.available(InterfacePrefix {
+            size: size_of::<abi::BlockWorldV1>(),
+            ..api
+        }));
+    }
+
+    #[test]
     fn biome_water_color_requires_appended_field() {
         let api = InterfacePrefix {
             ptr: std::ptr::null(),
@@ -218,6 +261,24 @@ pub type RandomTick = fn(World<'_>, Pos, u32);
 
 pub type Replaced = fn(World<'_>, &ContentEvent);
 
+/// A fully rolled native block drop and its pre-break snapshot.
+pub struct NativeBlockDrop<'a> {
+    pub world: World<'a>,
+    pub position: Pos,
+    pub state: u32,
+    /// Complete named-root block entity NBT, absent for blocks without one.
+    pub block_entity: Option<&'a [u8]>,
+    /// Complete named-root item stack NBT, including count and components.
+    pub stack: &'a [u8],
+}
+
+pub enum NativeBlockLootResult {
+    Keep,
+    Replace(Vec<u8>),
+    Discard,
+}
+
+pub type NativeBlockLoot = fn(NativeBlockDrop<'_>) -> NativeBlockLootResult;
 /// A synchronous shape update. The direction points from this block to its neighbor.
 pub struct NeighborShape<'a> {
     pub world: World<'a>,
@@ -293,6 +354,8 @@ pub enum WorldExtension {
     MobExplosion,
     Bonemeal,
     StructurePieces,
+    BiomeSections,
+    SafeLanding,
 }
 
 impl WorldExtension {
@@ -466,6 +529,14 @@ impl WorldExtension {
                 std::mem::offset_of!(abi::BlockWorldV1, has_structure_piece_at),
                 "moddedmc:block_world.has_structure_piece_at",
             ),
+            Self::BiomeSections => (
+                std::mem::offset_of!(abi::BlockWorldV1, set_biome_section),
+                "moddedmc:block_world.set_biome_section",
+            ),
+            Self::SafeLanding => (
+                std::mem::offset_of!(abi::BlockWorldV1, safe_landing_y),
+                "moddedmc:block_world.safe_landing_y",
+            ),
         }
     }
 
@@ -493,6 +564,7 @@ static WORLD_TABLE: OnceLock<InterfacePrefix<abi::BlockWorldV1>> = OnceLock::new
 static TICK: OnceLock<Tick> = OnceLock::new();
 static RANDOM_TICK: OnceLock<RandomTick> = OnceLock::new();
 static REPLACED: OnceLock<Replaced> = OnceLock::new();
+static NATIVE_BLOCK_LOOT: OnceLock<NativeBlockLoot> = OnceLock::new();
 static NEIGHBOR_SHAPE: OnceLock<ShapeUpdate> = OnceLock::new();
 static PLACE: OnceLock<Place> = OnceLock::new();
 
@@ -546,6 +618,38 @@ unsafe extern "C" fn random_tick(raw: abi::WorldRef, pos: Pos, state: u32) {
             );
         }
     });
+}
+
+unsafe extern "C" fn native_block_loot(
+    raw: abi::WorldRef,
+    position: Pos,
+    state: u32,
+    block_entity: abi::Str,
+    stack: abi::Str,
+    out: abi::Sink,
+) -> u8 {
+    guard("native block loot", 0, || {
+        let Some((world, callback)) = World::borrowed(raw).zip(NATIVE_BLOCK_LOOT.get()) else {
+            return 0;
+        };
+        // SAFETY: both NBT inputs are borrowed for this synchronous call.
+        let (entity, stack) = unsafe { (block_entity.bytes(), stack.bytes()) };
+        match callback(NativeBlockDrop {
+            world,
+            position,
+            state,
+            block_entity: (!entity.is_empty()).then_some(entity),
+            stack,
+        }) {
+            NativeBlockLootResult::Keep => 0,
+            NativeBlockLootResult::Replace(bytes) => {
+                // SAFETY: the host copies the replacement before returning.
+                unsafe { (out.put)(out.ctx, 0, abi::Str::new(&bytes)) };
+                1
+            }
+            NativeBlockLootResult::Discard => 2,
+        }
+    })
 }
 
 unsafe extern "C" fn replaced(world: abi::WorldRef, event: *const ContentEvent) {
@@ -736,6 +840,35 @@ impl Content {
         Ok(())
     }
 
+    /// Require the append-only native block loot callback before registering it.
+    pub fn require_native_block_loot(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, on_native_block_loot))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.on_native_block_loot",
+                version: 1,
+            })
+    }
+
+    /// Transform real drops after vanilla conditions and item components are applied.
+    /// The callback must not mutate the breaking block or reenter loot generation.
+    pub fn on_native_block_loot(
+        self,
+        reg: &mut Registry<'_>,
+        callback: NativeBlockLoot,
+    ) -> Result<(), RegistrationError> {
+        self.require_native_block_loot()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        NATIVE_BLOCK_LOOT
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table field is size checked, registration is live, and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_native_block_loot).read())(reg.reg, native_block_loot)
+        })
+    }
+
     pub fn require_block_material(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::ContentV1, set_block_material))
@@ -744,6 +877,35 @@ impl Content {
                 name: "moddedmc:content.set_block_material",
                 version: 1,
             })
+    }
+
+    /// Require support for custom beacon beam colors.
+    pub fn require_beacon_color(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_beacon_color))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_beacon_color",
+                version: 1,
+            })
+    }
+
+    /// Give a staged native block or exact state selector a beacon beam color (0xRRGGBB).
+    /// A bare block id applies to every state.
+    pub fn set_beacon_color(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+        rgb: u32,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_beacon_color))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the field is size checked and the registration and id are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_beacon_color).read())(reg.reg, s(id), rgb)
+        })
     }
 
     /// Evaluate the player's breeding criteria for the supplied parent and child types.
@@ -927,6 +1089,14 @@ pub(crate) unsafe extern "C" fn bytes(ctx: *mut c_void, _key: u64, value: abi::S
 }
 
 impl World<'_> {
+    /// Dispatch a vanilla game event, optionally attributed to a loaded entity in this world.
+    /// Require `effects::require()?.require_game_events()` at startup when needed.
+    /// False means the host lacks support or rejected the input.
+    pub fn emit_game_event(self, event_id: &str, pos: [f64; 3], source: Option<i32>) -> bool {
+        crate::effects::require()
+            .is_ok_and(|effects| effects.emit_game_event(self, event_id, pos, source))
+    }
+
     pub(crate) const fn raw(&self) -> abi::WorldRef {
         self.raw
     }
@@ -1626,6 +1796,17 @@ impl World<'_> {
         .then_some(out)
     }
 
+    /// Highest safe standing Y in this column. May fetch one missing chunk;
+    /// None means unavailable (including an older host) or no safe standing position.
+    pub fn safe_landing_y(self, x: i32, z: i32) -> Option<i32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, safe_landing_y))?;
+        // SAFETY: the field is size-checked and the world is borrowed.
+        let y = unsafe { ((&raw const (*api).safe_landing_y).read())(self.raw, x, z) };
+        (y != i32::MIN).then_some(y)
+    }
+
     /// Whether the biome at `pos` is `biomes`, a biome id or a `#tag`; `None` when unloaded.
     pub fn in_biome(self, pos: Pos, biomes: &str) -> Option<bool> {
         if !WorldExtension::Surface.available(self.api) {
@@ -1639,6 +1820,22 @@ impl World<'_> {
             0 => Some(false),
             1 => Some(true),
             _ => None,
+        }
+    }
+
+    /// Replace the containing loaded section's 4×4×4 quart-biome palette.
+    /// IDs are ordered x, then z, then y (x varies fastest).
+    pub fn set_biome_section(self, pos: Pos, ids: &[&str; 64]) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, set_biome_section))
+        else {
+            return false;
+        };
+        let ids = ids.map(abi::Str::from);
+        // SAFETY: all arguments are borrowed for this synchronous call.
+        unsafe {
+            ((&raw const (*api).set_biome_section).read())(self.raw, pos, ids.as_ptr(), ids.len())
         }
     }
 

@@ -18,6 +18,7 @@ mod renewable_spore_blossoms;
 mod stone_palette;
 mod thatch_landing;
 mod vertical_planks;
+mod vertical_slabs;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
@@ -332,6 +333,7 @@ impl Mod for Quark {
         thatch_landing::require()?;
         map_washing::require()?;
         renewable_spore_blossoms::require()?;
+        vertical_slabs::require()?;
         Ok(())
     }
 
@@ -372,6 +374,7 @@ impl Mod for Quark {
         compressed_properties::register(registry)?;
         vertical_planks::register(content, registry)?;
         stone_palette::register(content, physics, registry)?;
+        vertical_slabs::register(content, registry)?;
         thatch_landing::register(registry)?;
         paper_decor::register(content, physics, registry)?;
         register_solid(content, physics, registry, &STONE_LAMP)?;
@@ -386,6 +389,7 @@ impl Mod for Quark {
             *ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?,
             registry,
         )?;
+        renewable_spore_blossoms::register(registry)?;
         map_washing::register(registry, vanilla_use_on_block)
     }
 }
@@ -394,7 +398,6 @@ fn vanilla_use_on_block(
     args: &mut moddedmc_api::interaction::UseOnBlock<'_>,
 ) -> moddedmc_api::interaction::UseResult {
     match args.item {
-        "bone_meal" | "minecraft:bone_meal" => renewable_spore_blossoms::bonemeal(args),
         "filled_map" | "minecraft:filled_map" => map_washing::wash(args),
         _ => moddedmc_api::interaction::UseResult::Pass,
     }
