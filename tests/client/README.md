@@ -118,6 +118,14 @@ shared full-cube selection outline is still the known #1370 limitation.
 120-frame sample: p50 16.67 ms, p95 17.27 ms, p99 455.07 ms (not a performance
 acceptance claim). Report `cache/client-runs/w8-create-rotation-0b4d-report.json`.
 
+`create/shaft-restart.txt` passed 25/25 steps with the same pinned artifacts.
+The required pack reloaded after reconnect, the shaft's exact model resolved
+before and after the graceful server restart, and the rendered quaternion
+changed over each observation window. Both inspected frames show the textured
+shaft and motor and an unbroken floor, with the known #1370 selection outline.
+The final render-error list was empty. Report:
+`cache/client-runs/w8-create-restart-0b4d-v2-report.json`.
+
 ## Refined Storage inventory acceptance pending
 
 `refinedstorage/grid-transfer.txt` passed 24 steps before the inventory debit
