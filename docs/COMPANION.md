@@ -242,6 +242,20 @@ renderer, expires state after 60 ticks without refresh, and clears the
 catalog on disconnect or dimension change. Stock clients ignore the
 channel. No Java source model or animation code is transferred by it.
 
+### Carrier dimensions
+
+The play channel `moddedmc:entity_dimensions` sends the effective dimensions
+of a mob registered with `mob_geometry` after its spawn packet and when its
+size changes. Version 1 is 33 bytes in network byte order. It contains a u8
+version, an i32 network entity ID, the two u64 halves of its UUID, and f32
+width, height and eye height. All dimensions are in blocks and already
+include the server's age and attribute scaling.
+
+The negotiated companion applies each update to the living entity with that
+ID and UUID and rebuilds its bounding box immediately. The dimensions follow
+the entity's lifetime and apply to picking, interaction reach and the hitbox
+debug view. A carrier still uses its usual attachment points.
+
 ### Worn armor
 
 A pack may supply `assets/<namespace>/moddedmc/armor.json`, an object keyed by armor set.
