@@ -2521,7 +2521,12 @@ pub fn fixture_hand_block_transfer(
 ) -> Option<Transfer> {
     let edit = hand_block_edit(slot, expected, replacement)?;
     let (before, after) = player_slot_images(&mut image, &[edit])?;
-    Some(player_block_transfer(image.player, before, after, Some(cell)))
+    Some(player_block_transfer(
+        image.player,
+        before,
+        after,
+        Some(cell),
+    ))
 }
 
 unsafe extern "C" fn compare(

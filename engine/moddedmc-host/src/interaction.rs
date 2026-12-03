@@ -1258,10 +1258,12 @@ unsafe extern "C" fn compare_hand_block(
     cell: *const abi::ContentEntityEdit,
 ) -> bool {
     // SAFETY: the player and cell descriptor are borrowed for this ABI call.
-    let (Some(player), Some(cell)) = (
-        unsafe { crate::content::entity(raw) }.and_then(EntityBase::get_player),
-        unsafe { cell.as_ref() },
-    ) else {
+    let (Some(player), Some(cell)) = (unsafe {
+        (
+            crate::content::entity(raw).and_then(EntityBase::get_player),
+            cell.as_ref(),
+        )
+    }) else {
         return false;
     };
     let Ok(TransactionAccess::Block(hand)) = transaction_hand(player) else {
