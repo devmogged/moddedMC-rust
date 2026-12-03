@@ -1161,6 +1161,7 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn dispatch_entity_use(
     event: &mut PlayerInteractEntityEvent,
     item_callback: impl FnOnce(u16) -> Option<abi::UseMobFn>,
@@ -1208,7 +1209,7 @@ fn dispatch_entity_use(
         if !event
             .target
             .get_living_entity()
-            .is_some_and(|living| living.is_alive())
+            .is_some_and(pumpkin_core::entity::living::LivingEntity::is_alive)
             || event
                 .target
                 .get_entity()
