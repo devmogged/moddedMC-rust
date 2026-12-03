@@ -1035,8 +1035,11 @@ inventory, and fail without one or from inside a change callback.
 `Cursor::accept` takes a bit mask of control slots that also fire on a left
 click while the cursor holds a stack; call it after each open, because a new
 view starts with none. In the action handler, `Cursor::get` returns the held
-stack as saved bytes (empty for an empty cursor) and `Cursor::replace`
-swaps it only while it still equals the expected bytes. Reopening a view
+stack as saved bytes (empty for an empty cursor). The legacy `Cursor::replace`
+entry retains its ABI offset but rejects actual stack changes because it has
+no durable source or destination participant. An unchanged matching preimage
+may succeed. Use `ArchiveTransfers::compare` with a cursor edit and the backing
+archive preimage/replacement to journal both owners together. Reopening a view
 from a native menu keeps the held stack on the new view instead of
 returning it to the inventory, since mods refresh a view by reopening it.
 

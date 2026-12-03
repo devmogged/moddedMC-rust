@@ -595,8 +595,19 @@ unsafe extern "C" fn replace_cursor(
         return false;
     };
     with_open_view(player, kind, inventory, |menu| {
-        menu.replace_cursor(&expected, replacement)
+        cursor_preimage_matches(&menu.cursor_stack(), &expected, &replacement)
     })
+}
+
+// This ABI entry has no source participant. A real replacement would allow
+// a mod to publish one half of an item transfer outside the durable journal.
+// ArchiveTransfers::compare supports the cursor and its owner in one decision.
+fn cursor_preimage_matches(
+    live: &ItemStack,
+    expected: &ItemStack,
+    replacement: &ItemStack,
+) -> bool {
+    live.are_equal(expected) && expected.are_equal(replacement)
 }
 
 fn encode(stacks: &[ItemStack]) -> Option<Vec<Option<bytes::Bytes>>> {
@@ -699,6 +710,20 @@ fn persist_player_only(
 #[cfg(test)]
 mod registration_tests {
     use super::*;
+
+    #[test]
+    fn standalone_cursor_replace_only_allows_an_unchanged_preimage() {
+        use pumpkin_data::item::Item;
+
+        let empty = ItemStack::EMPTY.clone();
+        let one = ItemStack::new(1, &Item::DIAMOND);
+        let two = ItemStack::new(2, &Item::DIAMOND);
+        assert!(cursor_preimage_matches(&one, &one, &one));
+        assert!(!cursor_preimage_matches(&empty, &empty, &one));
+        assert!(!cursor_preimage_matches(&one, &one, &empty));
+        assert!(!cursor_preimage_matches(&one, &one, &two));
+        assert!(!cursor_preimage_matches(&two, &one, &one));
+    }
 
     unsafe extern "C" fn legacy(_: *const abi::InventoryMenuChange) {}
     unsafe extern "C" fn managed(_: *const abi::InventoryMenuManagedChange) {}

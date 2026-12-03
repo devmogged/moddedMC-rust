@@ -307,7 +307,9 @@ impl Cursor {
             .then_some(out)
     }
 
-    /// Replaces the cursor only while it still equals `expected`. Empty bytes are an empty stack.
+    /// Checks an unchanged cursor preimage on current hosts. Empty bytes are an empty stack.
+    /// Actual replacements must use a durable participant transaction, such as
+    /// [crate::player_transactions::ArchiveTransfers::compare], with the cursor edit.
     pub fn replace(
         self,
         player: &Player<'_>,
