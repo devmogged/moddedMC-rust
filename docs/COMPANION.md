@@ -342,6 +342,41 @@ animated geometry as the body.
 
 A mod can put an object mapping part paths to block or item models in `assets/<namespace>/moddedmc/display_parts.json`. For example, `{"hinge/arm": "example:block/hinge_arm"}` supplies the item model `example:moddedmc/parts/hinge/arm`. Put that ID in a vanilla item's `minecraft:item_model` component and show it with the existing item display interface. The generated resource pack includes the referenced model and textures. This works in stock clients and requires no additional registry entries.
 
+### Textured display meshes
+
+An item display can replace its item geometry with a pack-defined mesh, without GeckoLib.
+For item model `example:moddedmc/parts/hinge/arm`, ship
+`assets/example/moddedmc/meshes/moddedmc/parts/hinge/arm.json`:
+
+```json
+{
+  "version": 1,
+  "layers": [{
+    "texture": "example:textures/block/arm.png",
+    "full_bright": true,
+    "rotation": {"axis": "y", "pivot": [0.5,0,0.5], "degrees_per_tick": 12},
+    "uv_scroll": [0.125,0],
+    "quads": [[[0,0,0,0,1], [1,0,0,1,1], [1,1,0,1,0], [0,1,0,0,0]]]
+  }]
+}
+```
+
+Each quad contains four ordered vertices, each `[x,y,z,u,v]`. Positions are in
+display-local blocks and UVs are normalized texture coordinates. Winding determines
+the face normal. Layers select a full PNG resource ID and optionally full brightness
+(default false). The display's ordinary transform and light apply. The host copies
+descriptors and textures for declared display parts, standalone items and generated
+block overlays. The client reloads definitions with the pack and ignores invalid or
+missing resources. Limits are 2 MiB per descriptor, 32 layers and 8192 quads.
+Optional layer rotation uses a local positive X, Y or Z axis (`"x"`, `"y"`, `"z"`),
+a pivot in display-local blocks (each component within ±256), and signed degrees
+per tick (within ±360). Optional `uv_scroll` supplies signed U and V texture
+repeats per tick (within ±1); use a repeating standalone texture. Both sample
+the display's client age including partial ticks; they require no server animation
+packets and restart when the display is recreated. Each layer can animate separately.
+Mods can select different mesh descriptors by changing the item model. Viewer-local
+tracking, smoothed state transitions and particles are not yet part of this contract.
+
 ## Scaffolding shapes
 
 The verified pack can include `assets/moddedmc/moddedmc/scaffolding.json`. Each wire state ID maps to a bottom flag, the placed block item's model identifier, and an optional map of base texture identifiers to connected texture sheet sizes. The connected texture is the base identifier with `_connected` appended. Sheets with two tiles per side apply to horizontal faces and eight-tile sheets apply to vertical faces. The host uses dedicated trapdoor states for this content. The companion uses the flag to select the standing collision and outline shapes, and the model identifier to show the full placement outline when the player holds the matching block. The mapping belongs to the current connection and is released at disconnect.

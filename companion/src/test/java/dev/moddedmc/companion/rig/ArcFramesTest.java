@@ -1,10 +1,20 @@
 package dev.moddedmc.companion.rig;
 
 import org.junit.jupiter.api.Test;
+import net.minecraft.world.phys.Vec3;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class ArcFramesTest {
+    @Test
+    void beamUsesAnimatedMouthEvenWhenFarFromServerFallback() {
+        Vec3 fallback = new Vec3(-10, 0, 0);
+        Vec3 midpoint = new Vec3(100, 70, 100);
+        Vec3 locator = new Vec3(99, 73, 102);
+        assertEquals(new Vec3(-1, 3, 2), ArcFrames.beamOrigin(fallback, midpoint, locator));
+        assertEquals(fallback, ArcFrames.beamOrigin(fallback, midpoint, null));
+    }
+
     @Test
     void expandingImpactUsesLinearRadiusAndQuadraticOpacity() {
         float[] ages = {0, 4, 8, 12, 15.5f, 16};
