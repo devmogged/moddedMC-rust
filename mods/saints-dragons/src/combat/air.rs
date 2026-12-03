@@ -621,13 +621,14 @@ fn flight_velocity(
             speed = speed.min((delta[0].hypot(delta[2]) * 0.08).max(0.12));
         }
     }
+    let desired_vertical = if delta[1].abs() < 0.1 {
+        0.0
+    } else {
+        direction[1]
+    };
     let mut target = [
         steering[0] * speed,
-        if delta[1].abs() < 0.1 {
-            0.0
-        } else {
-            direction[1] * vertical_speed
-        },
+        desired_vertical * vertical_speed,
         steering[2] * speed,
     ];
     if takeoff {
@@ -669,7 +670,7 @@ fn flight_velocity(
     if takeoff && current[1] > 0.0 {
         desired[1] = desired[1].max(current[1].min(0.12));
     }
-    if !takeoff && direction[1].abs() <= 0.1 && desired[1].abs() < 0.04 {
+    if !takeoff && desired_vertical.abs() <= 0.1 && desired[1].abs() < 0.04 {
         desired[1] = 0.0;
     }
     desired
@@ -976,6 +977,34 @@ mod tests {
             false,
         );
         assert!(launch[1] > 0.0 && launch[1] <= 0.12);
+    }
+
+    #[test]
+    fn vertical_target_deadzone_clears_residual_climb() {
+        let delta = [0.11, 0.09, 0.0];
+        let motion = flight_velocity(
+            [0.0, 0.03, 0.0],
+            delta,
+            unit(delta),
+            0.2,
+            None,
+            false,
+            false,
+            false,
+        );
+        assert_eq!(motion[1], 0.0);
+        let delta = [0.11, 0.11, 0.0];
+        let motion = flight_velocity(
+            [0.0, 0.03, 0.0],
+            delta,
+            unit(delta),
+            0.2,
+            None,
+            false,
+            false,
+            false,
+        );
+        assert!(motion[1] > 0.0);
     }
 
     #[test]
