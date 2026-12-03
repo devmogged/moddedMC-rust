@@ -1,0 +1,93 @@
+# CLIENT-CHECKS #270: eleven Quark vertical plank models with paired vanilla controls.
+# Requires Quark 4.1-489 release asset jar. Placed model/restart subset only;
+# crafting, loot, inventory textures, fuel/fire, sound and collision remain separate.
+seed 12345
+area -10 145 -10 10 158 8
+properties gamemode=creative
+start
+cmd fill -8 150 -8 8 155 6 minecraft:air
+cmd fill -8 149 -8 8 149 6 minecraft:stone
+cmd setblock -5 150 0 quark:vertical_oak_planks
+cmd setblock -5 151 0 minecraft:oak_planks
+cmd setblock -4 150 0 quark:vertical_spruce_planks
+cmd setblock -4 151 0 minecraft:spruce_planks
+cmd setblock -3 150 0 quark:vertical_birch_planks
+cmd setblock -3 151 0 minecraft:birch_planks
+cmd setblock -2 150 0 quark:vertical_jungle_planks
+cmd setblock -2 151 0 minecraft:jungle_planks
+cmd setblock -1 150 0 quark:vertical_acacia_planks
+cmd setblock -1 151 0 minecraft:acacia_planks
+cmd setblock 0 150 0 quark:vertical_dark_oak_planks
+cmd setblock 0 151 0 minecraft:dark_oak_planks
+cmd setblock 1 150 0 quark:vertical_crimson_planks
+cmd setblock 1 151 0 minecraft:crimson_planks
+cmd setblock 2 150 0 quark:vertical_warped_planks
+cmd setblock 2 151 0 minecraft:warped_planks
+cmd setblock 3 150 0 quark:vertical_mangrove_planks
+cmd setblock 3 151 0 minecraft:mangrove_planks
+cmd setblock 4 150 0 quark:vertical_bamboo_planks
+cmd setblock 4 151 0 minecraft:bamboo_planks
+cmd setblock 5 150 0 quark:vertical_cherry_planks
+cmd setblock 5 151 0 minecraft:cherry_planks
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client teleport {"pos":[0.5,150,-6.5]}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[0.5,151,0.5]}
+client assert_model {"pos":[-5,150,0],"expected":"quark:block/vertical_oak_planks"}
+client assert_model {"pos":[-5,151,0],"expected":"minecraft:block/oak_planks"}
+client assert_model {"pos":[-4,150,0],"expected":"quark:block/vertical_spruce_planks"}
+client assert_model {"pos":[-4,151,0],"expected":"minecraft:block/spruce_planks"}
+client assert_model {"pos":[-3,150,0],"expected":"quark:block/vertical_birch_planks"}
+client assert_model {"pos":[-3,151,0],"expected":"minecraft:block/birch_planks"}
+client assert_model {"pos":[-2,150,0],"expected":"quark:block/vertical_jungle_planks"}
+client assert_model {"pos":[-2,151,0],"expected":"minecraft:block/jungle_planks"}
+client assert_model {"pos":[-1,150,0],"expected":"quark:block/vertical_acacia_planks"}
+client assert_model {"pos":[-1,151,0],"expected":"minecraft:block/acacia_planks"}
+client assert_model {"pos":[0,150,0],"expected":"quark:block/vertical_dark_oak_planks"}
+client assert_model {"pos":[0,151,0],"expected":"minecraft:block/dark_oak_planks"}
+client assert_model {"pos":[1,150,0],"expected":"quark:block/vertical_crimson_planks"}
+client assert_model {"pos":[1,151,0],"expected":"minecraft:block/crimson_planks"}
+client assert_model {"pos":[2,150,0],"expected":"quark:block/vertical_warped_planks"}
+client assert_model {"pos":[2,151,0],"expected":"minecraft:block/warped_planks"}
+client assert_model {"pos":[3,150,0],"expected":"quark:block/vertical_mangrove_planks"}
+client assert_model {"pos":[3,151,0],"expected":"minecraft:block/mangrove_planks"}
+client assert_model {"pos":[4,150,0],"expected":"quark:block/vertical_bamboo_planks"}
+client assert_model {"pos":[4,151,0],"expected":"minecraft:block/bamboo_planks"}
+client assert_model {"pos":[5,150,0],"expected":"quark:block/vertical_cherry_planks"}
+client assert_model {"pos":[5,151,0],"expected":"minecraft:block/cherry_planks"}
+client screenshot {"name":"vertical-planks-catalogue"}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client teleport {"pos":[0.5,150,-6.5]}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[0.5,151,0.5]}
+client assert_model {"pos":[-5,150,0],"expected":"quark:block/vertical_oak_planks"}
+client assert_model {"pos":[-5,151,0],"expected":"minecraft:block/oak_planks"}
+client assert_model {"pos":[-4,150,0],"expected":"quark:block/vertical_spruce_planks"}
+client assert_model {"pos":[-4,151,0],"expected":"minecraft:block/spruce_planks"}
+client assert_model {"pos":[-3,150,0],"expected":"quark:block/vertical_birch_planks"}
+client assert_model {"pos":[-3,151,0],"expected":"minecraft:block/birch_planks"}
+client assert_model {"pos":[-2,150,0],"expected":"quark:block/vertical_jungle_planks"}
+client assert_model {"pos":[-2,151,0],"expected":"minecraft:block/jungle_planks"}
+client assert_model {"pos":[-1,150,0],"expected":"quark:block/vertical_acacia_planks"}
+client assert_model {"pos":[-1,151,0],"expected":"minecraft:block/acacia_planks"}
+client assert_model {"pos":[0,150,0],"expected":"quark:block/vertical_dark_oak_planks"}
+client assert_model {"pos":[0,151,0],"expected":"minecraft:block/dark_oak_planks"}
+client assert_model {"pos":[1,150,0],"expected":"quark:block/vertical_crimson_planks"}
+client assert_model {"pos":[1,151,0],"expected":"minecraft:block/crimson_planks"}
+client assert_model {"pos":[2,150,0],"expected":"quark:block/vertical_warped_planks"}
+client assert_model {"pos":[2,151,0],"expected":"minecraft:block/warped_planks"}
+client assert_model {"pos":[3,150,0],"expected":"quark:block/vertical_mangrove_planks"}
+client assert_model {"pos":[3,151,0],"expected":"minecraft:block/mangrove_planks"}
+client assert_model {"pos":[4,150,0],"expected":"quark:block/vertical_bamboo_planks"}
+client assert_model {"pos":[4,151,0],"expected":"minecraft:block/bamboo_planks"}
+client assert_model {"pos":[5,150,0],"expected":"quark:block/vertical_cherry_planks"}
+client assert_model {"pos":[5,151,0],"expected":"minecraft:block/cherry_planks"}
+client screenshot {"name":"vertical-planks-restart"}
+client assert_no_render_errors
+client disconnect
+stop
