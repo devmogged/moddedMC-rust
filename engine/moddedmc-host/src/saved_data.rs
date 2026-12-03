@@ -1292,6 +1292,114 @@ pub fn flush_all() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
+    fn content_cell_replacement_recovers_owner_and_cell_once() -> std::io::Result<()> {
+        let stack = |count| ItemStack::new(count, &Item::DIAMOND).to_nbt().unwrap();
+        let archive_image = |count| Nbt::from(stack(count)).write_canonical().to_vec();
+        let cell_image = |name: &str, count: Option<u8>| {
+            let mut state = NbtCompound::new();
+            state.put_string("Name", name.into());
+            let mut cell = NbtCompound::new();
+            cell.put_compound("state", state);
+            if let Some(count) = count {
+                let mut entity = NbtCompound::new();
+                entity.put_string("id", name.into());
+                entity.put_int("x", 1);
+                entity.put_int("y", 64);
+                entity.put_int("z", 2);
+                entity.put_compound("stack", stack(count));
+                cell.put_compound("entity", entity);
+            }
+            Nbt::from(cell).write_canonical().to_vec()
+        };
+        // Replace a container with a fuller one, or remove it and credit its contents.
+        for (destination, owner_new, cell_new) in [
+            ("fixture:replacement", 4, Some(5)),
+            ("minecraft:air", 9, None),
+        ] {
+            let root = std::env::temp_dir().join(format!("mmc-cell-replace-{}", Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            let owner = "fixture:inventory";
+            let target = Target::Cell {
+                dimension: "world".into(),
+                pos: [1, 64, 2],
+            };
+            let owner_before = archive_image(7);
+            let owner_after = archive_image(owner_new);
+            let cell_before = cell_image("fixture:container", Some(2));
+            let cell_after = cell_image(destination, cell_new);
+            persist(&path, &HashMap::from([(owner.into(), owner_before.clone())]))?;
+            let mut disk = DiskImages {
+                values: HashMap::from([(target.clone(), cell_before.clone())]),
+                fail_after: Some(0),
+                ..DiskImages::default()
+            };
+            let archive = TransferEdit {
+                target: Target::Archive(owner.into()),
+                before: Some(owner_before.clone()),
+                after: Some(owner_after.clone()),
+            };
+            let cell = TransferEdit {
+                target: target.clone(),
+                before: Some(cell_before.clone()),
+                after: Some(cell_after.clone()),
+            };
+            let mut stale = archive.clone();
+            stale.before = Some(archive_image(1));
+            assert_eq!(
+                crate::content::commit_content_entity_replacement(&path, stale, cell.clone(), &mut disk),
+                TransferOutcome::Rejected(ReplayError::Stale)
+            );
+            let mut stale = cell.clone();
+            stale.before = Some(cell_image("fixture:container", Some(1)));
+            assert_eq!(
+                crate::content::commit_content_entity_replacement(&path, archive.clone(), stale, &mut disk),
+                TransferOutcome::Rejected(ReplayError::Stale)
+            );
+            assert_eq!(decode(&std::fs::read(&path)?).unwrap()[owner], owner_before);
+            assert_eq!(disk.read(&target), Ok(Some(cell_before.clone())));
+            assert_eq!(
+                crate::content::commit_content_entity_replacement(&path, archive.clone(), cell.clone(), &mut disk),
+                TransferOutcome::CommittedPending(ReplayError::Unavailable)
+            );
+            let staged = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(staged[owner], owner_after);
+            assert_eq!(staged.len(), 2);
+            assert_eq!(disk.read(&target), Ok(Some(cell_before)));
+            assert_eq!(disk.writes, 0);
+            // Restart with the persisted decision and unchanged external cell.
+            saves().remove(&path);
+            let mut restarted = DiskImages {
+                values: disk.values,
+                ..DiskImages::default()
+            };
+            assert_eq!(super::recover_transfers(&path, &mut restarted), Ok(()));
+            assert_eq!(super::recover_transfers(&path, &mut restarted), Ok(()));
+            assert_eq!(restarted.writes, 1);
+            assert_eq!(
+                crate::content::commit_content_entity_replacement(&path, archive, cell, &mut restarted),
+                TransferOutcome::Rejected(ReplayError::Stale)
+            );
+            let settled = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(settled, HashMap::from([(owner.into(), owner_after)]));
+            let recovered = restarted.read(&target).unwrap().unwrap();
+            assert_eq!(recovered, cell_after);
+            let owner_stack = crate::content::read_nbt(&settled[owner]).unwrap();
+            let cell_tag = crate::content::read_nbt(&recovered).unwrap();
+            let cell_count = cell_tag.get_compound("entity").map_or(0, |entity| {
+                let cell_stack = entity.get_compound("stack").unwrap();
+                assert_eq!(owner_stack.get_string("id"), cell_stack.get_string("id"));
+                cell_stack.get_int("count").unwrap()
+            });
+            assert_eq!(owner_stack.get_int("count").unwrap() + cell_count, 9);
+            saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
     use super::{ReplayError, Storage, Target, Transfer, TransferEdit, TransferOutcome};
     use super::{checkpoint_key, participant_available, recover_menu, saves};
     use super::{decode, encode, encoded_size, persist, replace_committed, valid_name};
