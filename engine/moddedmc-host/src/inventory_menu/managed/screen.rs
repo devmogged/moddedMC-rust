@@ -326,6 +326,10 @@ pub(super) type PersistManaged = dyn Fn(
     + Sync;
 
 impl ManagedScreen {
+    pub(super) fn is_view_of(&self, view: &View) -> bool {
+        Arc::ptr_eq(&self.view, view)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn new(
         sync_id: u8,
