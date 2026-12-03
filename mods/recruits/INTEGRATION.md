@@ -35,12 +35,19 @@ The source module contains:
   AbstractRecruitEntity.java:1420–1430,1685–1760, BowmanEntity.java:195 and
   CrossbowWeapon.java:159. Native `/recruits` commands
   offer loaded-96-block army status, follow/hold/hold-here/return/wander/protect/work,
-  aggression choices and optional `<color>` group order, each entity checked
+  aggression choices, forward/backward and optional `<color>` group order, each entity checked
   against the invoking player's server UUID. No global unloaded army claim.
   `hold` (and the group bell) records each recruit's own post, while
   `hold-here` records the invoking player's position. Army movement orders
   clear the current combat target after saving the new order; normal target
   acquisition can resume afterward. See `CommandEvents.java:61–67,115–127,183–190`.
+  Forward/backward shift each unit's saved hold post ten blocks along the
+  player's look vector, using the unit's current position and world surface
+  height when the destination is obstructed. Unavailable or obstructed
+  fallback cells leave the unit unchanged. Collision-free cells approximate
+  the source's air check; mounted captain/siege distances and formation
+  rotations remain unsupported (`CommandEvents.java:147–175,201–205`;
+  `FormationUtils.java:681–694`).
   Formation-specific hold offsets and native retaliation-memory clearing are
   not implemented by these commands.
 - `src/ai.rs`: source-order-driven patrol/hold/follow/return/protect,
