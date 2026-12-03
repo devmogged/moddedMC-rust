@@ -1260,3 +1260,16 @@ shared server `254d7c75c032`. Logs `run/ca-oracle-loot-v1/scenario.log`
 and `run/ca-native-loot-v1/scenario.log`. This checks released loot
 identity and count, not mining duration or every tool/enchantment.
 Earlier native fresh/restart inventory acceptance remains recorded above.
+
+Itemless liquid burner: the exact 1.7.2 registration has no `.item()` and
+`LiquidBlazeBurnerBlock.asItem()` returns `create:blaze_burner`. Use the
+merged #1042 registration extension with the explicit alias, requiring it
+at mod startup. The independent fixture's op 6 probes the live host
+`Content::block_item`, and the scenario also checks rejected direct give,
+straw conversion, restart and the original two-item loot. Both DLLs built
+through the gated dev packers. Cached shared server `63e5c645faa7` refuses
+to start Additions with `missing required interface
+moddedmc:content.set_block_itemless version 1`; thus the scenario failed
+and the unknown-item output alone is not evidence of correct registration.
+Log `run/ca-burner-itemless-v1/scenario.log`; await a new shared server
+with #1042 before repeating. No extra states.
