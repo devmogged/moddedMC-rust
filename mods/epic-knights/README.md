@@ -55,8 +55,12 @@ coordinator owns packaging and live scenario execution.
   uses the blocked amount; the release's additional attacker-dependent wear
   and weight-dependent maximum use duration require host support.
   Block-capable melee weapons use native directional blocking, five-tick
-  activation and their material-independent release damage caps. The native
-  damage-type filter allows ordinary melee attacks (including mace and spear)
+  activation and their material-independent release damage caps. They also use
+  the shield break sound when the item breaks, as the release shares the shield
+  properties with blocking weapons (MedievalWeaponItem.java:46-48;
+  MedievalShieldItem.java:63-71). Other melee weapons retain their carrier's
+  break sound. The native damage-type filter allows ordinary melee attacks
+  (including mace and spear)
   but excludes projectiles and explosions. This approximates the release's
   direct-hit check; unusual or custom direct damage types are not covered.
   The server rejects weapon blocking when a vanilla or Epic Knights shield
