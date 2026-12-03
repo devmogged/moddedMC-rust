@@ -133,6 +133,11 @@ coordinator owns packaging and live scenario execution.
   alternatives and variable rolls). The local resource preparation above
   remains required; no original loot JSON is committed. Coordinator must
   verify active datapacks and runtime loot.
+- The release's 18 novice shepherd pattern offers and 14 common wandering
+  trader decoration offers are appended through native merchant pools, with
+  release emerald prices, use limits, experience and reputation discount.
+  Native offer sampling and existing saved offers are preserved; live merchant
+  verification remains pending.
 
 Live verification is delegated to the coordinator via
 `tests/scenarios/w1-epic-knights.txt` and
