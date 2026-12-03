@@ -920,6 +920,33 @@ impl Entity<'_> {
             .then_some(view)
     }
 
+    /// Whether native movement collided horizontally.
+    pub fn horizontal_collision(self) -> Option<bool> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            entity_horizontal_collision
+        ))?;
+        // SAFETY: the checked prefix contains the function and the entity is borrowed.
+        match unsafe { ((&raw const (*api).entity_horizontal_collision).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Whether the entity is inside a suffocating wall.
+    pub fn in_wall(self) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, entity_in_wall))?;
+        // SAFETY: the checked prefix contains the function and the entity is borrowed.
+        match unsafe { ((&raw const (*api).entity_in_wall).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     /// Native eye height relative to the entity's feet.
     pub fn eye_height(self) -> Option<f64> {
         let api = self
