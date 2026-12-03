@@ -207,6 +207,58 @@ mod tests {
     use super::{Appearance, spawn_variant};
 
     #[test]
+    fn bundled_variant_definitions_parse() {
+        let sources = [
+            (
+                "atroxiia",
+                include_str!("../resources/data/saintsdragons/dragon_variants/atroxiia.json"),
+            ),
+            (
+                "cindervane",
+                include_str!("../resources/data/saintsdragons/dragon_variants/cindervane.json"),
+            ),
+            (
+                "ignivorus",
+                include_str!("../resources/data/saintsdragons/dragon_variants/ignivorus.json"),
+            ),
+            (
+                "nulljaw",
+                include_str!("../resources/data/saintsdragons/dragon_variants/nulljaw.json"),
+            ),
+            (
+                "raevyx",
+                include_str!("../resources/data/saintsdragons/dragon_variants/raevyx.json"),
+            ),
+            (
+                "stegonaut",
+                include_str!("../resources/data/saintsdragons/dragon_variants/stegonaut.json"),
+            ),
+            (
+                "varasuchus",
+                include_str!("../resources/data/saintsdragons/dragon_variants/varasuchus.json"),
+            ),
+            (
+                "volitans",
+                include_str!("../resources/data/saintsdragons/dragon_variants/volitans.json"),
+            ),
+        ];
+        for (species, source) in sources {
+            let root: serde_json::Value = serde_json::from_str(source).unwrap();
+            let entries = root["variants"].as_array().unwrap();
+            let names = super::variants(species).unwrap();
+            assert_eq!(entries.len(), names.len());
+            for (entry, name) in entries.iter().zip(names) {
+                assert_eq!(entry["name"].as_str(), Some(*name));
+                assert_eq!(
+                    entry["id"].as_str(),
+                    Some(format!("saintsdragons:{name}").as_str())
+                );
+                assert!(entry["weight"].as_u64().is_some());
+            }
+        }
+    }
+
+    #[test]
     fn juveniles_keep_their_gender_texture_regardless_of_adult_variant() {
         let female = Appearance {
             female: true,
