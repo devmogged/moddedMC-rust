@@ -635,6 +635,29 @@ are inclusive X/Z coordinates. Use matched decoration order for feature comparis
   pack SHA256 `1848061CABAFBADB9272F279F5E1AC9097AA3310E7045CC245F03DB4D1D40599`;
   server-console scenario `run/3-incendium-candidate/scenario.log` and
   saved-region `moddedmc-harness compare-blocks`, no real client yet.
+- **Fortress corridor stairs (#1107).** Java's stair ceiling formula uses
+  `min(13, max(j + 5, 14 - i))`. The fixed Pumpkin `e475b5eef` placed
+  all 1,400 blocks in the two previously discrepant corridors exactly like
+  Java 26.3 (84 differences per piece before, zero after). Both adjacent
+  north-facing fence connections also matched after restoring the walls.
+  Refreshed after host integration #1117: fresh Java 26.3 and Rust worlds
+  again match both 700-block corridors and all four adjacent fence/wall
+  blocks. The 819,200-block box has 136 remaining terrain/feature ID
+  differences (303 before the fix), none involving fortress bricks,
+  stairs or fences. Runtime root `fb9d2362b`, engine `304be42f6`, pack
+  SHA256 `33A9B9A5200ABFAD58C09CC51165240C34504CA5CF0D3EC8AF45C0FD62A69F15`;
+  `tests/scenarios/worldgen-fortress-corridor-stairs.txt` passed with
+  Incendium enabled, including the combined twelve-block assertion.
+  Saved Anvil comparisons and root/engine CI run 47158515949 passed.
+  Scenario log `run/1107-incendium-refresh/scenario.log`; Java reference
+  `run/1107-java-refresh/scenario.log`. The real client scenario
+  `tests/client/worldgen-fortress-corridor-stairs.txt` also passed: six baked
+  brick/stair/fence model probes, Nether dimension, loaded and lit chunks,
+  two nonblank screenshots inspected, zero render errors and graceful stop.
+  It places the same fortress layout in a stock world with four invisible
+  light blocks for capture; natural Incendium generation is verified by
+  the separate server scenario above. Report under `run/1107-client/`,
+  run `30466b32f10e4221a390693d5cb1029f`. PR #1127.
 - **Fortress bridge ends.** The stock fortress box (-48, -32) to (143, 159)
   had 32 Java nether bricks where Pumpkin had air. Matched-order Nether wastes
   (1008, 1072) to (1071, 1135) and soul sand valley (1072, 1072) to
