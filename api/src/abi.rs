@@ -5544,6 +5544,7 @@ pub const ACTION_PRESSED: u8 = 1;
 pub const ACTION_HELD: u8 = 2;
 pub const ACTION_RELEASED: u8 = 4;
 pub type PlayerActionCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, u8);
+pub type TargetActionCallback = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str, u8);
 
 #[repr(C)]
 pub struct PlayerActionsV1 {
@@ -5551,6 +5552,8 @@ pub struct PlayerActionsV1 {
     pub add: unsafe extern "C" fn(Reg, Str, Str, Str, u8, PlayerActionCallback) -> i32,
     /// Subscribe to a host-defined mounted input; the id includes the direction for double taps.
     pub subscribe: unsafe extern "C" fn(Reg, Str, u8, PlayerActionCallback) -> i32,
+    /// Register a key action requiring a server-validated entity target.
+    pub add_target: unsafe extern "C" fn(Reg, Str, Str, Str, u8, TargetActionCallback) -> i32,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -5559,7 +5562,8 @@ fn player_actions_layout() {
     assert_eq!(std::mem::offset_of!(PlayerActionsV1, size), 0);
     assert_eq!(std::mem::offset_of!(PlayerActionsV1, add), 8);
     assert_eq!(std::mem::offset_of!(PlayerActionsV1, subscribe), 16);
-    assert_eq!(size_of::<PlayerActionsV1>(), 24);
+    assert_eq!(std::mem::offset_of!(PlayerActionsV1, add_target), 24);
+    assert_eq!(size_of::<PlayerActionsV1>(), 32);
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]

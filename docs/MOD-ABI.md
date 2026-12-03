@@ -1641,13 +1641,23 @@ pointer-sized fields: `size: usize` (offset 0) and
 `add(Reg, Str id, Str translation, Str default_key, u8 phases, PlayerActionCallback) -> i32`
 (offset 8, prefix size 16 on 64-bit). The appended
 `subscribe(Reg, Str id, u8 phases, PlayerActionCallback) -> i32` is at offset 16
-(table size 24 on 64-bit). Registration copies the strings; duplicate custom ids are
+(prefix size 24 on 64-bit). The appended
+`add_target(Reg, Str id, Str translation, Str default_key, u8 phases, TargetActionCallback) -> i32`
+is at offset 24 (table size 32 on 64-bit). Registration copies the strings; duplicate custom ids are
 rejected and definitions become visible only after successful mod registration.
 The callback is `unsafe extern "C" fn(WorldRef, EntityRef, Str id, u8 phase)`.
 All handles and the id are borrowed for the call. The phase mask selects
 pressed (1), held (2), and released (4); the callback receives one phase at a time.
 The Rust SDK exposes `player_actions::require` and `PlayerActions::add`.
 Use a single Rust callback per mod and dispatch by action id.
+
+`PlayerActions::require_target` checks the appended field; `add_target` registers
+a rebindable action that requires an entity under the client crosshair.
+Its callback is `unsafe extern "C" fn(WorldRef, EntityRef player, EntityRef target, Str id, u8 phase)`.
+Both entity handles are borrowed. The server resolves the id and UUID in the
+player's world and checks alive status, authoritative entity interaction range
+and unobstructed line of sight before invoking the registering mod. The mod
+still checks gameplay-specific authorization.
 
 `PlayerActions::require_mounted` checks the appended field. Subscribe with
 `PlayerActions::subscribe` and the SDK constants for `moddedmc:mounted_attack`,
@@ -1686,6 +1696,12 @@ rate limit. The host can also send [1,5,duration:u32 BE] to request a bounded
 fall-flying boost (0 cancels). The companion applies it only during eligible
 flight; this packet is server-to-client only. Original v1 action packets and
 catalog layout are unchanged.
+After the original catalog request, a capable companion sends [1,9] to
+negotiate target actions. The host replies with the same catalog including
+targeted entries marked by phase bit 128; legacy catalogs omit these entries.
+Target input is [1,10,phase,id-byte-length,id bytes,entity-id:i32 BE,UUID:16 bytes].
+The host accepts it only after negotiation and applies the existing action rate
+limits. Untargeted input cannot invoke a targeted callback.
 The host caps the catalog at 128 actions, ids and translations at 128 bytes,
 keys at 64 bytes, checks the action and phase, rejects dead players and
 rate-limits input to 128 packets per second and repeats of the same phase
