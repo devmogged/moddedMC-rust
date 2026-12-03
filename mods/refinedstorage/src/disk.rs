@@ -173,6 +173,7 @@ pub struct Disk {
     pub items: Vec<Record>,
     pub tracked: Vec<Tracked>,
     pub fluids: Vec<crate::fluid_storage::Record>,
+    pub fluid_tracked: Vec<crate::fluid_storage::Tracked>,
 }
 
 impl Disk {
@@ -182,6 +183,7 @@ impl Disk {
             items: Vec::new(),
             tracked: Vec::new(),
             fluids: Vec::new(),
+            fluid_tracked: Vec::new(),
         }
     }
     pub fn used(&self) -> u64 {
@@ -206,9 +208,10 @@ impl Disk {
         if self.tier.fluid() {
             return self.items.is_empty()
                 && self.tracked.is_empty()
+                && self.fluid_tracked.len() <= MAX_TRACKED
                 && crate::fluid_storage::valid_records(&self.fluids, self.tier.capacity());
         }
-        if !self.fluids.is_empty() {
+        if !self.fluids.is_empty() || !self.fluid_tracked.is_empty() {
             return false;
         }
         self.items.len() <= MAX_TYPES
@@ -301,13 +304,23 @@ impl Disk {
     fn encode(&self) -> Option<Compound> {
         self.validate().then_some(())?;
         if self.tier.fluid() {
-            return Some(Compound::from([
+            let mut fields = Compound::from([
                 ("tier".into(), Value::String(self.tier.name().into())),
                 (
                     "fluids".into(),
                     crate::fluid_storage::encode_records(&self.fluids),
                 ),
-            ]));
+            ]);
+            if !self.fluid_tracked.is_empty() {
+                let budget = moddedmc_api::abi::MAX_STACK_BYTES
+                    .saturating_sub(512 + fastnbt::to_bytes(&fields).ok()?.len())
+                    .min(16 * 1024);
+                fields.insert(
+                    "fluid_tracked".into(),
+                    crate::fluid_storage::encode_history(&self.fluid_tracked, budget),
+                );
+            }
+            return Some(fields);
         }
         let items = self
             .items
@@ -373,9 +386,12 @@ impl Disk {
             }
             let mut disk = Self::empty(tier);
             disk.fluids = crate::fluid_storage::decode_records(fields.get("fluids")?)?;
+            if let Some(history) = fields.get("fluid_tracked") {
+                disk.fluid_tracked = crate::fluid_storage::decode_history(history)?;
+            }
             return disk.validate().then_some(disk);
         }
-        if fields.contains_key("fluids") {
+        if fields.contains_key("fluids") || fields.contains_key("fluid_tracked") {
             return None;
         }
         let Value::List(entries) = fields.get("items")? else {
@@ -443,6 +459,7 @@ impl Disk {
             items,
             tracked,
             fluids: Vec::new(),
+            fluid_tracked: Vec::new(),
         };
         disk.validate().then_some(disk)
     }

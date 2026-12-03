@@ -283,7 +283,13 @@ pub fn insert_fluid(
         let net = graph(api, ctx.world, ctx.position).ok()?;
         let targets = storage_policy::targets(api, ctx.world, &net, true)?;
         Some(fluid_storage::deposit_bucket(
-            api, ctx.world, entity, slot, item, &targets,
+            api,
+            ctx.world,
+            entity,
+            slot,
+            item,
+            &targets,
+            player.name(),
         ))
     })()
     .unwrap_or(false);
@@ -371,7 +377,15 @@ pub fn repeat_insert(api: Runtime, ctx: &UseBlock<'_>, player: &Player<'_>) -> O
             continue;
         };
         if fluid {
-            if fluid_storage::deposit_bucket(api, ctx.world, entity, slot, &item, &targets) {
+            if fluid_storage::deposit_bucket(
+                api,
+                ctx.world,
+                entity,
+                slot,
+                &item,
+                &targets,
+                player.name(),
+            ) {
                 moved += 1;
             }
         } else if let Some(mut debit) =

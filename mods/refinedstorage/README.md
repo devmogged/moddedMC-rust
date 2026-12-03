@@ -124,7 +124,14 @@ History is bounded to fit the native cartridge NBT, and untracked resources
 sort at time zero. Item ID sorting uses the live canonical numeric registry IDs
 from the host (#500), including native items independently of their carriers.
 The choice persists, but numeric IDs are resolved anew for the active registry.
-The separate fluid page does not yet share these sorting controls. A server
+The separate fluid page shares the saved view, sort and direction controls.
+Quantity compares mB and last-modified uses exact fluid ID/components and
+player-originated bucket exchanges, with history on the owning disk or
+Storage Block in the same edit. History uses the same bounded serialization
+policy as item history. Fluid ID sorting explicitly falls back to name order
+until the host exposes canonical numeric fluid IDs (#999); fluid names use
+the registry path rather than a client translation. No fluid crafting
+patterns are implemented, so the autocraftable-only fluid view is empty. A server
 menu cannot see the Ctrl key the source uses to request a stored resource, so
 in the autocraftable view a click requests instead of taking items out. As a
 shortcut, clicking a pattern in the
