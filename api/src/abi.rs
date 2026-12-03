@@ -3632,6 +3632,8 @@ pub struct MobsV1 {
     /// Consume a fresh released jump charge (0..=100) from the mob's first player rider.
     /// Returns -1 when unavailable.
     pub take_riding_jump: unsafe extern "C" fn(EntityRef, EntityRef) -> i32,
+    /// Select native ground-side dismount search using the live passenger and vehicle bounds.
+    pub set_ground_side_dismount: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
 #[repr(C)]
@@ -4006,8 +4008,12 @@ mod mobs_layout {
             offset_of!(MobsV1, on_death_tick) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, set_ground_side_dismount),
             offset_of!(MobsV1, take_riding_jump) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, set_ground_side_dismount) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

@@ -109,6 +109,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     step_controlled_projectile_contact: crate::entities::step_controlled_projectile_contact,
     on_death_tick: crate::mob_ai::on_death_tick,
     take_riding_jump,
+    set_ground_side_dismount,
 };
 
 unsafe extern "C" fn set_egg_lay_table(reg: Reg, kind: Str, table: Str) -> i32 {
@@ -647,6 +648,18 @@ unsafe extern "C" fn set_dismount_offsets(
     }
     base.get_entity()
         .set_custom_dismount(offsets.iter().map(|v| v.0).collect());
+    true
+}
+
+unsafe extern "C" fn set_ground_side_dismount(raw: EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for the call.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    if registered_kind(base).is_none() {
+        return false;
+    }
+    base.get_entity().set_ground_side_dismount();
     true
 }
 

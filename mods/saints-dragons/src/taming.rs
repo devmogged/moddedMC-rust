@@ -356,6 +356,12 @@ pub fn configure_seats(mob: Entity<'_>, kind: &str, grabbed: bool) {
     if kind == "saintsdragons:cindervane" {
         mobs.set_seat_offset(mob, 1, [0.0, 2.0, -0.25]);
     }
+    if kind == crate::wild::VARASUCHUS && !grabbed {
+        // The Java helper is the native horse side search, including live
+        // rider handedness, pose, and floor checks.
+        mobs.set_ground_side_dismount(mob);
+        return;
+    }
     let mut candidates = Vec::new();
     if grabbed {
         candidates.push([1.8, seat[1] + 0.2, 0.1]);
@@ -363,7 +369,7 @@ pub fn configure_seats(mob: Entity<'_>, kind: &str, grabbed: bool) {
         candidates.push([0.0, 0.0, 2.0]);
     } else if matches!(
         kind,
-        "saintsdragons:stegonaut" | "saintsdragons:atroxiia" | "saintsdragons:varasuchus"
+        "saintsdragons:stegonaut" | "saintsdragons:atroxiia"
     ) {
         // GroundDragonRiderControllerHelper scans the two sides up to the
         // dragon's bounding box top + 0.75. The ABI supplies fixed local

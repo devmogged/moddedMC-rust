@@ -546,6 +546,7 @@ pub enum MobsExtension {
     ControlledProjectileContact,
     DeathTicks,
     RidingJump,
+    GroundSideDismount,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1115,6 +1116,10 @@ impl Mobs {
             MobsExtension::RidingJump => (
                 std::mem::offset_of!(abi::MobsV1, take_riding_jump),
                 "moddedmc:mobs.riding_jump",
+            ),
+            MobsExtension::GroundSideDismount => (
+                std::mem::offset_of!(abi::MobsV1, set_ground_side_dismount),
+                "moddedmc:mobs.ground_side_dismount",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1934,6 +1939,18 @@ impl Mobs {
                 offsets.len(),
             )
         }
+    }
+
+    /// Use the native horse-style side search at dismount time.
+    pub fn set_ground_side_dismount(self, mob: Entity<'_>) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, set_ground_side_dismount))
+        else {
+            return false;
+        };
+        // SAFETY: the mob is borrowed for the call.
+        unsafe { ((&raw const (*api).set_ground_side_dismount).read())(mob.raw()) }
     }
 
     /// A recent world-space bone sample, optionally restricted to a reporter UUID.
