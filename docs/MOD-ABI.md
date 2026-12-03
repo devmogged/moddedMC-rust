@@ -508,6 +508,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `on_death_tick` | Byte 520. Register one callback per logical mob kind, called synchronously with the native death animation counter (starting at 1), before removal. Independent of the immediate death callback. Requires `MobsExtension::DeathTicks`. |
 | | `take_riding_jump(mob, rider)` | Byte 528. Consume the latest horse-style released jump charge (0–100) from the mob's current first player passenger, within two player ticks of receipt. Returns -1 when absent, stale or invalid; zero is a valid charge. Requires `MobsExtension::RidingJump` (size 536 bytes). The owning mod checks eligibility and applies its own movement. |
 | | `set_ground_side_dismount(mob)` | Byte 536, size 544. Select the native horse-style dismount search for a registered mod mob. At dismount, scan the rider's main-arm side then the other side, using live widths, yaw, vehicle bounds, passenger poses and floor/collision checks; fall back to the vehicle position. Setting custom dismount offsets replaces this policy. Requires `MobsExtension::GroundSideDismount`. |
+| | `on_death_drops_journaled(reg, kind, plan)` | Byte 552, size 560. Opt in a saved root mob to durable mod-owned inventory drops, including after loading a saved corpse. Death ticks enqueue the mob; the next serial server tick runs the pure planner outside the entity mutation guard. It receives the logical kind and canonical saved entity NBT and emits up to 64 saved stacks at consecutive sink keys starting at zero. The host atomically removes the root record and queues each stack as a separate persistent item UUID. It defers ordinary corpse removal until the decision succeeds. The planner must account for the entire mod-owned inventory and may be retried; never separately debit or drop those contents, remove the corpse in legacy callbacks, or include native loot/equipment. Mounted roots, invalid stacks and cancellable spawn handlers cannot commit. Failure after commit or exhaustion of the death counter stops the server for recovery rather than losing contents. Existing death callbacks keep their behavior. Require `MobsExtension::JournaledDeathDrops` and register using `Mobs::on_death_drops_journaled`. |
 | | `age(entity, out)`, `set_age(entity, ticks)` | Bytes 400 and 408. Native ageable carrier's signed growth age: negative is baby, zero is adult ready to breed, positive is cooldown. Setting age updates native baby metadata and hitbox; unsupported carriers reject the operation. Custom adult dimensions follow carrier baby proportions and the SCALE attribute. |
 | | `love_ticks(entity, out)`, `set_love_ticks(entity, ticks)` | Bytes 416 and 424. Native animal love timer; positive means in love, zero clears the timer and breeder credit. Negative ticks and positive ticks for nonzero age are rejected. Direct state update, without player attribution, item consumption or enter-love event. |
 | | `is_breeding_food(entity, item)` | Byte 432. Checks the carrier animal's native food predicate for the registered item ID, without consuming it. Unknown items and unsupported carriers return false. Require `MobsExtension::AgeAndBreeding` for all five operations; table size 440 bytes. |
@@ -1025,6 +1026,20 @@ and read from the first appropriate world callback after worlds load (e.g. the r
 Create content-tick callback). Do not read a world in `Mod::start`; do not persist
 handles across restarts. Use SDK `saved_data::{require, SavedData, Key}`. A server lacking
 the named table fails the mod's `start` requirement without changing ABI major 1.
+
+## Player damage (`moddedmc:player_damage` v1)
+
+Require `player_damage::require()` during mod start. The independent 64-bit
+table is 24 bytes: size at byte 0, `on_pre_damage` at byte 8, and
+`last_damage_type` at byte 16. A mod may register one global synchronous
+callback with a borrowed world, player and exact incoming damage registry key
+(including datapack types). Returning true rejects the hit before health,
+armor wear and hurt cooldown change; dispatch stops at the first veto.
+The callback is independent of equipped items and applies to unarmored players.
+`last_damage_type` copies the player's previous damage registry key through
+the supplied sink, returning false if absent or expired (40 ticks).
+During a pre-damage callback this is still the previous hit, not the incoming
+key; a veto does not replace it.
 
 ## Player death drops (`moddedmc:player_death` v1)
 

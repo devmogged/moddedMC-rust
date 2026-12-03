@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use moddedmc_api::abi::{self, Sink, Str};
 use pumpkin_core::data::datapack::DatapackManager;
+use pumpkin_data::BlockId;
 use pumpkin_data::tag::{RegistryKey, get_latest_map, get_tag_references, get_tag_values};
 
 use crate::native::SERVER;
@@ -18,6 +19,16 @@ fn full_id(id: &str) -> String {
     } else {
         format!("minecraft:{id}")
     }
+}
+
+fn resolved_block_tag(tag: &str) -> Option<BTreeSet<String>> {
+    Some(
+        pumpkin_data::tag_overlay::block_tag_ids(tag)?
+            .into_iter()
+            .filter_map(BlockId::from_runtime_id)
+            .map(|id| full_id(id.to_block().name))
+            .collect(),
+    )
 }
 
 /// Vanilla `TagLoader.build` flattening: generated vanilla entries, then every pack's, nested
@@ -68,6 +79,11 @@ pub fn resolve(registry: Str, tag: Str) -> Option<BTreeSet<String>> {
     }
     let manager = &SERVER.get()?.datapack_manager;
     let tag = full_id(tag.strip_prefix('#').unwrap_or(tag));
+    if key == Some(RegistryKey::Block)
+        && let Some(members) = resolved_block_tag(&tag)
+    {
+        return Some(members);
+    }
     let mut out = BTreeSet::new();
     collect(
         manager,
@@ -110,6 +126,11 @@ fn tags_containing(manager: &DatapackManager, key: RegistryKey, entry: &str) -> 
     names
         .into_iter()
         .filter(|tag| {
+            if key == RegistryKey::Block
+                && let Some(members) = resolved_block_tag(tag)
+            {
+                return members.contains(entry);
+            }
             let mut members = BTreeSet::new();
             collect(manager, (Some(key), registry), tag, 0, &mut members);
             members.contains(entry)
