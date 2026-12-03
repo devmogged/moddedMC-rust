@@ -1360,8 +1360,8 @@ unsafe extern "C" fn experience_orb_snapshot(
             value,
             count,
             total: u64::from(value) * u64::from(count),
-        });
-    }
+        })
+    };
     true
 }
 
@@ -1714,7 +1714,7 @@ mod tests {
     fn orb_snapshot(orb: &dyn EntityBase) -> Option<abi::ExperienceOrbSnapshot> {
         let mut value = abi::ExperienceOrbSnapshot::default();
         // SAFETY: the entity and writable output are borrowed for this call.
-        unsafe { (EFFECTS.experience_orb_snapshot)((&raw const orb).cast(), &mut value) }
+        unsafe { (EFFECTS.experience_orb_snapshot)((&raw const orb).cast(), &raw mut value) }
             .then_some(value)
     }
 
