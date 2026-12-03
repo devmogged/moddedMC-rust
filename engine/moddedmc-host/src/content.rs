@@ -4369,19 +4369,17 @@ pub fn tick(server: &Arc<Server>, time: u64) {
             for (owner, event) in w.events.drain(..) {
                 events.entry(owner).or_default().push(event);
             }
-            if server.tick_rate_manager.runs_normally() {
-                w.door_motions.retain(|&pos, motion| {
-                    if !motion.tick() {
-                        return true;
-                    }
-                    if !motion.open
-                        && let Some(&state) = w.blocks.get(&pos)
-                    {
-                        closed_doors.push((pos, state));
-                    }
-                    false
-                });
-            }
+            w.door_motions.retain(|&pos, motion| {
+                if !motion.tick() {
+                    return true;
+                }
+                if !motion.open
+                    && let Some(&state) = w.blocks.get(&pos)
+                {
+                    closed_doors.push((pos, state));
+                }
+                false
+            });
         }
         for (pos, state) in closed_doors {
             content_doors::finish_close(world, pos, state);

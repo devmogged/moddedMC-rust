@@ -572,9 +572,14 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
                 discover(server);
                 stats::TIMING.add_discover(started);
             }
-            tick_due(event.tick);
-            content::tick(server, event.tick as u64);
-            beam_wires::tick(server);
+            // Pumpkin updates this decision before the start event. Use the same
+            // gate as Server::tick: skip frozen waits but dispatch the last step
+            // even when no further steps remain queued.
+            if server.tick_rate_manager.runs_game_elements() {
+                tick_due(event.tick);
+                content::tick(server, event.tick as u64);
+                beam_wires::tick(server);
+            }
             effects::tick_display(event.tick as u64);
             mob_presentation::tick(server, event.tick as u64);
         })
@@ -1010,7 +1015,7 @@ fn tick_due(tick: i32) {
         return;
     };
     let started = Instant::now();
-    let batches = collect_batches(tick);
+    let batches = collect_batches();
     stats::TIMING.add_collect(started, batches.iter().map(|b| b.entries.len()).sum());
     for batch in batches {
         let Some(module) = module(batch.mod_idx) else {
@@ -1049,7 +1054,7 @@ fn tick_due(tick: i32) {
     }
 }
 
-fn collect_batches(tick: u64) -> Vec<Batch> {
+fn collect_batches() -> Vec<Batch> {
     let registry = read(&HOST.registry);
     let index = lock(&HOST.index);
     let mut batches: Vec<Batch> = Vec::new();
@@ -1057,12 +1062,16 @@ fn collect_batches(tick: u64) -> Vec<Batch> {
         let Some(world) = world_index.world.upgrade() else {
             continue;
         };
+        // The server iteration counter advances even while frozen. Use the
+        // world's simulation clock so interval phases are not skipped on resume.
+        let tick = world.get_world_age();
         for (&entity_type, phases) in &world_index.by_type {
             let def = &registry.entity_types[entity_type];
             let Some(interval) = def.tick_interval else {
                 continue;
             };
-            let Some(positions) = phases.get(&((tick % u64::from(interval)) as usize)) else {
+            let Some(positions) = phases.get(&(tick.rem_euclid(i64::from(interval)) as usize))
+            else {
                 continue;
             };
             if positions.is_empty() {
