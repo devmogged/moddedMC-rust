@@ -527,7 +527,15 @@ static VIEWS: LazyLock<Mutex<HashMap<u64, View>>> = LazyLock::new(|| Mutex::new(
 
 fn aggregate(api: Runtime, world: World<'_>, site: Pos) -> Option<Vec<Record>> {
     let net = crate::graph(api, world, site).ok()?;
-    let targets = storage_policy::targets(api, world, &net, false)?;
+    aggregate_network(api, world, &net)
+}
+
+fn aggregate_network(
+    api: Runtime,
+    world: World<'_>,
+    net: &crate::network::Network,
+) -> Option<Vec<Record>> {
+    let targets = storage_policy::targets(api, world, net, false)?;
     let mut records: Vec<Record> = Vec::new();
     for target in targets {
         for record in target.fluid_records(world)? {
@@ -581,8 +589,19 @@ pub(crate) fn amount(
     resource: &Resource,
     fuzzy: bool,
 ) -> Option<u64> {
+    let net = crate::graph(api, world, site).ok()?;
+    network_amount(api, world, &net, resource, fuzzy)
+}
+
+pub(crate) fn network_amount(
+    api: Runtime,
+    world: World<'_>,
+    net: &crate::network::Network,
+    resource: &Resource,
+    fuzzy: bool,
+) -> Option<u64> {
     Some(
-        aggregate(api, world, site)?
+        aggregate_network(api, world, net)?
             .iter()
             .filter(|entry| {
                 if fuzzy {
