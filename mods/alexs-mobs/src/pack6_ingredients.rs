@@ -2,8 +2,11 @@
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     container_loot::{self, LootTableAppend},
+    effects, entities,
+    interaction::{self, InteractionExtension, UseMob, UseResult},
     items::{self, Item},
     mob_ai::{self, MobAiExtension},
+    mobs,
 };
 
 const PIGSHOES_LOOT: &str = "alexsmobs:gameplay/pigshoes";
@@ -27,8 +30,70 @@ fn lava_bottle_defaults() -> Result<Vec<u8>, RegistrationError> {
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     items::require_defaults()?;
+    interaction::require()?.require_extension(InteractionExtension::PreLivingUse)?;
     mob_ai::require()?.require_extension(MobAiExtension::VanillaTempt)?;
     container_loot::require()?.require_tables()
+}
+
+// ServerEvents.java:411-432.
+fn rabbit_spore_use(kind: &str, item: &str, enabled: bool, roll: u64) -> Option<bool> {
+    (enabled && kind == "minecraft:rabbit" && item == RABBIT_TEMPT_ITEM).then_some(roll < 15)
+}
+
+fn feed_rabbit(click: &mut UseMob<'_>) -> UseResult {
+    let (Some(rabbit), Some(_)) = (click.mob, click.player) else {
+        return UseResult::Pass;
+    };
+    let Some(item) = click
+        .stack
+        .read()
+        .and_then(|b| super::pack2_items::item(&b))
+    else {
+        return UseResult::Pass;
+    };
+    let Ok(m) = mobs::require() else {
+        return UseResult::Pass;
+    };
+    if m.kind(rabbit).is_some()
+        || rabbit_spore_use(
+            rabbit.type_id(),
+            &item,
+            super::config::bunfungus_transformation(),
+            0,
+        )
+        .is_none()
+    {
+        return UseResult::Pass;
+    }
+    let convert =
+        rabbit_spore_use(rabbit.type_id(), &item, true, super::random(100)).unwrap_or(false);
+    let (Some(view), Ok(es)) = (rabbit.view(), entities::require()) else {
+        return UseResult::Fail;
+    };
+    if convert {
+        let Some(id) = m.spawn(click.world, super::bunfungus::KIND, view.position) else {
+            return UseResult::Fail;
+        };
+        if !rabbit.discard() {
+            es.with_entity(click.world, id, |e| e.discard());
+            return UseResult::Fail;
+        }
+    } else if let Ok(fx) = effects::require() {
+        let mut at = view.position;
+        at[1] += 0.3;
+        fx.particles(
+            click.world,
+            "minecraft:happy_villager",
+            at,
+            [0.3, 0.1, 0.3],
+            0.02,
+            2 + super::random(2) as u32,
+        );
+    }
+    if !click.creative {
+        click.stack.shrink(1);
+    }
+    UseResult::Success
 }
 
 fn pigshoes_tables(key: &str) -> Vec<LootTableAppend> {
@@ -173,6 +238,9 @@ const FIREPROOF_INGREDIENTS: &[(&str, &str, &str)] = &[
 ];
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    interaction::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_pre_use_living(reg, feed_rabbit)?;
     container_loot::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .register_tables(reg, pigshoes_tables)?;
@@ -228,6 +296,22 @@ mod tests {
     use super::*;
     use fastnbt::Value;
     use serde_json::Value as Json;
+
+    #[test]
+    fn mungal_spores_convert_only_rabbits_at_release_probability() {
+        let check = |kind, item, enabled, roll| rabbit_spore_use(kind, item, enabled, roll);
+        assert_eq!(
+            check("minecraft:rabbit", RABBIT_TEMPT_ITEM, true, 14),
+            Some(true)
+        );
+        assert_eq!(
+            check("minecraft:rabbit", RABBIT_TEMPT_ITEM, true, 15),
+            Some(false)
+        );
+        assert_eq!(check("minecraft:rabbit", RABBIT_TEMPT_ITEM, false, 0), None);
+        assert_eq!(check("minecraft:hare", RABBIT_TEMPT_ITEM, true, 0), None);
+        assert_eq!(check("minecraft:rabbit", "minecraft:carrot", true, 0), None);
+    }
 
     #[test]
     fn rabbit_tempt_item_is_registered_as_plain_mungal_spores() {
