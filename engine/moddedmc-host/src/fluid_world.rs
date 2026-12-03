@@ -150,7 +150,19 @@ unsafe extern "C" fn query_tanks(
         unsafe { visit(ctx, Str::from(id), amount, BUCKET) };
         return true;
     }
-    provider(state.to_block().name).is_some_and(|table| {
+    // SAFETY: the loaded block and all borrowed callback arguments are live.
+    unsafe { query_provider(state.to_block().name, raw, pos, face, ctx, visit) }
+}
+
+unsafe fn query_provider(
+    block: &str,
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    ctx: *mut c_void,
+    visit: TankVisit,
+) -> bool {
+    provider(block).is_some_and(|table| {
         // SAFETY: all arguments are forwarded for the synchronous provider call.
         unsafe { (table.query)(raw, pos, face, ctx, visit) }
     })
@@ -189,7 +201,33 @@ unsafe extern "C" fn transfer_fluid(
             commit_vanilla(&world, pos, state, next, accepted)
         });
     }
-    provider(state.to_block().name).map_or(0, |table| {
+    // SAFETY: the loaded block and all borrowed callback arguments are live.
+    unsafe {
+        transfer_provider(
+            state.to_block().name,
+            raw,
+            pos,
+            face,
+            fluid,
+            requested,
+            insert,
+            simulate,
+        )
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn transfer_provider(
+    block: &str,
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    fluid: Str,
+    requested: u32,
+    insert: bool,
+    simulate: bool,
+) -> u32 {
+    provider(block).map_or(0, |table| {
         // SAFETY: all arguments are forwarded for the synchronous provider call.
         let accepted =
             unsafe { (table.transfer)(raw, pos, face, fluid, requested, insert, simulate) };
@@ -481,4 +519,167 @@ unsafe extern "C" fn water_evaporates(raw: WorldRef, pos: Pos) -> bool {
                 .get_block_state_id_if_loaded(&block_pos(pos))
                 .is_some()
     })
+}
+
+#[cfg(test)]
+mod handler_tests {
+    use super::*;
+    use pumpkin_config::world::LevelConfig;
+    use pumpkin_core::{block::registry::default_registry, world::World};
+    use pumpkin_data::dimension::Dimension;
+    use pumpkin_util::{math::vector2::Vector2, world_seed::Seed};
+    use pumpkin_world::{chunk::ChunkData, level::Level, world_info::LevelData};
+    use std::sync::{Arc, Mutex, Weak};
+
+    #[tokio::test]
+    async fn cauldron_insert_extract_preserves_fluid_and_preimage() -> std::io::Result<()> {
+        let folder = std::env::temp_dir().join(format!("moddedmc-fluid-{}", uuid::Uuid::new_v4()));
+        let dimension = Dimension::OVERWORLD.clone();
+        let world = World::load(
+            Level::from_root_folder(
+                &LevelConfig::default(),
+                folder.clone(),
+                0,
+                dimension.clone(),
+            ),
+            Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
+            dimension,
+            default_registry(),
+            Weak::new(),
+        );
+        let pos = Pos { x: 8, y: 64, z: 8 };
+        let empty = Block::CAULDRON.default_state.id;
+        let chunk = ChunkData::empty_sync(0, 0);
+        chunk.set_block_absolute_y(8, 64, 8, empty);
+        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
+        let (filled, accepted) = vanilla_transfer(empty, WATER, 700, true).unwrap();
+        assert_eq!(accepted, 666);
+        assert_eq!(
+            world.get_block_state_id_if_loaded(&block_pos(pos)),
+            Some(empty)
+        );
+        assert_eq!(commit_vanilla(&world, pos, empty, filled, accepted), 666);
+        assert_eq!(vanilla_tank(filled), Some((WATER, 666)));
+        assert!(vanilla_transfer(filled, LAVA, 1000, true).is_none());
+        let (next, extracted) = vanilla_transfer(filled, WATER, 1000, false).unwrap();
+        assert_eq!(extracted, 666);
+        assert_eq!(next, empty);
+        assert_eq!(commit_vanilla(&world, pos, empty, filled, accepted), 0);
+        assert_eq!(commit_vanilla(&world, pos, filled, next, extracted), 666);
+        assert_eq!(
+            world.get_block_state_id_if_loaded(&block_pos(pos)),
+            Some(empty)
+        );
+        world.level.shutdown().await;
+        drop(world);
+        std::fs::remove_dir_all(folder)
+    }
+
+    static MOD_TANK: Mutex<u32> = Mutex::new(0);
+    const OIL: &str = "fluid_test:oil";
+    unsafe extern "C" fn mod_query(
+        _: WorldRef,
+        _: Pos,
+        face: u8,
+        ctx: *mut c_void,
+        visit: TankVisit,
+    ) -> bool {
+        if face != 1 {
+            return false;
+        }
+        let amount = *crate::lock(&MOD_TANK);
+        // SAFETY: the query supplied a live visitor and context.
+        unsafe {
+            visit(
+                ctx,
+                Str::from(if amount == 0 { "" } else { OIL }),
+                amount,
+                2000,
+            )
+        };
+        true
+    }
+    unsafe extern "C" fn mod_transfer(
+        _: WorldRef,
+        _: Pos,
+        face: u8,
+        fluid: Str,
+        requested: u32,
+        insert: bool,
+        simulate: bool,
+    ) -> u32 {
+        // SAFETY: the caller lends the fluid id.
+        if face != 1 || unsafe { fluid.str() } != OIL {
+            return 0;
+        }
+        let mut stored = crate::lock(&MOD_TANK);
+        let accepted = requested.min(if insert { 2000 - *stored } else { *stored });
+        if !simulate {
+            if insert {
+                *stored += accepted;
+            } else {
+                *stored -= accepted;
+            }
+        }
+        accepted
+    }
+    static TEST_TABLE: Table = Table {
+        size: size_of::<Table>(),
+        query: mod_query,
+        transfer: mod_transfer,
+    };
+    unsafe extern "C" fn collect_test(ctx: *mut c_void, fluid: Str, amount: u32, capacity: u32) {
+        // SAFETY: the test supplies a live tuple and borrowed fluid id.
+        unsafe { *ctx.cast::<(String, u32, u32)>() = (fluid.str().to_owned(), amount, capacity) };
+    }
+
+    #[test]
+    fn published_mod_tank_routes_sided_transfers_and_simulation() {
+        crate::services::commit(vec![crate::services::Registration {
+            name: "fluid_test:fluid_handlers".into(),
+            version: 1,
+            table: (&raw const TEST_TABLE) as usize,
+        }]);
+        let pos = Pos::default();
+        let block = "fluid_test:tank";
+        let raw = std::ptr::null();
+        let mut tank = (String::new(), 0_u32, 0_u32);
+        let ctx = (&raw mut tank).cast();
+        // SAFETY: the test provider ignores the world and all other arguments are live.
+        unsafe {
+            assert!(!query_provider(block, raw, pos, 0, ctx, collect_test));
+            assert!(query_provider(block, raw, pos, 1, ctx, collect_test));
+            assert_eq!(tank, (String::new(), 0, 2000));
+            assert_eq!(
+                transfer_provider(block, raw, pos, 1, Str::from(OIL), 3000, true, true),
+                2000
+            );
+            assert_eq!(*crate::lock(&MOD_TANK), 0);
+            assert_eq!(
+                transfer_provider(block, raw, pos, 1, Str::from(OIL), 3000, true, false),
+                2000
+            );
+            assert!(query_provider(block, raw, pos, 1, ctx, collect_test));
+            assert_eq!(tank, (OIL.into(), 2000, 2000));
+            assert_eq!(
+                transfer_provider(block, raw, pos, 0, Str::from(OIL), 500, false, false),
+                0
+            );
+            assert_eq!(
+                transfer_provider(block, raw, pos, 1, Str::from(WATER), 500, false, false),
+                0
+            );
+            assert_eq!(
+                transfer_provider(block, raw, pos, 1, Str::from(OIL), 500, false, true),
+                500
+            );
+            assert_eq!(*crate::lock(&MOD_TANK), 2000);
+            assert_eq!(
+                transfer_provider(block, raw, pos, 1, Str::from(OIL), 500, false, false),
+                500
+            );
+            assert!(query_provider(block, raw, pos, 1, ctx, collect_test));
+            assert_eq!(tank, (OIL.into(), 1500, 2000));
+        }
+    }
 }
