@@ -204,7 +204,7 @@ mod tests {
                 visit_loaded(
                     loaded,
                     dimension,
-                    (result as *mut EntityVisit).cast(),
+                    std::ptr::from_mut::<EntityVisit>(result).cast(),
                     visit_entity,
                 )
             }
