@@ -123,13 +123,15 @@ fn better(a: Member, b: Member) -> bool {
             })
 }
 fn capacity(others: &[Member], me: Member, candidate: Member) -> bool {
-    let followers = others
-        .iter()
-        .filter(|m| m.uuid != candidate.uuid && m.leader == Some(candidate.uuid));
+    let followers = || {
+        others
+            .iter()
+            .filter(|m| m.uuid != candidate.uuid && m.leader == Some(candidate.uuid))
+    };
     if me.leader == Some(candidate.uuid) {
-        followers.filter(|m| m.uuid < me.uuid).count() < 3
+        followers().count() <= 3 || followers().filter(|m| m.uuid < me.uuid).count() < 3
     } else {
-        followers.count() < 3
+        followers().count() < 3
     }
 }
 fn select(
@@ -230,6 +232,48 @@ fn choose_combat(members: &[Member]) -> Option<Member> {
     })
 }
 
+fn valid_pack_target(flags: u32, game_mode: Option<i32>) -> bool {
+    flags & ENTITY_ALIVE != 0 && !matches!(game_mode, Some(1 | 3))
+}
+
+fn assigned_baby(
+    same_kind: bool,
+    juvenile: bool,
+    alive: bool,
+    parent: impl FnOnce() -> Option<Uuid>,
+    member: Uuid,
+) -> bool {
+    same_kind && juvenile && alive && parent() == Some(member)
+}
+
+fn has_assigned_babies(world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Some(entities), Some(mobs), Some(body)) = (ENTITIES.get(), MOBS.get(), mob.body()) else {
+        return false;
+    };
+    let Some(uuid) = mobs.uuid(mob) else {
+        return false;
+    };
+    entities
+        .entities_in(
+            world,
+            body.min.map(|v| v - 16.0),
+            body.max.map(|v| v + 16.0),
+            mob.id(),
+        )
+        .into_iter()
+        .any(|id| {
+            entities.with_entity(world, id, |baby| {
+                assigned_baby(
+                    mobs.kind(baby) == Some(KIND),
+                    crate::eggs::is_juvenile(baby),
+                    baby.flags() & ENTITY_ALIVE != 0,
+                    || crate::family::assigned_parent(baby),
+                    uuid,
+                )
+            }) == Some(true)
+        })
+}
+
 pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Some(ai), Some(mobs), Some(v), Some(entities)) =
         (MOB_AI.get(), MOBS.get(), mob.view(), ENTITIES.get())
@@ -250,11 +294,14 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         return false;
     }
-    if ai.target(mob).is_some()
-        || !mobs.passengers(mob).is_empty()
+    if ai.target(mob).is_some_and(|id| {
+        entities.with_entity(world, id, |e| {
+            valid_pack_target(e.flags(), mobs.game_mode(e))
+        }) == Some(true)
+    }) || !mobs.passengers(mob).is_empty()
         || mob.vehicle().is_some()
         || crate::breed::in_love(mob)
-        || crate::family::protecting(mob.id())
+        || has_assigned_babies(world, mob)
     {
         return false;
     }
@@ -921,6 +968,36 @@ mod tests {
             health,
             can_lead: !female,
         }
+    }
+    #[test]
+    fn assigned_follower_keeps_leader_until_nearby_pack_is_over_capacity() {
+        let leader = m(9, Some(9), false, 1.0);
+        let returning = m(8, Some(9), true, 0.8);
+        let followers = [
+            m(1, Some(9), true, 0.8),
+            m(2, Some(9), true, 0.8),
+            m(3, Some(9), true, 0.8),
+        ];
+        assert!(capacity(&followers, returning, leader));
+        assert!(!capacity(&followers, m(8, None, true, 0.8), leader));
+        let crowded = [followers[0], followers[1], followers[2], returning];
+        assert!(!capacity(&crowded, returning, leader));
+        assert!(capacity(&crowded, followers[0], leader));
+    }
+
+    #[test]
+    fn pack_follow_yields_to_live_assigned_babies_and_valid_targets() {
+        let parent = [1; 16];
+        assert!(assigned_baby(true, true, true, || Some(parent), parent));
+        assert!(!assigned_baby(false, true, true, || Some(parent), parent));
+        assert!(!assigned_baby(true, false, true, || Some(parent), parent));
+        assert!(!assigned_baby(true, true, false, || Some(parent), parent));
+        assert!(!assigned_baby(true, true, true, || Some([2; 16]), parent));
+        assert!(!valid_pack_target(0, None));
+        assert!(!valid_pack_target(ENTITY_ALIVE, Some(1)));
+        assert!(!valid_pack_target(ENTITY_ALIVE, Some(3)));
+        assert!(valid_pack_target(ENTITY_ALIVE, Some(0)));
+        assert!(valid_pack_target(ENTITY_ALIVE, None));
     }
     #[test]
     fn combat_leader_prefers_existing_follower_references_then_eligibility_and_health() {
