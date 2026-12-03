@@ -728,7 +728,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     saved_data::register(module.id, saved_keys);
     player_death::register(module.id, player_death_callback);
     interaction::register_brewed_potion(brewed_potion_callback);
-    interaction::register_pre_actions(pre_actions);
+    interaction::register_pre_actions(&pre_actions);
     entities::register_projectile_impact(projectile_impact_callback);
     inventory_menu::register(module.id, inventory_menu_kind);
     native_entity::register(module.id, native_actor_kind);

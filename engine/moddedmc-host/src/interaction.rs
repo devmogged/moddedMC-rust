@@ -102,7 +102,7 @@ unsafe extern "C" fn on_pre_attack(reg: abi::Reg, callback: abi::PreAttackFn) ->
     abi::code::OK
 }
 
-pub fn register_pre_actions(actions: PreActions) {
+pub fn register_pre_actions(actions: &PreActions) {
     if let Some(callback) = actions.mine {
         crate::lock(&PRE_MINE_CALLBACKS).push(callback);
     }
@@ -239,8 +239,8 @@ mod pre_action_tests {
                 ptr::from_ref(&player).cast(),
                 abi::Pos { x: 4, y: 65, z: -3 },
                 42,
-            );
-        }
+            )
+        };
         assert_eq!(calls.load(Ordering::Relaxed), 2);
     }
 
@@ -272,8 +272,8 @@ mod pre_action_tests {
                 ptr::from_ref(&calls).cast(),
                 ptr::from_ref(&player).cast(),
                 ptr::from_ref(&target).cast(),
-            );
-        }
+            )
+        };
         assert_eq!(calls.load(Ordering::Relaxed), 2);
     }
 }
