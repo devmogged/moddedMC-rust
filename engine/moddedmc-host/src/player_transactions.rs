@@ -290,6 +290,51 @@ fn complete_archive(outcome: TransferOutcome) -> Option<()> {
     }
 }
 
+/// A death claim retires all native inventory slots (including vanishing
+/// stacks), but preserves the cursor and selected slot. The archive record
+/// and this player image share a single durable transfer decision.
+#[allow(dead_code, reason = "wired by the death claim adapter")]
+fn death_claim_transfer(
+    before: &Image,
+    drops: &[pumpkin_core::entity::player::PlayerInventoryDrop],
+    key: String,
+    expected: Option<Vec<u8>>,
+    replacement: Vec<u8>,
+) -> Option<(Transfer, Image)> {
+    if drops.is_empty() || expected.as_ref() == Some(&replacement) {
+        return None;
+    }
+    let mut seen = [false; 41];
+    for drop in drops {
+        let slot = usize::try_from(drop.slot).ok()?;
+        if drop.stack.is_empty()
+            || std::mem::replace(seen.get_mut(slot)?, true)
+            || !same(before.slots.get(slot)?, &drop.stack)
+        {
+            return None;
+        }
+    }
+    let mut after = before.clone();
+    after.slots.fill(ItemStack::EMPTY.clone());
+    after.revision = after.revision.checked_add(1)?;
+    let transfer = Transfer {
+        id: Uuid::new_v4(),
+        edits: vec![
+            TransferEdit {
+                target: Target::Archive(key),
+                before: expected,
+                after: Some(replacement),
+            },
+            TransferEdit {
+                target: Target::Player(before.player),
+                before: Some(before.encode()?),
+                after: Some(after.encode()?),
+            },
+        ],
+    };
+    Some((transfer, after))
+}
+
 struct ArchiveCommit {
     cell_change: Option<BlockCellChange>,
 }
