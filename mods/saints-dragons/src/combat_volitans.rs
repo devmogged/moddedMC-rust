@@ -291,6 +291,7 @@ struct Runtime {
     action: Option<Action>,
     melee_animation: [Option<TimedClip>; 3],
     movement_animation: Option<TimedClip>,
+    slam_impact_animation: Option<TimedClip>,
     shots: Vec<Shot>,
     breath_hits: HashMap<i32, u64>,
     last_hurt: Option<(i32, i32)>,
@@ -693,6 +694,14 @@ impl TimedClip {
 }
 
 impl Runtime {
+    fn trigger_slam_impact_animation(&mut self, now: u64) {
+        // The released 1.6667-second flight clip outlasts the 20-tick recovery.
+        self.slam_impact_animation = Some(TimedClip {
+            name: "slammed",
+            end: now + 34,
+        });
+    }
+
     fn trigger_ability_animation(&mut self, action: &Action) {
         let end = |length| action.start + length;
         let (slot, name, length) = match action.kind {
@@ -3369,6 +3378,7 @@ fn run_rider_action(
                 a.exit = Some((tick_count(), false));
             } else if v.on_ground {
                 a.exit = Some((tick_count(), false));
+                rt.trigger_slam_impact_animation(tick_count());
                 block_orb_takeoff(&mut rt.rider, tick_count(), 28);
                 motion(mob, [0.0; 3]);
                 sound(world, mob, "slammed", 1.9);
@@ -4108,6 +4118,7 @@ impl Runtime {
                 fast_action: action_clip(1),
                 flight: ability
                     .filter(|clip| matches!(*clip, "slamming" | "slammed"))
+                    .or_else(|| self.slam_impact_animation.and_then(|clip| clip.active(now)))
                     .or(flight)
                     .or_else(|| {
                         aerial
@@ -4256,6 +4267,39 @@ mod tests {
             learning_outcome: learning::Outcome::Cancelled,
             breath_extended: false,
         }
+    }
+
+    #[test]
+    fn slam_impact_flight_clip_outlives_recovery() {
+        let mut rt = Runtime::default();
+        let mut slam = animation_action(Attack::Ultimate, Medium::Air, 100);
+        slam.exit = Some((130, false));
+        rt.rider.action = Some(slam);
+        rt.trigger_slam_impact_animation(130);
+        assert_eq!(
+            rt.visual_animation(149, false, None, None, false)
+                .layers(None, "idle")
+                .flight,
+            Some("slammed")
+        );
+        rt.rider.action = None;
+        let layers = rt
+            .visual_animation(150, true, None, None, false)
+            .layers(None, "walk");
+        assert_eq!(layers.movement, Some("walk"));
+        assert_eq!(layers.flight, Some("slammed"));
+        assert_eq!(
+            rt.visual_animation(163, true, None, None, false)
+                .layers(None, "walk")
+                .flight,
+            Some("slammed")
+        );
+        assert_eq!(
+            rt.visual_animation(164, true, None, None, false)
+                .layers(None, "walk")
+                .flight,
+            None
+        );
     }
 
     #[test]
