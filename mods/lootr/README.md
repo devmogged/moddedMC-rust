@@ -150,9 +150,27 @@ Datapack `prevent_break`/`enable_break` tag overrides use the released nested
 block tags and the host's current merged datapack memberships. Removing a
 container from the prevention tag or adding it to the enable tag permits
 destruction even if it contains private loot. Missing prevention-tag data fails
-closed. Fake-player overrides, `break_to_drop_loot`, source mining-progress cancellation, styled/localized
+closed. Fake-player overrides, source mining-progress cancellation, styled/localized
 messages, and minecart protection are not covered by this slice. Denials use
 the released English message text and leave the block and its loot intact.
+
+The seven supported blocks now ship the release's block loot tables, using
+the host datapack loot-table format: permitted survival destruction drops the
+corresponding vanilla container (waxed for copper variants), subject to the
+native explosion survival condition. The tables request only the custom name
+component, never private contents or Lootr identity. Creative destruction
+uses the native no-drop path. The default break scenario checks a vanilla
+chest drop, no private loot, and no creative barrel or reference-item drop.
+The custom-name transfer and live scenario still require runtime verification.
+
+The opt-in `should_drop_player_loot` and `break_to_drop_loot` settings remain
+unsupported. The accepted-break hook cannot atomically settle a private
+archive debit, block removal and multiple world item publications; the
+permission hook is explicitly read-only and cannot publish loot while denying
+destruction. Both need a host transaction that compares the private archive
+and publishes all stacks exactly once, including for a denied break that
+leaves the container in place. Do not enable these settings by independently
+spawning items and saving the archive.
 All three fresh/restart scenarios passed on shared server `708ecbb610b4`
 with seed 20261126 and package SHA-256
 `D64231ADEEA3278CC0DBECFF1E63F5C01D531B629E74C4CDA5B1B85E16C5C611`:
