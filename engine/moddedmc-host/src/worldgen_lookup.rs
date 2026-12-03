@@ -2,7 +2,7 @@
 use moddedmc_api::abi::{self, Pos, Sink, Str, WorldRef};
 use pumpkin_data::{
     biome::Biome,
-    structures::{StructureKeys, StructurePlacementType, StructureSet},
+    structures::{Structure, StructureKeys, StructurePlacementType, StructureSet},
 };
 use pumpkin_world::{
     biome::BiomeSupplier,
@@ -12,7 +12,7 @@ use pumpkin_world::{
             structure_finder::{locate_pos, structure_start_at},
         },
         noise::router::multi_noise_sampler::MultiNoiseSampler,
-        proto_chunk::ProtoChunk,
+        structure::structure_biome_ids,
         structure::placement::{RingLayout, get_structure_chunk_in_region},
     },
 };
@@ -41,11 +41,7 @@ pub static STRUCTURES: abi::WorldgenStructuresV1 = abi::WorldgenStructuresV1 {
 };
 
 fn emit(out: &Sink, key: u64, name: &str) {
-    let id = if name.contains(':') {
-        name.to_owned()
-    } else {
-        format!("minecraft:{name}")
-    };
+    let id = full_id(name);
     // SAFETY: identifier bytes remain live until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, key, Str::from(id.as_str())) };
 }
@@ -83,7 +79,7 @@ fn catalog_snapshot<'a>(
         if structures.insert(name.clone(), BTreeSet::new()).is_some() {
             return None;
         }
-        structure_biomes.push((name, ProtoChunk::structure_biomes(key)));
+        structure_biomes.push((name, structure_biome_ids(key, Structure::get(&key))?));
     }
     let mut seen_dimensions = BTreeSet::new();
     for (dimension, generator) in dimensions {
@@ -175,7 +171,7 @@ mod registry_tests {
     use pumpkin_util::world_seed::Seed;
 
     #[test]
-    fn global_catalog_preserves_ids_and_dimension_eligibility() {
+    fn global_catalog_preserves_ids_and_dimension_eligibility() -> Result<(), &'static str> {
         let overworld = WorldGenerator::Noise(Box::new(VanillaGenerator::new_with_settings(
             Seed(42),
             Dimension::OVERWORLD,
@@ -193,7 +189,7 @@ mod registry_tests {
             ],
             StructureKeys::all_names(),
         )
-        .unwrap();
+        .ok_or("registry snapshot unavailable")?;
         assert_eq!(biomes.len(), Biome::registry_size());
         assert_eq!(structures.len(), StructureKeys::all_names().len());
         assert!(biomes["minecraft:plains"].contains("minecraft:overworld"));
@@ -204,6 +200,8 @@ mod registry_tests {
         assert!(biomes["minecraft:the_end"].is_empty());
         assert!(structures["minecraft:village_plains"].contains("minecraft:overworld"));
         assert!(!structures["minecraft:village_plains"].contains("minecraft:the_nether"));
+        assert!(structures["minecraft:end_city"].is_empty());
+        Ok(())
     }
 }
 
