@@ -1643,8 +1643,8 @@ mod tests {
             // SAFETY: the borrowed orb stays alive for each call.
             unsafe {
                 assert!(!absorb_experience_orb(raw, 7));
-                assert!(!absorb_experience_orb(std::ptr::null(), 7));
-            }
+                assert!(!absorb_experience_orb(std::ptr::null(), 7))
+            };
             for _ in 0..3 {
                 orb.tick(orb.as_ref(), &server);
             }
@@ -1654,8 +1654,8 @@ mod tests {
                 assert!(!absorb_experience_orb(raw, 6));
                 assert!(absorb_experience_orb(raw, 7));
                 assert_eq!(experience_orb_value(raw), 0);
-                assert!(!absorb_experience_orb(raw, 7));
-            }
+                assert!(!absorb_experience_orb(raw, 7))
+            };
             assert!(orb.get_entity().is_removed());
             assert!(world.get_entity_by_id(orb.get_entity().entity_id).is_none());
             drop(orb);
