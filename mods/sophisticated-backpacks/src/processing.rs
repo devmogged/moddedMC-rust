@@ -2648,7 +2648,7 @@ mod tests {
             .unwrap();
         assert!(next.slots[0].is_none());
         assert_eq!(items[0], Some(second.result.clone()));
-        assert_eq!(grid.selected_index(&[first.clone()]), 0);
+        assert_eq!(grid.selected_index(std::slice::from_ref(&first)), 0);
         assert!(!grid.select_next(&[first]));
         assert!(grid.select_next(&choices));
         assert_eq!(grid.selected_index(&choices), 0);
