@@ -87,6 +87,8 @@ Source: Create `mc1.21.1-6.0.10`, commit `ac0c444d9828da3453ae8cc65338e8de063286
 | `clipboard`, `placard` | Matching IDs | Placard item ownership, exact-component probe and redstone pulse scenario-verified across restart. Clipboard registers 48 states; diode inversion capture, exact payload placement, restart, sneak pickup and support-removal drop verified. Page merging (including release duplicate semantics, checkmarks and omission of copied icons/amounts) and exact-component link-frequency capture scenario-verified across restart. Diode timing Row/Value capture verified across restart. Held and placed page editing through companion screen: text addition/editing, checkbox toggles, page selection, removal of checked entries and restart persistence scenario-verified. Exact slot/entity preimages guard edits; read-only rejects text mutations. Attack retrieval/paste (#332), release multiline/Unicode text input, complete editor visuals and item model overrides remain. |
 | `haunted_bell`, `peculiar_bell`, `desk_bell` | Matching IDs | Stationary ringing, redstone, directional strikes, cooldown and soul-fire conversion scenario-verified across restart. Direct Haunted Bell placement starts the released 20-tick soul effect without ringing; Peculiar Bell placement above soul fire keeps the selected attachment before conversion. Conversion starts a new bell rather than inheriting the Peculiar Bell's ringing direction and cooldown. Mounted bearing start/reversal/stop sounds and persisted 65-tick haunted recharge; elevator arrival sounds (not departure) and saved pending arrival are scenario-verified. Bell actors remain inactive on train carriages. Held haunted bells in either hand warm up for ten ticks and emit radius-three pulses with the released repeat gate; pulses from held, mounted and stationary bells share non-overlap reservations and a 100-tick post-expansion wait. Timing and overlap unit-tested; held-item survival/spectator/restart exercised by headless scenario. Real-client animation and soul effects, exact vanilla spawn-position predicate and other actuator cases remain to verify. |
 
+Item Hatch accepts offhand filter configuration and deposits the selected hotbar stack when its opening is clicked with the offhand, retaining the offhand item. Sneak-use over the filter hitbox deposits non-hotbar inventory instead of editing the filter. The fresh/restart scenario verifies partial capacity, exact component-bearing stacks, offhand conservation and filter persistence. Occupied-hand sneak dispatch still depends on #347.
+
 Smart Observer's Read Package Address Display Link source is scenario-verified with the first matching visible container slot, wildcard address filtering, empty output when no package matches, unchanged package contents, and looping Chain Conveyor packages across restart. Travelling packages are excluded as in the release. Mod-owned container enumeration and actual client glyphs remain pending.
 
 Peculiar and Haunted Bell successful player strikes award the vanilla `minecraft:bell_ring` statistic. The large-bell fresh/restart scenario verifies three accepted strikes persist and that vertical strikes, Haunted Bell cooldown rejection and redstone activation do not increment the statistic. Exact soul spawn-placement eligibility is tracked in #616.
@@ -426,8 +428,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `logistics_factory::linked_gauge_status` exposes ordered exact filter stacks,
   quantities, demand, promises, satisfaction and release status colors to #71;
   display formatting and official-client verification remain separate. Unloaded-peer
-  cleanup, crafting UI, exact indicator animation
+  cleanup, crafting UI (live recipe discovery dependency #1017), exact indicator animation
   and exact promise accounting across aliased inventories/unloads remain pending.
+  The editor now exposes the released promise expiration range (never, 30 seconds,
+  1–30 minutes) and force-clearing of exact-filter network and local promises.
+  Fresh/restart `create-logistics-factory-promises.txt` passed on SHA-256
+  `E0BCE8C0AEF08C86654FEE25EAAE23D8FAFE434E6A5D34268109A786E5CC2CEC`:
+  real dialog actions persist the expiry selection, clear the network promise
+  without debiting stock again, clear local promises while preserving a
+  component-distinct item, and survive a second restart.
   Individual panel models, active/passive and restocker variants, red/white
   bulbs and exact filter item projections are implemented. The fresh/restart
   `create-logistics-factory-visual.txt` log (`run/70-factory-visual-first`)

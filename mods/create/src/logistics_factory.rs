@@ -616,6 +616,13 @@ fn expiry(panel: &Compound) -> i64 {
         n => i64::from(n) * 1200,
     }
 }
+fn expiry_label(panel: &Compound) -> String {
+    match integer(panel, "PromiseClearingInterval", -1) {
+        n if n < 0 => "never".into(),
+        0 => "30 seconds".into(),
+        n => format!("{n} minutes"),
+    }
+}
 fn near(a: Pos, b: Pos) -> bool {
     let delta = [
         i64::from(a.x) - i64::from(b.x),
@@ -1263,6 +1270,13 @@ fn show(player: &Player<'_>, mut session: Session, panel: &Compound, address: bo
         buttons.push(button("Output +1".into(), "output/1"));
         buttons.push(button("Output -1".into(), "output/-1"));
         buttons.push(button("Edit destination".into(), "address"));
+        buttons.push(button(
+            format!("Promise expiry: {}", expiry_label(panel)),
+            "noop",
+        ));
+        buttons.push(button("Expiry +1".into(), "expiry/1"));
+        buttons.push(button("Expiry -1".into(), "expiry/-1"));
+        buttons.push(button("Clear promises".into(), "clear_promises"));
         buttons.push(button("Connect ingredient gauge".into(), "connect"));
         buttons.push(button("Connect redstone link".into(), "connect"));
         buttons.push(button("Connect display link".into(), "connect"));
@@ -1383,6 +1397,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         }
         let mut disconnected = None;
         let mut disconnected_link = None;
+        let mut clear_network = None;
         match op {
             "noop" => {}
             "unit" => {
@@ -1394,6 +1409,26 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             }
             "clear_address" => {
                 panel.remove("RecipeAddress");
+            }
+            "clear_promises" => {
+                let Some(item) = filter(&panel).cloned() else {
+                    return;
+                };
+                if boolean(&fields, "Restocker") {
+                    let mut promises = local_promises(&panel);
+                    promises.clear(&item);
+                    put_promises(&mut panel, &promises);
+                } else {
+                    clear_network = Some(item);
+                }
+                number(&mut panel, "Timer", REQUEST_INTERVAL / 2);
+            }
+            "expiry/1" | "expiry/-1" => {
+                let delta = if op == "expiry/1" { 1 } else { -1 };
+                let n = integer(&panel, "PromiseClearingInterval", -1)
+                    .saturating_add(delta)
+                    .clamp(-1, 30);
+                number(&mut panel, "PromiseClearingInterval", n);
             }
             _ if op.starts_with("set_address/") => {
                 let s = &op[12..];
@@ -1461,6 +1496,11 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         }
         put(&mut fields, session.slot, panel.clone());
         if save(world, session.pos, &before, &fields) {
+            if let Some(item) = clear_network
+                && !network::clear_promises(world, session.frequency, &item)
+            {
+                player.action_bar("Could not clear network promises");
+            }
             if let Some(link) = disconnected_link {
                 let _ = update_support(
                     world,
@@ -1714,7 +1754,11 @@ mod tests {
         assert!(put_list(&mut panel, "TargetedBy", std::slice::from_ref(&c)));
         assert_eq!(list::<Connection>(&panel, "TargetedBy").unwrap(), vec![c]);
         assert_eq!(expiry(&panel), -1);
+        assert_eq!(expiry_label(&panel), "never");
         number(&mut panel, "PromiseClearingInterval", 0);
         assert_eq!(expiry(&panel), 600);
+        assert_eq!(expiry_label(&panel), "30 seconds");
+        number(&mut panel, "PromiseClearingInterval", 30);
+        assert_eq!(expiry(&panel), 36000);
     }
 }
