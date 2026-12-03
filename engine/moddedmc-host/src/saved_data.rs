@@ -2128,6 +2128,81 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "block compare does not yet journal the player and cell together"]
+    #[allow(clippy::unwrap_used)]
+    fn block_compare_recovers_player_and_cell_once() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("mmc-block-compare-{}", Uuid::new_v4()));
+        let path = root.join("moddedmc").join("saved_data.nbt");
+        let player = Uuid::new_v4();
+        let (_, mut nbt) = fixture_journal(player, "fixture:block_compare", b"");
+        let mut before = Image::from_nbt(player, &nbt).unwrap();
+        before.slots[0] = ItemStack::new(7, &Item::DIAMOND);
+        before.revision = 1;
+        before.write_nbt(&mut nbt).unwrap();
+        let storage = death_player_storage(&root);
+        storage.save_menu_snapshot(&player, None, nbt).unwrap();
+        let mut after = Image::decode(player, &before.encode().unwrap()).unwrap();
+        after.slots[0] = ItemStack::new(2, &Item::DIAMOND);
+        after.revision += 1;
+        let cell = Target::Cell {
+            dimension: "minecraft:overworld".into(),
+            pos: [1, 64, 2],
+        };
+        let transfer = Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![
+                TransferEdit {
+                    target: Target::Player(player),
+                    before: before.encode(),
+                    after: after.encode(),
+                },
+                TransferEdit {
+                    target: cell.clone(),
+                    before: Some(vec![0]),
+                    after: Some(vec![5]),
+                },
+            ],
+        };
+        persist(&path, &HashMap::new())?;
+        let mut adapter = CursorStorage {
+            player: PlayerStorage(&storage),
+            source: DiskImages {
+                values: HashMap::from([(cell.clone(), vec![0])]),
+                fail_after: Some(0),
+                ..DiskImages::default()
+            },
+        };
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut adapter),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        assert_eq!(adapter.read(&Target::Player(player)), Ok(after.encode()));
+        assert_eq!(adapter.read(&cell), Ok(Some(vec![0])));
+        let journal = decode(&std::fs::read(&path)?).unwrap();
+        assert_eq!(Transfer::decode(transfer.id, &journal[&super::transfer_key(transfer.id)]), Some(transfer.clone()));
+        let source_disk = adapter.source.values;
+        saves().remove(&path);
+        drop(storage);
+        let restarted = death_player_storage(&root);
+        let mut adapter = CursorStorage {
+            player: PlayerStorage(&restarted),
+            source: DiskImages { values: source_disk, ..DiskImages::default() },
+        };
+        for _ in 0..2 {
+            super::recover_transfers(&path, &mut adapter).unwrap();
+            let image = Image::decode(player, &adapter.read(&Target::Player(player)).unwrap().unwrap()).unwrap();
+            let block = adapter.read(&cell).unwrap().unwrap();
+            assert_eq!(image.slots[0].item_count + block[0], 7);
+            assert_eq!(image.revision, 2);
+            assert_eq!(adapter.source.writes, 1);
+            assert!(decode(&std::fs::read(&path)?).unwrap().is_empty());
+        }
+        saves().remove(&path);
+        drop(restarted);
+        std::fs::remove_dir_all(root)
+    }
+
+    #[test]
     #[allow(clippy::unwrap_used)]
     fn cursor_swap_recovers_after_player_write_before_source_debit() -> std::io::Result<()> {
         use crate::menu_checkpoint::{Image, transfer::player::PlayerStorage};
