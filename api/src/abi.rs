@@ -586,7 +586,8 @@ mod layout {
         assert_eq!(CRAFTING_V1_BASE_SIZE, 24);
         assert_eq!(offset_of!(CraftingV1, match_placement), 120);
         assert_eq!(offset_of!(CraftingV1, smithing_ingredient), 128);
-        assert_eq!(size_of::<CraftingV1>(), 136);
+        assert_eq!(offset_of!(CraftingV1, match_selected_placement), 136);
+        assert_eq!(size_of::<CraftingV1>(), 144);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
@@ -3325,6 +3326,10 @@ pub struct CraftingV1 {
     /// Whether a saved stack is accepted by the live smithing recipes for role
     /// 0 (template), 1 (base), or 2 (addition). Invalid inputs return false.
     pub smithing_ingredient: unsafe extern "C" fn(WorldRef, u8, Str) -> bool,
+    /// Match the unique live definition with this ID, serializer and saved result.
+    /// Uses the same positioned sink as match_placement; emits nothing on failure.
+    pub match_selected_placement:
+        unsafe extern "C" fn(WorldRef, u8, u8, *const Str, Str, Str, Str, Sink) -> bool,
 }
 
 /// Called synchronously at most once. False must leave the caller's record unchanged.
