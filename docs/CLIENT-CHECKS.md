@@ -1172,8 +1172,13 @@ value-box appearance and feedback sounds remain client checks.
 - [ ] Run the fixture movement command beside the probe pig in its clear test volume. Expect the native move to scale once by the specified X/Y/Z vector and a second move to be unscaled. When W1 integrates the host API with the actual wire block, walk into and out of it in survival and compare client movement, damage, fall reset and creative-flight immunity with the original release. Native server movement validation alone does not establish player-side client prediction or rendering parity.
 \n
 
-## Create Portable Fluid Interface
+## Create Portable Fluid Interface (448729339)
 
 - Craft two interfaces. Glue a Fluid Tank and one interface to a mechanical bearing. Place the second interface facing the mounted one with one air block between them, then connect a filled stationary tank to the back through a pump. Place a comparator beside the stationary interface with its input facing the interface. Start the bearing and pump. Expect both heads to extend, both middle collars to light up, and the comparator to read 15.
 - Power the stationary interface and expect the heads to retract, the comparator to read zero and fluid movement to stop. Remove the signal and let the mounted tank fill. Restart with the assembly still running, reverse the pump, then cycle the dock signal. Expect the same fluid to return to the stationary tank.
 - Disassemble the bearing and expect the dock signal to fall and both interfaces to remain visible in their retracted positions. Compare extension alignment for horizontal and vertical orientations. The headless scenario checks the two powered models, recipe, loot, comparator, exact 1,000 mB transfer and restart. [Scenario](../tests/scenarios/create-portable-fluid-transfer.txt)
+
+## Create train fluid docks
+
+- Glue a Fluid Tank and Portable Fluid Interface to a freight car. Put a facing interface beside each of two stations and pipe the first to a tank with one bucket of water. Drive slowly into the first dock and stop. Expect the couplers to extend, the stationary comparator to read 15, and the source tank to empty.
+- Drive to the second station. Expect the first couplers to retract as you depart and the second pair to meet when you stop. Restart with the train docked, then run the receiving pump and cycle the dock signal. Expect one bucket in the receiver and an empty tank when you disassemble the carriage. [Scenario](../tests/scenarios/create-train-portable-fluids.txt)

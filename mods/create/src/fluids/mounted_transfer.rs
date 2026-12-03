@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use moddedmc_api::{Pos, content::World};
 
-use crate::{contraption::Blocks, kinetics::Be};
+use crate::{contraption::Blocks, kinetics::Be, trains::TrainRuntime};
 
 use super::{
     mounted_tank,
@@ -16,7 +16,13 @@ use super::{
 
 struct Body<'a> {
     blocks: &'a mut Blocks,
-    actuator: Pos,
+    controller: Controller,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) enum Controller {
+    Actuator(Pos),
+    Train(i32),
 }
 
 #[derive(Default)]
@@ -25,19 +31,22 @@ pub(super) struct DockedFluids<'a> {
     ports: HashMap<Pos, Pos>,
     owners: HashMap<Pos, usize>,
     pub(super) extensions: HashMap<Pos, f64>,
-    pub(super) changed: HashSet<Pos>,
+    pub(super) changed: HashSet<Controller>,
 }
 
 impl<'a> DockedFluids<'a> {
-    pub(super) fn collect(world: World<'_>, blocks: &'a mut HashMap<Pos, Be>) -> Self {
+    pub(super) fn collect(
+        world: World<'_>,
+        blocks: &'a mut HashMap<Pos, Be>,
+        trains: &'a mut TrainRuntime,
+    ) -> Self {
         let Some(now) = world.game_time() else {
             return Self::default();
         };
         let mut result = Self::default();
         let mut ports = HashMap::new();
-        for (&actuator, be) in blocks {
-            let bodies = be
-                .bearing
+        let actuator_bodies = blocks.iter_mut().flat_map(|(&actuator, be)| {
+            be.bearing
                 .as_mut()
                 .into_iter()
                 .flat_map(|bearing| bearing.data.dock_bodies())
@@ -51,34 +60,38 @@ impl<'a> DockedFluids<'a> {
                         .as_mut()
                         .and_then(|pulley| pulley.mounted_blocks()),
                 )
-                .chain(be.gantries.iter_mut().map(|gantry| gantry.mounted_blocks()));
-            for body in bodies {
-                let index = result.bodies.len();
-                let mut found = false;
-                for (pos, extension) in body
-                    .docks
-                    .values()
-                    .filter_map(|dock| dock.fluid_target(world, now))
-                {
-                    match ports.entry(pos) {
-                        Entry::Vacant(entry) => {
-                            entry.insert(Some(index));
-                            result.extensions.insert(pos, extension);
-                        }
-                        Entry::Occupied(mut entry) if *entry.get() != Some(index) => {
-                            entry.insert(None);
-                            result.extensions.remove(&pos);
-                        }
-                        _ => {}
+                .chain(be.gantries.iter_mut().map(|gantry| gantry.mounted_blocks()))
+                .map(move |body| (Controller::Actuator(actuator), body))
+        });
+        let train_bodies = trains
+            .dock_bodies()
+            .map(|(id, body)| (Controller::Train(id), body));
+        for (controller, body) in actuator_bodies.chain(train_bodies) {
+            let index = result.bodies.len();
+            let mut found = false;
+            for (pos, extension) in body
+                .docks
+                .values()
+                .filter_map(|dock| dock.fluid_target(world, now))
+            {
+                match ports.entry(pos) {
+                    Entry::Vacant(entry) => {
+                        entry.insert(Some(index));
+                        result.extensions.insert(pos, extension);
                     }
-                    found = true;
+                    Entry::Occupied(mut entry) if *entry.get() != Some(index) => {
+                        entry.insert(None);
+                        result.extensions.remove(&pos);
+                    }
+                    _ => {}
                 }
-                if found {
-                    result.bodies.push(Body {
-                        blocks: body,
-                        actuator,
-                    });
-                }
+                found = true;
+            }
+            if found {
+                result.bodies.push(Body {
+                    blocks: body,
+                    controller,
+                });
             }
         }
         let mut canonical = HashMap::new();
@@ -181,7 +194,7 @@ impl Transfer {
             let tag = body.blocks.block_list[*index].nbt.as_mut().unwrap();
             // A newly captured singleton may lack serialized controller fields.
             tag.extend(next.write_controller_nbt());
-            mounted.changed.insert(body.actuator);
+            mounted.changed.insert(body.controller);
         }
         for dock in body.blocks.docks.values_mut() {
             dock.keep_fluid_alive(self.port);
@@ -266,7 +279,7 @@ mod tests {
         let mut docked = DockedFluids {
             bodies: vec![Body {
                 blocks: &mut blocks,
-                actuator: origin,
+                controller: Controller::Actuator(origin),
             }],
             owners: HashMap::from([(origin, 0)]),
             ..DockedFluids::default()
