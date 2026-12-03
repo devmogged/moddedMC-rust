@@ -557,3 +557,15 @@ are retained. Aim uses the rider's stock look relative to their own mount.
 The original aim packets, Space firing, hold-first debit and powder remain
 outstanding. Regression fixtures cover seat admission, reserved mounts,
 independent firing and cooldown; CI and live checks remain pending.
+
+### Directional obstacle stop
+
+`Ship.java:260,1058-1064,2190-2213,2232-2236` stops speed and rudder
+on terrain impact and suppresses propulsion in that direction for ten
+ticks, leaving opposite-direction manoeuvring available. The existing
+sampled hull movement check now records the hold when translation is
+blocked, excluding turn-only rejection and towing. Older payloads default
+to no hold; the countdown is saved with the actor. Exact swept collision,
+partial displacement and grounding damage remain outstanding. Regression
+coverage checks the countdown, reverse escape and astern impacts; CI and
+live verification remain pending.
