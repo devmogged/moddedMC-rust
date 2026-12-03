@@ -76,6 +76,14 @@ The source module contains:
   sight and ballistic attacks for equipped Bowman/Crossbowman/Nomad at the
   current compatibility ranges (15/13/13 blocks), and equipment-derived armor
   attributes.
+  The `/recruits face` and `/recruits group <color> face` orders refresh
+  each owned recruit's current hold post and capture the issuing player's yaw.
+  The guard applies body, head and entity yaw for 40 idle goal ticks, pausing
+  while navigation is active; rotation is transient and does not survive
+  restart (Recruits 1.15.2, `CommandEvents.java:241–258`,
+  `AbstractRecruitEntity.java:192–198,260–267`). This covers the no-formation
+  branch; rotating selected formation layouts around their saved center and
+  rotating ships or siege weapons remain unsupported.
 - `src/ranged.rs`: controlled arrow entities, source launch speeds and base
   elevation, gravity, drag, swept block/entity collision, friendly interception,
   shooter-attributed arrow damage and kill credit. Crossbows use transient

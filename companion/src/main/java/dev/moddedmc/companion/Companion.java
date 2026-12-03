@@ -201,7 +201,7 @@ public final class Companion implements ClientModInitializer {
 
     public static Path materialize(Path downloads, URL url, String zipSha1, Proxy proxy) throws IOException {
         var current = session;
-        if (current == null || !current.offer.zipSha1().equals(zipSha1)) return null;
+        if (current == null || current.offer.manifest() == null || !current.offer.zipSha1().equals(zipSha1)) return null;
         URI base;
         try {
             base = url.toURI();
@@ -210,6 +210,20 @@ public final class Companion implements ClientModInitializer {
         }
         Path cache = FabricLoader.getInstance().getGameDir().resolve("moddedmc");
         Path local = PackCache.materialize(cache, downloads, current.offer.manifest(), key -> open(base.resolve(key), proxy));
+        loadCatalogs(current, local);
+        LOGGER.info("Loaded verified moddedMC asset pack {}", current.offer.manifest());
+        return local;
+    }
+
+    /** Called only after Minecraft's download worker has verified the expected ZIP hash. */
+    public static void loadVerifiedZip(Path local, String zipSha1) {
+        var current = session;
+        if (current == null || current.offer.manifest() != null || !current.offer.zipSha1().equals(zipSha1)) return;
+        loadCatalogs(current, local);
+        LOGGER.info("Loaded verified moddedMC fallback ZIP {}", zipSha1);
+    }
+
+    private static void loadCatalogs(Session current, Path local) {
         current.creativeCatalog = CreativeCatalog.load(local);
         current.scaffolding = ScaffoldingCatalog.load(local);
         current.trapdoors = TrapdoorCatalog.load(local);
@@ -219,8 +233,6 @@ public final class Companion implements ClientModInitializer {
         current.beaconColors = BeaconColors.load(local);
         current.modelTints = ModelTints.load(local);
         current.itemModelTints = ModelTints.loadItems(local);
-        LOGGER.info("Loaded verified moddedMC asset pack {}", current.offer.manifest());
-        return local;
     }
 
     private static InputStream open(URI uri, Proxy proxy) throws IOException {
