@@ -1500,7 +1500,7 @@ struct Runtime {
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
-    item_use: BTreeMap<usize, abi::ItemUseFn>,
+    item_use: BTreeMap<usize, ItemUseCallback>,
     vanilla_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     bonemeal: BTreeMap<usize, abi::BonemealFn>,
     use_item: BTreeMap<usize, abi::UseItemFn>,
@@ -1530,7 +1530,7 @@ pub struct Hooks {
     pub entity_inside: Option<abi::EntityInside>,
     pub use_on_block: Option<abi::UseOnBlockFn>,
     pub pre_use_on_block: Option<abi::UseOnBlockFn>,
-    pub item_use: Option<abi::ItemUseFn>,
+    pub item_use: Option<ItemUseCallback>,
     pub vanilla_use_on_block: Option<abi::UseOnBlockFn>,
     pub bonemeal: Option<abi::BonemealFn>,
     pub use_item: Option<abi::UseItemFn>,
@@ -1559,7 +1559,7 @@ struct Pending {
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
-    item_use: BTreeMap<usize, abi::ItemUseFn>,
+    item_use: BTreeMap<usize, ItemUseCallback>,
     vanilla_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     bonemeal: BTreeMap<usize, abi::BonemealFn>,
     use_item: BTreeMap<usize, abi::UseItemFn>,
@@ -7189,7 +7189,13 @@ pub unsafe extern "C" fn on_use_item(reg: Reg, callback: abi::UseItemFn) -> i32 
     code::OK
 }
 
-pub fn item_use_callback(item: u16) -> Option<abi::ItemUseFn> {
+#[derive(Clone, Copy)]
+pub enum ItemUseCallback {
+    Legacy(abi::ItemUseFn),
+    Stages(abi::ItemUseStagesFn),
+}
+
+pub fn item_use_callback(item: u16) -> Option<ItemUseCallback> {
     let runtime = RUNTIME.get()?;
     runtime
         .item_use
@@ -7198,11 +7204,22 @@ pub fn item_use_callback(item: u16) -> Option<abi::ItemUseFn> {
 }
 
 pub unsafe extern "C" fn on_item_use(reg: Reg, callback: abi::ItemUseFn) -> i32 {
+    // SAFETY: the registrar is live for this call.
+    unsafe { register_item_use(reg, ItemUseCallback::Legacy(callback)) }
+}
+
+pub unsafe extern "C" fn on_item_use_stages(reg: Reg, callback: abi::ItemUseStagesFn) -> i32 {
+    // SAFETY: the registrar is live for this call.
+    unsafe { register_item_use(reg, ItemUseCallback::Stages(callback)) }
+}
+
+unsafe fn register_item_use(reg: Reg, callback: ItemUseCallback) -> i32 {
     if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
     }
     // SAFETY: registration is live for this call.
-    let slot = &mut unsafe { native::staging(reg) }.content_hooks.item_use;
+    let staging = unsafe { native::staging(reg) };
+    let slot = &mut staging.content_hooks.item_use;
     if slot.is_some() {
         return code::DUPLICATE_ID;
     }
