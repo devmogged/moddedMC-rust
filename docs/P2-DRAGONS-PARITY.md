@@ -913,6 +913,8 @@ Flight route search follows Java 0.9.88 AsyncDragonPathfinder: 128-block plannin
 
 Ground AI follow-up: ground wander ranks each ten-candidate sample by the inherited grass and brightness preference, then applies roost constraints. Native navigation now distinguishes pending requests from failed or stuck paths. Nulljaw food temptation retains a player across ticks and follows the released parent/owner/tempt/breed/pack/wander order; see the [Nulljaw wander and temptation scenario](../tests/scenarios/w1-sd-nulljaw-wander.txt). Hearing uses source-specific expiry, event age and an eight-tick visual interruption window. Rescue eligibility checks species combat locks and launch clearance, and Cindervane uses the 23-tick takeoff and 34-tick landed recovery. Native path scoring, flight state and animation transitions remain approximations; live scenario validation is pending.
 
+Hearing resolves up to three native projectile-owner links, stopping at a living source or unresolved owner as in `DragonHearingListener.java:162-181` (0.9.88). This lets nested projectiles share the correct source identity for recognition, owner filtering and awareness. Non-projectile traceable/ownable entities without a host owner query remain a limitation.
+
 ## Ranked remaining parity work (source audit at `f07c64d`)
 
 Mounted Cindervane, Ignivorus and Raevyx now retain their species throttle,

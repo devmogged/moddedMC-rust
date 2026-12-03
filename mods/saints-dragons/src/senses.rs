@@ -1408,6 +1408,20 @@ fn confidence(loudness: f64, range: f64, distance: f64, sneaking: bool, obstruct
         * if obstructed { 0.45 } else { 1.0 }
 }
 
+// DragonHearingListener.java:162-181 follows at most three owner links.
+fn hearing_source(
+    mut source: (i32, [u8; 16]),
+    mut owner: impl FnMut(i32) -> Option<(i32, [u8; 16])>,
+) -> (i32, [u8; 16]) {
+    for _ in 0..3 {
+        match owner(source.0) {
+            Some(next) if next.0 != source.0 => source = next,
+            _ => break,
+        }
+    }
+    source
+}
+
 fn random_fraction() -> f64 {
     ai::random(10_000) as f64 / 10_000.0
 }
@@ -1750,21 +1764,24 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             {
                 continue;
             }
-            let source = event
-                .source
-                .and_then(|(id, uuid)| {
-                    entities.with_entity(world, id, |e| {
-                        let resolved = e.projectile_owner().and_then(|owner| {
+            let source = event.source.map(|source| {
+                hearing_source(source, |id| {
+                    entities
+                        .with_entity(world, id, |e| {
+                            if e.view().is_some_and(|v| {
+                                v.kind & (moddedmc_api::entities::ENTITY_LIVING | ENTITY_PLAYER)
+                                    != 0
+                            }) {
+                                return None;
+                            }
+                            let owner = e.projectile_owner()?;
                             entities
-                                .with_entity(world, owner, |owner| {
-                                    (owner.id(), mobs.uuid(owner)?).into()
-                                })
+                                .with_entity(world, owner, |e| Some((e.id(), mobs.uuid(e)?)))
                                 .flatten()
-                        });
-                        resolved.unwrap_or((id, uuid))
-                    })
+                        })
+                        .flatten()
                 })
-                .or(event.source);
+            });
             if source.is_some_and(|(id, _)| {
                 id == mob.id() || mob.has_indirect_passenger(id) || mob.vehicle() == Some(id)
             }) {
@@ -3031,6 +3048,21 @@ mod tests {
         assert_eq!(m.attention.unwrap().expires, 120);
         assert_eq!(m.familiarity.get(&[1; 16]).unwrap().2, 710);
     }
+    #[test]
+    fn hearing_resolves_nested_owners_with_the_java_depth_limit() {
+        let entity = |id: i32| (id, [id as u8; 16]);
+        assert_eq!(
+            hearing_source(entity(1), |id| (id < 3).then(|| entity(id + 1))),
+            entity(3)
+        );
+        assert_eq!(
+            hearing_source(entity(1), |id| Some(entity(id + 1))),
+            entity(4)
+        );
+        assert_eq!(hearing_source(entity(1), |_| Some(entity(1))), entity(1));
+        assert_eq!(hearing_source(entity(1), |_| None), entity(1));
+    }
+
     #[test]
     fn hearing_attenuates_with_distance_and_cover() {
         let clear = confidence(0.3, 24.0, 3.0, false, false);
