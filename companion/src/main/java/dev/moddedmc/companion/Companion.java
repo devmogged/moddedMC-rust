@@ -42,6 +42,7 @@ public final class Companion implements ClientModInitializer {
         private volatile TrapdoorCatalog trapdoors = TrapdoorCatalog.EMPTY;
         private volatile SlidingDoorShapes slidingDoors = SlidingDoorShapes.EMPTY;
         private volatile CarrierShapes carrierShapes = CarrierShapes.EMPTY;
+        private volatile Map<BlockState, Integer> beaconColors = Map.of();
 
         private Session(Protocol.Offer offer) {
             this.offer = offer;
@@ -126,6 +127,11 @@ public final class Companion implements ClientModInitializer {
         return current == null ? null : current.carrierShapes.shapes().get(state);
     }
 
+    public static Integer beaconColor(BlockState state) {
+        var current = session;
+        return current == null ? null : current.beaconColors.get(state);
+    }
+
     static boolean hasSlidingDoorShapes() {
         var current = session;
         return current != null && !current.slidingDoors.shapes().isEmpty();
@@ -170,6 +176,7 @@ public final class Companion implements ClientModInitializer {
         current.trapdoors = TrapdoorCatalog.load(local);
         current.slidingDoors = SlidingDoorShapes.load(local);
         current.carrierShapes = CarrierShapes.load(local);
+        current.beaconColors = BeaconColors.load(local);
         LOGGER.info("Loaded verified moddedMC asset pack {}", current.offer.manifest());
         return local;
     }

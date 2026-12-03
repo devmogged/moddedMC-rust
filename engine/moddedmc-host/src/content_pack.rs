@@ -78,6 +78,7 @@ pub struct StateAssets {
     pub trapdoor: bool,
     pub wall: Option<WallSelector>,
     pub pane: bool,
+    pub beacon_color: Option<u32>,
 }
 
 pub struct OverlayModel {
@@ -281,6 +282,7 @@ fn build_pack(
         }
     }
     pack.scaffolding_catalog(blocks)?;
+    pack.beacon_colors(blocks)?;
     pack.trapdoor_catalog(blocks)?;
     pack.sliding_door_shapes(blocks)?;
     for (name, variants) in carrier_variants {
@@ -1540,6 +1542,27 @@ impl Pack {
         };
         self.files.insert(key, texture);
         true
+    }
+
+    fn beacon_colors(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+        let mut colors = BTreeMap::new();
+        for block in blocks {
+            let Some(registered) = Block::from_name(&block.id) else {
+                continue;
+            };
+            for (state, assets) in registered.states.iter().zip(&block.states) {
+                if let Some(color) = assets.beacon_color {
+                    colors.insert(state.id.vanilla_view().as_u16(), color);
+                }
+            }
+        }
+        if !colors.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/beacon_colors.json",
+                &serde_json::to_value(colors)?,
+            )?;
+        }
+        Ok(())
     }
 
     fn scaffolding_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {

@@ -588,6 +588,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    moddedmc_api::items::require()?.require_crafting_remainder()?;
     let m = mobs::require()?;
     for extension in [
         MobsExtension::Taming,
@@ -689,6 +690,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
             &defaults,
         )?;
+    moddedmc_api::items::require()
+        .map_err(missing)?
+        .crafting_remainder(reg, MIXTURE, "minecraft:glass_bottle")?;
     Ok(())
 }
 

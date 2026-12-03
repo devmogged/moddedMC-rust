@@ -108,6 +108,31 @@ on server `708ecbb610b4`, package SHA-256
 The first wear fixture spawned a hostile mob in peaceful difficulty; v2
 corrected that setup. Original model, exact furnace XP collection and
 NeoForge primary-enchantment override remain to be checked.
+
+The Somber Trapdoor now registers all 96 released property combinations
+(four facings, two parts, occupied/open flags, and lock values 0–2). Successful
+player placement writes the eight surrounding parts with the clockwise facing.
+Only the closed center accepts a Somber Key, consuming one in survival and
+none in creative; the nine cells stay solid for 22 game ticks and become
+non-colliding with `locks_unlocked=2` on tick 23. The source proximity text
+and chain sound are sent; creative center destruction clears the other cells
+when the facing-adjacent UP part exists. No source loot table exists.
+`run/w9-legendary-somber-trapdoor-v3/scenario.log` and
+`run/w9-legendary-somber-resume-v1/scenario.log` passed on server
+`708ecbb610b4`, package SHA-256
+`B7E3948F7ED61A91A714C854C2D46610C171776451EFB6C6488C5AF1A63224A0`.
+They prove nine-cell placement, wrong item/side rejection, 22/23-tick
+boundary, survival debit, creative retention, solid/open collision (armor
+stand Y=106/105), completed and interrupted opening across graceful restart,
+and creative removal. The first run counted network callbacks during freeze
+and attempted creative destruction with a sword; game-time gating and an
+empty hand corrected those failures. Persisted pending animation resumes
+after restart instead of depending on the release's volatile animation flag.
+The original animated model, lightning/ring particles, styled localized
+action bar, tooltip and exact open outline remain graphical/client gaps;
+the open structure-void carrier has empty collision. Multi-cell writes and
+key consumption are not a crash-atomic transaction. Original assets stay
+outside git.
 `chorus_blade.rs`: source Chorus Blade 10-candidate short-range teleport,
 60-tick cooldown, Enderman sound and VOID-tier sword. It uses generic
 `InteractionExtension::ImmediateItemUse`, `EntitiesExtension::Player` and

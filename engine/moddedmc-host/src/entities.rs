@@ -1968,6 +1968,73 @@ mod tests {
     use pumpkin_util::GameMode;
 
     #[test]
+    fn emit_block_change_dispatches_once() -> std::io::Result<()> {
+        use pumpkin_config::world::LevelConfig;
+        use pumpkin_core::{block::registry::default_registry, world::World};
+        use pumpkin_data::dimension::Dimension;
+        use pumpkin_util::world_seed::Seed;
+        use pumpkin_world::{level::Level, world_info::LevelData};
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let root = std::env::temp_dir().join(format!("mmc-game-event-{}", Uuid::new_v4()));
+        let dimension = Dimension::OVERWORLD;
+        let world = {
+            let _runtime = runtime.enter();
+            World::load(
+                Level::from_root_folder(
+                    &LevelConfig::default(),
+                    root.clone(),
+                    0,
+                    dimension.clone(),
+                ),
+                Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
+                dimension,
+                default_registry(),
+                std::sync::Weak::new(),
+            )
+        };
+        assert!(pumpkin_core::world::game_event::install_game_event_observer(observe_game_event));
+        let raw = std::ptr::from_ref(world.as_ref()).cast();
+        let position = abi::Vec3([2.5, 64.0, 3.5]);
+        // SAFETY: the world and event identifiers are live for these synchronous calls.
+        let emitted = unsafe {
+            let emit = crate::effects::EFFECTS.emit_game_event;
+            assert!(!emit(
+                raw,
+                Str::from("minecraft:unknown_event"),
+                position,
+                -1
+            ));
+            assert!(!emit(
+                raw,
+                Str::from("minecraft:block_change"),
+                position,
+                123
+            ));
+            emit(raw, Str::from("minecraft:block_change"), position, -1)
+        };
+        assert!(emitted);
+        let events = EVENTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_mut()
+            .and_then(|journal| journal.worlds.remove(&world.uuid));
+        assert_eq!(events.as_ref().map(VecDeque::len), Some(1));
+        let event = events.as_ref().and_then(|events| events.front());
+        assert_eq!(event.map(|event| event.name), Some("block_change"));
+        assert_eq!(
+            event.map(|event| event.position),
+            Some(Vector3::new(2.5, 64.0, 3.5))
+        );
+        assert!(event.is_some_and(|event| event.source.is_none()));
+        runtime.block_on(world.level.shutdown());
+        drop(world);
+        std::fs::remove_dir_all(root)
+    }
+
+    #[test]
     fn player_activity_and_blocking_read_native_flags() -> Result<(), Box<dyn std::error::Error>> {
         let root = std::env::temp_dir().join(format!("mmc-player-activity-{}", Uuid::new_v4()));
         let runtime = tokio::runtime::Builder::new_multi_thread()
