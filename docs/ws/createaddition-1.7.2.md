@@ -1295,3 +1295,22 @@ but blocked on #1258 (`expected 0 (0+0), observed 1`); client never launched.
 Report `target/client-runs/c9d5eab72d08ba3dc0507cb909c11e14/run-000001a23d2c5d24-334e0854c57a49e3b63628fd281e82cb/report.json`.
 Reproduction posted to #1258; no unchanged retry. Full-stack native item
 particle support for the rolling mill is tracked separately by #1263.
+
+After #1258 landed, the updated shared harness (SHA-256
+`A543039D2E464BCAAEEE82EE0AADD5A742847683D572A48F7C99BD71C9E59827`)
+and server `4b37bb0e192b` (SHA-256
+`5578FF1084440D8B5BBD75F43938C6FE88F2AF6B7A21949C00E4B1D60FF94D61`)
+joined and loaded the full prior Create/Additions packages above. The
+real pick key selected exactly one ordinary blaze burner on the first boot;
+the inspected screenshot shows the named burner in the hotbar and a dark
+liquid burner cage with smoke. After reconnect the camera still targeted the
+correct block, but the pick returned no item. The report is
+`target/client-runs/0fd907ae9dbe9d77293280a9a457d45b/run-000001a23dcd3376-68ce892fb58945db9904083abcaa26b8/report.json`.
+The generated server configuration has `save_player_data = false`,
+`default_gamemode = "Survival"` and `force_gamemode = false`, and no player
+save exists. Thus the fixture's initial explicit creative-mode change is
+not a valid setup for the second boot. The corrected fixture declares
+`properties gamemode=creative`, asserts that mode on both joins, and retains
+both exact item-count assertions with screenshots on both boots. The
+corrected run is pending the graphical slot; no restart-client acceptance
+is claimed yet. Visual cage/texture parity remains #1173 and PRs #1254/#1260.

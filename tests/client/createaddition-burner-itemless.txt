@@ -2,6 +2,7 @@
 # must select the ordinary Create blaze burner before and after a restart.
 seed 12345
 area -5 96 -5 5 106 5
+properties gamemode=creative
 gamerules deterministic
 start
 cmd difficulty peaceful
@@ -12,7 +13,8 @@ cmd fill -5 100 -5 5 106 5 minecraft:air
 cmd setblock 0 100 1 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
 client join
 client wait_resource_pack
-cmd gamemode creative TestClient
+cmd execute if entity @a[name=TestClient,gamemode=creative]
+expect Test passed
 cmd clear TestClient
 client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":16}
 client-step 20 wait_ticks {"ticks":20}
@@ -26,6 +28,8 @@ client disconnect
 restart
 client reconnect
 client wait_resource_pack
+cmd execute if entity @a[name=TestClient,gamemode=creative]
+expect Test passed
 cmd clear TestClient
 client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":16}
 client-step 20 wait_ticks {"ticks":20}
@@ -33,4 +37,5 @@ client-step 10 key_press {"mapping":"key.pickItem","ticks":1}
 client-step 10 wait_ticks {"ticks":10}
 cmd clear TestClient create:blaze_burner 0
 expect Found 1 matching item
+client screenshot {"name":"picked-ordinary-burner-restart","hide_hud":false}
 stop
