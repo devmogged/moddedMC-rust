@@ -5419,9 +5419,25 @@ pub struct ContainerLootV1 {
     /// Register additive references to native loot tables; the sink key is
     /// 1 to inherit parent modifiers, 0 for raw post-generation additions.
     pub register_tables: unsafe extern "C" fn(Reg, LootAppendTablesFn) -> i32,
+    /// Add a weighted entry to an existing pool, using its zero-based index.
+    pub register_weighted_entry: unsafe extern "C" fn(Reg, LootWeightedEntry) -> i32,
 }
 
 pub type LootAppendTablesFn = unsafe extern "C" fn(Str, Sink);
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct LootWeightedEntry {
+    pub table: Str,
+    pub id: Str,
+    pub pool: u32,
+    pub weight: i32,
+    pub quality: i32,
+    pub min_count: u32,
+    pub max_count: u32,
+    /// True for a nested loot table reference (count must be 1..=1).
+    pub table_reference: bool,
+}
 
 #[repr(C)]
 #[derive(Clone, Copy)]

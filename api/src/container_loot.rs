@@ -44,6 +44,21 @@ pub struct LootTableAppend {
     pub inherit_modifiers: bool,
 }
 
+pub enum WeightedLootKind<'a> {
+    Item {
+        id: &'a str,
+        min_count: u32,
+        max_count: u32,
+    },
+    Table(&'a str),
+}
+
+pub struct WeightedLootEntry<'a> {
+    pub kind: WeightedLootKind<'a>,
+    pub weight: i32,
+    pub quality: i32,
+}
+
 pub type LootTables = fn(&str) -> Vec<LootTableAppend>;
 static TABLES: std::sync::OnceLock<LootTables> = std::sync::OnceLock::new();
 
@@ -167,6 +182,56 @@ unsafe extern "C" fn collect(ctx: *mut c_void, index: u64, bytes: abi::Str) {
 }
 
 impl ContainerLoot {
+    pub fn require_weighted_entries(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::ContainerLootV1,
+                register_weighted_entry
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::CONTAINER_LOOT,
+                version: 1,
+            })
+    }
+
+    /// Append a competing entry to an existing zero-based pool of the active table.
+    pub fn register_weighted_entry(
+        self,
+        reg: &mut Registry<'_>,
+        table_id: &str,
+        pool: u32,
+        entry: WeightedLootEntry<'_>,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::ContainerLootV1,
+                register_weighted_entry
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let (id, min_count, max_count, table_reference) = match entry.kind {
+            WeightedLootKind::Item {
+                id,
+                min_count,
+                max_count,
+            } => (id, min_count, max_count, false),
+            WeightedLootKind::Table(id) => (id, 1, 1, true),
+        };
+        let raw = abi::LootWeightedEntry {
+            table: abi::Str::from(table_id),
+            id: abi::Str::from(id),
+            pool,
+            weight: entry.weight,
+            quality: entry.quality,
+            min_count,
+            max_count,
+            table_reference,
+        };
+        // SAFETY: the checked table, registration handle and identifiers are live.
+        RegistrationError::from_code(unsafe { ((*table).register_weighted_entry)(reg.reg, raw) })
+    }
+
     pub fn require_explicit_rolls(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::ContainerLootV1, roll_entity))
@@ -386,5 +451,10 @@ fn pools_are_appended() {
         std::mem::offset_of!(abi::ContainerLootV1, register_tables),
         std::mem::offset_of!(abi::ContainerLootV1, roll_entity) + std::mem::size_of::<usize>()
     );
-    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 72);
+    assert_eq!(
+        std::mem::offset_of!(abi::ContainerLootV1, register_weighted_entry),
+        72
+    );
+    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 80);
+    assert_eq!(std::mem::size_of::<abi::LootWeightedEntry>(), 56);
 }
