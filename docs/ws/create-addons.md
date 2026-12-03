@@ -73,6 +73,16 @@ components, legacy special fuel tag reload, and returned lava bucket plus
 item-fluid capability (#406); client motion/highlights remain unchecked.
 No new states.
 
+W1 recipe and loot acceptance: the released 20 block loot tables, 24
+unconditional ordinary crafts, 52 standalone charging recipes, four
+remaining ordinary press/basin recipes and all five active crushing
+paths have fresh-world/restart scenario evidence. The crushing variants
+sample raw ochrum and the cut ochrum/tuff recycling tags, with identical
+observed queued output inventories after restart. See the release
+acceptance ledger for artifact hashes and limitations. Native world fluids,
+optional compatibility recipes, exact client presentation and Java oracle
+comparisons remain open. No added states (378/400).
+
 Branch: `ws/create-addons`. Survey date: 2026-11-20. The target server is Java 26.3; versions below are the **mod's own latest available releases**, even when built for another Minecraft version. Work in a separate `.mmc` crate for each addon. The Create host is provided by `mods/create`, and WS-0 owns the shared ABI and inter-mod services.
 
 ## M0: addon inventory and dependencies
