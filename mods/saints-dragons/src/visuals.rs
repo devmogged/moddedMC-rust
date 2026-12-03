@@ -303,14 +303,14 @@ fn body_stack(
             Value::Int(i32::from(equipment)),
         ),
     ]);
+    if let Some(texture) = appearance.texture(species) {
+        custom.insert("moddedmc:rig_texture".to_owned(), Value::String(texture));
+    }
     if link.sneak_descends {
         custom.insert(
             "moddedmc:rig_sneak_action".to_owned(),
             Value::String("saintsdragons:descend".to_owned()),
         );
-    }
-    if let Some(texture) = appearance.texture(species) {
-        custom.insert("moddedmc:rig_texture".to_owned(), Value::String(texture));
     }
     fastnbt::to_bytes(&HashMap::from([
         (
