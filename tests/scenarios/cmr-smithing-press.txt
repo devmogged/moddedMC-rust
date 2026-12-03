@@ -1,0 +1,98 @@
+# CMR 1.2.1-fix1 Smithing Press: real smithing recipes and restart.
+mods target/mods/create.mmc target/mods/create-more-recipes.mmc
+start
+expect registered content block cmr:smithing_press
+cmd difficulty peaceful
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 1032.5 100 1026.5 90 0
+await-cmd 30 Test passed && execute if loaded 1021 99 1021 if loaded 1034 106 1032
+cmd fill 1021 99 1021 1034 99 1032 minecraft:stone
+cmd fill 1021 100 1021 1034 106 1032 minecraft:air
+cmd gamemode survival tester
+cmd setblock 1031 100 1026 create:depot
+cmd setblock 1031 102 1026 cmr:smithing_press[facing=east]
+cmd setblock 1030 102 1026 create:creative_motor[facing=east]
+await-cmd 15 block data: 16(?:\.0)?f$ && data get block 1031 102 1026 CreateKinetics.Speed
+cmd kinetics 1030 102 1026 1
+await-cmd 10 block data: 1(?:\.0)?f$ && data get block 1031 102 1026 CreateKinetics.Speed
+
+# Released hand interaction validates recipe roles and swaps whole stacks.
+cmd item replace entity tester hotbar.0 with minecraft:netherite_upgrade_smithing_template 2
+wait 0.5
+bot use 1031 102 1026 up
+await-cmd 5 block data: "minecraft:netherite_upgrade_smithing_template" && data get block 1031 102 1026 Template.Items[0].id
+await-cmd 5 block data: 2$ && data get block 1031 102 1026 Template.Items[0].count
+cmd item replace entity tester hotbar.0 with minecraft:netherite_ingot 2
+wait 0.5
+bot use 1031 102 1026 east
+await-cmd 5 block data: "minecraft:netherite_ingot" && data get block 1031 102 1026 Addition.Items[0].id
+await-cmd 5 block data: 2$ && data get block 1031 102 1026 Addition.Items[0].count
+
+# Wrong base does not spend either input.
+cmd item replace entity tester hotbar.0 with minecraft:iron_sword
+wait 0.5
+bot use 1031 100 1026 up
+await-cmd 5 block data: "minecraft:iron_sword" && data get block 1031 100 1026 HeldItem.Item.id
+wait 2
+await-cmd 5 block data: 2$ && data get block 1031 102 1026 Template.Items[0].count
+await-cmd 5 block data: 2$ && data get block 1031 102 1026 Addition.Items[0].count
+bot use 1031 100 1026 up
+await-cmd 5 Found 1 matching item && clear tester minecraft:iron_sword 0
+
+# Begin a slow valid stroke; restart before its 120-tick midpoint.
+cmd item replace entity tester hotbar.0 with minecraft:diamond_sword[minecraft:custom_data={Marker:73},minecraft:damage=21]
+wait 0.5
+bot use 1031 100 1026 up
+await-cmd 5 block data: 1b$ && data get block 1031 102 1026 Running
+await-cmd 5 block data: [1-9][0-9]?$ && data get block 1031 102 1026 Ticks
+await-cmd 5 block data: 2$ && data get block 1031 102 1026 Template.Items[0].count
+await-cmd 5 block data: 2$ && data get block 1031 102 1026 Addition.Items[0].count
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 10 block data: 1(?:\.0)?f$ && data get block 1031 102 1026 CreateKinetics.Speed
+await-cmd 5 block data: 1b$ && data get block 1031 102 1026 Running
+cmd kinetics 1030 102 1026 -128
+await-cmd 15 block data: "minecraft:netherite_sword" && data get block 1031 100 1026 HeldItem.Item.id
+await-cmd 5 block data: 73$ && data get block 1031 100 1026 HeldItem.Item.components."minecraft:custom_data".Marker
+await-cmd 5 block data: 21$ && data get block 1031 100 1026 HeldItem.Item.components."minecraft:damage"
+await-cmd 5 block data: 1$ && data get block 1031 102 1026 Template.Items[0].count
+await-cmd 5 block data: 1$ && data get block 1031 102 1026 Addition.Items[0].count
+await-cmd 10 block data: 0b$ && data get block 1031 102 1026 Running
+bot use 1031 100 1026 up
+await-cmd 5 Found 1 matching item && clear tester minecraft:netherite_sword 0
+
+# Whole-stack role swaps return the remaining inputs to the hand.
+cmd item replace entity tester hotbar.0 with minecraft:coast_armor_trim_smithing_template
+wait 0.5
+bot use 1031 102 1026 up
+await-cmd 5 following entity data: "minecraft:netherite_upgrade_smithing_template" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 block data: "minecraft:coast_armor_trim_smithing_template" && data get block 1031 102 1026 Template.Items[0].id
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot
+wait 0.5
+bot use 1031 102 1026 east
+await-cmd 5 following entity data: "minecraft:netherite_ingot" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 block data: "minecraft:iron_ingot" && data get block 1031 102 1026 Addition.Items[0].id
+cmd item replace entity tester hotbar.0 with minecraft:diamond_chestplate[minecraft:custom_data={Marker:74}]
+wait 0.5
+bot use 1031 100 1026 up
+await-cmd 15 block data: .*coast.* && data get block 1031 100 1026 HeldItem.Item.components."minecraft:trim"
+await-cmd 5 block data: 74$ && data get block 1031 100 1026 HeldItem.Item.components."minecraft:custom_data".Marker
+await-cmd 5 Found no elements matching && data get block 1031 102 1026 Template.Items[0]
+await-cmd 5 Found no elements matching && data get block 1031 102 1026 Addition.Items[0]
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 10 \[bot\] joined as tester
+await-cmd 5 block data: .*coast.* && data get block 1031 100 1026 HeldItem.Item.components."minecraft:trim"
+bot use 1031 100 1026 up
+await-cmd 5 Found 1 matching item && clear tester minecraft:diamond_chestplate 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
