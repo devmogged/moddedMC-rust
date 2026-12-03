@@ -898,6 +898,20 @@ pub(crate) fn sleep_blocked(mob: Entity<'_>) -> bool {
         .is_some_and(|rt| rt.action.is_some() || rt.rider.action.is_some())
 }
 
+pub(crate) fn is_burrowing(mob: Entity<'_>) -> bool {
+    with_runtime(mob, |rt| {
+        rt.rider
+            .action
+            .as_ref()
+            .or(rt.action.as_ref())
+            .is_some_and(|a| {
+                a.kind == Attack::Burrow
+                    && a.exit.is_none()
+                    && tick_count().saturating_sub(a.start) >= BURROW_STARTUP
+            })
+    })
+}
+
 pub fn exit_invulnerable(mob: Entity<'_>) -> bool {
     saved(mob).temp_invuln_ticks > 0
 }
@@ -4142,17 +4156,7 @@ pub(crate) fn ambient(world: World<'_>, mob: Entity<'_>) -> VisualAnimation {
         rt.rider = RiderRuntime::default();
         with_runtime(mob, |s| *s = rt);
     }
-    let burrowing = with_runtime(mob, |rt| {
-        rt.rider
-            .action
-            .as_ref()
-            .or(rt.action.as_ref())
-            .is_some_and(|a| {
-                a.kind == Attack::Burrow
-                    && a.exit.is_none()
-                    && tick_count().saturating_sub(a.start) >= BURROW_STARTUP
-            })
-    });
+    let burrowing = is_burrowing(mob);
     let input = rider
         .and_then(|id| {
             ENTITIES
