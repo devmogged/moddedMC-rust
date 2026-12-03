@@ -11,6 +11,38 @@ pub struct FluidWorld {
 #[derive(Clone, Copy)]
 pub struct FluidFlow(&'static abi::FluidWorldV1Flow);
 
+#[derive(Clone, Copy)]
+pub struct FluidRegistry(&'static abi::FluidWorldV1Registry);
+
+/// Require the appended live fluid registry queries.
+pub fn require_registry() -> Result<FluidRegistry, InterfaceUnavailable> {
+    // SAFETY: this is the appended registry table for moddedmc:fluid_world v1.
+    unsafe { require_interface::<abi::FluidWorldV1Registry>(abi::FLUID_WORLD, 1) }
+        .map(FluidRegistry)
+}
+
+impl FluidRegistry {
+    /// Resolve a canonical namespaced fluid identifier to its live numeric ID.
+    pub fn registry_id(self, fluid: &str) -> Option<u32> {
+        // SAFETY: the registry name is borrowed for the call.
+        u32::try_from(unsafe { (self.0.registry_id)(abi::Str::from(fluid)) }).ok()
+    }
+
+    /// Resolve a live numeric ID to its canonical namespaced fluid identifier.
+    pub fn registry_name(self, id: u32) -> Option<String> {
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the sink borrows data for this synchronous call.
+        if !unsafe { (self.0.registry_name)(id, sink) } {
+            return None;
+        }
+        String::from_utf8(data).ok()
+    }
+}
+
 pub fn require_flow() -> Result<FluidFlow, InterfaceUnavailable> {
     // SAFETY: this is the appended flow table type for moddedmc:fluid_world v1.
     unsafe { require_interface::<abi::FluidWorldV1Flow>(abi::FLUID_WORLD, 1) }.map(FluidFlow)

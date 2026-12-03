@@ -100,6 +100,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     on_neighbor_shape,
     set_model_tint,
     set_glass_render,
+    on_can_survive,
     set_state_shapes,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
@@ -226,6 +227,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     compare_replace_content_entity_archive,
     compare_content_entity_archive,
     has_named_structure_piece_at,
+    safe_landing_y_loaded,
     lectern_book_snapshot,
     compare_lectern_book,
     structure_bounds_at,
@@ -1181,12 +1183,24 @@ fn landing_column(
 }
 
 unsafe extern "C" fn safe_landing_y(raw: WorldRef, x: i32, z: i32) -> i32 {
-    use pumpkin_world::{chunk::ChunkHeightmapType, level::SyncChunk};
-
-    // SAFETY: the caller borrows the world for the duration of this call.
+    // SAFETY: the world is borrowed for the duration of this call.
     let Some(world) = (unsafe { world(raw) }) else {
         return i32::MIN;
     };
+    scan_landing_y(world, x, z, true)
+}
+
+unsafe extern "C" fn safe_landing_y_loaded(raw: WorldRef, x: i32, z: i32) -> i32 {
+    // SAFETY: the world is borrowed for the duration of this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return i32::MIN;
+    };
+    scan_landing_y(world, x, z, false)
+}
+
+fn scan_landing_y(world: &World, x: i32, z: i32, allow_fetch: bool) -> i32 {
+    use pumpkin_world::{chunk::ChunkHeightmapType, level::SyncChunk};
+
     let pos = BlockPos::new(x, 0, z);
     if !World::is_valid_horizontally(pos)
         || !lock(&world.worldborder).is_within_bounds(f64::from(x) + 0.5, f64::from(z) + 0.5, -0.3)
@@ -1208,6 +1222,9 @@ unsafe extern "C" fn safe_landing_y(raw: WorldRef, x: i32, z: i32) -> i32 {
     };
     if let Some(y) = world.level.read_chunk_sync(&chunk_pos, scan) {
         return y.unwrap_or(i32::MIN);
+    }
+    if !allow_fetch {
+        return i32::MIN;
     }
     let (Some(server), Ok(permit)) = (world.server.upgrade(), LANDING_FETCH.try_acquire()) else {
         return i32::MIN;
@@ -1231,6 +1248,46 @@ unsafe extern "C" fn safe_landing_y(raw: WorldRef, x: i32, z: i32) -> i32 {
 #[cfg(test)]
 mod landing_tests {
     use super::*;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn loaded_landing_does_not_fetch_missing_chunks() -> Result<(), Box<dyn std::error::Error>>
+    {
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{data::VanillaData, server::Server};
+
+        let root =
+            std::env::temp_dir().join(format!("mmc-loaded-landing-{}", uuid::Uuid::new_v4()));
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        let pos = BlockPos::new(100_000, 0, 100_000);
+        let chunk = pos.chunk_position();
+        assert!(!world.level.loaded_chunks.contains_key(&chunk));
+        assert_eq!(
+            // SAFETY: the world remains alive for the call.
+            unsafe {
+                safe_landing_y_loaded(std::ptr::from_ref(world.as_ref()).cast(), 100_000, 100_000)
+            },
+            i32::MIN
+        );
+        assert!(!world.level.loaded_chunks.contains_key(&chunk));
+        server.shutdown().await;
+        drop(world);
+        drop(server);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
 
     fn column(blocks: &[&Block], surface: i32) -> Option<i32> {
         landing_column(0, blocks.len() as i32 - 1, surface, |y| {
@@ -1434,6 +1491,7 @@ struct Runtime {
     replaced: BTreeMap<usize, abi::ContentReplaced>,
     native_block_loot: BTreeMap<usize, abi::NativeBlockLoot>,
     neighbor_shapes: BTreeMap<usize, abi::ContentNeighborShape>,
+    survival: BTreeMap<usize, abi::ContentCanSurvive>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
@@ -1462,6 +1520,7 @@ pub struct Hooks {
     pub replaced: Option<abi::ContentReplaced>,
     pub native_block_loot: Option<abi::NativeBlockLoot>,
     pub neighbor_shape: Option<abi::ContentNeighborShape>,
+    pub survival: Option<abi::ContentCanSurvive>,
     pub entity_inside: Option<abi::EntityInside>,
     pub use_on_block: Option<abi::UseOnBlockFn>,
     pub pre_use_on_block: Option<abi::UseOnBlockFn>,
@@ -1489,6 +1548,7 @@ struct Pending {
     replaced: BTreeMap<usize, abi::ContentReplaced>,
     native_block_loot: BTreeMap<usize, abi::NativeBlockLoot>,
     neighbor_shapes: BTreeMap<usize, abi::ContentNeighborShape>,
+    survival: BTreeMap<usize, abi::ContentCanSurvive>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
@@ -1514,6 +1574,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     replaced: BTreeMap::new(),
     native_block_loot: BTreeMap::new(),
     neighbor_shapes: BTreeMap::new(),
+    survival: BTreeMap::new(),
     entity_inside: BTreeMap::new(),
     use_on_block: BTreeMap::new(),
     pre_use_on_block: BTreeMap::new(),
@@ -3103,6 +3164,19 @@ unsafe extern "C" fn on_neighbor_shape(reg: Reg, callback: abi::ContentNeighborS
     code::OK
 }
 
+unsafe extern "C" fn on_can_survive(reg: Reg, callback: abi::ContentCanSurvive) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration is live for the call.
+    let slot = &mut unsafe { native::staging(reg) }.content_hooks.survival;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
 unsafe extern "C" fn state(text: Str) -> u32 {
     // SAFETY: the selector is borrowed for this call.
     let text = unsafe { text.str() };
@@ -3150,6 +3224,9 @@ pub fn register(
     }
     if let Some(callback) = hooks.neighbor_shape {
         pending.neighbor_shapes.insert(owner, callback);
+    }
+    if let Some(callback) = hooks.survival {
+        pending.survival.insert(owner, callback);
     }
     if let Some(inside) = hooks.entity_inside {
         pending.entity_inside.insert(owner, inside);
@@ -3708,6 +3785,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         replaced,
         native_block_loot,
         neighbor_shapes,
+        survival,
         entity_inside,
         use_on_block,
         pre_use_on_block,
@@ -3767,6 +3845,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         replaced,
         native_block_loot,
         neighbor_shapes,
+        survival,
         entity_inside,
         use_on_block,
         pre_use_on_block,
@@ -4109,6 +4188,26 @@ fn runtime_block(id: BlockId) -> Option<&'static RuntimeBlock> {
     RUNTIME.get()?.blocks.get(&id.as_u16())
 }
 
+fn survival_callback(block: BlockId) -> Option<abi::ContentCanSurvive> {
+    RUNTIME
+        .get()?
+        .survival
+        .get(&runtime_block(block)?.owner)
+        .copied()
+}
+
+fn native_survives(
+    world: &World,
+    pos: BlockPos,
+    state: BlockStateId,
+    callback: Option<abi::ContentCanSurvive>,
+) -> bool {
+    callback.is_none_or(|callback| {
+        // SAFETY: the world is borrowed for this synchronous call and the mod stays loaded.
+        unsafe { callback(ptr::from_ref(world).cast(), abi_pos(pos), state.as_u32()) }
+    })
+}
+
 fn native_neighbor_shape(
     args: &GetStateForNeighborUpdateArgs<'_>,
     callback: abi::ContentNeighborShape,
@@ -4310,6 +4409,20 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn can_place_at(&self, args: CanPlaceAtArgs<'_>) -> bool {
+        // Player placement checks the final candidate in player_block_permission,
+        // after state selection and item component overrides.
+        if (args.player.is_none() || args.use_item_on.is_none())
+            && args.world.is_some_and(|world| {
+                !native_survives(
+                    world,
+                    *args.position,
+                    args.state.id,
+                    survival_callback(args.block.id),
+                )
+            })
+        {
+            return false;
+        }
         if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
             return content_doors::can_place_at(&args);
         }
@@ -4354,6 +4467,14 @@ impl BlockBehaviour for Behaviour {
         let Some(block) = runtime_block(args.block.id) else {
             return args.state_id;
         };
+        if !native_survives(
+            args.world,
+            *args.position,
+            args.state_id,
+            survival_callback(args.block.id),
+        ) {
+            return BlockStateId::AIR;
+        }
         if block
             .native_placement
             .is_some_and(|placement| placement.schedule_water)
@@ -4741,6 +4862,9 @@ pub fn player_block_permission(
     state: BlockStateId,
     placing: bool,
 ) -> bool {
+    if placing && !native_survives(world, pos, state, survival_callback(state.to_block().id)) {
+        return false;
+    }
     let Some(callback) =
         owner(state).and_then(|owner| RUNTIME.get()?.player_block_permission.get(&owner))
     else {
@@ -7391,6 +7515,137 @@ mod tests {
         // SAFETY: null denotes an unavailable handle.
         let unavailable = unsafe { (super::ENTITIES.is_arthropod)(std::ptr::null()) };
         assert_eq!(unavailable, -1);
+        world.level.shutdown().await;
+        drop(world);
+        std::fs::remove_dir_all(folder)
+    }
+
+    fn survival_fixture()
+    -> impl pumpkin_core::block::BlockBehaviour + pumpkin_core::block::BlockMetadata {
+        use moddedmc_api::abi::{Pos, WorldRef};
+        use pumpkin_core::block::{BlockBehaviour, BlockMetadata, GetStateForNeighborUpdateArgs};
+        use pumpkin_data::{BlockId, BlockStateId};
+        use pumpkin_util::math::position::BlockPos;
+
+        struct SupportedFlower;
+        impl BlockMetadata for SupportedFlower {
+            fn ids() -> Box<[BlockId]> {
+                [Block::DANDELION.id].into()
+            }
+        }
+        unsafe extern "C" fn survives(raw: WorldRef, pos: Pos, state: u32) -> bool {
+            // SAFETY: the adapter borrows a live world for the callback.
+            let Some(world) = (unsafe { super::world(raw) }) else {
+                return false;
+            };
+            state == Block::DANDELION.default_state.id.as_u32()
+                && world.get_block_state_id_if_loaded(&BlockPos::new(pos.x, pos.y - 1, pos.z))
+                    == Some(Block::DIRT.default_state.id)
+        }
+        impl BlockBehaviour for SupportedFlower {
+            fn can_place_at(&self, args: super::CanPlaceAtArgs<'_>) -> bool {
+                args.world.is_some_and(|world| {
+                    super::native_survives(world, *args.position, args.state.id, Some(survives))
+                })
+            }
+            fn get_state_for_neighbor_update(
+                &self,
+                args: GetStateForNeighborUpdateArgs<'_>,
+            ) -> BlockStateId {
+                if super::native_survives(args.world, *args.position, args.state_id, Some(survives))
+                {
+                    args.state_id
+                } else {
+                    BlockStateId::AIR
+                }
+            }
+        }
+        SupportedFlower
+    }
+
+    #[tokio::test]
+    async fn native_survival_rejects_unsupported_candidate_and_breaks_with_loot()
+    -> std::io::Result<()> {
+        use pumpkin_config::world::LevelConfig;
+        use pumpkin_core::{
+            block::registry::default_registry, entity::item::ItemEntity, world::World,
+        };
+        use pumpkin_data::{BlockStateId, dimension::Dimension, item::Item};
+        use pumpkin_util::{
+            math::{position::BlockPos, vector2::Vector2},
+            world_seed::Seed,
+        };
+        use pumpkin_world::{
+            chunk::ChunkData, level::Level, world::BlockFlags, world_info::LevelData,
+        };
+        use std::sync::{Arc, Weak};
+        let folder =
+            std::env::temp_dir().join(format!("moddedmc-survival-{}", uuid::Uuid::new_v4()));
+        let dimension = Dimension::OVERWORLD.clone();
+        let mut registry = default_registry();
+        Arc::get_mut(&mut registry)
+            .ok_or_else(|| std::io::Error::other("test registry shared"))?
+            .register(survival_fixture());
+        let world = World::load(
+            Level::from_root_folder(
+                &LevelConfig::default(),
+                folder.clone(),
+                0,
+                dimension.clone(),
+            ),
+            Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
+            dimension,
+            registry,
+            Weak::new(),
+        );
+        world
+            .level
+            .loaded_chunks
+            .insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
+        let pos = BlockPos::new(8, 64, 8);
+        let below = pos.down();
+        let flower = Block::DANDELION.default_state.id;
+        let candidate = || {
+            super::candidate_survives(
+                &world.block_registry,
+                Some(&world),
+                world.as_ref(),
+                &pos,
+                flower,
+            )
+        };
+        assert!(!candidate());
+        assert_eq!(
+            world.get_block_state_id_if_loaded(&pos),
+            Some(BlockStateId::AIR)
+        );
+        world.set_block_state(&below, Block::DIRT.default_state.id, BlockFlags::NOTIFY_ALL);
+        assert!(candidate());
+        world.set_block_state(&pos, flower, BlockFlags::NOTIFY_ALL);
+        assert_eq!(world.get_block_state_id_if_loaded(&pos), Some(flower));
+        world.set_block_state(&below, BlockStateId::AIR, BlockFlags::NOTIFY_ALL);
+        assert_eq!(
+            world.get_block_state_id_if_loaded(&pos),
+            Some(BlockStateId::AIR)
+        );
+        let drops: usize = world
+            .entities
+            .load()
+            .iter()
+            .filter_map(|entity| entity.cast_any().downcast_ref::<ItemEntity>())
+            .map(|entity| {
+                let stack = entity
+                    .get_item_stack()
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if stack.item == &Item::DANDELION {
+                    usize::from(stack.item_count)
+                } else {
+                    0
+                }
+            })
+            .sum();
+        assert_eq!(drops, 1);
         world.level.shutdown().await;
         drop(world);
         std::fs::remove_dir_all(folder)

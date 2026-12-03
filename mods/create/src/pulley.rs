@@ -202,14 +202,10 @@ impl RopePulley {
         &mut self,
         world: World<'_>,
         states: &StateIds,
-        pos: Pos,
         changed: &[Pos],
     ) -> bool {
-        let range = self.data.extension_range;
-        self.floor_motion_mut().is_some_and(|motion| {
-            let top = pos.y + motion.contact_y - 1;
-            motion.sync_floors(world, states, top - range..=top, changed)
-        })
+        self.floor_motion_mut()
+            .is_some_and(|motion| motion.sync_floors(world, states, changed))
     }
 
     pub(crate) fn floor_motion_mut(&mut self) -> Option<&mut ElevatorMotion> {
@@ -398,7 +394,7 @@ impl RopePulley {
         if let Some(motion) = &mut data.elevator {
             Self::start_mirrors(&data.blocks, anchor, pos, kinetics);
             motion.gather_all(world, states, pos.y + motion.contact_y - 1, range);
-            motion.trigger_contact(world, states, true);
+            motion.trigger_contact(world, states, motion.target, true);
             motion.report_floor(world, states, motion.target, &mut kinetics.display_links);
         }
         self.data = data;
@@ -567,7 +563,9 @@ impl RopePulley {
         let before = self.data.offset;
         let previous_target = motion.target;
         motion.update_calls(world, states);
-        let target = (pos.y - motion.target + motion.contact_y - 1) as f32;
+        let top = pos.y + motion.contact_y - 1;
+        let target_y = motion.reachable_target();
+        let target = target_y.map_or(before.trunc(), |y| (top - y) as f32);
         let diff = target - before;
         let speed = elevator::movement_speed(rpm, diff, self.previous_elevator_speed);
         self.previous_elevator_speed = speed;
@@ -607,11 +605,11 @@ impl RopePulley {
                 );
             }
         }
+        let floor_y = (f64::from(top) + 0.5 - f64::from(self.data.offset)).floor() as i32;
+        let arrival_floor = target_y.unwrap_or(floor_y);
         if motion.arrived {
-            motion.trigger_contact(world, states, true);
+            motion.trigger_contact(world, states, arrival_floor, true);
         }
-        let floor_y = (f64::from(pos.y + motion.contact_y - 1) + 0.5 - f64::from(self.data.offset))
-            .floor() as i32;
         let floor_changed = motion.report_floor(world, states, floor_y, links);
         let bell_changed = self.data.blocks.tick_bells(
             world,
@@ -625,7 +623,7 @@ impl RopePulley {
             let mode = if motion.arrived
                 || (!stalled && (self.data.offset - before).abs() < 1.0 / 128.0)
             {
-                motion.door_control(world, states)
+                motion.door_control(world, states, arrival_floor)
             } else {
                 crate::door_control::DoorControl::None
             };
@@ -661,6 +659,18 @@ impl RopePulley {
         rpm: f32,
         kinetics: &mut Kinetics,
     ) -> bool {
+        let migrated = if let Some(motion) = &mut self.data.elevator
+            && motion.needs_survey()
+        {
+            motion.gather_all(
+                world,
+                states,
+                pos.y + motion.contact_y - 1,
+                self.data.extension_range,
+            )
+        } else {
+            false
+        };
         let used = if let Some(motion) = &self.data.elevator {
             self.displays
                 .apply_elevator_clicks(world, &mut self.data.blocks, pos, motion)
@@ -695,7 +705,8 @@ impl RopePulley {
                 return true;
             }
             return self.tick_elevator(world, states, pos, rpm, &mut kinetics.display_links)
-                || used;
+                || used
+                || migrated;
         }
         let previous = std::mem::replace(&mut self.previous_speed, rpm);
         let speed = actuator_speed(rpm);
