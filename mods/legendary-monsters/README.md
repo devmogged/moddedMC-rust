@@ -674,6 +674,33 @@ queries and an invulnerable join-time hit; v2 uses shift-click, polling
 the inventory and a three-second reconnect delay. The release audit
 passed with 103 recipes and 70 standalone item-model paths.
 
+## Passive armor (2026-12-03)
+
+The 2.2.4 artifact registers Shulker Helmet, Chorus Mask, Mossy Chestplate
+and Withered Ribcage as direct ArmorItem subclasses. The released
+Shulker tick and pre-damage handlers remove levitation when worn; the
+native damage hook executes earlier in the damage pipeline. The Mossy
+and Withered tick handlers remove poison and wither respectively: the
+separate instanceof ModArmorItem checks in both are false for these
+registered classes, so they do not grant night vision. Chorus Mask's
+private effect helpers have no registered caller. Do not treat tooltip
+claims about Chorus Infection or retaliatory wither as executed behavior.
+The actual Mossy key-triggered poison cloud remains to be ported.
+
+The exact released crafting recipes (including the misspelled
+`withered_ripcage` recipe ID), armor material components, fire resistance
+for the ribcage, and applicable trim tag entries are registered. Original
+wearable geometry, tooltip presentation and the source's unconditional
+isEnchantable override are not proven on the stock client.
+
+The debug package (706606 bytes, SHA-256
+`1B4DAD1AE432A30F5B8F07CF01475782D1A578F4B3F306B56C64D494224416A0`)
+passed `w9-legendary-passive-armor-v1` on `c08190672687`:
+all four crafting outputs and inputs, slot-specific attributes and
+carried/worn effect controls, no invented night vision, preservation
+of unrelated effects, and restart persistence. The independent release
+artifact audit passed with 107 recipes and 74 standalone model paths.
+
 ## Rights
 
 See LICENSE.md. Do not bundle the original restricted assets or
