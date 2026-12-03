@@ -985,3 +985,23 @@ so this is a local regression check, not a definitive performance comparison.
 Logs `run/ca-burner-perf-{before,after}-v1/scenario.log`, fixture
 `tests/scenarios/ws4-createaddition-burner-effects-perf.txt` (baseline uses
 the previous Additions artifact with the same Create artifact). No new states.
+
+Rolling mill stationary upper shaft: the release `RollingMillVisual` uses a
+second shaft raised four pixels and driven at the negative signed speed of
+the primary shaft. The native transient item display uses that offset and
+opposite phase advance on either horizontal axis, rebuilding on load and
+removing on replacement/unload. Two unit tests cover phase and axis rotation.
+Fresh/restart `ws4-createaddition-rolling-visuals.txt` passed: exactly two
+upper shafts, Y=100.75, the initial X/Z-axis quaternions, rotation under +64
+and -64 RPM inputs, two displays restored after restart and count 1 then 0
+after removing both mills. The generated pack contains the upper-shaft item
+definition and referenced Create shaft model. This verifies server display
+state, not graphical fidelity or client-local interpolation (#926); released
+processing particles still require full-stack particle support (#923).
+Base 539591660, implementation e5cfa7753, shared server 63386bef0035,
+port 25610, seed 20261126.
+Create SHA-256 442E6F2D3D522B691592067E97E6B87C380EB3B9E1ACEA7AEC071D4987C5CD48;
+Additions SHA-256 60AD1E9CC3FFC4F3319138E1A6511DD74D303AD5E48B8FB6B91E9B338D8AF3AF.
+Pack SHA-1 A3606950B8FFEAEB254EC4F4E17881567DF5041B;
+log `run/ca-rolling-visual-v1/scenario.log`. Full root workspace gate passed
+before debug packaging. No new states (378/400).

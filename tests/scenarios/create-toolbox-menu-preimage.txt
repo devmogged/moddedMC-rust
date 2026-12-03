@@ -1,0 +1,55 @@
+# A stale managed Toolbox click must not overwrite a newer backing stack.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3006.5
+wait 3
+cmd fill 2995 94 2995 3009 108 3011 minecraft:air
+cmd fill 2995 95 2995 3009 99 3011 minecraft:stone
+cmd setblock 3002 100 3006 create:brown_toolbox
+cmd data merge block 3002 100 3006 {Items:[{Slot:0,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{Marker:42}}}],Compartments:[{Slot:0,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{Marker:42}}}]}
+await-cmd 5 following block data: 5$ && data get block 3002 100 3006 Items[{Slot:0}].count
+cmd tp tester 3002.5 100 3004.5
+cmd gamemode survival tester
+bot hotbar 1
+wait 1
+bot use 3002 100 3006 north main 0.5 0.25 0.5
+wait 1
+bot expect slot 0 minecraft:iron_ingot 5
+await 5 expect inventory ok slot 0 iron_ingot 5
+# The operator edits the real block entity, bypassing the managed view.
+cmd data merge block 3002 100 3006 {Items:[{Slot:0,id:"minecraft:iron_ingot",count:9,components:{"minecraft:custom_data":{Marker:17}}}],Compartments:[{Slot:0,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{Marker:17}}}]}
+await-cmd 5 following block data: 9$ && data get block 3002 100 3006 Items[{Slot:0}].count
+# Rejection closes the managed view. A single shift-click attempts direct
+# transfer into the player inventory without a second click on the closed view.
+bot inventory-click 0 shift-left
+wait 0.5
+reject (?i)invalid slot index|\[bot\] error|panicked|trapped
+await-cmd 5 following block data: 9$ && data get block 3002 100 3006 Items[{Slot:0}].count
+await-cmd 5 following block data: 17$ && data get block 3002 100 3006 Items[{Slot:0}].components."minecraft:custom_data".Marker
+await-cmd 5 Found no elements matching Inventory && data get entity tester Inventory[{id:"minecraft:iron_ingot"}]
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 following block data: 9$ && data get block 3002 100 3006 Items[{Slot:0}].count
+await-cmd 5 Found no elements matching Inventory && data get entity tester Inventory[{id:"minecraft:iron_ingot"}]
+bot hotbar 1
+wait 0.5
+bot use 3002 100 3006 north main 0.5 0.25 0.5
+wait 0.5
+bot expect slot 0 minecraft:iron_ingot 9
+await 5 expect inventory ok slot 0 iron_ingot 9
+bot inventory-click 0 left
+wait 0.5
+bot inventory-click 63 left
+wait 0.5
+bot inventory-close
+await-cmd 5 following entity data: 9$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 5 following entity data: 17$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 5 Found no elements matching Items && data get block 3002 100 3006 Items[{Slot:0}]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

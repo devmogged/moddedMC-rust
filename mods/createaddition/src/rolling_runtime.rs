@@ -49,9 +49,15 @@ struct DirectInput {
 }
 static DIRECT_INPUT: OnceLock<&'static DirectInput> = OnceLock::new();
 static STATES: OnceLock<[u32; 4]> = OnceLock::new();
-// (incarnation, facing, registered, restore pending). Failed registration
-// must be retried even if no new block event arrives.
-type Loaded = HashMap<Pos, (u64, u8, bool, bool)>;
+// Failed registration must be retried even if no new block event arrives.
+struct LoadedMill {
+    incarnation: u64,
+    face: u8,
+    registered: bool,
+    restore: bool,
+    upper_shaft: crate::rolling_visual::UpperShaft,
+}
+type Loaded = HashMap<Pos, LoadedMill>;
 static LOADED: Mutex<Option<HashMap<usize, Loaded>>> = Mutex::new(None);
 static RECIPES: Mutex<Option<(u64, Arc<Book>)>> = Mutex::new(None);
 
@@ -70,6 +76,7 @@ pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     let _ = INPUT.set(input);
     let _ = RESOURCES.set(resources::require()?);
     let _ = TAGS.set(tags::require()?);
+    crate::rolling_visual::require()?;
     // SAFETY: the name and version identify Create's immutable C table.
     let _ = DIRECT_INPUT.set(unsafe { services::require("create:direct_item_input", 1)? });
     Ok(())
@@ -787,7 +794,7 @@ fn landed(world: World<'_>, pos: Pos, book: &Book) {
     }
 }
 
-pub fn tick(world: World<'_>, events: &[ContentEvent], kinetics: Kinetics) {
+pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent], kinetics: Kinetics) {
     let mut worlds = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
     let loaded = worlds
         .get_or_insert_with(HashMap::new)
@@ -796,7 +803,8 @@ pub fn tick(world: World<'_>, events: &[ContentEvent], kinetics: Kinetics) {
     for event in events {
         let pos = event.position;
         if event.reason == content::UNLOADED {
-            if loaded.remove(&pos).is_some() {
+            if let Some(mut old) = loaded.remove(&pos) {
+                old.upper_shaft.clear(world);
                 kinetics.unload(world, pos);
             }
         } else if matches!(
@@ -807,17 +815,24 @@ pub fn tick(world: World<'_>, events: &[ContentEvent], kinetics: Kinetics) {
             if let Some(snapshot) = world.entity_snapshot(pos)
                 && let Some(face) = facing(snapshot.state)
             {
-                let changed = loaded.get(&pos).is_some_and(|&(identity, old, _, _)| {
-                    identity != snapshot.incarnation || axis(old) != axis(face)
+                let changed = loaded.get(&pos).is_some_and(|old| {
+                    old.incarnation != snapshot.incarnation || axis(old.face) != axis(face)
                 });
                 if changed {
                     kinetics.remove(world, pos);
+                    if let Some(mut old) = loaded.remove(&pos) {
+                        old.upper_shaft.clear(world);
+                    }
                 }
-                if !loaded.contains_key(&pos) || changed {
-                    let restore = event.reason == content::LOADED;
-                    loaded.insert(pos, (snapshot.incarnation, face, false, restore));
-                }
-            } else if loaded.remove(&pos).is_some() {
+                loaded.entry(pos).or_insert_with(|| LoadedMill {
+                    incarnation: snapshot.incarnation,
+                    face,
+                    registered: false,
+                    restore: event.reason == content::LOADED,
+                    upper_shaft: Default::default(),
+                });
+            } else if let Some(mut old) = loaded.remove(&pos) {
+                old.upper_shaft.clear(world);
                 kinetics.remove(world, pos);
             }
         }
@@ -826,18 +841,20 @@ pub fn tick(world: World<'_>, events: &[ContentEvent], kinetics: Kinetics) {
         return;
     }
     let Some(book) = current() else { return };
-    for (&pos, (incarnation, face, registered, restore)) in loaded.iter_mut() {
+    for (&pos, node) in loaded.iter_mut() {
         if let Some((snapshot, data, mut mill)) = snapshot(world, pos)
-            && snapshot.incarnation == *incarnation
+            && snapshot.incarnation == node.incarnation
         {
-            if !*registered {
-                *registered = kinetics.register(world, pos, drive(*face), *restore);
-                if !*registered {
+            if !node.registered {
+                node.registered = kinetics.register(world, pos, drive(node.face), node.restore);
+                if !node.registered {
                     continue;
                 }
-                *restore = false;
+                node.restore = false;
             }
             let rpm = kinetics.read(world, pos).map_or(0.0, |reading| reading.rpm);
+            node.upper_shaft
+                .tick(world, pos, axis(node.face), rpm, tick);
             if mill.tick(rpm, &book) {
                 commit(world, pos, &snapshot, data, &mill);
             }
@@ -849,6 +866,8 @@ pub fn tick(world: World<'_>, events: &[ContentEvent], kinetics: Kinetics) {
             {
                 landed(world, pos, &book);
             }
+        } else {
+            node.upper_shaft.clear(world);
         }
     }
 }

@@ -51,6 +51,12 @@ head-motion/fuel fresh-restart scenarios pass; particle packet observation
 needs #923. Local 64-burner sprint samples remain below 50 ms/tick; client
 visuals and exact performance remain separate checks.
 
+W1 rolling mill upper shaft: the released four-pixel offset and opposite
+signed rotation are projected as a transient display. The X/Z-axis live
+scenario passes motion, restart reconstruction and removal cleanup; the
+generated resource pack contains the referenced shaft model. No added states.
+Real-client appearance and processing particles remain #926/#923 checks.
+
 Branch: `ws/create-addons`. Survey date: 2026-11-20. The target server is Java 26.3; versions below are the **mod's own latest available releases**, even when built for another Minecraft version. Work in a separate `.mmc` crate for each addon. The Create host is provided by `mods/create`, and WS-0 owns the shared ABI and inter-mod services.
 
 ## M0: addon inventory and dependencies
