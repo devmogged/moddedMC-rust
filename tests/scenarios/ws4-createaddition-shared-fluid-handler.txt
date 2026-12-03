@@ -1,0 +1,76 @@
+# A real adjacent mod fluid capability consumer: backpack tank and basic pump.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/sophisticated-backpacks.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 2424.5 100 2424.5
+await-cmd 30 Test passed && execute if loaded 2420 99 2420 if loaded 2435 103 2435
+cmd fill 2420 100 2420 2435 104 2435 minecraft:air
+cmd fill 2420 99 2420 2435 99 2435 minecraft:stone
+cmd setblock 2422 100 2422 createaddition:liquid_blaze_burner[blaze=smouldering,facing=east]
+cmd setblock 2430 100 2430 createaddition:liquid_blaze_burner[blaze=smouldering,facing=north]
+cmd setblock 2433 100 2433 createaddition:liquid_blaze_burner[blaze=smouldering,facing=west]
+await-cmd 8 Tank\(empty 0/1000 mB\) && fluidpipe 2422 100 2422
+cmd data merge block 2422 100 2422 {TankContent:{Fluid:{id:"minecraft:water",amount:650}}}
+cmd data merge block 2430 100 2430 {TankContent:{Fluid:{id:"minecraft:water",amount:700}}}
+await-cmd 5 Tank\(minecraft:water 650/1000 mB\) && fluidpipe 2422 100 2422
+await-cmd 5 Tank\(minecraft:water 700/1000 mB\) && fluidpipe 2430 100 2430
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:tank_upgrade
+cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:pump_upgrade
+bot hotbar 0
+wait 1
+bot use-item main
+wait 1
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+wait 0.5
+bot inventory-click 83 shift-left
+wait 0.5
+bot expect slot 0 minecraft:paper 1
+bot expect slot 1 minecraft:paper 1
+bot inventory-close
+wait 1
+# Drain a partial tank through its east face, then restart with the 650 mB in the backpack.
+cmd tp tester 2423.5 100 2422.5
+await-cmd 15 Tank\(empty 0/1000 mB\) && fluidpipe 2422 100 2422
+cmd tp tester 2424.5 100 2424.5
+bot quit
+stop
+start
+botstart tester
+wait 3
+await-cmd 8 Tank\(empty 0/1000 mB\) && fluidpipe 2422 100 2422
+bot hotbar 0
+bot use-item main
+wait 1
+bot inventory-click 49 left
+wait 1
+bot inventory-click 10 left
+wait 1
+bot expect slot 10 minecraft:comparator 1
+bot inventory-click 10 left
+wait 0.5
+bot inventory-close
+wait 1
+# The full destination only accepts 300 mB; the remaining 350 must survive in the bag.
+cmd tp tester 2430.5 100 2429.5
+await-cmd 15 Tank\(minecraft:water 1000/1000 mB\) && fluidpipe 2430 100 2430
+cmd tp tester 2433.5 100 2434.5
+await-cmd 15 Tank\(minecraft:water 350/1000 mB\) && fluidpipe 2433 100 2433
+cmd tp tester 2424.5 100 2424.5
+bot quit
+stop
+start
+botstart tester
+wait 3
+await-cmd 8 Tank\(empty 0/1000 mB\) && fluidpipe 2422 100 2422
+await-cmd 8 Tank\(minecraft:water 1000/1000 mB\) && fluidpipe 2430 100 2430
+await-cmd 8 Tank\(minecraft:water 350/1000 mB\) && fluidpipe 2433 100 2433
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop
