@@ -1,0 +1,101 @@
+# Ordinary main/offhand wireless buckets exchange storage and battery atomically.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+await Teleported tester
+wait 2
+cmd fill 1022 100 1022 1033 105 1031 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1022 99 1022 1033 99 1031 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await Changed the block
+cmd setblock 1024 100 1025 refinedstorage:64b_fluid_storage_block
+await Changed the block
+cmd setblock 1025 100 1026 refinedstorage:wireless_transmitter[facing=north]
+await Changed the block
+cmd item replace entity tester hotbar.0 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":30L,Marker:9}]
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1025 100 1025
+wait 0.5
+expect Wireless Grid bound to this Controller
+cmd item replace entity tester hotbar.1 with minecraft:water_bucket
+await Replaced a slot on tester
+bot use-item main
+wait 0.5
+bot expect slot 48 minecraft:water_bucket 1
+bot inventory-click 49 left
+wait 0.5
+bot expect slot 1 minecraft:water_bucket 1
+bot inventory-click 1 left
+wait 0.5
+expect Stored 1000 mB
+bot expect slot 1 minecraft:bucket 1
+await-cmd 5 following entity data: 20L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:energy"
+await-cmd 5 following block data: 1000L$ && data get block 1024 100 1025 refinedstorage_storage_block.fluids[0].amount
+cmd item replace entity tester hotbar.1 with minecraft:lava_bucket
+await Replaced a slot on tester
+# Stale displayed empty bucket must not insert the new lava bucket.
+bot inventory-click 1 left
+wait 0.5
+await-cmd 5 following entity data: 20L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:energy"
+bot inventory-click 45 left
+wait 0.5
+bot inventory-click 48 left
+wait 0.5
+bot expect slot 0 minecraft:water_bucket 1
+# No empty bucket: storage and FE remain unchanged.
+bot inventory-click 0 left
+wait 0.5
+expect A whole bucket and an available inventory slot are required
+await-cmd 5 following entity data: 20L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:energy"
+await-cmd 5 following block data: 1000L$ && data get block 1024 100 1025 refinedstorage_storage_block.fluids[0].amount
+cmd item replace entity tester hotbar.1 with minecraft:bucket 2
+await Replaced a slot on tester
+bot inventory-click 0 left
+wait 0.5
+expect Extracted 1000 mB
+await-cmd 5 following entity data: 15L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:energy"
+await-cmd 5 following block data: \[\]$ && data get block 1024 100 1025 refinedstorage_storage_block.fluids
+bot inventory-click 49 left
+wait 0.5
+bot inventory-click 49 left
+wait 0.5
+bot expect slot 2 minecraft:water_bucket 1
+bot inventory-click 2 left
+wait 0.5
+expect Stored 1000 mB
+await-cmd 5 following entity data: 10L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:energy"
+bot inventory-close
+bot swap-hands
+wait 0.5
+bot quit
+stop
+start
+botstart tester
+wait 3
+bot hotbar 0
+bot use-item off
+wait 0.5
+await-cmd 5 following entity data: 5L$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"."refinedstorage:energy"
+bot inventory-click 48 left
+wait 0.5
+bot expect slot 0 minecraft:water_bucket 1
+bot inventory-click 0 left
+wait 0.5
+expect Extracted 1000 mB
+await-cmd 5 following entity data: 0L$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"."refinedstorage:energy"
+await-cmd 5 following entity data: 9$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data".Marker
+await-cmd 5 following block data: \[\]$ && data get block 1024 100 1025 refinedstorage_storage_block.fluids
+bot inventory-close
+bot use-item off
+wait 0.5
+expect Wireless item has no energy
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

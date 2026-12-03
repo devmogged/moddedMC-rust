@@ -345,7 +345,11 @@ fn swap_bucket(
     site: Pos,
     before: &EntitySnapshot,
     replacement: &[u8],
+    charge: Option<&crate::wireless_energy::Charge>,
 ) -> bool {
+    if charge.is_some_and(|charge| charge.slot == slot) {
+        return false;
+    }
     let Some(raw) = player.player_inventory_stack(slot) else {
         return false;
     };
@@ -360,30 +364,25 @@ fn swap_bucket(
         expected: before,
         replacement,
     };
-    if live.count == 1 {
-        let slots = [SlotEdit {
+    let remaining;
+    let mut slots = if live.count == 1 {
+        vec![SlotEdit {
             slot,
             expected: &raw,
             replacement: &result.raw,
-        }];
-        return if slot >= 36 {
-            api.player_transactions
-                .compare_equipped(world, player, &slots, Some(edit))
-        } else {
-            api.player_transactions
-                .compare(world, player, &slots, Some(edit))
+        }]
+    } else {
+        let Some(left) = live.with_count(live.count - 1) else {
+            return false;
         };
-    }
-    let Some(remaining) = live.with_count(live.count - 1) else {
-        return false;
-    };
-    let Some(free) = (0..36).find(|&index| player.player_inventory_stack(index).is_none()) else {
-        return false;
-    };
-    api.player_transactions.compare(
-        world,
-        player,
-        &[
+        remaining = left;
+        let Some(free) = (0..36).find(|&index| {
+            !charge.is_some_and(|charge| charge.slot == index)
+                && player.player_inventory_stack(index).is_none()
+        }) else {
+            return false;
+        };
+        vec![
             SlotEdit {
                 slot,
                 expected: &raw,
@@ -394,9 +393,22 @@ fn swap_bucket(
                 expected: &[],
                 replacement: &result.raw,
             },
-        ],
-        Some(edit),
-    )
+        ]
+    };
+    if let Some(charge) = charge {
+        slots.push(SlotEdit {
+            slot: charge.slot,
+            expected: &charge.before,
+            replacement: &charge.after,
+        });
+    }
+    if slots.iter().any(|edit| edit.slot >= 36) {
+        api.player_transactions
+            .compare_equipped(world, player, &slots, Some(edit))
+    } else {
+        api.player_transactions
+            .compare(world, player, &slots, Some(edit))
+    }
 }
 
 pub fn deposit_held(
@@ -455,6 +467,20 @@ pub(crate) fn deposit_bucket(
     targets: &[storage_policy::Target],
     actor: &str,
 ) -> bool {
+    deposit_bucket_charged(api, world, entity, slot, item, targets, actor, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn deposit_bucket_charged(
+    api: Runtime,
+    world: World<'_>,
+    entity: Entity<'_>,
+    slot: u32,
+    item: &Stack,
+    targets: &[storage_policy::Target],
+    actor: &str,
+    charge: Option<&crate::wireless_energy::Charge>,
+) -> bool {
     let Some(resource) = from_bucket(item) else {
         return false;
     };
@@ -477,6 +503,7 @@ pub(crate) fn deposit_bucket(
             target.site,
             &before,
             &replacement,
+            charge,
         ) {
             return true;
         }
@@ -491,6 +518,7 @@ struct View {
     site: Pos,
     incarnation: u64,
     state: u32,
+    opened: crate::Opened,
     page: usize,
     records: Vec<Record>,
     expires: u64,
@@ -576,6 +604,17 @@ pub(crate) fn withdraw_bucket(
     player: &Player<'_>,
     resource: &Resource,
 ) -> bool {
+    withdraw_bucket_charged(api, world, site, player, resource, None)
+}
+
+fn withdraw_bucket_charged(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    player: &Player<'_>,
+    resource: &Resource,
+    charge: Option<&crate::wireless_energy::Charge>,
+) -> bool {
     if !security_manager::allowed(api, world, site, player, Permission::Extract) {
         return false;
     }
@@ -617,6 +656,7 @@ pub(crate) fn withdraw_bucket(
                     target.site,
                     &before,
                     &replacement,
+                    charge,
                 ) {
                     return true;
                 }
@@ -626,22 +666,39 @@ pub(crate) fn withdraw_bucket(
         .unwrap_or(false)
 }
 
-pub fn show(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, page: usize) -> bool {
+pub fn show(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    player: &Player<'_>,
+    page: usize,
+    opened: crate::Opened,
+) -> bool {
     let Some(dimension) = world.dimension_id() else {
         return false;
     };
     let Some(owner) = security_manager::player_uuid(player) else {
         return false;
     };
-    if !crate::within_reach(player, dimension, site)
-        || !security_manager::allowed(api, world, site, player, Permission::Open)
+    if !(if opened.wireless() {
+        !opened.monitor()
+            && crate::wireless_access(api, world, player, site)
+            && opened.valid(player, dimension, site)
+    } else {
+        crate::within_reach(player, dimension, site)
+    }) || !security_manager::allowed(api, world, site, player, Permission::Open)
     {
         return false;
     }
     let Some(snapshot) = world.entity_snapshot(site) else {
         return false;
     };
-    if !blocks::node(api.content, snapshot.state).is_some_and(|node| node.role == Role::Grid) {
+    let role = if opened.wireless() {
+        Role::Controller
+    } else {
+        Role::Grid
+    };
+    if !blocks::node(api.content, snapshot.state).is_some_and(|node| node.role == role) {
         return false;
     }
     let Some(mut records) = aggregate(api, world, site) else {
@@ -755,6 +812,7 @@ pub fn show(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, page
             site,
             incarnation: snapshot.incarnation,
             state: snapshot.state,
+            opened,
             page,
             records,
             expires: now.saturating_add(SESSION_TTL),
@@ -795,7 +853,12 @@ pub fn action(api: Runtime, ctx: &Action<'_>) -> bool {
     };
     if moddedmc_api::tick_count() > view.expires
         || security_manager::player_uuid(&ctx.player).as_deref() != Some(&view.owner)
-        || !crate::within_reach(&ctx.player, &view.dimension, view.site)
+        || !(if view.opened.wireless() {
+            crate::wireless_access(api, ctx.world, &ctx.player, view.site)
+                && view.opened.valid(&ctx.player, &view.dimension, view.site)
+        } else {
+            crate::within_reach(&ctx.player, &view.dimension, view.site)
+        })
         || !ctx
             .world
             .entity_snapshot(view.site)
@@ -815,10 +878,10 @@ pub fn action(api: Runtime, ctx: &Action<'_>) -> bool {
             }) {
                 ctx.player.action_bar("Grid preference could not be saved");
             }
-            let _ = show(api, ctx.world, view.site, &ctx.player, 0);
+            let _ = show(api, ctx.world, view.site, &ctx.player, 0, view.opened);
         }
         BACK => {
-            let _ = crate::show(&ctx.player, ctx.world, view.site, 0, crate::Opened::AtBlock);
+            let _ = crate::show(&ctx.player, ctx.world, view.site, 0, view.opened);
         }
         PREVIOUS => {
             let _ = show(
@@ -827,10 +890,18 @@ pub fn action(api: Runtime, ctx: &Action<'_>) -> bool {
                 view.site,
                 &ctx.player,
                 view.page.saturating_sub(1),
+                view.opened,
             );
         }
         NEXT => {
-            let _ = show(api, ctx.world, view.site, &ctx.player, view.page + 1);
+            let _ = show(
+                api,
+                ctx.world,
+                view.site,
+                &ctx.player,
+                view.page + 1,
+                view.opened,
+            );
         }
         tag if (EXTRACT..EXTRACT + PAGE as u64).contains(&tag) => {
             if !security_manager::allowed(
@@ -849,11 +920,34 @@ pub fn action(api: Runtime, ctx: &Action<'_>) -> bool {
             else {
                 return true;
             };
-            let success = withdraw_bucket(api, ctx.world, view.site, &ctx.player, &record.resource);
+            let charge = view.opened.charge(
+                &ctx.player,
+                &view.dimension,
+                view.site,
+                crate::wireless_energy::Cost::Extract,
+            );
+            if view.opened.wireless() && charge.is_none() {
+                return true;
+            }
+            let success = withdraw_bucket_charged(
+                api,
+                ctx.world,
+                view.site,
+                &ctx.player,
+                &record.resource,
+                charge.as_ref(),
+            );
             if success {
                 ctx.player
                     .action_bar("Extracted 1000 mB from fluid storage");
-                let _ = show(api, ctx.world, view.site, &ctx.player, view.page);
+                let _ = show(
+                    api,
+                    ctx.world,
+                    view.site,
+                    &ctx.player,
+                    view.page,
+                    view.opened,
+                );
             } else {
                 ctx.player
                     .action_bar("A whole bucket and an available inventory slot are required");
