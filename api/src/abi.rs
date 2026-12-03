@@ -4583,6 +4583,16 @@ pub struct WorldgenLookupV1 {
     pub height_bounds: unsafe extern "C" fn(WorldRef, *mut i32, *mut i32) -> bool,
 }
 
+/// Append-only extension of the worldgen lookup v1 interface.
+#[repr(C)]
+pub struct WorldgenLookupRegistry {
+    pub base: WorldgenLookupV1,
+    /// Coherent snapshot of both registries. Each sink receives consecutive keys:
+    /// key 0..N identifies an entry, with its ID first and its dimensions thereafter.
+    /// False means unavailable; discard all output.
+    pub registry_snapshot: unsafe extern "C" fn(Sink, Sink) -> bool,
+}
+
 /// Dimension-specific structure placement and deterministic start lookup.
 pub const WORLDGEN_STRUCTURES: &str = "moddedmc:worldgen_structures";
 
