@@ -220,7 +220,7 @@ fn dispatch_block_attack_start(
     unsafe {
         dispatch_block_attack_start_callbacks(
             &callbacks,
-            abi::BlockAttackStartContext {
+            &abi::BlockAttackStartContext {
                 world: Arc::as_ptr(&world).cast(),
                 player: ptr::from_ref(&entity).cast(),
                 position: abi::Pos {
@@ -239,11 +239,11 @@ fn dispatch_block_attack_start(
 
 unsafe fn dispatch_block_attack_start_callbacks(
     callbacks: &[abi::BlockAttackStartFn],
-    context: abi::BlockAttackStartContext,
+    context: &abi::BlockAttackStartContext,
 ) -> bool {
     callbacks.iter().any(|callback| {
         // SAFETY: the caller keeps the borrowed handles and bytes live for every callback.
-        unsafe { callback(&raw const context) }
+        unsafe { callback(context) }
     })
 }
 
@@ -346,6 +346,7 @@ mod pre_action_tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[test]
+    #[allow(clippy::semicolon_if_nothing_returned)] // conflicts with the denied semicolon_outside_block
     fn block_attack_start_stops_at_first_handler() {
         unsafe extern "C" fn pass(context: *const abi::BlockAttackStartContext) -> bool {
             // SAFETY: the fixture passes a live context and counter.
@@ -378,12 +379,12 @@ mod pre_action_tests {
         };
         // SAFETY: the fixture keeps the counter and bytes alive for both calls.
         unsafe {
-            assert!(!dispatch_block_attack_start_callbacks(&[pass], context()));
+            assert!(!dispatch_block_attack_start_callbacks(&[pass], &context()));
             assert!(dispatch_block_attack_start_callbacks(
                 &[pass, handle, pass],
-                context()
-            ));
-        }
+                &context()
+            ))
+        };
         assert_eq!(calls.load(Ordering::Relaxed), 2);
     }
 

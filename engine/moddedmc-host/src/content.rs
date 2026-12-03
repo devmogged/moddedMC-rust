@@ -7645,6 +7645,7 @@ mod tests {
             item_components: vec![],
             material: None,
             fire: None,
+            item_alias: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
                 physical: Block::STONE.default_state,
@@ -7656,6 +7657,7 @@ mod tests {
                 carrier: Block::NOTE_BLOCK.default_state.id,
                 carrier_replacement: None,
                 shape: vec![],
+                connections: None,
             }],
         };
         let registry = Registry::open_with_comparator_outputs(
