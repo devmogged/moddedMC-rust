@@ -3550,8 +3550,8 @@ fn open(
             storage_page + 1,
             bag.items.len().div_ceil(PAGE_SIZE)
         )
-    } else if let Some((_, advanced)) = pump_state {
-        format!("{prefix}{}Pump", if advanced { "Advanced " } else { "" })
+    } else if let Some((_, advanced)) = &pump_state {
+        format!("{prefix}{}Pump", if *advanced { "Advanced " } else { "" })
     } else if xp_slot.is_some() {
         format!("{prefix}XP Pump")
     } else if let Some(state) = &battery_state {
@@ -3710,8 +3710,9 @@ fn open(
         host.cursor
             .accept(&player, kind, ctx.menu, ghost_mask | (1u64 << 32));
     }
-    if result && pump_slot.is_some() {
-        host.cursor.accept(&player, kind, ctx.menu, 0b1111 << 28);
+    if result && let Some((pump, _)) = &pump_state {
+        host.cursor
+            .accept(&player, kind, ctx.menu, pump.cursor_mask());
     }
     if result && tank_slot.is_some() {
         host.cursor.accept(&player, kind, ctx.menu, 1 << 13);
