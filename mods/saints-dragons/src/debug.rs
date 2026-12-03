@@ -434,6 +434,10 @@ pub fn tick(world: World<'_>, time: u64) {
                         at[1] += e.eye_height().unwrap_or(0.0);
                         Some(at)
                     }).flatten());
+                    let combat_target = target.and_then(|t| entities.with_entity(world,t,|e| {
+                        let body = e.body()?;
+                        Some(std::array::from_fn::<_,3,_>(|i| (body.min[i]+body.max[i])*0.5))
+                    }).flatten());
                     let rays = if selection.layers & 2 != 0 { ray_snapshot(dragon) } else { Value::Null };
                     let mut eye = v.position;
                     eye[1] += mob.eye_height().unwrap_or(0.0);
@@ -462,7 +466,8 @@ pub fn tick(world: World<'_>, time: u64) {
                         "activity":activity,"sleep":roost_sleep(dragon),"order":taming::order_name(mob),
                         "path":route.get("mode"),"searching":route.get("searching"),"visited":route.get("visited"),
                         "combat":combat_snapshot(world,mob,kind),"behaviours":goal_snapshot(mob)}));
-                    send(world,id,json!({"type":"path","entity":dragon,"position":v.position,"route":route}));
+                    send(world,id,json!({"type":"path","entity":dragon,"position":v.position,"route":route,
+                        "landing":flight::landing(dragon)==Some(true),"combatTarget":combat_target}));
                     send(world,id,json!({"type":"vision","entity":dragon,"layers":selection.layers,
                         "eye":eye,"forward":forward,"profile":profile,"target":target_pos,"rays":rays,"memory":memory}));
                 });

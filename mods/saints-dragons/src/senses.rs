@@ -55,6 +55,26 @@ struct Contact {
 }
 
 #[derive(Clone, Copy)]
+struct ProjectileDebug {
+    previous: [f64; 3],
+    observed: [f64; 3],
+    predicted: [f64; 3],
+    origin: [f64; 3],
+    confidence: f64,
+    tick: u64,
+}
+
+impl ProjectileDebug {
+    fn snapshot(self) -> serde_json::Value {
+        serde_json::json!({
+            "previous":self.previous,"observed":self.observed,"predicted":self.predicted,
+            "origin":self.origin,"confidence":self.confidence,
+            "uncertainty":4.0 + (1.0 - self.confidence) * 10.0
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
 struct Vision {
     range: f64,
     near: f64,
@@ -159,6 +179,7 @@ struct Memory {
     anonymous_attention: HashMap<Sound, u64>,
     attention: Option<Attention>,
     projectile_observation: Option<(Option<[u8; 16]>, [f64; 3], u64)>,
+    projectile_debug: Option<ProjectileDebug>,
     stego_projectile: Option<([u8; 16], u64, [f64; 3], f64)>,
     contacts: HashMap<[u8; 16], Contact>,
     scan_offset: usize,
@@ -373,6 +394,20 @@ impl Memory {
 
 static MEMORIES: Mutex<Option<HashMap<i32, Memory>>> = Mutex::new(None);
 
+fn debug_contacts(m: &Memory, now: u64) -> Vec<serde_json::Value> {
+    m.contacts
+        .values()
+        .filter(|c| c.awareness > 0.0)
+        .map(|c| {
+            serde_json::json!({
+                "position":c.at,"awareness":c.awareness,"recognized":c.recognized,
+                "reason":if c.clear { "visible" } else { "not_visible" },
+                "age":now.saturating_sub(c.seen)
+            })
+        })
+        .collect()
+}
+
 pub fn debug_snapshot(id: i32) -> serde_json::Value {
     let lock = MEMORIES.lock().unwrap_or_else(PoisonError::into_inner);
     let Some(m) = lock.as_ref().and_then(|all| all.get(&id)) else {
@@ -383,8 +418,55 @@ pub fn debug_snapshot(id: i32) -> serde_json::Value {
         "attention": m.attention.map(|a| a.at),
         "disturbance": m.disturbance,
         "projectile": m.projectile_observation.map(|(_, p, _)| p),
+        "projectileEvidence": m.projectile_debug.filter(|p| tick_count().saturating_sub(p.tick) <= 80).map(ProjectileDebug::snapshot),
         "intercept": m.intercept.map(|(p,_)| p),
+        "markers": debug_contacts(m, tick_count()),
     })
+}
+
+#[cfg(test)]
+#[test]
+fn debug_contact_encoding_preserves_visibility_and_age() {
+    let mut memory = Memory::default();
+    memory.contacts.insert(
+        [1; 16],
+        Contact {
+            at: [1.0, 2.0, 3.0],
+            awareness: 0.5,
+            recognized: false,
+            clear: true,
+            seen: 10,
+            checked: 12,
+        },
+    );
+    memory.contacts.insert([2; 16], Contact::default());
+    let markers = debug_contacts(&memory, 15);
+    assert_eq!(markers.len(), 1);
+    assert_eq!(
+        markers[0],
+        serde_json::json!({
+            "position":[1.0,2.0,3.0],"awareness":0.5,"recognized":false,
+            "reason":"visible","age":5
+        })
+    );
+}
+
+#[cfg(test)]
+#[test]
+fn projectile_debug_encodes_observation_and_uncertainty() {
+    let evidence = ProjectileDebug {
+        previous: [1., 2., 3.],
+        observed: [2., 2., 3.],
+        predicted: [6., 2., 3.],
+        origin: [-22., 2., 3.],
+        confidence: 0.75,
+        tick: 20,
+    }
+    .snapshot();
+    assert_eq!(evidence["previous"], serde_json::json!([1., 2., 3.]));
+    assert_eq!(evidence["predicted"], serde_json::json!([6., 2., 3.]));
+    assert_eq!(evidence["origin"], serde_json::json!([-22., 2., 3.]));
+    assert_eq!(evidence["uncertainty"], 6.5);
 }
 
 fn memory<T>(id: i32, f: impl FnOnce(&mut Memory) -> T) -> T {
@@ -417,7 +499,7 @@ pub fn remember_incoming_projectile(world: World<'_>, mob: Entity<'_>, _kind: &s
     let Some((_, direct)) = ai.damage_source() else {
         return;
     };
-    let Some(Some((uuid, source, position, velocity))) =
+    let Some(Some((uuid, source, previous, position, velocity))) =
         entities.with_entity(world, direct, |projectile| {
             let state = projectile.perception_state();
             if !state.map_or_else(
@@ -430,12 +512,18 @@ pub fn remember_incoming_projectile(world: World<'_>, mob: Entity<'_>, _kind: &s
             let source = projectile_source(world, mob, projectile)?;
             let previous = previous_projectile_position(view.position, view.motion, state);
             let velocity = projectile_impact_velocity(view.position, previous, view.motion);
-            Some((mobs.uuid(projectile)?, source, view.position, velocity))
+            Some((
+                mobs.uuid(projectile)?,
+                source,
+                previous,
+                view.position,
+                velocity,
+            ))
         })
     else {
         return;
     };
-    remember_projectile(mob, uuid, source, position, velocity);
+    remember_projectile(mob, uuid, source, previous, position, velocity);
 }
 
 /// None means an allied/invalid projectile; Some(None) means no recognized owner.
@@ -525,6 +613,7 @@ fn remember_projectile(
     mob: Entity<'_>,
     direct: [u8; 16],
     source: Option<[u8; 16]>,
+    previous: [f64; 3],
     position: [f64; 3],
     velocity: [f64; 3],
 ) {
@@ -564,6 +653,14 @@ fn remember_projectile(
         m.stego_projectile = Some((direct, now, bearing, confidence));
         let origin = std::array::from_fn(|i| {
             position[i] + (vision_profile(mob).range * 0.5).min(24.0) * bearing[i]
+        });
+        m.projectile_debug = Some(ProjectileDebug {
+            previous,
+            observed: position,
+            predicted: std::array::from_fn(|i| position[i] + velocity[i] * 4.0),
+            origin,
+            confidence,
+            tick: now,
         });
         if let Some(uuid) = source {
             m.projectile_pressure(uuid, direct, now);
@@ -1041,7 +1138,7 @@ fn sample_projectiles(world: World<'_>, mob: Entity<'_>, profile: Vision, now: u
                 && ray_clear(world, mob, origin, point)
         });
         if let Some(at) = observed {
-            remember_projectile(mob, uuid, source, at, p.motion);
+            remember_projectile(mob, uuid, source, previous, at, p.motion);
         }
     }
     let _ = now;
@@ -1655,7 +1752,14 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                             if flight::length_squared(velocity) < 0.0001 {
                                 return false;
                             }
-                            remember_projectile(mob, uuid, source, view.position, velocity);
+                            remember_projectile(
+                                mob,
+                                uuid,
+                                source,
+                                previous,
+                                view.position,
+                                velocity,
+                            );
                             true
                         })
                         .unwrap_or(false)
