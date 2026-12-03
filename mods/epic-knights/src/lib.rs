@@ -237,6 +237,8 @@ fn shield(
 
 fn shield_components(profile: catalog::Shield, tier: catalog::Tier) -> HashMap<String, Value> {
     let mut components = equipment_components(profile.durability(tier), 1, tier.repair, Vec::new());
+    // MedievalShieldItem.java:46-48,63-71 (10.18) does not add enchantability.
+    components.remove("minecraft:enchantable");
     components.insert(
         "minecraft:blocks_attacks".into(),
         blocking_component(profile.max_block_damage(tier), false),

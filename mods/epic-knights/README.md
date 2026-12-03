@@ -50,7 +50,9 @@ coordinator owns packaging and live scenario execution.
   All 100 shields use native directional blocking, five-tick activation,
   vanilla disable cooldown and block wear, material repair tags, and their
   release damage limits (including fractional material bonuses). Netherite
-  shields are fire resistant. Excess damage remains part of the original hit
+  shields are fire resistant. Shields retain the native shield carrier's lack
+  of enchanting-table enchantability (MedievalShieldItem.java:46-48,63-71;
+  ShieldsSupply.java:26-28). Excess damage remains part of the original hit
   rather than being dealt as a separate release damage source. Native wear
   uses the blocked amount; the release's additional attacker-dependent wear
   and weight-dependent maximum use duration require host support.
