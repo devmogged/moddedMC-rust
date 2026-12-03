@@ -80,6 +80,15 @@ struct Flight {
 
 static FLIGHTS: Mutex<Option<HashMap<i32, Flight>>> = Mutex::new(None);
 
+pub(super) fn active(mob: Entity<'_>) -> bool {
+    FLIGHTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|all| all.get(&mob.id()))
+        .is_some_and(|f| f.flying)
+}
+
 pub(super) fn reset(mob: Entity<'_>) {
     if let Some(all) = FLIGHTS
         .lock()

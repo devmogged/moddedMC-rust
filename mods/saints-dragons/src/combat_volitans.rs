@@ -773,11 +773,16 @@ pub(crate) fn rider_airborne(mob: Entity<'_>) -> bool {
 }
 
 pub(crate) fn rescue_blocked(mob: Entity<'_>) -> bool {
+    rescue_state(mob).0
+}
+
+pub(crate) fn rescue_state(mob: Entity<'_>) -> (bool, bool) {
     with_runtime(mob, |r| {
-        r.action.is_some()
-            || r.rider.action.is_some()
-            || r.rider.dash_active(tick_count())
-            || tick_count() < r.rider.takeoff_block
+        let now = tick_count();
+        (
+            binder_blocked(r, now) || now < r.rider.takeoff_block,
+            r.air.active() || r.rider.movement.aerial(),
+        )
     })
 }
 
