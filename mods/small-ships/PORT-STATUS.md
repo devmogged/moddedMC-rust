@@ -477,6 +477,21 @@ players, hostile mobs and permitted/disabled PvP. Hull and mast damage are
 not covered by this living-target rule. Root formatting, all 46 crate
 tests and strict crate Clippy passed; live team and PvP cases remain pending.
 
+### Drakkar field shields
+
+`DrakkarEntity.java:155-156` supplies five shield anchors per side;
+`Shieldable.java:47-52,119-158` specifies first-free mounting, one held shield
+per installation, creative exemption, saved item components and the damage
+modifier. The actor-use hook accepts vanilla shields in either hand on an
+afloat Drakkar outside dockyard work, preserving complete stack NBT and
+rejecting full or malformed saved records. Hull damage uses the default
+3% reduction per shield (`SmallShipsConfig.java:290-291`,
+`Ship.java:2342`); mast damage is unchanged. Shield rendering, modded shield
+recognition, configurable reduction, removal/refunds and dockyard work remain
+outstanding. Like existing held-item actions, mounting is not crash-atomic.
+Unit fixtures cover the released mitigation and saved stack bounds;
+CI and live verification remain pending.
+
 ### Sail dyeing
 
 `Sailable.java:46-67,101-114` saves the canvas color and consumes one dye
