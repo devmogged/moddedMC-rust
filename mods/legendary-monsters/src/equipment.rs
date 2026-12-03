@@ -21,6 +21,9 @@ const INGOT: &str = "#legendary_monsters:enderitium_repair";
 const VOID_REPAIR: &str = "#legendary_monsters:void_sword_repair";
 const ATMOSPHERIC_BOOTS: &str = "legendary_monsters:atmospheric_boots";
 const BLASTPROOF_HELMET: &str = "legendary_monsters:blastproof_helmet";
+const SHULKER_HELMET: &str = "legendary_monsters:shulker_helmet";
+const MOSSY_CHESTPLATE: &str = "legendary_monsters:mossy_chestplate";
+const WITHERED_RIBCAGE: &str = "legendary_monsters:withered_ribcage";
 static EQUIPMENT: OnceLock<Equipment> = OnceLock::new();
 
 pub(crate) fn start() -> Result<(), moddedmc_api::InterfaceUnavailable> {
@@ -43,23 +46,53 @@ fn protective_damage(item: &str, armor: [&str; 4], damage_type: &str, amount: f3
 fn worn_hurt(
     _: World<'_>,
     item: &str,
-    _: Entity<'_>,
+    player: Entity<'_>,
     armor: [&str; 4],
     damage_type: &str,
     amount: f32,
     _: f32,
 ) -> f32 {
+    // ShulkerHelmetItem also clears levitation in its pre-damage event.
+    if item == SHULKER_HELMET && armor[0] == item {
+        player.remove_effect("minecraft:levitation");
+    }
     protective_damage(item, armor, damage_type, amount)
 }
 
-/// AnnihilatorArmorItem.inventoryTick: only a worn pair removes effects,
-/// with weakness taking priority over slowness if both are present.
+/// The released armor handlers inspect the worn slots, not carried stacks.
+/// MossyChestplateItem and WitheredRibcageItem extend ArmorItem directly:
+/// their instanceof ModArmorItem tests are false for these registered
+/// items, so the night-vision branches are unreachable. ChorusHelmetItem
+/// has no registered tick/damage handler; do not invent infection removal.
+fn passive_effects(head: Option<&str>, chest: Option<&str>) -> [Option<&'static str>; 2] {
+    [
+        (head == Some(SHULKER_HELMET)).then_some("minecraft:levitation"),
+        match chest {
+            Some(MOSSY_CHESTPLATE) => Some("minecraft:poison"),
+            Some(WITHERED_RIBCAGE) => Some("minecraft:wither"),
+            _ => None,
+        },
+    ]
+}
+
 pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
     let (Some(entities), Some(effects)) = (super::ENTITIES.get(), super::EFFECTS.get()) else {
         return;
     };
     for id in entities.players(world) {
         entities.with_entity(world, id, |player| {
+            let head = player.player_inventory_item(39);
+            let chest = player.player_inventory_item(38);
+            for effect in passive_effects(head.as_deref(), chest.as_deref())
+                .into_iter()
+                .flatten()
+            {
+                if effects.has_effect(player, effect) == Some(true) {
+                    player.remove_effect(effect);
+                }
+            }
+            // AnnihilatorArmorItem.inventoryTick: weakness takes priority
+            // over slowness when both are present.
             if player.player_inventory_item(36).as_deref()
                 != Some("legendary_monsters:annihilator_boots")
             {
@@ -311,8 +344,26 @@ fn annihilator_armor_components(slot: &str, defense: f64) -> Value {
 /// ModItems. Use a non-damageable carrier rather than inheriting vanilla
 /// armor wear. The 26.3 equippable component supplies the actual armor slot.
 fn protective_armor_components(atmospheric: bool) -> Value {
-    let (path, slot, defense, toughness, knockback, repair, sound, asset) = if atmospheric {
-        (
+    ordinary_armor_components(if atmospheric {
+        ArmorKind::Atmospheric
+    } else {
+        ArmorKind::Blastproof
+    })
+}
+
+#[derive(Clone, Copy)]
+enum ArmorKind {
+    Atmospheric,
+    Blastproof,
+    Shulker,
+    Chorus,
+    Mossy,
+    Withered,
+}
+
+fn ordinary_armor_components(kind: ArmorKind) -> Value {
+    let (path, slot, defense, toughness, knockback, repair, sound, asset) = match kind {
+        ArmorKind::Atmospheric => (
             "atmospheric_boots",
             "feet",
             4.0,
@@ -321,9 +372,8 @@ fn protective_armor_components(atmospheric: bool) -> Value {
             "#legendary_monsters:cloud_rod_repair",
             "minecraft:item.armor.equip_leather",
             "minecraft:leather",
-        )
-    } else {
-        (
+        ),
+        ArmorKind::Blastproof => (
             "blastproof_helmet",
             "head",
             3.0,
@@ -332,7 +382,47 @@ fn protective_armor_components(atmospheric: bool) -> Value {
             "minecraft:iron_ingot",
             "minecraft:item.armor.equip_diamond",
             "minecraft:diamond",
-        )
+        ),
+        ArmorKind::Shulker => (
+            "shulker_helmet",
+            "head",
+            3.0,
+            2.0,
+            0.0,
+            "minecraft:shulker_shell",
+            "minecraft:item.armor.equip_leather",
+            "minecraft:leather",
+        ),
+        ArmorKind::Chorus => (
+            "chorus_mask",
+            "head",
+            3.0,
+            1.0,
+            0.0,
+            "minecraft:chorus_fruit",
+            "minecraft:item.armor.equip_leather",
+            "minecraft:leather",
+        ),
+        ArmorKind::Mossy => (
+            "mossy_chestplate",
+            "chest",
+            8.0,
+            2.0,
+            0.5,
+            "minecraft:iron_ingot",
+            "minecraft:entity.iron_golem.repair",
+            "minecraft:iron",
+        ),
+        ArmorKind::Withered => (
+            "withered_ribcage",
+            "chest",
+            7.0,
+            2.0,
+            f64::from(0.1_f32),
+            "minecraft:bone_block",
+            "minecraft:block.bone_block.break",
+            "minecraft:iron",
+        ),
     };
     let attributes = [
         ("armor", defense),
@@ -377,11 +467,13 @@ fn protective_armor_components(atmospheric: bool) -> Value {
             ]),
         ),
     ]);
-    if atmospheric {
+    if matches!(kind, ArmorKind::Atmospheric | ArmorKind::Withered) {
         components.insert(
             "minecraft:damage_resistant".into(),
             compound([("types", string("#minecraft:is_fire"))]),
         );
+    }
+    if matches!(kind, ArmorKind::Atmospheric) {
         components.insert("minecraft:unbreakable".into(), compound([]));
     }
     Value::Compound(components)
@@ -567,11 +659,44 @@ pub fn register(
         "minecraft:paper",
         protective_armor_components(false),
     )?;
+    register_item(
+        defaults,
+        registry,
+        "shulker_helmet",
+        "Shulker Helmet",
+        "minecraft:paper",
+        ordinary_armor_components(ArmorKind::Shulker),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "chorus_mask",
+        "Chorus Mask",
+        "minecraft:paper",
+        ordinary_armor_components(ArmorKind::Chorus),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "mossy_chestplate",
+        "Mossy Chestplate",
+        "minecraft:paper",
+        ordinary_armor_components(ArmorKind::Mossy),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "withered_ribcage",
+        "Withered Ribcage",
+        "minecraft:paper",
+        ordinary_armor_components(ArmorKind::Withered),
+    )?;
     let equipment = EQUIPMENT
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
     equipment.on_worn_hurt(registry, ATMOSPHERIC_BOOTS, worn_hurt)?;
     equipment.on_worn_hurt(registry, BLASTPROOF_HELMET, worn_hurt)?;
+    equipment.on_worn_hurt(registry, SHULKER_HELMET, worn_hurt)?;
     register_item(
         defaults,
         registry,
@@ -634,6 +759,79 @@ fn annihilator_template_components() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn passive_armor_effects_follow_actual_released_class_checks() {
+        assert_eq!(
+            passive_effects(Some(SHULKER_HELMET), Some(MOSSY_CHESTPLATE)),
+            [Some("minecraft:levitation"), Some("minecraft:poison")]
+        );
+        assert_eq!(
+            passive_effects(None, Some(WITHERED_RIBCAGE)),
+            [None, Some("minecraft:wither")]
+        );
+        assert_eq!(
+            passive_effects(Some("legendary_monsters:chorus_mask"), None),
+            [None, None]
+        );
+        assert_eq!(
+            passive_effects(Some(MOSSY_CHESTPLATE), Some(SHULKER_HELMET)),
+            [None, None]
+        );
+    }
+
+    #[test]
+    fn passive_armor_material_attributes_match_the_release() {
+        for (kind, slot, expected, repair, fire_resistant) in [
+            (
+                ArmorKind::Shulker,
+                "head",
+                [3.0, 2.0, 0.0],
+                "minecraft:shulker_shell",
+                false,
+            ),
+            (
+                ArmorKind::Chorus,
+                "head",
+                [3.0, 1.0, 0.0],
+                "minecraft:chorus_fruit",
+                false,
+            ),
+            (
+                ArmorKind::Mossy,
+                "chest",
+                [8.0, 2.0, 0.5],
+                "minecraft:iron_ingot",
+                false,
+            ),
+            (
+                ArmorKind::Withered,
+                "chest",
+                [7.0, 2.0, f64::from(0.1_f32)],
+                "minecraft:bone_block",
+                true,
+            ),
+        ] {
+            let Value::Compound(c) = ordinary_armor_components(kind) else {
+                panic!("armor components")
+            };
+            assert_eq!(
+                c["minecraft:repairable"],
+                compound([("items", string(repair))])
+            );
+            assert_eq!(c.contains_key("minecraft:damage_resistant"), fire_resistant);
+            assert!(!c.contains_key("minecraft:max_damage"));
+            let Value::List(modifiers) = &c["minecraft:attribute_modifiers"] else {
+                panic!("modifiers")
+            };
+            for (modifier, amount) in modifiers.iter().zip(expected) {
+                let Value::Compound(fields) = modifier else {
+                    panic!("modifier")
+                };
+                assert_eq!(fields["slot"], string(slot));
+                assert_eq!(fields["amount"], Value::Double(amount));
+            }
+        }
+    }
     #[test]
     fn protective_armor_filters_exact_damage_types_and_slots() {
         let armor = [
