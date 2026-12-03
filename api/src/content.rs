@@ -405,6 +405,7 @@ pub enum WorldExtension {
     ContentEntityArchiveWrite,
     ContentEntityArchiveTransaction,
     ContentEntityReplacementArchiveTransaction,
+    CompareTransition,
 }
 
 impl WorldExtension {
@@ -609,6 +610,10 @@ impl WorldExtension {
             Self::ContentEntityReplacementArchiveTransaction => (
                 std::mem::offset_of!(abi::BlockWorldV1, compare_replace_content_entity_archive),
                 "moddedmc:block_world.compare_replace_content_entity_archive",
+            ),
+            Self::CompareTransition => (
+                std::mem::offset_of!(abi::BlockWorldV1, compare_transition),
+                "moddedmc:block_world.compare_transition",
             ),
         }
     }
@@ -1287,6 +1292,38 @@ impl World<'_> {
             && unsafe {
                 ((&raw const (*self.api.ptr).compare_state).read())(self.raw, pos, expected, next)
             }
+    }
+
+    /// Replace an exact loaded state, including across block types, with native update flags.
+    /// If supplied, dispatch the game event only after a successful write.
+    /// Supports UPDATE_ALL, UPDATE_MOVED and UPDATE_KNOWN_SHAPE bits, not shape resolution.
+    pub fn compare_transition(
+        self,
+        update: BlockUpdate,
+        expected: u32,
+        event: Option<(&str, [f64; 3], Option<i32>)>,
+    ) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, compare_transition))
+        else {
+            return false;
+        };
+        if event.is_some_and(|(id, _, _)| id.is_empty()) {
+            return false;
+        }
+        let (id, position, source) = event.unwrap_or(("", [0.0; 3], None));
+        // SAFETY: the appended entry is present; world and event string are borrowed for the call.
+        unsafe {
+            ((&raw const (*api).compare_transition).read())(
+                self.raw,
+                update,
+                expected,
+                s(id),
+                abi::Vec3(position),
+                source.unwrap_or(-1),
+            )
+        }
     }
 
     /// Invoke native fertilization, including block-specific growth and plugin events.
