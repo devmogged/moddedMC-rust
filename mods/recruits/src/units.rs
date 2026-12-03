@@ -388,7 +388,12 @@ fn disband(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     if mob.discard() {
         ai::clear(mob.id());
         if let Some(stacks) = STACKS.get() {
-            for item in state.equipment.iter().flatten() {
+            for item in state
+                .equipment
+                .iter()
+                .flatten()
+                .chain(state.arrow_stack().iter())
+            {
                 if stacks
                     .spawn(world, position, [0., 0.18, 0.], item)
                     .is_none()
@@ -649,6 +654,38 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         return UseResult::Success;
     }
 
+    // Stock-client inventory substitute: only accept plain arrows, never
+    // silently strip effects or custom components from tipped/modified stacks.
+    if crate::config::require_arrows()
+        && matches!(
+            state.class,
+            Class::Bowman | Class::Crossbowman | Class::Nomad
+        )
+        && held.as_deref() == Some("minecraft:arrow")
+        && let Some(bytes) = ctx.stack.read()
+        && let Ok(fields) = fastnbt::from_bytes::<Nbt>(&bytes)
+        && fields.get("components").is_none_or(
+            |value| matches!(value, Value::Compound(components) if components.is_empty()),
+        )
+    {
+        let accepted = state.add_arrows(ctx.stack.count());
+        if accepted == 0 {
+            notify(Some(player), "Recruit arrow reserve is full");
+            return UseResult::Success;
+        }
+        if !write_state(mob, &state) {
+            return UseResult::Fail;
+        }
+        if !ctx.creative {
+            ctx.stack.shrink(accepted);
+        }
+        notify(
+            Some(player),
+            &format!("Recruit has {} arrows", state.arrows),
+        );
+        return UseResult::Success;
+    }
+
     if let Some(bytes) = ctx.stack.read()
         && let Some(id) = item_id(&bytes)
         && equipment_slot(&id, &bytes).is_some()
@@ -776,7 +813,12 @@ pub fn died(world: World<'_>, mob: Entity<'_>) {
     };
     let Some(origin) = state.original_villager.as_deref() else {
         if let (Some(stacks), Some(view)) = (STACKS.get(), mob.view()) {
-            for item in state.equipment.iter().flatten() {
+            for item in state
+                .equipment
+                .iter()
+                .flatten()
+                .chain(state.arrow_stack().iter())
+            {
                 let _ = stacks.spawn(world, view.position, [0., 0.18, 0.], item);
             }
         }
@@ -811,7 +853,12 @@ pub fn died(world: World<'_>, mob: Entity<'_>) {
             }
         }
     }
-    for item in state.equipment.iter().flatten() {
+    for item in state
+        .equipment
+        .iter()
+        .flatten()
+        .chain(state.arrow_stack().iter())
+    {
         if stacks
             .spawn(world, view.position, [0., 0.18, 0.], item)
             .is_none()

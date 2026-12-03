@@ -11,9 +11,10 @@ or art is redistributed.
 The source module contains:
 
 - `src/model.rs`: all 12 active upstream entity IDs; six worksite IDs;
-  source default emerald hire prices; versioned binary record (`RC\x03`,
+  source default emerald hire prices; versioned binary record (`RC\x04`,
   85-byte base + bounded original villager NBT + six length-prefixed equipment
-  slots). Version-2 records remain readable. Owner/group, movement/combat
+  slots; version 4 adds one byte for the plain-arrow reserve). Version-2 and
+  version-3 records remain readable. Owner/group, movement/combat
   states, anchor, XP/levels, kills, morale, hunger, upkeep, banner color and
   complete item-stack NBT persist through restart. Known-invalid versions,
   enums, coordinates, equipment lengths and record lengths fail closed.
@@ -39,8 +40,16 @@ The source module contains:
 - `src/ranged.rs`: controlled arrow entities, source launch speeds and base
   elevation, gravity, drag, swept block/entity collision, friendly interception,
   shooter-attributed arrow damage and kill credit. Crossbows use an 80-tick
-  firing interval. Default unlimited ammo matches upstream; configurable
-  ammunition, exact damage/spread, charge stages, recovery and wear are pending.
+  firing interval. Damage uses the mob-arrow base and impact speed, including
+  the source bowman/nomad base modifiers. Unlimited ammunition is the default.
+  Set `"RangedRecruitsNeedArrowsToShoot": true` in the mod data directory's
+  `server.json` to require arrows. Owners can supply plain arrows by using the
+  stack on the recruit; the reserve survives saves and drops on death/dismissal.
+  Bowman/crossbowman starter reserves follow the source's 24–55 arrow range.
+  Infinity prevents bow consumption but does not bypass the empty-reserve gate.
+  See RecruitsServerConfig.java:300–311, BowmanEntity.java:133–135,155–195,
+  CrossbowWeapon.java:154–159, AbstractInventoryEntity.java:375–392 and
+  RecruitsPatrolSpawn.java:572–575.
 - `resources/data/recruits/recipe/*.json`: six stock-client fallback
   profession table recipes. Unlike the source's merchant trade registration,
   recipes are an explicit compatibility approximation and not exact GUI parity.
@@ -75,8 +84,13 @@ Do not report any tests run until their actual output is inspected.
 1. Add **entity/player durable transfer transaction journal** to make
    conscription, dismissal and payment crash-atomic across saves. The mod's
    synchronous spawn→state→discard→emerald-shrink still has a crash window.
-2. Extend ballistic combat with target leads, exact range/accuracy/damage,
-   configurable ammunition consumption and recoverable arrows; add **mounted
+2. Extend ballistic combat with target leads, charge stages, full vanilla
+   enchantment and tipped/spectral arrow effects, and recoverable arrows.
+   The current reserve holds one plain arrow type (up to 64); the upstream
+   15-slot inventory can hold multiple tagged arrow stacks. To support them,
+   expose a controlled projectile spawn that accepts the complete ammunition
+   and firing-weapon stacks and applies vanilla projectile components and
+   enchantment effects without relinquishing mod-controlled flight. Add **mounted
    entity/rider movement** for horsemen and siege operation. Controlled arrows
    and friendly interception use the existing host interfaces.
 3. Expose **host player/faction/party permissions** before permitting PvP and

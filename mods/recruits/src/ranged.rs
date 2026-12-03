@@ -209,6 +209,13 @@ pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &R
     let Some(difficulty) = world.difficulty() else {
         return;
     };
+    let mut next = state.clone();
+    let infinity = state.equipment[0]
+        .as_deref()
+        .is_some_and(|stack| enchantment_level(stack, "minecraft:infinity") > 0);
+    let Some(consumed) = next.debit_arrow(crate::config::require_arrows(), infinity) else {
+        return;
+    };
     let base_damage = base_damage(state.class, difficulty, 0, &mut seed);
     let Some(velocity) = aim(
         state.class,
@@ -226,6 +233,10 @@ pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &R
     else {
         return;
     };
+    if consumed && !mobs.set_state(shooter, &next.encode()) {
+        let _ = entities.with_entity(world, id, |arrow| arrow.discard());
+        return;
+    }
     flights()
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -239,6 +250,30 @@ pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &R
             base_damage,
             age: 0,
         });
+}
+
+fn enchantment_level(stack: &[u8], id: &str) -> u32 {
+    use fastnbt::Value;
+    let Ok(Value::Compound(root)) = fastnbt::from_bytes::<Value>(stack) else {
+        return 0;
+    };
+    let Some(Value::Compound(components)) = root.get("components") else {
+        return 0;
+    };
+    let Some(Value::Compound(enchantments)) = components.get("minecraft:enchantments") else {
+        return 0;
+    };
+    let levels = match enchantments.get("levels") {
+        Some(Value::Compound(levels)) => levels,
+        Some(_) => return 0,
+        None => enchantments,
+    };
+    match levels.get(id) {
+        Some(Value::Byte(value)) => u32::try_from(*value).unwrap_or(0),
+        Some(Value::Short(value)) => u32::try_from(*value).unwrap_or(0),
+        Some(Value::Int(value)) => u32::try_from(*value).unwrap_or(0),
+        _ => 0,
+    }
 }
 
 fn advance_velocity(mut v: [f64; 3]) -> [f64; 3] {

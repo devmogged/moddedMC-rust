@@ -9,6 +9,7 @@
 //! Right-click a recruit to cycle orders; sneak-click cycles aggression.
 
 pub mod ai;
+mod config;
 pub mod model;
 mod ranged;
 pub mod units;
@@ -54,6 +55,7 @@ pub struct Recruits;
 
 impl Mod for Recruits {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        config::load();
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::ControlledProjectiles)?;
