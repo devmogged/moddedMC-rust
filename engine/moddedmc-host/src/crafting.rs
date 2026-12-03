@@ -1046,3 +1046,169 @@ unsafe extern "C" fn enable_result_cycle() -> bool {
     pumpkin_inventory::crafting::crafting_screen_handler::enable_recipe_result_cycling();
     true
 }
+
+#[cfg(test)]
+mod placement_tests {
+    use super::*;
+    use pumpkin_data::recipes::RecipeCategoryTypes;
+    use pumpkin_protocol::codec::recipe::{DynamicRecipe, OwnedRecipeResult};
+
+    struct Provider(OwnedCraftingRecipe);
+
+    impl RecipeProvider for Provider {
+        fn get_dynamic_recipes(&self) -> Vec<DynamicRecipe> {
+            vec![DynamicRecipe::Crafting(self.0.clone())]
+        }
+    }
+
+    fn grid(entries: &[(usize, &'static Item)]) -> CraftingInventory {
+        let mut items = vec![ItemStack::EMPTY.clone(); 9];
+        for &(index, item) in entries {
+            items[index] = ItemStack::new(1, item);
+        }
+        CraftingInventory {
+            width: 3,
+            height: 3,
+            items: RwLock::new(items),
+        }
+    }
+
+    fn query(
+        input: &CraftingInventory,
+        provider: Option<&dyn RecipeProvider>,
+    ) -> (bool, crate::native::Returned) {
+        let mut out = Vec::new();
+        let found = emit_placement(input, provider, None, crate::native::sink(&mut out));
+        (found, out)
+    }
+
+    fn values(out: &crate::native::Returned, key: u64) -> Vec<&str> {
+        out.iter()
+            .filter(|(k, _)| *k == key)
+            .map(|(_, bytes)| std::str::from_utf8(bytes).unwrap())
+            .collect()
+    }
+
+    fn output() -> OwnedRecipeResult {
+        OwnedRecipeResult {
+            item_id: "minecraft:gold_ingot".into(),
+            count: 1,
+        }
+    }
+
+    #[test]
+    fn offset_shaped_alternatives_and_remainders() {
+        let provider = Provider(OwnedCraftingRecipe::Shaped {
+            recipe_id: Some("test:offset".into()),
+            exclusions: vec![],
+            category: RecipeCategoryTypes::Misc,
+            group: None,
+            show_notification: false,
+            pattern: vec!["AB".into()],
+            key: vec![
+                (
+                    'A',
+                    OwnedRecipeIngredient::OneOf(vec![
+                        "minecraft:emerald".into(),
+                        "minecraft:diamond".into(),
+                    ]),
+                ),
+                (
+                    'B',
+                    OwnedRecipeIngredient::Simple("minecraft:milk_bucket".into()),
+                ),
+            ],
+            result: output(),
+        });
+        let (found, out) = query(
+            &grid(&[(4, &Item::DIAMOND), (5, &Item::MILK_BUCKET)]),
+            Some(&provider),
+        );
+        assert!(found);
+        assert_eq!(values(&out, 1), ["test:offset"]);
+        assert_eq!(values(&out, 11), ["minecraft:emerald", "minecraft:diamond"]);
+        assert_eq!(values(&out, 13), ["minecraft:milk_bucket"]);
+        let remainder = out.iter().find(|(key, _)| *key == 14).unwrap();
+        assert_eq!(
+            read_stack(Str::new(&remainder.1)).unwrap().item.id,
+            Item::BUCKET.id
+        );
+        assert!(
+            !out.iter()
+                .any(|(key, _)| *key >= 3 && ![11, 13, 14].contains(key))
+        );
+    }
+
+    #[test]
+    fn mirrored_vanilla_axe_preserves_original_slots() {
+        let (found, out) = query(
+            &grid(&[
+                (1, &Item::IRON_INGOT),
+                (2, &Item::IRON_INGOT),
+                (4, &Item::STICK),
+                (5, &Item::IRON_INGOT),
+                (7, &Item::STICK),
+            ]),
+            None,
+        );
+        assert!(found);
+        let result = out.iter().find(|(key, _)| *key == 0).unwrap();
+        assert_eq!(
+            read_stack(Str::new(&result.1)).unwrap().item.id,
+            Item::IRON_AXE.id
+        );
+        for (slot, id) in [
+            (1, "minecraft:iron_ingot"),
+            (2, "minecraft:iron_ingot"),
+            (4, "minecraft:stick"),
+            (5, "minecraft:iron_ingot"),
+            (7, "minecraft:stick"),
+        ] {
+            assert_eq!(values(&out, 3 + 2 * slot), [id]);
+        }
+        assert_eq!(out.iter().filter(|(key, _)| *key >= 3).count(), 5);
+    }
+
+    #[test]
+    fn shapeless_uses_each_ingredient_once_in_grid_order() {
+        let provider = Provider(OwnedCraftingRecipe::Shapeless {
+            recipe_id: Some("test:shapeless".into()),
+            exclusions: vec![],
+            category: RecipeCategoryTypes::Misc,
+            group: None,
+            ingredients: vec![
+                OwnedRecipeIngredient::OneOf(vec![
+                    "minecraft:emerald".into(),
+                    "minecraft:diamond".into(),
+                ]),
+                OwnedRecipeIngredient::Simple("minecraft:diamond".into()),
+                OwnedRecipeIngredient::Simple("minecraft:milk_bucket".into()),
+            ],
+            result: output(),
+        });
+        let (found, out) = query(
+            &grid(&[
+                (1, &Item::EMERALD),
+                (3, &Item::MILK_BUCKET),
+                (8, &Item::DIAMOND),
+            ]),
+            Some(&provider),
+        );
+        assert!(found);
+        assert_eq!(values(&out, 1), ["test:shapeless"]);
+        assert_eq!(values(&out, 5), ["minecraft:emerald", "minecraft:diamond"]);
+        assert_eq!(values(&out, 9), ["minecraft:milk_bucket"]);
+        assert_eq!(values(&out, 19), ["minecraft:diamond"]);
+        assert!(out.iter().any(|(key, _)| *key == 10));
+    }
+
+    #[test]
+    fn no_match_emits_nothing() {
+        let (found, out) = query(&grid(&[]), None);
+        assert!(!found);
+        assert!(out.is_empty());
+        let (found, out) = query(&grid(&[(4, &Item::BEDROCK), (8, &Item::BEDROCK)]), None);
+        assert!(!found);
+        assert!(out.is_empty());
+    }
+}
