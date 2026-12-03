@@ -935,6 +935,8 @@ Ambient sound investigation now uses current visual contact rather than recognit
 
 Hearing now matches the released float confidence and attenuation arithmetic, including the minimum-confidence comparison, and preserves the exact sound position when the uncertainty radius is below 0.15 blocks (`DragonHearingListener.java:75-93,213-221`). Event delivery timing and random sampling still depend on the host journal and mod RNG.
 
+Volitans and Varasuchus swim follow now scale their released 0.24/0.25 follow modifiers by the species swim speed (including Varasuchus configuration), with a 1.5x catch-up multiplier beyond 15 blocks (`DragonSwimFollowBehaviour.java:106-113`). Follow target selection, start/stop hysteresis and water handoff remain separate parity work.
+
 ## Ranked remaining parity work (source audit at `f07c64d`)
 
 Mounted Cindervane, Ignivorus and Raevyx now retain their species throttle,
