@@ -59,6 +59,8 @@ static COMMANDS: abi::CommandsV1 = abi::CommandsV1 {
 static LIFECYCLE: abi::LifecycleV1 = abi::LifecycleV1 {
     size: size_of::<abi::LifecycleV1>(),
     on_stopping,
+    on_player_join,
+    send_component,
 };
 
 #[allow(clippy::too_many_lines)] // One flat name→table match; splitting hides the registry.
@@ -89,11 +91,18 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::trade_compost::WANDERING_TRADES).cast()
         }
+        (abi::VILLAGER_TRADES, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::trade_compost::VILLAGER_TRADES).cast()
+        }
         (abi::ARROW_AMMO, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::content::ARROW_AMMO).cast()
         }
         (abi::BLOCK_WORLD, 1) => ptr::from_ref(&crate::content::WORLD).cast(),
+        (abi::MULTI_ENTITY_CAS, 1) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS).cast()
+        }
         (abi::BLOCK_PHYSICS, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::content::BLOCK_PHYSICS).cast()
@@ -122,6 +131,11 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ACTOR_CONTROLS, 1) => ptr::from_ref(&crate::actor_controls::CONTROLS).cast(),
         (abi::ENTITIES, 1) => ptr::from_ref(&crate::content::ENTITIES).cast(),
         (abi::ITEM_STACKS, 1) => ptr::from_ref(&crate::stacks::ITEM_STACKS).cast(),
+        (abi::GROUND_CONTAINER_INSERT, 1) => {
+            ptr::from_ref(&crate::containers::GROUND_INSERT).cast()
+        }
+        (abi::JOURNALED_GROUND_TAKE, 1) => ptr::from_ref(&crate::stacks::JOURNALED_TAKE).cast(),
+        (abi::GROUND_ARCHIVE_SPAWN, 1) => ptr::from_ref(&crate::stacks::ARCHIVE_SPAWN).cast(),
         (abi::ITEM_TRANSFER_HOOKS, 1) => {
             ptr::from_ref(&crate::player_transactions::TRANSFER_HOOKS).cast()
         }
@@ -183,6 +197,12 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::player_actions::PLAYER_ACTIONS).cast()
         }
         (abi::CONTAINER_TRANSFER, 1) => ptr::from_ref(&crate::containers::TRANSFER).cast(),
+        (abi::CONTAINER_ARCHIVE_INSERT, 1) => {
+            ptr::from_ref(&crate::containers::ARCHIVE_INSERT).cast()
+        }
+        (abi::CONTAINER_ARCHIVE_STACKED_INSERT, 1) => {
+            ptr::from_ref(&crate::containers::ARCHIVE_STACKED_INSERT).cast()
+        }
         (abi::PLAYER_ITEM_TRANSACTION, 1) => {
             ptr::from_ref(&crate::player_transactions::TRANSACTIONS).cast()
         }
@@ -197,6 +217,12 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::player_transactions::ACTOR_TRANSACTIONS_V2).cast()
         }
         (abi::CONTAINERS, 1) => ptr::from_ref(&crate::containers::CONTAINERS).cast(),
+        (abi::JOURNALED_CONTAINER_EXTRACT, 1) => {
+            ptr::from_ref(&crate::containers::JOURNALED_EXTRACT).cast()
+        }
+        (abi::JOURNALED_CONTAINER_INSERT, 1) => {
+            ptr::from_ref(&crate::containers::JOURNALED_INSERT).cast()
+        }
         (abi::CONTAINER_CONVERSION, 1) => {
             ptr::from_ref(&crate::content::CONTAINER_CONVERSION).cast()
         }
@@ -212,6 +238,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::WORLD, 1) => ptr::from_ref(&WORLD).cast(),
         (abi::LOADED_WORLDS, 1) => ptr::from_ref(&crate::loaded_worlds::LOADED_WORLDS).cast(),
         (abi::WORLDGEN_LOOKUP, 1) => ptr::from_ref(&crate::worldgen_lookup::LOOKUP).cast(),
+        (abi::WORLDGEN_FEATURES, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::worldgen_features::TABLE).cast()
+        }
         (abi::WORLDGEN_STRUCTURES, 1) => ptr::from_ref(&crate::worldgen_lookup::STRUCTURES).cast(),
         (abi::WORLDGEN_STRUCTURE_GROUPS, 1) => {
             ptr::from_ref(&crate::worldgen_groups::GROUPS).cast()
@@ -327,6 +357,58 @@ unsafe extern "C" fn on_stopping(reg: Reg, callback: StopCallback) -> i32 {
     }
     *slot = Some(callback);
     code::OK
+}
+
+static JOIN_CALLBACKS: Mutex<Vec<abi::PlayerJoinCallback>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_player_join(reg: Reg, callback: abi::PlayerJoinCallback) -> i32 {
+    // SAFETY: live staging for this registration.
+    let slot = &mut unsafe { staging(reg) }.on_player_join;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn register_join(callback: abi::PlayerJoinCallback) {
+    lock(&JOIN_CALLBACKS).push(callback);
+}
+
+pub fn player_join(player: &Arc<pumpkin_core::entity::player::Player>) {
+    let callbacks = lock(&JOIN_CALLBACKS).clone();
+    let world = player.world();
+    for callback in callbacks {
+        // SAFETY: both Arc handles and the profile UUID live throughout the call.
+        unsafe {
+            callback(
+                Arc::as_ptr(&world).cast(),
+                native::player_ref(player),
+                ptr::from_ref(player.gameprofile.id.as_bytes()),
+            );
+        }
+    }
+}
+
+unsafe extern "C" fn send_component(
+    player: abi::PlayerRef,
+    component: Str,
+    action_bar: bool,
+) -> bool {
+    // SAFETY: the player and component string are borrowed for this call.
+    let (Some(player), component) = (unsafe { native::player(player) }, unsafe {
+        component.str()
+    }) else {
+        return false;
+    };
+    if component.len() > 64 * 1024 {
+        return false;
+    }
+    let Ok(component) = serde_json::from_str::<TextComponent>(component) else {
+        return false;
+    };
+    player.send_system_message_raw(&component, action_bar);
+    true
 }
 
 pub fn register_stopping(callback: StopCallback) {

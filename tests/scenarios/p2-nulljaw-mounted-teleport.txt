@@ -1,0 +1,62 @@
+mods target/mods/saints-dragons.mmc
+start
+botstart tester
+await 30 tester joined the game
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 300 1023.5 0 0
+cmd forceload add 1024 1024 1039 1055
+wait 8
+cmd saintsdragons spawn nulljaw 1025 300 1025
+await 30 saintsdragons:nulljaw: spawned
+cmd data merge entity @e[type=minecraft:spider,x=1025.5,y=300,z=1025.5,distance=..3,limit=1] {NoAI:1b,NoGravity:1b,Motion:[0d,0d,0d],Tags:["teleport_nulljaw"]}
+await 10 Modified entity data
+cmd tp @e[tag=teleport_nulljaw,limit=1] 1025.5 300 1025.5
+await 10 Teleported
+cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
+await 10 Creative Dragon Taming Meal
+bot use-entity spider 1025.5 300 1025.5 off
+await 10 Dragon tamed
+bot use-entity spider 1025.5 300 1025.5 main
+wait 0.5
+bot expect riding spider
+bot look 0 0
+wait 0.25
+
+# The first sample intersects the wall. The next press can succeed immediately.
+cmd fill 1024 298 1026 1026 302 1026 minecraft:stone
+await 10 Successfully filled
+bot action saintsdragons:ability_primary pressed
+wait 0.30
+reject \[bot\] vehicle snap
+await-cmd 5 Test passed && execute if entity @e[tag=teleport_nulljaw,x=1025.5,y=300,z=1025.5,distance=..0.1]
+cmd fill 1024 298 1026 1026 302 1026 minecraft:air
+await 10 Successfully filled
+bot action saintsdragons:ability_primary pressed
+await 10 \[bot\] vehicle snap from 1025\.5 300 1025\.5 to 1025\.5 300 1041\.5: 128 portal particles, synced true
+await 10 \[bot\] sound: entity\.enderman\.teleport
+await 10 \[bot\] sound: entity\.enderman\.teleport
+await 10 \[bot\] teleported to .*1041\.5
+bot expect riding spider
+bot expect entity minecraft:spider near 1025.5 300 1041.5 within 0.1 count 1
+await-cmd 5 Test passed && execute if entity @a[name=tester,x=1025.5,y=298,z=1041.5,distance=..0.05]
+bot action saintsdragons:ability_primary pressed
+wait 0.30
+reject \[bot\] vehicle snap
+await-cmd 5 Test passed && execute if entity @e[tag=teleport_nulljaw,x=1025.5,y=300,z=1041.5,distance=..0.1]
+
+# A later wall cuts off the path. Stop at the safe half-block sample.
+cmd fill 1024 298 1047 1026 302 1047 minecraft:stone
+await 10 Successfully filled
+wait 2.5
+bot action saintsdragons:ability_primary pressed
+await 10 \[bot\] vehicle snap from 1025\.5 300 1041\.5 to 1025\.5 300 1046: 128 portal particles, synced true
+await 10 \[bot\] sound: entity\.enderman\.teleport
+await 10 \[bot\] sound: entity\.enderman\.teleport
+await 10 \[bot\] teleported to .*1046
+bot expect riding spider
+bot expect entity minecraft:spider near 1025.5 300 1046 within 0.1 count 1
+await-cmd 5 Test passed && execute if entity @a[name=tester,x=1025.5,y=298,z=1046,distance=..0.05]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

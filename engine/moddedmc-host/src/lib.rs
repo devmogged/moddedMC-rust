@@ -56,6 +56,7 @@ mod stacks;
 mod stats;
 mod tags;
 mod trade_compost;
+mod worldgen_features;
 mod worldgen_groups;
 mod worldgen_lookup;
 
@@ -85,7 +86,10 @@ use pumpkin_core::{
                 entity_death::EntityDeathEvent,
                 entity_potion_effect::EntityPotionEffectEvent,
             },
-            player::player_interact_entity_event::PlayerInteractEntityEvent,
+            player::{
+                player_interact_entity_event::PlayerInteractEntityEvent,
+                player_join::PlayerJoinEvent,
+            },
         },
         block::block_break::BlockBreakEvent,
         dialog::dialog_click_action::DialogClickActionEvent,
@@ -167,6 +171,7 @@ pub struct Staging<'a> {
     commands: Vec<(String, String, u64)>,
     command_trees: Vec<interfaces::CommandTree>,
     on_stopping: Option<abi::StopCallback>,
+    on_player_join: Option<abi::PlayerJoinCallback>,
     content: Vec<content::Registration>,
     content_items: Vec<content::ItemRegistration>,
     content_hooks: content::Hooks,
@@ -185,9 +190,11 @@ pub struct Staging<'a> {
     item_destroyed: Option<abi::ItemDestroyedFn>,
     item_loss: Option<abi::ItemLossFn>,
     item_explosion_immunity: Option<abi::ItemExplosionImmunityFn>,
-    item_pickup: Option<abi::ItemPickupFn>,
+    item_pickup: Option<player_transactions::PickupHook>,
     block_pick: Option<abi::BlockPickFn>,
+    journaled_block_pick: Option<abi::JournaledBlockPickFn>,
     disabled_structure_sets: Vec<String>,
+    worldgen_features: Vec<pumpkin_world::generation::native_features::Feature>,
     loot_pools: Option<container_loot::PoolCallback>,
     loot_tables: Option<abi::LootAppendTablesFn>,
     crafting_finishers: Vec<(String, abi::CraftingFinishFn)>,
@@ -251,6 +258,7 @@ pub fn load_mods() {
             };
             !eager || register_mod(index, module)
         });
+        worldgen_features::install();
         if count != 0 {
             HAS_MODS.store(true, Ordering::Relaxed);
             tracing::info!("moddedmc: loaded {count} mods in {:?}", started.elapsed());
@@ -294,6 +302,7 @@ pub fn attach(server: &Arc<Server>) {
     let _ = pumpkin_core::item::items::bone_meal::install_bonemeal_hook(content::dispatch_bonemeal);
     pack_screen::attach(server);
     let pm = &server.plugin_manager;
+    pm.register_blocking::<PlayerJoinEvent, _>(Arc::new(JoinHandler), EventPriority::Normal, None);
     pm.register_blocking::<ServerTickStartEvent, _>(
         Arc::new(TickHandler),
         EventPriority::Normal,
@@ -603,6 +612,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         commands,
         command_trees,
         on_stopping,
+        on_player_join,
         definitions,
         content_items,
         content_hooks,
@@ -623,7 +633,9 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         item_explosion_immunity,
         item_pickup,
         block_pick,
+        journaled_block_pick,
         disabled_structure_sets,
+        worldgen_features,
         loot_pools,
         loot_tables,
         crafting_finishers,
@@ -639,6 +651,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             commands: Vec::new(),
             command_trees: Vec::new(),
             on_stopping: None,
+            on_player_join: None,
             content: Vec::new(),
             content_items: Vec::new(),
             content_hooks: content::Hooks::default(),
@@ -659,7 +672,9 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             item_explosion_immunity: None,
             item_pickup: None,
             block_pick: None,
+            journaled_block_pick: None,
             disabled_structure_sets: Vec::new(),
+            worldgen_features: Vec::new(),
             loot_pools: None,
             loot_tables: None,
             crafting_finishers: Vec::new(),
@@ -674,6 +689,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.commands,
             staging.command_trees,
             staging.on_stopping,
+            staging.on_player_join,
             staging.content,
             staging.content_items,
             staging.content_hooks,
@@ -694,7 +710,9 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.item_explosion_immunity,
             staging.item_pickup,
             staging.block_pick,
+            staging.journaled_block_pick,
             staging.disabled_structure_sets,
+            staging.worldgen_features,
             staging.loot_pools,
             staging.loot_tables,
             staging.crafting_finishers,
@@ -731,6 +749,9 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     if let Some(callback) = on_stopping {
         interfaces::register_stopping(callback);
     }
+    if let Some(callback) = on_player_join {
+        interfaces::register_join(callback);
+    }
     content::register(mod_idx, definitions, content_items, content_hooks);
     mobs::register(module.id, mobs);
     mob_ai::register(ai);
@@ -747,10 +768,11 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     entities::register_item_destroyed(item_destroyed);
     entities::register_item_loss(item_loss);
     entities::register_item_explosion_immunity(item_explosion_immunity);
-    player_transactions::register_transfer_hooks(item_pickup, block_pick);
+    player_transactions::register_transfer_hooks(item_pickup, block_pick, journaled_block_pick);
     for id in disabled_structure_sets {
         pumpkin_world::generation::generator::disable_structure_set(&id);
     }
+    worldgen_features::commit(worldgen_features);
     container_loot::register(loot_pools);
     container_loot::commit_tables(loot_tables);
     crafting::register_finishers(module.id, crafting_finishers);
@@ -1198,6 +1220,20 @@ fn block_item(block: &BlockType) -> Option<ItemStack> {
     );
     stack.set_custom_name(block.display_name.clone());
     Some(stack)
+}
+
+struct JoinHandler;
+
+impl EventRwHandler<PlayerJoinEvent> for JoinHandler {
+    fn handle<'a>(
+        &'a self,
+        _server: &'a Arc<Server>,
+        event: &'a mut PlayerJoinEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            interfaces::player_join(&event.player);
+        })
+    }
 }
 
 struct UseHandler;

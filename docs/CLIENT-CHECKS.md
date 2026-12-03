@@ -310,7 +310,15 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   shopping list; verify exact payment and stock dispatch. Clicking the burner
   without a shopping list must leave the cash register untouched; collect
   payments at the ticker. These pass the fresh/restart stock editor and shop
-  scenarios. Seated-keeper interaction (#647) and hat visuals remain pending.
+  scenarios. Seated-keeper interaction (#647) remains pending.
+- **[review]** Place a populated Blaze Burner next to a ticker, then add a second ticker.
+  Expect exactly one released logistics hat, facing with the burner, while an
+  empty cage has none. Remove one ticker, then the last, and restart with a
+  keeper present. Server display counts and restart reconstruction pass
+  [the scenario](../tests/scenarios/create-logistics-keeper-hat.txt).
+  Verify model orientation, placement, occlusion and texture on a real client;
+  released head bob, heat-render override, dynamic tracking and lighting
+  remain incomplete.
 - **[review]** Install two held filters in the ticker categories dialog, verify first-match
   order, hide a category for one player but not another, reorder, replace and
   remove filters, and break the ticker. Exact item refunds, stale actions and
@@ -329,8 +337,12 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
 - **[review]** Tune Factory Gauge items, place them against floor/wall/ceiling and configure
   separate ingredient/output networks. Check all four panel hit targets, filter
   and stock/promise indicators, addressed ingredient packages and restart. The
-  backend multi-network shortage/debit/promise scenario passes. Bot-driven
-  editor promise expiry (never, 30 seconds, 1–30 minutes) and exact-filter
+  backend multi-network shortage/debit/promise scenario passes. Storage
+  satisfaction plays the two confirmation sound packets, without replay
+  at zero demand, steady satisfaction or restart. Listen for both released
+  pitches and volumes on a real client, then remove and replenish stock.
+  [Scenario](../tests/scenarios/create-logistics-factory-confirmation.txt).
+  Bot-driven editor promise expiry (never, 30 seconds, 1–30 minutes) and exact-filter
   network/local promise clearing pass across restart. Verify the controls and
   status feedback visually, including a restocker with a pending delivery.
   Reset a configured panel and disconnect all support links; the bot scenario
@@ -870,6 +882,18 @@ connector and relay empty-spool exchanges after the #614 host fix. Check
 actual connector mode textures, wire removal visuals, inventory updates and
 pickup sounds in the companion client.
 
+**[review]** Redstone relay: compare input/output tip selection, powered and
+unpowered models and visual wire attachment against 1.7.2. The horizontal
+north-facing relay passes a native scenario with wrong-side power rejected,
+5000 FE transferred on correct-side power, and both power and links restored
+through restart. The wall-mounted fixture likewise verifies top/bottom power
+and horizontal power rejection. The horizontal relay's frozen waits,
+two-tick transitions, short-pulse latch and pending-transition restart
+also match the original Java server. Actual appearance and timing of
+rendering remain unverified.
+[Horizontal scenario](../tests/scenarios/ws4-createaddition-relay.txt);
+[wall scenario](../tests/scenarios/ws4-createaddition-relay-wall.txt).
+
 **[review]** Stationary wire displays: connect copper, gold, electrum and festive spools
 between differently oriented connectors and relay ports. Compare the sag,
 endpoint attachment, apparent thickness, colors and seven festive bulbs with
@@ -1048,6 +1072,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 ## Create Enchantment Industry 2.5.4 (issue #69; pending)
 
+- **[review]** Craft the Experience Lantern, Mechanical Grindstone, Printer and both directions of the super-XP block/nugget conversion in the actual crafting interface. Compare recipe book entries with Fabric 2.5.4. Use the super-XP block and nugget as Attribute Filter samples; check the storage-block and nugget tags. Build a level-one beacon on nine super-XP blocks. Blow a 64 RPM fan through each of the three Blaze machines and verify smoking and the visible airflow. Headless crafting, filter selection, beacon level, smoking counts and restart persistence passed. [Crafting](../tests/scenarios/cei-ordinary-crafting.txt), [Tags](../tests/scenarios/cei-release-tags.txt).
 - **[review]** Experience hatch: attach to a Create fluid tank, deposit 15 XP with a ten-point cap, restart, sneak-withdraw ten and then the remainder with unlimited count. Bot verified exact XP/fluid conservation across two restarts. Check horizontal placement, waterlogging, appearance, wrenching, scroll/filter controls and other fluid endpoints in the official client; the latter mechanics are not yet fully implemented.
 - **[review]** Experience hatch unsided endpoints: repeat the empty-hand deposit and sneak-withdraw on a spout and a grindstone drain, including the drain's normally inaccessible shaft side; on an ordinary item drain, confirm deposit refuses and withdrawal succeeds. Bot verified exact amounts and restart. Check appearance and interaction feedback in the official client.
 - **[review]** Experience hatch basin: attach to basin containing ordinary XP in output and input and water in another input. Deposit into input and sneak-withdraw XP across both groups without touching water; verify client fluid visuals and feedback. Bot verified conservation and both restarts.
@@ -1228,7 +1253,9 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 ## CEI Classic Blaze Enchanter (issue #69; pending manual execution)
 
-- **[review]** Start with the default config and check that a placed Classic Enchanter refuses fuel and filter interaction. Restart with `config/create-enchantment-industry/classic.json` containing `{"classicBlazeEnchanter":true}`. Set a filled Efficiency IV template on the ghost filter, insert an unenchanted diamond pickaxe, and verify that the template is not consumed. Supply 311 mB ordinary XP, pause and restart below 310 mB, refill, and retrieve the result with 1 mB left. Repeat with belt input and arm output, checking arm selection, held-item rendering, ghost filter, cage/heat models, goggles, sound and particles against the released Fabric client. Headless scenarios pass the enabled and disabled interactions, belt admission, extraction refusal before completion and restart. Automatic direct output, lightning, configured capacity and client presentation are not verified. [Manual scenario](../tests/scenarios/cei-classic-enchanter.txt), [Transport scenario](../tests/scenarios/cei-classic-enchanter-transport.txt), [Default-off scenario](../tests/scenarios/cei-classic-enchanter-disabled.txt).
+- **[review]** Start with the default config and check that a placed Classic Enchanter refuses fuel and filter interaction. Restart with `config/create-enchantment-industry/classic.json` containing `{"classicBlazeEnchanter":true}`. Set a filled Efficiency IV template on the ghost filter, insert an unenchanted diamond pickaxe, and verify that the template is not consumed. Supply 311 mB ordinary XP, pause and restart below 310 mB, refill, and retrieve the result with 1 mB left. Repeat with belt input and arm output, checking arm selection, held-item rendering, ghost filter, cage/heat models, goggles, sound and particles against the released Fabric client. Headless scenarios pass the enabled and disabled interactions, belt admission, extraction refusal before completion and restart. Lightning, configured capacity and client presentation are not verified. [Manual scenario](../tests/scenarios/cei-classic-enchanter.txt), [Transport scenario](../tests/scenarios/cei-classic-enchanter-transport.txt), [Default-off scenario](../tests/scenarios/cei-classic-enchanter-disabled.txt).
+- **[review]** Block both adjacent depots, finish an enchantment, and restart; the output remains inside without a loose item. Clear one depot and expect one marked result. Place a powered pulling funnel above with a chest behind it and an empty adjacent depot; the completed item must remain inside until the funnel is unpowered, then enter only the chest. Compare transfer animations and funnel orientation with the release. [Automatic output scenario](../tests/scenarios/cei-classic-enchanter-output.txt).
+- **[review]** Fuel by hand with ordinary experience blocks and a super-experience cake slice; check heat, consumption, partial fill, full rejection and creative cake cycling. Pump from below, reverse extraction, reject water and top insertion. For covered super enchanting with curse probability 1.0, test the frozen 1160 mB cost and Efficiency V to IV downgrade across restart. Compare fluid fittings, heat, ghost template, sound, particles and curse feedback with the original client. [Fuel](../tests/scenarios/cei-classic-fuel.txt), [Pipes](../tests/scenarios/cei-classic-pipes.txt), [Covered super](../tests/scenarios/cei-classic-super-covered.txt).
 
 ## Generic food, block-item defaults and stuck movement (#266)
 
@@ -1260,3 +1287,22 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 - **[review]** Craft a Sequenced Gearshift from a Brass Casing, Cogwheel and Electron Tube. Place it between a drive and a mechanical bearing. Pulse redstone and expect a 90-degree turn, an illuminated first step, and an input shaft that keeps spinning when the output stops. Repeat with the shaft vertical and use a Wrench to check the housing and both shafts turn together.
 - **[review]** Right-click the gearshift and set Delay, Await Redstone Pulse, then Move by Distance with the reverse ×2 speed. Save. Hold the first pulse through the delay and expect the machine to wait at step two with comparator output 2. Release and pulse again. Expect a reverse move by the entered distance and comparator output 3 until power falls. Reopen the editor and expect the saved settings. [Scenario](../tests/scenarios/create-sequenced-gearshift.txt)
 - **[review]** Lower a rope-pulley platform by five blocks and restart partway through. Expect it to finish at the programmed distance. Run the five-block sequence on a gantry with extra shaft ahead. Expect it to stop with shaft still ahead. [Scenario](../tests/scenarios/create-sequenced-gearshift-travel.txt)
+
+## Create Contraption Controls (1bf1ea7b4)
+
+- **[review]** Place Contraption Controls alongside a mounted drill. Right-click the recessed filter slot while holding a drill item and expect its preview to appear without taking the item. Press the console button and expect it to depress, return and switch indicators. Repeat with a redstone edge.
+- **[review]** Assemble a bearing carrying the disabled console. Restart, aim at the console and press Use. Expect the indicator to switch while the console is moving. Stop the bearing and confirm the console keeps the filter and enabled state after disassembly. [Scenario](../tests/scenarios/create-contraption-controls.txt)
+- **[review]** Drive identical piston drills into separate wooden blocks with their console enabled and disabled. Expect the disabled drill to leave its block intact and the enabled drill to break its block before continuing. [Scenario](../tests/scenarios/create-contraption-controls-drill.txt)
+
+## Create train door filters (09fc9bf6a)
+
+- **[review]** Assemble a two-carriage train with the same door on each carriage and a Contraption Controls console filtered to that door on the first carriage. Dock at a station set to open all doors and expect both doors to open. Press the console once and expect both sets of doors to close and the indicator to switch. Restart while still docked, confirm both doors stay closed, then press again and expect both doors to reopen. [Scenario](../tests/scenarios/create-train-actor-controls.txt)
+
+## Create elevator floor controls (558e92b3e)
+
+- **[review]** Mount Contraption Controls on an elevator with two named stops. Aim at the console and press Use in the companion client. Expect the button to depress and a dialog with each floor's short name and full name in its tooltip. Choose the upper floor and expect the cabin to move to it. Restart during travel and expect the cabin to finish the trip and light that floor's arrival lamp. [Scenario](../tests/scenarios/create-elevator-floor-controls.txt)
+
+## Create live elevator contacts (abbaaeb9d9)
+
+- **[review]** Assemble a two-stop elevator and restart the server. In Survival, place a Redstone Contact between the two stops with the same facing. Expect it to become an Elevator Contact and appear between the other two stops in the onboard selector. Select it and expect the cabin to stop level with the contact and its redstone output to light.
+- **[review]** With the cabin at another stop, have one player open the selector while a second player breaks the added contact. Expect selecting the removed floor to leave the destination alone. Reopen the selector and expect it to list only the original stops. Reinstall the contact by rotating a differently oriented Redstone Contact into the column with a Wrench. Expect the floor to reappear, then disappear again if you rotate it out. [Scenario](../tests/scenarios/create-elevator-floor-controls.txt)

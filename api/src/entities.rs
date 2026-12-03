@@ -92,6 +92,9 @@ pub enum EntitiesExtension {
     ItemLoss,
     PlayerActivity,
     ItemExplosionImmunity,
+    MountedTeleport,
+    JournaledData,
+    JournaledDiscard,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -592,6 +595,18 @@ impl Entities {
                 std::mem::offset_of!(abi::EntitiesV1, on_item_explosion_immunity),
                 "moddedmc:entities.on_item_explosion_immunity",
             ),
+            EntitiesExtension::MountedTeleport => (
+                std::mem::offset_of!(abi::EntitiesV1, teleport_with_passengers),
+                "moddedmc:entities.teleport_with_passengers",
+            ),
+            EntitiesExtension::JournaledData => (
+                std::mem::offset_of!(abi::EntitiesV1, compare_data_archive),
+                "moddedmc:entities.compare_data_archive",
+            ),
+            EntitiesExtension::JournaledDiscard => (
+                std::mem::offset_of!(abi::EntitiesV1, discard_journaled),
+                "moddedmc:entities.discard_journaled",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1038,6 +1053,40 @@ impl Entity<'_> {
         unsafe { ((&raw const (*api).set_position).read())(self.raw, abi::Vec3(position)) }
     }
 
+    /// Snap a vehicle and its passengers to a checked destination in their current world.
+    /// The optional portal trail uses `portal_particles` evenly spaced samples.
+    /// `after_vehicle` receives the vehicle's silent flag before passenger corrections.
+    pub fn teleport_with_passengers<F: FnOnce(bool)>(
+        self,
+        position: [f64; 3],
+        portal_particles: u8,
+        after_vehicle: F,
+    ) -> bool {
+        let Some(api) = self.api.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            teleport_with_passengers
+        )) else {
+            return false;
+        };
+        unsafe extern "C" fn visit<F: FnOnce(bool)>(ctx: *mut c_void, silent: bool) {
+            // SAFETY: ctx points to the live callback slot below.
+            if let Some(f) = unsafe { &mut *ctx.cast::<Option<F>>() }.take() {
+                guard("mounted teleport effects", (), || f(silent));
+            }
+        }
+        let mut callback = Some(after_vehicle);
+        // SAFETY: the field is size checked and the callback is borrowed synchronously.
+        unsafe {
+            ((&raw const (*api).teleport_with_passengers).read())(
+                self.raw,
+                abi::Vec3(position),
+                portal_particles,
+                (&raw mut callback).cast(),
+                visit::<F>,
+            )
+        }
+    }
+
     pub fn body(self) -> Option<EntityBody> {
         let api = self.api.upto(std::mem::offset_of!(abi::EntitiesV1, body))?;
         let mut body = EntityBody::default();
@@ -1139,6 +1188,39 @@ impl Entity<'_> {
         }
     }
 
+    /// Atomically replace custom entity NBT and a registered, durably saved archive.
+    /// Empty entity NBT denotes absence; empty archive bytes are a present value.
+    /// Both owners must change. The caller owns item conservation in both images.
+    /// Needs `EntitiesExtension::JournaledData`.
+    pub fn compare_data_archive(
+        self,
+        key: &str,
+        expected: &[u8],
+        replacement: &[u8],
+        archive: crate::saved_data::Key,
+        archive_expected: &[u8],
+        archive_replacement: &[u8],
+    ) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, compare_data_archive))
+        else {
+            return false;
+        };
+        // SAFETY: the entity and all input slices are borrowed for this synchronous call.
+        unsafe {
+            ((&raw const (*api).compare_data_archive).read())(
+                self.raw,
+                abi::Str::new(key.as_bytes()),
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+                archive.0,
+                abi::Str::new(archive_expected),
+                abi::Str::new(archive_replacement),
+            )
+        }
+    }
+
     /// Vanilla `Player.mayBuild()`: false for other entities and for Adventure and Spectator
     /// players. `EntitiesExtension::MayBuild`.
     pub fn may_build(self) -> bool {
@@ -1175,6 +1257,56 @@ impl Entity<'_> {
         };
         // SAFETY: the entity is live for this callback.
         unsafe { ((&raw const (*api).discard).read())(self.raw) }
+    }
+
+    /// Durably discard this saved root entity and replace the caller's archive.
+    /// Run during the serial world tick. The pure planner receives the complete
+    /// saved entity NBT and must account for its contents in the replacement.
+    /// Return None to reject; do not mutate the world or any inventory in the
+    /// planner. On success the archive already contains the replacement.
+    pub fn discard_journaled<F: FnOnce(&[u8]) -> Option<Vec<u8>>>(
+        self,
+        world: crate::content::World<'_>,
+        key: crate::saved_data::Key,
+        expected: Option<&[u8]>,
+        plan: F,
+    ) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, discard_journaled))
+        else {
+            return false;
+        };
+        unsafe extern "C" fn visit<F: FnOnce(&[u8]) -> Option<Vec<u8>>>(
+            ctx: *mut c_void,
+            record: abi::Str,
+            out: abi::Sink,
+        ) -> bool {
+            // SAFETY: ctx points to the live callback slot; the record is borrowed.
+            let (callback, record) = unsafe { (&mut *ctx.cast::<Option<F>>(), record.bytes()) };
+            let Some(plan) = callback.take() else {
+                return false;
+            };
+            let Some(replacement) = guard("journaled discard plan", None, || plan(record)) else {
+                return false;
+            };
+            // SAFETY: the host copies the replacement before the sink returns.
+            unsafe { (out.put)(out.ctx, 0, abi::Str::new(&replacement)) };
+            true
+        }
+        let mut callback = Some(plan);
+        // SAFETY: the table field is size checked and all arguments live for the call.
+        unsafe {
+            ((&raw const (*api).discard_journaled).read())(
+                world.raw(),
+                self.raw,
+                key.0,
+                expected.is_some(),
+                abi::Str::new(expected.unwrap_or_default()),
+                (&raw mut callback).cast(),
+                visit::<F>,
+            )
+        }
     }
 
     /// Vanilla `Entity.startRiding(vehicle, force)`.
@@ -1815,6 +1947,7 @@ mod tests {
         assert_eq!(entity.flags(), 0);
         entity.move_by([1.0; 3]);
         entity.set_position([2.0; 3]);
+        assert!(!entity.teleport_with_passengers([2.0; 3], 128, |_| unreachable!()));
         assert!(entity.body().is_none());
         entity.reset_fall_distance();
         assert!(!entity.add_effect("minecraft:slowness", 20, 0, false, true));

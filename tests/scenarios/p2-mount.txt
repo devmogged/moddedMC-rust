@@ -4,14 +4,14 @@ mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 # Manual companion acceptance (requires a real companion client):
 # For each of the eight dragons below, mount and move through idle, locomotion,
 # flight/swim where applicable and mounted attacks. The rider must follow the
-# animated passengerLocator, not the neutral server attachment. For Cindervane
-# also check passengerBone1/2 with two riders; slash-grab has a separate scenario.
-# Nulljaw hangs below its locator by 1.65 blocks. Ground dragons use a locator
-# only when sampled within the last two ticks. Turn sharply, switch clips and
-# dismount/remount; check that first-person camera and third-person rider track
-# the seat, that two nearby dragons do not share anchors, and that a missing
-# rig or locator falls back to the ordinary seat. The headless bot checks logical
-# mounting/dismounting; it cannot observe these client render positions.
+# animated seat bone in position and yaw. For Cindervane also check passengerBone1/2
+# with two riders. Slash-grab has a separate scenario.
+# Nulljaw's tick locator hangs 1.65 blocks below its bone. Ground dragons discard
+# locator samples older than two ticks. Turn sharply, switch clips and dismount/remount.
+# Check the camera and rider on the first visible frame, including with the mount
+# outside the camera frustum. Check that two nearby dragons keep independent anchors
+# and that a missing rig or bone uses ordinary positioning.
+# The headless bot checks mounting and dismounting. The render checks use a real client.
 start
 botstart tester
 await 60 \[bot\] joined as tester
@@ -189,6 +189,9 @@ await 30 Teleported visitor
 # DragonTameCommand never transfers another player's already owned dragon.
 cmd item replace entity visitor weapon.offhand with saintsdragons:creative_dragon_tame_meal
 await 30 Replaced a slot on visitor with \[Creative Dragon Taming Meal\]
+wait 1
+bot expect entity minecraft:ravager near 1025.5 100 1025.5 within 5
+await 10 \[bot\] expect entity ok
 bot use-entity ravager 1025.5 100 1025.5 off
 await 30 This dragon already has an owner\.
 cmd item replace entity visitor weapon.offhand with minecraft:air

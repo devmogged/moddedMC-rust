@@ -1,4 +1,4 @@
-# Current engine, no mod, -Seed 42, exact chest coordinate from retained original survey.
+# No mod, -Seed 42. All four chest coordinates and seeds from a fresh Java 26.3 save.
 start
 botstart survey
 wait 3
@@ -11,6 +11,15 @@ wait 1
 expect Test passed
 cmd data get block -1366 61 -1748
 wait 1
-expect-all minecraft:chests/desert_pyramid && -8773423429453596889
+expect-all minecraft:chests/desert_pyramid && -7998302341382694282
+cmd data get block -1368 61 -1750
+wait 1
+expect-all minecraft:chests/desert_pyramid && -6812834435225520834
+cmd data get block -1364 61 -1750
+wait 1
+expect-all minecraft:chests/desert_pyramid && 8477829888518993631
+cmd data get block -1366 61 -1752
+wait 1
+expect-all minecraft:chests/desert_pyramid && 3112531429274875987
 bot quit
 stop

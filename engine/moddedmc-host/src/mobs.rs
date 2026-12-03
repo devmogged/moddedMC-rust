@@ -110,6 +110,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     on_death_tick: crate::mob_ai::on_death_tick,
     take_riding_jump,
     set_ground_side_dismount,
+    compare_state_archive,
 };
 
 unsafe extern "C" fn set_egg_lay_table(reg: Reg, kind: Str, table: Str) -> i32 {
@@ -2252,6 +2253,188 @@ unsafe extern "C" fn set_state(raw: EntityRef, state: Str) -> bool {
     base.get_entity()
         .set_custom_data(NAMESPACE, STATE_KEY, NbtTag::ByteArray(bytes));
     true
+}
+
+/// Commit both opaque owners under one durable archive decision.
+pub fn commit_journal_state(
+    path: &std::path::Path,
+    archive: crate::menu_checkpoint::transfer::Edit,
+    mob: crate::menu_checkpoint::transfer::Edit,
+    storage: &mut impl crate::menu_checkpoint::transfer::Storage,
+) -> crate::saved_data::TransferOutcome {
+    crate::saved_data::commit_persisted_archive_transfer(
+        path,
+        &crate::menu_checkpoint::transfer::Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![archive, mob],
+        },
+        storage,
+    )
+}
+
+unsafe extern "C" fn compare_state_archive(
+    raw: EntityRef,
+    expected: Str,
+    replacement: Str,
+    archive_key: u64,
+    archive_expected: Str,
+    archive_replacement: Str,
+) -> bool {
+    // SAFETY: the entity is borrowed for the callback.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    let bytes = |value: Str, max: usize| {
+        if value.len == 0 {
+            return Some(Vec::new());
+        }
+        if value.ptr.is_null() || value.len > max {
+            return None;
+        }
+        // SAFETY: the bounded input is borrowed for the synchronous ABI call.
+        Some(unsafe { value.bytes() }.to_vec())
+    };
+    let (Some(expected), Some(replacement), Some(owner), Some(before), Some(after)) = (
+        bytes(expected, MAX_STATE_BYTES),
+        bytes(replacement, MAX_STATE_BYTES),
+        crate::saved_data::output_archive_key(archive_key),
+        bytes(archive_expected, abi::MAX_SAVED_DATA_BYTES),
+        bytes(archive_replacement, abi::MAX_SAVED_DATA_BYTES),
+    ) else {
+        return false;
+    };
+    if expected == replacement || before == after {
+        return false;
+    }
+    journal_state(
+        base.get_entity(),
+        &expected,
+        &replacement,
+        owner,
+        before,
+        after,
+    )
+    .is_some()
+}
+
+#[allow(clippy::too_many_lines)]
+fn journal_state(
+    actor: &pumpkin_core::entity::Entity,
+    expected: &[u8],
+    replacement: &[u8],
+    owner: String,
+    before: Vec<u8>,
+    after: Vec<u8>,
+) -> Option<()> {
+    use crate::{
+        menu_checkpoint::{
+            self,
+            transfer::{
+                Edit, Target,
+                entity::{self, LiveEntityStorage},
+            },
+        },
+        saved_data::{self, TransferOutcome},
+    };
+    let world = actor.world.load_full();
+    let server = world.server.upgrade()?;
+    let gate = world.try_entity_checkpoint()?;
+    let _mutation = actor.try_checkpoint_mutation()?;
+    if actor.is_removed()
+        || !std::ptr::eq(world.as_ref(), actor.world.load().as_ref())
+        || actor.get_vehicle().is_some()
+    {
+        return None;
+    }
+    let id = actor.entity_uuid;
+    let pos = actor.chunk_pos.load();
+    let root = &world.level.level_folder.root_folder;
+    for candidate in server
+        .worlds
+        .load()
+        .iter()
+        .filter(|candidate| candidate.level.level_folder.root_folder == *root)
+    {
+        let (live, dormant) = candidate.entity_uuid_locations(id)?;
+        if !dormant.is_empty()
+            || if std::ptr::eq(world.as_ref(), candidate.as_ref()) {
+                live.as_slice() != [pos]
+            } else {
+                !live.is_empty()
+            }
+        {
+            return None;
+        }
+    }
+    menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
+        .ok()?;
+    let record = world.checkpointed_entity_record(&gate, pos, id)?;
+    let mut saved = actor.custom_data.try_lock().ok()?;
+    if record.get_compound("data") != Some(&*saved)
+        || record
+            .get_list("Passengers")
+            .is_some_and(|list| !list.is_empty())
+    {
+        return None;
+    }
+    let namespace = saved.get_compound(NAMESPACE)?;
+    let NbtTag::String(kind) = namespace.get(TYPE_KEY)? else {
+        return None;
+    };
+    if !types().contains_key::<str>(kind.as_ref()) {
+        return None;
+    }
+    match namespace.get(STATE_KEY) {
+        Some(NbtTag::ByteArray(bytes))
+            if bytes
+                .iter()
+                .map(|&byte| byte as u8)
+                .eq(expected.iter().copied()) => {}
+        None if expected.is_empty() => {}
+        _ => return None,
+    }
+    let mut next_namespace = namespace.clone();
+    let bytes: Box<[i8]> = replacement.iter().map(|&byte| byte as i8).collect();
+    next_namespace
+        .child_tags
+        .insert(STATE_KEY.into(), NbtTag::ByteArray(bytes));
+    let mut next = saved.clone();
+    next.put_compound(NAMESPACE, next_namespace);
+    let mut record_after = record.clone();
+    record_after.put_compound("data", next.clone());
+    let dimension = menu_checkpoint::dimension_key(&world)?;
+    let edit = Edit {
+        target: Target::Entity(id),
+        before: Some(entity::encode(&dimension, id, &record)?),
+        after: Some(entity::encode(&dimension, id, &record_after)?),
+    };
+    let mut storage = LiveEntityStorage {
+        server: &server,
+        world: &world,
+        gate: &gate,
+        pos,
+        id,
+        dimension,
+    };
+    match commit_journal_state(
+        &saved_data::world_save_path(&world),
+        Edit {
+            target: Target::Archive(owner),
+            before: Some(before),
+            after: Some(after),
+        },
+        edit,
+        &mut storage,
+    ) {
+        TransferOutcome::Rejected(_) => return None,
+        TransferOutcome::CommittedPending(_) => {
+            saved_data::fail_stop("mod mob state transfer requires recovery")
+        }
+        TransferOutcome::Applied => {}
+    }
+    *saved = next;
+    Some(())
 }
 
 unsafe extern "C" fn uuid(raw: EntityRef, out: *mut [u8; 16]) -> bool {

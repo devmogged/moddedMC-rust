@@ -155,6 +155,7 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     on_armor_wear,
     add_vanilla_tempt,
     add_navigation_goal,
+    add_random_swimming,
 };
 
 pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
@@ -617,18 +618,23 @@ struct NavigationGoal {
     kind: u32,
     priority: u8,
     speed: f64,
+    interval: Option<i32>,
 }
 
 impl NavigationGoal {
     fn valid(self) -> bool {
         self.speed.is_finite()
             && self.speed > 0.0
-            && matches!(
-                self.kind,
-                native_goal::ESCAPE_DANGER
+            && match (self.kind, self.interval) {
+                (native_goal::RANDOM_SWIMMING, Some(interval)) => interval > 0,
+                (
+                    native_goal::ESCAPE_DANGER
                     | native_goal::WANDER
-                    | native_goal::WATER_AVOIDING_WANDER
-            )
+                    | native_goal::WATER_AVOIDING_WANDER,
+                    None,
+                ) => true,
+                _ => false,
+            }
     }
 
     fn install(
@@ -649,6 +655,15 @@ impl NavigationGoal {
                 selector.add_goal(
                     self.priority,
                     Box::new(WanderAroundGoal::water_avoiding(self.speed)),
+                );
+            }
+            native_goal::RANDOM_SWIMMING => {
+                let Some(interval) = self.interval else {
+                    return false;
+                };
+                selector.add_goal(
+                    self.priority,
+                    Box::new(RandomSwimmingGoal::new(self.speed, interval)),
                 );
             }
             _ => return false,
@@ -769,7 +784,30 @@ unsafe extern "C" fn add_navigation_goal(
         kind: goal,
         priority,
         speed,
+        interval: None,
     };
+    // SAFETY: registration and kind are borrowed for this call.
+    unsafe { stage_navigation(reg, kind, navigation) }
+}
+
+unsafe extern "C" fn add_random_swimming(
+    reg: Reg,
+    kind: Str,
+    priority: u8,
+    speed: f64,
+    interval: i32,
+) -> i32 {
+    let navigation = NavigationGoal {
+        kind: native_goal::RANDOM_SWIMMING,
+        priority,
+        speed,
+        interval: Some(interval),
+    };
+    // SAFETY: registration and kind are borrowed for this call.
+    unsafe { stage_navigation(reg, kind, navigation) }
+}
+
+unsafe fn stage_navigation(reg: Reg, kind: Str, navigation: NavigationGoal) -> i32 {
     if !navigation.valid() {
         return code::INVALID_DEFINITION;
     }
@@ -1022,14 +1060,27 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
             let world = player.world();
             let hand = event.hand;
             let inventory = player.inventory();
-            let before = inventory.get_stack_in_hand(hand);
+            // Bind the copied hand to its physical slot under the selection fence.
+            // A busy fence only disables the optional durable operation.
+            let (before, slot) = inventory.try_selection_gate().map_or_else(
+                || (inventory.get_stack_in_hand(hand), None),
+                |_selection| {
+                    let slot = match hand {
+                        pumpkin_util::Hand::Right => usize::from(inventory.get_selected_slot()),
+                        pumpkin_util::Hand::Left => {
+                            pumpkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT
+                        }
+                    };
+                    (inventory.get_stack_in_hand(hand), Some(slot))
+                },
+            );
             let mut stack = before.clone();
             let context = abi::UseMob {
                 sneaking: event.sneaking,
                 creative: player.is_creative(),
                 main_hand: hand == pumpkin_util::Hand::Right,
             };
-            let result = crate::native_entity::with_clicked_hit(
+            let (result, committed) = crate::native_entity::with_clicked_hit(
                 event.target.as_ref(),
                 event.target_position,
                 || {
@@ -1037,16 +1088,16 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
                         callback,
                         &world,
                         &player,
-                        (&mut stack, hand),
+                        (&mut stack, hand, slot),
                         event.target.as_ref(),
                         &context,
                     )
                 },
             );
-            if !stack.are_equal(&before) {
+            if !committed && !stack.are_equal(&before) {
                 inventory.set_stack_in_hand(hand, stack);
             }
-            if result != abi::USE_PASS {
+            if committed || result != abi::USE_PASS {
                 event.set_cancelled(true);
             }
         })
@@ -1415,6 +1466,7 @@ mod vanilla_tempt_tests {
                 kind,
                 priority: 4,
                 speed: 0.8,
+                interval: None,
             };
             let selector = pumpkin_core::entity::ai::goal::goal_selector::GoalSelector::default();
             assert!(navigation.install(&selector));
@@ -1433,10 +1485,29 @@ mod vanilla_tempt_tests {
             !NavigationGoal {
                 kind: native_goal::SWIM,
                 priority: 0,
-                speed: 1.0
+                speed: 1.0,
+                interval: None,
             }
             .install(&selector)
         );
+    }
+
+    #[test]
+    fn random_swimming_requires_a_positive_interval_and_speed() {
+        let selector = pumpkin_core::entity::ai::goal::goal_selector::GoalSelector::default();
+        let goal = NavigationGoal {
+            kind: native_goal::RANDOM_SWIMMING,
+            priority: 0,
+            speed: 1.0,
+            interval: Some(30),
+        };
+        assert!(goal.install(&selector));
+        for interval in [None, Some(0), Some(-1)] {
+            assert!(!NavigationGoal { interval, ..goal }.install(&selector));
+        }
+        for speed in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            assert!(!NavigationGoal { speed, ..goal }.install(&selector));
+        }
     }
 
     #[test]

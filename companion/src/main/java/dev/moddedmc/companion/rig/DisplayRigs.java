@@ -17,6 +17,7 @@ import com.geckolib.renderer.base.RenderPassInfo;
 import com.geckolib.util.GeckoLibUtil;
 import com.geckolib.util.RenderUtil;
 import com.google.gson.JsonParser;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
@@ -35,17 +36,22 @@ import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Display.BillboardConstraints;
 import net.minecraft.world.entity.Display.ItemDisplay;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -97,6 +103,11 @@ public final class DisplayRigs {
 
         RigRenderer renderer = rigs.get(itemModel);
         if (renderer == null) return hiddenParts.contains(itemModel) ? HIDDEN : null;
+        var state = renderState(display, renderer, light, delta);
+        return (pose, collector, camera) -> renderer.performRenderPass(state, pose, collector, camera);
+    }
+
+    private static GeoRenderState renderState(ItemDisplay display, RigRenderer renderer, int light, float delta) {
         RigInstance rig = INSTANCES.get(display);
         if (rig == null || rig.owner.get() != display || rig.renderer != renderer) {
             // Entity equality uses the network ID, which a server can reuse.
@@ -104,12 +115,56 @@ public final class DisplayRigs {
             rig = new RigInstance(display, renderer, false, false);
             INSTANCES.put(display, rig);
         }
-        rig.selectAppearance(stack.get(DataComponents.CUSTOM_DATA));
+        rig.selectAppearance(display.itemRenderState().itemStack().get(DataComponents.CUSTOM_DATA));
 
         var state = renderer.createRenderState(rig, display);
         state.addGeckolibData(DataTickets.PACKED_LIGHT, light);
         renderer.fillRenderState(rig, display, state, delta);
-        return (pose, collector, camera) -> renderer.performRenderPass(state, pose, collector, camera);
+        return state;
+    }
+
+    /** Fixed displays can resolve their seat before either the camera or rider is rendered. */
+    static boolean prepareRiderSeats(Entity mount, ItemDisplay previous, float delta) {
+        var level = Minecraft.getInstance().level;
+        if (level == null || mount.level() != level) return false;
+        refresh();
+        if (rigs.isEmpty()) return false;
+        if (previous != null && sampleFixedSeats(previous, mount, delta)) return true;
+        for (Entity entity : level.entitiesForRendering()) {
+            if (entity instanceof ItemDisplay display && display != previous
+                    && sampleFixedSeats(display, mount, delta)) return true;
+        }
+        return false;
+    }
+
+    private static boolean sampleFixedSeats(ItemDisplay display, Entity mount, float delta) {
+        var visual = display.renderState();
+        var item = display.itemRenderState();
+        if (display.isRemoved() || display.level() != mount.level() || item == null || visual == null
+                || visual.billboardConstraints() != BillboardConstraints.FIXED) return false;
+        var stack = item.itemStack();
+        var id = stack.get(DataComponents.ITEM_MODEL);
+        var renderer = id == null ? null : rigs.get(id);
+        if (renderer == null || renderer.definition.riderSeats().isEmpty()
+                || !RiderSeats.matches(display, mount)) return false;
+
+        var state = renderState(display, renderer, 0, delta);
+        var pose = new PoseStack();
+        // Build the same root as DisplayRenderer, relative to the display for precision.
+        pose.rotate(new Quaternionf().rotationYXZ(
+                (float) Math.toRadians(-display.getYRot(delta)), (float) Math.toRadians(display.getXRot(delta)), 0));
+        pose.mulPose(visual.transformation().get(display.calculateInterpolationProgress(delta)));
+        var camera = new CameraRenderState();
+        // EntityRenderer interpolates xOld rather than the entity's previous tick position.
+        camera.pos = new Vec3(Mth.lerp(delta, display.xOld, display.getX()),
+                Mth.lerp(delta, display.yOld, display.getY()),
+                Mth.lerp(delta, display.zOld, display.getZ()));
+        var pass = RenderPassInfo.create(renderer, state, pose, camera, false);
+        renderer.scaleModelForRender(pass, 1, 1);
+        renderer.adjustRenderPose(pass);
+        pass.captureModelRenderPose();
+        pass.renderPosed(() -> renderer.sampleSeats(pass, new SeatFrame(display, mount, delta), true));
+        return true;
     }
 
     private static void refresh() {
@@ -238,14 +293,25 @@ public final class DisplayRigs {
         ).apply(instance, Definition::new));
     }
 
-    private record Seat(String bone, float x, float y, float z, float height, int maxAge) {
+    private record RiderTransform(float x, float y, float z, float yaw) {
+        private static final Codec<RiderTransform> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.FLOAT.fieldOf("x").forGetter(RiderTransform::x),
+                Codec.FLOAT.fieldOf("y").forGetter(RiderTransform::y),
+                Codec.FLOAT.fieldOf("z").forGetter(RiderTransform::z),
+                Codec.FLOAT.fieldOf("yaw").forGetter(RiderTransform::yaw)
+        ).apply(instance, RiderTransform::new));
+    }
+
+    private record Seat(String bone, float x, float y, float z, float height, int maxAge,
+                        java.util.Optional<RiderTransform> riderTransform) {
         private static final Codec<Seat> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.STRING.fieldOf("bone").forGetter(Seat::bone),
                 Codec.FLOAT.optionalFieldOf("x", 0f).forGetter(Seat::x),
                 Codec.FLOAT.optionalFieldOf("y", 0f).forGetter(Seat::y),
                 Codec.FLOAT.optionalFieldOf("z", 0f).forGetter(Seat::z),
                 Codec.FLOAT.optionalFieldOf("height", 0f).forGetter(Seat::height),
-                Codec.intRange(0, Integer.MAX_VALUE).optionalFieldOf("max_age", Integer.MAX_VALUE).forGetter(Seat::maxAge)
+                Codec.intRange(0, Integer.MAX_VALUE).optionalFieldOf("max_age", Integer.MAX_VALUE).forGetter(Seat::maxAge),
+                RiderTransform.CODEC.optionalFieldOf("rider_transform").forGetter(Seat::riderTransform)
         ).apply(instance, Seat::new));
     }
 
@@ -292,33 +358,30 @@ public final class DisplayRigs {
         @Override
         public void registerControllers(AnimatableManager.ControllerRegistrar registrar) {
             if (!still) registrar.add(new AnimationController<RigInstance>("display", renderer.definition.transitionTicks(), test -> test.setAndContinue(clip))
-                    .setSoundKeyframeHandler(event -> movementSound(event.keyframeData().getSound())));
+                    .setSoundKeyframeHandler(event -> animationSound(event.keyframeData().getSound())));
         }
 
         /** The released animation's sound keys, fired on the same timeline as its bones. */
-        private void movementSound(String key) {
-            // Action and vocal sounds still use the server's entity audio leases.
+        private void animationSound(String key) {
             // Never replay world sounds when a screen renders a separate preview.
-            if (preview || hidden || key == null || !renderer.definition.animations().getNamespace().equals("saintsdragons")) return;
-            String animationPath = renderer.definition.animations().getPath();
+            if (preview || hidden) return;
+            var animations = renderer.definition.animations();
+            String animationPath = animations.getPath();
+            String soundKey = RigSoundKey.resolve(animations.getNamespace(), animationPath, key);
+            if (soundKey == null) return;
+            var sound = Identifier.tryParse(soundKey);
+            if (sound == null) return;
             boolean babyCindervane = animationPath.contains("baby_cindervane");
-            if (animationPath.contains("cindervane")) {
-                key = CindervaneFlapSound.key(key, babyCindervane);
-                if (key == null) return;
-            }
-            if (!key.endsWith("_step") && !key.endsWith("_flap")) return;
-            if (key.equals("volitans_step") || key.equals("ignivorus_step")) return;
             var client = Minecraft.getInstance();
             var display = owner.get();
             if (display == null || client.level == null || client.isPaused() || display.isRemoved()) return;
-            var entity = client.level.getEntity(mountId);
+            var entity = client.level.getEntity(ownerId);
+            if (entity == null) entity = client.level.getEntity(mountId);
             if (entity == null) entity = display;
-            var sound = Identifier.tryParse("saintsdragons:" + key);
-            if (sound == null) return;
             float volume = 1f, pitch = 1f;
             float roll = entity.getRandom().nextFloat();
             float variation = (roll - 0.5f) * 0.1f;
-            switch (key) {
+            switch (sound.getNamespace().equals("saintsdragons") ? sound.getPath() : "") {
                 case "cindervane_flap" -> {
                     volume = CindervaneFlapSound.volume(babyCindervane);
                     pitch = CindervaneFlapSound.pitch(roll);
@@ -414,29 +477,11 @@ public final class DisplayRigs {
                 // The pose already includes the interpolated item-display transform and rig
                 // adjustments. Evaluate the same GeckoLib snapshots as the geometry submission.
                 pass.renderPosed(() -> {
-                    var seats = definition.riderSeats();
-                    var positions = new RiderSeats.Anchor[seats.size()];
-                    for (int i = 0; i < seats.size(); i++) {
-                        Seat seat = seats.get(i);
-                        var bone = pass.model().getBone(seat.bone()).orElse(null);
-                        if (bone == null) continue;
-                        var pose = pass.poseStack();
-                        pose.pushPose();
-                        try {
-                            RenderUtil.transformToBone(pose, bone);
-                            // Java's passenger transform strips model scale before applying seat offsets.
-                            var transform = new org.joml.Matrix4f(pose.last().pose()).normalize3x3();
-                            var point = transform.transformPosition(
-                                    new Vector3f(seat.x() / 16f, seat.y() / 16f, seat.z() / 16f));
-                            var up = transform.transformDirection(new Vector3f(0, 1, 0)).normalize();
-                            Vec3 world = pass.cameraState().pos.add(point.x, point.y + seat.height(), point.z);
-                            positions[i] = RiderSeats.anchor(frame.mount(), frame.delta(), world,
-                                    new Vec3(up.x, up.y, up.z), seat.maxAge());
-                        } finally {
-                            pose.popPose();
-                        }
+                    var visual = frame.display().renderState();
+                    if (frame.mount().isVehicle() && visual != null
+                            && visual.billboardConstraints() != BillboardConstraints.FIXED) {
+                        sampleSeats(pass, frame, false);
                     }
-                    if (frame.mount().isVehicle()) RiderSeats.sample(frame.display(), frame.mount(), positions);
                     if (!definition.reportBone().isEmpty()) {
                         var bone = pass.model().getBone(definition.reportBone()).orElse(null);
                         if (bone != null) {
@@ -467,6 +512,47 @@ public final class DisplayRigs {
                     }
                 }
             }
+        }
+
+        private void sampleSeats(RenderPassInfo<GeoRenderState> pass, SeatFrame frame, boolean fixed) {
+            var seats = definition.riderSeats();
+            var positions = new RiderSeats.Anchor[seats.size()];
+            float yaw = frame.mount() instanceof LivingEntity living
+                    ? Mth.rotLerp(frame.delta(), living.yBodyRotO, living.yBodyRot)
+                    : frame.mount().getYRot(frame.delta());
+            for (int i = 0; i < seats.size(); i++) {
+                Seat seat = seats.get(i);
+                var bone = pass.model().getBone(seat.bone()).orElse(null);
+                if (bone == null) continue;
+                var pose = pass.poseStack();
+                pose.pushPose();
+                try {
+                    RenderUtil.transformToBone(pose, bone);
+                    var matrix = pose.last().pose();
+                    if (!matrix.isFinite() || Math.abs(matrix.determinant3x3()) < 1e-8f) continue;
+                    var basis = new Matrix4f(matrix).normalize3x3();
+                    var render = seat.riderTransform().orElse(null);
+                    // Locator coordinates include model scale; the rider's visual pose keeps its own scale.
+                    var locator = (render == null ? basis : matrix).transformPosition(
+                            new Vector3f(seat.x() / 16f, seat.y() / 16f, seat.z() / 16f));
+                    Vec3 origin = pass.cameraState().pos;
+                    Vec3 logical = origin.add(locator.x, locator.y + seat.height(), locator.z);
+                    Vec3 visual = logical;
+                    Quaternionf rotation = null;
+                    if (render != null) {
+                        basis.translate(render.x(), render.y(), render.z())
+                                .rotateY((float) Math.toRadians(yaw + render.yaw()));
+                        visual = origin.add(basis.m30(), basis.m31(), basis.m32());
+                        rotation = basis.getNormalizedRotation(new Quaternionf()).normalize();
+                    }
+                    var up = basis.transformDirection(new Vector3f(0, 1, 0)).normalize();
+                    positions[i] = RiderSeats.anchor(frame.mount(), frame.delta(), logical, visual,
+                            new Vec3(up.x, up.y, up.z), rotation, seat.maxAge());
+                } finally {
+                    pose.popPose();
+                }
+            }
+            RiderSeats.sample(frame.display(), frame.mount(), frame.delta(), fixed, positions);
         }
 
         @Override

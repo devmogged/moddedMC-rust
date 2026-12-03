@@ -848,6 +848,7 @@ pub struct Kinetics {
     pub(crate) brackets: crate::bracket::Active,
     pub(crate) encased_cogwheel_visuals: crate::encased_cogwheel::Visuals,
     pub(crate) gearshift_visuals: crate::sequenced_gearshift::Visuals,
+    pub(crate) contraption_control_views: crate::contraption_controls::Stationary,
     pub(crate) chain_package_visuals: crate::logistics_chain::PackageVisuals,
     pub(crate) chain_riders: HashMap<i32, crate::logistics_chain::Rider>,
     pub(crate) pending_arm_points: HashMap<(i32, Pos), Vec<crate::arm::Selection>>,

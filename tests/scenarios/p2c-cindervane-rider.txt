@@ -1,6 +1,9 @@
 # Registration smoke; movement parity is also covered by rider_actions unit tests.
 # Live companion verification: tame and saddle a Cindervane, mount as owner.
 # Rebind ascend and accelerate, then check press/hold/release for both and Alt descent.
+# Press ascend under a blocked ceiling; clear it while holding ascend. The dragon
+# must wait for a new press on dry ground. In flight, hold Shift to descend without
+# dismounting. After stable touchdown, Shift dismounts. A passenger never steers.
 # Dismount while holding a movement key; remount without it and check no stale input.
 # In flight, hold forward and pitch down 70 degrees, then pull up while still moving.
 # Throttle rises toward the species dive cap; momentum persists for 60 ticks and then bleeds.

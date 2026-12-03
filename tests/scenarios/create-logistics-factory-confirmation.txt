@@ -1,0 +1,49 @@
+# A real storage satisfaction edge plays both release confirmation sounds.
+# Zero demand, shortages, stable satisfaction and restart must not replay them.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3296.5 104 3296.5
+wait 3
+cmd fill 3290 97 3290 3303 110 3303 minecraft:air
+cmd fill 3290 99 3290 3303 99 3303 minecraft:stone
+cmd setblock 3296 100 3294 minecraft:chest
+cmd setblock 3296 100 3295 create:packager[facing=south,powered=false]
+cmd setblock 3296 101 3295 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3296 100 3298 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+wait 1
+cmd data merge block 3296 101 3295 {Freq:[I;3,4,5,6]}
+cmd data merge block 3296 100 3298 {bottom_left:{Freq:[I;3,4,5,6],Filter:{id:"minecraft:diamond",count:1},FilterAmount:0,UpTo:1b}}
+wait 2
+reject \[bot\] sound: create:confirm(_2)?$
+cmd data merge block 3296 100 3298 {bottom_left:{FilterAmount:1}}
+await-cmd 5 following block data: 0b$ && data get block 3296 100 3298 bottom_left.Satisfied
+cmd item replace block 3296 100 3294 container.0 with minecraft:diamond 1
+wait 3
+expect-all \[bot\] sound: create:confirm$ && \[bot\] sound: create:confirm_2$
+wait 2
+reject \[bot\] sound: create:confirm(_2)?$
+await-cmd 5 following block data: 1b$ && data get block 3296 100 3298 bottom_left.Satisfied
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3296.5 104 3296.5
+wait 3
+reject \[bot\] sound: create:confirm(_2)?$
+await-cmd 5 following block data: 1b$ && data get block 3296 100 3298 bottom_left.Satisfied
+cmd item replace block 3296 100 3294 container.0 with minecraft:air
+await-cmd 8 following block data: 0b$ && data get block 3296 100 3298 bottom_left.Satisfied
+reject \[bot\] sound: create:confirm(_2)?$
+cmd item replace block 3296 100 3294 container.0 with minecraft:diamond 1
+wait 3
+expect-all \[bot\] sound: create:confirm$ && \[bot\] sound: create:confirm_2$
+wait 2
+reject \[bot\] sound: create:confirm(_2)?$
+await-cmd 5 following block data: 1b$ && data get block 3296 100 3298 bottom_left.Satisfied
+stop

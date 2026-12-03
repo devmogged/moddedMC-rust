@@ -41,6 +41,7 @@ mod addon_kinetics;
 mod addon_mounted_energy;
 mod addon_pumps;
 mod addon_stationary_energy;
+mod addon_stationary_item_output;
 mod addon_transport;
 mod addon_wrench;
 mod analog_lever;
@@ -67,6 +68,7 @@ mod clipboard;
 mod collider;
 mod content_observer;
 mod contraption;
+mod contraption_controls;
 mod crafter;
 mod creative_crate;
 mod crusher;
@@ -357,6 +359,7 @@ impl Mod for Create {
         addon_polishing::publish(registry)?;
         addon_item_input::publish(registry)?;
         addon_item_output::publish(registry)?;
+        addon_stationary_item_output::publish(registry)?;
         fluids::addon_exchange::publish(registry)?;
         addon_transport::publish(registry)?;
         addon_assembly::publish(registry)?;
@@ -448,6 +451,7 @@ impl Mod for Create {
         lectern_controller::register(*content, registry)?;
         analog_lever::register(*content, registry)?;
         brass_diodes::register(*content, registry)?;
+        contraption_controls::register(*content, registry)?;
         sequenced_gearshift::register(*content, registry)?;
         desk_bell::register(*content, registry)?;
         large_bells::register(*content, registry)?;
@@ -694,6 +698,7 @@ impl Mod for Create {
         value_settings::click(&player, action);
         brass_diodes::click(&player, action);
         sequenced_gearshift::click(&player, action);
+        contraption_controls::floors::click(&player, action);
         clipboard::click(&player, action);
         logistics_config::click(&player, action);
         trains::schedule_mail::click(&player, action);
@@ -1177,6 +1182,7 @@ struct StateIds {
     links: HashMap<u32, redstone_link::LinkState>,
     analog_levers: HashMap<u32, analog_lever::Mount>,
     brass_diodes: HashMap<u32, brass_diodes::Diode>,
+    contraption_controls: HashMap<u32, contraption_controls::Control>,
     desk_bells: HashMap<u32, desk_bell::Bell>,
     large_bells: HashMap<u32, large_bells::Bell>,
     vaults: HashMap<u32, item_vault::Vault>,
@@ -1351,6 +1357,7 @@ fn states() -> Option<&'static StateIds> {
         lectern_controller::add_states(content, &mut ids);
         analog_lever::add_states(content, &mut ids);
         brass_diodes::add_states(content, &mut ids);
+        contraption_controls::add_states(content, &mut ids.contraption_controls);
         sequenced_gearshift::add_states(content, &mut ids);
         desk_bell::add_states(content, &mut ids);
         large_bells::add_states(content, &mut ids);
@@ -1472,6 +1479,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         return Some(track);
     }
     let states = states()?;
+    if states.contraption_controls.contains_key(&args.state) {
+        return contraption_controls::place(&args);
+    }
     if states.kind(args.state) == Some(Kind::ChainConveyor) {
         return logistics_chain::place(&args, states);
     }
@@ -2348,6 +2358,25 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 harvester::event(world, event);
             }
             let pos = event.position;
+            if let Some(&control) = states.contraption_controls.get(&event.state)
+                && matches!(
+                    event.reason,
+                    content::LOADED
+                        | content::NEIGHBOR_CHANGED
+                        | content::STATE_CHANGED
+                        | content::MOVED_STATE_CHANGED
+                )
+            {
+                let data = contraption_controls::update_power(world, pos);
+                kinetics
+                    .contraption_control_views
+                    .show_at(world, pos, control, data, false);
+            } else if states.contraption_controls.contains_key(&event.previous)
+                || (event.reason == content::UNLOADED
+                    && states.contraption_controls.contains_key(&event.state))
+            {
+                kinetics.contraption_control_views.clear_at(world, pos);
+            }
             let (before, after) = (states.kind(event.previous), states.kind(event.state));
             kinetics
                 .encased_cogwheel_visuals
@@ -2558,6 +2587,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let mut gearshift_visuals = std::mem::take(&mut kinetics.gearshift_visuals);
         gearshift_visuals.tick(world, time, kinetics);
         kinetics.gearshift_visuals = gearshift_visuals;
+        kinetics.contraption_control_views.tick(world);
         logistics_chain::tick(world, kinetics);
         water_wheel::tick(world, time, events, states, kinetics, &mut level);
         if let Some(&content) = CONTENT.get() {
@@ -2587,6 +2617,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         bearing::tick(world, &states.contraption_blocks, kinetics, &mut level);
         piston::tick(world, &states.contraption_blocks, kinetics);
         gantry::tick(world, &states.contraption_blocks, kinetics);
+        elevator::sync_floors(world, states, kinetics, events);
         pulley::tick(world, states, kinetics);
         for (pos, millstone) in kinetics.dropped_millstones.drain(..) {
             millstone.drop_contents(world, pos);
@@ -2599,6 +2630,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         brass_tunnel::tick(world, states, kinetics);
         fluids::item_drain::tick(world, kinetics);
         addon_item_output::tick(world, kinetics);
+        addon_stationary_item_output::tick(world, kinetics);
         chute::tick(world, states, kinetics);
         funnel::tick(world, kinetics);
         content_observer::tick(world, states, kinetics);
@@ -2680,6 +2712,9 @@ fn redstone_connects(state: u32, direction: u8) -> bool {
 }
 
 fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
+    if let Some(states) = states() {
+        elevator::player_placed(world, pos, state, states);
+    }
     if toolbox::is_toolbox(state) {
         toolbox::player_placed(world, player, pos);
         return;
@@ -3034,6 +3069,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         return result;
     }
     if let Some(states) = states() {
+        if let Some(&control) = states.contraption_controls.get(&context.state) {
+            return contraption_controls::use_block(context, control);
+        }
         if let Some(result) = clipboard::copy_from(context, states) {
             return result;
         }

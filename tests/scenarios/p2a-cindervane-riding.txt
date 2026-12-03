@@ -100,12 +100,22 @@ expect \[bot\] expect riding ok ravager
 cmd execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1020,y=104,z=1020,dx=11,dy=30,dz=11]
 wait 0.5
 expect Test failed
+# Clear a dry takeoff obstruction while ascend is held. The next press should launch.
+cmd fill 1023 103 1023 1027 103 1027 minecraft:stone
+await 10 Successfully filled 25 block
+bot input jump
+wait 0.75
+cmd fill 1023 103 1023 1027 103 1027 minecraft:air
+await 10 Successfully filled 25 block
+wait 1.25
+await-cmd 5 following entity data: 100(?:\.0+)?d$ && data get entity @e[tag=riding_probe,limit=1] Pos[1]
+bot input none
+wait 0.25
 bot input jump
 wait 1.25
-cmd execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1020,y=104,z=1020,dx=11,dy=30,dz=11]
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:ravager,tag=riding_probe,x=1020,y=104,z=1020,dx=11,dy=30,dz=11]
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:custom_data":{"moddedmc:rig_sneak_action":"saintsdragons:descend"}}}}]
 bot input none
-wait 0.5
-expect Test passed
 wait 12
 cmd execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1025.5,y=100,z=1025.5,distance=..3]
 wait 0.5

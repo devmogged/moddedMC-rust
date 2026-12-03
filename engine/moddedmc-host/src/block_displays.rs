@@ -13,6 +13,7 @@ use pumpkin_core::{
         api::events::player::player_custom_payload::PlayerCustomPayloadEvent,
     },
     server::Server,
+    world::World,
 };
 use pumpkin_data::{BlockStateId, entity::EntityType};
 use pumpkin_util::math::vector3::Vector3;
@@ -31,7 +32,7 @@ const BRIGHTNESS_BITS: i32 = 0xF << 4 | 0xF << 20;
 const USE_CHANNEL: &str = "moddedmc:block_display_use";
 const MAX_PENDING_CLICKS: usize = 16;
 
-static CLICKABLE: LazyLock<Mutex<HashMap<i32, VecDeque<abi::BlockDisplayClick>>>> =
+static CLICKABLE: LazyLock<Mutex<HashMap<i32, VecDeque<abi::BlockDisplayClickWithPlayer>>>> =
     LazyLock::new(Mutex::default);
 
 static DISPLAYS: LazyLock<Mutex<HashMap<i32, Arc<BlockDisplayEntity>>>> =
@@ -153,18 +154,36 @@ unsafe extern "C" fn enable_use(raw: WorldRef, id: i32) -> bool {
     true
 }
 
+fn pending_click(world: &World, id: i32) -> Option<abi::BlockDisplayClickWithPlayer> {
+    let display = live(id)?;
+    if !std::ptr::eq(display.get_entity().world.load().as_ref(), world) {
+        return None;
+    }
+    lock(&CLICKABLE).get_mut(&id).and_then(VecDeque::pop_front)
+}
+
 unsafe extern "C" fn next_click(raw: WorldRef, id: i32, out: *mut abi::BlockDisplayClick) -> bool {
     // SAFETY: the world and output are borrowed for this call.
     let (Some(world), Some(out)) = (unsafe { world(raw) }, unsafe { out.as_mut() }) else {
         return false;
     };
-    let Some(display) = live(id) else {
+    let Some(click) = pending_click(world, id) else {
         return false;
     };
-    if !std::ptr::eq(display.get_entity().world.load().as_ref(), world) {
+    *out = click.click;
+    true
+}
+
+unsafe extern "C" fn next_click_with_player(
+    raw: WorldRef,
+    id: i32,
+    out: *mut abi::BlockDisplayClickWithPlayer,
+) -> bool {
+    // SAFETY: the world and output are borrowed for this call.
+    let (Some(world), Some(out)) = (unsafe { world(raw) }, unsafe { out.as_mut() }) else {
         return false;
-    }
-    let Some(click) = lock(&CLICKABLE).get_mut(&id).and_then(VecDeque::pop_front) else {
+    };
+    let Some(click) = pending_click(world, id) else {
         return false;
     };
     *out = click;
@@ -207,10 +226,13 @@ fn use_click(player: &Player, id: i32) {
     if let Some(queue) = lock(&CLICKABLE).get_mut(&id)
         && queue.len() < MAX_PENDING_CLICKS
     {
-        queue.push_back(abi::BlockDisplayClick {
-            from: [from.x, from.y, from.z],
-            to: [to.x, to.y, to.z],
-            player_position: [pos.x, pos.y, pos.z],
+        queue.push_back(abi::BlockDisplayClickWithPlayer {
+            click: abi::BlockDisplayClick {
+                from: [from.x, from.y, from.z],
+                to: [to.x, to.y, to.z],
+                player_position: [pos.x, pos.y, pos.z],
+            },
+            player: player.entity_id(),
         });
     }
 }
@@ -258,4 +280,5 @@ pub static BLOCK_DISPLAYS: abi::BlockDisplaysV1Use = abi::BlockDisplaysV1Use {
     },
     enable_use,
     next_click,
+    next_click_with_player,
 };

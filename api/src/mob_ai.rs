@@ -161,6 +161,7 @@ pub enum MobAiExtension {
     ArmorWear,
     VanillaTempt,
     NavigationGoals,
+    RandomSwimming,
 }
 
 #[derive(Clone, Copy)]
@@ -303,6 +304,10 @@ impl MobAi {
             MobAiExtension::NavigationGoals => (
                 std::mem::offset_of!(abi::MobAiV1, add_navigation_goal),
                 "moddedmc:mob_ai.add_navigation_goal",
+            ),
+            MobAiExtension::RandomSwimming => (
+                std::mem::offset_of!(abi::MobAiV1, add_random_swimming),
+                "moddedmc:mob_ai.add_random_swimming",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -476,6 +481,34 @@ impl MobAi {
                 goal,
                 priority,
                 speed,
+            )
+        })
+    }
+
+    /// Stage native random swimming with a positive interval in game ticks.
+    /// The mob's carrier supplies its navigator and movement control.
+    pub fn add_random_swimming(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        priority: u8,
+        speed: f64,
+        interval: i32,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_random_swimming))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: registration and the kind string are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_random_swimming).read())(
+                reg.reg,
+                s(kind),
+                priority,
+                speed,
+                interval,
             )
         })
     }

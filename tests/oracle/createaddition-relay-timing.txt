@@ -1,0 +1,64 @@
+# Identical console commands for NeoForge 21.1.248 / Additions 1.7.2
+# and native 26.3; pre-stage the corresponding mods and omit -Fresh.
+start
+cmd forceload add 0 -16 15 15
+await-cmd 30 Test passed && execute if loaded 0 150 -1
+cmd tick freeze
+await 8 The game is frozen
+cmd setblock 0 149 0 minecraft:stone
+cmd setblock 0 150 0 createaddition:redstone_relay[facing=north,vertical=false,powered=false,rotation=none]
+cmd tick step 4
+wait 1
+# A scheduled transition cannot fire during a wall-clock wait.
+cmd setblock 1 150 0 minecraft:redstone_block
+wait 1
+cmd execute if block 0 150 0 createaddition:redstone_relay[powered=false]
+await 5 Test passed
+cmd tick step 1
+wait 1
+cmd execute if block 0 150 0 createaddition:redstone_relay[powered=false]
+await 5 Test passed
+cmd tick step 1
+wait 1
+cmd execute if block 0 150 0 createaddition:redstone_relay[powered=true]
+await 5 Test passed
+cmd tick step 1
+wait 1
+cmd execute if block 0 150 0 createaddition:redstone_relay[powered=true]
+await 5 Test passed
+cmd setblock 1 150 0 minecraft:air
+wait 1
+cmd execute if block 0 150 0 createaddition:redstone_relay[powered=true]
+await 5 Test passed
+cmd tick step 1
+wait 1
+cmd execute if block 0 150 0 createaddition:redstone_relay[powered=true]
+await 5 Test passed
+cmd tick step 1
+wait 1
+cmd execute if block 0 150 0 createaddition:redstone_relay[powered=false]
+await 5 Test passed
+cmd tick step 1
+wait 1
+cmd execute if block 0 150 0 createaddition:redstone_relay[powered=false]
+await 5 Test passed
+# A one-tick input pulse schedules an unconditional rising edge.
+cmd setblock 1 150 0 minecraft:redstone_block
+cmd tick step 1
+wait 1
+cmd setblock 1 150 0 minecraft:air
+cmd tick step 1
+wait 1
+cmd execute if block 0 150 0 createaddition:redstone_relay[powered=true]
+await 5 Test passed
+cmd tick step 4
+wait 1
+cmd execute if block 0 150 0 createaddition:redstone_relay[powered=true]
+await 5 Test passed
+# A subsequent unrelated neighbor change schedules the falling edge.
+cmd setblock 0 150 -1 minecraft:stone
+cmd tick step 2
+wait 1
+cmd execute if block 0 150 0 createaddition:redstone_relay[powered=false]
+await 5 Test passed
+stop

@@ -218,6 +218,30 @@ mod extension_tests {
     }
 
     #[test]
+    fn named_structure_piece_query_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, has_named_structure_piece_at),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(!WorldExtension::NamedStructurePieces.available(api));
+        assert_eq!(
+            world.has_named_structure_piece_at(Pos::default(), "minecraft:village_plains"),
+            None
+        );
+        assert!(
+            WorldExtension::NamedStructurePieces.available(InterfacePrefix {
+                size: size_of::<abi::BlockWorldV1>(),
+                ..api
+            })
+        );
+    }
+
+    #[test]
     fn safe_landing_requires_appended_field() {
         let api = InterfacePrefix {
             ptr: std::ptr::null(),
@@ -373,9 +397,14 @@ pub enum WorldExtension {
     MobExplosion,
     Bonemeal,
     StructurePieces,
+    NamedStructurePieces,
     BiomeSections,
     SafeLanding,
     SolidRender,
+    EntityBlockBreak,
+    ContentEntityArchiveWrite,
+    ContentEntityArchiveTransaction,
+    ContentEntityReplacementArchiveTransaction,
 }
 
 impl WorldExtension {
@@ -549,6 +578,10 @@ impl WorldExtension {
                 std::mem::offset_of!(abi::BlockWorldV1, has_structure_piece_at),
                 "moddedmc:block_world.has_structure_piece_at",
             ),
+            Self::NamedStructurePieces => (
+                std::mem::offset_of!(abi::BlockWorldV1, has_named_structure_piece_at),
+                "moddedmc:block_world.has_named_structure_piece_at",
+            ),
             Self::BiomeSections => (
                 std::mem::offset_of!(abi::BlockWorldV1, set_biome_section),
                 "moddedmc:block_world.set_biome_section",
@@ -560,6 +593,22 @@ impl WorldExtension {
             Self::SolidRender => (
                 std::mem::offset_of!(abi::BlockWorldV1, block_solid_render),
                 "moddedmc:block_world.block_solid_render",
+            ),
+            Self::EntityBlockBreak => (
+                std::mem::offset_of!(abi::BlockWorldV1, break_block_as_entity),
+                "moddedmc:block_world.break_block_as_entity",
+            ),
+            Self::ContentEntityArchiveWrite => (
+                std::mem::offset_of!(abi::BlockWorldV1, write_entity_archive),
+                "moddedmc:block_world.write_entity_archive",
+            ),
+            Self::ContentEntityArchiveTransaction => (
+                std::mem::offset_of!(abi::BlockWorldV1, compare_content_entity_archive),
+                "moddedmc:block_world.compare_content_entity_archive",
+            ),
+            Self::ContentEntityReplacementArchiveTransaction => (
+                std::mem::offset_of!(abi::BlockWorldV1, compare_replace_content_entity_archive),
+                "moddedmc:block_world.compare_replace_content_entity_archive",
             ),
         }
     }
@@ -968,6 +1017,38 @@ impl Content {
         }
     }
 
+    /// Require model tint registration before staging blocks.
+    pub fn require_model_tint(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_model_tint))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_model_tint",
+                version: 1,
+            })
+    }
+
+    /// Register a model tint index. Colors are 0xRRGGBB. Kind selects a fixed color
+    /// (0), biome grass (1), biome foliage (2), or biome water (3).
+    pub fn set_model_tint(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+        index: u8,
+        kind: u8,
+        rgb: u32,
+        item_rgb: u32,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_model_tint))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the field is size checked and the registration and id are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_model_tint).read())(reg.reg, s(id), index, kind, rgb, item_rgb)
+        })
+    }
+
     /// Set a staged block's material independently of its physical state shapes.
     pub fn set_block_material(
         self,
@@ -1208,6 +1289,26 @@ impl World<'_> {
         }
     }
 
+    /// Whether a loaded position is inside a piece of the named registered structure.
+    pub fn has_named_structure_piece_at(self, pos: Pos, structure: &str) -> Option<bool> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::BlockWorldV1,
+            has_named_structure_piece_at
+        ))?;
+        // SAFETY: the field is present; the world and structure name are borrowed for the call.
+        match unsafe {
+            ((&raw const (*api).has_named_structure_piece_at).read())(
+                self.raw,
+                pos,
+                abi::Str::new(structure.as_bytes()),
+            )
+        } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     /// Apply an ordered batch, resolving neighbor shapes for entries that request it.
     pub fn write_with_neighbor_shapes(self, updates: &[BlockUpdate]) -> usize {
         if !WorldExtension::NeighborShapes.available(self.api) {
@@ -1239,6 +1340,34 @@ impl World<'_> {
         unsafe {
             ((&raw const (*self.api.ptr).write_entity).read())(self.raw, pos, abi::Str::new(nbt))
         }
+    }
+
+    /// Write custom NBT and replace a registered saved-data archive in one durable decision.
+    /// Like set_entity, this replaces the custom fields without comparing an earlier cell read.
+    /// Use from a serial world tick; the caller owns item accounting and must not write the
+    /// archive separately. Its expected image must already be durable.
+    pub fn set_entity_archive(
+        self,
+        pos: Pos,
+        nbt: &[u8],
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: the checked callback borrows the world, NBT and archive descriptor.
+        WorldExtension::ContentEntityArchiveWrite.available(self.api)
+            && unsafe {
+                ((&raw const (*self.api.ptr).write_entity_archive).read())(
+                    self.raw,
+                    pos,
+                    abi::Str::new(nbt),
+                    &archive,
+                )
+            }
     }
 
     pub fn rotate(self, pos: Pos, axis: u8, rpm: f32) -> bool {
@@ -1422,6 +1551,74 @@ impl World<'_> {
             }
     }
 
+    /// Compare a custom entity and a registered saved-data owner in one durable decision.
+    /// The caller accounts for items in both opaque images and must not write the archive again.
+    /// Requires a persisted archive preimage and complete entity NBT.
+    pub fn compare_entity_archive(
+        self,
+        pos: Pos,
+        expected: &EntitySnapshot,
+        replacement: &[u8],
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let cell = abi::ContentEntityEdit {
+            position: pos,
+            state: expected.state,
+            incarnation: expected.incarnation,
+            expected: abi::Str::new(&expected.nbt),
+            replacement: abi::Str::new(replacement),
+        };
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: the checked callback borrows both descriptors and their bytes.
+        WorldExtension::ContentEntityArchiveTransaction.available(self.api)
+            && unsafe {
+                ((&raw const (*self.api.ptr).compare_content_entity_archive).read())(
+                    self.raw, &cell, &archive,
+                )
+            }
+    }
+
+    /// Durably replace a custom cell and a registered saved-data owner together.
+    /// The caller accounts for items and must not write the owner separately.
+    pub fn compare_replace_entity_archive(
+        self,
+        pos: Pos,
+        expected: &EntitySnapshot,
+        destination: u32,
+        replacement: Option<&[u8]>,
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        if expected.state == destination || replacement.is_some_and(<[u8]>::is_empty) {
+            return false;
+        }
+        let cell = abi::OutputCellEdit {
+            position: pos,
+            state: expected.state,
+            incarnation: expected.incarnation,
+            expected: abi::Str::new(&expected.nbt),
+            replacement_state: destination,
+            replacement: abi::Str::new(replacement.unwrap_or_default()),
+        };
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: the checked callback borrows both descriptors and their bytes.
+        WorldExtension::ContentEntityReplacementArchiveTransaction.available(self.api)
+            && unsafe {
+                ((&raw const (*self.api.ptr).compare_replace_content_entity_archive).read())(
+                    self.raw, &cell, &archive,
+                )
+            }
+    }
+
     /// Replace a custom block and entity if the snapshot still matches. Produces no drops.
     pub fn compare_replace_entity(
         self,
@@ -1584,6 +1781,35 @@ impl World<'_> {
             .upto(std::mem::offset_of!(abi::BlockWorldV1, block_solid_render))?;
         // SAFETY: the appended field is size checked and the world is borrowed.
         match unsafe { ((&raw const (*api).block_solid_render).read())(self.raw, pos) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Break the exact state after entity-change and protected-block vetoes.
+    /// None when unavailable; Some(false) when vetoed or the state changed.
+    pub fn break_block_as_entity(
+        self,
+        source: crate::entities::Entity<'_>,
+        pos: Pos,
+        expected: u32,
+        drop: bool,
+    ) -> Option<bool> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::BlockWorldV1,
+            break_block_as_entity
+        ))?;
+        // SAFETY: the appended field is size checked and both handles are borrowed.
+        match unsafe {
+            ((&raw const (*api).break_block_as_entity).read())(
+                self.raw,
+                source.raw(),
+                pos,
+                expected,
+                drop,
+            )
+        } {
             0 => Some(false),
             1 => Some(true),
             _ => None,

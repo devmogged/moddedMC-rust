@@ -13,7 +13,7 @@ use pumpkin_core::entity::player::Player;
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_inventory::{
     native_menu::{MenuInventory, MenuTransfer, NativeMenu, SlotAccess, ValidateMenu},
-    screen_handler::{InventoryPlayer, MenuAction},
+    screen_handler::{InventoryPlayer, MenuAction, ScreenHandler},
 };
 use pumpkin_nbt::Nbt;
 use pumpkin_util::text::TextComponent;
@@ -510,13 +510,7 @@ fn with_open_view(
     call: impl FnOnce(&mut NativeMenu) -> bool,
 ) -> bool {
     let id = (player.world().uuid, kind, inventory);
-    let Some(view) = lock(&INVENTORIES).get(&id).and_then(Weak::upgrade) else {
-        return false;
-    };
-    let Some(inventory) = lock(&view)
-        .as_ref()
-        .map(|inventory| Arc::clone(&inventory.slots))
-    else {
+    let Some(inventory) = legacy_inventory(id) else {
         return false;
     };
     let handler = lock(&player.current_screen_handler).clone();
@@ -525,6 +519,27 @@ fn with_open_view(
         .as_any_mut()
         .downcast_mut::<NativeMenu>()
         .is_some_and(|menu| menu.is_view_of(&inventory) && call(menu))
+}
+
+fn legacy_inventory(id: InventoryId) -> Option<Arc<MenuInventory>> {
+    let view = lock(&INVENTORIES).get(&id).and_then(Weak::upgrade)?;
+    lock(&view)
+        .as_ref()
+        .map(|inventory| Arc::clone(&inventory.slots))
+}
+
+/// Read only the cursor of the exact registered inventory currently on screen.
+fn cursor_for_view(
+    handler: &dyn ScreenHandler,
+    id: InventoryId,
+    legacy: Option<&Arc<MenuInventory>>,
+) -> Option<ItemStack> {
+    let matches = handler
+        .as_any()
+        .downcast_ref::<NativeMenu>()
+        .is_some_and(|menu| legacy.is_some_and(|inventory| menu.is_view_of(inventory)))
+        || managed::is_open_view(handler, id);
+    matches.then(|| lock(&handler.get_behaviour().cursor_stack).clone())
 }
 
 fn open_player<'a>(player: abi::PlayerRef) -> Option<&'a Player> {
@@ -557,16 +572,15 @@ unsafe extern "C" fn cursor(
     let Some(player) = open_player(player) else {
         return false;
     };
-    let mut stack = None;
-    if !with_open_view(player, kind, inventory, |menu| {
-        stack = Some(menu.cursor_stack());
-        true
-    }) {
+    let id = (player.world().uuid, kind, inventory);
+    let legacy = legacy_inventory(id);
+    let handler = lock(&player.current_screen_handler).clone();
+    let Some(stack) = cursor_for_view(&*lock(&handler), id, legacy.as_ref()) else {
         return false;
-    }
-    let Some(stack) = stack.filter(|stack| !stack.is_empty()) else {
-        return true;
     };
+    if stack.is_empty() {
+        return true;
+    }
     let Some(nbt) = stack.to_nbt() else {
         return false;
     };
@@ -723,6 +737,7 @@ mod registration_tests {
             commands: Vec::new(),
             command_trees: Vec::new(),
             on_stopping: None,
+            on_player_join: None,
             content: Vec::new(),
             content_items: Vec::new(),
             content_hooks: crate::content::Hooks::default(),
@@ -743,7 +758,9 @@ mod registration_tests {
             item_explosion_immunity: None,
             item_pickup: None,
             block_pick: None,
+            journaled_block_pick: None,
             disabled_structure_sets: Vec::new(),
+            worldgen_features: Vec::new(),
             loot_pools: None,
             loot_tables: None,
             crafting_finishers: Vec::new(),

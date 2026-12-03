@@ -19,13 +19,28 @@ its runtime mechanic or an optional mod to run.
 | 5 | **Packages, displays and notes.** Packagers and Repackagers, Frogports and Postboxes, Chain Conveyors, Stock Links and Stock Tickers, address filters and Shopping Lists remain. Display Links and Boards, Nixie Tubes, Clipboards, Placards, bells, and lectern controls remain. |
 | 6 | **Equipment and tools.** A sneaking Wrench picks up every wrenchable Create block into the inventory, or removes it in Creative ([issue #65](https://github.com/devmogged/moddedMC-rust/issues/65)). A plain Wrench use rotates them the way IWrenchable and its overrides do. Wooden and Metal Brackets craft, attach to shafts, cogs and straight pipes, and come off with a Wrench. Bracketed fluid pipes hold their axis until the bracket is removed. The attachment persists on stationary blocks and on a moving bearing through restart. Plain Wrench uses swap regular and glass pipes, remove copper casing and rotate individual Item Vault members on vertical faces. Deployer punch mode, Rose Quartz Lamps, Gantry Shafts, contacts, bogeys and girders still need their own wrench behavior. Engineer's Goggles now craft and equip in the head slot; their worn model and tooltip overlay remain, along with Ponder, Extendo Grip, Potato Cannon, Diving Gear and Backtanks, Cardboard armor and sword, Symmetry Wand, Tree Fertilizer, Nugget and Block of Experience, Builder's Tea and the other food items remain. |
 | 7 | **Schematics.** Schematic and Quill, Schematic editing and placement, Schematic Table and Schematicannon remain. Empty Schematics are available as an item. |
-| 8 | **Contraptions and rail upgrades.** Pistons, bearings, pulleys, elevators, seats, assembled train driving, occupied signals and two-stop schedules work in the checked cases. Train Observers detect trains at bound track positions, power redstone, and match mounted item and fluid cargo. The filter and attachment survive restart. A marker shows the bound rail and clears on removal. Observers can watch a segment on a curve. Fluid Tank multiblocks retain fluid through movement and disassembly. Portable Fluid Interfaces have bidirectional pipe transfer, redstone gating and comparator output on the checked bearing. A train now carries fluid between two dock stations and unloads after restart. Rendering the moving liquid surface and Observer Display Link output remain. Double chests and trapped double chests move both inventories together. Upright rotation keeps the pair connected, and a sideways turn can leave two single chests. Mounted chest displays use Minecraft's single and double chest models. Opening chests while mounted remains. Cart Assemblers and minecart contraptions, station editing, schedule conditions, contraption controls and standing-player carrying remain. |
+| 8 | **Contraptions and rail upgrades.** Pistons, bearings, pulleys, elevators, seats, assembled train driving, occupied signals and two-stop schedules work in the checked cases. Train Observers detect trains at bound track positions, power redstone, and match mounted item and fluid cargo. The filter and attachment survive restart. A marker shows the bound rail and clears on removal. Observers can watch a segment on a curve. Fluid Tank multiblocks retain fluid through movement and disassembly. Portable Fluid Interfaces have bidirectional pipe transfer, redstone gating and comparator output on the checked bearing. A train now carries fluid between two dock stations and unloads after restart. Rendering the moving liquid surface and Observer Display Link output remain. Double chests and trapped double chests move both inventories together. Upright rotation keeps the pair connected, and a sideways turn can leave two single chests. Mounted chest displays use Minecraft's single and double chest models. Opening chests while mounted remains. Cart Assemblers and minecart contraptions, station editing, schedule conditions and standing-player carrying remain. |
 
 Sequenced Gearshifts craft and take a five-step program with angle, distance, delay, pulse
 wait and end instructions. Their comparator reads the current step and holds the final
 step while powered. The bot verified the default quarter-turn, signed piston movement,
 five-block gantry and pulley travel, restart while waiting and restart during travel.
 The two shaft halves render independently. Real-client menu and animation checks are pending.
+
+Contraption Controls accept a non-consuming actor filter and switch their disabled state
+with the button or a redstone edge. The filter, mounted actor state and indicator survive
+restart and disassembly. A filtered mounted click restores the selected actor, and an
+unfiltered, powered console prevents a mounted drill from cutting.
+A matching door filter disables automatic doors across a train. A two-carriage bot scenario
+checks both carriages close, stay disabled across restart and reopen when enabled.
+Mounted elevator consoles open a floor list using the surveyed contacts and their saved names.
+A player can select a floor and the platform resumes the call across restart. The scenario also
+checks that a selection sent from outside the released interaction range leaves the call alone.
+Matching Redstone Contacts placed on an assembled column become Elevator Contacts. Added stops
+receive default names and enter the onboard selector. Removing a stop invalidates its pending
+selector action. The scenario adds the stop in Survival after restart. The live survey covers
+the pulley's reachable range while assembled. Column discovery after disassembly, the original
+scroll selector and the onboard floor label remain.
 
 Stone slabs, stairs and walls move on contraptions and retain their stock-client models. Stair corners and wall arms update against their new neighbors on disassembly.
 
@@ -129,7 +144,7 @@ Max Enchanting Cost reads the enchanting table's two bookshelf rings, requires a
 
 Boiler Status reads live tank-controller size, water supply and heat levels from any member of the tank. The fresh/restart board scenario verifies the four-line idle status, separate label and wide pixel sections, heat changes and insufficient-space fallback. Sign bar components and active/passive level formatting are unit-covered; actual client glyphs, localized text and lectern book targets remain pending.
 
-Current Floor reads the last visited elevator contact's short name. The elevator initializes default floor numbers using the release naming rules and broadcasts intermediate and destination floors to all contacts, immediately refreshing attached display links. Fresh/restart scenario verifies a three-floor column, up/down travel and sign output. The elevator's custom floor-name editor and discovery of contacts added to an already assembled column remain separate elevator parity gaps.
+Current Floor reads the last visited elevator contact's short name. The elevator initializes default floor numbers using the release naming rules and broadcasts intermediate and destination floors to all contacts, immediately refreshing attached display links. Fresh/restart scenario verifies a three-floor column, up/down travel and sign output. The elevator's custom floor-name editor remains a separate parity gap.
 
 Entity Name reads the actual stationary seat passenger, not nearby mobs, and uses the host's plain display-name lookup. The fresh/restart Nixie-row scenario verifies a player's name, an empty seat, a named pig, the saved label, a live rename and clearing when the rider is removed. Placing a Display Link against the seat no longer mounts the player. Visible glyphs and localized default mob names remain to verify in a real client.
 
@@ -399,8 +414,16 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   A normally placed Stock Link records its owner; the two-player lock scenario
   verifies owner-only lock controls, stale-cart denial, unmodified stock on
   rejection, working automation while locked, and owner unlock after restart.
-  Remaining work: released GUI visuals, seated entity interaction (#647), keeper
-  hat rendering, generic shared inventory
+  Adjacent populated Blaze Burners project the released logistics hat model:
+  one display per burner regardless of adjacent ticker count, none on empty
+  cages, cleanup on removal and reconstruction after restart.
+  Fresh/restart `create-logistics-keeper-hat.txt` passes (baseline fails all five
+  presence assertions); the generated resource pack contains the hat model,
+  parent and textures. The head follows the stationary burner facing; released
+  head bob, heat-render override, dynamic tracking and lighting are not yet
+  matched. Actual client appearance remains unverified.
+  Remaining work: released GUI visuals, seated entity interaction (#647),
+  generic shared inventory
   identity and comparator success output (#349). Shop checkout is implemented below.
 - Factory/network slice: 48 additional states (398/1,200 logistics states).
   Save-global membership, ownership, locking and promise records; multi-network
@@ -436,6 +459,14 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   display formatting and official-client verification remain separate. Unloaded-peer
   cleanup, crafting UI (live recipe discovery dependency #1017), exact indicator animation
   and exact promise accounting across aliased inventories/unloads remain pending.
+  Factory Gauge satisfaction now plays both released confirmation sounds at
+  their configured volume and pitch, only on a positive-demand false-to-true
+  storage transition after the state commit. Fresh/restart
+  `create-logistics-factory-confirmation.txt` passed on SHA-256
+  `A90CDA1D6972C6E3BF36657B6711A184A3724D1627E1838833E75C485FE4375B`;
+  the baseline failed all four sound assertions while its storage assertions
+  passed. No replay during stable satisfaction or restart; actual audio
+  perception remains a client check.
   The editor now exposes the released promise expiration range (never, 30 seconds,
   1–30 minutes) and force-clearing of exact-filter network and local promises.
   Fresh/restart `create-logistics-factory-promises.txt` passed on SHA-256

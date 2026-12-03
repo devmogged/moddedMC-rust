@@ -3,6 +3,7 @@ package dev.moddedmc.companion.rig;
 import java.lang.ref.WeakReference;
 import java.util.Map;
 import java.util.WeakHashMap;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.util.Mth;
@@ -14,40 +15,74 @@ import org.joml.Quaternionf;
 /** Client-only seat positions; no dependency on GeckoLib for the passenger hooks. */
 public final class RiderSeats {
     private static final Map<Entity, Sample> SAMPLES = new WeakHashMap<>();
-    private static final Map<EntityRenderState, Quaternionf> RIDER_TILTS = new WeakHashMap<>();
+    private static final Map<Entity, Integer> MISSING_FIXED = new WeakHashMap<>();
+    private static final Map<EntityRenderState, Quaternionf> RIDER_ROTATIONS = new WeakHashMap<>();
+    private static final boolean HAS_GECKOLIB = FabricLoader.getInstance().isModLoaded("geckolib");
 
     private RiderSeats() {}
 
-    record Anchor(Vec3 local, Vec3 up, int tick, int maxAge) {}
+    record Anchor(Vec3 local, Vec3 visual, Vec3 up, Quaternionf rotation, int tick, int maxAge) {}
 
-    private record Sample(WeakReference<Entity> mount, WeakReference<ItemDisplay> display, Anchor[] anchors) {}
+    private record Sample(WeakReference<Entity> mount, WeakReference<ItemDisplay> display, Anchor[] anchors,
+                          int tick, float delta, boolean fixed) {}
 
     static synchronized void clear() {
         SAMPLES.clear();
-        RIDER_TILTS.clear();
+        MISSING_FIXED.clear();
+        RIDER_ROTATIONS.clear();
     }
 
     static Anchor anchor(Entity mount, float delta, Vec3 world, int maxAge) {
-        return anchor(mount, delta, world, new Vec3(0, 1, 0), maxAge);
+        return anchor(mount, delta, world, world, new Vec3(0, 1, 0), null, maxAge);
     }
 
-    static Anchor anchor(Entity mount, float delta, Vec3 world, Vec3 up, int maxAge) {
-        float yaw = Mth.rotLerp(delta, mount.yRotO, mount.getYRot());
-        return new Anchor(toLocal(world.subtract(mount.getPosition(delta)), yaw),
-                toLocal(up, yaw), mount.tickCount, maxAge);
+    static Anchor anchor(Entity mount, float delta, Vec3 logical, Vec3 visual, Vec3 up,
+                         Quaternionf rotation, int maxAge) {
+        float yaw = mount.getYRot(delta);
+        Vec3 origin = mount.getPosition(delta);
+        return new Anchor(toLocal(logical.subtract(origin), yaw), toLocal(visual.subtract(origin), yaw),
+                toLocal(up, yaw), rotation == null ? null : rotateWithYaw(rotation, -yaw), mount.tickCount, maxAge);
     }
 
-    static synchronized void sample(ItemDisplay display, Entity mount, Anchor[] anchors) {
-        SAMPLES.put(mount, new Sample(new WeakReference<>(mount), new WeakReference<>(display), anchors));
+    static synchronized void sample(ItemDisplay display, Entity mount, float delta, boolean fixed, Anchor[] anchors) {
+        SAMPLES.put(mount, new Sample(new WeakReference<>(mount), new WeakReference<>(display), anchors,
+                mount.tickCount, delta, fixed));
     }
 
-    /** Reapply the sampled offset to the mount's current position and yaw, as Java does. */
+    static boolean matches(ItemDisplay display, Entity mount) {
+        var item = display.itemRenderState();
+        if (item == null) return false;
+        var data = item.itemStack().get(DataComponents.CUSTOM_DATA);
+        return data != null && data.copyTag().getIntOr("moddedmc:rig_mount", -1) == mount.getId();
+    }
+
+    public static synchronized void prepare(Entity mount, Entity rider, float delta) {
+        if (!HAS_GECKOLIB || mount == null || rider.getVehicle() != mount) return;
+        var sample = SAMPLES.get(mount);
+        var previous = sample == null || sample.mount().get() != mount ? null : sample.display().get();
+        if (previous != null && !previous.isRemoved() && matches(previous, mount)
+                && sample.fixed() && sample.tick() == mount.tickCount && sample.delta() == delta) return;
+        var missed = MISSING_FIXED.get(mount);
+        if (missed != null && missed == mount.tickCount) return;
+        if (DisplayRigs.prepareRiderSeats(mount, previous, delta)) {
+            MISSING_FIXED.remove(mount);
+        } else {
+            MISSING_FIXED.put(mount, mount.tickCount);
+        }
+    }
+
+    /** Reapply the most recent logical locator to the mount's current position and yaw. */
     public static synchronized Vec3 position(Entity mount, Entity rider, float delta) {
-        return position(mount, rider, delta, 0);
+        var anchor = findAnchor(mount, rider);
+        return anchor == null ? null : position(mount, delta, anchor.local());
     }
 
     public static synchronized Vec3 eyePosition(Entity mount, Entity rider, float delta) {
-        return position(mount, rider, delta, rider.getEyeHeight());
+        var anchor = findAnchor(mount, rider);
+        if (anchor == null) return null;
+        var rig = cameraRig(mount, rider, delta);
+        if (rig != null && rig.species().equals("nulljaw")) return null;
+        return position(mount, delta, anchor.visual().add(anchor.up().scale(rider.getEyeHeight())));
     }
 
     public record CameraRig(String species, String clip, double bank, Vec3 up, int diveHold, boolean beaming) {}
@@ -87,37 +122,49 @@ public final class RiderSeats {
                 tag.getBooleanOr("moddedmc:rig_beaming", false));
     }
 
-    /** Pitch and roll follow the sampled seat, while vanilla retains the rider's yaw. */
-    public static synchronized void updateRiderTilt(Entity rider, EntityRenderState state, float delta) {
-        RIDER_TILTS.remove(state);
-        var rig = cameraRig(rider.getVehicle(), rider, delta);
-        if (rig == null || rig.up() == null) return;
-        Vec3 up = rig.up().normalize();
-        if (up.lengthSqr() < .9) return;
-        RIDER_TILTS.put(state, new Quaternionf().rotationTo(0, 1, 0,
-                (float)up.x, (float)up.y, (float)up.z));
+    public static synchronized Vec3 renderPosition(Entity rider, EntityRenderState state, float delta) {
+        RIDER_ROTATIONS.remove(state);
+        Entity mount = rider.getVehicle();
+        prepare(mount, rider, delta);
+        var anchor = findAnchor(mount, rider);
+        if (anchor == null) return null;
+
+        float yaw = mount.getYRot(delta);
+        if (anchor.rotation() != null) {
+            RIDER_ROTATIONS.put(state, rotateWithYaw(anchor.rotation(), yaw));
+        } else {
+            Vec3 up = toWorld(anchor.up(), yaw).normalize();
+            if (up.lengthSqr() >= .9) {
+                RIDER_ROTATIONS.put(state, new Quaternionf().rotationTo(0, 1, 0,
+                        (float) up.x, (float) up.y, (float) up.z));
+            }
+        }
+        return position(mount, delta, anchor.visual());
     }
 
-    public static synchronized Quaternionf riderTilt(EntityRenderState state) {
-        return RIDER_TILTS.get(state);
+    public static synchronized Quaternionf riderRotation(EntityRenderState state) {
+        return RIDER_ROTATIONS.get(state);
     }
 
-    private static Vec3 position(Entity mount, Entity rider, float delta, float eyeHeight) {
+    private static Anchor findAnchor(Entity mount, Entity rider) {
         if (mount == null || rider.getVehicle() != mount) return null;
         var sample = SAMPLES.get(mount);
         if (sample == null || sample.mount().get() != mount) return null;
         var display = sample.display().get();
-        if (display == null || display.isRemoved() || display.level() != mount.level()) return null;
-        var item = display.itemRenderState();
-        if (item == null) return null;
-        var data = item.itemStack().get(DataComponents.CUSTOM_DATA);
-        if (data == null || data.copyTag().getIntOr("moddedmc:rig_mount", -1) != mount.getId()) return null;
+        if (display == null || display.isRemoved() || display.level() != mount.level()
+                || !matches(display, mount)) return null;
         int index = mount.getPassengers().indexOf(rider);
         if (index < 0 || index >= sample.anchors().length) return null;
         var anchor = sample.anchors()[index];
-        if (anchor == null || !fresh(anchor.tick(), mount.tickCount, anchor.maxAge())) return null;
-        return mount.getPosition(delta).add(toWorld(anchor.local().add(anchor.up().scale(eyeHeight)),
-                Mth.rotLerp(delta, mount.yRotO, mount.getYRot())));
+        return anchor != null && fresh(anchor.tick(), mount.tickCount, anchor.maxAge()) ? anchor : null;
+    }
+
+    private static Vec3 position(Entity mount, float delta, Vec3 local) {
+        return mount.getPosition(delta).add(toWorld(local, mount.getYRot(delta)));
+    }
+
+    static Quaternionf rotateWithYaw(Quaternionf rotation, float yaw) {
+        return new Quaternionf().rotationY((float) Math.toRadians(-yaw)).mul(rotation);
     }
 
     static boolean fresh(int sampled, int now, int maxAge) {

@@ -6,6 +6,39 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ArcFramesTest {
     @Test
+    void expandingImpactUsesLinearRadiusAndQuadraticOpacity() {
+        float[] ages = {0, 4, 8, 12, 15.5f, 16};
+        float[] radii = {6.4f, 14, 21.6f, 29.2f, 35.85f, 36.8f};
+        float[] alphas = {1, 0.9375f, 0.75f, 0.4375f, 0.0615234375f, 0};
+        for (int i = 0; i < ages.length; i++) {
+            float progress = ages[i] / 16;
+            assertEquals(radii[i], ArcFrames.expandingRadius(6.4f, 36.8f, progress), 1e-5);
+            assertEquals(alphas[i], ArcFrames.quadraticOpacity(progress), 1e-6);
+        }
+        assertEquals(7.56f, ArcFrames.expandingRadius(2.24f, 12.88f, 0.5f), 1e-5);
+    }
+
+    @Test
+    void fissureGrowsFromSeventyTwoPercentInFiveTicks() {
+        assertEquals(6.48f, ArcFrames.decalWindow(9, 140, 0).size(), 1e-5);
+        assertEquals(7.74f, ArcFrames.decalWindow(9, 140, 2.5f).size(), 1e-5);
+        assertEquals(9, ArcFrames.decalWindow(9, 140, 5).size(), 1e-5);
+        assertEquals(9, ArcFrames.decalWindow(9, 140, 130).size(), 1e-5);
+        assertEquals(0.5f, ArcFrames.decalWindow(0.1f, 140, 5).size(), 1e-6);
+    }
+
+    @Test
+    void fissureFadesOnlyInFinalEighteenPercentAndExpires() {
+        assertEquals(1, ArcFrames.decalWindow(9, 140, 0).alpha(), 1e-6);
+        assertEquals(1, ArcFrames.decalWindow(9, 140, 114.8f).alpha(), 1e-6);
+        assertEquals(0.5f, ArcFrames.decalWindow(9, 140, 127.4f).alpha(), 1e-6);
+        assertNotNull(ArcFrames.decalWindow(9, 140, 139.99f));
+        assertNull(ArcFrames.decalWindow(9, 140, 140));
+        assertNull(ArcFrames.decalWindow(9, 1, 1));
+        assertNull(ArcFrames.decalWindow(9, 0, 0));
+    }
+
+    @Test
     void beamTilesFadeAtSeamsAndReachFullOpacityInside() {
         assertEquals(0, ArcFrames.edgeFade(0, 0.28f), 1e-6);
         assertEquals(0, ArcFrames.edgeFade(1, 0.28f), 1e-6);

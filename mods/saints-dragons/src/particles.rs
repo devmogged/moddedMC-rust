@@ -161,15 +161,7 @@ pub fn rend(world: World<'_>, mob: Entity<'_>, view: EntityView, age: i32, direc
         _ => None,
     };
     if age == 1 {
-        // shortcut: the expanding/fading impact ring is approximated by a flat display.
-        crate::vfx::burst(
-            world,
-            [x, body.min[1] + 0.12, z],
-            1.61,
-            "shared/rings/impact_ring/impact_ring",
-            4,
-            true,
-        );
+        crate::vfx::impact_ring(world, [x, body.min[1], z], 0.35);
     }
     if let Some((count, radius_scale, speed)) = burst
         && !matches!(
@@ -405,14 +397,7 @@ fn rend_trail_accepts_waterlogged_blocks_and_ignores_liquid_and_air() {
 /// RaevyxDiveImpactAbility.spawnGroundDust: radial dust with released speed/count.
 pub fn dive_impact(world: World<'_>, at: [f64; 3], power: f64, yaw: f32) {
     crate::vfx::ground_crack(world, at, yaw);
-    crate::vfx::burst(
-        world,
-        [at[0], at[1] + 0.08, at[2]],
-        (2.0 + power * 2.0) as f32,
-        "shared/rings/impact_ring/impact_ring",
-        4,
-        true,
-    );
+    crate::vfx::impact_ring(world, at, (0.8 + power * 0.55) as f32);
     let Some(effects) = EFFECTS.get() else { return };
     let count = dive_dust_count(power);
     let speed = 0.18 + power * 0.22;
@@ -529,28 +514,31 @@ pub fn stegonaut_slam(world: World<'_>, origin: [f64; 3], ground_y: f64, second:
     }
 }
 
-/// AtroxiiaHelheimQuakeAbility.performQuakeImpact: snowflakes approximate the custom ice burst.
+/// AtroxiiaHelheimQuakeAbility.performQuakeImpact: one forced ice burst.
+fn quake_particle(position: [f64; 3], min_y: f64) -> ([f64; 3], [f64; 3], f32, u32, f32) {
+    (
+        [position[0], min_y + 0.12, position[2]],
+        [0.0; 3],
+        0.0,
+        0,
+        256.0,
+    )
+}
+
 pub fn quake(world: World<'_>, mob: Entity<'_>, age: i64) {
     if !matches!(age, 18 | 36) {
         return;
     }
-    if let (Some(effects), Some(view)) = (EFFECTS.get(), mob.view()) {
-        let [x, y, z] = view.position;
-        crate::vfx::burst(
+    if let (Some(effects), Some(view), Some(body)) = (EFFECTS.get(), mob.view(), mob.body()) {
+        let (position, spread, speed, count, radius) = quake_particle(view.position, body.min[1]);
+        effects.custom_particles(
             world,
-            [x, y + 0.12, z],
-            3.0,
-            "shared/ice/ice_burst/ice_burst",
-            14,
-            false,
-        );
-        effects.particles(
-            world,
-            "minecraft:snowflake",
-            [x, y + 0.12, z],
-            [2.0, 0.25, 2.0],
-            0.3,
-            32,
+            "saintsdragons:atroxiia_ice_burst",
+            position,
+            spread,
+            speed,
+            count,
+            radius,
         );
     }
 }
@@ -558,6 +546,18 @@ pub fn quake(world: World<'_>, mob: Entity<'_>, age: i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quake_uses_java_forced_particle_parameters() {
+        let (position, spread, speed, count, radius) = quake_particle([7.0, 81.0, -2.0], 80.0);
+        for (actual, expected) in position.into_iter().zip([7.0, 80.12, -2.0]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+        assert!(spread.iter().all(|value| value.abs() < 1e-9));
+        assert!(speed.abs() < f32::EPSILON);
+        assert_eq!(count, 0);
+        assert!((radius - 256.0).abs() < f32::EPSILON);
+    }
 
     #[test]
     fn dive_dust_scales_with_impact_power() {

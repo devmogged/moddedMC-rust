@@ -1049,3 +1049,188 @@ Additions SHA-256 636BFF09FFEC4E5E1DEA8800056FA61C710A90EEA209D1C5F979B8C1AD8A2F
 Log `run/ca-arm-burner-v2/scenario.log`. No new states (378/400).
 Arbitrary item-fluid capability drain/replacement remains #406; stock-client
 point highlighting and claw motion remain visual checks.
+
+The arm regression also passed v3 with Create's bidirectional arm integration
+(#1041) and shared server `2b78066c1a3b`; Create SHA-256
+`F317E34EC9FABC2D781F0671EA6B7407D68820BA6ABC7D700D85A8E95EED391F`,
+Additions SHA-256 `7C76B88545EF86BCF02A24C8BA200EFD209A5804CF5A0B0A743929DA0A8B1DF4`.
+Log `run/ca-arm-burner-v3/scenario.log`. Final workspace gate passed at
+`1e58aa50d`, merged #1056 (`37d687c4`). The native extra liquid burner block
+item is tracked by #1042; released `asItem()` aliases Create's ordinary blaze
+burner, and there is no released standalone burner item definition.
+
+Current data inventory: comparing every released data path directly with
+`mods/createaddition/resources` gives 136/154 recipe files, 62/62 tags,
+20/20 loot tables and 25/26 recipe advancements. Missing recipes are 7
+Immersive Engineering, 1 JEED, 2 Mekanism, 7 Tinkers' Construct and 1
+ComputerCraft-conditioned Digital Adapter. The sole missing advancement
+is the same Digital Adapter recipe. All 53 released common configuration
+keys are represented in the startup TOML; ClientConfig and ServerConfig
+are empty in the source. These are source/data coverage counts only;
+runtime and real-client acceptance are tracked independently.
+
+Tagged solid-fuel crafting remainders: the exact 1.7.2 `tryInsert` bytecode
+calls `ItemStack.hasCraftingRemainingItem` and `getCraftingRemainingItem`
+after successful fuel acceptance, independently of whether a furnace burn
+time or legacy Create tag supplied the recipe. Previously hand-fed tagged
+non-furnace fuel lost this remainder. Share the fuel lookup and crafting
+remainder API between hand and arm, retaining their distinct overflow rules.
+Test-only tags designate water bucket as special fuel and milk bucket as
+regular fuel (neither is a production liquid-burning recipe). Baseline
+`ca-burner-remainders-baseline` reproduced both heat changes but returned air
+instead of the bucket. Corrected fresh/restart `ca-burner-remainders-v1`
+returned exactly one bucket for each and persisted fuel levels 2/1 and the
+bucket after restart. The ordinary hand-fueling regression also passed.
+Source `d70f7234b`, shared server `2f2200d8af27`, port 25610, seed 20261126.
+Create SHA-256 `029E2B5EDC842E975FDC9841F9D7630309D3AF81118424B7E367AB4E5590390D`;
+Additions SHA-256 `F2EA4BCC4DBB142A743859676A4EBF99C91B35E90ECF8CCD279C2A382B229C91`.
+Logs `run/ca-burner-remainders-baseline/scenario.log`,
+`run/ca-burner-remainders-v1/scenario.log` and
+`run/ca-burner-remainders-manual-regression/scenario.log`. Full workspace gate
+passed before packaging. No new states.
+
+The arm regression on those same packages passed as well, including exact
+residual stack components, reload of the special tag and lava bucket return
+across two restarts (`run/ca-burner-remainders-arm-regression/scenario.log`).
+
+Release loot execution: `ws4-createaddition-release-loot.txt` passed all 20
+released block loot tables through `loot give ... mine` with a diamond
+pickaxe. The 17 ordinary self-drops each yielded exactly one, both cake
+tables yielded zero, and the liquid burner yielded exactly one Create
+blaze burner and one straw, never itself. All 19 positive item identities
+and the three negative checks persisted across restart. Same packages and
+server as the tagged fuel regression; log `run/ca-release-loot-v1/scenario.log`.
+This tests registered loot execution and inventory persistence, not actual
+mining duration, explosion probability or every tool enchantment.
+
+Ordinary recipe acceptance: `ws4-createaddition-ordinary-crafting.txt`
+passed every unconditional released ordinary crafting recipe (14 shaped,
+10 shapeless), using actual survival crafting-table clicks rather than
+granting the output. Exact output counts and consumption of each ingredient
+were checked, with the last output in each group of six retained across four
+restarts. The Immersive Engineering fabric sail and ComputerCraft digital
+adapter recipes are dependency-gated exclusions. The test uses representative
+registered ingredients for tag slots, not every possible member of each tag.
+Same Create/Additions packages and shared server as the preceding loot test;
+log `run/ca-ordinary-crafting-v1/scenario.log`. No new states.
+
+Standalone Tesla charging acceptance: all 52 unconditional released recipes
+passed simultaneously on separate depots/coils: 18 Create roof deoxidations,
+27 vanilla copper deoxidations, six electrum conversions and Channeling I.
+Each coil was seeded with exactly the released FE cost; each returned one
+correct output and zero remaining energy, including the enchanted book's
+stored enchantment. All output IDs/counts, energy balances and the book
+enchantment persisted across restart. The fixture increases only coil
+capacity to 1000000 FE to admit the released expensive recipes; rates are
+unchanged. The conditional AE2 certus recipe is not exercised. Same packages
+and shared server as the preceding loot test; log
+`run/ca-all-charging-v1/scenario.log`. This checks cost, result and persistence,
+not exact processing latency or graphical feedback. No new states.
+
+Remaining ordinary Create processing: `ws4-createaddition-processing-recipes.txt`
+passed on the same packages and shared server. Native presses produced one
+electrum sheet and one zinc sheet from their ingots; the basin press consumed
+one egg, two sugar and one dough for one cake base. A driven mixer consumed
+cobblestone, cinder flour and exactly 25 mB from a seeded 50 mB lava tank
+to produce one netherrack. All four outputs and the residual 25 mB persisted
+on restart. Log `run/ca-processing-recipes-v1/scenario.log`.
+The lava fixture tests recipe execution rather than fluid acquisition.
+No production changes or new states.
+
+Crushing override variants: fresh/restart
+`ws4-createaddition-crushing-variants.txt` passed three independent native
+crusher stations, each with a blocked depot and 64 inputs: raw ochrum,
+cut ochrum (recycling tag), and cut tuff (recycling tag). The observed
+electrum nugget counts were 12, 13 and 7 respectively. Both ochrum
+stations also produced raw crushed gold and gold nuggets; the cut tuff
+station produced flint and gold, copper, zinc and iron nuggets. The
+complete observed inventories were identical after restart. Same previously
+packaged Create/Additions artifacts and server as the release-loot test;
+log `run/ca-crushing-variants-v1/scenario.log`, port 25610, seed 20261126.
+Together with the earlier diamond and tuff scenario this samples all five
+active crushing recipes. These samples establish output identities and
+restart retention, not probability distributions or Java-oracle parity.
+No production changes or new states.
+
+Redstone relay energy acceptance: fresh `ws4-createaddition-relay.txt`
+verified a finite 5000 FE alternator, two independent wire networks, a
+north-facing horizontal relay with separate input/output ports, and a Tesla
+sink. The wrong-side north redstone block left the relay off and the sink
+at zero, including after restart. East-side power enabled transfer of all
+5000 FE, leaving the producer and both network buffers empty. A second
+restart preserved the powered relay, both connections and sink energy;
+removing power switched the relay off without changing that balance.
+V1 failed three empty-sink checks because an untouched coil lacks the saved
+energy field; v2 seeded zero explicitly and passed. V3 passed again with
+fresh gated dev packages from `7ea35afb4`, shared server
+`254d7c75c032`, port 25610, seed 20261126.
+Create SHA-256 `51852D304380E47B2070FE3603CBF75EDF081F8C23167EEF0DE0CE6852928E08`;
+Additions SHA-256 `741F4832D6C842D42A04A32C374920B76D8A999A27BB86A002C13BD134199F42`.
+Logs `run/ca-relay-v{1,2,3}/scenario.log`. The additional wall-mounted
+`ws4-createaddition-relay-wall.txt` scenario passed on the same fresh
+artifacts: east-side power was ignored, power above delivered exactly
+5000 FE with empty source/buffers, and power below remained effective
+after restart. Both links and the sink balance persisted. Log
+`run/ca-relay-wall-v1/scenario.log`. Full workspace gate passed before
+packaging. No new states; exact two-tick timing, unloaded relay verification
+and real-client presentation are not established by these scenarios.
+
+Original Java relay oracle: the same console fixture
+`tests/oracle/createaddition-relay.txt` passed all eight settled-state
+probes on the original Create 6.0.10 and Additions 1.7.2 Java server
+(Minecraft 1.21.1, NeoForge 21.1.248, Java 21.0.5), and on the native
+26.3 server with the preceding fresh packages and shared server
+`254d7c75c032`. Both froze and stepped four ticks per transition.
+Horizontal and wall-mounted direction gating and settled powered state
+agree. This is a console comparison, not a full harness run or a
+tick-exact latency/FE/visual comparison. The existing shared NeoForge
+21.1.219 oracle rejected Additions because it requires 21.1.248 or newer;
+the corrected installation is isolated under ignored cache.
+Installer SHA-1 `E818014B2EF9CDAA76DC9FEDDDAF17F46ADE8FCE`;
+Create release SHA-1 `0E97E49837BED766E6F28A4C95B04885D6ACC353`;
+Additions release SHA-512 as recorded above.
+Logs `run/ca-oracle-relay-v2/scenario.log` and
+`run/ca-native-relay-probe-v1/scenario.log`. No runtime changes.
+
+Relay scheduled transitions: the exact 1.7.2 bytecode schedules a two-tick
+neighbor update and turns an unpowered relay on unconditionally when that
+scheduled tick fires. Native v1 differed at four of eight timing probes:
+content callbacks continued during freeze, and a short pulse cancelled the
+pending transition. Use the persisted world game clock, schedule only on
+neighbor changes or new placement, retain the first pending deadline, and
+store it in the saved wire graph across unload/restart. The original Java
+server and rebuilt native server pass the same strict
+`tests/oracle/createaddition-relay-timing.txt`: frozen waits, rising/falling
+edge after two stepped ticks, one-tick pulse latch and neighbor-triggered
+reset. Both also pass `tests/oracle/createaddition-relay-restart.txt`:
+a pending rising edge with its input already removed fires after restart
+and stays powered. Unit tests cover the transition truth table and saved
+deadline retention/removal. General host simulation during freeze is
+tracked separately by #1104; this change corrects relay state transitions
+only, not tick-exact FE graph timing or client rendering.
+Native artifacts from base `ca125a35d`, server `254d7c75c032`, port 25610,
+seed 20261126. Create SHA-256
+`9653CB57AF0994D752B0959ABB518131868A3F8187F4234DE1DA49F87157403B`;
+Additions SHA-256
+`26AAB9E25AB8A3553CF1DCA52BA0B40826B6AF450D53FA34418DB5298E29C2FC`.
+Logs `run/ca-oracle-relay-timing-v2/scenario.log`,
+`run/ca-native-relay-timing-v3/scenario.log`,
+`run/ca-oracle-relay-restart-v1/scenario.log` and
+`run/ca-native-relay-restart-v1/scenario.log`. Both ordinary horizontal
+and wall-mounted energy regressions passed on these same artifacts:
+5000 FE delivered, empty producer/buffers and two restarts per fixture.
+Logs `run/ca-relay-v4/scenario.log` and
+`run/ca-relay-wall-v2/scenario.log`. Full workspace gate passed before
+packaging. No new states.
+
+Original Java loot oracle: `tests/oracle/createaddition-loot.txt` passes
+the same frozen-console fixture on NeoForge 21.1.248 / Create 6.0.10 /
+Additions 1.7.2 and native 26.3. All 20 block loot tables execute with a
+diamond pickaxe: 17 self-drops each produce exactly one matching item
+entity, two cakes produce none, and the liquid burner produces exactly
+two distinct entities (one Create blaze burner and one straw).
+The native artifact hashes are those of the relay scheduler above, with
+shared server `254d7c75c032`. Logs `run/ca-oracle-loot-v1/scenario.log`
+and `run/ca-native-loot-v1/scenario.log`. This checks released loot
+identity and count, not mining duration or every tool/enchantment.
+Earlier native fresh/restart inventory acceptance remains recorded above.

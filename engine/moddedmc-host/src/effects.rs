@@ -999,6 +999,49 @@ unsafe extern "C" fn particles_with_options(
     true
 }
 
+unsafe extern "C" fn custom_particles(
+    raw: WorldRef,
+    particle: Str,
+    position: abi::Vec3,
+    spread: abi::Vec3,
+    speed: f32,
+    count: u32,
+    radius: f32,
+) -> bool {
+    // SAFETY: the world and particle id are borrowed for this call.
+    let (Some(world), name) = (unsafe { world(raw) }, unsafe { particle.str() }) else {
+        return false;
+    };
+    let (Some(at), Some(spread)) = (finite(position), particle_spread(spread)) else {
+        return false;
+    };
+    if !crate::content_pack::valid_model(name)
+        || !name.contains(':')
+        || name.len() > 256
+        || !speed.is_finite()
+        || !radius.is_finite()
+        || !(0.0..=512.0).contains(&radius)
+        || count > 4096
+    {
+        return false;
+    }
+    let Ok(payload) = serde_json::to_vec(&serde_json::json!({
+        "particle": name, "position": position.0,
+        "spread": [spread.x, spread.y, spread.z], "speed": speed, "count": count
+    })) else {
+        return false;
+    };
+    let packet = CCustomPayload::new("moddedmc:custom_particles", &payload);
+    let radius_sq = f64::from(radius).powi(2);
+    for player in world.players.load().iter() {
+        let pos = player.position();
+        if (pos.x - at.x).powi(2) + (pos.y - at.y).powi(2) + (pos.z - at.z).powi(2) <= radius_sq {
+            player.try_send_client_packet(&packet);
+        }
+    }
+    true
+}
+
 unsafe extern "C" fn active_effects(raw: abi::EntityRef, out: abi::Sink) -> bool {
     use pumpkin_data::effect::MobEffectCategory;
     // SAFETY: entity and sink are borrowed for this call.
@@ -1579,6 +1622,30 @@ unsafe extern "C" fn ignite_at(raw: WorldRef, pos: abi::Pos, volume: f32) -> boo
     )
 }
 
+unsafe extern "C" fn spawn_visual_lightning(raw: WorldRef, position: abi::Vec3) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(crate::content::shared) else {
+        return false;
+    };
+    let Some(position) = finite(position) else {
+        return false;
+    };
+    let lightning = pumpkin_core::entity::r#type::from_type(
+        &pumpkin_data::entity::EntityType::LIGHTNING_BOLT,
+        position,
+        &world,
+        Uuid::new_v4(),
+    );
+    let Some(bolt) = lightning
+        .cast_any()
+        .downcast_ref::<pumpkin_core::entity::lightning::LightningBoltEntity>()
+    else {
+        return false;
+    };
+    bolt.set_visual_only(true);
+    world.spawn_entity(lightning)
+}
+
 pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     size: size_of::<abi::EffectsV1>(),
     play_sound,
@@ -1622,6 +1689,8 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     ignite_at,
     absorb_experience_orb,
     custom_explosion_with_fire,
+    spawn_visual_lightning,
+    custom_particles,
 };
 
 #[cfg(test)]

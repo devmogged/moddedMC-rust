@@ -53,7 +53,15 @@ pub struct Catalog {
 
 type CatalogFiles = (Vec<u8>, HashMap<String, Bytes>);
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash, serde::Serialize)]
+pub struct ModelTint {
+    pub kind: u8,
+    pub rgb: u32,
+    pub item_rgb: u32,
+}
+
 pub struct BlockAssets {
+    pub model_tints: BTreeMap<u8, ModelTint>,
     pub id: String,
     pub item_model: String,
     pub states: Vec<StateAssets>,
@@ -189,6 +197,7 @@ pub fn hex(bytes: &[u8]) -> String {
     result
 }
 
+#[allow(clippy::too_many_lines)]
 fn build_pack(
     mut pack: Pack,
     blocks: &[BlockAssets],
@@ -215,9 +224,10 @@ fn build_pack(
         let Some((namespace, path)) = block.id.split_once(':') else {
             continue;
         };
-        pack.item(
+        pack.tinted_item(
             &format!("assets/{namespace}/items/{path}.json"),
             &block.item_model,
+            &block.model_tints,
         )?;
         if let Some(first) = block.states.first().filter(|assets| assets.wall.is_some()) {
             let id = pack.wall_item(namespace, path, &first.model)?;
@@ -281,6 +291,7 @@ fn build_pack(
             }
         }
     }
+    pack.model_tint_catalog(blocks)?;
     pack.scaffolding_catalog(blocks)?;
     pack.beacon_colors(blocks)?;
     pack.trapdoor_catalog(blocks)?;
@@ -787,6 +798,7 @@ impl Pack {
             self.display_parts(namespace)?;
             self.screen_layouts(namespace)?;
             self.armor_assets(namespace)?;
+            self.custom_particle_assets(namespace)?;
             let path = format!("assets/{namespace}/moddedmc/creative.json");
             let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file))
             else {
@@ -996,6 +1008,54 @@ impl Pack {
         Ok(())
     }
 
+    /// Include the registered particle definitions and every sprite they reference.
+    fn custom_particle_assets(&mut self, namespace: &str) -> io::Result<()> {
+        let catalog = format!("assets/{namespace}/moddedmc/particles.json");
+        let Some(bytes) = self.read_asset(namespace, &catalog) else {
+            return Ok(());
+        };
+        let Ok(mut profiles) = serde_json::from_slice::<BTreeMap<String, Value>>(&bytes) else {
+            return Ok(());
+        };
+        profiles.retain(|name, _| {
+            if !valid_model(&format!("{namespace}:{name}")) {
+                return false;
+            }
+            let path = format!("assets/{namespace}/particles/{name}.json");
+            let Some(definition) = self.read_asset(namespace, &path) else {
+                return false;
+            };
+            let Ok(data) = serde_json::from_slice::<Value>(&definition) else {
+                return false;
+            };
+            let Some(textures) = data.get("textures").and_then(Value::as_array) else {
+                return false;
+            };
+            if textures.is_empty() || textures.len() > 256 {
+                return false;
+            }
+            let mut sprites = Vec::new();
+            for texture in textures {
+                let Some(id) = texture.as_str().filter(|id| valid_model(id)) else {
+                    return false;
+                };
+                let (source, sprite) = id.split_once(':').unwrap_or((namespace, id));
+                let key = format!("assets/{source}/textures/particle/{sprite}.png");
+                let Some(bytes) = self.read_asset(source, &key) else {
+                    return false;
+                };
+                sprites.push((key, bytes));
+            }
+            self.files.extend(sprites);
+            self.files.insert(path, definition);
+            true
+        });
+        if !profiles.is_empty() {
+            self.files.insert(catalog, serde_json::to_vec(&profiles)?);
+        }
+        Ok(())
+    }
+
     /// Client-side sound controls are shipped data, independent of custom audio assets.
     fn sound_volume_catalog(&mut self, namespace: &str) {
         let path = format!("assets/{namespace}/moddedmc/sound_volumes.json");
@@ -1111,6 +1171,50 @@ impl Pack {
             }
         }
         Ok(())
+    }
+
+    fn model_tint_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+        let mut catalog = BTreeMap::new();
+        for assets in blocks
+            .iter()
+            .filter(|assets| !assets.model_tints.is_empty())
+        {
+            let Some(block) = Block::from_name(&assets.id) else {
+                continue;
+            };
+            for state in block.states {
+                catalog.insert(state.id.vanilla_view().as_u16(), &assets.model_tints);
+            }
+        }
+        if !catalog.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/model_tints.json",
+                &serde_json::to_value(catalog)?,
+            )?;
+        }
+        Ok(())
+    }
+
+    fn tinted_item(
+        &mut self,
+        path: &str,
+        id: &str,
+        tints: &BTreeMap<u8, ModelTint>,
+    ) -> io::Result<()> {
+        let Some((&last, _)) = tints.last_key_value() else {
+            return self.item(path, id);
+        };
+        let colors: Vec<_> = (0..=last)
+            .map(|index| {
+                let color = tints.get(&index).map_or(0xFF_FFFF, |tint| tint.item_rgb);
+                json!({"type": "minecraft:constant", "value": color})
+            })
+            .collect();
+        let model = self.model(id);
+        self.json(
+            path,
+            &json!({"model": {"type": "minecraft:model", "model": model, "tints": colors}}),
+        )
     }
 
     fn item(&mut self, path: &str, id: &str) -> io::Result<()> {

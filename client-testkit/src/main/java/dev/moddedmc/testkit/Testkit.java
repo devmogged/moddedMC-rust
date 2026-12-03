@@ -1,0 +1,668 @@
+package dev.moddedmc.testkit;
+
+import com.google.gson.*;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.*;
+import net.minecraft.client.gui.screens.*;
+import net.minecraft.client.gui.screens.inventory.*;
+import net.minecraft.client.multiplayer.*;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.util.RandomSource;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.Slot;
+import dev.moddedmc.testkit.mixin.ContainerScreenAccess;
+import net.minecraft.world.phys.Vec3;
+import java.io.IOException;
+import javax.imageio.ImageIO;
+import java.nio.file.*;
+import java.util.*;
+
+/** One long-lived Fabric gametest; its own thread drives only Fabric's in-client input. */
+public final class Testkit implements FabricClientGameTest {
+    private static final List<String> CAPABILITIES = List.of("hello", "ping", "join",
+        "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
+        "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "open_screen",
+        "close_screen", "read_screen", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model",
+        "wait_resource_pack", "assert_sound", "assert_particle", "frame_stats",
+        "assert_renderer", "assert_render_state_changes", "assert_no_render_errors",
+        "jvm_stats", "log_tail", "shutdown");
+    private ClientGameTestContext ctx;
+    private Path runDir;
+    private long previousCommandTick;
+    private long sincePreviousCommand;
+    private int lastPort;
+
+    @Override public void runTest(ClientGameTestContext context) {
+        String token = System.getenv("MODDEDMC_TESTKIT_TOKEN");
+        String dir = System.getenv("MODDEDMC_TESTKIT_RUN_DIR");
+        if (token == null || dir == null) return;
+        if (!token.matches("[0-9a-fA-F]{64,128}")) throw new IllegalArgumentException("Invalid run token");
+        ctx = context;
+        try {
+            runDir = Path.of(dir).toRealPath();
+            if (!FabricLoader.getInstance().getGameDir().toRealPath().equals(runDir.resolve("game").toRealPath()))
+                throw new IllegalStateException("Unexpected game directory");
+            int port = Integer.parseInt(System.getenv("MODDEDMC_TESTKIT_PORT"));
+            boolean uncapped = "1".equals(System.getenv("MODDEDMC_TESTKIT_UNCAPPED"));
+            ctx.runOnClient(mc -> {
+                mc.options.pauseOnLostFocus = false;
+                mc.options.renderDistance().set(6);
+                mc.options.enableVsync().set(false);
+                mc.options.framerateLimit().set(uncapped ? 260 : 60);
+                mc.options.bobView().set(false);
+                mc.options.fovEffectScale().set(0.0);
+                mc.options.fov().set(70);
+                mc.options.narrator().set(NarratorStatus.OFF);
+                mc.options.narratorHotkey().set(false);
+                mc.options.realmsNotifications().set(false);
+                mc.options.telemetryOptInExtra().set(false);
+                mc.options.inGameNotification().set(false);
+                mc.options.musicToast().set(MusicToastDisplayState.NEVER);
+                mc.getTutorial().setStep(net.minecraft.client.tutorial.TutorialSteps.NONE);
+                mc.gui.toastManager().clear();
+            });
+            if (!Observations.safeWindow())
+                throw new IllegalStateException("BLOCKED: native non-activating window could not be verified");
+            try (Transport transport = new Transport(port, token, "26.3", "fabric", CAPABILITIES)) {
+                transport.start(runDir, ctx.computeOnClient(mc -> mc.getUser().getName()));
+                while (!transport.isClosed()) {
+                    if (!Observations.safeWindow())
+                        throw new IllegalStateException("BLOCKED: native test window acquired focus");
+                    Wire.Request request = transport.poll();
+                    if (request == null) { tick(); continue; }
+                    try {
+                        sincePreviousCommand = previousCommandTick;
+                        previousCommandTick = Observations.clientTick();
+                        check(request);
+                        request.reply().complete(Wire.pass(request.id(), execute(request)));
+                    } catch (Failure e) {
+                        request.reply().complete(Wire.error(request.id(), e.status, e.code, e.getMessage()));
+                    } catch (IllegalArgumentException | IllegalStateException | JsonParseException e) {
+                        request.reply().complete(Wire.error(request.id(), "FAIL", "BAD_REQUEST", "Invalid argument or client state"));
+                    } catch (Exception e) {
+                        request.reply().complete(Wire.error(request.id(), "FAIL", "INTERNAL", e.getClass().getSimpleName()));
+                    }
+                }
+            }
+            disconnect();
+        } catch (IOException e) { throw new IllegalStateException("Testkit transport failed", e); }
+    }
+
+    private static final class Failure extends RuntimeException {
+        final String status, code;
+        Failure(String status, String code, String message) {
+            super(message); this.status = status; this.code = code;
+        }
+    }
+    private static Failure blocked(String code, String message) { return new Failure("BLOCKED", code, message); }
+    private static Failure fail(String code, String message) { return new Failure("FAIL", code, message); }
+    private void checkActive(Wire.Request request) {
+        if (request.reply().isCancelled()) throw fail("IO", "Controller disconnected");
+        if (!Observations.safeWindow()) throw blocked("PREREQUISITE", "Native test window acquired focus");
+    }
+    private void check(Wire.Request request) {
+        checkActive(request);
+        if (System.nanoTime() >= request.deadline()) throw fail("TIMEOUT", "Deadline elapsed");
+    }
+    private void tick() { ctx.waitTick(); }
+    private void waitTicks(Wire.Request r, int count) {
+        for (int i = 0; i < count; i++) { check(r); tick(); }
+    }
+    private boolean connected() { return ctx.computeOnClient(mc -> mc.level != null && mc.player != null && mc.getConnection() != null); }
+    private void requireConnected() { if (!connected()) throw blocked("NOT_CONNECTED", "No play connection"); }
+    private JsonObject state() {
+        return ctx.computeOnClient(mc -> Wire.object("connected", mc.level != null && mc.player != null,
+            "client_tick", Observations.clientTick(), "username", mc.getUser().getName(),
+            "native_window_unfocused", Observations.safeWindow(),
+            "dimension", mc.level == null ? null : mc.level.dimension().identifier().toString()));
+    }
+    private void disconnect() {
+        ctx.runOnClient(mc -> {
+            if (mc.level != null || mc.getConnection() != null) mc.disconnect(new TitleScreen(), false);
+            else mc.gui.setScreen(new TitleScreen());
+        });
+        tick();
+    }
+    private JsonObject join(Wire.Request r, int port) {
+        if (connected()) throw blocked("PREREQUISITE", "Disconnect before joining");
+        ctx.runOnClient(mc -> {
+            String address = "127.0.0.1:" + port;
+            ServerData data = new ServerData("Test server", address, ServerData.Type.OTHER);
+            data.setResourcePackStatus(ServerData.ServerPackStatus.ENABLED);
+            ConnectScreen.startConnecting(new TitleScreen(), mc, ServerAddress.parseString(address), data, false, null);
+        });
+        try {
+            while (!connected()) {
+                check(r);
+                if (ctx.computeOnClient(mc -> mc.gui.screen() instanceof DisconnectedScreen))
+                    throw fail("IO", "Connection rejected");
+                tick();
+            }
+        } catch (Failure e) { disconnect(); throw e; }
+        lastPort = port;
+        return state();
+    }
+    private static int integer(JsonObject a, String key, int min, int max, int defaultValue) {
+        return a.has(key) ? Wire.integer(a, key, min, max) : defaultValue;
+    }
+    private static boolean bool(JsonObject a, String key, boolean defaultValue) {
+        if (!a.has(key)) return defaultValue;
+        var value = a.get(key);
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean())
+            throw new IllegalArgumentException("Expected boolean: " + key);
+        return value.getAsBoolean();
+    }
+    private JsonObject waitResourcePack(Wire.Request r) {
+        requireConnected();
+        JsonObject a = r.args();
+        boolean required = bool(a, "required", true);
+        UUID id = a.has("id") ? UUID.fromString(Wire.string(a, "id")) : null;
+        while (true) {
+            checkActive(r);
+            JsonObject result;
+            try { result = ctx.computeOnClient(mc -> ResourcePacks.observe(mc, id, required)); }
+            catch (ReflectiveOperationException e) {
+                throw blocked("UNSUPPORTED", "Pinned pack-manager observation unavailable");
+            }
+            if (result.get("satisfied").getAsBoolean()) { result.remove("satisfied"); return result; }
+            if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", "Required resource pack not active after reload");
+            tick();
+        }
+    }
+    private JsonObject assertEvent(Wire.Request r, String kind) {
+        requireConnected();
+        String id = Wire.string(r.args(), "id");
+        net.minecraft.resources.Identifier.parse(id);
+        long since = r.args().has("since_tick")
+            ? Wire.integer(r.args(), "since_tick", 0, Integer.MAX_VALUE) : sincePreviousCommand;
+        if (since > Observations.clientTick()) throw new IllegalArgumentException("Future observation tick");
+        while (true) {
+            checkActive(r);
+            JsonObject result = Observations.eventStats(kind, id, since);
+            if (result == null) throw blocked("PREREQUISITE", "Observation history expired");
+            if (result.get("count").getAsLong() > 0) return result;
+            if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", kind + " not observed: " + id);
+            tick();
+        }
+    }
+    private JsonObject frameStats(Wire.Request r) {
+        int frames = Wire.integer(r.args(), "frames", 1, 100000);
+        Observations.startFrames(frames);
+        try {
+            JsonObject result;
+            while ((result = Observations.frameStats()) == null) { check(r); tick(); }
+            return result;
+        } finally { Observations.stopFrames(); }
+    }
+    private static double number(JsonElement value) {
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
+            throw new IllegalArgumentException("Expected number");
+        double n = value.getAsDouble();
+        if (!Double.isFinite(n)) throw new IllegalArgumentException("Non-finite number");
+        return n;
+    }
+    private static Vec3 position(JsonObject a) {
+        JsonArray pos = a.getAsJsonArray("pos");
+        if (pos.size() != 3) throw new IllegalArgumentException("Expected 3 coordinates");
+        return new Vec3(number(pos.get(0)), number(pos.get(1)), number(pos.get(2)));
+    }
+    private JsonObject camera() {
+        return ctx.computeOnClient(mc -> {
+            if (mc.player == null) return new JsonObject();
+            var camera = mc.gameRenderer.mainCamera();
+            Vec3 pos = camera.position();
+            JsonObject result = Wire.object("pos", List.of(pos.x, pos.y, pos.z),
+                "yaw", camera.yRot(), "pitch", camera.xRot(), "target", null);
+            if (mc.hitResult != null && mc.hitResult.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
+                var hit = mc.hitResult;
+                var location = hit.getLocation();
+                JsonObject target = Wire.object("type", hit.getType().name().toLowerCase(Locale.ROOT),
+                    "pos", List.of(location.x, location.y, location.z));
+                if (hit instanceof net.minecraft.world.phys.BlockHitResult block) {
+                    BlockPos p = block.getBlockPos();
+                    target.add("block_pos", Wire.GSON.toJsonTree(List.of(p.getX(), p.getY(), p.getZ())));
+                } else if (hit instanceof net.minecraft.world.phys.EntityHitResult entity) {
+                    target.addProperty("entity", entity.getEntity().getUUID().toString());
+                }
+                result.add("target", target);
+            }
+            return result;
+        });
+    }
+    private JsonObject playerPosition() {
+        return ctx.computeOnClient(mc -> {
+            if (mc.player == null) throw blocked("NOT_CONNECTED", "No local player");
+            Vec3 pos = mc.player.position();
+            return Wire.object("pos", List.of(pos.x, pos.y, pos.z));
+        });
+    }
+    private void look(JsonObject a) {
+        requireConnected();
+        if (a.has("pos")) {
+            Vec3 target = position(a);
+            float[] angles = ctx.computeOnClient(mc -> {
+                Vec3 d = target.subtract(mc.player.getEyePosition());
+                return new float[]{(float)(Math.toDegrees(Math.atan2(d.z, d.x)) - 90),
+                    (float)-Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z)))};
+            });
+            ctx.getInput().lookAt(angles[0], angles[1]);
+        } else {
+            double yaw = number(a.get("yaw")), pitch = number(a.get("pitch"));
+            if (pitch < -90 || pitch > 90) throw new IllegalArgumentException("Invalid pitch");
+            ctx.getInput().lookAt((float)(yaw % 360), (float)pitch);
+        }
+    }
+    private void hold(Wire.Request r, KeyMapping key, int duration) {
+        ctx.getInput().holdKey(key);
+        try { waitTicks(r, duration); }
+        finally { ctx.getInput().releaseKey(key); }
+    }
+    private JsonObject fixedCamera(Wire.Request r) {
+        requireConnected();
+        Vec3 feet = position(r.args());
+        double yaw = number(r.args().get("yaw")), pitch = number(r.args().get("pitch"));
+        if (pitch < -90 || pitch > 90) throw new IllegalArgumentException("Invalid pitch");
+        double tolerance = r.args().has("tolerance") ? number(r.args().get("tolerance")) : 0.01;
+        if (tolerance <= 0 || tolerance > 0.1) throw new IllegalArgumentException("Invalid camera tolerance");
+        // The harness must teleport through the server console; never fake a player move.
+        ctx.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+        while (!ctx.computeOnClient(mc -> mc.player != null && mc.player.position().distanceTo(feet) <= tolerance)) {
+            check(r); tick();
+        }
+        ctx.getInput().lookAt((float)(yaw % 360), (float)pitch);
+        int stable = 0;
+        while (stable < 3) {
+            checkActive(r);
+            if (System.nanoTime() >= r.deadline())
+                throw fail("TIMEOUT", "Camera did not settle: feet=" + playerPosition() + ", camera=" + camera());
+            tick();
+            boolean matches = ctx.computeOnClient(mc -> {
+                if (mc.player == null || !mc.player.isAlive()) return false;
+                var cam = mc.gameRenderer.mainCamera();
+                return mc.player.position().distanceTo(feet) <= tolerance &&
+                    cam.position().distanceTo(feet.add(0, mc.player.getEyeHeight(), 0)) <= tolerance &&
+                    Math.abs(Math.IEEEremainder(cam.yRot() - yaw, 360)) < 0.05 &&
+                    Math.abs(cam.xRot() - pitch) < 0.05;
+            });
+            stable = matches ? stable + 1 : 0;
+        }
+        return camera();
+    }
+    private JsonObject waitChunks(Wire.Request r) {
+        requireConnected();
+        JsonObject observed = new JsonObject();
+        int stable = 0;
+        while (stable < 3) {
+            checkActive(r);
+            if (System.nanoTime() >= r.deadline())
+                throw fail("TIMEOUT", "Terrain did not become ready: " + observed);
+            observed = ctx.computeOnClient(CaptureState::terrain);
+            stable = observed.get("ready").getAsBoolean() ? stable + 1 : 0;
+            if (stable < 3) tick();
+        }
+        return observed;
+    }
+    private static JsonObject stack(ItemStack s) {
+        return Wire.object("item", BuiltInRegistries.ITEM.getKey(s.getItem()).toString(), "count", s.getCount());
+    }
+    private JsonObject readScreen(JsonObject a) {
+        return ctx.computeOnClient(mc -> {
+            Screen screen = mc.gui.screen();
+            JsonObject info = Wire.object("class", screen == null ? null : screen.getClass().getName(),
+                "title", screen == null ? null : screen.getTitle().getString(),
+                "container_id", null, "slots", null, "cursor", null);
+            if (screen instanceof AbstractContainerScreen<?> container) {
+                var menu = container.getMenu();
+                JsonArray slots = new JsonArray();
+                int tooltipSlot = integer(a, "tooltip_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
+                for (var slot : menu.slots) {
+                    JsonObject item = stack(slot.getItem());
+                    item.addProperty("index", slot.index);
+                    item.add("tooltip", Wire.GSON.toJsonTree(tooltipSlot == slot.index
+                        ? Screen.getTooltipFromItem(mc, slot.getItem()).stream().map(c -> c.getString()).toList() : null));
+                    slots.add(item);
+                }
+                info.addProperty("container_id", menu.containerId);
+                info.add("slots", slots);
+                info.add("cursor", stack(menu.getCarried()));
+            }
+            return info;
+        });
+    }
+    private static AbstractContainerScreen<?> container(Minecraft mc) {
+        if (!(mc.gui.screen() instanceof AbstractContainerScreen<?> screen))
+            throw blocked("PREREQUISITE", "No open container screen");
+        return screen;
+    }
+    private static Slot slot(AbstractContainerScreen<?> screen, int index) {
+        if (index < 0 || index >= screen.getMenu().slots.size())
+            throw new IllegalArgumentException("Slot index out of range");
+        Slot slot = screen.getMenu().slots.get(index);
+        if (!slot.isActive()) throw blocked("PREREQUISITE", "Slot is not active");
+        return slot;
+    }
+    private JsonObject slotClick(Wire.Request r) {
+        var a = r.args();
+        int index = Wire.integer(a, "slot", 0, Integer.MAX_VALUE);
+        int button = Wire.integer(a, "button", 0, 1);
+        ContainerInput mode = switch (a.has("mode") ? Wire.string(a, "mode") : "pickup") {
+            case "pickup" -> ContainerInput.PICKUP;
+            case "quick_move" -> ContainerInput.QUICK_MOVE;
+            case "swap" -> ContainerInput.SWAP;
+            case "throw" -> ContainerInput.THROW;
+            default -> throw new IllegalArgumentException("Unsupported click mode");
+        };
+        check(r);
+        ctx.runOnClient(mc -> {
+            var screen = container(mc);
+            Slot slot = slot(screen, index);
+            ((ContainerScreenAccess)screen).testkitClick(slot, index, button, mode);
+        });
+        waitTicks(r, 1);
+        return readScreen(a);
+    }
+    private JsonObject slotDrag(Wire.Request r) {
+        var a = r.args();
+        int button = Wire.integer(a, "button", 0, 1);
+        JsonArray slots = a.getAsJsonArray("slots");
+        if (slots == null || slots.isEmpty() || slots.size() > 1024)
+            throw new IllegalArgumentException("Expected 1-1024 slot indices");
+        Set<Integer> indices = new LinkedHashSet<>();
+        for (JsonElement element : slots) {
+            int index = Wire.integer(Wire.object("slot", element), "slot", 0, Integer.MAX_VALUE);
+            if (!indices.add(index)) throw new IllegalArgumentException("Duplicate slot");
+        }
+        check(r);
+        ctx.runOnClient(mc -> {
+            var screen = container(mc);
+            var access = (ContainerScreenAccess)screen;
+            List<Slot> targets = indices.stream().map(i -> slot(screen, i)).toList();
+            if (screen.getMenu().getCarried().isEmpty())
+                throw blocked("PREREQUISITE", "Quick-craft requires a carried stack");
+            int type = button == 0 ? AbstractContainerMenu.QUICKCRAFT_TYPE_CHARITABLE
+                : AbstractContainerMenu.QUICKCRAFT_TYPE_GREEDY;
+            access.testkitClick(null, -999, AbstractContainerMenu.getQuickcraftMask(
+                AbstractContainerMenu.QUICKCRAFT_HEADER_START, type), ContainerInput.QUICK_CRAFT);
+            for (Slot target : targets)
+                access.testkitClick(target, target.index, AbstractContainerMenu.getQuickcraftMask(
+                    AbstractContainerMenu.QUICKCRAFT_HEADER_CONTINUE, type), ContainerInput.QUICK_CRAFT);
+            access.testkitClick(null, -999, AbstractContainerMenu.getQuickcraftMask(
+                AbstractContainerMenu.QUICKCRAFT_HEADER_END, type), ContainerInput.QUICK_CRAFT);
+        });
+        waitTicks(r, 1);
+        return readScreen(a);
+    }
+    private void targetSlot(int index) {
+        double[] xy = ctx.computeOnClient(mc -> {
+            var screen = container(mc);
+            var access = (ContainerScreenAccess)screen;
+            Slot target = slot(screen, index);
+            var window = mc.getWindow();
+            return new double[]{
+                (access.testkitLeft() + target.x + 8.0) * window.getScreenWidth() / window.getGuiScaledWidth(),
+                (access.testkitTop() + target.y + 8.0) * window.getScreenHeight() / window.getGuiScaledHeight()
+            };
+        });
+        ctx.getInput().setCursorPos(xy[0], xy[1]);
+    }
+    private JsonObject screenshot(Wire.Request r) throws IOException {
+        JsonObject a = r.args();
+        String name = Wire.string(a, "name");
+        if (!name.matches("[A-Za-z0-9_-]{1,80}")) throw new IllegalArgumentException("Invalid screenshot name");
+        Path dir = runDir.resolve("screenshots");
+        Files.createDirectories(dir);
+        if (!dir.toRealPath().equals(dir) || Files.exists(dir.resolve(name + ".png"), LinkOption.NOFOLLOW_LINKS))
+            throw new IllegalArgumentException("Unsafe or existing screenshot path");
+        requireConnected();
+        if (a.has("pos") || a.has("yaw")) { look(a); waitTicks(r, 2); }
+        boolean hideHud = bool(a, "hide_hud", false);
+        CaptureState.hideHud = hideHud;
+        try {
+            waitTicks(r, 2);
+            JsonObject terrain = bool(a, "wait_chunks", true) ? waitChunks(r) : Wire.object("skipped", true);
+            check(r);
+            if (!ctx.computeOnClient(mc -> mc.player != null && mc.player.isAlive()))
+                throw fail("ASSERTION", "Cannot capture a gameplay screenshot of a dead player");
+            Path path = ctx.takeScreenshot(TestScreenshotOptions.of(name).disableCounterPrefix()
+                .withSize(1280, 720).withDestinationDir(dir));
+            var png = ImageIO.read(path.toFile());
+            if (png == null || png.getWidth() != 1280 || png.getHeight() != 720)
+                throw fail("ASSERTION", "Invalid screenshot dimensions or PNG");
+            var quality = CaptureQuality.sample(png);
+            if (quality.blank())
+                throw fail("ASSERTION", "Blank framebuffer: " + quality + " (retained " + name + ".png)");
+            return Wire.object("path", runDir.relativize(path.toAbsolutePath()).toString().replace('\\','/'),
+                "width", png.getWidth(), "height", png.getHeight(), "camera", camera(),
+                "hide_hud", hideHud, "terrain", terrain, "pixel_deviation", quality.deviation(),
+                "bright_fraction", quality.brightFraction());
+        } finally { CaptureState.hideHud = false; }
+    }
+    private JsonObject model(JsonObject a) {
+        requireConnected();
+        Vec3 v = position(a);
+        if (v.x != Math.floor(v.x) || v.y != Math.floor(v.y) || v.z != Math.floor(v.z))
+            throw new IllegalArgumentException("Block coordinates must be integers");
+        BlockPos pos = BlockPos.containing(v);
+        return ctx.computeOnClient(mc -> {
+            if (!mc.level.hasChunkAt(pos)) throw blocked("PREREQUISITE", "Chunk not loaded");
+            if (a.has("expected")) {
+                String expected = net.minecraft.resources.Identifier.parse(Wire.string(a, "expected")).toString();
+                var display = RenderProbes.displayModel(mc, pos, expected);
+                if (display != null) return display;
+            }
+            var state = mc.level.getBlockState(pos);
+            var set = mc.getModelManager().getBlockStateModelSet();
+            var model = set.get(state);
+            String block = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+            String particle = model.particleMaterial().sprite().contents().name().toString();
+            if (state.isAir() || model == set.missingModel() || particle.equals("minecraft:missingno"))
+                throw fail("ASSERTION", "Missing/empty block model at position: " + block);
+            List<BlockStateModelPart> parts = new ArrayList<>();
+            model.collectParts(RandomSource.create(state.getSeed(pos)), parts);
+            Set<String> identities = new TreeSet<>(), sprites = new TreeSet<>();
+            int quads = 0;
+            List<Direction> faces = new ArrayList<>(Arrays.asList(Direction.values()));
+            faces.add(null);
+            for (var part : parts) {
+                identities.addAll(Observations.modelIds(part));
+                for (var face : faces) {
+                    for (var quad : part.getQuads(face)) {
+                        quads++;
+                        sprites.add(quad.materialInfo().sprite().contents().name().toString());
+                    }
+                }
+            }
+            if (quads == 0 || sprites.contains("minecraft:missingno"))
+                throw fail("ASSERTION", "No baked geometry or missing texture at " + block);
+            if (a.has("expected")) {
+                String expected = net.minecraft.resources.Identifier.parse(Wire.string(a, "expected")).toString();
+                if (identities.isEmpty()) throw blocked("UNSUPPORTED", "Baked model identity unavailable for this model type");
+                if (!identities.contains(expected))
+                    throw fail("ASSERTION", "Expected baked model " + expected + "; observed " + identities);
+            }
+            return Wire.object("block", block, "models", identities, "particle_sprite", particle,
+                "quad_sprites", sprites, "quads", quads, "missing", false);
+        });
+    }
+    private JsonObject assertRenderer(Wire.Request r) {
+        requireConnected();
+        JsonElement key = r.args().get("entity");
+        if (key == null || !key.isJsonPrimitive()) throw new IllegalArgumentException("Expected entity id");
+        Integer id = key.getAsJsonPrimitive().isNumber()
+            ? Wire.integer(r.args(), "entity", 0, Integer.MAX_VALUE) : null;
+        String uuid = id == null ? UUID.fromString(Wire.string(r.args(), "entity")).toString() : null;
+        String expected = r.args().has("expected") ? Wire.string(r.args(), "expected") : null;
+        while (true) {
+            checkActive(r);
+            JsonObject observed;
+            try {
+                observed = ctx.computeOnClient(mc -> {
+                    Entity entity = RenderProbes.entity(mc, uuid, id);
+                    return entity == null ? null : RenderProbes.renderer(mc, entity);
+                });
+            } catch (ReflectiveOperationException e) {
+                throw blocked("UNSUPPORTED", "Companion renderer observation unavailable");
+            }
+            if (observed != null && (expected == null || expected.equals(observed.get("renderer").getAsString())))
+                return observed;
+            if (System.nanoTime() >= r.deadline())
+                throw fail("ASSERTION", "Renderer did not match: " + expected + "; observed " + observed);
+            tick();
+        }
+    }
+    private JsonObject assertRenderStateChanges(Wire.Request r) {
+        requireConnected();
+        Vec3 v = position(r.args());
+        if (v.x != Math.floor(v.x) || v.y != Math.floor(v.y) || v.z != Math.floor(v.z))
+            throw new IllegalArgumentException("Block coordinates must be integers");
+        BlockPos pos = BlockPos.containing(v);
+        if (!Wire.string(r.args(), "property").equals("rotation"))
+            throw blocked("UNSUPPORTED", "Only extracted display rotation is exposed");
+        int ticks = Wire.integer(r.args(), "ticks", 1, 100000);
+        var before = ctx.computeOnClient(mc -> RenderProbes.rotations(mc, pos));
+        if (before.isEmpty()) throw blocked("PREREQUISITE", "No extracted display render state at position");
+        for (int i = 0; i < ticks; i++) {
+            waitTicks(r, 1);
+            var after = ctx.computeOnClient(mc -> RenderProbes.rotations(mc, pos));
+            if (RenderProbes.changed(before, after))
+                return Wire.object("before", before, "after", after, "observed_change", true);
+        }
+        throw fail("ASSERTION", "Display rotation did not change within requested ticks");
+    }
+    private JsonObject execute(Wire.Request r) throws IOException {
+        JsonObject a = r.args();
+        return switch (r.command()) {
+            case "ping" -> state();
+            case "join" -> {
+                if (!Wire.string(a, "host").equals("127.0.0.1")) throw new IllegalArgumentException("Loopback only");
+                yield join(r, Wire.integer(a, "port", 1, 65535));
+            }
+            case "reconnect" -> {
+                if (lastPort == 0) throw blocked("PREREQUISITE", "No previous join");
+                disconnect(); yield join(r, lastPort);
+            }
+            case "disconnect" -> { disconnect(); yield state(); }
+            case "wait_resource_pack" -> waitResourcePack(r);
+            case "wait_ticks" -> {
+                int n = Wire.integer(a, "ticks", 0, 100000); waitTicks(r, n);
+                yield Wire.object("elapsed_ticks", n);
+            }
+            case "wait_position" -> {
+                requireConnected();
+                Vec3 target = position(a);
+                double tolerance = a.has("tolerance") ? number(a.get("tolerance")) : 0.1;
+                if (tolerance < 0) throw new IllegalArgumentException("Invalid tolerance");
+                while (!ctx.computeOnClient(mc -> mc.player != null && mc.player.position().distanceTo(target) <= tolerance)) {
+                    checkActive(r);
+                    if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", "Position did not match");
+                    tick();
+                }
+                yield playerPosition();
+            }
+            case "look_at" -> { look(a); waitTicks(r, 1); yield camera(); }
+            case "camera" -> fixedCamera(r);
+            case "wait_chunks" -> waitChunks(r);
+            case "move", "jump", "sneak", "use", "attack", "key_press" -> {
+                requireConnected();
+                KeyMapping key = ctx.computeOnClient(mc -> switch (r.command()) {
+                    case "move" -> switch (Wire.string(a, "direction")) {
+                        case "forward" -> mc.options.keyUp;
+                        case "back" -> mc.options.keyDown;
+                        case "left" -> mc.options.keyLeft;
+                        case "right" -> mc.options.keyRight;
+                        default -> throw new IllegalArgumentException("Invalid direction");
+                    };
+                    case "jump" -> mc.options.keyJump;
+                    case "sneak" -> mc.options.keyShift;
+                    case "use" -> mc.options.keyUse;
+                    case "attack" -> mc.options.keyAttack;
+                    default -> Arrays.stream(mc.options.keyMappings).filter(k -> k.getName().equals(Wire.string(a, "mapping")))
+                        .findFirst().orElseThrow(() -> new IllegalArgumentException("Unknown mapping"));
+                });
+                int duration = integer(a, "ticks", 1, 100000, 1);
+                hold(r, key, duration);
+                JsonObject result = playerPosition();
+                result.addProperty("ticks", duration);
+                result.addProperty("mapping", key.getName());
+                yield result;
+            }
+            case "hotbar_select" -> {
+                requireConnected();
+                int slot = Wire.integer(a, "slot", 0, 8);
+                hold(r, ctx.computeOnClient(mc -> mc.options.keyHotbarSlots[slot]), 1);
+                int selected = ctx.computeOnClient(mc -> mc.player.getInventory().getSelectedSlot());
+                if (selected != slot) throw fail("ASSERTION", "Hotbar selection did not change");
+                yield Wire.object("slot", selected);
+            }
+            case "open_screen" -> {
+                requireConnected();
+                ctx.runOnClient(mc -> mc.gui.setScreen(switch (Wire.string(a, "screen")) {
+                    case "inventory" -> new InventoryScreen(mc.player);
+                    case "chat" -> new ChatScreen("", false);
+                    case "pause" -> new PauseScreen(true);
+                    default -> throw new IllegalArgumentException("Unsupported screen");
+                }));
+                yield readScreen(a);
+            }
+            case "close_screen" -> {
+                ctx.runOnClient(mc -> { if (mc.gui.screen() != null) mc.gui.screen().onClose(); });
+                JsonObject result = readScreen(a);
+                if (!result.get("class").isJsonNull()) throw fail("ASSERTION", "Screen did not close");
+                result.add("screen", JsonNull.INSTANCE);
+                yield result;
+            }
+            case "read_screen" -> readScreen(a);
+            case "slot_click" -> slotClick(r);
+            case "slot_drag" -> slotDrag(r);
+            case "scroll" -> {
+                if (a.has("slot")) targetSlot(Wire.integer(a, "slot", 0, Integer.MAX_VALUE));
+                double amount = number(a.get("amount")); ctx.getInput().scroll(amount);
+                waitTicks(r, 1); yield Wire.object("amount", amount);
+            }
+            case "screenshot" -> screenshot(r);
+            case "assert_model" -> model(a);
+            case "assert_renderer" -> assertRenderer(r);
+            case "assert_render_state_changes" -> assertRenderStateChanges(r);
+            case "assert_sound" -> assertEvent(r, "sound");
+            case "assert_particle" -> assertEvent(r, "particle");
+            case "assert_no_render_errors" -> {
+                long since = integer(a, "since_tick", 0, Integer.MAX_VALUE, 0);
+                if (since > Observations.clientTick()) throw new IllegalArgumentException("Future observation tick");
+                var errors = Observations.renderErrors(since);
+                if (errors == null) throw blocked("PREREQUISITE", "Render diagnostic history unavailable");
+                if (!errors.isEmpty()) throw fail("ASSERTION", "Render diagnostics: " +
+                    errors.stream().limit(8).toList());
+                yield Wire.object("errors", errors, "scope", "renderer/reload ERROR and missing/failed asset WARN", "since_tick", since);
+            }
+            case "frame_stats" -> frameStats(r);
+            case "jvm_stats" -> {
+                Runtime vm = Runtime.getRuntime();
+                yield Wire.object("heap_used_bytes", vm.totalMemory()-vm.freeMemory(),
+                    "heap_committed_bytes", vm.totalMemory(), "heap_max_bytes", vm.maxMemory());
+            }
+            case "log_tail" -> {
+                int n = integer(a, "lines", 1, 1000, 100);
+                Deque<String> tail = new ArrayDeque<>();
+                try (var lines = Files.lines(runDir.resolve("game/logs/latest.log"))) {
+                    lines.forEach(line -> {
+                        if (tail.size() == n) tail.removeFirst();
+                        tail.addLast(line.replace(System.getenv("MODDEDMC_TESTKIT_TOKEN"), "[redacted]"));
+                    });
+                }
+                yield Wire.object("lines", tail);
+            }
+            case "shutdown" -> Wire.object("exiting", true);
+            default -> throw blocked("UNSUPPORTED", "Unavailable command");
+        };
+    }
+}

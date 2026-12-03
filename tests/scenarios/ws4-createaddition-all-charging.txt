@@ -1,0 +1,596 @@
+# Every unconditional release charging recipe. Seed the matching config fixture first; no -Fresh.
+# Capacity alone is increased to hold the expensive released recipes.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2176.5 106 2168.5
+await-cmd 30 ^Test passed && execute if loaded 2160 99 2156 if loaded 2191 108 2183
+cmd fill 2160 99 2156 2191 99 2183 minecraft:stone
+cmd fill 2160 100 2156 2191 108 2183 minecraft:air
+# channeling
+cmd setblock 2162 100 2158 create:depot
+cmd setblock 2162 102 2158 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2162 102 2158 {energy:1000000}
+cmd summon minecraft:item 2162.5 101.5 2158.5 {Item:{id:"minecraft:book",count:1},PickupDelay:32767s}
+# deoxidize_create_exposed_copper_shingle_slab
+cmd setblock 2166 100 2158 create:depot
+cmd setblock 2166 102 2158 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2166 102 2158 {energy:4000}
+cmd summon minecraft:item 2166.5 101.5 2158.5 {Item:{id:"create:exposed_copper_shingle_slab",count:1},PickupDelay:32767s}
+# deoxidize_create_exposed_copper_shingle_stairs
+cmd setblock 2170 100 2158 create:depot
+cmd setblock 2170 102 2158 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2170 102 2158 {energy:4000}
+cmd summon minecraft:item 2170.5 101.5 2158.5 {Item:{id:"create:exposed_copper_shingle_stairs",count:1},PickupDelay:32767s}
+# deoxidize_create_exposed_copper_shingles
+cmd setblock 2174 100 2158 create:depot
+cmd setblock 2174 102 2158 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2174 102 2158 {energy:4000}
+cmd summon minecraft:item 2174.5 101.5 2158.5 {Item:{id:"create:exposed_copper_shingles",count:1},PickupDelay:32767s}
+# deoxidize_create_exposed_copper_tile_slab
+cmd setblock 2178 100 2158 create:depot
+cmd setblock 2178 102 2158 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2178 102 2158 {energy:4000}
+cmd summon minecraft:item 2178.5 101.5 2158.5 {Item:{id:"create:exposed_copper_tile_slab",count:1},PickupDelay:32767s}
+# deoxidize_create_exposed_copper_tile_stairs
+cmd setblock 2182 100 2158 create:depot
+cmd setblock 2182 102 2158 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2182 102 2158 {energy:4000}
+cmd summon minecraft:item 2182.5 101.5 2158.5 {Item:{id:"create:exposed_copper_tile_stairs",count:1},PickupDelay:32767s}
+# deoxidize_create_exposed_copper_tiles
+cmd setblock 2186 100 2158 create:depot
+cmd setblock 2186 102 2158 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2186 102 2158 {energy:4000}
+cmd summon minecraft:item 2186.5 101.5 2158.5 {Item:{id:"create:exposed_copper_tiles",count:1},PickupDelay:32767s}
+# deoxidize_create_oxidized_copper_shingle_slab
+cmd setblock 2190 100 2158 create:depot
+cmd setblock 2190 102 2158 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2190 102 2158 {energy:4000}
+cmd summon minecraft:item 2190.5 101.5 2158.5 {Item:{id:"create:oxidized_copper_shingle_slab",count:1},PickupDelay:32767s}
+# deoxidize_create_oxidized_copper_shingle_stairs
+cmd setblock 2162 100 2162 create:depot
+cmd setblock 2162 102 2162 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2162 102 2162 {energy:4000}
+cmd summon minecraft:item 2162.5 101.5 2162.5 {Item:{id:"create:oxidized_copper_shingle_stairs",count:1},PickupDelay:32767s}
+# deoxidize_create_oxidized_copper_shingles
+cmd setblock 2166 100 2162 create:depot
+cmd setblock 2166 102 2162 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2166 102 2162 {energy:4000}
+cmd summon minecraft:item 2166.5 101.5 2162.5 {Item:{id:"create:oxidized_copper_shingles",count:1},PickupDelay:32767s}
+# deoxidize_create_oxidized_copper_tile_slab
+cmd setblock 2170 100 2162 create:depot
+cmd setblock 2170 102 2162 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2170 102 2162 {energy:4000}
+cmd summon minecraft:item 2170.5 101.5 2162.5 {Item:{id:"create:oxidized_copper_tile_slab",count:1},PickupDelay:32767s}
+# deoxidize_create_oxidized_copper_tile_stairs
+cmd setblock 2174 100 2162 create:depot
+cmd setblock 2174 102 2162 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2174 102 2162 {energy:4000}
+cmd summon minecraft:item 2174.5 101.5 2162.5 {Item:{id:"create:oxidized_copper_tile_stairs",count:1},PickupDelay:32767s}
+# deoxidize_create_oxidized_copper_tiles
+cmd setblock 2178 100 2162 create:depot
+cmd setblock 2178 102 2162 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2178 102 2162 {energy:4000}
+cmd summon minecraft:item 2178.5 101.5 2162.5 {Item:{id:"create:oxidized_copper_tiles",count:1},PickupDelay:32767s}
+# deoxidize_create_weathered_copper_shingle_slab
+cmd setblock 2182 100 2162 create:depot
+cmd setblock 2182 102 2162 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2182 102 2162 {energy:4000}
+cmd summon minecraft:item 2182.5 101.5 2162.5 {Item:{id:"create:weathered_copper_shingle_slab",count:1},PickupDelay:32767s}
+# deoxidize_create_weathered_copper_shingle_stairs
+cmd setblock 2186 100 2162 create:depot
+cmd setblock 2186 102 2162 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2186 102 2162 {energy:4000}
+cmd summon minecraft:item 2186.5 101.5 2162.5 {Item:{id:"create:weathered_copper_shingle_stairs",count:1},PickupDelay:32767s}
+# deoxidize_create_weathered_copper_shingles
+cmd setblock 2190 100 2162 create:depot
+cmd setblock 2190 102 2162 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2190 102 2162 {energy:4000}
+cmd summon minecraft:item 2190.5 101.5 2162.5 {Item:{id:"create:weathered_copper_shingles",count:1},PickupDelay:32767s}
+# deoxidize_create_weathered_copper_tile_slab
+cmd setblock 2162 100 2166 create:depot
+cmd setblock 2162 102 2166 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2162 102 2166 {energy:4000}
+cmd summon minecraft:item 2162.5 101.5 2166.5 {Item:{id:"create:weathered_copper_tile_slab",count:1},PickupDelay:32767s}
+# deoxidize_create_weathered_copper_tile_stairs
+cmd setblock 2166 100 2166 create:depot
+cmd setblock 2166 102 2166 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2166 102 2166 {energy:4000}
+cmd summon minecraft:item 2166.5 101.5 2166.5 {Item:{id:"create:weathered_copper_tile_stairs",count:1},PickupDelay:32767s}
+# deoxidize_create_weathered_copper_tiles
+cmd setblock 2170 100 2166 create:depot
+cmd setblock 2170 102 2166 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2170 102 2166 {energy:4000}
+cmd summon minecraft:item 2170.5 101.5 2166.5 {Item:{id:"create:weathered_copper_tiles",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_exposed_chiseled_copper
+cmd setblock 2174 100 2166 create:depot
+cmd setblock 2174 102 2166 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2174 102 2166 {energy:4000}
+cmd summon minecraft:item 2174.5 101.5 2166.5 {Item:{id:"minecraft:exposed_chiseled_copper",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_exposed_copper
+cmd setblock 2178 100 2166 create:depot
+cmd setblock 2178 102 2166 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2178 102 2166 {energy:4000}
+cmd summon minecraft:item 2178.5 101.5 2166.5 {Item:{id:"minecraft:exposed_copper",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_exposed_copper_bulb
+cmd setblock 2182 100 2166 create:depot
+cmd setblock 2182 102 2166 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2182 102 2166 {energy:4000}
+cmd summon minecraft:item 2182.5 101.5 2166.5 {Item:{id:"minecraft:exposed_copper_bulb",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_exposed_copper_door
+cmd setblock 2186 100 2166 create:depot
+cmd setblock 2186 102 2166 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2186 102 2166 {energy:4000}
+cmd summon minecraft:item 2186.5 101.5 2166.5 {Item:{id:"minecraft:exposed_copper_door",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_exposed_copper_grate
+cmd setblock 2190 100 2166 create:depot
+cmd setblock 2190 102 2166 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2190 102 2166 {energy:4000}
+cmd summon minecraft:item 2190.5 101.5 2166.5 {Item:{id:"minecraft:exposed_copper_grate",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_exposed_copper_trapdoor
+cmd setblock 2162 100 2170 create:depot
+cmd setblock 2162 102 2170 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2162 102 2170 {energy:4000}
+cmd summon minecraft:item 2162.5 101.5 2170.5 {Item:{id:"minecraft:exposed_copper_trapdoor",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_exposed_cut_copper
+cmd setblock 2166 100 2170 create:depot
+cmd setblock 2166 102 2170 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2166 102 2170 {energy:4000}
+cmd summon minecraft:item 2166.5 101.5 2170.5 {Item:{id:"minecraft:exposed_cut_copper",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_exposed_cut_copper_slab
+cmd setblock 2170 100 2170 create:depot
+cmd setblock 2170 102 2170 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2170 102 2170 {energy:4000}
+cmd summon minecraft:item 2170.5 101.5 2170.5 {Item:{id:"minecraft:exposed_cut_copper_slab",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_exposed_cut_copper_stairs
+cmd setblock 2174 100 2170 create:depot
+cmd setblock 2174 102 2170 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2174 102 2170 {energy:4000}
+cmd summon minecraft:item 2174.5 101.5 2170.5 {Item:{id:"minecraft:exposed_cut_copper_stairs",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_oxidized_chiseled_copper
+cmd setblock 2178 100 2170 create:depot
+cmd setblock 2178 102 2170 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2178 102 2170 {energy:4000}
+cmd summon minecraft:item 2178.5 101.5 2170.5 {Item:{id:"minecraft:oxidized_chiseled_copper",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_oxidized_copper
+cmd setblock 2182 100 2170 create:depot
+cmd setblock 2182 102 2170 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2182 102 2170 {energy:4000}
+cmd summon minecraft:item 2182.5 101.5 2170.5 {Item:{id:"minecraft:oxidized_copper",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_oxidized_copper_bulb
+cmd setblock 2186 100 2170 create:depot
+cmd setblock 2186 102 2170 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2186 102 2170 {energy:4000}
+cmd summon minecraft:item 2186.5 101.5 2170.5 {Item:{id:"minecraft:oxidized_copper_bulb",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_oxidized_copper_door
+cmd setblock 2190 100 2170 create:depot
+cmd setblock 2190 102 2170 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2190 102 2170 {energy:4000}
+cmd summon minecraft:item 2190.5 101.5 2170.5 {Item:{id:"minecraft:oxidized_copper_door",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_oxidized_copper_grate
+cmd setblock 2162 100 2174 create:depot
+cmd setblock 2162 102 2174 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2162 102 2174 {energy:4000}
+cmd summon minecraft:item 2162.5 101.5 2174.5 {Item:{id:"minecraft:oxidized_copper_grate",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_oxidized_copper_trapdoor
+cmd setblock 2166 100 2174 create:depot
+cmd setblock 2166 102 2174 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2166 102 2174 {energy:4000}
+cmd summon minecraft:item 2166.5 101.5 2174.5 {Item:{id:"minecraft:oxidized_copper_trapdoor",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_oxidized_cut_copper
+cmd setblock 2170 100 2174 create:depot
+cmd setblock 2170 102 2174 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2170 102 2174 {energy:4000}
+cmd summon minecraft:item 2170.5 101.5 2174.5 {Item:{id:"minecraft:oxidized_cut_copper",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_oxidized_cut_copper_slab
+cmd setblock 2174 100 2174 create:depot
+cmd setblock 2174 102 2174 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2174 102 2174 {energy:4000}
+cmd summon minecraft:item 2174.5 101.5 2174.5 {Item:{id:"minecraft:oxidized_cut_copper_slab",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_oxidized_cut_copper_stairs
+cmd setblock 2178 100 2174 create:depot
+cmd setblock 2178 102 2174 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2178 102 2174 {energy:4000}
+cmd summon minecraft:item 2178.5 101.5 2174.5 {Item:{id:"minecraft:oxidized_cut_copper_stairs",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_weathered_chiseled_copper
+cmd setblock 2182 100 2174 create:depot
+cmd setblock 2182 102 2174 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2182 102 2174 {energy:4000}
+cmd summon minecraft:item 2182.5 101.5 2174.5 {Item:{id:"minecraft:weathered_chiseled_copper",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_weathered_copper
+cmd setblock 2186 100 2174 create:depot
+cmd setblock 2186 102 2174 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2186 102 2174 {energy:4000}
+cmd summon minecraft:item 2186.5 101.5 2174.5 {Item:{id:"minecraft:weathered_copper",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_weathered_copper_bulb
+cmd setblock 2190 100 2174 create:depot
+cmd setblock 2190 102 2174 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2190 102 2174 {energy:4000}
+cmd summon minecraft:item 2190.5 101.5 2174.5 {Item:{id:"minecraft:weathered_copper_bulb",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_weathered_copper_door
+cmd setblock 2162 100 2178 create:depot
+cmd setblock 2162 102 2178 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2162 102 2178 {energy:4000}
+cmd summon minecraft:item 2162.5 101.5 2178.5 {Item:{id:"minecraft:weathered_copper_door",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_weathered_copper_grate
+cmd setblock 2166 100 2178 create:depot
+cmd setblock 2166 102 2178 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2166 102 2178 {energy:4000}
+cmd summon minecraft:item 2166.5 101.5 2178.5 {Item:{id:"minecraft:weathered_copper_grate",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_weathered_copper_trapdoor
+cmd setblock 2170 100 2178 create:depot
+cmd setblock 2170 102 2178 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2170 102 2178 {energy:4000}
+cmd summon minecraft:item 2170.5 101.5 2178.5 {Item:{id:"minecraft:weathered_copper_trapdoor",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_weathered_cut_copper
+cmd setblock 2174 100 2178 create:depot
+cmd setblock 2174 102 2178 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2174 102 2178 {energy:4000}
+cmd summon minecraft:item 2174.5 101.5 2178.5 {Item:{id:"minecraft:weathered_cut_copper",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_weathered_cut_copper_slab
+cmd setblock 2178 100 2178 create:depot
+cmd setblock 2178 102 2178 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2178 102 2178 {energy:4000}
+cmd summon minecraft:item 2178.5 101.5 2178.5 {Item:{id:"minecraft:weathered_cut_copper_slab",count:1},PickupDelay:32767s}
+# deoxidize_minecraft_weathered_cut_copper_stairs
+cmd setblock 2182 100 2178 create:depot
+cmd setblock 2182 102 2178 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2182 102 2178 {energy:4000}
+cmd summon minecraft:item 2182.5 101.5 2178.5 {Item:{id:"minecraft:weathered_cut_copper_stairs",count:1},PickupDelay:32767s}
+# electrify_gold_block
+cmd setblock 2186 100 2178 create:depot
+cmd setblock 2186 102 2178 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2186 102 2178 {energy:324000}
+cmd summon minecraft:item 2186.5 101.5 2178.5 {Item:{id:"minecraft:gold_block",count:1},PickupDelay:32767s}
+# electrify_gold_ingot
+cmd setblock 2190 100 2178 create:depot
+cmd setblock 2190 102 2178 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2190 102 2178 {energy:36000}
+cmd summon minecraft:item 2190.5 101.5 2178.5 {Item:{id:"minecraft:gold_ingot",count:1},PickupDelay:32767s}
+# electrify_gold_nugget
+cmd setblock 2162 100 2182 create:depot
+cmd setblock 2162 102 2182 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2162 102 2182 {energy:4000}
+cmd summon minecraft:item 2162.5 101.5 2182.5 {Item:{id:"minecraft:gold_nugget",count:1},PickupDelay:32767s}
+# electrify_gold_rod
+cmd setblock 2166 100 2182 create:depot
+cmd setblock 2166 102 2182 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2166 102 2182 {energy:18000}
+cmd summon minecraft:item 2166.5 101.5 2182.5 {Item:{id:"createaddition:gold_rod",count:1},PickupDelay:32767s}
+# electrify_gold_sheet
+cmd setblock 2170 100 2182 create:depot
+cmd setblock 2170 102 2182 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2170 102 2182 {energy:36000}
+cmd summon minecraft:item 2170.5 101.5 2182.5 {Item:{id:"create:golden_sheet",count:1},PickupDelay:32767s}
+# electrify_gold_wire
+cmd setblock 2174 100 2182 create:depot
+cmd setblock 2174 102 2182 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2174 102 2182 {energy:18000}
+cmd summon minecraft:item 2174.5 101.5 2182.5 {Item:{id:"createaddition:gold_wire",count:1},PickupDelay:32767s}
+cmd tick sprint 3000t
+await 240 \[bot\].*commands.tick.sprint.report
+await-cmd 5 block data: "minecraft:enchanted_book"$ && data get block 2162 100 2158 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2162 100 2158 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2162 102 2158 energy
+await-cmd 5 block data: 1$ && data get block 2162 100 2158 HeldItem.Item.components."minecraft:stored_enchantments"."minecraft:channeling"
+await-cmd 5 block data: "create:copper_shingle_slab"$ && data get block 2166 100 2158 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2166 100 2158 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2166 102 2158 energy
+await-cmd 5 block data: "create:copper_shingle_stairs"$ && data get block 2170 100 2158 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2170 100 2158 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2170 102 2158 energy
+await-cmd 5 block data: "create:copper_shingles"$ && data get block 2174 100 2158 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2174 100 2158 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2174 102 2158 energy
+await-cmd 5 block data: "create:copper_tile_slab"$ && data get block 2178 100 2158 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2178 100 2158 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2178 102 2158 energy
+await-cmd 5 block data: "create:copper_tile_stairs"$ && data get block 2182 100 2158 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2182 100 2158 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2182 102 2158 energy
+await-cmd 5 block data: "create:copper_tiles"$ && data get block 2186 100 2158 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2186 100 2158 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2186 102 2158 energy
+await-cmd 5 block data: "create:weathered_copper_shingle_slab"$ && data get block 2190 100 2158 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2190 100 2158 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2190 102 2158 energy
+await-cmd 5 block data: "create:weathered_copper_shingle_stairs"$ && data get block 2162 100 2162 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2162 100 2162 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2162 102 2162 energy
+await-cmd 5 block data: "create:weathered_copper_shingles"$ && data get block 2166 100 2162 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2166 100 2162 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2166 102 2162 energy
+await-cmd 5 block data: "create:weathered_copper_tile_slab"$ && data get block 2170 100 2162 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2170 100 2162 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2170 102 2162 energy
+await-cmd 5 block data: "create:weathered_copper_tile_stairs"$ && data get block 2174 100 2162 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2174 100 2162 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2174 102 2162 energy
+await-cmd 5 block data: "create:weathered_copper_tiles"$ && data get block 2178 100 2162 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2178 100 2162 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2178 102 2162 energy
+await-cmd 5 block data: "create:exposed_copper_shingle_slab"$ && data get block 2182 100 2162 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2182 100 2162 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2182 102 2162 energy
+await-cmd 5 block data: "create:exposed_copper_shingle_stairs"$ && data get block 2186 100 2162 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2186 100 2162 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2186 102 2162 energy
+await-cmd 5 block data: "create:exposed_copper_shingles"$ && data get block 2190 100 2162 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2190 100 2162 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2190 102 2162 energy
+await-cmd 5 block data: "create:exposed_copper_tile_slab"$ && data get block 2162 100 2166 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2162 100 2166 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2162 102 2166 energy
+await-cmd 5 block data: "create:exposed_copper_tile_stairs"$ && data get block 2166 100 2166 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2166 100 2166 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2166 102 2166 energy
+await-cmd 5 block data: "create:exposed_copper_tiles"$ && data get block 2170 100 2166 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2170 100 2166 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2170 102 2166 energy
+await-cmd 5 block data: "minecraft:chiseled_copper"$ && data get block 2174 100 2166 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2174 100 2166 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2174 102 2166 energy
+await-cmd 5 block data: "minecraft:copper_block"$ && data get block 2178 100 2166 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2178 100 2166 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2178 102 2166 energy
+await-cmd 5 block data: "minecraft:copper_bulb"$ && data get block 2182 100 2166 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2182 100 2166 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2182 102 2166 energy
+await-cmd 5 block data: "minecraft:copper_door"$ && data get block 2186 100 2166 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2186 100 2166 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2186 102 2166 energy
+await-cmd 5 block data: "minecraft:copper_grate"$ && data get block 2190 100 2166 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2190 100 2166 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2190 102 2166 energy
+await-cmd 5 block data: "minecraft:copper_trapdoor"$ && data get block 2162 100 2170 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2162 100 2170 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2162 102 2170 energy
+await-cmd 5 block data: "minecraft:cut_copper"$ && data get block 2166 100 2170 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2166 100 2170 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2166 102 2170 energy
+await-cmd 5 block data: "minecraft:cut_copper_slab"$ && data get block 2170 100 2170 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2170 100 2170 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2170 102 2170 energy
+await-cmd 5 block data: "minecraft:cut_copper_stairs"$ && data get block 2174 100 2170 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2174 100 2170 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2174 102 2170 energy
+await-cmd 5 block data: "minecraft:weathered_chiseled_copper"$ && data get block 2178 100 2170 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2178 100 2170 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2178 102 2170 energy
+await-cmd 5 block data: "minecraft:weathered_copper"$ && data get block 2182 100 2170 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2182 100 2170 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2182 102 2170 energy
+await-cmd 5 block data: "minecraft:weathered_copper_bulb"$ && data get block 2186 100 2170 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2186 100 2170 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2186 102 2170 energy
+await-cmd 5 block data: "minecraft:weathered_copper_door"$ && data get block 2190 100 2170 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2190 100 2170 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2190 102 2170 energy
+await-cmd 5 block data: "minecraft:weathered_copper_grate"$ && data get block 2162 100 2174 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2162 100 2174 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2162 102 2174 energy
+await-cmd 5 block data: "minecraft:weathered_copper_trapdoor"$ && data get block 2166 100 2174 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2166 100 2174 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2166 102 2174 energy
+await-cmd 5 block data: "minecraft:weathered_cut_copper"$ && data get block 2170 100 2174 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2170 100 2174 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2170 102 2174 energy
+await-cmd 5 block data: "minecraft:weathered_cut_copper_slab"$ && data get block 2174 100 2174 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2174 100 2174 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2174 102 2174 energy
+await-cmd 5 block data: "minecraft:weathered_cut_copper_stairs"$ && data get block 2178 100 2174 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2178 100 2174 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2178 102 2174 energy
+await-cmd 5 block data: "minecraft:exposed_chiseled_copper"$ && data get block 2182 100 2174 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2182 100 2174 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2182 102 2174 energy
+await-cmd 5 block data: "minecraft:exposed_copper"$ && data get block 2186 100 2174 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2186 100 2174 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2186 102 2174 energy
+await-cmd 5 block data: "minecraft:exposed_copper_bulb"$ && data get block 2190 100 2174 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2190 100 2174 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2190 102 2174 energy
+await-cmd 5 block data: "minecraft:exposed_copper_door"$ && data get block 2162 100 2178 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2162 100 2178 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2162 102 2178 energy
+await-cmd 5 block data: "minecraft:exposed_copper_grate"$ && data get block 2166 100 2178 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2166 100 2178 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2166 102 2178 energy
+await-cmd 5 block data: "minecraft:exposed_copper_trapdoor"$ && data get block 2170 100 2178 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2170 100 2178 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2170 102 2178 energy
+await-cmd 5 block data: "minecraft:exposed_cut_copper"$ && data get block 2174 100 2178 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2174 100 2178 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2174 102 2178 energy
+await-cmd 5 block data: "minecraft:exposed_cut_copper_slab"$ && data get block 2178 100 2178 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2178 100 2178 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2178 102 2178 energy
+await-cmd 5 block data: "minecraft:exposed_cut_copper_stairs"$ && data get block 2182 100 2178 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2182 100 2178 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2182 102 2178 energy
+await-cmd 5 block data: "createaddition:electrum_block"$ && data get block 2186 100 2178 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2186 100 2178 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2186 102 2178 energy
+await-cmd 5 block data: "createaddition:electrum_ingot"$ && data get block 2190 100 2178 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2190 100 2178 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2190 102 2178 energy
+await-cmd 5 block data: "createaddition:electrum_nugget"$ && data get block 2162 100 2182 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2162 100 2182 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2162 102 2182 energy
+await-cmd 5 block data: "createaddition:electrum_rod"$ && data get block 2166 100 2182 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2166 100 2182 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2166 102 2182 energy
+await-cmd 5 block data: "createaddition:electrum_sheet"$ && data get block 2170 100 2182 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2170 100 2182 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2170 102 2182 energy
+await-cmd 5 block data: "createaddition:electrum_wire"$ && data get block 2174 100 2182 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2174 100 2182 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2174 102 2182 energy
+cmd save-all flush
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2176.5 106 2168.5
+await-cmd 30 ^Test passed && execute if loaded 2160 99 2156 if loaded 2191 108 2183
+await-cmd 5 block data: "minecraft:enchanted_book"$ && data get block 2162 100 2158 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2162 100 2158 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2162 102 2158 energy
+await-cmd 5 block data: 1$ && data get block 2162 100 2158 HeldItem.Item.components."minecraft:stored_enchantments"."minecraft:channeling"
+await-cmd 5 block data: "create:copper_shingle_slab"$ && data get block 2166 100 2158 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2166 100 2158 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2166 102 2158 energy
+await-cmd 5 block data: "create:copper_shingle_stairs"$ && data get block 2170 100 2158 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2170 100 2158 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2170 102 2158 energy
+await-cmd 5 block data: "create:copper_shingles"$ && data get block 2174 100 2158 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2174 100 2158 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2174 102 2158 energy
+await-cmd 5 block data: "create:copper_tile_slab"$ && data get block 2178 100 2158 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2178 100 2158 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2178 102 2158 energy
+await-cmd 5 block data: "create:copper_tile_stairs"$ && data get block 2182 100 2158 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2182 100 2158 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2182 102 2158 energy
+await-cmd 5 block data: "create:copper_tiles"$ && data get block 2186 100 2158 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2186 100 2158 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2186 102 2158 energy
+await-cmd 5 block data: "create:weathered_copper_shingle_slab"$ && data get block 2190 100 2158 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2190 100 2158 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2190 102 2158 energy
+await-cmd 5 block data: "create:weathered_copper_shingle_stairs"$ && data get block 2162 100 2162 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2162 100 2162 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2162 102 2162 energy
+await-cmd 5 block data: "create:weathered_copper_shingles"$ && data get block 2166 100 2162 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2166 100 2162 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2166 102 2162 energy
+await-cmd 5 block data: "create:weathered_copper_tile_slab"$ && data get block 2170 100 2162 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2170 100 2162 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2170 102 2162 energy
+await-cmd 5 block data: "create:weathered_copper_tile_stairs"$ && data get block 2174 100 2162 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2174 100 2162 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2174 102 2162 energy
+await-cmd 5 block data: "create:weathered_copper_tiles"$ && data get block 2178 100 2162 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2178 100 2162 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2178 102 2162 energy
+await-cmd 5 block data: "create:exposed_copper_shingle_slab"$ && data get block 2182 100 2162 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2182 100 2162 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2182 102 2162 energy
+await-cmd 5 block data: "create:exposed_copper_shingle_stairs"$ && data get block 2186 100 2162 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2186 100 2162 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2186 102 2162 energy
+await-cmd 5 block data: "create:exposed_copper_shingles"$ && data get block 2190 100 2162 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2190 100 2162 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2190 102 2162 energy
+await-cmd 5 block data: "create:exposed_copper_tile_slab"$ && data get block 2162 100 2166 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2162 100 2166 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2162 102 2166 energy
+await-cmd 5 block data: "create:exposed_copper_tile_stairs"$ && data get block 2166 100 2166 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2166 100 2166 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2166 102 2166 energy
+await-cmd 5 block data: "create:exposed_copper_tiles"$ && data get block 2170 100 2166 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2170 100 2166 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2170 102 2166 energy
+await-cmd 5 block data: "minecraft:chiseled_copper"$ && data get block 2174 100 2166 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2174 100 2166 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2174 102 2166 energy
+await-cmd 5 block data: "minecraft:copper_block"$ && data get block 2178 100 2166 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2178 100 2166 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2178 102 2166 energy
+await-cmd 5 block data: "minecraft:copper_bulb"$ && data get block 2182 100 2166 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2182 100 2166 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2182 102 2166 energy
+await-cmd 5 block data: "minecraft:copper_door"$ && data get block 2186 100 2166 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2186 100 2166 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2186 102 2166 energy
+await-cmd 5 block data: "minecraft:copper_grate"$ && data get block 2190 100 2166 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2190 100 2166 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2190 102 2166 energy
+await-cmd 5 block data: "minecraft:copper_trapdoor"$ && data get block 2162 100 2170 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2162 100 2170 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2162 102 2170 energy
+await-cmd 5 block data: "minecraft:cut_copper"$ && data get block 2166 100 2170 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2166 100 2170 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2166 102 2170 energy
+await-cmd 5 block data: "minecraft:cut_copper_slab"$ && data get block 2170 100 2170 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2170 100 2170 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2170 102 2170 energy
+await-cmd 5 block data: "minecraft:cut_copper_stairs"$ && data get block 2174 100 2170 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2174 100 2170 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2174 102 2170 energy
+await-cmd 5 block data: "minecraft:weathered_chiseled_copper"$ && data get block 2178 100 2170 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2178 100 2170 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2178 102 2170 energy
+await-cmd 5 block data: "minecraft:weathered_copper"$ && data get block 2182 100 2170 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2182 100 2170 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2182 102 2170 energy
+await-cmd 5 block data: "minecraft:weathered_copper_bulb"$ && data get block 2186 100 2170 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2186 100 2170 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2186 102 2170 energy
+await-cmd 5 block data: "minecraft:weathered_copper_door"$ && data get block 2190 100 2170 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2190 100 2170 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2190 102 2170 energy
+await-cmd 5 block data: "minecraft:weathered_copper_grate"$ && data get block 2162 100 2174 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2162 100 2174 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2162 102 2174 energy
+await-cmd 5 block data: "minecraft:weathered_copper_trapdoor"$ && data get block 2166 100 2174 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2166 100 2174 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2166 102 2174 energy
+await-cmd 5 block data: "minecraft:weathered_cut_copper"$ && data get block 2170 100 2174 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2170 100 2174 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2170 102 2174 energy
+await-cmd 5 block data: "minecraft:weathered_cut_copper_slab"$ && data get block 2174 100 2174 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2174 100 2174 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2174 102 2174 energy
+await-cmd 5 block data: "minecraft:weathered_cut_copper_stairs"$ && data get block 2178 100 2174 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2178 100 2174 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2178 102 2174 energy
+await-cmd 5 block data: "minecraft:exposed_chiseled_copper"$ && data get block 2182 100 2174 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2182 100 2174 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2182 102 2174 energy
+await-cmd 5 block data: "minecraft:exposed_copper"$ && data get block 2186 100 2174 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2186 100 2174 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2186 102 2174 energy
+await-cmd 5 block data: "minecraft:exposed_copper_bulb"$ && data get block 2190 100 2174 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2190 100 2174 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2190 102 2174 energy
+await-cmd 5 block data: "minecraft:exposed_copper_door"$ && data get block 2162 100 2178 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2162 100 2178 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2162 102 2178 energy
+await-cmd 5 block data: "minecraft:exposed_copper_grate"$ && data get block 2166 100 2178 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2166 100 2178 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2166 102 2178 energy
+await-cmd 5 block data: "minecraft:exposed_copper_trapdoor"$ && data get block 2170 100 2178 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2170 100 2178 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2170 102 2178 energy
+await-cmd 5 block data: "minecraft:exposed_cut_copper"$ && data get block 2174 100 2178 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2174 100 2178 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2174 102 2178 energy
+await-cmd 5 block data: "minecraft:exposed_cut_copper_slab"$ && data get block 2178 100 2178 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2178 100 2178 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2178 102 2178 energy
+await-cmd 5 block data: "minecraft:exposed_cut_copper_stairs"$ && data get block 2182 100 2178 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2182 100 2178 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2182 102 2178 energy
+await-cmd 5 block data: "createaddition:electrum_block"$ && data get block 2186 100 2178 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2186 100 2178 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2186 102 2178 energy
+await-cmd 5 block data: "createaddition:electrum_ingot"$ && data get block 2190 100 2178 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2190 100 2178 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2190 102 2178 energy
+await-cmd 5 block data: "createaddition:electrum_nugget"$ && data get block 2162 100 2182 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2162 100 2182 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2162 102 2182 energy
+await-cmd 5 block data: "createaddition:electrum_rod"$ && data get block 2166 100 2182 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2166 100 2182 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2166 102 2182 energy
+await-cmd 5 block data: "createaddition:electrum_sheet"$ && data get block 2170 100 2182 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2170 100 2182 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2170 102 2182 energy
+await-cmd 5 block data: "createaddition:electrum_wire"$ && data get block 2174 100 2182 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2174 100 2182 HeldItem.Item.count
+await-cmd 5 block data: 0$ && data get block 2174 102 2182 energy
+stop
