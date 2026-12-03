@@ -152,6 +152,7 @@ fn register_residue(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             super::terrapin::EGG,
             super::caiman::EGG,
             super::pack6m_blocks::MUCUS,
+            super::skunk_spray::SPRAY,
             RESIDUE,
         ],
         random_tick,
@@ -208,6 +209,10 @@ fn schedule_decay(world: World<'_>, pos: Pos) {
 
 fn random_tick(world: World<'_>, pos: Pos, state: u32) {
     let Ok(c) = content::require() else { return };
+    if is_block(c, state, super::skunk_spray::SPRAY) {
+        super::skunk_spray::random_tick(world, pos, state);
+        return;
+    }
     if is_block(c, state, super::pack6m_blocks::MUCUS) {
         super::pack6m_blocks::random_tick(world, pos, state);
         return;

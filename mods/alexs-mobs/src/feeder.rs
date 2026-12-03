@@ -662,6 +662,12 @@ fn use_feeder(click: &mut UseBlock<'_>) -> BlockUseResult {
     };
     if content
         .describe_state(click.state)
+        .is_some_and(|name| name.starts_with(super::skunk_spray::SPRAY))
+    {
+        return super::skunk_spray::bottle_collect(click);
+    }
+    if content
+        .describe_state(click.state)
         .is_some_and(|name| name.starts_with(super::pack6f_blocks::CAPSID))
     {
         return super::pack6f_blocks::use_capsid(click);

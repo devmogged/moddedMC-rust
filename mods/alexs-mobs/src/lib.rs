@@ -90,6 +90,7 @@ mod shoebill;
 mod skelewag;
 mod skreecher;
 mod skunk;
+mod skunk_spray;
 mod snow_leopard;
 mod soul_vulture;
 mod spectre;
@@ -1278,6 +1279,7 @@ impl Mod for AlexsMobs {
         ghostly_pickaxe::register(reg)?;
         pack6k_items::register(reg)?;
         pack6m_blocks::register(reg)?;
+        skunk_spray::register(reg)?;
         pack6f_blocks::register(reg)?;
         sculk_boomer::register(reg)?;
         rainbow_glass::register(reg)?;
