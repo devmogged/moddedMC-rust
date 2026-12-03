@@ -5,9 +5,11 @@ use fastnbt::Value;
 use moddedmc_api::{
     RegistrationError, Registry,
     content::{ContentEvent, World},
+    entities::Entity,
+    equipment::Equipment,
     items::{Item, ItemDefaults},
 };
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::OnceLock};
 
 const DURABILITY: i32 = 2450;
 const ENCHANTABILITY: i32 = 15;
@@ -17,6 +19,38 @@ const TIER_DAMAGE: f64 = 3.5;
 // single repair ingredient through a datapack tag once the registry is live.
 const INGOT: &str = "#legendary_monsters:enderitium_repair";
 const VOID_REPAIR: &str = "#legendary_monsters:void_sword_repair";
+const ATMOSPHERIC_BOOTS: &str = "legendary_monsters:atmospheric_boots";
+const BLASTPROOF_HELMET: &str = "legendary_monsters:blastproof_helmet";
+static EQUIPMENT: OnceLock<Equipment> = OnceLock::new();
+
+pub(crate) fn start() -> Result<(), moddedmc_api::InterfaceUnavailable> {
+    let _ = EQUIPMENT.set(moddedmc_api::equipment::require()?);
+    Ok(())
+}
+
+fn protective_damage(item: &str, armor: [&str; 4], damage_type: &str, amount: f32) -> f32 {
+    match (item, damage_type) {
+        (ATMOSPHERIC_BOOTS, "minecraft:fall") if armor[3] == item => amount * 0.5,
+        (BLASTPROOF_HELMET, "minecraft:explosion" | "minecraft:player_explosion")
+            if armor[0] == item =>
+        {
+            amount * 0.65
+        }
+        _ => amount,
+    }
+}
+
+fn worn_hurt(
+    _: World<'_>,
+    item: &str,
+    _: Entity<'_>,
+    armor: [&str; 4],
+    damage_type: &str,
+    amount: f32,
+    _: f32,
+) -> f32 {
+    protective_damage(item, armor, damage_type, amount)
+}
 
 /// AnnihilatorArmorItem.inventoryTick: only a worn pair removes effects,
 /// with weakness taking priority over slowness if both are present.
@@ -273,6 +307,86 @@ fn annihilator_armor_components(slot: &str, defense: f64) -> Value {
     ])
 }
 
+/// These constructors do not set a durability component in the released
+/// ModItems. Use a non-damageable carrier rather than inheriting vanilla
+/// armor wear. The 26.3 equippable component supplies the actual armor slot.
+fn protective_armor_components(atmospheric: bool) -> Value {
+    let (path, slot, defense, toughness, knockback, repair, sound, asset) = if atmospheric {
+        (
+            "atmospheric_boots",
+            "feet",
+            4.0,
+            4.0,
+            0.0,
+            "#legendary_monsters:cloud_rod_repair",
+            "minecraft:item.armor.equip_leather",
+            "minecraft:leather",
+        )
+    } else {
+        (
+            "blastproof_helmet",
+            "head",
+            3.0,
+            2.0,
+            f64::from(0.1_f32),
+            "minecraft:iron_ingot",
+            "minecraft:item.armor.equip_diamond",
+            "minecraft:diamond",
+        )
+    };
+    let attributes = [
+        ("armor", defense),
+        ("armor_toughness", toughness),
+        ("knockback_resistance", knockback),
+    ]
+    .into_iter()
+    .map(|(attribute, amount)| {
+        compound([
+            ("type", string(&format!("minecraft:{attribute}"))),
+            (
+                "id",
+                string(&format!("legendary_monsters:{path}/{attribute}")),
+            ),
+            ("amount", Value::Double(amount)),
+            ("operation", string("add_value")),
+            ("slot", string(slot)),
+        ])
+    })
+    .collect();
+    let mut components = HashMap::from([
+        ("minecraft:max_stack_size".to_owned(), Value::Int(1)),
+        ("minecraft:rarity".to_owned(), string("epic")),
+        (
+            "minecraft:enchantable".to_owned(),
+            compound([("value", Value::Int(25))]),
+        ),
+        (
+            "minecraft:repairable".to_owned(),
+            compound([("items", string(repair))]),
+        ),
+        (
+            "minecraft:attribute_modifiers".to_owned(),
+            Value::List(attributes),
+        ),
+        (
+            "minecraft:equippable".to_owned(),
+            compound([
+                ("slot", string(slot)),
+                ("equip_sound", string(sound)),
+                ("asset_id", string(asset)),
+            ]),
+        ),
+    ]);
+    if atmospheric {
+        components.insert(
+            "minecraft:damage_resistant".into(),
+            compound([("types", string("#minecraft:is_fire"))]),
+        );
+        components.insert("minecraft:unbreakable".into(), compound([]));
+    }
+    Value::Compound(components)
+}
+
 /// VoidSwordItem itself only extends SwordItem. Its source VOID tier has
 /// durability 1100, +2 base tier damage, enchantability 25 and repairs with
 /// Dinosaur Bone. The original `needs_dinosaur_bone_tool` block tag is absent,
@@ -440,6 +554,27 @@ pub fn register(
     register_item(
         defaults,
         registry,
+        "atmospheric_boots",
+        "Atmospheric Boots",
+        "minecraft:paper",
+        protective_armor_components(true),
+    )?;
+    register_item(
+        defaults,
+        registry,
+        "blastproof_helmet",
+        "Blastproof Helmet",
+        "minecraft:paper",
+        protective_armor_components(false),
+    )?;
+    let equipment = EQUIPMENT
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    equipment.on_worn_hurt(registry, ATMOSPHERIC_BOOTS, worn_hurt)?;
+    equipment.on_worn_hurt(registry, BLASTPROOF_HELMET, worn_hurt)?;
+    register_item(
+        defaults,
+        registry,
         "annihilator_upgrade_smithing_template",
         "Smithing Template",
         "minecraft:netherite_upgrade_smithing_template",
@@ -499,6 +634,84 @@ fn annihilator_template_components() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn protective_armor_filters_exact_damage_types_and_slots() {
+        let armor = [
+            BLASTPROOF_HELMET,
+            "minecraft:air",
+            "minecraft:air",
+            ATMOSPHERIC_BOOTS,
+        ];
+        assert_eq!(
+            protective_damage(ATMOSPHERIC_BOOTS, armor, "minecraft:fall", 10.0),
+            5.0
+        );
+        for damage in ["minecraft:explosion", "minecraft:player_explosion"] {
+            assert_eq!(
+                protective_damage(BLASTPROOF_HELMET, armor, damage, 10.0),
+                6.5
+            );
+            assert_eq!(
+                protective_damage(ATMOSPHERIC_BOOTS, armor, damage, 10.0),
+                10.0
+            );
+        }
+        for damage in [
+            "minecraft:fall",
+            "minecraft:fireball",
+            "minecraft:bad_respawn_point",
+            "minecraft:generic",
+        ] {
+            assert_eq!(
+                protective_damage(BLASTPROOF_HELMET, armor, damage, 10.0),
+                10.0
+            );
+        }
+        let reversed = [
+            ATMOSPHERIC_BOOTS,
+            "minecraft:air",
+            "minecraft:air",
+            BLASTPROOF_HELMET,
+        ];
+        assert_eq!(
+            protective_damage(ATMOSPHERIC_BOOTS, reversed, "minecraft:fall", 10.0),
+            10.0
+        );
+        assert_eq!(
+            protective_damage(BLASTPROOF_HELMET, reversed, "minecraft:explosion", 10.0),
+            10.0
+        );
+    }
+
+    #[test]
+    fn protective_armor_components_match_materials() {
+        for (atmospheric, slot, amounts) in [
+            (true, "feet", [4.0, 4.0, 0.0]),
+            (false, "head", [3.0, 2.0, f64::from(0.1_f32)]),
+        ] {
+            let Value::Compound(c) = protective_armor_components(atmospheric) else {
+                panic!("armor components")
+            };
+            assert_eq!(c["minecraft:rarity"], string("epic"));
+            assert_eq!(c["minecraft:max_stack_size"], Value::Int(1));
+            assert_eq!(
+                c["minecraft:enchantable"],
+                compound([("value", Value::Int(25))])
+            );
+            assert_eq!(c.contains_key("minecraft:damage_resistant"), atmospheric);
+            assert!(!c.contains_key("minecraft:max_damage"));
+            let Value::List(modifiers) = &c["minecraft:attribute_modifiers"] else {
+                panic!("modifiers")
+            };
+            for (modifier, amount) in modifiers.iter().zip(amounts) {
+                let Value::Compound(fields) = modifier else {
+                    panic!("modifier")
+                };
+                assert_eq!(fields["slot"], string(slot));
+                assert_eq!(fields["amount"], Value::Double(amount));
+            }
+        }
+    }
     #[test]
     fn annihilator_armor_uses_released_slot_defenses_and_never_wears() {
         let mut ids = std::collections::HashSet::new();
