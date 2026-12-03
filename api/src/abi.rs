@@ -3967,6 +3967,8 @@ pub struct MobAiV1 {
     pub on_heal: unsafe extern "C" fn(Reg, Str, HealCallback) -> i32,
     /// Hear accepted damage immediately before armor wear and mitigation.
     pub on_armor_wear: unsafe extern "C" fn(Reg, Str, ArmorWearCallback) -> i32,
+    /// Add an item-specific temptation goal to a vanilla mob type during registration.
+    pub add_vanilla_tempt: unsafe extern "C" fn(Reg, Str, Str, u8, f64, bool) -> i32,
 }
 
 pub type ArmorWearCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
@@ -4012,7 +4014,8 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, on_hurt_final), 104);
         assert_eq!(offset_of!(MobAiV1, on_heal), 112);
         assert_eq!(offset_of!(MobAiV1, on_armor_wear), 120);
-        assert_eq!(size_of::<MobAiV1>(), 128);
+        assert_eq!(offset_of!(MobAiV1, add_vanilla_tempt), 128);
+        assert_eq!(size_of::<MobAiV1>(), 136);
         assert_eq!(offset_of!(GoalDefinition, key), 16);
         assert_eq!(offset_of!(GoalDefinition, controls), 28);
         assert_eq!(offset_of!(GoalDefinition, callback), 32);
