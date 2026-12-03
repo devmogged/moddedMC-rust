@@ -2610,6 +2610,12 @@ mod tests {
     }
 
     #[test]
+    #[ignore]
+    fn entity_discard_crash_after_journal_conserves_inventory() {
+        todo!();
+    }
+
+    #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn native_container_insert_crash_after_journal_replays_once() -> std::io::Result<()> {
         use pumpkin_data::{item::Item, item_stack::ItemStack};
