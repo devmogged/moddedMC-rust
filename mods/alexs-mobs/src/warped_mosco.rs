@@ -875,7 +875,8 @@ fn seek_transformation_target(world: World<'_>, mob: Entity<'_>, position: [f64;
     let (enabled, triggers) = super::config::warped_mosco_transformation();
     let hit = |e: Entity<'_>| {
         if e.flags() & entities::ENTITY_ALIVE == 0
-            || e.view().is_none_or(|v| v.kind & entities::ENTITY_LIVING == 0)
+            || e.view()
+                .is_none_or(|v| v.kind & entities::ENTITY_LIVING == 0)
             || matches!(m.game_mode(e), Some(1 | 3))
         {
             return None;
@@ -921,7 +922,8 @@ fn seek_transformation_target(world: World<'_>, mob: Entity<'_>, position: [f64;
         .into_iter()
         .filter_map(|id| {
             es.with_entity(world, id, |e| {
-                hit(e).is_some()
+                hit(e)
+                    .is_some()
                     .then(|| e.view().map(|v| (id, dist2(v.position, position))))
                     .flatten()
             })
