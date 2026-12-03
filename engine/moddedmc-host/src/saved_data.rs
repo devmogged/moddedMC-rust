@@ -1539,6 +1539,7 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
     fn overflow_give_recovers_player_credit_and_one_ground_publication() -> std::io::Result<()> {
         use crate::menu_checkpoint::{Image, transfer::player::PlayerStorage};
         use pumpkin_core::data::player_server::ServerPlayerData;
@@ -1588,7 +1589,7 @@ mod tests {
                 crate::player_transactions::fixture_give_overflow_transfer(image, owner, &stack)
                     .unwrap();
             let Target::Publication(output) = transfer.edits[2].target else {
-                panic!("missing overflow publication");
+                return Err(std::io::Error::other("missing overflow publication"));
             };
             let journal_key = super::transfer_key(transfer.id);
             let output_key = super::drop_key(output);
