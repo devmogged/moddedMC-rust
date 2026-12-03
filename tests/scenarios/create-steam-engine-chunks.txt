@@ -19,7 +19,8 @@ expect create:powered_shaft.*Speed=0
 cmd data get block 1039 104 1042 Boiler.Engines
 wait 0.5
 expect block data: 1$
-cmd tp tester 848.5 106 1042.5
+# The tank and engine straddle the default 16-chunk simulation boundary.
+cmd tp tester 768.5 106 1042.5
 wait 8
 cmd execute if loaded 1039 104 1042
 wait 0.4
@@ -27,9 +28,7 @@ expect Test passed
 cmd execute if block 1040 105 1042 create:steam_engine
 wait 0.4
 expect Test passed
-cmd kinetics 1042 105 1042
-wait 0.4
-expect Kinetic block entity is unavailable
+await-cmd 12 Kinetic block entity is unavailable && kinetics 1042 105 1042
 cmd data get block 1039 104 1042 Boiler.Engines
 wait 0.4
 expect block data: 1$
@@ -48,9 +47,7 @@ expect Test passed
 cmd execute if block 1040 105 1042 create:steam_engine
 wait 0.4
 expect Test passed
-cmd kinetics 1042 105 1042
-wait 0.4
-expect Kinetic block entity is unavailable
+await-cmd 12 Kinetic block entity is unavailable && kinetics 1042 105 1042
 cmd data get block 1039 104 1042 Boiler.Engines
 wait 0.4
 expect block data: 1$
