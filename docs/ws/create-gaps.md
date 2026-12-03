@@ -437,6 +437,13 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   real dialog actions persist the expiry selection, clear the network promise
   without debiting stock again, clear local promises while preserving a
   component-distinct item, and survive a second restart.
+  Gauge reset and bulk support-link disconnection also pass the fresh/restart
+  `create-logistics-factory-reset.txt` scenario on SHA-256
+  `832AD7EFBC5224CBEBED1315E2EB9A05BA22F1A28ED9F542333D99FAEC4637DE`.
+  Reset clears the selected slot's configuration and loaded reciprocal links,
+  retaining its network identity and the other active slots. Bulk support
+  disconnection preserves ingredient connections and target amount. Unloaded
+  peer cleanup remains a separate gap.
   Individual panel models, active/passive and restocker variants, red/white
   bulbs and exact filter item projections are implemented. The fresh/restart
   `create-logistics-factory-visual.txt` log (`run/70-factory-visual-first`)
