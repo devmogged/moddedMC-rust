@@ -1241,6 +1241,7 @@ mod tests {
                     dive_hold: None,
                     bank: None,
                     beaming,
+                    sneak_descends: false,
                 },
                 false,
                 0,
