@@ -402,14 +402,17 @@ pub fn remember_incoming_projectile(world: World<'_>, mob: Entity<'_>, _kind: &s
     };
     let Some(Some((uuid, source, position, velocity))) =
         entities.with_entity(world, direct, |projectile| {
-            let state = projectile.perception_state()?;
-            if !state.projectile {
+            let state = projectile.perception_state();
+            if !state.map_or_else(
+                || projectile.is_projectile().unwrap_or(false),
+                |s| s.projectile,
+            ) {
                 return None;
             }
             let view = projectile.view()?;
             let source = projectile_source(world, mob, projectile)?;
-            let velocity =
-                projectile_impact_velocity(view.position, state.previous, view.motion, state.age);
+            let previous = previous_projectile_position(view.position, view.motion, state);
+            let velocity = projectile_impact_velocity(view.position, previous, view.motion);
             Some((mobs.uuid(projectile)?, source, view.position, velocity))
         })
     else {
@@ -473,8 +476,11 @@ fn projectile_source(
 fn previous_projectile_position(
     position: [f64; 3],
     motion: [f64; 3],
-    state: moddedmc_api::abi::EntityPerceptionState,
+    state: Option<moddedmc_api::abi::EntityPerceptionState>,
 ) -> [f64; 3] {
+    let Some(state) = state else {
+        return position;
+    };
     if state.age <= 1
         || flight::length_squared(flight::offset(position, state.previous))
             > (4.0 * flight::length_squared(motion)).max(4.0)
@@ -558,18 +564,12 @@ fn projectile_impact_velocity(
     position: [f64; 3],
     previous: [f64; 3],
     velocity: [f64; 3],
-    age: i32,
 ) -> [f64; 3] {
     let speed_sq = flight::length_squared(velocity);
     if speed_sq >= 1.0e-4 {
         return velocity;
     }
-    let displacement = std::array::from_fn(|i| position[i] - previous[i]);
-    if age <= 1 || flight::length_squared(displacement) > (speed_sq * 4.0).max(4.0) {
-        [0.0; 3]
-    } else {
-        displacement
-    }
+    flight::offset(position, previous)
 }
 
 fn projectile_coalesces(
@@ -595,19 +595,19 @@ fn projectile_coalesces(
 #[test]
 fn incoming_projectile_fallback_rejects_new_and_teleported_projectiles() {
     assert_eq!(
-        projectile_impact_velocity([1.0, 0.0, 0.0], [0.0; 3], [0.0; 3], 2),
+        projectile_impact_velocity([1.0, 0.0, 0.0], [0.0; 3], [0.0; 3]),
         [1.0, 0.0, 0.0]
     );
     assert_eq!(
-        projectile_impact_velocity([1.0, 0.0, 0.0], [0.0; 3], [0.0; 3], 1),
+        projectile_impact_velocity([1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0; 3]),
         [0.0; 3]
     );
     assert_eq!(
-        projectile_impact_velocity([3.0, 0.0, 0.0], [0.0; 3], [0.0; 3], 2),
+        projectile_impact_velocity([3.0, 0.0, 0.0], [3.0, 0.0, 0.0], [0.0; 3]),
         [0.0; 3]
     );
     assert_eq!(
-        projectile_impact_velocity([3.0, 0.0, 0.0], [0.0; 3], [0.1, 0.0, 0.0], 2),
+        projectile_impact_velocity([3.0, 0.0, 0.0], [0.0; 3], [0.1, 0.0, 0.0]),
         [0.1, 0.0, 0.0]
     );
 }
@@ -939,8 +939,10 @@ fn sample_projectiles(world: World<'_>, mob: Entity<'_>, profile: Vision, now: u
         .filter_map(|id| {
             entities
                 .with_entity(world, id, |p| {
-                    let state = p.perception_state()?;
-                    if !state.projectile || p.flags() & ENTITY_ALIVE == 0 {
+                    let state = p.perception_state();
+                    if !state.map_or_else(|| p.is_projectile().unwrap_or(false), |s| s.projectile)
+                        || p.flags() & ENTITY_ALIVE == 0
+                    {
                         return None;
                     }
                     let uuid = mobs.uuid(p)?;
@@ -1540,15 +1542,17 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                     }
                     entities
                         .with_entity(world, id, |p| {
-                            let (Some(state), Some(view), Some(source)) = (
+                            let (state, Some(view), Some(source)) = (
                                 p.perception_state(),
                                 p.view(),
                                 projectile_source(world, mob, p),
                             ) else {
                                 return false;
                             };
-                            if !state.projectile
-                                || sleeping
+                            if !state.map_or_else(
+                                || p.is_projectile().unwrap_or(false),
+                                |s| s.projectile,
+                            ) || sleeping
                                 || !forward(mob).is_some_and(|direction| {
                                     vision_profile(mob).contains(
                                         ear,
@@ -1565,11 +1569,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                             }
                             let previous =
                                 previous_projectile_position(view.position, view.motion, state);
-                            let velocity = if flight::length_squared(view.motion) < 0.0001 {
-                                flight::offset(view.position, previous)
-                            } else {
-                                view.motion
-                            };
+                            let velocity =
+                                projectile_impact_velocity(view.position, previous, view.motion);
                             if flight::length_squared(velocity) < 0.0001 {
                                 return false;
                             }
@@ -2557,17 +2558,21 @@ mod tests {
         let position = [1.0, 0.0, 0.0];
         let motion = [1.0, 0.0, 0.0];
         assert_eq!(
-            previous_projectile_position(position, motion, state),
+            previous_projectile_position(position, motion, Some(state)),
             position
         );
         state.age = 2;
         assert_eq!(
-            previous_projectile_position(position, motion, state),
+            previous_projectile_position(position, motion, Some(state)),
             [0.0; 3]
         );
         state.previous = [50.0; 3];
         assert_eq!(
-            previous_projectile_position(position, motion, state),
+            previous_projectile_position(position, motion, Some(state)),
+            position
+        );
+        assert_eq!(
+            previous_projectile_position(position, motion, None),
             position
         );
     }
