@@ -1090,6 +1090,44 @@ impl Content {
         })
     }
 
+    pub fn require_state_shapes(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_state_shapes))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_state_shapes",
+                version: 1,
+            })
+    }
+
+    /// Replace collision and selection geometry of one exact staged state.
+    /// Boxes are in block units; an empty slice explicitly means no shape.
+    pub fn set_state_shapes(
+        self,
+        reg: &mut Registry<'_>,
+        selector: &str,
+        collision: &[CollisionBox],
+        outline: &[CollisionBox],
+        callback: Option<abi::ContentCollisionShape>,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_state_shapes))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field is size checked and all arrays are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_state_shapes).read())(
+                reg.reg,
+                s(selector),
+                collision.as_ptr(),
+                collision.len(),
+                outline.as_ptr(),
+                outline.len(),
+                callback,
+            )
+        })
+    }
+
     /// Set a staged block's material independently of its physical state shapes.
     pub fn set_block_material(
         self,

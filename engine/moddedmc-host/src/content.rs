@@ -100,6 +100,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     on_neighbor_shape,
     set_model_tint,
     set_glass_render,
+    set_state_shapes,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -1203,6 +1204,8 @@ pub struct RegisteredState {
     water_fill: Option<bool>,
     pub physical: &'static BlockState,
     pub(crate) shape: Vec<pumpkin_util::math::boundingbox::BoundingBox>,
+    outline_shape: Option<Vec<pumpkin_util::math::boundingbox::BoundingBox>>,
+    collision_callback: Option<abi::ContentCollisionShape>,
     pub(crate) visual: content_pack::StateAssets,
 }
 
@@ -1239,6 +1242,7 @@ struct NativePlacement {
 #[cfg_attr(test, derive(Default))]
 struct Runtime {
     blocks: HashMap<u16, RuntimeBlock>,
+    collision_callbacks: HashMap<u32, abi::ContentCollisionShape>,
     protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
     overlays: HashMap<u32, content_pack::OverlayModel>,
     ticks: BTreeMap<usize, abi::ContentTick>,
@@ -1466,6 +1470,124 @@ fn block_id_exists(staging: &crate::Staging<'_>, id: &str) -> bool {
         || pending.items.iter().any(|(_, i)| i.id == id)
 }
 
+const MAX_NATIVE_SHAPE_BOXES: usize = 32;
+
+fn fractional_shape(
+    boxes: &[abi::CollisionBox],
+) -> Option<Vec<pumpkin_util::math::boundingbox::BoundingBox>> {
+    if boxes.len() > MAX_NATIVE_SHAPE_BOXES {
+        return None;
+    }
+    boxes
+        .iter()
+        .map(|bounds| {
+            if (0..3).any(|axis| {
+                let min = bounds.min[axis];
+                let max = bounds.max[axis];
+                !min.is_finite() || !max.is_finite() || min >= max || min < -1.0 || max > 2.0
+            }) {
+                return None;
+            }
+            let [x1, y1, z1] = bounds.min;
+            let [x2, y2, z2] = bounds.max;
+            Some(pumpkin_util::math::boundingbox::BoundingBox::new(
+                Vector3::new(x1, y1, z1),
+                Vector3::new(x2, y2, z2),
+            ))
+        })
+        .collect()
+}
+
+#[test]
+fn fractional_shape_preserves_exact_bounds_and_empty_shapes() {
+    let bounds = abi::CollisionBox {
+        min: [1.5 / 16.0, -9.0 / 16.0, 4.5 / 16.0],
+        max: [14.5 / 16.0, 1.0 / 16.0, 17.0 / 16.0],
+    };
+    let Some(shape) = fractional_shape(&[bounds]) else {
+        panic!("valid fractional bounds rejected");
+    };
+    assert_eq!([shape[0].min.x, shape[0].min.y, shape[0].min.z], bounds.min);
+    assert_eq!([shape[0].max.x, shape[0].max.y, shape[0].max.z], bounds.max);
+    assert_eq!(fractional_shape(&[]).map(|boxes| boxes.len()), Some(0));
+    assert!(
+        fractional_shape(&[abi::CollisionBox {
+            min: [f64::NAN, 0.0, 0.0],
+            max: [1.0; 3],
+        }])
+        .is_none()
+    );
+}
+
+unsafe extern "C" fn set_state_shapes(
+    reg: Reg,
+    id: Str,
+    collision: *const abi::CollisionBox,
+    collision_count: usize,
+    outline: *const abi::CollisionBox,
+    outline_count: usize,
+    callback: Option<abi::ContentCollisionShape>,
+) -> i32 {
+    if collision_count > MAX_NATIVE_SHAPE_BOXES
+        || outline_count > MAX_NATIVE_SHAPE_BOXES
+        || (collision_count != 0 && collision.is_null())
+        || (outline_count != 0 && outline.is_null())
+    {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration, selector and nonempty arrays are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let collision = if collision_count == 0 {
+        &[]
+    } else {
+        unsafe { std::slice::from_raw_parts(collision, collision_count) }
+    };
+    let outline = if outline_count == 0 {
+        &[]
+    } else {
+        unsafe { std::slice::from_raw_parts(outline, outline_count) }
+    };
+    let (Some(collision), Some(outline)) = (fractional_shape(collision), fractional_shape(outline))
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    let Some(state) = staged_exact_state(&mut staging.content, id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if state.outline_shape.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    if state.visual.glass_render.is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    state.shape = collision;
+    state.outline_shape = Some(outline);
+    state.collision_callback = callback;
+    code::OK
+}
+
+fn entity_collision_shape(
+    world: &World,
+    position: BlockPos,
+    state: BlockStateId,
+    entity: &dyn EntityBase,
+) -> Option<Vec<pumpkin_util::math::boundingbox::BoundingBox>> {
+    let callback = RUNTIME.get()?.collision_callbacks.get(&state.as_u32())?;
+    let context = abi::CollisionContext {
+        world: ptr::from_ref(world).cast(),
+        entity: ptr::from_ref(&entity).cast(),
+        position: abi_pos(position),
+        state: state.as_u32(),
+        feet_y: entity.get_entity().pos.load().y,
+        sneaking: entity.get_entity().is_sneaking(),
+        is_player: entity.get_player().is_some(),
+    };
+    let mut out = [abi::CollisionBox::default(); MAX_NATIVE_SHAPE_BOXES];
+    // SAFETY: the mod's registered callback receives a live borrowed context and writable buffer.
+    let count = unsafe { callback(&context, out.as_mut_ptr(), out.len()) };
+    fractional_shape(out.get(..count)?)
+}
+
 #[allow(clippy::too_many_lines)]
 unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition) -> i32 {
     // SAFETY: the host owns staging and the definition is borrowed by the registration call.
@@ -1533,6 +1655,8 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
             water_fill: None,
             physical,
             shape,
+            outline_shape: None,
+            collision_callback: None,
             visual: content_pack::StateAssets {
                 model: model.into(),
                 rotating_model: rotating.into(),
@@ -2184,6 +2308,7 @@ unsafe extern "C" fn set_glass_render(reg: Reg, id: Str, layer: u8) -> i32 {
             || state.physical.collision_shapes != Block::GLASS.default_state.collision_shapes
             || state.physical.outline_shapes != Block::GLASS.default_state.outline_shapes
             || !state.shape.is_empty()
+            || state.outline_shape.is_some()
             || state.visual.model.is_empty()
             || !state.visual.rotating_model.is_empty()
     }) {
@@ -3285,6 +3410,14 @@ fn open_registry(
         },
     )?;
     for (_, block) in blocks.iter() {
+        let registered = registry
+            .block(&block.id)
+            .ok_or_else(|| io::Error::other("custom block missing after registration"))?;
+        for (state, definition) in registered.states.iter().zip(&block.states) {
+            if let Some(outline) = &definition.outline_shape {
+                registry.set_outline_shape(state.id, outline.clone())?;
+            }
+        }
         if let Some(ids) = &block.copper_ids {
             registry.add_copper_family(ids.each_ref().map(String::as_str))?;
         }
@@ -3403,6 +3536,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     }
     let mut runtime = Runtime {
         blocks: HashMap::new(),
+        collision_callbacks: HashMap::new(),
         protected_breaks,
         overlays: HashMap::new(),
         ticks,
@@ -3431,6 +3565,13 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         let entry = registry
             .block(&block.id)
             .ok_or_else(|| io::Error::other("custom block missing after registration"))?;
+        for (state, definition) in entry.states.iter().zip(&block.states) {
+            if let Some(callback) = definition.collision_callback {
+                runtime
+                    .collision_callbacks
+                    .insert(state.id.as_u32(), callback);
+            }
+        }
         runtime.blocks.insert(
             entry.id.as_u16(),
             RuntimeBlock {
@@ -3487,10 +3628,13 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
 fn install_runtime(runtime: Runtime) -> io::Result<()> {
     let has_conversion = !runtime.conversion.is_empty();
     let has_native_block_loot = !runtime.native_block_loot.is_empty();
+    let has_collision_callbacks = !runtime.collision_callbacks.is_empty();
     if RUNTIME.set(runtime).is_err()
         || !install_content_behaviour(Arc::new(Behaviour))
         || !crate::interaction::install()
         || !install_entity_added_hook(on_entity_added)
+        || (has_collision_callbacks
+            && !pumpkin_core::world::install_entity_collision_shape(entity_collision_shape))
         || !pumpkin_core::world::game_event::install_game_event_observer(
             crate::entities::observe_game_event,
         )
@@ -7499,6 +7643,8 @@ mod tests {
                     luminance: None,
                     physical,
                     shape: Vec::new(),
+                    outline_shape: None,
+                    collision_callback: None,
                     face_support: None,
                     predicates: None,
                     water_fill: None,
@@ -7804,6 +7950,8 @@ mod tests {
                     water_fill: None,
                     physical: Block::STONE.default_state,
                     shape: Vec::new(),
+                    outline_shape: None,
+                    collision_callback: None,
                     visual: crate::content_pack::StateAssets {
                         model: format!("test:block/cube_{index}"),
                         rotating_model: String::new(),
