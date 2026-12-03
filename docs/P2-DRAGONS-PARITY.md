@@ -413,6 +413,13 @@ animals, and Volitans breathes underwater. The scenario builds each habitat and
 checks the rolled appearance of each spawn.
 [Custom spawner scenario](../tests/scenarios/p2ak-saints-dragons-custom-spawners.txt)
 
+Both natural and custom spawners clamp configured integer weights to 0–5000
+and group sizes to 1–10 before reducing the minimum to the maximum if needed.
+A zero or negative weight disables spawning. Java:
+`SaintsDragonsConfig.java:159-213`, `FabricClothConfigHelper.java:392-400`,
+`RaevyxStormSpawner.java:133-142`. Regression tests cover the bounds;
+runtime verification remains pending (issue #201).
+
 All fourteen adult registrations specify the released health, movement speed,
 armor, follow range, knockback resistance and declared attack values, including
 flying speed where declared. Carrier attack values absent in the Java attribute
