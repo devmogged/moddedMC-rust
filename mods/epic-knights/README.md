@@ -52,12 +52,14 @@ coordinator owns packaging and live scenario execution.
   rather than being dealt as a separate release damage source. Native wear
   uses the blocked amount; the release's additional attacker-dependent wear
   and weight-dependent maximum use duration require host support.
-  Block-capable melee weapons use the same native directional blocking
-  component, five-tick activation and their material-independent release
-  damage caps. Native blocking approximates the release: the attack-strength
-  and shield-in-either-hand restrictions, direct-hit/random parry checks,
+  Block-capable melee weapons use native directional blocking, five-tick
+  activation and their material-independent release damage caps. The native
+  damage-type filter allows ordinary melee attacks (including mace and spear)
+  but excludes projectiles and explosions. This approximates the release's
+  direct-hit check; unusual or custom direct damage types are not covered.
+  Attack-strength and shield-in-either-hand restrictions, random parry checks,
   weight-dependent use duration, separate overflow damage and custom wear
-  remain pending. Native blocking can also affect projectiles and explosions.
+  remain pending.
   Dyeable armor retains its release default color component. Standalone
   decorations have their original IDs and one-item stack limits, with standard
   crafting recipes imported when available. Decoration rendering is pending.
