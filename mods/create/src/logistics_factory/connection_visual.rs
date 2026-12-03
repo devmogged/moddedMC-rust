@@ -499,6 +499,7 @@ mod tests {
             amount: 1,
             satisfied: false,
             promised: false,
+            missing_address: false,
             powered: false,
             waiting: false,
             color: 0x3D6EBD,
