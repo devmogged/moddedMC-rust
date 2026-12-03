@@ -396,7 +396,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `ignite_at(world, position, volume)` | Appended at offset 312. Light a dry fixture, place native fire in valid air, or replace dry replaceable floor vegetation above a solid top. Loaded-state compare-and-set, native ignite cancellation, sound and block game event; volume 0..4. SDK: `Effects::require_ignition()`. |
 | | `absorb_experience_orb(orb, expected_value)` | Appended at offset 320; table size 328 on 64-bit hosts. Claim and discard a live orb of the exact positive value returned by `experience_orb_value`. Only one collector can succeed. Require `Effects::require_orb_absorption()`. |
 | | `spawn_visual_lightning(world, position)` | Appended at offset 336; table size 344 on 64-bit hosts. Spawn a vanilla lightning entity with its visual-only flag set before admission. Native damage and ignition are suppressed; the native lightning tick still handles rod activation and copper cleaning. False for invalid coordinates, failed spawn or an older host. SDK: `Effects::spawn_visual_lightning`. |
-| | `custom_particles(world, particle, position, spread, speed, count, radius)` | Appended at offset 344; table size 352 on 64-bit hosts. Forced companion-only particle delivery within radius (up to 512 blocks); count zero means one particle with velocity spread times speed; positive counts use Gaussian offsets and velocities (maximum 4096). Define the sprite list in `assets/<namespace>/particles/<name>.json` and rendering parameters in `assets/<namespace>/moddedmc/particles.json`. SDK: `Effects::custom_particles`. |
+| | `custom_particles(world, particle, position, spread, speed, count, radius)` | Appended at offset 344; table size 352 on 64-bit hosts. Forced companion-only particle delivery within radius (up to 512 blocks); count zero means one particle with velocity spread times speed; positive counts use Gaussian offsets and velocities (maximum 4096). Define the sprite list in `assets/<namespace>/particles/<name>.json` and rendering parameters in `assets/<namespace>/moddedmc/particles.json`. The optional `radial_quads` value (1 to 8) draws stationary opaque quads around the supplied velocity direction, anchored at the particle origin and using `start_size` and local light. SDK: `Effects::custom_particles`. |
 | `moddedmc:resources` v1 | `list(directory, out)` | Vanilla `ResourceManager.listResources`: every file under `data/<namespace>/<directory>/` across mod data, the world's datapacks and Pumpkin's bundled packs, as sorted `namespace:directory/...` ids. Directory packs only. Vanilla cooking and stonecutting recipes, which Pumpkin compiles in, are listed and read under `recipe` as their vanilla JSON when no pack overrides them. |
 | | `disable_structure_set(reg, id)` | Appended at byte 32, size 40. Register a startup exclusion from natural generation without changing structure registry IDs. Requires `Resources::require_structure_switch`. |
 | | `read(id, out)` | The highest-priority pack's bytes for an id, at most 4 MiB. |
@@ -1027,6 +1027,20 @@ and read from the first appropriate world callback after worlds load (e.g. the r
 Create content-tick callback). Do not read a world in `Mod::start`; do not persist
 handles across restarts. Use SDK `saved_data::{require, SavedData, Key}`. A server lacking
 the named table fails the mod's `start` requirement without changing ABI major 1.
+
+## Player damage (`moddedmc:player_damage` v1)
+
+Require `player_damage::require()` during mod start. The independent 64-bit
+table is 24 bytes: size at byte 0, `on_pre_damage` at byte 8, and
+`last_damage_type` at byte 16. A mod may register one global synchronous
+callback with a borrowed world, player and exact incoming damage registry key
+(including datapack types). Returning true rejects the hit before health,
+armor wear and hurt cooldown change; dispatch stops at the first veto.
+The callback is independent of equipped items and applies to unarmored players.
+`last_damage_type` copies the player's previous damage registry key through
+the supplied sink, returning false if absent or expired (40 ticks).
+During a pre-damage callback this is still the previous hit, not the incoming
+key; a veto does not replace it.
 
 ## Player death drops (`moddedmc:player_death` v1)
 

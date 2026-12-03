@@ -1,14 +1,18 @@
 //! BoilerData's server-side water sampling and output limits.
 
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    hash::{BuildHasher, RandomState},
+};
 
 use moddedmc_api::{
     Pos,
     content::{self, ContentEvent, World},
+    effects::{SOUND_BLOCKS, SOUND_NEUTRAL},
 };
 
 use super::{boiler_gauge::Gauges, runtime::is_tank, tank::TankInventory, tank_runtime};
-use crate::{CONTENT, TAGS, addon_heat, belt_tunnel::read, offset};
+use crate::{CONTENT, EFFECTS, TAGS, addon_heat, belt_tunnel::read, offset};
 
 const SAMPLE_RATE: u8 = 5;
 const SAMPLE_COUNT: usize = 10;
@@ -238,9 +242,38 @@ impl Attachments {
 
 pub(crate) type Controllers = HashMap<Pos, (TankInventory, Attachments)>;
 
+const MAX_CONCURRENT_EXHAUSTS: usize = 4;
+
+#[derive(Default)]
+struct ExhaustSoundPool {
+    positions: Vec<Pos>,
+    merging: bool,
+}
+
+impl ExhaustSoundPool {
+    /// Keep the first tick open for more releases on the same side.
+    fn play(&mut self, mut play_at: impl FnMut(Pos)) -> bool {
+        if !self.merging {
+            self.merging = true;
+            return true;
+        }
+        if self.positions.len() <= MAX_CONCURRENT_EXHAUSTS {
+            self.positions.drain(..).for_each(play_at);
+        } else {
+            let random = RandomState::new();
+            for draw in 0..MAX_CONCURRENT_EXHAUSTS {
+                let index = random.hash_one(draw) as usize % self.positions.len();
+                play_at(self.positions.swap_remove(index));
+            }
+        }
+        false
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Boilers {
     loaded: HashMap<Pos, Boiler>,
+    exhaust: HashMap<(Pos, u8), ExhaustSoundPool>,
 }
 
 impl Boilers {
@@ -263,6 +296,14 @@ impl Boilers {
         self.loaded
             .get(&owner)
             .is_some_and(|boiler| boiler.engines > 0 || boiler.whistles > 0)
+    }
+
+    pub(crate) fn queue_exhaust(&mut self, owner: Pos, side: u8, engine: Pos) {
+        self.exhaust
+            .entry((owner, side))
+            .or_default()
+            .positions
+            .push(engine);
     }
 
     pub(crate) fn heated(&self, owner: Pos) -> bool {
@@ -370,6 +411,36 @@ impl Boilers {
                 .update(world, owner, time, tank.width(), target);
             efficiency.insert(owner, boiler.engine_efficiency(volume));
         }
+        if let Some(effects) = EFFECTS.get() {
+            self.exhaust.retain(|&(owner, _), pool| {
+                let Some(boiler) = self.loaded.get(&owner) else {
+                    return false;
+                };
+                let volume = 3.0 / (boiler.engines / 6).max(2) as f32;
+                pool.play(|pos| {
+                    let random = RandomState::new().hash_one((pos, time)) as u32;
+                    let pitch = 1.18 - random as f32 / u32::MAX as f32 * 0.25;
+                    let origin = [pos.x, pos.y, pos.z].map(f64::from);
+                    effects.play_sound(
+                        world,
+                        origin,
+                        "minecraft:block.candle.extinguish",
+                        SOUND_BLOCKS,
+                        volume,
+                        pitch,
+                    );
+                    let center = origin.map(|coordinate| coordinate + 0.5);
+                    effects.play_sound(
+                        world,
+                        center,
+                        "create:steam",
+                        SOUND_NEUTRAL,
+                        volume / 16.0,
+                        0.8,
+                    );
+                })
+            });
+        }
         efficiency
     }
 }
@@ -407,6 +478,24 @@ fn heat_below(world: World<'_>, owner: Pos, width: u8) -> (u32, bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exhaust_pool_waits_one_tick_then_plays_at_most_four_outlets() {
+        let outlets: Vec<_> = (0..6).map(|x| Pos { x, y: 1, z: 0 }).collect();
+        let mut pool = ExhaustSoundPool::default();
+        pool.positions.extend_from_slice(&outlets[..3]);
+        let mut played = Vec::new();
+        assert!(pool.play(|pos| played.push(pos)));
+        assert!(played.is_empty());
+
+        pool.positions.extend_from_slice(&outlets[3..]);
+        assert!(!pool.play(|pos| played.push(pos)));
+        assert_eq!(played.len(), 4);
+        played.sort_unstable_by_key(|pos| pos.x);
+        played.dedup();
+        assert_eq!(played.len(), 4);
+        assert!(played.iter().all(|pos| outlets.contains(pos)));
+    }
 
     #[test]
     fn boiler_output_is_limited_by_water_size_and_heat() {
