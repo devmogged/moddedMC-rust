@@ -1,6 +1,7 @@
 //! Fabric CEI 2.5.4 Blaze Forger inventory calculations.
-use crate::{experience::get_experience_for_total_level, legacy_enchantments as legacy};
+use crate::{effective_enchantments as registry, experience::get_experience_for_total_level};
 use fastnbt::Value;
+use moddedmc_api::enchantments::Entry;
 use moddedmc_api::{
     Menu, MenuButton, Player, Pos,
     content::{self, ContentEvent, World},
@@ -83,12 +84,8 @@ fn enchants(stack: &Tag) -> Option<Tag> {
     let Value::Compound(map) = value else {
         return None;
     };
-    // Reject unknown effective metadata instead of discarding its enchantments.
     map.iter()
-        .all(|(id, value)| {
-            legacy::legacy_id(id).is_some()
-                && int(Some(value)).is_some_and(|n| (1..=255).contains(&n))
-        })
+        .all(|(_, value)| int(Some(value)).is_some_and(|n| (1..=255).contains(&n)))
         .then(|| map.clone())
 }
 fn set_enchants(stack: &mut Tag, map: Tag) -> Option<()> {
@@ -111,23 +108,24 @@ fn set_enchants(stack: &mut Tag, map: Tag) -> Option<()> {
     }
     Some(())
 }
-fn ordered(map: &Tag) -> Vec<&String> {
+fn ordered<'a>(map: &'a Tag, entries: &[Entry]) -> Vec<&'a String> {
     let mut ids: Vec<_> = map.keys().collect();
     // Native component compounds do not preserve the Java map iteration order.
     // Registry order is exact for extraction and deterministic for application.
-    ids.sort_by_key(|id| legacy::registry_order(id).unwrap_or(usize::MAX));
+    ids.sort_by_key(|id| {
+        entries
+            .iter()
+            .position(|entry| &entry.id == *id)
+            .unwrap_or(usize::MAX)
+    });
     ids
 }
 fn level_cost(anvil: i32, level: i32, multiplier: f32) -> i32 {
     let raw = (anvil / 2).max(1) * level.max(1);
     ((f64::from(raw as f32 * multiplier) + 0.5).floor() as i32).max(1)
 }
-fn conflict(a: &str, b: &str) -> bool {
-    a != b
-        && !legacy::compatible(
-            legacy::legacy_id(a).unwrap_or(a),
-            legacy::legacy_id(b).unwrap_or(b),
-        )
+fn conflict(a: &Entry, b: &Entry) -> bool {
+    a.id != b.id && (a.exclusive.contains(&b.id) || b.exclusive.contains(&a.id))
 }
 fn repair_penalty(primary: &mut Tag, secondary: Option<&Tag>) -> Option<()> {
     let cost =
@@ -171,6 +169,30 @@ fn calculate_with_settings(
     settings: crate::processing_config::Settings,
 ) -> Option<Result> {
     let a = id(first)?;
+    let entries = registry::for_item(
+        if mode == Mode::Extract || template(a) || a == ENCHANTED_BOOK {
+            BOOK
+        } else {
+            a
+        },
+    )?;
+    calculate_with_registry(
+        first, second, mode, special, cursed, max_damage, settings, &entries,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn calculate_with_registry(
+    first: &Tag,
+    second: &Tag,
+    mode: Mode,
+    special: bool,
+    cursed: bool,
+    max_damage: i32,
+    settings: crate::processing_config::Settings,
+    entries: &[Entry],
+) -> Option<Result> {
+    let a = id(first)?;
     let b = id(second)?;
     if [a, b]
         .into_iter()
@@ -180,6 +202,13 @@ fn calculate_with_settings(
     }
     let mut left = enchants(first)?;
     let right = enchants(second)?;
+    if left
+        .keys()
+        .chain(right.keys())
+        .any(|id| registry::get(entries, id).is_none())
+    {
+        return None;
+    }
     let mut primary = first.clone();
     let mut secondary = None;
     let mut levels = 0i32;
@@ -189,17 +218,14 @@ fn calculate_with_settings(
             if !template(b) || !right.is_empty() {
                 return None;
             }
-            let chosen = ordered(&left)
+            let chosen = ordered(&left, entries)
                 .into_iter()
                 .find(|id| {
-                    special
-                        || !matches!(
-                            id.as_str(),
-                            "minecraft:binding_curse" | "minecraft:vanishing_curse"
-                        )
+                    special || registry::get(entries, id).is_some_and(|entry| !entry.curse())
                 })?
                 .clone();
-            let (cap, anvil) = legacy::forging_metadata(&chosen)?;
+            let metadata = registry::get(entries, &chosen)?.metadata;
+            let (cap, anvil) = (metadata.max_level, metadata.anvil_cost);
             let level = int(left.remove(&chosen).as_ref())?;
             let extended = if settings.extract_extension {
                 settings.extension(&chosen, true)
@@ -259,19 +285,25 @@ fn calculate_with_settings(
                 ]);
                 left.clear();
             }
-            for enchant in ordered(&right) {
-                let (cap, anvil) = legacy::forging_metadata(enchant)?;
+            for enchant in ordered(&right, entries) {
+                let entry = registry::get(entries, enchant)?;
+                let (cap, anvil) = (entry.metadata.max_level, entry.metadata.anvil_cost);
                 let incoming = int(right.get(enchant))?;
-                if !book && !template(a) && a != ENCHANTED_BOOK && !legacy::supports(a, enchant) {
+                if !book && !template(a) && a != ENCHANTED_BOOK && !entry.supported() {
                     continue;
                 }
-                let conflicts = left.keys().filter(|other| conflict(enchant, other)).count() as i32;
+                let conflicts = left
+                    .keys()
+                    .filter(|other| {
+                        registry::get(entries, other).is_some_and(|other| conflict(entry, other))
+                    })
+                    .count() as i32;
                 if conflicts > 0 && !(special && settings.ignore_compatibility) {
                     continue;
                 }
                 let old = int(left.get(enchant)).unwrap_or(0);
                 let extension = if special {
-                    settings.extension(enchant, true).min(255 - cap)
+                    settings.extension(enchant, true).min((255 - cap).max(0))
                 } else {
                     0
                 };
@@ -863,6 +895,115 @@ mod tests {
         assert_eq!(
             components(&result.primary).unwrap()["minecraft:damage"],
             Value::Int(680)
+        );
+    }
+
+    #[test]
+    fn effective_registry_drives_curse_support_cap_and_price() {
+        use moddedmc_api::abi::{ENCHANTMENT_CURSE, ENCHANTMENT_SUPPORTED};
+        let mut entries =
+            crate::legacy_enchantments::test_registry("minecraft:diamond_pickaxe").to_vec();
+        let custom = entries
+            .iter_mut()
+            .find(|e| e.id == "minecraft:efficiency")
+            .unwrap();
+        custom.id = "custom:precision".into();
+        custom.metadata.max_level = 3;
+        custom.metadata.anvil_cost = 4;
+        custom.metadata.flags = ENCHANTMENT_SUPPORTED;
+        let mut source = stack("minecraft:diamond_pickaxe", &[]);
+        set_enchants(
+            &mut source,
+            Tag::from([("custom:precision".into(), Value::Int(3))]),
+        )
+        .unwrap();
+        let result = calculate_with_registry(
+            &source,
+            &stack(NORMAL, &[]),
+            Mode::Extract,
+            false,
+            false,
+            0,
+            Default::default(),
+            &entries,
+        )
+        .unwrap();
+        assert_eq!(result.cost, get_experience_for_total_level(6));
+        assert_eq!(
+            enchants(&result.secondary.unwrap()).unwrap()["custom:precision"],
+            Value::Int(3)
+        );
+        let custom = entries
+            .iter_mut()
+            .find(|e| e.id == "custom:precision")
+            .unwrap();
+        custom.metadata.flags |= ENCHANTMENT_CURSE;
+        assert!(
+            calculate_with_registry(
+                &source,
+                &stack(NORMAL, &[]),
+                Mode::Extract,
+                false,
+                false,
+                0,
+                Default::default(),
+                &entries
+            )
+            .is_none()
+        );
+        assert!(
+            calculate_with_registry(
+                &source,
+                &stack(SUPER, &[]),
+                Mode::Extract,
+                true,
+                false,
+                0,
+                Default::default(),
+                &entries
+            )
+            .is_some()
+        );
+        let mut addition = stack(NORMAL, &[]);
+        set_enchants(
+            &mut addition,
+            Tag::from([("custom:precision".into(), Value::Int(4))]),
+        )
+        .unwrap();
+        let blank = stack("minecraft:diamond_pickaxe", &[]);
+        let result = calculate_with_registry(
+            &blank,
+            &addition,
+            Mode::Apply,
+            false,
+            false,
+            0,
+            Default::default(),
+            &entries,
+        )
+        .unwrap();
+        assert_eq!(
+            enchants(&result.primary).unwrap()["custom:precision"],
+            Value::Int(3)
+        );
+        entries
+            .iter_mut()
+            .find(|e| e.id == "custom:precision")
+            .unwrap()
+            .metadata
+            .flags &= !ENCHANTMENT_SUPPORTED;
+        assert!(
+            calculate_with_registry(
+                &blank,
+                &addition,
+                Mode::Apply,
+                false,
+                false,
+                0,
+                Default::default(),
+                &entries
+            )
+            .is_none()
         );
     }
 }

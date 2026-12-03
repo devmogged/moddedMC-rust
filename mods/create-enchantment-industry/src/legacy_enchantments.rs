@@ -237,6 +237,53 @@ pub fn native_id(id: &str) -> String {
 }
 
 #[cfg(test)]
+pub(crate) fn test_registry(item: &str) -> std::sync::Arc<[moddedmc_api::enchantments::Entry]> {
+    use moddedmc_api::{
+        abi::{ENCHANTMENT_CURSE, ENCHANTMENT_SUPPORTED, EnchantmentMetadata},
+        enchantments::Entry,
+    };
+    let mut entries: Vec<_> = REGISTRY
+        .0
+        .iter()
+        .map(|(&id, e)| {
+            let (min, max) = cost_at(e, 1);
+            let (min2, max2) = cost_at(e, 2);
+            let native = native_id(id);
+            Entry {
+                metadata: EnchantmentMetadata {
+                    min_level: e.min,
+                    max_level: e.max,
+                    weight: e.weight,
+                    anvil_cost: e.anvil,
+                    min_cost_base: min,
+                    min_cost_per_level: min2 - min,
+                    max_cost_base: max,
+                    max_cost_per_level: max2 - max,
+                    flags: (if id.ends_with("_curse") {
+                        ENCHANTMENT_CURSE
+                    } else {
+                        0
+                    }) | (if item == "minecraft:book" || supports(item, &native) {
+                        ENCHANTMENT_SUPPORTED
+                    } else {
+                        0
+                    }),
+                },
+                exclusive: e
+                    .conflicts
+                    .iter()
+                    .filter(|id| !id.is_empty())
+                    .map(|id| native_id(id))
+                    .collect(),
+                id: native,
+            }
+        })
+        .collect();
+    entries.sort_by_key(|e| registry_order(&e.id).unwrap_or(usize::MAX));
+    entries.into()
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     #[test]

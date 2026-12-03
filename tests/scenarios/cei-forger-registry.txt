@@ -1,0 +1,106 @@
+# Forger uses effective cap, anvil cost and curse membership after reload.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+datapack tests/fixtures/cei-forger-registry cei-forger-registry
+start
+cmd difficulty peaceful
+cmd datapack disable "file/cei-forger-registry"
+wait 2
+botstart tester
+wait 4
+cmd tp tester 1029.5 100 1026.5 90 0
+await-cmd 30 Test passed && execute if loaded 1021 99 1021 if loaded 1034 106 1032
+cmd fill 1021 99 1021 1034 99 1032 minecraft:stone
+cmd fill 1021 100 1021 1034 106 1032 minecraft:air
+cmd gamemode survival tester
+cmd clear tester
+cmd setblock 1031 100 1026 create_enchantment_industry:blaze_forger[blaze=smouldering,facing=west]
+cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:100}}},{TankContent:{}}]}
+bot use 1031 100 1026 west main 0.15625 0.5 0.5
+wait 1
+bot click-label Extract
+await-cmd 5 block data: 2$ && data get block 1031 100 1026 ForgingMode
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe[minecraft:enchantments={"minecraft:efficiency":6},minecraft:custom_data={Marker:93}]
+bot hotbar 0
+wait 1
+bot use 1031 100 1026 up main 0.5 0.875 0.5
+await-cmd 5 minecraft:efficiency: 6 && data get block 1031 100 1026 Input0.components
+cmd item replace entity tester hotbar.0 with create_enchantment_industry:enchanting_template
+wait 1
+bot use 1031 100 1026 up main 0.5 0.875 0.5
+await-cmd 5 block data: 55$ && data get block 1031 100 1026 ActiveForging.Cost
+# The admitted operation remains frozen even if metadata changes mid-stroke.
+cmd datapack enable "file/cei-forger-registry" last
+wait 3
+await-cmd 20 block data: 45$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 minecraft:efficiency: 5 && data get block 1031 100 1026 Output1.components
+bot use 1031 100 1026 up main 0.5 0.875 0.5
+await-cmd 5 Found no elements matching Output1 && data get block 1031 100 1026 Output1
+bot hotbar 1
+wait 1
+bot use 1031 100 1026 up main 0.5 0.875 0.5
+await-cmd 5 Found no elements matching Output0 && data get block 1031 100 1026 Output0
+cmd clear tester
+# Same input, but the newly effective cap is III and the anvil cost is four.
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe[minecraft:enchantments={"minecraft:efficiency":6},minecraft:custom_data={Marker:94}]
+bot hotbar 0
+wait 1
+bot use 1031 100 1026 up main 0.5 0.875 0.5
+await-cmd 5 minecraft:efficiency: 6 && data get block 1031 100 1026 Input0.components
+cmd item replace entity tester hotbar.0 with create_enchantment_industry:enchanting_template
+wait 1
+bot use 1031 100 1026 up main 0.5 0.875 0.5
+await-cmd 5 Found no elements matching ActiveForging && data get block 1031 100 1026 ActiveForging
+cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:100}}},{TankContent:{}}]}
+await-cmd 5 block data: 72$ && data get block 1031 100 1026 ActiveForging.Cost
+await-cmd 5 minecraft:efficiency: 3 && data get block 1031 100 1026 ActiveForging.Output1.components
+cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:71}}},{TankContent:{}}]}
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1029.5 100 1026.5
+wait 3
+await-cmd 5 block data: 72$ && data get block 1031 100 1026 ActiveForging.Cost
+await-cmd 5 block data: 71$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
+cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:100}}},{TankContent:{}}]}
+await-cmd 20 block data: 28$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 minecraft:efficiency: 3 && data get block 1031 100 1026 Output1.components
+await-cmd 5 Marker: 94 && data get block 1031 100 1026 Output0.components
+bot hotbar 0
+wait 1
+bot use 1031 100 1026 up main 0.5 0.875 0.5
+await-cmd 5 Found no elements matching Output1 && data get block 1031 100 1026 Output1
+bot hotbar 1
+wait 1
+bot use 1031 100 1026 up main 0.5 0.875 0.5
+await-cmd 5 Found no elements matching Output0 && data get block 1031 100 1026 Output0
+cmd clear tester
+# Sharpness is now a curse, so the ordinary machine cannot extract it.
+cmd item replace entity tester hotbar.0 with minecraft:diamond_sword[minecraft:enchantments={"minecraft:sharpness":1}]
+bot hotbar 0
+wait 1
+bot use 1031 100 1026 up main 0.5 0.875 0.5
+await-cmd 5 minecraft:sharpness: 1 && data get block 1031 100 1026 Input0.components
+cmd item replace entity tester hotbar.0 with create_enchantment_industry:enchanting_template
+wait 1
+bot use 1031 100 1026 up main 0.5 0.875 0.5
+wait 3
+await-cmd 5 Found no elements matching ActiveForging && data get block 1031 100 1026 ActiveForging
+await-cmd 5 block data: 28$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
+cmd datapack disable "file/cei-forger-registry"
+await-cmd 10 block data: 7$ && data get block 1031 100 1026 ActiveForging.Cost
+await-cmd 20 block data: 21$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 minecraft:sharpness: 1 && data get block 1031 100 1026 Output1.components
+bot quit
+stop
+start
+botstart tester
+wait 4
+cmd tp tester 1029.5 100 1026.5
+wait 3
+await-cmd 5 block data: 21$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 minecraft:sharpness: 1 && data get block 1031 100 1026 Output1.components
+reject (?i)panicked|trapped|failed to register|dependencies missing|registration failed
+bot quit
+stop
