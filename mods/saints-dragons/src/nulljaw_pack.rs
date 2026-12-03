@@ -4,6 +4,7 @@ use crate::{
     flight::{add, cell, length_squared, offset},
 };
 use moddedmc_api::{
+    Pos,
     content::World,
     entities::{
         ENTITY_ALIVE, Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW,
@@ -691,38 +692,110 @@ fn live_wander_target(flags: Option<u32>) -> bool {
     flags.is_some_and(|flags| flags & ENTITY_ALIVE != 0)
 }
 
-fn wander_target(world: World<'_>, mob: Entity<'_>, at: Point, yaw: f32) -> Option<Point> {
+// RandomPos.generateRandomPos: ten samples, first wins ties, bottom center.
+fn scored_position(mut sample: impl FnMut() -> Option<(Pos, bool)>) -> Option<Point> {
+    let mut best = None;
+    let mut score = -1;
+    for _ in 0..10 {
+        if let Some((pos, dry_air)) = sample() {
+            let value = if dry_air { 10 } else { 0 };
+            if value > score {
+                score = value;
+                best = Some([
+                    f64::from(pos.x) + 0.5,
+                    f64::from(pos.y),
+                    f64::from(pos.z) + 0.5,
+                ]);
+            }
+        }
+    }
+    best
+}
+
+fn wander_direction(
+    at: Point,
+    direction: [f64; 2],
+    hover: bool,
+    mut random: impl FnMut(u64) -> u64,
+) -> Option<Pos> {
+    let unit = |value: u64| value as f64 / (1_u64 << 24) as f64;
+    let angle = direction[1].atan2(direction[0]) - f64::from(std::f32::consts::FRAC_PI_2)
+        + (2.0 * unit(random(1 << 24)) - 1.0) * f64::from(std::f32::consts::FRAC_PI_2);
+    let radius = (random(1 << 53) as f64 / (1_u64 << 53) as f64).sqrt()
+        * 16.0
+        * f64::from(std::f32::consts::SQRT_2);
+    let (x, z) = (-radius * angle.sin(), radius * angle.cos());
+    if x.abs() > 16.0 || z.abs() > 16.0 {
+        return None;
+    }
+    let y = if hover {
+        random(17) as i32 - 8
+    } else {
+        random(13) as i32 - 10
+    };
+    Some(cell(add(at, [x.floor(), f64::from(y), z.floor()])))
+}
+
+fn wander_target(
+    world: World<'_>,
+    mob: Entity<'_>,
+    at: Point,
+    yaw: f32,
+    pitch: f32,
+) -> Option<Point> {
     let body = mob.body()?;
-    // HoverRandomPos (16 horizontal, 8 vertical, 4–6 above solid ground),
-    // followed by the AirAndWaterRandomPos fallback (vertical 6, bias -4).
-    // Native terrain sampling approximates vanilla's random-position scoring.
-    for _ in 0..8 {
-        for hovering in [true, false] {
-            let angle =
-                f64::from(yaw).to_radians() + (crate::ai::random(181) as f64 - 90.0).to_radians();
-            let radius = (crate::ai::random(17) as f64).max(1.0);
-            let vertical = if hovering {
-                crate::ai::random(17) as f64 - 8.0
+    let bounds = moddedmc_api::worldgen_lookup::require()
+        .ok()?
+        .height_bounds(world)?;
+    let content = crate::CONTENT.get()?;
+    let air =
+        ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"].map(|id| content.state(id));
+    let dry_air = |pos| {
+        let mut state = [moddedmc_api::content::UNLOADED_STATE];
+        world.read(&[pos], &mut state)
+            && air.contains(&Some(state[0]))
+            && world.fluid_id(pos).as_deref() == Some("minecraft:empty")
+    };
+    let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+    let pitch_cos = f64::from(pitch).to_radians().cos();
+    let view = [-sin * pitch_cos, cos * pitch_cos];
+    let search = |hover| {
+        let direction = if hover {
+            view
+        } else {
+            [at[0] + view[0], at[2] + view[1]]
+        };
+        scored_position(|| {
+            let mut pos = wander_direction(at, direction, hover, crate::ai::random)?;
+            if pos.y < bounds.0 || pos.y >= bounds.1 {
+                return None;
+            }
+            if hover {
+                // Nulljaw's flying navigation accepts only loaded, dry air.
+                // Thus HoverRandomPos's move-up-from-solid branch is unreachable.
+                if !dry_air(pos) {
+                    return None;
+                }
+                let _height = 4 + crate::ai::random(3);
             } else {
-                crate::ai::random(13) as f64 - 10.0
-            };
-            let mut target = add(at, [-angle.sin() * radius, vertical, angle.cos() * radius]);
-            if hovering {
-                let mut floor = cell(target);
-                for _ in 0..=8 {
-                    if world.face_sturdy(floor, 1) {
-                        target[1] = f64::from(floor.y) + 1.0 + (4 + crate::ai::random(3)) as f64;
-                        break;
+                while world.block_solid(pos)? {
+                    pos.y += 1;
+                    if pos.y >= bounds.1 {
+                        return None;
                     }
-                    floor.y -= 1;
                 }
             }
-            if length_squared(offset(target, at)) > 1.0
-                && world.fluid_id(cell(target)).as_deref() == Some("minecraft:empty")
-                && crate::flight_route::box_clear(world, mob, body, at, offset(target, at))
-            {
-                return Some(target);
-            }
+            // shortcut: the host has no vanilla WalkNodeEvaluator path malus;
+            // loaded dry air and the final translated collision box are checked.
+            Some((pos, dry_air(pos)))
+        })
+    };
+    for _ in 0..8 {
+        if let Some(target) = search(true).or_else(|| search(false))
+            && world.fluid_id(cell(target)).as_deref() == Some("minecraft:empty")
+            && crate::flight_route::box_clear(world, mob, body, at, offset(target, at))
+        {
+            return Some(target);
         }
     }
     None
@@ -744,7 +817,7 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if now < state.retry || !wander_allowed(world, mob, v.position) {
                 return false;
             }
-            state.target = wander_target(world, mob, v.position, v.yaw);
+            state.target = wander_target(world, mob, v.position, v.yaw, v.pitch);
             state.target.is_some()
         }
         goal_phase::START => {
@@ -803,6 +876,24 @@ pub fn wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn random_position_scores_all_ten_and_keeps_first_tie() {
+        let mut calls = 0;
+        let best = scored_position(|| {
+            calls += 1;
+            Some((
+                Pos {
+                    x: calls,
+                    y: 7,
+                    z: -2,
+                },
+                calls >= 8,
+            ))
+        });
+        assert_eq!(calls, 10);
+        assert_eq!(best, Some([8.5, 7.0, -1.5]));
+        assert_eq!(scored_position(|| None), None);
+    }
     #[test]
     fn only_live_targets_prevent_floating_wander() {
         assert!(!live_wander_target(None));
