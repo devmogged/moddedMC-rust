@@ -9,6 +9,7 @@ use crate::{
     logistics_stock::{self as stock, Entries, Entry, Order},
     processing_recipes::item_id,
 };
+mod connection_visual;
 mod visual;
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{

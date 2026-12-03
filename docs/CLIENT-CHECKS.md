@@ -290,7 +290,11 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   restocking pass. Normal survival block breaking also passes: two installed
   panels drop two gauges and the loaded peer loses its connection, including
   after restart. Plain wrench clicks cycle the four arrow path modes (bot-tested
-  across restart); verify the actual arrow geometry and feedback in the client.
+  across restart); automatic obstacle avoidance, locked bends, ingredient arrows,
+  redstone arrows and dotted Display Link paths are also bot-tested across restart.
+  Generated pack contains their tinted definitions, models and release textures.
+  Verify actual arrow geometry, tint appearance and feedback in the client;
+  animated UV scrolling and pulsing tints remain pending.
   Connect two panels to a Display Link on the same surface. Check ordered status
   rows, absence of gauge inhibition when the Display Link receives redstone,
   and removal of connections on either endpoint's destruction. The ordered

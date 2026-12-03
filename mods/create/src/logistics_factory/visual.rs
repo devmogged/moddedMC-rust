@@ -1,5 +1,8 @@
 //! Per-slot projection of Create 6.0.10 FactoryPanelModel and its value-box filter.
-use super::{Compound, GaugeState, SLOTS, boolean, filter, integer, string};
+use super::{
+    Compound, GaugeState, SLOTS, boolean, connection_visual::PanelConnections, filter, integer,
+    string,
+};
 use crate::{
     STACKS,
     belt_inventory::{self, TransportedItemStack},
@@ -91,6 +94,7 @@ fn poses(pos: Pos, state: GaugeState, slot: usize, block_item: bool) -> (ItemDis
 struct PanelVisual {
     body: ModelDisplay,
     bulb: ModelDisplay,
+    connections: PanelConnections,
     filter: Option<TransportedItemStack>,
     last: Option<Look>,
     filter_block: bool,
@@ -100,6 +104,7 @@ impl PanelVisual {
     fn clear(&mut self, world: World<'_>) {
         self.body.clear(world);
         self.bulb.clear(world);
+        self.connections.clear(world);
         if let Some(item) = self.filter.take() {
             belt_inventory::remove_display(world, &item);
         }
@@ -127,6 +132,8 @@ impl PanelVisual {
             active,
             red: boolean(panel, "RedstonePowered") || missing_address,
         };
+        self.connections
+            .update(world, pos, state, slot, panel, (restocker, refresh));
         let sample = filter(panel);
         let sample_changed = sample != self.filter.as_ref().map(|item| &item.item);
         if sample_changed {
