@@ -2667,6 +2667,11 @@ pub struct CraftingV1 {
         *mut c_void,
         AnvilCommitFn,
     ) -> bool,
+    /// Match the live positioned grid. Keys 0, 1 and 2 match `match_recipe`.
+    /// For each row-major cell i, key 3 + 2*i is repeated for each ordered
+    /// ingredient alternative (registered item ID); key 4 + 2*i is remainder NBT.
+    /// Empty cells emit neither key. False means no match or invalid input.
+    pub match_placement: unsafe extern "C" fn(WorldRef, u8, u8, *const Str, Sink) -> bool,
 }
 
 /// Called synchronously at most once. False must leave the caller's record unchanged.
