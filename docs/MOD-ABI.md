@@ -241,6 +241,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `bonemeal(world, pos, expected)` | Byte 456. Verify the loaded state at the position, then invoke native block fertilization and its plugin events without requiring an item stack. False for unavailable/stale state or rejected target; true means native bonemeal accepted, not necessarily that the block changed. Require `WorldExtension::Bonemeal`. |
 | | `has_structure_piece_at(world, pos)` | Byte 464. Query the generator's actual structure piece bounds for all registered structures, including datapack structures. Returns 1 inside a piece, 0 outside, -1 for an invalid world or unloaded/out-of-height position. Does not load chunks. Require `WorldExtension::StructurePieces`; the SDK returns `Option<bool>` (unknown must not be treated as unprotected). |
 | | `set_biome_section(world, pos, ids, count)` | Byte 472. Atomically replace the 64 quart biome identifiers of the loaded chunk section containing the position (Y clamped to the chunk's section range). IDs use x-fastest, then z, then y order. Reject unknown IDs, invalid handles and unloaded chunks without mutation; mark changed chunks dirty and notify Java chunk watchers. Require `WorldExtension::BiomeSections`. |
+| | `safe_landing_y(world, x, z)` | Byte 480. Highest standing Y in this world's column with a sturdy, dry, nonhazardous floor and two collision-free, dry, nonhazardous blocks above it, within build height and world border. May fetch/generate the target chunk; at most one such fetch is outstanding across the host, and a caller waits at most one second for it. Returns `i32::MIN` if unsafe, busy, timed out or unavailable; require `WorldExtension::SafeLanding`, SDK `World::safe_landing_y(x, z) -> Option<i32>`. A result is a terrain snapshot, not a teleport or a reservation; revalidate before teleporting and never use a fallback Y on failure. |
 | | `collision_shape(world, position, out, capacity)` | Vanilla `BlockState.getCollisionShape(level, pos)` with an empty context, as f64 boxes relative to the block (random offset included); returns the box count, -1 when unloaded. Appended: require `WorldExtension::CollisionShape`. |
 | | `describe_state(state, out)` | The full `namespace:block[key=value,...]` selector `Content::state` reads back, every property included. False for an unknown state. Appended: require `WorldExtension::DescribeState`. |
 | | `fluid_id(world, position, out)` | Vanilla `FluidState.getType()` registry id, the source id for waterlogged and aquatic blocks, `minecraft:empty` for none. False when unloaded. Appended: require `WorldExtension::FluidId`. |
@@ -346,6 +347,7 @@ To register a two-block sliding door, provide all 64 iron-door physics states tw
 | | `generation()` | 0 before datapacks first load, then a new value after each load, `/reload` included. Calls read the disk, so cache parsed data and reparse when it changes. |
 | `moddedmc:crafting` v1 | `match_recipe(world, width, height, grid, out)` | Match a row-major grid of saved stacks against the same recipes as the crafting table, including loaded datapacks. Empty slices are empty slots. Each side is 1 to 9. The sink receives the product as saved NBT at key 0, the recipe id when known at key 1, and the matching engine serializer id at key 2. The query leaves the grid untouched. Dynamic `minecraft:crafting_dye` retains its source ID and serializer, blends one or more dye-bearing slots with one target, and preserves the target component patch. Java recipe-book displays show a minimum two-slot example. |
 | | `remainder(stack, out)` | The ingredient's default crafting remainder as saved NBT, such as the bucket from a milk bucket. Returns false when absent. |
+| | `match_placement(world, width, height, grid, out)` | Appended positioned match against the same live recipe and result as `match_recipe`. Keys 0–2 have the same meaning, including synthetic identities for generated vanilla definitions. For each original row-major occupied slot `i`, key `3 + 2*i` repeats once per registered ingredient alternative in definition/tag order, and key `4 + 2*i` carries the effective saved stack remainder if present, including mod item remainders and recipe finishers. Shaped placement preserves offsets and the orientation accepted by the engine; shapeless placement follows the engine's ingredient assignment. Recipes without placement information use the exact occupied item. Empty cells emit neither key. False means invalid input or no match. This read-only query does not consume items. Use `Crafting::require_match_placement()` and `Crafting::match_placement()`; older hosts omit the field. |
 | | `cooking_recipe(world, kind, input, out)`, `cooking_fuel(kind, input, out)` | Appended typed native cooking queries: kind 0 smelting, 1 smoking, 2 blasting. Recipe sink keys 0 saved result, 1 recipe ID, 2 little-endian u32 cook ticks, 3 little-endian f32 experience. Uses the same recipe manager as placed furnaces, including datapacks. Fuel uses the native effective cooking component with the fast-cooking duration for smoking/blasting; returns burn ticks and key 0 saved remainder if present. Neither query consumes items. Require with `Crafting::require_cooking()`. |
 | | `anvil(player, base, addition, rename, name, pay, ctx, callback)` | Native anvil result, level cost and consumed counts using a private trial inventory and the player's creative status. Empty addition means no second ingredient. When rename is false preserve the base name. With pay=false this only previews; with pay=true survival levels are debited only if the synchronous callback commits the exact inputs and output to the caller's record. Creative pays no levels. The callback must not change experience or wait on locks held by experience writers, and false must leave its record unchanged. Require with `Crafting::require_anvil()`. |
 | | `enumerate_recipes(world, width, height, grid, limit, out)` | Appended to the original crafting table. Enumerate up to 64 actual matching vanilla and datapack recipes in normal engine order, without changing the default match. The sink emits triples at keys `index * 3` (saved result-stack NBT), `index * 3 + 1` (recipe ID when known), and `index * 3 + 2` (serializer ID). Pumpkin's generated vanilla crafting definitions contain no source IDs, so they use synthetic `moddedmc:generated_crafting/v2/<128-bit-definition-fingerprint>` identifiers, stable across table reordering rather than tied to a generated ordinal; these are **not** Mojang resource-location IDs. Previously stored `moddedmc:generated_crafting/<table-index>` choices are deliberately invalidated, not silently mapped to a different recipe. Real datapack recipe IDs are preserved. Return bits 0–13 contain emitted count; bit 15 (`0x8000`) means more matching recipes exist. Invalid grids/worlds return 0. Use `Crafting::enumerate_recipes` and check `Crafting::supports_player_selection()` before relying on the appended table. |
@@ -1945,3 +1947,38 @@ Clipboard right-click capture writes the released `Row`/`Value` compound under
 the registered key; left-click paste depends on the cancellable attack hook.
 
 moddedmc:archive_item_transfer v3 appends foreign_player_clear after the complete v2 prefix. The synchronous stack predicate returns true on conflict; false from the host means conflict or unavailable evidence. The scan covers live players in all dimensions and persisted offline player inventories and cursors, excluding the specified live entity ID (or -1 for none). Live images supersede disk snapshots. The predicate must not reenter the host. This is an admission check, not a global custody reservation or transaction fence.
+
+### Sided fluid handlers (version 1)
+
+`moddedmc:fluid_handlers` is a separate named C table with the usual size
+header, followed by `query` and `transfer` (no existing ABI offsets change).
+Require it with `services::fluid_handlers::require()`. The SDK exposes
+`tanks(world, pos, face)`, `insert(world, pos, face, fluid, amount, simulate)`
+and `extract` with the same arguments. The position is that of the endpoint,
+and the face is its own face (0 down, 1 up, 2 north, 3 south, 4 west, 5 east).
+Unloaded positions and invalid faces never load chunks or transfer fluid.
+
+Query visits each accessible tank once with its fluid id, amount and capacity
+in millibuckets. An empty id denotes an empty tank. False means no handler;
+transfer returns the accepted amount, at most the requested amount, for the
+specified fluid id. Simulation is read-only. No operation transfers between
+two owners atomically; callers are responsible for their own source debit.
+
+Vanilla water cauldrons use levels of 0, 333, 666 and 1000 mB; lava cauldrons
+and water/lava source blocks transfer whole buckets. Flowing liquid blocks
+accept a matching full bucket to form a source; they are not drainable.
+An extracted source becomes air. Writes compare the loaded state before
+changing it and notify neighbors. Air, powder snow and waterlogged blocks
+are not fluid storage endpoints. Fluid components are outside this id-only
+contract.
+
+Mod providers publish a process-lifetime `services::fluid_handlers::Table`
+via the existing `Services::publish` during registration under
+`<block namespace>:fluid_handlers` v1 (namespace must match the registering
+mod id). The host resolves the provider from the live block at the target
+position; a provider must decline unsupported blocks/faces, respect simulation,
+guard its storage writes and return only committed amounts. Callback arguments
+and visitor contexts are borrowed synchronously; do not retain them, unwind,
+or recursively call this service. Existing Create tank declarations describe
+pipe-network storage only and are not automatically exposed through this
+interface; a provider must publish the query/transfer callbacks.

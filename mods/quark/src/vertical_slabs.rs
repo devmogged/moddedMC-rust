@@ -3,11 +3,12 @@ use std::{collections::HashMap, sync::OnceLock};
 
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry, block_fire,
+    block_physics::BlockPhysics,
     content::{self, Block, BlockMaterial, Content, ShapeBox, State, placement},
     items, weathering_copper,
 };
 
-use crate::IDENTITY;
+use crate::{BlockSpec, IDENTITY, configure_block};
 
 struct SlabSpec {
     parent: &'static str,
@@ -17,6 +18,7 @@ struct SlabSpec {
 }
 
 include!("vertical_slab_specs.rs");
+include!("vertical_slab_custom_specs.rs");
 
 const TYPES: [&str; 5] = ["north", "south", "west", "east", "double"];
 const FACES: [u8; 4] = [2, 3, 4, 5];
@@ -72,6 +74,7 @@ fn state_ids(ctx: &placement::Context<'_>) -> Option<&'static [u32; 10]> {
         .get_or_init(|| {
             VANILLA
                 .iter()
+                .chain(CUSTOM)
                 .filter_map(|spec| {
                     let id = format!("quark:{}_vertical_slab", spec.parent);
                     let ids: Vec<_> = (0..10)
@@ -144,7 +147,6 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 }
 
 pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    let placement = placement::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     let fire = block_fire::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     let fuel = items::require_block_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
     let defaults = fastnbt::to_bytes(&fastnbt::nbt!({
@@ -154,48 +156,8 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
     .map_err(|_| RegistrationError::InvalidDefinition)?;
 
     for spec in VANILLA {
-        let path = format!("{}_vertical_slab", spec.parent);
-        let id = format!("quark:{path}");
         let material = format!("minecraft:{}_slab", spec.parent);
-        let properties: Vec<_> = (0..10)
-            .map(|i| format!("type={},waterlogged={}", TYPES[i / 2], i % 2 != 0))
-            .collect();
-        let physical: Vec<_> = (0..10)
-            .map(|i| {
-                format!(
-                    "{material}[type={},waterlogged={}]",
-                    if i < 8 { "bottom" } else { "double" },
-                    i % 2 != 0
-                )
-            })
-            .collect();
-        let states: Vec<_> = (0..10)
-            .map(|i| State {
-                properties: &properties[i],
-                physical: &physical[i],
-                model: if i < 8 {
-                    spec.half_model
-                } else {
-                    spec.double_model
-                },
-                rotating_model: "",
-                x: 0,
-                y: ROTATIONS[i / 2],
-                orientation: IDENTITY,
-                shape: std::slice::from_ref(&SHAPES[i / 2]),
-            })
-            .collect();
-        content.add_block(
-            reg,
-            &Block {
-                id: &id,
-                display_name: spec.name,
-                entity: "",
-                item_model: &format!("quark:item/{path}"),
-                states: &states,
-            },
-            None,
-        )?;
+        let id = register_geometry(content, reg, spec, &material)?;
         content.set_block_material(
             reg,
             &id,
@@ -205,14 +167,6 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                 map_color: None,
             },
         )?;
-        placement.set(reg, &id, select, replace, true)?;
-        for (ty, support) in SUPPORT.into_iter().enumerate() {
-            for wet in [false, true] {
-                let state = selector(&id, ty * 2 + usize::from(wet));
-                placement.set_face_support(reg, &state, support)?;
-                placement.set_water_fill(reg, &state, ty != 4 && !wet)?;
-            }
-        }
         if combustible(spec.parent) {
             fire.set(reg, &id, 5, 20, true, false)?;
             fuel.set(reg, &id, &defaults)?;
@@ -225,6 +179,85 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
         .register(reg, COPPER)
 }
 
+pub(crate) fn register_custom(
+    content: Content,
+    physics: BlockPhysics,
+    reg: &mut Registry<'_>,
+    material: &BlockSpec,
+) -> Result<(), RegistrationError> {
+    let spec = CUSTOM
+        .iter()
+        .find(|spec| spec.parent == material.path)
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    let id = register_geometry(content, reg, spec, "minecraft:stone_slab")?;
+    configure_block(content, physics, reg, &id, material)?;
+    // VerticalSlabBlock delegates burn odds to its horizontal parent; thatch's
+    // parent slab delegates to ThatchBlock. Its grass sound supplies zero spread.
+    let burn = if material.path == "thatch" { 300 } else { 0 };
+    block_fire::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(reg, &id, 0, burn, false, false)
+}
+
+fn register_geometry(
+    content: Content,
+    reg: &mut Registry<'_>,
+    spec: &SlabSpec,
+    material: &str,
+) -> Result<String, RegistrationError> {
+    let placement = placement::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let path = format!("{}_vertical_slab", spec.parent);
+    let id = format!("quark:{path}");
+    let properties: Vec<_> = (0..10)
+        .map(|i| format!("type={},waterlogged={}", TYPES[i / 2], i % 2 != 0))
+        .collect();
+    let physical: Vec<_> = (0..10)
+        .map(|i| {
+            format!(
+                "{material}[type={},waterlogged={}]",
+                if i < 8 { "bottom" } else { "double" },
+                i % 2 != 0
+            )
+        })
+        .collect();
+    let states: Vec<_> = (0..10)
+        .map(|i| State {
+            properties: &properties[i],
+            physical: &physical[i],
+            model: if i < 8 {
+                spec.half_model
+            } else {
+                spec.double_model
+            },
+            rotating_model: "",
+            x: 0,
+            y: ROTATIONS[i / 2],
+            orientation: IDENTITY,
+            shape: std::slice::from_ref(&SHAPES[i / 2]),
+        })
+        .collect();
+    content.add_block(
+        reg,
+        &Block {
+            id: &id,
+            display_name: spec.name,
+            entity: "",
+            item_model: &format!("quark:item/{path}"),
+            states: &states,
+        },
+        None,
+    )?;
+    placement.set(reg, &id, select, replace, true)?;
+    for (ty, support) in SUPPORT.into_iter().enumerate() {
+        for wet in [false, true] {
+            let state = selector(&id, ty * 2 + usize::from(wet));
+            placement.set_face_support(reg, &state, support)?;
+            placement.set_water_fill(reg, &state, ty != 4 && !wet)?;
+        }
+    }
+    Ok(id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -232,6 +265,7 @@ mod tests {
     #[test]
     fn released_vanilla_families_and_copper_stages() {
         assert_eq!(VANILLA.len(), 59);
+        assert_eq!(CUSTOM.len(), 57);
         for id in COPPER {
             assert!(
                 VANILLA

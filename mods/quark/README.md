@@ -977,6 +977,35 @@ MMC `36C223E6981D8AAFA51A66203716138CCB842C166964EEEE441A32BAC323CE31`,
 scenario `D0C8126B8D11D2A2003090F89A173E92F9B63CB7DD78593EEEEF9360D3F9DA9F`,
 log `0FE121E6F89CED9BEC02624B2892696127DA47DCBB9D24E0B0E0CFA06D0A943B`.
 
+## Quark-parent vertical slabs
+
+All 57 currently registered Quark horizontal slab families now register their
+released vertical counterparts through the same directional placement path as
+the 59 vanilla families. This adds 570 states, 209 recipes, 114 advancements
+and 57 loot tables. The parent palette supplies hardness, resistance, tool,
+sound and map-color properties; thatch inherits its source burn odds (300),
+zero spread and no lava ignition. The remaining unregistered parent families,
+module switches and independent perpendicular pane/wall connections (#943)
+remain separate work. Dirt and other carrier mining-tag isolation is tracked
+in #317.
+
+Fresh `quark-custom-vertical-slabs-01` passed on engine tree
+`f146520e6eb7c041d9ba1eb0ff70d63a503c581a`: all 116 vertical slab families
+registered (1,160 states), granite brick forward/reverse crafting and automatic
+recipe unlocks, all four orientations, merge and two-item loot, representative
+shingle/iron/dirt placement and tags, dry thatch combustion, wet thatch survival
+and restart. The same MMC passed `quark-vertical-slabs-custom-regression-01`,
+including the previously accepted copper and water behavior. No placeholder
+asset warning. All 380 added JSON files parsed, and the 16 whitespace-only
+differences between the tested package and committed JSON have no semantic
+differences. Client collision, visuals, timing and stonecutter UI are pending.
+
+SHA-256: DLL `B24C5F7F479C460B6CA262CDA63637B35F34D365C7034B261EC6F7B508F85B3D`,
+MMC `91AEF787E04C11ED775952FE947DA94D03F5A95224CBD4E265058D388AD0132E`,
+scenario `2455F0FBBBA54EB8A279465E7B40B26804FF8ED6BE5121611E8436BA8AB1D3B1`,
+log `3DB2864A420FA77CB9C7760EE7D813DC92B062237AA14B0DE382A8DDFE58E333`,
+vanilla regression log `556BED082F5D818A9214E24181C6A641CBBA00BBBA82FE0011E03811F6973B81`.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not
