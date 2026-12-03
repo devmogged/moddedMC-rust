@@ -625,7 +625,20 @@ pub(super) fn tick(
         .into_iter()
         .find_map(|p| f::fit(world, mob, view, p));
         if let Some(lane) = lane {
-            f::steer(world, mob, view, lane, center, 2.0, 12.0);
+            // RaevyxAirCombatBehaviour.java:344: takeoff tracks within two blocks.
+            f::steer_flight(
+                world,
+                mob,
+                view,
+                lane,
+                Some(center),
+                2.0,
+                12.0,
+                true,
+                false,
+                2.0,
+                f::AirPurpose::Track,
+            );
         }
         None
     } else {
@@ -1113,11 +1126,7 @@ fn tick_course(
         };
         let speed = speed * f::flight_speed(mob, "raevyx", 0.5) / 0.5;
         let diving = c.phase == Phase::Chase && !surface && f::dive(view, feet);
-        let brake = !diving
-            && !matches!(
-                c.phase,
-                Phase::MeleeCommit | Phase::MeleeStrike | Phase::RoarPass | Phase::Breakaway
-            );
+        let (brake, tolerance) = combat_arrival(c.phase, surface);
         if f::steer_flight(
             world,
             mob,
@@ -1128,7 +1137,14 @@ fn tick_course(
             12.0,
             brake,
             diving,
-            0.0,
+            tolerance,
+            if diving {
+                f::AirPurpose::Dive
+            } else if c.phase == Phase::Chase || (c.phase == Phase::BeamSetup && !surface) {
+                f::AirPurpose::Track
+            } else {
+                f::AirPurpose::Maneuver
+            },
         ) {
             c.blocked = 0;
         } else {
@@ -1138,4 +1154,31 @@ fn tick_course(
         f::hold(mob);
     }
     attack
+}
+
+// RaevyxAirCombatBehaviour.java:369-391,769-826,854,973-998:
+// pursuit uses the default, beam tracking uses two blocks, and committed
+// maneuvers use sqrt(ROUTE_ARRIVAL_DISTANCE_SQR) = five blocks (line 52).
+fn combat_arrival(phase: Phase, surface: bool) -> (bool, f64) {
+    match phase {
+        Phase::Chase => (false, 0.0),
+        Phase::BeamSetup if !surface => (true, 2.0),
+        Phase::BeamPass if !surface => (false, 2.0),
+        _ => (false, 5.0),
+    }
+}
+
+#[cfg(test)]
+mod arrival_tests {
+    use super::*;
+
+    #[test]
+    fn request_purpose_selects_arrival_mode_and_tolerance() {
+        assert_eq!(combat_arrival(Phase::Chase, false), (false, 0.0));
+        assert_eq!(combat_arrival(Phase::BeamSetup, false), (true, 2.0));
+        assert_eq!(combat_arrival(Phase::BeamPass, false), (false, 2.0));
+        assert_eq!(combat_arrival(Phase::BeamPass, true), (false, 5.0));
+        assert_eq!(combat_arrival(Phase::Orbit, false), (false, 5.0));
+        assert_eq!(combat_arrival(Phase::Breakaway, false), (false, 5.0));
+    }
 }

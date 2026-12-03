@@ -805,6 +805,7 @@ pub(super) fn goal(
                             true,
                             false,
                             3.0,
+                            crate::combat::air::AirPurpose::Cruise,
                         );
                         return false;
                     }
@@ -913,6 +914,11 @@ pub(super) fn goal(
                     !cruise.dive,
                     cruise.dive,
                     0.0,
+                    if cruise.dive {
+                        crate::combat::air::AirPurpose::Dive
+                    } else {
+                        crate::combat::air::AirPurpose::Cruise
+                    },
                 );
             } else {
                 flight.home = view.position;
