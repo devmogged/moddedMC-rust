@@ -853,24 +853,26 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     drop(last);
                     let amount = effective_melee_damage(state);
                     let hit = ai.attack(world, mob, target, amount);
-                    let killed = hit
-                        && ENTITIES
+                    let victim = if hit {
+                        ENTITIES
                             .get()
                             .and_then(|entities| {
                                 entities.with_entity(world, target, |enemy| {
-                                    enemy.flags() & ENTITY_ALIVE == 0
+                                    (enemy.flags() & ENTITY_ALIVE == 0).then(|| enemy.type_id())
                                 })
                             })
-                            .unwrap_or(false);
+                            .flatten()
+                    } else {
+                        None
+                    };
                     // AbstractRecruitEntity.java:1420-1430 wears the weapon
                     // for an attempted melee attack, even when damage fails.
                     if let (Some(mobs), Some(mut next)) = (MOBS.get(), self::state(mob)) {
-                        let worn = crate::units::wear_main_hand(&mut next).unwrap_or(false);
-                        if killed {
-                            next.reward_kill();
-                        }
-                        if killed || worn {
-                            let _ = mobs.set_state(mob, &next.encode());
+                        let kill_level = victim.is_some_and(|id| next.reward_kill(id));
+                        let swing_level = next.reward_melee_attempt();
+                        let _ = crate::units::wear_main_hand(&mut next);
+                        if mobs.set_state(mob, &next.encode()) && (kill_level || swing_level) {
+                            let _ = mobs.heal(mob, 10.);
                         }
                     }
                 }

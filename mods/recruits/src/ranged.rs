@@ -336,7 +336,7 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                         {
                             return;
                         }
-                        let killed = entities
+                        let victim = entities
                             .with_entity(world, target, |enemy| {
                                 let accepted = mobs.hurt_from(
                                     enemy,
@@ -350,13 +350,16 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                                 {
                                     ammo::apply(enemy, &shot.effects);
                                 }
-                                accepted
-                                    && enemy.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
+                                (accepted
+                                    && enemy.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0)
+                                    .then(|| enemy.type_id())
                             })
-                            .unwrap_or(false);
-                        if killed {
-                            state.reward_kill();
-                            let _ = mobs.set_state(shooter, &state.encode());
+                            .flatten();
+                        if let Some(victim) = victim {
+                            let level_reward = state.reward_kill(victim);
+                            if mobs.set_state(shooter, &state.encode()) && level_reward {
+                                let _ = mobs.heal(shooter, 10.);
+                            }
                         }
                     });
                 }
