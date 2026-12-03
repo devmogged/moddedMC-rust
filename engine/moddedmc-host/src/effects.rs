@@ -1354,14 +1354,13 @@ unsafe extern "C" fn experience_orb_snapshot(
     else {
         return false;
     };
-    // SAFETY: the caller supplies writable storage for the snapshot.
-    unsafe {
-        out.write(abi::ExperienceOrbSnapshot {
-            value,
-            count,
-            total: u64::from(value) * u64::from(count),
-        })
+    let snapshot = abi::ExperienceOrbSnapshot {
+        value,
+        count,
+        total: u64::from(value) * u64::from(count),
     };
+    // SAFETY: the caller supplies writable storage for the snapshot.
+    unsafe { out.write(snapshot) };
     true
 }
 
