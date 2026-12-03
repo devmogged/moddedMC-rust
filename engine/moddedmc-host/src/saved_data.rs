@@ -3102,3 +3102,10 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[test]
+#[ignore = "actor-spawn journal implementation pending"]
+fn durable_actor_spawn_conserves_items_after_restart() {
+    todo!("exercise source debit and actor publication across restart");
+}
