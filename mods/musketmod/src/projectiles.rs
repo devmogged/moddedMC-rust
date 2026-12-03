@@ -71,6 +71,19 @@ fn combined_pellets(hits: &[PelletHit]) -> BTreeMap<i32, PelletHit> {
     combined
 }
 
+// BulletEntity.java:333-343 and DeferredDamage.java:22-27 ignite after
+// attempting damage, even if the target rejects the damage itself.
+fn damage_and_ignite(
+    hurt: impl FnOnce() -> Option<bool>,
+    ignite: impl FnOnce(u32),
+    ignite_ticks: u32,
+) {
+    let _ = hurt();
+    if ignite_ticks > 0 {
+        ignite(ignite_ticks);
+    }
+}
+
 pub fn start() -> Result<(), InterfaceUnavailable> {
     let content = content::require()?;
     for extension in [
@@ -280,14 +293,21 @@ fn apply_pellets(host: &Host, world: World<'_>, hits: &[PelletHit]) {
             host.entities.with_entity(world, hit.carrier, |carrier| {
                 host.entities.with_entity(world, hit.target, |target| {
                     host.mobs.reset_hurt_cooldown(target);
-                    if host
-                        .mobs
-                        .hurt_from(target, carrier, owner, "musketmod:bullet", hit.damage)
-                        == Some(true)
-                        && hit.ignite_ticks > 0
-                    {
-                        host.mobs.set_on_fire(target, hit.ignite_ticks);
-                    }
+                    damage_and_ignite(
+                        || {
+                            host.mobs.hurt_from(
+                                target,
+                                carrier,
+                                owner,
+                                "musketmod:bullet",
+                                hit.damage,
+                            )
+                        },
+                        |ticks| {
+                            host.mobs.set_on_fire(target, ticks);
+                        },
+                        hit.ignite_ticks,
+                    );
                 });
             });
         });
@@ -394,17 +414,21 @@ fn step(
                                 return;
                             }
                             host.mobs.reset_hurt_cooldown(target);
-                            if host.mobs.hurt_from(
-                                target,
-                                carrier,
-                                owner,
-                                "musketmod:bullet",
-                                damage,
-                            ) == Some(true)
-                                && ignite
-                            {
-                                host.mobs.set_on_fire(target, 100);
-                            }
+                            damage_and_ignite(
+                                || {
+                                    host.mobs.hurt_from(
+                                        target,
+                                        carrier,
+                                        owner,
+                                        "musketmod:bullet",
+                                        damage,
+                                    )
+                                },
+                                |ticks| {
+                                    host.mobs.set_on_fire(target, ticks);
+                                },
+                                if ignite { 100 } else { 0 },
+                            );
                         }
                     });
                 });
@@ -622,6 +646,27 @@ fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flame_ignition_follows_damage_attempt_even_when_rejected() {
+        use std::cell::RefCell;
+
+        for (accepted, ticks) in [(true, 100), (false, 100), (false, 40), (false, 0)] {
+            let events = RefCell::new(Vec::new());
+            damage_and_ignite(
+                || {
+                    events.borrow_mut().push(0);
+                    Some(accepted)
+                },
+                |duration| events.borrow_mut().push(duration),
+                ticks,
+            );
+            assert_eq!(
+                events.into_inner(),
+                if ticks == 0 { vec![0] } else { vec![0, ticks] }
+            );
+        }
+    }
     #[test]
     fn damage_admission_respects_host_permissions_and_pvp_multiplier() {
         assert_eq!(admitted_damage(true, false, 0.5), None);
