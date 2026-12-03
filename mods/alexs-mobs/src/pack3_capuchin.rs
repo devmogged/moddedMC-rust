@@ -9,6 +9,7 @@ use moddedmc_api::{
 
 const STATE: &str = "alexsmobs:capuchin_tricks";
 const RIDE: &str = "alexsmobs:capuchin_ride";
+const IDLE_SIT: &str = "alexsmobs:capuchin_idle_sit";
 pub const FOLLOW: u64 = 3005;
 
 #[derive(Clone, Copy, Default)]
@@ -39,7 +40,58 @@ impl Tricks {
 }
 
 pub fn sitting(mob: Entity<'_>) -> bool {
-    Tricks::load(mob).command == 2
+    Tricks::load(mob).command == 2 || idle_sit_remaining(mob) != 0
+}
+
+fn idle_sit_remaining(mob: Entity<'_>) -> u16 {
+    mob.data(IDLE_SIT)
+        .and_then(|bytes| <[u8; 2]>::try_from(bytes).ok())
+        .map(u16::from_le_bytes)
+        .unwrap_or(0)
+}
+
+fn next_idle_sit(
+    remaining: u16,
+    command: u8,
+    animated: bool,
+    targeted: bool,
+    roll: u64,
+    duration_roll: u64,
+) -> u16 {
+    if command != 0 || targeted {
+        0
+    } else if remaining > 1 {
+        remaining - 1
+    } else if !animated && roll == 0 {
+        301 + duration_roll as u16
+    } else {
+        0
+    }
+}
+
+pub fn idle_sit_tick(world: World<'_>, mob: Entity<'_>) {
+    let Ok(ai) = mob_ai::require() else { return };
+    let old = idle_sit_remaining(mob);
+    // Java saves the sitting flag but resets its unsaved timer to 75 on load.
+    let remaining = if old != 0 && mob.age() == Some(1) {
+        76
+    } else {
+        old
+    };
+    let next = next_idle_sit(
+        remaining,
+        Tricks::load(mob).command,
+        !super::pack3_capuchin_combat::pose(world, mob).is_empty(),
+        ai.target(mob).is_some(),
+        super::random(1500),
+        super::random(250),
+    );
+    if next != old {
+        mob.set_data(IDLE_SIT, &next.to_le_bytes());
+    }
+    if next != 0 {
+        ai.stop(mob);
+    }
 }
 
 pub fn has_dart(mob: Entity<'_>) -> bool {
@@ -113,6 +165,7 @@ pub fn owner_use(click: &mut UseMob<'_>, item: &str) -> UseResult {
         if !state.save(mob) {
             return UseResult::Fail;
         }
+        mob.set_data(IDLE_SIT, &[]);
         if state.command == 2
             && let Ok(ai) = mob_ai::require()
         {
@@ -277,5 +330,17 @@ mod tests {
         assert!(should_dismount(120, 120, true, true));
         assert!(!should_dismount(130, 120, true, false));
         assert!(should_dismount(100, 120, false, false));
+    }
+
+    #[test]
+    fn idle_sitting_matches_release_chance_duration_and_interruptions() {
+        assert_eq!(next_idle_sit(0, 0, false, false, 0, 0), 301);
+        assert_eq!(next_idle_sit(0, 0, false, false, 0, 249), 550);
+        assert_eq!(next_idle_sit(0, 0, false, false, 1, 0), 0);
+        assert_eq!(next_idle_sit(0, 0, true, false, 0, 0), 0);
+        assert_eq!(next_idle_sit(2, 0, false, false, 1, 0), 1);
+        assert_eq!(next_idle_sit(1, 0, false, false, 1, 0), 0);
+        assert_eq!(next_idle_sit(300, 1, false, false, 0, 0), 0);
+        assert_eq!(next_idle_sit(300, 0, false, true, 0, 0), 0);
     }
 }
