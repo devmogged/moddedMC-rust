@@ -1436,6 +1436,25 @@ pub struct BlockWorldV1 {
     /// Compare the complete snapshot and replace the live book, clamping the requested page.
     pub compare_lectern_book:
         unsafe extern "C" fn(WorldRef, Pos, u32, u64, i32, Str, Str, i32) -> bool,
+    /// Read the indexed generated start referenced by the loaded chunk. Returns total piece
+    /// count (writes up to capacity), -1 unavailable, -2 generation disabled, -3 no such start.
+    pub structure_bounds_at: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        Str,
+        usize,
+        *mut StructureBounds,
+        *mut StructureBounds,
+        usize,
+    ) -> i32,
+}
+
+/// Inclusive integer block bounds of a structure start or piece.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StructureBounds {
+    pub min: Pos,
+    pub max: Pos,
 }
 
 /// Result of a filtered outline trace, including the endpoint on a miss.
@@ -1560,7 +1579,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, compare_lectern_book) + size_of::<usize>()
+            offset_of!(BlockWorldV1, structure_bounds_at) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -1575,6 +1594,10 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, has_named_structure_piece_at), 528);
         assert_eq!(offset_of!(BlockWorldV1, lectern_book_snapshot), 536);
         assert_eq!(offset_of!(BlockWorldV1, compare_lectern_book), 544);
+        assert_eq!(offset_of!(BlockWorldV1, structure_bounds_at), 552);
+        assert_eq!(size_of::<StructureBounds>(), 24);
+        assert_eq!(offset_of!(StructureBounds, min), 0);
+        assert_eq!(offset_of!(StructureBounds, max), 12);
         assert_eq!(size_of::<OutlineHit>(), 40);
         assert_eq!(size_of::<BlockMovementProperties>(), 3);
         assert_eq!(size_of::<WeatherState>(), 16);

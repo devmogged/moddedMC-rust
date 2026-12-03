@@ -11,7 +11,7 @@ use crate::{
 
 pub use abi::{
     BlockUpdate, CollisionBox, ContentEvent, LOADED, MOVED_STATE_CHANGED, NEIGHBOR_CHANGED,
-    STATE_CHANGED, ShapeBox, UNLOADED, UNLOADED_STATE, UPDATE_ALL, UPDATE_CLIENTS,
+    STATE_CHANGED, ShapeBox, StructureBounds, UNLOADED, UNLOADED_STATE, UPDATE_ALL, UPDATE_CLIENTS,
     UPDATE_FROM_NEIGHBOR_SHAPES, UPDATE_KNOWN_SHAPE, UPDATE_MOVED, UPDATE_NEIGHBORS, WeatherState,
 };
 
@@ -406,6 +406,7 @@ pub enum WorldExtension {
     Bonemeal,
     StructurePieces,
     NamedStructurePieces,
+    StructureBounds,
     BiomeSections,
     SafeLanding,
     SolidRender,
@@ -590,6 +591,10 @@ impl WorldExtension {
             Self::NamedStructurePieces => (
                 std::mem::offset_of!(abi::BlockWorldV1, has_named_structure_piece_at),
                 "moddedmc:block_world.has_named_structure_piece_at",
+            ),
+            Self::StructureBounds => (
+                std::mem::offset_of!(abi::BlockWorldV1, structure_bounds_at),
+                "moddedmc:block_world.structure_bounds_at",
             ),
             Self::BiomeSections => (
                 std::mem::offset_of!(abi::BlockWorldV1, set_biome_section),
@@ -1385,6 +1390,39 @@ impl World<'_> {
             0 => Some(false),
             1 => Some(true),
             _ => None,
+        }
+    }
+
+    /// Read an indexed start referenced by the loaded chunk and up to `pieces.len()` pieces.
+    /// Returns the total piece count, or -1 for unavailable (including older hosts),
+    /// -2 for disabled generation, or -3 when no start exists at that index.
+    /// Start and piece coordinates are inclusive. Pass an empty slice to query the count.
+    #[must_use]
+    pub fn structure_bounds_at(
+        self,
+        pos: Pos,
+        structure: &str,
+        index: usize,
+        start: &mut StructureBounds,
+        pieces: &mut [StructureBounds],
+    ) -> i32 {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, structure_bounds_at))
+        else {
+            return -1;
+        };
+        // SAFETY: the appended field is present and all inputs and outputs are borrowed.
+        unsafe {
+            ((&raw const (*api).structure_bounds_at).read())(
+                self.raw,
+                pos,
+                abi::Str::new(structure.as_bytes()),
+                index,
+                start,
+                pieces.as_mut_ptr(),
+                pieces.len(),
+            )
         }
     }
 
