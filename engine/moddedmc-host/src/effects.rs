@@ -1569,6 +1569,38 @@ unsafe extern "C" fn teams_allow_damage(raw: WorldRef, owner: i32, target: i32) 
     owner.do_teams_allow_damage(target.as_ref())
 }
 
+fn world_pvp_allowed(world: &World) -> bool {
+    world.level_info.load().game_rules.pvp
+        && world
+            .server
+            .upgrade()
+            .is_some_and(|server| server.advanced_config.pvp.enabled)
+}
+
+unsafe extern "C" fn pvp_allowed(raw: WorldRef) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    (unsafe { world(raw) }).is_some_and(world_pvp_allowed)
+}
+
+unsafe extern "C" fn can_harm_player(raw: WorldRef, attacker: i32, target: i32) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    if !world_pvp_allowed(world) {
+        return false;
+    }
+    let (Some(attacker), Some(target)) = (
+        world.get_entity_by_id(attacker),
+        world.get_entity_by_id(target),
+    ) else {
+        return false;
+    };
+    attacker.get_player().is_some()
+        && target.get_player().is_some()
+        && attacker.do_teams_allow_damage(target.as_ref())
+}
+
 unsafe extern "C" fn projectile_left_owner(
     raw: WorldRef,
     owner: i32,
@@ -1691,11 +1723,252 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     custom_explosion_with_fire,
     spawn_visual_lightning,
     custom_particles,
+    pvp_allowed,
+    can_harm_player,
 };
+
+pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {
+    size: size_of::<abi::LightningV1>(),
+    dimension_flags,
+    rods,
+    spawn: spawn_lightning,
+    on_first_strike,
+};
+
+unsafe extern "C" fn dimension_flags(raw: WorldRef) -> u8 {
+    // SAFETY: the world is borrowed for this call.
+    (unsafe { world(raw) }).map_or(0, |world| {
+        u8::from(world.dimension.has_skylight) | (u8::from(world.dimension.has_ceiling) << 1)
+    })
+}
+
+unsafe extern "C" fn rods(
+    raw: WorldRef,
+    center: abi::Pos,
+    radius: u32,
+    ctx: *mut std::ffi::c_void,
+    visit: abi::RodVisit,
+) -> bool {
+    use pumpkin_data::poi_type::PoiType;
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    if radius > 128 || center.x.unsigned_abs() > 30_000_000 || center.z.unsigned_abs() > 30_000_000
+    {
+        return false;
+    }
+    let candidates = world
+        .portal_poi
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get_in_square(
+            crate::content::block_pos(center),
+            radius as i32,
+            Some("minecraft:lightning_rod"),
+        );
+    let radius = i64::from(radius);
+    for pos in candidates {
+        let dx = i64::from(pos.0.x) - i64::from(center.x);
+        let dy = i64::from(pos.0.y) - i64::from(center.y);
+        let dz = i64::from(pos.0.z) - i64::from(center.z);
+        if dx.abs() > radius
+            || dy.abs() > radius
+            || dz.abs() > radius
+            || dx * dx + dy * dy + dz * dz > radius * radius
+        {
+            continue;
+        }
+        if !world
+            .get_block_state_id_if_loaded(&pos)
+            .is_some_and(|state| {
+                state.is_vanilla()
+                    && PoiType::from_state_id(state.as_u16()) == Some(PoiType::LightningRod)
+            })
+        {
+            continue;
+        }
+        // SAFETY: the caller lends the visitor and context throughout this synchronous query.
+        unsafe {
+            visit(
+                ctx,
+                abi::Pos {
+                    x: pos.0.x,
+                    y: pos.0.y,
+                    z: pos.0.z,
+                },
+            );
+        }
+    }
+    true
+}
+
+unsafe extern "C" fn spawn_lightning(raw: WorldRef, position: abi::Vec3, marker: u64) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(crate::content::shared) else {
+        return false;
+    };
+    let Some(position) = finite(position) else {
+        return false;
+    };
+    if position.x.abs() > 30_000_000.0
+        || position.z.abs() > 30_000_000.0
+        || position.y.abs() > 30_000_000.0
+    {
+        return false;
+    }
+    let pos = BlockPos::floored(position.x, position.y, position.z);
+    if !world.has_chunks_at(pos.0.x, pos.0.z, pos.0.x, pos.0.z) {
+        return false;
+    }
+    let lightning = pumpkin_core::entity::r#type::from_type(
+        &pumpkin_data::entity::EntityType::LIGHTNING_BOLT,
+        position,
+        &world,
+        Uuid::new_v4(),
+    );
+    let Some(bolt) = lightning
+        .cast_any()
+        .downcast_ref::<pumpkin_core::entity::lightning::LightningBoltEntity>()
+    else {
+        return false;
+    };
+    bolt.set_origin(marker) && world.spawn_entity(lightning)
+}
+
+static STRIKE_CALLBACKS: Mutex<Vec<abi::FirstStrikeFn>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_first_strike(reg: abi::Reg, callback: abi::FirstStrikeFn) -> i32 {
+    // SAFETY: live staging for this registration.
+    let slot = &mut unsafe { crate::native::staging(reg) }.on_first_strike;
+    if slot.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    abi::code::OK
+}
+
+pub fn register_first_strike(callback: abi::FirstStrikeFn) {
+    STRIKE_CALLBACKS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .push(callback);
+}
+
+pub fn first_strike(world: &World, pos: Vector3<f64>, marker: Option<u64>) {
+    let callbacks = STRIKE_CALLBACKS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    for callback in callbacks {
+        // SAFETY: the world lives throughout the synchronous callback; the mod stays loaded.
+        unsafe {
+            callback(
+                ptr::from_ref(world).cast(),
+                abi::Vec3([pos.x, pos.y, pos.z]),
+                marker.is_some(),
+                marker.unwrap_or_default(),
+            );
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn player_harm_respects_live_pvp_and_friendly_fire()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{
+            data::VanillaData,
+            net::{ClientPlatform, GameProfile, PlayerConfig, SimulatedPlayerClient},
+            world::scoreboard::{CollisionRule, NameTagVisibility, Team},
+        };
+        use pumpkin_data::game_rules::{GameRule, GameRuleValue};
+        use pumpkin_util::{GameMode, text::color::NamedColor};
+
+        let root = std::env::temp_dir().join(format!("mmc-pvp-{}", Uuid::new_v4()));
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        let make_player = |name: &str| {
+            Arc::new(Player::new(
+                Arc::new(ClientPlatform::SimulatedPlayer(
+                    SimulatedPlayerClient::default(),
+                )),
+                GameProfile {
+                    id: Uuid::new_v4(),
+                    name: name.into(),
+                    properties: Arc::new(Vec::new()).into(),
+                    profile_actions: None,
+                },
+                PlayerConfig::default(),
+                &world,
+                GameMode::Survival,
+            ))
+        };
+        let attacker = make_player("PvpAttacker");
+        let target = make_player("PvpTarget");
+        world.add_player(&attacker)?;
+        world.add_player(&target)?;
+        let raw = Arc::as_ptr(&world).cast();
+        let query = || {
+            // SAFETY: the world remains alive for both queries.
+            unsafe {
+                (
+                    pvp_allowed(raw),
+                    can_harm_player(raw, attacker.entity_id(), target.entity_id()),
+                )
+            }
+        };
+        assert_eq!(query(), (true, true));
+        assert!(world.set_game_rule(&GameRule::Pvp, GameRuleValue::Bool(false)));
+        assert_eq!(query(), (false, false));
+        assert!(world.set_game_rule(&GameRule::Pvp, GameRuleValue::Bool(true)));
+        let mut team = Team {
+            name: "test".into(),
+            display_name: TextComponent::empty(),
+            options: 0,
+            nametag_visibility: NameTagVisibility::Always,
+            collision_rule: CollisionRule::Always,
+            color: NamedColor::White,
+            player_prefix: TextComponent::empty(),
+            player_suffix: TextComponent::empty(),
+            players: vec!["PvpAttacker".into(), "PvpTarget".into()],
+        };
+        world
+            .scoreboard
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .add_team(&world, team.clone());
+        assert_eq!(query(), (true, false));
+        team.options = 1; // Native scoreboard friendly-fire flag.
+        world
+            .scoreboard
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .update_team(&world, team);
+        assert_eq!(query(), (true, true));
+        // SAFETY: the world remains alive for the query.
+        let missing = unsafe { can_harm_player(raw, attacker.entity_id(), -1) };
+        assert!(!missing);
+        server.shutdown().await;
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
 
     #[test]
     fn absorb_experience_orb_rejects_stale_and_mismatched_values()

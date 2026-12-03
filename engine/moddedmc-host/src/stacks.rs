@@ -18,12 +18,8 @@ use pumpkin_core::{
     world::World,
 };
 use pumpkin_data::{
-    Block,
-    data_component::DataComponent,
-    data_component_impl::{CookingFuelImpl, EnchantmentsImpl},
-    entity::EntityType,
-    item::Item,
-    item_stack::ItemStack,
+    Block, data_component::DataComponent, data_component_impl::EnchantmentsImpl,
+    entity::EntityType, item::Item, item_stack::ItemStack,
 };
 use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava, tag::NbtTag};
 use pumpkin_util::{
@@ -240,7 +236,7 @@ unsafe extern "C" fn fuel(stack: Str, remainder: Sink) -> u32 {
     let Some(stack) = read_stack(stack) else {
         return 0;
     };
-    let Some(fuel) = stack.get_data_component::<CookingFuelImpl>() else {
+    let Some(ticks) = stack.cooking_fuel_ticks(false) else {
         return 0;
     };
     if let Some(saved) = stack.crafting_remainder().and_then(|stack| stack.to_nbt()) {
@@ -248,7 +244,7 @@ unsafe extern "C" fn fuel(stack: Str, remainder: Sink) -> u32 {
         // SAFETY: the crafting remainder is borrowed until the synchronous sink returns.
         unsafe { (remainder.put)(remainder.ctx, 0, Str::new(&data)) };
     }
-    u32::from(fuel.get_burn_ticks(false))
+    u32::from(ticks)
 }
 
 unsafe extern "C" fn has_maxed_enchantment(stack: Str) -> bool {

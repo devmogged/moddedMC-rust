@@ -113,7 +113,7 @@ fn tag_registry(registry: &str) -> Option<(Option<RegistryKey>, &str)> {
     Some((key, registry))
 }
 
-fn resolve_with_manager(
+pub fn resolve_with_manager(
     manager: &DatapackManager,
     registry: &str,
     tag: &str,

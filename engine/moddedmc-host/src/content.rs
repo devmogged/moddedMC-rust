@@ -17,9 +17,11 @@ use pumpkin_core::{
         CanUpdateAtArgs, EmitsRedstonePowerArgs, ExplodeArgs, GetComparatorOutputArgs,
         GetRedstonePowerArgs, GetStateForNeighborUpdateArgs, ItemInputArgs, ItemOutputArgs,
         ItemOutputCandidatesArgs, NormalUseArgs, OnEntityCollisionArgs, OnLandedUponArgs,
-        OnNeighborUpdateArgs, OnPlaceArgs, OnScheduledTickArgs, PathComputationType, PlacedArgs,
-        PlayerPlacedArgs, PlayerWillDestroyArgs, RandomTickArgs, UseWithItemArgs,
+        OnNeighborUpdateArgs, OnPlaceArgs, OnProjectileHitArgs, OnScheduledTickArgs,
+        PathComputationType, PlacedArgs, PlayerPlacedArgs, PlayerWillDestroyArgs, RandomTickArgs,
+        UseWithItemArgs,
         blocks::{
+            candles::CandleBlock,
             iron_bars::IronBarsBlock,
             ladder::LadderBlock,
             redstone::{block_receives_redstone_power, get_redstone_power},
@@ -62,7 +64,7 @@ use pumpkin_data::{
     item_stack::ItemStack,
     map_color::MapColor,
     sound::Sound,
-    tag,
+    tag::{self, Taggable},
 };
 use pumpkin_nbt::{Nbt, compound::NbtCompound};
 use pumpkin_protocol::java::server::play::SUseItemOn;
@@ -102,6 +104,9 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_glass_render,
     on_can_survive,
     set_state_shapes,
+    set_block_itemless,
+    allow_sneak_use,
+    on_comparator_output,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -231,6 +236,8 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     lectern_book_snapshot,
     compare_lectern_book,
     structure_bounds_at,
+    compare_transition,
+    update_comparator_output,
 };
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
@@ -874,6 +881,85 @@ unsafe extern "C" fn compare_state(raw: WorldRef, pos: Pos, expected: u32, next:
         .is_some()
 }
 
+unsafe extern "C" fn compare_transition(
+    raw: WorldRef,
+    update: BlockUpdate,
+    expected: u32,
+    event: Str,
+    position: abi::Vec3,
+    source: i32,
+) -> bool {
+    // SAFETY: the world handle is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return false;
+    };
+    // SAFETY: the event bytes are borrowed for this call.
+    let Ok(event) = std::str::from_utf8(unsafe { event.bytes() }) else {
+        return false;
+    };
+    compare_transition_in_world(&world, update, expected, event, position, source)
+}
+
+pub fn compare_transition_in_world(
+    world: &Arc<World>,
+    update: BlockUpdate,
+    expected: u32,
+    event: &str,
+    abi::Vec3([x, y, z]): abi::Vec3,
+    source: i32,
+) -> bool {
+    use pumpkin_core::world::game_event::GameEventContext;
+    use pumpkin_data::game_event::GameEvent;
+
+    let (Some(expected), Some(next), Some(flags)) = (
+        BlockStateId::from_runtime_id(expected),
+        BlockStateId::from_runtime_id(update.state),
+        native_write_flags(update.flags),
+    ) else {
+        return false;
+    };
+    if expected == next {
+        return false;
+    }
+    let event = if event.is_empty() {
+        None
+    } else {
+        let Some(kind) = GameEvent::from_name(event) else {
+            return false;
+        };
+        if ![x, y, z].into_iter().all(f64::is_finite) {
+            return false;
+        }
+        let source = if source == -1 {
+            None
+        } else {
+            let Some(entity) = world.get_entity_by_id(source) else {
+                return false;
+            };
+            Some(entity)
+        };
+        Some((kind, source))
+    };
+    if world
+        .set_block_state_if(&block_pos(update.position), next, flags, |current| {
+            current == expected
+        })
+        .is_none()
+    {
+        return false;
+    }
+    if let Some((kind, source)) = event {
+        world.emit_game_event_with_context(
+            kind.name(),
+            Vector3::new(x, y, z),
+            &GameEventContext {
+                source_entity: source.as_deref(),
+            },
+        );
+    }
+    true
+}
+
 unsafe extern "C" fn dimension_id(raw: WorldRef) -> Str {
     // SAFETY: the world handle is borrowed for the synchronous callback.
     unsafe { world(raw) }.map_or(Str::EMPTY, |world| {
@@ -1395,6 +1481,7 @@ pub struct Registration {
     entity: String,
     default_entity: bool,
     item_model: String,
+    item_alias: Option<String>,
     item_components: Option<DefaultComponents>,
     states: Vec<RegisteredState>,
     material: Option<BlockMaterial>,
@@ -1407,8 +1494,10 @@ pub struct Registration {
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     random_tick: Option<abi::ContentRandomTick>,
+    comparator_output: Option<abi::ContentComparatorOutput>,
     physics: Option<content::BlockPhysics>,
     landing_damage_multiplier: Option<f32>,
+    allows_sneak_use: bool,
     fire: Option<content::BlockFire>,
     copper_stage: Option<usize>,
     copper_ids: Option<[String; 8]>,
@@ -1468,6 +1557,7 @@ struct RuntimeBlock {
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
     random_tick: Option<abi::ContentRandomTick>,
+    comparator_output: Option<abi::ContentComparatorOutput>,
     item_input: Option<abi::ItemInputFn>,
     item_insert_plan: Option<abi::ContainerInsertPlanFn>,
     item_extract_plan: Option<abi::ContainerExtractPlanFn>,
@@ -1475,6 +1565,7 @@ struct RuntimeBlock {
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     landing_damage_multiplier: Option<f32>,
+    allows_sneak_use: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -1498,12 +1589,14 @@ struct Runtime {
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
-    item_use: BTreeMap<usize, abi::ItemUseFn>,
+    item_use: BTreeMap<usize, ItemUseCallback>,
     vanilla_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     bonemeal: BTreeMap<usize, abi::BonemealFn>,
     use_item: BTreeMap<usize, abi::UseItemFn>,
     use_living: BTreeMap<usize, abi::UseMobFn>,
+    pre_use_living: BTreeMap<usize, abi::UseMobFn>,
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
+    block_item_placed: BTreeMap<usize, abi::BlockItemPlacedFn>,
     player_block_permission: BTreeMap<usize, abi::PlayerBlockPermissionFn>,
     melee_damage: BTreeMap<usize, abi::MeleeDamageFn>,
     use_block: BTreeMap<usize, abi::UseBlockFn>,
@@ -1527,12 +1620,14 @@ pub struct Hooks {
     pub entity_inside: Option<abi::EntityInside>,
     pub use_on_block: Option<abi::UseOnBlockFn>,
     pub pre_use_on_block: Option<abi::UseOnBlockFn>,
-    pub item_use: Option<abi::ItemUseFn>,
+    pub item_use: Option<ItemUseCallback>,
     pub vanilla_use_on_block: Option<abi::UseOnBlockFn>,
     pub bonemeal: Option<abi::BonemealFn>,
     pub use_item: Option<abi::UseItemFn>,
     pub use_living: Option<abi::UseMobFn>,
+    pub pre_use_living: Option<abi::UseMobFn>,
     pub player_placed: Option<abi::PlayerPlacedFn>,
+    pub block_item_placed: Option<abi::BlockItemPlacedFn>,
     pub player_block_permission: Option<abi::PlayerBlockPermissionFn>,
     pub melee_damage: Option<abi::MeleeDamageFn>,
     pub use_block: Option<abi::UseBlockFn>,
@@ -1555,12 +1650,14 @@ struct Pending {
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
-    item_use: BTreeMap<usize, abi::ItemUseFn>,
+    item_use: BTreeMap<usize, ItemUseCallback>,
     vanilla_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     bonemeal: BTreeMap<usize, abi::BonemealFn>,
     use_item: BTreeMap<usize, abi::UseItemFn>,
     use_living: BTreeMap<usize, abi::UseMobFn>,
+    pre_use_living: BTreeMap<usize, abi::UseMobFn>,
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
+    block_item_placed: BTreeMap<usize, abi::BlockItemPlacedFn>,
     player_block_permission: BTreeMap<usize, abi::PlayerBlockPermissionFn>,
     melee_damage: BTreeMap<usize, abi::MeleeDamageFn>,
     use_block: BTreeMap<usize, abi::UseBlockFn>,
@@ -1586,7 +1683,9 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     bonemeal: BTreeMap::new(),
     use_item: BTreeMap::new(),
     use_living: BTreeMap::new(),
+    pre_use_living: BTreeMap::new(),
     player_placed: BTreeMap::new(),
+    block_item_placed: BTreeMap::new(),
     player_block_permission: BTreeMap::new(),
     melee_damage: BTreeMap::new(),
     use_block: BTreeMap::new(),
@@ -1939,12 +2038,14 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         entity: if entity.is_empty() { id } else { entity }.into(),
         default_entity: entity.is_empty(),
         item_model: item_model.into(),
+        item_alias: None,
         item_components: None,
         states: registered,
         material: None,
         placement: def.on_place,
         native_placement: None,
         random_tick: None,
+        comparator_output: None,
         item_input: None,
         item_insert_plan: None,
         item_extract_plan: None,
@@ -1953,6 +2054,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         item_output_view: None,
         physics: None,
         landing_damage_multiplier: None,
+        allows_sneak_use: false,
         fire: None,
         copper_stage: None,
         copper_ids: None,
@@ -2176,6 +2278,31 @@ unsafe extern "C" fn on_random_tick(reg: Reg, block: Str, callback: abi::Content
     code::OK
 }
 
+unsafe extern "C" fn on_comparator_output(
+    reg: Reg,
+    id: Str,
+    callback: abi::ContentComparatorOutput,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: staging and the block name are borrowed for this registration.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.comparator_output.is_some()
+        || block
+            .states
+            .iter()
+            .any(|state| state.comparator_output.is_some())
+    {
+        return code::DUPLICATE_ID;
+    }
+    block.comparator_output = Some(callback);
+    code::OK
+}
+
 unsafe extern "C" fn set_comparator_output(reg: Reg, id: Str, strength: u8) -> i32 {
     if strength > 15 || RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
@@ -2185,16 +2312,16 @@ unsafe extern "C" fn set_comparator_output(reg: Reg, id: Str, strength: u8) -> i
     let Some((name, props)) = selector(id) else {
         return code::INVALID_DEFINITION;
     };
-    let Some(state) = staging
-        .content
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == name) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.comparator_output.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    let Some(state) = block
+        .states
         .iter_mut()
-        .find(|block| block.id == name)
-        .and_then(|block| {
-            block
-                .states
-                .iter_mut()
-                .find(|state| state.properties == props)
-        })
+        .find(|state| state.properties == props)
     else {
         return code::INVALID_DEFINITION;
     };
@@ -2559,6 +2686,32 @@ unsafe extern "C" fn set_block_material(
     code::OK
 }
 
+unsafe extern "C" fn set_block_itemless(reg: Reg, id: Str, alias: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and both ids are borrowed for this call.
+    let (staging, id, alias) = unsafe { (native::staging(reg), id.str(), alias.str()) };
+    if !alias.is_empty()
+        && (alias == id
+            || !(crate::valid_id(alias)
+                || (alias.starts_with("minecraft:") && Item::from_registry_key(alias).is_some())))
+    {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.item_alias.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    if block.item_components.is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    block.item_alias = Some(alias.into());
+    code::OK
+}
+
 unsafe extern "C" fn set_model_tint(
     reg: Reg,
     id: Str,
@@ -2633,6 +2786,19 @@ unsafe extern "C" fn set_glass_render(reg: Reg, id: Str, layer: u8) -> i32 {
     for state in &mut block.states {
         state.visual.glass_render = Some(layer);
     }
+    code::OK
+}
+
+unsafe extern "C" fn allow_sneak_use(reg: Reg, id: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the id is borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    block.allows_sneak_use = true;
     code::OK
 }
 
@@ -3196,6 +3362,9 @@ unsafe extern "C" fn set_block_item_defaults(reg: Reg, id: Str, defaults: Str) -
     let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
         return code::INVALID_DEFINITION;
     };
+    if block.item_alias.is_some() {
+        return code::INVALID_DEFINITION;
+    }
     if block.item_components.is_some() {
         return code::DUPLICATE_ID;
     }
@@ -3386,6 +3555,9 @@ pub fn register(
     if let Some(callback) = hooks.player_placed {
         pending.player_placed.insert(owner, callback);
     }
+    if let Some(callback) = hooks.block_item_placed {
+        pending.block_item_placed.insert(owner, callback);
+    }
     if let Some(callback) = hooks.player_block_permission {
         pending.player_block_permission.insert(owner, callback);
     }
@@ -3394,6 +3566,9 @@ pub fn register(
     }
     if let Some(callback) = hooks.use_living {
         pending.use_living.insert(owner, callback);
+    }
+    if let Some(callback) = hooks.pre_use_living {
+        pending.pre_use_living.insert(owner, callback);
     }
     if let Some(callback) = hooks.use_on_block {
         pending.use_on_block.insert(owner, callback);
@@ -3808,6 +3983,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             display_name: block.name.clone(),
             entity: Some(block.entity.clone()),
             item_carrier: &Item::PAPER,
+            item_alias: block.item_alias.clone(),
             item_components: block.item_components.take().unwrap_or_default(),
             material: block.material.take(),
             fire: block.fire,
@@ -3849,7 +4025,11 @@ fn open_registry(
             let index = blocks
                 .binary_search_by(|(_, block)| block.id.as_str().cmp(name))
                 .ok()?;
-            blocks[index].1.states[state_index].comparator_output
+            let block = &blocks[index].1;
+            // A zero placeholder advertises analog support for every dynamic state.
+            block
+                .comparator_output
+                .map_or(block.states[state_index].comparator_output, |_| Some(0))
         },
         |name| {
             let index = blocks
@@ -3943,7 +4123,9 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         bonemeal,
         use_item,
         use_living,
+        pre_use_living,
         player_placed,
+        block_item_placed,
         player_block_permission,
         melee_damage,
         use_block,
@@ -4007,7 +4189,9 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         bonemeal,
         use_item,
         use_living,
+        pre_use_living,
         player_placed,
+        block_item_placed,
         player_block_permission,
         melee_damage,
         use_block,
@@ -4045,6 +4229,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 placement: block.placement,
                 native_placement: block.native_placement,
                 random_tick: block.random_tick,
+                comparator_output: block.comparator_output,
                 item_input: block.item_input,
                 item_insert_plan: block.item_insert_plan,
                 item_extract_plan: block.item_extract_plan,
@@ -4052,6 +4237,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 item_output_candidates: block.item_output_candidates,
                 item_output_view: block.item_output_view,
                 landing_damage_multiplier: block.landing_damage_multiplier,
+                allows_sneak_use: block.allows_sneak_use,
             },
         );
         tracing::info!(
@@ -4062,6 +4248,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         assets.push(content_pack::BlockAssets {
             id: block.id,
             item_model: block.item_model,
+            has_item: block.item_alias.is_none(),
             model_tints: block.model_tints,
             states: block.states.into_iter().map(|state| state.visual).collect(),
         });
@@ -4399,6 +4586,10 @@ fn land_on_content(args: OnLandedUponArgs<'_>, multiplier: Option<f32>) {
 }
 
 impl BlockBehaviour for Behaviour {
+    fn allows_sneak_use(&self, block: &Block) -> bool {
+        runtime_block(block.id).is_some_and(|block| block.allows_sneak_use)
+    }
+
     fn on_landed_upon(&self, args: OnLandedUponArgs<'_>) {
         let multiplier =
             runtime_block(args.block.id).and_then(|block| block.landing_damage_multiplier);
@@ -4570,6 +4761,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn can_place_at(&self, args: CanPlaceAtArgs<'_>) -> bool {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            return CandleBlock.can_place_at(args);
+        }
         // Player placement checks the final candidate in player_block_permission,
         // after state selection and item component overrides.
         if (args.player.is_none() || args.use_item_on.is_none())
@@ -4598,6 +4792,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn can_update_at(&self, args: CanUpdateAtArgs<'_>) -> bool {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            return CandleBlock.can_update_at(args);
+        }
         if let Some(placement) =
             runtime_block(args.block.id).and_then(|block| block.native_placement)
         {
@@ -4625,6 +4822,9 @@ impl BlockBehaviour for Behaviour {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            return CandleBlock.get_state_for_neighbor_update(args);
+        }
         let Some(block) = runtime_block(args.block.id) else {
             return args.state_id;
         };
@@ -4682,6 +4882,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn on_place(&self, args: OnPlaceArgs<'_>) -> BlockStateId {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            return CandleBlock.on_place(args);
+        }
         let default = args.block.default_state.id;
         let Some(block) = RUNTIME
             .get()
@@ -4830,6 +5033,19 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn get_comparator_output(&self, args: GetComparatorOutputArgs<'_>) -> Option<u8> {
+        if let Some(callback) =
+            runtime_block(args.block.id).and_then(|block| block.comparator_output)
+        {
+            // SAFETY: the world is borrowed for the synchronous read-only callback.
+            let strength = unsafe {
+                callback(
+                    ptr::from_ref(args.world).cast(),
+                    abi_pos(*args.position),
+                    args.state.id.as_u32(),
+                )
+            };
+            return Some(strength.min(15));
+        }
         content::state(args.state.id.as_u32())?.comparator_output
     }
 
@@ -4879,6 +5095,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn use_with_item(&self, args: UseWithItemArgs<'_>) -> BlockActionResult {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            return CandleBlock.use_with_item(args);
+        }
         let Some(callback) = use_block_callback(args.block) else {
             return BlockActionResult::PassToDefaultBlockAction;
         };
@@ -4945,11 +5164,21 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn explode(&self, args: ExplodeArgs<'_>) {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            CandleBlock.explode(args);
+            return;
+        }
         if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
             content_doors::explode(&args);
         }
         if runtime_block(args.block.id).is_some_and(|block| block.trapdoor) {
             crate::content_trapdoors::explode(&args);
+        }
+    }
+
+    fn on_projectile_hit(&self, args: OnProjectileHitArgs<'_>) {
+        if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            CandleBlock.on_projectile_hit(args);
         }
     }
 
@@ -5369,6 +5598,22 @@ pub fn shared(world: &World) -> Option<Arc<World>> {
         .cloned()
 }
 
+fn native_write_flags(flags: u8) -> Option<BlockFlags> {
+    if flags & !(abi::UPDATE_ALL | abi::UPDATE_MOVED | abi::UPDATE_KNOWN_SHAPE) != 0 {
+        return None;
+    }
+    let mut native = BlockFlags::from_bits(u32::from(flags & abi::UPDATE_ALL))?;
+    if flags & abi::UPDATE_MOVED != 0 {
+        native |= BlockFlags::MOVED
+            | BlockFlags::SKIP_DROPS
+            | BlockFlags::SKIP_BLOCK_ENTITY_REPLACED_CALLBACK;
+    }
+    if flags & abi::UPDATE_KNOWN_SHAPE != 0 {
+        native |= BlockFlags::UPDATE_KNOWN_SHAPE;
+    }
+    Some(native)
+}
+
 unsafe extern "C" fn write(raw: WorldRef, updates: *const BlockUpdate, count: usize) -> usize {
     if count > MAX_BATCH || updates.is_null() {
         return 0;
@@ -5384,24 +5629,7 @@ unsafe extern "C" fn write(raw: WorldRef, updates: *const BlockUpdate, count: us
         .map(|update| {
             let pos = block_pos(update.position);
             let state = BlockStateId::from_runtime_id(update.state)?;
-            if update.flags
-                & !(abi::UPDATE_ALL
-                    | abi::UPDATE_MOVED
-                    | abi::UPDATE_KNOWN_SHAPE
-                    | abi::UPDATE_FROM_NEIGHBOR_SHAPES)
-                != 0
-            {
-                return None;
-            }
-            let mut flags = BlockFlags::from_bits(u32::from(update.flags & abi::UPDATE_ALL))?;
-            if update.flags & abi::UPDATE_MOVED != 0 {
-                flags |= BlockFlags::MOVED
-                    | BlockFlags::SKIP_DROPS
-                    | BlockFlags::SKIP_BLOCK_ENTITY_REPLACED_CALLBACK;
-            }
-            if update.flags & abi::UPDATE_KNOWN_SHAPE != 0 {
-                flags |= BlockFlags::UPDATE_KNOWN_SHAPE;
-            }
+            let flags = native_write_flags(update.flags & !abi::UPDATE_FROM_NEIGHBOR_SHAPES)?;
             world.get_block_state_id_if_loaded(&pos)?;
             let resolve_shape = update.flags & abi::UPDATE_FROM_NEIGHBOR_SHAPES != 0;
             Some((pos, state, flags, resolve_shape))
@@ -6241,6 +6469,19 @@ unsafe extern "C" fn update_neighbors(raw: WorldRef, pos: Pos) -> bool {
     true
 }
 
+unsafe extern "C" fn update_comparator_output(raw: WorldRef, pos: Pos) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return false;
+    };
+    let pos = block_pos(pos);
+    let Some(state) = world.get_block_state_id_if_loaded(&pos) else {
+        return false;
+    };
+    world.update_neighbour_for_output_signal(&pos, state.to_block());
+    true
+}
+
 unsafe extern "C" fn destroy(raw: WorldRef, pos: Pos, drop: bool) -> bool {
     // SAFETY: the world is borrowed for this call.
     let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
@@ -7049,6 +7290,26 @@ pub fn use_item_callback(item: u16) -> Option<abi::UseItemFn> {
         .copied()
 }
 
+pub fn pre_use_living_callbacks() -> impl Iterator<Item = abi::UseMobFn> {
+    RUNTIME
+        .get()
+        .into_iter()
+        .flat_map(|runtime| runtime.pre_use_living.values().copied())
+}
+
+pub unsafe extern "C" fn on_pre_use_living(reg: Reg, callback: abi::UseMobFn) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration is live for the call.
+    let slot = &mut unsafe { native::staging(reg) }.content_hooks.pre_use_living;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
 pub fn use_living_callback(item: u16) -> Option<abi::UseMobFn> {
     let runtime = RUNTIME.get()?;
     runtime
@@ -7083,6 +7344,56 @@ pub unsafe extern "C" fn on_player_placed(reg: Reg, callback: abi::PlayerPlacedF
     code::OK
 }
 
+pub unsafe extern "C" fn on_block_item_placed(reg: Reg, callback: abi::BlockItemPlacedFn) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration is live for the call.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .block_item_placed;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn block_item_placed(
+    world: &Arc<World>,
+    player: &Arc<Player>,
+    original: &ItemStack,
+    stack: &mut ItemStack,
+    hand: Hand,
+    position: BlockPos,
+    state: BlockStateId,
+) {
+    let Some(runtime) = RUNTIME.get() else { return };
+    let Some(callback) = runtime
+        .item_owners
+        .get(&original.item.id)
+        .and_then(|owner| runtime.block_item_placed.get(owner))
+    else {
+        return;
+    };
+    let original = original
+        .to_nbt()
+        .map(|nbt| pumpkin_nbt::Nbt::from(nbt).write_canonical());
+    let entity: &dyn EntityBase = player.as_ref();
+    // SAFETY: the borrowed stack, world, player and bytes are live for this synchronous callback.
+    unsafe {
+        callback(
+            ptr::from_ref(world.as_ref()).cast(),
+            ptr::from_ref(&entity).cast(),
+            abi_pos(position),
+            state.as_u32(),
+            ptr::from_mut(stack).cast(),
+            Str::new(original.as_deref().unwrap_or_default()),
+            matches!(hand, Hand::Right),
+        );
+    }
+}
+
 pub unsafe extern "C" fn on_use_item(reg: Reg, callback: abi::UseItemFn) -> i32 {
     if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
@@ -7096,7 +7407,13 @@ pub unsafe extern "C" fn on_use_item(reg: Reg, callback: abi::UseItemFn) -> i32 
     code::OK
 }
 
-pub fn item_use_callback(item: u16) -> Option<abi::ItemUseFn> {
+#[derive(Clone, Copy)]
+pub enum ItemUseCallback {
+    Legacy(abi::ItemUseFn),
+    Stages(abi::ItemUseStagesFn),
+}
+
+pub fn item_use_callback(item: u16) -> Option<ItemUseCallback> {
     let runtime = RUNTIME.get()?;
     runtime
         .item_use
@@ -7105,11 +7422,22 @@ pub fn item_use_callback(item: u16) -> Option<abi::ItemUseFn> {
 }
 
 pub unsafe extern "C" fn on_item_use(reg: Reg, callback: abi::ItemUseFn) -> i32 {
+    // SAFETY: the registrar is live for this call.
+    unsafe { register_item_use(reg, ItemUseCallback::Legacy(callback)) }
+}
+
+pub unsafe extern "C" fn on_item_use_stages(reg: Reg, callback: abi::ItemUseStagesFn) -> i32 {
+    // SAFETY: the registrar is live for this call.
+    unsafe { register_item_use(reg, ItemUseCallback::Stages(callback)) }
+}
+
+unsafe fn register_item_use(reg: Reg, callback: ItemUseCallback) -> i32 {
     if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
     }
     // SAFETY: registration is live for this call.
-    let slot = &mut unsafe { native::staging(reg) }.content_hooks.item_use;
+    let staging = unsafe { native::staging(reg) };
+    let slot = &mut staging.content_hooks.item_use;
     if slot.is_some() {
         return code::DUPLICATE_ID;
     }
@@ -7260,6 +7588,173 @@ mod tests {
     use super::{block_item, describe_state, state};
 
     #[test]
+    fn comparator_output_reads_live_world() -> std::io::Result<()> {
+        let result = std::process::Command::new(std::env::current_exe()?)
+            .args([
+                "--ignored",
+                "--exact",
+                "content::tests::comparator_output_reads_live_world_child",
+                "--nocapture",
+            ])
+            .output()?;
+        assert!(result.status.success(), "{result:?}");
+        assert!(String::from_utf8_lossy(&result.stdout).contains("1 passed"));
+        Ok(())
+    }
+
+    fn install_live_comparator_fixture(
+        root: &std::path::Path,
+    ) -> Result<&'static Block, Box<dyn std::error::Error>> {
+        use moddedmc_api::abi::{Pos, WorldRef};
+        use pumpkin_core::block::registry::install_content_behaviour;
+        use pumpkin_data::{
+            BlockDirection,
+            content::{BlockDefinition, Registry, StateDefinition},
+            item::Item,
+        };
+        use std::sync::Arc;
+
+        unsafe extern "C" fn output(raw: WorldRef, pos: Pos, state: u32) -> u8 {
+            // SAFETY: host borrows the live world for this query.
+            let Some(world) = (unsafe { super::world(raw) }) else {
+                return 0;
+            };
+            let pos = super::block_pos(pos);
+            if world
+                .get_block_state_id_if_loaded(&pos)
+                .map(pumpkin_data::BlockStateId::as_u32)
+                != Some(state)
+            {
+                return 0;
+            }
+            let below = pos.offset(BlockDirection::Down.to_offset());
+            if world.get_block_state_id_if_loaded(&below)
+                == Some(Block::GOLD_BLOCK.default_state.id)
+            {
+                12
+            } else {
+                3
+            }
+        }
+
+        let definition = BlockDefinition {
+            name: "test:live_output".into(),
+            display_name: "Live output".into(),
+            entity: None,
+            item_carrier: &Item::STONE,
+            item_components: vec![],
+            material: None,
+            fire: None,
+            item_alias: None,
+            states: vec![StateDefinition {
+                properties: std::collections::BTreeMap::default(),
+                physical: Block::STONE.default_state,
+                luminance: None,
+                face_support: None,
+                predicates: pumpkin_data::content::StatePredicates::default(),
+                water_fill: None,
+                random_ticks: false,
+                carrier: Block::NOTE_BLOCK.default_state.id,
+                carrier_replacement: None,
+                shape: vec![],
+                connections: None,
+            }],
+        };
+        let registry = Registry::open_with_comparator_outputs(
+            &root.join("registry.dat"),
+            &[definition],
+            &[],
+            |_, _| Some(0),
+        )?;
+        let block = registry
+            .block("test:live_output")
+            .ok_or("missing test block")?;
+        registry.install()?;
+        let mut runtime = super::Runtime::default();
+        runtime.blocks.insert(
+            block.id.as_u16(),
+            super::RuntimeBlock {
+                comparator_output: Some(output),
+                ..Default::default()
+            },
+        );
+        assert!(super::RUNTIME.set(runtime).is_ok());
+        assert!(install_content_behaviour(Arc::new(super::Behaviour)));
+        Ok(block)
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "isolated content registry for comparator regression"]
+    async fn comparator_output_reads_live_world_child() -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{data::VanillaData, server::Server};
+        use pumpkin_data::BlockDirection;
+        use pumpkin_util::math::{position::BlockPos, vector2::Vector2};
+        use pumpkin_world::{chunk::ChunkData, world::BlockFlags};
+        use std::ptr;
+
+        let root = std::env::temp_dir().join(format!("mmc-comparator-{}", uuid::Uuid::new_v4()));
+        let block = install_live_comparator_fixture(&root)?;
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        assert!(crate::native::SERVER.set(server.clone()).is_ok());
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        let chunk = ChunkData::empty_sync(0, 0);
+        let pos = BlockPos::new(8, 65, 8);
+        let below = BlockPos::new(8, 64, 8);
+        chunk.set_block_absolute_y(8, 65, 8, block.default_state.id);
+        chunk.set_block_absolute_y(8, 64, 8, Block::STONE.default_state.id);
+        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
+        let query = || {
+            let (block, state) = world.get_block_and_state(&pos);
+            assert!(state.has_analog_output_signal());
+            world
+                .block_registry
+                .get_pumpkin_block(block.id)
+                .and_then(|behaviour| {
+                    behaviour.get_comparator_output(super::GetComparatorOutputArgs {
+                        world: &world,
+                        block,
+                        state,
+                        position: &pos,
+                        direction: BlockDirection::North,
+                    })
+                })
+        };
+        assert_eq!(query(), Some(3));
+        world.set_block_state(
+            &below,
+            Block::GOLD_BLOCK.default_state.id,
+            BlockFlags::FORCE_STATE,
+        );
+        // SAFETY: the world is live and the position is loaded.
+        let notified = unsafe {
+            super::update_comparator_output(
+                ptr::from_ref(world.as_ref()).cast(),
+                super::abi_pos(pos),
+            )
+        };
+        assert!(notified);
+        assert_eq!(query(), Some(12));
+        server.shutdown().await;
+        drop(world);
+        drop(server);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
     fn hopper_minecart_extracts_only_bottom_face_slot() -> std::io::Result<()> {
         // The content registry and its behaviour are process-wide and cannot be reset.
         let result = std::process::Command::new(std::env::current_exe()?)
@@ -7349,6 +7844,7 @@ mod tests {
             display_name: "Sided output".into(),
             entity: None,
             item_carrier: &Item::STONE,
+            item_alias: None,
             item_components: vec![],
             material: None,
             fire: None,
@@ -8337,6 +8833,7 @@ mod tests {
             entity: id.into(),
             default_entity: false,
             item_model: String::new(),
+            item_alias: None,
             item_components: None,
             states: template
                 .states
@@ -8389,9 +8886,11 @@ mod tests {
             item_output_candidates: None,
             item_output_view: None,
             random_tick: None,
+            comparator_output: None,
             physics: None,
             fire: None,
             landing_damage_multiplier: None,
+            allows_sneak_use: false,
             native_placement: None,
             copper_stage: None,
             copper_ids: None,
@@ -8691,6 +9190,7 @@ mod tests {
                     entity: "test:cube".into(),
                     default_entity: false,
                     item_model: String::new(),
+                    item_alias: None,
                     item_components: None,
                     states: vec![state],
                     material: None,
@@ -8703,8 +9203,10 @@ mod tests {
                     item_output_candidates: None,
                     item_output_view: None,
                     random_tick: None,
+                    comparator_output: None,
                     physics: None,
                     landing_damage_multiplier: None,
+                    allows_sneak_use: false,
                     fire: None,
                     copper_stage: None,
                     copper_ids: None,

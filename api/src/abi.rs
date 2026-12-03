@@ -513,6 +513,13 @@ mod layout {
 
     #[test]
     fn interfaces_v1() {
+        assert_eq!(offset_of!(EnchantmentsV1, size), 0);
+        assert_eq!(offset_of!(EnchantmentsV1, snapshot), 8);
+        assert_eq!(offset_of!(EnchantmentsV1, item_enchantability), 16);
+        assert_eq!(size_of::<EnchantmentsV1>(), 24);
+        assert_eq!(offset_of!(EnchantmentMetadata, flags), 32);
+        assert_eq!(size_of::<EnchantmentMetadata>(), 36);
+
         assert_eq!(offset_of!(WorldV1, size), 0);
         assert_eq!(offset_of!(WorldV1, dimension), 8);
         assert_eq!(offset_of!(WorldV1, command_dimension), 16);
@@ -557,6 +564,10 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, set_glass_render), 104);
         assert_eq!(offset_of!(ContentV1, on_can_survive), 112);
         assert_eq!(offset_of!(ContentV1, set_state_shapes), 120);
+        assert_eq!(offset_of!(ContentV1, set_block_itemless), 128);
+        assert_eq!(offset_of!(ContentV1, allow_sneak_use), 136);
+        assert_eq!(offset_of!(ContentV1, on_comparator_output), 144);
+        assert_eq!(size_of::<ContentV1>(), 152);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -721,7 +732,11 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, stack_write_journaled), 272);
         assert_eq!(offset_of!(InteractionV1, compare_hand_entity), 280);
         assert_eq!(offset_of!(InteractionV1, on_use_living), 288);
-        assert_eq!(size_of::<InteractionV1>(), 296);
+        assert_eq!(offset_of!(InteractionV1, on_block_item_placed), 296);
+        assert_eq!(offset_of!(InteractionV1, on_item_use_stages), 304);
+        assert_eq!(offset_of!(InteractionV1, on_block_attack_start), 312);
+        assert_eq!(offset_of!(InteractionV1, on_pre_use_living), 320);
+        assert_eq!(size_of::<InteractionV1>(), 328);
         assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
         assert_eq!(
             offset_of!(EquippedArchiveTransactionV1, compare_item_use),
@@ -767,6 +782,7 @@ pub const FLUID_WORLD: &str = "moddedmc:fluid_world";
 pub const ITEMS: &str = "moddedmc:items";
 pub const ITEM_DEFAULTS: &str = "moddedmc:item_defaults";
 pub const COMPOSTABILITY: &str = "moddedmc:compostability";
+pub const VANILLA_ITEM_OVERRIDES: &str = "moddedmc:vanilla_item_overrides";
 pub const WANDERING_TRADES: &str = "moddedmc:wandering_trades";
 
 #[repr(C)]
@@ -774,6 +790,24 @@ pub struct CompostabilityV1 {
     pub size: usize,
     pub register: unsafe extern "C" fn(Reg, Str, f32) -> i32,
 }
+
+#[repr(C)]
+pub struct VanillaItemOverridesV1 {
+    pub size: usize,
+    pub compost: unsafe extern "C" fn(Reg, Str, f32) -> i32,
+    pub fuel: unsafe extern "C" fn(Reg, Str, u16) -> i32,
+    /// Empty remainder explicitly suppresses the native remainder.
+    pub remainder: unsafe extern "C" fn(Reg, Str, Str) -> i32,
+}
+
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    assert!(std::mem::offset_of!(VanillaItemOverridesV1, size) == 0);
+    assert!(std::mem::offset_of!(VanillaItemOverridesV1, compost) == 8);
+    assert!(std::mem::offset_of!(VanillaItemOverridesV1, fuel) == 16);
+    assert!(std::mem::offset_of!(VanillaItemOverridesV1, remainder) == 24);
+    assert!(std::mem::size_of::<VanillaItemOverridesV1>() == 32);
+};
 
 #[repr(C)]
 pub struct WanderingTradeDefinition {
@@ -1119,6 +1153,10 @@ pub type ContentTick =
 
 pub type ContentRandomTick = unsafe extern "C" fn(world: WorldRef, pos: Pos, state: u32);
 
+/// Synchronous read-only analog query. Return a strength from 0 to 15.
+pub type ContentComparatorOutput =
+    unsafe extern "C" fn(world: WorldRef, pos: Pos, state: u32) -> u8;
+
 pub type ContentReplaced = unsafe extern "C" fn(world: WorldRef, event: *const ContentEvent);
 
 /// Transform one fully rolled native block loot stack. Return 0 to keep it,
@@ -1206,6 +1244,13 @@ pub struct ContentV1 {
         outline_count: usize,
         callback: Option<ContentCollisionShape>,
     ) -> i32,
+    /// Suppress the staged block's generated item; empty alias means air.
+    pub set_block_itemless: unsafe extern "C" fn(reg: Reg, block: Str, alias: Str) -> i32,
+    /// Opt a staged block into use while sneaking with either hand occupied.
+    pub allow_sneak_use: unsafe extern "C" fn(reg: Reg, block: Str) -> i32,
+    /// Enable live comparator output for every state of a staged block.
+    pub on_comparator_output:
+        unsafe extern "C" fn(reg: Reg, block: Str, callback: ContentComparatorOutput) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -1481,6 +1526,12 @@ pub struct BlockWorldV1 {
         *mut StructureBounds,
         usize,
     ) -> i32,
+    /// Conditional loaded block replacement, including across block types, then optional game event.
+    /// Empty event means none; source -1 means no entity.
+    pub compare_transition:
+        unsafe extern "C" fn(WorldRef, BlockUpdate, u32, Str, Vec3, i32) -> bool,
+    /// Notify comparators adjacent to or one solid block away from a loaded position.
+    pub update_comparator_output: unsafe extern "C" fn(WorldRef, Pos) -> bool,
 }
 
 /// Inclusive integer block bounds of a structure start or piece.
@@ -1613,7 +1664,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, structure_bounds_at) + size_of::<usize>()
+            offset_of!(BlockWorldV1, update_comparator_output) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -1633,6 +1684,8 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, lectern_book_snapshot), 568);
         assert_eq!(offset_of!(BlockWorldV1, compare_lectern_book), 576);
         assert_eq!(offset_of!(BlockWorldV1, structure_bounds_at), 584);
+        assert_eq!(offset_of!(BlockWorldV1, compare_transition), 592);
+        assert_eq!(offset_of!(BlockWorldV1, update_comparator_output), 600);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -1707,6 +1760,23 @@ pub struct FluidWorldV1Registration {
     pub identity: unsafe extern "C" fn(id: Str, by_bucket: bool, out: Sink) -> bool,
 }
 
+/// Vanilla fluid heights in block units.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FluidHeights {
+    pub own: f32,
+    pub height: f32,
+}
+
+#[repr(C)]
+pub struct FluidWorldV1Geometry {
+    pub base: FluidWorldV1Registration,
+    /// Loaded cell heights; both zero for an empty fluid.
+    pub heights: unsafe extern "C" fn(WorldRef, Pos, *mut FluidHeights) -> bool,
+    /// Clip an absolute segment against this cell's fluid shape. False on miss or unavailable.
+    pub clip: unsafe extern "C" fn(WorldRef, Pos, Vec3, Vec3, *mut Vec3) -> bool,
+}
+
 #[test]
 fn fluid_world_registration_layout() {
     assert_eq!(std::mem::offset_of!(FluidWorldV1Registration, base), 0);
@@ -1716,6 +1786,10 @@ fn fluid_world_registration_layout() {
     );
     assert_eq!(std::mem::offset_of!(FluidWorldV1Registration, identity), 80);
     assert_eq!(size_of::<FluidWorldV1Registration>(), 88);
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Geometry, base), 0);
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Geometry, heights), 88);
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Geometry, clip), 96);
+    assert_eq!(size_of::<FluidWorldV1Geometry>(), 104);
 }
 
 pub const ENTITIES: &str = "moddedmc:entities";
@@ -2181,6 +2255,7 @@ pub type UseOnBlockFn = unsafe extern "C" fn(
 pub const ITEM_USE_START: u8 = 0;
 pub const ITEM_USE_FINISH: u8 = 1;
 pub const ITEM_USE_RELEASE: u8 = 2;
+pub const ITEM_USE_TICK: u8 = 3;
 
 /// The held item and ray hit from a normal item-use action.
 #[repr(C)]
@@ -2199,6 +2274,17 @@ pub type ItemUseFn = unsafe extern "C" fn(
     stack: StackRef,
     other_hand: StackRef,
     context: *const ItemUseContext,
+) -> i32;
+
+/// Opt-in lifecycle callback, including every use tick and elapsed ticks since start.
+/// Tick 1 is the first server tick after start. Only START can begin a timer.
+pub type ItemUseStagesFn = unsafe extern "C" fn(
+    world: WorldRef,
+    player: EntityRef,
+    stack: StackRef,
+    other_hand: StackRef,
+    context: *const ItemUseContext,
+    elapsed_ticks: u16,
 ) -> i32;
 
 #[repr(C)]
@@ -2311,6 +2397,30 @@ pub struct InteractionV1 {
     ) -> bool,
     /// Right-click with this mod's content item on a living entity, before target interaction.
     pub on_use_living: unsafe extern "C" fn(reg: Reg, callback: UseMobFn) -> i32,
+    /// Successful placement of an owned block item, after decrement and before hand sync.
+    pub on_block_item_placed: unsafe extern "C" fn(reg: Reg, callback: BlockItemPlacedFn) -> i32,
+    /// Alternative to on_item_use; legacy callbacks never receive TICK.
+    pub on_item_use_stages: unsafe extern "C" fn(reg: Reg, callback: ItemUseStagesFn) -> i32,
+    /// Global Java start-dig callback. True handles the attack and prevents mining.
+    pub on_block_attack_start: unsafe extern "C" fn(Reg, BlockAttackStartFn) -> i32,
+    /// Global right-click on a living target, before item and target ownership dispatch.
+    pub on_pre_use_living: unsafe extern "C" fn(reg: Reg, callback: UseMobFn) -> i32,
+}
+
+/// Borrowed world, player and canonical main-hand stack NBT (empty for an empty hand).
+/// Face is the validated vanilla direction index. True suppresses native mining.
+pub type BlockAttackStartFn = unsafe extern "C" fn(*const BlockAttackStartContext) -> bool;
+
+/// Borrowed context for synchronous block attack dispatch.
+#[repr(C)]
+pub struct BlockAttackStartContext {
+    pub world: WorldRef,
+    pub player: EntityRef,
+    pub position: Pos,
+    pub state: u32,
+    pub face: u8,
+    pub stack: Str,
+    pub sneaking: bool,
 }
 
 /// The actor is null for dispenser use. True skips vanilla growth.
@@ -2344,6 +2454,10 @@ pub struct UseItem {
 }
 
 pub type PlayerPlacedFn = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32);
+
+/// The original stack is saved NBT; the mutable stack is the remaining hand stack.
+pub type BlockItemPlacedFn =
+    unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, StackRef, Str, bool);
 
 pub type UseItemFn = unsafe extern "C" fn(
     world: WorldRef,
@@ -2423,6 +2537,36 @@ pub type UseBlockFn = unsafe extern "C" fn(
 ) -> i32;
 
 pub const EFFECTS: &str = "moddedmc:effects";
+pub const LIGHTNING: &str = "moddedmc:lightning";
+
+pub type RodVisit = unsafe extern "C" fn(*mut c_void, Pos);
+/// Marker presence is separate from its value: every u64, including zero, is valid.
+pub type FirstStrikeFn = unsafe extern "C" fn(WorldRef, Vec3, bool, u64);
+
+#[repr(C)]
+pub struct LightningV1 {
+    pub size: usize,
+    /// Bit 0: skylight; bit 1: ceiling.
+    pub dimension_flags: unsafe extern "C" fn(WorldRef) -> u8,
+    /// Visit loaded lightning rod POIs within a three-dimensional radius (0..=128).
+    pub rods: unsafe extern "C" fn(WorldRef, Pos, u32, *mut c_void, RodVisit) -> bool,
+    /// Spawn a real bolt with the supplied origin marker.
+    pub spawn: unsafe extern "C" fn(WorldRef, Vec3, u64) -> bool,
+    /// Stage one first-strike observer per mod.
+    pub on_first_strike: unsafe extern "C" fn(Reg, FirstStrikeFn) -> i32,
+}
+
+#[cfg(test)]
+#[test]
+fn lightning_v1_layout() {
+    use std::mem::{offset_of, size_of};
+    let pointer = size_of::<usize>();
+    assert_eq!(offset_of!(LightningV1, dimension_flags), pointer);
+    assert_eq!(offset_of!(LightningV1, rods), 2 * pointer);
+    assert_eq!(offset_of!(LightningV1, spawn), 3 * pointer);
+    assert_eq!(offset_of!(LightningV1, on_first_strike), 4 * pointer);
+    assert_eq!(size_of::<LightningV1>(), 5 * pointer);
+}
 
 /// Vanilla `SoundSource` ids, in declaration order.
 pub const SOUND_MASTER: u8 = 0;
@@ -2658,6 +2802,10 @@ pub struct EffectsV1 {
     pub spawn_visual_lightning: unsafe extern "C" fn(WorldRef, Vec3) -> bool,
     /// Force a resource-pack custom particle on viewers within the given radius.
     pub custom_particles: unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3, f32, u32, f32) -> bool,
+    /// Effective PvP permission in this world, including the server configuration.
+    pub pvp_allowed: unsafe extern "C" fn(WorldRef) -> bool,
+    /// PvP and scoreboard friendly-fire admission for two loaded players.
+    pub can_harm_player: unsafe extern "C" fn(WorldRef, i32, i32) -> bool,
 }
 
 #[repr(C)]
@@ -2769,7 +2917,15 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, custom_particles),
         projectile_prefix + 8 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 9 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, pvp_allowed),
+        projectile_prefix + 9 * pointer
+    );
+    assert_eq!(
+        offset_of!(EffectsV1, can_harm_player),
+        projectile_prefix + 10 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 11 * pointer);
     assert_eq!(size_of::<EffectInstance>(), 8);
     assert_eq!(offset_of!(ParticleOptions, item), 0);
     assert_eq!(offset_of!(ParticleOptions, kind), 16);
@@ -3943,6 +4099,42 @@ pub struct ItemInputV1 {
 
 pub const TAGS: &str = "moddedmc:tags";
 
+pub const ENCHANTMENTS: &str = "moddedmc:enchantments";
+pub const ENCHANTMENT_CURSE: u32 = 1;
+pub const ENCHANTMENT_TREASURE: u32 = 2;
+pub const ENCHANTMENT_DISCOVERABLE: u32 = 4;
+pub const ENCHANTMENT_SUPPORTED: u32 = 8;
+pub const ENCHANTMENT_PRIMARY: u32 = 16;
+
+/// Effective enchantment definition. Costs are base + per_level * (level - 1).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EnchantmentMetadata {
+    pub min_level: i32,
+    pub max_level: i32,
+    pub weight: i32,
+    pub min_cost_base: i32,
+    pub min_cost_per_level: i32,
+    pub max_cost_base: i32,
+    pub max_cost_per_level: i32,
+    pub anvil_cost: i32,
+    pub flags: u32,
+}
+
+/// The id, metadata and exclusive IDs are borrowed for this synchronous call.
+pub type EnchantmentVisit =
+    unsafe extern "C" fn(*mut c_void, Str, EnchantmentMetadata, *const Str, usize);
+
+#[repr(C)]
+pub struct EnchantmentsV1 {
+    pub size: usize,
+    /// Visit all effective definitions in registry order. Empty item omits item predicates.
+    /// False means metadata is unavailable or the item is unknown; no visits on failure.
+    pub snapshot: unsafe extern "C" fn(Str, *mut c_void, EnchantmentVisit) -> bool,
+    /// Default item enchantability: zero for a known non-enchantable item, -1 for unknown.
+    pub item_enchantability: unsafe extern "C" fn(Str) -> i32,
+}
+
 /// Vanilla tags merged with every loaded datapack's, by id string so content mods' blocks and
 /// items count too. `registry` is a registry name such as `block`, `item`, `fluid` or
 /// `entity_type`; `tag` is `namespace:path`, with or without `#`, `minecraft:` when bare. Nested
@@ -5102,6 +5294,16 @@ pub struct NativeEntitiesV1JournaledSpawn {
     ) -> bool,
 }
 
+/// Pure conversion plan: receives the complete saved stack and emits one
+/// nonempty actor payload at sink key zero. False leaves the item unchanged.
+pub type NativeActorItemSpawnFn = unsafe extern "C" fn(Str, Sink) -> bool;
+
+#[repr(C)]
+pub struct NativeEntitiesV1ItemSpawn {
+    pub base: NativeEntitiesV1JournaledSpawn,
+    pub on_item_spawn: unsafe extern "C" fn(Reg, f32, f32, bool, NativeActorItemSpawnFn) -> i32,
+}
+
 #[test]
 fn native_entities_journaled_spawn_layout() {
     assert_eq!(
@@ -5111,6 +5313,15 @@ fn native_entities_journaled_spawn_layout() {
     assert_eq!(
         std::mem::offset_of!(NativeEntitiesV1JournaledSpawn, spawn_journaled),
         size_of::<NativeEntitiesV1JournaledData>()
+    );
+    assert_eq!(std::mem::offset_of!(NativeEntitiesV1ItemSpawn, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(NativeEntitiesV1ItemSpawn, on_item_spawn),
+        size_of::<NativeEntitiesV1JournaledSpawn>()
+    );
+    assert_eq!(
+        size_of::<NativeEntitiesV1ItemSpawn>(),
+        size_of::<NativeEntitiesV1JournaledSpawn>() + size_of::<usize>()
     );
 }
 

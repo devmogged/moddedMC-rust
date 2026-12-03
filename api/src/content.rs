@@ -309,6 +309,8 @@ pub struct Placement<'a> {
 pub type Place = fn(Placement<'_>) -> Option<u32>;
 pub type Tick = fn(World<'_>, u64, &[ContentEvent]);
 pub type RandomTick = fn(World<'_>, Pos, u32);
+/// Read live world data and return an analog strength (0 to 15). Do not mutate the world.
+pub type ComparatorOutput = fn(World<'_>, Pos, u32) -> u8;
 
 pub type Replaced = fn(World<'_>, &ContentEvent);
 
@@ -421,6 +423,8 @@ pub enum WorldExtension {
     /// Current difficulty, generator sea level and native block occlusion.
     MobWorldQueries,
     LoadedSafeLanding,
+    CompareTransition,
+    ComparatorOutputUpdate,
 }
 
 /// The world's current Minecraft difficulty.
@@ -643,6 +647,10 @@ impl WorldExtension {
                 std::mem::offset_of!(abi::BlockWorldV1, compare_replace_content_entity_archive),
                 "moddedmc:block_world.compare_replace_content_entity_archive",
             ),
+            Self::ComparatorOutputUpdate => (
+                std::mem::offset_of!(abi::BlockWorldV1, update_comparator_output),
+                "moddedmc:block_world.update_comparator_output",
+            ),
             Self::MobWorldQueries => (
                 std::mem::offset_of!(abi::BlockWorldV1, block_can_occlude),
                 "moddedmc:block_world.block_can_occlude",
@@ -650,6 +658,10 @@ impl WorldExtension {
             Self::LecternBooks => (
                 std::mem::offset_of!(abi::BlockWorldV1, compare_lectern_book),
                 "moddedmc:block_world.compare_lectern_book",
+            ),
+            Self::CompareTransition => (
+                std::mem::offset_of!(abi::BlockWorldV1, compare_transition),
+                "moddedmc:block_world.compare_transition",
             ),
         }
     }
@@ -677,6 +689,7 @@ pub struct BlockMaterial<'a> {
 static WORLD_TABLE: OnceLock<InterfacePrefix<abi::BlockWorldV1>> = OnceLock::new();
 static TICK: OnceLock<Tick> = OnceLock::new();
 static RANDOM_TICK: OnceLock<RandomTick> = OnceLock::new();
+static COMPARATOR_OUTPUT: OnceLock<ComparatorOutput> = OnceLock::new();
 static REPLACED: OnceLock<Replaced> = OnceLock::new();
 static NATIVE_BLOCK_LOOT: OnceLock<NativeBlockLoot> = OnceLock::new();
 static NEIGHBOR_SHAPE: OnceLock<ShapeUpdate> = OnceLock::new();
@@ -733,6 +746,14 @@ unsafe extern "C" fn random_tick(raw: abi::WorldRef, pos: Pos, state: u32) {
             );
         }
     });
+}
+
+unsafe extern "C" fn comparator_output(raw: abi::WorldRef, pos: Pos, state: u32) -> u8 {
+    guard("content comparator output", 0, || {
+        World::borrowed(raw)
+            .zip(COMPARATOR_OUTPUT.get())
+            .map_or(0, |(world, callback)| callback(world, pos, state).min(15))
+    })
 }
 
 unsafe extern "C" fn native_block_loot(
@@ -920,6 +941,43 @@ impl Content {
                 strength,
             )
         })
+    }
+
+    /// Require live comparator queries and comparator invalidation.
+    pub fn require_dynamic_comparator_output(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, on_comparator_output))
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.on_comparator_output",
+                version: 1,
+            })?;
+        self.require_extension(WorldExtension::ComparatorOutputUpdate)
+    }
+
+    /// Register one read-only query for the listed blocks, after adding them.
+    /// The callback receives the exact native state and position on every comparator read.
+    pub fn on_comparator_output(
+        self,
+        reg: &mut Registry<'_>,
+        blocks: &[&str],
+        callback: ComparatorOutput,
+    ) -> Result<(), RegistrationError> {
+        self.require_dynamic_comparator_output()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        COMPARATOR_OUTPUT
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        for block in blocks {
+            // SAFETY: the table field is size checked and registration is live.
+            RegistrationError::from_code(unsafe {
+                ((&raw const (*self.0.ptr).on_comparator_output).read())(
+                    reg.reg,
+                    s(block),
+                    comparator_output,
+                )
+            })?;
+        }
+        Ok(())
     }
 
     pub fn on_tick(self, reg: &mut Registry<'_>, callback: Tick) -> Result<(), RegistrationError> {
@@ -1165,6 +1223,66 @@ impl Content {
         })
     }
 
+    /// Require itemless block registration before staging blocks.
+    pub fn require_block_itemless(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_block_itemless))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_block_itemless",
+                version: 1,
+            })
+    }
+
+    /// Require support for block use while sneaking with occupied hands.
+    pub fn require_sneak_use(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, allow_sneak_use))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.allow_sneak_use",
+                version: 1,
+            })
+    }
+
+    /// Suppress the generated item for a staged block. Pick-block and asItem
+    /// return the existing alias item, or air when no alias is supplied.
+    pub fn set_block_itemless(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+        alias: Option<&str>,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_block_itemless))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the field is size checked and the registration and ids are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_block_itemless).read())(
+                reg.reg,
+                s(id),
+                s(alias.unwrap_or_default()),
+            )
+        })
+    }
+
+    /// Opt a staged block into normal block callbacks while sneaking with either hand occupied.
+    pub fn allow_sneak_use(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, allow_sneak_use))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field is size checked; registration and id are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).allow_sneak_use).read())(reg.reg, s(id))
+        })
+    }
+
     /// Set a staged block's material independently of its physical state shapes.
     pub fn set_block_material(
         self,
@@ -1405,6 +1523,38 @@ impl World<'_> {
             && unsafe {
                 ((&raw const (*self.api.ptr).compare_state).read())(self.raw, pos, expected, next)
             }
+    }
+
+    /// Replace an exact loaded state, including across block types, with native update flags.
+    /// If supplied, dispatch the game event only after a successful write.
+    /// Supports UPDATE_ALL, UPDATE_MOVED and UPDATE_KNOWN_SHAPE bits, not shape resolution.
+    pub fn compare_transition(
+        self,
+        update: BlockUpdate,
+        expected: u32,
+        event: Option<(&str, [f64; 3], Option<i32>)>,
+    ) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, compare_transition))
+        else {
+            return false;
+        };
+        if event.is_some_and(|(id, _, _)| id.is_empty()) {
+            return false;
+        }
+        let (id, position, source) = event.unwrap_or(("", [0.0; 3], None));
+        // SAFETY: the appended entry is present; world and event string are borrowed for the call.
+        unsafe {
+            ((&raw const (*api).compare_transition).read())(
+                self.raw,
+                update,
+                expected,
+                s(id),
+                abi::Vec3(position),
+                source.unwrap_or(-1),
+            )
+        }
     }
 
     /// Invoke native fertilization, including block-specific growth and plugin events.
@@ -2262,6 +2412,16 @@ impl World<'_> {
         // SAFETY: the size check covers the appended field; world is borrowed for this call.
         WorldExtension::Signal.available(self.api)
             && unsafe { ((&raw const (*self.api.ptr).update_neighbors).read())(self.raw, pos) }
+    }
+
+    /// Vanilla `Level.updateNeighbourForOutputSignal`. Call after changing the
+    /// data used by a comparator, for each affected block position.
+    pub fn update_comparator_output(self, pos: Pos) -> bool {
+        // SAFETY: the size check covers the appended field; world is borrowed.
+        WorldExtension::ComparatorOutputUpdate.available(self.api)
+            && unsafe {
+                ((&raw const (*self.api.ptr).update_comparator_output).read())(self.raw, pos)
+            }
     }
 
     /// Replace weather flags and timers without changing the gamerule.

@@ -52,6 +52,7 @@ struct Runtime {
     loot: moddedmc_api::container_loot::ContainerLoot,
     worldgen: Option<WorldgenLookup>,
     effects: moddedmc_api::effects::Effects,
+    presentation: moddedmc_api::block_entity_presentation::Presentation,
 }
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
@@ -140,6 +141,7 @@ impl Mod for EasyVillagers {
             loot,
             worldgen: worldgen_lookup::require().ok(),
             effects,
+            presentation: moddedmc_api::block_entity_presentation::require()?,
         };
         let _ = RUNTIME.set(runtime);
         Ok(())
@@ -185,7 +187,7 @@ impl Mod for EasyVillagers {
         runtime.interaction.on_use_block(registry, used_station)?;
         runtime
             .interaction
-            .on_player_placed(registry, utility::placed)?;
+            .on_player_placed(registry, placed_station)?;
         runtime.content.on_tick(registry, tick_stations)?;
         runtime.content.on_replaced(registry, replaced_station)?;
         runtime.input.register(
@@ -220,23 +222,92 @@ impl Mod for EasyVillagers {
 }
 
 fn used_station(ctx: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
-    if RUNTIME
+    let result = if RUNTIME
         .get()
         .is_some_and(|runtime| runtime.content.state(station::BLOCK) == Some(ctx.state))
     {
         station::used(ctx)
     } else {
         utility::used(ctx)
+    };
+    if matches!(
+        result,
+        interaction::BlockUseResult::Success | interaction::BlockUseResult::Consume
+    ) {
+        publish_station(ctx.world, ctx.position, ctx.state);
+    }
+    result
+}
+
+fn placed_station(
+    world: content::World<'_>,
+    player: moddedmc_api::entities::Entity<'_>,
+    pos: Pos,
+    state: u32,
+) {
+    utility::placed(world, player, pos, state);
+    publish_station(world, pos, state);
+}
+
+fn publish_station(world: content::World<'_>, pos: Pos, state: u32) {
+    let Some(runtime) = RUNTIME.get() else {
+        return;
+    };
+    let auto = runtime.content.state(station::BLOCK) == Some(state);
+    if !auto && !utility::has_presentation(state) {
+        return;
+    }
+    let Some(snapshot) = world
+        .entity_snapshot(pos)
+        .filter(|snapshot| snapshot.state == state)
+    else {
+        return;
+    };
+    let data = if auto {
+        station::Station::read(&snapshot.nbt).map(|station| {
+            presentation_json(
+                station.workstation.as_deref(),
+                !station.machine.villager.is_empty(),
+                None,
+            )
+        })
+    } else {
+        utility::presentation(state, &snapshot.nbt)
+    };
+    if let Some(data) = data {
+        let _ = runtime.presentation.publish(world, pos, 32, &data);
     }
 }
 
+fn presentation_json(model: Option<&str>, occupied: bool, crop_age: Option<i32>) -> String {
+    serde_json::json!({
+        "item_model": model,
+        "occupied": occupied,
+        "crop_age": crop_age,
+    })
+    .to_string()
+}
+
 fn tick_stations(world: content::World<'_>, tick: u64, events: &[content::ContentEvent]) {
+    for event in events {
+        if event.reason != content::UNLOADED && event.reason != content::MOVED_STATE_CHANGED {
+            publish_station(world, event.position, event.state);
+        }
+    }
     station::on_tick(world, tick, events);
     utility::on_tick(world, tick, events);
     sound::inventory(world);
 }
 
 fn replaced_station(world: content::World<'_>, event: &content::ContentEvent) {
+    if event.previous != event.state
+        && let Some(runtime) = RUNTIME.get()
+        && (runtime.content.state(station::BLOCK) == Some(event.previous)
+            || utility::has_presentation(event.previous))
+    {
+        // The host also clears snapshots when the original entity disappears.
+        let _ = runtime.presentation.publish(world, event.position, 32, "");
+    }
     station::replaced(world, event);
     utility::replaced(world, event);
 }
@@ -412,6 +483,25 @@ moddedmc_api::export_mod!(EasyVillagers);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn station_presentation_contains_only_public_visual_fields() {
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&presentation_json(
+                Some("minecraft:wheat_seeds"),
+                true,
+                Some(3)
+            ))
+            .ok(),
+            Some(
+                serde_json::json!({"crop_age":3,"item_model":"minecraft:wheat_seeds","occupied":true})
+            )
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&presentation_json(None, false, None)).ok(),
+            Some(serde_json::json!({"crop_age":null,"item_model":null,"occupied":false}))
+        );
+    }
 
     #[test]
     fn capture_rejects_a_rider_or_any_direct_passenger() {

@@ -363,6 +363,56 @@ pub enum InteractionExtension {
     HandArchiveTransaction,
     /// `Interaction::on_use_living`.
     LivingItemUse,
+    BlockItemPlaced,
+    /// Timed item use with elapsed ticks and per-tick callbacks.
+    ItemUseStages,
+    /// `Interaction::on_block_attack_start`.
+    BlockAttackStart,
+    /// `Interaction::on_pre_use_living`.
+    PreLivingUse,
+}
+
+/// The server-side start of a block attack, before native mining begins.
+pub struct BlockAttackStart<'a> {
+    pub world: World<'a>,
+    pub player: Entity<'a>,
+    pub position: Pos,
+    pub state: u32,
+    /// Vanilla directions: down, up, north, south, west, east.
+    pub face: u8,
+    /// Canonical saved main-hand stack NBT; empty for an empty hand.
+    pub stack_nbt: &'a [u8],
+    pub sneaking: bool,
+}
+
+pub type BlockAttackStartCallback = fn(&BlockAttackStart<'_>) -> bool;
+static BLOCK_ATTACK_START: OnceLock<BlockAttackStartCallback> = OnceLock::new();
+
+unsafe extern "C" fn block_attack_start(context: *const abi::BlockAttackStartContext) -> bool {
+    guard("block attack start", false, || {
+        // SAFETY: the host supplies a live context for the synchronous callback.
+        let Some(context) = (unsafe { context.as_ref() }) else {
+            return false;
+        };
+        let (Some(callback), Some(world), Some(player)) = (
+            BLOCK_ATTACK_START.get(),
+            World::borrowed(context.world),
+            Entity::borrowed(context.player),
+        ) else {
+            return false;
+        };
+        // SAFETY: the host borrows the stack bytes for this synchronous callback.
+        let stack_nbt = unsafe { context.stack.bytes() };
+        callback(&BlockAttackStart {
+            world,
+            player,
+            position: context.position,
+            state: context.state,
+            face: context.face,
+            stack_nbt,
+            sneaking: context.sneaking,
+        })
+    })
 }
 
 /// Called before vanilla block growth; a true result handles the application.
@@ -426,6 +476,21 @@ impl UseItem<'_> {
 /// Called after a player successfully places a block owned by this mod.
 pub type PlayerPlaced = fn(World<'_>, Entity<'_>, Pos, u32);
 static PLAYER_PLACED: OnceLock<PlayerPlaced> = OnceLock::new();
+
+/// A successfully placed content block item. The remaining stack is synced after this callback.
+pub struct BlockItemPlaced<'a> {
+    pub world: World<'a>,
+    pub player: Entity<'a>,
+    pub position: Pos,
+    pub state: u32,
+    pub stack: Stack<'a>,
+    /// Saved NBT of the exact placing stack before decrement, including the last item.
+    pub original: &'a [u8],
+    pub main_hand: bool,
+}
+
+pub type BlockItemPlacedCallback = fn(&mut BlockItemPlaced<'_>);
+static BLOCK_ITEM_PLACED: OnceLock<BlockItemPlacedCallback> = OnceLock::new();
 
 /// The player action being authorized before any block or inventory mutation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -563,6 +628,41 @@ unsafe extern "C" fn player_placed(
     });
 }
 
+unsafe extern "C" fn block_item_placed(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    position: Pos,
+    state: u32,
+    stack: abi::StackRef,
+    original: abi::Str,
+    main_hand: bool,
+) {
+    guard("block item placed", (), || {
+        let (Some(&api), Some(callback), Some(world), Some(player)) = (
+            TABLE.get(),
+            BLOCK_ITEM_PLACED.get(),
+            World::borrowed(world),
+            Entity::borrowed(player),
+        ) else {
+            return;
+        };
+        callback(&mut BlockItemPlaced {
+            world,
+            player,
+            position,
+            state,
+            stack: Stack {
+                raw: stack,
+                api,
+                scope: PhantomData,
+            },
+            // SAFETY: the original stack bytes are borrowed for this callback.
+            original: unsafe { original.bytes() },
+            main_hand,
+        });
+    });
+}
+
 pub type ItemUseCallback = fn(&mut UseItem<'_>) -> UseResult;
 static ITEM_USE: OnceLock<ItemUseCallback> = OnceLock::new();
 
@@ -624,6 +724,7 @@ pub type UseMobCallback = fn(&mut UseMob<'_>) -> UseResult;
 static USE_MOB: OnceLock<UseMobCallback> = OnceLock::new();
 static USE_ACTOR: OnceLock<UseMobCallback> = OnceLock::new();
 static USE_LIVING: OnceLock<UseMobCallback> = OnceLock::new();
+static PRE_USE_LIVING: OnceLock<UseMobCallback> = OnceLock::new();
 
 unsafe extern "C" fn use_mob(
     world: abi::WorldRef,
@@ -653,6 +754,16 @@ unsafe extern "C" fn use_living(
     context: *const abi::UseMob,
 ) -> i32 {
     dispatch_entity_use(&USE_LIVING, world, player, stack, target, context)
+}
+
+unsafe extern "C" fn pre_use_living(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    target: abi::EntityRef,
+    context: *const abi::UseMob,
+) -> i32 {
+    dispatch_entity_use(&PRE_USE_LIVING, world, player, stack, target, context)
 }
 
 fn dispatch_entity_use(
@@ -1020,6 +1131,15 @@ pub enum ItemUsePhase {
     Release,
 }
 
+/// Opt-in timed-use stages, including the per-tick callback.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ItemUseStagePhase {
+    Start,
+    Tick,
+    Finish,
+    Release,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ItemUseResult {
     Pass,
@@ -1027,7 +1147,7 @@ pub enum ItemUseResult {
     Start(u16),
 }
 
-pub struct ItemUse<'a> {
+pub struct ItemUse<'a, P = ItemUsePhase> {
     pub world: World<'a>,
     pub player: Option<Entity<'a>>,
     pub stack: Stack<'a>,
@@ -1036,7 +1156,7 @@ pub struct ItemUse<'a> {
     pub hit: [f64; 3],
     pub creative: bool,
     pub main_hand: bool,
-    pub phase: ItemUsePhase,
+    pub phase: P,
     raw_player: abi::EntityRef,
     api: InterfacePrefix<abi::InteractionV1>,
 }
@@ -1073,7 +1193,9 @@ impl ItemUse<'_> {
             _ => ItemUseResult::Pass,
         }
     }
+}
 
+impl<P> ItemUse<'_, P> {
     /// Show a status message to this player. Older hosts omit the message.
     pub fn action_bar(&self, text: &str) {
         action_bar(self.api, self.raw_player, text);
@@ -1094,6 +1216,39 @@ fn action_bar(api: InterfacePrefix<abi::InteractionV1>, player: abi::EntityRef, 
 
 type TimedItemUseCallback = fn(&mut ItemUse<'_>) -> ItemUseResult;
 static TIMED_ITEM_USE: OnceLock<TimedItemUseCallback> = OnceLock::new();
+type ItemUseStagesCallback = fn(&mut ItemUse<'_, ItemUseStagePhase>, u16) -> ItemUseResult;
+static ITEM_USE_STAGES: OnceLock<ItemUseStagesCallback> = OnceLock::new();
+
+unsafe extern "C" fn item_use_stages(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    other_hand: abi::StackRef,
+    context: *const abi::ItemUseContext,
+    elapsed_ticks: u16,
+) -> i32 {
+    let Some(callback) = ITEM_USE_STAGES.get().copied() else {
+        return 0;
+    };
+    // SAFETY: the host supplies live handles for this synchronous callback.
+    unsafe {
+        dispatch_item_use_phase(
+            world,
+            player,
+            stack,
+            other_hand,
+            context,
+            |phase| match phase {
+                abi::ITEM_USE_START => Some(ItemUseStagePhase::Start),
+                abi::ITEM_USE_TICK => Some(ItemUseStagePhase::Tick),
+                abi::ITEM_USE_FINISH => Some(ItemUseStagePhase::Finish),
+                abi::ITEM_USE_RELEASE => Some(ItemUseStagePhase::Release),
+                _ => None,
+            },
+            |item| callback(item, elapsed_ticks),
+        )
+    }
+}
 
 unsafe extern "C" fn item_use(
     world: abi::WorldRef,
@@ -1120,6 +1275,34 @@ pub unsafe fn dispatch_item_use(
     context: *const abi::ItemUseContext,
     callback: fn(&mut ItemUse<'_>) -> ItemUseResult,
 ) -> i32 {
+    // SAFETY: all handles and the context are live for this call.
+    unsafe {
+        dispatch_item_use_phase(
+            world,
+            player,
+            stack,
+            other_hand,
+            context,
+            |phase| match phase {
+                abi::ITEM_USE_START => Some(ItemUsePhase::Start),
+                abi::ITEM_USE_FINISH => Some(ItemUsePhase::Finish),
+                abi::ITEM_USE_RELEASE => Some(ItemUsePhase::Release),
+                _ => None,
+            },
+            callback,
+        )
+    }
+}
+
+unsafe fn dispatch_item_use_phase<P>(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    other_hand: abi::StackRef,
+    context: *const abi::ItemUseContext,
+    phase: impl FnOnce(u8) -> Option<P>,
+    callback: impl FnOnce(&mut ItemUse<'_, P>) -> ItemUseResult,
+) -> i32 {
     guard("item use", 0, || {
         // SAFETY: the host borrows the context for this callback.
         let (Some(&api), Some(world), Some(context)) =
@@ -1129,11 +1312,8 @@ pub unsafe fn dispatch_item_use(
         else {
             return 0;
         };
-        let phase = match context.phase {
-            abi::ITEM_USE_START => ItemUsePhase::Start,
-            abi::ITEM_USE_FINISH => ItemUsePhase::Finish,
-            abi::ITEM_USE_RELEASE => ItemUsePhase::Release,
-            _ => return 0,
+        let Some(phase) = phase(context.phase) else {
+            return 0;
         };
         let borrow = |raw| Stack {
             raw,
@@ -1303,6 +1483,22 @@ impl Interaction {
             InteractionExtension::LivingItemUse => (
                 std::mem::offset_of!(abi::InteractionV1, on_use_living),
                 "moddedmc:interaction.living_item_use",
+            ),
+            InteractionExtension::BlockItemPlaced => (
+                std::mem::offset_of!(abi::InteractionV1, on_block_item_placed),
+                "moddedmc:interaction.block_item_placed",
+            ),
+            InteractionExtension::ItemUseStages => (
+                std::mem::offset_of!(abi::InteractionV1, on_item_use_stages),
+                "moddedmc:interaction.item_use_stages",
+            ),
+            InteractionExtension::BlockAttackStart => (
+                std::mem::offset_of!(abi::InteractionV1, on_block_attack_start),
+                "moddedmc:interaction.block_attack_start",
+            ),
+            InteractionExtension::PreLivingUse => (
+                std::mem::offset_of!(abi::InteractionV1, on_pre_use_living),
+                "moddedmc:interaction.pre_living_use",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1487,6 +1683,25 @@ impl Interaction {
         })
     }
 
+    /// Observe right-clicks on any living target, including with an empty hand.
+    /// Runs before item and target owner callbacks. Pass without side effects to
+    /// continue ordinary interaction; Success, Consume and Fail end the click.
+    pub fn on_pre_use_living(
+        self,
+        reg: &mut Registry<'_>,
+        callback: UseMobCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::PreLivingUse)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        PRE_USE_LIVING
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: extension size was checked and registration is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_pre_use_living).read())(reg.reg, pre_use_living)
+        })
+    }
+
     /// Handle normal use of this mod's items.
     pub fn on_item_use(
         self,
@@ -1501,6 +1716,24 @@ impl Interaction {
         // SAFETY: the table size was checked and the registrar is live.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_item_use).read())(reg.reg, item_use)
+        })
+    }
+
+    /// Handle all timed-use stages instead of registering on_item_use.
+    /// The second callback argument is elapsed server ticks (zero on start).
+    pub fn on_item_use_stages(
+        self,
+        reg: &mut Registry<'_>,
+        callback: ItemUseStagesCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::ItemUseStages)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        ITEM_USE_STAGES
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the registrar is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_item_use_stages).read())(reg.reg, item_use_stages)
         })
     }
 
@@ -1536,6 +1769,21 @@ impl Interaction {
         })
     }
 
+    /// Observe placement of this mod's content block items and edit the remaining hand stack.
+    pub fn on_block_item_placed(
+        self,
+        reg: &mut Registry<'_>,
+        callback: BlockItemPlacedCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::BlockItemPlaced)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        let _ = BLOCK_ITEM_PLACED.set(callback);
+        // SAFETY: the table size was checked and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_block_item_placed).read())(reg.reg, block_item_placed)
+        })
+    }
+
     /// Register one global start-dig observer. A synchronous inventory edit can
     /// change the tool used for this action.
     pub fn on_pre_mine(
@@ -1568,6 +1816,23 @@ impl Interaction {
         // SAFETY: the table size was checked and the trampoline is static.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_pre_attack).read())(reg.reg, pre_attack)
+        })
+    }
+
+    /// Register one global start-dig handler. True prevents native mining.
+    pub fn on_block_attack_start(
+        self,
+        reg: &mut Registry<'_>,
+        callback: BlockAttackStartCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::BlockAttackStart)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        BLOCK_ATTACK_START
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_block_attack_start).read())(reg.reg, block_attack_start)
         })
     }
 
@@ -2016,5 +2281,22 @@ mod tests {
         );
         assert!(PRE_MINE.get().is_none());
         assert!(PRE_ATTACK.get().is_none());
+    }
+
+    #[test]
+    fn previous_interaction_table_rejects_block_attack_start() {
+        let interaction = Interaction(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::InteractionV1, on_block_attack_start),
+        });
+        let mut reg = Registry {
+            reg: std::ptr::null_mut(),
+            _call: PhantomData,
+        };
+        assert_eq!(
+            interaction.on_block_attack_start(&mut reg, |_| true),
+            Err(RegistrationError::InvalidDefinition)
+        );
+        assert!(BLOCK_ATTACK_START.get().is_none());
     }
 }

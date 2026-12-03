@@ -47,6 +47,21 @@ fn distance(a: Point, b: Point) -> f64 {
     length_squared(offset(a, b)).sqrt()
 }
 
+/// FlightRoutePolicy.needsNewRoute: an altitude or heading change can invalidate
+/// the current flight corridor even when the target has moved fewer than four blocks.
+fn needs_new_flight_route(at: Point, planned: Point, target: Point) -> bool {
+    if length_squared(offset(planned, target)) >= 16.0 || (planned[1] - target[1]).abs() >= 2.0 {
+        return true;
+    }
+    let previous = offset(planned, at);
+    let next = offset(target, at);
+    let previous_length = previous[0].hypot(previous[2]);
+    let next_length = next[0].hypot(next[2]);
+    previous_length >= 1.0
+        && next_length >= 1.0
+        && (previous[0] * next[0] + previous[2] * next[2]) / (previous_length * next_length) < 0.75
+}
+
 /// Swarm flight follows the furthest consecutive visible node within four
 /// blocks, advancing past intermediate nodes reached within 1.25 blocks.
 fn swarm_lookahead(
@@ -752,8 +767,12 @@ fn route_waypoint(
             || (swarm && distance(r.target, target) >= 1.0)
             || (!swarm
                 && r.search.is_none()
-                && now.saturating_sub(r.submitted) >= 8
-                && distance(r.target, target) > 4.0)
+                && if swim {
+                    now.saturating_sub(r.submitted) >= 8 && distance(r.target, target) > 4.0
+                } else {
+                    now.saturating_sub(r.submitted) >= 6
+                        && needs_new_flight_route(at, r.target, target)
+                })
             || distance(r.target, target) > 24.0
             || (!swarm
                 && r.search.is_none()
@@ -1034,6 +1053,32 @@ fn advance(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn flight_route_replans_for_altitude_heading_and_distance() {
+        let at = [0.0; 3];
+        assert!(needs_new_flight_route(
+            at,
+            [10.0, 0.0, 0.0],
+            [14.0, 0.0, 0.0]
+        ));
+        assert!(needs_new_flight_route(
+            at,
+            [10.0, 0.0, 0.0],
+            [10.0, 2.0, 0.0]
+        ));
+        assert!(needs_new_flight_route(at, [2.0, 0.0, 0.0], [0.0, 0.0, 2.0]));
+        assert!(!needs_new_flight_route(
+            at,
+            [0.5, 0.0, 0.0],
+            [0.0, 0.0, 0.5]
+        ));
+        assert!(!needs_new_flight_route(
+            at,
+            [10.0, 0.0, 0.0],
+            [11.0, 1.0, 1.0]
+        ));
+    }
+
     #[test]
     fn swarm_stuck_recovery_samples_entity_age_and_resets_after_motion() {
         let mut progress = SwarmProgress::new([0.0; 3]);

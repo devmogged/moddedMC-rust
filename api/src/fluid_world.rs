@@ -2,6 +2,51 @@
 
 use crate::{InterfaceUnavailable, Pos, abi, content::World, require_interface};
 
+pub use abi::FluidHeights;
+
+#[derive(Clone, Copy)]
+pub struct FluidGeometry(&'static abi::FluidWorldV1Geometry);
+
+/// Require the appended vanilla fluid geometry queries.
+pub fn require_geometry() -> Result<FluidGeometry, InterfaceUnavailable> {
+    // SAFETY: this is the appended geometry table for moddedmc:fluid_world v1.
+    unsafe { require_interface::<abi::FluidWorldV1Geometry>(abi::FLUID_WORLD, 1) }
+        .map(FluidGeometry)
+}
+
+impl FluidGeometry {
+    /// Own height and world-aware height (full when matching fluid is above).
+    /// Dry cells return zero heights; unavailable positions return None.
+    pub fn heights(self, world: World<'_>, pos: Pos) -> Option<FluidHeights> {
+        let mut out = FluidHeights::default();
+        // SAFETY: the world and output are borrowed for this call.
+        unsafe { (self.0.heights)(world.raw(), pos, &raw mut out) }.then_some(out)
+    }
+
+    /// Vanilla fluid-shape hit in world coordinates for this cell alone.
+    /// Returns None for a miss or unavailable cell. Does not clip blocks or entities.
+    pub fn clip(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        from: [f64; 3],
+        to: [f64; 3],
+    ) -> Option<[f64; 3]> {
+        let mut out = abi::Vec3::default();
+        // SAFETY: the world and output are borrowed for this call.
+        unsafe {
+            (self.0.clip)(
+                world.raw(),
+                pos,
+                abi::Vec3(from),
+                abi::Vec3(to),
+                &raw mut out,
+            )
+        }
+        .then_some(out.0)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct FluidRegistration(&'static abi::FluidWorldV1Registration);
 
