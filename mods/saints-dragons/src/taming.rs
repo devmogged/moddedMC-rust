@@ -367,10 +367,7 @@ pub fn configure_seats(mob: Entity<'_>, kind: &str, grabbed: bool) {
         candidates.push([1.8, seat[1] + 0.2, 0.1]);
     } else if kind == "saintsdragons:ignivorus" {
         candidates.push([0.0, 0.0, 2.0]);
-    } else if matches!(
-        kind,
-        "saintsdragons:stegonaut" | "saintsdragons:atroxiia"
-    ) {
+    } else if matches!(kind, "saintsdragons:stegonaut" | "saintsdragons:atroxiia") {
         // GroundDragonRiderControllerHelper scans the two sides up to the
         // dragon's bounding box top + 0.75. The ABI supplies fixed local
         // offsets, so handedness, pose and yaw-dependent width normalization

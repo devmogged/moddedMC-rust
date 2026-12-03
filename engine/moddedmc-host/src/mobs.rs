@@ -2690,3 +2690,14 @@ mod riding_jump_tests {
         assert_eq!(unsafe { take_riding_jump(ptr::null(), ptr::null()) }, -1);
     }
 }
+
+#[cfg(test)]
+mod ground_side_dismount_tests {
+    use super::*;
+
+    #[test]
+    fn absent_mob_cannot_select_ground_side_dismount() {
+        // SAFETY: null represents an absent entity.
+        assert!(!unsafe { set_ground_side_dismount(ptr::null()) });
+    }
+}
