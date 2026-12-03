@@ -9,6 +9,7 @@ use moddedmc_api::{
     Pos,
     content::World,
     entities::{ENTITY_ALIVE, Entity},
+    fluid_world::{self, FluidGeometry},
     interaction::{BlockUseResult, UseBlock, UseMob, UseResult},
     mobs::{self, MobStorage},
     stacks::{self, ItemStacks},
@@ -86,7 +87,11 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                         eye[2] + yaw.cos() * pitch.cos() * 100.0,
                     ];
                     let (block, _) = world.raycast(eye, end, Some(owner_entity.id()))?;
-                    block.map(|pos| [pos.x, pos.y, pos.z])
+                    let fluid = FLUID_GEOMETRY.get()?;
+                    move_pick(eye, end, block, |pos| {
+                        fluid.clip(world, pos, eye, end).is_some()
+                    })
+                    .map(|pos| [pos.x, pos.y, pos.z])
                 })
             } else {
                 None
@@ -193,6 +198,7 @@ type Nbt = HashMap<String, Value>;
 static STORAGE: OnceLock<MobStorage> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
+static FLUID_GEOMETRY: OnceLock<FluidGeometry> = OnceLock::new();
 
 pub fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     let _ = STORAGE.set(mobs::require_storage()?);
@@ -200,7 +206,68 @@ pub fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     stacks.require_damage()?;
     let _ = STACKS.set(stacks);
     let _ = TAGS.set(tags::require()?);
+    let _ = FLUID_GEOMETRY.set(fluid_world::require_geometry()?);
     Ok(())
+}
+
+// CommandEvents.java:134-145 uses player.pick(100, 1F, true).
+// Traverse the ray's cells in order, clipping actual fluid shapes until the
+// host's first solid hit. Both shapes in the same cell select that cell.
+fn move_pick(
+    from: [f64; 3],
+    to: [f64; 3],
+    solid: Option<Pos>,
+    mut fluid_hit: impl FnMut(Pos) -> bool,
+) -> Option<Pos> {
+    let delta: [f64; 3] = std::array::from_fn(|i| to[i] - from[i]);
+    let mut cell = from.map(|v| v.floor() as i32);
+    let end = to.map(|v| v.floor() as i32);
+    let step = delta.map(|d| {
+        if d > 0.0 {
+            1
+        } else if d < 0.0 {
+            -1
+        } else {
+            0
+        }
+    });
+    let stride = delta.map(|d| {
+        if d == 0.0 {
+            f64::INFINITY
+        } else {
+            1.0 / d.abs()
+        }
+    });
+    let mut next: [f64; 3] = std::array::from_fn(|i| match step[i] {
+        1 => (f64::from(cell[i]) + 1.0 - from[i]) * stride[i],
+        -1 => (from[i] - f64::from(cell[i])) * stride[i],
+        _ => f64::INFINITY,
+    });
+    loop {
+        let pos = Pos {
+            x: cell[0],
+            y: cell[1],
+            z: cell[2],
+        };
+        if solid == Some(pos) || fluid_hit(pos) {
+            return Some(pos);
+        }
+        if cell == end {
+            return solid;
+        }
+        let axis = if next[0] < next[1] && next[0] < next[2] {
+            0
+        } else if next[1] < next[2] {
+            1
+        } else {
+            2
+        };
+        if next[axis] > 1.0 {
+            return solid;
+        }
+        cell[axis] += step[axis];
+        next[axis] += stride[axis];
+    }
 }
 
 // The host applies vanilla durability and Unbreaking to the complete stack.
@@ -1091,6 +1158,23 @@ pub fn died(world: World<'_>, mob: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn move_pick_selects_fluid_before_collider_but_not_behind_it() {
+        let from = [0.5, 2.5, -0.5];
+        let to = [-5.5, 2.5, -0.5];
+        let cell = |x| Pos { x, y: 2, z: -1 };
+        let solid = Some(cell(-4));
+        // A fluid shape missed by the ray is skipped; the first intersected
+        // shape wins even if no collider is present.
+        assert_eq!(
+            move_pick(from, to, solid, |p| p == cell(-2)),
+            Some(cell(-2))
+        );
+        assert_eq!(move_pick(from, to, None, |p| p == cell(-2)), Some(cell(-2)));
+        assert_eq!(move_pick(from, to, solid, |p| p == cell(-5)), solid);
+        assert_eq!(move_pick(from, to, None, |_| false), None);
+    }
 
     #[test]
     fn wear_preserves_stack_on_failure_and_removes_only_broken_items() {
