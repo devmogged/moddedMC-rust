@@ -50,7 +50,9 @@ impl MagnetTransfers {
     ) -> bool {
         with_raw_archive(edit, |raw| {
             // SAFETY: the request and every borrowed descriptor are live for the call.
-            unsafe { (self.0.compare_with_delay)(world.raw(), player.raw(), raw, allow_finite_delay) }
+            unsafe {
+                (self.0.compare_with_delay)(world.raw(), player.raw(), raw, allow_finite_delay)
+            }
         })
     }
 }
