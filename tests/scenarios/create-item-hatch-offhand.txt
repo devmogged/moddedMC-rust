@@ -1,0 +1,61 @@
+# Release hatch use deposits the selected hotbar slot, even on an offhand click.
+mods target\mods\create.mmc
+start
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3002.5 105 3005.5
+wait 3
+cmd fill 2994 97 2994 3008 110 3016 minecraft:air
+cmd fill 2994 97 2994 3008 99 3016 minecraft:stone
+cmd tp tester 3002.5 100 3005.5
+cmd setblock 3000 100 3003 minecraft:hopper[facing=down,enabled=false]
+cmd setblock 2999 100 3003 minecraft:redstone_block
+cmd setblock 3000 100 3004 create:item_hatch[facing=north,open=false,waterlogged=false]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={Marker:41}] 12
+cmd item replace entity tester weapon.offhand with minecraft:iron_ingot 3
+bot hotbar 0
+wait 0.5
+bot use 3000 100 3004 south off 0.5 0.197 0.406
+await-cmd 5 following block data: "minecraft:iron_ingot" && data get block 3000 100 3004 Filter.id
+await-cmd 5 following entity data: 3$ && data get entity tester equipment.offhand.count
+cmd item replace block 3000 100 3003 container.0 with minecraft:iron_ingot[minecraft:custom_data={Marker:41}] 60
+cmd item replace block 3000 100 3003 container.1 with minecraft:stone 64
+cmd item replace block 3000 100 3003 container.2 with minecraft:stone 64
+cmd item replace block 3000 100 3003 container.3 with minecraft:stone 64
+cmd item replace block 3000 100 3003 container.4 with minecraft:stone 64
+cmd item replace entity tester weapon.offhand with minecraft:gold_ingot 7
+wait 0.5
+bot use 3000 100 3004 south off 0.5 0.8 0.2
+await-cmd 5 following block data: 64$ && data get block 3000 100 3003 Items[{Slot:0b}].count
+await-cmd 5 following entity data: 8$ && data get entity tester equipment.mainhand.count
+await-cmd 5 following entity data: 7$ && data get entity tester equipment.offhand.count
+await-cmd 5 following block data: 41$ && data get block 3000 100 3003 Items[{Slot:0b}].components."minecraft:custom_data".Marker
+stop
+start
+botstart tester
+wait 4
+await-cmd 5 following block data: 64$ && data get block 3000 100 3003 Items[{Slot:0b}].count
+await-cmd 5 following entity data: 8$ && data get entity tester equipment.mainhand.count
+await-cmd 5 following entity data: 7$ && data get entity tester equipment.offhand.count
+cmd item replace block 3000 100 3003 container.1 with minecraft:air
+bot use 3000 100 3004 south off 0.5 0.8 0.2
+await-cmd 5 following block data: 8$ && data get block 3000 100 3003 Items[{Slot:1b}].count
+await-cmd 5 following block data: 41$ && data get block 3000 100 3003 Items[{Slot:1b}].components."minecraft:custom_data".Marker
+await-cmd 5 Found no elements matching Inventory && data get entity tester Inventory[{Slot:0b}]
+await-cmd 5 following entity data: 7$ && data get entity tester equipment.offhand.count
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd item replace entity tester inventory.0 with minecraft:iron_ingot[minecraft:custom_data={Marker:83}] 5
+cmd item replace block 3000 100 3003 container.2 with minecraft:air
+bot input sneak
+wait 0.5
+bot use 3000 100 3004 south main 0.5 0.197 0.406
+wait 0.5
+bot input none
+await-cmd 5 following block data: 5$ && data get block 3000 100 3003 Items[{Slot:2b}].count
+await-cmd 5 following block data: 83$ && data get block 3000 100 3003 Items[{Slot:2b}].components."minecraft:custom_data".Marker
+await-cmd 5 following block data: "minecraft:iron_ingot" && data get block 3000 100 3004 Filter.id
+await-cmd 5 Found no elements matching Inventory && data get entity tester Inventory[{Slot:9b}]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
