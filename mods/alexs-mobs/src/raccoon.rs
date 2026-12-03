@@ -257,6 +257,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             }
         } else if s.owner.is_none()
             && s.rest == 0
+            && super::config::raccoon_steal_from_chests()
             && mobs.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true)
         {
             s.rest = 200 + random(200) as i32;

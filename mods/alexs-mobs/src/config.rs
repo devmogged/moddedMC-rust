@@ -11,6 +11,7 @@ struct Settings {
     super_secret_settings: bool,
     wandering_trader_offers: bool,
     limit_guster_spawns_to_weather: bool,
+    raccoon_steal_from_chests: bool,
     spawn_rolls: BTreeMap<String, u32>,
     emu_target_skeletons: bool,
     soul_vulture_spawn_on_fossil: bool,
@@ -34,6 +35,7 @@ impl Default for Settings {
             super_secret_settings: false,
             wandering_trader_offers: true,
             limit_guster_spawns_to_weather: true,
+            raccoon_steal_from_chests: true,
             spawn_rolls: BTreeMap::new(),
             emu_target_skeletons: true,
             soul_vulture_spawn_on_fossil: true,
@@ -83,6 +85,10 @@ pub fn wandering_trader_offers() -> bool {
 
 pub fn limit_guster_spawns_to_weather() -> bool {
     with_settings(|s| s.limit_guster_spawns_to_weather)
+}
+
+pub fn raccoon_steal_from_chests() -> bool {
+    with_settings(|s| s.raccoon_steal_from_chests)
 }
 
 pub fn soul_vulture_spawn_on_fossil() -> bool {
@@ -241,6 +247,14 @@ mod tests {
         let settings: Settings =
             serde_json::from_str(r#"{"limitGusterSpawnsToWeather":false}"#).unwrap();
         assert!(!settings.limit_guster_spawns_to_weather);
+    }
+
+    #[test]
+    fn raccoon_chest_theft_defaults_to_enabled_and_can_be_disabled() {
+        assert!(Settings::default().raccoon_steal_from_chests);
+        let settings: Settings =
+            serde_json::from_str(r#"{"raccoonStealFromChests":false}"#).unwrap();
+        assert!(!settings.raccoon_steal_from_chests);
     }
 
     #[test]

@@ -133,8 +133,8 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
         })
         && (!super::config::limit_guster_spawns_to_weather()
             || world
-            .weather_state()
-            .is_some_and(|w| w.raining || w.thundering)
+                .weather_state()
+                .is_some_and(|w| w.raining || w.thundering)
             || variant(world, p) == 2)
 }
 pub fn hurt_allowed(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
