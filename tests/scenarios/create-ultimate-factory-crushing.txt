@@ -40,14 +40,16 @@ cmd item replace entity tester weapon.mainhand with minecraft:stone 64
 bot use 2254 101 2244
 await-cmd 8 block data: "minecraft:stone"$ && data get block 2254 101 2244 HeldItem.Item.id
 cmd summon minecraft:item 2254.5 104 2244.5 {Item:{id:"minecraft:dead_brain_coral_block",count:16},PickupDelay:32767s}
-await-cmd 45 following block data: .*minecraft:brown_mushroom && data get block 2247 102 2244 Inventory.Items
+await-cmd 45 following block data: .*id: "minecraft:brown_mushroom" && data get block 2247 102 2244 Inventory.Items
+await-cmd 10 block data: (3[2-9]|4[0-8])$ && data get block 2247 102 2244 Inventory.Items[{id:"minecraft:brown_mushroom"}].count
 await-cmd 10 following block data: .*minecraft:bone_meal && data get block 2254 102 2244 Inventory.Items
 cmd save-all flush
 stop
 start
 botstart tester
 await 20 \[bot\] joined as tester
-await-cmd 45 following block data: .*minecraft:brown_mushroom && data get block 2247 102 2244 Inventory.Items
+await-cmd 45 following block data: .*id: "minecraft:brown_mushroom" && data get block 2247 102 2244 Inventory.Items
+await-cmd 10 block data: (3[2-9]|4[0-8])$ && data get block 2247 102 2244 Inventory.Items[{id:"minecraft:brown_mushroom"}].count
 await-cmd 10 following block data: .*minecraft:bone_meal && data get block 2254 102 2244 Inventory.Items
 reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
 stop
