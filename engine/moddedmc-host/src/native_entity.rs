@@ -661,17 +661,18 @@ fn prepare_spawn_with_id(
     {
         return None;
     }
-    let entity = if let Some(entity_id) = entity_id {
-        Entity::from_uuid_with_id(
-            entity_id,
-            id,
-            world.clone(),
-            position,
-            &EntityType::INTERACTION,
-        )
-    } else {
-        Entity::from_uuid(id, world.clone(), position, &EntityType::INTERACTION)
-    };
+    let entity = entity_id.map_or_else(
+        || Entity::from_uuid(id, world.clone(), position, &EntityType::INTERACTION),
+        |entity_id| {
+            Entity::from_uuid_with_id(
+                entity_id,
+                id,
+                world.clone(),
+                position,
+                &EntityType::INTERACTION,
+            )
+        },
+    );
     let carrier = InteractionEntity::new(entity);
     carrier.set_width(settings.width);
     carrier.set_height(settings.height);
