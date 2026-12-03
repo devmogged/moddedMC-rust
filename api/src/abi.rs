@@ -5113,6 +5113,16 @@ pub struct NativeEntitiesV1JournaledSpawn {
     ) -> bool,
 }
 
+/// Pure conversion plan: receives the complete saved stack and emits one
+/// nonempty actor payload at sink key zero. False leaves the item unchanged.
+pub type NativeActorItemSpawnFn = unsafe extern "C" fn(Str, Sink) -> bool;
+
+#[repr(C)]
+pub struct NativeEntitiesV1ItemSpawn {
+    pub base: NativeEntitiesV1JournaledSpawn,
+    pub on_item_spawn: unsafe extern "C" fn(Reg, f32, f32, bool, NativeActorItemSpawnFn) -> i32,
+}
+
 #[test]
 fn native_entities_journaled_spawn_layout() {
     assert_eq!(
@@ -5122,6 +5132,15 @@ fn native_entities_journaled_spawn_layout() {
     assert_eq!(
         std::mem::offset_of!(NativeEntitiesV1JournaledSpawn, spawn_journaled),
         size_of::<NativeEntitiesV1JournaledData>()
+    );
+    assert_eq!(std::mem::offset_of!(NativeEntitiesV1ItemSpawn, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(NativeEntitiesV1ItemSpawn, on_item_spawn),
+        size_of::<NativeEntitiesV1JournaledSpawn>()
+    );
+    assert_eq!(
+        size_of::<NativeEntitiesV1ItemSpawn>(),
+        size_of::<NativeEntitiesV1JournaledSpawn>() + size_of::<usize>()
     );
 }
 
