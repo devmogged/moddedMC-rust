@@ -662,6 +662,12 @@ fn on_actor(event: Event<'_>) -> bool {
                         return true;
                     }
                     if event.phase == Phase::Loaded {
+                        if projectile.on_actor_loaded(runtime.config)
+                            && let Some(data) =
+                                encode_actor(&ActorData::Projectile(projectile.clone()))
+                        {
+                            let _ = event.actor.set_data(&data);
+                        }
                         draw_projectile(runtime, event.world, event.actor.uuid, &projectile);
                         return true;
                     }
@@ -1437,6 +1443,72 @@ fn is_water_fluid(id: &str) -> bool {
     matches!(id, "minecraft:water" | "minecraft:flowing_water")
 }
 
+// A mounted target is checked through its controller; an unmounted target
+// is checked directly only when the causing entity is living.
+fn team_check_target(
+    owner_living: bool,
+    target: i32,
+    passengers: &[i32],
+    player_only: bool,
+    mut kind: impl FnMut(i32) -> u8,
+) -> Option<i32> {
+    if passengers.is_empty() {
+        return owner_living.then_some(target);
+    }
+    if player_only {
+        passengers
+            .iter()
+            .copied()
+            .find(|&id| kind(id) & ENTITY_PLAYER != 0)
+    } else {
+        passengers
+            .first()
+            .copied()
+            .filter(|&id| kind(id) & (ENTITY_LIVING | ENTITY_PLAYER) != 0)
+    }
+}
+
+fn projectile_team_allows(runtime: Runtime, world: World<'_>, owner: i32, target: i32) -> bool {
+    let entities = runtime.apis.entities;
+    let owner_living = entities
+        .with_entity(world, owner, |entity| {
+            entity
+                .view()
+                .is_some_and(|view| view.kind & (ENTITY_LIVING | ENTITY_PLAYER) != 0)
+        })
+        .unwrap_or(false);
+    let checked = entities
+        .with_entity(world, target, |entity| {
+            let passengers = runtime.apis.mobs.passengers(entity);
+            let player_only = !passengers.is_empty()
+                && runtime.apis.actors.data(entity).is_some_and(|bytes| {
+                    bytes.len() <= 16 * 1024
+                        && matches!(
+                            serde_json::from_slice::<ActorData>(&bytes),
+                            Ok(ActorData::Cart(cart)) if cart.kind == CartKind::SmallHorse
+                        )
+                });
+            team_check_target(owner_living, target, &passengers, player_only, |id| {
+                entities
+                    .with_entity(world, id, |rider| rider.view().map_or(0, |view| view.kind))
+                    .unwrap_or(0)
+            })
+        })
+        .flatten();
+    // Comparing the owner with itself exposes its team's friendly-fire
+    // policy, even when the target is allied through something other than
+    // direct scoreboard membership (for example a tameable relationship).
+    checked.is_none_or(|id| {
+        runtime.apis.effects.teams_allow_damage(world, owner, owner)
+            || !entities
+                .with_entity(world, owner, |source| {
+                    entities.with_entity(world, id, |other| runtime.apis.mobs.allied(source, other))
+                })
+                .flatten()
+                .unwrap_or(false)
+    })
+}
+
 fn tick_projectile(
     runtime: Runtime,
     world: World<'_>,
@@ -1572,10 +1644,7 @@ fn tick_projectile(
                     .entities
                     .with_entity(world, target_entity, |target| {
                         let allowed =
-                            runtime
-                                .apis
-                                .effects
-                                .teams_allow_damage(world, shooter, target_entity);
+                            projectile_team_allows(runtime, world, shooter, target_entity);
                         projectile_contact_damage(projectile.ammunition, allowed, || {
                             runtime.apis.mobs.hurt_from(
                                 target,
@@ -2159,6 +2228,22 @@ moddedmc_api::export_mod!(SiegeWeapons);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn projectile_team_target_uses_live_controller_and_living_owner_rules() {
+        let kinds = |id| match id {
+            2 => ENTITY_LIVING,
+            3 => ENTITY_PLAYER,
+            _ => 0,
+        };
+        assert_eq!(team_check_target(true, 10, &[], false, kinds), Some(10));
+        assert_eq!(team_check_target(false, 10, &[], false, kinds), None);
+        assert_eq!(team_check_target(false, 10, &[2, 3], false, kinds), Some(2));
+        assert_eq!(team_check_target(true, 10, &[1, 3], false, kinds), None);
+        assert_eq!(team_check_target(true, 10, &[2, 3], true, kinds), Some(3));
+        assert_eq!(team_check_target(true, 10, &[2], true, kinds), None);
+        assert_eq!(team_check_target(true, 10, &[3, 2], true, kinds), Some(3));
+    }
 
     #[test]
     fn protected_allies_reject_bolts_without_damaging_or_spending_catapult_rounds() {
