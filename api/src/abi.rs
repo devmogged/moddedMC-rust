@@ -1000,6 +1000,20 @@ pub type ContentRandomTick = unsafe extern "C" fn(world: WorldRef, pos: Pos, sta
 
 pub type ContentReplaced = unsafe extern "C" fn(world: WorldRef, event: *const ContentEvent);
 
+/// Borrowed synchronous neighbor-shape query; direction points from the block to its neighbor.
+#[repr(C)]
+pub struct NeighborShape {
+    pub world: WorldRef,
+    pub position: Pos,
+    pub state: u32,
+    pub neighbor_position: Pos,
+    pub neighbor_state: u32,
+    pub direction: u8,
+}
+
+/// Return the new state, or the original state to keep it.
+pub type ContentNeighborShape = unsafe extern "C" fn(query: *const NeighborShape) -> u32;
+
 #[repr(C)]
 pub struct ContentMaterialDefinition {
     pub template: Str,
@@ -1029,6 +1043,8 @@ pub struct ContentV1 {
     /// Trigger breeding criteria with two adult types and an optional juvenile type (empty for eggs).
     pub trigger_bred_animals:
         unsafe extern "C" fn(player: EntityRef, parent: Str, partner: Str, child: Str) -> bool,
+    /// Appended. Register one synchronous neighbor-shape callback per mod.
+    pub on_neighbor_shape: unsafe extern "C" fn(reg: Reg, callback: ContentNeighborShape) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
