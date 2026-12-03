@@ -392,15 +392,16 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   Check the corresponding indicators and wall/ceiling interactions on the client.
 - **[review]** Place a table cloth and add four different display items; remove them in reverse
   order. Program another cloth at a stocked ticker, place it near the ticker,
-  and click with a currency item as its owner. Sneak-use empty-handed to edit
+  and click the price tag with a currency item as its owner. Sneak-use the tag empty-handed to edit
   the price, change the quantity, swap currency and check the quantity persists.
   A second player must not be able to change the price. Check the shopping
   list with an empty hand and restart. The managed dialog is an interim
   interaction. The top/side price-tag models and currency item now project
   from the released poses. Verify all four facings, adjacent cloth and solid
   support occlusion, currency orientation and size, and removal. The bot
-  scenario verifies top/side switching, currency replacement and restart
-  cleanup; the value board and actual appearance still need client checks.
+  scenario verifies top/side switching, targeted currency replacement,
+  rejection of off-tag currency clicks and restart cleanup; the value board
+  and actual appearance still need client checks.
   Use the shopping list on its stock ticker:
   insufficient payment must leave the list and goods intact; successful
   checkout must consume only exact matching currency, issue the addressed

@@ -571,8 +571,17 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `225A9587F68066941094B3ED9BDE58AE79D195FC9D554EAD39308EF42CC1E82A`:
   occlusion changes, exact currency replacement, restart reconstruction and
   removal cleanup. The generated resource pack contains both released models
-  and their texture. Exact value-box interaction, quantity overlay and real
-  client appearance remain pending. Creating a basket does not debit currency
+  and their texture. Currency selection and the managed quantity editor now
+  require the released value-box hit region, including facing and occlusion.
+  A four-facing unit test and the fresh/restart price-tag and shop scenarios
+  passed on debug package SHA-256
+  `C8FC98AFFAC18AD5AD4D5FA1BE2B93B693C136A08A51765FD896E8D37CF9F5B1`
+  with cached server `4b37bb0e192b` (runs `70-price-hit-v1` and
+  `70-shop-hit-v1`): off-tag currency clicks do not change the price,
+  exposed and occluded tags accept the correct hit, and checkout retains
+  exact payment and stock conservation across restart. The released hold
+  gesture, quantity overlay and real-client appearance remain pending.
+  Creating a basket does not debit currency
   or withdraw stock. Checkout uses the #306 atomic player-slot/ticker
   transaction, with exact component payments, a 27-slot persistent register
   and addressed strict stock dispatch. The player and register commit together;

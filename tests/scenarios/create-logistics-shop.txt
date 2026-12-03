@@ -53,7 +53,7 @@ wait 0.5
 expect-all 3228, 100, 3224 has the following block data:.*target_offset: \[I; -4, 0, 0\] && 3228, 100, 3224 has the following block data: \[I;
 cmd item replace entity tester hotbar.0 with minecraft:emerald 2
 wait 0.5
-bot use 3228 100 3224 up main 0.5 0.0625 0.5
+bot use 3228 100 3224 up main 0.5 0.0625 0.95
 wait 0.5
 cmd data get block 3228 100 3224 FilterAmount
 wait 0.5
@@ -63,7 +63,7 @@ cmd item replace entity tester hotbar.1 with minecraft:air
 bot hotbar 1
 bot input sneak
 wait 0.5
-bot use 3228 100 3224 up main 0.5 0.0625 0.5
+bot use 3228 100 3224 up main 0.5 0.0625 0.95
 bot input none
 wait 0.5
 bot click-label +1
@@ -79,6 +79,11 @@ bot hotbar 0
 cmd item replace entity tester hotbar.0 with minecraft:gold_ingot 9
 wait 0.5
 bot use 3228 100 3224 up main 0.5 0.0625 0.5
+wait 0.5
+cmd data get block 3228 100 3224 Filter
+wait 0.5
+expect 3228, 100, 3224 has the following block data:.*minecraft:emerald
+bot use 3228 100 3224 up main 0.5 0.0625 0.95
 wait 0.5
 cmd data get block 3228 100 3224 FilterAmount
 cmd data get block 3228 100 3224 Filter
