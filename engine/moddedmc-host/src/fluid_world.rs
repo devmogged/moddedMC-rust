@@ -1,20 +1,223 @@
 //! Loaded vanilla fluid cells and scheduled ticks for drop-in mods.
 
 use moddedmc_api::abi::{self, Pos, Sink, Str, WorldRef};
+use moddedmc_api::services::fluid_handlers::{Table, TankVisit};
 use pumpkin_core::block::fluid::{
     flowing_trait::FlowingFluid, lava::FlowingLava, water::FlowingWater,
 };
 use pumpkin_data::{
-    BlockDirection, BlockState, HorizontalFacingExt, block_properties::blocks_movement,
+    Block, BlockDirection, BlockState, BlockStateId, HorizontalFacingExt,
+    block_properties::{WaterCauldronLikeProperties, blocks_movement},
     fluid::Fluid,
 };
 use pumpkin_util::math::position::BlockPos;
 use pumpkin_world::tick::TickPriority;
+use pumpkin_world::world::BlockFlags;
+use std::ffi::c_void;
 
 use crate::content::{block_pos, world};
 
 /// `Shapes.EPSILON`.
 const EPSILON: f64 = 1.0e-7;
+
+pub static FLUID_HANDLERS: Table = Table {
+    size: size_of::<Table>(),
+    query: query_tanks,
+    transfer: transfer_fluid,
+};
+
+const WATER: &str = "minecraft:water";
+const LAVA: &str = "minecraft:lava";
+const BUCKET: u32 = 1000;
+const LEVELS: [u32; 4] = [0, 333, 666, BUCKET];
+
+/// A provider belongs to the namespace of the loaded block. The existing
+/// service registry validates publication ownership and commits it only after
+/// successful mod registration.
+fn provider(block: &str) -> Option<&'static Table> {
+    let (namespace, _) = block.split_once(':')?;
+    if namespace == "minecraft" || namespace == "moddedmc" {
+        return None;
+    }
+    let raw = crate::services::lookup(&format!("{namespace}:fluid_handlers"), 1);
+    // SAFETY: registered service tables are immutable, process-lifetime C
+    // tables with a readable size header; the name identifies this layout.
+    if raw.is_null() || unsafe { raw.cast::<usize>().read() } < size_of::<Table>() {
+        return None;
+    }
+    // SAFETY: the complete table was size-checked above.
+    unsafe { raw.cast::<Table>().as_ref() }
+}
+
+fn vanilla_tank(state: BlockStateId) -> Option<(&'static str, u32)> {
+    let block = state.to_block();
+    match block.name {
+        "cauldron" => Some(("", 0)),
+        "water_cauldron" => {
+            let level = usize::from(WaterCauldronLikeProperties::from_state_id(state).level);
+            Some((WATER, *LEVELS.get(level)?))
+        }
+        "lava_cauldron" => Some((LAVA, BUCKET)),
+        "water" if state == Block::WATER.default_state.id => Some((WATER, BUCKET)),
+        "lava" if state == Block::LAVA.default_state.id => Some((LAVA, BUCKET)),
+        "water" | "lava" => Some(("", 0)),
+        _ => None,
+    }
+}
+
+fn water_level(level: usize) -> BlockStateId {
+    if level == 0 {
+        return Block::CAULDRON.default_state.id;
+    }
+    let mut properties = WaterCauldronLikeProperties::default(&Block::WATER_CAULDRON);
+    properties.level = u8::try_from(level).unwrap_or(3);
+    properties.to_state_id(&Block::WATER_CAULDRON)
+}
+
+/// Select only changes representable by a vanilla block state. In particular,
+/// a bucket source and lava cauldron cannot store fractional buckets.
+fn vanilla_transfer(
+    state: BlockStateId,
+    fluid: &str,
+    requested: u32,
+    insert: bool,
+) -> Option<(BlockStateId, u32)> {
+    let (current, amount) = vanilla_tank(state)?;
+    if (!current.is_empty() && current != fluid) || requested == 0 {
+        return None;
+    }
+    match state.to_block().name {
+        "cauldron" | "water_cauldron" if fluid == WATER => {
+            let (level, next) = if insert {
+                LEVELS
+                    .iter()
+                    .copied()
+                    .enumerate()
+                    .rev()
+                    .find(|(_, next)| *next > amount && *next - amount <= requested)?
+            } else {
+                LEVELS
+                    .iter()
+                    .copied()
+                    .enumerate()
+                    .find(|(_, next)| *next < amount && amount - *next <= requested)?
+            };
+            Some((water_level(level), amount.abs_diff(next)))
+        }
+        "cauldron" if fluid == LAVA && insert && requested >= BUCKET => {
+            Some((Block::LAVA_CAULDRON.default_state.id, BUCKET))
+        }
+        "lava_cauldron" if !insert && requested >= BUCKET => {
+            Some((Block::CAULDRON.default_state.id, BUCKET))
+        }
+        "water" | "lava" if requested >= BUCKET => {
+            let block = state.to_block();
+            let expected = if block.name == "water" { WATER } else { LAVA };
+            if fluid != expected {
+                return None;
+            }
+            if insert && amount == 0 {
+                Some((block.default_state.id, BUCKET))
+            } else if !insert && amount == BUCKET {
+                Some((Block::AIR.default_state.id, BUCKET))
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+unsafe extern "C" fn query_tanks(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    ctx: *mut c_void,
+    visit: TankVisit,
+) -> bool {
+    if face >= 6 {
+        return false;
+    }
+    // SAFETY: world and visitor context are borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let Some(state) = world.get_block_state_id_if_loaded(&block_pos(pos)) else {
+        return false;
+    };
+    if let Some((id, amount)) = vanilla_tank(state) {
+        // SAFETY: the fluid id and visitor context are live for this call.
+        unsafe { visit(ctx, Str::from(id), amount, BUCKET) };
+        return true;
+    }
+    provider(state.to_block().name).is_some_and(|table| {
+        // SAFETY: all arguments are forwarded for the synchronous provider call.
+        unsafe { (table.query)(raw, pos, face, ctx, visit) }
+    })
+}
+
+unsafe extern "C" fn transfer_fluid(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    fluid: Str,
+    requested: u32,
+    insert: bool,
+    simulate: bool,
+) -> u32 {
+    if face >= 6 || requested == 0 || fluid.len == 0 || fluid.len > 1024 {
+        return 0;
+    }
+    // SAFETY: world and fluid id are borrowed for this call.
+    let (Some(world), id) = (unsafe { world(raw) }, unsafe { fluid.str() }) else {
+        return 0;
+    };
+    if id.is_empty() {
+        return 0;
+    }
+    let Some(state) = world.get_block_state_id_if_loaded(&block_pos(pos)) else {
+        return 0;
+    };
+    if vanilla_tank(state).is_some() {
+        let Some((next, accepted)) = vanilla_transfer(state, id, requested, insert) else {
+            return 0;
+        };
+        if simulate {
+            return accepted;
+        }
+        return crate::content::shared(world).map_or(0, |world| {
+            commit_vanilla(&world, pos, state, next, accepted)
+        });
+    }
+    provider(state.to_block().name).map_or(0, |table| {
+        // SAFETY: all arguments are forwarded for the synchronous provider call.
+        let accepted =
+            unsafe { (table.transfer)(raw, pos, face, fluid, requested, insert, simulate) };
+        if accepted <= requested { accepted } else { 0 }
+    })
+}
+
+fn commit_vanilla(
+    world: &std::sync::Arc<pumpkin_core::world::World>,
+    pos: Pos,
+    expected: BlockStateId,
+    next: BlockStateId,
+    amount: u32,
+) -> u32 {
+    if world
+        .set_block_state_if(
+            &block_pos(pos),
+            next,
+            BlockFlags::NOTIFY_ALL | BlockFlags::SKIP_DROPS,
+            |current| current == expected,
+        )
+        .is_some()
+    {
+        amount
+    } else {
+        0
+    }
+}
 
 pub static FLUID_WORLD: abi::FluidWorldV1Flow = abi::FluidWorldV1Flow {
     base: abi::FluidWorldV1TickControl {
