@@ -2335,7 +2335,7 @@ unsafe extern "C" fn compare_plain_archive(
         cursor: std::ptr::null(),
         item: std::ptr::null(),
     };
-    compare_archive_impl(raw, player, &edit, None, false)
+    compare_archive_impl(raw, player, &raw const edit, None, false)
 }
 
 fn compare_impl(
