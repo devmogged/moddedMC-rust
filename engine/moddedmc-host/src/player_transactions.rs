@@ -188,6 +188,11 @@ struct ItemDebit<'a> {
     id: Uuid,
     before: ItemStack,
     after: ItemStack,
+    allow_finite_delay: bool,
+}
+
+fn pickup_delay_allowed(delay: i16, allow_finite_delay: bool) -> bool {
+    delay <= 0 || (allow_finite_delay && delay != i16::MAX)
 }
 
 fn valid_debit(before: &ItemStack, after: &ItemStack) -> bool {
@@ -312,7 +317,7 @@ fn commit_archive_items(
             || base.get_vehicle().is_some()
             || !std::ptr::eq(world, base.world.load().as_ref())
             || base.entity_uuid != source.id
-            || source.item.get_pickup_delay() != 0
+            || (!source.allow_finite_delay && source.item.get_pickup_delay() != 0)
         {
             return None;
         }
@@ -336,6 +341,12 @@ fn commit_archive_items(
         menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(gate, pos))
             .ok()?;
         let record = world.checkpointed_entity_record(gate, pos, source.id)?;
+        if !pickup_delay_allowed(
+            record.get_numeric_short("PickupDelay")?,
+            source.allow_finite_delay,
+        ) {
+            return None;
+        }
         let after = debit_record(&record, source.id, &source.before, &source.after).ok()?;
         Some((pos, record, after))
     } else {
@@ -490,7 +501,16 @@ unsafe extern "C" fn compare_archive(
     player: EntityRef,
     edit: *const abi::ArchiveItemEdit,
 ) -> bool {
-    compare_archive_impl(raw, player, edit, None)
+    compare_archive_impl(raw, player, edit, None, false)
+}
+
+unsafe extern "C" fn compare_archive_with_delay(
+    raw: WorldRef,
+    player: EntityRef,
+    edit: *const abi::ArchiveItemEdit,
+    allow_finite_delay: bool,
+) -> bool {
+    compare_archive_impl(raw, player, edit, None, allow_finite_delay)
 }
 
 unsafe extern "C" fn compare_archive_cell(
@@ -503,7 +523,7 @@ unsafe extern "C" fn compare_archive_cell(
     let Some(cell) = (unsafe { cell.as_ref() }).and_then(parse_archive_cell) else {
         return false;
     };
-    compare_archive_impl(raw, player, edit, Some(cell))
+    compare_archive_impl(raw, player, edit, Some(cell), false)
 }
 
 #[allow(clippy::too_many_lines)] // Keep archive preimage validation and commit together.
@@ -512,6 +532,7 @@ fn compare_archive_impl(
     player: EntityRef,
     edit: *const abi::ArchiveItemEdit,
     cell: Option<ArchiveCell>,
+    allow_finite_delay: bool,
 ) -> bool {
     // SAFETY: ABI borrows the descriptors, world and entities for this call.
     let (Some(world), Some(player), Some(edit)) = (
@@ -594,6 +615,7 @@ fn compare_archive_impl(
             id,
             before,
             after,
+            allow_finite_delay,
         })
     } else {
         None
@@ -1666,6 +1688,16 @@ mod tests {
 
     fn stack(count: u8) -> ItemStack {
         ItemStack::new(count, &Item::DIAMOND)
+    }
+
+    #[test]
+    fn finite_pickup_delay_requires_opt_in_and_infinite_is_never_allowed() {
+        assert!(pickup_delay_allowed(0, false));
+        assert!(!pickup_delay_allowed(40, false));
+        assert!(pickup_delay_allowed(40, true));
+        assert!(pickup_delay_allowed(300, true));
+        assert!(!pickup_delay_allowed(i16::MAX, false));
+        assert!(!pickup_delay_allowed(i16::MAX, true));
     }
 
     #[test]
