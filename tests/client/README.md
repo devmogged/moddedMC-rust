@@ -9,7 +9,8 @@ Never use the owner's game directory, launcher, account or global input.
 
 These scenarios target the merged part A protocol and part B runner.
 The model probe has integrated positive and negative client evidence below.
-The five port-specific scenarios still require graphical acceptance and review;
+The Quark join scenario also has pinned graphical acceptance evidence below.
+Current-main graphical acceptance is still required for the first-five slice;
 the probe alone does not mark any port checklist entry or visual parity as passed.
 
 | Scenario | Subject mods | Required observation |
@@ -86,6 +87,20 @@ client. This pins the tested artifacts; it does not certify a later engine tree.
 Reports and logs are retained in the W8 worktree under
 `cache/client-runs/w8-integrated-control-037a/` and
 `cache/client-runs/w8-integrated-broken-037a/`.
+
+## Quark join regression evidence
+
+On the same pinned server and runner, `pack/quark-join.txt` passed every step
+using Quark 4.1-489 release assets and mod pack SHA-256
+`E4E1B60ECD2E798DA8B16F2735B3734E1624E4E4B282E028BCD41674AE4DC8AB`.
+The required pack finished reloading; the charcoal and vanilla coal blocks
+resolved to their respective exact models and sprites, each with six quads.
+The inspected 1280x720 terrain-ready screenshot shows the two distinct dark
+textured cubes on stone, without missing textures or HUD. Its SHA-256 is
+`676ECF696932A375D0E30CFE74B02892E526D7349E9127BC011B75BF4C3D36EE`.
+The render-error assertion returned an empty error list, verifying the fix
+for #1137. Reports are retained under `cache/client-runs/w8-integrated-quark-037a/`.
+This is evidence for the pinned artifacts, not a run against subsequent main.
 
 ## Evidence rules
 
