@@ -24,6 +24,9 @@ client look_at {"pos":[1.5,150.5,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
 client-step 10 use {"ticks":1}
 client-step 10 wait_ticks {"ticks":10}
+# Preserve the action bar and authoritative drive state before asserting debit.
+client screenshot {"name":"disk-install-result","hide_hud":false}
+cmd data get block 1 150 0
 # Prove the real interaction consumed the disk before provisioning diamonds.
 client open_screen {"screen":"inventory"}
 client read_screen
