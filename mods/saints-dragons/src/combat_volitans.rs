@@ -259,6 +259,7 @@ struct Action {
     burrow_progress: u64,
     burrow_particle_pos: Option<[f64; 3]>,
     burrow_chunk_pos: Option<[f64; 3]>,
+    burrow_destination: Option<[f64; 3]>,
     rider: bool,
     left_claw: bool,
     released: bool,
@@ -1422,6 +1423,36 @@ fn emit_burrow_exit(world: World<'_>, mob: Entity<'_>, p: [f64; 3], late: bool) 
     }
 }
 
+// VolitansGroundCombatBehaviour checks the target's root vehicle for ground
+// and water contact, but uses the target itself for the approach height.
+fn burrow_approach_grounded(on_ground: bool, wet: bool, height_delta: f64) -> bool {
+    on_ground && !wet && height_delta.abs() <= 6.0
+}
+
+// Return (burst exit, quiet exit). A hidden target can be pursued only
+// toward its last visible ground anchor.
+fn burrow_pursuit_exit(
+    visible: bool,
+    wet: bool,
+    height_delta: f64,
+    gap: f64,
+    destination_distance_sq: Option<f64>,
+    stalled_ticks: u64,
+) -> (bool, bool) {
+    let reachable = visible && !wet && height_delta.abs() < 6.0;
+    if reachable && gap <= 4.75 {
+        (true, false)
+    } else {
+        (
+            false,
+            destination_distance_sq.is_none()
+                || stalled_ticks >= 50
+                || (!visible && destination_distance_sq.is_some_and(|d| d < 9.0))
+                || (visible && !reachable),
+        )
+    }
+}
+
 /// AI melee ranges and the ground/water/air pacing from the respective Java behaviours.
 fn melee_choice(m: Medium, gap: f64, prey: bool, retreat: bool, roll: u64) -> Option<Attack> {
     if gap > if m == Medium::Air { 6.0 } else { 6.2 } {
@@ -1467,6 +1498,7 @@ fn choose(
     retreat: bool,
     time: i64,
     poison_allowed: bool,
+    burrow_target_grounded: bool,
 ) -> Option<Attack> {
     if time < s.cadence || !visible {
         return None;
@@ -1479,6 +1511,7 @@ fn choose(
         return None;
     }
     if m == Medium::Ground
+        && burrow_target_grounded
         && (8.0..=40.0).contains(&gap)
         && tick_count() >= rt.next_burrow
         && ready(Attack::Burrow)
@@ -1599,6 +1632,7 @@ fn start(
         burrow_progress: tick_count(),
         burrow_particle_pos: None,
         burrow_chunk_pos: None,
+        burrow_destination: None,
         rider: false,
         left_claw: kind == Attack::Claw && crate::ai::random(2) == 0,
         released: false,
@@ -1788,7 +1822,9 @@ fn tick_combat(
     if !exiting && m != Medium::Water {
         rt.water = water::Course::default();
     }
-    if !exiting
+    let burrowing = rt.action.as_ref().is_some_and(|a| a.kind == Attack::Burrow);
+    if !burrowing
+        && !exiting
         && m != Medium::Water
         && let Some((id, (v, _, center, prey))) = target
         && !water::anchor(world, id).is_some_and(|a| a.wet)
@@ -1830,7 +1866,7 @@ fn tick_combat(
             face(mob, v.position, view);
         }
     }
-    if m == Medium::Air && !exiting {
+    if m == Medium::Air && !exiting && !burrowing {
         let mut course = std::mem::take(&mut rt.air);
         course.tick(world, mob, rt, view, target, gap, expectation);
         rt.air = course;
@@ -1888,6 +1924,16 @@ fn tick_combat(
         >= 0.07;
     let s = saved(mob);
     let poison_allowed = poison_allowed(world, mob, id);
+    let anchor = crate::combat::air::movement_view(world, id, v);
+    let burrow_target_grounded = view.on_ground
+        && !mob
+            .water_contact()
+            .is_some_and(|(wet, eyes, _)| wet || eyes)
+        && burrow_approach_grounded(
+            anchor.on_ground,
+            water::anchor(world, id).map_or_else(|| wet(world, anchor.position), |a| a.wet),
+            v.position[1] - view.position[1],
+        );
     let swim_target = (m == Medium::Water).then(|| {
         rt.water.destination(
             world,
@@ -1917,6 +1963,7 @@ fn tick_combat(
                 retreat,
                 now(world),
                 poison_allowed,
+                burrow_target_grounded,
             )
         })
         .flatten()
@@ -2205,20 +2252,37 @@ fn run_action(
                 burrow_visuals::mound(world, state, center, v.body_yaw);
             }
             if age >= 14 && a.exit.is_none() {
-                if distance(v.position, a.burrow_origin) > 1.5 {
+                if a.burrow_particle_pos.is_none() || distance(v.position, a.burrow_origin) > 1.5 {
                     a.burrow_origin = v.position;
                     a.burrow_progress = tick_count();
                 }
-                let reached = if a.rider {
-                    a.released
+                let (reached, target_aborted) = if a.rider {
+                    (a.released, false)
+                } else if let Some((id, (tv, _, center, _))) = target {
+                    let visible = clear_line(world, aim(mob, v), center);
+                    let anchor = crate::combat::air::movement_view(world, id, tv);
+                    if visible {
+                        a.burrow_destination = Some(anchor.position);
+                    }
+                    let target_wet = water::anchor(world, id)
+                        .map_or_else(|| wet(world, anchor.position), |a| a.wet);
+                    burrow_pursuit_exit(
+                        visible,
+                        target_wet,
+                        anchor.position[1] - v.position[1],
+                        gap,
+                        a.burrow_destination
+                            .map(|p| length_squared(offset(p, v.position))),
+                        tick_count().saturating_sub(a.burrow_progress),
+                    )
                 } else {
-                    gap <= 4.75 && m == Medium::Ground
+                    (false, true)
                 };
                 let timed_out = age >= BURROW_STARTUP + BURROW_ACTIVE_MAX;
                 let aborted = mob
                     .water_contact()
                     .map_or(m == Medium::Water, |(wet, eyes, _)| wet || eyes)
-                    || (!a.rider && (target.is_none() || tick_count() - a.burrow_progress >= 50));
+                    || target_aborted;
                 if let Some(previous) = a.burrow_particle_pos.replace(v.position) {
                     let delta = offset(v.position, previous);
                     if delta[0] * delta[0] + delta[2] * delta[2] >= 0.015 {
@@ -2248,9 +2312,19 @@ fn run_action(
                         .max(tick_count() + BURROW_RECOVERY + BURROW_TAKEOFF_BUFFER);
                     sound(world, mob, "burrow_exit", 2.0);
                 } else if !a.rider
-                    && let Some((_, (tv, _, _, _))) = target
+                    && let Some(destination) = a.burrow_destination
                 {
-                    chase(world, mob, rt, v, tv.position, m, gap, true, 3.5);
+                    chase(
+                        world,
+                        mob,
+                        rt,
+                        v,
+                        destination,
+                        Medium::Ground,
+                        distance(v.position, destination),
+                        true,
+                        0.0,
+                    );
                 }
             }
             if let Some((exit, burst)) = a.exit {
@@ -2622,6 +2696,7 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
         burrow_progress: tick_count(),
         burrow_particle_pos: None,
         burrow_chunk_pos: None,
+        burrow_destination: None,
         rider: true,
         left_claw: kind == Attack::Claw && crate::ai::random(2) == 0,
         released: false,
@@ -4225,6 +4300,42 @@ mod tests {
         assert_eq!(state.energy, 0.2);
         assert_eq!(breath_duration(), 257);
     }
+    #[test]
+    fn burrow_requires_dry_ground_and_exits_at_java_thresholds() {
+        assert!(burrow_approach_grounded(true, false, -6.0));
+        assert!(!burrow_approach_grounded(false, false, 0.0));
+        assert!(!burrow_approach_grounded(true, true, 0.0));
+        assert!(!burrow_approach_grounded(true, false, 6.01));
+        assert_eq!(
+            burrow_pursuit_exit(true, false, 5.99, 4.75, Some(16.0), 50),
+            (true, false)
+        );
+        assert_eq!(
+            burrow_pursuit_exit(true, false, 6.0, 4.75, Some(16.0), 0),
+            (false, true)
+        );
+        assert_eq!(
+            burrow_pursuit_exit(true, true, 0.0, 4.0, Some(16.0), 0),
+            (false, true)
+        );
+        assert_eq!(
+            burrow_pursuit_exit(false, false, 0.0, 4.0, None, 0),
+            (false, true)
+        );
+        assert_eq!(
+            burrow_pursuit_exit(false, false, 0.0, 4.0, Some(9.0), 49),
+            (false, false)
+        );
+        assert_eq!(
+            burrow_pursuit_exit(false, false, 0.0, 4.0, Some(8.99), 49),
+            (false, true)
+        );
+        assert_eq!(
+            burrow_pursuit_exit(false, false, 0.0, 4.0, Some(9.0), 50),
+            (false, true)
+        );
+    }
+
     #[test]
     fn burrow_exit_visuals_match_release_counts_and_geometry() {
         let mut dust = Vec::new();
