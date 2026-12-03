@@ -304,6 +304,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "create-ultimate-factory"
+version = "0.1.0"
+dependencies = [
+ "moddedmc-api",
+]
+
+[[package]]
 name = "createaddition"
 version = "0.1.0"
 dependencies = [
