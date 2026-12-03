@@ -497,6 +497,29 @@ mod tests {
         assert!((extra_damage(weapon, tier, false, defenses, 10.0, 0.5) - 0.9).abs() < 0.001);
     }
     #[test]
+    fn silver_bonus_scales_and_takes_precedence_over_piercing() {
+        let (weapon, silver) = weapon_profile("magistuarmory:silver_stylet").unwrap();
+        let (_, iron) = weapon_profile("magistuarmory:iron_stylet").unwrap();
+        let defenses = Defenses {
+            armor: 20.0,
+            toughness: 0.0,
+            resistance: 1.0,
+        };
+        let no_armor = Defenses {
+            armor: 0.0,
+            ..defenses
+        };
+        // CombatHelper.java:61-64: round 6 / weapon speed to two decimal places.
+        assert!((weapon.silver_damage(silver) - 3.75).abs() < 0.001);
+        // MedievalWeaponItem.java:110,116-119,270-277: undead only, scaled
+        // by attack strength, even without armor; never stack with piercing.
+        assert!((extra_damage(weapon, silver, true, no_armor, 10.0, 0.5) - 1.875).abs() < 0.001);
+        assert!((extra_damage(weapon, silver, true, defenses, 10.0, 0.5) - 0.515625).abs() < 0.001);
+        assert_eq!(extra_damage(weapon, silver, false, no_armor, 10.0, 1.0), 0.0);
+        assert_eq!(extra_damage(weapon, iron, true, no_armor, 10.0, 1.0), 0.0);
+        assert!((extra_damage(weapon, iron, true, defenses, 10.0, 1.0) - 0.9).abs() < 0.001);
+    }
+    #[test]
     fn charge_threshold_cap_and_direction() {
         assert_eq!(charge_bonus(0.232, 0.233, 3.0, 10.0), 0.0);
         assert!((charge_bonus(0.233, 0.233, 3.0, 10.0) - 2.097).abs() < 0.001);

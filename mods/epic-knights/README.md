@@ -71,7 +71,9 @@ coordinator owns packaging and live scenario execution.
   calculation (including invulnerability and enchantments), read/write access
   to current absorption, and a melee hook that can replace the original hit
   with the release damage source instead of adding damage before native
-  mitigation. Laceration lasts for its calculated duration; the
+  mitigation. Silver additionally needs the ability to apply the source-specific
+  mitigated bonus before scaling it and preserve the source's replacement-hit
+  semantics (without mitigating the bonus again). Laceration lasts for its calculated duration; the
   source's conditional tick removal and custom client icon are not reproduced.
   Lances use right-click raised/lowered state, mounted forward speed and mass
   for charge damage, impact motion, dismount and attack-period cooldowns.
