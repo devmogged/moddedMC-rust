@@ -4,6 +4,7 @@ use moddedmc_api::{
     RegistrationError, Registry,
     block_physics::BlockPhysics,
     content::{Block, BlockMaterial, Content, Placement, ShapeBox, State},
+    tags::Tags,
 };
 use std::sync::OnceLock;
 
@@ -263,10 +264,57 @@ pub(crate) fn kind(content: Content, state: u32) -> Option<Variant> {
         .map(|m| m.variant)
 }
 
-pub(crate) fn converted(content: Content, source: u32) -> Option<u32> {
-    mapping(content)?
+// ServiceLoader order in the released Fabric JAR, sorted by descending
+// provider priority (trapped +10, ordinary chest -10, others 0).
+const PROVIDERS: [(&str, Option<&str>); 11] = [
+    ("lootr:convert/trapped_chests", Some("lootr:trapped_chest")),
+    ("lootr:convert/barrels", Some("lootr:barrel")),
+    ("lootr:convert/copper_chests", Some("lootr:copper_chest")),
+    (
+        "lootr:convert/exposed_copper_chests",
+        Some("lootr:exposed_copper_chest"),
+    ),
+    ("lootr:convert/gravels", None),
+    (
+        "lootr:convert/oxidized_copper_chests",
+        Some("lootr:oxidized_copper_chest"),
+    ),
+    ("lootr:convert/pots", None),
+    ("lootr:convert/sands", None),
+    ("lootr:convert/shulkers", None),
+    (
+        "lootr:convert/weathered_copper_chests",
+        Some("lootr:weathered_copper_chest"),
+    ),
+    ("lootr:convert/chests", Some("lootr:chest")),
+];
+
+fn conversion_provider(mut contains: impl FnMut(&str) -> bool) -> Option<&'static str> {
+    // A matching provider for an unported destination must not fall through
+    // to a different container type and silently change its behavior.
+    PROVIDERS.iter().find(|(tag, _)| contains(tag))?.1
+}
+
+pub(crate) fn converted(content: Content, tags: Tags, source: u32) -> Option<u32> {
+    let states = mapping(content)?;
+    let entry = states
         .iter()
-        .find(|m| m.original == source || m.physical == source)
+        .find(|m| m.original == source || m.physical == source)?;
+    let source_id = if entry.original == source {
+        entry.variant.vanilla
+    } else {
+        entry.variant.physical
+    };
+    let target = conversion_provider(|tag| tags.contains("block", tag, source_id))?;
+    let variant = VARIANTS.iter().find(|v| v.id == target)?;
+    // Only same-family conversions share the released property objects. A
+    // barrel and a chest have different facing domains and different flags.
+    if variant.barrel() != entry.variant.barrel() {
+        return None;
+    }
+    states
+        .iter()
+        .find(|m| m.variant.id == target && m.face == entry.face && m.flag == entry.flag)
         .map(|m| m.custom)
 }
 
@@ -324,6 +372,29 @@ fn barrel_face(yaw: f32, pitch: f32) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn conversion_provider_priority_and_unsupported_destinations() {
+        assert_eq!(conversion_provider(|_| false), None);
+        assert_eq!(
+            conversion_provider(|tag| tag == "lootr:convert/chests"),
+            Some("lootr:chest")
+        );
+        assert_eq!(
+            conversion_provider(|tag| matches!(
+                tag,
+                "lootr:convert/chests" | "lootr:convert/trapped_chests"
+            )),
+            Some("lootr:trapped_chest")
+        );
+        assert_eq!(
+            conversion_provider(|tag| matches!(
+                tag,
+                "lootr:convert/chests" | "lootr:convert/gravels"
+            )),
+            None
+        );
+    }
 
     #[test]
     fn decay_targets_copy_only_shared_properties_for_all_sixty_states() {

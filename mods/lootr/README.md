@@ -57,10 +57,17 @@ must leave the original block and its table untouched. The source explicitly
 clears the table before replacement to avoid duplicate generated drops.
 Scanning every position on every tick is not a substitute.
 
-The mod callback now maps vanilla chest, trapped chest, barrel and both
-waxed/unwaxed copper states to their matching Lootr state. The engine
-transaction currently covers single ordinary chests; other variants need
+The mod callback consults the released `lootr:convert/*` block tags in
+provider priority order (trapped chest +10, ordinary chest -10, other
+providers 0 in Fabric service order). Datapacks can remove a candidate
+from its default provider or select another supported chest provider.
+The selected state preserves facing and the same-family flag; an unsupported
+destination or cross-family mapping is declined without touching the source.
+The engine transaction currently covers single ordinary chests; other variants need
 the corresponding host-side eligible-container support and live verification.
+The released block-entity blacklist data is included, but its registry is
+not yet queryable by the host (#977). Structure-tag evaluation requires
+structure identity and bounding-box queries (#974).
 Team UUIDs, full lock predicates, richer text components, actual opener
 signals, visuals, structure/table filtering and break rules remain pending.
 
@@ -545,3 +552,19 @@ server warning, successful repair, single sword withdrawal and persistence of
 the emptied slot after restart. Logs `run/w9-lootr-unresolved-notification-v2/`
 and `run/w9-lootr-unresolved-silent-v2/`. Localized/styled feedback and source
 empty-table claim parity are not asserted.
+
+### Conversion provider tags (2026-12-03)
+
+The released provider order and all 15 block/block-entity conversion tag
+files were checked against the Fabric 1.25.42.124 JAR. The gated debug
+package (586708 bytes, SHA-256
+`59A9B259662AC63C8C93A37B3F18862995B11D0C37F45C89D6AB85B2B5C261BC`)
+passed three fresh/restart scenarios on shared server `0cb912a141fd`:
+`w9-lootr-conversion-provider-tags-v2` preserves a vanilla east-facing chest
+and seed 12345 when the provider tag is replaced with an empty list;
+`w9-lootr-conversion-provider-priority-v1` selects the trapped provider over
+the ordinary chest provider, preserves facing and seed 34567, and persists
+the emptied private slot; `w9-lootr-deferred-conversion-v2` confirms default
+conversion and private inventory persistence. Logs are in their respective
+`run/` directories. The block-entity blacklist and structure restrictions
+still require the shared host capabilities in #977 and #974 respectively.
