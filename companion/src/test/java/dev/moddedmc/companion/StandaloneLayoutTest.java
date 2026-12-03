@@ -7,6 +7,17 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class StandaloneLayoutTest {
     @Test
+    void elevatorFormBindsDistinctFieldsAndValidAtlasCrops() throws Exception {
+        String json = Files.readString(Path.of("../mods/create/resources/assets/create/moddedmc/screens.json"));
+        var layout = StandaloneLayout.parse(json, "elevator_contact");
+        assertNotNull(layout);
+        assertEquals(2, layout.form().fields().size());
+        assertEquals(6, layout.form().choice().options().size());
+        assertNull(StandaloneLayout.parse(json.replace("\"name\": \"long\"", "\"name\": \"short\""), "elevator_contact"));
+        assertNull(StandaloneLayout.parse(json.replace("\"backgroundU\": 20", "\"backgroundU\": 32"), "elevator_contact"));
+    }
+
+    @Test
     void dialogueUsesBoundedAtlasAndTypedRows() throws Exception {
         String json = Files.readString(Path.of("../mods/saints-dragons/resources/assets/saintsdragons/moddedmc/screens.json"));
         var layout = StandaloneLayout.parse(json, "ivy_dialogue");

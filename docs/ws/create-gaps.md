@@ -45,6 +45,12 @@ appear as unreachable. An onboard selection leaves the destination alone, and a 
 from an unreachable stop cannot move the cabin there. The original scroll selector and onboard
 floor label remain.
 
+Using an Elevator Contact opens the floor editor. Its short name, description and door
+selector save together. The bot verified valid edits, stale and out-of-range rejection, and
+restart persistence. The 26.3 client typed both names, scrolled the doors to East, confirmed,
+and reopened the saved fields after restart in `tests/client/create-elevator-contact-editor.txt`.
+The original item previews in the editor remain.
+
 Stone slabs, stairs and walls move on contraptions and retain their stock-client models. Stair corners and wall arms update against their new neighbors on disassembly.
 
 Regular, glass and encased fluid pipes can move together on a contraption. Bearings restore
@@ -147,7 +153,7 @@ Max Enchanting Cost reads the enchanting table's two bookshelf rings, requires a
 
 Boiler Status reads live tank-controller size, water supply and heat levels from any member of the tank. The fresh/restart board scenario verifies the four-line idle status, separate label and wide pixel sections, heat changes and insufficient-space fallback. Sign bar components and active/passive level formatting are unit-covered; actual client glyphs, localized text and lectern book targets remain pending.
 
-Current Floor reads the last visited elevator contact's short name. The elevator initializes default floor numbers using the release naming rules and broadcasts intermediate and destination floors to all contacts, immediately refreshing attached display links. Fresh/restart scenario verifies a three-floor column, up/down travel and sign output. The elevator's custom floor-name editor remains a separate parity gap.
+Current Floor reads the last visited elevator contact's short name. The elevator initializes default floor numbers using the release naming rules and broadcasts intermediate and destination floors to all contacts, immediately refreshing attached display links. Fresh/restart scenario verifies a three-floor column, up/down travel and sign output.
 
 Entity Name reads the actual stationary seat passenger, not nearby mobs, and uses the host's plain display-name lookup. The fresh/restart Nixie-row scenario verifies a player's name, an empty seat, a named pig, the saved label, a live rename and clearing when the rider is removed. Placing a Display Link against the seat no longer mounts the player. Visible glyphs and localized default mob names remain to verify in a real client.
 

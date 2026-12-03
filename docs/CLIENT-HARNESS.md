@@ -113,9 +113,11 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `open_screen` | `screen` (inventory/chat/pause) | class, title; other screens opened by real use/key input |
 | `close_screen` | none | screen=null |
 | `read_screen` | optional `tooltip_slot` | class/title or null, container_id, slots [{index,item,count,tooltip}], cursor {item,count}; null where not applicable |
+| `screen_key` | `key` (`tab`, `enter`, `select_all`) | dispatches to the active screen and returns its current class and title |
+| `type_text` | `text` (up to 128 UTF-16 units) | sends character events to the active screen and returns the accepted character count |
 | `slot_click` | `slot`, `button` (0/1), optional `mode` (pickup/quick_move/swap/throw) | resulting screen/cursor; use native menu click path |
 | `slot_drag` | `slots` (array of indices), `button` (0/1) | resulting screen/cursor; normal quick-craft gesture |
-| `scroll` | `amount` (signed double), optional `slot` | actual scroll input; target slot if supplied |
+| `scroll` | `amount` (signed double), optional `slot` or `screen_offset` (two GUI coordinates relative to screen center) | scrolls the targeted slot, active screen widget, or current pointer position |
 | `screenshot` | `name` (safe basename), optional `pos` look target OR `yaw`,`pitch`, optional `hide_hud` (default false), optional `wait_chunks` (default true) | path (relative to RunDir), width, height, camera pos/yaw/pitch, terrain diagnostics, pixel_deviation, bright_fraction; completed nonblank PNG |
 | `assert_model` | `pos`, optional `expected` (resource ID), optional `expected_rgb` (0–16777215) and `tint_index` (default 0) | block/model identity, missing=false; query actual rendered model, not block registry existence; optionally assert its world-position tint |
 | `assert_item_tint` | `expected_rgb` (0–16777215) | resolve the held item into a GUI render state and assert that its recorded model colors include the RGB |

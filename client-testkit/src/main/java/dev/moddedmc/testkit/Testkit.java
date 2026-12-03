@@ -1,6 +1,7 @@
 package dev.moddedmc.testkit;
 
 import com.google.gson.*;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
@@ -8,6 +9,8 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.*;
 import net.minecraft.client.gui.screens.*;
 import net.minecraft.client.gui.screens.inventory.*;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.multiplayer.*;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.core.BlockPos;
@@ -32,7 +35,7 @@ public final class Testkit implements FabricClientGameTest {
     private static final List<String> CAPABILITIES = List.of("hello", "ping", "join",
         "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "open_screen",
-        "close_screen", "read_screen", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
+        "close_screen", "read_screen", "screen_key", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
         "wait_resource_pack", "assert_sound", "assert_particle", "frame_stats",
         "assert_renderer", "assert_render_state_changes", "assert_no_render_errors",
         "jvm_stats", "log_tail", "shutdown");
@@ -649,11 +652,51 @@ public final class Testkit implements FabricClientGameTest {
                 yield result;
             }
             case "read_screen" -> readScreen(a);
+            case "screen_key" -> {
+                String key = Wire.string(a, "key");
+                var event = switch (key) {
+                    case "tab" -> new KeyEvent(InputConstants.KEY_TAB, InputConstants.KEYCODE_TAB, 0);
+                    case "enter" -> new KeyEvent(InputConstants.KEY_RETURN, InputConstants.KEYCODE_RETURN, 0);
+                    case "select_all" -> new KeyEvent(InputConstants.KEY_A, InputConstants.KEYCODE_A, InputConstants.MOD_CONTROL);
+                    default -> throw new IllegalArgumentException("Unsupported screen key");
+                };
+                ctx.runOnClient(mc -> {
+                    var screen = mc.gui.screen();
+                    if (screen == null) throw fail("ASSERTION", "No active screen");
+                    screen.keyPressed(event);
+                });
+                yield readScreen(a);
+            }
+            case "type_text" -> {
+                String text = Wire.string(a, "text");
+                if (text.isEmpty() || text.length() > 128 || text.codePoints().anyMatch(Character::isISOControl))
+                    throw new IllegalArgumentException("Invalid screen text");
+                int count = ctx.computeOnClient(mc -> {
+                    var screen = mc.gui.screen();
+                    if (screen == null) throw fail("ASSERTION", "No active screen");
+                    return (int) text.codePoints().filter(cp -> screen.charTyped(new CharacterEvent(cp))).count();
+                });
+                if (count != text.codePointCount(0, text.length())) throw fail("ASSERTION", "Screen declined text input");
+                yield Wire.object("characters", count);
+            }
             case "slot_click" -> slotClick(r);
             case "slot_drag" -> slotDrag(r);
             case "scroll" -> {
-                if (a.has("slot")) targetSlot(Wire.integer(a, "slot", 0, Integer.MAX_VALUE));
-                double amount = number(a.get("amount")); ctx.getInput().scroll(amount);
+                double amount = number(a.get("amount"));
+                if (a.has("screen_offset")) {
+                    var offsets = a.getAsJsonArray("screen_offset");
+                    if (a.has("slot") || offsets == null || offsets.size() != 2)
+                        throw new IllegalArgumentException("Invalid screen offset");
+                    double x = number(offsets.get(0)), y = number(offsets.get(1));
+                    boolean consumed = ctx.computeOnClient(mc -> {
+                        var screen = mc.gui.screen();
+                        return screen != null && screen.mouseScrolled(screen.width / 2 + x, screen.height / 2 + y, 0, amount);
+                    });
+                    if (!consumed) throw fail("ASSERTION", "Screen declined scroll input");
+                } else {
+                    if (a.has("slot")) targetSlot(Wire.integer(a, "slot", 0, Integer.MAX_VALUE));
+                    ctx.getInput().scroll(amount);
+                }
                 waitTicks(r, 1); yield Wire.object("amount", amount);
             }
             case "screenshot" -> screenshot(r);

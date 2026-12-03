@@ -1,4 +1,38 @@
 {
+  "elevator_contact": {
+    "version": 2,
+    "title": "Elevator Contact",
+    "width": 233,
+    "height": 82,
+    "texture": "textures/gui/display_link.png",
+    "textureWidth": 256,
+    "textureHeight": 256,
+    "backgroundU": 20,
+    "backgroundV": 172,
+    "backgroundHeight": 82,
+    "color": -13682888,
+    "atlases": {
+      "confirm": {"texture": "textures/gui/icons.png", "width": 16, "height": 16, "v": 16, "textureWidth": 256, "textureHeight": 256}
+    },
+    "tabs": [],
+    "lists": [],
+    "labels": [
+      {"field": "title", "x": 0, "y": 6, "width": 225, "lines": 1, "center": true}
+    ],
+    "layers": [],
+    "controls": [
+      {"atlas": "confirm", "x": 201, "y": 59, "label": "Confirm", "action": "apply"}
+    ],
+    "form": {
+      "action": "apply",
+      "fields": [
+        {"name": "short", "label": "Floor Identifier", "x": 21, "y": 30, "width": 30, "height": 10, "maxLength": 4, "center": true},
+        {"name": "long", "label": "Floor Description", "x": 63, "y": 30, "width": 140, "height": 10, "maxLength": 30}
+      ],
+      "choice": {"name": "doors", "label": "Onboard Door Control", "x": 58, "y": 57, "width": 53, "height": 16,
+                 "options": ["Open All", "North", "East", "South", "West", "None"]}
+    }
+  },
   "logistics_config": {
     "version": 2,
     "title": "Package address",

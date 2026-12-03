@@ -12,6 +12,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
@@ -44,6 +45,8 @@ final class StandalonePackScreen extends Screen {
     private boolean waiting;
     private EditBox input;
     private Button nameConfirm;
+    private final HashMap<String, EditBox> formInputs = new HashMap<>();
+    private int formChoice;
     private int choiceScroll;
     private int animationTicks;
     private final long openedAt = now();
@@ -81,6 +84,10 @@ final class StandalonePackScreen extends Screen {
         inputVisibility();
         if (selected.isEmpty()) selected = string(state, "selected");
         if (selectedEntry() == null) { selected = ""; page = 0; }
+        var form = layout.form();
+        if (form != null) {
+            formChoice = Math.clamp(number(state, form.choice().name(), 0), 0, form.choice().options().size() - 1);
+        }
     }
 
     @Override protected void init() {
@@ -105,6 +112,38 @@ final class StandalonePackScreen extends Screen {
                         .bounds(inputX + inputWidth + 6, inputY, 64, 20).build());
             inputVisibility();
         }
+        var form = layout.form();
+        if (form != null) {
+            for (var field : form.fields()) {
+                var previous = formInputs.get(field.name());
+                String value = previous == null ? string(state, field.name()) : previous.getValue();
+                var box = addRenderableWidget(new EditBox(font, left + field.x(), top + field.y(),
+                        field.width(), field.height(), Component.literal(field.label())));
+                box.setMaxLength(field.maxLength());
+                box.setBordered(false);
+                box.setCentered(field.center());
+                box.setTextShadow(false);
+                box.setTextColor(0xffffffff);
+                box.setTooltip(Tooltip.create(Component.literal(field.label())));
+                box.setValue(value);
+                formInputs.put(field.name(), box);
+            }
+            var first = formInputs.get(form.fields().getFirst().name());
+            setInitialFocus(first);
+            first.setHighlightPos(0);
+        }
+    }
+
+    private void submitForm() {
+        var form = layout.form();
+        String action = string(state, form.action());
+        if (waiting || action.isEmpty()) return;
+        var values = new JsonObject();
+        for (var field : form.fields()) values.addProperty(field.name(), formInputs.get(field.name()).getValue());
+        values.addProperty(form.choice().name(), formChoice);
+        waiting = true;
+        PackScreens.click(token, action, values.toString());
+        minecraft.gui.setScreen(null);
     }
 
     private void inputVisibility() {
@@ -464,7 +503,8 @@ final class StandalonePackScreen extends Screen {
     }
     private void atlas(GuiGraphicsExtractor graphics, String name, int x, int y) {
         var a = layout.atlases().get(name);
-        blit(graphics, a.texture(), x, y, a.width(), a.height(), a.width(), a.height());
+        graphics.blit(RenderPipelines.GUI_TEXTURED, Identifier.fromNamespaceAndPath(id.getNamespace(), a.texture()),
+                left + x, top + y, a.u(), a.v(), a.width(), a.height(), a.sourceWidth(), a.sourceHeight(), 0xffffffff);
     }
     private void blit(GuiGraphicsExtractor graphics, String texture, int x, int y, int w, int h, int tw, int th) {
         graphics.blit(RenderPipelines.GUI_TEXTURED, Identifier.fromNamespaceAndPath(id.getNamespace(), texture),
@@ -499,14 +539,17 @@ final class StandalonePackScreen extends Screen {
         return overviewPages(lines) + Math.min(2, sections().size());
     }
 
+    @Override public void extractBackground(GuiGraphicsExtractor graphics, int mx, int my, float tick) {
+        if (!layout.bottomAligned()) super.extractBackground(graphics, mx, my, tick);
+    }
+
     @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mx, int my, float tick) {
         dialogueFrame();
-        if (!layout.bottomAligned()) extractBackground(graphics, mx, my, tick);
         if (layout.backgroundHeight() == 0) {
             blit(graphics, layout.texture(), 0, 0, layout.width(), layout.height(), layout.textureWidth(), layout.textureHeight());
         } else {
             graphics.blit(RenderPipelines.GUI_TEXTURED, Identifier.fromNamespaceAndPath(id.getNamespace(), layout.texture()),
-                    left, top + layout.backgroundY(), 0, layout.backgroundV(), layout.width(), layout.backgroundHeight(),
+                    left, top + layout.backgroundY(), layout.backgroundU(), layout.backgroundV(), layout.cropWidth(), layout.backgroundHeight(),
                     layout.textureWidth(), layout.textureHeight(), 0xffffffff);
         }
         var entry = selectedEntry();
@@ -621,6 +664,14 @@ final class StandalonePackScreen extends Screen {
             if (hit(mx - left, my - top, control.x(), control.y(), a.width(), a.height()))
                 graphics.setTooltipForNextFrame(Component.literal(control.label()), mx, my);
         }
+        if (layout.form() != null) {
+            var choice = layout.form().choice();
+            graphics.text(font, choice.options().get(formChoice), left + choice.x() + 4,
+                    top + choice.y() + 6, 0xffffffff, true);
+            if (hit(mx - left, my - top, choice.x(), choice.y(), choice.width(), choice.height())) {
+                graphics.setTooltipForNextFrame(Component.literal(choice.label()), mx, my);
+            }
+        }
         super.extractRenderState(graphics, mx, my, tick);
         if (layout.previews() != null) for (var definition : layout.previews())
             if (visible(definition.tab())) preview(graphics, definition, entry, mx, my, tick);
@@ -655,6 +706,10 @@ final class StandalonePackScreen extends Screen {
         for (var control : layout.controls()) if (visible(control.tab()) && (!control.selected() || entry != null)) {
             var a = layout.atlases().get(control.atlas());
             if (!hit(x, y, control.x(), control.y(), a.width(), a.height())) continue;
+            if (layout.form() != null && layout.form().action().equals(control.action())) {
+                submitForm();
+                return true;
+            }
             String action = string(control.selected() ? entry : state, control.action());
             String value = control.input() && input != null ? input.getValue().trim() : "";
             if (waiting || action.isEmpty() || control.input() && value.isEmpty()) return true;
@@ -697,6 +752,10 @@ final class StandalonePackScreen extends Screen {
 
     @Override public boolean keyPressed(KeyEvent event) {
         boolean enter = event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER;
+        if (enter && layout.form() != null) {
+            submitForm();
+            return true;
+        }
         if ((enter || event.key() == InputConstants.KEY_SPACE) && advanceDialogue()) return true;
         if (enter && layout.dialogue() != null && dialogueComplete() && "true".equals(string(state, "name_input"))) {
             submitName();
@@ -719,6 +778,13 @@ final class StandalonePackScreen extends Screen {
             return super.mouseScrolled(mx, my, horizontal, vertical);
         }
         if (vertical != 0) {
+            if (layout.form() != null) {
+                var choice = layout.form().choice();
+                if (hit(mx - left, my - top, choice.x(), choice.y(), choice.width(), choice.height())) {
+                    formChoice = Math.clamp(formChoice + (vertical > 0 ? 1 : -1), 0, choice.options().size() - 1);
+                    return true;
+                }
+            }
             for (var list : layout.lists()) if (visible(list.tab()) && hit(mx-left, my-top, list.x(), list.y(), list.width(), list.count()*list.spacing())) {
                 offsets.put(list.source(), Math.clamp(offset(list) + (vertical < 0 ? 1 : -1), 0, Math.max(0, rows(list.source()).size()-list.count())));
                 return true;

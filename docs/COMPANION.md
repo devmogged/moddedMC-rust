@@ -125,6 +125,16 @@ rectangle and normal/ellipsis fade timings replace single continuation choices.
 The server's token and action checks are
 unchanged.
 
+An optional `form` declares named text fields, a scrollable choice, and the
+state field holding its submit action. The server supplies the initial values
+using the field names. The companion sends one JSON object as the action's text,
+with the selected choice encoded as its zero-based index. Declare the submit
+action in `free_text_actions` and validate each value before committing the edit.
+The elevator contact uses this to save both floor names and the door setting
+together. Layouts may crop their background with `backgroundU`, `backgroundV`,
+`backgroundWidth` and `backgroundHeight`, and crop named atlases with `u`, `v`,
+`textureWidth` and `textureHeight`.
+
 ## Pack wave overlays (version 3)
 
 A version 3 entry in the screen catalog declares `titlePrefix`, optional
