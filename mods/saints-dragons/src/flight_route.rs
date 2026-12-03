@@ -66,11 +66,14 @@ fn needs_new_flight_route(at: Point, planned: Point, target: Point) -> bool {
 /// blocks, advancing past intermediate nodes reached within 1.25 blocks.
 fn swarm_lookahead(
     points: &mut VecDeque<Point>,
+    history: &mut VecDeque<Point>,
     at: Point,
     mut clear: impl FnMut(Point) -> bool,
 ) -> Option<Point> {
     while points.len() > 1 && points.front().is_some_and(|&p| distance(at, p) < 1.25) {
-        points.pop_front();
+        if let Some(point) = points.pop_front() {
+            remember_path_node(history, point);
+        }
     }
     let first = *points.front()?;
     if !clear(first) {
@@ -83,7 +86,9 @@ fn swarm_lookahead(
         }
         selected = index;
     }
-    points.drain(..selected);
+    for point in points.drain(..selected) {
+        remember_path_node(history, point);
+    }
     points.front().copied()
 }
 
@@ -119,6 +124,7 @@ fn swim_lookahead(
             for _ in 0..best.1 {
                 if let Some(point) = route.points.pop_front() {
                     route.anchor = point;
+                    remember_path_node(&mut route.history, point);
                 }
             }
         }
@@ -131,6 +137,7 @@ fn swim_lookahead(
     {
         if let Some(point) = route.points.pop_front() {
             route.anchor = point;
+            remember_path_node(&mut route.history, point);
         }
     }
     let mut selected = 0;
@@ -143,6 +150,7 @@ fn swim_lookahead(
     for _ in 0..selected {
         if let Some(point) = route.points.pop_front() {
             route.anchor = point;
+            remember_path_node(&mut route.history, point);
         }
     }
     if route
@@ -152,6 +160,7 @@ fn swim_lookahead(
         && let Some(point) = route.points.pop_front()
     {
         route.anchor = point;
+        remember_path_node(&mut route.history, point);
     }
     route.points.front().copied()
 }
@@ -423,12 +432,28 @@ struct Search {
 
 struct Route {
     points: VecDeque<Point>,
+    history: VecDeque<Point>,
     anchor: Point,
     reached: bool,
     direct: bool,
 }
 
+fn remember_path_node(history: &mut VecDeque<Point>, point: Point) {
+    if history.len() == 32 {
+        history.pop_front();
+    }
+    history.push_back(point);
+}
+
 impl Route {
+    fn debug_points(&self) -> Vec<Point> {
+        self.history
+            .iter()
+            .chain(&self.points)
+            .take(512)
+            .copied()
+            .collect()
+    }
     fn should_extend(&self, at: Point) -> bool {
         !self.reached && self.remaining(at) <= 16.0
     }
@@ -730,6 +755,7 @@ impl Search {
         }
         Route {
             points,
+            history: VecDeque::new(),
             anchor: self.origin,
             reached: reached && distance(self.target, self.requested) < 1.0e-4,
             direct: self.direct,
@@ -1019,10 +1045,14 @@ pub fn debug_snapshot(id: i32) -> serde_json::Value {
     serde_json::json!({
         "mode": if request.swim { "swim" } else { "flight" },
         "target": request.target,
-        "route": request.route.as_ref().map(|r| r.points.iter().take(512).copied().collect::<Vec<_>>()),
+        "route": request.route.as_ref().map(Route::debug_points),
+        "next": request.route.as_ref().map(|r| r.history.len()),
+        "endpoint": request.route.as_ref().and_then(|r| r.points.back().or_else(|| r.history.back()).copied()),
         "reached": request.route.as_ref().map(|r| r.reached),
-        "open": request.search.as_ref().map(|s| s.open.iter().take(512).map(|n| center(n.key)).collect::<Vec<_>>()),
-        "closed": request.search.as_ref().map(|s| s.closed.iter().take(512).copied().map(center).collect::<Vec<_>>()),
+        "open": request.search.as_ref().map(|s| s.open.iter().take(192).map(|n| center(n.key)).collect::<Vec<_>>()),
+        "closed": request.search.as_ref().map(|s| s.closed.iter().take(384).copied().map(center).collect::<Vec<_>>()),
+        "candidates": request.search.as_ref().map(|s| s.clear_nodes.keys().take(192).copied().map(center).collect::<Vec<_>>()),
+        "start": request.search.as_ref().map(|s| s.origin),
         "visited": request.search.as_ref().map(|s| s.visited),
         "searching": request.search.is_some(),
         "best": request.search.as_ref().map(|s| center(s.best)),
@@ -1379,7 +1409,7 @@ fn route_waypoint(
     }
     if swarm && !route.points.is_empty() {
         return (
-            swarm_lookahead(&mut route.points, at, |point| {
+            swarm_lookahead(&mut route.points, &mut route.history, at, |point| {
                 swarm_motion_clear(world, mob, body, at, offset(point, at))
             }),
             false,
@@ -1420,6 +1450,7 @@ fn route_waypoint(
     {
         if let Some(point) = route.points.pop_front() {
             route.anchor = point;
+            remember_path_node(&mut route.history, point);
         }
     }
     (
@@ -1653,6 +1684,7 @@ mod tests {
     fn partial_route_extends_within_sixteen_blocks_and_requires_useful_progress() {
         let route = Route {
             anchor: [0.0; 3],
+            history: VecDeque::new(),
             points: VecDeque::from([[10.0, 0.0, 0.0], [20.0, 0.0, 0.0]]),
             reached: false,
             direct: false,
@@ -1705,6 +1737,7 @@ mod tests {
     fn swim_lookahead_recovers_displacement_without_skipping_obstruction() {
         let mut route = Route {
             anchor: [0.0; 3],
+            history: VecDeque::new(),
             points: VecDeque::from([
                 [2.0, 0.0, 0.0],
                 [4.0, 0.0, 0.0],
@@ -1874,23 +1907,47 @@ mod tests {
             [5.0, 0.0, 0.0],
         ];
         let mut route = VecDeque::from(points);
+        let mut history = VecDeque::new();
         assert_eq!(
-            swarm_lookahead(&mut route, [0.0; 3], |p| p[0] != 3.0),
+            swarm_lookahead(&mut route, &mut history, [0.0; 3], |p| p[0] != 3.0),
             Some(points[1])
         );
         assert_eq!(route.front(), Some(&points[1]));
         assert_eq!(
-            swarm_lookahead(&mut route, [0.0; 3], |_| true),
+            swarm_lookahead(&mut route, &mut history, [0.0; 3], |_| true),
             Some(points[2])
         );
-        assert_eq!(swarm_lookahead(&mut route, [0.0; 3], |_| false), None);
+        assert_eq!(
+            swarm_lookahead(&mut route, &mut history, [0.0; 3], |_| false),
+            None
+        );
+        assert_eq!(history, VecDeque::from([points[0], points[1]]));
         let mut last = VecDeque::from([[1.0, 0.0, 0.0]]);
         assert_eq!(
-            swarm_lookahead(&mut last, [0.0; 3], |_| true),
+            swarm_lookahead(&mut last, &mut history, [0.0; 3], |_| true),
             Some(points[0])
         );
     }
     use super::*;
+
+    #[test]
+    fn debug_path_keeps_only_the_last_32_consumed_nodes_and_caps_the_slice() {
+        let mut route = Route {
+            points: (40..600).map(|n| [f64::from(n), 0., 0.]).collect(),
+            history: VecDeque::new(),
+            anchor: [0.; 3],
+            reached: true,
+            direct: false,
+        };
+        for n in 0..40 {
+            remember_path_node(&mut route.history, [f64::from(n), 0., 0.]);
+        }
+        let points = route.debug_points();
+        assert_eq!(route.history.len(), 32);
+        assert_eq!(points.len(), 512);
+        assert_eq!(points[0], [8., 0., 0.]);
+        assert_eq!(points[32], [40., 0., 0.]);
+    }
 
     #[test]
     fn eight_dragon_tick_cost() {

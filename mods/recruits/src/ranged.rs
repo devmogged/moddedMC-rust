@@ -7,7 +7,7 @@ use std::{
 
 use moddedmc_api::{
     Pos,
-    content::{ContentEvent, World},
+    content::{ContentEvent, Difficulty, World},
     entities::Entity,
     mobs::ProjectileStep,
 };
@@ -27,7 +27,7 @@ struct Shot {
     shooter: i32,
     owner: [u8; 16],
     velocity: [f64; 3],
-    damage: f32,
+    base_damage: f64,
     age: u8,
 }
 
@@ -38,34 +38,138 @@ fn flights() -> &'static Mutex<Flights> {
     FLIGHTS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-pub(crate) fn interval(class: Class) -> u64 {
-    // The source crossbow reload and aim stages each take 40 ticks.
-    if class == Class::Crossbowman { 80 } else { 20 }
+pub(crate) const STOP_RANGE: f64 = 5.;
+// RecruitRangedBowAttackGoal.java:109-125 and RecruitRangedCrossbowAttackGoal.java:95-111.
+pub(crate) const FAR_SQUARED: f64 = 3500.;
+pub(crate) const ABANDON_SQUARED: f64 = 4500.;
+
+pub(crate) fn interval(class: Class, distance: f64) -> u64 {
+    // CrossbowWeapon.java:44-46; RecruitRangedCrossbowAttackGoal.java:180-200.
+    // BowmanEntity.java:92; RecruitRangedBowAttackGoal.java:145-155;
+    // NomadAttackAI.java:126-137: draw for 20 ticks plus distance-dependent delay.
+    if class == Class::Crossbowman {
+        80
+    } else {
+        20 + (10. + distance / 44. * 10.).floor() as u64
+    }
 }
 
-fn aim(class: Class, from: [f64; 3], to: [f64; 3]) -> Option<[f64; 3]> {
+fn height_factor(class: Class, distance: f64) -> f64 {
+    // IRangedRecruit.java:12-67; ascending thresholds, evaluated from the highest.
+    let factors: &[(f64, f64)] = if class == Class::Crossbowman {
+        &[
+            (2500., 0.3),
+            (2000., 0.25),
+            (1750., 0.2),
+            (1500., 0.15),
+            (1250., 0.125),
+            (1000., 0.1),
+            (750., 0.05),
+            (500., 0.025),
+        ]
+    } else {
+        &[
+            (2000., 1.15),
+            (1750., 1.05),
+            (1500., 0.6),
+            (1250., 0.5),
+            (1000., 0.4),
+            (750., 0.3),
+            (500., 0.2),
+        ]
+    };
+    factors
+        .iter()
+        .find(|(threshold, _)| distance >= *threshold)
+        .map_or(0., |(_, factor)| *factor)
+}
+
+fn launch_speed(class: Class, distance: f64) -> f64 {
+    // BowmanEntity.java:180 and IRangedRecruit.java:74-93; CrossbowWeapon.java:90.
+    if class == Class::Crossbowman {
+        return 2.25;
+    }
+    let modifier = [
+        (4000., 0.09),
+        (3750., 0.075),
+        (3500., 0.055),
+        (3000., 0.030),
+        (2500., 0.010),
+    ]
+    .into_iter()
+    .find(|(threshold, _)| distance > *threshold)
+    .map_or(0., |(_, factor)| factor);
+    1.90 * (1. + modifier)
+}
+
+fn accuracy(morale: u8) -> f64 {
+    // BowmanEntity.java:181-183 and CrossbowWeapon.java:91-100.
+    f64::from((6. - 0.1_f32 * f32::from(morale)).max(0.))
+}
+
+// Small per-shot generator: independent samples for the source's integer elevation
+// jitter and vanilla triangular direction noise, without a new crate dependency.
+fn sample(seed: &mut u64) -> f64 {
+    *seed = seed.wrapping_add(0x9e3779b97f4a7c15);
+    let mut z = *seed;
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+    ((z ^ (z >> 31)) >> 11) as f64 / (1_u64 << 53) as f64
+}
+
+// BowmanEntity.java:163-166,199-201; NomadEntity.java:113-115;
+// CrossbowWeapon.java:58-60. Full draw supplies power 1 to getMobArrow.
+// Vanilla mob-arrow base and impact rounding follow Pumpkin's abstract arrow.
+fn base_damage(class: Class, difficulty: Difficulty, ammo_power: u32, seed: &mut u64) -> f64 {
+    let difficulty = match difficulty {
+        Difficulty::Peaceful => 0.,
+        Difficulty::Easy => 1.,
+        Difficulty::Normal => 2.,
+        Difficulty::Hard => 3.,
+    };
+    let vanilla = 2. + difficulty * 0.11 + 0.57425 * (sample(seed) - sample(seed));
+    vanilla
+        + match class {
+            Class::Crossbowman => 0.,
+            Class::Nomad => f64::from(ammo_power) * 0.5 + 0.5 + 1.3,
+            _ => f64::from(ammo_power) * 0.5 + 0.5 + 1.,
+        }
+}
+
+fn impact_damage(base: f64, velocity: [f64; 3]) -> f32 {
+    let speed = velocity.iter().map(|v| v * v).sum::<f64>().sqrt();
+    (speed * base).clamp(0., f64::from(i32::MAX)).ceil() as f32
+}
+
+fn aim(
+    class: Class,
+    from: [f64; 3],
+    to: [f64; 3],
+    distance: f64,
+    height: f64,
+    morale: u8,
+    seed: &mut u64,
+) -> Option<[f64; 3]> {
     let mut d = std::array::from_fn::<_, 3, _>(|i| to[i] - from[i]);
     let horizontal = d[0].hypot(d[2]);
-    let distance = d.iter().map(|x| x * x).sum::<f64>();
-    // Source BowmanEntity and CrossbowWeapon use 47 and 85 for the
-    // squared-distance elevation term, respectively.
-    let (divisor, force) = if class == Class::Crossbowman {
-        (85., 2.25)
+    // BowmanEntity.java:171-183; CrossbowWeapon.java:82-100;
+    // IRangedRecruit.java:69-72 samples nextInt(-4, 4), upper bound exclusive.
+    let divisor = if class == Class::Crossbowman {
+        85.
     } else {
-        (47., 1.90)
+        47.
     };
-    d[1] += horizontal * distance / divisor / 100.;
+    let jitter = (sample(seed) * 8.).floor() - 4.;
+    d[1] +=
+        horizontal * (distance / divisor - jitter + height * height_factor(class, distance)) / 100.;
     let len = d.iter().map(|x| x * x).sum::<f64>().sqrt();
-    (len.is_finite() && len > 0.).then(|| d.map(|x| x * force / len))
+    let force = launch_speed(class, distance);
+    let spread = 0.0172275 * accuracy(morale);
+    (len.is_finite() && len > 0.)
+        .then(|| d.map(|x| (x / len + spread * (sample(seed) - sample(seed))) * force))
 }
 
-pub(crate) fn fire(
-    world: World<'_>,
-    shooter: Entity<'_>,
-    target: i32,
-    state: &Recruit,
-    damage: f32,
-) {
+pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &Recruit) {
     let (Some(mobs), Some(entities), Some(dimension), Some(owner), Some(view)) = (
         MOBS.get(),
         ENTITIES.get(),
@@ -77,18 +181,54 @@ pub(crate) fn fire(
     };
     let mut from = view.position;
     from[1] += shooter.eye_height().unwrap_or(1.62) - 0.1;
-    let Some(to) = entities
+    let Some((to, feet)) = entities
         .with_entity(world, target, |enemy| {
             let mut to = enemy.view()?.position;
-            // Aim within the hitbox instead of above it.
-            to[1] += enemy.eye_height().unwrap_or(1.62) * 0.85;
-            Some(to)
+            let feet = to;
+            to[1] += enemy.eye_height().unwrap_or(1.62);
+            Some((to, feet))
         })
         .flatten()
     else {
         return;
     };
-    let Some(velocity) = aim(state.class, from, to) else {
+    let origin = view.position;
+    // CrossbowWeapon receives the target eye coordinates; Bowman measures feet.
+    let reference = if state.class == Class::Crossbowman {
+        to
+    } else {
+        feet
+    };
+    let distance = origin
+        .iter()
+        .zip(reference)
+        .map(|(a, b)| (a - b).powi(2))
+        .sum();
+    let mut seed =
+        moddedmc_api::tick_count().wrapping_mul(0x9e3779b97f4a7c15) ^ shooter.id() as u64;
+    let Some(difficulty) = world.difficulty() else {
+        return;
+    };
+    let mut next = state.clone();
+    let infinity = state.equipment[0]
+        .as_deref()
+        .is_some_and(|stack| enchantment_level(stack, "minecraft:infinity") > 0);
+    let Some(consumed) = next.debit_arrow(crate::config::require_arrows(), infinity) else {
+        return;
+    };
+    let Some(worn) = crate::units::wear_main_hand(&mut next) else {
+        return;
+    };
+    let base_damage = base_damage(state.class, difficulty, 0, &mut seed);
+    let Some(velocity) = aim(
+        state.class,
+        from,
+        to,
+        distance,
+        reference[1] - origin[1],
+        state.morale,
+        &mut seed,
+    ) else {
         return;
     };
     let Some(id) =
@@ -96,6 +236,10 @@ pub(crate) fn fire(
     else {
         return;
     };
+    if (consumed || worn) && !mobs.set_state(shooter, &next.encode()) {
+        let _ = entities.with_entity(world, id, |arrow| arrow.discard());
+        return;
+    }
     flights()
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -106,9 +250,33 @@ pub(crate) fn fire(
             shooter: shooter.id(),
             owner,
             velocity,
-            damage,
+            base_damage,
             age: 0,
         });
+}
+
+fn enchantment_level(stack: &[u8], id: &str) -> u32 {
+    use fastnbt::Value;
+    let Ok(Value::Compound(root)) = fastnbt::from_bytes::<Value>(stack) else {
+        return 0;
+    };
+    let Some(Value::Compound(components)) = root.get("components") else {
+        return 0;
+    };
+    let Some(Value::Compound(enchantments)) = components.get("minecraft:enchantments") else {
+        return 0;
+    };
+    let levels = match enchantments.get("levels") {
+        Some(Value::Compound(levels)) => levels,
+        Some(_) => return 0,
+        None => enchantments,
+    };
+    match levels.get(id) {
+        Some(Value::Byte(value)) => u32::try_from(*value).unwrap_or(0),
+        Some(Value::Short(value)) => u32::try_from(*value).unwrap_or(0),
+        Some(Value::Int(value)) => u32::try_from(*value).unwrap_or(0),
+        _ => 0,
+    }
 }
 
 fn advance_velocity(mut v: [f64; 3]) -> [f64; 3] {
@@ -179,7 +347,7 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                                     arrow,
                                     shooter,
                                     "minecraft:arrow",
-                                    shot.damage * multiplier,
+                                    impact_damage(shot.base_damage, shot.velocity) * multiplier,
                                 ) == Some(true)
                                     && enemy.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
                             })
@@ -206,19 +374,56 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
 }
 
 #[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
 
     #[test]
     fn source_launch_speed_and_elevation_differ_by_weapon() {
-        let bow = aim(Class::Bowman, [0.; 3], [12., 0., 0.]).unwrap();
-        let crossbow = aim(Class::Crossbowman, [0.; 3], [12., 0., 0.]).unwrap();
+        let bow = aim(Class::Bowman, [0.; 3], [12., 0., 0.], 144., 0., 100, &mut 0).unwrap();
+        let crossbow = aim(
+            Class::Crossbowman,
+            [0.; 3],
+            [12., 0., 0.],
+            144.,
+            0.,
+            100,
+            &mut 0,
+        )
+        .unwrap();
         assert!((bow[0].hypot(bow[1]) - 1.90).abs() < 1e-9);
         assert!((crossbow[0].hypot(crossbow[1]) - 2.25).abs() < 1e-9);
-        assert!(bow[1] > crossbow[1] && crossbow[1] > 0.);
-        assert!(aim(Class::Bowman, [0.; 3], [0.; 3]).is_none());
-        assert_eq!(interval(Class::Crossbowman), 80);
-        assert_eq!(interval(Class::Bowman), 20);
+        // Seed zero samples jitter +3: at 12 blocks the crossbow angle is
+        // slightly negative, while the bow angle is slightly positive.
+        assert!((bow[1] / bow[0] - (144. / 47. - 3.) / 100.).abs() < 1e-9);
+        assert!((crossbow[1] / crossbow[0] - (144. / 85. - 3.) / 100.).abs() < 1e-9);
+        assert!(aim(Class::Bowman, [0.; 3], [0.; 3], 0., 0., 100, &mut 0).is_none());
+        assert_eq!(interval(Class::Crossbowman, 44.), 80);
+        assert_eq!(interval(Class::Bowman, 44.), 40);
+        assert_eq!(interval(Class::Nomad, 22.), 35);
+        assert_eq!(accuracy(0), 6.);
+        assert_eq!(accuracy(60), 0.);
+        assert_eq!(height_factor(Class::Bowman, 2000.), 1.15);
+        assert_eq!(height_factor(Class::Crossbowman, 2500.), 0.3);
+        assert_eq!(launch_speed(Class::Bowman, 2500.), 1.9);
+        assert!((launch_speed(Class::Nomad, 4001.) - 2.071).abs() < 1e-9);
+    }
+
+    #[test]
+    fn source_damage_uses_ammunition_power_class_and_impact_speed() {
+        let crossbow = base_damage(Class::Crossbowman, Difficulty::Normal, 0, &mut 0);
+        let bow = base_damage(Class::Bowman, Difficulty::Normal, 0, &mut 0);
+        let nomad = base_damage(Class::Nomad, Difficulty::Normal, 0, &mut 0);
+        assert!((bow - crossbow - 1.5).abs() < 1e-9);
+        assert!((nomad - crossbow - 1.8).abs() < 1e-9);
+        assert!(
+            (base_damage(Class::Bowman, Difficulty::Normal, 3, &mut 0) - bow - 1.5).abs() < 1e-9
+        );
+        assert!(
+            (base_damage(Class::Bowman, Difficulty::Hard, 0, &mut 0) - bow - 0.11).abs() < 1e-9
+        );
+        assert_eq!(impact_damage(3.5, [1.9, 0., 0.]), 7.);
+        assert_eq!(impact_damage(3.5, [1., 0., 0.]), 4.);
     }
 
     #[test]

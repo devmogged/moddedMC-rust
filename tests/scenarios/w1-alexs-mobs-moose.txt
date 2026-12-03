@@ -1,0 +1,32 @@
+# Moose release identity, egg debit, health, and wolf damage amplification.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+cmd fill 1021 104 1021 1030 104 1030 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1021 105 1021 1030 110 1030 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd gamemode survival tester
+cmd tick freeze
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_moose
+await-cmd 10 following entity data: "alexsmobs:spawn_egg_moose" && data get entity tester Inventory[{Slot:0b}].id
+bot use 1024 104 1026 up
+await-cmd 10 following entity data: "alexsmobs:moose" && data get entity @e[type=minecraft:cow,nbt={data:{moddedmc:{mob:"alexsmobs:moose"}}},x=1024.5,y=105,z=1026.5,distance=..1,limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:cow,nbt={data:{moddedmc:{mob:"alexsmobs:moose"}}},x=1024.5,y=105,z=1026.5,distance=..1,limit=1] add moose_fixture
+await 5 Added tag
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36
+await-cmd 5 following entity data: 55f$ && data get entity @e[tag=moose_fixture,limit=1] Health
+cmd summon minecraft:wolf 1028 105 1028
+await 5 Summoned
+cmd damage @e[tag=moose_fixture,limit=1] 2 minecraft:mob_attack by @e[type=minecraft:wolf,x=1028,y=105,z=1028,distance=..1,limit=1]
+await-cmd 5 following entity data: 46f$ && data get entity @e[tag=moose_fixture,limit=1] Health
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

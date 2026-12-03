@@ -3433,8 +3433,18 @@ fn bulldoze_uses_animated_head_and_unclamped_java_samples() {
 }
 
 pub(crate) fn rescue_blocked(mob: Entity<'_>) -> bool {
+    rescue_state(mob).0
+}
+
+pub(crate) fn rescue_state(mob: Entity<'_>) -> (bool, bool) {
     let s = State::load(mob);
-    s.attack.is_some() || now() < s.flex_until || now() < s.locked_until
+    let blocked = s.attack.is_some()
+        || now() < s.flex_until
+        || now() < s.locked_until
+        || s.skyfall_wait_landing
+        || s.skyfall_transition
+        || s.skyfall_idle_until.is_some();
+    (blocked, air::active(mob))
 }
 
 /// Mounted movement state used by taming's shared rider goal.

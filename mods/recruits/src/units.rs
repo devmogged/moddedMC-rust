@@ -12,6 +12,7 @@ use moddedmc_api::{
     interaction::{BlockUseResult, UseBlock, UseMob, UseResult},
     mobs::{self, MobStorage},
     stacks::{self, ItemStacks},
+    tags::{self, Tags},
 };
 
 use crate::{
@@ -131,11 +132,80 @@ type Nbt = HashMap<String, Value>;
 
 static STORAGE: OnceLock<MobStorage> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
+static TAGS: OnceLock<Tags> = OnceLock::new();
 
 pub fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     let _ = STORAGE.set(mobs::require_storage()?);
-    let _ = STACKS.set(stacks::require()?);
+    let stacks = stacks::require()?;
+    stacks.require_damage()?;
+    let _ = STACKS.set(stacks);
+    let _ = TAGS.set(tags::require()?);
     Ok(())
+}
+
+// The host applies vanilla durability and Unbreaking to the complete stack.
+// Empty returned bytes mean breakage; a failed or oversized result must not
+// erase the player's equipment.
+fn wear_slot(
+    slot: &mut Option<Vec<u8>>,
+    damage: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
+) -> Option<bool> {
+    let Some(before) = slot.as_deref() else {
+        return Some(false);
+    };
+    let after = damage(before)?;
+    if after.len() > 512 {
+        return None;
+    }
+    if after == before {
+        return Some(false);
+    }
+    *slot = (!after.is_empty()).then_some(after);
+    Some(true)
+}
+
+// AbstractRecruitEntity.java:1747-1760; BowmanEntity.java:195;
+// CrossbowWeapon.java:159. One durability point per attack.
+pub(crate) fn wear_main_hand(state: &mut Recruit) -> Option<bool> {
+    let stacks = STACKS.get()?;
+    wear_slot(&mut state.equipment[0], |bytes| stacks.damage(bytes, 1))
+}
+
+// AbstractRecruitEntity.java:1685-1744 overrides the vanilla amount with one
+// durability point for each armor piece, regardless of damage magnitude.
+pub(crate) fn wear_armor(
+    _world: World<'_>,
+    mob: Entity<'_>,
+    damage_type: &str,
+    amount: f32,
+    _health_damage: f32,
+    _absorbed_damage: f32,
+) {
+    let (Some(tags), Some(stacks), Some(mut state)) = (TAGS.get(), STACKS.get(), ai::state(mob))
+    else {
+        return;
+    };
+    if amount <= 0. || tags.contains("damage_type", "minecraft:bypasses_armor", damage_type) {
+        return;
+    }
+    let mut changed = false;
+    for (index, tag) in ["foot_armor", "leg_armor", "chest_armor", "head_armor"]
+        .into_iter()
+        .enumerate()
+    {
+        let slot = &mut state.equipment[index + 2];
+        if !slot
+            .as_deref()
+            .and_then(item_id)
+            .is_some_and(|id| tags.contains("item", &format!("minecraft:{tag}"), &id))
+        {
+            continue;
+        }
+        changed |= wear_slot(slot, |bytes| stacks.damage(bytes, 1)).unwrap_or(false);
+    }
+    if changed && write_state(mob, &state) {
+        let _ = sync_equipment_attributes(mob, &state);
+    }
 }
 
 fn notify(player: Option<Entity<'_>>, message: &str) {
@@ -388,7 +458,12 @@ fn disband(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     if mob.discard() {
         ai::clear(mob.id());
         if let Some(stacks) = STACKS.get() {
-            for item in state.equipment.iter().flatten() {
+            for item in state
+                .equipment
+                .iter()
+                .flatten()
+                .chain(state.arrow_stack().iter())
+            {
                 if stacks
                     .spawn(world, position, [0., 0.18, 0.], item)
                     .is_none()
@@ -649,6 +724,38 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         return UseResult::Success;
     }
 
+    // Stock-client inventory substitute: only accept plain arrows, never
+    // silently strip effects or custom components from tipped/modified stacks.
+    if crate::config::require_arrows()
+        && matches!(
+            state.class,
+            Class::Bowman | Class::Crossbowman | Class::Nomad
+        )
+        && held.as_deref() == Some("minecraft:arrow")
+        && let Some(bytes) = ctx.stack.read()
+        && let Ok(fields) = fastnbt::from_bytes::<Nbt>(&bytes)
+        && fields.get("components").is_none_or(
+            |value| matches!(value, Value::Compound(components) if components.is_empty()),
+        )
+    {
+        let accepted = state.add_arrows(ctx.stack.count());
+        if accepted == 0 {
+            notify(Some(player), "Recruit arrow reserve is full");
+            return UseResult::Success;
+        }
+        if !write_state(mob, &state) {
+            return UseResult::Fail;
+        }
+        if !ctx.creative {
+            ctx.stack.shrink(accepted);
+        }
+        notify(
+            Some(player),
+            &format!("Recruit has {} arrows", state.arrows),
+        );
+        return UseResult::Success;
+    }
+
     if let Some(bytes) = ctx.stack.read()
         && let Some(id) = item_id(&bytes)
         && equipment_slot(&id, &bytes).is_some()
@@ -776,7 +883,12 @@ pub fn died(world: World<'_>, mob: Entity<'_>) {
     };
     let Some(origin) = state.original_villager.as_deref() else {
         if let (Some(stacks), Some(view)) = (STACKS.get(), mob.view()) {
-            for item in state.equipment.iter().flatten() {
+            for item in state
+                .equipment
+                .iter()
+                .flatten()
+                .chain(state.arrow_stack().iter())
+            {
                 let _ = stacks.spawn(world, view.position, [0., 0.18, 0.], item);
             }
         }
@@ -811,7 +923,12 @@ pub fn died(world: World<'_>, mob: Entity<'_>) {
             }
         }
     }
-    for item in state.equipment.iter().flatten() {
+    for item in state
+        .equipment
+        .iter()
+        .flatten()
+        .chain(state.arrow_stack().iter())
+    {
         if stacks
             .spawn(world, view.position, [0., 0.18, 0.], item)
             .is_none()
@@ -824,6 +941,25 @@ pub fn died(world: World<'_>, mob: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wear_preserves_stack_on_failure_and_removes_only_broken_items() {
+        let original = vec![1, 2, 3];
+        let mut slot = Some(original.clone());
+        assert_eq!(wear_slot(&mut slot, |_| None), None);
+        assert_eq!(slot, Some(original.clone()));
+        assert_eq!(wear_slot(&mut slot, |_| Some(vec![0; 513])), None);
+        assert_eq!(slot, Some(original.clone()));
+        assert_eq!(
+            wear_slot(&mut slot, |bytes| Some(bytes.to_vec())),
+            Some(false)
+        );
+        assert_eq!(wear_slot(&mut slot, |_| Some(vec![4, 5])), Some(true));
+        assert_eq!(slot, Some(vec![4, 5]));
+        assert_eq!(wear_slot(&mut slot, |_| Some(Vec::new())), Some(true));
+        assert_eq!(slot, None);
+        assert_eq!(wear_slot(&mut slot, |_| panic!("empty slot")), Some(false));
+    }
     use crate::model::CLASSES;
 
     fn item(id: &str, count: i32) -> Vec<u8> {

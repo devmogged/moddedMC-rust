@@ -516,7 +516,8 @@ mod layout {
         assert_eq!(offset_of!(EnchantmentsV1, size), 0);
         assert_eq!(offset_of!(EnchantmentsV1, snapshot), 8);
         assert_eq!(offset_of!(EnchantmentsV1, item_enchantability), 16);
-        assert_eq!(size_of::<EnchantmentsV1>(), 24);
+        assert_eq!(offset_of!(EnchantmentsV1, add_enchantment_support), 24);
+        assert_eq!(size_of::<EnchantmentsV1>(), 32);
         assert_eq!(offset_of!(EnchantmentMetadata, flags), 32);
         assert_eq!(size_of::<EnchantmentMetadata>(), 36);
 
@@ -4163,6 +4164,8 @@ pub struct EnchantmentsV1 {
     pub snapshot: unsafe extern "C" fn(Str, *mut c_void, EnchantmentVisit) -> bool,
     /// Default item enchantability: zero for a known non-enchantable item, -1 for unknown.
     pub item_enchantability: unsafe extern "C" fn(Str) -> i32,
+    /// During registration, add supported (and optionally primary) admission for an owned item.
+    pub add_enchantment_support: unsafe extern "C" fn(Reg, Str, Str, bool) -> i32,
 }
 
 /// Vanilla tags merged with every loaded datapack's, by id string so content mods' blocks and

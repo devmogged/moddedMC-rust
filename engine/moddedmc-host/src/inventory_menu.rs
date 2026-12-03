@@ -873,6 +873,7 @@ mod registration_tests {
             crafting_finishers: Vec::new(),
             custom_effects: Vec::new(),
             trade_compost: crate::trade_compost::Registration::default(),
+            enchantment_support: Vec::new(),
         };
         let reg = (&raw mut staging).cast();
         let mut legacy_id = 0;
