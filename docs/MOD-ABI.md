@@ -2042,6 +2042,24 @@ proposal and entity identity, compares the expected extracted stack, and
 commits against the captured entity snapshot before updating the arm. The
 service does not guarantee crash atomicity between independently saved blocks.
 
+### Create stationary direct output providers
+
+`create:stationary_item_output` v1 accepts exact state selectors and pure
+extraction callbacks with the same signature and sink keys as
+`create:arm_io` extraction. No arm registration or kinetic RPM is required.
+The owner calls the tracking function with the incarnation from its live
+snapshot for output candidates, and removes candidates when no longer
+eligible or unloaded. Create independently verifies the state and
+incarnation before transferring.
+Create validates the complete entity
+replacement and one-item stack, simulates the route, reserves the source
+snapshot and commits to the chosen destination. If the destination rejects
+the transfer, Create attempts to restore the reserved snapshot. A pulling
+belt funnel immediately above takes priority even when blocked; otherwise
+the four horizontal direct-input neighbors are tried in north, east, south,
+west order. No item is ejected into open air. Declared states support belt
+funnels. Cross-block crash atomicity is not guaranteed.
+
 ### Create scroll value setting providers
 
 `create:value_settings` v1 lets an owner register one scroll setting per block
