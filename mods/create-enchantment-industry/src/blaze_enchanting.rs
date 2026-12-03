@@ -206,9 +206,10 @@ pub(super) fn automation_extract(data: &mut Tag) -> Option<Tag> {
 }
 
 pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
-    if !crate::blaze_fuel::is_state(event.previous)
-        || crate::blaze_fuel::is_forger(event.previous)
-        || (crate::blaze_fuel::is_state(event.state) && !crate::blaze_fuel::is_forger(event.state))
+    let previous = crate::blaze_fuel::kind(event.previous).map(|(machine, _, _)| machine);
+    if previous.is_none()
+        || previous == Some(crate::blaze_automation::Machine::Forger)
+        || crate::blaze_fuel::kind(event.state).map(|(machine, _, _)| machine) == previous
         || matches!(
             event.reason,
             content::UNLOADED | content::MOVED_STATE_CHANGED

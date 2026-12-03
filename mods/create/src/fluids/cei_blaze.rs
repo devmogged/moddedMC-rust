@@ -13,9 +13,10 @@ use super::{
     tank::TankInventory,
 };
 
-const IDS: [&str; 2] = [
+const IDS: [&str; 3] = [
     "create_enchantment_industry:blaze_enchanter",
     "create_enchantment_industry:blaze_forger",
+    "create_enchantment_industry:classic_blaze_enchanter",
 ];
 const XP: &str = "create_enchantment_industry:experience";
 const CAPACITY: u32 = 4000;

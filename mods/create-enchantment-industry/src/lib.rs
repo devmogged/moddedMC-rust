@@ -2,6 +2,7 @@ pub mod blaze_automation;
 mod blaze_enchanting;
 mod blaze_forger;
 mod blaze_fuel;
+mod classic_enchanting;
 mod content;
 mod disenchant;
 mod drain_processing;
