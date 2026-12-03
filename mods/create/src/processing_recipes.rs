@@ -143,6 +143,7 @@ struct RawRecipe {
     result: Option<ResultStack>,
     #[serde(default, rename = "processing_time")]
     duration: i32,
+    #[serde(alias = "heatRequirement")]
     heat_requirement: Option<String>,
     #[serde(default)]
     keep_held_item: bool,
@@ -1001,6 +1002,11 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(raw.heat_requirement.as_deref(), Some("frozen"));
+        let press: RawRecipe = serde_json::from_str(include_str!(
+            "../../create-more-recipes/resources/data/cmr/recipe/mixing/smithing_press.json"
+        ))
+        .unwrap();
+        assert_eq!(press.heat_requirement.as_deref(), Some("frozen"));
         assert_eq!(
             parse_fluid_ingredient(&raw.ingredients[1], |_| None),
             Some((HashSet::from(["minecraft:water".into()]), 1000))
