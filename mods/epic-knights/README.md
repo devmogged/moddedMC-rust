@@ -105,6 +105,10 @@ coordinator owns packaging and live scenario execution.
   icon also requires client effect registry synchronization.
   Lances use right-click raised/lowered state, mounted forward speed and mass
   for charge damage, impact motion, dismount and attack-period cooldowns.
+  A successful charge immediately raises the surviving lance, before a player
+  can switch slots; the inventory tick also raises a selected lance during
+  cooldown (LanceItem.java:164-168,218-223). Guarded edits preserve impact wear
+  and other stack data.
   A direct player strike substitutes for the source's automatic collision
   packet and five-tick click window (the host has no lance collision or
   attack-click timing hook for this mechanic); a qualifying direct strike
