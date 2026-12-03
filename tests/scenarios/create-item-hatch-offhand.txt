@@ -29,7 +29,7 @@ cmd item replace entity tester weapon.offhand with minecraft:gold_ingot 7
 wait 0.5
 bot use 3000 100 3004 south off 0.5 0.8 0.2
 await-cmd 5 following block data: 64$ && data get block 3000 100 3003 Items[{Slot:0b}].count
-await-cmd 5 following entity data: 8$ && data get entity tester equipment.mainhand.count
+await-cmd 5 following entity data: 8$ && data get entity tester Inventory[{Slot:0b}].count
 await-cmd 5 following entity data: 7$ && data get entity tester equipment.offhand.count
 await-cmd 5 following block data: 41$ && data get block 3000 100 3003 Items[{Slot:0b}].components."minecraft:custom_data".Marker
 stop
@@ -37,7 +37,7 @@ start
 botstart tester
 wait 4
 await-cmd 5 following block data: 64$ && data get block 3000 100 3003 Items[{Slot:0b}].count
-await-cmd 5 following entity data: 8$ && data get entity tester equipment.mainhand.count
+await-cmd 5 following entity data: 8$ && data get entity tester Inventory[{Slot:0b}].count
 await-cmd 5 following entity data: 7$ && data get entity tester equipment.offhand.count
 cmd item replace block 3000 100 3003 container.1 with minecraft:air
 bot use 3000 100 3004 south off 0.5 0.8 0.2
