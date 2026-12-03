@@ -53,10 +53,27 @@ pub struct Catalog {
 
 type CatalogFiles = (Vec<u8>, HashMap<String, Bytes>);
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, PartialEq, serde::Serialize)]
 pub struct ModelTint {
     pub kind: u8,
     pub rgb: u32,
+    pub item_rgb: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position_noise: Option<ModelTintPositionNoise>,
+}
+
+#[derive(Clone, PartialEq, serde::Serialize)]
+pub struct ModelTintPositionNoise {
+    pub seed: i64,
+    pub octaves: Vec<i8>,
+    pub position_scale: f32,
+    pub domain_warp: f32,
+    pub vertical_phase: f32,
+    pub hue_scale: f32,
+    pub hue_offset: f32,
+    pub saturation: f32,
+    pub brightness: f32,
+    pub item_fallback: u8,
     pub item_rgb: u32,
 }
 

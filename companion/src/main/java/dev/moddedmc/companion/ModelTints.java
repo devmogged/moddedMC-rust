@@ -9,10 +9,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipFile;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.color.block.BlockTintSource;
 import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.levelgen.synth.SimplexNoise;
+import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import org.slf4j.LoggerFactory;
@@ -23,22 +27,76 @@ final class ModelTints {
     private static final int MAX_BYTES = 1_048_576;
     private static final BlockTintSource WHITE = state -> 0xffffffff;
 
-    record Tint(int kind, int rgb, int itemRgb) implements BlockTintSource {
+    record Tint(int kind, int rgb, int itemRgb, PositionNoise positionNoise) implements BlockTintSource {
         @Override
         public int color(BlockState state) {
+            if (positionNoise != null && positionNoise.itemFallback() == 1) {
+                var client = Minecraft.getInstance();
+                BlockPos hit = client.hitResult instanceof net.minecraft.world.phys.BlockHitResult blockHit
+                        ? blockHit.getBlockPos() : null;
+                BlockPos player = client.player == null ? null : client.player.blockPosition();
+                return 0xff000000 | positionNoise.color(inventoryPosition(hit, player));
+            }
             return 0xff000000 | (kind == 0 ? rgb : itemRgb);
         }
 
         @Override
         public int colorInWorld(BlockState state, BlockAndTintGetter level, BlockPos pos) {
+            if (kind == 4 && pos != null) return 0xff000000 | positionNoise.color(pos);
             if (level == null || pos == null) return color(state);
             return 0xff000000 | switch (kind) {
                 case 1 -> BiomeColors.getAverageGrassColor(level, pos);
                 case 2 -> BiomeColors.getAverageFoliageColor(level, pos);
                 case 3 -> BiomeColors.getAverageWaterColor(level, pos);
+                case 4 -> positionNoise.color(pos);
                 default -> rgb;
             };
         }
+    }
+
+    record PositionNoise(List<SimplexNoise> octaves, List<Integer> octaveLevels, double scale,
+                         double inputFactor, float valueFactor, double warp, double phase,
+                         double hueScale, double hueOffset, float saturation, float brightness,
+                         int itemFallback, int itemRgb) {
+        int color(BlockPos pos) {
+            if (pos == null) return itemRgb;
+            double x = pos.getX() * scale;
+            double y = pos.getY() * scale;
+            double z = pos.getZ() * scale;
+            double xv = x + Math.sin(z) * warp;
+            double zv = z + Math.cos(x) * warp;
+            double yv = y + Math.sin(y + phase) * warp;
+            double value = sampleNoise(xv + yv, zv + yv * 2.0);
+            float hue = (float) (value * hueScale + hueOffset);
+            return java.awt.Color.HSBtoRGB(hue, saturation, brightness) & 0xffffff;
+        }
+
+        private double sampleNoise(double x, double y) {
+            double sum = 0.0;
+            double factor = inputFactor;
+            float amplitude = valueFactor;
+            for (int i = 0; i < octaves.size(); i++) {
+                var noise = octaves.get(i);
+                if (noise != null) sum += noise.get(x * factor, y * factor) * amplitude;
+                factor /= 2.0;
+                amplitude *= 2.0f;
+            }
+            return sum;
+        }
+    }
+
+    private static final class PositionedSimplexNoise extends SimplexNoise {
+        PositionedSimplexNoise(RandomSource random) {
+            super(random);
+        }
+
+        double originSample() {
+            return get(offsetX, offsetY, offsetZ);
+        }
+    }
+
+    static BlockPos inventoryPosition(BlockPos view, BlockPos player) {
+        return view != null ? view : player;
     }
 
     static Map<BlockState, List<BlockTintSource>> load(Path verifiedPack) {
@@ -69,13 +127,82 @@ final class ModelTints {
                 int kind = value.get("kind").getAsBigDecimal().intValueExact();
                 int rgb = value.get("rgb").getAsBigDecimal().intValueExact();
                 int fallback = value.get("item_rgb").getAsBigDecimal().intValueExact();
-                if (index < 0 || index > 255 || kind < 0 || kind > 3 || rgb < 0 || rgb > 0xffffff
+                PositionNoise positionNoise = kind == 4 ? parsePositionNoise(value.getAsJsonObject("position_noise"), fallback) : null;
+                if (index < 0 || index > 255 || kind < 0 || kind > 4 || rgb < 0 || rgb > 0xffffff
                         || fallback < 0 || fallback > 0xffffff) throw new IOException("Invalid model tint");
                 while (sources.size() <= index) sources.add(WHITE);
-                sources.set(index, new Tint(kind, rgb, fallback));
+                sources.set(index, new Tint(kind, rgb, fallback, positionNoise));
             }
             if (!sources.isEmpty()) catalog.put(state, List.copyOf(sources));
         }
         return Map.copyOf(catalog);
+    }
+
+    private static PositionNoise parsePositionNoise(com.google.gson.JsonObject value, int fallbackRgb) throws IOException {
+        if (value == null) throw new IOException("Missing position noise definition");
+        long seed = value.get("seed").getAsLong();
+        var octaveJson = value.getAsJsonArray("octaves");
+        if (octaveJson == null || octaveJson.isEmpty() || octaveJson.size() > 16) throw new IOException("Invalid noise octaves");
+        var octaveLevels = new ArrayList<Integer>();
+        int previous = -13;
+        for (var element : octaveJson) {
+            int octave = element.getAsInt();
+            if (octave < -12 || octave > 12 || octave <= previous) throw new IOException("Invalid noise octave");
+            octaveLevels.add(octave);
+            previous = octave;
+        }
+        double scale = finite(value, "position_scale");
+        double warp = finite(value, "domain_warp");
+        double phase = finite(value, "vertical_phase");
+        double hueScale = finite(value, "hue_scale");
+        double hueOffset = finite(value, "hue_offset");
+        double saturation = finite(value, "saturation");
+        double brightness = finite(value, "brightness");
+        int itemFallback = value.get("item_fallback").getAsInt();
+        if (scale <= 0 || scale > 4 || Math.abs(warp) > 16 || Math.abs(phase) > 100
+                || Math.abs(hueScale) > 4 || Math.abs(hueOffset) > 4 || saturation < 0 || saturation > 1
+                || brightness < 0 || brightness > 1 || (itemFallback != 0 && itemFallback != 1)) {
+            throw new IOException("Invalid position noise parameters");
+        }
+        var random = new LegacyRandomSource(seed);
+        var noiseLevels = buildOctaves(random, octaveLevels);
+        int highest = octaveLevels.get(octaveLevels.size() - 1);
+        int total = highest - octaveLevels.get(0) + 1;
+        return new PositionNoise(noiseLevels, List.copyOf(octaveLevels), scale,
+                Math.scalb(1.0, highest), (float) (1.0 / (Math.scalb(1.0, total) - 1.0)), warp, phase,
+                hueScale, hueOffset, (float) saturation, (float) brightness, itemFallback, fallbackRgb);
+    }
+
+    private static List<SimplexNoise> buildOctaves(RandomSource random, List<Integer> requested) {
+        int lowest = requested.get(0);
+        int highest = requested.get(requested.size() - 1);
+        int count = highest - lowest + 1;
+        var levels = new ArrayList<SimplexNoise>(java.util.Collections.nCopies(count, null));
+        int zeroIndex = highest;
+        var zero = new PositionedSimplexNoise(random);
+        if (highest >= 0 && highest < count && requested.contains(0)) levels.set(highest, zero);
+        for (int i = Math.max(0, zeroIndex + 1); i < count; i++) {
+            if (requested.contains(zeroIndex - i)) levels.set(i, new PositionedSimplexNoise(random));
+            else consumeNoise(random, 262);
+        }
+        if (highest > 0) {
+            long seed = (long) (zero.originSample() * 9.223372036854776E18);
+            var highFrequencyRandom = new LegacyRandomSource(seed);
+            for (int i = zeroIndex - 1; i >= 0; i--) {
+                if (requested.contains(zeroIndex - i)) levels.set(i, new PositionedSimplexNoise(highFrequencyRandom));
+                else consumeNoise(highFrequencyRandom, 262);
+            }
+        }
+        return java.util.Collections.unmodifiableList(levels);
+    }
+
+    private static void consumeNoise(RandomSource random, int count) {
+        random.consumeCount(count);
+    }
+
+    private static double finite(com.google.gson.JsonObject object, String key) throws IOException {
+        double value = object.get(key).getAsDouble();
+        if (!Double.isFinite(value)) throw new IOException("Invalid position noise " + key);
+        return value;
     }
 }
