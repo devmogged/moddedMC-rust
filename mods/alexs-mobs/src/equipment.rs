@@ -15,6 +15,8 @@ use std::collections::HashMap;
 const BOOTS: &str = "alexsmobs:roadrunner_boots";
 const SPEED_ATTRIBUTE: &str = "minecraft:movement_speed";
 const SAND_SPEED_MODIFIER: &str = "alexsmobs:roadrunner_speed_bonus";
+const FRONTIER_CAP: &str = "alexsmobs:frontier_cap";
+const SNEAK_SPEED_MODIFIER: &str = "alexsmobs:frontier_cap_speed_bonus";
 const CARRIER: &str = "minecraft:iron_boots";
 const MARACA: &str = "alexsmobs:maraca";
 const SHELL: &str = "alexsmobs:spiked_turtle_shell";
@@ -353,6 +355,30 @@ fn tick_boots(world: World<'_>, player: Entity<'_>, worn: bool, now: u64) {
     }
 }
 
+// ServerEvents.java:108,637–646: a permanent additive bonus only while
+// the player sneaks with the cap in the head slot. Remove immediately otherwise.
+fn frontier_speed(head: &str, flags: u32) -> Option<f64> {
+    (head == FRONTIER_CAP && flags & entities::ENTITY_SNEAKING != 0).then_some(f64::from(0.1_f32))
+}
+
+fn tick_frontier_cap(player: Entity<'_>, head: &str) {
+    let Ok(modifiers) = mobs::require_attribute_modifiers() else {
+        return;
+    };
+    if let Some(amount) = frontier_speed(head, player.flags()) {
+        modifiers.set(
+            player,
+            SPEED_ATTRIBUTE,
+            SNEAK_SPEED_MODIFIER,
+            amount,
+            AttributeOperation::AddValue,
+            true,
+        );
+    } else {
+        modifiers.remove(player, SPEED_ATTRIBUTE, SNEAK_SPEED_MODIFIER);
+    }
+}
+
 pub fn tick_shells(world: World<'_>, now: u64) {
     let (Ok(entities), Ok(equipment), Ok(effects)) = (
         moddedmc_api::entities::require(),
@@ -367,6 +393,7 @@ pub fn tick_shells(world: World<'_>, now: u64) {
                 return;
             };
             tick_boots(world, player, armor[3] == BOOTS, now);
+            tick_frontier_cap(player, armor[0]);
             tick_rocky(world, player, armor[1] == ROCKY, now as i64);
             if armor[0] == SHELL
                 && player
@@ -679,6 +706,20 @@ fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frontier_cap_bonus_requires_sneaking_and_head_slot() {
+        // ServerEvents.java:108,637–646: additive 0.1F; no removal delay.
+        let sneaking = entities::ENTITY_SNEAKING | entities::ENTITY_ALIVE;
+        assert_eq!(
+            frontier_speed(FRONTIER_CAP, sneaking),
+            Some(f64::from(0.1_f32))
+        );
+        assert_eq!(frontier_speed(FRONTIER_CAP, entities::ENTITY_ALIVE), None);
+        assert_eq!(frontier_speed("minecraft:leather_helmet", sneaking), None);
+        assert_eq!(frontier_speed("", sneaking), None);
+        assert_ne!(SNEAK_SPEED_MODIFIER, SAND_SPEED_MODIFIER);
+    }
 
     #[test]
     fn roadrunner_boots_search_at_most_three_air_blocks() {
