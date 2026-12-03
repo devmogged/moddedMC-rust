@@ -1,4 +1,5 @@
 # CLIENT-CHECKS #270: fixed-camera stone palette model/state/restart subset.
+# Shape assertions use exact generated item-display identities for states projected through empty carriers.
 # Model IDs derive from mods/quark/src/stone_palette.rs and host wall_item.
 # Supply permitted Quark 4.1-489 assets. These fixtures intentionally provision
 # states by console; crafting/stonecutter, mining, placement and visual parity
@@ -108,37 +109,37 @@ client wait_chunks
 client-step 10 wait_ticks {"ticks":10}
 client assert_model {"pos":[-7,150,0],"expected":"quark:block/limestone_bricks"}
 client assert_model {"pos":[-5,150,0],"expected":"quark:block/chiseled_limestone_bricks"}
-cmd execute if block -3 150 0 quark:limestone_pillar[axis=y] run say W8_LIMESTONE_BRICKS_2_INITIAL
-expect W8_LIMESTONE_BRICKS_2_INITIAL
+cmd execute if block -3 150 0 quark:limestone_pillar[axis=y]
+expect ^Test passed
 client assert_model {"pos":[-3,150,0],"expected":"quark:block/limestone_pillar"}
-cmd execute if block -1 150 0 quark:limestone_pillar[axis=x] run say W8_LIMESTONE_BRICKS_3_INITIAL
-expect W8_LIMESTONE_BRICKS_3_INITIAL
+cmd execute if block -1 150 0 quark:limestone_pillar[axis=x]
+expect ^Test passed
 client assert_model {"pos":[-1,150,0],"expected":"quark:block/limestone_pillar"}
-cmd execute if block 1 150 0 quark:limestone_pillar[axis=z] run say W8_LIMESTONE_BRICKS_4_INITIAL
-expect W8_LIMESTONE_BRICKS_4_INITIAL
+cmd execute if block 1 150 0 quark:limestone_pillar[axis=z]
+expect ^Test passed
 client assert_model {"pos":[1,150,0],"expected":"quark:block/limestone_pillar"}
-cmd execute if block 3 150 0 quark:limestone_bricks_slab[type=bottom,waterlogged=false] run say W8_LIMESTONE_BRICKS_5_INITIAL
-expect W8_LIMESTONE_BRICKS_5_INITIAL
-client assert_model {"pos":[3,150,0],"expected":"quark:block/limestone_bricks_slab"}
-cmd execute if block 5 150 0 quark:limestone_bricks_slab[type=top,waterlogged=false] run say W8_LIMESTONE_BRICKS_6_INITIAL
-expect W8_LIMESTONE_BRICKS_6_INITIAL
-client assert_model {"pos":[5,150,0],"expected":"quark:block/limestone_bricks_slab_top"}
-cmd execute if block 7 150 0 quark:limestone_bricks_slab[type=double,waterlogged=false] run say W8_LIMESTONE_BRICKS_7_INITIAL
-expect W8_LIMESTONE_BRICKS_7_INITIAL
+cmd execute if block 3 150 0 quark:limestone_bricks_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[3,150,0],"expected":"quark:moddedmc/display/limestone_bricks_slab/0"}
+cmd execute if block 5 150 0 quark:limestone_bricks_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[5,150,0],"expected":"quark:moddedmc/display/limestone_bricks_slab/2"}
+cmd execute if block 7 150 0 quark:limestone_bricks_slab[type=double,waterlogged=false]
+expect ^Test passed
 client assert_model {"pos":[7,150,0],"expected":"quark:block/limestone_bricks"}
 client screenshot {"name":"limestone-bricks-initial","hide_hud":true}
 
 client camera {"pos":[0.5,150,3.5],"yaw":0,"pitch":7.5}
 client wait_chunks
 client-step 10 wait_ticks {"ticks":10}
-cmd execute if block -7 150 12 quark:limestone_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] run say W8_LIMESTONE_SHAPES_0_INITIAL
-expect W8_LIMESTONE_SHAPES_0_INITIAL
-client assert_model {"pos":[-7,150,12],"expected":"quark:block/limestone_bricks_stairs"}
-cmd execute if block -5 150 12 quark:limestone_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true] run say W8_LIMESTONE_SHAPES_1_INITIAL
-expect W8_LIMESTONE_SHAPES_1_INITIAL
-client assert_model {"pos":[-5,150,12],"expected":"quark:block/limestone_bricks_stairs"}
-cmd execute if block -3 150 12 quark:limestone_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low] run say W8_LIMESTONE_SHAPES_2_INITIAL
-expect W8_LIMESTONE_SHAPES_2_INITIAL
+cmd execute if block -7 150 12 quark:limestone_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-7,150,12],"expected":"quark:moddedmc/display/limestone_bricks_stairs/0"}
+cmd execute if block -5 150 12 quark:limestone_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[-5,150,12],"expected":"quark:moddedmc/display/limestone_bricks_stairs/31"}
+cmd execute if block -3 150 12 quark:limestone_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
 client assert_model {"pos":[-3,150,12],"expected":"quark:moddedmc/wall/limestone_bricks_wall"}
 client assert_model {"pos":[-1,150,12],"expected":"quark:block/limestone"}
 client screenshot {"name":"limestone-shapes-initial","hide_hud":true}
@@ -147,23 +148,23 @@ client camera {"pos":[0.5,150,15.5],"yaw":0,"pitch":7.5}
 client wait_chunks
 client-step 10 wait_ticks {"ticks":10}
 client assert_model {"pos":[-7,150,24],"expected":"quark:block/polished_limestone"}
-cmd execute if block -5 150 24 quark:limestone_slab[type=bottom,waterlogged=false] run say W8_LIMESTONE_RAW_POLISHED_1_INITIAL
-expect W8_LIMESTONE_RAW_POLISHED_1_INITIAL
-client assert_model {"pos":[-5,150,24],"expected":"quark:block/limestone_slab"}
-cmd execute if block -3 150 24 quark:limestone_slab[type=double,waterlogged=false] run say W8_LIMESTONE_RAW_POLISHED_2_INITIAL
-expect W8_LIMESTONE_RAW_POLISHED_2_INITIAL
+cmd execute if block -5 150 24 quark:limestone_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-5,150,24],"expected":"quark:moddedmc/display/limestone_slab/0"}
+cmd execute if block -3 150 24 quark:limestone_slab[type=double,waterlogged=false]
+expect ^Test passed
 client assert_model {"pos":[-3,150,24],"expected":"quark:block/limestone"}
-cmd execute if block -1 150 24 quark:limestone_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] run say W8_LIMESTONE_RAW_POLISHED_3_INITIAL
-expect W8_LIMESTONE_RAW_POLISHED_3_INITIAL
-client assert_model {"pos":[-1,150,24],"expected":"quark:block/limestone_stairs"}
-cmd execute if block 1 150 24 quark:polished_limestone_slab[type=top,waterlogged=false] run say W8_LIMESTONE_RAW_POLISHED_4_INITIAL
-expect W8_LIMESTONE_RAW_POLISHED_4_INITIAL
-client assert_model {"pos":[1,150,24],"expected":"quark:block/polished_limestone_slab_top"}
-cmd execute if block 3 150 24 quark:polished_limestone_stairs[facing=east,half=top,shape=straight,waterlogged=true] run say W8_LIMESTONE_RAW_POLISHED_5_INITIAL
-expect W8_LIMESTONE_RAW_POLISHED_5_INITIAL
-client assert_model {"pos":[3,150,24],"expected":"quark:block/polished_limestone_stairs"}
-cmd execute if block 5 150 24 quark:limestone_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low] run say W8_LIMESTONE_RAW_POLISHED_6_INITIAL
-expect W8_LIMESTONE_RAW_POLISHED_6_INITIAL
+cmd execute if block -1 150 24 quark:limestone_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-1,150,24],"expected":"quark:moddedmc/display/limestone_stairs/0"}
+cmd execute if block 1 150 24 quark:polished_limestone_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[1,150,24],"expected":"quark:moddedmc/display/polished_limestone_slab/2"}
+cmd execute if block 3 150 24 quark:polished_limestone_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[3,150,24],"expected":"quark:moddedmc/display/polished_limestone_stairs/31"}
+cmd execute if block 5 150 24 quark:limestone_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
 client assert_model {"pos":[5,150,24],"expected":"quark:moddedmc/wall/limestone_wall"}
 client screenshot {"name":"limestone-raw-polished-initial","hide_hud":true}
 
@@ -172,37 +173,37 @@ client wait_chunks
 client-step 10 wait_ticks {"ticks":10}
 client assert_model {"pos":[-7,150,36],"expected":"quark:block/jasper_bricks"}
 client assert_model {"pos":[-5,150,36],"expected":"quark:block/chiseled_jasper_bricks"}
-cmd execute if block -3 150 36 quark:jasper_pillar[axis=y] run say W8_JASPER_BRICKS_2_INITIAL
-expect W8_JASPER_BRICKS_2_INITIAL
+cmd execute if block -3 150 36 quark:jasper_pillar[axis=y]
+expect ^Test passed
 client assert_model {"pos":[-3,150,36],"expected":"quark:block/jasper_pillar"}
-cmd execute if block -1 150 36 quark:jasper_pillar[axis=x] run say W8_JASPER_BRICKS_3_INITIAL
-expect W8_JASPER_BRICKS_3_INITIAL
+cmd execute if block -1 150 36 quark:jasper_pillar[axis=x]
+expect ^Test passed
 client assert_model {"pos":[-1,150,36],"expected":"quark:block/jasper_pillar"}
-cmd execute if block 1 150 36 quark:jasper_pillar[axis=z] run say W8_JASPER_BRICKS_4_INITIAL
-expect W8_JASPER_BRICKS_4_INITIAL
+cmd execute if block 1 150 36 quark:jasper_pillar[axis=z]
+expect ^Test passed
 client assert_model {"pos":[1,150,36],"expected":"quark:block/jasper_pillar"}
-cmd execute if block 3 150 36 quark:jasper_bricks_slab[type=bottom,waterlogged=false] run say W8_JASPER_BRICKS_5_INITIAL
-expect W8_JASPER_BRICKS_5_INITIAL
-client assert_model {"pos":[3,150,36],"expected":"quark:block/jasper_bricks_slab"}
-cmd execute if block 5 150 36 quark:jasper_bricks_slab[type=top,waterlogged=false] run say W8_JASPER_BRICKS_6_INITIAL
-expect W8_JASPER_BRICKS_6_INITIAL
-client assert_model {"pos":[5,150,36],"expected":"quark:block/jasper_bricks_slab_top"}
-cmd execute if block 7 150 36 quark:jasper_bricks_slab[type=double,waterlogged=false] run say W8_JASPER_BRICKS_7_INITIAL
-expect W8_JASPER_BRICKS_7_INITIAL
+cmd execute if block 3 150 36 quark:jasper_bricks_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[3,150,36],"expected":"quark:moddedmc/display/jasper_bricks_slab/0"}
+cmd execute if block 5 150 36 quark:jasper_bricks_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[5,150,36],"expected":"quark:moddedmc/display/jasper_bricks_slab/2"}
+cmd execute if block 7 150 36 quark:jasper_bricks_slab[type=double,waterlogged=false]
+expect ^Test passed
 client assert_model {"pos":[7,150,36],"expected":"quark:block/jasper_bricks"}
 client screenshot {"name":"jasper-bricks-initial","hide_hud":true}
 
 client camera {"pos":[0.5,150,39.5],"yaw":0,"pitch":7.5}
 client wait_chunks
 client-step 10 wait_ticks {"ticks":10}
-cmd execute if block -7 150 48 quark:jasper_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] run say W8_JASPER_SHAPES_0_INITIAL
-expect W8_JASPER_SHAPES_0_INITIAL
-client assert_model {"pos":[-7,150,48],"expected":"quark:block/jasper_bricks_stairs"}
-cmd execute if block -5 150 48 quark:jasper_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true] run say W8_JASPER_SHAPES_1_INITIAL
-expect W8_JASPER_SHAPES_1_INITIAL
-client assert_model {"pos":[-5,150,48],"expected":"quark:block/jasper_bricks_stairs"}
-cmd execute if block -3 150 48 quark:jasper_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low] run say W8_JASPER_SHAPES_2_INITIAL
-expect W8_JASPER_SHAPES_2_INITIAL
+cmd execute if block -7 150 48 quark:jasper_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-7,150,48],"expected":"quark:moddedmc/display/jasper_bricks_stairs/0"}
+cmd execute if block -5 150 48 quark:jasper_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[-5,150,48],"expected":"quark:moddedmc/display/jasper_bricks_stairs/31"}
+cmd execute if block -3 150 48 quark:jasper_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
 client assert_model {"pos":[-3,150,48],"expected":"quark:moddedmc/wall/jasper_bricks_wall"}
 client assert_model {"pos":[-1,150,48],"expected":"quark:block/jasper"}
 client screenshot {"name":"jasper-shapes-initial","hide_hud":true}
@@ -211,23 +212,23 @@ client camera {"pos":[0.5,150,51.5],"yaw":0,"pitch":7.5}
 client wait_chunks
 client-step 10 wait_ticks {"ticks":10}
 client assert_model {"pos":[-7,150,60],"expected":"quark:block/polished_jasper"}
-cmd execute if block -5 150 60 quark:jasper_slab[type=bottom,waterlogged=false] run say W8_JASPER_RAW_POLISHED_1_INITIAL
-expect W8_JASPER_RAW_POLISHED_1_INITIAL
-client assert_model {"pos":[-5,150,60],"expected":"quark:block/jasper_slab"}
-cmd execute if block -3 150 60 quark:jasper_slab[type=double,waterlogged=false] run say W8_JASPER_RAW_POLISHED_2_INITIAL
-expect W8_JASPER_RAW_POLISHED_2_INITIAL
+cmd execute if block -5 150 60 quark:jasper_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-5,150,60],"expected":"quark:moddedmc/display/jasper_slab/0"}
+cmd execute if block -3 150 60 quark:jasper_slab[type=double,waterlogged=false]
+expect ^Test passed
 client assert_model {"pos":[-3,150,60],"expected":"quark:block/jasper"}
-cmd execute if block -1 150 60 quark:jasper_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] run say W8_JASPER_RAW_POLISHED_3_INITIAL
-expect W8_JASPER_RAW_POLISHED_3_INITIAL
-client assert_model {"pos":[-1,150,60],"expected":"quark:block/jasper_stairs"}
-cmd execute if block 1 150 60 quark:polished_jasper_slab[type=top,waterlogged=false] run say W8_JASPER_RAW_POLISHED_4_INITIAL
-expect W8_JASPER_RAW_POLISHED_4_INITIAL
-client assert_model {"pos":[1,150,60],"expected":"quark:block/polished_jasper_slab_top"}
-cmd execute if block 3 150 60 quark:polished_jasper_stairs[facing=east,half=top,shape=straight,waterlogged=true] run say W8_JASPER_RAW_POLISHED_5_INITIAL
-expect W8_JASPER_RAW_POLISHED_5_INITIAL
-client assert_model {"pos":[3,150,60],"expected":"quark:block/polished_jasper_stairs"}
-cmd execute if block 5 150 60 quark:jasper_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low] run say W8_JASPER_RAW_POLISHED_6_INITIAL
-expect W8_JASPER_RAW_POLISHED_6_INITIAL
+cmd execute if block -1 150 60 quark:jasper_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-1,150,60],"expected":"quark:moddedmc/display/jasper_stairs/0"}
+cmd execute if block 1 150 60 quark:polished_jasper_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[1,150,60],"expected":"quark:moddedmc/display/polished_jasper_slab/2"}
+cmd execute if block 3 150 60 quark:polished_jasper_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[3,150,60],"expected":"quark:moddedmc/display/polished_jasper_stairs/31"}
+cmd execute if block 5 150 60 quark:jasper_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
 client assert_model {"pos":[5,150,60],"expected":"quark:moddedmc/wall/jasper_wall"}
 client screenshot {"name":"jasper-raw-polished-initial","hide_hud":true}
 
@@ -236,37 +237,37 @@ client wait_chunks
 client-step 10 wait_ticks {"ticks":10}
 client assert_model {"pos":[-7,150,72],"expected":"quark:block/shale_bricks"}
 client assert_model {"pos":[-5,150,72],"expected":"quark:block/chiseled_shale_bricks"}
-cmd execute if block -3 150 72 quark:shale_pillar[axis=y] run say W8_SHALE_BRICKS_2_INITIAL
-expect W8_SHALE_BRICKS_2_INITIAL
+cmd execute if block -3 150 72 quark:shale_pillar[axis=y]
+expect ^Test passed
 client assert_model {"pos":[-3,150,72],"expected":"quark:block/shale_pillar"}
-cmd execute if block -1 150 72 quark:shale_pillar[axis=x] run say W8_SHALE_BRICKS_3_INITIAL
-expect W8_SHALE_BRICKS_3_INITIAL
+cmd execute if block -1 150 72 quark:shale_pillar[axis=x]
+expect ^Test passed
 client assert_model {"pos":[-1,150,72],"expected":"quark:block/shale_pillar"}
-cmd execute if block 1 150 72 quark:shale_pillar[axis=z] run say W8_SHALE_BRICKS_4_INITIAL
-expect W8_SHALE_BRICKS_4_INITIAL
+cmd execute if block 1 150 72 quark:shale_pillar[axis=z]
+expect ^Test passed
 client assert_model {"pos":[1,150,72],"expected":"quark:block/shale_pillar"}
-cmd execute if block 3 150 72 quark:shale_bricks_slab[type=bottom,waterlogged=false] run say W8_SHALE_BRICKS_5_INITIAL
-expect W8_SHALE_BRICKS_5_INITIAL
-client assert_model {"pos":[3,150,72],"expected":"quark:block/shale_bricks_slab"}
-cmd execute if block 5 150 72 quark:shale_bricks_slab[type=top,waterlogged=false] run say W8_SHALE_BRICKS_6_INITIAL
-expect W8_SHALE_BRICKS_6_INITIAL
-client assert_model {"pos":[5,150,72],"expected":"quark:block/shale_bricks_slab_top"}
-cmd execute if block 7 150 72 quark:shale_bricks_slab[type=double,waterlogged=false] run say W8_SHALE_BRICKS_7_INITIAL
-expect W8_SHALE_BRICKS_7_INITIAL
+cmd execute if block 3 150 72 quark:shale_bricks_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[3,150,72],"expected":"quark:moddedmc/display/shale_bricks_slab/0"}
+cmd execute if block 5 150 72 quark:shale_bricks_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[5,150,72],"expected":"quark:moddedmc/display/shale_bricks_slab/2"}
+cmd execute if block 7 150 72 quark:shale_bricks_slab[type=double,waterlogged=false]
+expect ^Test passed
 client assert_model {"pos":[7,150,72],"expected":"quark:block/shale_bricks"}
 client screenshot {"name":"shale-bricks-initial","hide_hud":true}
 
 client camera {"pos":[0.5,150,75.5],"yaw":0,"pitch":7.5}
 client wait_chunks
 client-step 10 wait_ticks {"ticks":10}
-cmd execute if block -7 150 84 quark:shale_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] run say W8_SHALE_SHAPES_0_INITIAL
-expect W8_SHALE_SHAPES_0_INITIAL
-client assert_model {"pos":[-7,150,84],"expected":"quark:block/shale_bricks_stairs"}
-cmd execute if block -5 150 84 quark:shale_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true] run say W8_SHALE_SHAPES_1_INITIAL
-expect W8_SHALE_SHAPES_1_INITIAL
-client assert_model {"pos":[-5,150,84],"expected":"quark:block/shale_bricks_stairs"}
-cmd execute if block -3 150 84 quark:shale_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low] run say W8_SHALE_SHAPES_2_INITIAL
-expect W8_SHALE_SHAPES_2_INITIAL
+cmd execute if block -7 150 84 quark:shale_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-7,150,84],"expected":"quark:moddedmc/display/shale_bricks_stairs/0"}
+cmd execute if block -5 150 84 quark:shale_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[-5,150,84],"expected":"quark:moddedmc/display/shale_bricks_stairs/31"}
+cmd execute if block -3 150 84 quark:shale_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
 client assert_model {"pos":[-3,150,84],"expected":"quark:moddedmc/wall/shale_bricks_wall"}
 client assert_model {"pos":[-1,150,84],"expected":"quark:block/shale"}
 client screenshot {"name":"shale-shapes-initial","hide_hud":true}
@@ -275,23 +276,23 @@ client camera {"pos":[0.5,150,87.5],"yaw":0,"pitch":7.5}
 client wait_chunks
 client-step 10 wait_ticks {"ticks":10}
 client assert_model {"pos":[-7,150,96],"expected":"quark:block/polished_shale"}
-cmd execute if block -5 150 96 quark:shale_slab[type=bottom,waterlogged=false] run say W8_SHALE_RAW_POLISHED_1_INITIAL
-expect W8_SHALE_RAW_POLISHED_1_INITIAL
-client assert_model {"pos":[-5,150,96],"expected":"quark:block/shale_slab"}
-cmd execute if block -3 150 96 quark:shale_slab[type=double,waterlogged=false] run say W8_SHALE_RAW_POLISHED_2_INITIAL
-expect W8_SHALE_RAW_POLISHED_2_INITIAL
+cmd execute if block -5 150 96 quark:shale_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-5,150,96],"expected":"quark:moddedmc/display/shale_slab/0"}
+cmd execute if block -3 150 96 quark:shale_slab[type=double,waterlogged=false]
+expect ^Test passed
 client assert_model {"pos":[-3,150,96],"expected":"quark:block/shale"}
-cmd execute if block -1 150 96 quark:shale_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] run say W8_SHALE_RAW_POLISHED_3_INITIAL
-expect W8_SHALE_RAW_POLISHED_3_INITIAL
-client assert_model {"pos":[-1,150,96],"expected":"quark:block/shale_stairs"}
-cmd execute if block 1 150 96 quark:polished_shale_slab[type=top,waterlogged=false] run say W8_SHALE_RAW_POLISHED_4_INITIAL
-expect W8_SHALE_RAW_POLISHED_4_INITIAL
-client assert_model {"pos":[1,150,96],"expected":"quark:block/polished_shale_slab_top"}
-cmd execute if block 3 150 96 quark:polished_shale_stairs[facing=east,half=top,shape=straight,waterlogged=true] run say W8_SHALE_RAW_POLISHED_5_INITIAL
-expect W8_SHALE_RAW_POLISHED_5_INITIAL
-client assert_model {"pos":[3,150,96],"expected":"quark:block/polished_shale_stairs"}
-cmd execute if block 5 150 96 quark:shale_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low] run say W8_SHALE_RAW_POLISHED_6_INITIAL
-expect W8_SHALE_RAW_POLISHED_6_INITIAL
+cmd execute if block -1 150 96 quark:shale_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-1,150,96],"expected":"quark:moddedmc/display/shale_stairs/0"}
+cmd execute if block 1 150 96 quark:polished_shale_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[1,150,96],"expected":"quark:moddedmc/display/polished_shale_slab/2"}
+cmd execute if block 3 150 96 quark:polished_shale_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[3,150,96],"expected":"quark:moddedmc/display/polished_shale_stairs/31"}
+cmd execute if block 5 150 96 quark:shale_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
 client assert_model {"pos":[5,150,96],"expected":"quark:moddedmc/wall/shale_wall"}
 client screenshot {"name":"shale-raw-polished-initial","hide_hud":true}
 client assert_no_render_errors
@@ -305,37 +306,37 @@ client wait_chunks
 client-step 10 wait_ticks {"ticks":10}
 client assert_model {"pos":[-7,150,0],"expected":"quark:block/limestone_bricks"}
 client assert_model {"pos":[-5,150,0],"expected":"quark:block/chiseled_limestone_bricks"}
-cmd execute if block -3 150 0 quark:limestone_pillar[axis=y] run say W8_LIMESTONE_BRICKS_2_RESTART
-expect W8_LIMESTONE_BRICKS_2_RESTART
+cmd execute if block -3 150 0 quark:limestone_pillar[axis=y]
+expect ^Test passed
 client assert_model {"pos":[-3,150,0],"expected":"quark:block/limestone_pillar"}
-cmd execute if block -1 150 0 quark:limestone_pillar[axis=x] run say W8_LIMESTONE_BRICKS_3_RESTART
-expect W8_LIMESTONE_BRICKS_3_RESTART
+cmd execute if block -1 150 0 quark:limestone_pillar[axis=x]
+expect ^Test passed
 client assert_model {"pos":[-1,150,0],"expected":"quark:block/limestone_pillar"}
-cmd execute if block 1 150 0 quark:limestone_pillar[axis=z] run say W8_LIMESTONE_BRICKS_4_RESTART
-expect W8_LIMESTONE_BRICKS_4_RESTART
+cmd execute if block 1 150 0 quark:limestone_pillar[axis=z]
+expect ^Test passed
 client assert_model {"pos":[1,150,0],"expected":"quark:block/limestone_pillar"}
-cmd execute if block 3 150 0 quark:limestone_bricks_slab[type=bottom,waterlogged=false] run say W8_LIMESTONE_BRICKS_5_RESTART
-expect W8_LIMESTONE_BRICKS_5_RESTART
-client assert_model {"pos":[3,150,0],"expected":"quark:block/limestone_bricks_slab"}
-cmd execute if block 5 150 0 quark:limestone_bricks_slab[type=top,waterlogged=false] run say W8_LIMESTONE_BRICKS_6_RESTART
-expect W8_LIMESTONE_BRICKS_6_RESTART
-client assert_model {"pos":[5,150,0],"expected":"quark:block/limestone_bricks_slab_top"}
-cmd execute if block 7 150 0 quark:limestone_bricks_slab[type=double,waterlogged=false] run say W8_LIMESTONE_BRICKS_7_RESTART
-expect W8_LIMESTONE_BRICKS_7_RESTART
+cmd execute if block 3 150 0 quark:limestone_bricks_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[3,150,0],"expected":"quark:moddedmc/display/limestone_bricks_slab/0"}
+cmd execute if block 5 150 0 quark:limestone_bricks_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[5,150,0],"expected":"quark:moddedmc/display/limestone_bricks_slab/2"}
+cmd execute if block 7 150 0 quark:limestone_bricks_slab[type=double,waterlogged=false]
+expect ^Test passed
 client assert_model {"pos":[7,150,0],"expected":"quark:block/limestone_bricks"}
 client screenshot {"name":"limestone-bricks-restart","hide_hud":true}
 
 client camera {"pos":[0.5,150,3.5],"yaw":0,"pitch":7.5}
 client wait_chunks
 client-step 10 wait_ticks {"ticks":10}
-cmd execute if block -7 150 12 quark:limestone_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] run say W8_LIMESTONE_SHAPES_0_RESTART
-expect W8_LIMESTONE_SHAPES_0_RESTART
-client assert_model {"pos":[-7,150,12],"expected":"quark:block/limestone_bricks_stairs"}
-cmd execute if block -5 150 12 quark:limestone_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true] run say W8_LIMESTONE_SHAPES_1_RESTART
-expect W8_LIMESTONE_SHAPES_1_RESTART
-client assert_model {"pos":[-5,150,12],"expected":"quark:block/limestone_bricks_stairs"}
-cmd execute if block -3 150 12 quark:limestone_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low] run say W8_LIMESTONE_SHAPES_2_RESTART
-expect W8_LIMESTONE_SHAPES_2_RESTART
+cmd execute if block -7 150 12 quark:limestone_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-7,150,12],"expected":"quark:moddedmc/display/limestone_bricks_stairs/0"}
+cmd execute if block -5 150 12 quark:limestone_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[-5,150,12],"expected":"quark:moddedmc/display/limestone_bricks_stairs/31"}
+cmd execute if block -3 150 12 quark:limestone_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
 client assert_model {"pos":[-3,150,12],"expected":"quark:moddedmc/wall/limestone_bricks_wall"}
 client assert_model {"pos":[-1,150,12],"expected":"quark:block/limestone"}
 client screenshot {"name":"limestone-shapes-restart","hide_hud":true}
@@ -344,23 +345,23 @@ client camera {"pos":[0.5,150,15.5],"yaw":0,"pitch":7.5}
 client wait_chunks
 client-step 10 wait_ticks {"ticks":10}
 client assert_model {"pos":[-7,150,24],"expected":"quark:block/polished_limestone"}
-cmd execute if block -5 150 24 quark:limestone_slab[type=bottom,waterlogged=false] run say W8_LIMESTONE_RAW_POLISHED_1_RESTART
-expect W8_LIMESTONE_RAW_POLISHED_1_RESTART
-client assert_model {"pos":[-5,150,24],"expected":"quark:block/limestone_slab"}
-cmd execute if block -3 150 24 quark:limestone_slab[type=double,waterlogged=false] run say W8_LIMESTONE_RAW_POLISHED_2_RESTART
-expect W8_LIMESTONE_RAW_POLISHED_2_RESTART
+cmd execute if block -5 150 24 quark:limestone_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-5,150,24],"expected":"quark:moddedmc/display/limestone_slab/0"}
+cmd execute if block -3 150 24 quark:limestone_slab[type=double,waterlogged=false]
+expect ^Test passed
 client assert_model {"pos":[-3,150,24],"expected":"quark:block/limestone"}
-cmd execute if block -1 150 24 quark:limestone_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] run say W8_LIMESTONE_RAW_POLISHED_3_RESTART
-expect W8_LIMESTONE_RAW_POLISHED_3_RESTART
-client assert_model {"pos":[-1,150,24],"expected":"quark:block/limestone_stairs"}
-cmd execute if block 1 150 24 quark:polished_limestone_slab[type=top,waterlogged=false] run say W8_LIMESTONE_RAW_POLISHED_4_RESTART
-expect W8_LIMESTONE_RAW_POLISHED_4_RESTART
-client assert_model {"pos":[1,150,24],"expected":"quark:block/polished_limestone_slab_top"}
-cmd execute if block 3 150 24 quark:polished_limestone_stairs[facing=east,half=top,shape=straight,waterlogged=true] run say W8_LIMESTONE_RAW_POLISHED_5_RESTART
-expect W8_LIMESTONE_RAW_POLISHED_5_RESTART
-client assert_model {"pos":[3,150,24],"expected":"quark:block/polished_limestone_stairs"}
-cmd execute if block 5 150 24 quark:limestone_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low] run say W8_LIMESTONE_RAW_POLISHED_6_RESTART
-expect W8_LIMESTONE_RAW_POLISHED_6_RESTART
+cmd execute if block -1 150 24 quark:limestone_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-1,150,24],"expected":"quark:moddedmc/display/limestone_stairs/0"}
+cmd execute if block 1 150 24 quark:polished_limestone_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[1,150,24],"expected":"quark:moddedmc/display/polished_limestone_slab/2"}
+cmd execute if block 3 150 24 quark:polished_limestone_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[3,150,24],"expected":"quark:moddedmc/display/polished_limestone_stairs/31"}
+cmd execute if block 5 150 24 quark:limestone_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
 client assert_model {"pos":[5,150,24],"expected":"quark:moddedmc/wall/limestone_wall"}
 client screenshot {"name":"limestone-raw-polished-restart","hide_hud":true}
 
@@ -369,37 +370,37 @@ client wait_chunks
 client-step 10 wait_ticks {"ticks":10}
 client assert_model {"pos":[-7,150,36],"expected":"quark:block/jasper_bricks"}
 client assert_model {"pos":[-5,150,36],"expected":"quark:block/chiseled_jasper_bricks"}
-cmd execute if block -3 150 36 quark:jasper_pillar[axis=y] run say W8_JASPER_BRICKS_2_RESTART
-expect W8_JASPER_BRICKS_2_RESTART
+cmd execute if block -3 150 36 quark:jasper_pillar[axis=y]
+expect ^Test passed
 client assert_model {"pos":[-3,150,36],"expected":"quark:block/jasper_pillar"}
-cmd execute if block -1 150 36 quark:jasper_pillar[axis=x] run say W8_JASPER_BRICKS_3_RESTART
-expect W8_JASPER_BRICKS_3_RESTART
+cmd execute if block -1 150 36 quark:jasper_pillar[axis=x]
+expect ^Test passed
 client assert_model {"pos":[-1,150,36],"expected":"quark:block/jasper_pillar"}
-cmd execute if block 1 150 36 quark:jasper_pillar[axis=z] run say W8_JASPER_BRICKS_4_RESTART
-expect W8_JASPER_BRICKS_4_RESTART
+cmd execute if block 1 150 36 quark:jasper_pillar[axis=z]
+expect ^Test passed
 client assert_model {"pos":[1,150,36],"expected":"quark:block/jasper_pillar"}
-cmd execute if block 3 150 36 quark:jasper_bricks_slab[type=bottom,waterlogged=false] run say W8_JASPER_BRICKS_5_RESTART
-expect W8_JASPER_BRICKS_5_RESTART
-client assert_model {"pos":[3,150,36],"expected":"quark:block/jasper_bricks_slab"}
-cmd execute if block 5 150 36 quark:jasper_bricks_slab[type=top,waterlogged=false] run say W8_JASPER_BRICKS_6_RESTART
-expect W8_JASPER_BRICKS_6_RESTART
-client assert_model {"pos":[5,150,36],"expected":"quark:block/jasper_bricks_slab_top"}
-cmd execute if block 7 150 36 quark:jasper_bricks_slab[type=double,waterlogged=false] run say W8_JASPER_BRICKS_7_RESTART
-expect W8_JASPER_BRICKS_7_RESTART
+cmd execute if block 3 150 36 quark:jasper_bricks_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[3,150,36],"expected":"quark:moddedmc/display/jasper_bricks_slab/0"}
+cmd execute if block 5 150 36 quark:jasper_bricks_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[5,150,36],"expected":"quark:moddedmc/display/jasper_bricks_slab/2"}
+cmd execute if block 7 150 36 quark:jasper_bricks_slab[type=double,waterlogged=false]
+expect ^Test passed
 client assert_model {"pos":[7,150,36],"expected":"quark:block/jasper_bricks"}
 client screenshot {"name":"jasper-bricks-restart","hide_hud":true}
 
 client camera {"pos":[0.5,150,39.5],"yaw":0,"pitch":7.5}
 client wait_chunks
 client-step 10 wait_ticks {"ticks":10}
-cmd execute if block -7 150 48 quark:jasper_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] run say W8_JASPER_SHAPES_0_RESTART
-expect W8_JASPER_SHAPES_0_RESTART
-client assert_model {"pos":[-7,150,48],"expected":"quark:block/jasper_bricks_stairs"}
-cmd execute if block -5 150 48 quark:jasper_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true] run say W8_JASPER_SHAPES_1_RESTART
-expect W8_JASPER_SHAPES_1_RESTART
-client assert_model {"pos":[-5,150,48],"expected":"quark:block/jasper_bricks_stairs"}
-cmd execute if block -3 150 48 quark:jasper_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low] run say W8_JASPER_SHAPES_2_RESTART
-expect W8_JASPER_SHAPES_2_RESTART
+cmd execute if block -7 150 48 quark:jasper_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-7,150,48],"expected":"quark:moddedmc/display/jasper_bricks_stairs/0"}
+cmd execute if block -5 150 48 quark:jasper_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[-5,150,48],"expected":"quark:moddedmc/display/jasper_bricks_stairs/31"}
+cmd execute if block -3 150 48 quark:jasper_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
 client assert_model {"pos":[-3,150,48],"expected":"quark:moddedmc/wall/jasper_bricks_wall"}
 client assert_model {"pos":[-1,150,48],"expected":"quark:block/jasper"}
 client screenshot {"name":"jasper-shapes-restart","hide_hud":true}
@@ -408,23 +409,23 @@ client camera {"pos":[0.5,150,51.5],"yaw":0,"pitch":7.5}
 client wait_chunks
 client-step 10 wait_ticks {"ticks":10}
 client assert_model {"pos":[-7,150,60],"expected":"quark:block/polished_jasper"}
-cmd execute if block -5 150 60 quark:jasper_slab[type=bottom,waterlogged=false] run say W8_JASPER_RAW_POLISHED_1_RESTART
-expect W8_JASPER_RAW_POLISHED_1_RESTART
-client assert_model {"pos":[-5,150,60],"expected":"quark:block/jasper_slab"}
-cmd execute if block -3 150 60 quark:jasper_slab[type=double,waterlogged=false] run say W8_JASPER_RAW_POLISHED_2_RESTART
-expect W8_JASPER_RAW_POLISHED_2_RESTART
+cmd execute if block -5 150 60 quark:jasper_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-5,150,60],"expected":"quark:moddedmc/display/jasper_slab/0"}
+cmd execute if block -3 150 60 quark:jasper_slab[type=double,waterlogged=false]
+expect ^Test passed
 client assert_model {"pos":[-3,150,60],"expected":"quark:block/jasper"}
-cmd execute if block -1 150 60 quark:jasper_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] run say W8_JASPER_RAW_POLISHED_3_RESTART
-expect W8_JASPER_RAW_POLISHED_3_RESTART
-client assert_model {"pos":[-1,150,60],"expected":"quark:block/jasper_stairs"}
-cmd execute if block 1 150 60 quark:polished_jasper_slab[type=top,waterlogged=false] run say W8_JASPER_RAW_POLISHED_4_RESTART
-expect W8_JASPER_RAW_POLISHED_4_RESTART
-client assert_model {"pos":[1,150,60],"expected":"quark:block/polished_jasper_slab_top"}
-cmd execute if block 3 150 60 quark:polished_jasper_stairs[facing=east,half=top,shape=straight,waterlogged=true] run say W8_JASPER_RAW_POLISHED_5_RESTART
-expect W8_JASPER_RAW_POLISHED_5_RESTART
-client assert_model {"pos":[3,150,60],"expected":"quark:block/polished_jasper_stairs"}
-cmd execute if block 5 150 60 quark:jasper_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low] run say W8_JASPER_RAW_POLISHED_6_RESTART
-expect W8_JASPER_RAW_POLISHED_6_RESTART
+cmd execute if block -1 150 60 quark:jasper_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-1,150,60],"expected":"quark:moddedmc/display/jasper_stairs/0"}
+cmd execute if block 1 150 60 quark:polished_jasper_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[1,150,60],"expected":"quark:moddedmc/display/polished_jasper_slab/2"}
+cmd execute if block 3 150 60 quark:polished_jasper_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[3,150,60],"expected":"quark:moddedmc/display/polished_jasper_stairs/31"}
+cmd execute if block 5 150 60 quark:jasper_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
 client assert_model {"pos":[5,150,60],"expected":"quark:moddedmc/wall/jasper_wall"}
 client screenshot {"name":"jasper-raw-polished-restart","hide_hud":true}
 
@@ -433,37 +434,37 @@ client wait_chunks
 client-step 10 wait_ticks {"ticks":10}
 client assert_model {"pos":[-7,150,72],"expected":"quark:block/shale_bricks"}
 client assert_model {"pos":[-5,150,72],"expected":"quark:block/chiseled_shale_bricks"}
-cmd execute if block -3 150 72 quark:shale_pillar[axis=y] run say W8_SHALE_BRICKS_2_RESTART
-expect W8_SHALE_BRICKS_2_RESTART
+cmd execute if block -3 150 72 quark:shale_pillar[axis=y]
+expect ^Test passed
 client assert_model {"pos":[-3,150,72],"expected":"quark:block/shale_pillar"}
-cmd execute if block -1 150 72 quark:shale_pillar[axis=x] run say W8_SHALE_BRICKS_3_RESTART
-expect W8_SHALE_BRICKS_3_RESTART
+cmd execute if block -1 150 72 quark:shale_pillar[axis=x]
+expect ^Test passed
 client assert_model {"pos":[-1,150,72],"expected":"quark:block/shale_pillar"}
-cmd execute if block 1 150 72 quark:shale_pillar[axis=z] run say W8_SHALE_BRICKS_4_RESTART
-expect W8_SHALE_BRICKS_4_RESTART
+cmd execute if block 1 150 72 quark:shale_pillar[axis=z]
+expect ^Test passed
 client assert_model {"pos":[1,150,72],"expected":"quark:block/shale_pillar"}
-cmd execute if block 3 150 72 quark:shale_bricks_slab[type=bottom,waterlogged=false] run say W8_SHALE_BRICKS_5_RESTART
-expect W8_SHALE_BRICKS_5_RESTART
-client assert_model {"pos":[3,150,72],"expected":"quark:block/shale_bricks_slab"}
-cmd execute if block 5 150 72 quark:shale_bricks_slab[type=top,waterlogged=false] run say W8_SHALE_BRICKS_6_RESTART
-expect W8_SHALE_BRICKS_6_RESTART
-client assert_model {"pos":[5,150,72],"expected":"quark:block/shale_bricks_slab_top"}
-cmd execute if block 7 150 72 quark:shale_bricks_slab[type=double,waterlogged=false] run say W8_SHALE_BRICKS_7_RESTART
-expect W8_SHALE_BRICKS_7_RESTART
+cmd execute if block 3 150 72 quark:shale_bricks_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[3,150,72],"expected":"quark:moddedmc/display/shale_bricks_slab/0"}
+cmd execute if block 5 150 72 quark:shale_bricks_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[5,150,72],"expected":"quark:moddedmc/display/shale_bricks_slab/2"}
+cmd execute if block 7 150 72 quark:shale_bricks_slab[type=double,waterlogged=false]
+expect ^Test passed
 client assert_model {"pos":[7,150,72],"expected":"quark:block/shale_bricks"}
 client screenshot {"name":"shale-bricks-restart","hide_hud":true}
 
 client camera {"pos":[0.5,150,75.5],"yaw":0,"pitch":7.5}
 client wait_chunks
 client-step 10 wait_ticks {"ticks":10}
-cmd execute if block -7 150 84 quark:shale_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] run say W8_SHALE_SHAPES_0_RESTART
-expect W8_SHALE_SHAPES_0_RESTART
-client assert_model {"pos":[-7,150,84],"expected":"quark:block/shale_bricks_stairs"}
-cmd execute if block -5 150 84 quark:shale_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true] run say W8_SHALE_SHAPES_1_RESTART
-expect W8_SHALE_SHAPES_1_RESTART
-client assert_model {"pos":[-5,150,84],"expected":"quark:block/shale_bricks_stairs"}
-cmd execute if block -3 150 84 quark:shale_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low] run say W8_SHALE_SHAPES_2_RESTART
-expect W8_SHALE_SHAPES_2_RESTART
+cmd execute if block -7 150 84 quark:shale_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-7,150,84],"expected":"quark:moddedmc/display/shale_bricks_stairs/0"}
+cmd execute if block -5 150 84 quark:shale_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[-5,150,84],"expected":"quark:moddedmc/display/shale_bricks_stairs/31"}
+cmd execute if block -3 150 84 quark:shale_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
 client assert_model {"pos":[-3,150,84],"expected":"quark:moddedmc/wall/shale_bricks_wall"}
 client assert_model {"pos":[-1,150,84],"expected":"quark:block/shale"}
 client screenshot {"name":"shale-shapes-restart","hide_hud":true}
@@ -472,23 +473,23 @@ client camera {"pos":[0.5,150,87.5],"yaw":0,"pitch":7.5}
 client wait_chunks
 client-step 10 wait_ticks {"ticks":10}
 client assert_model {"pos":[-7,150,96],"expected":"quark:block/polished_shale"}
-cmd execute if block -5 150 96 quark:shale_slab[type=bottom,waterlogged=false] run say W8_SHALE_RAW_POLISHED_1_RESTART
-expect W8_SHALE_RAW_POLISHED_1_RESTART
-client assert_model {"pos":[-5,150,96],"expected":"quark:block/shale_slab"}
-cmd execute if block -3 150 96 quark:shale_slab[type=double,waterlogged=false] run say W8_SHALE_RAW_POLISHED_2_RESTART
-expect W8_SHALE_RAW_POLISHED_2_RESTART
+cmd execute if block -5 150 96 quark:shale_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-5,150,96],"expected":"quark:moddedmc/display/shale_slab/0"}
+cmd execute if block -3 150 96 quark:shale_slab[type=double,waterlogged=false]
+expect ^Test passed
 client assert_model {"pos":[-3,150,96],"expected":"quark:block/shale"}
-cmd execute if block -1 150 96 quark:shale_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] run say W8_SHALE_RAW_POLISHED_3_RESTART
-expect W8_SHALE_RAW_POLISHED_3_RESTART
-client assert_model {"pos":[-1,150,96],"expected":"quark:block/shale_stairs"}
-cmd execute if block 1 150 96 quark:polished_shale_slab[type=top,waterlogged=false] run say W8_SHALE_RAW_POLISHED_4_RESTART
-expect W8_SHALE_RAW_POLISHED_4_RESTART
-client assert_model {"pos":[1,150,96],"expected":"quark:block/polished_shale_slab_top"}
-cmd execute if block 3 150 96 quark:polished_shale_stairs[facing=east,half=top,shape=straight,waterlogged=true] run say W8_SHALE_RAW_POLISHED_5_RESTART
-expect W8_SHALE_RAW_POLISHED_5_RESTART
-client assert_model {"pos":[3,150,96],"expected":"quark:block/polished_shale_stairs"}
-cmd execute if block 5 150 96 quark:shale_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low] run say W8_SHALE_RAW_POLISHED_6_RESTART
-expect W8_SHALE_RAW_POLISHED_6_RESTART
+cmd execute if block -1 150 96 quark:shale_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-1,150,96],"expected":"quark:moddedmc/display/shale_stairs/0"}
+cmd execute if block 1 150 96 quark:polished_shale_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[1,150,96],"expected":"quark:moddedmc/display/polished_shale_slab/2"}
+cmd execute if block 3 150 96 quark:polished_shale_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[3,150,96],"expected":"quark:moddedmc/display/polished_shale_stairs/31"}
+cmd execute if block 5 150 96 quark:shale_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
 client assert_model {"pos":[5,150,96],"expected":"quark:moddedmc/wall/shale_wall"}
 client screenshot {"name":"shale-raw-polished-restart","hide_hud":true}
 client assert_no_render_errors
