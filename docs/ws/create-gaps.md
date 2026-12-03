@@ -450,6 +450,14 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   display formatting and official-client verification remain separate. Unloaded-peer
   cleanup, crafting UI (live recipe discovery dependency #1017), exact indicator animation
   and exact promise accounting across aliased inventories/unloads remain pending.
+  Factory Gauge satisfaction now plays both released confirmation sounds at
+  their configured volume and pitch, only on a positive-demand false-to-true
+  storage transition after the state commit. Fresh/restart
+  `create-logistics-factory-confirmation.txt` passed on SHA-256
+  `A90CDA1D6972C6E3BF36657B6711A184A3724D1627E1838833E75C485FE4375B`;
+  the baseline failed all four sound assertions while its storage assertions
+  passed. No replay during stable satisfaction or restart; actual audio
+  perception remains a client check.
   The editor now exposes the released promise expiration range (never, 30 seconds,
   1–30 minutes) and force-clearing of exact-filter network and local promises.
   Fresh/restart `create-logistics-factory-promises.txt` passed on SHA-256

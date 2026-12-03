@@ -287,6 +287,36 @@ fn filter(panel: &Compound) -> Option<&Value> {
         .get("Filter")
         .filter(|i| item_id(i).is_some_and(|id| id != "minecraft:air"))
 }
+fn newly_satisfied(was_satisfied: bool, panel: &Compound) -> bool {
+    !was_satisfied
+        && boolean(panel, "Satisfied")
+        && integer(panel, "FilterAmount", 0) > 0
+        && filter(panel).is_some()
+}
+
+fn play_confirmation(world: World<'_>, pos: Pos) {
+    if let Some(effects) = crate::EFFECTS.get() {
+        let at = [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5);
+        let category = moddedmc_api::effects::SOUND_PLAYERS;
+        // AllSoundEvents wraps the note-block bell at volume 0.5 and pitch 0.8.
+        effects.play_sound(
+            world,
+            at,
+            "create:confirm",
+            category,
+            0.075 * 0.5,
+            1.0 * 0.8,
+        );
+        effects.play_sound(
+            world,
+            at,
+            "create:confirm_2",
+            category,
+            0.125 * 0.5,
+            0.575 * 0.8,
+        );
+    }
+}
 fn new_panel(freq: Frequency) -> Compound {
     let mut fields = Compound::new();
     stock::set_freq(&mut fields, freq);
@@ -1202,15 +1232,23 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
             }
         }
         flag(&mut fields, "Restocker", restock.is_some());
+        let mut confirmations = 0;
         for slot in 0..4 {
             let Some(mut panel) = slot_fields(&fields, slot) else {
                 continue;
             };
             check_redstone(world, &mut panel);
+            let was_satisfied = boolean(&panel, "Satisfied");
             monitor(world, pos, &mut panel, restock, now);
+            if newly_satisfied(was_satisfied, &panel) {
+                confirmations += 1;
+            }
             put(&mut fields, slot, panel);
         }
         if fields == old || save(world, pos, &before, &fields) {
+            for _ in 0..confirmations {
+                play_confirmation(world, pos);
+            }
             visual::update(world, pos, s, &fields, now);
         }
     }
@@ -1793,6 +1831,23 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn confirmation_requires_real_satisfaction_edge_and_positive_demand() {
+        let mut panel = new_panel([1, 2, 3, 4]);
+        flag(&mut panel, "Satisfied", true);
+        assert!(!newly_satisfied(false, &panel));
+        number(&mut panel, "FilterAmount", 1);
+        assert!(!newly_satisfied(false, &panel));
+        panel.insert(
+            "Filter".into(),
+            fastnbt::nbt!({"id":"minecraft:diamond","count":1i32}),
+        );
+        assert!(newly_satisfied(false, &panel));
+        assert!(!newly_satisfied(true, &panel));
+        flag(&mut panel, "Satisfied", false);
+        flag(&mut panel, "PromisedSatisfied", true);
+        assert!(!newly_satisfied(false, &panel));
+    }
     #[test]
     fn ingredient_status_color_matches_release_priority() {
         let mut panel = new_panel([1, 2, 3, 4]);
