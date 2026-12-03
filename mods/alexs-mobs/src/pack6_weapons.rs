@@ -215,6 +215,9 @@ fn ray_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
         .and_then(|b| <[u8; 8]>::try_from(b).ok())
         .map(u64::from_le_bytes);
     ctx.stack.set_data(&[]);
+    if ctx.phase != ItemUsePhase::Release {
+        return ItemUseResult::Handled;
+    }
     let Some(speed) = start.and_then(|t| ray_speed(moddedmc_api::tick_count().saturating_sub(t)))
     else {
         return ItemUseResult::Handled;
