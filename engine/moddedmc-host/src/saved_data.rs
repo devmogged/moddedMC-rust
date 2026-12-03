@@ -665,7 +665,10 @@ unsafe fn write_value(
     if !participant_available(&save.values, &key.stored) {
         return false;
     }
-    if !save.values.contains_key(&key.stored) && save.values.len() >= MAX_KEYS {
+    let Some((reserved_keys, reserved_bytes)) = publication_reservation(&save.values) else {
+        return false;
+    };
+    if !save.values.contains_key(&key.stored) && save.values.len() + reserved_keys >= MAX_KEYS {
         return false;
     }
     let current = save.values.get(&key.stored).map_or(0, Vec::len);
@@ -675,7 +678,9 @@ unsafe fn write_value(
         key.stored.len() + 7 // tag ID + name length + array length
     };
     // Match the actual on-disk NBT byte bound, including metadata and root framing.
-    if encoded_size(&save.values) - current + value.len() + new_entry_overhead > MAX_TOTAL_BYTES {
+    if encoded_size(&save.values) - current + value.len() + new_entry_overhead + reserved_bytes
+        > MAX_TOTAL_BYTES
+    {
         return false;
     }
     if committed {
@@ -898,7 +903,46 @@ fn transfer_retirement(
             }
         }
     }
-    (values.len() <= MAX_KEYS && encoded_size(&values) <= MAX_TOTAL_BYTES).then_some(values)
+    fits_with_publications(&values).then_some(values)
+}
+
+/// Reserve the maximum growth of every pending decision, independent of
+/// retirement order. A batch can replace one journal key with many drop keys.
+fn publication_reservation(values: &HashMap<String, Vec<u8>>) -> Option<(usize, usize)> {
+    let mut keys = 0;
+    let mut bytes = 0;
+    for (key, encoded) in values {
+        let (count, output_bytes) = if let Some(id) = key.strip_prefix(TRANSFER_PREFIX) {
+            let transfer = Transfer::decode(Uuid::parse_str(id).ok()?, encoded)?;
+            let mut count = 0;
+            let mut output_bytes = 0;
+            for edit in &transfer.edits {
+                if let Target::Publication(id) = edit.target {
+                    count += 1;
+                    output_bytes += drop_key(id).len() + 7 + edit.after.as_ref()?.len();
+                }
+            }
+            (count, output_bytes)
+        } else if let Some(id) = key.strip_prefix(CHECKPOINT_PREFIX) {
+            let journal = Journal::decode(Uuid::parse_str(id).ok()?, encoded)?;
+            let mut output_bytes = 0;
+            for drop in &journal.pending.drops {
+                output_bytes += drop_key(drop.id()?).len() + 7 + drop.encode()?.len();
+            }
+            (journal.pending.drops.len(), output_bytes)
+        } else {
+            continue;
+        };
+        keys += count.saturating_sub(1);
+        bytes += output_bytes.saturating_sub(key.len() + 7 + encoded.len());
+    }
+    Some((keys, bytes))
+}
+
+fn fits_with_publications(values: &HashMap<String, Vec<u8>>) -> bool {
+    publication_reservation(values).is_some_and(|(keys, bytes)| {
+        values.len() + keys <= MAX_KEYS && encoded_size(values) + bytes <= MAX_TOTAL_BYTES
+    })
 }
 
 /// After the commit point, a failed acknowledgement is a pending decision,
@@ -1017,7 +1061,7 @@ fn retire_checkpoint(
             return None;
         }
     }
-    (values.len() <= MAX_KEYS && encoded_size(&values) <= MAX_TOTAL_BYTES).then_some(values)
+    fits_with_publications(&values).then_some(values)
 }
 
 pub fn world_save_path(world: &pumpkin_core::world::World) -> PathBuf {
@@ -1113,7 +1157,7 @@ fn participant_available(values: &HashMap<String, Vec<u8>>, key: &str) -> bool {
 }
 
 fn replace_values(save: &mut Save, path: &Path, values: HashMap<String, Vec<u8>>) -> bool {
-    if values.len() > MAX_KEYS || encoded_size(&values) > MAX_TOTAL_BYTES {
+    if !fits_with_publications(&values) {
         return false;
     }
     if let Err(error) = persist(path, &values) {
@@ -1671,6 +1715,199 @@ mod tests {
             self.writes += 1;
             Ok(())
         }
+    }
+
+    struct BreakDropDisk<'a> {
+        root: &'a Path,
+        cell: &'a Target,
+    }
+
+    impl Storage for BreakDropDisk<'_> {
+        fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+            let path = if target == self.cell {
+                self.root.join("cell")
+            } else if let Target::Entity(id) = target {
+                self.root.join(id.to_string())
+            } else {
+                return Err(ReplayError::Unavailable);
+            };
+            match std::fs::read(path) {
+                Ok(bytes) => Ok(Some(bytes)),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(_) => Err(ReplayError::Unavailable),
+            }
+        }
+
+        fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
+            if &edit.target != self.cell || self.read(&edit.target)? != edit.before {
+                return Err(ReplayError::Stale);
+            }
+            let bytes = edit.after.as_ref().ok_or(ReplayError::Stale)?;
+            let path = self.root.join("cell");
+            std::fs::write(&path, bytes).map_err(|_| ReplayError::Unavailable)?;
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(path)
+                .and_then(|file| file.sync_all())
+                .map_err(|_| ReplayError::Unavailable)
+        }
+    }
+
+    #[test]
+    #[ignore = "subprocess for block break crash injection"]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn break_drops_crash_child() -> std::io::Result<()> {
+        let root =
+            std::path::PathBuf::from(std::env::var_os("MODDEDMC_TEST_TRANSFER_ROOT").unwrap());
+        let id = Uuid::parse_str(&std::env::var("MODDEDMC_TEST_TRANSFER_ID").unwrap()).unwrap();
+        let transfer = Transfer::decode(id, &std::fs::read(root.join("fixture"))?).unwrap();
+        let cell = &transfer.edits.last().unwrap().target;
+        let _ = super::commit_transfer(
+            &root.join("data.nbt"),
+            &transfer,
+            &mut BreakDropDisk { root: &root, cell },
+        );
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
+    fn block_break_drops_conserve_items_across_crash_and_restart() -> std::io::Result<()> {
+        let target = Target::Cell {
+            dimension: "dimensions/minecraft/overworld".into(),
+            pos: [10, 100, -21],
+        };
+        let (first, _, _) = crate::menu_checkpoint::fixture_drop_journal(Uuid::new_v4());
+        let (second, _, _) = crate::menu_checkpoint::fixture_drop_journal(Uuid::new_v4());
+        let plans = [
+            first.pending.drops[0].clone(),
+            second.pending.drops[0].clone(),
+        ];
+        let mut entity = NbtCompound::new();
+        entity.put_string("id", "fixture:container".into());
+        entity.put_int("x", 10);
+        entity.put_int("y", 100);
+        entity.put_int("z", -21);
+        entity.put(
+            "Items",
+            NbtTag::List(
+                plans
+                    .iter()
+                    .map(|plan| NbtTag::Compound(plan.record.get_compound("Item").unwrap().clone()))
+                    .collect(),
+            ),
+        );
+        let mut state = NbtCompound::new();
+        state.put_string("Name", "fixture:container".into());
+        let mut cell = NbtCompound::new();
+        cell.put_compound("state", state);
+        cell.put_compound("entity", entity);
+        let before = Nbt::from(cell).write_canonical().to_vec();
+        let mut state = NbtCompound::new();
+        state.put_string("Name", "minecraft:air".into());
+        let mut cell = NbtCompound::new();
+        cell.put_compound("state", state);
+        let after = Nbt::from(cell).write_canonical().to_vec();
+        for (boundary, committed, cell_applied) in [
+            ("host_before_transfer_commit", false, false),
+            ("host_after_transfer_commit", true, false),
+            ("host_before_transfer_retirement", true, true),
+        ] {
+            let root = std::env::temp_dir().join(format!("mmc-break-drops-{}", Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            let transfer = crate::block_output::cell_drop_transfer(
+                TransferEdit {
+                    target: target.clone(),
+                    before: Some(before.clone()),
+                    after: Some(after.clone()),
+                },
+                None,
+                &plans,
+            )
+            .unwrap();
+            persist(&path, &HashMap::new())?;
+            std::fs::write(root.join("cell"), &before)?;
+            std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
+            let result = std::process::Command::new(std::env::current_exe()?)
+                .args([
+                    "--ignored",
+                    "--exact",
+                    "saved_data::tests::break_drops_crash_child",
+                    "--nocapture",
+                ])
+                .env("MODDEDMC_TEST_TRANSFER_ROOT", &root)
+                .env("MODDEDMC_TEST_TRANSFER_ID", transfer.id.to_string())
+                .env("MODDEDMC_CRASH_AT", boundary)
+                .current_dir(&root)
+                .output()?;
+            assert!(!result.status.success(), "{result:?}");
+            assert_ne!(result.status.code(), Some(101), "{result:?}");
+            let staged = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(
+                staged.contains_key(&super::transfer_key(transfer.id)),
+                committed
+            );
+            assert_eq!(
+                &std::fs::read(root.join("cell"))?,
+                if cell_applied { &after } else { &before }
+            );
+            assert!(
+                plans
+                    .iter()
+                    .all(|plan| !staged.contains_key(&super::drop_key(plan.id().unwrap())))
+            );
+            let mut disk = BreakDropDisk {
+                root: &root,
+                cell: &target,
+            };
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            saves().remove(&path);
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            let settled = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(settled.len(), if committed { plans.len() } else { 0 });
+            assert_eq!(
+                &std::fs::read(root.join("cell"))?,
+                if committed { &after } else { &before }
+            );
+            let mut ground_count = 0;
+            for plan in &plans {
+                let id = plan.id().unwrap();
+                let key = super::drop_key(id);
+                if committed {
+                    let pending = &settled[&key];
+                    let drop = super::DropPlan::decode(id, pending).unwrap();
+                    assert_eq!(drop.record, plan.record);
+                    ground_count += drop
+                        .record
+                        .get_compound("Item")
+                        .unwrap()
+                        .get_int("count")
+                        .unwrap();
+                    // Model durable UUID publication before acknowledging the queue entry.
+                    std::fs::write(root.join(id.to_string()), pending)?;
+                    assert!(super::acknowledge_drop(&path, &key, pending));
+                    assert!(!super::acknowledge_drop(&path, &key, pending));
+                } else {
+                    assert_eq!(disk.read(&Target::Entity(id)), Ok(None));
+                }
+            }
+            let remaining = if committed { 0 } else { 8 };
+            assert_eq!(remaining + ground_count, 8);
+            saves().remove(&path);
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            assert!(decode(&std::fs::read(&path)?).unwrap().is_empty());
+            for plan in &plans {
+                let id = plan.id().unwrap();
+                assert_eq!(
+                    disk.read(&Target::Entity(id)),
+                    Ok(if committed { plan.encode() } else { None })
+                );
+            }
+            saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
     }
 
     #[test]
