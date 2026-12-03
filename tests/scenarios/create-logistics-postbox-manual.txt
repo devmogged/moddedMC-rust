@@ -1,0 +1,54 @@
+# Two simultaneous viewers drive the released Postbox OPEN property; same
+# block entity and full package components survive state changes and restart.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart alice
+wait 3
+cmd gamemode creative alice
+cmd tp alice 3188.5 104 3188.5
+wait 3
+cmd fill 3184 97 3184 3195 108 3195 minecraft:air
+cmd fill 3184 99 3184 3195 99 3195 minecraft:stone
+cmd setblock 3188 100 3188 create:red_postbox[facing=north,open=false,waterlogged=false]
+cmd data merge block 3188 100 3188 {Inventory:{Size:18,Items:[{Slot:0,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Depot",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:17}}]}}}}]},AddressFilter:"Depot"}
+cmd tp alice 3188.5 100 3190.5 180 30
+wait 1
+bot use 3188 100 3188 south main 0.5 0.25 0.5
+await-cmd 8 ^Test passed$ && execute if block 3188 100 3188 create:red_postbox[facing=north,open=true,waterlogged=false]
+await-cmd 8 following block data:.*Depot.*minecraft:diamond && data get block 3188 100 3188 Inventory.Items
+botstart bob
+wait 3
+cmd gamemode creative bob
+cmd tp bob 3190.5 100 3188.5 90 30
+wait 1
+bot use 3188 100 3188 east main 0.5 0.25 0.5
+wait 1
+botselect alice
+bot inventory-close
+wait 1
+await-cmd 8 ^Test passed$ && execute if block 3188 100 3188 create:red_postbox[facing=north,open=true,waterlogged=false]
+botselect bob
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if block 3188 100 3188 create:red_postbox[facing=north,open=false,waterlogged=false]
+await-cmd 8 following block data:.*Depot.*minecraft:diamond && data get block 3188 100 3188 Inventory.Items
+botselect alice
+bot use 3188 100 3188 south main 0.5 0.25 0.5
+await-cmd 8 ^Test passed$ && execute if block 3188 100 3188 create:red_postbox[facing=north,open=true,waterlogged=false]
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart alice
+wait 3
+cmd tp alice 3188.5 100 3190.5 180 30
+await-cmd 8 ^Test passed$ && execute if block 3188 100 3188 create:red_postbox[facing=north,open=false,waterlogged=false]
+await-cmd 8 following block data:.*Depot.*minecraft:diamond && data get block 3188 100 3188 Inventory.Items
+bot use 3188 100 3188 south main 0.5 0.25 0.5
+await-cmd 8 ^Test passed$ && execute if block 3188 100 3188 create:red_postbox[facing=north,open=true,waterlogged=false]
+cmd setblock 3188 100 3188 minecraft:air
+cmd setblock 3188 100 3188 create:red_postbox[facing=north,open=false,waterlogged=false]
+wait 1
+await-cmd 8 ^Test passed$ && execute if block 3188 100 3188 create:red_postbox[facing=north,open=false,waterlogged=false]
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

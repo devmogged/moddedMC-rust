@@ -1,6 +1,6 @@
 //! Transient Postbox flag projection, following Create 6.0.10's
 //! PostboxBlockEntity and PostboxRenderer.
-use super::{FROG, PortState, raw_snapshot, state};
+use super::{FROG, PortState, raw_snapshot, state, viewers::Viewers};
 use crate::{
     EFFECTS,
     belt_tunnel::read,
@@ -96,6 +96,7 @@ struct Flag {
     chase: Chase,
     occupied: bool,
     facing: Option<u8>,
+    viewers: Viewers,
 }
 
 impl Flag {
@@ -104,10 +105,36 @@ impl Flag {
         // Poll the real inventory, including direct NBT updates. This is
         // staggered across positions, not a world-wide per-tick NBT scan.
         if (self.facing.is_none()
+            || mount.open
+            || self.viewers.active()
             || (time.wrapping_add(pos.x as u64).wrapping_add(pos.z as u64)).is_multiple_of(5))
-            && let Some((_, port)) = raw_snapshot(world, pos)
+            && let Some((before, port)) = raw_snapshot(world, pos)
         {
             self.occupied = !port.inventory.items.is_empty();
+            self.viewers.bind(before.incarnation);
+            let open = self.viewers.tick(moddedmc_api::tick_count());
+            if let Some(mut current) =
+                state(before.state).filter(|s| s.block != FROG && s.open != open)
+            {
+                current.open = open;
+                if let Some(next) = current.id()
+                    && world.compare_state(pos, before.state, next)
+                    && let Some(effects) = EFFECTS.get()
+                {
+                    effects.play_sound(
+                        world,
+                        center(pos),
+                        if open {
+                            "minecraft:block.barrel.open"
+                        } else {
+                            "minecraft:block.barrel.close"
+                        },
+                        SOUND_BLOCKS,
+                        1.,
+                        1.,
+                    );
+                }
+            }
         }
         let previous = self.chase.ticks;
         if let Some(sound) = self.chase.tick(self.occupied)
@@ -132,6 +159,32 @@ impl Flag {
 
 type Worlds = HashMap<usize, HashMap<Pos, Flag>>;
 static FLAGS: Mutex<Option<Worlds>> = Mutex::new(None);
+
+pub(super) fn manual_opened(world: World<'_>, pos: Pos, incarnation: u64, viewer: &str) {
+    FLAGS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_with(HashMap::new)
+        .entry(world.id())
+        .or_default()
+        .entry(pos)
+        .or_default()
+        .viewers
+        .opened(incarnation, viewer, moddedmc_api::tick_count());
+}
+
+pub(super) fn manual_view(world: World<'_>, pos: Pos, incarnation: u64, viewer: &str) {
+    if let Some(flag) = FLAGS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+        .and_then(|worlds| worlds.get_mut(&world.id()))
+        .and_then(|flags| flags.get_mut(&pos))
+    {
+        flag.viewers
+            .observe(incarnation, viewer, moddedmc_api::tick_count());
+    }
+}
 
 pub(super) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let mut flags = FLAGS.lock().unwrap_or_else(PoisonError::into_inner);
