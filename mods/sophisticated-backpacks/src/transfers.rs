@@ -137,22 +137,55 @@ pub(super) fn tool_swap_plan(
     Some((trial, selected))
 }
 
-pub(super) fn restock_plan(
+#[cfg(test)]
+fn restock_plan(
     bag: &Bag,
     upgrade_slot: usize,
     raw: &[u8],
     limit: u32,
     native: &impl filters::Native,
 ) -> Option<(Bag, u32)> {
+    let (mut plans, moved) =
+        restock_plan_ordered(bag, upgrade_slot, 0, [(0, bag)], raw, limit, native)?;
+    Some((plans.pop()?.1, moved))
+}
+
+type RestockPlan = (Vec<(u64, Bag)>, u32);
+
+pub(super) fn restock_plan_ordered<'a>(
+    bag: &Bag,
+    upgrade_slot: usize,
+    root: u64,
+    targets: impl IntoIterator<Item = (u64, &'a Bag)>,
+    raw: &[u8],
+    limit: u32,
+    native: &impl filters::Native,
+) -> Option<RestockPlan> {
     let filter = restock::restock_filter(bag, upgrade_slot)?;
     if filter.matches(raw, &bag.items, &bag.settings, native) != Some(true) {
         return None;
     }
     let count = amount(raw)?;
-    let mut trial = bag.clone();
-    let remaining = insert_with_void(&mut trial, raw, count, limit, native, false)?;
-    processing::schedule_insert_compaction(&mut trial, &bag.items);
-    (remaining < count).then_some((trial, count - remaining))
+    let mut remaining = count;
+    let mut plans = Vec::new();
+    // RestockUpgradeWrapper.java:53–62 uses the upgrade-processing inventory;
+    // InceptionInventoryHandler.java:45–54 routes children through their I/O filters.
+    for (id, target) in targets {
+        if !filters::processing_allowed(target, id != root, raw, true, native) {
+            continue;
+        }
+        let mut trial = target.clone();
+        let previous = remaining;
+        remaining = insert_with_void(&mut trial, raw, remaining, limit, native, false)?;
+        if remaining < previous {
+            processing::schedule_insert_compaction(&mut trial, &target.items);
+            plans.push((id, trial));
+        }
+        if remaining == 0 {
+            break;
+        }
+    }
+    (remaining < count).then_some((plans, count - remaining))
 }
 
 pub(super) fn deposit_offer(
@@ -1366,6 +1399,58 @@ mod tests {
         filter.enabled = false;
         bag.upgrades[0] = filter.write(&upgrade);
         assert!(restock_plan(&bag, 0, &source, 64, &Exact).is_none());
+    }
+
+    #[test]
+    fn parent_restock_routes_remainder_in_order_and_respects_child_input_filter() {
+        let stone = marker("minecraft:stone").unwrap();
+        let source = counted(&stone, 10).unwrap();
+        let io = marker("sophisticatedbackpacks:advanced_filter_upgrade").unwrap();
+        let mut parent = Bag::new(2);
+        parent.upgrades[0] = marker("sophisticatedbackpacks:restock_upgrade");
+        parent.items.fill(counted(&stone, 64));
+        parent.items[0] = counted(&stone, 60);
+        let mut child = Bag::new(0);
+        child.items.fill(counted(&stone, 64));
+        child.items[0] = counted(&stone, 58);
+        let mut filter = filters::Filter::read(&io).unwrap();
+        filter.direction = filters::Direction::Input;
+        assert!(filter.set_template(0, Some(&stone)));
+        child.upgrades[0] = filter.write(&io);
+        let (plans, moved) = restock_plan_ordered(
+            &parent,
+            0,
+            1,
+            [(2, &child), (1, &parent)],
+            &source,
+            64,
+            &Exact,
+        )
+        .unwrap();
+        assert_eq!(moved, 4);
+        assert_eq!(plans.len(), 1);
+        assert_eq!(plans[0].0, 1);
+        filter.direction = filters::Direction::Output;
+        child.upgrades[0] = filter.write(&io);
+        let (plans, moved) = restock_plan_ordered(
+            &parent,
+            0,
+            1,
+            [(2, &child), (1, &parent)],
+            &source,
+            64,
+            &Exact,
+        )
+        .unwrap();
+        assert_eq!(moved, 10);
+        assert_eq!(
+            plans.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+            vec![2, 1]
+        );
+        assert_eq!(amount(plans[0].1.items[0].as_deref().unwrap()), Some(64));
+        assert_eq!(amount(plans[1].1.items[0].as_deref().unwrap()), Some(64));
+        assert_eq!(amount(child.items[0].as_deref().unwrap()), Some(58));
+        assert_eq!(amount(parent.items[0].as_deref().unwrap()), Some(60));
     }
 
     #[test]
