@@ -161,6 +161,12 @@ fn touch_breath(s: &mut Saved, time: i64, _poison: bool) {
     s.poison_depleted = s.depleted;
 }
 
+// VolitansBreathAbility resets the mode on both normal completion and interruption.
+fn finish_breath_state(s: &mut Saved, time: i64) {
+    s.breath_poison = false;
+    touch_breath(s, time, false);
+}
+
 fn breath_available(s: &Saved, time: i64, _poison_allowed: bool) -> f32 {
     energy(s, time, false)
 }
@@ -1992,7 +1998,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     if tick_count().saturating_sub(action.start) < BREATH_STARTUP {
                         refresh_breath(&mut s, time, action.poison);
                     }
-                    touch_breath(&mut s, time, action.poison);
+                    finish_breath_state(&mut s, time);
                     s.ready[Attack::Breath as usize] = time + 40 + crate::ai::random(21) as i64;
                     save(mob, &s);
                     sound(world, mob, "breath_end", 2.0);
@@ -2404,7 +2410,7 @@ fn run_action(
                     if age < BREATH_STARTUP {
                         refresh_breath(&mut s, now(world), a.poison);
                     }
-                    touch_breath(&mut s, now(world), a.poison);
+                    finish_breath_state(&mut s, now(world));
                     save(mob, &s);
                     rt.breath_end_until = tick_count() + 14;
                     sound(world, mob, "breath_end", 2.0);
@@ -2422,7 +2428,7 @@ fn run_action(
                     if age < BREATH_STARTUP {
                         refresh_breath(&mut s, now(world), a.poison);
                     }
-                    touch_breath(&mut s, now(world), a.poison);
+                    finish_breath_state(&mut s, now(world));
                     save(mob, &s);
                     rt.breath_end_until = tick_count() + 14;
                     sound(world, mob, "breath_end", 2.0);
@@ -2461,7 +2467,7 @@ fn run_action(
                         learning::Outcome::ResponseOnly
                     };
                     s.ready[a.kind as usize] = time + 40 + crate::ai::random(21) as i64;
-                    touch_breath(&mut s, time, a.poison);
+                    finish_breath_state(&mut s, time);
                     save(mob, &s);
                     rt.breath_end_until = tick_count() + 14;
                     sound(world, mob, "breath_end", 2.0);
@@ -3064,7 +3070,7 @@ fn finish_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime) {
             if tick_count().saturating_sub(a.start) < 17 {
                 refresh_breath(&mut s, now(world), a.poison);
             }
-            touch_breath(&mut s, now(world), a.poison);
+            finish_breath_state(&mut s, now(world));
             rt.breath_end_until = tick_count() + 14;
             sound(world, mob, "breath_end", 2.0);
         }
@@ -5041,6 +5047,21 @@ mod tests {
         assert!(!state.depleted);
         assert_eq!(state.energy, 0.2);
         assert_eq!(breath_duration(), 257);
+    }
+    #[test]
+    fn ending_poison_breath_restores_water_without_refilling_energy() {
+        let mut state = Saved {
+            breath_poison: true,
+            poison_last: true,
+            energy: 0.4,
+            ..Saved::default()
+        };
+        finish_breath_state(&mut state, 42);
+        assert!(!state.breath_poison);
+        assert!(state.poison_last);
+        assert_eq!(state.energy, 0.4);
+        assert_eq!(state.poison_energy, 0.4);
+        assert_eq!(state.energy_tick, 42);
     }
     #[test]
     fn burrow_approach_decisions_match_java_pressure_and_retreat_thresholds() {
