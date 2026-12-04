@@ -20,6 +20,9 @@ use crate::{
     },
 };
 
+mod visual;
+pub(crate) use visual::Visuals;
+
 pub const ID: &str = "create:basin";
 pub const FACINGS: [&str; 5] = ["down", "north", "south", "west", "east"];
 
@@ -160,7 +163,11 @@ pub struct Basin {
 
 impl Basin {
     pub fn load(world: World<'_>, pos: Pos) -> Option<Self> {
-        let data: HashMap<String, Value> = fastnbt::from_bytes(&world.entity(pos)?).ok()?;
+        Self::from_bytes(&world.entity(pos)?)
+    }
+
+    fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        let data: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
         let mut inventories = [BasinInventory::default(), BasinInventory::output()];
         inventories[0].load(data.get("InputItems"));
         inventories[1].load(data.get("OutputItems"));

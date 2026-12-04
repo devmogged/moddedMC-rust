@@ -19,6 +19,13 @@ const TANK_KEYS: [&str; 2] = ["OutputTanks", "InputTanks"];
 pub struct BasinTanks([[TankInventory; 2]; 2]);
 
 impl BasinTanks {
+    /// Render input segments first, then output, as in BasinRenderer.
+    pub(crate) fn rendered_fluids(&self) -> impl Iterator<Item = &FluidStack> {
+        [INPUT, OUTPUT]
+            .into_iter()
+            .flat_map(|group| self.0[group].iter().filter_map(TankInventory::fluid))
+    }
+
     pub fn load(data: &HashMap<String, Value>) -> Option<Self> {
         let empty = TankInventory::new(CAPACITY, 1).ok()?;
         let mut tanks = std::array::from_fn(|_| std::array::from_fn(|_| empty.clone()));
