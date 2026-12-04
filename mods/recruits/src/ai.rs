@@ -609,6 +609,12 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
         .map(|(id, _)| id)
 }
 
+// AbstractRecruitEntity.java:136–142,248–258: release occluded targets even
+// when no attack goal is running, without raycasting every tick.
+fn retained_target_visible(now: u64, id: i32, visible: impl FnOnce() -> bool) -> bool {
+    !(now % 10 + id.rem_euclid(10) as u64).is_multiple_of(10) || visible()
+}
+
 fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -663,6 +669,11 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 if center.zip(enemy).is_some_and(|(a, b)| {
                     near(a, b, target_retention(state)) && within_melee_post(state, b)
                 }) {
+                    if !retained_target_visible(tick_count(), mob.id(), || {
+                        visible_target(world, mob, state, target)
+                    }) {
+                        let _ = ai.set_target(world, mob, None);
+                    }
                     return false;
                 }
             }
@@ -1326,6 +1337,24 @@ mod tests {
             FOLLOW_START_SQUARED
         );
         assert!(distance_squared([0., 64., 0.], [2.5, 64., 0.]) < FOLLOW_STOP_SQUARED);
+    }
+
+    #[test]
+    fn retained_targets_release_on_staggered_visibility_checks() {
+        for id in [0, 3, 7, -1] {
+            let mut checks = Vec::new();
+            for now in 0..30 {
+                let retained = retained_target_visible(now, id, || {
+                    checks.push(now);
+                    false
+                });
+                assert_eq!(retained, checks.last() != Some(&now));
+            }
+            assert_eq!(checks.len(), 3);
+            assert_eq!((checks[0] as i32 + id).rem_euclid(10), 0);
+            assert!(checks.windows(2).all(|pair| pair[1] - pair[0] == 10));
+            assert!(retained_target_visible(checks[0], id, || true));
+        }
     }
 
     #[test]
