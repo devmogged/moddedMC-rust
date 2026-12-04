@@ -1016,7 +1016,8 @@ mod tests {
         let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
         assert!(unit.hire([1; 16], [0.; 3]));
         unit.group = Some([2; 16]);
-        unit.equipment[1] = stack("minecraft:shield");
+        let shield = stack("minecraft:shield").unwrap();
+        unit.equipment[1] = Some(shield.clone());
         unit.xp = 42;
         unit.move_to([10, 64, 10]);
         assert!(unit.dismiss());
@@ -1026,7 +1027,7 @@ mod tests {
         assert_eq!(unit.move_target, None);
         assert_eq!(unit.cost, 20);
         assert_eq!(unit.xp, 42);
-        assert_eq!(unit.equipment[1], stack("minecraft:shield"));
+        assert_eq!(unit.equipment[1], Some(shield));
         assert!(!unit.dismiss());
         assert!(unit.hire([3; 16], [1., 64., 1.]));
         assert_eq!(unit.owner, Some([3; 16]));
