@@ -267,6 +267,9 @@ impl Mod for Create {
         content.require_extension(WorldExtension::ContentEntityReplacement)?;
         content.require_replaced()?;
         content.require_block_material()?;
+        content.require_block_itemless()?;
+        content.require_comparator_output()?;
+        content.require_extension(WorldExtension::CompareTransition)?;
         decor::require()?;
         metal_ladder::require()?;
         fluids::tank_connectivity::require()?;
@@ -335,6 +338,7 @@ impl Mod for Create {
         let item_stacks = stacks::require()?;
         item_stacks.require_extension(stacks::StacksExtension::Component)?;
         item_stacks.require_extension(stacks::StacksExtension::Fuel)?;
+        item_stacks.require_damage()?;
         let _ = STACKS.set(item_stacks);
         let _ = CRAFTING.set(crafting::require()?);
         backtank::start()?;
@@ -3290,6 +3294,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Success;
     }
     if let Some(result) = fluids::runtime::use_item_on(context) {
+        return result;
+    }
+    if let Some(result) = blaze_burner::use_lit(context) {
         return result;
     }
     if blaze_burner::is_burner(context.state) {

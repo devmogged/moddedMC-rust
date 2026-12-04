@@ -19,6 +19,7 @@ use crate::{
 };
 
 const ID: &str = "create:blaze_burner";
+const LIT: &str = "create:lit_blaze_burner";
 pub const EMPTY: &str = "create:empty_blaze_burner";
 const CREATIVE_FUEL: &str = "create:creative_blaze_cake";
 const MAX_HEAT_CAPACITY: u32 = 10_000;
@@ -136,7 +137,141 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
         )?;
     }
+    register_lit(content, registry)
+}
+
+const FLAMES: [(&str, &str, &str); 2] = [
+    (
+        "flame_type=regular",
+        "minecraft:light[level=12,waterlogged=false]",
+        "create:block/moddedmc/lit_burner_regular",
+    ),
+    (
+        "flame_type=soul",
+        "minecraft:light[level=9,waterlogged=false]",
+        "create:block/moddedmc/lit_burner_soul",
+    ),
+];
+
+fn register_lit(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let states = FLAMES.map(|(properties, physical, model)| State {
+        properties,
+        physical,
+        model,
+        rotating_model: "",
+        x: 0,
+        y: 0,
+        orientation: [0.0, 0.0, 0.0, 1.0],
+        shape: &[ShapeBox {
+            min: [1, 0, 1],
+            max: [15, 14, 15],
+        }],
+    });
+    content.add_block(
+        registry,
+        &Block {
+            id: LIT,
+            display_name: "Lit Blaze Burner",
+            entity: "",
+            item_model: "",
+            states: &states,
+        },
+        None,
+    )?;
+    content.set_block_itemless(registry, LIT, Some(EMPTY))?;
+    content.set_block_material(
+        registry,
+        LIT,
+        &content::BlockMaterial {
+            template: "minecraft:gold_block",
+            hardness: None,
+            map_color: Some("color_gray"),
+        },
+    )?;
+    for (index, (properties, _, _)) in FLAMES.into_iter().enumerate() {
+        content.set_comparator_output(
+            registry,
+            &format!("{LIT}[{properties}]"),
+            (index + 1) as u8,
+        )?;
+    }
     Ok(())
+}
+
+fn lit_state(soul: bool) -> Option<u32> {
+    CONTENT
+        .get()?
+        .state(&format!("{LIT}[{}]", FLAMES[usize::from(soul)].0))
+}
+
+/// The empty cage lights with flint and steel; a lit cage extinguishes with
+/// a shovel or changes from regular to soul fire using a soul-fire base.
+pub fn use_lit(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
+    let regular = lit_state(false)?;
+    let soul = lit_state(true)?;
+    let empty = states()?
+        .get(&context.state)
+        .is_some_and(|(heat, _)| *heat == Heat::None);
+    if !empty && context.state != regular && context.state != soul {
+        return None;
+    }
+    let bytes = context.stack.read()?;
+    let item: Value = fastnbt::from_bytes(&bytes).ok()?;
+    let id = crate::processing_recipes::item_id(&item)?;
+    let tags = TAGS.get()?;
+    let (next, wear, sound, volume, pitch) = if empty && id == "minecraft:flint_and_steel" {
+        (regular, true, "minecraft:item.flintandsteel.use", 1.0, 1.0)
+    } else if !empty && tags.contains("item", "minecraft:shovels", id) {
+        (
+            CONTENT
+                .get()?
+                .state(&format!("{ID}[blaze=none,facing=north]"))?,
+            true,
+            "minecraft:block.fire.extinguish",
+            0.5,
+            2.0,
+        )
+    } else if context.state == regular
+        && tags.contains("item", "minecraft:soul_fire_base_blocks", id)
+    {
+        (soul, false, "minecraft:block.soul_sand.place", 1.0, 1.0)
+    } else {
+        return None;
+    };
+    let worn = wear && !context.creative;
+    if worn {
+        let Some(after) = STACKS.get()?.damage(&bytes, 1) else {
+            return Some(BlockUseResult::Fail);
+        };
+        if !context.stack.write(&after) {
+            return Some(BlockUseResult::Fail);
+        }
+    }
+    if !context.world.compare_transition(
+        BlockUpdate {
+            position: context.position,
+            state: next,
+            flags: content::UPDATE_ALL,
+        },
+        context.state,
+        None,
+    ) {
+        if worn {
+            context.stack.write(&bytes);
+        }
+        return Some(BlockUseResult::Fail);
+    }
+    if let Some(effects) = EFFECTS.get() {
+        effects.play_sound(
+            context.world,
+            center(context.position),
+            sound,
+            moddedmc_api::effects::SOUND_BLOCKS,
+            volume,
+            pitch,
+        );
+    }
+    Some(BlockUseResult::Success)
 }
 
 type States = HashMap<u32, (Heat, u8)>;
