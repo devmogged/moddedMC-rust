@@ -361,6 +361,14 @@ pub(super) fn direction(from: [f64; 3], to: [f64; 3]) -> [f64; 3] {
     std::array::from_fn(|i| (to[i] - from[i]) / length)
 }
 
+fn charge_close(from: [f64; 3], to: [f64; 3]) -> bool {
+    (to[0] - from[0]).powi(2) + (to[2] - from[2]).powi(2) < 4.
+}
+
+fn slow_close_charge(motion: [f64; 3]) -> [f64; 3] {
+    [motion[0] * 0.8, motion[1], motion[2] * 0.8]
+}
+
 fn drop_item(world: World<'_>, at: [f64; 3], item: &str, count: i32) -> bool {
     use fastnbt::Value;
     let stack: super::MobNbt = [
@@ -693,11 +701,16 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
         } else if s.cooldown == 0 {
             // shortcut: the registered body substitutes for the multipart head hitbox.
             s.charge = s.charge.saturating_add(1).min(10);
-            if wet && water(world, pos(at)) && distance(v.position, at) >= 4. {
-                let dir = direction(v.position, at);
-                motion = std::array::from_fn(|i| v.motion[i] * 0.8 + dir[i] * 0.5);
+            if charge_close(v.position, at) {
+                motion = slow_close_charge(motion);
+                ai.stop(e);
+            } else {
+                if wet && water(world, pos(at)) {
+                    let dir = direction(v.position, at);
+                    motion = std::array::from_fn(|i| v.motion[i] * 0.8 + dir[i] * 0.5);
+                }
+                ai.walk_to(e, at, 1.);
             }
-            ai.walk_to(e, at, 1.);
             if s.charge > 4 && distance(v.position, at) < 81. {
                 ai.attack(world, e, id, if s.albino { 45. } else { 30. });
                 s.cooldown = if player { 30 } else { 100 };
@@ -958,6 +971,14 @@ mod tests {
     fn charge_direction_is_normalized() {
         assert_eq!(direction([0.; 3], [3., 4., 0.]), [0.6, 0.8, 0.]);
         assert_eq!(direction([0.; 3], [0.; 3]), [0.; 3]);
+    }
+
+    #[test]
+    fn charge_slows_horizontally_even_when_target_is_above_or_below() {
+        assert!(charge_close([0.; 3], [1., 12., 1.]));
+        assert!(charge_close([0.; 3], [0., -12., 0.]));
+        assert!(!charge_close([0.; 3], [2., 0., 0.]));
+        assert_eq!(slow_close_charge([1., 2., -1.]), [0.8, 2., -0.8]);
     }
 
     #[test]
