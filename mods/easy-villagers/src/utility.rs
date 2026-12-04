@@ -595,8 +595,12 @@ fn convert_farmer(villager: &mut Vec<u8>) {
     let Ok(mut fields) = fastnbt::from_bytes::<Compound>(villager.as_slice()) else {
         return;
     };
-    let xp = matches!(fields.get("Xp"), None | Some(Value::Int(0)));
-    if !xp {
+    let can_change_profession = match fields.get("Xp") {
+        None => true,
+        Some(Value::Int(xp)) => *xp <= 0,
+        _ => false,
+    };
+    if !can_change_profession {
         return;
     }
     let Some(Value::Compound(data)) = fields.get_mut("VillagerData") else {
@@ -1877,7 +1881,7 @@ impl Machine {
             return;
         };
         if crate::station::workstation_profession(workstation) != Some(profession.as_str())
-            || now < self.progress
+            || now <= self.progress
         {
             return;
         }
@@ -1888,8 +1892,8 @@ impl Machine {
         if trade.restock() {
             self.villagers[0] = Some(trade.villager);
         }
-        // Pinned 1.1.49 defaults: 1,200–3,600 ticks between restocks.
-        // Persist the next deadline so reloading cannot force early restocks.
+        // TraderTileentityBase.java:152 uses a strict elapsed-time comparison.
+        // Persist the deadline so reloading cannot force early restocks.
         let settings = crate::config::get();
         let cooldown = crate::config::restock_delay(
             scramble(now as u64 ^ 0xEBAB_A2D5),
@@ -3334,6 +3338,35 @@ mod tests {
     }
 
     #[test]
+    fn farmer_assigns_profession_for_nonpositive_xp_except_nitwits() {
+        for (xp, profession, expected) in [
+            (-1, "minecraft:librarian", "minecraft:farmer"),
+            (0, "minecraft:librarian", "minecraft:farmer"),
+            (1, "minecraft:librarian", "minecraft:librarian"),
+            (-1, "minecraft:nitwit", "minecraft:nitwit"),
+        ] {
+            let mut villager: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
+            villager.insert("Xp".into(), Value::Int(xp));
+            let Some(Value::Compound(data)) = villager.get_mut("VillagerData") else {
+                panic!("missing villager data");
+            };
+            data.insert("profession".into(), Value::String(profession.into()));
+            let item = capsule::encode_item(&fastnbt::to_bytes(&villager).unwrap()).unwrap();
+            let mut farmer = Machine::empty(Kind::Farmer);
+            assert_eq!(farmer.receive(&item, 1), 1);
+            let fields: Compound =
+                fastnbt::from_bytes(farmer.villagers[0].as_deref().unwrap()).unwrap();
+            let Some(Value::Compound(data)) = fields.get("VillagerData") else {
+                panic!("missing villager data");
+            };
+            assert_eq!(
+                data.get("profession"),
+                Some(&Value::String(expected.into()))
+            );
+        }
+    }
+
+    #[test]
     fn custom_seed_age_and_loot_survive_station_save() {
         let mut farmer = Machine::empty(Kind::Farmer);
         let mut villager: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
@@ -3453,6 +3486,36 @@ mod tests {
         assert_eq!(
             stack_id(farmer.output[1].as_deref().unwrap()).as_deref(),
             Some("minecraft:stone")
+        );
+    }
+
+    #[test]
+    fn manual_trader_restocks_only_after_the_saved_deadline() {
+        let mut trader = Machine::empty(Kind::Trader);
+        trader.villagers[0] = Some(offered_villager());
+        trader.workstation = Some("minecraft:lectern".into());
+        trader.progress = 1200;
+        let payment = make_stack("minecraft:emerald", 8).unwrap();
+        assert_eq!(trader.receive(&payment, 64), 8);
+        assert_eq!(
+            trader
+                .trade_once_with_limits(|_| Some(64), None)
+                .unwrap()
+                .uses,
+            1
+        );
+        let mut trader = Machine::read(Kind::Trader, &trader.write(POS).unwrap()).unwrap();
+        let before = trader.write(POS).unwrap();
+        assert!(!trader.tick(POS, 1200, None, &TestHarvest, |_| false));
+        assert_same_nbt(&before, &trader.write(POS).unwrap());
+        assert!(trader.tick(POS, 1220, None, &TestHarvest, |_| false));
+        assert!(trader.progress > 1220);
+        assert_eq!(
+            trader
+                .trade_once_with_limits(|_| Some(64), None)
+                .unwrap()
+                .uses,
+            1
         );
     }
 

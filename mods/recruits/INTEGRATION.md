@@ -325,6 +325,10 @@ Do not report any tests run until their actual output is inspected.
   (AbstractRecruitEntity.java:134–139,234–235,267–273). Recruits with a
   retained valid target still skip area searches rather than rescanning
   every 60 ticks as in Java.
+  Dead, removed or otherwise ineligible retained targets are cleared every
+  guard tick independently of the area scan schedule
+  (AbstractRecruitEntity.java:238-239, upstream d9df864d). Target acquisition
+  still follows the existing staggered schedule.
 - `RecruitEvents.canAttackRecruit` protects same-owner and same-group units.
   The port enforces both, including when a controlled arrow hits an entity
   other than its intended target. Ordinary unaffiliated villager cover remains

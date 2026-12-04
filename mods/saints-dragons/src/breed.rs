@@ -625,7 +625,17 @@ fn block(at: [f64; 3]) -> Pos {
     }
 }
 
-/// `breed`: the egg goes between the pair, or near the mother.
+// DragonBreedBehaviour.java:409-415 uses the female and the stored partner,
+// which are the same dragon when the male coordinates the courtship.
+fn ground_egg_center(female: [f64; 3], partner: [f64; 3]) -> [f64; 3] {
+    [
+        (female[0] + partner[0]) * 0.5,
+        female[1].min(partner[1]),
+        (female[2] + partner[2]) * 0.5,
+    ]
+}
+
+/// `breed`: find a laying spot, falling back to the mother.
 fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder) {
     let (Some(at), Some(other)) = (position(mob), position(partner)) else {
         return;
@@ -638,15 +648,11 @@ fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder
     let Some(mother_at) = position(mother) else {
         return;
     };
-    let midpoint = [
-        (at[0] + other[0]) * 0.5,
-        if matches!(breeder.name, "volitans" | "nulljaw") {
-            (at[1] + other[1]) * 0.5
-        } else {
-            at[1].min(other[1])
-        },
-        (at[2] + other[2]) * 0.5,
-    ];
+    let midpoint = if matches!(breeder.name, "volitans" | "nulljaw") {
+        std::array::from_fn(|i| (at[i] + other[i]) * 0.5)
+    } else {
+        ground_egg_center(mother_at, other)
+    };
     let born = if breeder.name == "nulljaw" {
         crate::eggs::birth_nulljaw(
             world,
@@ -722,6 +728,20 @@ fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ground_egg_search_uses_female_and_coordinators_partner() {
+        let female = [10.0, 4.0, 20.0];
+        let male = [14.0, 2.0, 24.0];
+        for (actual, expected) in [
+            (ground_egg_center(female, male), [12.0, 2.0, 22.0]),
+            (ground_egg_center(female, female), female),
+        ] {
+            for (a, b) in actual.into_iter().zip(expected) {
+                assert!((a - b).abs() < 1e-9);
+            }
+        }
+    }
 
     #[test]
     fn coordinator_uses_java_signed_uuid_order() {

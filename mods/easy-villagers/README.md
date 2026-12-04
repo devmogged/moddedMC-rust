@@ -40,7 +40,7 @@ capsules are always consumed.
 | Breeder | Install two different adult villagers, insert 24 nutrition points worth of bread, carrot, potato or beetroot (or items with a villager-food component), and receive a new baby capsule at roughly 1,200 loaded ticks. Items with an explicitly removed villager-food component cannot fund breeding. The newborn inherits the station biome's villager type when the optional worldgen lookup is available. |
 | Incubator | Insert a baby villager capsule. Baby age advances twice as fast; once age exceeds 20 adult ticks, the adult capsule moves to an available output slot. |
 | Converter | Insert villager capsule, one golden apple and a weakness potion; cure through 6,180 loaded ticks, then wait for the recorded placer/first user to be online before awarding the cure gossip and returning the capsule. Babies age from the first active conversion tick and continue aging while finalization is blocked. |
-| Farmer | Install a seed to grow the internal crop, even without a villager. Harvests require an adult farmer; an unemployed villager can adopt the profession. |
+| Farmer | Install a seed to grow the internal crop, even without a villager. Harvests require an adult farmer; any non-nitwit with nonpositive villager XP adopts the farmer profession on insertion (`FarmerTileentity.java:53-59`). |
 | Iron Farm | Install a villager; every 4,800 occupied loaded ticks an internal golem cycle inserts 3–5 iron ingots and 0–2 poppies if output has space. Removing the villager pauses the cycle; installing a villager resumes the saved timer. |
 | Inventory Viewer | Install a villager, then right-click to open its eight editable inventory and four equipment slots in an 18-slot stock chest menu. Native equipment fitting, villager pickup rules, and one-item armor limits govern insertion; binding effects prevent noncreative armor removal. Viewers share the same contents, and stale clicks cannot overwrite external changes. Sneak-right-click retrieves the original villager capsule with its remaining items. |
 
@@ -91,7 +91,9 @@ Farm speed is the denominator of the growth chance. Blacklist entries accept
 item IDs and item tags. Disabling universal reputation uses the acting player's
 weighted gossip for manual trading and zero gossip discount for auto trading.
 Utility stations still batch work in 20-tick steps, so completion can be rounded
-up to the next callback. The source's `villager_sound_amount` controls the
+up to the next callback. Manual traders restock on the first eligible callback
+strictly after the persisted deadline (source `TraderTileentityBase.java:152`).
+The source's `villager_sound_amount` controls the
 ambient sound opportunity interval (one chance in 40 per eligible tick,
 minimum 1); station sounds use the vanilla Blocks sound category. Production
 and conversion cues follow committed station transitions. Installing or removing

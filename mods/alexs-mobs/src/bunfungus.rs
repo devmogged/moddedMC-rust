@@ -222,6 +222,9 @@ fn enemy(target: Entity<'_>) -> bool {
         && !(matches!(id, "minecraft:guardian" | "minecraft:elder_guardian") && wet(target))
         && !tagged(IGNORE, id)
 }
+fn aoe_eligible(is_target: bool, native_kind: &str, ignored: bool) -> bool {
+    (is_target || super::tasmanian_devil::monster(native_kind)) && !ignored
+}
 fn nearest(
     world: World<'_>,
     mob: Entity<'_>,
@@ -375,10 +378,7 @@ fn strike(world: World<'_>, mob: Entity<'_>, target: i32, animation: Animation, 
                 .ok()
                 .and_then(|m| m.kind(t))
                 .unwrap_or_else(|| t.type_id());
-            if (id != target && !hostile(t))
-                || tagged(IGNORE_AOE, kind)
-                || kind == "minecraft:creeper"
-            {
+            if !aoe_eligible(id == target, t.type_id(), tagged(IGNORE_AOE, kind)) {
                 return;
             }
             let Some(tv) = t.view() else {
@@ -623,6 +623,14 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn aoe_exclusions_follow_the_tag_even_for_creepers() {
+        assert!(aoe_eligible(false, "minecraft:creeper", false));
+        assert!(!aoe_eligible(false, "minecraft:creeper", true));
+        assert!(aoe_eligible(true, "minecraft:player", false));
+        assert!(!aoe_eligible(true, "minecraft:player", true));
+        assert!(!aoe_eligible(false, "minecraft:player", false));
+    }
     #[test]
     fn attack_frames_and_ranges() {
         assert!(Animation::Belly.strike(5, 3.49));
