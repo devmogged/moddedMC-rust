@@ -65,8 +65,8 @@ The selected state preserves facing and the same-family flag; an unsupported
 destination or cross-family mapping is declined without touching the source.
 The engine transaction currently covers single ordinary chests; other variants need
 the corresponding host-side eligible-container support and live verification.
-The released block-entity blacklist data is included and its registry is
-queryable through `Tags::contains` (#977); conversion still needs to apply it. Structure-tag evaluation requires
+Conversion checks the released block-entity blacklist against the source NBT's
+type ID using the current merged datapack tags (#977). Structure-tag evaluation requires
 structure identity and bounding-box queries (#974).
 Full lock predicates, richer text components, actual opener
 signals, visuals, structure/table filtering and break rules remain pending.
@@ -596,5 +596,4 @@ and seed 12345 when the provider tag is replaced with an empty list;
 the ordinary chest provider, preserves facing and seed 34567, and persists
 the emptied private slot; `w9-lootr-deferred-conversion-v2` confirms default
 conversion and private inventory persistence. Logs are in their respective
-`run/` directories. The block-entity blacklist and structure restrictions
-still require integration of #977 and the host capability in #974 respectively.
+`run/` directories. Structure restrictions still require the host capability in #974.

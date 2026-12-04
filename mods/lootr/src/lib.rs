@@ -758,6 +758,8 @@ fn probe_loaded(
 
 #[derive(Default, serde::Deserialize)]
 struct ChestData {
+    #[serde(rename = "id", default)]
+    entity_type: String,
     #[serde(rename = "LootrId", default)]
     id: String,
     #[serde(rename = "LootTable", default)]
@@ -938,6 +940,14 @@ fn convert(candidate: Candidate<'_>) -> Decision {
     let Ok(metadata) = fastnbt::from_bytes::<ChestData>(candidate.nbt) else {
         return Decision::Pass;
     };
+    // BlockEntityTicker checks the actual entity type before conversion,
+    // independently of the block's provider tag. Copper chests, for example,
+    // share the vanilla chest entity type.
+    if metadata.entity_type.is_empty()
+        || api.tags.contains("block_entity_type", "lootr:convert/blacklist", &metadata.entity_type)
+    {
+        return Decision::Pass;
+    }
     if metadata.locked() || metadata.reference != 0 {
         return Decision::Pass;
     }
