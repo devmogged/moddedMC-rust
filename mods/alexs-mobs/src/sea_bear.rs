@@ -223,6 +223,18 @@ fn bottom(world: World<'_>, p: Pos) -> Option<[f64; 3]> {
     }
     Some(center(q))
 }
+fn avoid_retarget(distance: Option<f64>, water_above: bool) -> bool {
+    !water_above || distance.is_none_or(|d| d < 2.)
+}
+fn escape_circle(world: World<'_>, p: Pos, at: [f64; 3], circle: [f64; 3]) -> Option<[f64; 3]> {
+    (0..10)
+        .map(|_| sample(p, 20, 7))
+        .filter(|q| {
+            water(world, Pos { y: q.y + 1, ..*q }) && dist2(center(*q), circle) > dist2(at, circle)
+        })
+        .max_by(|a, b| dist2(center(*a), circle).total_cmp(&dist2(center(*b), circle)))
+        .map(center)
+}
 
 pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
     let (Ok(ai), Some(v)) = (mob_ai::require(), e.view()) else {
@@ -336,9 +348,44 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
             _ => false,
         };
     }
+    if key == AVOID {
+        return match phase {
+            goal_phase::CAN_START | goal_phase::CONTINUE => s.avoiding(),
+            goal_phase::TICK => {
+                let destination = s.destinations[1];
+                if avoid_retarget(
+                    destination.map(|at| dist2(v.position, at)),
+                    destination.is_some_and(|at| {
+                        water(
+                            world,
+                            Pos {
+                                y: pos(at).y + 1,
+                                ..pos(at)
+                            },
+                        )
+                    }),
+                ) {
+                    s.destinations[1] = s
+                        .circle
+                        .and_then(|circle| escape_circle(world, p, v.position, circle));
+                }
+                if let Some(at) = s.destinations[1] {
+                    ai.walk_to(e, at, 1.);
+                }
+                s.save(e);
+                false
+            }
+            goal_phase::STOP => {
+                s.destinations[1] = None;
+                s.save(e);
+                ai.stop(e);
+                false
+            }
+            _ => false,
+        };
+    }
     let (eligible, slot) = match key {
         WATER => (v.on_ground && !wet(world, e), 0),
-        AVOID => (s.avoiding(), 1),
         BOTTOM => (s.animation == Animation::None, 2),
         _ => return false,
     };
@@ -352,41 +399,13 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
                     .map(|_| sample(p, 2, 2))
                     .find(|&q| water(world, q))
                     .map(center),
-                AVOID => s.circle.and_then(|circle| {
-                    (0..10)
-                        .map(|_| sample(p, 20, 7))
-                        .filter(|q| {
-                            water(world, Pos { y: q.y + 1, ..*q })
-                                && dist2(center(*q), circle) > dist2(v.position, circle)
-                        })
-                        .max_by(|a, b| {
-                            dist2(center(*a), circle).total_cmp(&dist2(center(*b), circle))
-                        })
-                        .map(center)
-                }),
                 BOTTOM if super::random(7) == 0 => bottom(world, p),
                 _ => None,
             };
             s.save(e);
             s.destinations[slot].is_some()
         }
-        goal_phase::CONTINUE => {
-            eligible
-                && s.destinations[slot].is_some_and(|at| {
-                    if key == AVOID {
-                        dist2(v.position, at) >= 2.
-                            && water(
-                                world,
-                                Pos {
-                                    y: pos(at).y + 1,
-                                    ..pos(at)
-                                },
-                            )
-                    } else {
-                        ai.navigating(e)
-                    }
-                })
-        }
+        goal_phase::CONTINUE => eligible && s.destinations[slot].is_some() && ai.navigating(e),
         goal_phase::START | goal_phase::TICK => {
             if let Some(at) = s.destinations[slot] {
                 ai.walk_to(e, at, 1.);
@@ -545,6 +564,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn avoidance_retries_missing_reached_or_dry_destinations() {
+        assert!(avoid_retarget(None, false));
+        assert!(avoid_retarget(Some(1.99), true));
+        assert!(avoid_retarget(Some(10.), false));
+        assert!(!avoid_retarget(Some(2.), true));
+    }
     #[test]
     fn sombrero_search_inflates_wearer_box_and_spawns_at_water_block_base() {
         let body = abi::EntityBody {

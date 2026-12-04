@@ -20,6 +20,7 @@ pub const ITEMS: u64 = 6304;
 pub const IDLE: u64 = 6305;
 pub const WADE: u64 = 6306;
 pub const LOOK: u64 = 6307;
+pub const TEMPT: u64 = 6308;
 const SOUND: &str = "alexsmobs:shoebill_hurt";
 const FOOD: &str = "alexsmobs:shoebill_foodstuffs";
 const LUCK: &str = "alexsmobs:shoebill_luck_foods";
@@ -39,6 +40,8 @@ struct State {
     navigate: u16,
     flight_ticks: u16,
     flight_target: Option<[f64; 3]>,
+    #[serde(default)]
+    tempt_delay: u8,
 }
 impl Default for State {
     fn default() -> Self {
@@ -55,10 +58,18 @@ impl Default for State {
             navigate: 0,
             flight_ticks: 0,
             flight_target: None,
+            tempt_delay: 0,
         }
     }
 }
 impl State {
+    fn can_tempt(&mut self) -> bool {
+        if self.tempt_delay == 0 {
+            return true;
+        }
+        self.tempt_delay -= 1;
+        false
+    }
     fn load(mob: Entity<'_>) -> Self {
         mobs::require()
             .ok()
@@ -533,7 +544,23 @@ fn flee_target(world: World<'_>, mob: Entity<'_>, s: &State) -> Option<[f64; 3]>
         .then_some(at)
 }
 pub fn owns(key: u64) -> bool {
-    matches!(key, FISH | MELEE | FLEE | ITEMS | IDLE | WADE | LOOK)
+    matches!(
+        key,
+        FISH | MELEE | FLEE | ITEMS | IDLE | WADE | LOOK | TEMPT
+    )
+}
+fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
+    items::nearest(world, mob, 10., |e| {
+        e.type_id() == "minecraft:player"
+            && [e.player_selected_slot(), Some(40)]
+                .into_iter()
+                .flatten()
+                .any(|slot| {
+                    e.player_inventory_item(slot)
+                        .is_some_and(|id| items::tagged(FOOD, &id))
+                })
+    })
+    .map(|(_, at)| at)
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(ai), Ok(m), Some(v)) = (mob_ai::require(), mobs::require(), mob.view()) else {
@@ -541,6 +568,28 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     let mut s = State::load(mob);
     match (key, phase) {
+        (TEMPT, goal_phase::CAN_START) => {
+            if !s.can_tempt() {
+                s.save(mob);
+                return false;
+            }
+            return tempting(world, mob).is_some();
+        }
+        (TEMPT, goal_phase::CONTINUE) => return tempting(world, mob).is_some(),
+        (TEMPT, goal_phase::TICK) => {
+            if let Some(at) = tempting(world, mob) {
+                ai.look_at(mob, at);
+                if items::distance(v.position, at) < 2.5 {
+                    ai.stop(mob);
+                } else {
+                    ai.walk_to(mob, at, 1.1);
+                }
+            }
+        }
+        (TEMPT, goal_phase::STOP) => {
+            s.tempt_delay = 100;
+            ai.stop(mob);
+        }
         (WADE, goal_phase::CAN_START | goal_phase::CONTINUE) => {
             return should_wade(world, v.position);
         }
@@ -815,6 +864,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (FISH, 1, goal_control::MOVE | goal_control::LOOK),
         (MELEE, 3, goal_control::MOVE | goal_control::LOOK),
         (FLEE, 4, goal_control::MOVE),
+        (TEMPT, 5, goal_control::MOVE | goal_control::LOOK),
         (ITEMS, 5, goal_control::MOVE),
         (IDLE, 6, goal_control::MOVE),
         (LOOK, 7, goal_control::LOOK),
@@ -834,6 +884,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn temptation_owns_goal_and_delays_restart() {
+        assert!(owns(TEMPT));
+        let mut s = State {
+            tempt_delay: 100,
+            ..Default::default()
+        };
+        for _ in 0..100 {
+            assert!(!s.can_tempt());
+        }
+        assert!(s.can_tempt());
+    }
     #[test]
     fn source_cooldown_and_upgrade_caps() {
         assert_eq!(cooldown(0, 0), 1200);
