@@ -224,6 +224,12 @@ fn feeding(
     (heal, message)
 }
 
+// VarasuchusInteractionHandler.java:75-95, 182-189: the Java handler
+// inspects the held stack after consuming one item. An empty stack is air.
+fn remaining_varasuchus_food(item: &str, remaining: u32) -> &str {
+    if remaining == 0 { "" } else { item }
+}
+
 /// `VarasuchusInteractionHandler.handleFeeding` for a tamed adult.
 /// Crouching with food belongs to breeding, and any non-spectator may feed.
 pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
@@ -250,7 +256,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         click.stack.shrink(1);
     }
     crate::audio::eat(click.world, mob, item);
-    let hearty = item == taming::HEARTY_MEAL;
+    let hearty = remaining_varasuchus_food(item, click.stack.count()) == taming::HEARTY_MEAL;
     let hungry = crate::hunger::feed(mob, hearty);
     let (heal, message) = feeding(hearty, false, health, max, hungry);
     mobs.heal(mob, heal);
@@ -373,7 +379,8 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
                 click.stack.shrink(1);
             }
             crate::audio::eat(click.world, mob, item);
-            let hearty = item == taming::HEARTY_MEAL;
+            let remaining_food = remaining_varasuchus_food(item, click.stack.count());
+            let hearty = remaining_food == taming::HEARTY_MEAL;
             let hungry = crate::hunger::feed(mob, hearty);
             let (heal, message) = feeding(hearty, true, health, max, hungry);
             mobs.heal(mob, heal);
@@ -382,7 +389,7 @@ pub fn interact(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
             }
             if legacy {
                 let base = crate::dragon_config::extra(kind, "taming_chance", RODEO_CHANCE);
-                let chance = match item {
+                let chance = match remaining_food {
                     taming::HEARTY_MEAL => (base * 2.0).min(100.0),
                     "minecraft:tropical_fish" => {
                         crate::dragon_config::food_chance(kind, "tropical", 25.0)
@@ -566,6 +573,21 @@ mod tests {
             feeding(true, true, 165.0, 200.0, false),
             (35.0, "Varasuchus is fully healed!")
         );
+    }
+
+    #[test]
+    fn varasuchus_consumed_final_food_uses_base_healing_and_taming_food_type() {
+        for item in [
+            taming::HEARTY_MEAL,
+            "minecraft:tropical_fish",
+            "minecraft:beef",
+        ] {
+            assert_eq!(remaining_varasuchus_food(item, 0), "");
+            assert_eq!(remaining_varasuchus_food(item, 1), item);
+        }
+        let hearty = remaining_varasuchus_food(taming::HEARTY_MEAL, 0) == taming::HEARTY_MEAL;
+        assert!((feeding(hearty, false, 100.0, 200.0, false).0 - 10.0).abs() < 1e-6);
+        assert!((feeding(hearty, true, 100.0, 200.0, false).0 - 5.0).abs() < 1e-6);
     }
 
     #[test]
