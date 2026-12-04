@@ -498,12 +498,14 @@ impl Jukebox {
         {
             return false;
         }
-        if self
-            .active
-            .is_some_and(|i| !super::same_stack(&slots[i], &self.discs[i]))
-        {
-            // A disc edit invalidates native playback, but is not an
-            // explicit stop. Keep the remaining playlist and history.
+        if self.active.is_some_and(|i| {
+            !super::same_stack(&slots[i], &self.discs[i])
+                && self
+                    .at(i)
+                    .is_none_or(|old| slots[i].as_deref().and_then(song).as_ref() != Some(&old))
+        }) {
+            // Retire native playback only when the actual song changes.
+            // Keep the remaining playlist and history.
             self.clear_playing();
         }
         // The source processes inventory changes even while not playing.
@@ -1367,6 +1369,32 @@ mod tests {
         assert_eq!(state.playback, Playback::Stopped);
         assert_eq!(state.active, None);
         assert_eq!(state.discs[1], slots[1]);
+    }
+
+    #[test]
+    fn editing_active_disc_metadata_preserves_playback_and_queue() {
+        let (raw, mut state) = playlist();
+        state.start(42).unwrap();
+        let track = state.next(true, 42).unwrap();
+        let mut slots = state.discs.clone();
+        let mut fields = stack_fields(slots[3].as_deref().unwrap()).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([(
+                "minecraft:jukebox_playable".into(),
+                Value::String("minecraft:13".into()),
+            )])),
+        );
+        slots[3] = Some(fastnbt::to_bytes(&fields).unwrap());
+        assert!(state.replace_discs(&slots));
+        let mut restored = Jukebox::load(&state.save(&raw).unwrap()).unwrap();
+        assert_eq!(restored.playback, Playback::Playing);
+        assert_eq!(restored.active, Some(3));
+        assert_eq!(restored.at(3), Some(track));
+        assert_eq!(restored.pending, vec![9]);
+        assert_eq!(restored.history, vec![0]);
+        restored.finished(42).unwrap();
+        assert_eq!(restored.active, Some(9));
     }
 
     #[test]
