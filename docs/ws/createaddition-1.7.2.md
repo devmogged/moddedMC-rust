@@ -1900,3 +1900,28 @@ mesh descriptors from pack `9301f1e2e4235c6c8c912ff8f1e7c9df194d6d36`;
 actual geometry, UV animation, full brightness and texture sampling are
 therefore not verified. Await a shared artifact with #926 and the strict
 client mesh probe requested in #1259. No new block states.
+
+Rebased follow-up at `7cd0fe167` (base `b5a45fe22`): changed-package
+gate passed all 103 Additions tests, and the source generator check passed
+all three descriptors. Fresh Additions package with embedded DLL hash
+`614AA5CE565FE1BBD322CD8FAE654B82C7FF013BC2DBE179C328B382FC9BA867`
+passed `ws4-createaddition-liquid-burner-visuals.txt` through two restarts,
+including flame model switches, machine-above removal/restoration and final
+cleanup. Log `run/ca-burner-flame-current-v1/scenario.log`. Retained shared
+server `eba4423bfc1c` now emits all three mesh descriptors and both original
+scrolling textures, verified in generated pack `444084b88f8baed75af56f2fe2f78ba0d18b93eb`.
+Create SHA256 `92953EC82E14EA922D62D944D864189C8A68AC15992901847DFB6CD542E5674B`,
+Additions `D7B8B4906F9AB8A709F63D5DDB97F0FD279E699C94C48F782D0AD7CF5DC59D40`,
+server `1E9CFC4A30CD629BA346B56160C322B89FC14274745A76854A6966FB92A71EA3`,
+companion `9C2957BE329638CBB2CDEA7729A3957151FA5134F26B5C8C017883A546CDBF90`,
+generated pack `D597DC6DBB34C109F9B58DA689C0B96B5E062B45F6DC653D3C42040B48BE82C7`.
+Framebuffer scenario `createaddition-burner-flame.txt` passed 70/70 steps:
+three active heat variants, machine-above removal/restoration, restart and
+all flame entities removed with the burners. Six screenshots inspected:
+orange and blue burner appearance, changed frames at the same pose, and
+removal/restoration visible; existing floor gaps remain. The frames also
+include moving heads and ambient particles, so their changes alone cannot
+prove exact UV animation or full-bright submitted geometry. Strict #1259
+probe remains required before final acceptance. Report
+`cache/ca-render-final/report-burner-flame-current-v1.json`, run
+`4d6ae7ef0e8a002db97cfcbd063f8a03/run-000001a24248f960-de4f964ac5e2417aa5b87b2681c10ae9`.
