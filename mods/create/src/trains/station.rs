@@ -46,6 +46,8 @@ struct Station {
     target: [i32; 3],
     front: bool,
     name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_disassembled_train_name: Option<String>,
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -54,6 +56,8 @@ pub(super) struct Stations {
     stations: Vec<Station>,
     #[serde(rename = "Trains", default, skip_serializing_if = "Vec::is_empty")]
     pub(super) trains: Vec<Train>,
+    #[serde(rename = "LastTrainId", default)]
+    last_train_id: i32,
     #[serde(rename = "Mail", default, skip_serializing_if = "Vec::is_empty")]
     mail: Vec<crate::logistics_port::OfflineMail>,
 }
@@ -115,12 +119,68 @@ pub(super) fn read(world: World<'_>) -> Option<Stations> {
         Some(bytes) => fastnbt::from_bytes(&bytes).ok()?,
         None => return Some(Stations::default()),
     };
-    let mut id = data.trains.iter().map(|train| train.id).max().unwrap_or(0);
+    let mut id = data
+        .trains
+        .iter()
+        .map(|train| train.id)
+        .max()
+        .unwrap_or(0)
+        .max(data.last_train_id);
     for train in data.trains.iter_mut().filter(|train| train.id == 0) {
         id = id.checked_add(1)?;
         train.id = id;
     }
+    data.last_train_id = id;
     Some(data)
+}
+
+/// The current docked train's stable ID and persisted name component.
+pub(super) fn train_name_at(world: World<'_>, position: Pos) -> Option<(i32, String)> {
+    let data = read(world)?;
+    let selection = data.at(world.dimension_id()?, position)?.selection();
+    let train = data
+        .trains
+        .iter()
+        .find(|train| train.dock() == Some(&selection))?;
+    Some((train.id, train.name.clone()))
+}
+
+/// Update only the named, still-docked train. Position snapshots never overwrite its name.
+pub(super) fn rename_train(
+    world: World<'_>,
+    position: Pos,
+    id: i32,
+    expected: &str,
+    name: &str,
+) -> bool {
+    crate::with_world(world, |kinetics| {
+        let Some(mut data) = read(world) else {
+            return false;
+        };
+        let Some(selection) = world
+            .dimension_id()
+            .and_then(|dimension| data.at(dimension, position))
+            .map(Station::selection)
+        else {
+            return false;
+        };
+        let Some(train) = data
+            .trains
+            .iter_mut()
+            .find(|train| train.id == id && train.dock() == Some(&selection))
+        else {
+            return false;
+        };
+        if train.name != expected {
+            return false;
+        }
+        train.name = super::train_names::literal_component(name);
+        if !write(world, &data) {
+            return false;
+        }
+        kinetics.train_runtime.refresh(world);
+        true
+    })
 }
 
 pub(super) fn stops(world: World<'_>, dimension: &str) -> Vec<Selection> {
@@ -392,6 +452,7 @@ fn place(
         target: selection.target,
         front: selection.front,
         name: "Track Station".to_owned(),
+        last_disassembled_train_name: None,
     };
     stations.stations.push(station);
     place_block(context, &selection, placed, state, || {
@@ -671,10 +732,19 @@ fn use_assembly(
             return Ok(BlockUseResult::Success);
         }
         let train = data.trains.remove(index);
+        let station_index = data
+            .stations
+            .iter()
+            .position(|station| station.selection() == selection)
+            .ok_or("The train station no longer exists")?;
+        let previous_name = data.stations[station_index]
+            .last_disassembled_train_name
+            .replace(train.name.clone());
         if !write(world, &data) {
             return Err("Could not save the train");
         }
         if !train.disassemble(world, checks) {
+            data.stations[station_index].last_disassembled_train_name = previous_name;
             data.trains.insert(index, train);
             if !write(world, &data) {
                 moddedmc_api::warn("Could not restore train save after disassembly failed");
@@ -702,18 +772,27 @@ fn use_assembly(
             flags: content::UPDATE_ALL,
         });
         train.id = data
-            .trains
-            .iter()
-            .map(|train| train.id)
-            .max()
-            .unwrap_or(0)
+            .last_train_id
             .checked_add(1)
             .ok_or("Too many trains in this world")?;
+        data.last_train_id = train.id;
+        let station_index = data
+            .stations
+            .iter()
+            .position(|station| station.selection() == train.station)
+            .ok_or("The train station no longer exists")?;
+        let previous_name = data.stations[station_index]
+            .last_disassembled_train_name
+            .take();
+        if let Some(name) = &previous_name {
+            train.name.clone_from(name);
+        }
         data.trains.push(train);
         if !write(world, &data) {
             return Err("Could not save the train");
         }
         if world.write(&removals) != removals.len() {
+            data.stations[station_index].last_disassembled_train_name = previous_name;
             data.trains.pop();
             if !write(world, &data) {
                 moddedmc_api::warn("Could not restore train save after assembly failed");

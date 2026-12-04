@@ -707,6 +707,7 @@ impl Mod for Create {
         clipboard::click(&player, action);
         logistics_config::click(&player, action);
         trains::schedule_mail::click(&player, action);
+        trains::train_names::click(&player, action);
         logistics_stock::click(&player, action);
         logistics_shop::click(&player, action);
         logistics_factory::click(&player, action);

@@ -180,7 +180,17 @@ pub(crate) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
             action: format!("{PREFIX}{nonce}/{index}"),
         })
         .collect();
-    if !from_station {
+    if from_station {
+        if let Some(button) = crate::trains::train_names::button(
+            &player,
+            context.world,
+            context.position,
+            entity.id(),
+            data.incarnation,
+        ) {
+            buttons.push(button);
+        }
+    } else {
         let nbt = fastnbt::from_bytes::<HashMap<String, Value>>(&data.nbt).ok()?;
         let name = |key| match nbt.get(key) {
             Some(Value::String(value)) => value.as_str(),
