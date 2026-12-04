@@ -10,6 +10,7 @@ use moddedmc_api::{
 const STATE: &str = "alexsmobs:capuchin_tricks";
 const RIDE: &str = "alexsmobs:capuchin_ride";
 const IDLE_SIT: &str = "alexsmobs:capuchin_idle_sit";
+const HEAD_TILT: &str = "alexsmobs:capuchin_head_tilt";
 pub const FOLLOW: u64 = 3005;
 
 #[derive(Clone, Copy, Default)]
@@ -64,7 +65,7 @@ pub(super) fn eat_sound(world: World<'_>, mob: Entity<'_>) {
 }
 
 pub(super) fn hurt_allowed(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
-    if damage == "minecraft:fall" {
+    if immune(damage) {
         return false;
     }
     if super::pack3::owner(mob).is_some()
@@ -83,6 +84,39 @@ pub(super) fn hurt_allowed(world: World<'_>, mob: Entity<'_>, damage: &str, amou
         mob.set_incoming_damage((amount + 1.) / 4.);
     }
     true
+}
+
+fn immune(damage: &str) -> bool {
+    matches!(damage, "minecraft:fall" | "minecraft:in_wall")
+}
+
+fn tilt_active(now: i64, until: i64) -> bool {
+    (1..=15).contains(&until.saturating_sub(now))
+}
+
+pub(super) fn head_tilt(world: World<'_>, mob: Entity<'_>) -> bool {
+    let Some(now) = world.game_time() else {
+        return false;
+    };
+    mob.data(HEAD_TILT)
+        .and_then(|bytes| <[u8; 8]>::try_from(bytes).ok())
+        .is_some_and(|bytes| tilt_active(now, i64::from_le_bytes(bytes)))
+}
+
+fn start_tilt(world: World<'_>, mob: Entity<'_>) {
+    if let Some(now) = world.game_time() {
+        mob.set_data(HEAD_TILT, &now.saturating_add(15).to_le_bytes());
+    }
+}
+
+pub(super) fn clear_tilt(mob: Entity<'_>) {
+    mob.set_data(HEAD_TILT, &[]);
+}
+
+pub(super) fn tempted(world: World<'_>, mob: Entity<'_>) {
+    if super::random(14) == 0 {
+        start_tilt(world, mob);
+    }
 }
 
 fn idle_sit_remaining(mob: Entity<'_>) -> u16 {
@@ -113,6 +147,14 @@ fn next_idle_sit(
 
 pub fn idle_sit_tick(world: World<'_>, mob: Entity<'_>) {
     let Ok(ai) = mob_ai::require() else { return };
+    if mob.age() == Some(1) {
+        clear_tilt(mob);
+    }
+    if mob.step_height() != Some(2.) {
+        mob.set_step_height(2.);
+    }
+    let animated =
+        head_tilt(world, mob) || !super::pack3_capuchin_combat::pose(world, mob).is_empty();
     let old = idle_sit_remaining(mob);
     // Java saves the sitting flag but resets its unsaved timer to 75 on load.
     let remaining = if old != 0 && mob.age() == Some(1) {
@@ -123,7 +165,7 @@ pub fn idle_sit_tick(world: World<'_>, mob: Entity<'_>) {
     let next = next_idle_sit(
         remaining,
         Tricks::load(mob).command,
-        !super::pack3_capuchin_combat::pose(world, mob).is_empty(),
+        animated,
         ai.target(mob).is_some(),
         super::random(1500),
         super::random(250),
@@ -133,6 +175,10 @@ pub fn idle_sit_tick(world: World<'_>, mob: Entity<'_>) {
     }
     if next != 0 {
         ai.stop(mob);
+    }
+    // The idle animation roll follows the idle-sitting decision in Java.
+    if !animated && super::random(300) == 0 {
+        start_tilt(world, mob);
     }
 }
 
@@ -386,5 +432,16 @@ mod tests {
         assert_eq!(next_idle_sit(1, 0, false, false, 1, 0), 0);
         assert_eq!(next_idle_sit(300, 1, false, false, 0, 0), 0);
         assert_eq!(next_idle_sit(300, 0, false, true, 0, 0), 0);
+    }
+
+    #[test]
+    fn head_tilt_occupies_fifteen_ticks_and_capuchins_ignore_suffocation() {
+        assert!(!tilt_active(99, 115));
+        assert!(tilt_active(100, 115));
+        assert!(tilt_active(114, 115));
+        assert!(!tilt_active(115, 115));
+        assert!(immune("minecraft:in_wall"));
+        assert!(immune("minecraft:fall"));
+        assert!(!immune("minecraft:mob_attack"));
     }
 }

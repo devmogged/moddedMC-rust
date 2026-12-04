@@ -424,7 +424,14 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 mob.set_data(DECISION, &[u8::from(!attack.ranged)]);
             }
         }
-    } else if visible && (ranged || predicates & predicate::IN_MELEE_RANGE != 0) {
+    } else if visible
+        && (ranged
+            || (!super::pack3_capuchin::head_tilt(world, mob)
+                && predicates & predicate::IN_MELEE_RANGE != 0))
+    {
+        if ranged {
+            super::pack3_capuchin::clear_tilt(mob);
+        }
         Attack {
             start: now,
             target: uuid,

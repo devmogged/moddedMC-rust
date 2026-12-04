@@ -1374,7 +1374,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         };
         let pose = if kind == CAPUCHIN {
             let combat = super::pack3_capuchin_combat::pose(world, mob);
-            if !combat.is_empty() { combat } else if mob.vehicle().is_some() { "ride" } else if super::pack3_capuchin::sitting(mob) { "sit" } else { "" }
+            if !combat.is_empty() { combat } else if super::pack3_capuchin::head_tilt(world, mob) { "head_tilt" } else if mob.vehicle().is_some() { "ride" } else if super::pack3_capuchin::sitting(mob) { "sit" } else { "" }
         } else if ordered_sit(mob) {
             "sit"
         } else if kind == KANGAROO && kangaroo_timer(mob, KANGAROO_GRASS) != 0 {
