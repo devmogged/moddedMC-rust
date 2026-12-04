@@ -147,6 +147,16 @@ and have an exact inverse count, even when non-reversible vanilla compaction
 is enabled (Core CompactingUpgradeConfig.java:54–71,120–135;
 CompactingUpgradeWrapper.java:155–168).
 
+Automatic cooking variants accept separate input and fuel capacities
+(`inputFilterSlots`/ `fuelFilterSlots`, defaults 8/4, range 1–20)
+and row widths (`inputFilterSlotsInRow`/ `fuelFilterSlotsInRow`, defaults
+4/4, range 1–6) within each existing variant entry in cooking.json
+(Core AutoCookingUpgradeConfig.java:13–16). Stored active templates and
+matching policies survive resizing; every configured template is available
+in the stock menu, with input and fuel groups distinguished by their empty
+markers. Crowded layouts widen or use a dense arrangement to avoid covering
+the three cooking slots and the bottom control row.
+
 Runtime evidence: the existing eight scenarios plus upgrade-recipes are
 coordinator-run; the prior tier scenario failed and the merged namespace
 repair has not yet been exercised on a live server. The acceptance cases above

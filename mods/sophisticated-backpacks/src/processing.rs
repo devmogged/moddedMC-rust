@@ -816,6 +816,10 @@ pub fn slot_cooking_kind(raw: &[u8]) -> Option<crafting::CookingKind> {
 struct CookingConfig {
     smelting_speed_multiplier: f64,
     fuel_efficiency_multiplier: f64,
+    input_filter_slots: usize,
+    input_filter_slots_in_row: usize,
+    fuel_filter_slots: usize,
+    fuel_filter_slots_in_row: usize,
 }
 
 impl Default for CookingConfig {
@@ -823,6 +827,10 @@ impl Default for CookingConfig {
         Self {
             smelting_speed_multiplier: 1.0,
             fuel_efficiency_multiplier: 1.0,
+            input_filter_slots: 8,
+            input_filter_slots_in_row: 4,
+            fuel_filter_slots: 4,
+            fuel_filter_slots_in_row: 4,
         }
     }
 }
@@ -831,6 +839,10 @@ impl CookingConfig {
     fn valid(self) -> bool {
         (0.25..=4.0).contains(&self.smelting_speed_multiplier)
             && (0.25..=4.0).contains(&self.fuel_efficiency_multiplier)
+            && (1..=20).contains(&self.input_filter_slots)
+            && (1..=20).contains(&self.fuel_filter_slots)
+            && (1..=6).contains(&self.input_filter_slots_in_row)
+            && (1..=6).contains(&self.fuel_filter_slots_in_row)
     }
 }
 
@@ -970,9 +982,87 @@ impl Default for AutoCooking {
 }
 
 impl AutoCooking {
+    fn resize_filters(&mut self, config: CookingConfig) -> Option<()> {
+        for (filter, count) in [
+            (&mut self.input, config.input_filter_slots),
+            (&mut self.fuel, config.fuel_filter_slots),
+        ] {
+            if filter.templates.len() > 20
+                || filter.targets.len() > 20
+                || filter
+                    .templates
+                    .iter()
+                    .flatten()
+                    .any(|raw| single_item_id(raw).is_none())
+            {
+                return None;
+            }
+            filter.templates.resize(count, None);
+            filter.targets.resize(count, 0);
+        }
+        Some(())
+    }
+
     pub fn reset_cooldowns(&mut self) {
         self.cooldown = [0; 3];
     }
+}
+
+pub(super) const COOK_INPUT_GHOST: u64 = 650;
+pub(super) const COOK_FUEL_GHOST: u64 = 670;
+
+pub(super) fn cooking_filter_layout(
+    kind: crafting::CookingKind,
+    auto: &AutoCooking,
+) -> (Vec<u8>, Vec<u8>) {
+    let config = cooking_config(kind, true);
+    auto_filter_layout(
+        auto.input.templates.len(),
+        config.input_filter_slots_in_row,
+        auto.fuel.templates.len(),
+        config.fuel_filter_slots_in_row,
+    )
+}
+
+fn auto_filter_layout(
+    input: usize,
+    input_width: usize,
+    fuel: usize,
+    fuel_width: usize,
+) -> (Vec<u8>, Vec<u8>) {
+    let positions = |count: usize, width: usize, row: usize, column: usize| {
+        (0..count)
+            .map(|index| ((row + index / width) * 9 + column + index % width) as u8)
+            .collect::<Vec<_>>()
+    };
+    // Prefer independent rows at the configured widths. Widen only when the
+    // stock menu cannot fit both groups below the three physical slots.
+    for extra in 0..=16 {
+        for a in input_width..=9 {
+            for b in fuel_width..=9 {
+                if a - input_width + b - fuel_width != extra {
+                    continue;
+                }
+                let input_rows = input.div_ceil(a);
+                let fuel_rows = fuel.div_ceil(b);
+                if input_rows + fuel_rows <= 4 {
+                    return (
+                        positions(input, a, 1, 0),
+                        positions(fuel, b, 1 + input_rows, 0),
+                    );
+                }
+                if a + b <= 9 && input_rows.max(fuel_rows) <= 4 {
+                    return (positions(input, a, 1, 0), positions(fuel, b, 1, a));
+                }
+            }
+        }
+    }
+    // At the largest capacities use all free storage cells; the two filter
+    // groups remain ordered and their controls occupy the separate bottom row.
+    (
+        (3..3 + input as u8).collect(),
+        (3 + input as u8..3 + (input + fuel) as u8).collect(),
+    )
 }
 
 pub fn cooking_tab(kind: crafting::CookingKind) -> (u8, &'static str, &'static str) {
@@ -1008,11 +1098,9 @@ impl Smelting {
             }
             _ => return None,
         };
-        if auto_cooking_kind(raw).is_some() {
+        if let Some(kind) = auto_cooking_kind(raw) {
             let auto = state.automatic.get_or_insert_with(AutoCooking::default);
-            if auto.input.templates.len() != 8 || auto.fuel.templates.len() != 4 {
-                return None;
-            }
+            auto.resize_filters(cooking_config(kind, true))?;
         } else {
             state.automatic = None;
         }
@@ -3466,6 +3554,51 @@ mod tests {
         state.advance_kind(Smoking, 1, config, recipe, fuel, |_| Some(64));
         assert_eq!(state.burn, 575);
         assert_eq!(state.slots[2].as_deref().and_then(amount), Some(1));
+    }
+
+    #[test]
+    fn automatic_cooking_config_resizes_filters_and_fits_every_template() {
+        let configs: CookingConfigs = serde_json::from_str(
+            r#"{"autoSmokingUpgrade":{"inputFilterSlots":20,"inputFilterSlotsInRow":1,"fuelFilterSlots":20,"fuelFilterSlotsInRow":2}}"#,
+        )
+        .unwrap();
+        let config = configs.for_upgrade(crafting::CookingKind::Smoking, true);
+        let mut auto = AutoCooking::default();
+        let coal = stack("minecraft:coal", 1);
+        assert!(auto.fuel.set_template(0, Some(&coal)));
+        auto.resize_filters(config).unwrap();
+        assert_eq!(auto.input.templates.len(), 20);
+        assert_eq!(auto.fuel.templates.len(), 20);
+        assert!(
+            auto.fuel
+                .set_template(19, Some(&stack("minecraft:charcoal", 1)))
+        );
+        auto.resize_filters(CookingConfig::default()).unwrap();
+        assert_eq!(auto.fuel.templates.len(), 4);
+        assert_eq!(
+            auto.fuel.templates[0]
+                .as_deref()
+                .and_then(item_id)
+                .as_deref(),
+            Some("minecraft:coal")
+        );
+        for input in 1..=20 {
+            for fuel in 1..=20 {
+                for width in 1..=6 {
+                    for fuel_width in 1..=6 {
+                        let (a, b) = auto_filter_layout(input, width, fuel, fuel_width);
+                        assert_eq!(a.len(), input);
+                        assert_eq!(b.len(), fuel);
+                        let mut used = [false; 45];
+                        for slot in a.into_iter().chain(b) {
+                            assert!((3..45).contains(&slot));
+                            assert!(!used[usize::from(slot)]);
+                            used[usize::from(slot)] = true;
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

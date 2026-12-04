@@ -3535,21 +3535,34 @@ fn open(
     if let Some(auto) = smelting_state
         .as_ref()
         .and_then(|(_, s)| s.automatic.as_ref())
+        && let Some(kind) = cooking_kind
     {
-        for (slot, filter) in [(9u8, &auto.input), (18, &auto.fuel)] {
-            for (i, template) in filter.templates.iter().enumerate() {
+        let (input_slots, fuel_slots) = processing::cooking_filter_layout(kind, auto);
+        for (slots, filter, base, empty_icon) in [
+            (
+                input_slots,
+                &auto.input,
+                processing::COOK_INPUT_GHOST,
+                "minecraft:gray_stained_glass_pane",
+            ),
+            (
+                fuel_slots,
+                &auto.fuel,
+                processing::COOK_FUEL_GHOST,
+                "minecraft:orange_stained_glass_pane",
+            ),
+        ] {
+            for (i, (slot, template)) in slots.into_iter().zip(&filter.templates).enumerate() {
                 controls.push(Control {
-                    slot: slot + i as u8,
-                    tag: 500 + u64::from(slot) + i as u64,
+                    slot,
+                    tag: base + i as u64,
                 });
-                stacks[usize::from(slot) + i] = template
-                    .clone()
-                    .or_else(|| marker("minecraft:gray_stained_glass_pane"));
+                stacks[usize::from(slot)] = template.clone().or_else(|| marker(empty_icon));
             }
         }
         for (slot, tag, icon, name) in [
             (
-                27,
+                46,
                 527,
                 "minecraft:comparator",
                 format!(
@@ -3558,27 +3571,27 @@ fn open(
                 ),
             ),
             (
-                28,
+                47,
                 528,
                 "minecraft:compass",
                 format!("Input match: {:?}", auto.input.primary),
             ),
             (
-                29,
+                48,
                 529,
                 "minecraft:iron_pickaxe",
                 format!("Match durability: {}", auto.input.durability),
             ),
             (
-                30,
+                49,
                 530,
                 "minecraft:enchanted_book",
                 format!("Match components: {}", auto.input.components),
             ),
-            (31, 531, "minecraft:name_tag", "Add held item's tag".into()),
-            (32, 532, "minecraft:paper", "Remove last tag".into()),
+            (50, 531, "minecraft:name_tag", "Add held item's tag".into()),
+            (51, 532, "minecraft:paper", "Remove last tag".into()),
             (
-                33,
+                52,
                 533,
                 "minecraft:book",
                 format!(
@@ -3587,7 +3600,7 @@ fn open(
                 ),
             ),
             (
-                36,
+                53,
                 536,
                 "minecraft:comparator",
                 format!("Fuel: {}", if auto.fuel.allow { "Allow" } else { "Block" }),
@@ -4085,7 +4098,9 @@ fn action(event: Action<'_>) {
         return;
     }
     if let Some(kind) = processing::cooking_page_kind(ctx.page)
-        && (509..=536).contains(&event.tag)
+        && ((527..=536).contains(&event.tag)
+            || (processing::COOK_INPUT_GHOST..processing::COOK_FUEL_GHOST + 20)
+                .contains(&event.tag))
     {
         edit_auto_cooking(&event, ctx, kind);
         return;
@@ -4351,11 +4366,12 @@ fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8) {
 }
 
 fn edit_auto_cooking(event: &Action<'_>, ctx: Context, kind: crafting::CookingKind) {
+    use processing::{COOK_FUEL_GHOST, COOK_INPUT_GHOST};
     let (Some(host), Some(&menu_kind)) = (HOST.get(), KIND.get()) else {
         return;
     };
     let cursor =
-        if (509..517).contains(&event.tag) || (518..522).contains(&event.tag) || event.tag == 531 {
+        if (COOK_INPUT_GHOST..COOK_FUEL_GHOST + 20).contains(&event.tag) || event.tag == 531 {
             let Some(cursor) = host.cursor.get(&event.player, menu_kind, ctx.menu) else {
                 return;
             };
@@ -4384,23 +4400,23 @@ fn edit_auto_cooking(event: &Action<'_>, ctx: Context, kind: crafting::CookingKi
     };
     use filters::Primary;
     match event.tag {
-        tag if (509..517).contains(&tag) => {
+        tag if (COOK_INPUT_GHOST..COOK_INPUT_GHOST + 20).contains(&tag) => {
             if !cursor.is_empty() && craft.cooking_recipe(event.world, kind, &cursor).is_none() {
                 return;
             }
             if !auto.input.set_template(
-                (tag - 509) as usize,
+                (tag - COOK_INPUT_GHOST) as usize,
                 (!cursor.is_empty()).then_some(cursor.as_slice()),
             ) {
                 return;
             }
         }
-        tag if (518..522).contains(&tag) => {
+        tag if (COOK_FUEL_GHOST..COOK_FUEL_GHOST + 20).contains(&tag) => {
             if !cursor.is_empty() && craft.cooking_fuel(kind, &cursor).is_none() {
                 return;
             }
             if !auto.fuel.set_template(
-                (tag - 518) as usize,
+                (tag - COOK_FUEL_GHOST) as usize,
                 (!cursor.is_empty()).then_some(cursor.as_slice()),
             ) {
                 return;
