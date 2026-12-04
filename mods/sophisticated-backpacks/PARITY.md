@@ -191,6 +191,12 @@ are unavailable. Name and mod sorting use literal custom/item names when
 present and registry paths otherwise, pending native localized hover-name
 resolution. Existing records default to the previous count sort.
 
+Carried linked endpoints now run archive-only automatic compaction, void,
+cooking, tank and battery processing on canonical storage while the group
+has no open menu. Multiple carried endpoints share one processing pass per
+tick. Open linked automatic menus, player-dependent linked upgrades and
+physical placement of linked carriers remain unsupported.
+
 Crafting and stonecutting refill extract from the upgrade's own raw
 inventory, including when its backpack is nested. Inception's combined
 processing inventory is not used by these two Java wrappers (Core

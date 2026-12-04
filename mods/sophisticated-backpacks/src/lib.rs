@@ -1069,6 +1069,10 @@ static KEY: OnceLock<Key> = OnceLock::new();
 static KIND: OnceLock<MenuKind> = OnceLock::new();
 // Serialize read/modify/write operations across dimensions. Menu validity never takes this lock.
 static STORE_LOCK: Mutex<()> = Mutex::new(());
+// Canonical linked storage may have carried endpoints in several dimensions.
+// Run archive-only processing at most once per server tick.
+static LINKED_PROCESSING: Mutex<(u64, std::collections::BTreeSet<u64>)> =
+    Mutex::new((0, std::collections::BTreeSet::new()));
 static NEXT_MENU: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 struct ActiveView {
     context: Context,
@@ -5151,7 +5155,7 @@ fn tick_closed_containers(
         return None;
     }
     let mut store = read(world)?;
-    if store.root_lockout(id, tier).is_some() || store.group_view(id, tier).is_some() {
+    if store.root_lockout(id, tier).is_some() {
         return None;
     }
     let snapshot = host.transfers.snapshot(entity)?;
@@ -5160,7 +5164,31 @@ fn tick_closed_containers(
     {
         return None;
     }
-    let members = inception::held_members(&store, id, &snapshot);
+    let linked = store.group_view(id, tier);
+    let members = if let Some(view) = linked {
+        // A different endpoint may have an open menu over the same archive.
+        // Do not change its slot preimages through a closed endpoint.
+        if ACTIVE
+            .lock()
+            .ok()?
+            .values()
+            .any(|active| store.canonical(active.context.root().0) == view.canonical)
+        {
+            return None;
+        }
+        let mut processed = LINKED_PROCESSING.lock().ok()?;
+        let server_tick = moddedmc_api::tick_count();
+        if processed.0 != server_tick {
+            processed.0 = server_tick;
+            processed.1.clear();
+        }
+        if !processed.1.insert(view.canonical) {
+            return Some(false);
+        }
+        vec![view.canonical]
+    } else {
+        inception::held_members(&store, id, &snapshot)
+    };
     // Transfers stay within the same archive record, so no external participant
     // needs a separate commit. Nested upgrades tick with the parent's carrier.
     let mut changed = false;
@@ -5170,7 +5198,7 @@ fn tick_closed_containers(
         changed |= battery::process_bag(bag)
             | tank::process_bag(bag, now)
             | processing::automatic_compaction(world, bag);
-        if member != id && now.is_multiple_of(20) && bag.infinity() == 0 {
+        if (member != id || linked.is_some()) && now.is_multiple_of(20) && bag.infinity() == 0 {
             changed |= processing::filtered_void(bag) | processing::smelting_tick(world, bag, 20);
             let (cooked, earned) = processing::cooking_tick(world, bag, 20);
             changed |= cooked;
