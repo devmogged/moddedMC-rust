@@ -497,6 +497,21 @@ Unit fixtures cover default and configured mitigation, immunity, increased
 damage, configuration bounds and saved stack bounds;
 CI and live verification remain pending.
 
+### Cruising wake particles
+
+`Ship.java:444-445,2293-2299` emits wakes in water above 0.085 blocks
+per tick in either direction. The seven hull implementations use two
+layouts: `CogEntity.java:139-168`, `DhowEntity.java:134-163`,
+`CaravelEntity.java:130-159`, and `BriggEntity.java:111-138`,
+`GalleyEntity.java:106-133`, `DrakkarEntity.java:120-147`,
+`GalleonEntity.java:147-174`. The port emits the release's dolphin,
+splash and bubble positions and counts, including the distinct bow and
+stern offsets and random longitudinal jitter. It uses the stock server
+particle interface and the existing sampled waterline instead of vanilla
+boat immersion; pitch and client-local particle settings remain approximate.
+Regression coverage checks all seven layouts, reverse cruising, the speed
+boundary and dry hulls. CI and real-client verification remain pending.
+
 ### Staff banners
 
 `Bannerable.java:23-45` persists the full staff-banner stack, consumes one
