@@ -1,0 +1,55 @@
+# Real client: place/recover a seed oil bucket, verify flow, resolved model and restart.
+seed 12345
+area -8 96 -8 9 112 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 112 8 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":28}
+client-step 40 wait_ticks {"ticks":40}
+cmd item replace entity TestClient hotbar.0 with createaddition:seed_oil_bucket
+client hotbar_select {"slot":0}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[0.5,99.99,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 100 0 createaddition:seed_oil[level=0]
+expect Test passed
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+client-step 70 wait_ticks {"ticks":70}
+cmd execute if block 1 100 0 createaddition:seed_oil[level=2] if block 2 100 0 createaddition:seed_oil[level=4] if block 3 100 0 createaddition:seed_oil[level=6] if block 4 100 0 minecraft:air
+expect Test passed
+client assert_model {"pos":[0,100,0],"expected":"moddedmc:block/fluid/createaddition/seed_oil/0","expected_rgb":16777215}
+client assert_model {"pos":[1,100,0],"expected":"moddedmc:block/fluid/createaddition/seed_oil/2","expected_rgb":16777215}
+cmd setblock 0 101 -3 minecraft:smooth_stone
+client camera {"pos":[0.5,102,-2.5],"yaw":0,"pitch":42}
+client screenshot {"name":"seed-oil-flow","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,102,-2.5],"yaw":0,"pitch":42}
+client-step 30 wait_ticks {"ticks":30}
+cmd execute if block 0 100 0 createaddition:seed_oil[level=0] if block 3 100 0 createaddition:seed_oil[level=6]
+expect Test passed
+client assert_model {"pos":[0,100,0],"expected":"moddedmc:block/fluid/createaddition/seed_oil/0","expected_rgb":16777215}
+client screenshot {"name":"seed-oil-restarted","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with minecraft:bucket
+client hotbar_select {"slot":0}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[0.5,100.85,0.5]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient createaddition:seed_oil_bucket 0
+expect Found 1 matching item
+client-step 80 wait_ticks {"ticks":80}
+cmd execute if block 0 100 0 minecraft:air if block 3 100 0 minecraft:air
+expect Test passed
+client screenshot {"name":"seed-oil-recovered","hide_hud":false}
+client assert_no_render_errors
+stop
