@@ -453,6 +453,50 @@ fn contact(world: World<'_>, mob: Entity<'_>, s: &mut State, attack: bool) -> bo
     }
     hit
 }
+fn boss_progress(health: f32, max: f32) -> f32 {
+    if max > 0. {
+        (health / max).clamp(0., 1.)
+    } else {
+        0.
+    }
+}
+
+fn refresh_boss_bar(world: World<'_>, mob: Entity<'_>) {
+    let (Ok(m), Ok(es), Ok(fx), Some(v)) = (
+        mobs::require(),
+        entities::require(),
+        effects::require(),
+        mob.view(),
+    ) else {
+        return;
+    };
+    let (Some(uuid), Some((health, max))) = (m.uuid(mob), m.health(mob)) else {
+        return;
+    };
+    let id = format!("alexsmobs:void_worm/{:032x}", u128::from_be_bytes(uuid));
+    // shortcut: approximate the native tracking set with a leased nearby-player display.
+    for player in es.entities_matching(
+        world,
+        v.position.map(|x| x - 80.),
+        v.position.map(|x| x + 80.),
+        mob.id(),
+        0,
+    ) {
+        if es.with_entity(world, player, |e| e.type_id() == "minecraft:player") == Some(true) {
+            fx.boss_bar(
+                world,
+                player,
+                &id,
+                r#"{"text":"Void Worm"}"#,
+                boss_progress(health, max),
+                1,
+                0,
+                20,
+            );
+        }
+    }
+}
+
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(m), Some(v)) = (mobs::require(), mob.view()) else {
         return;
@@ -463,6 +507,9 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let mut s = State::load(mob);
     s.jaw = s.jaw.saturating_sub(1);
     if mob.flags() & entities::ENTITY_ALIVE != 0 {
+        if mob.age().is_some_and(|age| age == 1 || age % 10 == 0) {
+            refresh_boss_bar(world, mob);
+        }
         contact(world, mob, &mut s, false);
         mob.change(&EntityChange {
             mask: entities::SET_MOTION,
@@ -610,6 +657,7 @@ fn death(_: World<'_>, mob: Entity<'_>) {
     }
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    effects::require()?.require_encounter_display()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
     mobs::require()?.require_extension(MobsExtension::MovementCollision)?;
     mobs::require()?.require_extension(MobsExtension::ControlledProjectiles)?;
@@ -711,6 +759,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn boss_progress_uses_current_max_health() {
+        assert!((boss_progress(40., 80.) - 0.5).abs() < 1e-6);
+        assert_eq!(boss_progress(0., 80.), 0.);
+        assert_eq!(boss_progress(100., 80.), 1.);
+        assert_eq!(boss_progress(1., 0.), 0.);
+    }
     #[test]
     fn ranged_attack_windows() {
         assert_eq!(shot_interval(160., 160.), 40);
