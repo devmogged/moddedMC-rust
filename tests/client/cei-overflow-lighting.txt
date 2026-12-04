@@ -28,7 +28,8 @@ cmd fill 8 149 -8 8 153 8 minecraft:stone
 cmd fill -7 149 -8 7 153 -8 minecraft:stone
 cmd fill -7 149 8 7 153 8 minecraft:stone
 client-step 80 wait_ticks {"ticks":80}
-client screenshot {"name":"cei-overflow-enclosed","hide_hud":true}
+# A deliberately unlit room triggers the screenshot harness's blank-frame guard.
+# Test the actual rendered light values here instead, then capture after reopening.
 client assert_item_displays {"pos":[-3,149,2],"model":"create_enchantment_industry:moddedmc/display/mechanical_grindstone/0","count":1}
 client assert_result {"pointer":"/sky_lights/0","equals":0}
 client assert_item_displays {"pos":[0,149,2],"model":"create_enchantment_industry:moddedmc/display/grindstone_drain/0","count":1}
