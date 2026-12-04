@@ -31,7 +31,7 @@ use std::sync::OnceLock;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
-    commands::{self, Argument, Commands, Node},
+    commands::{self, Argument, Branch, Commands, Node},
     content::{self, Block, BlockMaterial, Content, State, WorldExtension},
     effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension},
@@ -95,9 +95,14 @@ const FORMATIONS: [&str; 9] = [
 
 pub struct Recruits;
 
+mod trades;
+
 impl Mod for Recruits {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         config::load();
+        if config::profession_block_trades() {
+            moddedmc_api::villager_trades::require()?;
+        }
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::ControlledProjectiles)?;
@@ -140,6 +145,7 @@ impl Mod for Recruits {
         effects.require_pvp()?;
         let commands = commands::require()?;
         commands.require_selectors()?;
+        commands.require_branches()?;
         units::initialize()?;
         shield::initialize()?;
         ammo::initialize()?;
@@ -236,6 +242,7 @@ impl Mod for Recruits {
                 )?;
             }
         }
+        trades::register(reg)?;
         interaction.on_use_block(reg, units::used_worksite)?;
         claim_protection::register(interaction, reg)?;
         content.on_tick(reg, |world, time, events| {
@@ -456,17 +463,30 @@ impl Mod for Recruits {
         routes::register(reg, &mut nodes)?;
         groups::register(reg, &mut nodes)?;
         orders::register(&mut nodes, group + 1);
-        commands.add(
+        let admin_start = nodes.len();
+        patrols::register_commands(&mut nodes);
+        let branches: Vec<_> = nodes
+            .into_iter()
+            .enumerate()
+            .map(|(index, node)| Branch {
+                node,
+                op_level: if index >= admin_start { 2 } else { 0 },
+            })
+            .collect();
+        commands.add_branches(
             reg,
             "recruits",
             "Orders nearby owned Recruits through stock Java commands",
             0,
-            &nodes,
+            &branches,
         )?;
         Ok(())
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if patrols::handles(tag) {
+            return patrols::command(tag, command);
+        }
         if orders::handles(tag) {
             return COMMANDS
                 .get()

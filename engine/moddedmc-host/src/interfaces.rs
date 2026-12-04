@@ -507,6 +507,10 @@ struct TreeNode {
     level: PermissionLvl,
 }
 
+// Bound registration and packet construction while allowing larger mod
+// command trees (e.g. Recruits orders, formations, routes and administration).
+const MAX_COMMAND_NODES: usize = 256;
+
 fn valid_word(name: &str) -> bool {
     !name.is_empty() && !name.contains(char::is_whitespace)
 }
@@ -536,7 +540,7 @@ unsafe extern "C" fn add_command(
     count: usize,
 ) -> i32 {
     // Bound packet construction and the recursive command-tree walk.
-    if !(1..=128).contains(&count) || nodes.is_null() {
+    if !(1..=MAX_COMMAND_NODES).contains(&count) || nodes.is_null() {
         return code::INVALID_DEFINITION;
     }
     // SAFETY: all definitions are borrowed for the call.
@@ -572,7 +576,7 @@ unsafe extern "C" fn add_branches(
     nodes: *const abi::CommandBranch,
     count: usize,
 ) -> i32 {
-    if !(1..=128).contains(&count) || nodes.is_null() {
+    if !(1..=MAX_COMMAND_NODES).contains(&count) || nodes.is_null() {
         return code::INVALID_DEFINITION;
     }
     // SAFETY: all definitions are borrowed for the call.

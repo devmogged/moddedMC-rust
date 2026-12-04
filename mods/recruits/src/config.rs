@@ -13,6 +13,7 @@ struct Settings {
     noble_without_villagers: bool,
     disable_noble_spawns: bool,
     disable_golem_override: bool,
+    profession_block_trades: bool,
     hire_costs: [Option<u16>; 6],
     hire_currency: Option<String>,
     xp_threshold: Option<u32>,
@@ -262,6 +263,10 @@ fn parse(text: &str) -> Option<Settings> {
             Some(value) => !value.as_bool()?,
             None => false,
         },
+        profession_block_trades: match object.get("ShouldProfessionBlocksTrade") {
+            Some(value) => value.as_bool()?,
+            None => false,
+        },
         ..Settings::default()
     };
     for (key, target) in [
@@ -448,6 +453,10 @@ pub(crate) fn noble_spawns() -> bool {
 
 pub(crate) fn golem_override() -> bool {
     !SETTINGS.get().is_some_and(|s| s.disable_golem_override)
+}
+
+pub(crate) fn profession_block_trades() -> bool {
+    SETTINGS.get().is_some_and(|s| s.profession_block_trades)
 }
 
 pub(crate) fn update_hunger_and_morale() -> bool {

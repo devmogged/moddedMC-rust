@@ -35,6 +35,10 @@ groups of pillagers, witches and vindicators in the overworld, warns the
 selected player with a raid horn, and sends the group toward their position.
 Native raid leadership and continued patrol navigation need host support.
 
+Operators (level 2) can explicitly spawn patrols at their location with
+`/recruits spawn recruitPatrol <tiny|small|medium|large|huge|caravan>`
+or `/recruits spawn pillagerPatrol <tiny|small|medium|large>`.
+
 Unhired recruit patrols can engage hostile monsters; faction diplomacy
 applies to owned recruits after hiring.
 
