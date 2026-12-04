@@ -1390,6 +1390,10 @@ impl Formation {
     }
 }
 
+fn formation_column_is_air(states: [u32; 3], air_states: [u32; 3]) -> bool {
+    states.iter().all(|state| air_states.contains(state))
+}
+
 pub fn formation_command(
     command: moddedmc_api::Command<'_>,
     name: &str,
@@ -1415,6 +1419,12 @@ pub fn formation_command(
             let owner = mobs.uuid(owner_entity)?;
             let view = owner_entity.view()?;
             let center = view.position;
+            let content = moddedmc_api::content::require().ok()?;
+            let air_states = [
+                content.state("minecraft:air")?,
+                content.state("minecraft:cave_air")?,
+                content.state("minecraft:void_air")?,
+            ];
             let mut members = Vec::new();
             for id in entities.entities_matching(
                 world,
@@ -1452,8 +1462,6 @@ pub fn formation_command(
                     continue;
                 }
                 // FormationUtils.java:681-694 checks three air blocks, then surface height.
-                // shortcut: use the existing collision-free column policy until exact air
-                // and navigation suitability can be checked together.
                 let pos = Pos {
                     x: slot[0] as i32,
                     y: slot[1] as i32,
@@ -1469,7 +1477,22 @@ pub fn formation_command(
                             .is_some_and(|shape| shape.is_empty())
                     })
                 };
-                let y = if clear(pos) {
+                let column = [
+                    pos,
+                    Pos {
+                        y: pos.y + 1,
+                        ..pos
+                    },
+                    Pos {
+                        y: pos.y + 2,
+                        ..pos
+                    },
+                ];
+                let mut states = [0; 3];
+                if !world.read(&column, &mut states) {
+                    continue;
+                }
+                let y = if formation_column_is_air(states, air_states) {
                     pos.y
                 } else {
                     let Some(y) = world.surface_height(
@@ -1528,6 +1551,15 @@ pub fn formation_command(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn formation_columns_require_actual_air_before_surface_fallback() {
+        let air = [0, 10, 20];
+        assert!(formation_column_is_air([0, 10, 20], air));
+        for column in [[30, 0, 0], [0, 30, 0], [0, 0, 30]] {
+            assert!(!formation_column_is_air(column, air));
+        }
+    }
 
     #[test]
     fn named_formations_match_release_slot_geometry() {
