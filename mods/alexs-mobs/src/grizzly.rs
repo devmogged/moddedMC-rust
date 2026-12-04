@@ -7,12 +7,56 @@ use super::{
 use moddedmc_api::{
     content::World,
     entities::{self, Entity},
-    mob_ai, mobs,
+    mob_ai, mobs, stacks,
 };
 
 const HONEY: &str = "alexsmobs:grizzly_honey";
 const SALMON: &str = "alexsmobs:grizzly_tameables";
 const FOOD: &str = "alexsmobs:grizzly_foodstuffs";
+const FUR_TIMER: &str = "alexsmobs:grizzly_fur_timer";
+fn fur_tick(remaining: u32, adult_pet: bool) -> (u32, bool) {
+    if adult_pet {
+        (remaining.saturating_sub(1), remaining == 1)
+    } else {
+        (remaining, false)
+    }
+}
+
+fn tick_fur(world: World<'_>, mob: Entity<'_>, adult_pet: bool, position: [f64; 3]) {
+    if !adult_pet {
+        return;
+    }
+    let remaining = mob
+        .data(FUR_TIMER)
+        .and_then(|bytes| fastnbt::from_bytes::<super::MobNbt>(&bytes).ok())
+        .and_then(|mut state| match state.remove("ticks") {
+            Some(fastnbt::Value::Int(ticks)) if ticks > 0 => Some(ticks as u32),
+            _ => None,
+        })
+        .unwrap_or_else(|| 24000 + random(24000) as u32);
+    let (next, shed) = fur_tick(remaining, adult_pet);
+    let next = if shed {
+        24000 + random(24000) as u32
+    } else {
+        next
+    };
+    let state = super::MobNbt::from([("ticks".into(), fastnbt::Value::Int(next as i32))]);
+    if let Ok(state) = fastnbt::to_bytes(&state)
+        && mob.set_data(FUR_TIMER, &state)
+        && shed
+    {
+        let nbt = super::MobNbt::from([
+            (
+                "id".into(),
+                fastnbt::Value::String("alexsmobs:bear_fur".into()),
+            ),
+            ("count".into(), fastnbt::Value::Int(1)),
+        ]);
+        if let (Ok(stacks), Ok(bytes)) = (stacks::require(), fastnbt::to_bytes(&nbt)) {
+            stacks.spawn(world, position, [0.; 3], &bytes);
+        }
+    }
+}
 fn attack_damage(animation: i32, tick: i32) -> bool {
     match animation {
         1 => tick > 3 && tick < 20 && tick % 5 == 0,
@@ -38,6 +82,14 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     let mut s = Held::load(mob);
+    tick_fur(
+        world,
+        mob,
+        s.owner.is_some()
+            && mob.flags() & entities::ENTITY_ALIVE != 0
+            && mobs.age(mob).is_some_and(|age| age >= 0),
+        view.position,
+    );
     let honeyed_at_pickup = s.timer > 0;
     s.timer = (s.timer - 1).max(0);
     let mut target = ai.target(mob).filter(|&id| {
@@ -184,6 +236,12 @@ pub(super) fn register(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_adult_pets_shed_fur_when_the_timer_expires() {
+        assert_eq!(fur_tick(1, false), (1, false));
+        assert_eq!(fur_tick(2, true), (1, false));
+        assert_eq!(fur_tick(1, true), (0, true));
+    }
     #[test]
     fn salmon_thrower_is_latched_at_honeyed_pickup() {
         let thrower = Some([1; 16]);
