@@ -266,13 +266,11 @@ fn amethyst_particle([x, y, z]: [f64; 3], [rx, ry, rz]: [f64; 3]) -> [f64; 3] {
     [x + (rx - 0.5) * 0.65, y + ry * 3.0, z + (rz - 0.5) * 0.65]
 }
 
-fn eligible(
-    world: World<'_>,
-    kind: Kind,
-    owner: Option<i32>,
-    player_owned: bool,
-    target: Entity<'_>,
-) -> bool {
+fn dragon_can_damage(custom_ally: bool, native_ally: bool) -> bool {
+    !custom_ally && !native_ally
+}
+
+fn eligible(world: World<'_>, owner: Option<i32>, player_owned: bool, target: Entity<'_>) -> bool {
     let (Some(mobs), Some(view)) = (MOBS.get(), target.view()) else {
         return false;
     };
@@ -310,8 +308,10 @@ fn eligible(
         .get()
         .and_then(|entities| {
             entities.with_entity(world, owner, |dragon| {
-                !crate::allies::is_ally(world, dragon, target)
-                    && (!matches!(kind, Kind::Amethyst) || !mobs.allied(dragon, target))
+                dragon_can_damage(
+                    crate::allies::is_ally(world, dragon, target),
+                    mobs.allied(dragon, target),
+                )
             })
         })
         .unwrap_or(true)
@@ -330,9 +330,7 @@ impl Pillar {
                 let Some(uuid) = mobs.uuid(target) else {
                     return;
                 };
-                if self.hits.contains(&uuid)
-                    || !eligible(world, self.kind, owner, self.player_owned, target)
-                {
+                if self.hits.contains(&uuid) || !eligible(world, owner, self.player_owned, target) {
                     return;
                 }
                 self.hits.insert(uuid);
@@ -483,6 +481,13 @@ impl Pillar {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dragon_pillars_protect_native_and_custom_allies() {
+        assert!(!dragon_can_damage(false, true));
+        assert!(!dragon_can_damage(true, false));
+        assert!(dragon_can_damage(false, false));
+    }
 
     #[test]
     fn released_pillar_timings_and_geometry() {
