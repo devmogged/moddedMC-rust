@@ -560,7 +560,7 @@ impl Machine {
         self.tick_with_input(Some(trigger), origin, shooter)
     }
 
-    /// Clear an abandoned trigger on the next twenty-tick vehicle check.
+    /// Clear an abandoned trigger after twenty consecutive unmanned ticks.
     pub fn tick_with_input(
         &mut self,
         trigger: Option<bool>,
@@ -602,14 +602,15 @@ impl Machine {
         if !self.validate() || self.health <= 0.0 || !origin.iter().all(|v| v.is_finite()) {
             return Vec::new();
         }
-        self.trigger_check_phase = (self.trigger_check_phase + 1) % 20;
         if let Some(trigger) = trigger.filter(|_| shooter != [0; 16]) {
             self.triggering = trigger;
             self.unmanned_ticks = 0;
+            self.trigger_check_phase = 0;
             self.last_operator = Some(shooter);
         } else {
             self.unmanned_ticks = self.unmanned_ticks.saturating_add(1).min(20);
-            if self.trigger_check_phase == 0 {
+            self.trigger_check_phase = 0;
+            if self.unmanned_ticks == 20 {
                 self.triggering = false;
             }
         }
@@ -1850,15 +1851,18 @@ mod tests {
     }
 
     #[test]
-    fn trigger_clears_on_next_periodic_vehicle_check_and_keeps_last_operator() {
+    fn trigger_clears_twenty_ticks_after_dismount_and_keeps_last_operator() {
         let mut machine = Machine::new(WeaponKind::Ballista, OWNER, 0.0).unwrap();
         let operator = [5; 16];
         machine.tick_with_input(Some(true), [0.0; 3], operator);
-        for _ in 0..18 {
+        for _ in 0..19 {
             machine.tick_with_input(None, [0.0; 3], [0; 16]);
         }
         assert!(machine.triggering);
-        assert_eq!(machine.unmanned_ticks, 18);
+        assert_eq!(machine.unmanned_ticks, 19);
+        let mut machine = Machine::decode(&machine.encode().unwrap()).unwrap();
+        assert_eq!(machine.last_operator, Some(operator));
+        assert!(machine.triggering);
         // A trigger sample with a missing identity cannot renew the latch.
         machine.tick_with_input(Some(true), [0.0; 3], [0; 16]);
         assert!(!machine.triggering);
