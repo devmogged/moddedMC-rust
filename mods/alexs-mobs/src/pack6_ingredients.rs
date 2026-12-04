@@ -12,6 +12,8 @@ use moddedmc_api::{
 const PIGSHOES_LOOT: &str = "alexsmobs:gameplay/pigshoes";
 const LAVA_BOTTLE: &str = "alexsmobs:lava_bottle";
 const RABBIT_TEMPT_ITEM: &str = "alexsmobs:mungal_spores";
+const ENDER_FLU: &str = "alexsmobs:ender_flu";
+const FLOAT_ROLLS: u64 = 1 << 24;
 
 fn lava_bottle_defaults() -> Result<Vec<u8>, RegistrationError> {
     use fastnbt::Value;
@@ -37,7 +39,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 
 // ServerEvents.java:411-432.
 fn rabbit_spore_use(kind: &str, item: &str, enabled: bool, roll: u64) -> Option<bool> {
-    (enabled && kind == "minecraft:rabbit" && item == RABBIT_TEMPT_ITEM).then_some(roll < 15)
+    (enabled && kind == "minecraft:rabbit" && item == RABBIT_TEMPT_ITEM)
+        .then_some((roll as f32 / FLOAT_ROLLS as f32) < 0.15_f32)
 }
 
 fn feed_rabbit(click: &mut UseMob<'_>) -> UseResult {
@@ -65,8 +68,8 @@ fn feed_rabbit(click: &mut UseMob<'_>) -> UseResult {
     {
         return UseResult::Pass;
     }
-    let convert =
-        rabbit_spore_use(rabbit.type_id(), &item, true, super::random(100)).unwrap_or(false);
+    let convert = rabbit_spore_use(rabbit.type_id(), &item, true, super::random(FLOAT_ROLLS))
+        .unwrap_or(false);
     let (Some(view), Ok(es)) = (rabbit.view(), entities::require()) else {
         return UseResult::Fail;
     };
@@ -80,12 +83,16 @@ fn feed_rabbit(click: &mut UseMob<'_>) -> UseResult {
         }
     } else if let Ok(fx) = effects::require() {
         let mut at = view.position;
-        at[1] += 0.3;
+        let body = rabbit.body();
+        at[1] += body.as_ref().map_or(0.3, |b| (b.max[1] - b.min[1]) * 0.6);
+        let spread = body.map_or([0.3, 0., 0.3], |b| {
+            [(b.max[0] - b.min[0]) * 0.7, 0., (b.max[2] - b.min[2]) * 0.7]
+        });
         fx.particles(
             click.world,
             "minecraft:happy_villager",
             at,
-            [0.3, 0.1, 0.3],
+            spread,
             0.02,
             2 + super::random(2) as u32,
         );
@@ -97,10 +104,80 @@ fn feed_rabbit(click: &mut UseMob<'_>) -> UseResult {
 }
 
 fn use_special_item(click: &mut UseMob<'_>) -> UseResult {
+    match feed_ender_flu(click) {
+        UseResult::Pass => {}
+        result => return result,
+    }
+    match super::comb_jelly::remove_rainbow(click) {
+        UseResult::Pass => {}
+        result => return result,
+    }
     match super::comb_jelly::apply_jelly(click) {
         UseResult::Pass => feed_rabbit(click),
         result => result,
     }
+}
+
+// ServerEvents.java:382–397.
+fn chorus_cure(
+    player: bool,
+    kind: &str,
+    item: &str,
+    infected: bool,
+    roll: impl FnOnce() -> u64,
+) -> Option<bool> {
+    (!player && kind != "alexsmobs:endergrade" && item == "minecraft:chorus_fruit" && infected)
+        .then(|| (roll() as f32 / FLOAT_ROLLS as f32) < 0.4_f32)
+}
+
+fn feed_ender_flu(click: &mut UseMob<'_>) -> UseResult {
+    let (Some(target), Some(_), Ok(m), Ok(fx)) =
+        (click.mob, click.player, mobs::require(), effects::require())
+    else {
+        return UseResult::Pass;
+    };
+    let Some(view) = target.view() else {
+        return UseResult::Pass;
+    };
+    let Some(item) = click
+        .stack
+        .read()
+        .and_then(|raw| super::pack2_items::item(&raw))
+    else {
+        return UseResult::Pass;
+    };
+    let Some(cure) = chorus_cure(
+        view.kind & entities::ENTITY_PLAYER != 0,
+        m.kind(target).unwrap_or_else(|| target.type_id()),
+        &item,
+        fx.effect_instance(target, ENDER_FLU).is_some(),
+        || super::random(FLOAT_ROLLS),
+    ) else {
+        return UseResult::Pass;
+    };
+    if !click.creative {
+        click.stack.shrink(1);
+    }
+    fx.emit_game_event(
+        click.world,
+        "minecraft:eat",
+        view.position,
+        Some(target.id()),
+    );
+    fx.play_sound(
+        click.world,
+        view.position,
+        "minecraft:entity.generic.eat",
+        effects::SOUND_NEUTRAL,
+        1.,
+        0.5 + super::random(FLOAT_ROLLS) as f32 / FLOAT_ROLLS as f32,
+    );
+    if cure {
+        let _ = target.remove_effect(ENDER_FLU);
+        // Native chorus fruit finish-use on a non-player (including its safe
+        // teleport and event lifecycle) is not exposed by the host.
+    }
+    UseResult::Success
 }
 
 fn pigshoes_tables(key: &str) -> Vec<LootTableAppend> {
@@ -305,14 +382,64 @@ mod tests {
     use serde_json::Value as Json;
 
     #[test]
-    fn mungal_spores_convert_only_rabbits_at_release_probability() {
-        let check = |kind, item, enabled, roll| rabbit_spore_use(kind, item, enabled, roll);
+    fn chorus_fruit_cures_infected_non_player_except_endergrade() {
+        let first_miss = (0.4_f32 * FLOAT_ROLLS as f32).ceil() as u64;
+        let check =
+            |player, kind, item, infected, roll| chorus_cure(player, kind, item, infected, || roll);
         assert_eq!(
-            check("minecraft:rabbit", RABBIT_TEMPT_ITEM, true, 14),
+            check(
+                false,
+                "minecraft:cow",
+                "minecraft:chorus_fruit",
+                true,
+                first_miss - 1
+            ),
             Some(true)
         );
         assert_eq!(
-            check("minecraft:rabbit", RABBIT_TEMPT_ITEM, true, 15),
+            check(
+                false,
+                "minecraft:cow",
+                "minecraft:chorus_fruit",
+                true,
+                first_miss
+            ),
+            Some(false)
+        );
+        assert_eq!(
+            check(true, "minecraft:player", "minecraft:chorus_fruit", true, 0),
+            None
+        );
+        assert_eq!(
+            check(
+                false,
+                "alexsmobs:endergrade",
+                "minecraft:chorus_fruit",
+                true,
+                0
+            ),
+            None
+        );
+        assert_eq!(
+            check(false, "minecraft:cow", "minecraft:chorus_fruit", false, 0),
+            None
+        );
+        assert_eq!(
+            check(false, "minecraft:cow", "minecraft:apple", true, 0),
+            None
+        );
+    }
+
+    #[test]
+    fn mungal_spores_convert_only_rabbits_at_release_probability() {
+        let check = |kind, item, enabled, roll| rabbit_spore_use(kind, item, enabled, roll);
+        let first_miss = (0.15_f32 * FLOAT_ROLLS as f32).ceil() as u64;
+        assert_eq!(
+            check("minecraft:rabbit", RABBIT_TEMPT_ITEM, true, first_miss - 1),
+            Some(true)
+        );
+        assert_eq!(
+            check("minecraft:rabbit", RABBIT_TEMPT_ITEM, true, first_miss),
             Some(false)
         );
         assert_eq!(check("minecraft:rabbit", RABBIT_TEMPT_ITEM, false, 0), None);
