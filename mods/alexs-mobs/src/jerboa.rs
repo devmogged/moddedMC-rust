@@ -419,6 +419,14 @@ const FLOAT_ROLLS: u64 = 1 << 24;
 fn gift_grants_fleet(roll: u64) -> bool {
     (roll as f32 / FLOAT_ROLLS as f32) <= 0.3_f32
 }
+// EntityJerboa.java:236 rolls the loop bound anew for every condition check.
+fn emit_gift_particles(mut roll: impl FnMut() -> u64, mut emit: impl FnMut()) {
+    let mut count = 0;
+    while count < 6 + roll() {
+        emit();
+        count += 1;
+    }
+}
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(m), Some(id)) = (
         click.mob,
@@ -470,21 +478,24 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
                     1.,
                     1.,
                 );
-                for _ in 0..6 + super::random(3) {
-                    let sample = std::array::from_fn(|_| {
-                        super::random(FLOAT_ROLLS) as f64 / FLOAT_ROLLS as f64
-                    });
-                    fx.particles_with_options(
-                        click.world,
-                        "minecraft:item",
-                        gift_particle_origin(v.position, sample),
-                        [0.; 3],
-                        0.02,
-                        1,
-                        effects::ParticleOption::Item(&id),
-                        None,
-                    );
-                }
+                emit_gift_particles(
+                    || super::random(3),
+                    || {
+                        let sample = std::array::from_fn(|_| {
+                            super::random(FLOAT_ROLLS) as f64 / FLOAT_ROLLS as f64
+                        });
+                        fx.particles_with_options(
+                            click.world,
+                            "minecraft:item",
+                            gift_particle_origin(v.position, sample),
+                            [0.; 3],
+                            0.02,
+                            1,
+                            effects::ParticleOption::Item(&id),
+                            None,
+                        );
+                    },
+                );
             }
             if gift_grants_fleet(super::random(FLOAT_ROLLS)) {
                 player.add_effect(FLEET, 12000, 0, false, true);
@@ -717,6 +728,15 @@ mod tests {
         assert!(gift_grants_fleet(5_033_165));
         assert!(!gift_grants_fleet(5_033_166));
         assert!(!gift_grants_fleet(FLOAT_ROLLS - 1));
+    }
+    #[test]
+    fn seed_gift_particle_limit_is_resampled_after_each_emission() {
+        for (rolls, expected) in [([2, 0, 2], 7), ([0, 2, 2], 6), ([1, 2, 0], 8)] {
+            let mut rolls = [0; 6].into_iter().chain(rolls);
+            let mut emitted = 0;
+            emit_gift_particles(|| rolls.next().unwrap(), || emitted += 1);
+            assert_eq!(emitted, expected);
+        }
     }
     #[test]
     fn begging_uses_general_seeds_independently_of_interaction_tag() {
