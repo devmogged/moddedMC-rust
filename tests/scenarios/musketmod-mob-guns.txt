@@ -1,0 +1,35 @@
+# A manually equipped pillager or skeleton uses its type goal, reloads
+# without cartridges, and fires without damaging its native held gun.
+mods target\mods\musketmod.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set midnight
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1024.5 101 1024.5
+wait 3
+cmd fill 1016 101 1016 1036 108 1036 minecraft:air
+cmd fill 1016 100 1016 1036 100 1036 minecraft:stone
+cmd effect give tester minecraft:resistance 90 4 true
+cmd summon minecraft:pillager 1024.5 101 1030.5 {PersistenceRequired:1b,Tags:["musket_pillager"]}
+cmd item replace entity @e[tag=musket_pillager,limit=1] weapon.mainhand with musketmod:pistol
+cmd item replace entity @e[tag=musket_pillager,limit=1] weapon.offhand with minecraft:air
+cmd gamemode survival tester
+await-cmd 15 following entity data: \[B; 1B\] && data get entity @e[tag=musket_pillager,limit=1] equipment.mainhand.components."minecraft:custom_data"."moddedmc:data"
+await-cmd 10 Found no elements matching && data get entity @e[tag=musket_pillager,limit=1] equipment.mainhand.components."minecraft:custom_data"."moddedmc:data"
+await-cmd 5 Found no elements matching && data get entity @e[tag=musket_pillager,limit=1] equipment.mainhand.components."minecraft:damage"
+cmd kill @e[tag=musket_pillager]
+cmd gamemode creative tester
+cmd tp tester 1024.5 101 1024.5
+cmd summon minecraft:skeleton 1024.5 101 1034.5 {PersistenceRequired:1b,Tags:["musket_skeleton"]}
+cmd item replace entity @e[tag=musket_skeleton,limit=1] weapon.mainhand with musketmod:musket
+cmd item replace entity @e[tag=musket_skeleton,limit=1] weapon.offhand with minecraft:air
+cmd gamemode survival tester
+await-cmd 15 following entity data: \[B; 1B\] && data get entity @e[tag=musket_skeleton,limit=1] equipment.mainhand.components."minecraft:custom_data"."moddedmc:data"
+await-cmd 10 Found no elements matching && data get entity @e[tag=musket_skeleton,limit=1] equipment.mainhand.components."minecraft:custom_data"."moddedmc:data"
+await-cmd 5 Found no elements matching && data get entity @e[tag=musket_skeleton,limit=1] equipment.mainhand.components."minecraft:damage"
+reject (?i)panic|panicked|failed to register|\[bot\] error
+bot quit
+stop
