@@ -128,12 +128,18 @@ impl Resolver<'_> {
                 }
                 match (fields.get("text"), fields.get("translate")) {
                     (Some(text), None) => {
-                        if fields.contains_key("with") || fields.contains_key("fallback") {
+                        if fields.contains_key("with")
+                            || fields.contains_key("fallback")
+                            || !component_type(fields.get("type"), "text")
+                        {
                             return None;
                         }
                         self.append(out, text.as_str()?)?;
                     }
                     (None, Some(key)) => {
+                        if !component_type(fields.get("type"), "translatable") {
+                            return None;
+                        }
                         let key = key.as_str()?;
                         let fallback = fields.get("fallback").map_or(Some(key), Value::as_str)?;
                         let mut args = Vec::new();
@@ -147,7 +153,11 @@ impl Resolver<'_> {
                         let template = self
                             .mods
                             .get(key)
-                            .or_else(|| self.vanilla.get(&format!("minecraft:{key}")))
+                            .or_else(|| {
+                                // Pumpkin stores the vanilla language table under
+                                // lowercased namespaced keys (including camelCase keys).
+                                self.vanilla.get(&format!("minecraft:{key}").to_lowercase())
+                            })
                             .map_or(fallback, String::as_str);
                         self.template(out, template, &args)?;
                     }
@@ -200,6 +210,14 @@ impl Resolver<'_> {
     }
 }
 
+fn component_type(value: Option<&Value>, expected: &str) -> bool {
+    value.is_none_or(|value| {
+        value
+            .as_str()
+            .is_some_and(|kind| kind.strip_prefix("minecraft:").unwrap_or(kind) == expected)
+    })
+}
+
 enum Placeholder {
     Percent,
     Next,
@@ -243,6 +261,10 @@ mod tests {
             localized(r#"{"translate":"Missing.Key"}"#, &mods).as_deref(),
             Some("Missing.Key")
         );
+        assert_eq!(
+            localized(r#"{"type":"translatable","translate":"advancement.advancementNotFound","with":["example"]}"#, &mods).as_deref(),
+            Some("Unknown advancement: example")
+        );
         assert_eq!(localized(r#""""#, &mods).as_deref(), Some(""));
     }
 
@@ -277,6 +299,7 @@ mod tests {
             "null",
             "[]",
             r#"{"text":"hello","translate":"other"}"#,
+            r#"{"type":"selector","text":"hello"}"#,
             r#"{"text":"hello","extra":42}"#,
             r#"{"selector":"@a"}"#,
             r#"{"score":{"name":"@p","objective":"foo"}}"#,
