@@ -29,7 +29,8 @@ coordinator owns packaging and live scenario execution.
   Melee modifiers use the release's vanilla base attack damage and speed
   identifiers and shared reach identifier, including during two-handed
   penalties, so stock tooltips can recognize the base attack stats
-  (MedievalWeaponItem.java:36,62-76).
+  (MedievalWeaponItem.java:36,62-76). Weapons with no bonus reach still
+  carry the explicit zero-valued reach modifier from the release.
   Netherite weapons retain fire resistance. Both ranged weapons have the
   release durability, enchantability and lack of a repair ingredient.
   Weapon lore records release weight, two-handed level, and reach, and labels
