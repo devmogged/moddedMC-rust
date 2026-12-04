@@ -595,8 +595,12 @@ fn convert_farmer(villager: &mut Vec<u8>) {
     let Ok(mut fields) = fastnbt::from_bytes::<Compound>(villager.as_slice()) else {
         return;
     };
-    let xp = matches!(fields.get("Xp"), None | Some(Value::Int(0)));
-    if !xp {
+    let can_change_profession = match fields.get("Xp") {
+        None => true,
+        Some(Value::Int(xp)) => *xp <= 0,
+        _ => false,
+    };
+    if !can_change_profession {
         return;
     }
     let Some(Value::Compound(data)) = fields.get_mut("VillagerData") else {
@@ -3331,6 +3335,35 @@ mod tests {
         farmer.last_tick = 0;
         assert!(!farmer.tick(POS, now, None, &TestHarvest, |_| false));
         assert!(farmer.output.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn farmer_assigns_profession_for_nonpositive_xp_except_nitwits() {
+        for (xp, profession, expected) in [
+            (-1, "minecraft:librarian", "minecraft:farmer"),
+            (0, "minecraft:librarian", "minecraft:farmer"),
+            (1, "minecraft:librarian", "minecraft:librarian"),
+            (-1, "minecraft:nitwit", "minecraft:nitwit"),
+        ] {
+            let mut villager: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
+            villager.insert("Xp".into(), Value::Int(xp));
+            let Some(Value::Compound(data)) = villager.get_mut("VillagerData") else {
+                panic!("missing villager data");
+            };
+            data.insert("profession".into(), Value::String(profession.into()));
+            let item = capsule::encode_item(&fastnbt::to_bytes(&villager).unwrap()).unwrap();
+            let mut farmer = Machine::empty(Kind::Farmer);
+            assert_eq!(farmer.receive(&item, 1), 1);
+            let fields: Compound =
+                fastnbt::from_bytes(farmer.villagers[0].as_deref().unwrap()).unwrap();
+            let Some(Value::Compound(data)) = fields.get("VillagerData") else {
+                panic!("missing villager data");
+            };
+            assert_eq!(
+                data.get("profession"),
+                Some(&Value::String(expected.into()))
+            );
+        }
     }
 
     #[test]
