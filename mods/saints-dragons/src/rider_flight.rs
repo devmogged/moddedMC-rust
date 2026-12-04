@@ -454,38 +454,10 @@ pub(crate) fn motion(
     }
     let takeoff_pressed = input.up && !session.ascend_down;
     session.ascend_down = input.up;
-    if kind == "saintsdragons:ignivorus" && input.wet {
-        let mut input = input;
-        if !session.airborne {
-            input.strafe = input.raw_strafe * 0.5;
-            input.forward =
-                input.raw_forward * 0.9 * if input.raw_forward < 0.0 { 0.5 } else { 1.0 };
-        }
-        // Water contact consumes the landing blend without firing the ground touchdown.
-        session.landing_blend_until = 0;
-        session.airborne_ticks = 0;
-        let preserving =
-            session.airborne && (now < session.takeoff_until || (input.up && !input.submerged));
-        if !preserving {
-            session.airborne = false;
-            session.airborne_ticks = 0;
-            session.takeoff_until = 0;
-            session.fall_recovery_until = 0;
-            session.landing_blend_until = 0;
-            session.throttle = Throttle::default();
-            session.roll = Roll::default();
-        }
-        if !session.airborne && input.up && !input.submerged && input.launch_clear {
-            session.airborne = true;
-            session.takeoff_until = now + duration;
-            session.fall_recovery_until = 0;
-            current[1] = current[1].max(0.45);
-        }
-        return Some(rider_swim(current, &input, session.airborne));
-    }
     let raevyx = kind == "saintsdragons:raevyx";
-    if (kind == crate::CINDERVANE || raevyx) && input.wet {
-        if raevyx {
+    // All three controllers share RideableFlyingDragon's water-flight handoff.
+    if input.wet {
+        if kind != crate::CINDERVANE {
             session.landing_blend_until = 0;
             session.airborne_ticks = 0;
         }
@@ -530,9 +502,10 @@ pub(crate) fn motion(
         // Swimming uses the ground-scaled rider input, including reverse movement.
         let mut swim_input = input;
         if !session.airborne {
-            swim_input.strafe = swim_input.raw_strafe * if raevyx { 0.5 } else { 0.4 };
+            swim_input.strafe =
+                swim_input.raw_strafe * if kind == crate::CINDERVANE { 0.4 } else { 0.5 };
             swim_input.forward = swim_input.raw_forward
-                * if raevyx { 0.9 } else { 0.7 }
+                * if kind == crate::CINDERVANE { 0.7 } else { 0.9 }
                 * if swim_input.raw_forward < 0.0 {
                     0.5
                 } else {
@@ -609,13 +582,11 @@ pub(crate) fn motion(
     if kind == "saintsdragons:raevyx" {
         velocity = raevyx_flight_physics(velocity, flying, now < session.landing_blend_until);
     }
-    if matches!(kind, crate::CINDERVANE | "saintsdragons:raevyx") {
-        session.water_flight = WaterFlight {
-            previous: velocity,
-            previous_throttle: session.throttle.speed,
-            ..WaterFlight::default()
-        };
-    }
+    session.water_flight = WaterFlight {
+        previous: velocity,
+        previous_throttle: session.throttle.speed,
+        ..WaterFlight::default()
+    };
     Some(velocity)
 }
 
@@ -1020,11 +991,25 @@ mod tests {
             );
         }
         assert_eq!(visual_clip(id, 2), Some("landing"));
-        let swim = motion(kind, id, 1, 3, [0.0; 3], input(true, true, true)).unwrap();
-        assert!((swim[1] + 0.12).abs() < 1e-9);
+        let damped = motion(kind, id, 1, 3, [0.0; 3], input(true, true, true)).unwrap();
+        assert!(damped[1] < 0.0);
+        assert!(airborne(id, 3));
         assert!(!landing_locked(id, 3));
-        assert!(!airborne(id, 3));
-        assert_eq!(visual_clip(id, 3), None);
+        assert_ne!(visual_clip(id, 3), Some("landing"));
+        SESSIONS
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .get_mut(&id)
+            .unwrap()
+            .water_flight
+            .ticks = 100;
+        let swim = motion(kind, id, 1, 4, [0.0; 3], input(true, true, true)).unwrap();
+        assert!((swim[1] + 0.12).abs() < 1e-9);
+        assert!(!landing_locked(id, 4));
+        assert!(!airborne(id, 4));
+        assert_eq!(visual_clip(id, 4), None);
         forget(id);
     }
 
