@@ -73,6 +73,15 @@ const SHAPE: [ShapeBox; 1] = [ShapeBox {
     min: [1, 0, 1],
     max: [15, 14, 15],
 }];
+const TROPHY: &str = "lootr:trophy";
+const TROPHY_NS: [ShapeBox; 1] = [ShapeBox {
+    min: [4, 0, 1],
+    max: [12, 15, 15],
+}];
+const TROPHY_EW: [ShapeBox; 1] = [ShapeBox {
+    min: [1, 0, 4],
+    max: [15, 15, 12],
+}];
 
 impl Variant {
     pub fn barrel(self) -> bool {
@@ -219,7 +228,90 @@ pub(crate) fn register(
             )?;
         }
     }
-    Ok(())
+    register_trophy(content, registry, physics)
+}
+
+fn register_trophy(
+    content: Content,
+    registry: &mut Registry<'_>,
+    physics: BlockPhysics,
+) -> Result<(), RegistrationError> {
+    let properties = FACES[..4]
+        .iter()
+        .map(|face| format!("facing={face}"))
+        .collect::<Vec<_>>();
+    let states = properties
+        .iter()
+        .enumerate()
+        .map(|(i, properties)| State {
+            properties,
+            physical: "minecraft:gold_block",
+            model: "lootr:block/trophy",
+            rotating_model: "",
+            x: 0,
+            y: [0, 90, 180, 270][i],
+            orientation: [0., 0., 0., 1.],
+            shape: if i % 2 == 0 { &TROPHY_NS } else { &TROPHY_EW },
+        })
+        .collect::<Vec<_>>();
+    content.add_block(
+        registry,
+        &Block {
+            id: TROPHY,
+            display_name: "Centennial Trophy",
+            entity: "",
+            item_model: "lootr:block/trophy",
+            states: &states,
+        },
+        Some(placed),
+    )?;
+    content.set_block_material(
+        registry,
+        TROPHY,
+        &BlockMaterial {
+            template: "minecraft:gold_block",
+            hardness: Some(15.0),
+            map_color: None,
+        },
+    )?;
+    physics.set(registry, TROPHY, 15.0, 15.0, false, "minecraft:iron_block")?;
+    for property in &properties {
+        physics.set_state_predicates(
+            registry,
+            &format!("{TROPHY}[{property}]"),
+            moddedmc_api::block_physics::StatePredicates {
+                opacity: Some(0),
+                solid: Some(false),
+                conductor: Some(false),
+                solid_render: Some(false),
+                can_occlude: Some(false),
+                ..Default::default()
+            },
+        )?;
+    }
+    moddedmc_api::block_light::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set_emission(registry, TROPHY, 15)?;
+    let defaults = fastnbt::to_bytes(&std::collections::HashMap::from([
+        ("id", fastnbt::Value::String("minecraft:paper".into())),
+        (
+            "components",
+            fastnbt::Value::Compound(std::collections::HashMap::from([(
+                "minecraft:rarity".into(),
+                fastnbt::Value::String("epic".into()),
+            )])),
+        ),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    moddedmc_api::items::require_block_defaults()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(registry, TROPHY, &defaults)
+}
+
+pub(crate) fn is_trophy(content: Content, state: u32) -> bool {
+    FACES[..4]
+        .iter()
+        .any(|face| content.state(&format!("{TROPHY}[facing={face}]")) == Some(state))
 }
 
 #[derive(Clone, Copy)]
@@ -332,8 +424,11 @@ pub(crate) fn decay_replacement(
 
 fn placed(args: Placement<'_>) -> Option<u32> {
     let content = super::API.get()?.content;
-    let variant = kind(content, args.state)?;
     let facing = super::placement_facing(args.yaw)?;
+    if is_trophy(content, args.state) {
+        return content.state(&format!("{TROPHY}[facing={}]", FACES[facing]));
+    }
+    let variant = kind(content, args.state)?;
     let face = if variant.barrel() {
         barrel_face(args.yaw, args.pitch)?
     } else {

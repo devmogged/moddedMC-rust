@@ -642,3 +642,15 @@ independently of inventory and advancement progress, so an interrupted
 first open can miss an increment. Native custom statistics, advancement
 completion events, and the triggers for unsupported container types are
 not yet wired. Original background artwork is not included.
+
+### Centennial Trophy
+
+The released `lootr:trophy` block and epic block item are registered with
+four horizontal facings, player-relative placement, strength 15, metal
+sound, non-occluding geometry and light emission 15. The collision boxes
+round the source's half-sixteenth bounds outward to the SDK's whole-unit
+shape representation. A newly authored gold model uses vanilla textures;
+the original art is not shipped. Both block-drop and reward loot tables
+are included. The host currently reads advancement experience/recipe
+rewards only, so the automatic trophy award on the 100th claim is blocked
+on advancement loot-reward support.

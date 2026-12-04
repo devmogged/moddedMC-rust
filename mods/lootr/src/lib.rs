@@ -95,6 +95,9 @@ impl Mod for Lootr {
         content.require_extension(WorldExtension::StructureBounds)?;
         content.require_block_material()?;
         content.require_comparator_output()?;
+        moddedmc_api::block_light::require()?;
+        moddedmc_api::items::require_block_defaults()?;
+        moddedmc_api::block_physics::require()?.require_state_predicates()?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
@@ -1300,15 +1303,18 @@ fn mark_unopened(
 }
 
 fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
+    let Some(runtime) = RUNTIME.get().copied() else {
+        return failed("runtime missing");
+    };
+    if variants::is_trophy(runtime.api.content, context.state) {
+        return BlockUseResult::Pass;
+    }
     // LootrChestBlock overrides useWithoutItem only. Vanilla runs that
     // fallback for the main hand and does not open a menu from off-hand use.
     if context.with_item {
         return BlockUseResult::TryEmptyHand;
     }
     trace("block use hook entered");
-    let Some(runtime) = RUNTIME.get().copied() else {
-        return failed("runtime missing");
-    };
     let Some(entity) = context.player else {
         return failed("use context has no player");
     };
