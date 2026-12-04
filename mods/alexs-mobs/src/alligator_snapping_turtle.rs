@@ -122,6 +122,36 @@ fn water(world: World<'_>, p: Pos) -> bool {
         .fluid_id(p)
         .is_some_and(|id| matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water"))
 }
+fn air(world: World<'_>, p: Pos) -> bool {
+    let mut state = [0];
+    world.read(&[p], &mut state)
+        && content::require()
+            .ok()
+            .and_then(|c| c.describe_state(state[0]))
+            .is_some_and(|id| {
+                matches!(
+                    id.as_str(),
+                    "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+                )
+            })
+}
+
+fn bottom_destination(
+    mut p: Pos,
+    air: impl Fn(Pos) -> bool,
+    water: impl Fn(Pos) -> bool,
+    dry: impl Fn(Pos) -> bool,
+    occludes: impl Fn(Pos) -> bool,
+) -> Option<[f64; 3]> {
+    while p.y > 1 && (air(p) || water(p)) {
+        p.y -= 1;
+    }
+    (water(Pos { y: p.y + 1, ..p }) && dry(p) && occludes(p)).then_some([
+        f64::from(p.x) + 0.5,
+        f64::from(p.y) + 0.5,
+        f64::from(p.z) + 0.5,
+    ])
+}
 fn visible(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
     let (Some(a), Some(b)) = (mob.view(), target.view()) else {
         return false;
@@ -309,17 +339,25 @@ fn destination(world: World<'_>, at: Pos, wet: bool, seek: bool) -> Option<[f64;
             y: at.y + 3,
             z: at.z + random(range) as i32 - range as i32 / 2,
         };
-        while p.y > 1 && (world.block_solid(p) == Some(false) && (!water(world, p) || wet)) {
-            p.y -= 1;
-        }
         if wet {
-            if world.block_solid(p) == Some(true) && water(world, Pos { y: p.y + 1, ..p }) {
+            if let Some(at) = bottom_destination(
+                p,
+                |p| air(world, p),
+                |p| water(world, p),
+                |p| world.fluid_id(p).as_deref() == Some("minecraft:empty"),
+                |p| world.block_can_occlude(p) == Some(true),
+            ) {
+                found = Some(at);
+            }
+        } else {
+            while p.y > 1 && air(world, p) {
+                p.y -= 1;
+            }
+            if seek && water(world, p) {
+                found = Some([p.x as f64, p.y as f64, p.z as f64]);
+            } else if !seek && world.block_solid(p) == Some(true) {
                 found = Some([p.x as f64 + 0.5, p.y as f64 + 1., p.z as f64 + 0.5]);
             }
-        } else if seek && water(world, p) {
-            found = Some([p.x as f64, p.y as f64, p.z as f64]);
-        } else if !seek && world.block_solid(p) == Some(true) {
-            found = Some([p.x as f64 + 0.5, p.y as f64 + 1., p.z as f64 + 0.5]);
         }
     }
     found
@@ -580,6 +618,26 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn bottom_feeder_aims_at_dry_occluding_floor_center() {
+        let start = Pos { x: -3, y: 70, z: 4 };
+        let air = |p: Pos| p.y >= 68;
+        let water = |p: Pos| (64..68).contains(&p.y);
+        let dry = |p: Pos| p.y == 63;
+        assert_eq!(
+            bottom_destination(start, air, water, dry, |p| p.y == 63),
+            Some([-2.5, 63.5, 4.5])
+        );
+        assert_eq!(bottom_destination(start, air, water, dry, |_| false), None);
+        assert_eq!(
+            bottom_destination(start, air, water, |_| false, |_| true),
+            None
+        );
+        assert_eq!(
+            bottom_destination(start, air, water, dry, |p| p.y == 63 && p.x == 0),
+            None
+        );
+    }
     #[test]
     fn ambush_and_moss_use_release_intervals() {
         let mut s = State {
