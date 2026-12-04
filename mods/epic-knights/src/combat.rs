@@ -112,6 +112,19 @@ fn stack_attack_damage(stack: &StackNbt) -> Option<f32> {
     })
 }
 
+// LanceItem.java:158-161 (10.18) scales impact wear by the held stack's
+// maximum damage, which can differ from the registered item default.
+fn lance_max_damage(stack: Option<&StackNbt>, default: i32) -> i32 {
+    use fastnbt::Value;
+    if let Some(Value::Compound(components)) = stack.and_then(|s| s.get("components"))
+        && let Some(Value::Int(max)) = components.get("minecraft:max_damage")
+        && *max > 0
+    {
+        return *max;
+    }
+    default
+}
+
 fn set_raised(mut stack: StackNbt, raised: bool) -> Option<Vec<u8>> {
     use fastnbt::Value;
     let Value::Compound(components) = stack
@@ -596,7 +609,7 @@ fn before_hit(
             defenses.armor,
             target.flags() & moddedmc_api::abi::ENTITY_BLOCKING != 0,
             tier,
-            weapon.durability(tier),
+            lance_max_damage(held.as_ref(), weapon.durability(tier)),
             bonus,
             rand::random::<f64>(),
         )
@@ -842,6 +855,21 @@ mod tests {
         assert_eq!(lance_wear(0.0, true, tier, max, 8.0, 0.5), (max / 2) as u32);
         assert_eq!(lance_wear(threshold, false, tier, max, 0.0, 0.0), 0);
     }
+    #[test]
+    fn lance_impact_wear_uses_the_held_stacks_max_damage() {
+        let (weapon, tier) = weapon_profile("magistuarmory:iron_chivalrylance").unwrap();
+        let default = weapon.durability(tier);
+        let stack = HashMap::from([(
+            "components".into(),
+            crate::map([("minecraft:max_damage", fastnbt::Value::Int(2000))]),
+        )]);
+        let max = lance_max_damage(Some(&stack), default);
+        assert_eq!(lance_wear(0.0, true, tier, max, 8.0, 0.5), 1000);
+        assert_eq!(lance_wear(0.0, false, tier, max, 8.0, 0.5), 1);
+        assert_eq!(lance_max_damage(Some(&HashMap::new()), default), default);
+        assert_eq!(lance_max_damage(None, default), default);
+    }
+
     #[test]
     fn armor_piercing_uses_the_mitigated_part_of_the_hit() {
         let (weapon, tier) = weapon_profile("magistuarmory:silver_stylet").unwrap();

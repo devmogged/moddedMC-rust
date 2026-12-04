@@ -40,9 +40,9 @@ require the durable transfer journal and block-entity coordination.
   (37.5, 25, 15 per pellet respectively), speeds (2.6, 1.95, 1.56),
   drag (0.99), gravity (0.06) and reload time (75 ticks). Grape fires six
   pellets with wider spread on the five secondary pellets. The pellets expire
-  after 42 movement ticks, unlike solid/chain shot; water reduces downward
-  acceleration by 0.05. Solid/chain shots have a bounded 202-tick lifetime
-  even out of water to avoid retaining abandoned controlled carriers.
+  after 42 movement ticks; water reduces downward acceleration by 0.05.
+  Solid/chain shots expire from age 202 only in water, or when past that
+  age and no loaded collision cell is available.
 * Mounted cannons reduce maximum speed by 2.5% each, except on galleons.
 * Sneak-use or use a full ship to open its persistent cargo. All seven hull
   capacities use equal pages of at most 54 slots; multi-page holds use the
@@ -912,6 +912,15 @@ Installed upgrade state, refund delivery and paid jobs remain outstanding.
 Regression coverage checks rounding, the minimum and configured extremes;
 CI and live verification remain pending.
 
+### Sail adjustment cooldown on reload
+
+`Ship.java:342` initializes the sail adjustment timer to zero, and
+`Sailable.java:46-68` does not persist it with the sail state.
+The port now clears the timer on actor load, preserving it between ordinary
+payload reads and ticks. The current sail stage and legacy canvas migration
+remain intact. Regression coverage checks the saved timer, actor-load reset
+and simultaneous canvas migration; CI and live verification remain pending.
+
 ### Dockyard upgrade removal refund quotes
 
 `SmallShipsConfig.java:347-348` defines `shipUpgradeRefundModifier` (0–100,
@@ -941,3 +950,14 @@ opens now emit that event; failed opens and the page chooser alone do
 not. The stock page interface can emit it again when another page opens.
 Explicit piglin anger remains outstanding. Regression coverage checks
 successful and rejected opens; CI and live verification remain pending.
+
+### Cannon lifetime outside water
+
+`AbstractCannonBall.java:185-195` applies the 200-counter limit only
+while the projectile is in water; grape pellets expire after counter 40
+regardless of immersion. Solid and chain shot now continue through loaded
+dry terrain past 202 completed movement ticks and expire upon entering
+water at that age. The controlled carrier still expires if its collision
+cell is unavailable past the old lifetime limit. Regression coverage
+checks both ammunition limits in dry and wet conditions, including the
+saturated age; CI and live verification remain pending.

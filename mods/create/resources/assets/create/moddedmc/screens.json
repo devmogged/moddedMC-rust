@@ -72,6 +72,41 @@
     "controls": [],
     "input": {"x": 12, "y": 18, "width": 196, "height": 16, "maxLength": 25}
   },
+  "schedule_config": {
+    "version": 2,
+    "title": "Train Schedule",
+    "width": 220,
+    "height": 110,
+    "texture": "textures/gui/frogport_and_mailbox.png",
+    "textureWidth": 256,
+    "textureHeight": 256,
+    "backgroundV": 47,
+    "backgroundHeight": 82,
+    "color": -12566464,
+    "atlases": {},
+    "tabs": [],
+    "lists": [
+      {
+        "source": "rows",
+        "x": 12,
+        "y": 38,
+        "width": 196,
+        "count": 3,
+        "spacing": 20,
+        "field": "label",
+        "actionField": "action",
+        "inputActionField": "typed",
+        "closeField": "close"
+      }
+    ],
+    "labels": [
+      {"field": "current", "x": 12, "y": 5, "width": 196, "lines": 1},
+      {"field": "hint", "x": 12, "y": 99, "width": 196, "lines": 1}
+    ],
+    "layers": [],
+    "controls": [],
+    "input": {"x": 12, "y": 18, "width": 196, "height": 16, "maxLength": 64}
+  },
   "clipboard_editor": {
     "version": 2,
     "title": "Clipboard",

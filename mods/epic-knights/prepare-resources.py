@@ -92,6 +92,10 @@ def add_heraldry(resources, known):
                      for piece in ("helmet", "chestplate"))
     # ArmorComponents.java:11-22; ArmorDecorationItem.java:86-90 (10.18).
     armor_ids.update({"minecraft:turtle_helmet", "minecraft:elytra", "minecraft:carved_pumpkin"})
+    # Wearable skulls also use the head slot (ArmorComponents.java:11-22).
+    armor_ids.update({"minecraft:skeleton_skull", "minecraft:wither_skeleton_skull",
+                      "minecraft:player_head", "minecraft:zombie_head", "minecraft:creeper_head",
+                      "minecraft:dragon_head", "minecraft:piglin_head"})
     for name, values in (("native_decoration_items", decoration_ids), ("native_decoration_targets", armor_ids)):
         resources[f"data/magistuarmory/tags/item/{name}.json"] = {"replace": False, "values": sorted(values)}
     resources["data/epic-knights/recipe/armor_decoration_recipes.json"] = {

@@ -165,10 +165,11 @@ impl Ammo {
             .collect()
     }
 
-    /// The release discards grape pellets after counter > 40; solid and chain
-    /// shot survive much longer. Count completed moves, not the initial counter.
-    pub fn expired(self, completed_moves: u16) -> bool {
-        completed_moves >= if self == Self::Grape { 42 } else { 202 }
+    /// AbstractCannonBall.java:185-195: grape expires anywhere once its
+    /// counter exceeds 40; the over-200 limit applies only while in water.
+    /// Count completed moves, not the initial counter.
+    pub fn expired(self, completed_moves: u16, in_water: bool) -> bool {
+        (self == Self::Grape && completed_moves >= 42) || (in_water && completed_moves >= 202)
     }
 }
 
@@ -657,12 +658,15 @@ mod tests {
 
     #[test]
     fn grape_pellets_expire_earlier_and_water_changes_gravity() {
-        assert!(!Ammo::Grape.expired(41));
-        assert!(Ammo::Grape.expired(42));
-        for ammo in [Ammo::Ball, Ammo::Chain] {
-            assert!(!ammo.expired(42));
-            assert!(!ammo.expired(201));
-            assert!(ammo.expired(202));
+        for in_water in [false, true] {
+            assert!(!Ammo::Grape.expired(41, in_water));
+            assert!(Ammo::Grape.expired(42, in_water));
+            for ammo in [Ammo::Ball, Ammo::Chain] {
+                assert!(!ammo.expired(42, in_water));
+                assert!(!ammo.expired(201, in_water));
+                assert_eq!(ammo.expired(202, in_water), in_water);
+                assert_eq!(ammo.expired(u16::MAX, in_water), in_water);
+            }
         }
         let dry = next_velocity([2., 0., 1.], false);
         let wet = next_velocity([2., 0., 1.], true);

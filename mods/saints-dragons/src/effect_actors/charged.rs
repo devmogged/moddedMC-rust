@@ -315,6 +315,18 @@ impl Charged {
                 (0.9 / self.scale).max(0.4),
             );
         }
+        if matches!(self.kind, Kind::Volitans { .. })
+            && let Some(effects) = EFFECTS.get()
+        {
+            effects.play_sound(
+                world,
+                orb_impact_sound_position(point),
+                "minecraft:block.slime_block.break",
+                SOUND_NEUTRAL,
+                1.0 + self.scale * 0.08,
+                0.8,
+            );
+        }
         let min = point.map(|x| x - radius);
         let max = point.map(|x| x + radius);
         let ids = if matches!(self.kind, Kind::Ignivorus) {
@@ -444,18 +456,21 @@ impl Charged {
                         true,
                     );
                 }
-                if let Some(effects) = EFFECTS.get() {
-                    effects.play_sound(
-                        world,
-                        point,
-                        "minecraft:block.slime_block.break",
-                        SOUND_NEUTRAL,
-                        1.0 + self.scale * 0.08,
-                        0.8,
-                    );
-                }
             }
         }
+    }
+}
+
+fn orb_impact_sound_position(point: Vec3) -> Vec3 {
+    // VolitansPoisonOrbEntity.java:229 plays the sound at blockPosition().
+    point.map(|v| v.floor() + 0.5)
+}
+
+#[test]
+fn orb_impact_sound_uses_containing_block_center() {
+    let position = orb_impact_sound_position([3.9, 64.0, -0.1]);
+    for (actual, expected) in position.into_iter().zip([3.5, 64.5, -0.5]) {
+        assert!((actual - expected).abs() < 1e-9);
     }
 }
 

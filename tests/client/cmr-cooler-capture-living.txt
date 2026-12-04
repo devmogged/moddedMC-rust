@@ -38,6 +38,9 @@ cmd data get entity TestClient Inventory[{Slot:0b}].id
 expect cmr:snowman_cooler
 client assert_sound {"id":"minecraft:entity.snow_golem.hurt","since_tick":0}
 client assert_sound {"id":"minecraft:item.bucket.fill_powder_snow","since_tick":0}
+client assert_particle {"id":"minecraft:item_snowball","since_tick":0}
+client assert_particle {"id":"minecraft:snowflake","since_tick":0}
+client assert_particle {"id":"minecraft:smoke","since_tick":0}
 client screenshot {"name":"cmr-after-capture"}
 client disconnect
 restart
