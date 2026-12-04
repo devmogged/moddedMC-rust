@@ -3,6 +3,7 @@ use crate::machines::{FACES, face_axis, look_face, orientation, relative};
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::{CollisionBox, CollisionContext},
     block_displays::{self, BlockDisplay, BlockDisplays},
     block_physics::{self, BlockPhysics},
     content::{
@@ -31,6 +32,46 @@ const NAMES: [&str; 3] = [
 ];
 const CAPS: [i64; 3] = [10000, 100000, 1000000];
 const IMPACTS: [f32; 3] = [4., 8., 32.];
+// Create 6.0.10 AllShapes.CASING_14PX faces DOWN: two pixels of clearance below.
+const PLAYER_SHAPE: CollisionBox = CollisionBox {
+    min: [0., 2. / 16., 0.],
+    max: [1., 1., 1.],
+};
+// MECHANICAL_PROCESSOR_SHAPE: full block minus the central 8x16x8 shaft.
+const PROCESSOR_SHAPE: [CollisionBox; 4] = [
+    CollisionBox {
+        min: [0., 0., 0.],
+        max: [0.25, 1., 1.],
+    },
+    CollisionBox {
+        min: [0.75, 0., 0.],
+        max: [1., 1., 1.],
+    },
+    CollisionBox {
+        min: [0.25, 0., 0.],
+        max: [0.75, 1., 0.25],
+    },
+    CollisionBox {
+        min: [0.25, 0., 0.75],
+        max: [0.75, 1., 1.],
+    },
+];
+
+unsafe extern "C" fn energiser_collision(
+    context: *const CollisionContext,
+    out: *mut CollisionBox,
+    capacity: usize,
+) -> usize {
+    // SAFETY: the host lends the context and a writable buffer for this callback.
+    if capacity == 0
+        || out.is_null()
+        || !unsafe { context.as_ref() }.is_some_and(|ctx| ctx.is_player)
+    {
+        return usize::MAX;
+    }
+    unsafe { out.write(PLAYER_SHAPE) };
+    1
+}
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static TRANSPORT: OnceLock<Transport> = OnceLock::new();
@@ -100,6 +141,7 @@ pub fn wrench(content: Content, world: World<'_>, pos: Pos, face: u8) -> Option<
         .then_some(true)
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    content::require()?.require_state_shapes()?;
     let _ = KINETICS.set(create_kinetics::require()?);
     let _ = TRANSPORT.set(create_transport::require()?);
     let _ = ASSEMBLIES.set(create_assembly::require()?);
@@ -173,7 +215,15 @@ pub fn register(
         // Released EnergiserBlock uses strength(2.5F, 1.0F).
         physics.set(registry, &id, 2.5, 1.0, true, "minecraft:iron_block")?;
         for face in 2..6 {
-            if !transport.declare_state(&Kind { tier, face }.selector(), process_transport) {
+            let selector = Kind { tier, face }.selector();
+            content.set_state_shapes(
+                registry,
+                &selector,
+                &PROCESSOR_SHAPE,
+                &PROCESSOR_SHAPE,
+                Some(energiser_collision),
+            )?;
+            if !transport.declare_state(&selector, process_transport) {
                 return Err(RegistrationError::InvalidDefinition);
             }
         }
@@ -802,6 +852,48 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn energiser_player_and_processor_collision_follow_release() {
+        let mut context = CollisionContext {
+            world: std::ptr::null(),
+            entity: std::ptr::null(),
+            position: Pos { x: 0, y: 0, z: 0 },
+            state: 0,
+            feet_y: 0.,
+            sneaking: false,
+            is_player: true,
+        };
+        let mut out = [CollisionBox::default(); 1];
+        // SAFETY: the callback reads only the context flag and writes one box.
+        assert_eq!(
+            unsafe { energiser_collision(&raw const context, out.as_mut_ptr(), 1) },
+            1
+        );
+        assert_eq!(out[0], PLAYER_SHAPE);
+        context.is_player = false;
+        assert_eq!(
+            unsafe { energiser_collision(&raw const context, out.as_mut_ptr(), 1) },
+            usize::MAX
+        );
+        assert_eq!(
+            unsafe { energiser_collision(&raw const context, std::ptr::null_mut(), 0) },
+            usize::MAX
+        );
+        assert!(
+            PROCESSOR_SHAPE
+                .iter()
+                .all(|bounds| !(0..3).all(|axis| bounds.min[axis] < 0.5 && bounds.max[axis] > 0.5))
+        );
+        let volume: f64 = PROCESSOR_SHAPE
+            .iter()
+            .map(|bounds| {
+                (0..3)
+                    .map(|axis| bounds.max[axis] - bounds.min[axis])
+                    .product::<f64>()
+            })
+            .sum();
+        assert_eq!(volume, 0.75);
+    }
     #[test]
     fn beam_interpolates_and_fades_using_release_tick_arithmetic() {
         let first = beam_size(0.0, 500, 1000);
