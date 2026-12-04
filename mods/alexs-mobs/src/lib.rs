@@ -662,6 +662,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         pack5::ANACONDA_MELEE
             | pack5::ANACONDA_BREED
             | pack5::ANACONDA_PREY
+            | pack5::ANACONDA_PLAYER
             | pack5::ANACONDA_RETALIATION
             | pack5::TOAD_TONGUE
             | pack5::TOAD_PREY
@@ -1000,7 +1001,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
     match kind {
         Some(mimicube::KIND) => mimicube::hurt(world, mob),
         Some(moose::KIND) => moose::hurt(world, mob, amount),
-        Some(centipede::KIND) => damage != "minecraft:in_wall",
+        Some(centipede::KIND | pack5::ANACONDA) => damage != "minecraft:in_wall",
         Some(rain_frog::KIND) => rain_frog::hurt(world, mob, damage, amount),
         Some(anteater::KIND) => anteater::hurt_allowed(world),
         Some(cachalot_whale::KIND) => cachalot_whale::hurt_allowed(damage),
