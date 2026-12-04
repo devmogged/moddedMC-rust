@@ -128,6 +128,23 @@ fn swim_destination(world: World<'_>, p: Pos) -> Option<[f64; 3]> {
     None
 }
 
+fn native_goals(neutral: bool) -> impl Iterator<Item = (u32, u8, f64, &'static str)> {
+    [
+        (native::REVENGE, 1, 1., ""),
+        (native::ACTIVE_TARGET, 2, 1., "minecraft:player"),
+        (native::ACTIVE_TARGET, 3, 1., "minecraft:villager"),
+        (native::ACTIVE_TARGET, 3, 1., "minecraft:wandering_trader"),
+        (native::ACTIVE_TARGET, 4, 1., "minecraft:wither_skeleton"),
+        (native::ACTIVE_TARGET, 5, 1., "alexsmobs:soul_vulture"),
+        (native::LOOK_AROUND, 5, 1., ""),
+        (native::LOOK_AT_ENTITY, 6, 6., "minecraft:player"),
+    ]
+    .into_iter()
+    .filter(move |&(kind, priority, _, _)| {
+        !neutral || kind != native::ACTIVE_TARGET || priority > 3
+    })
+}
+
 pub(super) fn travel(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     // The carrier's ordinary input is suppressed in fluid: the tick controller
     // applies the swimming velocity directly, with native collision integration.
@@ -149,16 +166,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if mob.age() == Some(1)
         && let Ok(g) = mob_ai::require_goal_control()
     {
-        for (kind, priority, speed, target) in [
-            (native::REVENGE, 1, 1., ""),
-            (native::ACTIVE_TARGET, 2, 1., "minecraft:player"),
-            (native::ACTIVE_TARGET, 3, 1., "minecraft:villager"),
-            (native::ACTIVE_TARGET, 3, 1., "minecraft:wandering_trader"),
-            (native::ACTIVE_TARGET, 4, 1., "minecraft:wither_skeleton"),
-            (native::ACTIVE_TARGET, 5, 1., "alexsmobs:soul_vulture"),
-            (native::LOOK_AROUND, 5, 1., ""),
-            (native::LOOK_AT_ENTITY, 6, 6., "minecraft:player"),
-        ] {
+        for (kind, priority, speed, target) in native_goals(super::config::neutral_bone_serpents())
+        {
             g.add(mob, kind, priority, speed, target);
         }
     }
@@ -299,6 +308,21 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn neutral_serpents_keep_revenge_and_nether_prey() {
+        let targets = |neutral| {
+            native_goals(neutral)
+                .filter(|&(kind, _, _, _)| kind == native::ACTIVE_TARGET)
+                .map(|(_, _, _, target)| target)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(targets(false).len(), 5);
+        assert_eq!(
+            targets(true),
+            ["minecraft:wither_skeleton", "alexsmobs:soul_vulture"]
+        );
+        assert!(native_goals(true).any(|(kind, _, _, _)| kind == native::REVENGE));
+    }
     #[test]
     fn leap_uses_java_horizontal_clamp_and_vertical_range() {
         let impulse = melee_impulse(0.5, -4., 0.5);
