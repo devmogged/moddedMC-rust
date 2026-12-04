@@ -305,7 +305,6 @@ impl Ship {
             PLAYER_INPUT_BACKWARD as BACK, PLAYER_INPUT_FORWARD as FORWARD,
             PLAYER_INPUT_LEFT as LEFT, PLAYER_INPUT_RIGHT as RIGHT,
         };
-        self.sail_cooldown = self.sail_cooldown.saturating_sub(1);
         self.tick_obstacle_hold();
         let keys = input.unwrap_or_default();
         if input.is_none() {
@@ -400,6 +399,9 @@ impl Ship {
                 self.sail_cooldown = config.ship_general_sail_cooldown;
             }
         }
+        // Ship.java:400,436 and Sailable.java:33-34: tick the cooldown
+        // after the boat control pass, including a newly set cooldown.
+        self.sail_cooldown = self.sail_cooldown.saturating_sub(1);
         let yaw = f64::from(self.yaw).to_radians();
         ShipMotion {
             motion: [-yaw.sin() * self.speed, 0., yaw.cos() * self.speed],
@@ -671,7 +673,7 @@ mod tests {
         };
         cog.advance_with_cargo(Some(PLAYER_INPUT_FORWARD), 0, 0., Wind::CALM, None, &config);
         assert_eq!(cog.sail, 2);
-        assert_eq!(cog.sail_cooldown, 1000);
+        assert_eq!(cog.sail_cooldown, 999);
     }
 
     #[test]
@@ -804,6 +806,19 @@ mod tests {
         assert_eq!(ship.speed, target);
         ship.advance(Some(0), 0);
         assert!((ship.speed - (target - 0.0056)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn sail_cooldown_expires_after_the_control_pass() {
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        ship.sail = 2;
+        ship.sail_cooldown = 1;
+        ship.advance(Some(PLAYER_INPUT_FORWARD), 0);
+        assert_eq!(ship.sail, 2);
+        assert_eq!(ship.sail_cooldown, 0);
+        ship.advance(Some(PLAYER_INPUT_FORWARD), 0);
+        assert_eq!(ship.sail, 3);
+        assert_eq!(ship.sail_cooldown, 29);
     }
 
     #[test]
