@@ -191,7 +191,7 @@ struct Roll {
 
 impl Roll {
     fn ready(self, now: i64) -> bool {
-        now.saturating_sub(self.started) >= 20 || now < self.started
+        now.saturating_sub(self.started) >= 20 || now.abs_diff(self.started) > 100
     }
 
     // The activation tick does not move the wearer. Once the counter
@@ -249,16 +249,14 @@ fn roll_motion(
 }
 
 fn tick_rocky(world: World<'_>, player: Entity<'_>, worn: bool, now: i64) {
+    // The release does not tick or clear the roll counter while unequipped.
+    if !worn {
+        return;
+    }
     let mut state = player
         .data(ROLL_DATA)
         .and_then(|raw| fastnbt::from_bytes::<Roll>(&raw).ok())
         .unwrap_or_default();
-    if !worn {
-        if state.remaining != 0 {
-            player.set_data(ROLL_DATA, &[]);
-        }
-        return;
-    }
     let (Some(view), Some(activity), Some((water, _, _))) = (
         player.view(),
         player.player_activity(),
@@ -945,6 +943,12 @@ mod tests {
         assert_eq!(r.remaining, 0);
         assert!(!r.step(20, true, false, false, false));
         assert_eq!(r.remaining, 30);
+        assert!(!r.ready(19));
+        assert!(!r.ready(39));
+        assert!(r.ready(40));
+        let later = Roll { started: 200, ..r };
+        assert!(!later.ready(100));
+        assert!(later.ready(99));
         for now in 21..50 {
             assert!(r.step(now, true, false, false, false));
         }
