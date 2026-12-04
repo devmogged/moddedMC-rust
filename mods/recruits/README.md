@@ -14,6 +14,27 @@ movement speed, melee damage, owner, group, order and aggression. The six
 profession worksite blocks are recruit_block, recruit_shield_block,
 bowman_block, crossbowman_block, horseman_block and nomad_block.
 
+## Natural patrols
+
+By default, recruit patrols have a 15% chance to spawn every 30 minutes per
+dimension with the vanilla `spawn_patrols` gamerule enabled. Their size and
+composition vary from tiny infantry groups to large mixed armies; caravan
+rolls currently spawn the guard escort. A commander leads each group around
+random loaded, dry waypoints. Units can be hired individually, leaving the
+patrol and cancelling their despawn timer. Unhired patrol units become
+eligible for random despawning after 45 loaded minutes away from players.
+
+Set `ShouldRecruitPatrolsSpawn`, `RecruitPatrolsSpawnChance`,
+`RecruitPatrolSpawnInterval` and `RecruitPatrolDespawnTime` in
+`server.json` to customize these rules.
+
+The optional pillager patrol spawner is disabled by default. Enable
+`ShouldPillagerPatrolsSpawn` and configure `PillagerPatrolsSpawnChance`
+(25%) and `PillagerPatrolSpawnInterval` (45 minutes). It creates weighted
+groups of pillagers, witches and vindicators in the overworld, warns the
+selected player with a raid horn, and sends the group toward their position.
+Native raid leadership and continued patrol navigation need host support.
+
 ## Survival play
 
 Place a worksite and hold emeralds while right-clicking it with a loaded,
