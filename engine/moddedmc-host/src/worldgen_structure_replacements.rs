@@ -42,7 +42,9 @@ fn parse_properties(text: &str) -> Option<BTreeMap<String, String>> {
             || value.contains('=')
             || key.trim() != key
             || value.trim() != value
-            || properties.insert(key.to_owned(), value.to_owned()).is_some()
+            || properties
+                .insert(key.to_owned(), value.to_owned())
+                .is_some()
         {
             return None;
         }
@@ -54,9 +56,10 @@ impl Rule {
     fn overlaps(&self, other: &Self) -> bool {
         self.structure == other.structure
             && self.source == other.source
-            && self.properties.iter().all(|(key, value)| {
-                other.properties.get(key).is_none_or(|other| other == value)
-            })
+            && self
+                .properties
+                .iter()
+                .all(|(key, value)| other.properties.get(key).is_none_or(|other| other == value))
     }
 
     fn matches(&self, block: &Block, state: BlockStateId) -> bool {
@@ -70,9 +73,9 @@ impl Rule {
                 .all(|(key, value)| entry.properties.get(key) == Some(value));
         }
         self.properties.iter().all(|(key, value)| {
-            block.property_values(state).any(|property| {
-                property.key_str() == key && property.value_str() == value
-            })
+            block
+                .property_values(state)
+                .any(|property| property.key_str() == key && property.value_str() == value)
         })
     }
 }
@@ -115,7 +118,9 @@ unsafe extern "C" fn register(
         .structure_replacements
         .iter()
         .any(|other| rule.overlaps(other))
-        || crate::lock(&PENDING).iter().any(|other| rule.overlaps(other))
+        || crate::lock(&PENDING)
+            .iter()
+            .any(|other| rule.overlaps(other))
     {
         return code::DUPLICATE_ID;
     }
@@ -134,10 +139,16 @@ fn block(id: &str) -> Option<&'static Block> {
 
 fn compile(rule: &Rule) -> io::Result<Vec<(String, BlockStateId, BlockStateId)>> {
     let source = block(&rule.source).ok_or_else(|| {
-        io::Error::other(format!("unknown structure replacement source {}", rule.source))
+        io::Error::other(format!(
+            "unknown structure replacement source {}",
+            rule.source
+        ))
     })?;
     let target = block(&rule.target).ok_or_else(|| {
-        io::Error::other(format!("unknown structure replacement target {}", rule.target))
+        io::Error::other(format!(
+            "unknown structure replacement target {}",
+            rule.target
+        ))
     })?;
     let entries: Vec<_> = source
         .states
