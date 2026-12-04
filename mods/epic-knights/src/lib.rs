@@ -89,6 +89,17 @@ fn label(path: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
+
+fn banner_pattern_name(pattern: &str) -> String {
+    // en_us.json:568-585 distinguishes the two lion designs and the eagle.
+    let motif = match pattern {
+        "lion1" => "Lion on Hind Legs".to_owned(),
+        "lion2" => "Lion on Four Legs".to_owned(),
+        "two_headed_eagle" => "Two-Headed Eagle".to_owned(),
+        _ => label(pattern),
+    };
+    format!("{motif} Banner Pattern")
+}
 fn register_equipment(
     reg: &mut Registry<'_>,
     path: &str,
@@ -841,11 +852,12 @@ impl Mod for EpicKnights {
             let pattern = path
                 .strip_suffix("_pattern")
                 .ok_or(RegistrationError::InvalidDefinition)?;
-            register_equipment(
+            register_equipment_with_model(
                 reg,
                 path,
-                &label(path),
+                &banner_pattern_name(pattern),
                 "paper",
+                "flower_banner_pattern",
                 HashMap::from([
                     ("minecraft:max_stack_size".into(), Value::Int(1)),
                     (
@@ -892,6 +904,38 @@ mod weapon_release_tests;
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn banner_patterns_have_release_display_names() {
+        let expected = [
+            "Apostolic Cross",
+            "Bowl",
+            "Bull",
+            "Chess",
+            "Crusader Cross",
+            "Dragon",
+            "Eagle",
+            "Horse",
+            "Lily",
+            "Lion on Hind Legs",
+            "Lion on Four Legs",
+            "Orthodox Cross",
+            "Snake",
+            "Sun",
+            "Swords",
+            "Tower",
+            "Tree",
+            "Two-Headed Eagle",
+        ];
+        assert_eq!(heraldry::PATTERN_ITEMS.len(), expected.len());
+        for (path, motif) in heraldry::PATTERN_ITEMS.iter().zip(expected) {
+            let pattern = path.strip_suffix("_pattern").unwrap();
+            assert_eq!(
+                banner_pattern_name(pattern),
+                format!("{motif} Banner Pattern")
+            );
+        }
+    }
 
     #[test]
     fn smithing_templates_describe_their_own_ingredients() {
