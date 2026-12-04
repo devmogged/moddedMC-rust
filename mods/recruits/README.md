@@ -137,6 +137,7 @@ Passive**. Other stock-client shortcuts:
 | Bell | Order nearby same-group soldiers to hold |
 | Sneak + bell | Dismiss this soldier, restoring its original villager and saved inventory |
 | Bread or cooked beef | Feed the soldier and heal up to four health points |
+| Sneak + food | Fill the soldier's eight-item reserve for automatic eating (except messenger parcels) |
 | Emerald | Restore morale when periodic payment is disabled |
 | Sneak + configured recruitment currency | Prepay wages when periodic payment is enabled |
 
@@ -184,7 +185,9 @@ Periodic wages are disabled by default. Set `RecruitsPayment` to true,
 owned recruit with plain `RecruitCurrency` to deposit prepaid wages.
 Unpaid soldiers lose 30% of morale, are dismissed, or despawn according to
 the setting. `DISBAND_KEEP_TEAM` currently dismisses without retaining an
-independent faction membership. Chest/entity resupply remains unavailable.
+independent faction membership. Reserved food survives reload and is consumed
+at the source hunger/injury thresholds; this fallback omits the eating animation
+and food remainder effects. Chest/entity resupply remains unavailable.
 Set `RecruitsMaxXpLevel` in `server.json` and restart to change the
 maximum recruit XP level (default 20, allowed range 10–1453).
 Actual level advances play the vanilla level-up and villager celebration sounds;

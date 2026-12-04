@@ -349,6 +349,8 @@ pub struct Recruit {
     pub upkeep_ticks: u32,
     pub(crate) payment_ticks: u32,
     pub(crate) payment_credit: u16,
+    /// Eight reserve food slots, independent of equipped weapons and shields.
+    pub(crate) food_reserve: Vec<Vec<u8>>,
     pub color: u8,
     /// Main hand, offhand, feet, legs, chest and head, matching the source inventory.
     pub equipment: [Option<Vec<u8>>; EQUIPMENT_SLOTS],
@@ -429,6 +431,7 @@ impl Recruit {
             upkeep_ticks: 0,
             payment_ticks: 0,
             payment_credit: 0,
+            food_reserve: Vec::new(),
             color: 0,
             equipment,
             arrows: if crate::config::require_arrows()
@@ -841,6 +844,16 @@ impl Recruit {
                     || health <= maximum * 0.30))
     }
 
+    pub(crate) fn stock_food(&mut self, item: Vec<u8>, count: u32) -> u32 {
+        if item.is_empty() || item.len() > MAX_EQUIPMENT_ITEM_BYTES {
+            return 0;
+        }
+        let accepted = count.min(8usize.saturating_sub(self.food_reserve.len()) as u32);
+        self.food_reserve
+            .extend((0..accepted).map(|_| item.clone()));
+        accepted
+    }
+
     /// RecruitEatGoal.java:79–100. Hunger is rounded to sixtieths.
     pub fn eat(&mut self, nutrition: i32, saturation: f32) {
         if self.hunger < 90 {
@@ -974,14 +987,49 @@ impl Recruit {
             bytes.extend_from_slice(&self.payment_credit.to_le_bytes());
             bytes[2] = 16;
         }
+        if !self.food_reserve.is_empty() {
+            let start = bytes.len();
+            bytes.push(bytes[2]);
+            for item in &self.food_reserve {
+                bytes.extend_from_slice(&(item.len() as u16).to_le_bytes());
+                bytes.extend_from_slice(item);
+            }
+            let length = (bytes.len() - start) as u16;
+            bytes.extend_from_slice(&length.to_le_bytes());
+            bytes[2] = 17;
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=16) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=17) {
             return None;
         }
-        let (raw, payment_version, payment_ticks, payment_credit) = if raw[2] == 16 {
+        let mut food_reserve = Vec::new();
+        let (raw, version) = if raw[2] == 17 {
+            let end = raw.len().checked_sub(2)?;
+            let length = u16::from_le_bytes(raw[end..].try_into().ok()?) as usize;
+            let start = end.checked_sub(length)?;
+            let (base, trailer) = raw[..end].split_at(start);
+            let (&version, mut items) = trailer.split_first()?;
+            if base.len() < 85 || !matches!(version, 6..=16) {
+                return None;
+            }
+            while !items.is_empty() {
+                let length = u16::from_le_bytes(items.get(..2)?.try_into().ok()?) as usize;
+                if length == 0 || length > MAX_EQUIPMENT_ITEM_BYTES || food_reserve.len() == 8 {
+                    return None;
+                }
+                let item = items.get(2..2 + length)?;
+                item_id(item)?;
+                food_reserve.push(item.to_vec());
+                items = &items[2 + length..];
+            }
+            (base, version)
+        } else {
+            (raw, raw[2])
+        };
+        let (raw, payment_version, payment_ticks, payment_credit) = if version == 16 {
             let (base, trailer) = raw.split_at(raw.len().checked_sub(7)?);
             let version = trailer[0];
             let ticks = u32::from_le_bytes(trailer[1..5].try_into().ok()?);
@@ -992,7 +1040,7 @@ impl Recruit {
             }
             (base, version, ticks, credit)
         } else {
-            (raw, raw[2], 0, 0)
+            (raw, version, 0, 0)
         };
         let force_shield = payment_version == 15;
         let (raw, outer_version) = if force_shield {
@@ -1243,6 +1291,7 @@ impl Recruit {
             upkeep_ticks,
             payment_ticks,
             payment_credit,
+            food_reserve,
             color,
             equipment,
             arrows,
@@ -1865,6 +1914,19 @@ mod tests {
         assert!(soldier.needs_to_eat(6., 20., false));
         assert!(!soldier.needs_to_eat(6., 20., true));
         assert!(!soldier.needs_to_eat(7., 20., false));
+    }
+
+    #[test]
+    fn food_reserve_is_bounded_and_survives_payroll_and_reload() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        let bread = stack("minecraft:bread").unwrap();
+        recruit.payment_credit = 2;
+        assert_eq!(recruit.stock_food(bread.clone(), 10), 8);
+        assert_eq!(recruit.stock_food(bread.clone(), 1), 0);
+        let mut restored = Recruit::decode(&recruit.encode()).unwrap();
+        assert_eq!(restored, recruit);
+        assert_eq!(restored.food_reserve.remove(0), bread);
+        assert_eq!(Recruit::decode(&restored.encode()).unwrap(), restored);
     }
 
     #[test]

@@ -561,6 +561,27 @@ fn single_item_stack(bytes: &[u8], count: u32) -> Option<Vec<u8>> {
     (encoded.len() <= 512).then_some(encoded)
 }
 
+/// Consume one reserved food item as part of the next persisted needs update.
+pub(crate) fn eat_reserved(state: &mut Recruit) -> Option<f32> {
+    let inspection = stacks::require_inspection().ok()?;
+    let (slot, food) = state
+        .food_reserve
+        .iter()
+        .enumerate()
+        .find_map(|(slot, item)| {
+            let id = item_id(item)?;
+            if crate::config::food_blacklisted(&id) {
+                return None;
+            }
+            let food = inspection.food(item)?;
+            (food.nutrition >= 0 && food.saturation.is_finite() && food.saturation >= 0.0)
+                .then_some((slot, food))
+        })?;
+    state.food_reserve.remove(slot);
+    state.eat(food.nutrition, food.saturation);
+    Some(food.saturation)
+}
+
 pub(crate) fn sync_equipment_attributes(mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(health) = crate::MOB_HEALTH.get() else {
         return false;
@@ -796,6 +817,7 @@ fn disband(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
                 .iter()
                 .flatten()
                 .chain(state.arrow_stack().iter())
+                .chain(state.food_reserve.iter())
             {
                 if stacks
                     .spawn(world, position, [0., 0.18, 0.], item)
@@ -1424,6 +1446,31 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             && food.saturation.is_finite()
             && food.saturation >= 0.0
         {
+            if ctx.sneaking {
+                let Some(item) = ctx
+                    .stack
+                    .read()
+                    .and_then(|bytes| single_item_stack(&bytes, ctx.stack.count()))
+                else {
+                    return UseResult::Fail;
+                };
+                let accepted = state.stock_food(item, ctx.stack.count());
+                if accepted == 0 {
+                    notify(Some(player), "Recruit food reserve is full");
+                    return UseResult::Success;
+                }
+                if !write_state(mob, &state) {
+                    return UseResult::Fail;
+                }
+                if !ctx.creative {
+                    ctx.stack.shrink(accepted);
+                }
+                notify(
+                    Some(player),
+                    &format!("Stored {accepted} food in recruit reserve"),
+                );
+                return UseResult::Success;
+            }
             let (Some((health, maximum)), Some(ai)) = (mobs.health(mob), MOB_AI.get()) else {
                 return UseResult::Fail;
             };
@@ -1554,6 +1601,7 @@ pub fn died(world: World<'_>, mob: Entity<'_>) {
                 .iter()
                 .flatten()
                 .chain(state.arrow_stack().iter())
+                .chain(state.food_reserve.iter())
             {
                 let _ = stacks.spawn(world, view.position, [0., 0.18, 0.], item);
             }
@@ -1594,6 +1642,7 @@ pub fn died(world: World<'_>, mob: Entity<'_>) {
         .iter()
         .flatten()
         .chain(state.arrow_stack().iter())
+        .chain(state.food_reserve.iter())
     {
         if stacks
             .spawn(world, view.position, [0., 0.18, 0.], item)

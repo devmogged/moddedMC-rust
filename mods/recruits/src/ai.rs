@@ -949,9 +949,20 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     mobs.health(mob)
                         .is_some_and(|(health, maximum)| health >= maximum * 0.85)
                 });
-                if !changed || mobs.set_state(mob, &next.encode()) {
-                    if morale_due && state.class != Class::Noble {
+                let eaten = if !next.food_reserve.is_empty()
+                    && mobs.health(mob).is_some_and(|(health, maximum)| {
+                        next.needs_to_eat(health, maximum, ai.target(mob).is_some())
+                    }) {
+                    crate::units::eat_reserved(&mut next)
+                } else {
+                    None
+                };
+                if (!changed && eaten.is_none()) || mobs.set_state(mob, &next.encode()) {
+                    if (morale_due && state.class != Class::Noble) || eaten.is_some() {
                         apply_morale_effects(mob, &next);
+                    }
+                    if let Some(amount) = eaten {
+                        let _ = mobs.heal(mob, amount);
                     }
                     // AbstractRecruitEntity.java:1577–1580 uses native starvation damage.
                     if let Some(amount) = next.starvation_damage(crate::config::starving()) {
