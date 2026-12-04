@@ -137,17 +137,19 @@ pub(super) fn tool_swap_plan(
     Some((trial, selected))
 }
 
+type Sources = Vec<(u64, Bag)>;
+
 // Backpacks ToolSwapperUpgradeWrapper.java:248–263 uses one transaction
 // for extracting the weapon and returning the held item to the combined
 // inventory. Keep the entire candidate private until both operations fit.
 pub(super) fn nested_tool_swap_plan(
-    mut sources: Vec<(u64, Bag)>,
+    mut sources: Sources,
     owner: u64,
     weapon: &[u8],
     held: &[u8],
     held_limit: u32,
     native: &impl filters::Native,
-) -> Option<(Vec<(u64, Bag)>, Vec<u8>)> {
+) -> Option<(Sources, Vec<u8>)> {
     if pick_extract(&mut sources, owner, weapon, 1, native)? != 1 {
         return None;
     }
