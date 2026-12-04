@@ -443,6 +443,12 @@ fn recruit_equipment_slot(class: Class, id: &str, bytes: &[u8]) -> Option<usize>
     }
 }
 
+// RecruitEntity.java:94-95 and RecruitShieldmanEntity.java:84-85.
+fn mainhand_allowed(class: Class, id: &str) -> bool {
+    !matches!(class, Class::Recruit | Class::Shieldman)
+        || !matches!(id, "minecraft:bow" | "minecraft:crossbow")
+}
+
 fn single_item_stack(bytes: &[u8], count: u32) -> Option<Vec<u8>> {
     if count == 0 {
         return None;
@@ -481,6 +487,10 @@ fn equip(
     let Some(slot) = recruit_equipment_slot(state.class, &id, &bytes) else {
         return UseResult::Pass;
     };
+    if slot == 0 && !mainhand_allowed(state.class, &id) {
+        notify(Some(player), "This recruit class cannot equip that weapon");
+        return UseResult::Success;
+    }
     let Some(item) = single_item_stack(&bytes, ctx.stack.count()) else {
         notify(Some(player), "This item cannot be equipped safely");
         return UseResult::Fail;
@@ -1913,6 +1923,18 @@ mod tests {
             equipment_slot("minecraft:apple", &item("minecraft:apple", 1)),
             None
         );
+    }
+
+    #[test]
+    fn infantry_reject_bows_and_crossbows_in_the_main_hand() {
+        for class in [Class::Recruit, Class::Shieldman] {
+            assert!(!mainhand_allowed(class, "minecraft:bow"));
+            assert!(!mainhand_allowed(class, "minecraft:crossbow"));
+            assert!(mainhand_allowed(class, "minecraft:iron_sword"));
+            assert!(mainhand_allowed(class, "minecraft:iron_axe"));
+        }
+        assert!(mainhand_allowed(Class::Bowman, "minecraft:bow"));
+        assert!(mainhand_allowed(Class::Crossbowman, "minecraft:crossbow"));
     }
 
     #[test]
