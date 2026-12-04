@@ -20,5 +20,7 @@ feature or an ABI change, link the maintainer's yes. -->
 
 ## Verification
 
-<!-- The tests, scenarios or measurements you ran and what you saw: paste log lines or numbers.
-State anything you could not check. "Tests pass" alone is not enough. -->
+<!-- List the commands run and observed results: paste log lines or numbers.
+For behavior/performance changes, show before/after and link evidence (screenshots, videos,
+reports) attached to the PR, not committed. State anything you could not check.
+"Tests pass" alone is not enough. -->
