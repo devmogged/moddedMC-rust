@@ -658,8 +658,9 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(owner) = mobs.uuid(player) else {
         return BlockUseResult::Fail;
     };
-    let price = u32::from(class.profile().hire_cost);
+    let price = u32::from(crate::config::hire_cost(class));
     if !ctx.creative
+        && price != 0
         && (ctx.stack.count() < price
             || held_id(&ctx.stack).as_deref() != Some("minecraft:emerald"))
     {
@@ -725,7 +726,7 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         );
         return BlockUseResult::Fail;
     }
-    if !ctx.creative {
+    if !ctx.creative && price != 0 {
         ctx.stack.shrink(price);
     }
     notify(
@@ -904,6 +905,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         }
         let cost = u32::from(state.cost);
         if !ctx.creative
+            && cost != 0
             && (held.as_deref() != Some("minecraft:emerald") || ctx.stack.count() < cost)
         {
             notify(
@@ -929,7 +931,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             }
             return UseResult::Fail;
         }
-        if !ctx.creative {
+        if !ctx.creative && cost != 0 {
             ctx.stack.shrink(cost);
         }
         notify(

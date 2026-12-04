@@ -206,6 +206,19 @@ Do not report any tests run until their actual output is inspected.
   beyond the existing 1,453 record bound are not reproduced. Dismissal cost
   recalculation and native level-up sound remain unported.
 
+- New recruits use the six restart-time hire price settings in `server.json`:
+  `RecruitCost`, `BowmanCost`, `CrossbowmanCost`, `ShieldmanCost`,
+  `HorsemanCost` and `NomadCost` (integer 0–1453; omitted keys use class
+  defaults). Worksite conversion and standalone hiring honor the initial
+  price, including free hires; saved recruit prices remain authoritative.
+  See RecruitsServerConfig.java:198–244, RecruitEntity.java:71,
+  BowmanEntity.java:128, CrossBowmanEntity.java:129,
+  RecruitShieldmanEntity.java:75, HorsemanEntity.java:109,
+  NomadEntity.java:105 and AbstractRecruitEntity.java:447,521.
+  Invalid configuration falls back to defaults. Survival payment still
+  uses a single held emerald stack, so prices above its stack limit need
+  the upstream multi-stack payment path.
+
 - Owned recruits now lose morale when unsaturated (hunger below 90 and
   morale above 35), lose two additional points when starving (hunger at most
   1), and recover two points when below 65 morale and either saturated or at

@@ -383,7 +383,7 @@ impl Recruit {
             morale: 100,
             hunger_sixtieths: 0,
             morale_quarters: 0,
-            cost: class.profile().hire_cost,
+            cost: crate::config::hire_cost(class),
             upkeep_ticks: 0,
             color: 0,
             equipment,
