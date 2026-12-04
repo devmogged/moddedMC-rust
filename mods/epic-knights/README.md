@@ -244,6 +244,13 @@ coordinator owns packaging and live scenario execution.
   release emerald prices, use limits, experience and reputation discount.
   Native offer sampling and existing saved offers are preserved; live merchant
   verification remains pending.
+- New zombies and skeletons in the Overworld, piglin brutes, zombified
+  piglins and wither skeletons receive the release's default equipment pools
+  on Hard difficulty. Each slot rolls separately, with half chance for
+  shields; duplicate entries retain their weighting and missed rolls preserve
+  native gear. This uses the native spawn-equipment callback instead of
+  rerolling equipment when an existing entity loads. The six independent rolls
+  use the mod RNG; configuration overrides and live verification remain pending.
 
 Live verification is delegated to the coordinator via
 `tests/scenarios/w1-epic-knights.txt` and

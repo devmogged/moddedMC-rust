@@ -3,6 +3,7 @@ mod catalog;
 mod combat;
 mod heraldry;
 mod loot;
+mod mob_equipment;
 mod trades;
 
 use fastnbt::Value;
@@ -950,10 +951,12 @@ impl Mod for EpicKnights {
         let _ = ENTITIES.set(entities);
         let _ = CONTENT.set(content::require()?);
         combat::start()?;
+        mob_equipment::start()?;
         Ok(())
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         combat::register(reg)?;
+        mob_equipment::register(reg)?;
         moddedmc_api::crafting::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .finish_recipes(
