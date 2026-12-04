@@ -1026,14 +1026,12 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             );
             return UseResult::Success;
         }
-        // AbstractRecruitEntity.java:2296–2303 and RecruitsServerConfig.java:97–98.
-        if !matches!(
-            id,
-            "minecraft:poisonous_potato" | "minecraft:spider_eye" | "minecraft:pufferfish"
-        ) && let Some(food) = ctx
-            .stack
-            .read()
-            .and_then(|bytes| stacks::require_inspection().ok()?.food(&bytes))
+        // AbstractRecruitEntity.java:2292–2298 and RecruitsServerConfig.java:180–186.
+        if !crate::config::food_blacklisted(id)
+            && let Some(food) = ctx
+                .stack
+                .read()
+                .and_then(|bytes| stacks::require_inspection().ok()?.food(&bytes))
             && food.nutrition >= 0
             && food.saturation.is_finite()
             && food.saturation >= 0.0

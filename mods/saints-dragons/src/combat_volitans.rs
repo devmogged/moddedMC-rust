@@ -1822,15 +1822,23 @@ fn breath_origin(mob: Entity<'_>, view: EntityView, yaw: f32, pitch: f32) -> [f6
     let (up, forward) = (height * 0.72, width * 0.75);
     let (y, z) = (up * cp - forward * sp, up * sp + forward * cp);
     let fallback = add(view.position, [-z * sy, y, z * cy]);
-    crate::taming::owner(mob)
-        .and_then(|owner| {
+    resolve_breath_origin(fallback, |bone| {
+        crate::taming::owner(mob).and_then(|owner| {
             let mobs = MOBS.get()?;
             if mobs.passengers(mob).is_empty() {
                 return None;
             }
-            mobs.rig_bone_position(mob, "breathBoneOrigin", Some(&owner))
-                .or_else(|| mobs.rig_bone_position(mob, "breathBone", Some(&owner)))
+            mobs.rig_bone_position(mob, bone, Some(&owner))
         })
+    })
+}
+
+fn resolve_breath_origin(
+    fallback: [f64; 3],
+    locator: impl FnOnce(&str) -> Option<[f64; 3]>,
+) -> [f64; 3] {
+    // Volitans.java:1425-1431,1487-1495: only breathBoneOrigin is a spawn locator.
+    locator("breathBoneOrigin")
         .filter(|point| length_squared(offset(*point, fallback)) <= 9.0)
         .unwrap_or(fallback)
 }
@@ -4052,6 +4060,26 @@ fn step_shot(
     shot.velocity = shot.velocity.map(|x| x * 0.997);
     true
 }
+// VolitansAnimationHandler.java:176-185 selects movement from ground state or
+// animation motion; RideableDragonBase.java:268-297 derives rider ground state
+// from deadzoned forward and strafe input.
+fn burrow_animation_moving(input: [f64; 3], moving: bool) -> bool {
+    let deadzone = |raw: f64| {
+        let value = raw.abs() as f32;
+        if value > 0.02 { value } else { 0.0 }
+    };
+    moving || deadzone(input[0]) + deadzone(input[2]) > 0.05
+}
+
+#[test]
+fn burrow_animation_uses_rider_ground_state_even_without_motion() {
+    assert!(burrow_animation_moving([0.0, 0.0, 1.0], false));
+    assert!(burrow_animation_moving([-0.03, 0.0, 0.03], false));
+    assert!(!burrow_animation_moving([0.02, 1.0, 0.03], false));
+    assert!(burrow_animation_moving([0.0; 3], true));
+    assert!(!burrow_animation_moving([0.0; 3], false));
+}
+
 fn burrow_shake(input: [f64; 3], motion: [f64; 3]) -> f32 {
     if (input[0] * 0.4).abs() > 0.03
         || (input[2] * if input[2] < 0.0 { 0.4 } else { 0.8 }).abs() > 0.03
@@ -4254,9 +4282,14 @@ pub(crate) fn ambient(world: World<'_>, mob: Entity<'_>) -> VisualAnimation {
         with_runtime(mob, |s| *s = rt);
     }
     let flight = crate::flight::autonomous_takeoff(mob.id()).then_some("takeoff");
-    let moving = mob
+    let has_motion = mob
         .view()
         .is_some_and(|v| v.motion[0].hypot(v.motion[2]) > 0.01);
+    let moving = if burrowing {
+        burrow_animation_moving(input, has_motion)
+    } else {
+        has_motion
+    };
     let airborne = crate::flight::active(mob.id())
         || mob
             .view()
@@ -4724,6 +4757,30 @@ mod tests {
             gore_motion([0.4, 0.8, 0.2], 0.0, false, 1.0),
             [0.4, 0.8, 0.2]
         );
+    }
+
+    #[test]
+    fn breath_origin_requires_the_released_locator() {
+        let fallback = [1.0, 2.0, 3.0];
+        let mouth = [2.0, 2.0, 3.0];
+        for (actual, expected) in [
+            (
+                resolve_breath_origin(fallback, |bone| (bone == "breathBone").then_some(mouth)),
+                fallback,
+            ),
+            (
+                resolve_breath_origin(fallback, |bone| {
+                    (bone == "breathBoneOrigin").then_some(mouth)
+                }),
+                mouth,
+            ),
+            (
+                resolve_breath_origin(fallback, |_| Some([5.0, 2.0, 3.0])),
+                fallback,
+            ),
+        ] {
+            assert!(length_squared(offset(actual, expected)) < 1e-9);
+        }
     }
 
     #[test]

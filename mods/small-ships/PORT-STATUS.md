@@ -707,6 +707,18 @@ projectile-local particle positions and velocities. Regression coverage
 checks block and entity contacts and misses; CI and real-client
 verification remain pending.
 
+### Configurable hull rotation acceleration
+
+`SmallShipsConfig.java:97-108,372-373,403-404,434-435,464-465,495-496,527-528,559-560`
+defines the per-hull rotation acceleration (0–100).
+`Ship.java:370-371,849-851,893-907` divides this attribute by eight
+for each steering step after resistance. Server JSON now accepts
+`shipAttribute{Hull}RotationAcceleration` for all seven hulls, retaining
+the released defaults. Regression coverage checks both directions, the
+turn cap, zero acceleration, independent hull settings and invalid bounds.
+Configurable maximum rotation speed remains outstanding; CI and live
+verification remain pending.
+
 ### Cruising swim audio
 
 `Ship.java:444-445,2293-2299` plays the generic swim sound each tick

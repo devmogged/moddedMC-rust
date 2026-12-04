@@ -32,7 +32,6 @@ pub struct Profile {
     pub health: f32,
     pub speed: f64,
     pub turn: f64,
-    pub rotation_acceleration: f64,
     pub seats: usize,
     pub width: f32,
     pub length: f32,
@@ -41,22 +40,20 @@ pub struct Profile {
 }
 
 pub fn profile(kind: usize) -> Option<Profile> {
-    let (health, speed, turn, rotation_acceleration, seats, width, length, cannons, oars) =
-        match kind {
-            0 => (400., 27., 4., 0.750, 11, 3., 5., 4, 0.),
-            1 => (500., 30., 3., 0.600, 17, 4., 8., 6, 0.),
-            2 => (200., 35., 5., 0.900, 12, 3., 7., 2, 0.85),
-            3 => (200., 32., 4.5, 0.750, 12, 3., 6., 4, 0.),
-            4 => (200., 28., 5., 0.750, 15, 3., 7., 0, 0.75),
-            5 => (250., 32., 4.75, 0.750, 10, 3., 6., 4, 0.),
-            6 => (700., 25., 1.5, 0.500, 34, 5., 10., 10, 0.),
-            _ => return None,
-        };
+    let (health, speed, turn, seats, width, length, cannons, oars) = match kind {
+        0 => (400., 27., 4., 11, 3., 5., 4, 0.),
+        1 => (500., 30., 3., 17, 4., 8., 6, 0.),
+        2 => (200., 35., 5., 12, 3., 7., 2, 0.85),
+        3 => (200., 32., 4.5, 12, 3., 6., 4, 0.),
+        4 => (200., 28., 5., 15, 3., 7., 0, 0.75),
+        5 => (250., 32., 4.75, 10, 3., 6., 4, 0.),
+        6 => (700., 25., 1.5, 34, 5., 10., 10, 0.),
+        _ => return None,
+    };
     Some(Profile {
         health,
         speed: speed / 69.,
         turn: 1.8 + turn * 0.1,
-        rotation_acceleration: rotation_acceleration / 8.,
         seats,
         width,
         length,
@@ -336,11 +333,13 @@ impl Ship {
             self.speed *= 1. - self.rudder.abs() * 0.02;
         }
         self.rudder -= self.rudder.clamp(-0.0175, 0.0175);
+        // Ship.java:370-371,849-851,893-907 converts the attribute to a per-tick step.
+        let rotation_step = config.rotation_acceleration(self.kind) / 8.;
         if keys & RIGHT != 0 {
-            self.rudder = (self.rudder + p.rotation_acceleration).min(p.turn);
+            self.rudder = (self.rudder + rotation_step).min(p.turn);
         }
         if keys & LEFT != 0 {
-            self.rudder = (self.rudder - p.rotation_acceleration).max(-p.turn);
+            self.rudder = (self.rudder - rotation_step).max(-p.turn);
         }
         self.yaw = (self.yaw + self.rudder as f32).rem_euclid(360.);
         let mut intermediate_sail = None;
@@ -503,6 +502,28 @@ mod tests {
                 let mut ship = Ship::new(0, kind, 0.).unwrap();
                 ship.advance_with_cargo(Some(input), 0, 0., Wind::CALM, None, &config);
                 assert!((ship.speed - sign * expected).abs() < 1e-9);
+            }
+        }
+    }
+
+    #[test]
+    fn configured_rotation_acceleration_controls_both_turn_directions() {
+        use crate::{config::Config, wind::Wind};
+        use moddedmc_api::abi::{PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT};
+        let config: Config = serde_json::from_str(
+            r#"{"shipAttributeCogRotationAcceleration":100,"shipAttributeGalleonRotationAcceleration":0}"#,
+        )
+        .unwrap();
+        for (kind, attribute) in [100., 0.6, 0.9, 0.75, 0.75, 0.75, 0.]
+            .into_iter()
+            .enumerate()
+        {
+            for (input, sign) in [(PLAYER_INPUT_RIGHT, 1.), (PLAYER_INPUT_LEFT, -1.)] {
+                let mut ship = Ship::new(0, kind, 0.).unwrap();
+                ship.advance_with_cargo(Some(input), 0, 0., Wind::CALM, None, &config);
+                let expected = (attribute / 8_f64).min(profile(kind).unwrap().turn);
+                assert!((ship.rudder - sign * expected).abs() < 1e-9);
+                assert!(ship.valid());
             }
         }
     }

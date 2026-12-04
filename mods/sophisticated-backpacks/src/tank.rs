@@ -224,13 +224,9 @@ impl Tank {
             0 => kind.contents().is_some_and(|(fluid, _, _)| {
                 self.fluid.as_deref().is_none_or(|current| current == fluid)
             }),
-            1 => {
-                kind.contents().is_none()
-                    && self
-                        .fluid
-                        .as_deref()
-                        .is_none_or(|fluid| kind.filled_with(fluid).is_some())
-            }
+            // Core TankContainerHandler.java:66–79 accepts empty containers
+            // regardless of the stored fluid; exchange still requires compatibility.
+            1 => kind.contents().is_none(),
             _ => false,
         }
     }
@@ -807,6 +803,27 @@ mod tests {
             &tank.slots[3],
             &bucket("minecraft:water_bucket", 1)
         ));
+    }
+
+    #[test]
+    fn empty_bottles_can_wait_for_compatible_tank_fluid() {
+        let mut tank = Tank::default();
+        assert_eq!(tank.insert("minecraft:lava", 1000, 4000), 1000);
+        let bottle = Container::Bottle.stack(1).unwrap();
+        assert!(tank.accepts_change(1, &bottle, None));
+        tank.slots[1] = Some(bottle);
+        let before = tank.clone();
+        assert!(!tank.process(4000));
+        assert_eq!(tank, before);
+        assert_eq!(tank.extract("minecraft:lava", 1000), 1000);
+        assert_eq!(tank.insert("minecraft:water", 250, 4000), 250);
+        assert!(tank.process(4000));
+        assert_eq!(tank.amount, 0);
+        assert!(tank.slots[1].is_none());
+        assert_eq!(
+            tank.slots[3].as_deref().and_then(container_stack),
+            Some((Container::WaterBottle, 1))
+        );
     }
 
     #[test]
