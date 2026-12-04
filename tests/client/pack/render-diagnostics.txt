@@ -1,0 +1,17 @@
+# Run with the good and missing-parent model probe packs separately.
+# The negative control must join and reload, then fail specifically on diagnostics.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=creative
+start
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock 0 150 0 client_model_probe:probe
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":15.6}
+client screenshot {"name":"render-diagnostics","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

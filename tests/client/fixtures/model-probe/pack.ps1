@@ -1,4 +1,4 @@
-# Pack a freshly built test DLL into two independent Windows x64 fixtures.
+# Pack a freshly built test DLL into three independent Windows x64 fixtures.
 param([Parameter(Mandatory)] [string] $Library)
 $ErrorActionPreference = 'Stop'
 $libraryPath = (Resolve-Path -LiteralPath $Library).Path
@@ -31,7 +31,7 @@ function Write-Entry($zip, [string]$name, [string]$value) {
     } finally { $stream.Dispose() }
 }
 
-foreach ($variant in 'good', 'broken') {
+foreach ($variant in 'good', 'broken', 'missing-parent') {
     $folder = Join-Path $output $variant
     New-Item -ItemType Directory -Path $folder | Out-Null
     $zip = [IO.Compression.ZipFile]::Open((Join-Path $folder 'client_model_probe.mmc'), 'Create')
@@ -39,8 +39,15 @@ foreach ($variant in 'good', 'broken') {
         Write-Entry $zip 'mod.json' $manifest
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $libraryPath, 'windows-x86_64.dll') | Out-Null
         Write-Entry $zip 'assets/client_model_probe/models/item/probe.json' $item
-        # Only the registered block model differs; a host fallback must not pass.
-        $block = if ($variant -eq 'good') { $model } else { '{' }
+        # A valid JSON model with an unresolved parent exercises ModelDiscovery's
+        # Missing block model warning, rather than an earlier parse failure.
+        # The host preserves base-game references instead of substituting its
+        # own missing custom-asset placeholder.
+        $block = switch ($variant) {
+            'good' { $model }
+            'broken' { '{' }
+            'missing-parent' { '{"parent":"minecraft:block/moddedmc_testkit_absent_parent"}' }
+        }
         Write-Entry $zip 'assets/client_model_probe/models/block/probe.json' $block
     } finally { $zip.Dispose() }
 }
