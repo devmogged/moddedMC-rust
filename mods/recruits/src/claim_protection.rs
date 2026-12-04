@@ -6,7 +6,7 @@ use moddedmc_api::{
     content::{Content, World, WorldExtension},
     entities::Entity,
     interaction::{
-        BlockAttackStart, Interaction, InteractionExtension, PlayerBlockAction,
+        ExplosionBlocks, Interaction, InteractionExtension, PlayerBlockAction,
         PlayerBlockPermission, PreUseRay,
     },
     tags::{self, Tags},
@@ -23,9 +23,9 @@ pub(crate) fn initialize(
     interaction: Interaction,
     content: Content,
 ) -> Result<(), InterfaceUnavailable> {
-    interaction.require_extension(InteractionExtension::BlockAttackStart)?;
     interaction.require_extension(InteractionExtension::PreUseRay)?;
-    interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
+    interaction.require_extension(InteractionExtension::GlobalBlockPermission)?;
+    interaction.require_extension(InteractionExtension::ExplosionBlocks)?;
     content.require_extension(WorldExtension::DescribeState)?;
     let _ = TAGS.set(tags::require()?);
     Ok(())
@@ -35,9 +35,9 @@ pub(crate) fn register(
     interaction: Interaction,
     reg: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    interaction.on_block_attack_start(reg, attack)?;
     interaction.on_pre_use_ray(reg, use_ray)?;
-    interaction.on_player_block_permission(reg, native_permission)
+    interaction.on_global_block_permission(reg, global_permission)?;
+    interaction.on_explosion_blocks(reg, explosion_blocks)
 }
 
 #[derive(Clone, Copy)]
@@ -92,20 +92,34 @@ fn permits(world: World<'_>, entity: Entity<'_>, pos: Pos, action: Action) -> bo
     )
 }
 
-fn attack(ctx: &BlockAttackStart<'_>) -> bool {
-    !permits(ctx.world, ctx.player, ctx.position, Action::Break)
+fn global_permission(ctx: &PlayerBlockPermission<'_>, creative_operator: bool) -> bool {
+    creative_operator
+        || permits(
+            ctx.world,
+            ctx.player,
+            ctx.position,
+            match ctx.action {
+                PlayerBlockAction::Place => Action::Place,
+                PlayerBlockAction::Destroy => Action::Break,
+            },
+        )
 }
 
-fn native_permission(ctx: &PlayerBlockPermission<'_>) -> bool {
-    permits(
-        ctx.world,
-        ctx.player,
-        ctx.position,
-        match ctx.action {
-            PlayerBlockAction::Place => Action::Place,
-            PlayerBlockAction::Destroy => Action::Break,
-        },
-    )
+fn explosion_blocks(ctx: &mut ExplosionBlocks<'_>) {
+    let cfg = crate::config::claims();
+    if !cfg.enabled
+        || !cfg.protect_explosions
+        || ctx.creative_operator
+        || ctx.world.dimension_id() != Some("minecraft:overworld")
+    {
+        return;
+    }
+    let claims = claim_commands::load_claims(ctx.world);
+    ctx.retain(|pos| {
+        claims
+            .as_ref()
+            .is_some_and(|claims| claims.at(Chunk::from_block(pos.x, pos.z)).is_none())
+    });
 }
 
 fn use_ray(ctx: &PreUseRay<'_>) -> bool {
