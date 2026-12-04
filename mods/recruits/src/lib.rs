@@ -10,6 +10,7 @@
 
 pub mod ai;
 mod ammo;
+mod claims;
 mod config;
 pub mod model;
 mod ranged;
