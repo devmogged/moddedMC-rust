@@ -1,0 +1,38 @@
+# EntityTriops.java:298-315: successful feeding emits EAT, a second carrot is refused.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+await 15 marked for force loading|already marked
+cmd fill 1021 104 1021 1030 104 1030 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1021 105 1021 1030 110 1030 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd gamemode survival tester
+cmd tick freeze
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_triops
+bot use 1025 104 1027 up
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:triops"}}}]
+cmd data merge entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:triops"}}},limit=1] {NoAI:1b,NoGravity:1b}
+cmd item replace entity tester hotbar.0 with minecraft:carrot 2
+cmd setblock 1027 105 1027 minecraft:sculk_sensor
+cmd tick unfreeze
+wait 3
+await-cmd 5 ^Test passed && execute if block 1027 105 1027 minecraft:sculk_sensor[sculk_sensor_phase=inactive]
+bot use-entity minecraft:cod 1025.5 105 1027.5 main
+await-cmd 5 Found 1 matching item && clear tester minecraft:carrot 0
+await-cmd 5 block data: 8$ && data get block 1027 105 1027 last_vibration_frequency
+wait 3
+await-cmd 5 ^Test passed && execute if block 1027 105 1027 minecraft:sculk_sensor[sculk_sensor_phase=inactive]
+bot use-entity minecraft:cod 1025.5 105 1027.5 main
+wait 1
+await-cmd 5 Found 1 matching item && clear tester minecraft:carrot 0
+await-cmd 5 ^Test passed && execute if block 1027 105 1027 minecraft:sculk_sensor[sculk_sensor_phase=inactive]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
