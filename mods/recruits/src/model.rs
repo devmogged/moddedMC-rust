@@ -333,6 +333,8 @@ pub(crate) fn item_id(stack: &[u8]) -> Option<String> {
 pub struct Recruit {
     pub class: Class,
     pub owner: Option<[u8; 16]>,
+    /// Former faction after an unpaid dismissal with DISBAND_KEEP_TEAM.
+    pub(crate) retained_faction: Option<String>,
     pub group: Option<[u8; 16]>,
     pub order: Order,
     pub aggression: Aggression,
@@ -413,6 +415,7 @@ impl Recruit {
         Self {
             class,
             owner: None,
+            retained_faction: None,
             group: None,
             order: Order::Wander,
             aggression: Aggression::Neutral,
@@ -558,6 +561,7 @@ impl Recruit {
             return false;
         }
         self.owner = Some(owner);
+        self.retained_faction = None;
         self.force_shield = false;
         self.patrol = None;
         self.mission = None;
@@ -581,6 +585,7 @@ impl Recruit {
             return false;
         }
         self.owner = Some(recipient);
+        self.retained_faction = None;
         self.force_shield = false;
         self.mission = None;
         self.group = None;
@@ -602,8 +607,16 @@ impl Recruit {
         if self.owner.is_none() || self.original_villager.is_some() {
             return false;
         }
+        self.release(None)
+    }
+
+    pub(crate) fn release(&mut self, faction: Option<String>) -> bool {
+        if self.owner.is_none() {
+            return false;
+        }
         self.recalculate_cost();
         self.owner = None;
+        self.retained_faction = faction;
         self.force_shield = false;
         self.mission = None;
         self.group = None;
@@ -998,15 +1011,44 @@ impl Recruit {
             bytes.extend_from_slice(&length.to_le_bytes());
             bytes[2] = 17;
         }
+        if let Some(faction) = &self.retained_faction {
+            bytes.push(bytes[2]);
+            bytes.extend_from_slice(faction.as_bytes());
+            bytes.push(faction.len() as u8);
+            bytes[2] = 18;
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=17) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=18) {
             return None;
         }
+        let (raw, outer, retained_faction) = if raw[2] == 18 {
+            let (&length, rest) = raw.split_last()?;
+            let start = rest.len().checked_sub(usize::from(length) + 1)?;
+            let (base, trailer) = rest.split_at(start);
+            let (&version, name) = trailer.split_first()?;
+            if base.len() < 85
+                || !matches!(version, 6..=17)
+                || name.is_empty()
+                || name.len() > 32
+                || !name
+                    .iter()
+                    .all(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'-')
+            {
+                return None;
+            }
+            (
+                base,
+                version,
+                Some(std::str::from_utf8(name).ok()?.to_owned()),
+            )
+        } else {
+            (raw, raw[2], None)
+        };
         let mut food_reserve = Vec::new();
-        let (raw, version) = if raw[2] == 17 {
+        let (raw, version) = if outer == 17 {
             let end = raw.len().checked_sub(2)?;
             let length = u16::from_le_bytes(raw[end..].try_into().ok()?) as usize;
             let start = end.checked_sub(length)?;
@@ -1027,7 +1069,7 @@ impl Recruit {
             }
             (base, version)
         } else {
-            (raw, raw[2])
+            (raw, outer)
         };
         let (raw, payment_version, payment_ticks, payment_credit) = if version == 16 {
             let (base, trailer) = raw.split_at(raw.len().checked_sub(7)?);
@@ -1108,6 +1150,9 @@ impl Recruit {
             1 => Some(raw[5..21].try_into().ok()?),
             _ => return None,
         };
+        if owner.is_some() && retained_faction.is_some() {
+            return None;
+        }
         let group = match raw[21] {
             0 => None,
             1 => Some(raw[22..38].try_into().ok()?),
@@ -1275,6 +1320,7 @@ impl Recruit {
         Some(Self {
             class,
             owner,
+            retained_faction,
             group,
             order,
             aggression,
@@ -1339,6 +1385,22 @@ fn armor_piece(id: &str, slot: usize) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unpaid_release_retains_faction_and_food_until_rehired() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        assert!(recruit.hire([1; 16], [0.; 3]));
+        recruit.group = Some([1; 16]);
+        recruit.food_reserve.push(stack("minecraft:bread").unwrap());
+        assert!(recruit.release(Some("red".into())));
+        let mut restored = Recruit::decode(&recruit.encode()).unwrap();
+        assert_eq!(restored, recruit);
+        assert_eq!(restored.owner, None);
+        assert_eq!(restored.group, None);
+        assert!(restored.hire([2; 16], [0.; 3]));
+        assert_eq!(restored.retained_faction, None);
+        assert_eq!(restored.food_reserve.len(), 1);
+    }
 
     #[test]
     fn payroll_preserves_credit_and_elapsed_time_and_penalizes_only_when_due() {

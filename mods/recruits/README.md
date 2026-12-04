@@ -184,8 +184,12 @@ Periodic wages are disabled by default. Set `RecruitsPayment` to true,
 `server.json`. Both numeric settings allow 1–1453. Sneak-right-click an
 owned recruit with plain `RecruitCurrency` to deposit prepaid wages.
 Unpaid soldiers lose 30% of morale, are dismissed, or despawn according to
-the setting. `DISBAND_KEEP_TEAM` currently dismisses without retaining an
-independent faction membership. Reserved food survives reload and is consumed
+the setting. `DISBAND_KEEP_TEAM` releases ownership and group membership while
+preserving the former faction ID and recruit inventory across reloads. Owned
+recruits resolve their current owner's faction; rehiring clears the retained ID.
+Retained factions participate in recruit diplomacy and friendly-fire protection,
+but ownerless attacks on players remain unavailable through the host PvP policy.
+Reserved food survives reload and is consumed
 at the source hunger/injury thresholds; this fallback omits the eating animation
 and food remainder effects. Chest/entity resupply remains unavailable.
 Set `RecruitsMaxXpLevel` in `server.json` and restart to change the

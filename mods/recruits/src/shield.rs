@@ -339,13 +339,11 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, amount: f32) -> b
                     {
                         return false;
                     }
-                    if let (Some(a), Some(b), Some(teams)) =
-                        (source.owner, victim.owner, factions::load(world))
-                    {
+                    if let Some(teams) = factions::load(world) {
                         let rules = crate::config::faction_rules();
-                        let allowed = teams.can_harm(
-                            a,
-                            b,
+                        let allowed = teams.can_harm_factions(
+                            teams.recruit_team(&source),
+                            teams.recruit_team(&victim),
                             factions::now_seconds(),
                             rules.global_team.then_some(rules.friendly_fire),
                         );
@@ -353,19 +351,19 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, amount: f32) -> b
                             && mobs
                                 .health(mob)
                                 .is_some_and(|(health, max)| health - amount < max * 0.75)
+                            && let (Some(a), Some(b)) = (source.owner, victim.owner)
                         {
                             factions::declare_war(world, a, b);
                         }
                         return allowed;
                     }
                 } else if matches!(attacker.type_id(), "minecraft:player" | "player")
-                    && let (Some(a), Some(b), Some(teams)) =
-                        (mobs.uuid(attacker), victim.owner, factions::load(world))
+                    && let (Some(a), Some(teams)) = (mobs.uuid(attacker), factions::load(world))
                 {
                     let rules = crate::config::faction_rules();
-                    let allowed = teams.can_harm_team(
-                        a,
-                        b,
+                    let allowed = teams.can_harm_factions(
+                        teams.team_of(a),
+                        teams.recruit_team(&victim),
                         factions::now_seconds(),
                         rules.global_team.then_some(rules.friendly_fire),
                     );
@@ -373,6 +371,7 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, amount: f32) -> b
                         && mobs
                             .health(mob)
                             .is_some_and(|(health, max)| health - amount < max * 0.75)
+                        && let Some(b) = victim.owner
                     {
                         factions::declare_war(world, a, b);
                     }

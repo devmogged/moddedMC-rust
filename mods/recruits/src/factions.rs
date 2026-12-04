@@ -75,6 +75,20 @@ pub struct Factions {
 }
 
 impl Factions {
+    pub(crate) fn recruit_team<'a>(
+        &'a self,
+        recruit: &'a crate::model::Recruit,
+    ) -> Option<&'a str> {
+        if let Some(owner) = recruit.owner {
+            self.team_of(owner)
+        } else {
+            recruit
+                .retained_faction
+                .as_deref()
+                .filter(|id| self.teams.contains_key(*id))
+        }
+    }
+
     pub fn team_of(&self, player: PlayerId) -> Option<&str> {
         self.teams
             .values()
@@ -365,11 +379,27 @@ impl Factions {
         now: u64,
         friendly_fire: Option<bool>,
     ) -> bool {
-        let (Some(a), Some(b)) = (self.team_of(attacker), self.team_of(target)) else {
+        self.can_harm_factions(
+            self.team_of(attacker),
+            self.team_of(target),
+            now,
+            friendly_fire,
+        )
+    }
+
+    pub(crate) fn can_harm_factions(
+        &self,
+        attacker: Option<&str>,
+        target: Option<&str>,
+        now: u64,
+        friendly_fire: Option<bool>,
+    ) -> bool {
+        let (Some(a), Some(b)) = (attacker, target) else {
             return true;
         };
         if a == b {
-            return friendly_fire.unwrap_or(self.teams[a].friendly_fire);
+            return friendly_fire
+                .unwrap_or_else(|| self.teams.get(a).is_some_and(|team| team.friendly_fire));
         }
         self.relation(a, b) != Relation::Ally && !self.treaty_active(a, b, now)
     }

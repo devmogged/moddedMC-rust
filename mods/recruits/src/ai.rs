@@ -488,11 +488,26 @@ fn can_attack_recruit(
     now: u64,
     retaliating: bool,
 ) -> bool {
+    let source_team = factions.recruit_team(state);
+    let target_team = factions.recruit_team(other);
+    let rules = crate::config::faction_rules();
     !crate::special::delivering(state)
         && !crate::special::delivering(other)
-        && other
-            .owner
-            .is_some_and(|owner| may_target_owner(state, owner, factions, now, retaliating))
+        && state.aggression != Aggression::Passive
+        && (state.owner.is_some() || source_team.is_some())
+        && (other.owner.is_some() || target_team.is_some())
+        && !(state.owner.is_some() && state.owner == other.owner)
+        && factions.can_harm_factions(
+            source_team,
+            target_team,
+            now,
+            rules.global_team.then_some(rules.friendly_fire),
+        )
+        && (retaliating
+            || state.aggression != Aggression::Neutral
+            || source_team
+                .zip(target_team)
+                .is_some_and(|(a, b)| factions.relation(a, b) == Relation::Enemy))
         && !state.group.is_some_and(|group| other.group == Some(group))
 }
 
@@ -509,7 +524,8 @@ pub(crate) fn target_allowed(
     retaliating: bool,
     snapshot: &std::cell::OnceCell<Option<Factions>>,
 ) -> bool {
-    if state.aggression == Aggression::Passive || (state.owner.is_none() && state.patrol.is_none())
+    if state.aggression == Aggression::Passive
+        || (state.owner.is_none() && state.patrol.is_none() && state.retained_faction.is_none())
     {
         return false;
     }
@@ -798,7 +814,8 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
 
     // An owned recruit defends its captain and self when harmed, even in the
     // neutral state. Passive units never retaliate or seek targets.
-    if state.aggression == Aggression::Passive || (state.owner.is_none() && state.patrol.is_none())
+    if state.aggression == Aggression::Passive
+        || (state.owner.is_none() && state.patrol.is_none() && state.retained_faction.is_none())
     {
         return None;
     }
@@ -970,7 +987,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     }
                 }
             }
-            if state.owner.is_none() && state.patrol.is_none() {
+            if state.owner.is_none() && state.patrol.is_none() && state.retained_faction.is_none() {
                 if ai.target(mob).is_some() {
                     let _ = ai.set_target(world, mob, None);
                 }
@@ -2540,6 +2557,12 @@ mod tests {
             .or_default()
             .insert("blue".into(), Relation::Enemy);
         assert!(can_attack_recruit(&scout, &messenger, &factions, 0, false));
+        let mut released = messenger.clone();
+        assert!(released.release(Some("blue".into())));
+        assert!(can_attack_recruit(&scout, &released, &factions, 0, false));
+        assert!(!can_attack_recruit(
+            &released, &messenger, &factions, 0, false
+        ));
         messenger.mission = Some(crate::special::Mission::Messenger {
             recipient: [1; 16],
             delivery: crate::special::Delivery::Message("Hello".into()),

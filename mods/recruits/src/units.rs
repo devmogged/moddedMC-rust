@@ -785,9 +785,23 @@ pub(crate) fn eligible_villager(
 }
 
 fn disband(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
-    if state.original_villager.is_none() {
+    disband_with_faction(world, mob, state, None)
+}
+
+fn disband_with_faction(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &Recruit,
+    faction: Option<String>,
+) -> bool {
+    if state.original_villager.is_none() || faction.is_some() {
         let mut dismissed = state.clone();
-        if !dismissed.dismiss() || !write_state(mob, &dismissed) {
+        let released = if faction.is_some() {
+            dismissed.release(faction)
+        } else {
+            dismissed.dismiss()
+        };
+        if !released || !write_state(mob, &dismissed) {
             return false;
         }
         if let Some(ai) = MOB_AI.get() {
@@ -855,11 +869,13 @@ pub(crate) fn tick_payment(world: World<'_>, mob: Entity<'_>, mut state: Recruit
                 }
                 saved
             }
-            // Faction affiliation currently derives from the owner, so the
-            // independent team retention variant needs a separate team ledger.
-            crate::config::NoPaymentAction::Disband
-            | crate::config::NoPaymentAction::DisbandKeepTeam => {
+            crate::config::NoPaymentAction::Disband => {
                 removed = disband(world, mob, &state);
+                removed
+            }
+            crate::config::NoPaymentAction::DisbandKeepTeam => {
+                let faction = crate::factions::faction_of(world, owner);
+                removed = disband_with_faction(world, mob, &state, faction);
                 removed
             }
             crate::config::NoPaymentAction::Despawn => {
