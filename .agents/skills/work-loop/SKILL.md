@@ -56,8 +56,7 @@ judging a subjective visual comparison that the real-client harness cannot decid
   An engine pointer conflict means rebasing your engine commits onto the latest `moddedmc` and
   bumping the pointer again.
 - Post a short comment on your issue at each milestone: what works, how you checked it, and what's
-  next. That comment is the handoff. Another session, yours or anyone else's, has to be able to
-  continue from it with nothing else.
+  next. That comment is the handoff: anyone must be able to continue from it alone.
 - Before repeating a failed scenario or build, record its run ID, exact source commit/tree, artifact path/hash, server PID, scenario and log path, failure signature, hypothesis and what changed since the previous attempt. Do not rerun an unchanged experiment; choose a discriminating test or implement the identified root-cause fix.
 - Build, pack and run scenarios only from your own worktree's target dir (see section 4 of the
   execution playbook), so you never wait on or overwrite another worker. Every runtime result
@@ -68,8 +67,9 @@ judging a subjective visual comparison that the real-client harness cannot decid
   slot, offline isolated game directory and in-client input; never use the owner's launcher,
   account, saves or desktop focus. Inspect assertions and relevant framebuffer screenshots.
   If the slot is busy, continue independent work. Missing capabilities are BLOCKED, not PASS.
-- Spend your time on the port. Don't write process docs about agents, don't open extra chats or
-  workers, and don't re-audit the repo at the start of every turn.
+- Spend your time on the port: no process docs about agents, no extra chats or workers, no
+  repo re-audit every turn.
+- Append each benchmark run to `docs/perf.json` (same `id`); the progress page reads it.
 - When you find a separate bug, open an issue for it rather than widening your job.
 
 ## Finishing
