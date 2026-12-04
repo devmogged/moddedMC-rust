@@ -676,6 +676,11 @@ impl Mod for Create {
                 "Inspect a Create train signal and its aspect",
                 6,
             ),
+            (
+                "traindisplay",
+                "Inspect the live data available to Create train display sources",
+                7,
+            ),
         ] {
             COMMANDS
                 .get()
@@ -737,6 +742,23 @@ impl Mod for Create {
                 None => command.reply("There is no loaded Create fluid block at that position"),
             }
             return 1;
+        }
+        if tag == 7 {
+            return with_world(world, |kinetics| {
+                let runtime = &kinetics.train_runtime;
+                let station = runtime.station_name(pos);
+                let predictions = station
+                    .map(|name| trains::display_data::prepare(name, 16))
+                    .unwrap_or_default();
+                let data = serde_json::json!({
+                    "station": station,
+                    "present": runtime.present_train(pos),
+                    "observed": runtime.observed_train_name(pos),
+                    "predictions": predictions,
+                });
+                command.reply(&format!("Train display: {data}"));
+                1
+            });
         }
         if tag == 5 {
             if let Some(description) = trains::station::describe(world, *content, pos) {

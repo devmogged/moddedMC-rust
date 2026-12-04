@@ -63,6 +63,17 @@ pub(super) struct Stations {
 }
 
 impl Stations {
+    pub(super) fn station_names(
+        &self,
+        dimension: &str,
+    ) -> std::collections::HashMap<Selection, String> {
+        self.stations
+            .iter()
+            .filter(|station| station.dimension == dimension)
+            .map(|station| (station.selection(), station.name.clone()))
+            .collect()
+    }
+
     pub(super) fn controller_positions(
         &self,
         dimension: &str,

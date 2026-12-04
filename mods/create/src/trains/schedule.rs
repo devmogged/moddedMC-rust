@@ -57,6 +57,8 @@ pub(super) struct Schedule {
     mail: Option<MailProgress>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     condition: Option<Progress>,
+    #[serde(default = "unknown_transit_times")]
+    transit_times: [i32; 2],
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -67,7 +69,125 @@ struct MailProgress {
     destination: Option<Selection>,
 }
 
+fn unknown_transit_times() -> [i32; 2] {
+    [-1; 2]
+}
+
 impl Schedule {
+    /// Display source reports a delay only while a train is actually waiting.
+    pub(super) fn waiting_status(&self) -> Option<String> {
+        if self.finished {
+            return None;
+        }
+        if self.waiting_for_condition() {
+            return Some(self.status().to_owned());
+        }
+        if self.waiting == 0 {
+            return None;
+        }
+        let seconds = u32::from(self.waiting).div_ceil(100) * 5;
+        Some(format!("Departs in {seconds} seconds"))
+    }
+
+    fn record_transit(&mut self, ticks: i32) {
+        if self.mail.is_none() && ticks > 0 {
+            let previous = &mut self.transit_times[self.next];
+            *previous = if *previous > 0 {
+                ((*previous as i64 + ticks as i64) / 2) as i32
+            } else {
+                ticks
+            };
+        }
+    }
+
+    /// Predictions for the native two-stop/dynamic-mail schedule model.
+    /// A non-time wait has no known duration, so later arrivals are omitted.
+    pub(super) fn predictions(
+        &self,
+        train: &Train,
+        runner: Option<&ScheduleRunner>,
+        network: &RailwayData,
+        names: &HashMap<Selection, String>,
+    ) -> Vec<super::display_data::Prediction> {
+        use super::display_data::Prediction;
+        if !self.active() || train.graph(network).is_none() {
+            return Vec::new();
+        }
+        let name = super::train_names::display_name(&train.name);
+        let mut result = Vec::new();
+        let mut add = |stop: &Selection, ticks: i32, title: &str| {
+            if let Some(destination) = names.get(stop) {
+                result.push(Prediction {
+                    train_id: train.id,
+                    train_name: name.clone(),
+                    ticks,
+                    schedule_title: title.to_owned(),
+                    destination: destination.clone(),
+                });
+            }
+        };
+        let destination = self.destination();
+        let dock = train.dock();
+        if let Some(stop) = dock {
+            add(
+                stop,
+                0,
+                destination
+                    .and_then(|destination| names.get(destination))
+                    .map_or("", String::as_str),
+            );
+            if self.waiting_for_condition() {
+                return result;
+            }
+        }
+        let Some(destination) = destination else {
+            return result;
+        };
+        if dock == Some(destination) {
+            return result;
+        }
+        let learned = if self.mail.is_none() {
+            self.transit_times[self.next]
+        } else {
+            -1
+        };
+        let remaining = runner
+            .and_then(|runner| runner.estimated_ticks(train, network, learned))
+            .unwrap_or(learned);
+        let ticks = if remaining < 0 {
+            -1
+        } else {
+            remaining.saturating_add(i32::from(self.waiting))
+        };
+        let next = (self.mail.is_none() && self.cyclic).then(|| &self.stops[self.next ^ 1]);
+        add(
+            destination,
+            ticks,
+            next.and_then(|stop| names.get(stop)).map_or("", String::as_str),
+        );
+        // At most one cycle of arrivals; when already docked, the current row
+        // accounts for the other stop. Future add-on wait durations are unknown.
+        if dock.is_none()
+            && self.condition.is_none()
+            && let Some(next) = next
+        {
+            let next_time = self.transit_times[self.next ^ 1];
+            let time = if ticks < 0 || next_time < 0 {
+                -1
+            } else {
+                ticks
+                    .saturating_add(i32::from(DEFAULT_WAIT))
+                    .saturating_add(next_time)
+            };
+            add(
+                next,
+                time,
+                names.get(destination).map_or("", String::as_str),
+            );
+        }
+        result
+    }
+
     pub(super) fn new(
         world: World<'_>,
         content: Content,
@@ -98,6 +218,7 @@ impl Schedule {
             finished: false,
             mail: None,
             condition: None,
+            transit_times: unknown_transit_times(),
         })
     }
 
@@ -124,6 +245,7 @@ impl Schedule {
                 destination: None,
             }),
             condition: None,
+            transit_times: unknown_transit_times(),
         })
     }
 
@@ -352,6 +474,23 @@ impl Route {
         graph.edge(from, to)
     }
 
+    fn remaining(&self, graph: &TrackGraph, wheel: &TravellingPoint) -> Option<f64> {
+        let lead = wheel.edge(graph)?;
+        let index = self.index
+            + self.path[self.index..]
+                .iter()
+                .position(|(from, to)| *from == lead.from && *to == lead.to)?;
+        let mut distance = -wheel.offset();
+        for (i, (from, to)) in self.path[index..].iter().enumerate() {
+            distance += if index + i + 1 == self.path.len() {
+                self.destination
+            } else {
+                graph.edge(from, to)?.length()
+            };
+        }
+        Some(distance.max(0.0))
+    }
+
     /// Remaining distance and distances to the first red boundary and curve.
     fn distances(
         &self,
@@ -397,9 +536,33 @@ pub(super) struct ScheduleRunner {
     revision: u64,
     retry_at: u64,
     mail_retry_at: u64,
+    transit_ticks: i32,
+    started_distance: f64,
 }
 
 impl ScheduleRunner {
+    fn estimated_ticks(
+        &self,
+        train: &Train,
+        network: &RailwayData,
+        learned: i32,
+    ) -> Option<i32> {
+        let distance = self.route.as_ref()?.remaining(
+            train.graph(network)?,
+            train.end_wheel(true)?,
+        )?;
+        let speed = (TOP_SPEED + TURN_SPEED) / 2.0;
+        let geometric = (distance / speed) as i32;
+        let geometric = geometric.saturating_mul(2);
+        if learned > 0 && self.started_distance > 0.0 {
+            let historical =
+                (f64::from(learned) * (distance / self.started_distance).clamp(0.0, 1.0)) as i32;
+            Some(((i64::from(geometric) + i64::from(historical)) / 2) as i32)
+        } else {
+            Some(geometric)
+        }
+    }
+
     pub(super) fn moving(&self) -> bool {
         self.speed != 0.0
     }
@@ -585,6 +748,10 @@ impl ScheduleRunner {
         let Some(route) = self.route.as_mut() else {
             return (false, false);
         };
+        if self.started_distance == 0.0 && train.dock().is_some() {
+            self.started_distance = route.remaining(graph, wheel).unwrap_or(0.0);
+        }
+        self.transit_ticks = self.transit_ticks.saturating_add(1);
         let Some(edge) = route.leading_edge(graph, wheel) else {
             self.route = None;
             self.speed = 0.0;
@@ -599,6 +766,9 @@ impl ScheduleRunner {
         if left <= EPSILON && available {
             train.stopped_at = Some(destination);
             if let Some(schedule) = train.schedule.as_mut() {
+                if self.started_distance > 0.0 {
+                    schedule.record_transit(self.transit_ticks);
+                }
                 schedule.arrive();
             }
             *self = Self::default();

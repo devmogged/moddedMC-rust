@@ -6,6 +6,7 @@ pub(super) mod controls;
 mod curve;
 mod curve_target;
 mod driving;
+pub(crate) mod display_data;
 mod graph;
 mod item;
 mod math;
