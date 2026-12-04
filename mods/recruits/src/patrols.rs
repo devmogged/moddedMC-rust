@@ -1,4 +1,4 @@
-//! Natural Recruits patrols from RecruitsPatrolSpawn.java.
+//! Natural Recruits and illager patrols from the upstream world spawners.
 use std::{
     collections::HashMap,
     sync::{Mutex, OnceLock, PoisonError},
@@ -461,7 +461,102 @@ impl Timer {
     }
 }
 
-static TIMERS: OnceLock<Mutex<HashMap<&'static str, Timer>>> = OnceLock::new();
+#[derive(Default)]
+struct Timers {
+    recruits: Timer,
+    pillagers: Timer,
+}
+
+static TIMERS: OnceLock<Mutex<HashMap<&'static str, Timers>>> = OnceLock::new();
+
+// Includes the first pillager, which is the leader.
+fn illager_composition(roll: u32) -> [usize; 3] {
+    match roll {
+        1 | 2 => [7, 0, 3],
+        3 | 4 => [14, 3, 7],
+        8 | 9 => [3, 1, 1],
+        _ => [7, 1, 4],
+    }
+}
+
+fn near_villagers(world: World<'_>, point: [i32; 3]) -> bool {
+    let Some(entities) = ENTITIES.get() else {
+        return true;
+    };
+    let position = center(point);
+    // The host has no village POI-distance query. Avoid loaded villagers as
+    // a conservative local proxy, including villages without a structure piece.
+    entities
+        .entities_in(
+            world,
+            position.map(|x| x - 32.),
+            position.map(|x| x + 32.),
+            -1,
+        )
+        .into_iter()
+        .any(|id| {
+            entities.with_entity(world, id, |e| {
+                e.type_id() == "minecraft:villager" && e.flags() & ENTITY_ALIVE != 0
+            }) == Some(true)
+        })
+}
+
+fn spawn_illagers(
+    world: World<'_>,
+    point: [i32; 3],
+    target: [f64; 3],
+    player: i32,
+    seed: &mut u64,
+) {
+    let (Some(mobs), Some(entities), Some(ai)) = (MOBS.get(), ENTITIES.get(), MOB_AI.get()) else {
+        return;
+    };
+    let mut position = center(point);
+    position[1] += 2.;
+    let mut spawned = false;
+    for (kind, count) in [
+        "minecraft:pillager",
+        "minecraft:witch",
+        "minecraft:vindicator",
+    ]
+    .into_iter()
+    .zip(illager_composition(random(seed, 10)))
+    {
+        for index in 0..count {
+            let Some(id) = mobs.spawn(world, kind, position) else {
+                continue;
+            };
+            let _ = entities.with_entity(world, id, |mob| {
+                if !mobs.make_persistent(mob) {
+                    mob.discard();
+                    return;
+                }
+                if kind == "minecraft:pillager" && index == 0 {
+                    let _ = mob.set_custom_name(r#"{"text":"Pillager Leader"}"#);
+                }
+                // Vanilla goal registration is unavailable. Issue an initial
+                // navigation request, then leave native combat goals intact.
+                let _ = ai.walk_to(mob, target, 0.7);
+                spawned = true;
+            });
+        }
+    }
+    if spawned {
+        if let Some(effects) = crate::EFFECTS.get() {
+            let _ = effects.play_sound(
+                world,
+                position,
+                "minecraft:event.raid.horn",
+                moddedmc_api::abi::SOUND_BLOCKS,
+                15.,
+                2.,
+            );
+        }
+        let _ = entities.with_entity(world, player, |p| {
+            mobs.message(p, "A Pillager Patrol Spawned next to you!", false)
+        });
+    }
+}
 
 pub(crate) fn tick(world: World<'_>, time: u64, _: &[ContentEvent]) {
     let config = crate::config::patrols();
@@ -470,39 +565,62 @@ pub(crate) fn tick(world: World<'_>, time: u64, _: &[ContentEvent]) {
     else {
         return;
     };
-    if !config.recruits {
-        return;
-    }
-    let due = TIMERS
-        .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .entry(dimension)
-        .or_default()
-        .due(time, config.recruit_minutes);
-    if !due || mobs.boolean_gamerule(world, "minecraft:spawn_patrols") != Some(true) {
+    let (recruits_due, pillagers_due) = {
+        let mut timers = TIMERS
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let timers = timers.entry(dimension).or_default();
+        (
+            config.recruits && timers.recruits.due(time, config.recruit_minutes),
+            config.pillagers && timers.pillagers.due(time, config.pillager_minutes),
+        )
+    };
+    if (!recruits_due && !pillagers_due)
+        || mobs.boolean_gamerule(world, "minecraft:spawn_patrols") != Some(true)
+    {
         return;
     }
     let mut seed = time ^ (world.id() as u64).rotate_left(21);
-    if f64::from(random(&mut seed, 100)) >= config.recruit_chance {
-        return;
-    }
     let players = entities.players(world);
     if players.is_empty() {
         return;
     }
-    let player = players[random(&mut seed, players.len() as u32) as usize];
-    let Some(position) = entities
-        .with_entity(world, player, |e| e.view().map(|v| v.position))
-        .flatten()
-    else {
-        return;
-    };
-    let origin = position.map(|n| n.floor() as i32);
-    if let Some(point) = (0..10).find_map(|_| surface(world, origin, 90, &mut seed))
-        && distance(center(point), position) > 200.
-    {
-        spawn_recruits(world, point, &mut seed, config.despawn_minutes);
+    for (illagers, due, chance) in [
+        (false, recruits_due, config.recruit_chance),
+        (true, pillagers_due, config.pillager_chance),
+    ] {
+        // Only the vanilla overworld is known to support raids; the host
+        // does not expose the custom dimension type's hasRaids flag.
+        if !due
+            || (illagers && dimension != "minecraft:overworld")
+            || f64::from(random(&mut seed, 100)) >= chance
+        {
+            continue;
+        }
+        let player = players[random(&mut seed, players.len() as u32) as usize];
+        let Some(position) = entities
+            .with_entity(world, player, |e| {
+                (e.flags() & ENTITY_ALIVE != 0)
+                    .then(|| e.view().map(|v| v.position))
+                    .flatten()
+            })
+            .flatten()
+        else {
+            continue;
+        };
+        let origin = position.map(|n| n.floor() as i32);
+        if let Some(point) = (0..10).find_map(|_| {
+            surface(world, origin, 90, &mut seed)
+                .filter(|point| !illagers || !near_villagers(world, *point))
+        }) && distance(center(point), position) > 200.
+        {
+            if illagers {
+                spawn_illagers(world, point, position, player, &mut seed);
+            } else {
+                spawn_recruits(world, point, &mut seed, config.despawn_minutes);
+            }
+        }
     }
 }
 
@@ -626,6 +744,32 @@ mod tests {
         assert!(timer.due(1300, 1));
         assert!(!timer.due(1300, 1));
         assert!(timer.due(2500, 1));
+    }
+
+    #[test]
+    fn illager_weights_and_independent_timers() {
+        assert_eq!(
+            (0..10).map(illager_composition).collect::<Vec<_>>(),
+            [
+                [7, 1, 4],
+                [7, 0, 3],
+                [7, 0, 3],
+                [14, 3, 7],
+                [14, 3, 7],
+                [7, 1, 4],
+                [7, 1, 4],
+                [7, 1, 4],
+                [3, 1, 1],
+                [3, 1, 1],
+            ]
+        );
+        let mut timers = Timers::default();
+        assert!(!timers.recruits.due(0, 30));
+        assert!(!timers.pillagers.due(0, 45));
+        assert!(timers.recruits.due(36_000, 30));
+        assert!(!timers.pillagers.due(36_000, 45));
+        assert!(timers.pillagers.due(54_000, 45));
+        assert!(!timers.recruits.due(54_000, 30));
     }
 
     #[test]

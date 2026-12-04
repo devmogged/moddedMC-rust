@@ -28,6 +28,13 @@ Set `ShouldRecruitPatrolsSpawn`, `RecruitPatrolsSpawnChance`,
 `RecruitPatrolSpawnInterval` and `RecruitPatrolDespawnTime` in
 `server.json` to customize these rules.
 
+The optional pillager patrol spawner is disabled by default. Enable
+`ShouldPillagerPatrolsSpawn` and configure `PillagerPatrolsSpawnChance`
+(25%) and `PillagerPatrolSpawnInterval` (45 minutes). It creates weighted
+groups of pillagers, witches and vindicators in the overworld, warns the
+selected player with a raid horn, and sends the group toward their position.
+Native raid leadership and continued patrol navigation need host support.
+
 ## Survival play
 
 Place a worksite and hold emeralds while right-clicking it with a loaded,

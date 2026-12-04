@@ -273,6 +273,14 @@ Do not report any tests run until their actual output is inspected.
   state. Naval captain control, mounted cavalry, civilian caravan logistics,
   village reputation, group tactics and supplies remain incomplete.
 
+- The optional pillager spawner has its own timer and weighted group
+  composition. Spawn checks avoid nearby loaded villagers as a proxy for
+  village POIs and restrict spawning to the vanilla overworld. Native mobs
+  are persistent and receive an initial navigation request and leader name;
+  vanilla patrol metadata, repeated pathing and equipment/target goal
+  modifications are not exposed by the host. The raid horn and player
+  notification use the existing effects and message interfaces.
+
 - New recruits use the six restart-time hire price settings in `server.json`:
   `RecruitCost`, `BowmanCost`, `CrossbowmanCost`, `ShieldmanCost`,
   `HorsemanCost` and `NomadCost` (integer 0–1453; omitted keys use class
