@@ -8,13 +8,15 @@ await 30 \[bot\] joined as tester
 cmd difficulty peaceful
 cmd tp tester 1027.5 105 1033.5
 await 10 \[bot\] teleported to .*1027\.5.*1033\.5
-wait 2
+await-cmd 30 ^Test passed$ && execute if loaded 1025 105 1030
 cmd fill 1024 105 1024 1035 110 1039 minecraft:air
 cmd fill 1024 104 1024 1035 104 1039 minecraft:stone
 cmd setblock 1025 104 1030 minecraft:air
 cmd setblock 1025 105 1031 minecraft:stone
+await-cmd 5 ^Test passed$ && execute if block 1025 104 1030 minecraft:air if block 1025 105 1030 minecraft:air if block 1025 105 1031 minecraft:stone if block 1029 104 1030 minecraft:stone if block 1029 105 1030 minecraft:air
 cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with abi_placement:supported 3
+await 5 Replaced a slot on tester with
 wait 0.5
 
 # The selected state needs support even though the default state does not.
