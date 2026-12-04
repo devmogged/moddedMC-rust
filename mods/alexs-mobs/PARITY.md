@@ -376,3 +376,5 @@ Chorus fruit treatment: non-player, non-Endergrade living targets with Ender Flu
 Endolocator: successful stronghold lookup now preserves creative durability, requires a successful survival durability write before feedback, and emits ITEM_INTERACT_START from the player. Portal-frame POI targeting and travelling echo remain approximate; live verification pending.
 
 Echolocator: cached cave invalidation now compares integer block positions using the release 1000-block squared-distance boundary, retaining the release cave-air invalidation quirk. The item interaction event originates at the player. Projectile behavior is unchanged; live verification pending.
+
+Mungal Spores: conversion chance uses the release float threshold and failed feeding particles use rabbit-relative height and width. Native rabbit conversion metadata, original particle trajectory and transformation presentation remain approximate; live verification pending.
