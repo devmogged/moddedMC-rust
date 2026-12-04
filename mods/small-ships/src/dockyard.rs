@@ -327,7 +327,8 @@ fn selected(ships: &[Candidate], previous: Option<[u8; 16]>, direction: i32) -> 
 }
 
 // Released default per-hull material prices: iron, cotton, copper.
-fn upgrade_costs(kind: usize) -> Option<[u32; 3]> {
+// Ship.java:1752-1757 scales positive costs, rounds, and floors them at one.
+fn upgrade_costs(kind: usize, modifier: f64) -> Option<[u32; 3]> {
     [
         [4, 1, 4],
         [12, 4, 8],
@@ -339,6 +340,7 @@ fn upgrade_costs(kind: usize) -> Option<[u32; 3]> {
     ]
     .get(kind)
     .copied()
+    .map(|costs| costs.map(|base| ((f64::from(base) * (modifier / 100.)).round() as u32).max(1)))
 }
 
 fn hull_repair(health: f32, max: f32) -> Option<(u32, u32, u32)> {
@@ -386,8 +388,10 @@ fn preview(ship: &Candidate) -> String {
     } else {
         body.push_str("\nNo cannon carriages.");
     }
-    if let Some([iron, cotton, copper]) = upgrade_costs(ship.kind) {
-        body.push_str(&format!("\nDefault upgrade quotes (not affordability): iron scantlings x{iron} (45s, +100% hull HP), cotton sails x{cotton} (30s, +10% speed), copper plating x{copper} (30s, +20% turning)."));
+    if let Some([iron, cotton, copper]) =
+        upgrade_costs(ship.kind, crate::config::get().ship_upgrade_cost_modifier)
+    {
+        body.push_str(&format!("\nUpgrade quotes (not affordability; default times and effects): iron scantlings x{iron} (45s, +100% hull HP), cotton sails x{cotton} (30s, +10% speed), copper plating x{copper} (30s, +20% turning)."));
     }
     if let Some(pr) = profile(ship.kind) {
         body.push_str(&format!("\nHull HP: {}/{}.", ship.health, pr.health));
@@ -788,9 +792,21 @@ mod tests {
     }
 
     #[test]
+    fn configured_upgrade_prices_round_and_preserve_minimum_cost() {
+        let config: crate::config::Config =
+            serde_json::from_str(r#"{"shipUpgradeCostModifier":150}"#).unwrap();
+        assert_eq!(
+            upgrade_costs(3, config.ship_upgrade_cost_modifier),
+            Some([5, 3, 5])
+        );
+        assert_eq!(upgrade_costs(6, 1.), Some([1, 1, 1]));
+        assert_eq!(upgrade_costs(6, 1000.), Some([160, 80, 120]));
+    }
+
+    #[test]
     fn default_service_quotes_are_read_only_and_round_up_missing_hp() {
-        assert_eq!(upgrade_costs(6), Some([16, 8, 12]));
-        assert_eq!(upgrade_costs(7), None);
+        assert_eq!(upgrade_costs(6, 100.), Some([16, 8, 12]));
+        assert_eq!(upgrade_costs(7, 100.), None);
         assert_eq!(hull_repair(400., 400.), None);
         assert_eq!(hull_repair(389., 400.), Some((8, 2, 168)));
         assert_eq!(hull_repair(200., 400.), Some((80, 20, 320)));

@@ -80,6 +80,15 @@ fn installed(bag: &Bag) -> Option<filters::Filter> {
     None
 }
 
+fn installed_swappers(
+    store: &Store,
+    members: impl Iterator<Item = u64>,
+) -> Vec<(u64, filters::Filter)> {
+    members
+        .filter_map(|id| Some((id, installed(store.bags.get(&id)?)?)))
+        .collect()
+}
+
 fn matches_filter(
     filter: &filters::Filter,
     bag: &Bag,
@@ -204,87 +213,93 @@ fn run(
         {
             continue;
         }
-        let Some(bag) = store.bags.get(&canonical) else {
-            continue;
-        };
-        let Some(filter) = installed(bag) else {
-            continue;
-        };
-        // Backpacks ToolSwapperUpgradeWrapper.java:207–217 and
-        // InceptionInventoryHandler.java:45–54 use ordered inventories.
-        let sources = if nested_inventory && inception::inventories_enabled() {
-            let members = inception::held_members(&store, canonical, &snapshot);
-            inception::ordered(&store, canonical, &members, true)
+        let members = if nested_inventory {
+            inception::held_members(&store, canonical, &snapshot)
         } else {
             vec![canonical]
         };
-        let mut inventory = Vec::new();
-        let candidates = if sources.len() > 1 {
-            for source in &sources {
-                let source_bag = &store.bags[source];
-                inventory.extend(source_bag.items.iter().map(|slot| {
-                    slot.as_ref()
-                        .filter(|raw| {
-                            filters::processing_allowed(
-                                source_bag,
-                                *source != canonical,
-                                raw,
-                                false,
-                                &host.stacks,
-                            )
-                        })
-                        .cloned()
-                }));
+        for (upgrade_id, filter) in installed_swappers(&store, inception::upgrade_bags(&members)) {
+            let bag = &store.bags[&upgrade_id];
+            // Backpacks ToolSwapperUpgradeWrapper.java:207–217 and
+            // InceptionInventoryHandler.java:45–54 use ordered inventories.
+            let sources = if nested_inventory && inception::inventories_enabled() {
+                inception::ordered(&store, upgrade_id, &members, true)
+            } else {
+                vec![upgrade_id]
+            };
+            let mut inventory = Vec::new();
+            let candidates = if sources.len() > 1 {
+                for source in &sources {
+                    let source_bag = &store.bags[source];
+                    inventory.extend(source_bag.items.iter().map(|slot| {
+                        slot.as_ref()
+                            .filter(|raw| {
+                                filters::processing_allowed(
+                                    source_bag,
+                                    *source != upgrade_id,
+                                    raw,
+                                    false,
+                                    &host.stacks,
+                                )
+                            })
+                            .cloned()
+                    }));
+                }
+                inventory.as_slice()
+            } else {
+                bag.items.as_slice()
+            };
+            let slot = match choose(host, upgrade_id, bag, &filter, held, candidates) {
+                Decision::Pass => continue,
+                Decision::Keep => return Some(true),
+                Decision::Swap(slot) => slot,
+            };
+            let limit = host.stacks.info(held)?.max_count;
+            let (trials, selected) = if sources.len() == 1 {
+                let Some((trial, selected)) =
+                    transfers::tool_swap_plan(bag, slot, held, limit, &host.stacks)
+                else {
+                    continue;
+                };
+                (vec![(upgrade_id, trial)], selected)
+            } else {
+                let Some(raw) = inventory.get(slot).and_then(Option::as_deref) else {
+                    continue;
+                };
+                let trials = sources
+                    .iter()
+                    .map(|source| (*source, store.bags[source].clone()))
+                    .collect();
+                let Some(result) = transfers::nested_tool_swap_plan(
+                    trials,
+                    upgrade_id,
+                    raw,
+                    held,
+                    limit,
+                    &host.stacks,
+                ) else {
+                    continue;
+                };
+                result
+            };
+            let mut replacement = snapshot.slots.clone();
+            replacement[usize::from(snapshot.selected)] = selected;
+            for (source, trial) in trials {
+                store.bags.insert(source, trial);
             }
-            inventory.as_slice()
-        } else {
-            bag.items.as_slice()
-        };
-        let slot = match choose(host, canonical, bag, &filter, held, candidates) {
-            Decision::Pass => continue,
-            Decision::Keep => return Some(true),
-            Decision::Swap(slot) => slot,
-        };
-        let limit = host.stacks.info(held)?.max_count;
-        let (trials, selected) = if sources.len() == 1 {
-            let Some((trial, selected)) =
-                transfers::tool_swap_plan(bag, slot, held, limit, &host.stacks)
-            else {
-                continue;
-            };
-            (vec![(canonical, trial)], selected)
-        } else {
-            let Some(raw) = inventory.get(slot).and_then(Option::as_deref) else {
-                continue;
-            };
-            let trials = sources
-                .iter()
-                .map(|source| (*source, store.bags[source].clone()))
-                .collect();
-            let Some(result) =
-                transfers::nested_tool_swap_plan(trials, canonical, raw, held, limit, &host.stacks)
-            else {
-                continue;
-            };
-            result
-        };
-        let mut replacement = snapshot.slots.clone();
-        replacement[usize::from(snapshot.selected)] = selected;
-        for (source, trial) in trials {
-            store.bags.insert(source, trial);
+            return transfers::commit(
+                world,
+                entity,
+                host,
+                key,
+                Some(&before),
+                &store,
+                &snapshot,
+                &replacement,
+                None,
+                None,
+            );
         }
-        return transfers::commit(
-            world,
-            entity,
-            host,
-            key,
-            Some(&before),
-            &store,
-            &snapshot,
-            &replacement,
-            None,
-            None,
-        );
     }
     Some(false)
 }
@@ -443,6 +458,32 @@ pub fn on_attack(world: World<'_>, entity: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn child_installed_swappers_follow_eligible_upgrade_members() {
+        let mut store = Store::default();
+        let mut root = Bag::new(2);
+        root.upgrades[0] = marker(INCEPTION);
+        root.items[2] = with_new_identity(&marker("sophisticatedbackpacks:backpack").unwrap(), 2);
+        store.bags.insert(1, root);
+        let mut child = Bag::new(0);
+        child.upgrades[0] = marker(ID);
+        store.bags.insert(2, child);
+        let members = inception::members(&store, 1);
+        let selected = installed_swappers(&store, inception::upgrade_bags(&members));
+        assert_eq!(
+            selected.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+            vec![2]
+        );
+        assert!(installed_swappers(&store, members.iter().copied().take(1)).is_empty());
+        assert_eq!(inception::ordered(&store, 2, &members, true), vec![2]);
+        store.bags.get_mut(&1).unwrap().upgrades[1] = marker(ID);
+        let selected = installed_swappers(&store, inception::upgrade_bags(&members));
+        assert_eq!(
+            selected.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+            vec![1, 2]
+        );
+    }
 
     #[test]
     fn mining_progress_and_previous_block_are_carrier_scoped() {
