@@ -225,6 +225,11 @@ Use `/recruits formation-tight line` or `/recruits group red formation-tight lin
 to assemble a formation at half the normal spacing; all named layouts support
 this variant.
 
+Use `/recruits formation-follow <layout>` (or `formation-follow-tight`) to
+assign persistent slots relative to your position and facing. Group selection
+works the same way as for stationary formations; issue a normal movement
+order to release the slots.
+
 ## Factions, diplomacy and treaties
 
 Use the stock server command `/recruits-faction` in place of the Java mod's

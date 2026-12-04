@@ -330,14 +330,27 @@ fn formation_position(owner: [f64; 3], uuid: [u8; 16], group: Option<[u8; 16]>) 
 }
 
 fn owner_position(world: World<'_>, owner: [u8; 16]) -> Option<[f64; 3]> {
+    owner_pose(world, owner).map(|(position, _)| position)
+}
+
+fn owner_pose(world: World<'_>, owner: [u8; 16]) -> Option<([f64; 3], f32)> {
     let mobs = MOBS.get()?;
     let entities = ENTITIES.get()?;
     entities.with_entity(world, mobs.by_uuid(world, &owner)?, |e| {
         if e.flags() & ENTITY_ALIVE == 0 || mobs.game_mode(e) == Some(3) {
             return None;
         }
-        e.view().map(|view| view.position)
+        e.view().map(|view| (view.position, view.yaw))
     })?
+}
+
+fn moving_formation_slot(center: [f64; 3], yaw: f32, [x, z]: [f64; 2]) -> [f64; 3] {
+    let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+    [
+        center[0] + cos * x - sin * z,
+        center[1],
+        center[2] + sin * x + cos * z,
+    ]
 }
 
 fn may_target_owner(
@@ -968,9 +981,57 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
     {
         return false;
     }
-    let Some(owner_pos) = owner_position(world, owner) else {
+    let Some((owner_pos, yaw)) = owner_pose(world, owner) else {
         return false;
     };
+    if let Some(offset) = state.formation {
+        let mut target = moving_formation_slot(owner_pos, yaw, offset);
+        let pos = Pos {
+            x: target[0].floor() as i32,
+            y: target[1].floor() as i32,
+            z: target[2].floor() as i32,
+        };
+        let clear = |feet: Pos| {
+            (0..3).all(|dy| {
+                world
+                    .collision_shape(Pos {
+                        y: feet.y + dy,
+                        ..feet
+                    })
+                    .is_some_and(|shape| shape.is_empty())
+            })
+        };
+        let y = if clear(pos) {
+            pos.y
+        } else {
+            let Some(y) =
+                world.surface_height(pos.x, pos.z, moddedmc_api::abi::heightmap::WORLD_SURFACE)
+            else {
+                return false;
+            };
+            if !clear(Pos { y, ..pos }) {
+                return false;
+            }
+            y
+        };
+        target[1] = f64::from(y);
+        let Some(view) = mob.view() else {
+            return false;
+        };
+        let needs_move = distance_squared(view.position, target) > HOLD_DISTANCE_SQUARED;
+        return match phase {
+            goal_phase::CAN_START | goal_phase::CONTINUE => needs_move,
+            goal_phase::START | goal_phase::TICK => {
+                if needs_move
+                    && follow_retry_due(mob.id(), tick_count(), phase == goal_phase::START)
+                {
+                    let _ = ai.walk_to(mob, target, 1.05);
+                }
+                false
+            }
+            _ => false,
+        };
+    }
     // Follow the owner directly; squad formation offsets are only useful
     // for the separate protect order.
     let target = if state.order == Order::Protect {
@@ -1776,6 +1837,14 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn moving_formation_rotates_with_commander() {
+        let slot = moving_formation_slot([10., 64., 20.], 90., [2., 3.]);
+        assert!((slot[0] - 7.).abs() < 1e-9);
+        assert!((slot[2] - 22.).abs() < 1e-9);
+        assert!((slot[1] - 64.).abs() < 1e-9);
+    }
 
     #[test]
     fn move_retries_are_relative_to_each_goal_start() {

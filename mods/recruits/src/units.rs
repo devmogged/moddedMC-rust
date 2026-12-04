@@ -250,6 +250,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             };
                             recruit.order = Order::Hold;
                             recruit.route = None;
+                            recruit.formation = None;
                             recruit.anchor = anchor;
                         }
                         if let Some(order) = order {
@@ -1050,6 +1051,7 @@ pub(crate) fn banner_color(id: &str) -> Option<u8> {
 // AbstractRecruitEntity.java:1005-1012 converts state 4 to 3, so hold-here can refresh.
 fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f64; 3]) {
     recruit.route = None;
+    recruit.formation = None;
     if order == recruit.order && order != Order::HoldHere {
         return;
     }
@@ -1067,6 +1069,7 @@ fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f
 // assigning a new hold post also cancels the previous move destination.
 fn set_hold_post(recruit: &mut Recruit, anchor: [f64; 3]) {
     recruit.route = None;
+    recruit.formation = None;
     recruit.order = Order::Hold;
     recruit.anchor = anchor;
     recruit.move_target = None;
@@ -1382,6 +1385,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         }
         if id == "minecraft:compass" {
             state.route = None;
+            state.formation = None;
             state.order = Order::Return;
             state.move_target = None;
             if !write_state(mob, &state) {
@@ -1394,6 +1398,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             && let Some(at) = player.view().map(|view| view.position)
         {
             state.route = None;
+            state.formation = None;
             state.anchor = at;
             state.order = Order::HoldHere;
             state.move_target = None;
@@ -1652,6 +1657,7 @@ pub fn formation_command(
     name: &str,
     color: Option<&str>,
     tight: bool,
+    follow: bool,
 ) -> i32 {
     let (Some(player), Some(formation)) = (command.player, Formation::parse(name)) else {
         command.reply("Formation orders require an online player and a named layout");
@@ -1705,16 +1711,42 @@ pub fn formation_command(
                     members.push((uuid, id));
                 }
             }
-            // shortcut: stable UUID ordering instead of the upstream remembered slot index,
-            // until formation membership and slot state are persisted.
+            // Stable UUID ordering assigns one persisted slot per selected recruit.
             members.sort_unstable();
             let count = members.len();
             let mut updated = 0;
-            for ((_, id), slot) in members
-                .into_iter()
-                .zip(formation.slots(center, view.yaw, count, tight))
-            {
+            for ((_, id), slot) in members.into_iter().zip(formation.slots(
+                if follow { [0.; 3] } else { center },
+                if follow { 0. } else { view.yaw },
+                count,
+                tight,
+            )) {
                 if !slot.iter().all(|n| n.is_finite() && n.abs() < 30_000_000.0) {
+                    continue;
+                }
+                if follow {
+                    if entities
+                        .with_entity(world, id, |mob| {
+                            let Some(mut state) = read_state(mob) else {
+                                return false;
+                            };
+                            if state.owner != Some(owner) || crate::special::delivering(&state) {
+                                return false;
+                            }
+                            state.route = None;
+                            state.move_target = None;
+                            state.order = Order::Follow;
+                            state.formation = Some([slot[0], slot[2]]);
+                            if !write_state(mob, &state) {
+                                return false;
+                            }
+                            clear_movement_target(world, mob);
+                            true
+                        })
+                        .unwrap_or(false)
+                    {
+                        updated += 1;
+                    }
                     continue;
                 }
                 // FormationUtils.java:681-694 checks three air blocks, then surface height.

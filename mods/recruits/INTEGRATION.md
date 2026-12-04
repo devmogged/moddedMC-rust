@@ -128,9 +128,14 @@ cost is 64 and its initial equipment follows the shieldman table.
   The parallel `formation-tight <layout>` command (including group selection)
   halves the layout's spacing before block alignment and surface resolution
   (CommandEvents.java:207–234; FormationUtils.java:41–55,129–132,204–209,
-  274–285,337–355,425–431,504–509). Saved formation centers, persistent
-  formation membership, mounted spacing and integration with other
-  movement/facing orders remain gaps.
+  274–285,337–355,425–431,504–509). The `formation-follow` and
+  `formation-follow-tight` commands assign persistent local offsets and
+  resolve them against the owner's live position and yaw, using loaded
+  collision-free columns and the existing follow navigation goal
+  (MessageFormationFollowMovement, MessageSaveFormationFollowMovement).
+  Membership is selected at command time; ordinary movement releases the slot.
+  Saved stationary formation centers, mounted spacing and integration with
+  other movement/facing orders remain gaps.
   Formation-specific hold offsets and native retaliation-memory clearing are
   not implemented by these commands.
   `/recruits move` and `/recruits group <color> move` select the first

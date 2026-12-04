@@ -491,6 +491,7 @@ fn assign(
                 None => None,
             };
             state.move_target = None;
+            state.formation = None;
             state.order = if state.route.is_some() {
                 Order::Wander
             } else {
