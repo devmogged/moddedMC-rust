@@ -1057,6 +1057,7 @@ enum Destination {
     AnvilTake,
     CraftTake,
     CraftRefill,
+    CraftNext,
     SmithTake,
     StoneSelect(usize),
     StoneTake,
@@ -2439,7 +2440,7 @@ fn open(
                         .remove(&root_id);
                     Ok((context.bag, context.tier, context.page, None, true))
                 }
-                Destination::CraftTake | Destination::CraftRefill => {
+                Destination::CraftTake | Destination::CraftRefill | Destination::CraftNext => {
                     let index = processing::craft_index(context.page)
                         .filter(|_| context.parent.is_none() && context.link.is_none())
                         .ok_or("Crafting menu is no longer active.")?;
@@ -2450,7 +2451,10 @@ fn open(
                             let view =
                                 views.get(&root_id).filter(|view| view.context == context)?;
                             let expected = view.selector.as_ref()?.first()?.clone();
-                            let preview = if matches!(destination, Destination::CraftTake) {
+                            let preview = if matches!(
+                                destination,
+                                Destination::CraftTake | Destination::CraftNext
+                            ) {
                                 Some(view.choices.as_ref()?.first()?.clone())
                             } else {
                                 None
@@ -2462,7 +2466,14 @@ fn open(
                         .bags
                         .get_mut(&context.bag)
                         .ok_or("Backpack is missing.")?;
-                    processing::execute_grid(world, bag, index, &expected, preview.as_ref())?;
+                    processing::execute_grid(
+                        world,
+                        bag,
+                        index,
+                        &expected,
+                        preview.as_ref(),
+                        matches!(destination, Destination::CraftNext),
+                    )?;
                     ACTIVE
                         .lock()
                         .map_err(|_| "Backpack menu is unavailable.")?
@@ -2665,7 +2676,11 @@ fn open(
     let anvil_preview = anvil_state.as_ref().and_then(|state| state.preview(player));
     let craft_state = craft_slot
         .and_then(|index| processing::CraftGrid::decode(bag.upgrades.get(index)?.as_deref()?));
-    let craft_preview = craft_state.as_ref().and_then(|state| state.preview(world));
+    let craft_choices = craft_state.as_ref().and_then(|state| state.previews(world));
+    let craft_preview = craft_state.as_ref().and_then(|state| {
+        let choices = craft_choices.as_ref()?;
+        choices.get(state.selected_index(choices)).cloned()
+    });
     let smith_state = smith_slot
         .and_then(|index| processing::Smithing::decode(bag.upgrades.get(index)?.as_deref()?));
     let smith_preview = smith_state.as_ref().and_then(|state| state.preview(world));
@@ -3372,6 +3387,16 @@ fn open(
             slot: 13,
             tag: processing::CRAFT_TAKE,
         });
+        if craft_choices
+            .as_ref()
+            .is_some_and(|choices| choices.len() > 1)
+        {
+            stacks[15] = processing::icon("minecraft:arrow", "Next crafting result");
+            controls.push(Control {
+                slot: 15,
+                tag: processing::CRAFT_NEXT,
+            });
+        }
     }
     if smith_slot.is_some() {
         for (slot, label) in [(9, "Template"), (10, "Base"), (11, "Addition")] {
@@ -4010,6 +4035,7 @@ fn action(event: Action<'_>) {
         match event.tag {
             processing::CRAFT_TAKE => Destination::CraftTake,
             processing::CRAFT_REFILL => Destination::CraftRefill,
+            processing::CRAFT_NEXT => Destination::CraftNext,
             tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
             _ => return,
         }

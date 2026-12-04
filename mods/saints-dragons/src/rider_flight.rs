@@ -545,8 +545,10 @@ pub(crate) fn motion(
         // DragonFallRecovery.canRecoverTakeoffFromFall and
         // RideableFlyingDragon.applyRiderVerticalInput: held ascend can
         // recover a dry fall without the standard ground takeoff clearance.
-        if kind == crate::CINDERVANE
-            && input.up
+        if matches!(
+            kind,
+            crate::CINDERVANE | "saintsdragons:raevyx" | "saintsdragons:ignivorus"
+        ) && input.up
             && !input.grounded
             && !input.wet
             && recovery_fall_distance.is_some_and(|distance| distance >= 1.0 || current[1] <= -0.08)
@@ -1453,9 +1455,7 @@ mod tests {
     }
 
     #[test]
-    fn cindervane_held_ascend_recovers_dry_fall_without_ground_clearance() {
-        let kind = crate::CINDERVANE;
-        let id = -19601;
+    fn held_ascend_recovers_dry_fall_without_ground_clearance() {
         let input = |grounded, up, wet| Input {
             strafe: 0.0,
             forward: 0.0,
@@ -1475,64 +1475,92 @@ mod tests {
             key_pitch: false,
             flight_speed: None,
         };
-        for (fall_distance, descent) in [(0.0, -0.08), (1.0, -0.01)] {
-            assert!(motion(kind, id, 1, 1, [0.0; 3], input(true, true, false)).is_none());
-            assert!(motion(kind, id, 1, 2, [0.0, -0.07, 0.0], input(false, true, false)).is_none());
-            let recovered = super::motion(
-                kind,
-                id,
-                1,
-                3,
-                [0.0, descent, 0.0],
-                input(false, true, false),
-                Some(fall_distance),
-            )
-            .unwrap();
-            assert!(recovered[1] >= 0.11 - 1e-9);
-            assert!(airborne(id, 3));
-            assert_eq!(visual_clip(id, 3), Some("takeoff"));
-            for tick in 4..23 {
+        for (kind, id) in [
+            (crate::CINDERVANE, -19601),
+            ("saintsdragons:raevyx", -19602),
+            ("saintsdragons:ignivorus", -19691),
+        ] {
+            for (fall_distance, descent) in [(0.0, -0.08), (1.0, -0.01)] {
+                assert!(motion(kind, id, 1, 1, [0.0; 3], input(true, true, false)).is_none());
+                assert!(
+                    super::motion(
+                        kind,
+                        id,
+                        1,
+                        2,
+                        [0.0, -0.07, 0.0],
+                        input(false, true, false),
+                        Some(0.0)
+                    )
+                    .is_none()
+                );
+                let recovered = super::motion(
+                    kind,
+                    id,
+                    1,
+                    3,
+                    [0.0, descent, 0.0],
+                    input(false, true, false),
+                    Some(fall_distance),
+                )
+                .unwrap();
+                assert!(recovered[1] >= 0.11 - 1e-9);
+                assert!(airborne(id, 3));
+                assert_eq!(visual_clip(id, 3), Some("takeoff"));
+                for tick in 4..23 {
+                    let v = motion(
+                        kind,
+                        id,
+                        1,
+                        tick,
+                        [0.0, -0.2, 0.0],
+                        input(false, false, false),
+                    )
+                    .unwrap();
+                    assert!((v[1] - 0.11).abs() < 1e-9);
+                    assert_eq!(visual_clip(id, tick), Some("takeoff"));
+                }
                 let v = motion(
                     kind,
                     id,
                     1,
-                    tick,
+                    23,
                     [0.0, -0.2, 0.0],
                     input(false, false, false),
                 )
                 .unwrap();
-                assert!((v[1] - 0.11).abs() < 1e-9);
-                assert_eq!(visual_clip(id, tick), Some("takeoff"));
+                assert!(v[1] < 0.11 - 1e-9);
+                assert_ne!(visual_clip(id, 23), Some("takeoff"));
+                forget(id);
             }
-            let v = motion(
-                kind,
-                id,
-                1,
-                23,
-                [0.0, -0.2, 0.0],
-                input(false, false, false),
-            )
-            .unwrap();
-            assert!(v[1] < 0.11 - 1e-9);
-            assert_ne!(visual_clip(id, 23), Some("takeoff"));
+            assert!(motion(kind, id, 1, 1, [0.0; 3], input(true, false, false)).is_none());
+            assert!(
+                super::motion(
+                    kind,
+                    id,
+                    1,
+                    2,
+                    [0.0, -0.2, 0.0],
+                    input(false, true, false),
+                    None
+                )
+                .is_none()
+            );
+            assert!(
+                super::motion(
+                    kind,
+                    id,
+                    1,
+                    3,
+                    [0.0, -0.2, 0.0],
+                    input(false, true, true),
+                    Some(1.0)
+                )
+                .is_some()
+            );
+            assert!(!airborne(id, 3));
             forget(id);
         }
-        assert!(motion(kind, id, 1, 1, [0.0; 3], input(true, false, false)).is_none());
-        assert!(
-            super::motion(
-                kind,
-                id,
-                1,
-                2,
-                [0.0, -0.2, 0.0],
-                input(false, true, false),
-                None
-            )
-            .is_none()
-        );
-        assert!(motion(kind, id, 1, 3, [0.0, -0.2, 0.0], input(false, true, true)).is_some());
-        assert!(!airborne(id, 3));
-        forget(id);
     }
 
     #[test]

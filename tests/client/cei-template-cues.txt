@@ -1,0 +1,58 @@
+# A stock client hears the release ghost-template feedback without consumption.
+seed 20261126
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 40 wait_ticks {"ticks":40}
+cmd gamemode survival TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:stick
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+client assert_sound {"id":"create:deny","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+cmd data get block 0 149 0 EnchantingTemplate
+expect Found no elements matching
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_pickaxe
+client-step 8 use {"ticks":1}
+client assert_sound {"id":"minecraft:entity.item_frame.add_item","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+cmd data get block 0 149 0 EnchantingTemplate.id
+expect minecraft:diamond_pickaxe
+cmd clear TestClient minecraft:diamond_pickaxe 0
+expect Found 1 matching item
+cmd clear TestClient
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Blaze Enchanter"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screenshot {"name":"cei-clear-template-focus"}
+client-step 8 screen_key {"key":"enter"}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+client assert_sound {"id":"minecraft:entity.item_frame.remove_item","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+cmd data get block 0 149 0 EnchantingTemplate
+expect Found no elements matching
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get block 0 149 0 EnchantingTemplate
+expect Found no elements matching
+stop

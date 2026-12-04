@@ -41,6 +41,36 @@ fn velocity(rng: &mut LegacyRandom) -> [f64; 3] {
     v
 }
 
+pub(super) fn template_changed(world: World<'_>, pos: Pos, removed: bool) {
+    if let Some(&effects) = EFFECTS.get() {
+        effects.play_sound(
+            world,
+            [pos.x, pos.y, pos.z].map(|n| f64::from(n) + 0.5),
+            if removed {
+                "minecraft:entity.item_frame.remove_item"
+            } else {
+                "minecraft:entity.item_frame.add_item"
+            },
+            SOUND_BLOCKS,
+            0.25,
+            0.1,
+        );
+    }
+}
+
+pub(super) fn template_denied(world: World<'_>, player_pos: [f64; 3]) {
+    if let Some(&effects) = EFFECTS.get() {
+        effects.play_sound(
+            world,
+            player_pos.map(|n| n.floor() + 0.5),
+            "create:deny",
+            SOUND_BLOCKS,
+            1.,
+            1.,
+        );
+    }
+}
+
 pub(super) fn completed(world: World<'_>, pos: Pos, machine: Machine) {
     let Some(&effects) = EFFECTS.get() else {
         return;
