@@ -11,7 +11,7 @@ pub fn is_choice_page(page: u8) -> bool {
     matches!(page, CRAFT_CHOICES | STONE_CHOICES)
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Choice {
     pub result: Vec<u8>,
     id: Option<String>,
@@ -129,6 +129,7 @@ pub const CRAFT_FIRST_PAGE: u8 = 89;
 pub const CRAFT_OPEN: u64 = 440;
 pub const CRAFT_TAKE: u64 = 447;
 pub const CRAFT_REFILL: u64 = 448;
+pub const CRAFT_NEXT: u64 = 449;
 pub const GRID_SLOTS: [usize; 9] = [0, 1, 2, 9, 10, 11, 18, 19, 20];
 const CRAFT_DATA: &str = "sophisticatedbackpacks:crafting";
 
@@ -143,6 +144,8 @@ pub struct CraftGrid {
     pub slots: [Stack; 9],
     #[serde(default)]
     pub refill: bool,
+    #[serde(default)]
+    selected: Option<Choice>,
 }
 
 impl CraftGrid {
@@ -197,7 +200,7 @@ impl CraftGrid {
         true
     }
 
-    pub fn preview(&self, world: World<'_>) -> Option<Choice> {
+    pub(super) fn previews(&self, world: World<'_>) -> Option<Vec<Choice>> {
         let grid = self
             .slots
             .iter()
@@ -206,17 +209,50 @@ impl CraftGrid {
                 None => Some(Vec::new()),
             })
             .collect::<Option<Vec<_>>>()?;
-        let recipe = crafting::require()
+        let recipes = crafting::require()
             .ok()?
             .enumerate_recipes(world, 3, 3, &grid, 45)?
             .matches
             .into_iter()
-            .find(ordinary_recipe)?;
-        Some(Choice {
-            result: recipe.result,
-            id: recipe.id,
-            serializer: recipe.serializer,
-        })
+            .filter(ordinary_recipe);
+        Some(
+            recipes
+                .map(|recipe| Choice {
+                    result: recipe.result,
+                    id: recipe.id,
+                    serializer: recipe.serializer,
+                })
+                .collect(),
+        )
+    }
+
+    pub(super) fn selected_index(&self, choices: &[Choice]) -> usize {
+        self.selected
+            .as_ref()
+            .and_then(|selected| {
+                choices.iter().position(|choice| {
+                    if selected.id.is_some() {
+                        selected.id == choice.id
+                    } else {
+                        choice.id.is_none()
+                            && selected.serializer == choice.serializer
+                            && same_stack(
+                                &Some(selected.result.clone()),
+                                &Some(choice.result.clone()),
+                            )
+                    }
+                })
+            })
+            .unwrap_or(0)
+    }
+
+    fn select_next(&mut self, choices: &[Choice]) -> bool {
+        if choices.len() < 2 {
+            return false;
+        }
+        let index = self.selected_index(choices);
+        self.selected = Some(choices[(index + 1) % choices.len()].clone());
+        true
     }
 
     fn apply(
@@ -272,6 +308,7 @@ pub fn execute_grid(
     index: usize,
     expected: &Stack,
     preview: Option<&Choice>,
+    cycle: bool,
 ) -> Result<(), &'static str> {
     let raw = bag
         .upgrades
@@ -289,23 +326,39 @@ pub fn execute_grid(
         );
         return Ok(());
     };
-    // shortcut: player and nested inventory refill needs a cross-inventory transaction.
-    // Infinity storage needs seed-aware output routing.
-    if state.refill && bag.infinity() != 0 {
-        return Err("Disable crafting refill when using infinity storage.");
-    }
-    let current = state.preview(world).ok_or("No matching crafting recipe.")?;
+    let choices = state
+        .previews(world)
+        .ok_or("No matching crafting recipe.")?;
+    let current = choices
+        .get(state.selected_index(&choices))
+        .ok_or("No matching crafting recipe.")?;
     if current.id != preview.id
         || current.serializer != preview.serializer
         || !same_stack(&Some(current.result.clone()), &Some(preview.result.clone()))
     {
         return Err("Crafting result changed. Reopen the backpack.");
     }
+    if cycle {
+        if !state.select_next(&choices) {
+            return Err("No alternate crafting result.");
+        }
+        bag.upgrades[index] = Some(
+            state
+                .encode(raw)
+                .ok_or("Crafting upgrade could not be saved.")?,
+        );
+        return Ok(());
+    }
+    // shortcut: player and nested inventory refill needs a cross-inventory transaction.
+    // Infinity storage needs seed-aware output routing.
+    if state.refill && bag.infinity() != 0 {
+        return Err("Disable crafting refill when using infinity storage.");
+    }
     let craft = crafting::require().map_err(|_| "Native recipe service unavailable.")?;
     let stacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
     let (next, items) = state
         .apply(
-            &current,
+            current,
             &bag.items,
             |raw| craft.remainder(raw),
             |raw| stacks.info(raw).map(|i| i.max_count),
@@ -2563,6 +2616,46 @@ mod tests {
             grid.apply(&choice, &full, remainder, |_| Some(64))
                 .is_none()
         );
+    }
+    #[test]
+    fn crafting_selection_survives_recipe_order_changes_and_falls_back() {
+        let upgrade = stack("sophisticatedbackpacks:crafting_upgrade", 1);
+        let mut grid = CraftGrid::decode(&upgrade).unwrap();
+        grid.slots[0] = Some(stack("minecraft:oak_planks", 1));
+        let first = Choice {
+            result: stack("minecraft:stick", 1),
+            id: Some("test:first".into()),
+            serializer: "minecraft:crafting_shapeless".into(),
+        };
+        let second = Choice {
+            result: stack("minecraft:oak_button", 1),
+            id: Some("test:second".into()),
+            serializer: "minecraft:crafting_shapeless".into(),
+        };
+        let choices = [first.clone(), second.clone()];
+        assert_eq!(grid.selected_index(&choices), 0);
+        assert!(grid.select_next(&choices));
+        let mut grid = CraftGrid::decode(&grid.encode(&upgrade).unwrap()).unwrap();
+        assert_eq!(grid.selected_index(&choices), 1);
+        assert_eq!(grid.selected_index(&[second.clone(), first.clone()]), 0);
+        let (next, items) = grid
+            .apply(
+                &choices[grid.selected_index(&choices)],
+                &[None],
+                |_| None,
+                |_| Some(64),
+            )
+            .unwrap();
+        assert!(next.slots[0].is_none());
+        // NBT field order is not stable across re-encoding; compare decoded fields.
+        assert_eq!(
+            items[0].as_deref().and_then(crate::stack_fields),
+            crate::stack_fields(&second.result)
+        );
+        assert_eq!(grid.selected_index(std::slice::from_ref(&first)), 0);
+        assert!(!grid.select_next(&[first]));
+        assert!(grid.select_next(&choices));
+        assert_eq!(grid.selected_index(&choices), 0);
     }
     #[test]
     fn smithing_inputs_persist_and_result_consumes_one_of_each_atomically() {
