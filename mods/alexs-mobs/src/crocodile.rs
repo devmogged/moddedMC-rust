@@ -2,7 +2,7 @@
 use super::{pack2::CROCODILE, random};
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    content::{self, World},
+    content::{self, Difficulty, World},
     entities::{self, Entity},
     interaction::{UseMob, UseResult},
     mob_ai,
@@ -88,6 +88,9 @@ fn death_roll_damage(animation_tick: u32) -> bool {
 }
 fn stop_basking(timer: i32, has_target: bool, swim_timer: i32) -> bool {
     timer <= 0 || has_target || swim_timer < -1000
+}
+fn difficulty_allows_target(difficulty: Option<Difficulty>, player: bool) -> bool {
+    !player || difficulty != Some(Difficulty::Peaceful)
 }
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter()
@@ -270,10 +273,14 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let in_water = wet(mob);
     let at = pos(view.position);
     let adult = mobs.age(mob).is_some_and(|a| a >= 0);
+    let difficulty = world.difficulty();
     let mut target = ai.target(mob).filter(|&id| {
         adult
             && api
-                .with_entity(world, id, |e| valid(mobs, mob, e))
+                .with_entity(world, id, |e| {
+                    valid(mobs, mob, e)
+                        && difficulty_allows_target(difficulty, e.type_id() == "minecraft:player")
+                })
                 .unwrap_or(false)
     });
     if mobs.is_in_love(mob) == Some(true) || s.egg {
@@ -284,10 +291,17 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             .filter(|&(_, t)| mob.age().is_some_and(|age| age.saturating_sub(t) < 100))
             .map(|(id, _)| id)
             .filter(|&id| {
-                api.with_entity(world, id, |e| valid(mobs, mob, e))
-                    .unwrap_or(false)
+                api.with_entity(world, id, |e| {
+                    valid(mobs, mob, e)
+                        && difficulty_allows_target(difficulty, e.type_id() == "minecraft:player")
+                })
+                .unwrap_or(false)
             });
-        if target.is_none() && random(80) == 0 && mobs.pet_owner(mob).is_none() {
+        if target.is_none()
+            && difficulty_allows_target(difficulty, true)
+            && random(80) == 0
+            && mobs.pet_owner(mob).is_none()
+        {
             target = nearest(world, mob, 15., |e| {
                 e.type_id() == "minecraft:player" && valid(mobs, mob, e)
             })
@@ -300,6 +314,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         {
             target = nearest(world, mob, 15., |e| {
                 valid(mobs, mob, e)
+                    && difficulty_allows_target(difficulty, e.type_id() == "minecraft:player")
                     && tags.contains(
                         "entity_type",
                         "alexsmobs:crocodile_targets",
@@ -431,6 +446,9 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                             mobs.set_age(partner, 6000);
                             mobs.set_age(mob, 6000);
                             s.egg = true;
+                            if mobs.boolean_gamerule(world, "minecraft:do_mob_loot") == Some(true) {
+                                mobs.award_experience(world, view.position, 1 + random(7) as u32);
+                            }
                         }
                     });
                     s.courtship = 0;
@@ -478,6 +496,12 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn peaceful_blocks_player_attacks_but_not_animal_targets() {
+        assert!(!difficulty_allows_target(Some(Difficulty::Peaceful), true));
+        assert!(difficulty_allows_target(Some(Difficulty::Peaceful), false));
+        assert!(difficulty_allows_target(Some(Difficulty::Normal), true));
+    }
     #[test]
     fn roll_hits_at_source_intervals() {
         let hits: Vec<_> = (0..=40).filter(|&tick| death_roll_damage(tick)).collect();

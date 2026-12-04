@@ -161,6 +161,12 @@ fn touch_breath(s: &mut Saved, time: i64, _poison: bool) {
     s.poison_depleted = s.depleted;
 }
 
+// VolitansBreathAbility resets the mode on both normal completion and interruption.
+fn finish_breath_state(s: &mut Saved, time: i64) {
+    s.breath_poison = false;
+    touch_breath(s, time, false);
+}
+
 fn breath_available(s: &Saved, time: i64, _poison_allowed: bool) -> f32 {
     energy(s, time, false)
 }
@@ -238,6 +244,11 @@ fn drain_breath(s: &mut Saved, drain: f32, _poison: bool) -> bool {
 
 fn breath_drain() -> f32 {
     crate::dragon_config::extra("volitans", "breath_drain_per_tick", 1.0 / 240.0) as f32
+}
+
+// VolitansBreathAbility throttles emission by the dragon's own tick count.
+fn breath_emission_due(entity_age: Option<i32>, world_tick: u64) -> bool {
+    entity_age.map_or_else(|| world_tick.is_multiple_of(2), |age| age & 1 == 0)
 }
 
 fn bite_push(v: EntityView, motion: [f64; 3]) -> [f64; 3] {
@@ -1992,7 +2003,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     if tick_count().saturating_sub(action.start) < BREATH_STARTUP {
                         refresh_breath(&mut s, time, action.poison);
                     }
-                    touch_breath(&mut s, time, action.poison);
+                    finish_breath_state(&mut s, time);
                     s.ready[Attack::Breath as usize] = time + 40 + crate::ai::random(21) as i64;
                     save(mob, &s);
                     sound(world, mob, "breath_end", 2.0);
@@ -2404,7 +2415,7 @@ fn run_action(
                     if age < BREATH_STARTUP {
                         refresh_breath(&mut s, now(world), a.poison);
                     }
-                    touch_breath(&mut s, now(world), a.poison);
+                    finish_breath_state(&mut s, now(world));
                     save(mob, &s);
                     rt.breath_end_until = tick_count() + 14;
                     sound(world, mob, "breath_end", 2.0);
@@ -2422,7 +2433,7 @@ fn run_action(
                     if age < BREATH_STARTUP {
                         refresh_breath(&mut s, now(world), a.poison);
                     }
-                    touch_breath(&mut s, now(world), a.poison);
+                    finish_breath_state(&mut s, now(world));
                     save(mob, &s);
                     rt.breath_end_until = tick_count() + 14;
                     sound(world, mob, "breath_end", 2.0);
@@ -2461,7 +2472,7 @@ fn run_action(
                         learning::Outcome::ResponseOnly
                     };
                     s.ready[a.kind as usize] = time + 40 + crate::ai::random(21) as i64;
-                    touch_breath(&mut s, time, a.poison);
+                    finish_breath_state(&mut s, time);
                     save(mob, &s);
                     rt.breath_end_until = tick_count() + 14;
                     sound(world, mob, "breath_end", 2.0);
@@ -2471,7 +2482,7 @@ fn run_action(
                 save(mob, &s);
                 if let Some(center) = aim {
                     a.learning_firing += 1;
-                    if !tick_count().is_multiple_of(2) {
+                    if !breath_emission_due(mob.age(), tick_count()) {
                         return true;
                     }
                     rt.shots.push(Shot {
@@ -3064,7 +3075,7 @@ fn finish_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime) {
             if tick_count().saturating_sub(a.start) < 17 {
                 refresh_breath(&mut s, now(world), a.poison);
             }
-            touch_breath(&mut s, now(world), a.poison);
+            finish_breath_state(&mut s, now(world));
             rt.breath_end_until = tick_count() + 14;
             sound(world, mob, "breath_end", 2.0);
         }
@@ -3466,7 +3477,7 @@ fn run_rider_action(
                 if !can_continue {
                     return false;
                 }
-                if tick_count().is_multiple_of(2) {
+                if breath_emission_due(mob.age(), tick_count()) {
                     let direction = look_dir(look.yaw, look.pitch);
                     rt.shots.push(Shot {
                         kind: if a.poison {
@@ -3493,6 +3504,10 @@ fn run_rider_action(
             }
             if age < 25 {
                 motion(mob, [v.motion[0] * 0.78, 0.0, v.motion[2] * 0.78]);
+            } else if age == 25 {
+                // ACTIVE entry sets the initial speed; impact and acceleration
+                // begin on the next ability tick (VolitansUltimateAbility).
+                motion(mob, slam_motion(v.motion, age));
             } else if age >= 12025 {
                 a.exit = Some((tick_count(), false));
             } else if v.on_ground {
@@ -3824,7 +3839,7 @@ fn slam_motion(current: [f64; 3], age: u64) -> [f64; 3] {
     let damping = if age == 25 { 0.78 } else { 1.0 };
     [
         current[0] * damping,
-        -2.5 - 0.15 * (age.saturating_sub(25) + 1) as f64,
+        -2.5 - 0.15 * age.saturating_sub(25) as f64,
         current[2] * damping,
     ]
 }
@@ -4896,8 +4911,9 @@ mod tests {
 
     #[test]
     fn slam_accelerates_and_uses_three_distinct_spine_waves() {
-        assert_eq!(slam_motion([1.0, 0.0, 1.0], 25), [0.78, -2.65, 0.78]);
-        assert_eq!(slam_motion([1.0, 0.0, 1.0], 26), [1.0, -2.8, 1.0]);
+        assert_eq!(slam_motion([1.0, 0.0, 1.0], 25), [0.78, -2.5, 0.78]);
+        assert!((slam_motion([1.0, 0.0, 1.0], 26)[1] + 2.65).abs() < 1e-9);
+        assert!((slam_motion([1.0, 0.0, 1.0], 27)[1] + 2.8).abs() < 1e-9);
         assert_eq!(slam_push([0.0; 3]), [0.0, 0.45, 1.0]);
         assert_eq!(slam_push([3.0, 4.0, 0.0]), [0.6, 0.45, 0.0]);
         assert_eq!((0..3).map(|wave| impact_ring(wave).count).sum::<u32>(), 36);
@@ -5036,6 +5052,28 @@ mod tests {
         assert!(!state.depleted);
         assert_eq!(state.energy, 0.2);
         assert_eq!(breath_duration(), 257);
+    }
+    #[test]
+    fn breath_emission_uses_dragon_age_over_world_tick() {
+        assert!(breath_emission_due(Some(12), 101));
+        assert!(!breath_emission_due(Some(13), 100));
+        assert!(breath_emission_due(None, 100));
+        assert!(!breath_emission_due(None, 101));
+    }
+    #[test]
+    fn ending_poison_breath_restores_water_without_refilling_energy() {
+        let mut state = Saved {
+            breath_poison: true,
+            poison_last: true,
+            energy: 0.4,
+            ..Saved::default()
+        };
+        finish_breath_state(&mut state, 42);
+        assert!(!state.breath_poison);
+        assert!(state.poison_last);
+        assert_eq!(state.energy, 0.4);
+        assert_eq!(state.poison_energy, 0.4);
+        assert_eq!(state.energy_tick, 42);
     }
     #[test]
     fn burrow_approach_decisions_match_java_pressure_and_retreat_thresholds() {

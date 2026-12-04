@@ -1608,21 +1608,36 @@ pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
     {
         return Some(if enter { "phase2_enter" } else { "phase2_exit" });
     }
+    if s.attack == Some(Attack::Fireball) {
+        return fireball_animation(&s);
+    }
     s.attack.map(|a| match a {
         Attack::Breath if s.age < 9 => "fire_breath_start",
-        Attack::Fireball if s.releasing => match charge_multiplier(s.charge) {
-            2.0 => "fireball_level3_shoot",
-            1.5 => "fireball_level2_shoot",
-            _ => "fireball_level1_shoot",
-        },
         Attack::Skyfall if s.skyfall_air => "skyfall_air",
         Attack::Skyfall if s.skyfall_offset != 0 => "skyfall_phase2",
-        Attack::Fireball if s.age >= 50 => "fireball_level3_charge",
-        Attack::Fireball if s.age >= 25 => "fireball_level2_charge",
         Attack::Wing if !s.wing_right => "wing_swipe_left",
         Attack::Stomp if !s.right => "stomp_left",
         _ => a.clip(),
     })
+}
+
+// IgnivorusFireballAbility displays the charge only from tick three.
+// The shot keeps the charge level captured at release.
+fn fireball_animation(s: &State) -> Option<&'static str> {
+    if s.releasing {
+        Some(match charge_multiplier(s.charge) {
+            2.0 => "fireball_level3_shoot",
+            1.5 => "fireball_level2_shoot",
+            _ => "fireball_level1_shoot",
+        })
+    } else {
+        match s.age.min(s.charge) {
+            0..=2 => None,
+            3..=24 => Some("fireball_level1_charge"),
+            25..=49 => Some("fireball_level2_charge"),
+            _ => Some("fireball_level3_charge"),
+        }
+    }
 }
 
 /// IgnivorusCollisionState.selectBase, independent of the current action.
@@ -1638,27 +1653,7 @@ pub(crate) fn collision_clips(
     // Collision triggers follow the ability section, not the companion's single
     // display clip. AI chooses its intended charge duration at attack start.
     let action = if s.attack == Some(Attack::Fireball) {
-        let releasing = s.releasing;
-        let charge = if releasing {
-            s.charge
-        } else {
-            s.age.min(s.charge)
-        };
-        if releasing {
-            Some(match charge_multiplier(charge) {
-                2.0 => "fireball_level3_shoot",
-                1.5 => "fireball_level2_shoot",
-                _ => "fireball_level1_shoot",
-            })
-        } else if charge < 3 {
-            None
-        } else {
-            Some(match charge_multiplier(charge) {
-                2.0 => "fireball_level3_charge",
-                1.5 => "fireball_level2_charge",
-                _ => "fireball_level1_charge",
-            })
-        }
+        fireball_animation(&s)
     } else if s.attack == Some(Attack::Leap) {
         s.leap.impact.then_some("leap_impact")
     } else {
@@ -2034,6 +2029,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     gap,
                     speed,
                     expectation,
+                    false,
                 );
                 ai.stop(mob);
             }
@@ -2055,6 +2051,7 @@ fn begin_ai_attack(
     gap: f64,
     speed: f64,
     expectation: learning::Expectation,
+    aerial: bool,
 ) {
     s.previous = s.last;
     s.last = Some(attack);
@@ -2124,7 +2121,7 @@ fn begin_ai_attack(
         s.charge = 25 + crate::ai::random(21) as i32;
     }
     if attack == Attack::Skyfall {
-        skyfall::begin(world, mob, s, view);
+        skyfall::begin(world, mob, s, view, aerial);
     }
     let cue = match attack {
         Attack::Breath => "fire_breath_start",
@@ -2788,7 +2785,13 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
     }
     s.hit.clear();
     if a == Attack::Skyfall {
-        skyfall::begin(world, mob, s, v);
+        skyfall::begin(
+            world,
+            mob,
+            s,
+            v,
+            crate::rider_flight::airborne(mob.id(), tick_count()),
+        );
     }
     let cue = match a {
         Attack::Breath => "fire_breath_start",
@@ -3193,7 +3196,9 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
             finish_rider(world, mob, s);
             return true;
         }
-        if matches!(a, Attack::Breath | Attack::Fireball) && wet(world, mob) {
+        if (matches!(a, Attack::Breath | Attack::Fireball) && wet(world, mob))
+            || (a == Attack::Breath && s.breath_depleted)
+        {
             finish_rider(world, mob, s);
             return true;
         }
@@ -3207,7 +3212,7 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
         }
         s.age += 1;
         tick_attack(world, mob, s, a, v.position, v.yaw);
-        if s.age >= a.duration(s.charge) || (a == Attack::Breath && s.breath_depleted) {
+        if s.age >= a.duration(s.charge) {
             finish_rider(world, mob, s);
         }
     }
@@ -4232,6 +4237,30 @@ mod tests {
         let aim = look_direction(90.0, -30.0);
         assert!((aim[0] + 3.0_f64.sqrt() / 2.0).abs() < 1e-6);
         assert!((aim[1] - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn fireball_animation_waits_for_charge_and_preserves_release_level() {
+        let mut s = State {
+            charge: 95,
+            ..Default::default()
+        };
+        for (age, expected) in [
+            (0, None),
+            (2, None),
+            (3, Some("fireball_level1_charge")),
+            (24, Some("fireball_level1_charge")),
+            (25, Some("fireball_level2_charge")),
+            (49, Some("fireball_level2_charge")),
+            (50, Some("fireball_level3_charge")),
+        ] {
+            s.age = age;
+            assert_eq!(fireball_animation(&s), expected);
+        }
+        s.charge = 24;
+        s.age = 39;
+        s.releasing = true;
+        assert_eq!(fireball_animation(&s), Some("fireball_level1_shoot"));
     }
 
     #[test]

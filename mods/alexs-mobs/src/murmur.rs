@@ -21,6 +21,39 @@ const BIOMES: &str = "#minecraft:is_overworld&!#minecraft:is_ocean&!#forge:is_mu
 const HEIGHT: f64 = 1.45_f32 as f64;
 const KIMONO: &str = "alexsmobs:unsettling_kimono";
 
+fn kimono_target_veto(_: World<'_>, mob: Entity<'_>, candidate: Entity<'_>, _: u32) -> bool {
+    let kind = mobs::require()
+        .ok()
+        .and_then(|m| m.kind(mob))
+        .unwrap_or_else(|| mob.type_id());
+    let Ok(tags) = tags::require() else {
+        return true;
+    };
+    // These registered mod types report MobType.UNDEAD in the release.
+    let undead = matches!(
+        kind,
+        "alexsmobs:bone_serpent"
+            | "alexsmobs:bone_serpent_part"
+            | "alexsmobs:soul_vulture"
+            | "alexsmobs:skelewag"
+            | KIND
+            | HEAD
+    ) || tags.contains("entity_type", "minecraft:undead", kind);
+    if !undead || tags.contains("entity_type", "alexsmobs:ignores_kimono", kind) {
+        return true;
+    }
+    if mob_ai::require().is_ok_and(|ai| {
+        ai.last_hurt_by(mob)
+            .is_some_and(|(id, _)| id == candidate.id())
+    }) {
+        return true;
+    }
+    !moddedmc_api::equipment::require()
+        .ok()
+        .and_then(|equipment| equipment.living_armor(candidate))
+        .is_some_and(|armor| armor[1] == KIMONO)
+}
+
 fn kimono_components() -> fastnbt::Value {
     use fastnbt::Value;
     fn text(value: &str) -> Value {
@@ -648,6 +681,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_presentation()?;
     mobs::require_loot()?.require_select_default()?;
     mob_ai::require_goal_control()?;
+    mob_ai::require_target_veto()?;
+    moddedmc_api::equipment::require()?.require_living_armor()?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
     tags::require()?;
@@ -655,6 +690,9 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 }
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
+    mob_ai::require_target_veto()
+        .map_err(missing)?
+        .register(reg, kimono_target_veto)?;
     let m = mobs::require().map_err(missing)?;
     let ai = mob_ai::require().map_err(missing)?;
     let es = entities::require().map_err(missing)?;

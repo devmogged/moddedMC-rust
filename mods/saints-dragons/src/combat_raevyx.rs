@@ -1174,6 +1174,10 @@ fn rend_speed(age: i32, ridden: bool) -> f64 {
     base * (1.0 - 0.875 * (f64::from(age - 25) / 30.0).clamp(0.0, 1.0))
 }
 
+fn rend_trail_active(age: i32) -> bool {
+    (20..40).contains(&age)
+}
+
 fn rend_bounds(
     min: [f64; 3],
     max: [f64; 3],
@@ -1833,7 +1837,7 @@ fn tick_attack(
             }
             let dir = state.direction;
             let speed = rend_speed(age, state.rider.is_some());
-            if age < 40 {
+            if rend_trail_active(age) {
                 let mut anchors = [state.rend_trail_left, state.rend_trail_right];
                 crate::particles::rend_trail(world, mob, view, dir, speed, &mut anchors);
                 [state.rend_trail_left, state.rend_trail_right] = anchors;
@@ -2121,7 +2125,7 @@ fn tick_attack(
                         return;
                     }
                 }
-                if age % 3 == 0 {
+                if beam_visual_due(age) {
                     crate::vfx::beam(world, mob, from, impact);
                 }
             }
@@ -3235,6 +3239,12 @@ fn beam_origin_uses_released_head_rotation_and_model_offsets() {
     assert!(distance(beam_fallback(turned), expected) < 1e-9);
 }
 
+// The first beam path is established on entry into ACTIVE. Renew the
+// three-tick display lease from that frame rather than the global age modulo.
+fn beam_visual_due(age: i32) -> bool {
+    age >= 20 && ((age - 20) as u32).is_multiple_of(3)
+}
+
 fn rider_beam(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &State) {
     let Some(entities) = ENTITIES.get() else {
         return;
@@ -3263,7 +3273,7 @@ fn rider_beam(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &State
             );
         });
     }
-    if state.age % 3 == 0 {
+    if beam_visual_due(state.age) {
         crate::vfx::beam(world, mob, from, to);
     }
 }
@@ -4670,6 +4680,17 @@ mod tests {
     }
 
     #[test]
+    fn beam_visual_starts_on_active_entry_and_renews_its_lease() {
+        assert!(!(0..20).any(beam_visual_due));
+        assert_eq!(
+            (20..30)
+                .filter(|age| beam_visual_due(*age))
+                .collect::<Vec<_>>(),
+            vec![20, 23, 26, 29]
+        );
+    }
+
+    #[test]
     fn ground_beam_requires_followup_or_sixty_consecutive_pursuit_ticks() {
         let mut s = State::default();
         s.start(Attack::Beam, 1, [0.0, 0.0, 1.0]);
@@ -5079,6 +5100,10 @@ mod tests {
         assert!((rend_speed(40, false) - 0.50625).abs() < 1.0e-6);
         assert!(rend_speed(54, true) > 0.25);
         assert!(rend_speed(55, false).abs() < 1.0e-6);
+        assert!(!rend_trail_active(19));
+        assert!(rend_trail_active(20));
+        assert!(rend_trail_active(39));
+        assert!(!rend_trail_active(40));
         let (min, max) = rend_bounds(
             [-2.0, 0.0, -2.0],
             [2.0, 3.0, 2.0],

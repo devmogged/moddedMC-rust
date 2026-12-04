@@ -660,6 +660,7 @@ struct RiderState {
     released: bool,
     chain_requested: bool,
     chain_at: i64,
+    quake_lock_until: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     tertiary: Option<i64>,
     contact: Vec<Contact>,
@@ -705,6 +706,9 @@ impl RiderState {
             return false;
         }
         self.active = Some(ability);
+        if ability == RiderAbility::Combat(Attack::Quake) {
+            self.refresh_quake_lock(time);
+        }
         self.started = time;
         self.released = false;
         self.chain_requested = false;
@@ -730,6 +734,19 @@ impl RiderState {
     }
     fn quake_chain(&self, elapsed: i64) -> bool {
         self.chain_at == 0 && elapsed >= 22 && (!self.released || self.chain_requested)
+    }
+    fn refresh_quake_lock(&mut self, time: i64) {
+        self.quake_lock_until = time + 3;
+    }
+    fn quake_locked(&self, time: i64) -> bool {
+        self.active == Some(RiderAbility::Combat(Attack::Quake)) || time < self.quake_lock_until
+    }
+    fn input_locked(&self, time: i64) -> bool {
+        self.quake_locked(time)
+            || matches!(
+                self.active,
+                Some(RiderAbility::Flex | RiderAbility::Slither)
+            )
     }
     fn vertical_input(&mut self, in_water: bool, locked: bool) {
         if !in_water || locked {
@@ -939,13 +956,7 @@ pub fn rider_action(
     if let Some(a) = a {
         begin_rider(world, mob, &mut s, a);
     }
-    s.vertical_input(
-        wet(world, mob),
-        matches!(
-            s.active,
-            Some(RiderAbility::Flex | RiderAbility::Combat(Attack::Quake) | RiderAbility::Slither)
-        ),
-    );
+    s.vertical_input(wet(world, mob), s.input_locked(now()));
     s.save(mob);
 }
 
@@ -1124,10 +1135,8 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     let forward = body.input[2] * if body.input[2] < 0.0 { 0.5 } else { 1.0 };
     let strafe = body.input[0];
     let in_water = wet(world, mob);
-    let input_locked = matches!(
-        s.active,
-        Some(RiderAbility::Flex | RiderAbility::Combat(Attack::Quake) | RiderAbility::Slither)
-    );
+    let time = now();
+    let input_locked = s.input_locked(time);
     s.vertical_input(in_water, input_locked);
     s.last_forward = tracked_rider_input(forward * if in_water { 1.0 } else { 0.9 }, input_locked);
     s.last_strafe = tracked_rider_input(strafe * if in_water { 0.6 } else { 0.5 }, input_locked);
@@ -1156,12 +1165,8 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
             (cos * forward * 0.9 + sin * strafe * 0.5) * speed,
         ]
     };
-    let locked = matches!(
-        s.active,
-        Some(RiderAbility::Flex | RiderAbility::Combat(Attack::Quake))
-    );
+    let locked = s.quake_locked(time) || s.active == Some(RiderAbility::Flex);
     let jumping = keys & PLAYER_INPUT_JUMP != 0;
-    let time = now();
     let released_power = mobs.take_riding_jump(mob, rider);
     if in_water {
         s.jump_started = None;
@@ -1170,7 +1175,8 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     } else {
         s.track_landing(v.on_ground, time);
     }
-    let can_jump = !in_water && v.on_ground && s.active.is_none() && s.jump_started.is_none();
+    let can_jump =
+        !in_water && !locked && v.on_ground && s.active.is_none() && s.jump_started.is_none();
     if let Some(power) = s.released_jump(jumping, can_jump, released_power, time) {
         motion = charged_jump_motion(motion, f64::from(yaw), forward, power, 1.0, 0.0);
         s.jump_started = Some(time);
@@ -1536,11 +1542,16 @@ fn rider_tick(world: World<'_>, mob: Entity<'_>) -> Option<&'static str> {
     } else {
         a.duration()
     };
-    if !mounted
-        || (a != RiderAbility::Combat(Attack::Bite) && wet(world, mob))
+    let interrupted = !mounted || (a != RiderAbility::Combat(Attack::Bite) && wet(world, mob));
+    if !interrupted && a == RiderAbility::Combat(Attack::Quake) {
+        // HelheimQuake refreshes the three-tick lock even on its final tick.
+        s.refresh_quake_lock(t);
+    }
+    if interrupted
         || elapsed >= duration
         || (a == RiderAbility::Slither
-            && (crate::stun::goal(goal_phase::CAN_START, world, mob)
+            && (s.quake_locked(t)
+                || crate::stun::goal(goal_phase::CAN_START, world, mob)
                 || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0))
     {
         s.end(t);
@@ -2779,7 +2790,11 @@ mod tests {
         assert!(s.quake_chain(23));
         s.chain_at = 23;
         assert!(!s.quake_chain(24));
+        s.refresh_quake_lock(60);
         s.end(60);
+        assert!(s.input_locked(61));
+        assert!(s.input_locked(62));
+        assert!(!s.input_locked(63));
         assert!(!s.begin(quake, 109));
         assert!(s.begin(quake, 110));
         let encoded = fastnbt::to_bytes(&s).unwrap();

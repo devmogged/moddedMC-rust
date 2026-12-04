@@ -1,0 +1,34 @@
+# Test-only native carrier, exact released Alex's Mobs model assets.
+# Server commands change only the presentation pose through the real SDK.
+seed 1511
+area -8 145 -8 8 158 8
+properties gamemode=creative
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":15}
+cmd summon minecraft:rabbit 0.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,1512],data:{moddedmc:{mob:"alexsmobs:rattlesnake"}}}
+cmd summon minecraft:rabbit 2.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,1513]}
+client-step 10 wait_ticks {"ticks":10}
+cmd presentation_probe idle
+expect presentation probe updated
+client-step 1 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005e8","expected":{"renderer":"alexsmobs:rattlesnake","custom":true,"pose":"","texture":"alexsmobs:textures/entity/rattlesnake.png","visible":true,"layers":[],"hidden_parts":["tongue"],"animation":null}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000005e9","expected":{"renderer":"net.minecraft.client.renderer.entity.RabbitRenderer","custom":false,"animation":null,"visible":true}}
+client screenshot {"name":"rattlesnake-and-carrier","hide_hud":true}
+cmd presentation_probe bite
+expect presentation probe updated
+client-step 1 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005e8","expected":{"pose":"bite","animation":"bite","duration_ticks":15,"keyframe_index":0},"ranges":{"elapsed_ticks":[0,6.999],"animation_progress":[0,0.4667]}}
+client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005e8","expected":{"pose":"bite","keyframe_index":1},"ranges":{"elapsed_ticks":[7,11.999],"animation_progress":[0.4666,0.8]}}
+client-step 4 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005e8","expected":{"pose":"bite","keyframe_index":2},"ranges":{"elapsed_ticks":[12,14.999],"animation_progress":[0.8,1]}}
+client-step 4 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005e8","expected":{"pose":"bite","keyframe_index":-1,"animation_progress":1,"keyframe_progress":null},"ranges":{"elapsed_ticks":[15,20]}}
+cmd presentation_probe idle
+expect presentation probe updated
+client-step 1 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005e8","expected":{"pose":"","animation":null,"keyframe_index":null}}
+client assert_no_render_errors
+client disconnect
+stop

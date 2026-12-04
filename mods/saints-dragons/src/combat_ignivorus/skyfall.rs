@@ -36,11 +36,21 @@ pub(super) fn freeze(mob: Entity<'_>, air: bool) {
     mob.reset_fall_distance();
 }
 
-pub(super) fn begin(world: World<'_>, mob: Entity<'_>, s: &mut State, view: EntityView) {
-    s.skyfall_air = !view.on_ground;
+pub(super) fn begin(
+    world: World<'_>,
+    mob: Entity<'_>,
+    s: &mut State,
+    view: EntityView,
+    aerial: bool,
+) {
+    // UltimateAbility selects its controller using isAerial(), not physical
+    // ground contact: a jumping dragon still uses the ground animation.
+    s.skyfall_air = aerial;
     s.skyfall_offset = offset(s.phase_two, s.skyfall_air);
     s.age = s.skyfall_offset;
-    s.skyfall_transition = s.rider.is_none() && wild_ready(mob, s);
+    s.skyfall_transition = s.rider.is_none()
+        && wild_ready(mob, s)
+        && (aerial || abilities::grounded_for_action(world, mob, false));
     if s.skyfall_transition {
         s.wild_phase_target = Some(s.target);
     }

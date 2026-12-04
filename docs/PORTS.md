@@ -32,7 +32,7 @@ Read the original's source next to this table. Keep its ids, block state propert
 | Brigadier commands | `moddedmc:commands`. |
 | Server stopping and save hooks | `moddedmc:lifecycle`. |
 | Client-only code (renderers, screens, key binds) | Not ported. The server sends models and textures in its resource pack. |
-| Entities, menus, worldgen features, custom recipe types, network packets | Not available yet. Add the operation the port needs to [INTERFACES-PLAN.md](INTERFACES-PLAN.md) instead of working around it. |
+| Entities, menus, worldgen, recipes, packets | See the capability audit in [HOST-GAPS.md](HOST-GAPS.md). |
 
 A new mechanic may need a server release that adds a generic engine hook and a named interface. Existing mods use the versions they were built against. This model gives up direct engine access and cross-mod compiler optimization.
 

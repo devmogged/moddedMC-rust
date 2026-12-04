@@ -71,8 +71,13 @@ await-cmd 5 following entity data: 5f$ && data get entity @e[tag=pack6a_lobster,
 cmd damage @e[tag=pack6a_sunbird,limit=1] 1 minecraft:player_attack by tester
 await-cmd 5 following entity data: 19f$ && data get entity @e[tag=pack6a_sunbird,limit=1] Health
 await-cmd 5 ^Test passed && execute if entity @a[name=tester,nbt={active_effects:[{id:"alexsmobs:sunbird_curse",amplifier:0b}]}]
+cmd data merge entity @e[tag=pack6a_sunbird,limit=1] {NoAI:1b,NoGravity:0b}
+cmd data merge entity @e[tag=pack6a_endergrade,limit=1] {NoAI:1b,NoGravity:0b}
+cmd effect clear tester alexsmobs:sunbird_curse
 cmd tick unfreeze
 await-cmd 10 following entity data: 1b$ && data get entity @e[tag=pack6a_endergrade,limit=1] NoGravity
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=pack6a_sunbird,limit=1] NoGravity
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,nbt={active_effects:[{id:"alexsmobs:sunbird_blessing",amplifier:0b}]}]
 cmd effect give tester alexsmobs:orcas_might 60 0
 await-cmd 5 ^Test passed && execute if entity @a[name=tester,nbt={active_effects:[{id:"alexsmobs:orcas_might",amplifier:0b}]}]
 cmd damage @e[tag=pack6a_orca,limit=1] 1 minecraft:player_attack by tester

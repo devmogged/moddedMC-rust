@@ -678,15 +678,13 @@ error outputs to prime rather than assuming absent gates are code failures.
   substitute for factions; unteamed players have a UUID-scoped personal team.
   Faction-leader authorization, membership changes and ownership transfer
   require the Recruits faction system.
-- `ClaimEvents`: global mining-start and right-click ray callbacks enforce
-  player breaking and common interactive block checks. The mod-owned block
-  permission callback enforces final placement/destruction for Recruits
-  blocks only. Vanilla block tags and known container IDs identify interactive
-  targets. A creative operator cannot bypass these hooks because the callback
-  exposes no operator permission level. Global final vanilla break/place
-  cancellation, arbitrary container detection, non-player placement and
-  explosion cancellation remain blocked on host interfaces. Ray interception
-  can also handle a hit resolved from an air-use packet.
+- `ClaimEvents`: the global block permission callback enforces final player
+  placement/destruction, including vanilla blocks, with creative-operator
+  bypass. The global explosion callback filters protected positions.
+  Right-click ray interception, vanilla block tags and known container IDs
+  identify interactive targets. Arbitrary container detection and non-player
+  placement remain limited; ray interception can also handle a hit resolved
+  from an air-use packet. See `claim_protection.rs`.
 - Siege detection, attacker/defender classification, party continuity, conquest,
   villager scoreboard takeover and hide/meet brain transitions in
   `ClaimEvents.java` require faction relations and native villager brain

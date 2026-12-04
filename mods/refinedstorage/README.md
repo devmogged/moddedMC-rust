@@ -455,7 +455,7 @@ another task explicitly; the stock menu cannot send the source's task-ID packet.
 Processing item tooltips name the last machine tried by the pattern, including after restart. The stock menu presents the name as lore rather than drawing a separate machine icon.
 The Crafting Grid result is a button, so crafted items go to the inventory
 rather than the cursor. Fuzzy metadata for non-first recipe conflicts
-requires a selected-recipe placement query from the host (#430).
+requires wiring the available `Crafting::match_selected_placement` query (#430).
 
 Source Refined Storage 2.x is a much larger system. In particular, the native
 port does not yet implement general fluid automation and container integration,
@@ -599,7 +599,7 @@ for the host's first matching recipe, preserving positioned recipe-dependent
 remainders/byproducts, their components, counts and repeated ingredients.
 Book cloning retains the original in its matrix cell and returns a copy
 with the incremented generation. For other conflict choices the port still
-uses item-level remainders until the SDK supports an exact selected-recipe
+uses item-level remainders until it integrates the available exact selected-recipe
 placement lookup (#430); it never applies another recipe's metadata.
 The current SDK also has no
 durable multi-block transaction for crafting inputs and outputs spread
