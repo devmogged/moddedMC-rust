@@ -165,6 +165,22 @@ fn active_target(world: World<'_>, hunter: Entity<'_>, state: State) -> Option<[
         .flatten()
 }
 
+fn orca_prey_priority(
+    whale_roll: bool,
+    tag_roll: bool,
+    kind: Option<&str>,
+    age: Option<i32>,
+    tagged: bool,
+) -> Option<u8> {
+    if whale_roll && kind == Some(super::cachalot_whale::KIND) && age.is_some_and(|a| a < 0) {
+        Some(0)
+    } else if tag_roll && tagged {
+        Some(1)
+    } else {
+        None
+    }
+}
+
 fn select_target(world: World<'_>, hunter: Entity<'_>, state: &mut State) {
     let (Ok(mobs), Ok(entities), Ok(ai), Some(view)) = (
         mobs::require(),
@@ -197,10 +213,13 @@ fn select_target(world: World<'_>, hunter: Entity<'_>, state: &mut State) {
     {
         return;
     }
-    if selected.is_none() && mobs.kind(hunter) == Some(ORCA) && random(200) == 0 {
-        let [x, y, z] = view.position;
-        let mut best = range;
-        if let Ok(tags) = tags::require() {
+    if selected.is_none() && mobs.kind(hunter) == Some(ORCA) {
+        let whale_roll = random(25) == 0;
+        let tag_roll = random(200) == 0;
+        if whale_roll || tag_roll {
+            let [x, y, z] = view.position;
+            let mut best = (u8::MAX, f64::INFINITY);
+            let tags = tags::require().ok();
             for id in entities.entities_matching(
                 world,
                 [x - range, y - range, z - range],
@@ -208,18 +227,30 @@ fn select_target(world: World<'_>, hunter: Entity<'_>, state: &mut State) {
                 hunter.id(),
                 0,
             ) {
-                let Some(Some((uuid, pos))) = entities.with_entity(world, id, |target| {
-                    let kind = mobs.kind(target).unwrap_or_else(|| target.type_id());
-                    if !tags.contains("entity_type", "alexsmobs:orca_targets", kind) {
-                        return None;
-                    }
-                    candidate(mobs, hunter, target)
+                let Some(Some((uuid, pos, priority))) = entities.with_entity(world, id, |target| {
+                    let kind = mobs.kind(target);
+                    let tagged = tag_roll
+                        && tags.is_some_and(|tags| {
+                            tags.contains(
+                                "entity_type",
+                                "alexsmobs:orca_targets",
+                                kind.unwrap_or_else(|| target.type_id()),
+                            )
+                        });
+                    let age = if whale_roll && kind == Some(super::cachalot_whale::KIND) {
+                        mobs.age(target)
+                    } else {
+                        None
+                    };
+                    let priority = orca_prey_priority(whale_roll, tag_roll, kind, age, tagged)?;
+                    let (uuid, pos) = candidate(mobs, hunter, target)?;
+                    Some((uuid, pos, priority))
                 }) else {
                     continue;
                 };
                 let dist = distance(view.position, pos);
-                if dist < best {
-                    best = dist;
+                if dist < range && (priority, dist) < best {
+                    best = (priority, dist);
                     selected = Some((id, uuid));
                 }
             }
@@ -788,6 +819,31 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn orca_prefers_baby_cachalots_when_both_prey_goals_roll() {
+        let whale = Some(super::super::cachalot_whale::KIND);
+        let seal = Some("alexsmobs:seal");
+        assert_eq!(
+            orca_prey_priority(true, true, whale, Some(-1), false),
+            Some(0)
+        );
+        assert_eq!(
+            orca_prey_priority(true, true, seal, Some(-1), true),
+            Some(1)
+        );
+        assert_eq!(orca_prey_priority(true, false, whale, Some(0), false), None);
+        assert_eq!(orca_prey_priority(true, false, whale, None, false), None);
+        assert_eq!(orca_prey_priority(true, false, seal, Some(-1), false), None);
+        assert_eq!(
+            orca_prey_priority(false, true, whale, Some(-1), false),
+            None
+        );
+        assert_eq!(
+            orca_prey_priority(false, true, whale, Some(0), true),
+            Some(1)
+        );
+    }
 
     #[test]
     fn lobster_pinch_strikes_on_fourth_tick_once_per_attack() {
