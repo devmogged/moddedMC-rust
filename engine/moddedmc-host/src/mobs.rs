@@ -119,6 +119,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     register_criterion_trigger,
     fire_criterion_trigger,
     death_source: crate::mob_ai::death_source,
+    spawn_conversion,
 };
 
 static VILLAGER_WORK: Mutex<Vec<abi::VillagerWorkFn>> = Mutex::new(Vec::new());
@@ -1795,6 +1796,31 @@ unsafe extern "C" fn spawn(raw: WorldRef, kind: Str, position: Vec3) -> i32 {
     let Some(mob) = create(kind, &world, Vector3::new(x, y, z)) else {
         return -1;
     };
+    let id = mob.get_entity().entity_id;
+    if world.spawn_entity(mob) { id } else { -1 }
+}
+
+unsafe extern "C" fn spawn_conversion(raw: WorldRef, kind: Str, position: Vec3) -> i32 {
+    // SAFETY: the world and identifier are borrowed for this call.
+    let (Some(world), kind) = (unsafe { world(raw) }.and_then(shared), unsafe {
+        kind.str()
+    }) else {
+        return -1;
+    };
+    let abi::Vec3([x, y, z]) = position;
+    if ![x, y, z].into_iter().all(f64::is_finite) || !types().contains_key(kind) {
+        return -1;
+    }
+    let Some(mob) = create(kind, &world, Vector3::new(x, y, z)) else {
+        return -1;
+    };
+    let Some(native) = mob.get_mob() else {
+        return -1;
+    };
+    // A logical mob must not inherit unrelated species-specific carrier initialization
+    // such as spider jockeys or status effects.
+    native.get_mob_entity().finalize_spawn_base();
+    pumpkin_core::entity::mob::spawn::mark_spawn(mob.as_ref(), EntitySpawnReason::Conversion);
     let id = mob.get_entity().entity_id;
     if world.spawn_entity(mob) { id } else { -1 }
 }

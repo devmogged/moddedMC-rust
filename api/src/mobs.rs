@@ -608,6 +608,7 @@ pub enum MobsExtension {
     VillagerWork,
     CriterionTriggers,
     DeathSource,
+    ConversionSpawn,
 }
 
 pub type VillagerWorkHandler = fn(World<'_>, Entity<'_>, bool);
@@ -1258,6 +1259,10 @@ impl Mobs {
             MobsExtension::DeathSource => (
                 std::mem::offset_of!(abi::MobsV1, death_source),
                 "moddedmc:mobs.death_source",
+            ),
+            MobsExtension::ConversionSpawn => (
+                std::mem::offset_of!(abi::MobsV1, spawn_conversion),
+                "moddedmc:mobs.spawn_conversion",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -2541,6 +2546,18 @@ impl Mobs {
         // SAFETY: the world is borrowed for this call.
         let id = unsafe {
             ((&raw const (*self.0.ptr).spawn).read())(world.raw(), s(kind), abi::Vec3(position))
+        };
+        (id >= 0).then_some(id)
+    }
+
+    /// Spawn a registered logical mob with the native conversion spawn reason.
+    pub fn spawn_conversion(self, world: World<'_>, kind: &str, position: [f64; 3]) -> Option<i32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, spawn_conversion))?;
+        // SAFETY: the appended callback is size-checked and the world is borrowed.
+        let id = unsafe {
+            ((&raw const (*api).spawn_conversion).read())(world.raw(), s(kind), abi::Vec3(position))
         };
         (id >= 0).then_some(id)
     }

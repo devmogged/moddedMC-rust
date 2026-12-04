@@ -269,6 +269,7 @@ const SPAWNS: &[SpawnPool] = &[
 pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_mob_sounds()?;
     mobs::require()?.require_extension(MobsExtension::AgeAndBreeding)?;
+    mobs::require()?.require_extension(MobsExtension::ConversionSpawn)?;
     mobs::require_loot()?.require_select_default()?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::MobUse)?;
@@ -357,7 +358,7 @@ pub(super) fn fly_tick(world: World<'_>, mob: Entity<'_>) {
             ("MosquitoScale".into(), Value::Float(0.2)),
         ]);
         if let Ok(bytes) = fastnbt::to_bytes(&converted)
-            && let Some(id) = mobs.spawn(world, MOSQUITO, view.position)
+            && let Some(id) = mobs.spawn_conversion(world, MOSQUITO, view.position)
         {
             entities.with_entity(world, id, |mosquito| {
                 if !mosquito.set_data(MOSQUITO, &bytes) || !mob.discard() {

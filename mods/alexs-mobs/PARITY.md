@@ -406,7 +406,7 @@ The combat flight path now approaches a victim for feeding or selects a clear fi
 
 ### Fly conversion correction
 
-The Nether conversion clock pauses while native NoAI is set and the fly does not gain persistence merely from being in the Nether in that state (EntityFly.java:111–113,182–205). The converted mosquito retains the fly's yaw and pitch; conversion spawn reason and colored particles still need host support. The lifecycle interface reads native NoAI directly, falling back to NBT only on older hosts. Regression coverage checks the paused clock and the Nether scenario keeps a NoAI fly alive for longer than the conversion interval before enabling AI. CI and live verification are pending.
+The Nether conversion clock pauses while native NoAI is set and the fly does not gain persistence merely from being in the Nether in that state (EntityFly.java:111–113,182–205). The converted mosquito retains the fly's yaw and pitch and uses native base spawn initialization with the conversion reason; spider-specific initialization is excluded. Colored particles remain pending. The lifecycle interface reads native NoAI directly, falling back to NBT only on older hosts. Regression coverage checks the paused clock and the Nether scenario keeps a NoAI fly alive for longer than the conversion interval before enabling AI. CI and live verification are pending.
 
 ### Item abilities batch 2
 
