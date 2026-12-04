@@ -258,17 +258,15 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
         let flame = nbt
             .as_ref()
             .is_some_and(|v| reload::enchantment_level(v, "minecraft:flame") > 0);
-        if let Some(profile) = ballistics::profile("pistol") {
-            projectiles::fire(
-                ctx.world,
-                player,
-                &mut ctx.other_hand,
-                profile,
-                power,
-                flame,
-                ctx.creative,
-            );
-        }
+        projectiles::fire(
+            ctx.world,
+            player,
+            &mut ctx.other_hand,
+            "musketmod:pistol",
+            power,
+            flame,
+            ctx.creative,
+        );
         return ItemUseResult::Handled;
     }
     let item_nbt = ctx
@@ -293,17 +291,15 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
                 let flame = item_nbt
                     .as_ref()
                     .is_some_and(|v| reload::enchantment_level(v, "minecraft:flame") > 0);
-                if let Some(profile) = ballistics::profile(ctx.item) {
-                    projectiles::fire(
-                        ctx.world,
-                        player,
-                        &mut ctx.stack,
-                        profile,
-                        power,
-                        flame,
-                        ctx.creative,
-                    );
-                }
+                projectiles::fire(
+                    ctx.world,
+                    player,
+                    &mut ctx.stack,
+                    ctx.item,
+                    power,
+                    flame,
+                    ctx.creative,
+                );
                 return ItemUseResult::Handled;
             }
             let ReloadState::Loading(progress) = state else {

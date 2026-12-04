@@ -19,7 +19,7 @@ use moddedmc_api::{
 };
 
 use crate::{
-    ballistics::{self, Flight, Profile, Segment, Vec3},
+    ballistics::{self, Flight, Segment, Vec3},
     hit_logic::{self, BlockEffect, Bounds},
 };
 
@@ -161,12 +161,13 @@ pub fn fire(
     world: World<'_>,
     player: Entity<'_>,
     stack: &mut Stack<'_>,
-    mut profile: Profile,
+    item: &str,
     power: u8,
     flame: bool,
     creative: bool,
 ) -> Option<()> {
     let host = HOST.get()?;
+    let mut profile = ballistics::profile(item)?;
     let dimension = world.dimension_id()?;
     let view = player.view()?;
     let mut origin = view.position;
@@ -225,7 +226,7 @@ pub fn fire(
         .lock()
         .unwrap_or_else(|err| err.into_inner())
         .extend(bullets);
-    play_shot_sound(|sound, source, volume, pitch| {
+    play_shot_sound(item, flame, |sound, source, volume, pitch| {
         host.effects
             .play_sound(world, view.position, sound, source, volume, pitch);
     });
@@ -238,22 +239,30 @@ pub fn fire(
     Some(())
 }
 
-fn play_shot_sound(play: impl FnOnce(&str, u8, f32, f32)) {
+fn play_shot_sound(item: &str, flame: bool, play: impl FnOnce(&str, u8, f32, f32)) {
     // GunItem.java:170: player sound at volume 3.5 and pitch 1.
-    play("minecraft:entity.generic.explode", 7, 3.5, 1.0);
+    let sound = match item.trim_start_matches("musketmod:") {
+        "blunderbuss" if flame => "musketmod:blunderbuss_fire_flame",
+        "blunderbuss" => "musketmod:blunderbuss_fire",
+        "pistol" => "musketmod:pistol_fire",
+        _ => "musketmod:musket_fire",
+    };
+    play(sound, 7, 3.5, 1.0);
+}
+
+fn reload_sound_id(cue: crate::ReloadCue) -> &'static str {
+    match cue {
+        crate::ReloadCue::Insert => "musketmod:musket_load0",
+        crate::ReloadCue::Ram => "musketmod:musket_load1",
+        crate::ReloadCue::Cock => "musketmod:musket_load2",
+        crate::ReloadCue::Ready => "musketmod:musket_ready",
+    }
 }
 
 pub(super) fn reload_sound(world: World<'_>, player: Entity<'_>, cue: crate::ReloadCue) {
     if let (Some(host), Some(view)) = (HOST.get(), player.view()) {
-        // shortcut: vanilla substitutes until source audio is available.
-        let sound = match cue {
-            crate::ReloadCue::Insert => "minecraft:item.crossbow.loading_start",
-            crate::ReloadCue::Ram => "minecraft:item.crossbow.loading_middle",
-            crate::ReloadCue::Cock => "minecraft:item.flintandsteel.use",
-            crate::ReloadCue::Ready => "minecraft:item.crossbow.loading_end",
-        };
         host.effects
-            .play_sound(world, view.position, sound, 7, 0.8, 1.0);
+            .play_sound(world, view.position, reload_sound_id(cue), 7, 0.8, 1.0);
     }
 }
 
@@ -733,13 +742,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn shot_sound_uses_source_volume_and_pitch() {
-        play_shot_sound(|sound, source, volume, pitch| {
-            assert_eq!(sound, "minecraft:entity.generic.explode");
-            assert_eq!(source, 7);
-            assert!((volume - 3.5).abs() < f32::EPSILON);
-            assert!((pitch - 1.0).abs() < f32::EPSILON);
-        });
+    fn source_sound_ids_have_default_aliases_and_shots_preserve_volume() {
+        let aliases: serde_json::Value =
+            serde_json::from_str(include_str!("../resources/assets/musketmod/sounds.json"))
+                .unwrap();
+        for (item, flame, expected) in [
+            ("musket", false, "musket_fire"),
+            ("musket_with_bayonet", false, "musket_fire"),
+            ("musket_with_scope", false, "musket_fire"),
+            ("pistol", false, "pistol_fire"),
+            ("blunderbuss", false, "blunderbuss_fire"),
+            ("blunderbuss", true, "blunderbuss_fire_flame"),
+        ] {
+            play_shot_sound(item, flame, |sound, source, volume, pitch| {
+                assert_eq!(sound, format!("musketmod:{expected}"));
+                assert!(aliases[expected].is_object());
+                assert_eq!(source, 7);
+                assert!((volume - 3.5).abs() < f32::EPSILON);
+                assert!((pitch - 1.0).abs() < f32::EPSILON);
+            });
+        }
+        for (cue, expected) in [
+            (crate::ReloadCue::Insert, "musket_load0"),
+            (crate::ReloadCue::Ram, "musket_load1"),
+            (crate::ReloadCue::Cock, "musket_load2"),
+            (crate::ReloadCue::Ready, "musket_ready"),
+        ] {
+            assert_eq!(reload_sound_id(cue), format!("musketmod:{expected}"));
+            assert!(aliases[expected].is_object());
+        }
     }
 
     #[test]
