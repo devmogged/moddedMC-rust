@@ -49,8 +49,11 @@ survival crafting recipe upstream.
 XP pump exchange considers later installed pumps when an earlier pump is off,
 already at its target or unable to transfer. Manual controls still address the
 selected upgrade slot (Core XpPumpUpgradeWrapper.java:48–67,132–146,180–196).
-The port commits at most one successful automatic XP exchange per carrier tick;
-independent successful exchanges by multiple pumps and live verification remain.
+Each successful automatic XP exchange is committed separately; later pumps
+use the updated player balance and tank contents in slot order, including
+eligible Inception upgrades (Core XpPumpUpgradeWrapper.java:48–67,132–146).
+Failed guarded commits stop the exchange pass. Independent per-pump Mending
+and live verification remain.
 
 Advanced pump filter slots are configurable at startup through
 `config/sophisticated-backpacks/pump.json` (`{"filterSlots":20}`, default 4,
