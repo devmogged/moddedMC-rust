@@ -1725,6 +1725,11 @@ fn start(
 ) {
     let time = now(world);
     let mut s = saved(mob);
+    let action_medium = if kind == Attack::Roar {
+        ai_roar_medium(m, mob.water_contact().map(|(wet, eyes, _)| wet || eyes))
+    } else {
+        m
+    };
     let (duration, cadence, cooldown, major, event, volume) = match kind {
         Attack::Bite => (14, 30, 30, 0, "bite", 1.4),
         Attack::Claw => (10, 30, 30, 0, "claws", 1.9),
@@ -1739,11 +1744,15 @@ fn start(
             2.0,
         ),
         Attack::Roar => (
-            if m == Medium::Ground { 64 } else { 33 },
+            if action_medium == Medium::Ground {
+                64
+            } else {
+                33
+            },
             if m == Medium::Air { 12 } else { 24 },
             if m == Medium::Air { 140 } else { 200 },
             120,
-            if m == Medium::Ground {
+            if action_medium == Medium::Ground {
                 "roar"
             } else {
                 "roar_air_water"
@@ -1772,7 +1781,7 @@ fn start(
     }
     if kind == Attack::Roar {
         rt.opener_used = true;
-        block_roar_takeoff(&mut rt.rider, m, tick_count(), true);
+        block_roar_takeoff(&mut rt.rider, action_medium, tick_count(), true);
     }
     if kind == Attack::Burrow {
         rt.next_burrow = tick_count() + 20;
@@ -1789,7 +1798,7 @@ fn start(
         target: id,
         start: tick_count(),
         duration,
-        medium: m,
+        medium: action_medium,
         poison,
         hit: HashSet::new(),
         exit: None,
@@ -2877,6 +2886,15 @@ fn rider_roar_medium(flying: bool, wet: bool) -> Medium {
     } else {
         Medium::Ground
     }
+}
+
+// VolitansRoarAbility.java:75-85 selects the short roar from flight or water
+// contact, not just the fluid at the dragon's feet. AI passes its flight mode.
+fn ai_roar_medium(tactical_medium: Medium, water_contact: Option<bool>) -> Medium {
+    rider_roar_medium(
+        tactical_medium == Medium::Air,
+        water_contact.unwrap_or(tactical_medium == Medium::Water),
+    )
 }
 
 fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack, v: EntityView) {
@@ -4763,6 +4781,16 @@ mod tests {
             assert_eq!(rider.takeoff_block, 175);
             assert!(rider.ascend);
         }
+    }
+
+    #[test]
+    fn ai_roar_uses_body_water_contact_over_tactical_medium() {
+        assert_eq!(ai_roar_medium(Medium::Ground, Some(true)), Medium::Water);
+        assert_eq!(ai_roar_medium(Medium::Air, Some(true)), Medium::Water);
+        assert_eq!(ai_roar_medium(Medium::Water, Some(false)), Medium::Ground);
+        assert_eq!(ai_roar_medium(Medium::Ground, Some(false)), Medium::Ground);
+        assert_eq!(ai_roar_medium(Medium::Air, Some(false)), Medium::Air);
+        assert_eq!(ai_roar_medium(Medium::Water, None), Medium::Water);
     }
 
     #[test]
