@@ -282,8 +282,11 @@ Do not report any tests run until their actual output is inspected.
   alternating goal-start checks.
   This approximates the source's per-goal last-check timestamp; a newly
   eligible recruit may wait up to nine ticks for its slot
-  (`RecruitFollowOwnerGoal.java:27–45`). Active follow continuation and protect
-  formation checks are unchanged. `RecruitWanderGoal` records its current
+  (`RecruitFollowOwnerGoal.java:27–45`). Protect movement starts outside a
+  ten-block radius of the owner and retries navigation at speed 1.15 until
+  within that radius (`RecruitProtectEntityGoal.java:36–41,55–63`), retaining
+  the deterministic formation destination approximation. Mounted ranges and
+  arbitrary protected entities remain unsupported. `RecruitWanderGoal` records its current
   origin on start, uses a 20-block land restriction and chooses new destinations every 200–249
   ticks. The port retains a separate transient wander origin and the saved
   hold/return anchor. Ground wandering samples up to ten horizontal offsets

@@ -699,6 +699,12 @@ fn follow_start_check_due(order: Order, now: u64, id: i32) -> bool {
     order != Order::Follow || (now >= 10 && (now % 10) / 2 == id.rem_euclid(5) as u64)
 }
 
+// RecruitProtectEntityGoal.java:36–41,55–63: ground guards move at
+// 1.15 only when farther than ten blocks from the protected entity.
+fn protect_needs_move(position: [f64; 3], owner: [f64; 3]) -> bool {
+    distance_squared(position, owner) > 100.0
+}
+
 fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -735,6 +741,19 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
     let Some(view) = mob.view() else {
         return false;
     };
+    if state.order == Order::Protect {
+        let needs_move = protect_needs_move(view.position, owner_pos);
+        return match phase {
+            goal_phase::CAN_START | goal_phase::CONTINUE => needs_move,
+            goal_phase::START | goal_phase::TICK => {
+                if needs_move && (phase == goal_phase::START || tick_count().is_multiple_of(10)) {
+                    let _ = ai.walk_to(mob, target, 1.15);
+                }
+                false
+            }
+            _ => false,
+        };
+    }
     match phase {
         goal_phase::CAN_START => {
             let threshold =
@@ -1433,6 +1452,16 @@ mod tests {
             }
         }
         assert!(follow_start_check_due(Order::Protect, 11, 7));
+    }
+
+    #[test]
+    fn protect_movement_uses_owner_distance_not_formation_slot() {
+        let owner = [0., 64., 0.];
+        assert!(!protect_needs_move([9., 64., 0.], owner));
+        assert!(!protect_needs_move([10., 64., 0.], owner));
+        assert!(protect_needs_move([10.01, 64., 0.], owner));
+        assert!(!protect_needs_move([6., 72., 0.], owner));
+        assert!(protect_needs_move([6., 73., 0.], owner));
     }
 
     #[test]
