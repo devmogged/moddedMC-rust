@@ -661,3 +661,15 @@ glass-break sound when at least one replacement succeeds. Rejected or
 missing states still block movement. Exact multipart coverage remains
 outstanding; regression coverage checks hull eligibility and ice-state
 selection. CI and live verification remain pending.
+
+### Cannon impact particles
+
+`AbstractCannonBall.java:229-239,311-319` emits 300 poofs and 300
+large-smoke particles on every impact, even when damage is denied or a
+water impact suppresses the explosion. Controlled projectile contacts now
+emit those two batches at the collision position, independently of damage
+and destruction settings. Misses and projectile expiry emit neither.
+The host's batched spread approximates the release's individual
+projectile-local particle positions and velocities. Regression coverage
+checks block and entity contacts and misses; CI and real-client
+verification remain pending.
