@@ -838,3 +838,14 @@ for sinking and sunken hulls. Own-crew damage protection is unchanged.
 Regression coverage checks idle, vacant, working and wrecked hulls;
 CI and live verification remain pending. Paid job admission and NPC
 helmsmen remain outstanding.
+
+### Legacy sail pool migration
+
+`Sailable.java:50-58` restores the full mast-sized canvas pool on load
+when saved sail health is exactly the old single-sail value of 100 HP.
+The port now persists this migration for multi-mast hulls on actor load;
+single-mast hulls, missing fields and other saved values retain their
+existing behavior. As in the release, a damaged multi-mast hull saved
+at exactly 100 HP also receives the migration on reload. Regression
+coverage checks all seven hulls and the saved-value boundary; CI and
+live verification remain pending.
