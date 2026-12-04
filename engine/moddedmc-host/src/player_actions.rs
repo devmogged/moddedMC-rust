@@ -46,6 +46,7 @@ const PHASES: u8 = abi::ACTION_PRESSED | abi::ACTION_HELD | abi::ACTION_RELEASED
 const TARGET_FLAG: u8 = 128;
 const TARGET_CATALOG: u8 = 9;
 const TARGET_INPUT: u8 = 10;
+const PRE_USE_GESTURE: u8 = 11;
 const BUILTIN_KEY: &str = "moddedmc:mounted";
 const QUERY_RATE_KEY: &str = "\0mount";
 const BONE_RATE_KEY: &str = "\0bone";
@@ -711,6 +712,14 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
             }
             let player = &event.player;
             let player_id = player.entity_id();
+            if let [VERSION, PRE_USE_GESTURE, active @ (0 | 1)] = event.data.as_ref() {
+                if crate::interaction::pre_use_ray_enabled()
+                    && let pumpkin_core::net::ClientPlatform::Java(client) = player.client.as_ref()
+                {
+                    client.set_pre_use_gesture(*active != 0);
+                }
+                return;
+            }
             if event.data.as_ref() == [VERSION, 0] {
                 let fresh = {
                     let mut clients = lock(&CLIENTS);

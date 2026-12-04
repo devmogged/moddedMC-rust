@@ -83,6 +83,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_item_use_stages: crate::content::on_item_use_stages,
     on_block_attack_start,
     on_pre_use_living: crate::content::on_pre_use_living,
+    on_pre_use_ray,
 };
 
 fn timed_use_matches(
@@ -133,11 +134,75 @@ pub struct PreActions {
     mine: Option<abi::PreMineFn>,
     attack: Option<abi::PreAttackFn>,
     block_attack_start: Option<abi::BlockAttackStartFn>,
+    pre_use_ray: Option<abi::PreUseRayFn>,
 }
 
 static PRE_MINE_CALLBACKS: Mutex<Vec<abi::PreMineFn>> = Mutex::new(Vec::new());
 static PRE_ATTACK_CALLBACKS: Mutex<Vec<abi::PreAttackFn>> = Mutex::new(Vec::new());
 static BLOCK_ATTACK_START_CALLBACKS: Mutex<Vec<abi::BlockAttackStartFn>> = Mutex::new(Vec::new());
+static PRE_USE_RAY_CALLBACKS: Mutex<Vec<abi::PreUseRayFn>> = Mutex::new(Vec::new());
+
+pub fn pre_use_ray_enabled() -> bool {
+    !crate::lock(&PRE_USE_RAY_CALLBACKS).is_empty()
+}
+
+unsafe extern "C" fn on_pre_use_ray(reg: abi::Reg, callback: abi::PreUseRayFn) -> i32 {
+    // SAFETY: reg is the active mod registration.
+    let slot = &mut unsafe { crate::native::staging(reg) }
+        .pre_actions
+        .pre_use_ray;
+    if slot.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    abi::code::OK
+}
+
+fn dispatch_pre_use_ray(
+    player: &Player,
+    hand: Hand,
+    eye: Vector3<f64>,
+    reach: f64,
+    hit: &pumpkin_world::clip::BlockHitResult,
+) -> bool {
+    let callbacks = crate::lock(&PRE_USE_RAY_CALLBACKS).clone();
+    if callbacks.is_empty() {
+        return false;
+    }
+    let world = player.world();
+    let held = player.inventory().get_stack_in_hand(hand);
+    let bytes = if held.is_empty() {
+        Vec::new()
+    } else {
+        let Some(saved) = held.to_nbt() else {
+            return false;
+        };
+        pumpkin_nbt::Nbt::from(saved).write_canonical().to_vec()
+    };
+    let entity: &dyn EntityBase = player;
+    let context = abi::PreUseRayContext {
+        world: Arc::as_ptr(&world).cast(),
+        player: ptr::from_ref(&entity).cast(),
+        stack: Str::new(&bytes),
+        eye: [eye.x, eye.y, eye.z],
+        end: [hit.location.x, hit.location.y, hit.location.z],
+        reach,
+        block: abi::Pos {
+            x: hit.block_pos.0.x,
+            y: hit.block_pos.0.y,
+            z: hit.block_pos.0.z,
+        },
+        face: hit.direction.to_index(),
+        block_hit: !hit.is_miss,
+        main_hand: hand == Hand::Right,
+        sneaking: player.get_entity().is_sneaking(),
+        may_build: player.may_build(),
+    };
+    callbacks.iter().any(|callback| {
+        // SAFETY: all context handles and snapshot bytes are borrowed for this call.
+        unsafe { callback(&raw const context) }
+    })
+}
 
 unsafe extern "C" fn on_block_attack_start(
     reg: abi::Reg,
@@ -175,6 +240,16 @@ unsafe extern "C" fn on_pre_attack(reg: abi::Reg, callback: abi::PreAttackFn) ->
 }
 
 pub fn register_pre_actions(actions: &PreActions) {
+    if let Some(callback) = actions.pre_use_ray {
+        let mut callbacks = crate::lock(&PRE_USE_RAY_CALLBACKS);
+        if callbacks.is_empty()
+            && !pumpkin_core::item::registry::install_pre_use_ray_hook(dispatch_pre_use_ray)
+        {
+            tracing::error!("moddedmc: pre-use ray hook is already installed");
+        } else {
+            callbacks.push(callback);
+        }
+    }
     if let Some(callback) = actions.block_attack_start {
         let mut callbacks = crate::lock(&BLOCK_ATTACK_START_CALLBACKS);
         if callbacks.is_empty() && !install_block_attack_start_hook(dispatch_block_attack_start) {

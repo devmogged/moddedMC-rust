@@ -10,7 +10,8 @@ final class Protocol {
     static final int PLAYER_ACTIONS = 2;
     static final int BLOCK_DISPLAY_USE = 4;
     static final int ZIP_ASSETS = 8;
-    static final int FLAGS = HASHED_ASSETS | PLAYER_ACTIONS | BLOCK_DISPLAY_USE | ZIP_ASSETS;
+    static final int PRE_USE_RAY = 16;
+    static final int FLAGS = HASHED_ASSETS | PLAYER_ACTIONS | BLOCK_DISPLAY_USE | ZIP_ASSETS | PRE_USE_RAY;
     static final int HEADER_SIZE = Short.BYTES + Integer.BYTES;
 
     static byte[] hello() {

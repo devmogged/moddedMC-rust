@@ -1,10 +1,13 @@
 package dev.moddedmc.companion.mixin;
 
 import dev.moddedmc.companion.BlockDisplayUse;
+import dev.moddedmc.companion.Companion;
 import dev.moddedmc.companion.PlayerActions;
 import dev.moddedmc.companion.MultipartTargeting;
 import dev.moddedmc.companion.SlidingDoorShapes;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.HitResult;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -35,13 +38,38 @@ abstract class MountedInputMixin {
 
     @Inject(method = "startUseItem", at = @At("HEAD"), cancellable = true)
     private void moddedmc$use(CallbackInfo ci) {
-        if (PlayerActions.suppressUse((Minecraft) (Object) this)) ci.cancel();
+        Minecraft client = (Minecraft) (Object) this;
+        if (PlayerActions.suppressUse(client)) {
+            ci.cancel();
+        } else {
+            PlayerActions.preUseGesture(client, true);
+        }
+    }
+
+    @Inject(method = "startUseItem", at = @At("RETURN"))
+    private void moddedmc$endUse(CallbackInfo ci) {
+        PlayerActions.preUseGesture((Minecraft) (Object) this, false);
     }
 
     @Inject(method = "startUseItem", at = @At(value = "FIELD", ordinal = 0,
             target = "Lnet/minecraft/client/Minecraft;hitResult:Lnet/minecraft/world/phys/HitResult;"),
             cancellable = true)
     private void moddedmc$useBlockDisplay(CallbackInfo ci) {
-        if (BlockDisplayUse.use((Minecraft) (Object) this)) ci.cancel();
+        Minecraft client = (Minecraft) (Object) this;
+        if (BlockDisplayUse.use(client)) {
+            PlayerActions.preUseGesture(client, false);
+            ci.cancel();
+            return;
+        }
+        // Vanilla skips both hands entirely on an empty-hand miss. Send one
+        // ordinary predicted use packet only on servers advertising this hook.
+        if (Companion.canUsePreUseRay() && client.player != null && client.gameMode != null
+                && !client.player.isSpectator() && client.player.isAlive()
+                && client.hitResult != null && client.hitResult.getType() == HitResult.Type.MISS
+                && client.player.getMainHandItem().isEmpty() && client.player.getOffhandItem().isEmpty()) {
+            client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND);
+            PlayerActions.preUseGesture(client, false);
+            ci.cancel();
+        }
     }
 }

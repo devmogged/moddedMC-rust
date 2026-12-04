@@ -370,6 +370,54 @@ pub enum InteractionExtension {
     BlockAttackStart,
     /// `Interaction::on_pre_use_living`.
     PreLivingUse,
+    PreUseRay,
+}
+
+/// A synchronous, server-clipped use ray. End is the first outline hit or
+/// the native reach endpoint. Block and face are meaningful only on a hit.
+pub struct PreUseRay<'a> {
+    pub world: World<'a>,
+    pub player: Entity<'a>,
+    pub stack_nbt: &'a [u8],
+    pub eye: [f64; 3],
+    pub end: [f64; 3],
+    pub reach: f64,
+    pub block: Option<(Pos, u8)>,
+    pub main_hand: bool,
+    pub sneaking: bool,
+    pub may_build: bool,
+}
+
+pub type PreUseRayCallback = fn(&PreUseRay<'_>) -> bool;
+static PRE_USE_RAY: OnceLock<PreUseRayCallback> = OnceLock::new();
+
+unsafe extern "C" fn pre_use_ray(context: *const abi::PreUseRayContext) -> bool {
+    guard("pre-use ray", false, || {
+        // SAFETY: context and its borrowed fields live through this call.
+        let Some(context) = (unsafe { context.as_ref() }) else {
+            return false;
+        };
+        let (Some(callback), Some(world), Some(player)) = (
+            PRE_USE_RAY.get(),
+            World::borrowed(context.world),
+            Entity::borrowed(context.player),
+        ) else {
+            return false;
+        };
+        callback(&PreUseRay {
+            world,
+            player,
+            // SAFETY: borrowed canonical stack bytes are valid during dispatch.
+            stack_nbt: unsafe { context.stack.bytes() },
+            eye: context.eye,
+            end: context.end,
+            reach: context.reach,
+            block: context.block_hit.then_some((context.block, context.face)),
+            main_hand: context.main_hand,
+            sneaking: context.sneaking,
+            may_build: context.may_build,
+        })
+    })
 }
 
 /// The server-side start of a block attack, before native mining begins.
@@ -1500,6 +1548,10 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_pre_use_living),
                 "moddedmc:interaction.pre_living_use",
             ),
+            InteractionExtension::PreUseRay => (
+                std::mem::offset_of!(abi::InteractionV1, on_pre_use_ray),
+                "moddedmc:interaction.pre_use_ray",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1818,6 +1870,25 @@ impl Interaction {
         // SAFETY: the table size was checked and the trampoline is static.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_pre_attack).read())(reg.reg, pre_attack)
+        })
+    }
+
+    /// Register one global right-click ray handler. True handles the action;
+    /// false must have no side effects and continues native use.
+    /// Require `content` and `entities` in `Mod::start` for the borrowed handles.
+    pub fn on_pre_use_ray(
+        self,
+        reg: &mut Registry<'_>,
+        callback: PreUseRayCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::PreUseRay)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        PRE_USE_RAY
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_pre_use_ray).read())(reg.reg, pre_use_ray)
         })
     }
 
@@ -2300,5 +2371,22 @@ mod tests {
             Err(RegistrationError::InvalidDefinition)
         );
         assert!(BLOCK_ATTACK_START.get().is_none());
+    }
+
+    #[test]
+    fn previous_interaction_table_rejects_pre_use_ray() {
+        let interaction = Interaction(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::InteractionV1, on_pre_use_ray),
+        });
+        let mut reg = Registry {
+            reg: std::ptr::null_mut(),
+            _call: PhantomData,
+        };
+        assert_eq!(
+            interaction.on_pre_use_ray(&mut reg, |_| true),
+            Err(RegistrationError::InvalidDefinition)
+        );
+        assert!(PRE_USE_RAY.get().is_none());
     }
 }

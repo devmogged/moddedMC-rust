@@ -395,6 +395,13 @@ public final class PlayerActions {
         return true;
     }
 
+    public static void preUseGesture(Minecraft client, boolean active) {
+        if (Companion.canUsePreUseRay() && client.getConnection() != null) {
+            client.getConnection().send(new ServerboundCustomPayloadPacket(
+                    new Packet(new byte[] {VERSION, 11, (byte) (active ? 1 : 0)})));
+        }
+    }
+
     /** Report an animated world-space locator from the controlling rider, at most once per tick. */
     public static void reportRigBone(Entity mount, String bone, Vec3 position) {
         var client = Minecraft.getInstance();

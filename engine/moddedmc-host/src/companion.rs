@@ -9,6 +9,7 @@ const ASSETS: u32 = 1;
 const PLAYER_ACTIONS: u32 = 2;
 const BLOCK_DISPLAY_USE: u32 = 4;
 const ZIP_ASSETS: u32 = 8;
+const PRE_USE_RAY: u32 = 16;
 
 const REQUIRED: &str = "This server requires the moddedMC companion mod for Fabric 26.3. Download: https://github.com/devmogged/moddedMC-rust/releases/latest/download/moddedmc-companion.jar";
 
@@ -43,6 +44,9 @@ fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
     let mut reply = VERSION.to_be_bytes().to_vec();
     let requested = u32::from_be_bytes([a, b, c, d]);
     let mut supported = requested & PLAYER_ACTIONS;
+    if crate::interaction::pre_use_ray_enabled() {
+        supported |= requested & PRE_USE_RAY;
+    }
     if let Some(catalog) = catalog {
         if requested & ASSETS != 0 && catalog.manifest.is_some() {
             supported |= ASSETS;
