@@ -1,5 +1,5 @@
-//! AbacusItem server-side binding and a stock-client two-click measurement.
-//! The Java client's continuously updated HUD and outline are not server APIs.
+//! AbacusItem server-side binding. The companion derives live presentation
+//! from the item anchor and actual client pick using the measurement descriptor.
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -106,8 +106,7 @@ fn use_abacus(args: &mut UseOnBlock<'_>) -> UseResult {
     if !args.stack.write(&after) {
         return UseResult::Fail;
     }
-    // Stock-client presentation: measure the second clicked block before clearing
-    // the anchor, rather than claiming the original continuously rendered HUD.
+    // Retain the binding/measurement acknowledgement for server-side consumers.
     let message = previous.map_or_else(
         || {
             format!(

@@ -103,6 +103,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `wait_resource_pack` | optional `required` (default true), optional `id` | loaded, pack_ids, reload completed; never infer success from server send alone |
 | `wait_ticks` | `ticks` | elapsed client ticks; not server ticks |
 | `assert_block_tooltip` | `rows` (ordered array of strings, empty for hidden) | exact localized rows observed in the companion HUD extraction; waits for the requested presentation |
+| `assert_measurement` | `expected` (subset of `label`, `model`, `outline`), optional `held_model`, optional `offhand` | waits for actual companion HUD and outline extraction; optionally compares the local player's resolved item-model identity with the requested baked variant and verifies the nonlocal fallback |
 | `wait_position` | `pos`, optional `tolerance` (default 0.1) | actual pos; after harness-issued server teleport |
 | `look_at` | `pos` OR `yaw`, `pitch` | yaw, pitch, target if hit (including face and distance) |
 | `camera` | `pos` (player feet), `yaw`, `pitch`, optional `tolerance` (default 0.01 blocks, max 0.1) | actual camera eye pos, yaw/pitch, target; requires prior server teleport; three stable ticks in first person |
