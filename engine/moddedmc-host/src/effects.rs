@@ -1382,6 +1382,46 @@ unsafe extern "C" fn absorb_experience_orb(raw: abi::EntityRef, expected: u32) -
         .is_some_and(|orb| orb.try_absorb(expected))
 }
 
+unsafe extern "C" fn experience_orb_snapshot(
+    raw: abi::EntityRef,
+    out: *mut abi::ExperienceOrbSnapshot,
+) -> bool {
+    use pumpkin_core::entity::experience_orb::ExperienceOrbEntity;
+    if out.is_null() {
+        return false;
+    }
+    // SAFETY: entity is borrowed for this call.
+    let Some((value, count)) = (unsafe { crate::content::entity(raw) })
+        .and_then(|entity| entity.cast_any().downcast_ref::<ExperienceOrbEntity>())
+        .and_then(ExperienceOrbEntity::experience_snapshot)
+    else {
+        return false;
+    };
+    let snapshot = abi::ExperienceOrbSnapshot {
+        value,
+        count,
+        total: u64::from(value) * u64::from(count),
+    };
+    // SAFETY: the caller supplies writable storage for the snapshot.
+    unsafe { out.write(snapshot) };
+    true
+}
+
+unsafe extern "C" fn debit_experience_orb(
+    raw: abi::EntityRef,
+    expected: abi::ExperienceOrbSnapshot,
+    amount: u64,
+) -> bool {
+    use pumpkin_core::entity::experience_orb::ExperienceOrbEntity;
+    if expected.total != u64::from(expected.value) * u64::from(expected.count) {
+        return false;
+    }
+    // SAFETY: entity is borrowed for this call.
+    unsafe { crate::content::entity(raw) }
+        .and_then(|entity| entity.cast_any().downcast_ref::<ExperienceOrbEntity>())
+        .is_some_and(|orb| orb.try_debit_experience((expected.value, expected.count), amount))
+}
+
 struct CustomExplosion {
     immune: HashSet<u32>,
     protected: HashSet<i32>,
@@ -1724,6 +1764,8 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     spawn_visual_lightning,
     custom_particles,
     pvp_allowed,
+    experience_orb_snapshot,
+    debit_experience_orb,
     can_harm_player,
 };
 
@@ -2031,6 +2073,145 @@ mod tests {
             assert!(orb.get_entity().is_removed());
             assert!(world.get_entity_by_id(orb.get_entity().entity_id).is_none());
             drop(orb);
+            server.shutdown().await;
+            Ok::<_, Box<dyn std::error::Error>>(())
+        })?;
+        drop(runtime);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    fn orb_snapshot(orb: &dyn EntityBase) -> Option<abi::ExperienceOrbSnapshot> {
+        let mut value = abi::ExperienceOrbSnapshot::default();
+        // SAFETY: the entity and writable output are borrowed for this call.
+        unsafe { (EFFECTS.experience_orb_snapshot)((&raw const orb).cast(), &raw mut value) }
+            .then_some(value)
+    }
+
+    fn debit_orb(orb: &dyn EntityBase, expected: abi::ExperienceOrbSnapshot, amount: u64) -> bool {
+        // SAFETY: the entity is borrowed for this call.
+        unsafe { (EFFECTS.debit_experience_orb)((&raw const orb).cast(), expected, amount) }
+    }
+
+    const fn orb_state(value: u32, count: u32, total: u64) -> abi::ExperienceOrbSnapshot {
+        abi::ExperienceOrbSnapshot {
+            value,
+            count,
+            total,
+        }
+    }
+
+    fn new_test_orb(
+        world: &Arc<World>,
+        amount: u32,
+    ) -> Arc<pumpkin_core::entity::experience_orb::ExperienceOrbEntity> {
+        use pumpkin_core::entity::{Entity, experience_orb::ExperienceOrbEntity};
+        use pumpkin_data::entity::EntityType;
+        use pumpkin_util::math::vector3::Vector3;
+
+        Arc::new(ExperienceOrbEntity::new(
+            Entity::new(
+                world.clone(),
+                Vector3::new(0.0, 64.0, 0.0),
+                &EntityType::EXPERIENCE_ORB,
+            ),
+            amount,
+        ))
+    }
+
+    fn verify_single_orb_debit(world: &Arc<World>) -> Result<(), Box<dyn std::error::Error>> {
+        let single = new_test_orb(world, 7);
+        assert!(world.add_entity_silent(single.clone()));
+        let initial = orb_snapshot(single.as_ref()).ok_or("No single orb snapshot")?;
+        assert_eq!(initial, orb_state(7, 1, 7));
+        assert!(!debit_orb(single.as_ref(), initial, 0));
+        assert!(!debit_orb(single.as_ref(), initial, 8));
+        assert!(!debit_orb(single.as_ref(), orb_state(7, 1, 8), 1));
+        assert!(debit_orb(single.as_ref(), initial, 3));
+        let remainder = orb_snapshot(single.as_ref()).ok_or("No partial orb snapshot")?;
+        assert_eq!(remainder, orb_state(4, 1, 4));
+        assert!(!debit_orb(single.as_ref(), initial, 1));
+        assert_eq!(orb_snapshot(single.as_ref()), Some(remainder));
+        assert!(debit_orb(single.as_ref(), remainder, 4));
+        assert!(single.get_entity().is_removed());
+        assert_eq!(orb_snapshot(single.as_ref()), None);
+        assert!(!debit_orb(single.as_ref(), remainder, 1));
+        Ok(())
+    }
+
+    fn verify_stacked_orb_debit(world: &Arc<World>) -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_nbt::compound::NbtCompound;
+
+        let stack = new_test_orb(world, 1);
+        let mut saved = NbtCompound::new();
+        saved.put_short("Value", 7);
+        saved.put_int("Count", 4);
+        stack.read_custom_nbt(&saved);
+        assert!(world.add_entity_silent(stack.clone()));
+        let initial = orb_snapshot(stack.as_ref()).ok_or("No stacked orb snapshot")?;
+        assert_eq!(initial, orb_state(7, 4, 28));
+        // Same total, different denomination and count: still stale.
+        assert!(!debit_orb(stack.as_ref(), orb_state(14, 2, 28), 9));
+        assert!(debit_orb(stack.as_ref(), initial, 9));
+        assert!(!debit_orb(stack.as_ref(), initial, 1));
+        let whole = orb_snapshot(stack.as_ref()).ok_or("No whole units left")?;
+        assert_eq!(whole, orb_state(7, 2, 14));
+        let orbs: Vec<_> = world
+            .entities
+            .load()
+            .iter()
+            .filter_map(|entity| orb_snapshot(entity.as_ref()).map(|value| (entity.clone(), value)))
+            .collect();
+        assert_eq!(orbs.len(), 2);
+        assert_eq!(orbs.iter().map(|(_, value)| value.total).sum::<u64>(), 19);
+        let (split, tail) = orbs
+            .iter()
+            .find(|(orb, _)| orb.get_entity().entity_id != stack.get_entity().entity_id)
+            .ok_or("No fractional remainder orb")?;
+        assert_eq!(*tail, orb_state(5, 1, 5));
+        let mut saved = NbtCompound::new();
+        stack.write_custom_nbt(&mut saved);
+        assert_eq!(saved.get_short("Value"), Some(7));
+        assert_eq!(saved.get_int("Count"), Some(2));
+        assert!(debit_orb(stack.as_ref(), whole, 7));
+        let last = orb_snapshot(stack.as_ref()).ok_or("No final whole unit")?;
+        assert_eq!(last, orb_state(7, 1, 7));
+        assert!(debit_orb(stack.as_ref(), last, 7));
+        assert!(debit_orb(split.as_ref(), *tail, 5));
+        assert!(stack.get_entity().is_removed());
+        assert!(split.get_entity().is_removed());
+        assert_eq!(orb_snapshot(stack.as_ref()), None);
+        assert_eq!(orb_snapshot(split.as_ref()), None);
+        Ok(())
+    }
+
+    #[test]
+    fn guarded_experience_orb_debit_conserves_single_and_stacked_values()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::data::VanillaData;
+
+        let root = std::env::temp_dir().join(format!("mmc-orb-debit-{}", uuid::Uuid::new_v4()));
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()?;
+        runtime.block_on(async {
+            let server = Server::new(
+                BasicConfiguration {
+                    default_level_name: root.join("world").to_string_lossy().into_owned(),
+                    allow_nether: false,
+                    allow_end: false,
+                    ..Default::default()
+                },
+                AdvancedConfiguration::default(),
+                TelemetryConfig::default(),
+                VanillaData::default(),
+                vec![],
+            )
+            .await?;
+            let world = server.worlds.load().first().cloned().ok_or("No world")?;
+            verify_single_orb_debit(&world)?;
+            verify_stacked_orb_debit(&world)?;
             server.shutdown().await;
             Ok::<_, Box<dyn std::error::Error>>(())
         })?;

@@ -373,7 +373,11 @@ pub(super) fn click(player: &Player<'_>, action: &str) {
                 "range" => true,
                 "clear" => {
                     data.remove(TEMPLATE);
-                    update(world, session.pos, &old, &data)
+                    let committed = update(world, session.pos, &old, &data);
+                    if committed {
+                        crate::blaze_cues::template_changed(world, session.pos, true);
+                    }
+                    committed
                 }
                 "value" => {
                     data.insert(LEVEL.into(), Value::Int(value as i32));
@@ -426,11 +430,14 @@ fn settings(
     }
     sample.insert("count".into(), Value::Int(1));
     if !is_blank(&sample) {
-        player.action_bar("Invalid enchanting template");
+        player.action_bar("Cannot use this item as a template.");
+        let pos = player.position();
+        crate::blaze_cues::template_denied(ctx.world, [pos.x, pos.y, pos.z]);
         return Some(BlockUseResult::Fail);
     }
     data.insert(TEMPLATE.into(), Value::Compound(sample));
     Some(if update(ctx.world, ctx.position, old, data) {
+        crate::blaze_cues::template_changed(ctx.world, ctx.position, false);
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail

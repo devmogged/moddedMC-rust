@@ -1,0 +1,34 @@
+# Standalone ABI probe; use the same fixture as the real-client scenario.
+mods target/fixtures/host_orb_debit_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode spectator tester
+cmd tp tester 0.5 150 -4.5
+wait 3
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd summon minecraft:experience_orb -2.5 150.25 0.5 {Value:7s,Count:1}
+cmd summon minecraft:experience_orb 2.5 150.25 0.5 {Value:7s,Count:4}
+bot cmd orb_probe_partial
+await orb debit tag=0 passed=true
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode spectator tester
+cmd tp tester 0.5 150 -4.5
+wait 3
+bot cmd orb_probe_finish
+await orb debit tag=1 passed=true
+cmd experience set tester 0 levels
+cmd experience set tester 0 points
+cmd gamemode survival tester
+cmd tp tester -2.5 150 0.5
+await-cmd 10 tester has 4 experience points && experience query tester points
+bot cmd orb_probe_empty
+await orb debit tag=2 passed=true
+bot quit
+stop
