@@ -12,6 +12,7 @@ mod cei_classic_capacity;
 mod cei_drain;
 mod cei_lantern;
 mod cei_printer;
+mod cei_printer_capacity;
 pub mod connection_nbt;
 pub(crate) mod fittings;
 mod flow_runtime;

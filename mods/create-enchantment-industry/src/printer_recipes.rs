@@ -21,7 +21,6 @@ use serde_json::Value as Json;
 type Tag = HashMap<String, Value>;
 const TYPE: &str = "create_enchantment_industry:printing";
 const UNITS_PER_MB: u64 = 81;
-const CAPACITY: u64 = 4000;
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
@@ -115,7 +114,9 @@ impl Recipe {
                     return None;
                 }
                 let amount = ingredient.get("amount")?.as_u64()?;
-                if amount % UNITS_PER_MB != 0 || !(1..=CAPACITY).contains(&(amount / UNITS_PER_MB))
+                if amount % UNITS_PER_MB != 0
+                    || !(1..=crate::printer_config::capacity() as u64)
+                        .contains(&(amount / UNITS_PER_MB))
                 {
                     return None;
                 }

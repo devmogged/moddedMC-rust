@@ -23,6 +23,7 @@ mod legacy_enchantments;
 mod lightning_charge;
 mod modern_registry;
 mod printer;
+mod printer_config;
 mod printer_recipes;
 mod processing_config;
 
