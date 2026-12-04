@@ -966,6 +966,13 @@ sound, raw copper-wire refund, relay pickup with no creative refund, and both
 connector and relay empty-spool exchanges after the #614 host fix. Check
 actual connector mode textures, wire removal visuals, inventory updates and
 pickup sounds in the companion client.
+The [wire wrench and shears client scenario](../tests/client/createaddition-wire-wrench.txt)
+passes 84/84 steps on retained packages: real survival mode cycling, exact
+model IDs, restart with the selected mode and link, both shears sounds,
+four raw copper wires and removal of the link display without breaking the
+connector. Four inspected screenshots show dark connector bodies, floating
+endpoints and floor gaps (#1472/#1370); mode texture parity is still open.
+Sneak-wrench pickup and spool exchange remain covered by the native fixture.
 
 **[review]** Redstone relay: compare input/output tip selection, powered and
 unpowered models and visual wire attachment against 1.7.2. The horizontal

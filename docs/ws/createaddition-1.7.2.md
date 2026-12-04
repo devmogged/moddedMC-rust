@@ -1667,3 +1667,22 @@ recipes, pickup sound (16 observed events) and zero render diagnostics passed.
 The inspected `release-recipe-pickups.png` shows the acquired release items
 in the real inventory and hotbar with distinct textures. Graphical player
 save persistence remains #1517; the native restart fixture covers it.
+
+Connector wrench and shears: actual survival client scenario
+`createaddition-wire-wrench.txt` v1 passed 84/84 steps with the retained
+`5b9e6cbd6` packages, port 25610 and seed 12345. The three-mode cycle,
+model IDs 16/18/20, mode and link persistence, wrench sound, chain-break
+and shear sounds (one each), four raw copper wire refund, both cleared
+endpoints and link display removal without removing the connector passed.
+Report `cache/ca-render-final/report-wire-wrench-v1.json`, run
+`cd17cdc27edc61de116ed0f9bc02a1d3/run-000001a241a467a5-cc3f1d253c394cbca34fca1d6c6990b9`.
+All four screenshots inspected: the wire survives restart and disappears
+after shearing, but dark connector bodies, indistinguishable mode textures,
+floating endpoints and floor holes remain (#1472/#1370). Zero render
+diagnostics does not establish visual parity. Native sneak-wrench pickup
+and spool exchange are covered by `ws4-createaddition-wire-wrench.txt`.
+Copied run packages verified: Create SHA256
+`A70A6DAD61A26C7A3D469DB33CEC779839B404CF39FC093E7656954D93D44FFC`,
+Additions `86D51E9080E3C0A9F93C173412A2824C31FF917455F267086C88A5DA94439CD9`;
+server `28A1DC7870578152736A4FC83D737BBF4683A915AF0ED2159B5D2FBE6B59C964`.
+This run did not exercise newly added Create content on current main.
