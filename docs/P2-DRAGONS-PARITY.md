@@ -703,6 +703,14 @@ three blue-white layers with seeded flicker/fade. The release's electric spark
 midpoint particles remain. [Chain regression scenario](../tests/scenarios/p2-katana-chain.txt).
 The rendered appearance and timing need a real-client check.
 Swarm pacification reads all four equipped slots in [swarm.rs](../mods/saints-dragons/src/swarm.rs).
+All twelve armor items declare native equipment slots, equip sounds, durability,
+repair ingredients and attributes. The eight Blood Tempest and Dragonlord pieces
+read the released armor, toughness, knockback and (Dragonlord) max-health settings
+at registration. Dragonlord fire/blast immunity requires the released full-set
+100-point threshold, and both epic sets no longer inherit dropped-item fire
+immunity from a netherite carrier. Custom worn armor rendering is still pending
+companion support. Regression tests cover settings and equipment defaults;
+runtime and client verification remain pending.
 [Codex scenario](../tests/scenarios/p2ad-saints-dragons-codex.txt)
 [Standalone typed ally scenario](../tests/scenarios/p2-codex-screen.txt) (pending coordinator run)
 [Codex portrait and ecology payload scenario](../tests/scenarios/p2-codex-portraits.txt) (pending coordinator run)
