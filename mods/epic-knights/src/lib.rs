@@ -172,6 +172,17 @@ fn smithing_template_components(path: &str) -> Option<HashMap<String, Value>> {
     )]))
 }
 
+// MedievalWeaponItem.java:46-48 and ItemsSupply.java:29 (10.18) create
+// ordinary sword-like items; the release does not register them as fuel.
+// Use a non-fuel sword carrier for wooden weapons while retaining their model.
+fn weapon_carrier(tier: catalog::Tier) -> &'static str {
+    if tier.id == "wood" {
+        "stone_sword"
+    } else {
+        tier.sword
+    }
+}
+
 fn weapon(
     reg: &mut Registry<'_>,
     path: &str,
@@ -180,10 +191,11 @@ fn weapon(
     profile: catalog::Weapon,
 ) -> Result<(), RegistrationError> {
     let id = format!("magistuarmory:{path}");
-    register_equipment(
+    register_equipment_with_model(
         reg,
         path,
         name,
+        weapon_carrier(tier),
         tier.sword,
         weapon_components(&id, profile, tier),
     )?;
@@ -973,6 +985,18 @@ mod weapon_release_tests;
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn wooden_weapons_do_not_inherit_vanilla_sword_fuel() {
+        for &tier in catalog::TIERS {
+            if tier.id == "wood" {
+                assert_eq!(weapon_carrier(tier), "stone_sword");
+                assert_eq!(tier.sword, "wooden_sword");
+            } else {
+                assert_eq!(weapon_carrier(tier), tier.sword, "{}", tier.id);
+            }
+        }
+    }
 
     #[test]
     fn medieval_bag_has_release_opening_hint() {

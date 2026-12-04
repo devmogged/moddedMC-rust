@@ -33,6 +33,9 @@ coordinator owns packaging and live scenario execution.
   carry the explicit zero-valued reach modifier from the release.
   Netherite weapons retain fire resistance. Both ranged weapons have the
   release durability, enchantability and lack of a repair ingredient.
+  Wooden melee weapons keep their wooden sword model and release stats but
+  use a non-fuel sword carrier; the release does not register them as furnace
+  fuel (MedievalWeaponItem.java:46-48; ItemsSupply.java:29).
   Weapon lore records release weight, two-handed level, and reach, and labels
   piercing, silver bonus, block limit, laceration,
   dismount and ranged draw/velocity properties as release values.
