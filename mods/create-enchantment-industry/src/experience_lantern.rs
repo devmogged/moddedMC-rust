@@ -7,6 +7,7 @@ use std::{
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
+    block_tooltips::{self, Context},
     content::{
         self, Block, BlockMaterial, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
         State, World, WorldExtension,
@@ -69,6 +70,7 @@ fn shape(face: usize) -> [ShapeBox; 2] {
 }
 
 pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
+    block_tooltips::require()?;
     c.require_extension(WorldExtension::ContentEntityReplacement)?;
     c.require_extension(WorldExtension::GameTime)?;
     let e = entities::require()?;
@@ -128,7 +130,10 @@ pub fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationEr
             hardness: None,
             map_color: Some("color_light_green"),
         },
-    )
+    )?;
+    block_tooltips::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register(reg, ID, read_tooltip)
 }
 
 pub fn is_state(id: u32) -> bool {
@@ -165,6 +170,59 @@ fn amount(data: &Tag) -> Option<u32> {
         return None;
     };
     u32::try_from(*n).ok().filter(|n| *n <= CAPACITY)
+}
+
+// The Fabric lantern delegates to Create's single-tank contained-fluid
+// tooltip. Use the validated saved tank, never a live mutation or XP query.
+fn tooltip(data: &Tag) -> Option<serde_json::Value> {
+    use serde_json::json;
+
+    let stored = amount(data)?;
+    let mut lines = vec![json!({"parts":[{
+        "key":"create.gui.goggles.fluid_container", "fallback":"Fluid Container Info:", "color":0xffffff
+    }]})];
+    let mb = |color: u32| json!({"key":"create.generic.unit.millibuckets", "fallback":"mB", "color":color});
+    if stored == 0 {
+        lines.push(json!({"indent":1,"parts":[
+            {"key":"create.gui.goggles.fluid_container.capacity","fallback":"Capacity: ","color":0xaaaaaa},
+            {"number":CAPACITY,"color":0xffaa00}, {"text":" ","color":0xffaa00}, mb(0xffaa00)
+        ]}));
+    } else {
+        lines.push(json!({"indent":1,"parts":[{
+            "key":"fluid.create_enchantment_industry.experience","fallback":"Liquid Experience","color":0xaaaaaa
+        }]}));
+        lines.push(json!({"indent":1,"parts":[
+            {"number":stored,"color":0xffaa00}, {"text":" ","color":0xffaa00}, mb(0xffaa00),
+            {"text":" / ","color":0x555555}, {"number":CAPACITY,"color":0x555555},
+            {"text":" ","color":0x555555}, mb(0x555555)
+        ]}));
+    }
+    Some(json!({"lines":lines}))
+}
+
+unsafe extern "C" fn read_tooltip(context: *const Context, sink: abi::Sink) -> bool {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // SAFETY: the host supplies the borrowed, size-prefixed provider context.
+        let Some(context) = (unsafe { context.as_ref() }) else {
+            return false;
+        };
+        if context.size < size_of::<Context>() || context.incarnation == 0 {
+            return false;
+        }
+        // SAFETY: the canonical NBT is borrowed for this synchronous invocation.
+        let Ok(data) = fastnbt::from_bytes::<Tag>(unsafe { context.nbt.bytes() }) else {
+            return false;
+        };
+        let Some(rows) = tooltip(&data) else {
+            return false;
+        };
+        let Ok(bytes) = serde_json::to_vec(&rows) else {
+            return false;
+        };
+        // SAFETY: the supplied sink copies the document before returning.
+        unsafe { block_tooltips::emit(sink, &bytes) }
+    }))
+    .unwrap_or(false)
 }
 
 fn set_amount(data: &mut Tag, amount: u32) {
@@ -403,6 +461,24 @@ mod tests {
         set_amount(&mut tag, 1001);
         assert_eq!(amount(&tag), None);
         assert_eq!(tag.get("Other"), Some(&Value::Int(7)));
+    }
+    #[test]
+    fn goggles_report_capacity_and_live_amount_without_mutating_tank() {
+        let mut tag = Tag::new();
+        let empty = tooltip(&tag).unwrap();
+        assert_eq!(empty["lines"][1]["parts"][1]["number"], CAPACITY);
+        set_amount(&mut tag, 750);
+        let before = tag.clone();
+        let full = tooltip(&tag).unwrap();
+        assert_eq!(
+            full["lines"][1]["parts"][0]["fallback"],
+            "Liquid Experience"
+        );
+        assert_eq!(full["lines"][2]["parts"][0]["number"], 750);
+        assert_eq!(full["lines"][2]["parts"][4]["number"], CAPACITY);
+        assert_eq!(tag, before);
+        set_amount(&mut tag, 1001);
+        assert!(tooltip(&tag).is_none());
     }
     #[test]
     fn pull_matches_inverse_distance_and_speed_limit() {

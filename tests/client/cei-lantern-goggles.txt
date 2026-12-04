@@ -1,0 +1,44 @@
+# Fabric CEI 2.5.4 lantern delegates to Create's single-tank goggles tooltip.
+seed 69
+area -8 145 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock 0 149 2 create_enchantment_industry:experience_lantern[facing=up,light=0]
+client join
+client wait_resource_pack
+cmd gamemode creative TestClient
+client camera {"pos":[0.5,149,0.5],"yaw":0,"pitch":35}
+client-step 20 wait_ticks {"ticks":20}
+client assert_block_tooltip {"rows":[]}
+cmd item replace entity TestClient armor.head with create:goggles
+client-step 20 assert_block_tooltip {"rows":["Fluid Container Info:","Capacity: 1000 mB"]}
+cmd data merge block 0 149 2 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:750}}}]}
+client-step 20 assert_block_tooltip {"rows":["Fluid Container Info:","Liquid Experience","750 mB / 1000 mB"]}
+live 60000
+client screenshot {"name":"lantern-goggles-filled","hide_hud":false}
+freeze
+cmd item replace entity TestClient armor.head with minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+client assert_block_tooltip {"rows":[]}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd gamemode creative TestClient
+cmd item replace entity TestClient armor.head with create:goggles
+client camera {"pos":[0.5,149,0.5],"yaw":0,"pitch":35}
+client-step 20 assert_block_tooltip {"rows":["Fluid Container Info:","Liquid Experience","750 mB / 1000 mB"]}
+cmd data get block 0 149 2 Tanks[0].TankContent.Fluid.amount
+expect block data: 750$
+live 60000
+client screenshot {"name":"lantern-goggles-restarted","hide_hud":false}
+freeze
+cmd setblock 0 149 2 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+client assert_block_tooltip {"rows":[]}
+client assert_no_render_errors
+stop
