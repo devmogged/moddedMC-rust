@@ -83,7 +83,7 @@ impl Hunger {
     }
 
     // DragonHungerComponent.tickDecay is called once per live entity tick.
-    fn tick_decay(&mut self, enabled: bool, controlled: bool, mut starve: impl FnMut()) {
+    fn tick_decay(&mut self, enabled: bool, controlled: bool, mut starve: impl FnMut() -> bool) {
         if !enabled {
             self.decay = 0;
             return;
@@ -97,7 +97,9 @@ impl Hunger {
         } else {
             while self.decay >= STARVE_INTERVAL {
                 self.decay -= STARVE_INTERVAL;
-                starve();
+                if !starve() {
+                    break;
+                }
             }
         }
     }
@@ -199,6 +201,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, speed: f64, flying: Option<f64>, 
             enabled && ridden_by_player(world, mob, species),
             || {
                 mob.hurt("minecraft:starve", STARVE_DAMAGE);
+                !MOBS
+                    .get()
+                    .and_then(|mobs| mobs.health(mob))
+                    .is_some_and(|(health, _)| health <= 0.0)
             },
         );
     }
@@ -354,15 +360,37 @@ mod tests {
         assert_eq!(state.decay, 1);
         let mut hits = 0;
         for _ in 0..39 {
-            state.tick_decay(true, true, || hits += 1);
+            state.tick_decay(true, true, || {
+                hits += 1;
+                true
+            });
         }
         assert_eq!(hits, 0);
-        state.tick_decay(true, false, || hits += 1);
+        state.tick_decay(true, false, || {
+            hits += 1;
+            true
+        });
         assert_eq!(hits, 1);
         assert_eq!(state.decay, 0);
         state.decay = 79;
         state.tick_decay(false, true, || panic!("disabled hunger"));
         assert_eq!(state.decay, 0);
+    }
+
+    #[test]
+    fn lethal_starvation_stops_processing_accumulated_intervals() {
+        let mut state = Hunger {
+            hunger: 0,
+            decay: STARVE_INTERVAL * 3 - 1,
+            ..Hunger::default()
+        };
+        let mut hits = 0;
+        state.tick_decay(true, false, || {
+            hits += 1;
+            hits < 2
+        });
+        assert_eq!(hits, 2);
+        assert_eq!(state.decay, STARVE_INTERVAL);
     }
 
     #[test]
