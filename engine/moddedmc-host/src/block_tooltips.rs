@@ -374,11 +374,10 @@ mod tests {
     fn duplicate_sink_output_is_invalid() {
         let mut output = Output::default();
         let ctx = (&raw mut output).cast();
-        // SAFETY: output and payload are borrowed for these synchronous calls.
-        unsafe {
-            collect(ctx, 0, Str::from("{}"));
-            collect(ctx, 0, Str::from("{}"))
-        };
+        for _ in 0..2 {
+            // SAFETY: output and payload are borrowed for this synchronous call.
+            unsafe { collect(ctx, 0, Str::from("{}")) };
+        }
         assert!(output.invalid);
     }
 }
