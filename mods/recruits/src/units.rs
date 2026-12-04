@@ -7,6 +7,7 @@ use std::{collections::HashMap, sync::OnceLock};
 use fastnbt::Value;
 use moddedmc_api::{
     Pos,
+    commands::{Argument, Commands},
     content::World,
     entities::{ENTITY_ALIVE, Entity},
     fluid_world::{self, FluidGeometry},
@@ -23,6 +24,73 @@ use crate::{
 
 // MessageMovement.java:45 inflates the player's bounding box by 100 blocks.
 const ARMY_COMMAND_RANGE: f64 = 100.0;
+
+/// Stock-client equivalent of MessageAssignRecruitToPlayer.java:37-46.
+pub(crate) fn transfer(command: moddedmc_api::Command<'_>, commands: Commands) -> i32 {
+    let (Some(player), Some(mobs), Some(entities), Some(ai)) =
+        (command.player, MOBS.get(), ENTITIES.get(), MOB_AI.get())
+    else {
+        return 0;
+    };
+    let mut recruit_uuid = None;
+    let mut recipient_uuid = None;
+    if !commands.select(&command, "recruit", Argument::Entity, |_, entity, _| {
+        recruit_uuid = mobs.uuid(entity);
+    }) || !commands.select(&command, "recipient", Argument::Player, |_, entity, _| {
+        recipient_uuid = mobs.uuid(entity);
+    }) {
+        return 0;
+    }
+    let (Some(recruit_uuid), Some(recipient_uuid)) = (recruit_uuid, recipient_uuid) else {
+        return 0;
+    };
+    let transferred = player
+        .with_entity_context(|world, sender| {
+            let owner = mobs.uuid(sender)?;
+            let recipient_id = mobs.by_uuid(world, &recipient_uuid)?;
+            let id = mobs.by_uuid(world, &recruit_uuid)?;
+            let body = sender.body()?;
+            let min = body.min.map(|v| v - 64.0);
+            let max = body.max.map(|v| v + 64.0);
+            if !entities
+                .entities_matching(world, min, max, -1, 0)
+                .contains(&id)
+            {
+                return None;
+            }
+            let changed = entities.with_entity(world, id, |mob| {
+                let Some(mut state) = read_state(mob) else {
+                    return false;
+                };
+                if mob.flags() & ENTITY_ALIVE == 0
+                    || !state.transfer(owner, recipient_uuid)
+                    || !write_state(mob, &state)
+                {
+                    return false;
+                }
+                clear_movement_target(world, mob);
+                ai.stop(mob);
+                true
+            })?;
+            if changed {
+                let _ = entities.with_entity(world, recipient_id, |recipient| {
+                    notify(Some(recipient), "A recruit has been transferred to you");
+                });
+            }
+            Some(changed)
+        })
+        .flatten()
+        .unwrap_or(false);
+    if transferred {
+        command.reply("Recruit transferred");
+        1
+    } else {
+        command.reply(
+            "Select your own loaded recruit within 64 blocks and another player in this dimension",
+        );
+        0
+    }
+}
 
 fn army_command_bounds(min: [f64; 3], max: [f64; 3]) -> ([f64; 3], [f64; 3]) {
     (
