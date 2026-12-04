@@ -2408,9 +2408,87 @@ unsafe extern "C" fn compare_state_archive(
         base.get_entity(),
         &expected,
         &replacement,
-        owner,
-        before,
-        after,
+        StateDebit::Archive {
+            owner,
+            before,
+            after,
+        },
+    )
+    .is_some()
+}
+
+pub static CONTAINER_MOB_EXTRACT: abi::ContainerMobExtractV1 = abi::ContainerMobExtractV1 {
+    size: size_of::<abi::ContainerMobExtractV1>(),
+    extract: compare_state_container,
+};
+
+enum StateDebit {
+    Archive {
+        owner: String,
+        before: Vec<u8>,
+        after: Vec<u8>,
+    },
+    Container {
+        position: abi::Pos,
+        face: u8,
+        slot: u32,
+        stack: pumpkin_data::item_stack::ItemStack,
+        amount: u8,
+    },
+}
+
+unsafe extern "C" fn compare_state_container(
+    raw: EntityRef,
+    position: abi::Pos,
+    face: u8,
+    slot: u32,
+    stack: Str,
+    amount: u32,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    // SAFETY: the entity and byte slices are borrowed for the callback.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    if stack.ptr.is_null()
+        || stack.len == 0
+        || expected.len > MAX_STATE_BYTES
+        || replacement.len > MAX_STATE_BYTES
+        || replacement.ptr.is_null()
+        || (expected.len != 0 && expected.ptr.is_null())
+    {
+        return false;
+    }
+    let (Some(stack), Ok(amount)) = (crate::stacks::read_stack(stack), u8::try_from(amount)) else {
+        return false;
+    };
+    if amount == 0 || amount > stack.item_count {
+        return false;
+    }
+    let expected = if expected.len == 0 {
+        &[]
+    } else {
+        // SAFETY: the caller supplies the readable expected-state buffer.
+        unsafe { expected.bytes() }
+    };
+    // SAFETY: the caller supplies the readable replacement-state buffer.
+    let replacement = unsafe { replacement.bytes() };
+    if expected == replacement {
+        return false;
+    }
+    journal_state(
+        base.get_entity(),
+        expected,
+        replacement,
+        StateDebit::Container {
+            position,
+            face,
+            slot,
+            stack,
+            amount,
+        },
     )
     .is_some()
 }
@@ -2420,9 +2498,7 @@ fn journal_state(
     actor: &pumpkin_core::entity::Entity,
     expected: &[u8],
     replacement: &[u8],
-    owner: String,
-    before: Vec<u8>,
-    after: Vec<u8>,
+    debit: StateDebit,
 ) -> Option<()> {
     use crate::{
         menu_checkpoint::{
@@ -2514,21 +2590,49 @@ fn journal_state(
         id,
         dimension,
     };
-    match commit_journal_state(
-        &saved_data::world_save_path(&world),
-        Edit {
-            target: Target::Archive(owner),
-            before: Some(before),
-            after: Some(after),
-        },
-        edit,
-        &mut storage,
-    ) {
-        TransferOutcome::Rejected(_) => return None,
-        TransferOutcome::CommittedPending(_) => {
-            saved_data::fail_stop("mod mob state transfer requires recovery")
+    match debit {
+        StateDebit::Container {
+            position,
+            face,
+            slot,
+            stack,
+            amount,
+        } => {
+            if !crate::containers::extract_to(
+                &world,
+                &server,
+                &gate,
+                position,
+                face,
+                slot,
+                stack,
+                amount,
+                edit,
+                &mut storage,
+            ) {
+                return None;
+            }
         }
-        TransferOutcome::Applied => {}
+        StateDebit::Archive {
+            owner,
+            before,
+            after,
+        } => match commit_journal_state(
+            &saved_data::world_save_path(&world),
+            Edit {
+                target: Target::Archive(owner),
+                before: Some(before),
+                after: Some(after),
+            },
+            edit,
+            &mut storage,
+        ) {
+            TransferOutcome::Rejected(_) => return None,
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("mod mob state transfer requires recovery")
+            }
+            TransferOutcome::Applied => {}
+        },
     }
     *saved = next;
     Some(())

@@ -5,6 +5,46 @@ use crate::{InterfacePrefix, InterfaceUnavailable, Pos, abi, content::World};
 
 pub use abi::{FurnaceHeat, NO_FACE};
 
+/// Exact native block inventory debit coupled to a durable mod mob state change.
+#[derive(Clone, Copy)]
+pub struct MobExtract(&'static abi::ContainerMobExtractV1);
+
+pub fn require_mob_extract() -> Result<MobExtract, InterfaceUnavailable> {
+    // SAFETY: this is the complete published v1 table.
+    unsafe { crate::require_interface(abi::CONTAINER_MOB_EXTRACT, 1) }.map(MobExtract)
+}
+
+impl MobExtract {
+    /// The caller owns the opaque destination state and must account for the
+    /// exact number of items removed, including their components.
+    #[allow(clippy::too_many_arguments)]
+    pub fn extract(
+        self,
+        mob: crate::entities::Entity<'_>,
+        position: Pos,
+        face: u8,
+        slot: u32,
+        stack: &[u8],
+        amount: u32,
+        before: &[u8],
+        after: &[u8],
+    ) -> bool {
+        // SAFETY: the entity and all byte slices are borrowed for this call.
+        unsafe {
+            (self.0.extract)(
+                mob.raw(),
+                position,
+                face,
+                slot,
+                abi::Str::new(stack),
+                amount,
+                abi::Str::new(before),
+                abi::Str::new(after),
+            )
+        }
+    }
+}
+
 /// Opt-in durable extraction into a registered saved-data stack key.
 #[derive(Clone, Copy)]
 pub struct JournaledExtract(&'static abi::JournaledContainerExtractV1);

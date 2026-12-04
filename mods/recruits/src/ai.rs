@@ -33,6 +33,7 @@ const MOUNT: u64 = 7;
 const STRATEGIC_FIRE: u64 = 8;
 const SHIELD: u64 = 9;
 const PROVISION_HORSE: u64 = 10;
+const UPKEEP: u64 = 11;
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
@@ -241,6 +242,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
         (GUARD_TARGET, 1, goal_control::TARGET),
         (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
         (SHIELD, 2, 0),
+        (UPKEEP, 3, goal_control::MOVE | goal_control::LOOK),
         (MOUNT, 3, goal_control::MOVE),
         (STRATEGIC_FIRE, 3, goal_control::LOOK),
         (MOVE_TO, 3, goal_control::MOVE),
@@ -2181,9 +2183,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 && state.owner.is_some()
                 && crate::config::payment().enabled
                 && let Some(current) = self::state(mob)
-                && crate::units::tick_payment(world, mob, current)
+                && crate::units::tick_payment(world, mob, current, false)
             {
                 return false;
+            }
+            if phase == goal_phase::TICK && tick_count().is_multiple_of(20) {
+                crate::upkeep::advance(world, mob);
             }
             if phase == goal_phase::TICK
                 && tick_count().is_multiple_of(20)
@@ -2210,6 +2215,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             result
         }
         FIGHT => fight(phase, world, mob, &state),
+        UPKEEP => crate::upkeep::goal(phase, world, mob, &state),
         MOUNT => mount(phase, world, mob, &state),
         STRATEGIC_FIRE => strategic_fire(phase, world, mob, &state),
         FOLLOW => follow(phase, world, mob, &state),

@@ -99,6 +99,30 @@ fn permits(world: World<'_>, entity: Entity<'_>, pos: Pos, action: Action) -> bo
     allowed(&claims, chunk, owner, &team, action, cfg.require_claim)
 }
 
+/// Recheck the commander's permission immediately before an autonomous debit.
+pub(crate) fn upkeep_allowed(world: World<'_>, owner: [u8; 16], pos: Pos) -> bool {
+    if !crate::config::claims().enabled || world.dimension_id() != Some("minecraft:overworld") {
+        return true;
+    }
+    let Some(claims) = claim_commands::load_claims(world) else {
+        return false;
+    };
+    if claims.at(Chunk::from_block(pos.x, pos.z)).is_none() {
+        return true;
+    }
+    let (Some(mobs), Some(entities)) = (MOBS.get(), crate::ENTITIES.get()) else {
+        return false;
+    };
+    let Some(id) = mobs.by_uuid(world, &owner) else {
+        return false;
+    };
+    entities
+        .with_entity(world, id, |player| {
+            permits(world, player, pos, Action::Interact)
+        })
+        .unwrap_or(false)
+}
+
 fn global_permission(ctx: &PlayerBlockPermission<'_>, creative_operator: bool) -> bool {
     creative_operator
         || permits(

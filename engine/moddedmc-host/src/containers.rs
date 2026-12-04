@@ -36,6 +36,7 @@ use crate::{
 
 mod archive_insert;
 mod ground_insert;
+pub use archive_insert::extract_to;
 #[cfg(test)]
 pub use archive_insert::transfer as native_insert_transfer;
 pub use archive_insert::{ARCHIVE_INSERT, ARCHIVE_STACKED_INSERT};

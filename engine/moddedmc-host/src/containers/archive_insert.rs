@@ -153,6 +153,37 @@ fn stacked_trial(
     None
 }
 
+fn extract_trial(
+    handler: &Handler,
+    slot: usize,
+    expected: &ItemStack,
+    amount: u8,
+    before: &NbtCompound,
+    current: &[ItemStack],
+    trial: &mut [ItemStack],
+) -> Option<NbtCompound> {
+    if !supported(before)
+        || before.get_list("Items") != Some(items(current).as_slice())
+        || expected.is_empty()
+        || amount == 0
+        || amount > expected.item_count
+        || !current
+            .get(slot)
+            .is_some_and(|stack| same_stack(stack, expected))
+        || handler.face().is_some_and(|side| {
+            !handler
+                .container
+                .can_take_item_through_face(slot, expected, side)
+        })
+    {
+        return None;
+    }
+    trial[slot].decrement(amount);
+    let mut after = before.clone();
+    after.put("Items", NbtTag::List(items(trial)));
+    Some(after)
+}
+
 // The inventory lock protects the real slot while the world checkpoint
 // excludes replacement and snapshots. Flush the complete block preimage
 // before deciding; publish the private inventory trial only after retirement.
@@ -310,6 +341,52 @@ pub(super) fn insert_from(
     source: Edit,
     other: &mut impl Storage,
 ) -> bool {
+    change_native(
+        world, server, gate, position, face, exact, offered, None, source, other,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn extract_to(
+    world: &pumpkin_core::world::World,
+    server: &Server,
+    gate: &tokio::sync::MutexGuard<'_, ()>,
+    position: Pos,
+    face: u8,
+    slot: u32,
+    expected: ItemStack,
+    amount: u8,
+    destination: Edit,
+    other: &mut impl Storage,
+) -> bool {
+    change_native(
+        world,
+        server,
+        gate,
+        position,
+        face,
+        Some((slot, expected)),
+        ItemStack::EMPTY,
+        Some(amount),
+        destination,
+        other,
+    )
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+#[allow(clippy::needless_pass_by_value)]
+fn change_native(
+    world: &pumpkin_core::world::World,
+    server: &Server,
+    gate: &tokio::sync::MutexGuard<'_, ()>,
+    position: Pos,
+    face: u8,
+    exact: Option<(u32, ItemStack)>,
+    offered: &ItemStack,
+    extraction: Option<u8>,
+    source: Edit,
+    other: &mut impl Storage,
+) -> bool {
     let side = if face == NO_FACE {
         None
     } else if let Some(side) = BlockDirection::all().get(usize::from(face)) {
@@ -385,7 +462,15 @@ pub(super) fn insert_from(
                 .container
                 .try_update_inventory(&mut |current, trial| {
                     let after = if let Some((slot, expected)) = &exact {
-                        insert_trial(&handler, *slot, expected, offered, &before, current, trial)
+                        if let Some(amount) = extraction {
+                            extract_trial(
+                                &handler, *slot, expected, amount, &before, current, trial,
+                            )
+                        } else {
+                            insert_trial(
+                                &handler, *slot, expected, offered, &before, current, trial,
+                            )
+                        }
                     } else {
                         stacked_trial(&handler, offered, &before, current, trial)
                     };
@@ -415,7 +500,7 @@ pub(super) fn insert_from(
                         TransferOutcome::Rejected(_) => false,
                         TransferOutcome::Applied => true,
                         TransferOutcome::CommittedPending(_) => {
-                            saved_data::fail_stop("native container insert requires recovery")
+                            saved_data::fail_stop("native container transfer requires recovery")
                         }
                     }
                 });
@@ -486,6 +571,43 @@ mod tests {
         assert!(changed);
         assert_eq!(chest.get_stack(0).item_count, 64);
         assert_eq!(chest.get_stack(1).item_count, 9);
+    }
+
+    #[test]
+    fn exact_native_extract_preserves_components_and_rejects_stale_slots() {
+        let chest = Arc::new(ChestBlockEntity::new(BlockPos::new(1, 64, 2)));
+        let expected = ItemStack::new(9, &Item::DIAMOND);
+        chest.set_stack(0, expected.clone());
+        chest.set_stack(1, ItemStack::new(2, &Item::IRON_INGOT));
+        let mut before = NbtCompound::new();
+        chest.write_internal(&mut before);
+        let handler = Handler {
+            container: chest.clone(),
+            side: None,
+        };
+        assert!(chest.try_update_inventory(&mut |current, trial| {
+            assert!(
+                extract_trial(
+                    &handler,
+                    0,
+                    &ItemStack::new(8, &Item::DIAMOND),
+                    3,
+                    &before,
+                    current,
+                    trial
+                )
+                .is_none()
+            );
+            assert!(extract_trial(&handler, 0, &expected, 10, &before, current, trial).is_none());
+            let Some(after) = extract_trial(&handler, 0, &expected, 3, &before, current, trial)
+            else {
+                return false;
+            };
+            assert_eq!(after.get_list("Items"), Some(items(trial).as_slice()));
+            true
+        }));
+        assert_eq!(chest.get_stack(0).item_count, 6);
+        assert_eq!(chest.get_stack(1).item_count, 2);
     }
 
     #[test]

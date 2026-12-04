@@ -349,6 +349,7 @@ pub struct Recruit {
     morale_quarters: u8,
     pub cost: u16,
     pub upkeep_ticks: u32,
+    pub(crate) upkeep: Option<crate::upkeep::Upkeep>,
     pub(crate) payment_ticks: u32,
     pub(crate) payment_credit: u16,
     /// Eight reserve food slots, independent of equipped weapons and shields.
@@ -436,6 +437,7 @@ impl Recruit {
             morale_quarters: 0,
             cost: crate::config::hire_cost(class),
             upkeep_ticks: 0,
+            upkeep: None,
             payment_ticks: 0,
             payment_credit: 0,
             food_reserve: Vec::new(),
@@ -585,6 +587,7 @@ impl Recruit {
         self.anchor = at;
         // AbstractRecruitEntity.java:1305-1344 preserves morale on hiring.
         self.upkeep_ticks = 0;
+        self.upkeep = None;
         self.payment_ticks = 0;
         true
     }
@@ -608,6 +611,7 @@ impl Recruit {
         self.aggression = Aggression::Neutral;
         self.move_target = None;
         self.upkeep_ticks = 0;
+        self.upkeep = None;
         self.payment_ticks = 0;
         true
     }
@@ -627,6 +631,7 @@ impl Recruit {
         }
         self.recalculate_cost();
         self.owner = None;
+        self.upkeep = None;
         self.retained_faction = faction;
         self.force_shield = false;
         self.mission = None;
@@ -1065,14 +1070,35 @@ impl Recruit {
             bytes.push(bytes[2]);
             bytes[2] = 20;
         }
+        if let Some(upkeep) = &self.upkeep {
+            let start = bytes.len();
+            bytes.push(bytes[2]);
+            upkeep.encode(&mut bytes);
+            let length = (bytes.len() - start) as u16;
+            bytes.extend_from_slice(&length.to_le_bytes());
+            bytes[2] = 21;
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=20) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=21) {
             return None;
         }
-        let village_guard = raw[2] == 20;
+        let (raw, version, upkeep) = if raw[2] == 21 {
+            let end = raw.len().checked_sub(2)?;
+            let length = usize::from(u16::from_le_bytes(raw[end..].try_into().ok()?));
+            let start = end.checked_sub(length)?;
+            let (base, trailer) = raw[..end].split_at(start);
+            let (&version, data) = trailer.split_first()?;
+            if base.len() < 85 || !matches!(version, 2..=20) {
+                return None;
+            }
+            (base, version, Some(crate::upkeep::Upkeep::decode(data)?))
+        } else {
+            (raw, raw[2], None)
+        };
+        let village_guard = version == 20;
         let (raw, version) = if village_guard {
             let (&version, base) = raw.split_last()?;
             if base.len() < 85 || !matches!(version, 6..=19) {
@@ -1080,7 +1106,7 @@ impl Recruit {
             }
             (base, version)
         } else {
-            (raw, raw[2])
+            (raw, version)
         };
         let mut spare_equipment = Vec::new();
         let (raw, outer_version) = if version == 19 {
@@ -1429,6 +1455,7 @@ impl Recruit {
             morale_quarters,
             cost,
             upkeep_ticks,
+            upkeep,
             payment_ticks,
             payment_credit,
             food_reserve,

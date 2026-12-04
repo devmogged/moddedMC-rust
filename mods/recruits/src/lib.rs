@@ -25,6 +25,7 @@ mod routes;
 pub mod shield;
 mod special;
 pub mod units;
+mod upkeep;
 mod villages;
 
 use std::sync::OnceLock;
@@ -152,6 +153,7 @@ impl Mod for Recruits {
         factions::initialize()?;
         groups::initialize()?;
         routes::initialize()?;
+        upkeep::initialize()?;
         claim_commands::initialize()?;
         claim_protection::initialize(interaction, content)?;
 
@@ -463,6 +465,7 @@ impl Mod for Recruits {
         routes::register(reg, &mut nodes)?;
         groups::register(reg, &mut nodes)?;
         orders::register(&mut nodes, group + 1);
+        upkeep::register(&mut nodes, group + 1);
         let admin_start = nodes.len();
         patrols::register_commands(&mut nodes);
         let branches: Vec<_> = nodes
@@ -484,6 +487,11 @@ impl Mod for Recruits {
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if upkeep::handles(tag) {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| upkeep::command(tag, command, *commands));
+        }
         if patrols::handles(tag) {
             return patrols::command(tag, command);
         }

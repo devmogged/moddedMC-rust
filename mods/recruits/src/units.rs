@@ -658,7 +658,7 @@ fn mainhand_allowed(class: Class, id: &str) -> bool {
     }
 }
 
-fn spare_slot(class: Class, item: &[u8]) -> Option<usize> {
+pub(crate) fn spare_slot(class: Class, item: &[u8]) -> Option<usize> {
     let id = item_id(item)?;
     let slot = equipment_slot(&id, item)?;
     if (slot == 0 && !mainhand_allowed(class, &id))
@@ -689,7 +689,7 @@ pub(crate) fn play_break_sound(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
-fn single_item_stack(bytes: &[u8], count: u32) -> Option<Vec<u8>> {
+pub(crate) fn single_item_stack(bytes: &[u8], count: u32) -> Option<Vec<u8>> {
     if count == 0 {
         return None;
     }
@@ -1014,11 +1014,26 @@ fn disband_with_faction(
 }
 
 /// Returns true if payroll removed the entity or its owner.
-pub(crate) fn tick_payment(world: World<'_>, mob: Entity<'_>, mut state: Recruit) -> bool {
+pub(crate) fn tick_payment(
+    world: World<'_>,
+    mob: Entity<'_>,
+    mut state: Recruit,
+    visiting_upkeep: bool,
+) -> bool {
     let rules = crate::config::payment();
     let Some(owner) = state.owner.filter(|_| rules.enabled) else {
         return false;
     };
+    if !visiting_upkeep
+        && state.upkeep.is_some()
+        && state.payment_ticks.saturating_add(20) >= rules.interval_ticks
+    {
+        if state.payment_ticks != rules.interval_ticks {
+            state.payment_ticks = rules.interval_ticks;
+            let _ = write_state(mob, &state);
+        }
+        return false;
+    }
     let result = state.advance_payment(rules);
     let mut removed = false;
     let saved = if result == Some(false) {
