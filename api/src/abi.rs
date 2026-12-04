@@ -4753,6 +4753,13 @@ pub struct MobsV1 {
     pub compare_state_archive: unsafe extern "C" fn(EntityRef, Str, Str, u64, Str, Str) -> bool,
     /// Register a pure plan for durable mod-owned inventory drops from a dying mob.
     pub on_death_drops_journaled: unsafe extern "C" fn(Reg, Str, MobDeathDropsFn) -> i32,
+    /// Start sleeping at a nearby, unoccupied bed head at night.
+    pub start_bed_sleep: unsafe extern "C" fn(EntityRef, Pos) -> bool,
+    pub stop_bed_sleep: unsafe extern "C" fn(EntityRef) -> bool,
+    /// 1 asleep, 0 awake, -1 not a mob.
+    pub mob_sleeping: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Observe native villager work; true means offers were restocked.
+    pub on_villager_work: unsafe extern "C" fn(Reg, VillagerWorkFn) -> i32,
 }
 
 #[repr(C)]
@@ -4778,6 +4785,7 @@ pub struct MultipartRegion {
 /// The callback may claim the current group; subsequent successful members see that flag.
 pub type MobSpawnedFn = unsafe extern "C" fn(WorldRef, EntityRef, u8, u64, bool) -> bool;
 pub type MobBredFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, EntityRef);
+pub type VillagerWorkFn = unsafe extern "C" fn(WorldRef, EntityRef, bool);
 
 pub mod natural_spawn_reason {
     pub const NATURAL: u8 = 0;
@@ -5151,9 +5159,13 @@ mod mobs_layout {
             offset_of!(MobsV1, compare_state_archive) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, start_bed_sleep),
             offset_of!(MobsV1, on_death_drops_journaled) + size_of::<usize>()
         );
+        assert_eq!(offset_of!(MobsV1, stop_bed_sleep), offset_of!(MobsV1, start_bed_sleep) + size_of::<usize>());
+        assert_eq!(offset_of!(MobsV1, mob_sleeping), offset_of!(MobsV1, stop_bed_sleep) + size_of::<usize>());
+        assert_eq!(offset_of!(MobsV1, on_villager_work), offset_of!(MobsV1, mob_sleeping) + size_of::<usize>());
+        assert_eq!(size_of::<MobsV1>(), offset_of!(MobsV1, on_villager_work) + size_of::<usize>());
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
         assert_eq!(size_of::<ControlledProjectileContact>(), 56);
