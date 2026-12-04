@@ -436,6 +436,15 @@ fn chance(profile: &Profile, item: &str) -> f64 {
         )
 }
 
+// RaevyxInteractionHandler.java:72-94, 234-259 checks food after consumption.
+fn adult_food<'a>(kind: &str, item: &'a str, remaining: u32) -> &'a str {
+    if kind == "saintsdragons:raevyx" && remaining == 0 {
+        ""
+    } else {
+        item
+    }
+}
+
 /// The interaction handlers' food branch for the stun species. None leaves the click to the
 /// shared handling.
 pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
@@ -498,14 +507,15 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         click.stack.shrink(1);
     }
     crate::audio::eat(click.world, mob, item);
-    let hearty = item == taming::HEARTY_MEAL;
+    let food = adult_food(profile.kind, item, click.stack.count());
+    let hearty = food == taming::HEARTY_MEAL;
     let hungry = crate::hunger::feed(mob, hearty);
     if tamed {
         if hearty && !atroxiia {
             mob.add_effect("minecraft:regeneration", 200, 1, false, true);
         }
         let (normal, hearty_heal, beef) = profile.heals;
-        let heal = match item {
+        let heal = match food {
             taming::HEARTY_MEAL => hearty_heal,
             "minecraft:beef" => beef,
             _ => normal,
@@ -530,7 +540,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     if legacy {
         clear_stun(mob);
         let (normal, hearty_heal, beef) = profile.heals;
-        let heal = match item {
+        let heal = match food {
             taming::HEARTY_MEAL => hearty_heal,
             "minecraft:beef" => beef,
             _ => normal,
@@ -539,7 +549,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         if hearty {
             mob.add_effect("minecraft:regeneration", 200, 1, false, true);
         }
-        let success = random(1_000_000) as f64 / 10_000.0 < chance(profile, item)
+        let success = random(1_000_000) as f64 / 10_000.0 < chance(profile, food)
             && taming::tame(click.world, mob, mobs.uuid(player)?);
         taming::feed_particles(click.world, mob, success);
         if !success {
@@ -573,7 +583,7 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     }
     let owner = mobs.uuid(player)?;
     let roll = random(1_000_000) as f64 / 10_000.0;
-    if roll < chance(profile, item) && taming::tame(click.world, mob, owner) {
+    if roll < chance(profile, food) && taming::tame(click.world, mob, owner) {
         clear_stun(mob);
         if volitans {
             mob.set_data(VOLITANS_FAILURES, &[]);
@@ -682,6 +692,22 @@ mod tests {
         assert_eq!(
             taming_chance(p.kind, taming::HEARTY_MEAL),
             Some((33.3333, 61))
+        );
+    }
+
+    #[test]
+    fn raevyx_adult_food_uses_remaining_stack() {
+        let p = profile("saintsdragons:raevyx").unwrap();
+        for (remaining, expected) in [(0, ""), (1, taming::HEARTY_MEAL), (2, taming::HEARTY_MEAL)] {
+            let food = adult_food(p.kind, taming::HEARTY_MEAL, remaining);
+            assert_eq!(food, expected);
+            let expected_chance = if remaining == 0 { p.base } else { p.hearty };
+            assert!((chance(p, food) - expected_chance).abs() < 1e-6);
+        }
+        assert_eq!(adult_food(p.kind, "minecraft:mutton", 0), "");
+        assert_eq!(
+            adult_food("saintsdragons:atroxiia", taming::HEARTY_MEAL, 0),
+            taming::HEARTY_MEAL
         );
     }
 

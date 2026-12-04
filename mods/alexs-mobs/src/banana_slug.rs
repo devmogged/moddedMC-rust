@@ -325,6 +325,9 @@ fn wander(world: World<'_>, at: [f64; 3]) -> Option<[f64; 3]> {
     }
     None
 }
+fn wander_allowed(passengers: &[i32], ready: impl FnOnce() -> bool) -> bool {
+    passengers.is_empty() && ready()
+}
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(ai), Some(v)) = (mob_ai::require(), mob.view()) else {
         return false;
@@ -356,10 +359,13 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         return false;
     }
+    let Ok(m) = mobs::require() else {
+        return false;
+    };
     let mut s = State::load(mob);
     match phase {
         goal_phase::CAN_START => {
-            if mob.vehicle().is_some() || random(40) != 0 {
+            if !wander_allowed(&m.passengers(mob), || random(40) == 0) {
                 return false;
             }
             s.destination = wander(world, v.position);
@@ -372,7 +378,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             false
         }
-        goal_phase::CONTINUE => ai.navigating(mob) && mob.vehicle().is_none(),
+        goal_phase::CONTINUE => wander_allowed(&m.passengers(mob), || ai.navigating(mob)),
         goal_phase::STOP => {
             ai.stop(mob);
             s.destination = None;
@@ -389,6 +395,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     }
     let m = mobs::require()?;
     for ext in [
+        MobsExtension::Taming,
         MobsExtension::LogicalBreeding,
         MobsExtension::OffspringInitialization,
         MobsExtension::MovementCollision,
@@ -484,6 +491,14 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn wandering_requires_no_passengers_and_an_eligible_stroll() {
+        assert!(!wander_allowed(&[42], || panic!(
+            "ridden slugs must not evaluate stroll admission"
+        )));
+        assert!(wander_allowed(&[], || true));
+        assert!(!wander_allowed(&[], || false));
+    }
     #[test]
     fn temptation_cannot_restart_until_cooldown_expires() {
         let mut s: State = serde_json::from_str(r#"{"variant":0,"slime_time":24000}"#).unwrap();
