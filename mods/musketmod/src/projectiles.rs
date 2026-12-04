@@ -390,16 +390,13 @@ fn step(
                             "entity_type",
                             "musketmod:headshotable",
                             target.type_id(),
-                        ) && target
-                            .body()
-                            .and_then(|body| {
-                                crate::hit_logic::Bounds {
-                                    min: Vec3(body.min),
-                                    max: Vec3(body.max),
-                                }
-                                .head_zone()
-                            })
-                            .is_some_and(|head| head.clip(segment).is_some());
+                        ) && target.body().is_some_and(|body| {
+                            crate::hit_logic::Bounds {
+                                min: Vec3(body.min),
+                                max: Vec3(body.max),
+                            }
+                            .clips_head(segment)
+                        });
                         let mut impact = b.flight;
                         impact.velocity = movement;
                         if let Some(damage) = impact.hit_damage(headshot, false) {
