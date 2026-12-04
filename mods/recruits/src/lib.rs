@@ -361,6 +361,24 @@ impl Mod for Recruits {
                         argument: Argument::String,
                         tag: Some(start),
                     },
+                    Node {
+                        parent: Some(root + 1),
+                        name: "treaty",
+                        argument: Argument::Literal,
+                        tag: None,
+                    },
+                    Node {
+                        parent: Some(root + 6),
+                        name: "recipient",
+                        argument: Argument::Player,
+                        tag: None,
+                    },
+                    Node {
+                        parent: Some(root + 7),
+                        name: "hours",
+                        argument: Argument::Integer { min: 1, max: 8760 },
+                        tag: Some(special::SEND_TREATY),
+                    },
                 ]);
             }
         }
@@ -423,7 +441,11 @@ impl Mod for Recruits {
         }
         if matches!(
             tag,
-            special::SCOUT_START | special::SCOUT_STOP | special::SEND | special::CANCEL
+            special::SCOUT_START
+                | special::SCOUT_STOP
+                | special::SEND
+                | special::CANCEL
+                | special::SEND_TREATY
         ) {
             return COMMANDS
                 .get()

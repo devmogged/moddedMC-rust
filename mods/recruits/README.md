@@ -73,12 +73,16 @@ visible loaded players and troops within a 200-block search box, faction,
 direction and distance. Passive scouts do not report targets.
 
 Use `/recruits messenger <recruit> send <player> "message"` to deliver a
-private chat message to another player in the current dimension and return.
-`/recruits messenger <recruit> cancel` recalls the messenger. Both commands
-require the owning player within 64 blocks. Missions persist on reload.
+private chat message to another player in the current dimension. Sneak-click
+an idle owned messenger with an item to exchange its main-hand parcel (up to
+512 serialized bytes). The recipient right-clicks the messenger to acknowledge
+and receive the parcel. Faction leaders can send a treaty with
+`/recruits messenger <recruit> treaty <player> <hours>`; the other leader
+right-clicks to accept or sneak-right-clicks to reject.
+`/recruits messenger <recruit> cancel` recalls the messenger.
+Dispatch and recall require the owner within 64 blocks. Missions persist on reload.
 Messenger travel uses safe loaded landing positions and ordinary navigation;
-unloaded chunks, cross-dimension travel, treaty and item-delivery screens
-are not supported.
+unloaded chunks, cross-dimension travel and custom screens are not supported.
 
 Nobles offer one of the four source trade specializations. Right-click
 the noble or run `/recruits noble <noble>` to list the unlocked offers,

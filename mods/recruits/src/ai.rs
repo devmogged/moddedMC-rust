@@ -2119,9 +2119,9 @@ mod tests {
         assert!(can_attack_recruit(&scout, &messenger, &factions, 0, false));
         messenger.mission = Some(crate::special::Mission::Messenger {
             recipient: [1; 16],
-            text: "Hello".into(),
+            delivery: crate::special::Delivery::Message("Hello".into()),
             seconds: 300,
-            returning: false,
+            phase: crate::special::MessengerPhase::Outbound,
         });
         assert!(!can_attack_recruit(&scout, &messenger, &factions, 0, false));
     }

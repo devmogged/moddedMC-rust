@@ -6,6 +6,7 @@ use moddedmc_api::{
     commands::{Argument, Commands},
     content::World,
     entities::{ENTITY_ALIVE, Entity},
+    interaction::{UseMob, UseResult},
 };
 
 use crate::{
@@ -17,6 +18,24 @@ pub(crate) const SCOUT_START: u64 = 901;
 pub(crate) const SCOUT_STOP: u64 = 902;
 pub(crate) const SEND: u64 = 903;
 pub(crate) const CANCEL: u64 = 904;
+pub(crate) const SEND_TREATY: u64 = 908;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum MessengerPhase {
+    Outbound,
+    Waiting,
+    Returning,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Delivery {
+    Message(String),
+    Treaty {
+        hours: u32,
+        from: String,
+        to: String,
+    },
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Mission {
@@ -25,9 +44,9 @@ pub(crate) enum Mission {
     },
     Messenger {
         recipient: [u8; 16],
-        text: String,
+        delivery: Delivery,
         seconds: u16,
-        returning: bool,
+        phase: MessengerPhase,
     },
 }
 
@@ -37,14 +56,33 @@ impl Mission {
             Self::Scout { seconds } => out.extend_from_slice(&[0, *seconds]),
             Self::Messenger {
                 recipient,
-                text,
+                delivery,
                 seconds,
-                returning,
+                phase,
             } => {
-                out.extend_from_slice(&[1, u8::from(*returning)]);
+                out.extend_from_slice(&[
+                    2,
+                    match phase {
+                        MessengerPhase::Outbound => 0,
+                        MessengerPhase::Waiting => 1,
+                        MessengerPhase::Returning => 2,
+                    },
+                ]);
                 out.extend_from_slice(&seconds.to_le_bytes());
                 out.extend_from_slice(recipient);
-                out.extend_from_slice(text.as_bytes());
+                match delivery {
+                    Delivery::Message(text) => {
+                        out.push(0);
+                        out.extend_from_slice(text.as_bytes());
+                    }
+                    Delivery::Treaty { hours, from, to } => {
+                        out.push(1);
+                        out.extend_from_slice(&hours.to_le_bytes());
+                        out.push(from.len() as u8);
+                        out.extend_from_slice(from.as_bytes());
+                        out.extend_from_slice(to.as_bytes());
+                    }
+                }
             }
         }
     }
@@ -63,9 +101,60 @@ impl Mission {
                 }
                 Some(Self::Messenger {
                     recipient,
-                    text: text.to_owned(),
+                    delivery: Delivery::Message(text.to_owned()),
                     seconds,
-                    returning: *returning == 1,
+                    phase: if *returning == 1 {
+                        MessengerPhase::Returning
+                    } else {
+                        MessengerPhase::Outbound
+                    },
+                })
+            }
+            (Class::Messenger, [2, phase, lo, hi, rest @ ..]) => {
+                let seconds = u16::from_le_bytes([*lo, *hi]);
+                let recipient = rest.get(..16)?.try_into().ok()?;
+                let phase = match phase {
+                    0 => MessengerPhase::Outbound,
+                    1 => MessengerPhase::Waiting,
+                    2 => MessengerPhase::Returning,
+                    _ => return None,
+                };
+                if seconds > 300 || recipient == owner {
+                    return None;
+                }
+                let delivery = match rest.get(16..)? {
+                    [0, message @ ..] => {
+                        let text = std::str::from_utf8(message).ok()?;
+                        if !valid_message(text) {
+                            return None;
+                        }
+                        Delivery::Message(text.to_owned())
+                    }
+                    [1, a, b, c, d, len, teams @ ..] => {
+                        let hours = u32::from_le_bytes([*a, *b, *c, *d]);
+                        let (from, to) = teams.split_at_checked(usize::from(*len))?;
+                        let from = std::str::from_utf8(from).ok()?;
+                        let to = std::str::from_utf8(to).ok()?;
+                        if !(1..=8760).contains(&hours)
+                            || !valid_faction(from)
+                            || !valid_faction(to)
+                            || from == to
+                        {
+                            return None;
+                        }
+                        Delivery::Treaty {
+                            hours,
+                            from: from.to_owned(),
+                            to: to.to_owned(),
+                        }
+                    }
+                    _ => return None,
+                };
+                Some(Self::Messenger {
+                    recipient,
+                    delivery,
+                    seconds,
+                    phase,
                 })
             }
             _ => None,
@@ -75,6 +164,111 @@ impl Mission {
 
 fn valid_message(text: &str) -> bool {
     !text.trim().is_empty() && text.len() <= 256 && !text.chars().any(char::is_control)
+}
+
+fn valid_faction(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 32
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+}
+
+fn can_answer(mission: &Mission, player: [u8; 16]) -> bool {
+    matches!(mission, Mission::Messenger { recipient, phase: MessengerPhase::Waiting, .. } if *recipient == player)
+}
+
+fn notify_player(world: World<'_>, player: [u8; 16], message: &str) {
+    if let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get())
+        && let Some(id) = mobs.by_uuid(world, &player)
+    {
+        let _ = entities.with_entity(world, id, |e| mobs.message(e, message, false));
+    }
+}
+
+pub(crate) fn answer(
+    ctx: &mut UseMob<'_>,
+    mob: Entity<'_>,
+    player: Entity<'_>,
+    state: &Recruit,
+    uuid: [u8; 16],
+) -> Option<UseResult> {
+    let mission = state.mission.as_ref()?;
+    if !can_answer(mission, uuid) {
+        return None;
+    }
+    let Mission::Messenger { delivery, .. } = mission else {
+        return None;
+    };
+    let mobs = MOBS.get()?;
+    let owner = state.owner?;
+    let accepted = !matches!(delivery, Delivery::Treaty { .. }) || !ctx.sneaking;
+    let mut next = state.clone();
+    if let Some(Mission::Messenger { phase, seconds, .. }) = next.mission.as_mut() {
+        *phase = MessengerPhase::Returning;
+        *seconds = 300;
+    }
+    if !mobs.set_state(mob, &next.encode()) {
+        return Some(UseResult::Fail);
+    }
+    if accepted
+        && let Delivery::Treaty { hours, from, to } = delivery
+        && !crate::factions::accept_messenger_treaty(ctx.world, owner, uuid, (from, to), *hours)
+    {
+        let _ = mobs.set_state(mob, &state.encode());
+        let _ = mobs.message(
+            player,
+            "Treaty invalid or faction storage unavailable",
+            false,
+        );
+        return Some(UseResult::Fail);
+    }
+    if accepted
+        && let Some(item) = next.equipment[0].take()
+        && mobs.set_state(mob, &next.encode())
+        && !ctx.give(&item)
+    {
+        next.equipment[0] = Some(item);
+        if !mobs.set_state(mob, &next.encode()) {
+            moddedmc_api::error("recruits: messenger parcel rollback failed");
+        }
+    }
+    let reply = match delivery {
+        Delivery::Message(_) => "Messenger acknowledged",
+        Delivery::Treaty { .. } if accepted => "Treaty accepted",
+        Delivery::Treaty { .. } => "Treaty rejected",
+    };
+    let _ = mobs.message(player, reply, false);
+    notify_player(ctx.world, owner, reply);
+    Some(UseResult::Success)
+}
+
+pub(crate) fn load_parcel(
+    ctx: &UseMob<'_>,
+    mob: Entity<'_>,
+    player: Entity<'_>,
+    mut state: Recruit,
+) -> UseResult {
+    let (Some(mobs), Some(bytes)) = (MOBS.get(), ctx.stack.read()) else {
+        return UseResult::Fail;
+    };
+    if bytes.len() > crate::model::MAX_EQUIPMENT_ITEM_BYTES
+        || crate::model::item_id(&bytes).is_none()
+    {
+        return UseResult::Fail;
+    }
+    let Some(expected) = mobs.state(mob) else {
+        return UseResult::Fail;
+    };
+    let previous = state.equipment[0]
+        .replace(bytes.clone())
+        .unwrap_or_default();
+    if previous == bytes || !ctx.compare_hand_entity(&bytes, &previous, &expected, &state.encode())
+    {
+        return UseResult::Fail;
+    }
+    let _ = mobs.message(player, "Messenger parcel loaded", false);
+    UseResult::Success
 }
 
 pub(crate) fn delivering(state: &Recruit) -> bool {
@@ -118,18 +312,23 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
         return 0;
     };
     let mut recipient = None;
-    let text = if tag == SEND {
-        if !commands.select(&command, "recipient", Argument::Player, |_, e, _| {
+    if matches!(tag, SEND | SEND_TREATY)
+        && !commands.select(&command, "recipient", Argument::Player, |_, e, _| {
             recipient = mobs.uuid(e);
-        }) {
-            return 0;
-        }
+        })
+    {
+        return 0;
+    }
+    let text = if tag == SEND {
         commands
             .string(&command, "message")
             .filter(|s| valid_message(s))
     } else {
         None
     };
+    let hours = commands
+        .integer(&command, "hours")
+        .filter(|hours| (1..=8760).contains(hours));
     let changed = player
         .with_entity_context(|world, sender| {
             let owner = mobs.uuid(sender)?;
@@ -152,32 +351,51 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                         state.mission = Some(Mission::Scout { seconds: 0 })
                     }
                     (SCOUT_STOP, Class::Scout) => state.mission = None,
-                    (SEND, Class::Messenger) if state.mission.is_none() => {
-                        let (Some(recipient), Some(text)) = (recipient, text.as_ref()) else {
+                    (SEND | SEND_TREATY, Class::Messenger) if state.mission.is_none() => {
+                        let Some(recipient) = recipient else {
                             return false;
                         };
                         if recipient == owner || mobs.by_uuid(world, &recipient).is_none() {
                             return false;
                         }
+                        let delivery = if tag == SEND {
+                            let Some(text) = text.as_ref() else {
+                                return false;
+                            };
+                            Delivery::Message(text.clone())
+                        } else {
+                            let Some((from, to)) =
+                                crate::factions::messenger_leaders(world, owner, recipient)
+                            else {
+                                return false;
+                            };
+                            let Some(hours) = hours else {
+                                return false;
+                            };
+                            Delivery::Treaty {
+                                hours: hours as u32,
+                                from,
+                                to,
+                            }
+                        };
                         state.anchor = mob.view().map_or(center, |v| v.position);
                         state.order = Order::Hold;
                         state.aggression = Aggression::Passive;
                         state.move_target = None;
                         state.mission = Some(Mission::Messenger {
                             recipient,
-                            text: text.clone(),
+                            delivery,
                             seconds: 300,
-                            returning: false,
+                            phase: MessengerPhase::Outbound,
                         });
                     }
                     (CANCEL, Class::Messenger) => {
-                        let Some(Mission::Messenger {
-                            returning, seconds, ..
-                        }) = state.mission.as_mut()
+                        let Some(Mission::Messenger { phase, seconds, .. }) =
+                            state.mission.as_mut()
                         else {
                             return false;
                         };
-                        *returning = true;
+                        *phase = MessengerPhase::Returning;
                         *seconds = 300;
                     }
                     _ => return false,
@@ -356,10 +574,11 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
         }
         Some(Mission::Messenger {
             recipient,
-            text,
+            delivery,
             seconds,
-            returning,
+            phase,
         }) => {
+            let returning = phase == MessengerPhase::Returning;
             let target = if returning { owner } else { recipient };
             let target_id = mobs.by_uuid(world, &target);
             let position = target_id.and_then(|id| {
@@ -378,15 +597,33 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
             } else {
                 state.mission = Some(Mission::Messenger {
                     recipient,
-                    text,
+                    delivery,
                     seconds: 300,
-                    returning: true,
+                    phase: MessengerPhase::Returning,
                 });
                 let _ = mobs.set_state(mob, &state.encode());
                 return;
             };
-            let arrived = distance(view.position, destination) <= 7.0;
-            if returning && (arrived || seconds == 0) {
+            let arrived =
+                distance(view.position, destination).powi(2) <= if returning { 50.0 } else { 60.0 };
+            if phase == MessengerPhase::Waiting {
+                ai.stop(mob);
+                state.mission = Some(Mission::Messenger {
+                    recipient,
+                    delivery,
+                    seconds: if seconds <= 1 { 300 } else { seconds - 1 },
+                    phase: if seconds <= 1 {
+                        MessengerPhase::Returning
+                    } else {
+                        MessengerPhase::Waiting
+                    },
+                });
+                if mobs.set_state(mob, &state.encode()) && seconds <= 1 {
+                    notify_player(world, owner, "Messenger received no response");
+                }
+                return;
+            }
+            if returning && ((arrived && seconds <= 295) || seconds == 0) {
                 state.order = if position.is_some() {
                     Order::Follow
                 } else {
@@ -400,16 +637,22 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
                 return;
             }
             if !returning && ((arrived && seconds <= 290) || seconds == 0) {
+                let waiting = arrived;
                 state.mission = Some(Mission::Messenger {
                     recipient,
-                    text: text.clone(),
-                    seconds: 300,
-                    returning: true,
+                    delivery: delivery.clone(),
+                    seconds: if waiting { 75 } else { 300 },
+                    phase: if waiting {
+                        MessengerPhase::Waiting
+                    } else {
+                        MessengerPhase::Returning
+                    },
                 });
                 if mobs.set_state(mob, &state.encode())
-                    && arrived
+                    && waiting
                     && let Some(id) = target_id
                 {
+                    ai.stop(mob);
                     let sender = mobs
                         .by_uuid(world, &owner)
                         .and_then(|id| {
@@ -418,29 +661,36 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
                                 .flatten()
                         })
                         .unwrap_or_else(|| "Recruit owner".into());
-                    let _ = entities.with_entity(world, id, |e| {
-                        mobs.message(e, &format!("Messenger from {sender}: {text}"), false)
-                    });
+                    let message = match delivery {
+                        Delivery::Message(text) => format!(
+                            "Messenger from {sender}: {text}. Right-click the messenger to acknowledge and collect any parcel."
+                        ),
+                        Delivery::Treaty { hours, from, .. } => format!(
+                            "Treaty from {sender} ({from}) for {hours} hours. Right-click to accept, sneak-right-click to reject."
+                        ),
+                    };
+                    let _ = entities.with_entity(world, id, |e| mobs.message(e, &message, false));
+                    notify_player(world, owner, "Messenger reached its recipient");
                 }
                 return;
             }
             // The source teleports close to the recipient, then approaches on foot.
             // Fall back to loaded navigation when there is no safe landing.
             let seconds = seconds.saturating_sub(1);
-            if (returning && seconds == 299 || !returning && seconds == 290)
+            if (returning && seconds == 295 || !returning && seconds == 290)
                 && !arrived
                 && let Some(landing) = landing_near(world, destination)
             {
                 mob.set_position(landing);
             }
-            if returning || seconds <= 290 {
+            if (returning && seconds <= 295) || (!returning && seconds <= 290) {
                 let _ = ai.walk_to(mob, destination, 1.1);
             }
             state.mission = Some(Mission::Messenger {
                 recipient,
-                text,
+                delivery,
                 seconds,
-                returning,
+                phase,
             });
             let _ = mobs.set_state(mob, &state.encode());
         }
@@ -463,12 +713,37 @@ mod tests {
         assert!(messenger.hire([1; 16], [0.; 3]));
         messenger.mission = Some(Mission::Messenger {
             recipient: [2; 16],
-            text: "Hello".into(),
+            delivery: Delivery::Message("Hello".into()),
             seconds: 300,
-            returning: false,
+            phase: MessengerPhase::Outbound,
         });
         assert_eq!(Recruit::decode(&messenger.encode()), Some(messenger));
         assert!(!valid_message("bad\nmessage"));
         assert_eq!(direction([0.; 3], [-1., 0., -1.]), "northwest");
+    }
+
+    #[test]
+    fn messenger_waiting_treaty_only_accepts_intended_recipient() {
+        let mut messenger = Recruit::new(Class::Messenger, [0.; 3]);
+        assert!(messenger.hire([1; 16], [0.; 3]));
+        let mission = Mission::Messenger {
+            recipient: [2; 16],
+            delivery: Delivery::Treaty {
+                hours: 24,
+                from: "red".into(),
+                to: "blue".into(),
+            },
+            seconds: 75,
+            phase: MessengerPhase::Waiting,
+        };
+        assert!(can_answer(&mission, [2; 16]));
+        assert!(!can_answer(&mission, [1; 16]));
+        messenger.mission = Some(mission);
+        assert_eq!(Recruit::decode(&messenger.encode()), Some(messenger));
+        let mut legacy = vec![1, 0, 75, 0];
+        legacy.extend_from_slice(&[2; 16]);
+        legacy.extend_from_slice(b"Hello");
+        let decoded = Mission::decode(Class::Messenger, [1; 16], &legacy).unwrap();
+        assert!(!can_answer(&decoded, [2; 16]));
     }
 }

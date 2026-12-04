@@ -23,12 +23,18 @@ cost is 64 and its initial equipment follows the shieldman table.
   Reports share combat's faction, treaty and aggression policy, including
   Neutral enemy factions, and use faction names for player reports. Forced
   chunk loading remains unavailable. Messenger missions wait ten seconds, use loaded safe
-  landing columns and then path to the recipient, deliver chat once and return
-  to owner or saved origin. Arrival uses seven blocks (source squared-distance
-  threshold 60); timeout and cancellation return without delivery. Active
+  landing columns and then path to the recipient, notify once and wait 75
+  seconds for acknowledgement. Arrival and return use squared-distance
+  thresholds 60 and 50, with five seconds before return travel. Timeout and
+  cancellation return without parcel delivery. Active
   messengers cannot fight or take damage and ordinary movement orders skip them.
-  The original acceptance/reply GUI, item transfers, treaty messages and
-  forced chunk loading are not included.
+  Mission subtype 2 adds persistent arrival/return phases and treaty payloads
+  while decoding the older subtype 1. Owner sneak-click atomically swaps the
+  held stack with the idle messenger main hand. Recipient interaction delivers
+  the item or retains it on host refusal; treaty acceptance validates both
+  original leaders and applies the faction treaty. The custom GUI and its
+  extended five-minute open-screen timer, forced chunk loading and cross-dimension
+  travel remain unsupported.
 
 - `src/noble.rs`: four trade specialization tables and tier unlocks from
   `RecruitsHireTradesRegistry.java:36–74`. RC version 10 preserves the noble's

@@ -1177,6 +1177,9 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         return UseResult::Fail;
     };
     let held = held_id(&ctx.stack);
+    if let Some(result) = crate::special::answer(ctx, mob, player, &state, uuid) {
+        return result;
+    }
     if state.owner.is_none() {
         if state.class == Class::Noble {
             return crate::noble::interact(ctx, mob, player, state, held.as_deref());
@@ -1234,6 +1237,15 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             "Messenger is on a mission; use /recruits messenger <recruit> cancel",
         );
         return UseResult::Success;
+    }
+
+    if state.class == Class::Messenger
+        && ctx.sneaking
+        && held.as_deref().is_some_and(|id| {
+            id != "minecraft:bell" && id != "minecraft:goat_horn" && !id.ends_with("_banner")
+        })
+    {
+        return crate::special::load_parcel(ctx, mob, player, state);
     }
 
     // Stock-client inventory substitute: only accept plain arrows, never

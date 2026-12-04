@@ -522,6 +522,43 @@ pub fn faction_of(world: World<'_>, player: PlayerId) -> Option<String> {
     load(world)?.team_of(player).map(str::to_owned)
 }
 
+pub(crate) fn messenger_leaders(
+    world: World<'_>,
+    sender: PlayerId,
+    recipient: PlayerId,
+) -> Option<(String, String)> {
+    let state = load(world)?;
+    let from = state.leader_team(sender).ok()?;
+    let to = state.leader_team(recipient).ok()?;
+    (from != to).then_some((from, to))
+}
+
+pub(crate) fn accept_messenger_treaty(
+    world: World<'_>,
+    sender: PlayerId,
+    recipient: PlayerId,
+    teams: (&str, &str),
+    hours: u32,
+) -> bool {
+    let (Ok(_guard), Some(data), Some(key)) = (EDIT.lock(), DATA.get(), KEY.get()) else {
+        return false;
+    };
+    let Ok(mut state) = decode(data.read(&world, *key).as_deref()) else {
+        return false;
+    };
+    if state.leader_team(sender).ok().as_deref() != Some(teams.0)
+        || state.leader_team(recipient).ok().as_deref() != Some(teams.1)
+        || !(1..=8760).contains(&hours)
+        || state.offer(sender, teams.1, hours).is_err()
+        || state
+            .answer(recipient, teams.0, true, now_seconds())
+            .is_err()
+    {
+        return false;
+    }
+    serde_json::to_vec(&state).is_ok_and(|bytes| data.write(&world, *key, &bytes))
+}
+
 pub(crate) fn declare_war(world: World<'_>, attacker: PlayerId, target: PlayerId) {
     let (Ok(_guard), Some(data), Some(key)) = (EDIT.lock(), DATA.get(), KEY.get()) else {
         return;
