@@ -654,3 +654,18 @@ the original art is not shipped. Both block-drop and reward loot tables
 are included. The host currently reads advancement experience/recipe
 rewards only, so the automatic trophy award on the 100th claim is blocked
 on advancement loot-reward support.
+
+### Administrative opener and owner views
+
+`/lootr openers x y z` lists actual saved claim UUIDs, independently of
+the visual marker. The host's command ABI supports absolute integer
+coordinates, rather than Java's relative Vec3 argument or offline profile
+name resolution. `/lootr open_as <online-name>` and
+`/lootr open_as_uuid <uuid>` open an existing inventory in the container
+at or immediately below the operator. They do not create claims or award
+progression. The managed operator view binds the acting player, target
+owner, container incarnation, site, epoch and deadline, and uses the
+same exact preimage and durable inventory transfer as ordinary views.
+An offline owner's UUID can be supplied directly, including a shared
+team UUID. A stale view fails closed; reopen after another viewer changes
+the inventory.

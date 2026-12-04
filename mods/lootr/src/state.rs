@@ -382,6 +382,20 @@ impl Archive {
             .any(|record| record.container == container && record.owner == owner)
     }
 
+    pub(crate) fn opener_ids<'a>(&'a self, container: &'a str) -> impl Iterator<Item = &'a str> {
+        self.records
+            .iter()
+            .filter(move |r| r.container == container)
+            .map(|r| r.owner.as_str())
+    }
+
+    pub(crate) fn owner_record(&self, container: &str, uuid: [u8; 16]) -> Option<&Record> {
+        let owner = owner_key(uuid);
+        self.records
+            .iter()
+            .find(|r| r.container == container && r.owner == owner)
+    }
+
     pub(crate) fn set_schedule(
         &mut self,
         container: &str,

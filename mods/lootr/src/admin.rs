@@ -1,0 +1,314 @@
+//! Owner-bound operator views of already claimed inventories.
+use super::*;
+use moddedmc_api::{
+    Command, Pos,
+    inventory_menu::{Action, Managed, ManagedChange, ManagedSlots},
+};
+
+#[derive(serde::Deserialize, serde::Serialize)]
+struct Context {
+    view: ViewContext,
+    viewer: String,
+    owner: String,
+}
+
+fn uuid(text: &str) -> Option<[u8; 16]> {
+    let compact = if text.len() == 36 {
+        if ![8, 13, 18, 23].iter().all(|&i| text.as_bytes()[i] == b'-') {
+            return None;
+        }
+        text.replace('-', "")
+    } else {
+        text.into()
+    };
+    if compact.len() != 32 || !compact.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some(u128::from_str_radix(&compact, 16).ok()?.to_be_bytes())
+}
+
+fn display_uuid(id: &str) -> String {
+    format!(
+        "{}-{}-{}-{}-{}",
+        &id[..8],
+        &id[8..12],
+        &id[12..16],
+        &id[16..20],
+        &id[20..]
+    )
+}
+
+pub(super) fn register(
+    menus: Managed,
+    registry: &mut Registry<'_>,
+) -> Result<MenuKind, RegistrationError> {
+    menus.register(
+        registry,
+        changed,
+        |_: Action<'_>| {},
+        valid,
+        |_, slot, _| usize::from(slot) < SIZE,
+        |_, _| ((1u64 << SIZE) - 1) | moddedmc_api::abi::MENU_ROUTE_PLAYER_FALLBACK,
+    )
+}
+
+fn valid(view: Validity<'_>) -> bool {
+    let (Some(runtime), Ok(context)) =
+        (RUNTIME.get(), fastnbt::from_bytes::<Context>(view.context))
+    else {
+        return false;
+    };
+    view.player
+        .with_entity_context(|_, entity| runtime.api.mobs.uuid(entity))
+        .flatten()
+        .map(owner_hex)
+        .as_deref()
+        == Some(context.viewer.as_str())
+        && valid_context(view.player, view.world, &context.view)
+}
+
+fn changed(event: ManagedChange<'_>) {
+    let (Some(runtime), Some(policy), Ok(context)) = (
+        RUNTIME.get().copied(),
+        POLICY.get(),
+        fastnbt::from_bytes::<Context>(event.context),
+    ) else {
+        return;
+    };
+    if owner_hex(event.change.player_uuid) != context.viewer {
+        return;
+    }
+    let Some(owner) = uuid(&context.owner) else {
+        return;
+    };
+    changed_owner(runtime, policy, event.change, owner, Some(&context.view));
+}
+
+fn snapshot(
+    runtime: Runtime,
+    world: World<'_>,
+    pos: Pos,
+) -> Option<(ChestData, EntitySnapshot, state::Site)> {
+    let snapshot = world.entity_snapshot(pos)?;
+    variants::kind(runtime.api.content, snapshot.state)?;
+    let data: ChestData = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+    let site = state::Site {
+        dimension: world.dimension_id()?.into(),
+        position: position(pos),
+    };
+    Some((data, snapshot, site))
+}
+
+pub(super) fn command(tag: u64, command: &Command<'_>) -> i32 {
+    let (Some(runtime), Ok(commands)) = (RUNTIME.get().copied(), commands::require()) else {
+        return 0;
+    };
+    if tag == 7 {
+        let (Some(x), Some(y), Some(z)) = (
+            commands.integer(command, "x"),
+            commands.integer(command, "y"),
+            commands.integer(command, "z"),
+        ) else {
+            return 0;
+        };
+        let Some(world) = runtime.api.content.command_world(command) else {
+            return 0;
+        };
+        let Some((chest, _, site)) = snapshot(runtime, world, Pos { x, y, z }) else {
+            command.reply("No Lootr block entity exists at that location.");
+            return 0;
+        };
+        let Ok(_guard) = LOCK.lock() else { return 0 };
+        let owners = if chest.id.is_empty() {
+            Vec::new()
+        } else {
+            let Some(index) = shards::shard_for(&chest.id) else {
+                return 0;
+            };
+            let mut store = ShardStore { runtime, world };
+            let Some(shard) = shards::load_or_init(&mut store, index) else {
+                return 0;
+            };
+            if !shard.archive.site_available(&chest.id, &site) {
+                return 0;
+            }
+            shard
+                .archive
+                .opener_ids(&chest.id)
+                .map(display_uuid)
+                .collect::<Vec<_>>()
+        };
+        command.reply(&format!(
+            "BlockEntity at location {x}, {y}, {z} has {} openers. UUIDs as follows:",
+            owners.len()
+        ));
+        for owner in owners {
+            command.reply(&format!("UUID: {owner}"));
+        }
+        return 1;
+    }
+    if tag == 8 || tag == 10 {
+        command.reply(if tag == 8 {
+            "Must provide player name."
+        } else {
+            "Must provide player UUID."
+        });
+        return 1;
+    }
+    let owner = if tag == 11 {
+        let Some(text) = commands.string(command, "uuid") else {
+            return 0;
+        };
+        let Some(owner) = uuid(&text) else {
+            commands.failure(command, "Invalid UUID.");
+            return 0;
+        };
+        owner
+    } else {
+        let Some(name) = commands.string(command, "player") else {
+            return 0;
+        };
+        let mut owner = None;
+        commands.online_player(command, &name, |_, entity, _| {
+            owner = runtime.api.mobs.uuid(entity);
+        });
+        let Some(owner) = owner else {
+            commands.failure(
+                command,
+                "Online player profile not found; use open_as_uuid for offline owners.",
+            );
+            return 0;
+        };
+        owner
+    };
+    let Some(player) = command.player else {
+        commands.failure(command, "Command can only be executed by a player.");
+        return 0;
+    };
+    let Some(world) = runtime.api.content.command_world(command) else {
+        return 0;
+    };
+    if open(runtime, player, world, owner) {
+        1
+    } else {
+        commands.failure(
+            command,
+            "No usable stored inventory for that owner in the container you are standing on.",
+        );
+        0
+    }
+}
+
+fn open(runtime: Runtime, player: Player<'_>, world: World<'_>, owner: [u8; 16]) -> bool {
+    let point = player.position();
+    if ![point.x, point.y, point.z]
+        .iter()
+        .all(|n| n.is_finite() && *n >= f64::from(i32::MIN) && *n < f64::from(i32::MAX))
+    {
+        return false;
+    }
+    let mut pos = Pos {
+        x: point.x.floor() as i32,
+        y: point.y.floor() as i32,
+        z: point.z.floor() as i32,
+    };
+    let found = snapshot(runtime, world, pos).or_else(|| {
+        pos.y = pos.y.checked_sub(1)?;
+        snapshot(runtime, world, pos)
+    });
+    let Some((chest, snapshot, site)) = found else {
+        return false;
+    };
+    let (Some(policy), Some(index), Some(viewer)) = (
+        POLICY.get(),
+        shards::shard_for(&chest.id),
+        player
+            .with_entity_context(|_, entity| runtime.api.mobs.uuid(entity))
+            .flatten(),
+    ) else {
+        return false;
+    };
+    let (id, inventory, context, title) = {
+        let Ok(_guard) = LOCK.lock() else {
+            return false;
+        };
+        let Some(now) = clock(world) else {
+            return false;
+        };
+        let Some(shard) = archive(runtime, world, index) else {
+            return false;
+        };
+        let Some(record) = shard.archive.owner_record(&chest.id, owner) else {
+            return false;
+        };
+        if record.site.as_ref() != Some(&site)
+            || !site_matches(world, record)
+            || shard.archive.claim_due(&chest.id, policy, now)
+            || site_decaying(&site.dimension, site.position)
+        {
+            return false;
+        }
+        let Some(kind) = variants::kind(runtime.api.content, snapshot.state) else {
+            return false;
+        };
+        let Some(inventory) = shards::menu_id(index, record.id) else {
+            return false;
+        };
+        let expires_at = shard
+            .archive
+            .schedule(&chest.id)
+            .and_then(|s| s.active_menu_deadline(policy));
+        let Some(Some(epoch)) = with_queue(&site.dimension, |q| q.epoch(site.position)) else {
+            return false;
+        };
+        let Ok(context) = fastnbt::to_bytes(&Context {
+            viewer: owner_hex(viewer),
+            owner: owner_hex(owner),
+            view: ViewContext {
+                site,
+                container: chest.id.clone(),
+                incarnation: snapshot.incarnation as i64,
+                epoch,
+                expires_at,
+                team_owner: None,
+            },
+        }) else {
+            return false;
+        };
+        (record.id, inventory, context, chest.title(kind))
+    };
+    runtime.api.admin_menus.open(
+        &player,
+        runtime.admin_menu,
+        inventory,
+        &title,
+        ManagedSlots {
+            world,
+            access: &[Access {
+                take: true,
+                insert: true,
+            }; SIZE],
+            controls: &[],
+            context: &context,
+        },
+        || {
+            let _guard = LOCK.lock().ok()?;
+            let shard = archive(runtime, world, index)?;
+            let record = shard.archive.get(id, owner)?;
+            site_matches(world, record).then(|| record.slots())
+        },
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn admin_uuid_parser_rejects_invalid_or_misplaced_separators() {
+        let compact = "000000000000000000000000000000ab";
+        assert_eq!(uuid(compact), Some(171u128.to_be_bytes()));
+        assert_eq!(uuid(&display_uuid(compact)), uuid(compact));
+        assert!(uuid("00000000-00000000-0000-0000000000ab").is_none());
+        assert!(uuid("000000000000000000000000000000ag").is_none());
+    }
+}

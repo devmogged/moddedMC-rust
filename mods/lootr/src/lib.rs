@@ -1,4 +1,5 @@
 //! Lootr per-player inventory storage.
+mod admin;
 pub mod journal;
 mod lifecycle;
 mod notifications;
@@ -37,6 +38,7 @@ struct Interfaces {
     physics: moddedmc_api::block_physics::BlockPhysics,
     interaction: Interaction,
     menus: Validated,
+    admin_menus: inventory_menu::Managed,
     mobs: Mobs,
     saved: SavedData,
     loot: ContainerLoot,
@@ -52,6 +54,7 @@ struct Runtime {
     keys: [Key; shards::COUNT],
     score_keys: [Key; progression::SCORE_SHARDS],
     menu: MenuKind,
+    admin_menu: MenuKind,
     randomise_seed: bool,
 }
 static API: OnceLock<Interfaces> = OnceLock::new();
@@ -114,6 +117,7 @@ impl Mod for Lootr {
             physics: moddedmc_api::block_physics::require()?,
             interaction,
             menus: inventory_menu::require_validity()?,
+            admin_menus: inventory_menu::require_managed()?,
             mobs,
             saved: saved_data::require()?,
             loot: container_loot::require()?,
@@ -155,6 +159,7 @@ impl Mod for Lootr {
                 .register(registry, &format!("inventories/v2/{i:02x}"))?;
         }
         let menu = api.menus.register(registry, changed, valid)?;
+        let admin_menu = admin::register(api.admin_menus, registry)?;
         progression::register(api.mobs, registry)?;
         let score_keys = progression::register_scores(api.saved, registry)?;
         variants::register(
@@ -215,6 +220,63 @@ impl Mod for Lootr {
                         argument: Argument::String,
                         tag: Some(6),
                     },
+                    Node {
+                        parent: None,
+                        name: "openers",
+                        argument: Argument::Literal,
+                        tag: None,
+                    },
+                    Node {
+                        parent: Some(7),
+                        name: "x",
+                        argument: Argument::Integer {
+                            min: i32::MIN,
+                            max: i32::MAX,
+                        },
+                        tag: None,
+                    },
+                    Node {
+                        parent: Some(8),
+                        name: "y",
+                        argument: Argument::Integer {
+                            min: i32::MIN,
+                            max: i32::MAX,
+                        },
+                        tag: None,
+                    },
+                    Node {
+                        parent: Some(9),
+                        name: "z",
+                        argument: Argument::Integer {
+                            min: i32::MIN,
+                            max: i32::MAX,
+                        },
+                        tag: Some(7),
+                    },
+                    Node {
+                        parent: None,
+                        name: "open_as",
+                        argument: Argument::Literal,
+                        tag: Some(8),
+                    },
+                    Node {
+                        parent: Some(11),
+                        name: "player",
+                        argument: Argument::String,
+                        tag: Some(9),
+                    },
+                    Node {
+                        parent: None,
+                        name: "open_as_uuid",
+                        argument: Argument::Literal,
+                        tag: Some(10),
+                    },
+                    Node {
+                        parent: Some(13),
+                        name: "uuid",
+                        argument: Argument::String,
+                        tag: Some(11),
+                    },
                 ],
             )?;
         api.interaction.on_use_block(registry, used)?;
@@ -231,12 +293,16 @@ impl Mod for Lootr {
             keys,
             score_keys,
             menu,
+            admin_menu,
             randomise_seed,
         });
         Ok(())
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if (7..=11).contains(&tag) {
+            return admin::command(tag, &command);
+        }
         if tag == 2 {
             command.reply("Must provide player name.");
             return 1;
@@ -1223,22 +1289,26 @@ fn valid(view: Validity<'_>) -> bool {
         trace("validity context decode failed");
         return false;
     };
-    if !within_reach(&view.player, &context.site) {
+    valid_context(view.player, view.world, &context)
+}
+
+fn valid_context(player: Player<'_>, world: World<'_>, context: &ViewContext) -> bool {
+    if !within_reach(&player, &context.site) {
         trace("validity reach failed");
         return false;
     }
-    if let Some(expected) = context.team_owner {
+    if let Some(expected) = &context.team_owner {
         let Some(runtime) = RUNTIME.get() else {
             return false;
         };
-        let current = view.player.with_entity_context(|_, entity| {
+        let current = player.with_entity_context(|_, entity| {
             inventory_owner(runtime.api.mobs, entity, true).map(owner_hex)
         });
         if current.flatten().as_deref() != Some(expected.as_str()) {
             return false;
         }
     }
-    let Some(now) = clock(view.world) else {
+    let Some(now) = clock(world) else {
         return false;
     };
     if with_queue(&context.site.dimension, |q| {
@@ -1253,7 +1323,7 @@ fn valid(view: Validity<'_>) -> bool {
         return false;
     }
     if !chest_matches(
-        view.world,
+        world,
         &context.site,
         &context.container,
         Some(context.incarnation as u64),
@@ -1598,7 +1668,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     }
 }
 
-fn changed(mut change: Change<'_>) {
+fn changed(change: Change<'_>) {
     let Some(runtime) = RUNTIME.get().copied() else {
         return;
     };
@@ -1621,6 +1691,16 @@ fn changed(mut change: Change<'_>) {
     } else {
         change.player_uuid
     };
+    changed_owner(runtime, policy, change, owner, None);
+}
+
+fn changed_owner(
+    runtime: Runtime,
+    policy: &lifecycle::Config,
+    mut change: Change<'_>,
+    owner: [u8; 16],
+    expected: Option<&ViewContext>,
+) {
     let Ok(_guard) = LOCK.lock() else { return };
     let Some(now) = clock(change.world) else {
         return;
@@ -1634,6 +1714,26 @@ fn changed(mut change: Change<'_>) {
     let Some(record) = shard.archive.get(id, owner) else {
         return;
     };
+    if expected.is_some_and(|context| {
+        record.container != context.container
+            || record.site.as_ref() != Some(&context.site)
+            || with_queue(&context.site.dimension, |queue| {
+                queue.valid_at(
+                    context.site.position,
+                    context.epoch,
+                    now,
+                    context.expires_at,
+                )
+            }) != Some(true)
+            || !chest_matches(
+                change.world,
+                &context.site,
+                &context.container,
+                Some(context.incarnation as u64),
+            )
+    }) {
+        return;
+    }
     // The budgeted scheduler may not yet have serviced a due claim. Also
     // reject a click while an identity-bound decay replacement is in flight.
     if shard.archive.claim_due(&record.container, policy, now)
