@@ -1,0 +1,28 @@
+# The same optional desert model pack is omitted. Registered mob identities
+# must safely use their ordinary carrier renderers without a required pack.
+seed 20261204
+area -6 145 -6 6 158 6
+properties gamemode=creative
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 150 -5 5 155 6 minecraft:air
+cmd fill -5 149 -5 5 149 6 minecraft:stone
+cmd summon minecraft:sheep -2.5 150 2.5 {UUID:[I;0,0,0,31],Tags:["w8-gazelle-no-assets"],NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:gazelle"}}}
+cmd summon minecraft:chicken 0.5 150 2.5 {UUID:[I;0,0,0,32],Tags:["w8-roadrunner-no-assets"],NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:roadrunner"}}}
+cmd summon minecraft:rabbit 2.5 150 2.5 {UUID:[I;0,0,0,33],Tags:["w8-rattlesnake-no-assets"],NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:rattlesnake"}}}
+tick 5
+client join
+client wait_resource_pack {"required":false,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":10,"timeout_ms":30000}
+client wait_chunks {"timeout_ms":60000}
+client-step 40 wait_ticks {"ticks":40}
+client assert_renderer {"entity":"00000000-0000-0000-0000-00000000001f","expected":"net.minecraft.client.renderer.entity.SheepRenderer"}
+client assert_renderer {"entity":"00000000-0000-0000-0000-000000000020","expected":"net.minecraft.client.renderer.entity.ChickenRenderer"}
+client assert_renderer {"entity":"00000000-0000-0000-0000-000000000021","expected":"net.minecraft.client.renderer.entity.RabbitRenderer"}
+client screenshot {"name":"ordinary-carrier-fallback","hide_hud":true}
+client assert_no_render_errors
+client frame_stats {"frames":120}
+client jvm_stats
+client disconnect
+stop

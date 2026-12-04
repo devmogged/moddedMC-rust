@@ -26,6 +26,8 @@ client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
 client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
 client assert_result {"pointer":"/slots/0/count","equals":5}
+client assert_result {"pointer":"/slots/63/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/63/count","equals":0}
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
 cmd data get block 0 150 -5 Items[0].count
 expect block data: 5$
@@ -37,7 +39,10 @@ client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
 client assert_result {"pointer":"/slots/63/item","equals":"minecraft:iron_ingot"}
 client assert_result {"pointer":"/slots/63/count","equals":5}
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect entity data: 5$
 client close_screen
+client assert_result {"pointer":"/class","equals":null}
 client assert_no_render_errors
 client frame_stats {"frames":120}
 client jvm_stats

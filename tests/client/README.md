@@ -17,9 +17,9 @@ the probe alone does not mark any port checklist entry or visual parity as passe
 | --- | --- | --- |
 | `pack/quark-join.txt` | Quark with 4.1-489 release assets | Pack reload and custom charcoal model, plus vanilla coal control |
 | `create/shaft-cogwheel.txt` | Create with 6.0.10 release assets | Effective shaft/cogwheel display models and changing render transforms |
-| `create/toolbox-inventory.txt` | Create 6.0.10 | Real toolbox menu input, deposit and withdraw five iron ingots; compartment, hotbar and cursor counts |
+| `create/toolbox-inventory.txt` | Create 6.0.10 | Real toolbox menu input, deposit and withdraw five iron ingots; compartment, hotbar and cursor counts, server NBT and screen dismissal |
 | `create/shaft-restart.txt` | Create with 6.0.10 release assets | Same model and moving shaft after server restart/rejoin |
-| `alexs-mobs/gazelle-renderer.txt` | Alex's Mobs with permitted 1.22.9 client assets | Companion gazelle renderer and vanilla sheep control |
+| `alexs-mobs/desert-renderers.txt` | Alex's Mobs with permitted 1.22.9 client assets | Gazelle, Meep roadrunner and rattlesnake texture IDs with species-appropriate vanilla carrier controls and reconnect |
 | `pack/model-probe.txt` | Model probe, good and broken variants separately | Same model assertion succeeds with valid assets and fails with broken assets |
 
 Build subject mods from the tested checkout and stage their permitted assets
@@ -28,6 +28,14 @@ and resource-pack changes would confound these checks. Keep fixture mods, run
 reports, screenshots and reference goldens in ignored directories. The first
 five scenarios require the actual client and its observations; the older
 headless scenarios remain useful server-side checks only.
+
+The oldest follow-on Alex's Mobs checks are split into focused scenarios:
+
+| Scenario | Coverage |
+|---|---|
+| `alexs-mobs/meep-bite.txt` | Rattlesnake attack/hurt sounds and screenshots across the 20-tick bite window; Meep texture is asserted in `desert-renderers.txt` |
+| `alexs-mobs/desert-reconnect.txt` | Same-UUID carrier replacement, server restart, resource-pack reload, Nether transition and model restoration |
+| `alexs-mobs/desert-fallback.txt` | Optional model assets omitted; each custom identity must fall back to its species-appropriate vanilla carrier renderer |
 
 `refinedstorage/grid-transfer.txt` remains an additional diagnostic. Its valid
 disk-install assertion currently fails on the Refined Storage port and is tracked
@@ -106,6 +114,13 @@ The render-error assertion returned an empty error list, verifying the fix
 for #1137. Reports are retained under `cache/client-runs/w8-integrated-quark-037a/`.
 This is evidence for the pinned artifacts, not a run against subsequent main.
 
+A later retained report also passed 18/18 steps, including pack reload, both
+exact models and sprites, six quads each, and no render errors. The inspected
+terrain-ready screenshot shows both distinct textured cubes on continuous stone.
+Report: `cache/client-runs/w8-current-main-quark-join-20261204/` (run
+`run-000001a23eb94dde-2256530c2df54ce1b71849648ee251c0`). Its report does not
+record artifact hashes, so the earlier pinned run remains the provenance baseline.
+
 ## Create rotation acceptance
 
 The merged #1173 rendering fix (`975ade45e`) was exercised with its final
@@ -139,6 +154,29 @@ The screenshot shows the actual action-bar rejection, `Drive is full, missing
 or changed`, with the held storage disk intact; server drive NBT did not show
 installed disks. Tracked in #1433; report `cache/client-runs/w8-rs-4b37-v2-report.json`.
 Do not relax the debit assertion or mark this check accepted.
+
+## Toolbox and desert renderer acceptance pending
+
+The first `create/toolbox-inventory.txt` run passed 22 steps, failed the exact
+deposit assertion, and left 23 steps NOT_RUN. The actual Toolbox screen had five
+iron ingots in hotbar slot 63; both clicks left that stack intact, the cursor
+empty and compartment slot 0 empty. The generated server config disabled
+player-data saving. See #1517 for the persistence prerequisite and retest.
+Report: `cache/client-runs/w8-current-main-toolbox-20261204-v1/`.
+
+The staged Alex's Mobs package failed registration (code 1), disabling its
+content before `alexs-mobs/desert-renderers.txt` could reload the required pack.
+17 steps passed before the pack timeout; no rendering assertion or screenshot
+was reached. This is not evidence of a renderer defect or acceptance. See #207
+for the request for a verified package; report:
+`cache/client-runs/w8-current-main-desert-renderers-20261204-v1/`.
+
+Both runs used server SHA-256
+`A2476671B18D9E9474B0482F16D833BE1DDAE7789BCE97B640B1ACA0E7999FCE`,
+runner `EDBE56B95F67E6AD8018A19F645EC7E6915EB91D2FF142F0E7780F3542F7C240`,
+with Create package `6CFA045F36D1D8D4A72BEE90ED25283F3C7481C9F7C8A3819867B4D656D1B45B`
+or Alex's Mobs package `68860205CE32895126729818E01D140B05AFEB3505912D88DB186190213AF40B`,
+respectively.
 
 ## Evidence rules
 
