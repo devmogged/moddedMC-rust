@@ -533,6 +533,20 @@ impl Recruit {
         }
     }
 
+    // AbstractRecruitEntity.java:948-961,977-984: entering Raid cancels movement
+    // orders and resumes wandering, without replacing the saved hold post.
+    pub fn set_aggression(&mut self, aggression: Aggression) {
+        // CommandEvents.java:319-345 skips an already active state.
+        if self.aggression == aggression {
+            return;
+        }
+        if aggression == Aggression::Raid {
+            self.order = Order::Wander;
+            self.move_target = None;
+        }
+        self.aggression = aggression;
+    }
+
     pub fn move_to(&mut self, target: [i32; 3]) {
         self.order = Order::Wander;
         self.move_target = Some(target);
@@ -974,6 +988,31 @@ mod tests {
         unit.move_to([40, 70, 50]);
         unit.cycle_order([0.; 3]);
         assert_eq!(unit.move_target, None);
+    }
+
+    #[test]
+    fn entering_raid_cancels_movement_and_preserves_saved_post() {
+        let mut unit = Recruit::new(Class::Recruit, [1., 64., 2.]);
+        unit.order = Order::Follow;
+        unit.set_aggression(Aggression::Raid);
+        assert_eq!(unit.order, Order::Wander);
+        unit.set_aggression(Aggression::Aggressive);
+        unit.move_to([20, 70, 30]);
+        unit.set_aggression(Aggression::Raid);
+        let mut restored = Recruit::decode(&unit.encode()).unwrap();
+        assert_eq!(restored.aggression, Aggression::Raid);
+        assert_eq!(restored.order, Order::Wander);
+        assert_eq!(restored.move_target, None);
+        assert!(
+            restored
+                .anchor
+                .iter()
+                .zip([1., 64., 2.])
+                .all(|(a, b)| (*a - b).abs() < 1e-9)
+        );
+        restored.order = Order::Follow;
+        restored.set_aggression(Aggression::Raid);
+        assert_eq!(restored.order, Order::Follow);
     }
 
     #[test]
