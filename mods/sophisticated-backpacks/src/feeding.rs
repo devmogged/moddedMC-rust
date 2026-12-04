@@ -51,12 +51,16 @@ fn try_candidates(
 ) -> bool {
     for &id in sources {
         let mut offset = 0;
-        while let Some((relative, food, remaining)) = store
-            .bags
-            .get(&id)
-            .filter(|bag| bag.infinity() == 0)
-            .and_then(|bag| select(bag, offset))
-        {
+        while let Some((relative, food, remaining)) = store.bags.get(&id).and_then(|bag| {
+            let (relative, food, remaining) = select(bag, offset)?;
+            // Infinity storage exposes food without consuming its saved seed.
+            let remaining = if bag.infinity() != 0 {
+                bag.items[offset + relative].clone()
+            } else {
+                remaining
+            };
+            Some((relative, food, remaining))
+        }) {
             let slot = offset + relative;
             match attempt(store, id, slot, food, remaining) {
                 Some(true) => return true,
@@ -431,6 +435,50 @@ mod tests {
             stack_count(store.bags[&2].items[0].as_deref().unwrap()),
             Some(1)
         );
+    }
+
+    #[test]
+    fn feeding_from_infinity_children_preserves_exact_seeds() {
+        for upgrade in [
+            "sophisticatedbackpacks:infinity_upgrade",
+            "sophisticatedbackpacks:survival_infinity_upgrade",
+        ] {
+            let mut store = Store::default();
+            store.bags.insert(1, Bag::new(2));
+            let mut child = Bag::new(2);
+            child.upgrades[0] = stack(upgrade, 1);
+            child.items[0] = stack("minecraft:bread", 1);
+            let seed = child.items[0].clone().unwrap();
+            store.bags.insert(2, child);
+
+            for _ in 0..2 {
+                assert!(try_candidates(
+                    &mut store,
+                    &[1, 2],
+                    |bag, offset| candidate(
+                        bag.items.get(offset..)?,
+                        10,
+                        20.,
+                        20.,
+                        Default::default(),
+                        |_| Some(FoodInfo {
+                            nutrition: 5,
+                            saturation: 6.,
+                            always_edible: false,
+                        }),
+                    ),
+                    |store, id, slot, _, remaining| {
+                        assert_eq!((id, slot), (2, 0));
+                        store.bags.get_mut(&id).unwrap().items[slot] = remaining;
+                        Some(true)
+                    }
+                ));
+                assert_eq!(
+                    stack_fields(store.bags[&2].items[0].as_deref().unwrap()),
+                    stack_fields(&seed)
+                );
+            }
+        }
     }
 
     #[test]
