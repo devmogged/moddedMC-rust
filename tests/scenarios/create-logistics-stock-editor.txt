@@ -44,40 +44,41 @@ cmd setblock 3125 100 3124 create:blaze_burner
 cmd data merge block 3124 100 3124 {PreviousAddress:"Depot"}
 wait 0.5
 bot use 3125 100 3124 south main 0.5 0.5 1
-wait 1
+await 5 dialog button: minecraft:diamond x 12
 bot click-label minecraft:diamond x 12 [request 0]
-wait 0.5
+await 5 dialog button: Back to stock
 bot click-label +1
-wait 0.5
+await 5 dialog button: Back to stock
 bot click-label Back to stock
-wait 0.5
+await 5 dialog button: minecraft:stone x 37
 bot click-label minecraft:stone x 37 [request 0]
-wait 0.5
+await 5 dialog button: Back to stock
 bot click-label +16
-wait 0.5
+await 5 dialog button: Back to stock
 bot click-label Back to stock
-wait 0.5
+await 5 dialog button: Send request
 bot click-label Send request
+await 5 Stock order confirmed
 wait 2
 cmd data get block 3120 100 3120 Items
 cmd data get block 3120 100 3121 HeldBox
 wait 0.5
-expect-all Stock order confirmed && 3120, 100, 3120 has the following block data:.*count: 11, id: "minecraft:diamond".*count: 21, id: "minecraft:stone" && 3120, 100, 3121 has the following block data:.*Depot
+expect-all 3120, 100, 3120 has the following block data:.*count: 11, id: "minecraft:diamond".*count: 21, id: "minecraft:stone" && 3120, 100, 3121 has the following block data:.*Depot
 cmd setblock 3124 100 3127 create:redstone_requester[axis=z,powered=false]
 wait 0.5
 cmd data merge block 3124 100 3127 {Freq:[I;10,20,30,40],EncodedAddress:"Depot2"}
 cmd tp tester 3124.5 100 3129.5 180 0
 wait 0.5
 bot use 3124 100 3127 south main 0.5 0.5 1
-wait 1
+await 5 dialog button: minecraft:diamond x 11
 bot click-label minecraft:diamond x 11 [request 0]
-wait 0.5
+await 5 dialog button: Back to stock
 bot click-label +1
-wait 0.5
+await 5 dialog button: Back to stock
 bot click-label Back to stock
-wait 0.5
+await 5 dialog button: Save request
 bot click-label Save request
-wait 1
+await 5 Stock order confirmed
 cmd data get block 3124 100 3127 EncodedRequest
 wait 0.5
 expect 3124, 100, 3127 has the following block data:.*count: 1.*minecraft:diamond
