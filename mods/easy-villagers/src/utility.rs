@@ -1707,9 +1707,9 @@ impl Machine {
             let after_baby = previous
                 .saturating_add(baby_ticks.saturating_mul(speed))
                 .min(0);
-            after_baby.saturating_add(elapsed - baby_ticks).min(21)
+            after_baby.saturating_add(elapsed - baby_ticks)
         } else {
-            previous.saturating_add(elapsed).min(21)
+            previous.saturating_add(elapsed)
         };
         if next != previous {
             changed |= set_age(villager, next);
@@ -1717,7 +1717,18 @@ impl Machine {
         if next <= 20 {
             return changed;
         }
-        let Ok(item) = capsule::encode_item(villager) else {
+        // The Java incubator tries to export every ready tick. If output is
+        // available, use the age at the first opportunity in this interval.
+        let ready_age = if previous > 20 {
+            previous.saturating_add(1)
+        } else {
+            21
+        };
+        let mut ready = villager.clone();
+        if !set_age(&mut ready, ready_age) {
+            return changed;
+        }
+        let Ok(item) = capsule::encode_item(&ready) else {
             return changed;
         };
         if insert(&mut self.output, &item, 1) == 1 {
@@ -3091,6 +3102,23 @@ mod tests {
             Some(capsule::ITEM.into())
         );
         assert!(machine.extract(false).is_some());
+    }
+
+    #[test]
+    fn incubator_ages_blocked_adults_and_exports_at_first_available_tick() {
+        let mut machine = saved(Kind::Incubator);
+        assert!(set_age(machine.villagers[0].as_mut().unwrap(), 20));
+        machine.output = std::array::from_fn(|_| make_stack("minecraft:stone", 64));
+        assert!(machine.incubate(20));
+        assert_eq!(age(machine.villagers[0].as_deref().unwrap()), Some(40));
+        machine = Machine::read(Kind::Incubator, &machine.write(POS).unwrap()).unwrap();
+        assert!(machine.incubate(20));
+        assert_eq!(age(machine.villagers[0].as_deref().unwrap()), Some(60));
+        machine.output[0] = None;
+        assert!(machine.incubate(20));
+        assert!(machine.villagers[0].is_none());
+        let adult = capsule::decode_item(machine.output[0].as_deref().unwrap()).unwrap();
+        assert_eq!(age(&adult), Some(61));
     }
 
     #[test]
