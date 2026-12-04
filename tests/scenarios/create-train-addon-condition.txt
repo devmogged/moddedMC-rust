@@ -74,6 +74,9 @@ bot use 2451 100 2450
 await-cmd 10 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
 await-cmd 8 ^Test passed$ && execute if block 2451 101 2449 minecraft:air
 bot input none
+# The protocol bot does not simulate gravity. Give its survival positions solid footing.
+cmd setblock 2440 100 2451 minecraft:stone
+cmd setblock 2451 100 2451 minecraft:stone
 cmd gamemode survival tester
 cmd tp tester 2440.5 101 2451.5 180 35
 cmd item replace entity tester weapon.mainhand with create:schedule 1
@@ -109,6 +112,6 @@ bot input sneak
 wait 0.5
 bot use 2440 100 2450
 await 8 Reclaimed the Train Schedule
-reject (?i)panicked|trapped|could not save|\[bot\] error
+reject (?i)panicked|trapped|could not save|\[bot\] error|kicked for floating
 bot quit
 stop
