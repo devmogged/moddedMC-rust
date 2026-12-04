@@ -918,8 +918,9 @@ All checks below are **pending owner real-client verification**. Native runtime 
 - **[auto]** [Recipe acquisition](../tests/client/createaddition-recipe-advancements.txt):
   83/83 steps on both the retained and fresh packages (v5), all 25 unconditional recipe criteria
   through actual item pickup, initially locked recipes, pickup sound and
-  inspected inventory. Graphical player-save persistence remains #1517;
-  the native restart fixture covers persistence.
+  inspected inventory. With opt-in player saves, the extended scenario
+  passes 143/143 steps, including all 25 criteria after restart and
+  the matching inspected inventory before/after restart.
 
 - **[auto]** [Fluid bucket scenario](../tests/client/createaddition-fluid-buckets.txt)
   verifies two of each released bucket, separate one-item stacks, both held
@@ -1013,8 +1014,11 @@ parity remain open.
   58/58 steps including actual festive spool selection, deselection,
   reselection, linking, refund and world restart; all five screenshots were
   inspected. The two-player server fixture verifies private delivery, clearing
-  and saved selected-spool metadata after restart. Graphical selected-spool
-  persistence is blocked by #1517 (client harness disables player saves).
+  and saved selected-spool metadata after restart. The [selected-spool
+  persistence scenario](../tests/client/createaddition-selected-spool-persistence.txt)
+  passes 69/69 with player saves enabled: selection metadata and preview
+  survive restart, deselection clears the preview, and the original spool
+  completes the link with exactly one empty spool returned. Four frames inspected.
   Exact frame interpolation, lighting, other wire variants and unloaded-end
   rendering remain open.
 
