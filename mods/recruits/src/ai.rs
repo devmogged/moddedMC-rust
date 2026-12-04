@@ -45,6 +45,7 @@ static MELEE_PATHING: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static BOW_DRAW: OnceLock<Mutex<HashMap<i32, BowDraw>>> = OnceLock::new();
 static CROSSBOW_CHARGE: OnceLock<Mutex<HashMap<i32, CrossbowCharge>>> = OnceLock::new();
 static WANDER_MEMORY: OnceLock<Mutex<HashMap<i32, WanderMemory>>> = OnceLock::new();
+static HOLD_RETRY: OnceLock<Mutex<HashMap<i32, u8>>> = OnceLock::new();
 static MOVE_RETRY: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static FOLLOW_RETRY: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static FACE_ROTATIONS: OnceLock<Mutex<HashMap<i32, FaceRotation>>> = OnceLock::new();
@@ -238,6 +239,7 @@ pub fn clear(id: i32) {
     clear_move_retry(id);
     clear_follow_retry(id);
     clear_melee_pathing(id);
+    clear_hold_retry(id);
     if let Some(rotations) = FACE_ROTATIONS.get() {
         rotations
             .lock()
@@ -1251,11 +1253,44 @@ fn wander_target_allowed(current: [f64; 3], target: Option<[f64; 3]>) -> bool {
     target.is_none_or(|position| distance_squared(current, position) < 300.0)
 }
 
+fn clear_hold_retry(id: i32) {
+    if let Some(retries) = HOLD_RETRY.get() {
+        retries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
+}
+
+// RecruitHoldPosGoal.java:20–23,38–46: reset on start and count only ticks
+// spent away from the post.
+fn hold_retry_due(id: i32, phase: u32, needs_move: bool) -> bool {
+    if phase == goal_phase::START {
+        clear_hold_retry(id);
+        return false;
+    }
+    if phase != goal_phase::TICK || !needs_move {
+        return false;
+    }
+    let mut retries = HOLD_RETRY
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let remaining = retries.entry(id).or_default();
+    *remaining = remaining.saturating_sub(1);
+    if *remaining != 0 {
+        return false;
+    }
+    *remaining = 10;
+    true
+}
+
 fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
     };
     if phase == goal_phase::STOP {
+        clear_hold_retry(mob.id());
         if let Some(memory) = WANDER_MEMORY.get() {
             memory
                 .lock()
@@ -1277,6 +1312,7 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         return false;
     };
     if state.order == Order::Wander {
+        clear_hold_retry(mob.id());
         if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
             let target = ai.target(mob).and_then(|id| {
                 ENTITIES.get()?.with_entity(world, id, |entity| {
@@ -1363,8 +1399,15 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
                     .unwrap_or_else(PoisonError::into_inner)
                     .remove(&mob.id());
             }
-            if !at_order_anchor(state, current) {
-                if phase == goal_phase::START || tick_count().is_multiple_of(10) {
+            let needs_move = !at_order_anchor(state, current);
+            let due = if state.order == Order::Return {
+                clear_hold_retry(mob.id());
+                phase == goal_phase::START || tick_count().is_multiple_of(10)
+            } else {
+                hold_retry_due(mob.id(), phase, needs_move)
+            };
+            if needs_move {
+                if due {
                     let _ = ai.walk_to(mob, home, 1.0);
                 }
                 return false;
@@ -1848,6 +1891,26 @@ mod tests {
         assert!(!ranged_move_attack_allowed(&bowman, [0., 64.2, 0.], 17.9));
         assert!(bowman.finish_move([0., 64., 0.]));
         assert!(ranged_move_attack_allowed(&bowman, [20., 64.2, 0.], 40.));
+    }
+
+    #[test]
+    fn hold_retries_count_only_ticks_away_from_the_post() {
+        let id = -6401;
+        assert!(!hold_retry_due(id, goal_phase::START, true));
+        assert!(hold_retry_due(id, goal_phase::TICK, true));
+        for _ in 0..4 {
+            assert!(!hold_retry_due(id, goal_phase::TICK, true));
+        }
+        for _ in 0..20 {
+            assert!(!hold_retry_due(id, goal_phase::TICK, false));
+        }
+        for _ in 0..5 {
+            assert!(!hold_retry_due(id, goal_phase::TICK, true));
+        }
+        assert!(hold_retry_due(id, goal_phase::TICK, true));
+        assert!(!hold_retry_due(id, goal_phase::START, false));
+        assert!(hold_retry_due(id, goal_phase::TICK, true));
+        clear_hold_retry(id);
     }
 
     #[test]
