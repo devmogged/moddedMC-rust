@@ -6,16 +6,11 @@ use moddedmc_api::{
     effects,
     entities::{self, Entity, EntityChange},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
-    mobs::{
-        self, Mob, MobsExtension, ProjectileStep, Spawn, SpawnCategory, SpawnCheck, SpawnLocation,
-    },
+    mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
+    native_entity::{Event, Phase},
     tags,
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::HashMap,
-    sync::{LazyLock, Mutex},
-};
 
 pub const KIND: &str = "alexsmobs:guster";
 pub const MELEE: u64 = 63051;
@@ -423,16 +418,13 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
+#[derive(Serialize, Deserialize)]
 struct Shot {
-    id: i32,
-    uuid: [u8; 16],
-    shooter: [u8; 16],
+    sand_shot_owner: [u8; 16],
     velocity: [f64; 3],
     variant: u8,
     left_owner: bool,
 }
-static SHOTS: LazyLock<Mutex<HashMap<usize, Vec<Shot>>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
 fn unit() -> f64 {
     (random(1 << 24) as f64 + 1.) / ((1 << 24) as f64 + 1.)
 }
@@ -495,39 +487,20 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32, variant: u8) {
 }
 pub(super) fn spawn_shot(
     world: World<'_>,
-    owner: Entity<'_>,
+    _owner: Entity<'_>,
     shooter: [u8; 16],
     from: [f64; 3],
     velocity: [f64; 3],
     variant: u8,
 ) -> bool {
-    let (Ok(m), Ok(es)) = (mobs::require(), entities::require()) else {
-        return false;
+    let shot = Shot {
+        sand_shot_owner: shooter,
+        velocity,
+        variant,
+        left_owner: false,
     };
-    // shortcut: custom projectile geometry, presentation and saved state need
-    // native actor support; the controlled projectile uses a snowball carrier.
-    let Some(id) =
-        m.spawn_controlled_projectile(world, "minecraft:snowball", owner.id(), from, velocity)
-    else {
-        return false;
-    };
-    let Some(uuid) = es.with_entity(world, id, |e| m.uuid(e)).flatten() else {
-        return false;
-    };
-    SHOTS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .entry(world.id())
-        .or_default()
-        .push(Shot {
-            id,
-            uuid,
-            shooter,
-            velocity,
-            variant,
-            left_owner: false,
-        });
-    true
+    serde_json::to_vec(&shot)
+        .is_ok_and(|data| super::gust::spawn_sized_actor(world, from, 0.95, 0.65, false, &data))
 }
 fn drag(v: [f64; 3]) -> [f64; 3] {
     let mut v = v.map(|x| x * f64::from(0.99_f32));
@@ -631,123 +604,84 @@ fn shot_particles(world: World<'_>, at: [f64; 3], shot: &Shot) {
     }
 }
 
-fn root_vehicle(world: World<'_>, mut id: i32) -> i32 {
-    let Ok(es) = entities::require() else {
-        return id;
-    };
-    while let Some(parent) = es.with_entity(world, id, |e| e.vehicle()).flatten() {
-        if parent == id {
-            break;
-        }
-        id = parent;
-    }
-    id
-}
-
 fn shot_hit_policy(owner_kind: u8) -> (bool, bool) {
     (
         owner_kind & (abi::ENTITY_LIVING | abi::ENTITY_PLAYER) != 0,
         owner_kind & abi::ENTITY_PLAYER != 0,
     )
 }
-pub(super) fn tick_shots(world: World<'_>) {
-    let (Ok(m), Ok(es)) = (mobs::require(), entities::require()) else {
-        return;
+fn tick_shot(world: World<'_>, actor: Entity<'_>, shot: &mut Shot) -> bool {
+    let (Some(v), Ok(m), Ok(es)) = (actor.view(), mobs::require(), entities::require()) else {
+        return false;
     };
-    let mut shots = SHOTS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&world.id())
-        .unwrap_or_default();
-    shots.retain_mut(|shot| {
-        es.with_entity(world, shot.id, |actor| {
-            if m.uuid(actor) != Some(shot.uuid) {
-                return false;
-            }
-            let Some(v) = actor.view() else { return false };
-            let shooter = m.by_uuid(world, &shot.shooter);
-            let mut protected = Vec::new();
-            if !shot.left_owner {
-                if let Some(owner) = shooter {
-                    let root = root_vehicle(world, owner);
-                    let (min, max) = shot_bounds(v.position);
-                    let min = std::array::from_fn(|i| min[i] + shot.velocity[i].min(0.) - 1.);
-                    let max = std::array::from_fn(|i| max[i] + shot.velocity[i].max(0.) + 1.);
-                    protected = es
-                        .entities_matching(world, min, max, actor.id(), 0)
-                        .into_iter()
-                        .filter(|id| root_vehicle(world, *id) == root)
-                        .collect();
+    let shooter = m.by_uuid(world, &shot.sand_shot_owner);
+    shot_particles(world, v.position, shot);
+    let Some((target, block)) = super::hemolymph::impact_filtered(
+        world,
+        actor,
+        v.position,
+        shot.velocity,
+        &mut shot.left_owner,
+        shooter,
+        None,
+        |_| true,
+    ) else {
+        return false;
+    };
+    if let (Some(id), Some(shooter)) = (target, shooter) {
+        es.with_entity(world, shooter, |source| {
+            es.with_entity(world, id, |target| {
+                let (damage, blindness) = shot_hit_policy(source.view().map_or(0, |v| v.kind));
+                if damage {
+                    m.hurt_from(target, actor, source, "minecraft:mob_projectile", 2.5);
                 }
-                shot.left_owner = protected.is_empty();
-            }
-            shot_particles(world, v.position, shot);
-            let can_continue = shot_can_continue(world, v.position);
-            let step = m.step_controlled_projectile_hit(actor, shot.velocity, |e| {
-                !protected.contains(&e.id())
-                    && e.flags() & entities::ENTITY_ALIVE != 0
-                    && m.game_mode(e) != Some(3)
+                if blindness
+                    && target
+                        .view()
+                        .is_some_and(|v| v.kind & (abi::ENTITY_LIVING | abi::ENTITY_PLAYER) != 0)
+                {
+                    target.add_effect("minecraft:blindness", 100, 0, true, false);
+                }
             });
-            match step {
-                Some((ProjectileStep::Miss(_), _)) => {}
-                Some((ProjectileStep::Entity(at), Some((id, multiplier)))) => {
-                    if let Some(shooter) = shooter {
-                        es.with_entity(world, shooter, |source| {
-                            es.with_entity(world, id, |target| {
-                                let (damage, blindness) =
-                                    shot_hit_policy(source.view().map_or(0, |v| v.kind));
-                                if damage {
-                                    m.hurt_from(
-                                        target,
-                                        actor,
-                                        source,
-                                        "minecraft:mob_projectile",
-                                        2.5 * multiplier,
-                                    );
-                                }
-                                if blindness {
-                                    target.add_effect("minecraft:blindness", 100, 0, true, false);
-                                }
-                            });
-                        });
-                    }
-                    // The Java shot survives entity hits. Advance to the end of the segment.
-                    let end = std::array::from_fn(|i| v.position[i] + shot.velocity[i]);
-                    if dist2(at, end) > 0. {
-                        actor.set_position(end);
-                    }
-                }
-                _ => {
-                    actor.discard();
-                    return false;
-                }
-            }
-            // The release has no age cutoff: block contact, a fully occupied
-            // box or water terminates the shot, even after an entity impact.
-            if !can_continue {
-                actor.discard();
-                return false;
-            }
-            shot.velocity = drag(shot.velocity);
-            true
-        })
-        .unwrap_or(false)
-    });
-    if !shots.is_empty() {
-        SHOTS
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .entry(world.id())
-            .or_default()
-            .extend(shots);
+        });
     }
+    if block || !shot_can_continue(world, v.position) {
+        return false;
+    }
+    actor.set_position(std::array::from_fn(|i| v.position[i] + shot.velocity[i]));
+    shot.velocity = drag(shot.velocity);
+    actor.change(&EntityChange {
+        mask: entities::SET_MOTION,
+        motion: shot.velocity,
+        ..Default::default()
+    });
+    true
+}
+
+pub(super) fn shot_event(event: Event<'_>, data: &[u8]) -> bool {
+    let Ok(mut shot) = serde_json::from_slice::<Shot>(data) else {
+        return false;
+    };
+    if event.phase == Phase::Loaded {
+        // Variant is synchronized in Java but omitted from its NBT.
+        shot.variant = 0;
+    } else if event.phase == Phase::Tick {
+        if !tick_shot(event.world, event.actor.entity, &mut shot) {
+            event.actor.entity.discard();
+            return false;
+        }
+    } else {
+        return false;
+    }
+    if let Ok(data) = serde_json::to_vec(&shot) {
+        event.actor.set_data(&data);
+    }
+    false
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(content::WorldExtension::WeatherState)?;
     mobs::require_loot()?.require_select_default()?;
-    mobs::require()?.require_extension(MobsExtension::ControlledProjectiles)?;
-    mobs::require()?.require_extension(MobsExtension::ControlledProjectileHit)?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
     effects::require()?.require_particle_options()?;
@@ -865,6 +799,20 @@ mod tests {
         assert_eq!(shot_hit_policy(abi::ENTITY_LIVING), (true, false));
         assert_eq!(shot_hit_policy(abi::ENTITY_PLAYER), (true, true));
         assert_eq!(shot_hit_policy(abi::ENTITY_ITEM), (false, false));
+    }
+    #[test]
+    fn sand_shot_saves_owner_clearance_and_velocity() {
+        let shot = Shot {
+            sand_shot_owner: [7; 16],
+            velocity: drag([1., 0., 0.]),
+            variant: 2,
+            left_owner: true,
+        };
+        let restored: Shot = serde_json::from_slice(&serde_json::to_vec(&shot).unwrap()).unwrap();
+        assert_eq!(restored.sand_shot_owner, [7; 16]);
+        assert!(restored.left_owner);
+        assert_eq!(restored.variant, 2);
+        assert!((restored.velocity[1] + 0.06).abs() < 1e-7);
     }
     #[test]
     fn sand_shot_color_matches_source_variants() {

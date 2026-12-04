@@ -675,6 +675,16 @@ struct RiderRuntime {
     movement: ridden::Movement,
     key_pitch: bool,
 }
+impl RiderRuntime {
+    fn clear_burrow_input(&mut self) {
+        self.primary = None;
+        self.tertiary = None;
+        self.ascend = false;
+        self.descend = false;
+        self.accelerate = false;
+        self.key_pitch = false;
+    }
+}
 struct Dash {
     direction: usize,
     start: u64,
@@ -1563,6 +1573,13 @@ fn burrow_arrival_radius(width: f64) -> f64 {
     (width * 0.75).max(1.5)
 }
 
+// The AI's decision cooldown starts at entry; the ability's own cooldown
+// starts after recovery or interruption and applies to either controller.
+fn finish_ai_burrow(state: &mut Saved, time: i64) {
+    state.rider_ready[Attack::Burrow as usize] = time + rider_cooldown(Attack::Burrow);
+    state.cadence = state.cadence.max(time + 10);
+}
+
 fn burrow_approach_chance(stalled: bool, pressured: bool, retreat_ticks: u64, gap: f64) -> u64 {
     if stalled {
         100
@@ -1605,6 +1622,20 @@ fn burrow_pursuit_exit(
                 || (visible && !reachable),
         )
     }
+}
+
+fn burrow_exit_burst(reached: bool, aborted: bool, timed_out: bool) -> Option<bool> {
+    if aborted {
+        Some(false)
+    } else if reached || timed_out {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+fn burrow_exit_motion(velocity: [f64; 3]) -> [f64; 3] {
+    [velocity[0] * 0.35, velocity[1].max(1.0), velocity[2] * 0.35]
 }
 
 /// AI melee ranges and the ground/water/air pacing from the respective Java behaviours.
@@ -1671,6 +1702,7 @@ fn choose(
         && (8.0..=40.0).contains(&gap)
         && tick_count() >= rt.next_burrow
         && ready(Attack::Burrow)
+        && time >= s.rider_ready[Attack::Burrow as usize]
     {
         rt.next_burrow = tick_count() + 20;
         if crate::ai::random(100)
@@ -1835,11 +1867,7 @@ fn breath_origin(mob: Entity<'_>, view: EntityView, yaw: f32, pitch: f32) -> [f6
     let (width, height) = mob
         .body()
         .map_or((2.4, 2.1), |b| (b.max[0] - b.min[0], b.max[1] - b.min[1]));
-    let (sy, cy) = (-f64::from(yaw).to_radians()).sin_cos();
-    let (sp, cp) = f64::from(pitch).to_radians().sin_cos();
-    let (up, forward) = (height * 0.72, width * 0.75);
-    let (y, z) = (up * cp - forward * sp, up * sp + forward * cp);
-    let fallback = add(view.position, [-z * sy, y, z * cy]);
+    let fallback = fallback_breath_origin(view.position, width, height, yaw, pitch);
     resolve_breath_origin(fallback, |bone| {
         crate::taming::owner(mob).and_then(|owner| {
             let mobs = MOBS.get()?;
@@ -1849,6 +1877,21 @@ fn breath_origin(mob: Entity<'_>, view: EntityView, yaw: f32, pitch: f32) -> [f6
             mobs.rig_bone_position(mob, bone, Some(&owner))
         })
     })
+}
+
+fn fallback_breath_origin(
+    position: [f64; 3],
+    width: f64,
+    height: f64,
+    yaw: f32,
+    pitch: f32,
+) -> [f64; 3] {
+    // Keep the released locator's local rotation, including its yaw sign.
+    let (sy, cy) = (-f64::from(yaw).to_radians()).sin_cos();
+    let (sp, cp) = f64::from(pitch).to_radians().sin_cos();
+    let (up, forward) = (height * 0.72, width * 0.75);
+    let (y, z) = (up * cp - forward * sp, up * sp + forward * cp);
+    add(position, [-z * sy, y, z * cy])
 }
 
 fn resolve_breath_origin(
@@ -1954,6 +1997,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     save(mob, &s);
                     sound(world, mob, "breath_end", 2.0);
                 } else if action.kind == Attack::Burrow {
+                    let mut state = saved(mob);
+                    finish_ai_burrow(&mut state, now(world));
+                    save(mob, &state);
                     with_runtime(mob, |rt| {
                         rt.rider.takeoff_block = rt
                             .rider
@@ -2106,6 +2152,10 @@ fn tick_combat(
             rt.action = Some(action);
         } else if action.kind == Attack::Breath {
             learning::defer(mob, action.learning_outcome, 30);
+        } else if action.kind == Attack::Burrow {
+            let mut state = saved(mob);
+            finish_ai_burrow(&mut state, now(world));
+            save(mob, &state);
         }
         return;
     }
@@ -2556,8 +2606,13 @@ fn run_action(
                         burrow_movement_particles(world, mob, v.position, delta);
                     }
                 }
-                if reached || aborted || timed_out {
-                    a.exit = Some((tick_count(), (reached || timed_out) && !aborted));
+                if let Some(burst) = burrow_exit_burst(reached, aborted, timed_out) {
+                    a.exit = Some((tick_count(), burst));
+                    if !a.rider
+                        && let Some(ai) = MOB_AI.get()
+                    {
+                        ai.stop(mob);
+                    }
                     let mut state = saved(mob);
                     state.temp_invuln_ticks = state.temp_invuln_ticks.max(BURROW_RECOVERY);
                     save(mob, &state);
@@ -2600,21 +2655,14 @@ fn run_action(
                         if t.is_attackable() != Some(true) {
                             return;
                         }
-                        hit(
-                            world,
-                            mob,
-                            t,
-                            crate::dragon_config::damage("volitans", "burrow", 30.0),
-                        );
+                        let damage = crate::dragon_config::damage("volitans", "burrow", 30.0);
+                        if t.hurt_by(mob.id(), "minecraft:mob_attack", damage)
+                            .is_none()
+                        {
+                            hit(world, mob, t, damage);
+                        }
                         if let Some(tv) = t.view() {
-                            motion(
-                                t,
-                                [
-                                    tv.motion[0] * 0.35,
-                                    tv.motion[1].max(1.0),
-                                    tv.motion[2] * 0.35,
-                                ],
-                            );
+                            motion(t, burrow_exit_motion(tv.motion));
                         }
                     });
                 }
@@ -2749,6 +2797,19 @@ pub fn rider_input(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, action
     let pressed = phase == ACTION_PRESSED;
     let released = phase == ACTION_RELEASED;
     let active = rt.rider.action.as_ref().map(|a| a.kind);
+    if active == Some(Attack::Burrow) {
+        rt.rider.clear_burrow_input();
+        if pressed
+            && action == "saintsdragons:ability_secondary"
+            && let Some(a) = rt.rider.action.as_mut()
+            && a.exit.is_none()
+            && tick_count().saturating_sub(a.start) >= BURROW_STARTUP
+        {
+            a.released = true;
+        }
+        with_runtime(mob, |s| *s = rt);
+        return;
+    }
     let locked = rt
         .rider
         .action
@@ -2770,9 +2831,7 @@ pub fn rider_input(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, action
         "saintsdragons:descend" => {
             rt.rider.descend = !released && tick_count() >= rt.rider.takeoff_block
         }
-        "saintsdragons:accelerate" => {
-            rt.rider.accelerate = !released && active != Some(Attack::Burrow)
-        }
+        "saintsdragons:accelerate" => rt.rider.accelerate = !released,
         "moddedmc:mounted_use" if released || !locked => rt.rider.key_pitch = !released,
         "saintsdragons:ability_primary" if pressed && !locked => {
             rt.rider.primary = Some(Instant::now());
@@ -2808,23 +2867,15 @@ pub fn rider_input(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, action
             }
             rt.rider.tertiary = None;
         }
-        "saintsdragons:ability_secondary" if pressed => {
-            if let Some(a) = rt.rider.action.as_mut().filter(|a| {
-                a.kind == Attack::Burrow
-                    && a.exit.is_none()
-                    && tick_count().saturating_sub(a.start) >= 14
-            }) {
-                a.released = true;
-            } else if !locked {
-                let kind = if medium(world, view) == Medium::Ground && !rt.rider.movement.aerial() {
-                    Attack::Burrow
-                } else {
-                    Attack::Ultimate
-                };
-                start_rider(world, mob, &mut rt, kind, view);
-            }
+        "saintsdragons:ability_secondary" if pressed && !locked => {
+            let kind = if medium(world, view) == Medium::Ground && !rt.rider.movement.aerial() {
+                Attack::Burrow
+            } else {
+                Attack::Ultimate
+            };
+            start_rider(world, mob, &mut rt, kind, view);
         }
-        "saintsdragons:toggle_melee" if pressed && !locked && active != Some(Attack::Burrow) => {
+        "saintsdragons:toggle_melee" if pressed && !locked => {
             if let Some(a) = rt
                 .rider
                 .action
@@ -2924,9 +2975,12 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
     }
     if matches!(kind, Attack::Burrow | Attack::Flex) && m != Medium::Ground
         || kind == Attack::Burrow
-            && mob
-                .water_contact()
-                .is_some_and(|(wet, eyes, _)| wet || eyes)
+            && (rt.rider.movement.aerial()
+                || rt.rider.dash_active(tick_count())
+                || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
+                || mob
+                    .water_contact()
+                    .is_some_and(|(wet, eyes, _)| wet || eyes))
         || kind == Attack::Flex
             && (rt.rider.movement.aerial()
                 || rt.rider.dash_active(tick_count())
@@ -2959,7 +3013,9 @@ fn start_rider(world: World<'_>, mob: Entity<'_>, rt: &mut Runtime, kind: Attack
         Attack::Ultimate => (12045, "slamming", 1.6),
         Attack::Flex => (65, "flex_roar", 1.6),
     };
-    if kind == Attack::Roar {
+    if kind == Attack::Burrow {
+        rt.rider.clear_burrow_input();
+    } else if kind == Attack::Roar {
         block_roar_takeoff(&mut rt.rider, m, tick_count(), true);
     } else if kind == Attack::Ultimate {
         rt.rider.ascend = false;
@@ -3246,22 +3302,17 @@ fn update_dash(
             }
         });
     } else if dash.direction == 1 && age == BACK_DASH_TICKS {
-        let forward = look_dir(v.yaw, 0.0);
-        let right = [-forward[2], 0.0, forward[0]];
         let width = mob.body().map_or(2.0, |b| b.max[0] - b.min[0]);
         let muzzle = breath_origin(mob, v, v.head_yaw, v.pitch);
         for spread in [-0.24, 0.0, 0.24] {
-            let direction = unit(add(forward, right.map(|x| x * spread)));
+            let (position, direction) = dash_spine_geometry(v.yaw, width, muzzle, spread);
             let jitter = || {
                 let sample = || crate::ai::random(1 << 24) as f64 / f64::from(1 << 24);
                 (sample() - sample()) * 0.0172275 * 0.10
             };
             rt.shots.push(Shot {
                 kind: ShotKind::DashSpine,
-                pos: add(
-                    add(muzzle, direction.map(|x| x * (width * 0.7).max(1.2))),
-                    [0.0, -3.0, 0.0],
-                ),
+                pos: position,
                 velocity: direction.map(|x| (x + jitter()) * 2.9),
                 age: 0,
                 display: None,
@@ -3389,11 +3440,12 @@ fn run_rider_action(
                 sound(world, mob, "poison_ball_shoot", 2.0);
             }
             if age >= a.duration {
+                let origin = breath_origin(mob, v, v.head_yaw, v.pitch);
                 crate::effect_actors::charged::volitans(
                     world,
                     mob,
-                    breath_origin(mob, v, v.head_yaw, v.pitch),
-                    look_dir(look.yaw, look.pitch).map(|x| x * 3.5),
+                    origin,
+                    orb_velocity(origin, look_dir(look.yaw, look.pitch), None),
                 );
                 return false;
             }
@@ -3892,16 +3944,35 @@ fn spine_impact(kind: ShotKind, poison_active: bool, immune: bool) -> bool {
     kind == ShotKind::Spine || !poison_active || !immune
 }
 
+fn dash_spine_geometry(
+    yaw: f32,
+    width: f64,
+    muzzle: [f64; 3],
+    spread: f64,
+) -> ([f64; 3], [f64; 3]) {
+    let forward = look_dir(yaw, 0.0);
+    let right = [-forward[2], 0.0, forward[0]];
+    let direction = unit(add(forward, right.map(|x| x * spread)));
+    let position = add(
+        add(muzzle, direction.map(|x| x * (width * 0.7).max(1.2))),
+        [0.0, -3.0, 0.0],
+    );
+    (position, direction)
+}
+
 fn step_spine(world: World<'_>, mob: Entity<'_>, shot: &mut Shot) -> bool {
     let end = add(shot.pos, shot.velocity);
     let block = collider_entry(world, shot.pos, shot.velocity);
+    let poison_active = !venom_neutralized(mob);
     let mut closest = None;
     if let Some(entities) = ENTITIES.get() {
         let min = std::array::from_fn(|i| shot.pos[i].min(end[i]) - 0.3);
         let max = std::array::from_fn(|i| shot.pos[i].max(end[i]) + 0.3);
         for id in entities.entities_in(world, min, max, mob.id()) {
             entities.with_entity(world, id, |target| {
-                if !enemy(world, mob, target) {
+                if !enemy(world, mob, target)
+                    || !spine_impact(shot.kind, poison_active, poison_immune(target))
+                {
                     return;
                 }
                 let Some(body) = target.body() else { return };
@@ -3918,12 +3989,8 @@ fn step_spine(world: World<'_>, mob: Entity<'_>, shot: &mut Shot) -> bool {
             });
         }
         if let Some((_, id)) = closest {
-            let poison_active = !venom_neutralized(mob);
             let consumed = entities
                 .with_entity(world, id, |target| {
-                    if !spine_impact(shot.kind, poison_active, poison_immune(target)) {
-                        return false;
-                    }
                     if shot.kind == ShotKind::DashSpine {
                         target.hurt_by(mob.id(), "minecraft:mob_attack", 5.0);
                         if poison_active {
@@ -3938,9 +4005,7 @@ fn step_spine(world: World<'_>, mob: Entity<'_>, shot: &mut Shot) -> bool {
             }
         }
     }
-    if closest.is_none()
-        && let Some(t) = block
-    {
+    if let Some(t) = block {
         if let Some(effects) = EFFECTS.get() {
             effects.play_sound(
                 world,
@@ -4732,6 +4797,25 @@ mod tests {
     }
 
     #[test]
+    fn dash_spine_spread_rotates_with_yaw_and_scales_origin_by_width() {
+        let muzzle = [1.0, 5.0, 3.0];
+        let (center, direction) = dash_spine_geometry(0.0, 4.0, muzzle, 0.0);
+        assert!(length_squared(offset(center, [1.0, 2.0, 5.8])) < 1e-12);
+        assert!(length_squared(offset(direction, [0.0, 0.0, 1.0])) < 1e-12);
+        let (_, left) = dash_spine_geometry(90.0, 1.0, muzzle, -0.24);
+        let (right_origin, right) = dash_spine_geometry(90.0, 1.0, muzzle, 0.24);
+        assert!((left[0] - right[0]).abs() < 1e-9);
+        assert!((left[2] + right[2]).abs() < 1e-9);
+        assert!((right[2] / right[0] - 0.24).abs() < 1e-9);
+        assert!(
+            length_squared(offset(
+                right_origin,
+                add([1.0, 2.0, 3.0], right.map(|x| x * 1.2))
+            )) < 1e-12
+        );
+    }
+
+    #[test]
     fn roar_windows_and_spine_rings_match_release() {
         let ground: Vec<_> = (0..64)
             .filter(|&age| roar_spine_pulse(true, age).is_some())
@@ -4866,6 +4950,16 @@ mod tests {
     }
 
     #[test]
+    fn projectile_origin_rotates_scaled_mouth_and_aim_uses_minecraft_look() {
+        let origin = fallback_breath_origin([10.0, 20.0, 30.0], 4.0, 5.0, 90.0, 0.0);
+        assert!(length_squared(offset(origin, [13.0, 23.6, 30.0])) < 1e-9);
+        let origin = fallback_breath_origin([0.0; 3], 4.0, 5.0, 0.0, 90.0);
+        assert!(length_squared(offset(origin, [0.0, -3.0, 3.6])) < 1e-9);
+        let velocity = orb_velocity(origin, look_dir(90.0, 30.0), None);
+        assert!(length_squared(offset(velocity, [-3.5 * 3.0_f64.sqrt() / 2.0, -1.75, 0.0])) < 1e-9);
+    }
+
+    #[test]
     fn poison_orb_leads_eyes_and_falls_back_to_look() {
         assert_eq!(
             orb_velocity([0.0; 3], [0.0, 0.0, 1.0], None),
@@ -4993,10 +5087,50 @@ mod tests {
     }
 
     #[test]
+    fn burrow_clears_latched_rider_abilities_and_flight_input() {
+        let mut rider = RiderRuntime {
+            primary: Some(Instant::now()),
+            tertiary: Some(10),
+            ascend: true,
+            descend: true,
+            accelerate: true,
+            key_pitch: true,
+            ..Default::default()
+        };
+        rider.clear_burrow_input();
+        assert!(rider.primary.is_none() && rider.tertiary.is_none());
+        assert!(!rider.ascend && !rider.descend && !rider.accelerate && !rider.key_pitch);
+    }
+
+    #[test]
+    fn burrow_emergence_cancels_damage_on_abort_and_preserves_upward_momentum() {
+        assert_eq!(burrow_exit_burst(false, false, false), None);
+        assert_eq!(burrow_exit_burst(true, false, false), Some(true));
+        assert_eq!(burrow_exit_burst(false, false, true), Some(true));
+        assert_eq!(burrow_exit_burst(true, true, true), Some(false));
+        assert_eq!(burrow_exit_burst(false, true, false), Some(false));
+        let motion = burrow_exit_motion([2.0, -0.5, -2.0]);
+        assert!((motion[0] - 0.7).abs() < 1e-9);
+        assert!((motion[2] + 0.7).abs() < 1e-9);
+        assert!((motion[1] - 1.0).abs() < 1e-9);
+        assert!((burrow_exit_motion([0.0, 2.0, 0.0])[1] - 2.0).abs() < 1e-9);
+    }
+
+    #[test]
     fn burrow_arrival_uses_scaled_dragon_width() {
         assert_eq!(burrow_arrival_radius(1.0), 1.5);
         assert_eq!(burrow_arrival_radius(2.0), 1.5);
         assert_eq!(burrow_arrival_radius(6.0), 4.5);
+    }
+
+    #[test]
+    fn ai_burrow_recovery_starts_shared_ability_cooldown() {
+        let mut state = Saved::default();
+        state.ready[Attack::Burrow as usize] = 180;
+        finish_ai_burrow(&mut state, 366);
+        assert_eq!(state.ready[Attack::Burrow as usize], 180);
+        assert_eq!(state.rider_ready[Attack::Burrow as usize], 416);
+        assert_eq!(state.cadence, 376);
     }
 
     #[test]

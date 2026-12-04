@@ -214,10 +214,22 @@ fn tick_shot(world: World<'_>, actor: Entity<'_>, shot: &mut Shot) -> bool {
     if target.is_some() || block {
         if let (Some(id), Some(owner)) = (target, owner) {
             es.with_entity(world, owner, |source| {
+                if !source
+                    .view()
+                    .is_some_and(|v| v.kind & (abi::ENTITY_LIVING | abi::ENTITY_PLAYER) != 0)
+                {
+                    return;
+                }
                 es.with_entity(world, id, |target| {
                     if m.kind(target) != Some(KIND) {
                         // shortcut: disabling an actively used shield needs a host hook.
-                        m.hurt_from(target, actor, source, "minecraft:mob_projectile", 4.);
+                        m.hurt_from(
+                            target,
+                            actor,
+                            source,
+                            "minecraft:mob_projectile",
+                            (4. * super::config::void_worm_damage_modifier()) as f32,
+                        );
                     }
                 });
             });
@@ -434,7 +446,9 @@ fn contact(world: World<'_>, mob: Entity<'_>, s: &mut State, attack: bool) -> bo
                     });
                 }
                 if huge {
-                    let damage = 8. + unit_random() as f32 * 8.;
+                    let damage = (f64::from(8. + unit_random() as f32 * 8.)
+                        * super::config::void_worm_damage_modifier())
+                        as f32;
                     e.hurt_by(
                         mob.id(),
                         "minecraft:mob_attack",

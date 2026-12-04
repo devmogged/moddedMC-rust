@@ -12,7 +12,7 @@ use moddedmc_api::{
 };
 
 use crate::{
-    MOBS, ai,
+    ENTITIES, MOB_AI, MOBS, ai, factions,
     model::{Class, Recruit, item_id},
 };
 
@@ -101,8 +101,66 @@ fn wear_offhand(state: &mut Recruit, damage: impl FnOnce(&[u8], i32) -> Option<V
 
 /// The source pre-hurt wear invocation, only when the host confirms real
 /// blocking. The carrier currently cannot start native shield use.
-pub(crate) fn hurt(_: World<'_>, mob: Entity<'_>, _: &str, _: f32) -> bool {
+pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, amount: f32) -> bool {
     if ai::state(mob).is_some_and(|state| crate::special::delivering(&state)) {
+        return false;
+    }
+    if let (Some(entities), Some(mobs), Some(ai), Some(victim)) =
+        (ENTITIES.get(), MOBS.get(), MOB_AI.get(), ai::state(mob))
+        && let Some((causing, direct)) = ai.damage_source()
+        && let Some(false) = entities.with_entity(
+            world,
+            if causing >= 0 { causing } else { direct },
+            |attacker| {
+                if let Some(source) = ai::state(attacker) {
+                    if source.owner.is_some() && source.owner == victim.owner
+                        || source.group.is_some() && source.group == victim.group
+                    {
+                        return false;
+                    }
+                    if let (Some(a), Some(b), Some(teams)) =
+                        (source.owner, victim.owner, factions::load(world))
+                    {
+                        let rules = crate::config::faction_rules();
+                        let allowed = teams.can_harm(
+                            a,
+                            b,
+                            factions::now_seconds(),
+                            rules.global_team.then_some(rules.friendly_fire),
+                        );
+                        if allowed
+                            && mobs
+                                .health(mob)
+                                .is_some_and(|(health, max)| health - amount < max * 0.75)
+                        {
+                            factions::declare_war(world, a, b);
+                        }
+                        return allowed;
+                    }
+                } else if matches!(attacker.type_id(), "minecraft:player" | "player")
+                    && let (Some(a), Some(b), Some(teams)) =
+                        (mobs.uuid(attacker), victim.owner, factions::load(world))
+                {
+                    let rules = crate::config::faction_rules();
+                    let allowed = teams.can_harm_team(
+                        a,
+                        b,
+                        factions::now_seconds(),
+                        rules.global_team.then_some(rules.friendly_fire),
+                    );
+                    if allowed
+                        && mobs
+                            .health(mob)
+                            .is_some_and(|(health, max)| health - amount < max * 0.75)
+                    {
+                        factions::declare_war(world, a, b);
+                    }
+                    return allowed;
+                }
+                true
+            },
+        )
+    {
         return false;
     }
     if mob.flags() & ENTITY_BLOCKING != 0

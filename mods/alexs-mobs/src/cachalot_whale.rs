@@ -388,16 +388,13 @@ pub(super) fn mouth(e: Entity<'_>) -> Option<[f64; 3]> {
     ])
 }
 
-pub(super) fn receive_echo(e: Entity<'_>, target: i32) {
-    if let (Ok(m), Ok(ai)) = (mobs::require(), mob_ai::require())
+pub(super) fn receive_echo(e: Entity<'_>) {
+    if let Ok(m) = mobs::require()
         && m.kind(e) == Some(KIND)
-        && ai.target(e) == Some(target)
     {
         let mut s = State::load(m, e);
-        if s.echo_target == Some(target) {
-            s.received_echo = true;
-            s.save(m, e);
-        }
+        s.received_echo = true;
+        s.save(m, e);
     }
 }
 
@@ -677,7 +674,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
             motion = motion.map(|v| v * 0.25);
             if s.echo_timer.is_multiple_of(10) {
                 let from = mouth(e).unwrap_or(v.position);
-                super::cachalot_echo::whale_echo(world, e, id, from, at);
+                super::cachalot_echo::whale_echo(world, e, from, at);
                 if s.echo_timer.is_multiple_of(40)
                     && let Ok(fx) = effects::require()
                 {
