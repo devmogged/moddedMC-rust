@@ -40,8 +40,16 @@ struct State {
     item_target: Option<i32>,
     repath: u8,
     ambient: u8,
+    tempt_delay: u16,
 }
 impl State {
+    fn can_tempt(&mut self) -> bool {
+        if self.tempt_delay == 0 {
+            return true;
+        }
+        self.tempt_delay -= 1;
+        false
+    }
     fn load(mob: Entity<'_>) -> Self {
         mobs::require()
             .ok()
@@ -108,7 +116,9 @@ impl State {
     }
     fn advance(&mut self) {
         self.burrow_cooldown = self.burrow_cooldown.saturating_sub(1);
-        self.weather_cooldown = self.weather_cooldown.saturating_sub(1);
+        if self.weather_cooldown > 0 {
+            self.weather_cooldown -= 1;
+        }
         self.stance = self.stance.saturating_sub(1);
         self.attack = self.attack.saturating_sub(1);
     }
@@ -233,6 +243,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     let mut s = State::load(mob);
     if phase == goal_phase::STOP {
+        if key == TEMPT {
+            s.tempt_delay = 100;
+        }
         if key == BURROW {
             s.finish_burrow(random(1200));
         }
@@ -308,6 +321,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             _ => {}
         },
         TEMPT => {
+            if phase == goal_phase::CAN_START && !s.can_tempt() {
+                s.save(mob);
+                return false;
+            }
             let Some((_, at)) = tempting(world, mob) else {
                 return false;
             };
@@ -345,7 +362,11 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         ITEMS => {
             if phase == goal_phase::CAN_START {
-                if world.game_time().is_some_and(|t| t % 10 != 0) && random(10) != 0 {
+                if world
+                    .game_time()
+                    .is_some_and(|t| !t.unsigned_abs().is_multiple_of(10))
+                    && random(10) != 0
+                {
                     return false;
                 }
                 s.item_target = dropped(world, mob);
@@ -694,6 +715,29 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn weather_cooldown_stays_ready_after_expiring() {
+        let mut s = State {
+            weather_cooldown: 1,
+            ..Default::default()
+        };
+        s.advance();
+        s.advance();
+        assert_eq!(s.weather_cooldown, 0);
+        s.tick_dance(true, 0, true);
+        assert_eq!(s.dance, 239);
+    }
+    #[test]
+    fn temptation_waits_for_one_hundred_admission_checks() {
+        let mut s = State {
+            tempt_delay: 100,
+            ..Default::default()
+        };
+        for _ in 0..100 {
+            assert!(!s.can_tempt());
+        }
+        assert!(s.can_tempt());
+    }
     #[test]
     fn rain_or_thunder_on_sand_only() {
         for (raining, thundering) in [(false, false), (true, false), (false, true), (true, true)] {
