@@ -1,7 +1,7 @@
 //! Same-world Void Worm portal endpoints, backed by persistent native actors.
 use moddedmc_api::{
     content::World,
-    effects,
+    effects, entities,
     native_entity::{Event, Phase},
 };
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,20 @@ struct Portal {
     age: u16,
 }
 
+fn spawn_both(
+    first: impl FnOnce() -> Option<[u8; 16]>,
+    second: impl FnOnce() -> bool,
+    rollback: impl FnOnce([u8; 16]),
+) -> bool {
+    let Some(id) = first() else { return false };
+    if second() {
+        true
+    } else {
+        rollback(id);
+        false
+    }
+}
+
 pub(super) fn spawn_pair(
     world: World<'_>,
     from: [f64; 3],
@@ -25,19 +39,25 @@ pub(super) fn spawn_pair(
     let axis = (0..3)
         .max_by(|&a, &b| direction[a].abs().total_cmp(&direction[b].abs()))
         .unwrap_or(2);
-    for (at, destination, axis) in [(from, to, axis), (to, from, if exit_up { 1 } else { axis })] {
+    let Ok(es) = entities::require() else {
+        return false;
+    };
+    let spawn = |at, destination, axis| {
         let portal = Portal {
             void_portal_destination: destination,
             axis,
             age: 0,
         };
-        if !serde_json::to_vec(&portal)
-            .is_ok_and(|data| super::gust::spawn_sized_actor(world, at, 0.5, 0.5, false, &data))
-        {
-            return false;
-        }
-    }
-    true
+        let data = serde_json::to_vec(&portal).ok()?;
+        super::gust::spawn_sized_actor_id(world, at, 0.5, 0.5, false, &data)
+    };
+    spawn_both(
+        || spawn(from, to, axis),
+        || spawn(to, from, if exit_up { 1 } else { axis }).is_some(),
+        |id| {
+            es.with_entity_uuid(world, id, |_, actor| actor.discard());
+        },
+    )
 }
 
 pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
@@ -79,4 +99,27 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
         event.actor.set_data(&data);
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_second_endpoint_discards_only_the_first() {
+        let id = [7; 16];
+        let mut removed = None;
+        assert!(!spawn_both(|| Some(id), || false, |id| removed = Some(id)));
+        assert_eq!(removed, Some(id));
+        assert!(!spawn_both(
+            || None,
+            || panic!("unexpected spawn"),
+            |_| panic!("unexpected rollback")
+        ));
+        assert!(spawn_both(
+            || Some(id),
+            || true,
+            |_| panic!("unexpected rollback")
+        ));
+    }
 }

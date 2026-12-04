@@ -943,6 +943,7 @@ pub(super) fn split(world: World<'_>, head_uuid: [u8; 16], dead: [u8; 16], at: [
     });
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    entities::require()?.require_extension(entities::EntitiesExtension::GlobalLookup)?;
     moddedmc_api::content::require()?
         .require_extension(moddedmc_api::content::WorldExtension::Surface)?;
     effects::require()?.require_encounter_display()?;
