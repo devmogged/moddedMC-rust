@@ -263,7 +263,7 @@ impl CraftGrid {
         remainder: impl Fn(&[u8]) -> Option<Vec<u8>>,
         max: impl Fn(&[u8]) -> Option<u32>,
     ) -> Option<(Self, Vec<Stack>)> {
-        self.apply_with_refill(choice, items, remainder, max, |items, raw| {
+        self.apply_with_refill(choice, items, remainder, max, 64, |items, raw| {
             take_grid_ingredient(items, raw, &same_item)
         })
     }
@@ -274,10 +274,12 @@ impl CraftGrid {
         items: &[Stack],
         remainder: impl Fn(&[u8]) -> Option<Vec<u8>>,
         max: impl Fn(&[u8]) -> Option<u32>,
+        base: u32,
         mut refill: impl FnMut(&mut [Stack], &[u8]) -> Option<bool>,
     ) -> Option<(Self, Vec<Stack>)> {
         let mut next = self.clone();
         let mut items = items.to_vec();
+        let storage_max = |raw: &[u8]| Some(stack_effects::limit(&item_id(raw)?, max(raw)?, base));
         if self.slots.iter().all(Option::is_none) {
             return None;
         }
@@ -296,14 +298,14 @@ impl CraftGrid {
                     if total <= max(raw)? {
                         *slot = Some(with_amount(raw, total)?);
                     } else {
-                        insert(&mut items, &rest, &max)?;
+                        insert(&mut items, &rest, storage_max)?;
                     }
                 } else {
-                    insert(&mut items, &rest, &max)?;
+                    insert(&mut items, &rest, storage_max)?;
                 }
             }
         }
-        insert(&mut items, &choice.result, &max)?;
+        insert(&mut items, &choice.result, storage_max)?;
         Some((next, items))
     }
 }
@@ -400,6 +402,7 @@ pub fn execute_grid(
             &bag.items,
             |raw| craft.remainder(raw),
             |raw| stacks.info(raw).map(|i| i.max_count),
+            stack_effects::base_limit(&bag.upgrades),
             |items, raw| {
                 refill_grid_ingredient(items, player_items, raw, &|a, b| {
                     stacks.matches_components(a, b, true, true) == Some(true)
@@ -2646,6 +2649,46 @@ mod tests {
         assert_eq!(grid.slots, input);
     }
     #[test]
+    fn crafting_storage_output_respects_stack_upgrades_and_downgrades() {
+        let mut grid = CraftGrid::default();
+        grid.slots[0] = Some(stack("minecraft:oak_planks", 1));
+        let choice = Choice {
+            result: stack("minecraft:oak_slab", 6),
+            id: None,
+            serializer: "minecraft:crafting_shaped".into(),
+        };
+        let storage = [Some(stack("minecraft:oak_slab", 64))];
+        let (next, items) = grid
+            .apply_with_refill(
+                &choice,
+                &storage,
+                |_| None,
+                |_| Some(64),
+                128,
+                |_, _| Some(false),
+            )
+            .unwrap();
+        assert!(next.slots[0].is_none());
+        assert_eq!(
+            items[0].as_deref().and_then(stack_fields),
+            stack_fields(&stack("minecraft:oak_slab", 70))
+        );
+        let storage = [Some(stack("minecraft:oak_slab", 4))];
+        assert!(
+            grid.apply_with_refill(
+                &choice,
+                &storage,
+                |_| None,
+                |_| Some(64),
+                8,
+                |_, _| { Some(false) }
+            )
+            .is_none()
+        );
+        assert_eq!(amount(grid.slots[0].as_deref().unwrap()), Some(1));
+        assert_eq!(amount(storage[0].as_deref().unwrap()), Some(4));
+    }
+    #[test]
     fn crafting_refill_uses_exact_storage_once_per_cell_and_skips_remainders() {
         let upgrade = stack("sophisticatedbackpacks:crafting_upgrade", 1);
         let mut grid = CraftGrid::decode(&upgrade).unwrap();
@@ -2743,6 +2786,7 @@ mod tests {
                 &storage,
                 |_| None,
                 |_| Some(64),
+                64,
                 |items, raw| refill_grid_ingredient(items, &mut player_items, raw, &same_item),
             )
             .unwrap();
@@ -2797,6 +2841,7 @@ mod tests {
                 &storage,
                 |_| None,
                 |_| Some(64),
+                64,
                 |items, raw| {
                     refill_grid_ingredient(items, &mut player, raw, &|candidate, _| {
                         item_id(candidate).as_deref() == Some("minecraft:birch_planks")
