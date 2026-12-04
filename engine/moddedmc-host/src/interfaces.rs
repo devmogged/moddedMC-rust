@@ -263,6 +263,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::worldgen_groups::GROUPS).cast()
         }
         (abi::CHUNKS, 1) => ptr::from_ref(&CHUNKS).cast(),
+        (abi::SAVED_CHUNK_SNAPSHOTS, 1) => {
+            ptr::from_ref(&crate::saved_chunk_snapshots::TABLE).cast()
+        }
         (abi::COMMANDS, 1) => ptr::from_ref(&COMMANDS).cast(),
         (abi::LIFECYCLE, 1) => ptr::from_ref(&LIFECYCLE).cast(),
         (name, version) => crate::services::lookup(name, version),
@@ -301,7 +304,7 @@ unsafe extern "C" fn ensure_generated(
 }
 
 // Closing the admission gate and submitting a tracked task must be ordered at shutdown.
-static STOP: Mutex<Option<Vec<StopCallback>>> = Mutex::new(Some(Vec::new()));
+pub static STOP: Mutex<Option<Vec<StopCallback>>> = Mutex::new(Some(Vec::new()));
 
 fn submit(
     dimension: &str,

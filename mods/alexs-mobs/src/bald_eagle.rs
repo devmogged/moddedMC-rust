@@ -120,6 +120,13 @@ fn wet(e: Entity<'_>) -> bool {
     e.water_contact()
         .is_some_and(|(water, _, bubble)| water || bubble)
 }
+fn carrying_water_lift(mut motion: [f64; 3], in_water: bool, carrying: bool) -> Option<[f64; 3]> {
+    if !in_water || !carrying {
+        return None;
+    }
+    motion[1] += f64::from(0.1_f32);
+    Some(motion)
+}
 fn body_size(e: Entity<'_>) -> (f64, f64) {
     e.body()
         .map_or((0.6, 1.8), |b| (b.max[0] - b.min[0], b.max[1] - b.min[1]))
@@ -475,6 +482,13 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         ai.attack(world, mob, id, 2.);
     }
     let passengers = m.passengers(mob);
+    if let Some(motion) = carrying_water_lift(v.motion, wet(mob), !passengers.is_empty()) {
+        mob.change(&EntityChange {
+            mask: entities::SET_MOTION,
+            motion,
+            ..Default::default()
+        });
+    }
     if !passengers.is_empty() {
         s.passenger_ticks = (s.passenger_ticks + 1) % 40;
         for id in passengers {
@@ -855,6 +869,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn water_lift_requires_carried_prey_and_preserves_horizontal_motion() {
+        let motion = [0.25, -0.2, -0.5];
+        assert!(carrying_water_lift(motion, false, true).is_none());
+        assert!(carrying_water_lift(motion, true, false).is_none());
+        let lifted = carrying_water_lift(motion, true, true).unwrap();
+        assert!((lifted[0] - motion[0]).abs() < 1e-9);
+        assert!((lifted[1] - (motion[1] + 0.1)).abs() < 1e-8);
+        assert!((lifted[2] - motion[2]).abs() < 1e-9);
+    }
     #[test]
     fn ground_attack_hits_only_on_second_remaining_tick_and_recovers() {
         let mut s = State::default();

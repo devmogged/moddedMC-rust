@@ -87,6 +87,7 @@ collision and shooter-attributed damage. Terrain or a friendly entity stops
 the arrow; unloaded terrain ends the flight without damage. Bowmen and
 crossbowmen following an owner more than ten blocks away continue following
 while shooting (RecruitRangedCrossbowAttackGoal.java:275–282).
+Wandering crossbowmen fire at distant targets without advancing toward them.
 Needs/morale advance in loaded-time
 intervals; starving soldiers take no starvation damage by default. Set
 `RecruitsStarving` to `true` in `server.json` to enable 0.25 native
@@ -132,6 +133,29 @@ to assemble a formation at half the normal spacing; all named layouts support
 this variant.
 
 ## Implementation boundaries
+
+### Territory claims
+
+In the Overworld, use `/recruitsclaim create <name>` to claim a 5-by-5
+chunk area around your current chunk. The default price is 64 of the configured
+hiring currency; `extend <id>` adds the adjacent chunk you stand in for 15.
+Creative players do not pay. Use `list`, `inspect` (current chunk), `remove <id>`
+(exposed current chunk), `abandon <id>`, `rename <id> <name>`, or
+`flags <id> <interaction> <placement> <breaking>` (each flag is 0 or 1).
+Operators can use `/recruitsclaimadmin mark <id> <0|1>` or
+`health <id> <amount>`, and creative operators can use
+`/recruitsclaimadmin delete <id>`. Health is stored but siege simulation
+is not implemented.
+
+Claims and inventory purchases share the host's durable archive transaction.
+Claim ownership uses the player UUID; scoreboard teams substitute for factions
+and players without teams have individual territories. Claim protection covers
+player mining starts, supported right-click targets, and placement/destruction
+of Recruits blocks. It is not full region protection: vanilla placement,
+non-player placement, final break revalidation, creative operator bypass,
+arbitrary container interactions and explosion cancellation are unavailable.
+Do not rely on claims as a complete anti-grief system. Siege, conquest,
+faction diplomacy and villager takeover are not active.
 
 The upstream mod has distinct combat classes, ranged projectiles, mounted
 horsemen, inventory/equipment screens, shields, siege devices, diplomacy,
