@@ -343,6 +343,19 @@ An optional `glow` is a separate emissive texture. `glide` and `flap` identify
 animation clips, `flap_sound` identifies the entity-bound boost sound used to
 trigger the flap on its wearer, and `dive` maps bone names to rotation
 deltas in degrees. Flight animations require the complete set and fall-flying.
+A chest item can use `item_parts` without geometry. It may also define
+`textures` for its outer chest armor and `inner_texture` for a thinner chest
+layer under it. The chest stack's equippable component must declare an asset ID
+so vanilla includes it in the render state.
+Put `minecraft:air` in its three unused slots. Each part references a pack
+item model from `display_parts.json` and accepts an `offset` in blocks,
+`yaw` in degrees, and a `pivot` and `spin_x` in degrees per tick for
+rotation around the model's X axis. Parts follow the humanoid's pose.
+
+An optional `air_bar` object displays the remaining air on the item stack.
+It reads `data_key` from the stack's custom data and uses the `base` capacity
+plus `per_level` for each level of `enchantment`. `color` is an RGB integer.
+
 The host collects these referenced resources into the generated pack. Missing
 geometry or GeckoLib leaves the vanilla armor layer intact.
 

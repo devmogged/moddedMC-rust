@@ -486,5 +486,9 @@
         }
       }
     }
-  }
+  },
+  "backtank/copper_shell": "create:block/copper_backtank/block",
+  "backtank/copper_shaft": "create:block/copper_backtank/block_shaft_input",
+  "backtank/netherite_shell": "create:block/netherite_backtank/block",
+  "backtank/netherite_shaft": "create:block/netherite_backtank/block_shaft_input"
 }

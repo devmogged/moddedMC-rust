@@ -1213,13 +1213,33 @@ impl Pack {
             return Ok(());
         };
         sets.retain(|_, definition| {
-            let Some(textures) = definition.get("textures").and_then(Value::as_array) else {
-                return false;
-            };
-            if textures.is_empty() {
+            let parts = definition.get("item_parts").and_then(Value::as_array);
+            if let Some(parts) = parts {
+                if parts.is_empty()
+                    || parts.len() > 16
+                    || !parts.iter().all(|part| {
+                        part.get("model")
+                            .and_then(Value::as_str)
+                            .filter(|id| valid_model(id))
+                            .and_then(|id| id.split_once(':'))
+                            .is_some_and(|(ns, name)| {
+                                self.files
+                                    .contains_key(&format!("assets/{ns}/items/{name}.json"))
+                            })
+                    })
+                {
+                    return false;
+                }
+            }
+            let textures = definition.get("textures").and_then(Value::as_array);
+            let mut resources: Vec<_> = textures
+                .into_iter()
+                .flatten()
+                .map(|id| (id, "", ""))
+                .collect();
+            if resources.is_empty() && parts.is_none() {
                 return false;
             }
-            let mut resources: Vec<_> = textures.iter().map(|id| (id, "", "")).collect();
             for key in ["inner_texture", "glow"] {
                 if let Some(id) = definition.get(key) {
                     resources.push((id, "", ""));

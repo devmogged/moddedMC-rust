@@ -336,8 +336,14 @@ public final class Testkit implements FabricClientGameTest {
                 var menu = container.getMenu();
                 JsonArray slots = new JsonArray();
                 int tooltipSlot = integer(a, "tooltip_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
+                int barSlot = integer(a, "bar_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
                 for (var slot : menu.slots) {
-                    JsonObject item = stack(slot.getItem());
+                    ItemStack value = slot.getItem();
+                    JsonObject item = stack(value);
+                    if (barSlot == slot.index) {
+                        item.add("bar", Wire.object("visible", value.isBarVisible(),
+                            "width", value.getBarWidth(), "color", value.getBarColor()));
+                    }
                     item.addProperty("index", slot.index);
                     item.add("tooltip", Wire.GSON.toJsonTree(tooltipSlot == slot.index
                         ? Screen.getTooltipFromItem(mc, slot.getItem()).stream().map(c -> c.getString()).toList() : null));

@@ -112,7 +112,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `key_press` | `mapping` (translation key), optional `ticks` (default 1) | resolved mapping; real input |
 | `open_screen` | `screen` (inventory/chat/pause/advancements), optional advancement root `tab` | class and title |
 | `close_screen` | none | screen=null |
-| `read_screen` | optional `tooltip_slot` or `advancement` ID | class/title, inventory slots and cursor when applicable, and `advancement_done` for the requested entry in the advancements screen |
+| `read_screen` | optional slot index (`tooltip_slot` or `bar_slot`) or `advancement` ID | class/title, inventory slots and cursor when applicable, and `advancement_done` for the requested entry in the advancements screen. With `{"bar_slot":N}`, the slot report adds `bar` with `visible`, `width` (pixels) and `color` (RGB integer). |
 | `screen_key` | `key` (`tab`, `enter`, `select_all`) | dispatches to the active screen and returns its current class and title |
 | `type_text` | `text` (up to 128 UTF-16 units) | sends character events to the active screen and returns the accepted character count |
 | `slot_click` | `slot`, `button` (0/1), optional `mode` (pickup/quick_move/swap/throw) | resulting screen/cursor; use native menu click path |

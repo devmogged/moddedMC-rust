@@ -142,7 +142,7 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
             ),
             (
                 "minecraft:equippable",
-                fastnbt::nbt!({"slot":"chest","equip_sound":equip_sound}),
+                fastnbt::nbt!({"slot":"chest","equip_sound":equip_sound,"asset_id":"create:backtank"}),
             ),
             ("minecraft:attribute_modifiers", Value::List(attributes)),
         ]);
