@@ -677,6 +677,9 @@ fn start_build(
     wood: usize,
     kind: usize,
 ) -> Option<()> {
+    if !crate::config::get().buildable(kind) {
+        return None;
+    }
     let api = API.get()?;
     let snapshot = world.entity_snapshot(yard)?;
     if snapshot.incarnation != incarnation || !is_yard(snapshot.state) || !rider.may_build() {
@@ -1337,7 +1340,11 @@ fn construction_preview(
             });
         }
     }
+    let config = crate::config::get();
     for (kind, name) in TYPES.iter().enumerate() {
+        if !config.buildable(kind) {
+            continue;
+        }
         buttons.push(MenuButton {
             label: format!("Build {name}"),
             tooltip: "Pay the quoted materials and start a timed construction job.".into(),

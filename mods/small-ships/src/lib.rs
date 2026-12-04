@@ -80,7 +80,7 @@ struct Live {
     displays: [Option<i32>; 4],
     rig: visuals::LiveRig,
     banner: banner::LiveBanner,
-    cargo_fills: [f64; 4],
+    cargo_fills: Vec<f64>,
     displayed_sail_color: u8,
     repair: Option<damage::RepairRequest>,
 }
@@ -739,6 +739,7 @@ fn actor_event(event: Event<'_>) -> bool {
             {
                 return false;
             }
+            let _ = cargo::ensure_layout(event.world, actor.entity, actor.uuid, ship.kind);
             let cargo_fills = cargo::page_fills(actor.entity, ship.kind);
             LIVE.lock().unwrap().insert(
                 id,
@@ -857,6 +858,15 @@ fn actor_event(event: Event<'_>) -> bool {
             }
         }
         Phase::Tick => {
+            if event.world.game_time().is_some_and(|tick| tick % 20 == 0)
+                && cargo::ensure_layout(event.world, actor.entity, actor.uuid, ship.kind)
+                    == Some(true)
+            {
+                let fills = cargo::page_fills(actor.entity, ship.kind);
+                if let Some(live) = LIVE.lock().unwrap().get_mut(&id) {
+                    live.cargo_fills = fills;
+                }
+            }
             water_mobs::tick(api, event.world, actor.entity);
             let old_sail = ship.sail;
             let old_yaw = ship.yaw;
@@ -873,7 +883,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 });
             let mut cargo_fill = 0.;
             if let Some(live) = LIVE.lock().unwrap().get(&id) {
-                cargo_fill = cargo::fill_fraction(ship.kind, live.cargo_fills);
+                cargo_fill = cargo::fill_fraction(&live.cargo_fills);
             }
             let installed = cannons(actor.entity)
                 .and_then(|mut data| data.normalize(pr.cannons).then_some(data))
@@ -1028,7 +1038,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 },
                 &ship,
                 view.position,
-                live.cargo_fills,
+                std::array::from_fn(|i| live.cargo_fills.get(i).copied().unwrap_or(0.)),
             ) {
                 for display in live.displays.iter_mut().filter_map(Option::take) {
                     api.displays.remove(event.world, display);

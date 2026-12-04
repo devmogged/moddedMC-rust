@@ -91,6 +91,17 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Hull max health and the three persisted upgrade flags affect attributes;
   changing the maximum preserves accumulated damage. The released reverse
   speed attribute is accepted, but the reference uses a fixed manoeuvring gear.
+  Dockyard buildable hull restrictions now govern both the menu and the
+  server-side debit. Hold capacity is reloadable (up to 432 slots, at most
+  30 equal pages, to fit the host transaction limit). Legacy pages migrate
+  atomically, preserving slot order; a shrink waits for occupied overflow
+  slots to be emptied. Stale menus reject writes after a resize. Cargo
+  speed penalty includes every page; the existing optional visual rig
+  displays at most four page fills.
+  Remaining release settings are accepted and validated. The reference
+  does not read windMaxSpeedInfluence or use the legacy paddling modifier
+  for propulsion; actual oar factors are hull-specific. Collision, non-player
+  helm policy and vanilla boat slowdown still need runtime integration.
 - [ ] Verify fresh artifacts with the affected ship scenarios and companion
   client checks. Unit, scenario, restart and client evidence are tracked
   separately.

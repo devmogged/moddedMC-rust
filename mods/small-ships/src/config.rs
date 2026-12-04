@@ -19,6 +19,23 @@ pub struct Config {
     pub wind_transition_time: u32,
     pub wind_rain_min_strength: f64,
     pub wind_storm_min_strength: f64,
+    pub wind_max_speed_influence: f64,
+    pub ship_general_paddling_modifier: f64,
+    pub ship_general_do_item_drop: bool,
+    pub ship_general_collision_damage: f64,
+    pub ship_general_collision_knock_back: bool,
+    pub mount_black_list: Vec<String>,
+    pub driver_entities: Vec<String>,
+    pub dockyard_buildable_ships: Vec<String>,
+    pub vanilla_boat_slowdown_enable: bool,
+    pub vanilla_boat_speed_factor: f64,
+    pub ship_container_cog_container_size: usize,
+    pub ship_container_brigg_container_size: usize,
+    pub ship_container_galley_container_size: usize,
+    pub ship_container_dhow_container_size: usize,
+    pub ship_container_drakkar_container_size: usize,
+    pub ship_container_caravel_container_size: usize,
+    pub ship_container_galleon_container_size: usize,
     pub ship_general_sail_cooldown: u16,
     pub ship_general_cannon_damage: f32,
     pub ship_general_cannon_destruction: f32,
@@ -104,6 +121,33 @@ impl Default for Config {
             wind_transition_time: 45,
             wind_rain_min_strength: 0.4,
             wind_storm_min_strength: 0.7,
+            wind_max_speed_influence: 0.33,
+            ship_general_paddling_modifier: 35.,
+            ship_general_do_item_drop: true,
+            ship_general_collision_damage: 7.5,
+            ship_general_collision_knock_back: true,
+            mount_black_list: [
+                "minecraft:ender_dragon",
+                "minecraft:wither",
+                "minecraft:ghast",
+                "minecraft:warden",
+                "minecraft:ravager",
+                "alexmobs:cachalot_whale",
+            ]
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
+            driver_entities: vec!["recruits:captain".into()],
+            dockyard_buildable_ships: Vec::new(),
+            vanilla_boat_slowdown_enable: true,
+            vanilla_boat_speed_factor: 0.25,
+            ship_container_cog_container_size: 108,
+            ship_container_brigg_container_size: 162,
+            ship_container_galley_container_size: 54,
+            ship_container_dhow_container_size: 135,
+            ship_container_drakkar_container_size: 54,
+            ship_container_caravel_container_size: 81,
+            ship_container_galleon_container_size: 216,
             ship_general_sail_cooldown: 30,
             ship_general_cannon_damage: 25.,
             ship_general_cannon_destruction: 1.,
@@ -196,6 +240,11 @@ impl Config {
             && self.wind_transition_time <= i32::MAX as u32 / 20
             && (0. ..=1.).contains(&self.wind_rain_min_strength)
             && (0. ..=1.).contains(&self.wind_storm_min_strength)
+            && (0. ..=1.).contains(&self.wind_max_speed_influence)
+            && (-500. ..=500.).contains(&self.ship_general_paddling_modifier)
+            && (0. ..=100.).contains(&self.ship_general_collision_damage)
+            && (0.05..=1.).contains(&self.vanilla_boat_speed_factor)
+            && (0..7).all(|kind| crate::cargo::capacity_layout(self.hold_capacity(kind)).is_some())
             && self.ship_general_sail_cooldown <= 1000
             && (0. ..=100.).contains(&self.ship_general_cannon_damage)
             && (0. ..=100.).contains(&self.ship_general_cannon_destruction)
@@ -219,6 +268,27 @@ impl Config {
             && (0..7).all(|kind| (0. ..=100.).contains(&self.max_speed_kmh(kind)))
             && (0..7).all(|kind| (0. ..=100.).contains(&self.rotation_acceleration(kind)))
             && (0..7).all(|kind| (0. ..=100.).contains(&self.max_rotation_attribute(kind)))
+    }
+
+    pub fn hold_capacity(&self, kind: usize) -> usize {
+        [
+            self.ship_container_cog_container_size,
+            self.ship_container_brigg_container_size,
+            self.ship_container_galley_container_size,
+            self.ship_container_dhow_container_size,
+            self.ship_container_drakkar_container_size,
+            self.ship_container_caravel_container_size,
+            self.ship_container_galleon_container_size,
+        ][kind]
+    }
+
+    pub fn buildable(&self, kind: usize) -> bool {
+        crate::ship::TYPES.get(kind).is_some_and(|name| {
+            self.dockyard_buildable_ships.is_empty()
+                || self
+                    .dockyard_buildable_ships
+                    .contains(&format!("smallships:{name}"))
+        })
     }
 
     // SmallShipsConfig.java:97-108 and the seven hull attribute definitions.

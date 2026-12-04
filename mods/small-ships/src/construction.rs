@@ -332,7 +332,11 @@ pub fn quote(wood: usize, creative: bool, stock: &Stock) -> Option<String> {
     let mut kinds: [usize; TYPES.len()] = std::array::from_fn(|i| i);
     // Release sorts by plank-equivalent wood plus nugget-equivalent iron.
     kinds.sort_by_key(|&i| RECIPES[i][0] + RECIPES[i][3] + 9 * RECIPES[i][4]);
+    let config = crate::config::get();
     for kind in kinds {
+        if !config.buildable(kind) {
+            continue;
+        }
         if let Some(recipe) = &recipes[kind] {
             let ticks = recipe.build_time.unwrap_or(RECIPES[kind][5]);
             let ingredients = recipe

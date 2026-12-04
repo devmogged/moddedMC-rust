@@ -29,15 +29,117 @@ static MENU: OnceLock<MenuKind> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static CARGO_LOCK: Mutex<()> = Mutex::new(());
+const LAYOUT_KEY: &str = "smallships:cargo_layout";
 
 // ContainerShip divides released capacities into equal pages of at most six rows.
 fn layout(kind: usize) -> Option<(usize, usize)> {
     let total = *[108, 162, 54, 135, 54, 81, 216].get(kind)?;
+    capacity_layout(total)
+}
+
+pub(crate) fn capacity_layout(total: usize) -> Option<(usize, usize)> {
+    if !(9..=432).contains(&total) || !total.is_multiple_of(9) {
+        return None;
+    }
     let page = (1..=6)
         .rev()
         .map(|rows| rows * 9)
         .find(|n| total % n == 0)?;
-    Some((total / page, page))
+    // Leave room for layout metadata and cannon data in a 32-edit actor CAS.
+    (total / page <= 30).then_some((total / page, page))
+}
+
+fn saved_layout(ship: Entity<'_>, kind: usize) -> Option<(usize, usize)> {
+    match ship.data(LAYOUT_KEY) {
+        None => layout(kind),
+        Some(bytes) => capacity_layout(
+            usize::try_from(fastnbt::from_bytes::<SavedLayout>(&bytes).ok()?.total).ok()?,
+        ),
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct SavedLayout {
+    total: i32,
+}
+
+fn resized_slots(mut slots: Vec<Stack>, total: usize) -> Option<Vec<Stack>> {
+    if slots
+        .get(total..)
+        .is_some_and(|tail| tail.iter().any(|slot| !slot.is_empty()))
+    {
+        return None;
+    }
+    slots.resize_with(total, Stack::new);
+    Some(slots)
+}
+
+/// Migrate the saved pages and their layout together. A shrink with occupied
+/// overflow waits until the owner empties those slots; nothing is discarded.
+pub(crate) fn ensure_layout(
+    world: World<'_>,
+    ship: Entity<'_>,
+    uuid: [u8; 16],
+    kind: usize,
+) -> Option<bool> {
+    let _guard = CARGO_LOCK.lock().unwrap();
+    let (old_pages, old_count) = saved_layout(ship, kind)?;
+    let total = crate::config::get().hold_capacity(kind);
+    let (new_pages, new_count) = capacity_layout(total)?;
+    if (old_pages, old_count) == (new_pages, new_count) {
+        return Some(false);
+    }
+    let mut slots = Vec::with_capacity(old_pages * old_count);
+    let keys: Vec<_> = (0..old_pages.max(new_pages)).map(key).collect();
+    let before: Vec<_> = keys.iter().map(|key| ship.data(key)).collect();
+    for page in before.iter().take(old_pages) {
+        slots.extend(Hold::decode(page.as_deref(), old_count)?.slots);
+    }
+    // An unexpected page outside the saved layout is not ours to overwrite.
+    if before.iter().skip(old_pages).any(Option::is_some) {
+        return None;
+    }
+    let slots = resized_slots(slots, total)?;
+    let after: Vec<_> = slots
+        .chunks(new_count)
+        .map(|slots| {
+            if slots.iter().all(Stack::is_empty) {
+                Some(None)
+            } else {
+                Some(Some(
+                    fastnbt::to_bytes(&Hold {
+                        slots: slots.to_vec(),
+                    })
+                    .ok()?,
+                ))
+            }
+        })
+        .collect::<Option<_>>()?;
+    let before_layout = ship.data(LAYOUT_KEY);
+    let after_layout = fastnbt::to_bytes(&SavedLayout {
+        total: total as i32,
+    })
+    .ok()?;
+    let mut edits = vec![DataEdit {
+        key: LAYOUT_KEY,
+        expected: before_layout.as_deref(),
+        replacement: Some(&after_layout),
+    }];
+    for (i, key) in keys.iter().enumerate() {
+        let expected = before[i].as_deref();
+        let replacement = after.get(i).and_then(Option::as_deref);
+        if expected != replacement {
+            edits.push(DataEdit {
+                key,
+                expected,
+                replacement,
+            });
+        }
+    }
+    TRANSACTIONS
+        .get()?
+        .compare(world, ship, uuid, None, &[], None, &edits)
+        .then_some(true)
 }
 
 #[derive(Serialize, Deserialize)]
@@ -73,7 +175,7 @@ impl CargoPage {
 }
 
 pub(crate) fn pages(ship: Entity<'_>, kind: usize) -> Option<Vec<CargoPage>> {
-    let (pages, count) = layout(kind)?;
+    let (pages, count) = saved_layout(ship, kind)?;
     (0..pages)
         .map(|page| {
             let key = key(page);
@@ -149,24 +251,20 @@ impl Hold {
     }
 }
 
-pub fn page_fills(ship: Entity<'_>, kind: usize) -> [f64; 4] {
-    let Some((pages, count)) = layout(kind) else {
-        return [0.; 4];
+pub fn page_fills(ship: Entity<'_>, kind: usize) -> Vec<f64> {
+    let Some((pages, count)) = saved_layout(ship, kind) else {
+        return Vec::new();
     };
-    std::array::from_fn(|page| {
-        if page < pages {
-            Hold::load(ship, page, count).map_or(0., |hold| hold.fill())
-        } else {
-            0.
-        }
-    })
+    (0..pages)
+        .map(|page| Hold::load(ship, page, count).map_or(0., |hold| hold.fill()))
+        .collect()
 }
 
 /// Read all persisted pages in release slot order, without opening a menu or
 /// writing an actor record. Player slots are sampled separately.
 pub(crate) fn ammo_snapshot(ship: Entity<'_>, kind: usize) -> Option<Vec<Option<AmmoStock>>> {
-    let (pages, count) = layout(kind)?;
     let _guard = CARGO_LOCK.lock().unwrap();
+    let (pages, count) = saved_layout(ship, kind)?;
     let mut slots = Vec::with_capacity(pages * count);
     for page in 0..pages {
         let hold = Hold::load(ship, page, count)?;
@@ -177,13 +275,15 @@ pub(crate) fn ammo_snapshot(ship: Entity<'_>, kind: usize) -> Option<Vec<Option<
     Some(slots)
 }
 
-pub fn fill_fraction(kind: usize, fills: [f64; 4]) -> f64 {
-    layout(kind).map_or(0., |(pages, _)| {
+pub fn fill_fraction(fills: &[f64]) -> f64 {
+    if fills.is_empty() {
+        0.
+    } else {
         // ContainerShip.java:302-312,356-360,415-418 stores a whole percent
         // of the complete hold, not a separately rounded percentage per page.
-        let fraction = fills[..pages].iter().sum::<f64>() / pages as f64;
+        let fraction = fills.iter().sum::<f64>() / fills.len() as f64;
         (fraction.clamp(0., 1.) * 100.).floor() / 100.
-    })
+    }
 }
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
@@ -203,19 +303,21 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
 fn action(_: Action<'_>) {}
 
 // Context carries full UUID, hull kind, page. Numeric entity IDs may be recycled.
-fn context(uuid: [u8; 16], kind: usize, page: usize) -> [u8; 18] {
-    let mut data = [0; 18];
+fn context(uuid: [u8; 16], kind: usize, page: usize, total: usize) -> [u8; 20] {
+    let mut data = [0; 20];
     data[..16].copy_from_slice(&uuid);
     data[16] = kind as u8;
     data[17] = page as u8;
+    data[18..].copy_from_slice(&(total as u16).to_be_bytes());
     data
 }
 
 fn decode(data: &[u8]) -> Option<([u8; 16], usize, usize, usize)> {
-    let data: &[u8; 18] = data.try_into().ok()?;
+    let data: &[u8; 20] = data.try_into().ok()?;
     let kind = usize::from(data[16]);
     let page = usize::from(data[17]);
-    let (pages, count) = layout(kind)?;
+    layout(kind)?;
+    let (pages, count) = capacity_layout(usize::from(u16::from_be_bytes([data[18], data[19]])))?;
     (page < pages).then(|| (data[..16].try_into().unwrap(), kind, page, count))
 }
 
@@ -280,14 +382,15 @@ fn open(
     kind: usize,
     page: usize,
 ) -> bool {
-    let (Some(menus), Some(menu), Some((pages, count))) = (MENUS.get(), MENU.get(), layout(kind))
+    let (Some(menus), Some(menu), Some((pages, count))) =
+        (MENUS.get(), MENU.get(), saved_layout(ship, kind))
     else {
         return false;
     };
     if page >= pages || !identity(ship, uuid, kind) || crate::dockyard::working(world, ship) {
         return false;
     }
-    let ctx = context(uuid, kind, page);
+    let ctx = context(uuid, kind, page, pages * count);
     let access = vec![
         Access {
             take: true,
@@ -340,7 +443,7 @@ pub fn choose(
     uuid: [u8; 16],
     kind: usize,
 ) -> bool {
-    let Some((pages, _)) = layout(kind) else {
+    let Some((pages, _)) = saved_layout(ship, kind) else {
         return false;
     };
     if !identity(ship, uuid, kind) {
@@ -415,6 +518,9 @@ fn valid(view: Validity<'_>) -> bool {
             world.id() == view.world.id()
                 && api.entities.with_entity(world, id, |ship| {
                     identity(ship, uuid, kind)
+                        && saved_layout(ship, kind).is_some_and(|(pages, count)| {
+                            context(uuid, kind, page, pages * count) == view.context
+                        })
                         && nearby(rider, ship)
                         && !crate::dockyard::working(world, ship)
                 }) == Some(true)
@@ -482,6 +588,9 @@ fn changed(mut event: ManagedChange<'_>) {
     let _guard = CARGO_LOCK.lock().unwrap();
     api.entities.with_entity(world, id, |ship| {
         if !identity(ship, uuid, kind)
+            || !saved_layout(ship, kind).is_some_and(|(pages, count)| {
+                context(uuid, kind, page, pages * count) == event.context
+            })
             || crate::dockyard::working(world, ship)
             || api
                 .entities
@@ -515,14 +624,16 @@ fn changed(mut event: ManagedChange<'_>) {
             .get_mut(&id)
             .filter(|live| live.uuid == uuid)
         {
-            live.cargo_fills[page] = fill;
+            if let Some(value) = live.cargo_fills.get_mut(page) {
+                *value = fill;
+            }
         }
     });
 }
 
 pub fn drop_contents(world: World<'_>, ship: Entity<'_>, kind: usize) {
     let (Some(stacks), Some((pages, count)), Some(view)) =
-        (STACKS.get(), layout(kind), ship.view())
+        (STACKS.get(), saved_layout(ship, kind), ship.view())
     else {
         return;
     };
@@ -580,10 +691,10 @@ mod tests {
 
     #[test]
     fn cargo_fill_truncates_once_across_the_whole_hold() {
-        assert_eq!(fill_fraction(0, [0.019, 0.021, 0., 0.]), 0.02);
-        assert_eq!(fill_fraction(0, [0.019, 0., 0., 0.]), 0.);
-        assert_eq!(fill_fraction(6, [1., 1., 1., 1.]), 1.);
-        assert_eq!(fill_fraction(2, [0.509, 1., 1., 1.]), 0.5);
+        assert_eq!(fill_fraction(&[0.019, 0.021]), 0.02);
+        assert_eq!(fill_fraction(&[0.019, 0.]), 0.);
+        assert_eq!(fill_fraction(&[1., 1., 1., 1.]), 1.);
+        assert_eq!(fill_fraction(&[0.509]), 0.5);
     }
     #[test]
     fn released_hold_sizes_and_context_validation() {
@@ -591,12 +702,25 @@ mod tests {
             let (pages, count) = layout(kind).unwrap();
             assert_eq!(pages * count, total);
             assert!(count <= 54 && count % 9 == 0);
-            assert!(decode(&context([7; 16], kind, pages)).is_none());
+            assert!(decode(&context([7; 16], kind, pages, total)).is_none());
             assert_eq!(
-                decode(&context([7; 16], kind, pages - 1)),
+                decode(&context([7; 16], kind, pages - 1, total)),
                 Some(([7; 16], kind, pages - 1, count))
             );
         }
+    }
+
+    #[test]
+    fn resize_never_discards_occupied_tail_slots() {
+        let mut slots = vec![Stack::new(); 54];
+        slots[50].insert("id".into(), Value::String("minecraft:diamond".into()));
+        assert!(resized_slots(slots.clone(), 27).is_none());
+        let expanded = resized_slots(slots.clone(), 108).unwrap();
+        assert_eq!(expanded[..54], slots);
+        assert!(expanded[54..].iter().all(Stack::is_empty));
+        slots[50].clear();
+        assert_eq!(resized_slots(slots, 27).unwrap().len(), 27);
+        assert!(capacity_layout(423).is_none());
     }
     #[test]
     fn hold_round_trip_preserves_components_and_empty_slots() {
