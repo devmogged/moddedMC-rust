@@ -5,6 +5,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos,
     content::{UNLOADED_STATE, World},
     entities::{self, Entities, EntitiesExtension},
+    private_mesh::Quad,
     stacks::{self, Displays, ItemDisplay},
 };
 use std::{
@@ -88,47 +89,140 @@ fn point(a: Point, b: Point, distance: f64, t: f64) -> Point {
     ]
 }
 
-/// Stock clients cannot run the original local wire renderer. Sample the same
-/// curve for a viewer-only particle preview, with a bounded packet budget.
-/// The source runs from player position + 0.5 to the selected connector tip.
-pub(crate) fn preview_points(
+pub(crate) struct PreviewGeometry {
+    pub origin: Point,
+    pub wire: Vec<Quad>,
+    pub lights: [Vec<Quad>; 3],
+}
+
+fn vertex(p: Point, u: f32, v: f32) -> [f32; 5] {
+    [p[0] as f32, p[1] as f32, p[2] as f32, u, v]
+}
+
+fn cube(quads: &mut Vec<Quad>, p: Point) {
+    let corners: [Point; 8] = std::array::from_fn(|i| {
+        std::array::from_fn(|axis| {
+            p[axis]
+                + if i & (1 << axis) == 0 {
+                    -1. / 32.
+                } else {
+                    1. / 32.
+                }
+        })
+    });
+    for face in [
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+    ] {
+        quads.push(Quad {
+            vertices: std::array::from_fn(|i| {
+                vertex(
+                    corners[face[i]],
+                    if i == 1 || i == 2 { 1. } else { 0. },
+                    if i >= 2 { 1. } else { 0. },
+                )
+            }),
+        });
+    }
+}
+
+/// WireNodeRenderer: two crossed strips, 24 sections, alternating 0.7/1
+/// vertex colors, and seven festive lights. Texture halves contain the
+/// corresponding release colors. The companion's lease is fullbright;
+/// per-vertex lightmap and frame-interpolated player motion are unavailable.
+pub(crate) fn preview_geometry(
     node: BlockPos,
     tip: Point,
     player: Point,
     wire: WireType,
-) -> Vec<(Point, [u8; 3])> {
+    small_length: i32,
+) -> Option<PreviewGeometry> {
     let origin = player.map(|v| v + 0.5);
     let distance = length([
         player[0] - f64::from(node.0),
         player[1] - f64::from(node.1),
         player[2] - f64::from(node.2),
     ]);
-    // Bound the stock-client approximation even if a selected spool is carried
-    // far from its original connector. Do not force-load or change selection.
-    if !distance.is_finite() || distance > 32.0 {
-        return Vec::new();
+    let delta: Point = std::array::from_fn(|i| tip[i] - origin[i]);
+    // A private mesh uses finite origin-relative coordinates bounded by 256.
+    // Do not load chunks or create entities to extend the preview.
+    if !distance.is_finite() || distance > 128.0 || length(delta) < 1e-6 {
+        return None;
     }
-    let rgb = match wire {
-        WireType::Copper => [78, 37, 30],
-        WireType::Gold => [98, 83, 29],
-        WireType::Electrum => [88, 66, 37],
-        WireType::Festive => [26, 94, 12],
+    let hang_distance = distance * 16. / f64::from(small_length.max(1));
+    let [x, y, z] = delta;
+    let vertical = x.abs() + z.abs() < y.abs();
+    let horizontal = x.hypot(z);
+    let (o1, o2) = if horizontal > 1e-9 {
+        (z / horizontal * 0.0125, x / horizontal * 0.0125)
+    } else {
+        (0., 0.)
     };
-    let count = ((distance * 8.0).ceil() as usize).clamp(2, 64);
-    let mut samples: Vec<_> = (0..=count)
-        .map(|i| (point(origin, tip, distance, i as f64 / count as f64), rgb))
-        .collect();
-    if wire == WireType::Festive {
-        let delta: Point = std::array::from_fn(|i| tip[i] - origin[i]);
-        let main = delta.iter().sum::<f64>() > 0.0;
-        for i in 1..8 {
-            let mut p = point(origin, tip, distance, i as f64 / 8.0);
-            p[1] -= 0.03;
-            let color = if main { 2 - i % 3 } else { i % 3 };
-            samples.push((p, [[255, 0, 0], [0, 255, 0], [0, 0, 255]][color]));
+    let center = |i: usize| point([0.; 3], delta, hang_distance, i as f64 / 24.);
+    let ends = |i: usize, first: bool| {
+        let [px, py, pz] = center(i);
+        if vertical {
+            let zoff = if first { -0.015 } else { 0.015 };
+            [[px - 0.015, py, pz + zoff], [px + 0.015, py, pz - zoff]]
+        } else {
+            let b = if first { 0.025 } else { 0. };
+            [
+                [px + o1, py + 0.025 - b, pz - o2],
+                [px - o1, py + b, pz + o2],
+            ]
+        }
+    };
+    let mut geometry = PreviewGeometry {
+        origin,
+        wire: Vec::with_capacity(48),
+        lights: std::array::from_fn(|_| Vec::new()),
+    };
+    let shade = |i: usize| if i.is_multiple_of(2) { 0.75 } else { 0.25 };
+    for first in [true, false] {
+        for i in 0..24 {
+            let [a, b] = ends(i, first);
+            let [c, d] = ends(i + 1, first);
+            let ab: Point = std::array::from_fn(|axis| b[axis] - a[axis]);
+            let ad: Point = std::array::from_fn(|axis| d[axis] - a[axis]);
+            let cross = [
+                ab[1] * ad[2] - ab[2] * ad[1],
+                ab[2] * ad[0] - ab[0] * ad[2],
+                ab[0] * ad[1] - ab[1] * ad[0],
+            ];
+            if length(cross) < 1e-6 {
+                continue;
+            }
+            geometry.wire.push(Quad {
+                vertices: [
+                    vertex(a, shade(i), 0.),
+                    vertex(b, shade(i), 1.),
+                    vertex(d, shade(i + 1), 1.),
+                    vertex(c, shade(i + 1), 0.),
+                ],
+            });
         }
     }
-    samples
+    if wire == WireType::Festive {
+        let main = delta.iter().sum::<f64>() > 0.0;
+        for i in 1..8 {
+            let mut p = center(i * 3);
+            p[1] -= 0.03;
+            let color = if main { 2 - i % 3 } else { i % 3 };
+            cube(&mut geometry.lights[color], p);
+        }
+    }
+    (!geometry.wire.is_empty()
+        && geometry
+            .wire
+            .iter()
+            .chain(geometry.lights.iter().flatten())
+            .flat_map(|q| q.vertices.iter().flatten())
+            .all(|v| v.is_finite() && v.abs() <= 256.))
+    .then_some(geometry)
 }
 
 fn segment(a: Point, b: Point) -> Option<ItemDisplay> {
@@ -341,22 +435,24 @@ mod tests {
     }
 
     #[test]
-    fn preview_uses_release_anchors_colors_and_bounded_samples() {
+    fn preview_uses_release_strips_shades_and_festive_cubes() {
         let node = BlockPos(0, 0, 0);
         let tip = endpoint(node, 0, 1, false, 0);
         let player = [4.0, 0.0, 0.0];
-        let copper = preview_points(node, tip, player, WireType::Copper);
-        assert_eq!(copper.len(), 33);
-        assert_eq!(copper[0], ([4.5, 0.5, 0.5], [78, 37, 30]));
-        assert_eq!(copper.last().unwrap().0, tip);
-        let festive = preview_points(node, tip, player, WireType::Festive);
-        assert_eq!(festive.len(), copper.len() + 7);
-        assert_eq!(festive[33].1, [0, 255, 0]);
+        let copper = preview_geometry(node, tip, player, WireType::Copper, 16).unwrap();
+        assert_eq!(copper.origin, [4.5, 0.5, 0.5]);
+        assert_eq!(copper.wire.len(), 48);
         assert_eq!(
-            preview_points(node, tip, [32., 0., 0.], WireType::Gold).len(),
-            65
+            copper.wire[0].vertices.map(|v| v[3]),
+            [0.75, 0.75, 0.25, 0.25]
         );
-        assert!(preview_points(node, tip, [33., 0., 0.], WireType::Gold).is_empty());
-        assert!(preview_points(node, tip, [f64::NAN, 0., 0.], WireType::Gold).is_empty());
+        assert!(copper.lights.iter().all(Vec::is_empty));
+        let festive = preview_geometry(node, tip, player, WireType::Festive, 16).unwrap();
+        assert_eq!(festive.lights.iter().map(Vec::len).sum::<usize>(), 42);
+        assert_eq!(festive.lights[1].len(), 18);
+        assert!(preview_geometry(node, tip, [129., 0., 0.], WireType::Gold, 16).is_none());
+        assert!(preview_geometry(node, tip, [f64::NAN, 0., 0.], WireType::Gold, 16).is_none());
+        let vertical = preview_geometry(node, tip, [0., 4., 0.], WireType::Gold, 16).unwrap();
+        assert_eq!(vertical.wire.len(), 48);
     }
 }

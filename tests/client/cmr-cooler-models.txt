@@ -1,0 +1,49 @@
+# Released CMR 1.2.1-fix1 cooler cage and held/fixed item geometry.
+seed 69
+area -8 145 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock -2 149 1 cmr:empty_snowman_cooler
+cmd setblock 0 149 1 cmr:snowman_cooler[facing=north,snowman=idle]
+client join
+client wait_resource_pack
+client camera {"pos":[-0.5,149,-2.5],"yaw":0,"pitch":18}
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[-2,149,1],"expected":"cmr:block/snowman_cooler/block"}
+client assert_result {"pointer":"/quads","equals":38}
+client assert_result {"pointer":"/quad_sprites","equals":["cmr:block/snowman_cooler_brazier"]}
+client assert_model {"pos":[0,149,1],"expected":"cmr:block/snowman_cooler/block"}
+client assert_result {"pointer":"/quads","equals":38}
+client assert_result {"pointer":"/quad_sprites","equals":["cmr:block/snowman_cooler_brazier"]}
+client screenshot {"name":"cmr-placed-cages","hide_hud":true}
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with cmr:empty_snowman_cooler
+cmd item replace entity TestClient hotbar.1 with cmr:snowman_cooler
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":10}
+client screenshot {"name":"cmr-held-empty"}
+client hotbar_select {"slot":1}
+client-step 10 wait_ticks {"ticks":10}
+client screenshot {"name":"cmr-held-filled"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd execute if block -2 149 1 cmr:empty_snowman_cooler
+expect Test passed
+cmd execute if block 0 149 1 cmr:snowman_cooler[facing=north,snowman=idle]
+expect Test passed
+client camera {"pos":[-0.5,149,-2.5],"yaw":0,"pitch":18}
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[-2,149,1],"expected":"cmr:block/snowman_cooler/block"}
+client assert_result {"pointer":"/quads","equals":38}
+client assert_model {"pos":[0,149,1],"expected":"cmr:block/snowman_cooler/block"}
+client assert_result {"pointer":"/quads","equals":38}
+client screenshot {"name":"cmr-placed-cages-restart","hide_hud":true}
+client assert_no_render_errors
+stop

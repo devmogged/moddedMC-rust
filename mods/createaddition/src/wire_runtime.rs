@@ -10,7 +10,7 @@ use moddedmc_api::{
         self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
         State, World,
     },
-    effects::{self, Effects, ParticleOption, SOUND_BLOCKS},
+    effects::{self, Effects, SOUND_BLOCKS},
     entities::{self, Entities, EntitiesExtension, Entity},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, PlayerWillDestroy, UseBlock,
@@ -18,6 +18,7 @@ use moddedmc_api::{
     },
     items::{self, Item},
     player_transactions::{self, SlotEdit, Transactions},
+    private_mesh::{self, Mesh, PrivateMeshes},
     saved_data::{self, Key, SavedData},
     services::{
         create_contraption,
@@ -59,6 +60,7 @@ static CONTENT: OnceLock<Content> = OnceLock::new();
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
+static PRIVATE_MESHES: OnceLock<PrivateMeshes> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static WRENCH: OnceLock<Wrench> = OnceLock::new();
@@ -359,8 +361,8 @@ pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     let _ = INTERACTION.set(interaction);
     let _ = STACKS.set(stacks::require()?);
     let effects = effects::require()?;
-    effects.require_particle_options()?;
     let _ = EFFECTS.set(effects);
+    let _ = PRIVATE_MESHES.set(private_mesh::require()?);
     let entities = entities::require()?;
     for extension in [
         EntitiesExtension::PlayerInventory,
@@ -625,6 +627,7 @@ struct Runtime {
     loaded: BTreeMap<BlockPos, Spec>,
     saved: Vec<u8>,
     healthy: bool,
+    previews: HashMap<i32, bool>,
 }
 type Dimensions = BTreeMap<String, ByteArray>;
 fn dimensions(world: World<'_>) -> Option<Dimensions> {
@@ -949,9 +952,26 @@ fn preview_selection(item: &str, raw: &[u8]) -> Option<(WireType, BlockPos, u8)>
 }
 
 fn held_previews(world: World<'_>) {
-    let (Some(&entities), Some(&effects)) = (ENTITIES.get(), EFFECTS.get()) else {
+    const WIRE: &str = "createaddition:held_wire";
+    const LIGHTS: [(&str, &str); 3] = [
+        (
+            "createaddition:held_wire_red",
+            "createaddition:textures/wire/light_red.png",
+        ),
+        (
+            "createaddition:held_wire_green",
+            "createaddition:textures/wire/light_green.png",
+        ),
+        (
+            "createaddition:held_wire_blue",
+            "createaddition:textures/wire/light_blue.png",
+        ),
+    ];
+    let (Some(&entities), Some(&meshes)) = (ENTITIES.get(), PRIVATE_MESHES.get()) else {
         return;
     };
+    let mut previous = with_runtime(world, |r| std::mem::take(&mut r.previews));
+    let mut next = HashMap::new();
     for player in entities.players(world) {
         let Some(Some((wire, p, slot, location))) = entities.with_entity(world, player, |entity| {
             let selected = entity.player_selected_slot()?;
@@ -972,19 +992,52 @@ fn held_previews(world: World<'_>) {
         }
         let tip =
             crate::wire_visuals::endpoint(p, ep.spec.block, ep.spec.face, ep.spec.vertical, slot);
-        for (position, rgb) in crate::wire_visuals::preview_points(p, tip, location, wire) {
-            effects.particles_with_options(
-                world,
-                "minecraft:dust",
-                position,
-                [0.0; 3],
-                0.0,
-                1,
-                ParticleOption::Dust { rgb, scale: 0.2 },
-                Some(player),
-            );
+        let Some(geometry) = crate::wire_visuals::preview_geometry(
+            p,
+            tip,
+            location,
+            wire,
+            crate::config::get().small_connector_wire_length,
+        ) else {
+            continue;
+        };
+        let texture = match wire {
+            WireType::Copper => "createaddition:textures/wire/copper.png",
+            WireType::Gold => "createaddition:textures/wire/gold.png",
+            WireType::Electrum => "createaddition:textures/wire/electrum.png",
+            WireType::Festive => "createaddition:textures/wire/festive.png",
+        };
+        let mesh = |texture, quads| Mesh {
+            texture,
+            origin: geometry.origin,
+            color: 0xffffffff,
+            ttl: 8,
+            first_person_only: false,
+            quads,
+        };
+        if !meshes.show(world, player, WIRE, &mesh(texture, &geometry.wire)) {
+            continue;
+        }
+        let was_festive = previous.remove(&player).unwrap_or(false);
+        let festive = wire == WireType::Festive;
+        for ((key, texture), quads) in LIGHTS.into_iter().zip(&geometry.lights) {
+            if festive && !quads.is_empty() {
+                meshes.show(world, player, key, &mesh(texture, quads));
+            } else if was_festive {
+                meshes.clear(world, player, key);
+            }
+        }
+        next.insert(player, festive);
+    }
+    for (player, festive) in previous {
+        meshes.clear(world, player, WIRE);
+        if festive {
+            for (key, _) in LIGHTS {
+                meshes.clear(world, player, key);
+            }
         }
     }
+    with_runtime(world, |r| r.previews = next);
 }
 fn clear_selection(data: &mut Compound) {
     if let Some(Value::Compound(c)) = data.get_mut("components") {

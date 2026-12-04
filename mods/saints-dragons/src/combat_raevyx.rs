@@ -2282,13 +2282,20 @@ fn impact(world: World<'_>, mob: Entity<'_>, state: &mut State, speed: f64) {
         };
         effects.play_sound(
             world,
-            at.map(f64::floor),
+            dive_impact_sound_position(mob.view(), at),
             event,
             SOUND_NEUTRAL,
             volume,
             pitch,
         );
     }
+}
+
+// RaevyxDiveImpactAbility.java:164-165 uses the dragon's blockPosition,
+// independently of the bounding-box origin used for damage and particles.
+fn dive_impact_sound_position(view: Option<EntityView>, impact_origin: [f64; 3]) -> [f64; 3] {
+    view.map_or(impact_origin, |view| view.position)
+        .map(f64::floor)
 }
 
 fn impact_outward(delta: [f64; 3]) -> [f64; 3] {
@@ -4830,6 +4837,29 @@ mod tests {
             {
                 assert!((actual - expected).abs() < 1.0e-6);
             }
+        }
+    }
+
+    #[test]
+    fn dive_impact_sound_uses_dragon_block_position() {
+        let view = EntityView {
+            position: [-0.2, 64.9, 3.9],
+            ..Default::default()
+        };
+        let origin = [0.1, 63.9, 4.1];
+        for (actual, expected) in [
+            (
+                dive_impact_sound_position(Some(view), origin),
+                [-1.0, 64.0, 3.0],
+            ),
+            (dive_impact_sound_position(None, origin), [0.0, 63.0, 4.0]),
+        ] {
+            assert!(
+                actual
+                    .into_iter()
+                    .zip(expected)
+                    .all(|(a, b)| (a - b).abs() < 1e-6)
+            );
         }
     }
 

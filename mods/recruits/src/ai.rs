@@ -642,6 +642,18 @@ fn passive_heal_amount(hunger: u8, health: f32, maximum: f32) -> f32 {
     }
 }
 
+// RecruitEatGoal.java:23-35 runs for unowned recruits too, with morale
+// evaluated before hunger. AbstractRecruitEntity.java:1513-1523 restricts
+// morale penalties to owned recruits, but not recovery.
+fn advance_periodic_needs(
+    state: &mut Recruit,
+    morale_due: bool,
+    healthy: impl FnOnce() -> bool,
+) -> bool {
+    let morale_changed = morale_due && state.update_morale(healthy());
+    state.needs_interval() || morale_changed
+}
+
 fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -662,27 +674,17 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     let _ = mobs.heal(mob, amount);
                 }
             }
-            if state.owner.is_none() {
-                if ai.target(mob).is_some() {
-                    let _ = ai.set_target(world, mob, None);
-                }
-                return false;
-            }
-            tick_face(*ai, mob);
             // RecruitEatGoal.java:23-35 skips periodic morale and hunger when disabled.
             if crate::config::update_hunger_and_morale()
                 && tick_count().is_multiple_of(20)
                 && let Some(mobs) = MOBS.get()
             {
                 let mut next = state.clone();
-                // RecruitEatGoal.java:28–35 checks morale before hunger.
                 let morale_due = tick_count().is_multiple_of(1200);
-                let morale_changed = morale_due
-                    && next.update_morale(
-                        mobs.health(mob)
-                            .is_some_and(|(health, maximum)| health >= maximum * 0.85),
-                    );
-                let changed = next.needs_interval() || morale_changed;
+                let changed = advance_periodic_needs(&mut next, morale_due, || {
+                    mobs.health(mob)
+                        .is_some_and(|(health, maximum)| health >= maximum * 0.85)
+                });
                 if !changed || mobs.set_state(mob, &next.encode()) {
                     if morale_due && state.class != Class::Noble {
                         apply_morale_effects(mob, &next);
@@ -693,6 +695,13 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     }
                 }
             }
+            if state.owner.is_none() {
+                if ai.target(mob).is_some() {
+                    let _ = ai.set_target(world, mob, None);
+                }
+                return false;
+            }
+            tick_face(*ai, mob);
             if state.aggression == Aggression::Passive {
                 if ai.target(mob).is_some() {
                     let _ = ai.set_target(world, mob, None);
@@ -1528,6 +1537,26 @@ mod tests {
         assert!(passive_heal_amount(69, 10.0, 20.0).abs() < 0.0001);
         assert!(passive_heal_amount(100, 20.0, 20.0).abs() < 0.0001);
         assert!((passive_heal_amount(70, 19.99, 20.0) - 0.01).abs() < 0.0001);
+    }
+
+    #[test]
+    fn unhired_recruits_advance_hunger_and_recover_morale() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        assert!(recruit.owner.is_none());
+        for tick in 1..=60 {
+            assert!(advance_periodic_needs(&mut recruit, tick == 60, || true));
+        }
+        assert_eq!(recruit.hunger, 48);
+        assert_eq!(recruit.morale, 52);
+        let restored = Recruit::decode(&recruit.encode()).unwrap();
+        assert!(restored.owner.is_none());
+        assert_eq!(restored.hunger, 48);
+        assert_eq!(restored.morale, 52);
+
+        let mut noble = Recruit::new(Class::Noble, [0.; 3]);
+        assert!(!advance_periodic_needs(&mut noble, true, || true));
+        assert_eq!(noble.hunger, 50);
+        assert_eq!(noble.morale, 50);
     }
 
     #[test]

@@ -17,6 +17,7 @@ mod reconcile;
 mod runtime;
 mod save;
 pub(super) mod schedule;
+pub(crate) mod schedule_conditions;
 pub(crate) mod schedule_mail;
 mod sections;
 pub(crate) mod signal;

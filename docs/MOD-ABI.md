@@ -2555,3 +2555,40 @@ resolution. Oversized or malformed components and contextual content
 This interface performs no world reads, commands, network operations or
 client-language negotiation. Consumer-specific display length constraints
 remain with the mod.
+
+## Train schedule conditions (`create:schedule_conditions` v1)
+
+Add-ons depending on Create may require the size-prefixed service using
+`services::create_schedule_conditions::require()` and register a unique
+namespaced condition ID, display label, icon (vanilla item ID or custom item
+model ID), default UTF-8 configuration, validator and evaluator during their
+registration callback. The service rejects duplicate IDs and invalid defaults.
+On 64-bit hosts the registration table is 16 bytes (callback at offset 8);
+the borrowed evaluation context is 56 bytes (settings at 8, saved context at
+24, energy pointer at 40, carriage count at 48).
+
+The evaluator receives one stored-FE value per available carriage, sourced
+from Create's authoritative captured storage controllers; member blocks,
+interface aliases and render entities never contribute extra values. An
+unavailable carriage is omitted. An invalid captured storage group fails
+closed. Values are read synchronously from the current train, not an energy
+transfer quote or an independent store. Callbacks must not mutate the train,
+reenter Create, retain pointers or unwind across the C boundary.
+
+Return `INVALID` (0), `WAITING` (1) or `READY` (2), optionally writing
+replacement UTF-8 persistent context at sink key 0 and waiting status at
+key 1. Strings are copied before the callback returns; duplicate/unknown
+keys, invalid UTF-8 and oversized results reject the evaluation. Omitted
+keys retain the previous values. Configuration and context are bounded to
+1024 bytes each; status to 256 bytes. The stock companion schedule editor
+supports a bounded text configuration (64 characters), or the registered
+default when no text is supplied. The selected condition and configuration
+survive reclaiming the schedule, and the running context/status and ready
+latch survive restart. A completed condition is reset at the next scheduled
+stop. A missing provider waits with an unavailable status.
+
+The current station/mail schedule model supports one add-on wait condition
+for its departures; the ordinary five-second delay remains unchanged when
+no condition is configured. The add-on owns the comparison, units, status
+format and any lazy evaluation semantics; Create owns the runner, UI and
+carriage lifecycle.

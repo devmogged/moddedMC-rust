@@ -244,6 +244,14 @@ impl Ship {
         }
     }
 
+    // Ship.java:342 initializes the cooldown to zero; Sailable.java:46-68
+    // saves canvas state, color and health, but not this transient timer.
+    pub fn restore_sail_on_load(&mut self) -> bool {
+        let had_cooldown = self.sail_cooldown != 0;
+        self.sail_cooldown = 0;
+        self.migrate_sail_pool() || had_cooldown
+    }
+
     pub fn tick_obstacle_hold(&mut self) {
         self.obstacle_hold -= self.obstacle_hold.signum();
     }
@@ -812,6 +820,25 @@ mod tests {
                 assert!(!loaded.migrate_sail_pool());
             }
         }
+    }
+
+    #[test]
+    fn sail_cooldown_resets_on_actor_load_but_not_payload_reads() {
+        let mut ship = Ship::new(0, 1, 0.).unwrap();
+        ship.sail = 2;
+        ship.sail_cooldown = 1000;
+        ship.sail_health = Some(100.);
+        let mut loaded: Ship = serde_json::from_slice(&serde_json::to_vec(&ship).unwrap()).unwrap();
+        assert_eq!(loaded.sail_cooldown, 1000);
+        assert!(loaded.restore_sail_on_load());
+        assert_eq!(loaded.sail_cooldown, 0);
+        assert_eq!(loaded.sail, 2);
+        assert!((loaded.sail_hp() - sail_max_health(loaded.kind)).abs() < 1e-5);
+        assert!(!loaded.restore_sail_on_load());
+
+        loaded.sail_cooldown = 1000;
+        assert!(loaded.restore_sail_on_load());
+        assert_eq!(loaded.sail_cooldown, 0);
     }
 
     #[test]

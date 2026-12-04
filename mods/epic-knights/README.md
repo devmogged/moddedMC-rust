@@ -167,7 +167,8 @@ coordinator owns packaging and live scenario execution.
   are excluded. Nonqualifying living-target strikes
   deal zero damage. Successful lance impacts use the release's one-point
   ordinary wear or randomized armor/blocking-dependent wear based on material,
-  charge bonus and maximum durability. Native durability handling retains
+  charge bonus and the held stack's maximum durability, including positive
+  saved max-damage overrides (LanceItem.java:158-161). Native durability handling retains
   enchantment and creative behavior; the release directly edits damage.
   When impact wear actually breaks a lance, it drops two sticks plus the
   release's material-specific recovery items. Native break handling prevents
@@ -208,6 +209,8 @@ coordinator owns packaging and live scenario execution.
   ArmorDecorationItem.java:86-90).
   Carved pumpkins accept head-slot decorations and support their removal
   (ArmorComponents.java:11-22; ArmorDecorationItem.java:86-90).
+  All seven wearable vanilla skulls and heads also accept head-slot decorations
+  and support removal under the same slot rule.
   Dyeable standalone decorations expose their release default tints, and the
   first attachment adds a stock-client-visible decorated name without stacking
   the prefix on subsequent attachments. Crafting a decorated item alone
