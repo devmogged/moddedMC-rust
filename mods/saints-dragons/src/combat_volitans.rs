@@ -4060,6 +4060,26 @@ fn step_shot(
     shot.velocity = shot.velocity.map(|x| x * 0.997);
     true
 }
+// VolitansAnimationHandler.java:176-185 selects movement from ground state or
+// animation motion; RideableDragonBase.java:268-297 derives rider ground state
+// from deadzoned forward and strafe input.
+fn burrow_animation_moving(input: [f64; 3], moving: bool) -> bool {
+    let deadzone = |raw: f64| {
+        let value = raw.abs() as f32;
+        if value > 0.02 { value } else { 0.0 }
+    };
+    moving || deadzone(input[0]) + deadzone(input[2]) > 0.05
+}
+
+#[test]
+fn burrow_animation_uses_rider_ground_state_even_without_motion() {
+    assert!(burrow_animation_moving([0.0, 0.0, 1.0], false));
+    assert!(burrow_animation_moving([-0.03, 0.0, 0.03], false));
+    assert!(!burrow_animation_moving([0.02, 1.0, 0.03], false));
+    assert!(burrow_animation_moving([0.0; 3], true));
+    assert!(!burrow_animation_moving([0.0; 3], false));
+}
+
 fn burrow_shake(input: [f64; 3], motion: [f64; 3]) -> f32 {
     if (input[0] * 0.4).abs() > 0.03
         || (input[2] * if input[2] < 0.0 { 0.4 } else { 0.8 }).abs() > 0.03
@@ -4262,9 +4282,14 @@ pub(crate) fn ambient(world: World<'_>, mob: Entity<'_>) -> VisualAnimation {
         with_runtime(mob, |s| *s = rt);
     }
     let flight = crate::flight::autonomous_takeoff(mob.id()).then_some("takeoff");
-    let moving = mob
+    let has_motion = mob
         .view()
         .is_some_and(|v| v.motion[0].hypot(v.motion[2]) > 0.01);
+    let moving = if burrowing {
+        burrow_animation_moving(input, has_motion)
+    } else {
+        has_motion
+    };
     let airborne = crate::flight::active(mob.id())
         || mob
             .view()
