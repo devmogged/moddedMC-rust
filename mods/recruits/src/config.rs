@@ -5,6 +5,7 @@ use crate::model::Class;
 #[derive(Default)]
 struct Settings {
     require_arrows: bool,
+    pause_needs_updates: bool,
     hire_costs: [Option<u16>; 6],
     food_blacklist: Option<Vec<String>>,
 }
@@ -53,6 +54,11 @@ fn parse(text: &str) -> Option<Settings> {
             Some(value) => value.as_bool()?,
             None => false,
         },
+        // RecruitsServerConfig.java:331-339 enables periodic needs updates by default.
+        pause_needs_updates: match object.get("RecruitsUpdateHungerAndMorale") {
+            Some(value) => !value.as_bool()?,
+            None => false,
+        },
         ..Settings::default()
     };
     // RecruitsServerConfig.java:198-244 permits integer prices from 0 to 1453.
@@ -93,6 +99,12 @@ pub(crate) fn require_arrows() -> bool {
     SETTINGS
         .get()
         .is_some_and(|settings| settings.require_arrows)
+}
+
+pub(crate) fn update_hunger_and_morale() -> bool {
+    !SETTINGS
+        .get()
+        .is_some_and(|settings| settings.pause_needs_updates)
 }
 
 pub(crate) fn hire_cost(class: Class) -> u16 {
@@ -141,6 +153,23 @@ mod tests {
                 .require_arrows
         );
         assert!(parse(r#"{"RangedRecruitsNeedArrowsToShoot":"true"}"#).is_none());
+    }
+
+    #[test]
+    fn periodic_needs_updates_default_to_enabled_and_accept_boolean_opt_out() {
+        assert!(!Settings::default().pause_needs_updates);
+        assert!(!parse("{}").unwrap().pause_needs_updates);
+        assert!(
+            parse(r#"{"RecruitsUpdateHungerAndMorale":false}"#)
+                .unwrap()
+                .pause_needs_updates
+        );
+        assert!(
+            !parse(r#"{"RecruitsUpdateHungerAndMorale":true}"#)
+                .unwrap()
+                .pause_needs_updates
+        );
+        assert!(parse(r#"{"RecruitsUpdateHungerAndMorale":"false"}"#).is_none());
     }
 
     #[test]

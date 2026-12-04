@@ -249,6 +249,10 @@ Do not report any tests run until their actual output is inspected.
   RecruitEatGoal.java:28–35). Hunger decreases every 20 loaded ticks by
   1/60 point while holding or 2/60 otherwise, using the current order and
   preserving the fraction across saves (AbstractRecruitEntity.java:1563–1579).
+  The restart-time boolean `RecruitsUpdateHungerAndMorale` defaults to true;
+  false skips both periodic updates and their morale effects, but leaves
+  passive regeneration, direct feeding and combat changes intact
+  (RecruitsServerConfig.java:331–339; RecruitEatGoal.java:23–35).
   Morale changes during
   combat, feeding, manual payment and the periodic owned-unit update apply
   the source's 200-tick native weakness, slowness, nausea, strength and
