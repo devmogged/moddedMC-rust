@@ -1091,8 +1091,13 @@ use seed 20261120 and a placement-only datapack selecting start chunk
 structure ID to check the scope. See the corresponding
 `tests/scenarios/quark-gold-bars-fortress*.txt` files and
 `tests/client/quark-gold-bars-fortress.txt`.
-These fixtures and the survival crafting/placement scenario require runtime
-verification; no acceptance result is claimed here.
+On the tested root tree `3f677f2d3` / engine `d2cbb4f50`, all five server
+scenarios passed, including the two exact generated display IDs before and
+after restart. The real 26.3 client passed all 39 steps with no render errors;
+all three framebuffer captures were inspected and showed natural golden bars
+in the fortress corridors. See [#835's acceptance report](https://github.com/devmogged/moddedMC-rust/issues/835#issuecomment-7415560228)
+for artifact hashes and report paths. Integration verification on the final
+rebased tree remains required before merging.
 
 ## Assets and license
 
