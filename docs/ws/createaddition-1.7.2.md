@@ -1645,3 +1645,15 @@ refused Additions registration and rejected the first custom item grant.
 Corrected v3/v4 use the retained compatible `28A1DC78...` server and were
 slot-blocked before startup. Reports `cache/ca-render-final/report-biomass-fuel-v1.json`
 through `report-biomass-fuel-v4.json`. Do not interpret v2 as a fuel defect.
+
+Fuel v5 subsequently passed 65/65 real-client steps on the fresh packages
+above and retained compatible server. Report
+`cache/ca-render-final/report-biomass-fuel-v5.json`, run
+`e5e98b01491577527cb7cd0a2da4398b/run-000001a2415704a1-ce409d0a244043feb0ec5d9f7e2b7fc0`.
+All three screenshots were inspected: real survival menu insertion,
+consumed fuel, iron/cake outputs and restart work. The smoker flame is
+orange, but the furnace flame remains grey for the 57,600-tick block.
+The signed-short total is -7936s; generic menu property narrowing is a
+likely cause. Reported separately as #1779, pending reference comparison;
+visual fuel-indicator parity is not established. Fresh recipe v3 was
+again slot-blocked before startup.
