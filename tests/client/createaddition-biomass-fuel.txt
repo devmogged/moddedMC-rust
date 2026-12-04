@@ -1,0 +1,70 @@
+# Survival furnace/smoker use: actual GUI insertion, released fuel durations and outputs.
+seed 12345
+area -8 96 -8 9 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+cmd setblock -5 100 0 minecraft:furnace[facing=north]
+cmd setblock -3 100 0 minecraft:smoker[facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[-4.5,100,-2.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
+cmd item replace entity TestClient hotbar.0 with minecraft:raw_iron 2
+cmd item replace entity TestClient hotbar.1 with createaddition:biomass_pellet_block 1
+client look_at {"pos":[-4.5,100.5,0.01]}
+client-step 8 use {"ticks":1}
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":31,"button":0,"mode":"quick_move"}
+tick 10
+cmd data get block -5 100 0 lit_total_time
+expect following block data: -7936s$
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client screenshot {"name":"biomass-block-furnace","hide_hud":false}
+tick 210
+client-step 5 wait_ticks {"ticks":5}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client close_screen
+cmd item replace entity TestClient hotbar.0 with createaddition:cake_base 2
+cmd item replace entity TestClient hotbar.1 with createaddition:biomass_pellet 1
+client look_at {"pos":[-2.5,100.5,0.01]}
+client-step 8 use {"ticks":1}
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":31,"button":0,"mode":"quick_move"}
+tick 10
+cmd data get block -3 100 0 lit_total_time
+expect following block data: 3200s?$
+tick 110
+client-step 5 wait_ticks {"ticks":5}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/tooltip/0","equals":"Baked Cake Base"}
+client screenshot {"name":"smoked-cake-base","hide_hud":false}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[-4.5,100,-2.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
+tick 220
+cmd data get block -5 100 0 Items[{Slot:2b}].count
+expect following block data: 2$
+cmd data get block -3 100 0 Items[{Slot:2b}].count
+expect following block data: 2$
+client look_at {"pos":[-2.5,100.5,0.01]}
+client-step 8 use {"ticks":1}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/count","equals":2}
+client screenshot {"name":"smoker-output-after-restart","hide_hud":false}
+client close_screen
+client assert_no_render_errors
+stop

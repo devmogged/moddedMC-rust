@@ -911,6 +911,16 @@ All checks below are **pending owner real-client verification**. Native runtime 
 
 ## Create Crafts & Additions 1.7.2 (issue #67)
 
+- **[auto]** [Item defaults](../tests/client/createaddition-item-defaults.txt):
+  128/128 steps on both the retained cake-support and fresh `5b9e6cbd6` packages, eight inspected
+  screenshots, release stack sizes and item names/textures, including a
+  repeat stack split after restart.
+- **[auto]** [Recipe acquisition](../tests/client/createaddition-recipe-advancements.txt):
+  83/83 steps on both the retained and fresh packages (v5), all 25 unconditional recipe criteria
+  through actual item pickup, initially locked recipes, pickup sound and
+  inspected inventory. Graphical player-save persistence remains #1517;
+  the native restart fixture covers persistence.
+
 - **[auto]** [Fluid bucket scenario](../tests/client/createaddition-fluid-buckets.txt)
   verifies two of each released bucket, separate one-item stacks, both held
   and inventory textures and zero render diagnostics (25/25 steps, all three
@@ -928,6 +938,7 @@ screenshots show textured cages and colored heads. Shared carrier shape gaps
 - **[review]** Place and eat chocolate and honey cakes with full and depleted hunger. Check all seven bite models, three food points and 1.8 saturation gain, comparator output, candle conversion, no item drop, and support removal. Fill the baked bases with exactly 500 mB of chocolate or honey and compare spout visuals. Confirm biomass pellet block burns for 57,600 ticks. Headless fresh/restart food and fuel scenarios passed; native fluid sourcing and synchronous placement validation are still pending.
   [Cake model scenario](../tests/client/createaddition-cake-models.txt) passes 62/62 steps, including all fourteen textured bite models before and after restart. [Survival cake scenario](../tests/client/createaddition-cake-eating.txt) passes 78/78 steps: actual placement consumes the item, full hunger rejects a bite, both flavors restore three food points per bite (first bite 1.8 saturation), candle conversion consumes the candle, and both bitten cakes and candle cake survive restart. All four screenshots inspected; dark models before restart, floor occlusion and oversized selection outlines remain (#1472/#1370). Spout presentation remains open.
   [Cake support scenario](../tests/client/createaddition-cake-support.txt) passes 56/56 steps: unsupported placement retains the item, valid placement consumes it, both cakes persist across restart and disappear when their support is removed. The screenshot still shows dark textures and oversized outlines (#1472/#1370).
+  [Biomass fuel scenario](../tests/client/createaddition-biomass-fuel.txt) passes 65/65 steps on fresh packages, including survival furnace/smoker menu insertion, fuel consumption, cooking and restart. All three screenshots inspected; the smoker flame is lit but the long-burning block leaves the furnace flame indicator grey (#1779). Functional acceptance only; indicator parity remains open.
 - **[review]** Walk into dry and waterlogged barbed wire, compare the released horizontal/vertical slowdown, contact sound, damage and fall reset; check creative-flight behavior. The native falling-item comparison and moving-pig damage passed, but do not establish client prediction parity.
 
 **[review]** Pending real-client acceptance with the companion and exact release assets: compare motor and alternator shaft direction, scroll control and powered animations; rolling mill item insertion/output and moving rollers; all connector orientations, relay modes, wire sag/preview and survival spool refunds; accumulator seams, capacity and comparator; electric pump placement, waterlogging and rotating partials; Tesla light, discharge and charging. Repeat after restart and on moving contraptions where supported. Full-package headless regression scenarios now pass after #192; they do not verify rendering.

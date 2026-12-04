@@ -1501,6 +1501,7 @@ Real-client `createaddition-cake-eating.txt` v1 passes 78/78 steps using the
 retained held-wire package set: Create `69377232A9DDCCAEA66E1D5B39B92AAC274D3DD178C1028964716B422823CC90`,
 Additions `A871639B771E7BE6ABAB6C9C8C9304992092815639F826F4EB02FD4ED0AFCFC6`,
 server `28A1DC7870578152736A4FC83D737BBF4683A915AF0ED2159B5D2FBE6B59C964`.
+
 Report `cache/ca-render-final/report-cake-eating-v1.json`, run
 `b319fef1566587e62db9a36cdd766a7d/run-000001a23f4f7610-ddc6125a48804c228f1493f0ec0756c2`.
 Actual survival placement, full-hunger rejection, hunger 0 -> 3 -> 6, first
@@ -1605,3 +1606,64 @@ remain (#1472/#1370). No new states.
 Create SHA256 `69377232A9DDCCAEA66E1D5B39B92AAC274D3DD178C1028964716B422823CC90`,
 Additions `442F2504C3482B03E23E0E7326B16292033A1CBB25427F499295B6D8753DB7A6`,
 server `28A1DC7870578152736A4FC83D737BBF4683A915AF0ED2159B5D2FBE6B59C964`.
+
+Item-defaults and recipe acquisition client checks: on the same retained
+cake-support artifacts, `createaddition-item-defaults.txt` v2 passes 128/128
+steps and `createaddition-recipe-advancements.txt` v1 passes 83/83 steps.
+The inventory checks prove 16+1 biomass/straw/capacitor, 1+1 amulet/sandpaper,
+64+1 ingot/pellet and a repeated biomass split after restart. All eight
+screenshots show the matching sprites and stacks. The recipe test starts
+with locked recipes, obtains actual item entities and verifies all 25
+unconditional recipe unlocks plus a pickup sound; its screenshot shows
+the acquired items. Reports are
+`cache/ca-render-final/report-item-defaults-v2.json` and
+`cache/ca-render-final/report-recipe-advancements-v1.json`. These runs use
+retained packages, not a fresh build of the latest main. Recipe persistence
+is covered by the existing native restart fixture; graphical persistence
+remains #1517. The fuel-menu fixture is still pending.
+
+Fresh package follow-up: rebased `5b9e6cbd6` passed the full root workspace
+gate (`check: passed`). Development packaging verified the embedded DLLs
+against the freshly compiled DLL hashes. Create package SHA256
+`A70A6DAD61A26C7A3D469DB33CEC779839B404CF39FC093E7656954D93D44FFC`;
+Additions `86D51E9080E3C0A9F93C173412A2824C31FF917455F267086C88A5DA94439CD9`.
+Server SHA256 `28A1DC7870578152736A4FC83D737BBF4683A915AF0ED2159B5D2FBE6B59C964`
+(retained compatible server, not a newly compiled engine). The item-defaults
+client run passed 128/128 steps again on these fresh packages; all eight
+screenshots inspected, with the expected distinct sprites and stack splits.
+Report `cache/ca-render-final/report-item-defaults-v3.json`. The native
+recipe acquisition and restart scenario passed all 25 recipe criteria
+(`run/ca-defaults-5b9e6cbd6-recipes/scenario.log`); the fresh graphical recipe
+rerun was blocked before startup by the occupied client slot (report v2).
+The pellet furnace/smoker headless fixture passed again, including exact
+6400/3200 burn times, three outputs per appliance and consumed fuel after
+restart (`run/ca-defaults-5b9e6cbd6-fuel/scenario.log`).
+
+The separate graphical biomass fuel fixture remains unverified: v1 was
+slot-blocked; v2 accidentally used the older server `0B4D51AB...`, which
+refused Additions registration and rejected the first custom item grant.
+Corrected v3/v4 use the retained compatible `28A1DC78...` server and were
+slot-blocked before startup. Reports `cache/ca-render-final/report-biomass-fuel-v1.json`
+through `report-biomass-fuel-v4.json`. Do not interpret v2 as a fuel defect.
+
+Fuel v5 subsequently passed 65/65 real-client steps on the fresh packages
+above and retained compatible server. Report
+`cache/ca-render-final/report-biomass-fuel-v5.json`, run
+`e5e98b01491577527cb7cd0a2da4398b/run-000001a2415704a1-ce409d0a244043feb0ec5d9f7e2b7fc0`.
+All three screenshots were inspected: real survival menu insertion,
+consumed fuel, iron/cake outputs and restart work. The smoker flame is
+orange, but the furnace flame remains grey for the 57,600-tick block.
+The signed-short total is -7936s; generic menu property narrowing is a
+likely cause. Reported separately as #1779, pending reference comparison;
+visual fuel-indicator parity is not established. Fresh recipe v3 was
+again slot-blocked before startup.
+
+Recipe acquisition v5 subsequently passed 83/83 actual client steps:
+`cache/ca-render-final/report-recipe-advancements-v5.json`, run
+`3d1a5c0faf0458dca11b70d26b401ee3/run-000001a241995148-ee2c1f8d981f4db3a2e7b0c3420b1789`.
+Both copied server `.mmc` packages in that run match the fresh `5b9e6cbd6`
+package hashes above. All 25 unconditional unlock criteria, initially locked
+recipes, pickup sound (16 observed events) and zero render diagnostics passed.
+The inspected `release-recipe-pickups.png` shows the acquired release items
+in the real inventory and hotbar with distinct textures. Graphical player
+save persistence remains #1517; the native restart fixture covers it.
