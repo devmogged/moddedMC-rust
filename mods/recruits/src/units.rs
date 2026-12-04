@@ -33,15 +33,15 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
     };
     let group = if let Some(color) = color {
         let Some(color) = banner_color(&format!("minecraft:{color}_banner")) else {
-            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|hold-here|return|wander|protect|forward|backward|move|passive|aggressive|ungroup>");
+            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|hold-here|return|wander|protect|forward|backward|move|passive|aggressive|ungroup|assign>");
             return 0;
         };
         Some(color)
     } else {
         None
     };
-    if requested == "ungroup" && group.is_none() {
-        command.reply("Usage: /recruits group <color> ungroup");
+    if matches!(requested, "ungroup" | "assign") && group.is_none() {
+        command.reply(&format!("Usage: /recruits group <color> {requested}"));
         return 0;
     }
     let order = match requested {
@@ -54,7 +54,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         "protect" => Some(Order::Protect),
         "work" => Some(Order::Work),
         "status" | "neutral" | "aggressive" | "raid" | "passive" | "forward" | "backward"
-        | "move" | "ungroup" => None,
+        | "move" | "ungroup" | "assign" => None,
         _ => {
             command.reply("Unknown Recruits order. Use /recruits for help");
             return 0;
@@ -110,6 +110,11 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                 let result = entities
                     .with_entity(world, id, |mob| {
                         let mut recruit = read_state(mob)?;
+                        if requested == "assign" {
+                            let color = group?;
+                            return assign_banner_group(&mut recruit, owner, color)
+                                .then(|| (recruit.class.profile().id, write_state(mob, &recruit)));
+                        }
                         if recruit.owner != Some(owner)
                             || group
                                 .is_some_and(|color| recruit.group != Some(set_group(owner, color)))
@@ -779,6 +784,17 @@ fn set_group(owner: [u8; 16], color: u8) -> [u8; 16] {
 fn clear_banner_group(recruit: &mut Recruit) {
     recruit.group = None;
     recruit.color = 0;
+}
+
+// MessageAssignNearbyRecruitsInGroup.java:39-43,50-60 assigns nearby
+// commandable units to the destination group regardless of their old group.
+fn assign_banner_group(recruit: &mut Recruit, owner: [u8; 16], color: u8) -> bool {
+    if recruit.owner != Some(owner) {
+        return false;
+    }
+    recruit.group = Some(set_group(owner, color));
+    recruit.color = color;
+    true
 }
 
 fn banner_color(id: &str) -> Option<u8> {
@@ -1703,6 +1719,26 @@ mod tests {
         assert_eq!(restored.owner, Some(owner));
         assert_eq!(restored.group, None);
         assert_eq!(restored.color, 0);
+        assert_eq!(restored.order, order);
+        assert_eq!(restored.move_target, Some([4, 5, 6]));
+    }
+
+    #[test]
+    fn bulk_group_assignment_replaces_old_group_and_preserves_orders() {
+        let owner = [7; 16];
+        let mut recruit = Recruit::new(Class::Recruit, [1.0, 2.0, 3.0]);
+        assert!(!assign_banner_group(&mut recruit, owner, 14));
+        assert!(recruit.hire(owner, [1.0, 2.0, 3.0]));
+        assert!(assign_banner_group(&mut recruit, owner, 11));
+        recruit.move_to([4, 5, 6]);
+        let order = recruit.order;
+        assert!(!assign_banner_group(&mut recruit, [8; 16], 14));
+        assert_eq!(recruit.group, Some(set_group(owner, 11)));
+        assert!(assign_banner_group(&mut recruit, owner, 14));
+        let restored = Recruit::decode(&recruit.encode()).expect("valid reassigned recruit");
+        assert_eq!(restored.owner, Some(owner));
+        assert_eq!(restored.group, Some(set_group(owner, 14)));
+        assert_eq!(restored.color, 14);
         assert_eq!(restored.order, order);
         assert_eq!(restored.move_target, Some([4, 5, 6]));
     }
