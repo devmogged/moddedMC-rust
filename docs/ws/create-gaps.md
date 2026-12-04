@@ -534,13 +534,18 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   Ingredient paths now select the release's eight-frame animated connection
   texture at its two-tick frame rate only while the address, network, satisfaction
   and redstone states allow the renderer to scroll. Support links and dotted
-  display paths remain static. The generated pack contains the animated texture,
-  metadata and directional line/arrow aliases. The real-client capture below
-  still needs to run after the harness server-console fence is fixed (#1035).
+  display paths remain static. The eight explicit animated line/arrow aliases
+  now keep all directional models and the animated PNG in the generated pack.
+  Fresh/restart pulse regression with reciprocal links and an exact frozen
+  tick passes (`run/70-factory-pulse-assets-v2`, SHA-256
+  `9833F9D536F566D7A001C83785D21809222A4DEAB78E6046E9F0761244B9D687`).
+  The host still omits the block PNG's animation metadata (#1383), so
+  actual texture scrolling is not yet accepted.
   Actual client appearance, additive bulb glow and dynamic shapes remain pending.
   A fixed-camera real-client pulse capture is defined in
-  `tests/client/create-logistics-factory-pulse.txt`; it is not yet run because
-  the harness server-console fence is incompatible with current Pumpkin (#1035).
+  `tests/client/create-logistics-factory-pulse.txt`; the revised capture checks
+  reciprocal paths, both pulse colors and decay. The latest attempt was blocked
+  by the occupied graphical client slot; no client appearance pass is claimed.
   Global table and stock observation performance need improvement; no crash-atomic claim.
 - Stock identity/cache slice: canonical vanilla double-chest identity for summaries,
   request allocation, restock exclusion and observation; save-global decoded network
