@@ -90,7 +90,8 @@ def add_heraldry(resources, known):
     armor_ids.update("minecraft:" + material + "_" + piece for material in
                      ("leather", "chainmail", "copper", "iron", "golden", "diamond", "netherite")
                      for piece in ("helmet", "chestplate"))
-    armor_ids.add("minecraft:turtle_helmet")
+    # ArmorComponents.java:11-22; ArmorDecorationItem.java:86-90 (10.18).
+    armor_ids.update({"minecraft:turtle_helmet", "minecraft:elytra"})
     for name, values in (("native_decoration_items", decoration_ids), ("native_decoration_targets", armor_ids)):
         resources[f"data/magistuarmory/tags/item/{name}.json"] = {"replace": False, "values": sorted(values)}
     resources["data/epic-knights/recipe/armor_decoration_recipes.json"] = {

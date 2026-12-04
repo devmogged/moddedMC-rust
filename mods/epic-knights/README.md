@@ -203,6 +203,9 @@ coordinator owns packaging and live scenario execution.
   decorations, through the native recipe and finisher
   (ArmorComponents.java:11-22; ArmorDecorationRecipe.java:54-76;
   ArmorDecorationItem.java:86-90; WearableArmorDecorationItem.java:46-51).
+  Elytra likewise accept chest-slot decorations, retaining their damage and
+  flight equipment components (ArmorComponents.java:11-22;
+  ArmorDecorationItem.java:86-90).
   Dyeable standalone decorations expose their release default tints, and the
   first attachment adds a stock-client-visible decorated name without stacking
   the prefix on subsequent attachments. Crafting a decorated item alone
