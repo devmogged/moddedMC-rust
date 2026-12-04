@@ -1,6 +1,7 @@
 package dev.moddedmc.testkit.mixin;
 
 import dev.moddedmc.testkit.Observations;
+import dev.moddedmc.testkit.EntityPresentationProbe;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -14,6 +15,9 @@ abstract class ClientObservationMixin {
 
     @Inject(method = "renderFrame", at = @At("RETURN"))
     private void testkitFrame(boolean renderLevel, CallbackInfo ci) {
-        if (Observations.ENABLED) Observations.frame(((Minecraft)(Object)this).getWindow().handle());
+        if (Observations.ENABLED) {
+            Observations.frame(((Minecraft)(Object)this).getWindow().handle());
+            EntityPresentationProbe.frameCompleted(renderLevel);
+        }
     }
 }
