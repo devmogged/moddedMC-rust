@@ -1969,3 +1969,24 @@ Report `cache/ca-render-final/report-burner-flame-strict-v3.json`, run
 compact evidence `cache/ca-render-final/evidence/burner-flame-strict-v3/`.
 Rebased onto `4bdb21d5c` with unchanged Create/Additions, API, engine and
 burner scenario sources relative to `53d477994`. No new states.
+
+Handheld diamond grit sandpaper: `tests/client/createaddition-sandpaper.txt`
+passed 60/60 actual-client steps, with saved player inventory enabled. Early
+release returns one raw quartz without damage; full use converts it and
+advances damage from 1022 to 1023. Restart retains the damage and one
+polished quartz; the last use produces the second quartz and breaks the tool.
+All three screenshots inspected: held diamond grit and raw quartz textures,
+the first polished quartz in the hotbar, and an empty hand with two polished
+quartz after breakage. No render diagnostics. Active polishing animation and
+deployer client presentation are not proven by these still frames.
+V1 stopped at the first held-use reply deadline during an 18.5-second
+server tick stall. V2 adds an empty-hand input warm-up and explicit 60-second
+held-use deadlines without changing the inventory assertions.
+Create SHA256 `92953EC82E14EA922D62D944D864189C8A68AC15992901847DFB6CD542E5674B`,
+Additions `82B0D517637B48EA6CE4E71C144800A5432DF8DDB024D076C34AC11EAD9D9220`,
+retained compatible server `BEEBC9894B736A643E1BE718046A09F6C24EE2E390F0AE54AA22AFB31B05CC72`,
+harness `FE27026D8BF7326791C5AA9C4B0DDAE1E314DEB14D207E8E4ED207CCEE300ACF`.
+Report `cache/ca-render-final/report-sandpaper-client-v2.json`, run
+`8681b05dec4499b7a690df8efa38dd8e/run-000001a242e95fb1-e4234be0c91d419c80baf9ed8a4cd082`;
+compact evidence `cache/ca-render-final/evidence/sandpaper-client-v2/`.
+The newer shared goggles service was not part of these artifacts.
