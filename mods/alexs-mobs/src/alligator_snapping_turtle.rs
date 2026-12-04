@@ -35,6 +35,8 @@ struct State {
     chase: i32,
     last_hit: Option<i32>,
     destination: Option<[f64; 3]>,
+    #[serde(default)]
+    water_destination: Option<[f64; 3]>,
 }
 impl Default for State {
     fn default() -> Self {
@@ -53,6 +55,7 @@ impl Default for State {
             chase: 0,
             last_hit: None,
             destination: None,
+            water_destination: None,
         }
     }
 }
@@ -167,6 +170,7 @@ fn visible(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
 fn eligible(target: Entity<'_>) -> bool {
     let Ok(m) = mobs::require() else { return false };
     m.kind(target) != Some(KIND)
+        && target.flags() & entities::ENTITY_ALIVE != 0
         && target.type_id() != "minecraft:armor_stand"
         && !matches!(m.game_mode(target), Some(1 | 3))
         && target.is_attackable() == Some(true)
@@ -242,7 +246,21 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     let mut s = State::load(mob);
-    let wet = water(world, pos(v.position));
+    if mob.age() == Some(1)
+        && let Ok(g) = mob_ai::require_goal_control()
+    {
+        g.add(mob, mob_ai::native_goal_kind::LOOK_AROUND, 5, 1., "");
+    }
+    mob.set_step_height(1.);
+    let wet = mob
+        .water_contact()
+        .map_or_else(|| water(world, pos(v.position)), |(wet, _, _)| wet);
+    // The source clears the attacker during the entire chase cooldown.
+    if s.chase < 0
+        && let Some((_, stamp)) = ai.last_hurt_by(mob)
+    {
+        s.last_hit = Some(stamp);
+    }
     let hit = s.progress();
     acquire(world, mob, &mut s);
     let target = if s.chase >= 0 {
@@ -260,15 +278,26 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             let damage = if m.age(mob).is_some_and(|age| age < 0) {
                 1.
             } else {
-                4.
+                mobs::require_lifecycle()
+                    .ok()
+                    .and_then(|l| l.attribute_base(mob, "minecraft:attack_damage"))
+                    .unwrap_or(4.) as f32
             };
-            ai.attack(world, mob, id, damage);
+            es.with_entity(world, id, |e| {
+                e.hurt_by(mob.id(), "minecraft:mob_attack", damage)
+            });
         }
         if s.bite == 0 {
             s.waiting = false;
             s.chase += 1;
             s.attacking = true;
             ai.look_at(mob, at);
+            let yaw = (-(at[0] - v.position[0]).atan2(at[2] - v.position[2])).to_degrees() as f32;
+            mob.change(&abi::EntityChange {
+                mask: abi::SET_BODY_YAW,
+                body_yaw: yaw,
+                ..Default::default()
+            });
             if s.mouth > 4 && sight && distance < 2.3 {
                 s.lunge = true;
             }
@@ -283,6 +312,9 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 .unwrap_or(10.);
             if s.chase > 40 && distance > limit {
                 s.chase = -50;
+                if let Some((_, stamp)) = ai.last_hurt_by(mob) {
+                    s.last_hit = Some(stamp);
+                }
                 ai.set_target(world, mob, None);
             }
         } else {
@@ -299,15 +331,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     // shortcut: native aquatic travel is retained; approximate the source's
     // bottom-feeding drag and upward motion when blocked in water.
     if wet {
-        let motion = if m.movement_collided(mob) == Some(true) {
-            [v.motion[0], v.motion[1] + 0.72, v.motion[2]]
-        } else {
-            [
-                v.motion[0] * 0.4,
-                v.motion[1] * 0.4 - 0.08,
-                v.motion[2] * 0.4,
-            ]
-        };
+        let motion = bottom_motion(v.motion, m.movement_collided(mob) == Some(true));
         mob.change(&abi::EntityChange {
             mask: abi::SET_MOTION,
             motion,
@@ -329,6 +353,16 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         );
     }
     s.save(mob);
+}
+fn bottom_motion(motion: [f64; 3], climbing: bool) -> [f64; 3] {
+    if climbing {
+        [motion[0], motion[1] + 0.72, motion[2]]
+    } else {
+        [motion[0] * 0.4, motion[1] * 0.4 - 0.08, motion[2] * 0.4]
+    }
+}
+pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
+    State::load(mob).waiting.then_some([0.; 3])
 }
 fn destination(world: World<'_>, at: Pos, wet: bool, seek: bool) -> Option<[f64; 3]> {
     let mut found = None;
@@ -370,7 +404,8 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let mut s = State::load(mob);
-    let wet = water(world, pos(v.position));
+    let block_wet = water(world, pos(v.position));
+    let wet = mob.water_contact().map_or(block_wet, |(wet, _, _)| wet);
     match key {
         MELEE => {
             let current = target(world, mob).filter(|_| s.chase >= 0);
@@ -397,28 +432,52 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         WATER | WANDER => match phase {
             goal_phase::CAN_START => {
                 if key == WATER {
-                    if wet || !v.on_ground || (target(world, mob).is_none() && random(30) != 0) {
+                    if block_wet
+                        || !v.on_ground
+                        || (target(world, mob).is_none() && random(30) != 0)
+                    {
                         return false;
                     }
-                } else if s.waiting || random(if wet { 120 } else { 150 }) != 0 {
+                } else if s.waiting
+                    || mobs::require().is_ok_and(|m| !m.passengers(mob).is_empty())
+                    || random(if wet { 120 } else { 150 }) != 0
+                {
                     return false;
                 }
-                s.destination = destination(world, pos(v.position), wet, key == WATER);
-                s.destination.is_some() && s.save(mob)
+                let at = destination(world, pos(v.position), key != WATER && wet, key == WATER);
+                if key == WATER {
+                    s.water_destination = at;
+                } else {
+                    s.destination = at;
+                }
+                at.is_some() && s.save(mob)
             }
             goal_phase::CONTINUE => {
-                s.destination.is_some()
+                (if key == WATER {
+                    s.water_destination
+                } else {
+                    s.destination
+                })
+                .is_some()
                     && ai.navigating(mob)
-                    && if key == WATER { !wet } else { !s.waiting }
+                    && if key == WATER { !block_wet } else { !s.waiting }
             }
             goal_phase::START | goal_phase::TICK => {
-                if let Some(at) = s.destination {
+                if let Some(at) = if key == WATER {
+                    s.water_destination
+                } else {
+                    s.destination
+                } {
                     ai.walk_to(mob, at, 1.);
                 }
                 false
             }
             goal_phase::STOP => {
-                s.destination = None;
+                if key == WATER {
+                    s.water_destination = None;
+                } else {
+                    s.destination = None;
+                }
                 s.save(mob);
                 ai.stop(mob);
                 false
@@ -610,7 +669,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         KIND,
         0,
         Some(super::pack5::lifecycle_tick),
-        None,
+        Some(super::pack5::lifecycle_travel),
     )?;
     Ok(())
 }
@@ -618,6 +677,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn bottom_feeder_motion_has_drag_and_climbing_branches() {
+        assert_eq!(bottom_motion([0., 0., 0.], false), [0., -0.08, 0.]);
+        assert_eq!(bottom_motion([0.5, 0., -0.5], false), [0.2, -0.08, -0.2]);
+        assert_eq!(bottom_motion([0.5, 0., -0.5], true), [0.5, 0.72, -0.5]);
+    }
     #[test]
     fn bottom_feeder_aims_at_dry_occluding_floor_center() {
         let start = Pos { x: -3, y: 70, z: 4 };
