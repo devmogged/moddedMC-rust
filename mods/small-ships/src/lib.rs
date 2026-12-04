@@ -10,6 +10,7 @@ mod damage;
 mod dockyard;
 mod leash;
 mod name_tag;
+mod placement;
 mod rider_actions;
 mod seats;
 mod shields;
@@ -65,6 +66,9 @@ struct Interfaces {
     displays: BlockDisplays,
     item_displays: stacks::Displays,
     effects: Effects,
+    fluids: moddedmc_api::fluid_world::FluidGeometry,
+    volumes: moddedmc_api::loaded_volume::RotatedVolume,
+    contacts: moddedmc_api::loaded_volume::Contacts,
 }
 static API: OnceLock<Interfaces> = OnceLock::new();
 static KIND: OnceLock<ActorKind> = OnceLock::new();
@@ -203,6 +207,9 @@ impl Mod for SmallShips {
             displays: block_displays::require()?,
             item_displays: stacks::require_displays()?,
             effects,
+            fluids: moddedmc_api::fluid_world::require_geometry()?,
+            volumes: moddedmc_api::loaded_volume::require_rotated()?,
+            contacts: moddedmc_api::loaded_volume::require_contacts()?,
         });
         Ok(())
     }
@@ -301,37 +308,6 @@ fn cruising_swim(speed: f64, in_water: bool) -> bool {
     speed.abs() > f64::from(0.085_f32) && in_water
 }
 
-// The host's normal Item.use hit ignores fluids. Trace the current view
-// ourselves and stop at the first water cell, or the first solid obstacle.
-fn aimed_water(world: World<'_>, player: Entity<'_>) -> Option<[f64; 3]> {
-    let view = player.view()?;
-    let eye = [
-        view.position[0],
-        view.position[1] + player.eye_height()?,
-        view.position[2],
-    ];
-    let yaw = f64::from(view.yaw).to_radians();
-    let pitch = f64::from(view.pitch).to_radians();
-    let dir = [
-        -yaw.sin() * pitch.cos(),
-        -pitch.sin(),
-        yaw.cos() * pitch.cos(),
-    ];
-    for step in 1..=100 {
-        let point = std::array::from_fn(|i| eye[i] + dir[i] * (f64::from(step) * 0.05));
-        if !world.collision_shape(block_pos(point))?.is_empty() {
-            return None;
-        }
-        if water(world, point) {
-            return world
-                .raycast(eye, point, Some(player.id()))
-                .and_then(|(block, entity)| {
-                    (block.is_none() && entity.is_none()).then_some(point)
-                });
-        }
-    }
-    None
-}
 fn hull_samples(ship: &Ship, p: [f64; 3]) -> Option<[[f64; 3]; 9]> {
     let pr = profile(ship.kind)?;
     let yaw = f64::from(ship.yaw).to_radians();
@@ -450,14 +426,7 @@ fn clear_breakthrough(
 }
 
 fn clear_hull(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
-    hull_samples(ship, p).is_some_and(|samples| {
-        samples.into_iter().all(|at| {
-            water(world, [at[0], at[1] - 0.25, at[2]])
-                && world
-                    .collision_shape(block_pos(at))
-                    .is_some_and(|b| b.is_empty())
-        })
-    })
+    placement::clear(world, ship, p) == Some(true)
 }
 
 // Ship.java:913-926 resolves the turn before calculating translation.
@@ -477,16 +446,9 @@ fn resolve_turn(
     [-yaw.sin() * ship.speed, 0., yaw.cos() * ship.speed]
 }
 
-// Missing terrain data or lack of water prevents movement but is not evidence
-// of a solid impact.
+// Missing terrain data is not evidence of a solid impact.
 fn solid_hull_obstacle(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
-    hull_samples(ship, p).is_some_and(|samples| {
-        samples.into_iter().any(|at| {
-            world
-                .collision_shape(block_pos(at))
-                .is_some_and(|b| !b.is_empty())
-        })
-    })
+    placement::clear(world, ship, p) == Some(false)
 }
 
 // ShipItem.java:99-104 emits ENTITY_PLACE with the player after spawning.
@@ -525,21 +487,8 @@ fn launch(world: World<'_>, player: Entity<'_>, item: &str, point: [f64; 3]) -> 
     let Some(pr) = profile(kind) else {
         return false;
     };
-    let p = [point[0], point[1].floor() + 0.99, point[2]];
-    if !clear_hull(world, &ship, p) {
-        return false;
-    }
-    let radius = f64::from(pr.width.max(pr.length)) / 2.;
-    if !api
-        .entities
-        .entities_in(
-            world,
-            [p[0] - radius, p[1] - 0.5, p[2] - radius],
-            [p[0] + radius, p[1] + 1.5, p[2] + radius],
-            player.id(),
-        )
-        .is_empty()
-    {
+    let p = point;
+    if placement::placement_clear(world, &ship, p, player.id()) != Some(true) {
         return false;
     }
     let Ok(data) = serde_json::to_vec(&ship) else {
@@ -579,7 +528,8 @@ fn use_on_block(ctx: &mut UseOnBlock<'_>) -> UseResult {
     }
     if ctx.stack.count() > 0
         && ctx.player.is_some_and(|player| {
-            aimed_water(ctx.world, player).is_some_and(|p| launch(ctx.world, player, ctx.item, p))
+            placement::aimed(ctx.world, player)
+                .is_some_and(|p| launch(ctx.world, player, ctx.item, p))
         })
     {
         if !ctx.creative {
@@ -604,7 +554,7 @@ fn item_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     };
     let used = if kit {
         u32::from(
-            aimed_water(ctx.world, player)
+            placement::aimed(ctx.world, player)
                 .is_some_and(|point| launch(ctx.world, player, ctx.item, point)),
         )
     } else {
@@ -930,13 +880,16 @@ fn actor_event(event: Event<'_>) -> bool {
             };
             if let Some(view) = view {
                 clear_breakthrough(api, event.world, actor.entity, &ship, view.position);
-                let motion = if leashed {
+                let mut motion = if leashed {
                     motion
                 } else {
                     resolve_turn(&mut ship, view.yaw, motion, |candidate| {
                         clear_hull(event.world, candidate, view.position)
                     })
                 };
+                if let Some(vertical) = placement::vertical(event.world, &ship, view.position) {
+                    motion[1] += vertical;
+                }
                 let next = std::array::from_fn(|i| view.position[i] + motion[i]);
                 let clear = clear_hull(event.world, &ship, next);
                 if clear || (!leashed && ship.yaw != view.yaw) {
@@ -1038,7 +991,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 },
                 &ship,
                 view.position,
-                std::array::from_fn(|i| live.cargo_fills.get(i).copied().unwrap_or(0.)),
+                &live.cargo_fills,
             ) {
                 for display in live.displays.iter_mut().filter_map(Option::take) {
                     api.displays.remove(event.world, display);

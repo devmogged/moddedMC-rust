@@ -26,6 +26,13 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
 - [ ] Finish vanilla-placement and immersion parity, exact multipart movement
   and vessel-to-vessel ramming, non-player boarding/helm policy, per-rider
   yaw and floor-search dismounts. Finish fence mooring and leash recovery.
+  Kit placement now clips the five-block eye ray against actual loaded
+  fluid shapes and solid colliders, including dry sites, and rejects
+  overlapping native entity bodies. Hull translation uses a rotated solid
+  volume rather than nine water-only samples. The actor settles toward
+  the observed water surface or a solid floor with bounded vertical steps.
+  This approximates vanilla boat immersion; exact friction and multipart
+  sweeps still need work.
 - [x] Audit `ContainerShip`, dockyard recipes and preview. All hold totals,
   components, live stale-page rejection, cargo fill and drop handling are
   present. Construction/repair/upgrade quotes are advisory.
@@ -96,8 +103,7 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   30 equal pages, to fit the host transaction limit). Legacy pages migrate
   atomically, preserving slot order; a shrink waits for occupied overflow
   slots to be emptied. Stale menus reject writes after a resize. Cargo
-  speed penalty includes every page; the existing optional visual rig
-  displays at most four page fills.
+  speed penalty and optional visual rig's cargo stage include every page.
   Remaining release settings are accepted and validated. The reference
   does not read windMaxSpeedInfluence or use the legacy paddling modifier
   for propulsion; actual oar factors are hull-specific. Collision, non-player
