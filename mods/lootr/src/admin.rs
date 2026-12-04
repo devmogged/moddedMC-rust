@@ -2,8 +2,154 @@
 use super::*;
 use moddedmc_api::{
     Command, Pos,
+    abi::{BlockUpdate, UPDATE_ALL},
     inventory_menu::{Action, Managed, ManagedChange, ManagedSlots},
 };
+
+const CREATE_BASE: u64 = 100;
+
+pub(super) fn add_creation_nodes(nodes: &mut Vec<Node<'static>>) {
+    for (index, variant) in variants::VARIANTS.iter().enumerate() {
+        let parent = nodes.len() as u32;
+        let tag = CREATE_BASE + index as u64 * 2;
+        nodes.push(Node {
+            parent: None,
+            name: variant.id.trim_start_matches("lootr:"),
+            argument: Argument::Literal,
+            tag: Some(tag),
+        });
+        nodes.push(Node {
+            parent: Some(parent),
+            name: "table",
+            argument: Argument::String,
+            tag: Some(tag + 1),
+        });
+    }
+}
+
+pub(super) fn is_creation_tag(tag: u64) -> bool {
+    (CREATE_BASE..CREATE_BASE + 2 * variants::VARIANTS.len() as u64).contains(&tag)
+}
+
+fn table_id(value: &str) -> Option<String> {
+    let (namespace, path) = value.split_once(':').unwrap_or(("minecraft", value));
+    let valid =
+        |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-' | b'.');
+    if namespace.is_empty()
+        || path.is_empty()
+        || namespace.len() + path.len() >= 256
+        || !namespace.bytes().all(valid)
+        || !path.bytes().all(|b| valid(b) || b == b'/')
+    {
+        return None;
+    }
+    Some(format!("{namespace}:{path}"))
+}
+
+pub(super) fn create(tag: u64, command: &Command<'_>) -> i32 {
+    let (Some(runtime), Ok(commands), Some(player)) = (
+        RUNTIME.get().copied(),
+        commands::require(),
+        command.player.as_ref(),
+    ) else {
+        return 0;
+    };
+    let offset = tag - CREATE_BASE;
+    let Some(variant) = variants::VARIANTS.get((offset / 2) as usize).copied() else {
+        return 0;
+    };
+    if offset % 2 == 0 {
+        commands.failure(
+            command,
+            "Supply an explicit loot table; random table discovery is unavailable.",
+        );
+        return 0;
+    }
+    let Some(table) = commands
+        .string(command, "table")
+        .and_then(|value| table_id(&value))
+    else {
+        commands.failure(command, "Invalid loot table identifier.");
+        return 0;
+    };
+    let Some(world) = runtime.api.content.command_world(command) else {
+        return 0;
+    };
+    let point = player.position();
+    if ![point.x, point.y, point.z]
+        .into_iter()
+        .all(|n| n.is_finite() && n >= f64::from(i32::MIN) && n < f64::from(i32::MAX))
+    {
+        return 0;
+    }
+    let pos = Pos {
+        x: point.x.floor() as i32,
+        y: point.y.floor() as i32,
+        z: point.z.floor() as i32,
+    };
+    let Some(state) =
+        variants::creation_state(runtime.api.content, variant, point.yaw, point.pitch)
+    else {
+        return 0;
+    };
+    let Some(air) = runtime.api.content.state("minecraft:air") else {
+        return 0;
+    };
+    // Only replace air, never an existing inventory or other player's block.
+    if !world.compare_transition(
+        BlockUpdate {
+            position: pos,
+            state,
+            flags: UPDATE_ALL,
+        },
+        air,
+        None,
+    ) {
+        commands.failure(
+            command,
+            "Creation requires a loaded air block at your feet.",
+        );
+        return 0;
+    }
+    let Some(snapshot) = world.entity_snapshot(pos) else {
+        commands.failure(
+            command,
+            "Block placed but its entity is unavailable; no loot table assigned.",
+        );
+        return 0;
+    };
+    if snapshot.state != state {
+        return 0;
+    }
+    let Ok(mut fields) =
+        fastnbt::from_bytes::<std::collections::HashMap<String, fastnbt::Value>>(&snapshot.nbt)
+    else {
+        return 0;
+    };
+    let Ok(chest) = fastnbt::from_bytes::<ChestData>(&snapshot.nbt) else {
+        return 0;
+    };
+    if !chest.id.is_empty() || chest.protected() || chest.locked() {
+        return 0;
+    }
+    fields.insert("LootTable".into(), fastnbt::Value::String(table.clone()));
+    fields.insert(
+        "LootTableSeed".into(),
+        fastnbt::Value::Long(rand::random::<i64>()),
+    );
+    fields.insert(
+        "LootrId".into(),
+        fastnbt::Value::String(format!("{:032x}", rand::random::<u128>())),
+    );
+    if fastnbt::to_bytes(&fields).is_ok_and(|bytes| world.compare_entity(pos, &snapshot, &bytes)) {
+        command.reply(&format!("Created {} with loot table {table}.", variant.id));
+        1
+    } else {
+        // A failed or stale metadata edit must never delete a changed entity.
+        commands.failure(command, "Block placed but loot table assignment failed.");
+        0
+    }
+}
 
 #[derive(serde::Deserialize, serde::Serialize)]
 struct Context {
@@ -303,6 +449,22 @@ fn open(runtime: Runtime, player: Player<'_>, world: World<'_>, owner: [u8; 16])
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn creation_table_ids_are_canonical_and_bounded() {
+        assert_eq!(
+            table_id("chests/simple_dungeon").as_deref(),
+            Some("minecraft:chests/simple_dungeon")
+        );
+        assert_eq!(
+            table_id("lootr:tests/full_chest").as_deref(),
+            Some("lootr:tests/full_chest")
+        );
+        for invalid in ["", "a:", ":b", "a:b:c", "A:b", "a:b c"] {
+            assert!(table_id(invalid).is_none());
+        }
+        assert!(table_id(&"a".repeat(256)).is_none());
+    }
+
     #[test]
     fn admin_uuid_parser_rejects_invalid_or_misplaced_separators() {
         let compact = "000000000000000000000000000000ab";

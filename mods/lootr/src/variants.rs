@@ -548,6 +548,24 @@ fn lid_intersects(b: &moddedmc_api::abi::CollisionBox, axis: usize, positive: bo
     (0..3).all(|i| b.max[i] > min[i] + 1e-6 && b.min[i] < max[i] - 1e-6)
 }
 
+pub(crate) fn creation_state(
+    content: Content,
+    variant: Variant,
+    yaw: f32,
+    pitch: f32,
+) -> Option<u32> {
+    let face = if variant.barrel() || variant.shulker() {
+        barrel_face(yaw, pitch)?
+    } else {
+        FACES[crate::placement_facing(yaw)?]
+    };
+    content.state(&format!(
+        "{}[{}]",
+        variant.id,
+        variant.properties(face, false)
+    ))
+}
+
 fn barrel_face(yaw: f32, pitch: f32) -> Option<&'static str> {
     if !yaw.is_finite() || !pitch.is_finite() {
         return None;

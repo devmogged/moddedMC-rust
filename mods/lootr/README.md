@@ -679,3 +679,16 @@ model uses vanilla textures. The generic chest menu and closed collision
 shape do not reproduce the animated shulker lid or entity pushing; native
 conversion still depends on the host candidate provider. Runtime verification
 is pending.
+
+### Explicit loot container creation
+
+Operators can use `/lootr chest <table>`, `/lootr barrel <table>` and the
+equivalent literal for each supported block identity, including `shulker_box`.
+The command places the player-facing variant in loaded air at the player's
+feet and assigns a fresh identity and seed with a guarded entity edit. It
+does not replace occupied cells. If the metadata edit fails, it reports
+failure and can leave an empty block rather than overwriting a concurrent
+change. Table existence is resolved at first open, as with explicit NBT;
+the host does not expose the table registry or suggestions for random
+selection. The no-argument form asks for an explicit table. Console creation
+and relative command-source position are not supported by the command ABI.

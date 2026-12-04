@@ -95,6 +95,7 @@ impl Mod for Lootr {
         content.require_extension(WorldExtension::ChestObstruction)?;
         content.require_extension(WorldExtension::CollisionShape)?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
+        content.require_extension(WorldExtension::CompareTransition)?;
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::StructureBounds)?;
         content.require_block_material()?;
@@ -171,115 +172,111 @@ impl Mod for Lootr {
             policy.blast_resistance,
         )?;
         api.content.on_tick(registry, lifecycle_tick)?;
+        let mut command_nodes = vec![
+            Node {
+                parent: None,
+                name: "id",
+                argument: Argument::Literal,
+                tag: Some(1),
+            },
+            Node {
+                parent: None,
+                name: "clear",
+                argument: Argument::Literal,
+                tag: Some(2),
+            },
+            Node {
+                parent: None,
+                name: "refresh",
+                argument: Argument::Literal,
+                tag: Some(3),
+            },
+            Node {
+                parent: None,
+                name: "decay",
+                argument: Argument::Literal,
+                tag: Some(4),
+            },
+            Node {
+                parent: None,
+                name: "cclear",
+                argument: Argument::Literal,
+                tag: None,
+            },
+            Node {
+                parent: Some(4),
+                name: "entities",
+                argument: Argument::Entities,
+                tag: Some(5),
+            },
+            Node {
+                parent: Some(1),
+                name: "profile",
+                argument: Argument::String,
+                tag: Some(6),
+            },
+            Node {
+                parent: None,
+                name: "openers",
+                argument: Argument::Literal,
+                tag: None,
+            },
+            Node {
+                parent: Some(7),
+                name: "x",
+                argument: Argument::Integer {
+                    min: i32::MIN,
+                    max: i32::MAX,
+                },
+                tag: None,
+            },
+            Node {
+                parent: Some(8),
+                name: "y",
+                argument: Argument::Integer {
+                    min: i32::MIN,
+                    max: i32::MAX,
+                },
+                tag: None,
+            },
+            Node {
+                parent: Some(9),
+                name: "z",
+                argument: Argument::Integer {
+                    min: i32::MIN,
+                    max: i32::MAX,
+                },
+                tag: Some(7),
+            },
+            Node {
+                parent: None,
+                name: "open_as",
+                argument: Argument::Literal,
+                tag: Some(8),
+            },
+            Node {
+                parent: Some(11),
+                name: "player",
+                argument: Argument::String,
+                tag: Some(9),
+            },
+            Node {
+                parent: None,
+                name: "open_as_uuid",
+                argument: Argument::Literal,
+                tag: Some(10),
+            },
+            Node {
+                parent: Some(13),
+                name: "uuid",
+                argument: Argument::String,
+                tag: Some(11),
+            },
+        ];
+        admin::add_creation_nodes(&mut command_nodes);
         commands::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
-            .add(
-                registry,
-                "lootr",
-                "Lootr administration",
-                2,
-                &[
-                    Node {
-                        parent: None,
-                        name: "id",
-                        argument: Argument::Literal,
-                        tag: Some(1),
-                    },
-                    Node {
-                        parent: None,
-                        name: "clear",
-                        argument: Argument::Literal,
-                        tag: Some(2),
-                    },
-                    Node {
-                        parent: None,
-                        name: "refresh",
-                        argument: Argument::Literal,
-                        tag: Some(3),
-                    },
-                    Node {
-                        parent: None,
-                        name: "decay",
-                        argument: Argument::Literal,
-                        tag: Some(4),
-                    },
-                    Node {
-                        parent: None,
-                        name: "cclear",
-                        argument: Argument::Literal,
-                        tag: None,
-                    },
-                    Node {
-                        parent: Some(4),
-                        name: "entities",
-                        argument: Argument::Entities,
-                        tag: Some(5),
-                    },
-                    Node {
-                        parent: Some(1),
-                        name: "profile",
-                        argument: Argument::String,
-                        tag: Some(6),
-                    },
-                    Node {
-                        parent: None,
-                        name: "openers",
-                        argument: Argument::Literal,
-                        tag: None,
-                    },
-                    Node {
-                        parent: Some(7),
-                        name: "x",
-                        argument: Argument::Integer {
-                            min: i32::MIN,
-                            max: i32::MAX,
-                        },
-                        tag: None,
-                    },
-                    Node {
-                        parent: Some(8),
-                        name: "y",
-                        argument: Argument::Integer {
-                            min: i32::MIN,
-                            max: i32::MAX,
-                        },
-                        tag: None,
-                    },
-                    Node {
-                        parent: Some(9),
-                        name: "z",
-                        argument: Argument::Integer {
-                            min: i32::MIN,
-                            max: i32::MAX,
-                        },
-                        tag: Some(7),
-                    },
-                    Node {
-                        parent: None,
-                        name: "open_as",
-                        argument: Argument::Literal,
-                        tag: Some(8),
-                    },
-                    Node {
-                        parent: Some(11),
-                        name: "player",
-                        argument: Argument::String,
-                        tag: Some(9),
-                    },
-                    Node {
-                        parent: None,
-                        name: "open_as_uuid",
-                        argument: Argument::Literal,
-                        tag: Some(10),
-                    },
-                    Node {
-                        parent: Some(13),
-                        name: "uuid",
-                        argument: Argument::String,
-                        tag: Some(11),
-                    },
-                ],
-            )?;
+            .add(registry, "lootr", "Lootr administration", 2, &command_nodes)?;
         api.interaction.on_use_block(registry, used)?;
         api.interaction
             .on_player_block_permission(registry, block_permission)?;
@@ -301,6 +298,9 @@ impl Mod for Lootr {
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if admin::is_creation_tag(tag) {
+            return admin::create(tag, &command);
+        }
         if (7..=11).contains(&tag) {
             return admin::command(tag, &command);
         }
