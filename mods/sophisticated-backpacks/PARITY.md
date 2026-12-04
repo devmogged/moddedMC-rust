@@ -69,6 +69,14 @@ memory slots, then ordinary empty slots (Core InventoryHandler.java:338–400).
 This preserves remembered placement even when slot-overflow voiding consumes
 the remaining items after the first stack (Core VoidUpgradeWrapper.java:63–69).
 
+Advanced refill block-pick pulls up to one native stack across the ordered
+Inception inventories, including matching infinity seeds without consuming
+them. The displaced hotbar stack may be stashed across the same inventories;
+if that fails, partial stashes are discarded before trying player inventory.
+Both the extraction and displacement commit together (Backpacks
+RefillUpgradeWrapper.java:162–188; InceptionInventoryHandler.java:45–63,
+108–133). Live verification remains.
+
 Runtime evidence: the existing eight scenarios plus upgrade-recipes are
 coordinator-run; the prior tier scenario failed and the merged namespace
 repair has not yet been exercised on a live server. The acceptance cases above
