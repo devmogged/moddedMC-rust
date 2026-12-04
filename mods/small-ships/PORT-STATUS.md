@@ -727,3 +727,15 @@ cargo as the existing wreck cannon path. Disabled or unavailable gamerules
 produce no cargo drops; ordinary unload never queries the rule or drops
 items. Regression coverage checks the removal and unload decisions;
 CI and live verification remain pending.
+
+### Cannon muzzle trail
+
+`AbstractCannonBall.java:44,54,180-196,363-411` delays the ship-fired
+trail by two projectile ticks, interpolates six points per movement,
+adds the dense poof/flame plume on counters two and three, and stops
+after counter seven. Controlled rounds now emit those batches along
+unobstructed movement, using the release ball width
+(`ModEntityTypesImpl.java:46-50`) for flame spread. Batched velocities
+approximate the original client-local particle motion; impact effects
+remain separate. Regression coverage checks timing, counts and spacing;
+CI and real-client verification remain pending.
