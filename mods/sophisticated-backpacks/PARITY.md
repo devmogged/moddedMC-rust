@@ -157,6 +157,17 @@ in the stock menu, with input and fuel groups distinguished by their empty
 markers. Crowded layouts widen or use a dense arrangement to avoid covering
 the three cooking slots and the bottom control row.
 
+Alchemy and advanced alchemy accept alchemy.json with `filterSlots`
+(default 4) and `advancedFilterSlots` (default 8), each in 1–20
+(Backpacks Config.java:197–198; Core AlchemyUpgradeConfig.java:10).
+Both tiers now select only configured potion filters and their per-filter
+conditions, replacing the basic tier's automatic unfiltered selection.
+The stock menu pages eight filters at a time, retaining separate condition
+and health threshold controls and the advanced matching options. Capacity
+changes preserve the active prefix of potion templates and rules. Native
+finish-use effects, nonstandard consumables, splash potions and placed/linked
+menu routing remain dependent on host support.
+
 Runtime evidence: the existing eight scenarios plus upgrade-recipes are
 coordinator-run; the prior tier scenario failed and the merged namespace
 repair has not yet been exercised on a live server. The acceptance cases above

@@ -62,6 +62,23 @@ static COMPACTING_CONFIG: OnceLock<FilterSlotConfig> = OnceLock::new();
 static VOID_CONFIG: OnceLock<VoidConfig> = OnceLock::new();
 static REFILL_CONFIG: OnceLock<RefillConfig> = OnceLock::new();
 static TOOL_SWAPPER_CONFIG: OnceLock<ToolSwapperConfig> = OnceLock::new();
+static ALCHEMY_CONFIG: OnceLock<AlchemyConfig> = OnceLock::new();
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct AlchemyConfig {
+    filter_slots: usize,
+    advanced_filter_slots: usize,
+}
+
+impl Default for AlchemyConfig {
+    fn default() -> Self {
+        Self {
+            filter_slots: 4,
+            advanced_filter_slots: 8,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -151,6 +168,11 @@ pub(super) fn configure() {
     TOOL_SWAPPER_CONFIG.get_or_init(|| {
         load_config("tool_swapper.json", |c: &ToolSwapperConfig| {
             (1..=20).contains(&c.filter_slots) && (1..=6).contains(&c.slots_in_row)
+        })
+    });
+    ALCHEMY_CONFIG.get_or_init(|| {
+        load_config("alchemy.json", |c: &AlchemyConfig| {
+            (1..=20).contains(&c.filter_slots) && (1..=20).contains(&c.advanced_filter_slots)
         })
     });
 }
@@ -308,7 +330,7 @@ pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
         "void_upgrade" => Kind::Void,
         "feeding_upgrade" => Kind::Feeding,
         "tool_swapper_upgrade" if advanced => Kind::ToolSwapper,
-        "alchemy_upgrade" if advanced => Kind::Alchemy,
+        "alchemy_upgrade" => Kind::Alchemy,
         _ => return None,
     };
     let slots = match (kind, advanced) {
@@ -358,7 +380,14 @@ pub(super) fn kind(raw: &[u8]) -> Option<(Kind, bool, usize)> {
                 .unwrap_or_default()
                 .filter_slots
         }
-        (Kind::Alchemy, _) => 8,
+        (Kind::Alchemy, _) => {
+            let config = ALCHEMY_CONFIG.get().copied().unwrap_or_default();
+            if advanced {
+                config.advanced_filter_slots
+            } else {
+                config.filter_slots
+            }
+        }
     };
     Some((kind, advanced, slots))
 }
@@ -408,7 +437,7 @@ pub(super) fn menu_slot(
     target: bool,
 ) -> usize {
     if kind == Kind::Alchemy {
-        return index;
+        return index % super::alchemy::PAGE_SLOTS;
     }
     layout_slot(
         count,
@@ -463,7 +492,12 @@ impl Filter {
         Self::read_with_slots(raw, kind, advanced, slots)
     }
 
-    fn read_with_slots(raw: &[u8], kind: Kind, advanced: bool, slots: usize) -> Option<Self> {
+    pub(super) fn read_with_slots(
+        raw: &[u8],
+        kind: Kind,
+        advanced: bool,
+        slots: usize,
+    ) -> Option<Self> {
         let mut settings = match custom_data(raw).and_then(|mut data| data.remove(KEY)) {
             Some(Value::ByteArray(bytes)) => {
                 let bytes: Vec<u8> = bytes.iter().map(|b| *b as u8).collect();
@@ -495,26 +529,9 @@ impl Filter {
         };
         // Configurable filters may have been saved with a larger slot count.
         // Retain the active prefix; excess ghost templates are not physical items.
-        let saved_limit = if matches!(
-            kind,
-            Kind::Io
-                | Kind::Pickup
-                | Kind::Feeding
-                | Kind::Magnet
-                | Kind::Deposit
-                | Kind::Restock
-                | Kind::Compacting
-                | Kind::Void
-                | Kind::Refill
-                | Kind::ToolSwapper
-        ) {
-            20
-        } else {
-            slots
-        };
-        if settings.templates.len() > saved_limit
+        if settings.templates.len() > 20
             || kind == Kind::Alchemy && !settings.alchemy.valid()
-            || settings.targets.len() > saved_limit
+            || settings.targets.len() > 20
             || settings.targets.iter().any(|&t| t > 11)
             || settings
                 .templates
@@ -528,6 +545,12 @@ impl Filter {
         // replacing existing templates.
         settings.templates.resize(slots, None);
         settings.targets.resize(slots, 0);
+        if kind == Kind::Alchemy {
+            settings.alchemy.resize(slots);
+            if !advanced {
+                settings.alchemy.reset_advanced();
+            }
+        }
         if !advanced {
             settings.primary = Primary::Item;
             settings.durability = false;

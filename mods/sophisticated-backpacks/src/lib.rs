@@ -991,6 +991,7 @@ impl Context {
         (FILTER_PAGE..FILTER_PAGE + 7)
             .contains(&self.page)
             .then(|| usize::from(self.page - FILTER_PAGE))
+            .or_else(|| alchemy::extra_filter_slot(self.page))
     }
     fn settings_page(self) -> Option<(bool, u8)> {
         if (MEMORY_PAGE..MEMORY_PAGE + 3).contains(&self.page) {
@@ -2636,7 +2637,8 @@ fn open(
     let pump_slot = pump::index(page);
     let filter_slot = (FILTER_PAGE..FILTER_PAGE + 7)
         .contains(&page)
-        .then(|| usize::from(page - FILTER_PAGE));
+        .then(|| usize::from(page - FILTER_PAGE))
+        .or_else(|| alchemy::extra_filter_slot(page));
     let storage_page = if selector {
         page - SELECTOR
     } else if page == processing::PAGE || choice_page {
@@ -2836,6 +2838,12 @@ fn open(
         let Some(kind) = filters::kind(raw) else {
             return false;
         };
+        if alchemy::page_start(page) > 0
+            && (kind.0 != filters::Kind::Alchemy
+                || alchemy::page_start(page) >= settings.templates.len())
+        {
+            return false;
+        }
         Some((raw, settings, kind))
     } else {
         None
@@ -2885,6 +2893,12 @@ fn open(
         }
     } else if let Some((_, settings, (kind, advanced, _))) = &filter {
         for (index, template) in settings.templates.iter().enumerate() {
+            if *kind == filters::Kind::Alchemy {
+                let start = alchemy::page_start(page);
+                if !(start..start + alchemy::PAGE_SLOTS).contains(&index) {
+                    continue;
+                }
+            }
             let slot = filters::menu_slot(*kind, *advanced, settings.templates.len(), index, false);
             stacks[slot] = template
                 .clone()
@@ -3390,8 +3404,13 @@ fn open(
             stacks[usize::from(slot)] = processing::icon(item, label);
         }
     }
-    if let Some((_, settings, (filters::Kind::Alchemy, _, _))) = &filter {
-        for (slot, tag, item, label) in alchemy::controls(settings, ctx.placed.is_some()) {
+    if let Some((_, settings, (filters::Kind::Alchemy, advanced, _))) = &filter {
+        for (slot, tag, item, label) in alchemy::controls(
+            settings,
+            ctx.placed.is_some(),
+            *advanced,
+            alchemy::page_start(page),
+        ) {
             controls.push(Control { slot, tag });
             stacks[usize::from(slot)] = processing::icon(item, &label);
         }
@@ -3610,8 +3629,13 @@ fn open(
             stacks[usize::from(slot)] = linked::control_icon(icon, &name);
         }
     }
-    let title = if let Some((_, _, (filters::Kind::Alchemy, _, _))) = &filter {
-        "Advanced Alchemy - potion filters".to_owned()
+    let title = if let Some((_, settings, (filters::Kind::Alchemy, advanced, _))) = &filter {
+        format!(
+            "{}Alchemy - potion filters ({}/{})",
+            if *advanced { "Advanced " } else { "" },
+            alchemy::page_start(page) / alchemy::PAGE_SLOTS + 1,
+            settings.templates.len().div_ceil(alchemy::PAGE_SLOTS)
+        )
     } else if let Some((raw, settings, _)) = &filter {
         format!(
             "{}: {} / {:?}",
@@ -4092,6 +4116,23 @@ fn action(event: Action<'_>) {
                     destination: Destination::Page(UPGRADES),
                 },
             );
+        } else if matches!(event.tag, alchemy::PREVIOUS | alchemy::NEXT) {
+            let start = alchemy::page_start(ctx.page);
+            let next = if event.tag == alchemy::PREVIOUS {
+                start.checked_sub(alchemy::PAGE_SLOTS)
+            } else {
+                Some(start + alchemy::PAGE_SLOTS).filter(|start| *start < 20)
+            };
+            if let Some(next) = next {
+                queue(
+                    event.world,
+                    ctx.owner,
+                    OpenRequest::From {
+                        context: ctx,
+                        destination: Destination::Page(alchemy::filter_page(slot, next)),
+                    },
+                );
+            }
         } else {
             edit_filter(&event, ctx, slot);
         }
@@ -4515,7 +4556,7 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
     use filters::{Direction, Kind, Primary};
     match event.tag {
         tag if kind == Kind::Alchemy => {
-            let changed = if (GHOST..GHOST + 16).contains(&tag) {
+            let changed = if (GHOST..FILTER_MODE).contains(&tag) {
                 cursor.as_deref().is_some_and(|cursor| {
                     alchemy::set_template(&mut filter, (tag - GHOST) as usize, cursor, |one| {
                         moddedmc_api::stacks::require_inspection()
@@ -4524,7 +4565,7 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
                     })
                 })
             } else {
-                alchemy::edit(&mut filter, tag, ctx.placed.is_some())
+                alchemy::edit(&mut filter, tag, ctx.placed.is_some(), advanced)
             };
             if !changed {
                 return;
