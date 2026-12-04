@@ -334,6 +334,19 @@ fn on_actor(event: Event<'_>) -> bool {
             match actor_data {
                 Some(ActorData::Machine(machine)) if machine.health > 0.0 && machine.validate() => {
                     if let Some(player) = event.player {
+                        if player
+                            .with_entity_context(|_, rider| {
+                                runtime.apis.mobs.player_input(rider).unwrap_or(0)
+                                    & PLAYER_INPUT_SNEAK
+                                    != 0
+                            })
+                            .unwrap_or(false)
+                        {
+                            player.action_bar(
+                                "Weapon inventory screen is unavailable on this client.",
+                            );
+                            return true;
+                        }
                         let mounted = runtime.apis.mobs.passengers(event.actor.entity).is_empty()
                             && player
                                 .with_entity_context(|_, rider| {
@@ -757,11 +770,27 @@ fn on_actor(event: Event<'_>) -> bool {
                         motion,
                     );
                     if cart.kind == CartKind::SmallHorse {
+                        let gallop = event.actor.entity.view().is_some_and(|view| view.on_ground)
+                            && event
+                                .actor
+                                .entity
+                                .age()
+                                .is_some_and(|age| horse_gallop_due(cart.speed, age));
                         for id in runtime.apis.mobs.passengers(event.actor.entity) {
                             if event.actor.passenger_seat(id) == Some(1) {
                                 runtime.apis.entities.with_entity(event.world, id, |horse| {
                                     if is_horse_type(horse.type_id()) {
                                         vehicle_interactions::orient_horse(horse, &cart);
+                                        if gallop && let Some(view) = horse.view() {
+                                            let _ = runtime.apis.effects.play_sound(
+                                                event.world,
+                                                view.position,
+                                                "minecraft:entity.horse.gallop",
+                                                moddedmc_api::abi::SOUND_NEUTRAL,
+                                                0.4,
+                                                rand::random_range(0.85..1.15),
+                                            );
+                                        }
                                     }
                                 });
                             }
@@ -1079,6 +1108,11 @@ fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
 
 fn squared_distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
+}
+
+fn horse_gallop_due(speed: f32, age: i32) -> bool {
+    let speed = speed.abs();
+    speed > 0.005 && (age as u32).is_multiple_of(((22.0 - speed * 80.0) as u32).max(8))
 }
 
 fn play_sound(runtime: Runtime, world: World<'_>, position: [f64; 3], sound: &str, volume: f32) {
@@ -2284,6 +2318,16 @@ moddedmc_api::export_mod!(SiegeWeapons);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn horse_gallop_tracks_speed_and_tick_cadence() {
+        assert!(!horse_gallop_due(0.005, 22));
+        assert!(horse_gallop_due(0.01, 21));
+        assert!(!horse_gallop_due(0.01, 20));
+        assert!(horse_gallop_due(0.3, 8));
+        assert!(horse_gallop_due(-0.3, 16));
+        assert!(!horse_gallop_due(0.3, 9));
+    }
 
     #[test]
     fn catapult_impact_sound_matches_each_release_projectile() {
