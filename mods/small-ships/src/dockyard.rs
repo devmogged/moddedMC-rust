@@ -343,6 +343,12 @@ fn upgrade_costs(kind: usize, modifier: f64) -> Option<[u32; 3]> {
     .map(|costs| costs.map(|base| ((f64::from(base) * (modifier / 100.)).round() as u32).max(1)))
 }
 
+// ShipUpgrade.java:23,35,47,106-118: installation times in ticks, rounded
+// after applying the configured percentage. Zero-time installation is valid.
+fn upgrade_times(modifier: f64) -> [u32; 3] {
+    [900, 600, 600].map(|ticks| (f64::from(ticks) * (modifier / 100.)).round() as u32)
+}
+
 fn hull_repair(health: f32, max: f32) -> Option<(u32, u32, u32)> {
     if !health.is_finite() || !max.is_finite() || max <= 0. || health <= 0. || health >= max {
         return None;
@@ -391,7 +397,9 @@ fn preview(ship: &Candidate) -> String {
     if let Some([iron, cotton, copper]) =
         upgrade_costs(ship.kind, crate::config::get().ship_upgrade_cost_modifier)
     {
-        body.push_str(&format!("\nUpgrade quotes (not affordability; default times and effects): iron scantlings x{iron} (45s, +100% hull HP), cotton sails x{cotton} (30s, +10% speed), copper plating x{copper} (30s, +20% turning)."));
+        let [iron_ticks, cotton_ticks, copper_ticks] =
+            upgrade_times(crate::config::get().ship_upgrade_time_modifier);
+        body.push_str(&format!("\nUpgrade quotes (not affordability; default effects): iron scantlings x{iron} ({iron_ticks} ticks, +100% hull HP), cotton sails x{cotton} ({cotton_ticks} ticks, +10% speed), copper plating x{copper} ({copper_ticks} ticks, +20% turning)."));
     }
     if let Some(pr) = profile(ship.kind) {
         body.push_str(&format!("\nHull HP: {}/{}.", ship.health, pr.health));
@@ -801,6 +809,19 @@ mod tests {
         );
         assert_eq!(upgrade_costs(6, 1.), Some([1, 1, 1]));
         assert_eq!(upgrade_costs(6, 1000.), Some([160, 80, 120]));
+    }
+
+    #[test]
+    fn configured_upgrade_times_round_to_ticks_and_allow_zero() {
+        let config: crate::config::Config =
+            serde_json::from_str(r#"{"shipUpgradeTimeModifier":12.5}"#).unwrap();
+        assert_eq!(
+            upgrade_times(config.ship_upgrade_time_modifier),
+            [113, 75, 75]
+        );
+        assert_eq!(upgrade_times(0.), [0, 0, 0]);
+        assert_eq!(upgrade_times(100.), [900, 600, 600]);
+        assert_eq!(upgrade_times(1000.), [9000, 6000, 6000]);
     }
 
     #[test]
