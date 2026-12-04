@@ -323,30 +323,41 @@ pub(crate) fn wear_armor(
     _health_damage: f32,
     _absorbed_damage: f32,
 ) {
-    let (Some(tags), Some(stacks), Some(mut state)) = (TAGS.get(), STACKS.get(), ai::state(mob))
-    else {
+    let Some(mut state) = ai::state(mob) else {
         return;
     };
-    if amount <= 0. || tags.contains("damage_type", "minecraft:bypasses_armor", damage_type) {
+    if amount <= 0. {
         return;
     }
-    let mut changed = false;
-    for (index, tag) in ["foot_armor", "leg_armor", "chest_armor", "head_armor"]
-        .into_iter()
-        .enumerate()
+    // AbstractRecruitEntity.java:1364-1372: morale loss is independent of armor.
+    // The accepted-damage callback excludes refused hits.
+    let morale_changed = state.record_hurt();
+    let mut armor_changed = false;
+    if let (Some(tags), Some(stacks)) = (TAGS.get(), STACKS.get())
+        && !tags.contains("damage_type", "minecraft:bypasses_armor", damage_type)
     {
-        let slot = &mut state.equipment[index + 2];
-        if !slot
-            .as_deref()
-            .and_then(item_id)
-            .is_some_and(|id| tags.contains("item", &format!("minecraft:{tag}"), &id))
+        for (index, tag) in ["foot_armor", "leg_armor", "chest_armor", "head_armor"]
+            .into_iter()
+            .enumerate()
         {
-            continue;
+            let slot = &mut state.equipment[index + 2];
+            if !slot
+                .as_deref()
+                .and_then(item_id)
+                .is_some_and(|id| tags.contains("item", &format!("minecraft:{tag}"), &id))
+            {
+                continue;
+            }
+            armor_changed |= wear_slot(slot, |bytes| stacks.damage(bytes, 1)).unwrap_or(false);
         }
-        changed |= wear_slot(slot, |bytes| stacks.damage(bytes, 1)).unwrap_or(false);
     }
-    if changed && write_state(mob, &state) {
-        let _ = sync_equipment_attributes(mob, &state);
+    if (morale_changed || armor_changed) && write_state(mob, &state) {
+        if armor_changed {
+            let _ = sync_equipment_attributes(mob, &state);
+        }
+        if morale_changed {
+            ai::apply_morale_effects(mob, &state);
+        }
     }
 }
 

@@ -593,6 +593,15 @@ impl Recruit {
         leveled
     }
 
+    /// AbstractRecruitEntity.java:1364-1372: being hurt costs a quarter morale point.
+    pub(crate) fn record_hurt(&mut self) -> bool {
+        if self.morale == 0 && self.morale_quarters == 0 {
+            return false;
+        }
+        self.adjust_morale(-1);
+        true
+    }
+
     /// AbstractRecruitEntity.java:891-903,1626-1640: reset XP (including
     /// overflow), cap the level, and reward every completed XP threshold.
     fn gain_xp(&mut self, amount: u32, threshold: u32) -> bool {
@@ -1171,6 +1180,20 @@ mod tests {
         unit.xp = 249;
         assert!(unit.reward_melee_attempt());
         assert_eq!(unit.level_bonuses(), (38., damage, knockback, speed));
+    }
+
+    #[test]
+    fn hurt_morale_decrements_by_quarters_and_survives_reload() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        unit.morale = 20;
+        assert!(unit.record_hurt());
+        unit = Recruit::decode(&unit.encode()).unwrap();
+        assert_eq!((unit.morale, unit.morale_quarters), (19, 3));
+        unit.morale = 0;
+        unit.morale_quarters = 1;
+        assert!(unit.record_hurt());
+        assert!(!unit.record_hurt());
+        assert_eq!((unit.morale, unit.morale_quarters), (0, 0));
     }
 
     #[test]

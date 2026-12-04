@@ -274,7 +274,10 @@ Do not report any tests run until their actual output is inspected.
   false skips both periodic updates and their morale effects, but leaves
   passive regeneration, direct feeding and combat changes intact
   (RecruitsServerConfig.java:331–339; RecruitEatGoal.java:23–35).
-  Morale changes during
+  Positive accepted hits reduce morale by 0.25 even if armor is absent or
+  bypassed (AbstractRecruitEntity.java:1364–1372, upstream d9df864d).
+  Refused hits are excluded by the existing host callback, whereas the source
+  reduces morale before delegating damage to vanilla. Morale changes during
   combat, feeding, manual payment and the periodic owned-unit update apply
   the source's 200-tick native weakness, slowness, nausea, strength and
   resistance bands (AbstractRecruitEntity.java:840–843,1534–1560), without
