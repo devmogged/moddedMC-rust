@@ -1,5 +1,9 @@
 //! Persistent, paged ship holds using the host's managed inventory transactions.
-use crate::{API, LIVE, ammo::AmmoStock, ship::TYPES};
+use crate::{
+    API, LIVE,
+    ammo::AmmoStock,
+    ship::{Ship, TYPES},
+};
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Menu, MenuButton, Player, RegistrationError, Registry,
@@ -191,6 +195,34 @@ fn nearby(player: Entity<'_>, ship: Entity<'_>) -> bool {
     })
 }
 
+// Fabric ContainerUtilityImpl.java:34-36 uses the ship's name for the menu.
+fn hold_title(kind: usize, name: Option<&str>, page: Option<(usize, usize)>) -> String {
+    let suffix = page.map_or_else(String::new, |(page, pages)| {
+        format!(" ({}/{pages})", page + 1)
+    });
+    if let Some(name) = name {
+        let title = format!("{name} hold{suffix}");
+        // The stock managed menu accepts at most 256 UTF-8 bytes.
+        if title.len() <= 256 {
+            return title;
+        }
+    }
+    let mut name = TYPES[kind].to_owned();
+    name[..1].make_ascii_uppercase();
+    format!("{name} hold{suffix}")
+}
+
+fn hold_name(ship: Entity<'_>, kind: usize) -> Option<String> {
+    let state: Ship = serde_json::from_slice(&API.get()?.actors.data(ship)?).ok()?;
+    if state.kind != kind || !state.valid() {
+        return None;
+    }
+    let name = crate::name_tag::published_name(&state)?;
+    moddedmc_api::text_localization::require()
+        .ok()?
+        .resolve(&name)
+}
+
 fn open(
     player: &Player<'_>,
     world: World<'_>,
@@ -214,19 +246,42 @@ fn open(
         };
         count
     ];
-    menus.open(
-        player,
-        *menu,
-        inventory(ship.id(), page),
-        &format!("{} hold ({}/{})", TYPES[kind], page + 1, pages),
-        ManagedSlots {
-            world,
-            access: &access,
-            controls: &[],
-            context: &ctx,
+    notify_open(
+        menus.open(
+            player,
+            *menu,
+            inventory(ship.id(), page),
+            &hold_title(kind, hold_name(ship, kind).as_deref(), Some((page, pages))),
+            ManagedSlots {
+                world,
+                access: &access,
+                controls: &[],
+                context: &ctx,
+            },
+            || Hold::load(ship, page, count)?.encode_slots(),
+        ),
+        || {
+            // ContainerShip.java:138-142 emits CONTAINER_OPEN at the hull,
+            // attributed to the player who opened its inventory.
+            if let (Some(api), Some(view)) = (API.get(), ship.view()) {
+                player.with_entity_context(|world, rider| {
+                    api.effects.emit_game_event(
+                        world,
+                        "minecraft:container_open",
+                        view.position,
+                        Some(rider.id()),
+                    );
+                });
+            }
         },
-        || Hold::load(ship, page, count)?.encode_slots(),
     )
+}
+
+fn notify_open(opened: bool, notify: impl FnOnce()) -> bool {
+    if opened {
+        notify();
+    }
+    opened
 }
 
 pub fn choose(
@@ -250,7 +305,7 @@ pub fn choose(
         .map(|byte| format!("{byte:02x}"))
         .collect::<String>();
     player.show_menu(&Menu {
-        title: format!("{} hold", TYPES[kind]),
+        title: hold_title(kind, hold_name(ship, kind).as_deref(), None),
         body: "Choose a cargo page".into(),
         buttons: (0..pages)
             .map(|page| MenuButton {
@@ -454,6 +509,26 @@ pub fn drop_cannons(world: World<'_>, position: [f64; 3], count: u8) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cargo_titles_preserve_ship_names_and_page_numbers() {
+        assert_eq!(hold_title(0, Some("Dawn"), None), "Dawn hold");
+        assert_eq!(hold_title(0, Some("Dawn"), Some((1, 2))), "Dawn hold (2/2)");
+        assert_eq!(hold_title(0, None, Some((0, 2))), "Cog hold (1/2)");
+        assert_eq!(
+            hold_title(0, Some(&"é".repeat(128)), Some((0, 2))),
+            "Cog hold (1/2)"
+        );
+    }
+
+    #[test]
+    fn cargo_open_event_requires_a_successful_inventory_open() {
+        let mut events = 0;
+        assert!(!notify_open(false, || events += 1));
+        assert_eq!(events, 0);
+        assert!(notify_open(true, || events += 1));
+        assert_eq!(events, 1);
+    }
+
     #[test]
     fn cargo_fill_truncates_once_across_the_whole_hold() {
         assert_eq!(fill_fraction(0, [0.019, 0.021, 0., 0.]), 0.02);

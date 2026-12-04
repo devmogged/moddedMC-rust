@@ -165,10 +165,11 @@ impl Ammo {
             .collect()
     }
 
-    /// The release discards grape pellets after counter > 40; solid and chain
-    /// shot survive much longer. Count completed moves, not the initial counter.
-    pub fn expired(self, completed_moves: u16) -> bool {
-        completed_moves >= if self == Self::Grape { 42 } else { 202 }
+    /// AbstractCannonBall.java:185-195: grape expires anywhere once its
+    /// counter exceeds 40; the over-200 limit applies only while in water.
+    /// Count completed moves, not the initial counter.
+    pub fn expired(self, completed_moves: u16, in_water: bool) -> bool {
+        (self == Self::Grape && completed_moves >= 42) || (in_water && completed_moves >= 202)
     }
 }
 
@@ -209,6 +210,22 @@ impl Charge {
             bytes[index * 4..index * 4 + 4].copy_from_slice(&word.to_be_bytes());
         }
         bytes
+    }
+
+    // ShipCannon.java:68-79; Cannon.java:133-148: orientation is refreshed
+    // before the fuse fires. Keep the committed side and saved fallback.
+    pub(crate) fn discharge_aim(
+        &self,
+        hull_yaw: f64,
+        mount: u8,
+        look: Option<(f64, f64)>,
+    ) -> (f64, f64) {
+        match look {
+            Some((yaw, pitch)) if yaw.is_finite() && pitch.is_finite() => {
+                station_aim(hull_yaw, yaw, pitch, mount.is_multiple_of(2))
+            }
+            _ => (self.yaw_offset, self.pitch),
+        }
     }
 }
 
@@ -440,6 +457,28 @@ mod tests {
     use rand::{SeedableRng, rngs::StdRng};
 
     #[test]
+    fn fuse_uses_current_aim_without_switching_the_committed_mount() {
+        let charge = Charge {
+            ammo: Ammo::Ball.code(),
+            owner: [1, 2, 3, 4],
+            due: 110,
+            yaw_offset: 2.,
+            pitch: -3.,
+        };
+        let (yaw, pitch) = charge.discharge_aim(0., 0, Some((98., -20.)));
+        assert!((yaw - 8.).abs() < 1e-9);
+        assert!((pitch + 20.).abs() < 1e-9);
+        let (yaw, pitch) = charge.discharge_aim(0., 0, Some((-85., -45.)));
+        assert!((yaw + 10.).abs() < 1e-9);
+        assert!((pitch + 30.).abs() < 1e-9);
+        for look in [None, Some((f64::NAN, 0.))] {
+            let (yaw, pitch) = charge.discharge_aim(0., 0, look);
+            assert!((yaw - 2.).abs() < 1e-9);
+            assert!((pitch + 3.).abs() < 1e-9);
+        }
+    }
+
+    #[test]
     fn gunner_fires_own_mount_and_driver_skips_manned_guns() {
         // Cannonable.java:66-93; ShipCannon.java:123-153.
         let mut data = CannonData::default();
@@ -657,12 +696,15 @@ mod tests {
 
     #[test]
     fn grape_pellets_expire_earlier_and_water_changes_gravity() {
-        assert!(!Ammo::Grape.expired(41));
-        assert!(Ammo::Grape.expired(42));
-        for ammo in [Ammo::Ball, Ammo::Chain] {
-            assert!(!ammo.expired(42));
-            assert!(!ammo.expired(201));
-            assert!(ammo.expired(202));
+        for in_water in [false, true] {
+            assert!(!Ammo::Grape.expired(41, in_water));
+            assert!(Ammo::Grape.expired(42, in_water));
+            for ammo in [Ammo::Ball, Ammo::Chain] {
+                assert!(!ammo.expired(42, in_water));
+                assert!(!ammo.expired(201, in_water));
+                assert_eq!(ammo.expired(202, in_water), in_water);
+                assert_eq!(ammo.expired(u16::MAX, in_water), in_water);
+            }
         }
         let dry = next_velocity([2., 0., 1.], false);
         let wet = next_velocity([2., 0., 1.], true);

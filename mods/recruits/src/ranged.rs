@@ -13,12 +13,13 @@ use moddedmc_api::{
 };
 
 use crate::{
-    ENTITIES, MOBS, ai, ammo,
+    EFFECTS, ENTITIES, MOBS, ai, ammo,
     model::{Class, Recruit},
 };
 
 const MAX_AGE: u8 = 80;
 const DRAG: f64 = 0.99;
+const WATER_DRAG: f64 = 0.6;
 const GRAVITY: f64 = 0.05;
 
 struct Shot {
@@ -98,9 +99,9 @@ fn launch_speed(class: Class, distance: f64) -> f64 {
     1.90 * (1. + modifier)
 }
 
-fn accuracy(morale: u8) -> f64 {
-    // BowmanEntity.java:181-183 and CrossbowWeapon.java:91-100.
-    f64::from((6. - 0.1_f32 * f32::from(morale)).max(0.))
+fn accuracy(morale: f32) -> f64 {
+    // BowmanEntity.java:174-178 and CrossbowWeapon.java:93-101.
+    f64::from((6. - 0.1_f32 * morale).max(0.))
 }
 
 // Small per-shot generator: independent samples for the source's integer elevation
@@ -111,6 +112,11 @@ fn sample(seed: &mut u64) -> f64 {
     z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
     ((z ^ (z >> 31)) >> 11) as f64 / (1_u64 << 53) as f64
+}
+
+// BowmanEntity.java:188 plays the arrow release at a randomized pitch.
+fn bow_shot_pitch(random: f32) -> f32 {
+    1.0 / (random * 0.4 + 0.8)
 }
 
 // BowmanEntity.java:163-166,199-201; NomadEntity.java:113-115;
@@ -143,7 +149,7 @@ fn aim(
     to: [f64; 3],
     distance: f64,
     height: f64,
-    morale: u8,
+    morale: f32,
     seed: &mut u64,
 ) -> Option<[f64; 3]> {
     let mut d = std::array::from_fn::<_, 3, _>(|i| to[i] - from[i]);
@@ -222,7 +228,7 @@ pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &R
         to,
         distance,
         reference[1] - origin[1],
-        state.morale,
+        state.morale_value(),
         &mut seed,
     ) else {
         return;
@@ -235,6 +241,18 @@ pub(crate) fn fire(world: World<'_>, shooter: Entity<'_>, target: i32, state: &R
     if (consumed || worn) && !mobs.set_state(shooter, &next.encode()) {
         let _ = entities.with_entity(world, id, |arrow| arrow.discard());
         return;
+    }
+    if state.class == Class::Bowman
+        && let Some(effects) = EFFECTS.get()
+    {
+        let _ = effects.play_sound(
+            world,
+            origin,
+            "minecraft:entity.arrow.shoot",
+            moddedmc_api::effects::SOUND_NEUTRAL,
+            1.0,
+            bow_shot_pitch(sample(&mut seed) as f32),
+        );
     }
     let burning = ammo::flame(state);
     if burning {
@@ -287,8 +305,20 @@ pub(crate) fn enchantment_level(stack: &[u8], id: &str) -> u32 {
     }
 }
 
-fn advance_velocity(mut v: [f64; 3]) -> [f64; 3] {
-    v = v.map(|x| x * DRAG);
+// BowmanEntity.java:152–155 creates a native arrow. Match native arrow
+// inertia: water slows movement before the sweep, air drag applies afterward.
+fn movement_velocity(v: [f64; 3], in_water: bool) -> [f64; 3] {
+    if in_water {
+        v.map(|x| x * WATER_DRAG)
+    } else {
+        v
+    }
+}
+
+fn advance_velocity(mut v: [f64; 3], in_water: bool) -> [f64; 3] {
+    if !in_water {
+        v = v.map(|x| x * DRAG);
+    }
     v[1] -= GRAVITY;
     v
 }
@@ -326,6 +356,19 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                 let Some(pos) = arrow.view().map(|view| view.position) else {
                     return false;
                 };
+                // Controlled arrows skip the native projectile tick, so sample
+                // the fluid at the current position instead of cached contact.
+                let in_water = matches!(
+                    world
+                        .fluid_id(Pos {
+                            x: pos[0].floor() as i32,
+                            y: pos[1].floor() as i32,
+                            z: pos[2].floor() as i32,
+                        })
+                        .as_deref(),
+                    Some("minecraft:water" | "minecraft:flowing_water")
+                );
+                shot.velocity = movement_velocity(shot.velocity, in_water);
                 if shot.age >= MAX_AGE || !segment_loaded(world, pos, shot.velocity) {
                     let _ = arrow.discard();
                     return false;
@@ -335,7 +378,7 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                     e.id() != shot.shooter
                 });
                 if matches!(hit, Some((ProjectileStep::Miss(_), _))) {
-                    shot.velocity = advance_velocity(shot.velocity);
+                    shot.velocity = advance_velocity(shot.velocity, in_water);
                     shot.age += 1;
                     return true;
                 }
@@ -403,15 +446,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn bow_shot_pitch_matches_source_randomization() {
+        assert!((bow_shot_pitch(0.0) - 1.25).abs() < 0.0001);
+        assert!((bow_shot_pitch(0.5) - 1.0).abs() < 0.0001);
+        assert!((bow_shot_pitch(1.0) - 1.0 / 1.2).abs() < 0.0001);
+    }
+
+    #[test]
     fn source_launch_speed_and_elevation_differ_by_weapon() {
-        let bow = aim(Class::Bowman, [0.; 3], [12., 0., 0.], 144., 0., 100, &mut 0).unwrap();
+        let bow = aim(
+            Class::Bowman,
+            [0.; 3],
+            [12., 0., 0.],
+            144.,
+            0.,
+            100.,
+            &mut 0,
+        )
+        .unwrap();
         let crossbow = aim(
             Class::Crossbowman,
             [0.; 3],
             [12., 0., 0.],
             144.,
             0.,
-            100,
+            100.,
             &mut 0,
         )
         .unwrap();
@@ -421,15 +480,24 @@ mod tests {
         // slightly negative, while the bow angle is slightly positive.
         assert!((bow[1] / bow[0] - (144. / 47. - 3.) / 100.).abs() < 1e-9);
         assert!((crossbow[1] / crossbow[0] - (144. / 85. - 3.) / 100.).abs() < 1e-9);
-        assert!(aim(Class::Bowman, [0.; 3], [0.; 3], 0., 0., 100, &mut 0).is_none());
+        assert!(aim(Class::Bowman, [0.; 3], [0.; 3], 0., 0., 100., &mut 0).is_none());
         assert_eq!(bow_interval(44.), 40);
         assert_eq!(bow_interval(22.), 35);
-        assert_eq!(accuracy(0), 6.);
-        assert_eq!(accuracy(60), 0.);
+        assert_eq!(accuracy(0.), 6.);
+        assert_eq!(accuracy(60.), 0.);
         assert_eq!(height_factor(Class::Bowman, 2000.), 1.15);
         assert_eq!(height_factor(Class::Crossbowman, 2500.), 0.3);
         assert_eq!(launch_speed(Class::Bowman, 2500.), 1.9);
         assert!((launch_speed(Class::Nomad, 4001.) - 2.071).abs() < 1e-9);
+    }
+
+    #[test]
+    fn ranged_accuracy_preserves_fractional_morale_after_reload() {
+        let mut recruit = Recruit::new(Class::Bowman, [0.; 3]);
+        recruit.morale = 60;
+        recruit.adjust_morale(-1);
+        let recruit = Recruit::decode(&recruit.encode()).unwrap();
+        assert!((accuracy(recruit.morale_value()) - 0.025).abs() < 1e-6);
     }
 
     #[test]
@@ -488,8 +556,19 @@ mod tests {
 
     #[test]
     fn arrow_velocity_decays_and_falls() {
-        let v = advance_velocity([2., 0., 0.]);
+        let v = advance_velocity(movement_velocity([2., 0., 0.], false), false);
         assert_eq!(v, [1.98, -0.05, 0.]);
-        assert!(advance_velocity(v)[1] < v[1]);
+        assert!(advance_velocity(v, false)[1] < v[1]);
+    }
+
+    #[test]
+    fn submerged_arrow_slows_before_sweeping_and_resumes_air_drag_on_exit() {
+        let movement = movement_velocity([2., 0., 0.], true);
+        assert!((movement[0] - 1.2).abs() < 1e-9);
+        let next = advance_velocity(movement, true);
+        assert!((next[0] - 1.2).abs() < 1e-9);
+        assert!((next[1] + 0.05).abs() < 1e-9);
+        assert_eq!(movement_velocity(next, false), next);
+        assert!((advance_velocity(next, false)[0] - 1.188).abs() < 1e-9);
     }
 }

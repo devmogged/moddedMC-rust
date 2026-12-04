@@ -7,6 +7,7 @@ use std::{
 };
 
 use moddedmc_api::{
+    abi::EntityBody,
     content::World,
     effects::SOUND_NEUTRAL,
     entities::Entity,
@@ -376,20 +377,20 @@ pub fn update(world: World<'_>, mob: Entity<'_>) {
     clear_stun(mob);
 }
 
-/// The timeout message goes to players within 32 blocks.
+/// Java queries players intersecting the dragon's bounding box inflated by 32 blocks.
+fn within_timeout_range(dragon: EntityBody, player: EntityBody) -> bool {
+    (0..3).all(|i| player.max[i] > dragon.min[i] - 32.0 && player.min[i] < dragon.max[i] + 32.0)
+}
+
 fn notify(world: World<'_>, mob: Entity<'_>, message: &str) {
-    let (Some(mobs), Some(entities), Some(at)) = (
-        MOBS.get(),
-        ENTITIES.get(),
-        mob.view().map(|view| view.position),
-    ) else {
+    let (Some(mobs), Some(entities), Some(body)) = (MOBS.get(), ENTITIES.get(), mob.body()) else {
         return;
     };
     for id in entities.players(world) {
         entities.with_entity(world, id, |player| {
             if player
-                .view()
-                .is_some_and(|view| (0..3).all(|i| (view.position[i] - at[i]).abs() <= 34.0))
+                .body()
+                .is_some_and(|player_body| within_timeout_range(body, player_body))
             {
                 mobs.message(player, message, true);
             }
@@ -620,6 +621,36 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn timeout_range_intersects_inflated_dragon_body() {
+        let dragon = EntityBody {
+            min: [-4.0, 0.0, -4.0],
+            max: [4.0, 6.0, 4.0],
+            ..Default::default()
+        };
+        let player = EntityBody {
+            min: [35.9, 37.0, -0.3],
+            max: [36.5, 38.8, 0.3],
+            ..Default::default()
+        };
+        assert!(within_timeout_range(dragon, player));
+        assert!(!within_timeout_range(
+            dragon,
+            EntityBody {
+                min: [36.0, 37.0, -0.3],
+                ..player
+            }
+        ));
+        assert!(!within_timeout_range(
+            dragon,
+            EntityBody {
+                min: [-0.3, -34.0, -0.3],
+                max: [0.3, -32.2, 0.3],
+                ..Default::default()
+            }
+        ));
+    }
 
     #[test]
     fn raevyx_taming_threshold_and_foods_match_release() {

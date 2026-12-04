@@ -1535,12 +1535,9 @@ fn swim_visual_target(key_mode: bool, up: bool, down: bool, mouse: f32, moving: 
 }
 
 fn swimming_moving(mounted: bool, input: [f64; 2], motion: [f64; 3], navigating: bool) -> bool {
-    let speed_squared = flight::length_squared(motion);
-    if mounted {
-        input.iter().any(|v| v.abs() > 0.05) || speed_squared > 0.004
-    } else {
-        navigating || speed_squared > 0.002 || input.iter().any(|v| v.abs() > 0.01)
-    }
+    navigating
+        || (mounted && input.iter().any(|v| v.abs() > 0.03))
+        || motion[0].powi(2) + motion[2].powi(2) > 0.0025
 }
 
 pub(crate) fn swimming_clip(mob: Entity<'_>, view: EntityView) -> &'static str {
@@ -1548,28 +1545,34 @@ pub(crate) fn swimming_clip(mob: Entity<'_>, view: EntityView) -> &'static str {
     let mounted = MOBS
         .get()
         .is_some_and(|mobs| !mobs.passengers(mob).is_empty());
-    let input = if mounted {
-        [s.last_forward, s.last_strafe]
-    } else {
-        mob.body()
-            .map_or([0.0; 2], |body| [body.input[2], body.input[1]])
-    };
-    let navigating = !mounted
-        && (MOB_AI.get().is_some_and(|ai| ai.navigating(mob))
-            || crate::flight_route::swim_moving(mob.id(), tick_count()));
+    let input = [s.last_forward, s.last_strafe];
+    let navigating = MOB_AI.get().is_some_and(|ai| ai.navigating(mob))
+        || crate::flight_route::swim_moving(mob.id(), tick_count());
     let moving = swimming_moving(mounted, input, view.motion, navigating);
     if moving { "swim_move" } else { "swim_idle" }
 }
 
 #[test]
-fn swim_movement_and_exit_clear_stale_orientation() {
+fn swim_movement_uses_java_navigation_rider_input_and_horizontal_speed() {
     assert!(swimming_moving(false, [0.0; 2], [0.0; 3], true));
-    assert!(swimming_moving(true, [0.051, 0.0], [0.0; 3], false));
-    assert!(!swimming_moving(true, [0.05, 0.0], [0.0; 3], true));
-    assert!(swimming_moving(true, [0.0; 2], [0.0, 0.064, 0.0], false));
-    assert!(!swimming_moving(true, [0.0; 2], [0.0, 0.06, 0.0], false));
-    assert!(swimming_moving(false, [0.0; 2], [0.0, 0.045, 0.0], false));
-    assert!(swimming_moving(false, [0.0, 0.011], [0.0; 3], false));
+    assert!(swimming_moving(true, [0.0; 2], [0.0; 3], true));
+    assert!(swimming_moving(true, [0.031, 0.0], [0.0; 3], false));
+    assert!(!swimming_moving(true, [0.03, 0.0], [0.0; 3], false));
+    for mounted in [false, true] {
+        assert!(!swimming_moving(mounted, [0.0; 2], [0.0, 1.0, 0.0], false));
+        assert!(!swimming_moving(
+            mounted,
+            [0.0; 2],
+            [0.049, 1.0, 0.0],
+            false
+        ));
+        assert!(swimming_moving(mounted, [0.0; 2], [0.051, 0.0, 0.0], false));
+    }
+    assert!(!swimming_moving(false, [0.0, 1.0], [0.0; 3], false));
+}
+
+#[test]
+fn swim_exit_clears_stale_orientation() {
     let mut state = State::default();
     assert!(state.swim_transition(true, 0.0));
     state.swim_visual.pitch = 0.5;

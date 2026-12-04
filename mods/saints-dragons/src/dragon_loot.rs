@@ -90,9 +90,15 @@ fn entry(value: &Value) -> Option<Entry> {
 }
 
 fn merge(
-    sources: Vec<(String, Value)>,
+    mut sources: Vec<(String, Value)>,
     item_exists: impl Fn(&str) -> bool,
 ) -> BTreeMap<String, Vec<Entry>> {
+    // Java sorts reload IDs after removing the .json extension.
+    sources.sort_by(|(a, _), (b, _)| {
+        a.strip_suffix(".json")
+            .unwrap_or(a)
+            .cmp(b.strip_suffix(".json").unwrap_or(b))
+    });
     let replace = sources.iter().any(|(_, root)| {
         root.get("replace")
             .and_then(Value::as_bool)
@@ -141,10 +147,9 @@ pub fn pools(table: &str) -> Vec<LootPool> {
     let entries = {
         let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
         if cache.0 != generation {
-            let Some(mut ids) = resources.list("dragon_chest_loot") else {
+            let Some(ids) = resources.list("dragon_chest_loot") else {
                 return Vec::new();
             };
-            ids.sort_unstable();
             let sources = ids
                 .into_iter()
                 .filter(|id| id.ends_with(".json"))
@@ -189,6 +194,30 @@ mod tests {
         value["count"] = serde_json::json!("4");
         assert!(entry(&value).is_none());
     }
+    #[test]
+    fn chest_loot_sources_follow_reload_id_order() {
+        let source = |name: &str, item: &str| {
+            (
+                format!("saintsdragons:dragon_chest_loot/{name}.json"),
+                serde_json::json!({"entries":[{"loot_table":"minecraft:test", "item":item}]}),
+            )
+        };
+        let pools = merge(
+            vec![
+                source("bonus-extra", "minecraft:salmon"),
+                source("bonus", "minecraft:cod"),
+            ],
+            |_| true,
+        );
+        assert_eq!(
+            pools["minecraft:test"]
+                .iter()
+                .map(|entry| entry.item.as_str())
+                .collect::<Vec<_>>(),
+            ["minecraft:cod", "minecraft:salmon"]
+        );
+    }
+
     #[test]
     fn replace_only_suppresses_default_file() {
         let source = |name: &str, item: &str, replace: bool| {

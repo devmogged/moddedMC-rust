@@ -1,8 +1,20 @@
 //! Server settings from Musket Mod 1.5.4's version 4 configuration.
 use std::sync::OnceLock;
 
+macro_rules! parse_setting {
+    ($value:expr, u8) => { parse_setting!(@integer $value, u8) };
+    ($value:expr, u16) => { parse_setting!(@integer $value, u16) };
+    (@integer $value:expr, $ty:ty) => {
+        // Config.java reads a float and casts integer settings toward zero.
+        $value.parse::<f32>().ok().map(f32::trunc)
+            .filter(|v| (0.0..=f32::from(<$ty>::MAX)).contains(v))
+            .map(|v| v as $ty)
+    };
+    ($value:expr, $ty:ty) => { $value.parse::<$ty>().ok() };
+}
+
 macro_rules! settings {
-    ($($field:ident: $ty:ty = $default:expr, $key:literal $(| $alias:literal)*, $range:expr;)*) => {
+    ($($field:ident: $ty:ident = $default:expr, $key:literal $(| $alias:literal)*, $range:expr;)*) => {
         #[derive(Debug, PartialEq)]
         pub struct Config {
             $(pub $field: $ty,)*
@@ -31,7 +43,7 @@ macro_rules! settings {
                     let value = value.trim();
                     match key.trim() {
                         $($key $(| $alias)* => {
-                            config.$field = value.parse::<$ty>().ok()
+                            config.$field = parse_setting!(value, $ty)
                                 .filter(|v| ($range).contains(v)).unwrap_or($default);
                         })*
                         _ => {}
@@ -127,6 +139,25 @@ mod tests {
                 musket_damage: 32.0,
                 ..Config::default()
             }
+        );
+    }
+
+    #[test]
+    fn integer_settings_accept_source_float_syntax_without_overflow() {
+        let config = Config::parse(
+            "loadingStages = 4.9\nmusketDurability = 3e2\nbayonetDamage = 6.8\n\
+             pistolDurability = 65536.0\nblunderbussPelletCount = NaN",
+        );
+        assert_eq!(config.loading_stages, 4);
+        assert_eq!(config.musket_durability, 300);
+        assert_eq!(config.bayonet_damage, 6);
+        assert_eq!(
+            config.pistol_durability,
+            Config::default().pistol_durability
+        );
+        assert_eq!(
+            config.blunderbuss_pellet_count,
+            Config::default().blunderbuss_pellet_count
         );
     }
 }

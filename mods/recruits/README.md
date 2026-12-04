@@ -33,6 +33,10 @@ also be hired through direct interaction, except non-hireable nobles. Source def
 | Nomad | 19 |
 | Horseman | 20 |
 
+Set `RecruitCurrency` in `server.json` to a registered item ID such as
+`minecraft:diamond` and restart to change the item accepted for hiring.
+Unknown items fall back to emeralds.
+
 The six tables have stock-client fallback shaped crafting recipes in
 `resources/data/recruits/recipe/`. The pinned source sells these tables
 through custom villager merchant trades (8, 10, 15, 20, 30, 30 emeralds,
@@ -61,9 +65,13 @@ Protect moves at speed 1.15 when farther than ten blocks from the owner,
 using deterministic formation offsets as a compatibility approximation.
 Soldiers respond to threats and protect allies, retain commands on restart,
 run native navigation and melee attacks against hostile mobs, and never
-choose neutral villagers or players as targets. The upstream target blacklist
+choose neutral villagers or players as targets. Melee swings use the
+equipped vanilla weapon's attack speed (axes recover more slowly than swords).
+The upstream target blacklist
 also excludes creepers and ghasts by default; replace it with a
 `TargetBlackList` array in `server.json` and restart to customize it.
+Idle soldiers search for enemies once every 20 server ticks, staggered by
+entity ID to spread the cost across large armies.
 Bowman, Crossbowman and Nomad
 launch **controlled ballistic arrow entities** with gravity, drag, swept
 collision and shooter-attributed damage. Terrain or a friendly entity stops
@@ -74,13 +82,16 @@ starvation damage each loaded hunger interval at exactly zero hunger.
 Set `RecruitsUpdateHungerAndMorale` to `false` in the mod's `server.json`
 and restart to disable periodic hunger and morale updates. Combat and direct
 feeding still change needs.
+Set `RecruitsMaxXpLevel` in `server.json` and restart to change the
+maximum recruit XP level (default 20, allowed range 10–1453).
 New recruits start at 50 hunger and 50 morale; hiring or rehiring preserves
 their existing hunger and morale. Loaded unhired recruits also lose hunger
 and recover morale when healthy or saturated, without ownership-based morale
 penalties.
 
-The native `/recruits` command controls your **loaded** nearby units within
-96 blocks, with ownership checked independently on each unit. Use
+The native `/recruits` army orders control your **loaded** nearby units within
+100 blocks of the player's bounding box, with ownership checked independently
+on each unit. Use
 `/recruits status` for a class breakdown, `/recruits follow`, `hold`,
 `return`, `wander`, `protect` or `work` for squad orders and `/recruits
 neutral`, `aggressive`, `raid` or `passive` for aggression. To select a
@@ -92,6 +103,13 @@ Use `/recruits group red ungroup` to remove nearby owned recruits from that
 banner group without dismissing them or changing their orders.
 Use `/recruits group red assign` to assign all nearby owned recruits to the
 red group, including recruits already in another banner group.
+Use `/recruits group red disband` to dismiss the nearby owned members of that
+group. Standalone recruits become available for rehiring; worksite conscripts
+restore their original villagers, as with individual dismissal.
+Use `/recruits transfer <recruit> <recipient>` to transfer one owned recruit
+within 64 blocks to another online player in the same dimension. The recruit
+leaves its old group and follows the recipient, retaining its experience,
+equipment and original villager snapshot.
 Entering Raid aggression cancels the current movement order and resumes
 wandering, preserving the saved hold position.
 

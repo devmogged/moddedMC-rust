@@ -8,13 +8,18 @@ struct Settings {
     pause_needs_updates: bool,
     starving: bool,
     hire_costs: [Option<u16>; 6],
+    hire_currency: Option<String>,
     xp_threshold: Option<u32>,
+    max_xp_level: Option<u16>,
     food_blacklist: Option<Vec<String>>,
     target_blacklist: Option<Vec<String>>,
 }
 
 const DEFAULT_XP_THRESHOLD: u32 = 250;
+const DEFAULT_HIRE_CURRENCY: &str = "minecraft:emerald";
 pub(crate) const MAX_XP_THRESHOLD: u32 = 14_530;
+const DEFAULT_MAX_XP_LEVEL: u16 = 20;
+pub(crate) const MAX_XP_LEVEL: u16 = 1453;
 
 // RecruitsServerConfig.java:93–94,172–178: preserve the release's literal IDs.
 const DEFAULT_TARGET_BLACKLIST: [&str; 6] = [
@@ -69,6 +74,14 @@ impl Settings {
             .and_then(|index| self.hire_costs[index])
             .unwrap_or_else(|| class.profile().hire_cost)
     }
+
+    // CommandEvents.java:606-611 falls back to emeralds for unknown items.
+    fn hire_currency(&self, is_registered: impl FnOnce(&str) -> bool) -> &str {
+        self.hire_currency
+            .as_deref()
+            .filter(|id| is_registered(id))
+            .unwrap_or(DEFAULT_HIRE_CURRENCY)
+    }
 }
 
 // RecruitsServerConfig.java:300-311 defaults to unlimited ammunition.
@@ -92,6 +105,14 @@ fn parse(text: &str) -> Option<Settings> {
         },
         ..Settings::default()
     };
+    if let Some(value) = object.get("RecruitCurrency") {
+        let id = value.as_str()?;
+        settings.hire_currency = Some(if id.contains(':') {
+            id.to_owned()
+        } else {
+            format!("minecraft:{id}")
+        });
+    }
     // RecruitsServerConfig.java:198-244 permits integer prices from 0 to 1453.
     for (index, (_, key)) in HIRE_COST_KEYS.iter().enumerate() {
         if let Some(value) = object.get(*key) {
@@ -104,6 +125,14 @@ fn parse(text: &str) -> Option<Settings> {
             value
                 .as_u64()
                 .filter(|xp| (50..=u64::from(MAX_XP_THRESHOLD)).contains(xp))? as u32,
+        );
+    }
+    // RecruitsServerConfig.java:156-162.
+    if let Some(value) = object.get("RecruitsMaxXpLevel") {
+        settings.max_xp_level = Some(
+            value
+                .as_u64()
+                .filter(|level| (10..=u64::from(MAX_XP_LEVEL)).contains(level))? as u16,
         );
     }
     if let Some(value) = object.get("FoodBlackList") {
@@ -162,11 +191,24 @@ pub(crate) fn hire_cost(class: Class) -> u16 {
     )
 }
 
+pub(crate) fn hire_currency(is_registered: impl FnOnce(&str) -> bool) -> &'static str {
+    SETTINGS.get().map_or(DEFAULT_HIRE_CURRENCY, |settings| {
+        settings.hire_currency(is_registered)
+    })
+}
+
 pub(crate) fn xp_threshold() -> u32 {
     SETTINGS
         .get()
         .and_then(|settings| settings.xp_threshold)
         .unwrap_or(DEFAULT_XP_THRESHOLD)
+}
+
+pub(crate) fn max_xp_level() -> u16 {
+    SETTINGS
+        .get()
+        .and_then(|settings| settings.max_xp_level)
+        .unwrap_or(DEFAULT_MAX_XP_LEVEL)
 }
 
 pub(crate) fn starving() -> bool {
@@ -285,6 +327,22 @@ mod tests {
                 .pause_needs_updates
         );
         assert!(parse(r#"{"RecruitsUpdateHungerAndMorale":"false"}"#).is_none());
+    }
+
+    #[test]
+    fn hiring_currency_uses_registered_items_and_falls_back_to_emeralds() {
+        let registered = |id: &str| id == "minecraft:diamond";
+        assert_eq!(
+            parse("{}").unwrap().hire_currency(registered),
+            DEFAULT_HIRE_CURRENCY
+        );
+        for value in ["diamond", "minecraft:diamond"] {
+            let settings = parse(&format!(r#"{{"RecruitCurrency":"{value}"}}"#)).unwrap();
+            assert_eq!(settings.hire_currency(registered), "minecraft:diamond");
+        }
+        let unknown = parse(r#"{"RecruitCurrency":"other:missing"}"#).unwrap();
+        assert_eq!(unknown.hire_currency(registered), DEFAULT_HIRE_CURRENCY);
+        assert!(parse(r#"{"RecruitCurrency":42}"#).is_none());
     }
 
     #[test]

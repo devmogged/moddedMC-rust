@@ -2907,8 +2907,13 @@ unsafe extern "C" fn set_glass_render(reg: Reg, id: Str, layer: u8) -> i32 {
     {
         return code::DUPLICATE_ID;
     }
+    let render = if layer == 0 {
+        content_pack::GlassRender::Cutout
+    } else {
+        content_pack::GlassRender::Translucent
+    };
     for state in &mut block.states {
-        state.visual.glass_render = Some(layer);
+        state.visual.glass_render = Some(render);
     }
     code::OK
 }
@@ -3474,7 +3479,7 @@ unsafe fn stage_liquid_block(reg: Reg, block: &str, properties: abi::NativeFluid
         },
     );
     for state in &mut block.states {
-        state.visual.glass_render = Some(1);
+        state.visual.glass_render = Some(content_pack::GlassRender::Fluid);
         state.outline_shape = Some(Vec::new());
     }
     code::OK
@@ -4171,7 +4176,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 block.model_tints.clone(),
             );
             let (carrier, replacement) = if visual.glass_render.is_some() {
-                // Each native state needs its own wire identity for face suppression.
+                // Each native state retains its own model even when its faces cull as a group.
                 glass_carriers
                     .next()
                     .ok_or_else(|| io::Error::other("custom glass carrier slots exhausted"))?

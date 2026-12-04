@@ -45,6 +45,10 @@ The source module contains:
   `/recruits group <color> assign` assigns all nearby owned units to the
   destination banner group, regardless of previous membership, preserving
   their orders (MessageAssignNearbyRecruitsInGroup.java:39–43,50–60).
+  `/recruits group <color> disband` dismisses only the selected nearby owned
+  members through the existing individual dismissal path
+  (MessageDisbandGroup.java:44–55; AbstractRecruitEntity.java:2046–2047).
+  Unloaded members and persistent faction/group disband contexts remain unsupported.
   Entering Raid through an army aggression command or direct interaction
   switches to Wander and cancels active movement, preserving the saved hold
   post (`AbstractRecruitEntity.java:948–961,977–984`; `CommandEvents.java:319–345`).
@@ -317,6 +321,10 @@ Do not report any tests run until their actual output is inspected.
   The schedule uses server ticks instead of entity age. The collision check remains a conservative
   cell-based approximation to the source's ray, and targeting range and
   deterministic closest-target selection differ from the source's area scan.
+  Idle target searches run every 20 server ticks, staggered by entity ID
+  (AbstractRecruitEntity.java:134–139,234–235,267–273). Recruits with a
+  retained valid target still skip area searches rather than rescanning
+  every 60 ticks as in Java.
 - `RecruitEvents.canAttackRecruit` protects same-owner and same-group units.
   The port enforces both, including when a controlled arrow hits an entity
   other than its intended target. Ordinary unaffiliated villager cover remains
@@ -364,6 +372,11 @@ Do not report any tests run until their actual output is inspected.
   Ground melee pursuit uses the source's fixed navigation multiplier of 1.05
   at every distance; only the path retry delay increases for distant targets
   (`AbstractRecruitEntity.java:345`; `RecruitMeleeAttackGoal.java:121–129`).
+  Melee swings set their next attack deadline using the weapon's default
+  vanilla attack speed and the source formula round(20 / speed) + 7
+  (`AttackUtil.java:19–28,43–48`). The deadline survives weapon changes
+  within loaded combat. Custom item attribute modifiers and the source's
+  swing animation/look gating remain approximations.
   Melee combat (including the ranged unit's melee fallback) yields to an
   active move destination, so a nearby hostile cannot repeatedly interrupt
   the move goal. Melee becomes eligible again when the destination is cleared

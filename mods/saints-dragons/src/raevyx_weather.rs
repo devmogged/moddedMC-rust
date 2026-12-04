@@ -4,11 +4,13 @@ use std::sync::OnceLock;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     content::{WeatherState, World},
+    lightning::{self, DimensionFlags, Lightning},
     saved_data::{self, Key, SavedData},
 };
 use serde::{Deserialize, Serialize};
 
 static SAVES: OnceLock<SavedData> = OnceLock::new();
+static LIGHTNING: OnceLock<Lightning> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,6 +51,7 @@ impl Provenance {
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = SAVES.set(saved_data::require()?);
+    let _ = LIGHTNING.set(lightning::require()?);
     Ok(())
 }
 
@@ -126,14 +129,57 @@ pub fn tick(world: World<'_>) {
 }
 
 pub fn allows_wild_spawns(world: World<'_>) -> bool {
+    let (Some(lightning), Some(dimension)) = (LIGHTNING.get(), world.dimension_id()) else {
+        return false;
+    };
+    if !supports_weather(dimension, lightning.dimension_flags(world)) {
+        return false;
+    }
     world
         .weather_state()
         .is_some_and(|weather| load(world).allows(weather))
 }
 
+// The raw weather flags alone do not establish a thunderstorm in this dimension.
+fn supports_weather(dimension: &str, flags: DimensionFlags) -> bool {
+    flags.skylight && !flags.ceiling && dimension != "minecraft:the_end"
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wild_raevyx_storm_gate_excludes_weatherless_dimensions() {
+        assert!(supports_weather(
+            "minecraft:overworld",
+            DimensionFlags {
+                skylight: true,
+                ceiling: false
+            },
+        ));
+        assert!(!supports_weather(
+            "minecraft:the_nether",
+            DimensionFlags {
+                skylight: false,
+                ceiling: true
+            },
+        ));
+        assert!(!supports_weather(
+            "minecraft:the_end",
+            DimensionFlags {
+                skylight: true,
+                ceiling: false
+            },
+        ));
+        assert!(!supports_weather(
+            "example:roofed",
+            DimensionFlags {
+                skylight: true,
+                ceiling: true
+            },
+        ));
+    }
 
     #[test]
     fn preserves_independent_active_timers_and_ignores_inactive_timers() {

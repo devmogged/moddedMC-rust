@@ -87,29 +87,32 @@ fn stack_marker(stack: &StackNbt, key: &str) -> Option<i32> {
     }
 }
 
-// MedievalWeaponItem.java:162-165 reads the attack damage from the held stack.
-fn stack_attack_damage(stack: &StackNbt) -> Option<f32> {
+// LanceItem.java:312-319 (10.18): only the integer 1 means raised.
+fn lance_raised(stack: &StackNbt) -> Option<bool> {
+    stack_marker(stack, RAISED).map(|marker| marker == 1)
+}
+
+// MedievalWeaponItem.java:84-87,156-165 selects the built-in modifiers
+// according to the penalty marker, independently of saved attribute overrides.
+fn effect_attack_damage(weapon: Weapon, tier: Tier, stack: Option<&StackNbt>) -> f32 {
+    let penalized = stack
+        .and_then(|stack| stack_marker(stack, PENALTY_KEY))
+        .is_some_and(|marker| marker > 0);
+    let level = if penalized { weapon.two_handed } else { 0 };
+    weapon_stats(weapon, tier, level).0
+}
+
+// LanceItem.java:158-161 (10.18) scales impact wear by the held stack's
+// maximum damage, which can differ from the registered item default.
+fn lance_max_damage(stack: Option<&StackNbt>, default: i32) -> i32 {
     use fastnbt::Value;
-    let Value::Compound(components) = stack.get("components")? else {
-        return None;
-    };
-    let Value::List(modifiers) = components.get("minecraft:attribute_modifiers")? else {
-        return None;
-    };
-    modifiers.iter().find_map(|modifier| {
-        let Value::Compound(fields) = modifier else {
-            return None;
-        };
-        if !matches!(fields.get("id"), Some(Value::String(id)) if id == "minecraft:base_attack_damage") {
-            return None;
-        }
-        let amount = match fields.get("amount")? {
-            Value::Double(value) => *value as f32,
-            Value::Float(value) => *value,
-            _ => return None,
-        };
-        amount.is_finite().then_some(amount)
-    })
+    if let Some(Value::Compound(components)) = stack.and_then(|s| s.get("components"))
+        && let Some(Value::Int(max)) = components.get("minecraft:max_damage")
+        && *max > 0
+    {
+        return *max;
+    }
+    default
 }
 
 fn set_raised(mut stack: StackNbt, raised: bool) -> Option<Vec<u8>> {
@@ -215,10 +218,10 @@ fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
     else {
         return UseResult::Pass;
     };
-    let Some(raised) = stack_marker(&stack, RAISED) else {
+    let Some(raised) = lance_raised(&stack) else {
         return UseResult::Pass;
     };
-    if set_raised(stack, raised == 0).is_some_and(|bytes| ctx.stack.write(&bytes)) {
+    if set_raised(stack, !raised).is_some_and(|bytes| ctx.stack.write(&bytes)) {
         UseResult::Success
     } else {
         UseResult::Pass
@@ -244,7 +247,7 @@ pub fn sync_lance(world: World<'_>, player: Entity<'_>) {
 fn raised_lance_replacement(before: &[u8], item: &str) -> Option<Vec<u8>> {
     let stack = fastnbt::from_bytes::<StackNbt>(before).ok()?;
     if !matches!(stack.get("id"), Some(fastnbt::Value::String(id)) if id == item)
-        || stack_marker(&stack, RAISED) != Some(0)
+        || lance_raised(&stack) != Some(false)
     {
         return None;
     }
@@ -462,13 +465,22 @@ fn roll_dismount(scale: f32, roll: u8) -> bool {
     f32::from(roll) * scale >= 14.0
 }
 
+// The release attempts the dismount before applying the hit's damage.
+fn halberd_dismount(
+    weapon: Weapon,
+    passenger: bool,
+    scale: f32,
+    roll: impl FnOnce() -> u8,
+) -> bool {
+    weapon.halberd && passenger && roll_dismount(scale, roll())
+}
+
 #[derive(Clone, Copy)]
 struct Pending {
     attacker: i32,
     target: i32,
     weapon: &'static str,
     tier: &'static str,
-    scale: f32,
     laceration: f32,
     impulse: Option<[f64; 3]>,
     lance_wear: u32,
@@ -544,15 +556,7 @@ fn before_hit(
         .player_selected_slot()
         .and_then(|slot| attacker.player_inventory_stack(slot))
         .and_then(|bytes| fastnbt::from_bytes::<StackNbt>(&bytes).ok());
-    let level = held
-        .as_ref()
-        .and_then(|s| stack_marker(s, PENALTY_KEY))
-        .unwrap_or(0)
-        .clamp(0, i32::from(weapon.two_handed)) as u8;
-    let base = held
-        .as_ref()
-        .and_then(stack_attack_damage)
-        .unwrap_or_else(|| weapon_stats(weapon, tier, level).0);
+    let base = effect_attack_damage(weapon, tier, held.as_ref());
     let defenses = Defenses::read(target);
     let undead = tags::require()
         .is_ok_and(|t| t.contains("entity_type", "minecraft:undead", target.type_id()));
@@ -561,7 +565,7 @@ fn before_hit(
     // A stock client's direct mounted strike stands in for the release's
     // client collision packet. An immediate strike is the dismount attempt.
     if weapon.id == "chivalrylance" {
-        if held.as_ref().and_then(|s| stack_marker(s, RAISED)) != Some(0)
+        if held.as_ref().and_then(lance_raised) != Some(false)
             || !attacker.player_item_ready(item, 0)
         {
             return 0.0;
@@ -591,12 +595,19 @@ fn before_hit(
     }
     let damage = damage + bonus;
     let scale = damage / base.max(f32::EPSILON);
+    // MedievalWeaponItem.java:105-122 (10.18): the dismount precedes damage
+    // resolution and does not require a successful health-damaging hit.
+    if halberd_dismount(weapon, target.vehicle().is_some(), scale, || {
+        rand::random_range(0..20)
+    }) {
+        target.stop_riding();
+    }
     let lance_wear = if impulse.is_some() {
         lance_wear(
             defenses.armor,
             target.flags() & moddedmc_api::abi::ENTITY_BLOCKING != 0,
             tier,
-            weapon.durability(tier),
+            lance_max_damage(held.as_ref(), weapon.durability(tier)),
             bonus,
             rand::random::<f64>(),
         )
@@ -608,7 +619,6 @@ fn before_hit(
         target: target.id(),
         weapon: weapon.id,
         tier: tier.id,
-        scale,
         laceration: defenses.remaining(damage * scale),
         impulse,
         lance_wear,
@@ -640,12 +650,6 @@ fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<
         || dealt <= 0.0
     {
         return;
-    }
-    if weapon.halberd && target.vehicle().is_some() {
-        let roll = rand::random_range(0..20);
-        if roll_dismount(pending.scale, roll) {
-            target.stop_riding();
-        }
     }
     if weapon.flamebladed && target.type_id().trim_start_matches("minecraft:") != "creeper" {
         let existing = effects::require()
@@ -712,24 +716,36 @@ fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<
 mod tests {
     use super::*;
     #[test]
-    fn special_effects_read_the_saved_attack_damage_modifier() {
+    fn special_effects_use_builtin_damage_selected_by_penalty_marker() {
         use fastnbt::Value;
         let id = "magistuarmory:iron_concavehalberd";
         let (weapon, tier) = weapon_profile(id).unwrap();
+        assert!(weapon.two_handed > 1);
         let mut attributes = crate::weapon_attributes(id, weapon, tier, 0);
         let Value::Compound(damage) = &mut attributes[0] else {
             panic!("expected attack damage modifier");
         };
         damage.insert("amount".into(), Value::Double(20.0));
-        // The saved modifier may differ from the catalog or penalty marker.
-        let stack = HashMap::from([(
-            "components".into(),
-            crate::map([("minecraft:attribute_modifiers", Value::List(attributes))]),
-        )]);
-        let base = stack_attack_damage(&stack).unwrap();
-        assert!((base - 20.0).abs() < 0.0001);
-        assert!(!roll_dismount(10.0 / base, 19));
-        assert!(stack_attack_damage(&HashMap::new()).is_none());
+        let full = weapon_stats(weapon, tier, 0).0;
+        let reduced = weapon_stats(weapon, tier, weapon.two_handed).0;
+        assert!(reduced < full);
+        for (marker, expected) in [(0, full), (-1, full), (1, reduced), (3, reduced)] {
+            let stack = HashMap::from([(
+                "components".into(),
+                crate::map([
+                    (
+                        "minecraft:attribute_modifiers",
+                        Value::List(attributes.clone()),
+                    ),
+                    (
+                        "minecraft:custom_data",
+                        crate::map([(PENALTY_KEY, Value::Int(marker))]),
+                    ),
+                ]),
+            )]);
+            assert!((effect_attack_damage(weapon, tier, Some(&stack)) - expected).abs() < 0.0001);
+        }
+        assert!((effect_attack_damage(weapon, tier, None) - full).abs() < 0.0001);
     }
 
     #[test]
@@ -842,6 +858,21 @@ mod tests {
         assert_eq!(lance_wear(0.0, true, tier, max, 8.0, 0.5), (max / 2) as u32);
         assert_eq!(lance_wear(threshold, false, tier, max, 0.0, 0.0), 0);
     }
+    #[test]
+    fn lance_impact_wear_uses_the_held_stacks_max_damage() {
+        let (weapon, tier) = weapon_profile("magistuarmory:iron_chivalrylance").unwrap();
+        let default = weapon.durability(tier);
+        let stack = HashMap::from([(
+            "components".into(),
+            crate::map([("minecraft:max_damage", fastnbt::Value::Int(2000))]),
+        )]);
+        let max = lance_max_damage(Some(&stack), default);
+        assert_eq!(lance_wear(0.0, true, tier, max, 8.0, 0.5), 1000);
+        assert_eq!(lance_wear(0.0, false, tier, max, 8.0, 0.5), 1);
+        assert_eq!(lance_max_damage(Some(&HashMap::new()), default), default);
+        assert_eq!(lance_max_damage(None, default), default);
+    }
+
     #[test]
     fn armor_piercing_uses_the_mitigated_part_of_the_hit() {
         let (weapon, tier) = weapon_profile("magistuarmory:silver_stylet").unwrap();
@@ -996,6 +1027,20 @@ mod tests {
     }
 
     #[test]
+    fn incoming_halberd_hit_can_dismount_before_health_damage() {
+        let (halberd, _) = weapon_profile("magistuarmory:iron_concavehalberd").unwrap();
+        let (sword, _) = weapon_profile("magistuarmory:iron_stylet").unwrap();
+        assert!(halberd_dismount(halberd, true, 1.0, || 14));
+        assert!(!halberd_dismount(halberd, false, 1.0, || panic!(
+            "not mounted"
+        )));
+        assert!(!halberd_dismount(sword, true, 1.0, || panic!(
+            "not a halberd"
+        )));
+        assert!(!halberd_dismount(halberd, true, 1.0, || 13));
+    }
+
+    #[test]
     fn laceration_truncates_caps_and_refreshes_independently() {
         // LacerationEffect.java:20-21: RGB color and max-health modifier.
         assert_eq!(LACERATION_COLOR, 0x660000);
@@ -1036,6 +1081,30 @@ mod tests {
         assert!(raised_lance_replacement(&after, item).is_none());
         assert!(raised_lance_replacement(&before, "minecraft:stick").is_none());
         assert!(raised_lance_replacement(&[], item).is_none());
+    }
+
+    #[test]
+    fn only_one_is_a_raised_lance_marker() {
+        let item = "magistuarmory:iron_chivalrylance";
+        for marker in [-1i32, 0, 1, 2] {
+            let before = fastnbt::to_bytes(&fastnbt::nbt!({
+                "id": item,
+                "count": 1i32,
+                "components": {
+                    "minecraft:custom_data": { "magistuarmory:lance_raised": marker }
+                }
+            }))
+            .unwrap();
+            let stack: StackNbt = fastnbt::from_bytes(&before).unwrap();
+            assert_eq!(lance_raised(&stack), Some(marker == 1));
+            let replacement = raised_lance_replacement(&before, item);
+            if marker == 1 {
+                assert!(replacement.is_none());
+            } else {
+                let after: StackNbt = fastnbt::from_bytes(&replacement.unwrap()).unwrap();
+                assert_eq!(lance_raised(&after), Some(true));
+            }
+        }
     }
 
     #[test]

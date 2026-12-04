@@ -6,6 +6,7 @@
 	},
 	"elements": [
 		{
+			"light_emission": 15,
 			"name": "Blaze 3",
 			"from": [5, 6, 5],
 			"to": [11, 12, 11],

@@ -33,16 +33,19 @@ require the durable transfer journal and block-entity coordination.
   and independent 75-tick reload after discharge. Legacy shared deadlines
   migrate to every previously installed slot. Pending rounds and deadlines
   persist; a missing shooter or failed spawn retains the charge for retry
-  without another inventory debit. The stock aim is captured when ignited
-  and applied relative to the hull at discharge (no companion aim packets).
+  without another inventory debit. `ShipCannon.java:68-79` and
+  `Cannon.java:133-148` refresh orientation before discharge; the port uses
+  the current stock look of the still-authorized shooter for the committed
+  mount, falling back to the ignition aim if unavailable. Exact shared and
+  per-gun aim packets remain outstanding; CI and live verification are pending.
   Solid, chained and grape ammunition fire from the release's mount and
   barrel geometry. Swept living impacts use the release's damage
   (37.5, 25, 15 per pellet respectively), speeds (2.6, 1.95, 1.56),
   drag (0.99), gravity (0.06) and reload time (75 ticks). Grape fires six
   pellets with wider spread on the five secondary pellets. The pellets expire
-  after 42 movement ticks, unlike solid/chain shot; water reduces downward
-  acceleration by 0.05. Solid/chain shots have a bounded 202-tick lifetime
-  even out of water to avoid retaining abandoned controlled carriers.
+  after 42 movement ticks; water reduces downward acceleration by 0.05.
+  Solid/chain shots expire from age 202 only in water, or when past that
+  age and no loaded collision cell is available.
 * Mounted cannons reduce maximum speed by 2.5% each, except on galleons.
 * Sneak-use or use a full ship to open its persistent cargo. All seven hull
   capacities use equal pages of at most 54 slots; multi-page holds use the
@@ -912,6 +915,15 @@ Installed upgrade state, refund delivery and paid jobs remain outstanding.
 Regression coverage checks rounding, the minimum and configured extremes;
 CI and live verification remain pending.
 
+### Sail adjustment cooldown on reload
+
+`Ship.java:342` initializes the sail adjustment timer to zero, and
+`Sailable.java:46-68` does not persist it with the sail state.
+The port now clears the timer on actor load, preserving it between ordinary
+payload reads and ticks. The current sail stage and legacy canvas migration
+remain intact. Regression coverage checks the saved timer, actor-load reset
+and simultaneous canvas migration; CI and live verification remain pending.
+
 ### Dockyard upgrade removal refund quotes
 
 `SmallShipsConfig.java:347-348` defines `shipUpgradeRefundModifier` (0–100,
@@ -932,3 +944,70 @@ old heading if that path is clear; an admitted turn survives a subsequent
 translation stop. Exact swept rotation and partial displacement remain
 outstanding. Regression coverage checks accepted and rejected turns in
 both drive directions; CI and live verification remain pending.
+
+### Sail dyeing on wrecks
+
+`Ship.java:1196-1198,1225-1238` and `Sailable.java:104-111` allow
+changing the sail color on a sinking or sunken ship when its interactions
+are unlocked. The port now admits those states through the same saved
+actor and held-dye transaction as an afloat ship. The dockyard lock,
+same-color rejection and survival dye consumption remain in effect.
+Regression coverage checks afloat, sinking and sunken states and unchanged
+colors; CI and live verification remain pending.
+
+### Cargo opening game event
+
+`ContainerShip.java:138-142` emits the container-open game event at the
+hull with the opening player as its source. Successful managed hold
+opens now emit that event; failed opens and the page chooser alone do
+not. The stock page interface can emit it again when another page opens.
+Explicit piglin anger remains outstanding. Regression coverage checks
+successful and rejected opens; CI and live verification remain pending.
+
+### Cannon lifetime outside water
+
+`AbstractCannonBall.java:185-195` applies the 200-counter limit only
+while the projectile is in water; grape pellets expire after counter 40
+regardless of immersion. Solid and chain shot now continue through loaded
+dry terrain past 202 completed movement ticks and expire upon entering
+water at that age. The controlled carrier still expires if its collision
+cell is unavailable past the old lifetime limit. Regression coverage
+checks both ammunition limits in dry and wet conditions, including the
+saturated age; CI and live verification remain pending.
+
+### Directional obstacle hold on reload
+
+`Ship.java:324-327,639-679` keeps the post-impact drive lockout in transient
+fields, outside the saved ship data. Actor load now clears the port's signed
+obstacle hold while ordinary payload reads preserve it. Regression coverage
+checks ahead and astern lockouts before and after load; CI and live
+verification remain pending.
+
+### Propulsion and rudder on reload
+
+`Ship.java:583-584,639-679` initializes propulsion and rotation speeds to
+zero and omits both from save data. Actor load now clears both values while
+ordinary payload reads retain live motion. Heading and sail stage remain
+saved. Regression coverage checks ahead, astern and turn-only motion;
+CI and live verification remain pending.
+
+### Staff banners on wrecks
+
+`Ship.java:1196-1198,1225-1238` and `Bannerable.java:37-48` allow
+staff banner fitting on unlocked sinking and sunken ships. The port now
+admits these states through the existing hand/actor transaction while
+retaining the dockyard lock and pending banner return protection.
+Regression coverage checks fitting and replacement in all three hull
+states. CI and live verification remain pending; exact staff rendering
+and crash-atomic banner returns remain outstanding.
+
+### Lead attachment before holder restoration
+
+`Ship.java:1055-1056` and `Leashable.java:234-242` allow a new lead
+when the saved holder has not resolved. An unbound native ship now
+accepts a replacement player lead despite the pending saved UUID,
+while malformed saved data and existing native connections still block
+attachment. The existing save and attachment rollback path is retained.
+Regression coverage checks the pending, vacant, connected and malformed
+states; CI and live verification remain pending. Fence mooring and exact
+holder loss detection still require host support.

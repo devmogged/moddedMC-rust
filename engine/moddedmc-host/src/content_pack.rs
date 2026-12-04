@@ -156,7 +156,14 @@ pub struct StateAssets {
     pub wall: Option<WallSelector>,
     pub pane: bool,
     pub beacon_color: Option<u32>,
-    pub glass_render: Option<u8>,
+    pub glass_render: Option<GlassRender>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum GlassRender {
+    Cutout,
+    Translucent,
+    Fluid,
 }
 
 pub struct OverlayModel {
@@ -2236,13 +2243,22 @@ impl Pack {
 
     fn glass_render_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
         let mut entries = BTreeMap::new();
+        let mut cull_groups = BTreeMap::new();
         for block in blocks {
             let Some(registered) = Block::from_name(&block.id) else {
                 continue;
             };
+            let mut block_group = None;
             for (state, assets) in registered.states.iter().zip(&block.states) {
-                if let Some(layer) = assets.glass_render {
-                    entries.insert(state.id.vanilla_view().as_u16(), layer);
+                if let Some(render) = assets.glass_render {
+                    let carrier = state.id.vanilla_view().as_u16();
+                    entries.insert(carrier, u8::from(render != GlassRender::Cutout));
+                    if render != GlassRender::Fluid {
+                        let group = *block_group.get_or_insert(carrier);
+                        if carrier != group {
+                            cull_groups.insert(carrier, group);
+                        }
+                    }
                 }
             }
         }
@@ -2250,6 +2266,12 @@ impl Pack {
             self.json(
                 "assets/moddedmc/moddedmc/glass_render.json",
                 &serde_json::to_value(entries)?,
+            )?;
+        }
+        if !cull_groups.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/glass_cull_groups.json",
+                &serde_json::to_value(cull_groups)?,
             )?;
         }
         Ok(())
@@ -2657,6 +2679,65 @@ mod stock_carrier_model_tests {
         assert_eq!(shapes[&2], vec![shaft]);
         assert_eq!(shapes[&3], vec![FULL_CARRIER_BOX]);
         assert!(!shapes.contains_key(&4));
+    }
+}
+
+#[cfg(test)]
+mod glass_render_tests {
+    use super::{Block, BlockAssets, GlassRender, Pack, StateAssets};
+    use std::{collections::BTreeMap, io};
+
+    #[test]
+    fn cull_groups_follow_registered_blocks_and_exclude_fluids() -> io::Result<()> {
+        let assets = |id: &str, count, render| BlockAssets {
+            model_tints: BTreeMap::new(),
+            id: id.to_owned(),
+            item_model: String::new(),
+            has_item: false,
+            states: (0..count)
+                .map(|_| StateAssets {
+                    model: String::new(),
+                    rotating_model: String::new(),
+                    x: 0,
+                    y: 0,
+                    orientation: [0.0, 0.0, 0.0, 1.0],
+                    bounded: false,
+                    uvlock: false,
+                    straight_stair_display: false,
+                    block_display_carrier: None,
+                    scaffolding: None,
+                    trapdoor: false,
+                    wall: None,
+                    pane: false,
+                    beacon_color: None,
+                    glass_render: Some(render),
+                })
+                .collect(),
+        };
+        let mut pack = Pack::default();
+        pack.glass_render_catalog(&[
+            assets("minecraft:glass", 1, GlassRender::Cutout),
+            assets("minecraft:oak_log", 2, GlassRender::Translucent),
+            assets("minecraft:birch_log", 2, GlassRender::Translucent),
+            assets("minecraft:water", 2, GlassRender::Fluid),
+        ])?;
+
+        let carrier = |block: &Block, index: usize| block.states[index].id.vanilla_view().as_u16();
+        let groups: BTreeMap<u16, u16> =
+            serde_json::from_slice(&pack.files["assets/moddedmc/moddedmc/glass_cull_groups.json"])?;
+        assert_eq!(
+            groups,
+            BTreeMap::from([
+                (carrier(&Block::OAK_LOG, 1), carrier(&Block::OAK_LOG, 0)),
+                (carrier(&Block::BIRCH_LOG, 1), carrier(&Block::BIRCH_LOG, 0)),
+            ])
+        );
+        let layers: BTreeMap<u16, u8> =
+            serde_json::from_slice(&pack.files["assets/moddedmc/moddedmc/glass_render.json"])?;
+        assert_eq!(layers[&carrier(&Block::GLASS, 0)], 0);
+        assert_eq!(layers[&carrier(&Block::OAK_LOG, 1)], 1);
+        assert_eq!(layers[&carrier(&Block::WATER, 1)], 1);
+        Ok(())
     }
 }
 

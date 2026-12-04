@@ -4546,14 +4546,8 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
             }
             let slot = (tag - GHOST) as usize;
             let template = (!cursor.is_empty()).then_some(cursor.as_slice());
-            let changed = if kind == Kind::Io {
-                let Ok(native) = moddedmc_api::stacks::require() else {
-                    return;
-                };
-                filter.set_io_template(slot, template, &native)
-            } else {
-                filter.set_template(slot, template)
-            };
+            let native = moddedmc_api::stacks::require().ok();
+            let changed = filter.set_upgrade_template(kind, slot, template, native.as_ref());
             if !changed {
                 return;
             }
@@ -5787,6 +5781,21 @@ mod tests {
             )])))
         );
         assert_eq!(ordinary["components"], Value::Compound(components));
+    }
+    #[test]
+    fn gold_backpack_extends_piglin_safe_armor() {
+        let tag: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/minecraft/tags/item/piglin_safe_armor.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            tag,
+            serde_json::json!({
+                "replace": false,
+                "values": ["sophisticatedbackpacks:gold_backpack"]
+            })
+        );
+        assert!(tier("sophisticatedbackpacks:gold_backpack").is_some());
     }
     fn select_current_child(
         store: &mut Store,

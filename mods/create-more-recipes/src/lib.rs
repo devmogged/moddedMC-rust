@@ -5,9 +5,12 @@
 mod arm_deposit;
 pub mod block_spout;
 pub mod cooler;
+mod cooler_effects;
+mod cooler_visuals;
 mod custom_fan;
 pub mod smithing_press;
 mod smithing_runtime;
+mod spout_visuals;
 
 use std::{
     collections::{HashMap, hash_map::RandomState},
@@ -87,12 +90,15 @@ impl Mod for CreateMoreRecipes {
         let content = content::require()?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
         let _ = CONTENT.set(content);
+        cooler_visuals::require(content)?;
+        spout_visuals::require()?;
         let _ = ITEMS.set(items::require()?);
         let _ = RESOURCES.set(resources::require()?);
         let _ = STACKS.set(stacks::require()?);
         let effects = effects::require()?;
         effects.require_particle_options()?;
         let _ = EFFECTS.set(effects);
+        cooler_effects::require(content)?;
         let _ = CRAFTING.set(crafting::require()?);
         entities::require()?.require_extension(EntitiesExtension::Carriers)?;
         let mobs = mobs::require()?;
@@ -304,6 +310,8 @@ impl BlockSpoutStates {
 struct WorldEntries {
     coolers: HashMap<Pos, CoolerEntry>,
     spouts: HashMap<Pos, BlockSpoutEntry>,
+    visuals: HashMap<Pos, cooler_visuals::Visual>,
+    spout_visuals: HashMap<Pos, spout_visuals::Visual>,
 }
 
 #[derive(Default)]
@@ -529,7 +537,10 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         }
         entry.update_state(world, pos);
     }
+    cooler_visuals::tick(world, time, &entries.coolers, &mut entries.visuals);
+    cooler_effects::tick(world, time, &entries.coolers);
     if entries.spouts.is_empty() {
+        spout_visuals::tick(world, &entries.spouts, &mut entries.spout_visuals);
         return;
     }
     let (Some(&resources), Some(&content), Some(&tags), Some(&stacks), Some(&effects)) = (
@@ -557,6 +568,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             &recipes.recipes,
         );
     }
+    spout_visuals::tick(world, &entries.spouts, &mut entries.spout_visuals);
 }
 
 fn current_recipes(resources: Resources, content: Content) -> Option<Arc<RecipeBook>> {
@@ -932,8 +944,17 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
                 return BlockUseResult::Pass;
             }
         }
+        let previous_heat = entry.state_heat;
         *entry = next;
         entry.update_state(context.world, context.position);
+        cooler_effects::refuel(
+            context.world,
+            context.position,
+            context.player.map(|player| player.id()),
+            fuel.is_none(),
+            previous_heat,
+            next.cooler.heat(),
+        );
         return BlockUseResult::Success;
     }
     if !next.save(context.world, context.position) {

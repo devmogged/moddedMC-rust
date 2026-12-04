@@ -40,7 +40,7 @@ pub static MOB_HEALTH: OnceLock<MobHealth> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static COMMANDS: OnceLock<Commands> = OnceLock::new();
 
-const ORDERS: [&str; 18] = [
+const ORDERS: [&str; 19] = [
     "status",
     "follow",
     "hold",
@@ -59,8 +59,10 @@ const ORDERS: [&str; 18] = [
     "move",
     "ungroup",
     "assign",
+    "disband",
 ];
 const GROUP_TAG: u64 = 100;
+const TRANSFER_TAG: u64 = 900;
 const FORMATION_TAG: u64 = 1000;
 const GROUP_FORMATION_TAG: u64 = 1100;
 const TIGHT_FORMATION_OFFSET: u64 = 10;
@@ -93,6 +95,8 @@ impl Mod for Recruits {
             EntitiesExtension::MobGeometry,
             EntitiesExtension::Damage,
             EntitiesExtension::DamageAccepted,
+            EntitiesExtension::EntityEvents,
+            EntitiesExtension::DisplayName,
         ] {
             entities.require_extension(extension)?;
         }
@@ -112,6 +116,7 @@ impl Mod for Recruits {
         let effects = effects::require()?;
         effects.require_effect_flags()?;
         let commands = commands::require()?;
+        commands.require_selectors()?;
         units::initialize()?;
         shield::initialize()?;
         ammo::initialize()?;
@@ -146,6 +151,10 @@ impl Mod for Recruits {
                         ("minecraft:movement_speed", profile.speed),
                         ("minecraft:attack_damage", f64::from(profile.damage)),
                         ("minecraft:follow_range", profile.follow_range),
+                        (
+                            "minecraft:knockback_resistance",
+                            class.base_knockback_resistance(),
+                        ),
                     ],
                 },
             )?;
@@ -204,7 +213,7 @@ impl Mod for Recruits {
         let commands = COMMANDS.get().ok_or(RegistrationError::InvalidDefinition)?;
         let mut nodes = Vec::new();
         for (index, name) in ORDERS.iter().enumerate() {
-            if matches!(*name, "ungroup" | "assign") {
+            if matches!(*name, "ungroup" | "assign" | "disband") {
                 continue;
             }
             nodes.push(Node {
@@ -265,6 +274,27 @@ impl Mod for Recruits {
                 });
             }
         }
+        let transfer = nodes.len() as u32;
+        nodes.extend([
+            Node {
+                parent: None,
+                name: "transfer",
+                argument: Argument::Literal,
+                tag: None,
+            },
+            Node {
+                parent: Some(transfer),
+                name: "recruit",
+                argument: Argument::Entity,
+                tag: None,
+            },
+            Node {
+                parent: Some(transfer + 1),
+                name: "recipient",
+                argument: Argument::Player,
+                tag: Some(TRANSFER_TAG),
+            },
+        ]);
         commands.add(
             reg,
             "recruits",
@@ -276,6 +306,11 @@ impl Mod for Recruits {
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if tag == TRANSFER_TAG {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| units::transfer(command, *commands));
+        }
         if tag >= FORMATION_TAG {
             let (index, color) = if tag >= GROUP_FORMATION_TAG {
                 let Some(color) = COMMANDS

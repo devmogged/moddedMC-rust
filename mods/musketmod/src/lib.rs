@@ -222,10 +222,6 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
     if ctx.phase == ItemUseStagePhase::Start && !projectiles::can_use(player, ctx.creative) {
         return ItemUseResult::Handled;
     }
-    if *two_handed && !ctx.main_hand {
-        ctx.action_bar("This firearm requires the main hand.");
-        return ItemUseResult::Handled;
-    }
     // The source allows two pistols, but refuses an offhand pistol paired
     // with any two-handed firearm in the main hand.
     let other_id = ctx.other_hand.read().and_then(|bytes| {
@@ -233,15 +229,10 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
             .ok()
             .and_then(|root| stack_id(&root))
     });
-    if ctx.phase == ItemUseStagePhase::Start
-        && !ctx.main_hand
-        && other_id
-            .as_deref()
-            .and_then(gun)
-            .is_some_and(|entry| entry.4)
+    if let Some(result) =
+        hand_use_rejection(ctx.phase, *two_handed, ctx.main_hand, other_id.as_deref())
     {
-        ctx.action_bar("The main-hand firearm needs both hands.");
-        return ItemUseResult::Handled;
+        return result;
     }
     let state = reload_state(ctx.stack.data().as_deref());
     if state == ReloadState::Corrupt {
@@ -360,6 +351,26 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
     }
 }
 
+// GunItem.java:83-95,159-163: an unusable hand passes the interaction.
+fn hand_use_rejection(
+    phase: ItemUseStagePhase,
+    two_handed: bool,
+    main_hand: bool,
+    other_id: Option<&str>,
+) -> Option<ItemUseResult> {
+    if main_hand {
+        return None;
+    }
+    if phase == ItemUseStagePhase::Start {
+        if two_handed || other_id.and_then(gun).is_some_and(|entry| entry.4) {
+            return Some(ItemUseResult::Pass);
+        }
+    } else if two_handed {
+        return Some(ItemUseResult::Handled);
+    }
+    None
+}
+
 fn gun(id: &str) -> Option<&'static (&'static str, &'static str, u16, u16, bool)> {
     let path = id.strip_prefix("musketmod:")?;
     GUNS.iter().find(|entry| entry.0 == path)
@@ -443,6 +454,31 @@ mod tests {
     }
 
     #[test]
+    fn invalid_offhand_gun_use_passes_without_interrupting_active_reload() {
+        let start = ItemUseStagePhase::Start;
+        assert!(matches!(
+            hand_use_rejection(start, true, false, None),
+            Some(ItemUseResult::Pass)
+        ));
+        assert!(matches!(
+            hand_use_rejection(start, false, false, Some("musketmod:musket")),
+            Some(ItemUseResult::Pass)
+        ));
+        assert!(hand_use_rejection(start, false, false, Some("musketmod:pistol")).is_none());
+        assert!(hand_use_rejection(start, false, false, Some("minecraft:stick")).is_none());
+        assert!(hand_use_rejection(start, true, true, None).is_none());
+        assert!(
+            hand_use_rejection(
+                ItemUseStagePhase::Release,
+                false,
+                false,
+                Some("musketmod:musket"),
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
     fn recognizes_only_cartridge_item_stacks() {
         let value = Value::Compound(HashMap::from([(
             "id".into(),
@@ -455,6 +491,35 @@ mod tests {
         )]));
         assert_eq!(stack_id(&wrong).as_deref(), Some("minecraft:arrow"));
         assert_eq!(stack_id(&Value::String("bad".into())), None);
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn backslot_compatibility_preserves_source_slot_membership() {
+        let back: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/backslot/tags/item/backslot_items.json"
+        ))
+        .unwrap();
+        let belt: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/backslot/tags/item/beltslot_items.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            back,
+            serde_json::json!({
+                "replace": false,
+                "values": [
+                    "musketmod:musket",
+                    "musketmod:musket_with_bayonet",
+                    "musketmod:musket_with_scope",
+                    "musketmod:blunderbuss"
+                ]
+            })
+        );
+        assert_eq!(
+            belt,
+            serde_json::json!({"replace": false, "values": ["musketmod:pistol"]})
+        );
     }
 
     #[test]

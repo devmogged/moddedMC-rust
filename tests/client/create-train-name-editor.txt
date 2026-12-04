@@ -1,0 +1,48 @@
+# Real client station rename: legacy default, submit name, and persisted name after restart.
+# The separate server scenarios assemble and move trains; this fixture isolates the editor.
+seed 12345
+area -8 146 -8 8 158 8
+gamerules deterministic
+world-file ../fixtures/create-train-display/saved_data.nbt moddedmc/saved_data.nbt
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 5 149 5 minecraft:smooth_stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 0 create:track_station[assembling=false,waterlogged=false]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":22}
+client wait_chunks
+tick 20
+cmd traindisplay 0 150 0
+expect Train display: .*"name":"Unnamed Train".*"station":"Central"
+cmd item replace entity TestClient weapon.mainhand with create:wrench
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Name"}
+client screenshot {"name":"train-name-legacy"}
+client type_text {"text":"Central Express"}
+client screenshot {"name":"train-name-edited"}
+client screen_key {"key":"enter"}
+client assert_result {"pointer":"/class","equals":null}
+tick 10
+cmd traindisplay 0 150 0
+expect Train display: .*"id":17,"name":"Central Express"
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":22}
+client wait_chunks
+tick 20
+cmd traindisplay 0 150 0
+expect Train display: .*"id":17,"name":"Central Express"
+cmd item replace entity TestClient weapon.mainhand with create:wrench
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Name"}
+client screenshot {"name":"train-name-restored"}
+client assert_no_render_errors
+stop

@@ -19,6 +19,15 @@ fn is_shield(tag: &Stack) -> bool {
         && tag.get("count") == Some(&fastnbt::Value::Int(1))
 }
 
+// Shieldable.java:153-154 mounts a single copy even if the held stack is larger.
+fn single_shield(mut tag: Stack) -> Option<Stack> {
+    if !matches!(tag.get("count"), Some(fastnbt::Value::Int(count)) if *count > 0) {
+        return None;
+    }
+    tag.insert("count".into(), fastnbt::Value::Int(1));
+    is_shield(&tag).then_some(tag)
+}
+
 #[derive(Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Shields {
     slots: Vec<Stack>,
@@ -85,14 +94,14 @@ fn mount(
     actor: Entity<'_>,
     player: Entity<'_>,
 ) -> UseResult {
-    if ctx.stack.count() != 1 || api.mobs.game_mode(player) == Some(3) {
+    if ctx.stack.count() == 0 || api.mobs.game_mode(player) == Some(3) {
         return UseResult::Pass;
     }
     let Some(stack) = ctx
         .stack
         .read()
         .and_then(|bytes| fastnbt::from_bytes::<Stack>(&bytes).ok())
-        .filter(is_shield)
+        .and_then(single_shield)
     else {
         return UseResult::Pass;
     };
@@ -103,7 +112,7 @@ fn mount(
         return UseResult::Pass;
     }
     // Shieldable.java:148-158 mounts the first vacant slot and consumes one
-    // shield in survival. Vanilla shields are single-stack; retain their NBT.
+    // shield in survival. Retain the mounted copy's NBT.
     shields.slots.push(stack);
     if !fastnbt::to_bytes(&shields).is_ok_and(|bytes| actor.set_data(KEY, &bytes)) {
         return UseResult::Fail;
@@ -142,6 +151,28 @@ mod tests {
         assert!((factor(4, configured.ship_general_shield_damage_reduction) - 0.5).abs() < 0.00001);
         assert!((factor(4, -5.) - 1.2).abs() < 0.00001);
         assert!(factor(10, 15.).abs() < 0.00001);
+    }
+
+    #[test]
+    fn mounting_from_a_stack_preserves_components_on_one_shield() {
+        let mut stack = Stack::from([
+            (
+                "id".into(),
+                fastnbt::Value::String("minecraft:shield".into()),
+            ),
+            ("count".into(), fastnbt::Value::Int(3)),
+            (
+                "components".into(),
+                fastnbt::Value::Compound(HashMap::from([(
+                    "minecraft:max_stack_size".into(),
+                    fastnbt::Value::Int(16),
+                )])),
+            ),
+        ]);
+        let mounted = single_shield(stack.clone()).unwrap();
+        stack.insert("count".into(), fastnbt::Value::Int(1));
+        assert_eq!(mounted, stack);
+        assert!(is_shield(&mounted));
     }
 
     #[test]

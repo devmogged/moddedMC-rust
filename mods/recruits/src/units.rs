@@ -7,6 +7,7 @@ use std::{collections::HashMap, sync::OnceLock};
 use fastnbt::Value;
 use moddedmc_api::{
     Pos,
+    commands::{Argument, Commands},
     content::World,
     entities::{ENTITY_ALIVE, Entity},
     fluid_world::{self, FluidGeometry},
@@ -21,6 +22,83 @@ use crate::{
     model::{Aggression, Class, Order, Recruit},
 };
 
+// MessageMovement.java:45 inflates the player's bounding box by 100 blocks.
+const ARMY_COMMAND_RANGE: f64 = 100.0;
+
+/// Stock-client equivalent of MessageAssignRecruitToPlayer.java:37-46.
+pub(crate) fn transfer(command: moddedmc_api::Command<'_>, commands: Commands) -> i32 {
+    let (Some(player), Some(mobs), Some(entities), Some(ai)) =
+        (command.player, MOBS.get(), ENTITIES.get(), MOB_AI.get())
+    else {
+        return 0;
+    };
+    let mut recruit_uuid = None;
+    let mut recipient_uuid = None;
+    if !commands.select(&command, "recruit", Argument::Entity, |_, entity, _| {
+        recruit_uuid = mobs.uuid(entity);
+    }) || !commands.select(&command, "recipient", Argument::Player, |_, entity, _| {
+        recipient_uuid = mobs.uuid(entity);
+    }) {
+        return 0;
+    }
+    let (Some(recruit_uuid), Some(recipient_uuid)) = (recruit_uuid, recipient_uuid) else {
+        return 0;
+    };
+    let transferred = player
+        .with_entity_context(|world, sender| {
+            let owner = mobs.uuid(sender)?;
+            let recipient_id = mobs.by_uuid(world, &recipient_uuid)?;
+            let id = mobs.by_uuid(world, &recruit_uuid)?;
+            let body = sender.body()?;
+            let min = body.min.map(|v| v - 64.0);
+            let max = body.max.map(|v| v + 64.0);
+            if !entities
+                .entities_matching(world, min, max, -1, 0)
+                .contains(&id)
+            {
+                return None;
+            }
+            let changed = entities.with_entity(world, id, |mob| {
+                let Some(mut state) = read_state(mob) else {
+                    return false;
+                };
+                if mob.flags() & ENTITY_ALIVE == 0
+                    || !state.transfer(owner, recipient_uuid)
+                    || !write_state(mob, &state)
+                {
+                    return false;
+                }
+                clear_movement_target(world, mob);
+                ai.stop(mob);
+                true
+            })?;
+            if changed {
+                let _ = entities.with_entity(world, recipient_id, |recipient| {
+                    notify(Some(recipient), "A recruit has been transferred to you");
+                });
+            }
+            Some(changed)
+        })
+        .flatten()
+        .unwrap_or(false);
+    if transferred {
+        command.reply("Recruit transferred");
+        1
+    } else {
+        command.reply(
+            "Select your own loaded recruit within 64 blocks and another player in this dimension",
+        );
+        0
+    }
+}
+
+fn army_command_bounds(min: [f64; 3], max: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    (
+        min.map(|value| value - ARMY_COMMAND_RANGE),
+        max.map(|value| value + ARMY_COMMAND_RANGE),
+    )
+}
+
 /// Stock Java command alternative to the original NeoForge army screen.
 /// Resolves only currently loaded nearby recruits, and authorizes each
 /// individual unit against the server-side UUID of the invoking player.
@@ -33,14 +111,14 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
     };
     let group = if let Some(color) = color {
         let Some(color) = banner_color(&format!("minecraft:{color}_banner")) else {
-            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|hold-here|return|wander|protect|forward|backward|move|passive|aggressive|ungroup|assign>");
+            command.reply("Usage: /recruits group <white|red|blue|...> <follow|hold|hold-here|return|wander|protect|forward|backward|move|passive|aggressive|ungroup|assign|disband>");
             return 0;
         };
         Some(color)
     } else {
         None
     };
-    if matches!(requested, "ungroup" | "assign") && group.is_none() {
+    if matches!(requested, "ungroup" | "assign" | "disband") && group.is_none() {
         command.reply(&format!("Usage: /recruits group <color> {requested}"));
         return 0;
     }
@@ -54,7 +132,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         "protect" => Some(Order::Protect),
         "work" => Some(Order::Work),
         "status" | "neutral" | "aggressive" | "raid" | "passive" | "forward" | "backward"
-        | "move" | "ungroup" | "assign" => None,
+        | "move" | "ungroup" | "assign" | "disband" => None,
         _ => {
             command.reply("Unknown Recruits order. Use /recruits for help");
             return 0;
@@ -101,8 +179,10 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
             } else {
                 None
             };
-            let min = center.map(|value| value - 96.0);
-            let max = center.map(|value| value + 96.0);
+            let (body_min, body_max) = owner_entity
+                .body()
+                .map_or((center, center), |body| (body.min, body.max));
+            let (min, max) = army_command_bounds(body_min, body_max);
             let mut owned = 0usize;
             let mut updated = 0usize;
             let mut classes: HashMap<&'static str, usize> = HashMap::new();
@@ -115,13 +195,15 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             return assign_banner_group(&mut recruit, owner, color)
                                 .then(|| (recruit.class.profile().id, write_state(mob, &recruit)));
                         }
-                        if recruit.owner != Some(owner)
-                            || group
-                                .is_some_and(|color| recruit.group != Some(set_group(owner, color)))
-                        {
+                        if !matches_army_selection(&recruit, owner, group) {
                             return None;
                         }
                         let class = recruit.class.profile().id;
+                        // MessageDisbandGroup.java:44-55 and AbstractRecruitEntity.java:2046-2047
+                        // dismiss group members. Apply the existing dismissal to loaded units.
+                        if requested == "disband" {
+                            return Some((class, disband(world, mob, &recruit)));
+                        }
                         if requested == "ungroup" {
                             clear_banner_group(&mut recruit);
                             return Some((class, write_state(mob, &recruit)));
@@ -167,9 +249,8 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                         if let Some(order) = order {
                             apply_movement(&mut recruit, order, mob.view()?.position, center);
                         }
-                        if let Some(aggression) = aggression {
-                            recruit.set_aggression(aggression);
-                        }
+                        let clear_target =
+                            aggression.is_some_and(|aggression| recruit.set_aggression(aggression));
                         if advance.is_some() {
                             recruit.move_target = None;
                         }
@@ -182,7 +263,10 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             || move_target.is_some())
                             && write_state(mob, &recruit);
                         if changed
-                            && (order.is_some() || advance.is_some() || move_target.is_some())
+                            && (clear_target
+                                || order.is_some()
+                                || advance.is_some()
+                                || move_target.is_some())
                         {
                             clear_movement_target(world, mob);
                         }
@@ -211,11 +295,11 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
     };
     if requested == "status" {
         command.reply(&format!(
-            "Your {owned} loaded recruits within 96 blocks: {counts}"
+            "Your {owned} loaded recruits within {ARMY_COMMAND_RANGE} blocks: {counts}"
         ));
     } else {
         command.reply(&format!(
-            "Order {requested}: updated {updated}/{owned} of your loaded recruits within 96 blocks"
+            "Order {requested}: updated {updated}/{owned} of your loaded recruits within {ARMY_COMMAND_RANGE} blocks"
         ));
     }
     1
@@ -439,6 +523,12 @@ fn recruit_equipment_slot(class: Class, id: &str, bytes: &[u8]) -> Option<usize>
     }
 }
 
+// RecruitEntity.java:94-95 and RecruitShieldmanEntity.java:84-85.
+fn mainhand_allowed(class: Class, id: &str) -> bool {
+    !matches!(class, Class::Recruit | Class::Shieldman)
+        || !matches!(id, "minecraft:bow" | "minecraft:crossbow")
+}
+
 fn single_item_stack(bytes: &[u8], count: u32) -> Option<Vec<u8>> {
     if count == 0 {
         return None;
@@ -477,6 +567,10 @@ fn equip(
     let Some(slot) = recruit_equipment_slot(state.class, &id, &bytes) else {
         return UseResult::Pass;
     };
+    if slot == 0 && !mainhand_allowed(state.class, &id) {
+        notify(Some(player), "This recruit class cannot equip that weapon");
+        return UseResult::Success;
+    }
     let Some(item) = single_item_stack(&bytes, ctx.stack.count()) else {
         notify(Some(player), "This item cannot be equipped safely");
         return UseResult::Fail;
@@ -535,6 +629,20 @@ fn write_state(mob: Entity<'_>, state: &Recruit) -> bool {
 fn is_villager_type(id: &str) -> bool {
     // The host exposes Pumpkin's resource name, which omits the vanilla namespace.
     matches!(id, "villager" | "minecraft:villager")
+}
+
+// VillagerEvents.java:242–244 copies only a nonempty custom name.
+fn inherited_villager_name(
+    data: &[u8],
+    display_name: impl FnOnce() -> Option<String>,
+) -> Option<String> {
+    let fields: Nbt = fastnbt::from_bytes(data).ok()?;
+    fields.get("CustomName")?;
+    let name = display_name()?;
+    if name.is_empty() {
+        return None;
+    }
+    Some(serde_json::json!({ "text": name }).to_string())
 }
 
 fn is_adult_villager(data: &[u8]) -> bool {
@@ -690,15 +798,15 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Fail;
     };
     let price = u32::from(crate::config::hire_cost(class));
+    let currency = hire_currency();
     if !ctx.creative
         && price != 0
-        && (ctx.stack.count() < price
-            || held_id(&ctx.stack).as_deref() != Some("minecraft:emerald"))
+        && (ctx.stack.count() < price || held_id(&ctx.stack).as_deref() != Some(currency))
     {
         notify(
             Some(player),
             &format!(
-                "{}: needs {price} emeralds and an adult villager within 4 blocks",
+                "{}: needs {price} {currency} and an adult villager within 4 blocks",
                 class.profile().id
             ),
         );
@@ -712,12 +820,15 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         );
         return BlockUseResult::Success;
     };
-    let location = entities
+    let (location, custom_name) = entities
         .with_entity(ctx.world, source_id, |mob| {
-            mob.view().map(|view| view.position)
+            (
+                mob.view().map(|view| view.position),
+                inherited_villager_name(&source, || mob.display_name()),
+            )
         })
-        .flatten()
-        .unwrap_or_else(|| at(ctx.position));
+        .unwrap_or_default();
+    let location = location.unwrap_or_else(|| at(ctx.position));
     let Some(new_id) = mobs.spawn(ctx.world, class.profile().id, location) else {
         notify(Some(player), "No space to create recruit");
         return BlockUseResult::Fail;
@@ -734,6 +845,9 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             write_state(mob, &state)
                 && sync_equipment_attributes(mob, &state)
                 && mobs.make_persistent(mob)
+                && custom_name
+                    .as_deref()
+                    .is_none_or(|name| mob.set_custom_name(name) == Some(true))
         })
         .unwrap_or(false);
     if !initialized {
@@ -763,11 +877,19 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     notify(
         Some(player),
         &format!(
-            "Recruited a {} for {price} emeralds; right-click to command",
+            "Recruited a {} for {price} {currency}; right-click to command",
             class.profile().id
         ),
     );
     BlockUseResult::Success
+}
+
+fn hire_currency() -> &'static str {
+    crate::config::hire_currency(|id| {
+        STACKS
+            .get()
+            .is_some_and(|stacks| stacks.registry_id(id).is_some())
+    })
 }
 
 fn set_group(owner: [u8; 16], color: u8) -> [u8; 16] {
@@ -778,6 +900,11 @@ fn set_group(owner: [u8; 16], color: u8) -> [u8; 16] {
     group[14] ^= 0xA7;
     group[15] ^= color;
     group
+}
+
+fn matches_army_selection(recruit: &Recruit, owner: [u8; 16], color: Option<u8>) -> bool {
+    recruit.owner == Some(owner)
+        && color.is_none_or(|color| recruit.group == Some(set_group(owner, color)))
 }
 
 // MessageApplyNoGroup.java:41-48 clears group membership without disbanding.
@@ -963,13 +1090,14 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             return UseResult::Success;
         }
         let cost = u32::from(state.cost);
+        let currency = hire_currency();
         if !ctx.creative
             && cost != 0
-            && (held.as_deref() != Some("minecraft:emerald") || ctx.stack.count() < cost)
+            && (held.as_deref() != Some(currency) || ctx.stack.count() < cost)
         {
             notify(
                 Some(player),
-                &format!("Unhired recruit: {cost} emeralds required"),
+                &format!("Unhired recruit: {cost} {currency} required"),
             );
             return UseResult::Success;
         }
@@ -1086,12 +1214,11 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             && food.saturation.is_finite()
             && food.saturation >= 0.0
         {
-            if state.hunger >= 90
-                && mobs
-                    .health(mob)
-                    .is_some_and(|(health, maximum)| health >= maximum)
-            {
-                notify(Some(player), "Soldier is already fed and healthy");
+            let (Some((health, maximum)), Some(ai)) = (mobs.health(mob), MOB_AI.get()) else {
+                return UseResult::Fail;
+            };
+            if !state.needs_to_eat(health, maximum, ai.target(mob).is_some()) {
+                notify(Some(player), "Soldier does not need to eat right now");
                 return UseResult::Success;
             }
             state.eat(food.nutrition, food.saturation);
@@ -1155,9 +1282,12 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         }
     }
     if ctx.sneaking {
-        state.set_aggression(state.aggression.cycle());
+        let clear_target = state.set_aggression(state.aggression.cycle());
         if !write_state(mob, &state) {
             return UseResult::Fail;
+        }
+        if clear_target {
+            clear_movement_target(ctx.world, mob);
         }
         notify(Some(player), &format!("Aggression: {:?}", state.aggression));
     } else {
@@ -1172,10 +1302,22 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
     UseResult::Success
 }
 
+// AbstractInventoryEntity.java:253-265: inventory drops respect RULE_DOENTITYDROPS.
+fn death_inventory_drops_enabled(entity_drops: Option<bool>) -> bool {
+    entity_drops == Some(true)
+}
+
 /// Recover material inventories of a conscripted vanilla villager if the
 /// recruit dies. The former villager is not restored alive after NPC death.
 pub fn died(world: World<'_>, mob: Entity<'_>) {
     ai::clear(mob.id());
+    if !death_inventory_drops_enabled(
+        crate::MOBS
+            .get()
+            .and_then(|mobs| mobs.boolean_gamerule(world, "minecraft:entity_drops")),
+    ) {
+        return;
+    }
     let Some(state) = read_state(mob) else {
         return;
     };
@@ -1378,6 +1520,10 @@ impl Formation {
     }
 }
 
+fn formation_column_is_air(states: [u32; 3], air_states: [u32; 3]) -> bool {
+    states.iter().all(|state| air_states.contains(state))
+}
+
 pub fn formation_command(
     command: moddedmc_api::Command<'_>,
     name: &str,
@@ -1403,6 +1549,12 @@ pub fn formation_command(
             let owner = mobs.uuid(owner_entity)?;
             let view = owner_entity.view()?;
             let center = view.position;
+            let content = moddedmc_api::content::require().ok()?;
+            let air_states = [
+                content.state("minecraft:air")?,
+                content.state("minecraft:cave_air")?,
+                content.state("minecraft:void_air")?,
+            ];
             let mut members = Vec::new();
             for id in entities.entities_matching(
                 world,
@@ -1440,8 +1592,6 @@ pub fn formation_command(
                     continue;
                 }
                 // FormationUtils.java:681-694 checks three air blocks, then surface height.
-                // shortcut: use the existing collision-free column policy until exact air
-                // and navigation suitability can be checked together.
                 let pos = Pos {
                     x: slot[0] as i32,
                     y: slot[1] as i32,
@@ -1457,7 +1607,22 @@ pub fn formation_command(
                             .is_some_and(|shape| shape.is_empty())
                     })
                 };
-                let y = if clear(pos) {
+                let column = [
+                    pos,
+                    Pos {
+                        y: pos.y + 1,
+                        ..pos
+                    },
+                    Pos {
+                        y: pos.y + 2,
+                        ..pos
+                    },
+                ];
+                let mut states = [0; 3];
+                if !world.read(&column, &mut states) {
+                    continue;
+                }
+                let y = if formation_column_is_air(states, air_states) {
                     pos.y
                 } else {
                     let Some(y) = world.surface_height(
@@ -1516,6 +1681,22 @@ pub fn formation_command(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn death_inventory_drops_require_enabled_entity_drops() {
+        assert!(death_inventory_drops_enabled(Some(true)));
+        assert!(!death_inventory_drops_enabled(Some(false)));
+        assert!(!death_inventory_drops_enabled(None));
+    }
+
+    #[test]
+    fn formation_columns_require_actual_air_before_surface_fallback() {
+        let air = [0, 10, 20];
+        assert!(formation_column_is_air([0, 10, 20], air));
+        for column in [[30, 0, 0], [0, 30, 0], [0, 0, 30]] {
+            assert!(!formation_column_is_air(column, air));
+        }
+    }
 
     #[test]
     fn named_formations_match_release_slot_geometry() {
@@ -1707,6 +1888,17 @@ mod tests {
     }
 
     #[test]
+    fn army_command_search_inflates_the_entire_player_box() {
+        let (min, max) = army_command_bounds([9.7, 64.0, -5.3], [10.3, 65.8, -4.7]);
+        for (actual, expected) in min.into_iter().zip([-90.3, -36.0, -105.3]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+        for (actual, expected) in max.into_iter().zip([110.3, 165.8, 95.3]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+    }
+
+    #[test]
     fn banner_groups_are_stable_distinct_and_owner_scoped() {
         for first in 0..16 {
             for second in 0..16 {
@@ -1761,11 +1953,50 @@ mod tests {
     }
 
     #[test]
+    fn group_disband_selects_only_owned_members_of_the_requested_group() {
+        let owner = [7; 16];
+        let mut recruit = Recruit::new(Class::Recruit, [1.0, 2.0, 3.0]);
+        assert!(!matches_army_selection(&recruit, owner, Some(14)));
+        assert!(recruit.hire(owner, [1.0, 2.0, 3.0]));
+        assert!(!matches_army_selection(&recruit, owner, Some(14)));
+        assert!(assign_banner_group(&mut recruit, owner, 14));
+        assert!(matches_army_selection(&recruit, owner, Some(14)));
+        assert!(!matches_army_selection(&recruit, owner, Some(11)));
+        assert!(!matches_army_selection(&recruit, [8; 16], Some(14)));
+        assert!(recruit.dismiss());
+        assert!(!matches_army_selection(&recruit, owner, Some(14)));
+    }
+
+    #[test]
     fn vanilla_villager_resource_names_match_with_or_without_namespace() {
         assert!(is_villager_type("villager"));
         assert!(is_villager_type("minecraft:villager"));
         assert!(!is_villager_type("zombie_villager"));
         assert!(!is_villager_type("other:villager"));
+    }
+
+    #[test]
+    fn conversion_inherits_only_nonempty_custom_villager_names() {
+        let unnamed = fastnbt::to_bytes(&Nbt::new()).unwrap();
+        assert_eq!(
+            inherited_villager_name(&unnamed, || panic!("default name")),
+            None
+        );
+        let name = "Scout \"Alex\"";
+        let named = fastnbt::to_bytes(&Nbt::from([(
+            "CustomName".into(),
+            Value::String(name.into()),
+        )]))
+        .unwrap();
+        let json = inherited_villager_name(&named, || Some(name.into())).unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&json).unwrap(),
+            serde_json::json!({"text": name})
+        );
+        assert_eq!(
+            inherited_villager_name(&named, || Some(String::new())),
+            None
+        );
     }
 
     #[test]
@@ -1835,6 +2066,18 @@ mod tests {
             equipment_slot("minecraft:apple", &item("minecraft:apple", 1)),
             None
         );
+    }
+
+    #[test]
+    fn infantry_reject_bows_and_crossbows_in_the_main_hand() {
+        for class in [Class::Recruit, Class::Shieldman] {
+            assert!(!mainhand_allowed(class, "minecraft:bow"));
+            assert!(!mainhand_allowed(class, "minecraft:crossbow"));
+            assert!(mainhand_allowed(class, "minecraft:iron_sword"));
+            assert!(mainhand_allowed(class, "minecraft:iron_axe"));
+        }
+        assert!(mainhand_allowed(Class::Bowman, "minecraft:bow"));
+        assert!(mainhand_allowed(Class::Crossbowman, "minecraft:crossbow"));
     }
 
     #[test]

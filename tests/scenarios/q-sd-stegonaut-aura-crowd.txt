@@ -1,0 +1,32 @@
+# Portable aura must visit more than the SDK's single 256-entity page.
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+start
+botstart tester
+wait 3
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 100 1029.5
+cmd forceload add 1013 1013 1037 1037
+wait 12
+cmd fill 1013 99 1013 1037 99 1037 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1013 100 1013 1037 110 1037 minecraft:air
+await 30 Successfully filled|No blocks were filled
+# Double the grid along each axis, keeping every owned wolf inside the aura.
+cmd summon minecraft:wolf 1018.5 100 1022.5 {NoAI:1b,Tags:["aura_crowd"],Owner:[I;-578668020,-1186318689,-1395204654,-2015160306]}
+cmd execute as @e[tag=aura_crowd] at @s run summon minecraft:wolf ~0.9 ~ ~ {NoAI:1b,Tags:["aura_crowd"],Owner:[I;-578668020,-1186318689,-1395204654,-2015160306]}
+cmd execute as @e[tag=aura_crowd] at @s run summon minecraft:wolf ~1.8 ~ ~ {NoAI:1b,Tags:["aura_crowd"],Owner:[I;-578668020,-1186318689,-1395204654,-2015160306]}
+cmd execute as @e[tag=aura_crowd] at @s run summon minecraft:wolf ~3.6 ~ ~ {NoAI:1b,Tags:["aura_crowd"],Owner:[I;-578668020,-1186318689,-1395204654,-2015160306]}
+cmd execute as @e[tag=aura_crowd] at @s run summon minecraft:wolf ~7.2 ~ ~ {NoAI:1b,Tags:["aura_crowd"],Owner:[I;-578668020,-1186318689,-1395204654,-2015160306]}
+cmd execute as @e[tag=aura_crowd] at @s run summon minecraft:wolf ~ ~ ~0.9 {NoAI:1b,Tags:["aura_crowd"],Owner:[I;-578668020,-1186318689,-1395204654,-2015160306]}
+cmd execute as @e[tag=aura_crowd] at @s run summon minecraft:wolf ~ ~ ~1.8 {NoAI:1b,Tags:["aura_crowd"],Owner:[I;-578668020,-1186318689,-1395204654,-2015160306]}
+cmd execute as @e[tag=aura_crowd] at @s run summon minecraft:wolf ~ ~ ~3.6 {NoAI:1b,Tags:["aura_crowd"],Owner:[I;-578668020,-1186318689,-1395204654,-2015160306]}
+cmd execute as @e[tag=aura_crowd] at @s run summon minecraft:wolf ~ ~ ~7.2 {NoAI:1b,Tags:["aura_crowd"],Owner:[I;-578668020,-1186318689,-1395204654,-2015160306]}
+cmd summon minecraft:wolf 1033 100 1022.5 {NoAI:1b,Tags:["aura_crowd"],Owner:[I;-578668020,-1186318689,-1395204654,-2015160306]}
+await-cmd 30 ^Test passed\. Count: 257$ && execute if entity @e[tag=aura_crowd]
+cmd item replace entity tester inventory.17 with saintsdragons:stegonaut_binder[minecraft:custom_data={IsBound:1b,BoundDragonUUID:[I;1,2,3,4]}]
+await-cmd 30 ^Test passed\. Count: 257$ && execute if entity @e[tag=aura_crowd,nbt={active_effects:[{id:"minecraft:resistance"},{id:"minecraft:absorption"}]}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

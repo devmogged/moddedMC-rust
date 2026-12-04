@@ -37,6 +37,8 @@ pub(super) struct Train {
     pub(super) station: Selection,
     #[serde(default)]
     pub(super) id: i32,
+    #[serde(rename = "Name", default = "super::train_names::default_component")]
+    pub(super) name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) stopped_at: Option<Selection>,
     pub(super) carriages: Vec<Carriage>,
@@ -187,6 +189,7 @@ impl Train {
         Ok(Self {
             station,
             id: 0,
+            name: super::train_names::default_component(),
             stopped_at: None,
             carriages,
             schedule: None,

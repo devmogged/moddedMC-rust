@@ -74,6 +74,17 @@ impl Stack {
         self.id == other.id && self.fields.get("components") == other.fields.get("components")
     }
 
+    // AutoTraderTileentity.java:93-108 tests the ItemCost predicate, not
+    // stack identity. An unconstrained cost accepts any stack of its item.
+    fn matches_cost(&self, cost: &Stack) -> bool {
+        self.id == cost.id
+            && match cost.fields.get("components") {
+                None => true,
+                Some(Value::Compound(required)) if required.is_empty() => true,
+                _ => self.identical(cost),
+            }
+    }
+
     fn stack_limit(&self) -> i32 {
         self.fields
             .get("components")
@@ -407,7 +418,7 @@ fn get_offer_for(value: &Value, manual: bool, reputation: i32) -> Option<Offer> 
 fn subtract(input: &mut [Option<Stack>; SLOTS], needed: &Stack) -> bool {
     let mut count = needed.count;
     for slot in input.iter_mut().flatten() {
-        if slot.identical(needed) {
+        if slot.matches_cost(needed) {
             let taken = slot.count.min(count);
             slot.count -= taken;
             count -= taken;
@@ -810,6 +821,29 @@ mod tests {
             villager: fastnbt::to_bytes(&villager).unwrap(),
             ..Machine::default()
         }
+    }
+
+    #[test]
+    fn unconstrained_trade_accepts_named_payment_and_preserves_remainder() {
+        let mut machine = machine(2);
+        let mut named = read_stack(&stack("minecraft:emerald", 6)).unwrap();
+        let components = Value::Compound(Compound::from([(
+            "minecraft:custom_name".into(),
+            Value::String("Payment".into()),
+        )]));
+        named.fields.insert("components".into(), components.clone());
+        machine.input[0] = Some(write_stack(&named).unwrap());
+
+        assert_eq!(machine.trade_once().unwrap().uses, 1);
+        let remaining = read_stack(machine.input[0].as_ref().unwrap()).unwrap();
+        assert_eq!(remaining.count, 2);
+        assert_eq!(remaining.fields.get("components"), Some(&components));
+        assert_eq!(
+            read_stack(machine.output[0].as_ref().unwrap())
+                .unwrap()
+                .count,
+            3
+        );
     }
 
     #[test]

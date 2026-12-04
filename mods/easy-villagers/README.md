@@ -36,10 +36,12 @@ capsules are always consumed.
 | Auto Trader | Install a villager and any valid jobsite in either order; a novice adopts its profession while an experienced villager keeps its career. Insert trade costs, select offer with a held clock; trades every 20 loaded ticks while output has space; tracks uses, villager XP, vanilla career-level thresholds and universal positive-gossip discounts. A matching jobsite triggers an immediate initial restock and later 1,200–3,599-tick restocks; demand updates before uses reset. |
 | Trader | Install a villager and optional workstation in either order; a novice adopts the jobsite profession but experienced villagers keep their career. Deposit trade costs, cycle offer with clock, click empty-handed once to perform a **manual** trade at the full displayed price (including universal gossip discount), then again to collect output. Each successful manual trade adds vanilla trading gossip for the interacting player and advances career level at vanilla XP thresholds. The station chooses a new 1,200–3,600-tick restock interval and advances offer demand before resetting uses. A stock-client click workflow replaces the source's custom screen. |
 | Breeder | Install two different adult villagers, insert 24 nutrition points worth of bread, carrot, potato or beetroot, and receive a new baby capsule at roughly 1,200 loaded ticks. The newborn inherits the station biome's villager type when the optional worldgen lookup is available. |
+| Incubator | Insert a villager capsule. Baby age advances twice as fast; once age exceeds 20 adult ticks, the adult capsule moves to an available output slot. Adult age continues advancing while output is full. |
+| Breeder | Install two different adult villagers, insert 24 nutrition points worth of bread, carrot, potato or beetroot (or items with a villager-food component), and receive a new baby capsule at roughly 1,200 loaded ticks. Items with an explicitly removed villager-food component cannot fund breeding. The newborn inherits the station biome's villager type when the optional worldgen lookup is available. |
 | Incubator | Insert a baby villager capsule. Baby age advances twice as fast; once age exceeds 20 adult ticks, the adult capsule moves to an available output slot. |
-| Converter | Insert villager capsule, one golden apple and a weakness potion; cure through 6,180 loaded ticks, then wait for the recorded placer/first user to be online before awarding the cure gossip and returning the capsule. |
+| Converter | Insert villager capsule, one golden apple and a weakness potion; cure through 6,180 loaded ticks, then wait for the recorded placer/first user to be online before awarding the cure gossip and returning the capsule. Babies age from the first active conversion tick and continue aging while finalization is blocked. |
 | Farmer | Install a seed to grow the internal crop, even without a villager. Harvests require an adult farmer; an unemployed villager can adopt the profession. |
-| Iron Farm | Install a villager; every 4,800 loaded ticks an internal golem cycle inserts 3–5 iron ingots and 0–2 poppies if output has space. |
+| Iron Farm | Install a villager; every 4,800 occupied loaded ticks an internal golem cycle inserts 3–5 iron ingots and 0–2 poppies if output has space. Removing the villager pauses the cycle; installing a villager resumes the saved timer. |
 | Inventory Viewer | Install a villager, then right-click to open its eight editable inventory and four equipment slots in an 18-slot stock chest menu. Native equipment fitting, villager pickup rules, and one-item armor limits govern insertion; binding effects prevent noncreative armor removal. Viewers share the same contents, and stale clicks cannot overwrite external changes. Sneak-right-click retrieves the original villager capsule with its remaining items. |
 
 Seven craftable station items have matching source recipes in
@@ -52,6 +54,12 @@ validated block-entity commit. A full output bank stalls villager production
 and trades without consuming inputs. Farmer and iron-farm cycles instead
 retain the loot that fits, discard overflow and restart, as in the pinned
 Java release.
+
+Trade costs without component requirements accept matching items with extra
+components (such as renamed emeralds), following
+`AutoTraderTileentity.java:93-108`. Output stacking still requires identical
+components. Component-constrained costs currently require exact saved component
+matches rather than the full Java predicate.
 
 ## Server configuration
 

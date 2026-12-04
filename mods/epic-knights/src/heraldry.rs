@@ -213,10 +213,17 @@ fn apply(grid: &[&[u8]]) -> Option<Vec<u8>> {
             .cloned()
             .unwrap_or_else(|| {
                 if let Some(path) = item.strip_prefix("magistuarmory:") {
-                    crate::text(crate::label(path))
+                    crate::text(crate::armor_name(path))
                 } else {
                     let key = item.replace(':', ".");
-                    crate::map([("translate", crate::text(format!("item.{key}")))])
+                    // HeraldryRecipe.java:97-98 uses the original hover name.
+                    // Vanilla carpet items inherit their block translation key.
+                    let prefix = if item.ends_with("_carpet") {
+                        "block"
+                    } else {
+                        "item"
+                    };
+                    crate::map([("translate", crate::text(format!("{prefix}.{key}")))])
                 }
             });
         let variant = if kind == Target::Surcoat {
@@ -276,15 +283,27 @@ pub(crate) fn decoration_slot(path: &str) -> Option<&'static str> {
     )
 }
 
+fn wearable_head_block(item: &str) -> bool {
+    matches!(
+        item,
+        "minecraft:carved_pumpkin"
+            | "minecraft:skeleton_skull"
+            | "minecraft:wither_skeleton_skull"
+            | "minecraft:player_head"
+            | "minecraft:zombie_head"
+            | "minecraft:creeper_head"
+            | "minecraft:dragon_head"
+            | "minecraft:piglin_head"
+    )
+}
+
 fn armor_slot(item: &str) -> Option<&'static str> {
     // ArmorComponents.java:11-22 and ArmorDecorationItem.java:86-90
     // (10.18) accept armor by its equipment slot, including elytra.
     if item == "minecraft:elytra" {
         return Some("chest");
     }
-    // ArmorComponents.java:11-22 and ArmorDecorationItem.java:86-90 (10.18)
-    // also accept carved pumpkins because they occupy the head armor slot.
-    if matches!(item, "minecraft:turtle_helmet" | "minecraft:carved_pumpkin") {
+    if item == "minecraft:turtle_helmet" || wearable_head_block(item) {
         return Some("head");
     }
     if let Some(path) = item.strip_prefix("magistuarmory:") {
@@ -391,11 +410,14 @@ fn remove_decorations(grid: &[&[u8]]) -> Option<Vec<u8>> {
             let path = format!("{}_decoration", name.strip_prefix("magistuarmory:")?);
             decoration_slot(&path)?;
             let mut components = Tag::new();
-            if decoration_default_color(&path).is_some() {
+            if let Some(default) = decoration_default_color(&path) {
                 let Value::Int(color) = entry.get("color")? else {
                     return None;
                 };
-                components.insert("minecraft:dyed_color".into(), Value::Int(color & 0xffffff));
+                // DecorationRemoveRecipe.java:163-164 only sets a nondefault tint.
+                if color & 0xffffff != default & 0xffffff {
+                    components.insert("minecraft:dyed_color".into(), Value::Int(color & 0xffffff));
+                }
             }
             contents.push(new_stack(&format!("magistuarmory:{path}"), components));
         }
@@ -448,6 +470,9 @@ fn bag_contents(stack: &Tag) -> Option<Vec<Tag>> {
         let Value::Compound(entry) = entry else {
             return None;
         };
+        let Value::Int(slot) = entry.get("slot")? else {
+            return None;
+        };
         let Value::Compound(item) = entry.get("item")? else {
             return None;
         };
@@ -457,9 +482,12 @@ fn bag_contents(stack: &Tag) -> Option<Vec<Tag>> {
         {
             continue;
         }
-        contents.push(item.clone());
+        contents.push((*slot, item.clone()));
     }
-    Some(contents)
+    // The release iterates ItemContainerContents in slot order, regardless of
+    // the order of entries in the saved container component.
+    contents.sort_by_key(|(slot, _)| *slot);
+    Some(contents.into_iter().map(|(_, item)| item).collect())
 }
 
 pub fn open_bag(
@@ -622,10 +650,15 @@ fn apply_decoration(grid: &[&[u8]]) -> Option<Vec<u8>> {
             .cloned()
             .unwrap_or_else(|| {
                 if let Some(path) = armor_id.strip_prefix("magistuarmory:") {
-                    crate::text(crate::label(path))
+                    crate::text(crate::armor_name(path))
                 } else {
                     let key = armor_id.replace(':', ".");
-                    crate::map([("translate", crate::text(format!("item.{key}")))])
+                    let prefix = if wearable_head_block(&armor_id) {
+                        "block"
+                    } else {
+                        "item"
+                    };
+                    crate::map([("translate", crate::text(format!("{prefix}.{key}")))])
                 }
             });
         let original = match original {
@@ -699,6 +732,64 @@ mod tests {
         assert_eq!(data["minecraft:damage"], Value::Int(17));
         assert_eq!(data["minecraft:custom_name"], crate::text("Sentinel"));
         assert!(apply(&[&banner, &bytes]).is_none());
+    }
+
+    #[test]
+    fn crafting_keeps_registered_armor_names() {
+        let banner = stack("minecraft:red_banner", Tag::new());
+        let armor = stack("magistuarmory:jousting_chestplate", Tag::new());
+        let result: Tag = fastnbt::from_bytes(&apply(&[&armor, &banner]).unwrap()).unwrap();
+        assert_eq!(
+            components(&result).unwrap().unwrap()["minecraft:custom_name"],
+            crate::map([
+                ("text", crate::text("")),
+                (
+                    "extra",
+                    Value::List(vec![
+                        crate::map([("text", crate::text("Jousting Armor"))]),
+                        crate::map([("text", crate::text(" with Red Surcoat"))]),
+                    ]),
+                ),
+            ])
+        );
+
+        let helmet = stack("magistuarmory:stechhelm", Tag::new());
+        let duck = stack("magistuarmory:duck_decoration", Tag::new());
+        let result: Tag =
+            fastnbt::from_bytes(&apply_decoration(&[&helmet, &duck]).unwrap()).unwrap();
+        assert_eq!(
+            components(&result).unwrap().unwrap()["minecraft:custom_name"],
+            crate::map([
+                ("text", crate::text("Decorated ")),
+                (
+                    "extra",
+                    Value::List(vec![crate::map([("text", crate::text("Frog-Mouth Helm"))])]),
+                ),
+            ])
+        );
+    }
+
+    #[test]
+    fn carpet_heraldry_uses_block_translation_key() {
+        let carpet = stack("minecraft:light_blue_carpet", Tag::new());
+        let banner = stack("minecraft:red_banner", Tag::new());
+        let result: Tag = fastnbt::from_bytes(&apply(&[&carpet, &banner]).unwrap()).unwrap();
+        assert_eq!(
+            components(&result).unwrap().unwrap()["minecraft:custom_name"],
+            crate::map([
+                ("text", crate::text("")),
+                (
+                    "extra",
+                    Value::List(vec![
+                        crate::map([(
+                            "translate",
+                            crate::text("block.minecraft.light_blue_carpet")
+                        )]),
+                        crate::map([("text", crate::text(" with Red Caparison"))]),
+                    ]),
+                ),
+            ])
+        );
     }
 
     #[test]
@@ -794,6 +885,29 @@ mod tests {
     }
 
     #[test]
+    fn recovered_decoration_only_overrides_nondefault_tint() {
+        let armor = stack("minecraft:iron_helmet", Tag::new());
+        for tint in [None, Some(0x123456)] {
+            let mut data = Tag::new();
+            if let Some(color) = tint {
+                data.insert("minecraft:dyed_color".into(), Value::Int(color));
+            }
+            let plume = stack("magistuarmory:big_plume_decoration", data);
+            let attached = apply_decoration(&[&armor, &plume]).unwrap();
+            let bag: Tag = fastnbt::from_bytes(&remove_decorations(&[&attached]).unwrap()).unwrap();
+            let contents = bag_contents(&bag).unwrap();
+            assert_eq!(id(&contents[0]), Some("magistuarmory:big_plume_decoration"));
+            assert_eq!(
+                components(&contents[0])
+                    .unwrap()
+                    .unwrap()
+                    .get("minecraft:dyed_color"),
+                tint.map(Value::Int).as_ref()
+            );
+        }
+    }
+
+    #[test]
     fn bag_opening_ignores_empty_container_stacks() {
         let air = new_stack("minecraft:air", Tag::new());
         let mut empty = new_stack("minecraft:stick", Tag::new());
@@ -805,6 +919,29 @@ mod tests {
         let bag: Tag =
             fastnbt::from_bytes(&bag_stack(&[air, equipment.clone(), empty]).unwrap()).unwrap();
         assert_eq!(bag_contents(&bag), Some(vec![equipment]));
+    }
+
+    #[test]
+    fn bag_opening_follows_saved_container_slot_order() {
+        let first = new_stack("minecraft:iron_chestplate", Tag::new());
+        let last = new_stack("minecraft:stick", Tag::new());
+        let bag = new_stack(
+            BAG,
+            Tag::from([(
+                CONTAINER.into(),
+                Value::List(vec![
+                    crate::map([
+                        ("slot", Value::Int(7)),
+                        ("item", Value::Compound(last.clone())),
+                    ]),
+                    crate::map([
+                        ("slot", Value::Int(2)),
+                        ("item", Value::Compound(first.clone())),
+                    ]),
+                ]),
+            )]),
+        );
+        assert_eq!(bag_contents(&bag), Some(vec![first, last]));
     }
 
     #[test]
@@ -941,6 +1078,65 @@ mod tests {
         let contents = bag_contents(&removed).unwrap();
         assert_eq!(id(&contents[0]), Some("magistuarmory:duck_decoration"));
         assert_eq!(id(&contents[1]), Some("minecraft:carved_pumpkin"));
+    }
+
+    #[test]
+    fn wearable_heads_accept_and_recover_head_decorations() {
+        let duck = stack("magistuarmory:duck_decoration", Tag::new());
+        let hood = stack("magistuarmory:hood_decoration", Tag::new());
+        for head in [
+            "minecraft:skeleton_skull",
+            "minecraft:wither_skeleton_skull",
+            "minecraft:player_head",
+            "minecraft:zombie_head",
+            "minecraft:creeper_head",
+            "minecraft:dragon_head",
+            "minecraft:piglin_head",
+        ] {
+            let input = stack(head, Tag::new());
+            assert!(apply_decoration(&[&input, &hood]).is_none());
+            let attached = apply_decoration(&[&input, &duck]).unwrap();
+            let result: Tag = fastnbt::from_bytes(&attached).unwrap();
+            assert_eq!(id(&result), Some(head));
+            let removed: Tag =
+                fastnbt::from_bytes(&remove_decorations(&[&attached]).unwrap()).unwrap();
+            let contents = bag_contents(&removed).unwrap();
+            assert_eq!(id(&contents[0]), Some("magistuarmory:duck_decoration"));
+            assert_eq!(id(&contents[1]), Some(head));
+        }
+    }
+
+    #[test]
+    fn decorated_wearable_block_names_use_block_translation_keys() {
+        let duck = stack("magistuarmory:duck_decoration", Tag::new());
+        for (path, prefix) in [
+            ("carved_pumpkin", "block"),
+            ("skeleton_skull", "block"),
+            ("wither_skeleton_skull", "block"),
+            ("player_head", "block"),
+            ("zombie_head", "block"),
+            ("creeper_head", "block"),
+            ("dragon_head", "block"),
+            ("piglin_head", "block"),
+            ("turtle_helmet", "item"),
+        ] {
+            let head = stack(&format!("minecraft:{path}"), Tag::new());
+            let attached = apply_decoration(&[&head, &duck]).unwrap();
+            let result: Tag = fastnbt::from_bytes(&attached).unwrap();
+            assert_eq!(
+                components(&result).unwrap().unwrap()["minecraft:custom_name"],
+                crate::map([
+                    ("text", crate::text("Decorated ")),
+                    (
+                        "extra",
+                        Value::List(vec![crate::map([(
+                            "translate",
+                            crate::text(format!("{prefix}.minecraft.{path}")),
+                        )])]),
+                    ),
+                ])
+            );
+        }
     }
 
     #[test]

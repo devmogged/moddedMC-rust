@@ -1,0 +1,14 @@
+{
+  "snowman_cooler/inert": "cmr:block/snowman_cooler/snowman/inert",
+  "snowman_cooler/idle": "cmr:block/snowman_cooler/snowman/idle",
+  "snowman_cooler/active": "cmr:block/snowman_cooler/snowman/active",
+  "snowman_cooler/super": "cmr:block/snowman_cooler/snowman/super",
+  "snowman_cooler/super_active": "cmr:block/snowman_cooler/snowman/super_active",
+  "snowman_cooler/goggles": "cmr:block/snowman_cooler/accessories/goggles",
+  "snowman_cooler/goggles_small": "cmr:block/snowman_cooler/accessories/goggles_small",
+  "snowman_cooler/train_hat": "cmr:block/snowman_cooler/accessories/train_hat",
+  "snowman_cooler/logistics_hat": "cmr:block/snowman_cooler/accessories/logistics_hat",
+  "block_spout/top": "create:block/spout/top",
+  "block_spout/middle": "create:block/spout/middle",
+  "block_spout/bottom": "cmr:block/block_spout/bottom"
+}

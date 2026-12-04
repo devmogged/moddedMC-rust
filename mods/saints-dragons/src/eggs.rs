@@ -589,6 +589,10 @@ fn advancement_owner(egg: &Egg) -> Option<[u8; 16]> {
         .or_else(|| owner_uuid(egg))
 }
 
+fn record_placer(egg: &mut Egg, uuid: [u8; 16]) {
+    egg.hatch_advancement_owner = Some(encode_uuid(uuid));
+}
+
 /// Placement grants hatch credit, but does not make a wild hatchling tame.
 pub fn placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
     if !ids().is_some_and(|ids| ids.stages.iter().any(|stages| stages.contains(&state))) {
@@ -603,7 +607,7 @@ pub fn placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
     else {
         return;
     };
-    egg.hatch_advancement_owner = Some(encode_uuid(uuid));
+    record_placer(&mut egg, uuid);
     save(world, pos, &egg);
 }
 
@@ -661,6 +665,10 @@ pub fn stack_clutch(click: &mut UseBlock<'_>) -> BlockUseResult {
     }
     if !click.creative {
         click.stack.shrink(1);
+    }
+    // Java calls setPlacedBy even when placement grows an existing clutch.
+    if let Some(player) = click.player {
+        placed(click.world, player, click.position, stages[index + 3]);
     }
     sound(click.world, click.position, "minecraft:block.metal.place");
     BlockUseResult::Success
@@ -850,6 +858,22 @@ fn nearby_lightning(world: World<'_>, pos: Pos) -> bool {
         })
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum HatchCause {
+    Lightning,
+    Timed,
+}
+
+fn hatch_cause(next_progress: f64, nearby_lightning: bool) -> Option<HatchCause> {
+    if nearby_lightning {
+        Some(HatchCause::Lightning)
+    } else if next_progress >= 1.0 {
+        Some(HatchCause::Timed)
+    } else {
+        None
+    }
+}
+
 fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
     let below = Pos {
         y: pos.y - 1,
@@ -899,10 +923,8 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
         return true;
     }
     egg.paused_hatching_particles_shown = false;
-    if egg.hatch_progress <= 0.0 {
-        particles(world, pos, true);
-    }
     let raevyx = species.name == "raevyx";
+    let lightning = raevyx && nearby_lightning(world, pos);
     let ticks = if raevyx && world.is_thundering() {
         crate::dragon_config::extra(species.name, "egg_hatch_time_ticks_thunder", 9_600.0)
     } else {
@@ -914,9 +936,16 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
     }
     .round()
     .max(1.0);
-    egg.hatch_progress = (egg.hatch_progress + 1.0 / ticks).min(1.0);
-    if egg.hatch_progress >= 1.0 || (raevyx && nearby_lightning(world, pos)) {
-        let by_lightning = egg.hatch_progress < 1.0;
+    let next_progress = (egg.hatch_progress + 1.0 / ticks).min(1.0);
+    let cause = hatch_cause(next_progress, lightning);
+    // RaevyxEggBlock.serverTick handles lightning before advancing incubation.
+    if !lightning {
+        if egg.hatch_progress <= 0.0 {
+            particles(world, pos, true);
+        }
+        egg.hatch_progress = next_progress;
+    }
+    if let Some(cause) = cause {
         let hatched = hatch(
             world,
             pos,
@@ -925,7 +954,7 @@ fn advance(world: World<'_>, pos: Pos, ids: &EggStates) -> bool {
             if waterlogged { ids.water } else { ids.air },
             count,
         );
-        if hatched && by_lightning {
+        if hatched && cause == HatchCause::Lightning {
             award_hatch(
                 world,
                 pos,
@@ -1136,6 +1165,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn lightning_takes_priority_over_completed_incubation() {
+        assert_eq!(hatch_cause(1.0, true), Some(HatchCause::Lightning));
+        assert_eq!(hatch_cause(0.0, true), Some(HatchCause::Lightning));
+        assert_eq!(hatch_cause(1.0, false), Some(HatchCause::Timed));
+        assert_eq!(hatch_cause(0.99, false), None);
+    }
+
+    #[test]
     fn land_nest_requires_solid_render_and_air_within_eight_blocks() {
         // DragonBreedBehaviour.java:440-452.
         let start = Pos { x: 0, y: 20, z: 0 };
@@ -1178,6 +1215,23 @@ mod tests {
         };
         assert_eq!(owner_uuid(&wild), None);
         assert_eq!(advancement_owner(&wild), Some([2; 16]));
+    }
+
+    #[test]
+    fn stacking_eggs_transfers_hatch_credit_without_resetting_incubation() {
+        let mut egg = Egg {
+            hatch_progress: 0.5,
+            owner: Some(encode_uuid([1; 16])),
+            baby_gender: Some(1),
+            ..Egg::default()
+        };
+        record_placer(&mut egg, [2; 16]);
+        record_placer(&mut egg, [3; 16]);
+        let egg: Egg = fastnbt::from_bytes(&fastnbt::to_bytes(&egg).unwrap()).unwrap();
+        assert_eq!(advancement_owner(&egg), Some([3; 16]));
+        assert_eq!(owner_uuid(&egg), Some([1; 16]));
+        assert!((egg.hatch_progress - 0.5).abs() < f64::EPSILON);
+        assert_eq!(egg.baby_gender, Some(1));
     }
 
     #[test]

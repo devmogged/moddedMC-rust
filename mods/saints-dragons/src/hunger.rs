@@ -83,7 +83,7 @@ impl Hunger {
     }
 
     // DragonHungerComponent.tickDecay is called once per live entity tick.
-    fn tick_decay(&mut self, enabled: bool, controlled: bool, mut starve: impl FnMut()) {
+    fn tick_decay(&mut self, enabled: bool, controlled: bool, mut starve: impl FnMut() -> bool) {
         if !enabled {
             self.decay = 0;
             return;
@@ -97,7 +97,9 @@ impl Hunger {
         } else {
             while self.decay >= STARVE_INTERVAL {
                 self.decay -= STARVE_INTERVAL;
-                starve();
+                if !starve() {
+                    break;
+                }
             }
         }
     }
@@ -199,6 +201,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, speed: f64, flying: Option<f64>, 
             enabled && ridden_by_player(world, mob, species),
             || {
                 mob.hurt("minecraft:starve", STARVE_DAMAGE);
+                !MOBS
+                    .get()
+                    .and_then(|mobs| mobs.health(mob))
+                    .is_some_and(|(health, _)| health <= 0.0)
             },
         );
     }
@@ -271,11 +277,11 @@ fn apply_speed(mob: Entity<'_>, happiness: u8, speed: f64, flying: Option<f64>) 
 }
 
 /// `applyHitPenalty`: a tamed dragon that took damage loses 2 happiness and sulks at 60 or less.
-pub fn hit(world: World<'_>, mob: Entity<'_>) {
-    if !crate::config::gameplay("happinessDecayEnabled") {
+pub fn hit(world: World<'_>, mob: Entity<'_>, kind: &str) {
+    let Some(penalty) = hit_penalty(kind, crate::config::gameplay("happinessDecayEnabled")) else {
         return;
-    }
-    let Some(happiness) = taming::add_happiness(mob, -HIT_PENALTY) else {
+    };
+    let Some(happiness) = taming::add_happiness(mob, penalty) else {
         return;
     };
     if happiness > ANGRY_THRESHOLD {
@@ -293,6 +299,10 @@ pub fn hit(world: World<'_>, mob: Entity<'_>) {
         0.0,
         6,
     );
+}
+
+fn hit_penalty(kind: &str, enabled: bool) -> Option<i32> {
+    (enabled && crate::combat::is_dragon(kind)).then_some(-HIT_PENALTY)
 }
 
 pub fn forget(id: i32) {
@@ -315,6 +325,16 @@ pub fn forget(id: i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hit_penalty_is_only_for_dragons_with_happiness_enabled() {
+        assert_eq!(hit_penalty(crate::ivy::KIND, true), None);
+        for species in DRAGONS {
+            let kind = format!("saintsdragons:{species}");
+            assert_eq!(hit_penalty(&kind, true), Some(-2));
+            assert_eq!(hit_penalty(&kind, false), None);
+        }
+    }
 
     #[test]
     fn feeding_respects_hunger_config() {
@@ -354,15 +374,37 @@ mod tests {
         assert_eq!(state.decay, 1);
         let mut hits = 0;
         for _ in 0..39 {
-            state.tick_decay(true, true, || hits += 1);
+            state.tick_decay(true, true, || {
+                hits += 1;
+                true
+            });
         }
         assert_eq!(hits, 0);
-        state.tick_decay(true, false, || hits += 1);
+        state.tick_decay(true, false, || {
+            hits += 1;
+            true
+        });
         assert_eq!(hits, 1);
         assert_eq!(state.decay, 0);
         state.decay = 79;
         state.tick_decay(false, true, || panic!("disabled hunger"));
         assert_eq!(state.decay, 0);
+    }
+
+    #[test]
+    fn lethal_starvation_stops_processing_accumulated_intervals() {
+        let mut state = Hunger {
+            hunger: 0,
+            decay: STARVE_INTERVAL * 3 - 1,
+            ..Hunger::default()
+        };
+        let mut hits = 0;
+        state.tick_decay(true, false, || {
+            hits += 1;
+            hits < 2
+        });
+        assert_eq!(hits, 2);
+        assert_eq!(state.decay, STARVE_INTERVAL);
     }
 
     #[test]

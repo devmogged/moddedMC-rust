@@ -50,6 +50,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     stacks::require()?;
     tags::require()?;
     mobs::require_storage()?;
+    mobs::require_lifecycle()?;
     Ok(())
 }
 
@@ -115,7 +116,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     // shortcut: the carriers provide basic movement/idle goals; geometry, baby
-    // behavior, native food/temptation and the chicken's egg logic need dedicated host support.
+    // behavior and native food/temptation remain approximate.
     for (kind, carrier, speed, attack, weight, min_count, max_count) in [
         (ROADRUNNER, "minecraft:chicken", ROAD_SPEED, 1., 9, 2, 2),
         (
@@ -144,6 +145,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 attributes: &attributes,
             },
         )?;
+        if kind == ROADRUNNER {
+            // EntityRoadrunner.java:125-144: feathers, never chicken eggs.
+            mobs::require_lifecycle().map_err(missing)?.configure(
+                reg,
+                kind,
+                mobs::carrier_behavior::EGG_LAYING,
+                None,
+                None,
+            )?;
+        }
         // One entry avoids double weighting overlapping biome alternatives.
         mobs.add_spawn(
             reg,
@@ -365,7 +376,16 @@ impl TargetSearch {
     }
 }
 
-fn retaliation_priority(kind: &str, other: Option<&str>, carrier: &str) -> Option<u8> {
+fn retaliation_priority(
+    kind: &str,
+    other: Option<&str>,
+    carrier: &str,
+    universal_anger: bool,
+) -> Option<u8> {
+    // Vanilla HurtByTargetGoal.canUse rejects player hits under universal anger.
+    if carrier == "minecraft:player" && universal_anger {
+        return None;
+    }
     if kind == ROADRUNNER {
         (other != Some(RATTLESNAKE) && carrier != "minecraft:player").then_some(2)
     } else {
@@ -393,9 +413,12 @@ fn retaliation_candidate(
             {
                 return None;
             }
+            let carrier = target.type_id();
+            let universal_anger = carrier == "minecraft:player"
+                && mobs.boolean_gamerule(world, "minecraft:universal_anger") == Some(true);
             Some((
                 id,
-                retaliation_priority(kind, mobs.kind(target), target.type_id())?,
+                retaliation_priority(kind, mobs.kind(target), carrier, universal_anger)?,
             ))
         })
         .flatten()
@@ -1272,7 +1295,7 @@ mod tests {
             None
         );
         assert_eq!(
-            retaliation_priority(ROADRUNNER, None, "minecraft:zombie"),
+            retaliation_priority(ROADRUNNER, None, "minecraft:zombie", false),
             Some(2)
         );
         assert_eq!(
@@ -1312,7 +1335,7 @@ mod tests {
             Some(4)
         );
         assert_eq!(
-            retaliation_priority(RATTLESNAKE, None, "minecraft:player"),
+            retaliation_priority(RATTLESNAKE, None, "minecraft:player", false),
             Some(3)
         );
         let player_only = TargetSearch {
@@ -1431,16 +1454,40 @@ mod tests {
         }
         assert!(!state.remember_visibility(false));
         assert_eq!(
-            retaliation_priority(ROADRUNNER, Some(RATTLESNAKE), "minecraft:rabbit"),
+            retaliation_priority(ROADRUNNER, Some(RATTLESNAKE), "minecraft:rabbit", false),
             None
         );
         assert_eq!(
-            retaliation_priority(ROADRUNNER, None, "minecraft:player"),
+            retaliation_priority(ROADRUNNER, None, "minecraft:player", false),
             None
         );
         assert_eq!(
-            retaliation_priority(RATTLESNAKE, None, "minecraft:player"),
+            retaliation_priority(RATTLESNAKE, None, "minecraft:player", false),
             Some(3)
+        );
+    }
+
+    #[test]
+    fn universal_anger_blocks_player_retaliation_only() {
+        assert_eq!(
+            retaliation_priority(RATTLESNAKE, None, "minecraft:player", true),
+            None
+        );
+        assert_eq!(
+            retaliation_priority(RATTLESNAKE, None, "minecraft:player", false),
+            Some(3)
+        );
+        assert_eq!(
+            retaliation_priority(RATTLESNAKE, None, "minecraft:zombie", true),
+            Some(3)
+        );
+        assert_eq!(
+            retaliation_priority(ROADRUNNER, None, "minecraft:zombie", true),
+            Some(2)
+        );
+        assert_eq!(
+            retaliation_priority(ROADRUNNER, None, "minecraft:player", false),
+            None
         );
     }
 

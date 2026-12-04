@@ -241,7 +241,6 @@ pub(super) fn deposit_offer_from(
     let raw = source.items.get(slot)?.as_deref()?;
     let filter = deposit::filter(upgrade_bag, upgrade_slot)?;
     if !ordinary(raw)
-        || source.infinity() != 0
         || !filters::processing_allowed(source, nested, raw, false, native)
         // Inventory mode matches the destination's initial contents, never
         // the backpack's memory slots.
@@ -249,12 +248,21 @@ pub(super) fn deposit_offer_from(
     {
         return None;
     }
-    let count = amount(raw)?.min(limit);
+    let count = if source.infinity() != 0 {
+        limit.min(i32::MAX as u32)
+    } else {
+        amount(raw)?.min(limit)
+    };
     (count > 0).then(|| counted(raw, count)).flatten()
 }
 
 pub(super) fn deposit_debit(bag: &Bag, slot: usize, moved: u32) -> Option<Bag> {
     let raw = bag.items.get(slot)?.as_deref()?;
+    // InfinityInventoryPart.extract returns the requested amount without
+    // changing the seed; the archive comparison still guards the source.
+    if bag.infinity() != 0 {
+        return (ordinary(raw) && moved <= i32::MAX as u32).then(|| bag.clone());
+    }
     let remaining = amount(raw)?.checked_sub(moved)?;
     let mut trial = bag.clone();
     trial.items[slot] = if remaining == 0 {
@@ -688,15 +696,28 @@ pub(super) fn journaled_block_pick<'a>(
     pick_inner(world, player, raw, transaction).unwrap_or(false)
 }
 
-fn pick_slot(snapshot: &InventorySnapshot) -> Option<usize> {
+fn pick_slot(
+    snapshot: &InventorySnapshot,
+    enchantments: impl Fn(&[u8]) -> Option<Vec<u8>>,
+) -> Option<usize> {
     let selected = usize::from(snapshot.selected);
     if selected >= 9 || snapshot.slots.len() != 41 {
         return None;
     }
+    let mut indices = (0..9).map(|offset| (selected + offset) % 9);
     Some(
-        (0..9)
-            .map(|offset| (selected + offset) % 9)
+        indices
+            .clone()
             .find(|&index| snapshot.slots[index].is_empty())
+            .or_else(|| {
+                indices.find(|&index| {
+                    !enchantments(&snapshot.slots[index])
+                        .and_then(|raw| stack_fields(&raw))
+                        .is_some_and(|fields| {
+                            matches!(fields.get("value"), Some(Value::Compound(levels)) if !levels.is_empty())
+                        })
+                })
+            })
             .unwrap_or(selected),
     )
 }
@@ -781,7 +802,9 @@ fn pick_inner(
     let snapshot = host.transfers.snapshot(player)?;
     let ids = candidates(world, player, &store, &snapshot)?;
     let limit = host.stacks.info(raw)?.max_count;
-    let selected = pick_slot(&snapshot)?;
+    let selected = pick_slot(&snapshot, |stack| {
+        host.stacks.component(stack, "minecraft:enchantments")
+    })?;
     // Native inventory selection takes precedence, even if a matching
     // stack appeared between the native check and our snapshot.
     if snapshot.slots[..36]
@@ -1701,6 +1724,30 @@ mod tests {
     }
 
     #[test]
+    fn parent_deposit_extracts_nested_infinity_without_consuming_seed() {
+        let stone = marker("minecraft:stone").unwrap();
+        let upgrade = marker("sophisticatedbackpacks:deposit_upgrade").unwrap();
+        let mut parent = Bag::new(2);
+        parent.upgrades[0] = Some(upgrade);
+        parent.upgrades[1] = marker(INCEPTION);
+        for infinity in ["infinity_upgrade", "survival_infinity_upgrade"] {
+            let mut child = Bag::new(0);
+            child.upgrades[0] = marker(&format!("{NS}{infinity}"));
+            child.items[0] = counted(&stone, 3);
+            let target = vec![Some(stone.clone())];
+            let offer =
+                deposit_offer_from(&parent, 0, &child, true, 0, &target, 64, &Exact).unwrap();
+            assert_eq!(amount(&offer), Some(64));
+            let debited = deposit_debit(&child, 0, 64).unwrap();
+            assert_eq!(
+                stack_fields(debited.items[0].as_deref().unwrap()),
+                stack_fields(child.items[0].as_deref().unwrap())
+            );
+            assert!(deposit_offer_from(&parent, 0, &child, true, 1, &target, 64, &Exact).is_none());
+        }
+    }
+
+    #[test]
     fn advanced_deposit_modes_use_each_upgrade_and_destination_snapshot() {
         let advanced = marker("sophisticatedbackpacks:advanced_deposit_upgrade").unwrap();
         let basic = marker("sophisticatedbackpacks:deposit_upgrade").unwrap();
@@ -1950,8 +1997,34 @@ mod tests {
         };
         snapshot.slots[1].clear();
         snapshot.slots[8].clear();
-        assert_eq!(pick_slot(&snapshot), Some(8));
+        assert_eq!(pick_slot(&snapshot, |_| None), Some(8));
         snapshot.selected = 9;
-        assert_eq!(pick_slot(&snapshot), None);
+        assert_eq!(pick_slot(&snapshot, |_| None), None);
+    }
+
+    #[test]
+    fn block_pick_prefers_unenchanted_hotbar_slots_when_full() {
+        let tool = marker("minecraft:diamond_pickaxe").unwrap();
+        let stone = marker("minecraft:stone").unwrap();
+        let mut snapshot = InventorySnapshot {
+            slots: vec![tool.clone(); 41],
+            cursor: Vec::new(),
+            selected: 6,
+        };
+        let levels = fastnbt::to_bytes(&HashMap::from([(
+            "value",
+            Value::Compound(HashMap::from([(
+                "minecraft:unbreaking".into(),
+                Value::Int(1),
+            )])),
+        )]))
+        .unwrap();
+        let enchantments = |stack: &[u8]| (stack == tool.as_slice()).then(|| levels.clone());
+        assert_eq!(pick_slot(&snapshot, enchantments), Some(6));
+        snapshot.slots[1] = stone.clone();
+        snapshot.slots[8] = stone;
+        assert_eq!(pick_slot(&snapshot, enchantments), Some(8));
+        snapshot.slots[2].clear();
+        assert_eq!(pick_slot(&snapshot, enchantments), Some(2));
     }
 }

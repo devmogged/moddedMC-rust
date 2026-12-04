@@ -525,7 +525,7 @@ pub fn damage_accepted(
     if amount > 0.0 {
         species_hit_loot(world, mob, kind, damage_type);
     }
-    crate::hunger::hit(world, mob);
+    crate::hunger::hit(world, mob, kind);
 }
 
 static HIT_LOOT_COOLDOWN: Mutex<Option<HashMap<(usize, i32), u64>>> = Mutex::new(None);

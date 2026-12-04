@@ -3961,6 +3961,21 @@ fn custom_data(stack: &mut Compound) -> Option<&mut Compound> {
     Some(custom)
 }
 
+// IvyOctopusPlushieItem.findLoadedIvy rejects invalid targets before summoning.
+fn plushie_failure(result: Option<bool>) -> Option<(&'static str, &'static str)> {
+    match result {
+        Some(true) => None,
+        Some(false) => Some((
+            "message.saintsdragons.ivy_plushie.no_safe_position",
+            "The plushie's magic fizzles out.",
+        )),
+        None => Some((
+            "message.saintsdragons.ivy_plushie.not_loaded",
+            "Ivy is too far away for the plushie's magic to reach.",
+        )),
+    }
+}
+
 pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
     let (Some(viewer), Some(mobs), Some(entities)) = (click.player, MOBS.get(), ENTITIES.get())
     else {
@@ -4008,10 +4023,10 @@ pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
             || ivy.flags() & ENTITY_ALIVE == 0
             || !taming::is_owner(ivy, viewer)
         {
-            return false;
+            return None;
         }
         let (Some(from), Some(to), Some(body)) = (ivy.view(), viewer.view(), ivy.body()) else {
-            return false;
+            return Some(false);
         };
         let Some(at) = [
             [1.0, 0.0, 0.0],
@@ -4024,15 +4039,15 @@ pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
         .flat_map(|[x, _, z]| [0.0, 0.5, 1.0, 2.0].map(move |y| [x, y, z]))
         .map(|offset| flight::add(to.position, offset))
         .find(|at| flight::clear_body(click.world, body, flight::offset(*at, from.position))) else {
-            return false;
+            return Some(false);
         };
         let Some(custom) = custom_data(&mut stack) else {
-            return false;
+            return Some(false);
         };
         custom.insert("BoundOwnerUUID".into(), uuid_value(owner));
         custom.insert("BoundIvyUUID".into(), uuid_value(uuid));
         if !fastnbt::to_bytes(&stack).is_ok_and(|nbt| click.stack.write(&nbt)) {
-            return false;
+            return Some(false);
         }
         if source.id() == click.world.id() {
             ivy.stop_riding();
@@ -4048,7 +4063,7 @@ pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
             .and_then(|transfer| transfer.transfer(ivy, click.world, at))
             .is_none()
         {
-            return false;
+            return Some(false);
         }
         if let Some(effects) = EFFECTS.get() {
             for (world, pos) in [(source, from.position), (click.world, at)] {
@@ -4070,31 +4085,35 @@ pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
                 );
             }
         }
-        true
+        Some(true)
     });
-    if result == Some(true) {
-        click.cooldown(40);
-        UseResult::Success
-    } else if result.is_none() {
-        speak(
-            viewer,
-            "message.saintsdragons.ivy_plushie.not_loaded",
-            "Ivy is too far away for the plushie's magic to reach.",
-        );
+    if let Some((key, fallback)) = plushie_failure(result.flatten()) {
+        speak(viewer, key, fallback);
         UseResult::Fail
     } else {
-        speak(
-            viewer,
-            "message.saintsdragons.ivy_plushie.no_safe_position",
-            "The plushie's magic fizzles out.",
-        );
-        UseResult::Fail
+        click.cooldown(40);
+        UseResult::Success
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plushie_distinguishes_unavailable_ivy_from_failed_summon() {
+        for unavailable in [None, Some(None)] {
+            assert_eq!(
+                plushie_failure(unavailable.flatten()).map(|(key, _)| key),
+                Some("message.saintsdragons.ivy_plushie.not_loaded")
+            );
+        }
+        assert_eq!(
+            plushie_failure(Some(false)).map(|(key, _)| key),
+            Some("message.saintsdragons.ivy_plushie.no_safe_position")
+        );
+        assert!(plushie_failure(Some(true)).is_none());
+    }
 
     #[test]
     fn ivy_friendly_hits_do_not_inherit_dragon_kin() {

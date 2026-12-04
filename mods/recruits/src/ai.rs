@@ -38,13 +38,13 @@ const FOLLOW_STOP_SQUARED: f64 = 7.0;
 const HOLD_DISTANCE_SQUARED: f64 = 0.3;
 const RETURN_DISTANCE: f64 = 1.5;
 const TARGET_RANGE: f64 = 18.0;
-const MAX_ATTACK_INTERVAL: u64 = 20;
 
-static LAST_ATTACK: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
+static NEXT_ATTACK: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static MELEE_PATHING: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static BOW_DRAW: OnceLock<Mutex<HashMap<i32, BowDraw>>> = OnceLock::new();
 static CROSSBOW_CHARGE: OnceLock<Mutex<HashMap<i32, CrossbowCharge>>> = OnceLock::new();
 static WANDER_MEMORY: OnceLock<Mutex<HashMap<i32, WanderMemory>>> = OnceLock::new();
+static HOLD_RETRY: OnceLock<Mutex<HashMap<i32, u8>>> = OnceLock::new();
 static MOVE_RETRY: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static FOLLOW_RETRY: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static FACE_ROTATIONS: OnceLock<Mutex<HashMap<i32, FaceRotation>>> = OnceLock::new();
@@ -238,13 +238,14 @@ pub fn clear(id: i32) {
     clear_move_retry(id);
     clear_follow_retry(id);
     clear_melee_pathing(id);
+    clear_hold_retry(id);
     if let Some(rotations) = FACE_ROTATIONS.get() {
         rotations
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&id);
     }
-    if let Some(map) = LAST_ATTACK.get() {
+    if let Some(map) = NEXT_ATTACK.get() {
         map.lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&id);
@@ -415,6 +416,7 @@ fn hostile(id: &str) -> bool {
             | "ravager"
             | "witch"
             | "phantom"
+            | "enderman"
             | "endermite"
             | "silverfish"
             | "slime"
@@ -423,6 +425,7 @@ fn hostile(id: &str) -> bool {
             | "breeze"
             | "ghast"
             | "piglin_brute"
+            | "zombified_piglin"
             | "hoglin"
             | "zoglin"
             | "guardian"
@@ -441,23 +444,55 @@ fn effective_melee_damage(state: &Recruit) -> f32 {
         * state.attack_multiplier()
 }
 
+// AttackUtil.java:19-28,43-48 uses round(20 / attack speed) + 7 after a swing.
+// The stock carrier has no equipped-weapon attributes; use vanilla weapon speeds.
+fn melee_attack_interval(weapon: Option<&str>) -> u64 {
+    let speed: f64 = match weapon {
+        Some(
+            "minecraft:wooden_sword"
+            | "minecraft:copper_sword"
+            | "minecraft:stone_sword"
+            | "minecraft:golden_sword"
+            | "minecraft:iron_sword"
+            | "minecraft:diamond_sword"
+            | "minecraft:netherite_sword",
+        ) => 1.6,
+        Some("minecraft:wooden_axe" | "minecraft:copper_axe" | "minecraft:stone_axe") => 0.8,
+        Some("minecraft:iron_axe") => 0.9,
+        Some("minecraft:golden_axe" | "minecraft:diamond_axe" | "minecraft:netherite_axe") => 1.0,
+        Some("minecraft:trident") => 1.1,
+        Some("minecraft:mace") => 0.6,
+        _ => 4.0,
+    };
+    (20.0 / speed).round() as u64 + 7
+}
+
+fn level_knockback_resistance(state: &Recruit) -> f64 {
+    state.class.base_knockback_resistance() + state.level_bonuses().2
+}
+
 pub(crate) fn sync_level_attributes(mob: Entity<'_>, state: &Recruit) {
-    if state.level <= 1 {
-        return;
-    }
     let Some(health) = crate::MOB_HEALTH.get() else {
         return;
     };
     let lifecycle = moddedmc_api::mobs::require_lifecycle().ok();
     let profile = state.class.profile();
-    let (extra_health, damage, knockback, speed) = state.level_bonuses();
+    let (extra_health, damage, _, speed) = state.level_bonuses();
+    let knockback = level_knockback_resistance(state);
+    if lifecycle.and_then(|api| api.attribute_base(mob, "minecraft:knockback_resistance"))
+        != Some(knockback)
+    {
+        let _ = health.set_attribute(mob, "minecraft:knockback_resistance", knockback);
+    }
+    if state.level <= 1 {
+        return;
+    }
     for (attribute, value) in [
         ("minecraft:max_health", profile.health + extra_health),
         (
             "minecraft:attack_damage",
             f64::from(profile.damage + damage),
         ),
-        ("minecraft:knockback_resistance", knockback),
         ("minecraft:movement_speed", profile.speed + speed),
     ] {
         if lifecycle.and_then(|api| api.attribute_base(mob, attribute)) != Some(value) {
@@ -632,6 +667,11 @@ fn retained_target_visible(now: u64, id: i32, visible: impl FnOnce() -> bool) ->
     !(now % 10 + id.rem_euclid(10) as u64).is_multiple_of(10) || visible()
 }
 
+// AbstractRecruitEntity.java:134-139,234-235,267-273 staggers idle scans.
+fn idle_target_scan_due(now: u64, id: i32) -> bool {
+    (now % 20 + id.rem_euclid(20) as u64).is_multiple_of(20)
+}
+
 // AbstractRecruitEntity.java:205–224 heals injured recruits every server tick,
 // including before hiring, as long as hunger is at least 70.
 fn passive_heal_amount(hunger: u8, health: f32, maximum: f32) -> f32 {
@@ -729,7 +769,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             }
             // Mob goal selector already ticks each frame: avoid a 36^3 entity
             // scan every tick across large armies; fast retaliation handled above.
-            if tick_count().is_multiple_of(20) {
+            if idle_target_scan_due(tick_count(), mob.id()) {
                 let next = target_candidate(world, mob, state);
                 if next != ai.target(mob) {
                     let _ = ai.set_target(world, mob, next);
@@ -1050,6 +1090,11 @@ fn melee_chase_speed(next: &mut u64, now: u64, id: i32, distance_squared: f64) -
     melee_path_due(next, now, id, distance_squared).then_some(1.05)
 }
 
+// AttackUtil.java:62–75; recruits have zero interaction range by default.
+fn within_melee_reach(squared: f64) -> bool {
+    squared <= 5.0
+}
+
 fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
@@ -1090,19 +1135,14 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         }
         return false;
     }
-    let distance = pos
-        .iter()
-        .zip(enemy)
-        .map(|(a, b)| (a - b).powi(2))
-        .sum::<f64>()
-        .sqrt();
+    let squared = distance_squared(pos, enemy);
+    let distance = squared.sqrt();
     let ranged_attack = state.is_ranged_weapon()
         && distance >= crate::ranged::STOP_RANGE
         && distance * distance < crate::ranged::ABANDON_SQUARED;
     if !combat_allowed(state, ranged_attack) || !ranged_move_attack_allowed(state, pos, distance) {
         return false;
     }
-    let attack_distance = 2.5;
     let mut eyes = pos;
     eyes[1] += mob.eye_height().unwrap_or(1.62);
     let mut target_eyes = enemy;
@@ -1172,7 +1212,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     // A shot may have persisted ammo and weapon wear.
                     move_to(phase, mob, &next);
                 }
-            } else if distance > attack_distance {
+            } else if !within_melee_reach(squared) {
                 clear_ranged_charge(mob.id());
                 let speed = {
                     let mut paths = MELEE_PATHING
@@ -1183,7 +1223,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                         paths.entry(mob.id()).or_default(),
                         tick_count(),
                         mob.id(),
-                        distance_squared(pos, enemy),
+                        squared,
                     )
                 };
                 if let Some(speed) = speed {
@@ -1192,15 +1232,23 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             } else {
                 clear_ranged_charge(mob.id());
                 ai.stop(mob);
-                let last = LAST_ATTACK.get_or_init(|| Mutex::new(HashMap::new()));
-                let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+                let mut deadlines = NEXT_ATTACK
+                    .get_or_init(|| Mutex::new(HashMap::new()))
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
                 let now = tick_count();
-                if last
+                if deadlines
                     .get(&mob.id())
-                    .is_none_or(|previous| now.saturating_sub(*previous) >= MAX_ATTACK_INTERVAL)
+                    .is_none_or(|deadline| now >= *deadline)
                 {
-                    last.insert(mob.id(), now);
-                    drop(last);
+                    let weapon = state.equipment[0]
+                        .as_deref()
+                        .and_then(crate::model::item_id);
+                    deadlines.insert(
+                        mob.id(),
+                        now.saturating_add(melee_attack_interval(weapon.as_deref())),
+                    );
+                    drop(deadlines);
                     let amount = effective_melee_damage(state);
                     let hit = ai.attack(world, mob, target, amount);
                     let victim = if hit {
@@ -1249,11 +1297,44 @@ fn wander_target_allowed(current: [f64; 3], target: Option<[f64; 3]>) -> bool {
     target.is_none_or(|position| distance_squared(current, position) < 300.0)
 }
 
+fn clear_hold_retry(id: i32) {
+    if let Some(retries) = HOLD_RETRY.get() {
+        retries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
+}
+
+// RecruitHoldPosGoal.java:20–23,38–46: reset on start and count only ticks
+// spent away from the post.
+fn hold_retry_due(id: i32, phase: u32, needs_move: bool) -> bool {
+    if phase == goal_phase::START {
+        clear_hold_retry(id);
+        return false;
+    }
+    if phase != goal_phase::TICK || !needs_move {
+        return false;
+    }
+    let mut retries = HOLD_RETRY
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let remaining = retries.entry(id).or_default();
+    *remaining = remaining.saturating_sub(1);
+    if *remaining != 0 {
+        return false;
+    }
+    *remaining = 10;
+    true
+}
+
 fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
     };
     if phase == goal_phase::STOP {
+        clear_hold_retry(mob.id());
         if let Some(memory) = WANDER_MEMORY.get() {
             memory
                 .lock()
@@ -1275,6 +1356,7 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         return false;
     };
     if state.order == Order::Wander {
+        clear_hold_retry(mob.id());
         if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
             let target = ai.target(mob).and_then(|id| {
                 ENTITIES.get()?.with_entity(world, id, |entity| {
@@ -1361,8 +1443,15 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
                     .unwrap_or_else(PoisonError::into_inner)
                     .remove(&mob.id());
             }
-            if !at_order_anchor(state, current) {
-                if phase == goal_phase::START || tick_count().is_multiple_of(10) {
+            let needs_move = !at_order_anchor(state, current);
+            let due = if state.order == Order::Return {
+                clear_hold_retry(mob.id());
+                phase == goal_phase::START || tick_count().is_multiple_of(10)
+            } else {
+                hold_retry_due(mob.id(), phase, needs_move)
+            };
+            if needs_move {
+                if due {
                     let _ = ai.walk_to(mob, home, 1.0);
                 }
                 return false;
@@ -1587,6 +1676,14 @@ mod tests {
     }
 
     #[test]
+    fn melee_reach_matches_upstream_squared_distance_boundary() {
+        assert!(within_melee_reach(4.99));
+        assert!(within_melee_reach(5.0));
+        assert!(!within_melee_reach(5.01));
+        assert!(!within_melee_reach(6.25));
+    }
+
+    #[test]
     fn bow_draw_waits_for_full_charge_and_distance_delay() {
         // RecruitRangedBowAttackGoal.java:145–156; NomadAttackAI.java:126–137.
         let mut draw = BowDraw::default();
@@ -1688,6 +1785,17 @@ mod tests {
     }
 
     #[test]
+    fn hostile_classification_allows_configurable_blacklisted_monsters() {
+        // AbstractRecruitEntity.java:1915-1919,1935-1950 separates the
+        // blacklist from the Enemy classification.
+        for id in ["enderman", "zombified_piglin"] {
+            assert!(hostile(id));
+            assert!(hostile(&format!("minecraft:{id}")));
+            assert!(!hostile(&format!("other:{id}")));
+        }
+    }
+
+    #[test]
     fn raids_never_damage_same_owner_or_same_group_recruits() {
         let mut shooter = Recruit::new(Class::Bowman, [0., 64., 0.]);
         assert!(shooter.hire([1; 16], [0., 64., 0.]));
@@ -1717,6 +1825,22 @@ mod tests {
             FOLLOW_START_SQUARED
         );
         assert!(distance_squared([0., 64., 0.], [2.5, 64., 0.]) < FOLLOW_STOP_SQUARED);
+    }
+
+    #[test]
+    fn idle_target_scans_are_staggered_across_recruits() {
+        for now in 0..60 {
+            let due = (0..60).filter(|&id| idle_target_scan_due(now, id)).count();
+            assert_eq!(due, 3);
+        }
+        for id in [-1, 0, 3, 19, 20, 59] {
+            let due: Vec<_> = (0..60)
+                .filter(|&now| idle_target_scan_due(now, id))
+                .collect();
+            assert_eq!(due.len(), 3);
+            assert_eq!((due[0] as i32 + id).rem_euclid(20), 0);
+            assert!(due.windows(2).all(|pair| pair[1] - pair[0] == 20));
+        }
     }
 
     #[test]
@@ -1835,6 +1959,26 @@ mod tests {
         assert!(!ranged_move_attack_allowed(&bowman, [0., 64.2, 0.], 17.9));
         assert!(bowman.finish_move([0., 64., 0.]));
         assert!(ranged_move_attack_allowed(&bowman, [20., 64.2, 0.], 40.));
+    }
+
+    #[test]
+    fn hold_retries_count_only_ticks_away_from_the_post() {
+        let id = -6401;
+        assert!(!hold_retry_due(id, goal_phase::START, true));
+        assert!(hold_retry_due(id, goal_phase::TICK, true));
+        for _ in 0..4 {
+            assert!(!hold_retry_due(id, goal_phase::TICK, true));
+        }
+        for _ in 0..20 {
+            assert!(!hold_retry_due(id, goal_phase::TICK, false));
+        }
+        for _ in 0..5 {
+            assert!(!hold_retry_due(id, goal_phase::TICK, true));
+        }
+        assert!(hold_retry_due(id, goal_phase::TICK, true));
+        assert!(!hold_retry_due(id, goal_phase::START, false));
+        assert!(hold_retry_due(id, goal_phase::TICK, true));
+        clear_hold_retry(id);
     }
 
     #[test]
@@ -1977,6 +2121,17 @@ mod tests {
     }
 
     #[test]
+    fn melee_cooldowns_depend_on_the_weapon_used_for_the_swing() {
+        assert_eq!(melee_attack_interval(None), 12);
+        assert_eq!(melee_attack_interval(Some("minecraft:iron_sword")), 20);
+        assert_eq!(melee_attack_interval(Some("minecraft:stone_axe")), 32);
+        assert_eq!(melee_attack_interval(Some("minecraft:iron_axe")), 29);
+        assert_eq!(melee_attack_interval(Some("minecraft:diamond_axe")), 27);
+        assert_eq!(melee_attack_interval(Some("minecraft:trident")), 25);
+        assert_eq!(melee_attack_interval(Some("minecraft:mace")), 40);
+    }
+
+    #[test]
     fn stock_carrier_fallback_weapon_damage_is_positive_and_tied_to_morale() {
         for class in crate::model::CLASSES {
             let mut soldier = Recruit::new(class, [0.0, 64.0, 0.0]);
@@ -1986,6 +2141,31 @@ mod tests {
             assert!(effective_melee_damage(&soldier) < normal);
             soldier.level = 20;
             assert!(effective_melee_damage(&soldier) > 0.0);
+        }
+    }
+
+    #[test]
+    fn class_knockback_resistance_keeps_its_base_when_leveling() {
+        for (class, base) in [
+            (Class::Recruit, 0.1),
+            (Class::Shieldman, 0.2),
+            (Class::Bowman, 0.05),
+            (Class::Crossbowman, 0.05),
+            (Class::Horseman, 0.05),
+            (Class::Nomad, 0.05),
+            (Class::Messenger, 0.1),
+            (Class::Scout, 0.1),
+            (Class::PatrolLeader, 0.1),
+            (Class::Captain, 0.1),
+            (Class::Noble, 0.1),
+            (Class::SiegeEngineer, 0.1),
+        ] {
+            let mut recruit = Recruit::new(class, [0.; 3]);
+            assert!((level_knockback_resistance(&recruit) - base).abs() < 0.00001);
+            recruit.level = 2;
+            assert!((level_knockback_resistance(&recruit) - base - 0.0012).abs() < 0.00001);
+            recruit.level = 20;
+            assert!((level_knockback_resistance(&recruit) - base - 0.012).abs() < 0.00001);
         }
     }
 

@@ -55,7 +55,8 @@ impl Config {
     }
 
     fn scaled(self, rows: u64, base: u32, per_row: u32) -> u32 {
-        let multiplier = 1.0 + self.stack_multiplier_ratio * (f64::from(base) / 64.0 - 1.0);
+        // Core InventoryHandler computes the stack multiplier with float division.
+        let multiplier = 1.0 + self.stack_multiplier_ratio * (f64::from(base as f32 / 64.0) - 1.0);
         (rows as f64 * f64::from(per_row) * multiplier).clamp(0.0, f64::from(i32::MAX)) as u32
     }
 }
@@ -382,6 +383,17 @@ fn water_components() -> Value {
 }
 
 fn container_stack(raw: &[u8]) -> Option<(Container, u32)> {
+    container_stack_with_match(raw, |a, b| {
+        HOST.get()
+            .and_then(|host| host.stacks.matches_components(a, b, true, true))
+            == Some(true)
+    })
+}
+
+fn container_stack_with_match(
+    raw: &[u8],
+    matches_components: impl Fn(&[u8], &[u8]) -> bool,
+) -> Option<(Container, u32)> {
     let fields = stack_fields(raw)?;
     let Value::String(id) = fields.get("id")? else {
         return None;
@@ -395,16 +407,24 @@ fn container_stack(raw: &[u8]) -> Option<(Container, u32)> {
         "minecraft:lava_bucket" => Container::LavaBucket,
         "minecraft:glass_bottle" => Container::Bottle,
         "minecraft:experience_bottle" => Container::ExperienceBottle,
-        "minecraft:potion" if fields.get("components") == Some(&water_components()) => {
-            Container::WaterBottle
-        }
+        "minecraft:potion" => Container::WaterBottle,
         _ => return None,
     };
-    if container != Container::WaterBottle
-        && fields
+    let canonical = if container == Container::WaterBottle {
+        fields.get("components") == Some(&water_components())
+    } else {
+        !fields
             .get("components")
             .is_some_and(|v| !matches!(v, Value::Compound(c) if c.is_empty()))
-    {
+    };
+    // Core TankContainerHandler.java:193–195 compares the effective components
+    // of custom bottle containers, rather than their serialized patches.
+    let supported = canonical
+        || (matches!(
+            container,
+            Container::Bottle | Container::WaterBottle | Container::ExperienceBottle
+        ) && matches_components(raw, &container.stack(1)?));
+    if !supported {
         return None;
     }
     let count = u32::try_from(*count).ok()?;
@@ -806,6 +826,33 @@ mod tests {
     }
 
     #[test]
+    fn custom_bottles_match_effective_components() {
+        let canonical = Container::Bottle.stack(1).unwrap();
+        let mut fields = stack_fields(&canonical).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([(
+                "minecraft:max_stack_size".into(),
+                Value::Int(64),
+            )])),
+        );
+        let equivalent = fastnbt::to_bytes(&fields).unwrap();
+        assert_eq!(
+            container_stack_with_match(&equivalent, |a, b| {
+                assert_eq!(stack_fields(a), Some(fields.clone()));
+                assert_eq!(stack_fields(b), stack_fields(&canonical));
+                true
+            }),
+            Some((Container::Bottle, 1))
+        );
+        assert_eq!(container_stack_with_match(&equivalent, |_, _| false), None);
+        // A different item may not be accepted even if its components match.
+        fields.insert("id".into(), Value::String("minecraft:stick".into()));
+        let unrelated = fastnbt::to_bytes(&fields).unwrap();
+        assert_eq!(container_stack_with_match(&unrelated, |_, _| true), None);
+    }
+
+    #[test]
     fn empty_bottles_can_wait_for_compatible_tank_fluid() {
         let mut tank = Tank::default();
         assert_eq!(tank.insert("minecraft:lava", 1000, 4000), 1000);
@@ -933,6 +980,22 @@ mod tests {
         assert_eq!(config.scaled(3, 128, config.capacity_per_slot_row), 9000);
         assert_eq!(config.scaled(3, 128, config.max_input_output), 450);
         assert_eq!(config.scaled(10, u32::MAX, 20000), i32::MAX as u32);
+    }
+
+    #[test]
+    fn omega_tank_scaling_matches_java_float_multiplier() {
+        let config = Config {
+            stack_multiplier_ratio: 0.0001,
+            max_input_output: 1000,
+            ..Config::default()
+        };
+        let base =
+            stack_effects::base_limit(&[marker("sophisticatedbackpacks:stack_upgrade_omega_tier")]);
+        assert_eq!(
+            config.scaled(10, base, config.capacity_per_slot_row),
+            134_257_724
+        );
+        assert_eq!(config.scaled(10, base, config.max_input_output), 33_564_431);
     }
 
     #[test]

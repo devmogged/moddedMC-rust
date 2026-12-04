@@ -68,7 +68,7 @@ impl Settings {
             };
             let count = u32::try_from(stack_count(raw)?).ok()?;
             let limit = max(raw)?;
-            if limit == 0 || count > limit {
+            if limit == 0 {
                 return None;
             }
             let template = filters::ghost(raw)?;
@@ -156,6 +156,26 @@ mod tests {
         assert_eq!(after[1], Some(stone));
         assert_eq!(stack_count(after[3].as_deref().unwrap()), Some(2));
         assert!(after[0].is_none() && after[2].is_none());
+    }
+
+    #[test]
+    fn count_sort_redistributes_stacks_above_current_capacity() {
+        let stone = super::super::marker("minecraft:stone").unwrap();
+        let mut fields = stack_fields(&stone).unwrap();
+        fields.insert("count".into(), Value::Int(65));
+        let oversized = fastnbt::to_bytes(&fields).unwrap();
+        let settings = Settings::default();
+        let before = vec![Some(oversized.clone()), None];
+        let after = settings.sort_count(&before, &Native, |_| Some(64)).unwrap();
+        assert_eq!(stack_count(after[0].as_deref().unwrap()), Some(64));
+        assert_eq!(stack_count(after[1].as_deref().unwrap()), Some(1));
+        assert_eq!(item_id(after[0].as_deref().unwrap()), item_id(&stone));
+        assert_eq!(item_id(after[1].as_deref().unwrap()), item_id(&stone));
+        assert!(
+            settings
+                .sort_count(&[Some(oversized)], &Native, |_| Some(64))
+                .is_none()
+        );
     }
 
     #[test]

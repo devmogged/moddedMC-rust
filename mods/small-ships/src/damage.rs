@@ -24,6 +24,15 @@ fn changed_sail_color(current: u8, item: &str) -> Option<u8> {
     (index != current).then_some(index)
 }
 
+// Ship.java:1196-1198,1225-1238 and Sailable.java:104-111 gate dyeing
+// on the interaction lock and changed color, not the sinking state.
+fn sail_dye_color(ship: &Ship, item: &str) -> Option<u8> {
+    if !ship.valid() {
+        return None;
+    }
+    changed_sail_color(ship.sail_color, item)
+}
+
 // The actor-use callback already holds SHIP_ACTION_LOCK and checked the UUID
 // and dockyard lock. Use the actual clicked hand, including the offhand.
 pub(crate) fn dye_sail(api: &Interfaces, ctx: &UseMob<'_>, actor: Entity<'_>) -> UseResult {
@@ -46,10 +55,7 @@ pub(crate) fn dye_sail(api: &Interfaces, ctx: &UseMob<'_>, actor: Entity<'_>) ->
     let Ok(mut ship) = serde_json::from_slice::<Ship>(&before_ship) else {
         return UseResult::Pass;
     };
-    if !ship.valid() || !ship.wreck.afloat() {
-        return UseResult::Pass;
-    }
-    let Some(color) = changed_sail_color(ship.sail_color, item) else {
+    let Some(color) = sail_dye_color(&ship, item) else {
         return UseResult::Pass;
     };
     let count = ctx.stack.count();
@@ -198,16 +204,17 @@ fn base_entity_width(kind: usize) -> Option<f64> {
     }
 }
 
-// Ship.java:422-426: the active service claim emits five crit particles.
-fn dockyard_particle_spread(kind: usize, tick: i64, working: bool) -> Option<f64> {
+// Ship.java:422-435: the active service claim emits five crit particles
+// before the sinking/sunken state branches.
+fn dockyard_particle_spread(ship: &Ship, tick: i64, working: bool) -> Option<f64> {
     if working && tick.rem_euclid(10) == 0 {
-        Some(base_entity_width(kind)? * 0.5)
+        Some(base_entity_width(ship.kind)? * 0.5)
     } else {
         None
     }
 }
 
-pub fn dockyard_particles(api: &Interfaces, world: World<'_>, actor: Entity<'_>, kind: usize) {
+pub fn dockyard_particles(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &Ship) {
     let Some(tick) = world.game_time() else {
         return;
     };
@@ -215,7 +222,7 @@ pub fn dockyard_particles(api: &Interfaces, world: World<'_>, actor: Entity<'_>,
         return;
     }
     let Some(spread) = dockyard_particle_spread(
-        kind,
+        ship,
         tick,
         crate::dockyard::has_active_service(world, actor),
     ) else {
@@ -824,12 +831,32 @@ mod tests {
     #[test]
     fn dockyard_particles_use_base_width_and_ten_tick_work_cadence() {
         for kind in 0..7 {
+            let ship = Ship::new(0, kind, 0.).unwrap();
             let expected = if matches!(kind, 0 | 3) { 0.5 } else { 1.75 };
-            assert!((dockyard_particle_spread(kind, 20, true).unwrap() - expected).abs() < 1e-5);
-            assert!(dockyard_particle_spread(kind, 21, true).is_none());
-            assert!(dockyard_particle_spread(kind, 20, false).is_none());
+            assert!((dockyard_particle_spread(&ship, 20, true).unwrap() - expected).abs() < 1e-5);
+            assert!(dockyard_particle_spread(&ship, 21, true).is_none());
+            assert!(dockyard_particle_spread(&ship, 20, false).is_none());
         }
-        assert!(dockyard_particle_spread(7, 20, true).is_none());
+        let mut invalid = Ship::new(0, 0, 0.).unwrap();
+        invalid.kind = 7;
+        assert!(dockyard_particle_spread(&invalid, 20, true).is_none());
+    }
+
+    #[test]
+    fn dockyard_work_particles_continue_during_sinking_and_wreck() {
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        for wreck in [
+            Wreck::Sinking {
+                animation: 0,
+                ticks: 10,
+            },
+            Wreck::Sunken { animation: 0 },
+        ] {
+            ship.wreck = wreck;
+            assert!((dockyard_particle_spread(&ship, 20, true).unwrap() - 0.5).abs() < 1e-5);
+            assert!(dockyard_particle_spread(&ship, 21, true).is_none());
+            assert!(dockyard_particle_spread(&ship, 20, false).is_none());
+        }
     }
 
     #[test]
@@ -889,6 +916,23 @@ mod tests {
         assert_eq!(restored.sail_color_name(), "red");
         ship.sail_color = 16;
         assert!(!ship.valid());
+    }
+
+    #[test]
+    fn sail_dye_admission_does_not_depend_on_wreck_state() {
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        assert_eq!(sail_dye_color(&ship, "minecraft:red_dye"), Some(14));
+        let damage = ship.health + 1.;
+        assert_eq!(
+            hull_hit(&mut ship, damage, 0, 0),
+            Some(HullResult::StartedSinking)
+        );
+        assert_eq!(sail_dye_color(&ship, "minecraft:red_dye"), Some(14));
+        ship.wreck = Wreck::Sunken { animation: 0 };
+        assert_eq!(sail_dye_color(&ship, "minecraft:red_dye"), Some(14));
+        ship.sail_color = 14;
+        assert_eq!(sail_dye_color(&ship, "minecraft:red_dye"), None);
+        assert_eq!(sail_dye_color(&ship, "minecraft:red_wool"), None);
     }
 
     #[test]

@@ -18,16 +18,23 @@ use moddedmc_api::{
     tick_count,
 };
 
-const DIRECTIONS: [i32; 4] = [
-    PLAYER_INPUT_FORWARD,
-    PLAYER_INPUT_BACKWARD,
-    PLAYER_INPUT_LEFT,
-    PLAYER_INPUT_RIGHT,
+// BloodTempestDodgeInput checks left before backward when both are pressed.
+const DIRECTIONS: [(usize, i32); 4] = [
+    (0, PLAYER_INPUT_FORWARD),
+    (2, PLAYER_INPUT_LEFT),
+    (1, PLAYER_INPUT_BACKWARD),
+    (3, PLAYER_INPUT_RIGHT),
 ];
 const DODGE_SPEED: f64 = 4.0;
 const DODGE_COOLDOWN: u64 = 30;
 const DODGE_IFRAMES: u64 = 8;
 const TAP_WINDOW: u64 = 4;
+
+fn pressed_directions(pressed: i32) -> impl Iterator<Item = usize> {
+    DIRECTIONS
+        .into_iter()
+        .filter_map(move |(direction, key)| (pressed & key != 0).then_some(direction))
+}
 
 #[derive(Default)]
 struct Movement {
@@ -223,8 +230,9 @@ pub fn tick(world: World<'_>, now: u64) {
             let Some(armor) = equipment.worn_armor(player) else {
                 return;
             };
-            let dragonlord = armor == crate::armor::DRAGONLORD;
-            let tempest = armor == crate::armor::BLOOD_TEMPEST;
+            let armor_ids = armor.each_ref().map(String::as_str);
+            let dragonlord = crate::armor::full_set(armor_ids, &crate::armor::DRAGONLORD);
+            let tempest = crate::armor::full_set(armor_ids, &crate::armor::BLOOD_TEMPEST);
             let input = mobs.player_input(player).unwrap_or(0);
             let mut states = MOVEMENT.lock().unwrap_or_else(|e| e.into_inner());
             if !dragonlord && !tempest && !states.contains_key(&id) {
@@ -281,10 +289,8 @@ pub fn tick(world: World<'_>, now: u64) {
             }
             s.airborne = can_move && !view.on_ground;
             if tempest && can_move && player.player_fall_flying() == Some(false) {
-                for (direction, key) in DIRECTIONS.into_iter().enumerate() {
-                    if pressed & key != 0 {
-                        try_dodge(world, player, view, s, direction, now);
-                    }
+                for direction in pressed_directions(pressed) {
+                    try_dodge(world, player, view, s, direction, now);
                 }
             } else {
                 s.taps = [None; 4];
@@ -322,9 +328,14 @@ pub fn action(world: World<'_>, player: Entity<'_>, id: &str) {
     let now = tick_count();
     let mut states = MOVEMENT.lock().unwrap_or_else(|e| e.into_inner());
     let s = state(&mut states, player.id(), now);
-    if id == "saintsdragons:dragonlord_jump" && armor == crate::armor::DRAGONLORD {
+    let armor_ids = armor.each_ref().map(String::as_str);
+    if id == "saintsdragons:dragonlord_jump"
+        && crate::armor::full_set(armor_ids, &crate::armor::DRAGONLORD)
+    {
         try_jump(world, player, view, s);
-    } else if armor == crate::armor::BLOOD_TEMPEST && player.player_fall_flying() == Some(false) {
+    } else if crate::armor::full_set(armor_ids, &crate::armor::BLOOD_TEMPEST)
+        && player.player_fall_flying() == Some(false)
+    {
         let direction = match id {
             "saintsdragons:blood_tempest_forward" => 0,
             "saintsdragons:blood_tempest_back" => 1,
@@ -642,6 +653,17 @@ fn shockwave_bounds(body: EntityBody, radius: f64) -> ([f64; 3], [f64; 3]) {
     )
 }
 
+fn shockwave_launch(
+    hurt: impl FnOnce(),
+    current_motion: impl FnOnce() -> Option<[f64; 3]>,
+    knock_up: f64,
+) -> Option<[f64; 3]> {
+    hurt();
+    let mut velocity = current_motion()?;
+    velocity[1] += knock_up;
+    Some(velocity)
+}
+
 fn shockwave(world: World<'_>, player: Entity<'_>, at: [f64; 3]) {
     let Some(entities) = crate::ENTITIES.get() else {
         return;
@@ -663,10 +685,15 @@ fn shockwave(world: World<'_>, player: Entity<'_>, at: [f64; 3]) {
             {
                 return;
             }
-            target.hurt_by(player.id(), "minecraft:player_attack", settings.damage);
-            let mut velocity = view.motion;
-            velocity[1] += settings.knock_up;
-            motion(target, velocity);
+            if let Some(velocity) = shockwave_launch(
+                || {
+                    target.hurt_by(player.id(), "minecraft:player_attack", settings.damage);
+                },
+                || target.view().map(|view| view.motion),
+                settings.knock_up,
+            ) {
+                motion(target, velocity);
+            }
         });
     }
     sound(
@@ -685,6 +712,20 @@ fn shockwave(world: World<'_>, player: Entity<'_>, at: [f64; 3]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn landing_shockwave_adds_launch_to_post_damage_motion() {
+        let velocity = std::cell::Cell::new([0.0, 0.0, 0.0]);
+        let launched = shockwave_launch(
+            || velocity.set([0.4, 0.2, -0.3]),
+            || Some(velocity.get()),
+            1.0,
+        )
+        .unwrap();
+        for (actual, expected) in launched.into_iter().zip([0.4, 1.2, -0.3]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+    }
     #[test]
     fn landing_shockwave_expands_the_full_player_body() {
         let body = EntityBody {
@@ -739,6 +780,14 @@ mod tests {
         assert!(!double_tap(&mut last, 15));
         assert!(!double_tap(&mut last, 20));
     }
+    #[test]
+    fn simultaneous_dodge_inputs_prioritize_left_over_backward() {
+        let mut directions = pressed_directions(PLAYER_INPUT_LEFT | PLAYER_INPUT_BACKWARD);
+        assert_eq!(directions.next(), Some(2));
+        assert_eq!(directions.next(), Some(1));
+        assert_eq!(directions.next(), None);
+    }
+
     #[test]
     fn dodge_uses_yaw_and_keeps_vertical_motion() {
         assert_eq!(dodge_velocity(0.0, 0, -0.2), [-0.0, -0.2, 4.0]);

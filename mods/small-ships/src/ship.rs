@@ -244,11 +244,30 @@ impl Ship {
         }
     }
 
+    // Ship.java:342 initializes the cooldown to zero; Sailable.java:46-68
+    // saves canvas state, color and health, but not this transient timer.
+    pub fn restore_on_load(&mut self) -> bool {
+        let had_cooldown = self.sail_cooldown != 0;
+        self.sail_cooldown = 0;
+        // Ship.java:324-327,639-679: the directional impact hold is transient too.
+        let had_obstacle_hold = self.obstacle_hold != 0;
+        self.obstacle_hold = 0;
+        // Ship.java:583-584,639-679: propulsion and rotation speed are transient.
+        let had_motion = self.speed != 0. || self.rudder != 0.;
+        self.speed = 0.;
+        self.rudder = 0.;
+        self.migrate_sail_pool() || had_cooldown || had_obstacle_hold || had_motion
+    }
+
     pub fn tick_obstacle_hold(&mut self) {
         self.obstacle_hold -= self.obstacle_hold.signum();
     }
 
-    pub fn stop_against_obstacle(&mut self) {
+    // Ship.java:2193-2194 ignores contacts below this speed in either direction.
+    pub fn stop_against_obstacle(&mut self) -> bool {
+        if self.speed.abs() < 0.0001 {
+            return false;
+        }
         if self.speed > 0. {
             self.obstacle_hold = 10;
         } else if self.speed < 0. {
@@ -256,6 +275,7 @@ impl Ship {
         }
         self.speed = 0.;
         self.rudder = 0.;
+        true
     }
 
     #[cfg(test)]
@@ -285,7 +305,6 @@ impl Ship {
             PLAYER_INPUT_BACKWARD as BACK, PLAYER_INPUT_FORWARD as FORWARD,
             PLAYER_INPUT_LEFT as LEFT, PLAYER_INPUT_RIGHT as RIGHT,
         };
-        self.sail_cooldown = self.sail_cooldown.saturating_sub(1);
         self.tick_obstacle_hold();
         let keys = input.unwrap_or_default();
         if input.is_none() {
@@ -380,6 +399,9 @@ impl Ship {
                 self.sail_cooldown = config.ship_general_sail_cooldown;
             }
         }
+        // Ship.java:400,436 and Sailable.java:33-34: tick the cooldown
+        // after the boat control pass, including a newly set cooldown.
+        self.sail_cooldown = self.sail_cooldown.saturating_sub(1);
         let yaw = f64::from(self.yaw).to_radians();
         ShipMotion {
             motion: [-yaw.sin() * self.speed, 0., yaw.cos() * self.speed],
@@ -508,6 +530,25 @@ mod tests {
     }
 
     #[test]
+    fn obstacle_contact_ignores_negligible_speed_in_both_directions() {
+        for direction in [-1., 1.] {
+            let mut ship = Ship::new(0, 0, 0.).unwrap();
+            ship.speed = direction * 0.00005;
+            ship.rudder = 0.5;
+            assert!(!ship.stop_against_obstacle());
+            assert_eq!(ship.obstacle_hold, 0);
+            assert!((ship.speed - direction * 0.00005).abs() < 1e-9);
+            assert!((ship.rudder - 0.5).abs() < 1e-9);
+
+            ship.speed = direction * 0.0001;
+            assert!(ship.stop_against_obstacle());
+            assert_eq!(ship.obstacle_hold, direction as i8 * 10);
+            assert!(ship.speed.abs() < 1e-9);
+            assert!(ship.rudder.abs() < 1e-9);
+        }
+    }
+
+    #[test]
     fn configured_acceleration_applies_to_each_hull_in_both_directions() {
         use crate::{config::Config, wind::Wind};
         use moddedmc_api::abi::{PLAYER_INPUT_BACKWARD, PLAYER_INPUT_FORWARD};
@@ -632,7 +673,7 @@ mod tests {
         };
         cog.advance_with_cargo(Some(PLAYER_INPUT_FORWARD), 0, 0., Wind::CALM, None, &config);
         assert_eq!(cog.sail, 2);
-        assert_eq!(cog.sail_cooldown, 1000);
+        assert_eq!(cog.sail_cooldown, 999);
     }
 
     #[test]
@@ -768,6 +809,19 @@ mod tests {
     }
 
     #[test]
+    fn sail_cooldown_expires_after_the_control_pass() {
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        ship.sail = 2;
+        ship.sail_cooldown = 1;
+        ship.advance(Some(PLAYER_INPUT_FORWARD), 0);
+        assert_eq!(ship.sail, 2);
+        assert_eq!(ship.sail_cooldown, 0);
+        ship.advance(Some(PLAYER_INPUT_FORWARD), 0);
+        assert_eq!(ship.sail, 3);
+        assert_eq!(ship.sail_cooldown, 29);
+    }
+
+    #[test]
     fn zero_sail_cooldown_allows_both_direction_requests() {
         // Sailable.java:70-99: forward and backward are separate checks.
         let config = crate::config::Config {
@@ -811,6 +865,65 @@ mod tests {
                 assert!(loaded.valid());
                 assert!(!loaded.migrate_sail_pool());
             }
+        }
+    }
+
+    #[test]
+    fn sail_cooldown_resets_on_actor_load_but_not_payload_reads() {
+        let mut ship = Ship::new(0, 1, 0.).unwrap();
+        ship.sail = 2;
+        ship.sail_cooldown = 1000;
+        ship.sail_health = Some(100.);
+        let mut loaded: Ship = serde_json::from_slice(&serde_json::to_vec(&ship).unwrap()).unwrap();
+        assert_eq!(loaded.sail_cooldown, 1000);
+        assert!(loaded.restore_on_load());
+        assert_eq!(loaded.sail_cooldown, 0);
+        assert_eq!(loaded.sail, 2);
+        assert!((loaded.sail_hp() - sail_max_health(loaded.kind)).abs() < 1e-5);
+        assert!(!loaded.restore_on_load());
+
+        loaded.sail_cooldown = 1000;
+        assert!(loaded.restore_on_load());
+        assert_eq!(loaded.sail_cooldown, 0);
+    }
+
+    #[test]
+    fn obstacle_hold_resets_only_on_actor_load() {
+        for (speed, input) in [(0.2, PLAYER_INPUT_FORWARD), (-0.03, PLAYER_INPUT_BACKWARD)] {
+            let mut ship = Ship::new(0, 0, 0.).unwrap();
+            ship.speed = speed;
+            ship.stop_against_obstacle();
+            let mut loaded: Ship =
+                serde_json::from_slice(&serde_json::to_vec(&ship).unwrap()).unwrap();
+            assert_ne!(loaded.obstacle_hold, 0);
+            loaded.advance(Some(input), 0);
+            assert!(loaded.speed.abs() < 1e-9);
+            assert!(loaded.restore_on_load());
+            assert_eq!(loaded.obstacle_hold, 0);
+            assert!(!loaded.restore_on_load());
+            loaded.advance(Some(input), 0);
+            assert!(loaded.speed * speed > 0.);
+        }
+    }
+
+    #[test]
+    fn propulsion_and_rudder_reset_only_on_actor_load() {
+        for (speed, rudder) in [(0.2, 1.5), (-0.03, 0.), (0., -1.5)] {
+            let mut ship = Ship::new(0, 0, 42.).unwrap();
+            ship.sail = 2;
+            ship.speed = speed;
+            ship.rudder = rudder;
+            let mut loaded: Ship =
+                serde_json::from_slice(&serde_json::to_vec(&ship).unwrap()).unwrap();
+            assert!((loaded.speed - speed).abs() < 1e-9);
+            assert!((loaded.rudder - rudder).abs() < 1e-9);
+            assert!(loaded.restore_on_load());
+            assert!(loaded.speed.abs() < 1e-9);
+            assert!(loaded.rudder.abs() < 1e-9);
+            assert!((loaded.yaw - 42.).abs() < 1e-5);
+            assert_eq!(loaded.sail, 2);
+            assert!(loaded.valid());
+            assert!(!loaded.restore_on_load());
         }
     }
 

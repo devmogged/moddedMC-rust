@@ -14,6 +14,7 @@ mod seats;
 mod shields;
 mod ship;
 mod visuals;
+mod water_mobs;
 mod water_site;
 mod wind;
 
@@ -33,6 +34,7 @@ use moddedmc_api::{
         UseResult,
     },
     items::{self, Item, ItemDefaults, Items},
+    mob_ai::{self, MobAi},
     mobs::{self, Mobs, MobsExtension, ProjectileContact},
     native_entity::{self, ActorKind, Actors, Event, Leashes, Phase, Spawn},
     stacks::{self, ItemStacks},
@@ -49,6 +51,7 @@ struct Interfaces {
     content: Content,
     entities: Entities,
     mobs: Mobs,
+    mob_ai: MobAi,
     interaction: Interaction,
     items: Items,
     defaults: ItemDefaults,
@@ -181,6 +184,7 @@ impl Mod for SmallShips {
             content,
             entities,
             mobs,
+            mob_ai: mob_ai::require()?,
             interaction,
             items: items::require()?,
             defaults: items::require_defaults()?,
@@ -475,6 +479,18 @@ fn solid_hull_obstacle(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
     })
 }
 
+// ShipItem.java:99-104 emits ENTITY_PLACE with the player after spawning.
+fn emit_launch_event(
+    spawned: bool,
+    position: [f64; 3],
+    player: i32,
+    emit: impl FnOnce(&str, [f64; 3], Option<i32>),
+) {
+    if spawned {
+        emit("minecraft:entity_place", position, Some(player));
+    }
+}
+
 fn launch(world: World<'_>, player: Entity<'_>, item: &str, point: [f64; 3]) -> bool {
     let Some((wood, kind)) = parse_item(item) else {
         return false;
@@ -531,6 +547,9 @@ fn launch(world: World<'_>, player: Entity<'_>, item: &str, point: [f64; 3]) -> 
             data: &data,
         },
     );
+    emit_launch_event(spawned, p, player.id(), |event, position, source| {
+        api.effects.emit_game_event(world, event, position, source);
+    });
     if spawned {
         api.effects.play_sound(
             world,
@@ -668,6 +687,7 @@ fn actor_event(event: Event<'_>) -> bool {
     let mut helm = None;
     if matches!(event.phase, Phase::Tick) {
         banner::return_previous(api, event.world, actor.entity, &mut ship);
+        damage::dockyard_particles(api, event.world, actor.entity, &ship);
     }
     match event.phase {
         Phase::Loaded => {
@@ -692,7 +712,7 @@ fn actor_event(event: Event<'_>) -> bool {
             {
                 return false;
             }
-            if ship.migrate_sail_pool()
+            if ship.restore_on_load()
                 && !serde_json::to_vec(&ship).is_ok_and(|bytes| actor.set_data(&bytes))
             {
                 return false;
@@ -814,13 +834,13 @@ fn actor_event(event: Event<'_>) -> bool {
             }
         }
         Phase::Tick => {
+            water_mobs::tick(api, event.world, actor.entity);
             let old_sail = ship.sail;
             let old_yaw = ship.yaw;
             let passengers = api.mobs.passengers(actor.entity);
             let driver = current_seats(api, event.world, actor.entity, &passengers)
                 .and_then(|(_, driver)| driver);
             helm = driver;
-            damage::dockyard_particles(api, event.world, actor.entity, ship.kind);
             let input = driver
                 .filter(|_| !dockyard::working(event.world, actor.entity))
                 .and_then(|rider| {
@@ -904,8 +924,9 @@ fn actor_event(event: Event<'_>) -> bool {
                     // A rejected turn or tow is not a propulsion impact.
                     if !leashed && ship.speed != 0. {
                         let impact_speed = ship.speed;
-                        ship.stop_against_obstacle();
-                        if solid_hull_obstacle(event.world, &ship, next) {
+                        if ship.stop_against_obstacle()
+                            && solid_hull_obstacle(event.world, &ship, next)
+                        {
                             damage::grounding_hit(
                                 api,
                                 event.world,
@@ -1417,13 +1438,37 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
         let Some(mount) = data.guns[slot].slot else {
             continue;
         };
+        // shortcut: stock look stands in for synchronized per-gun aim until
+        // companion cannon aim controls exist.
+        let live_look = api
+            .entities
+            .with_entity(world, owner, |rider| {
+                if rider.vehicle() != Some(entity.id()) || api.mobs.uuid(rider) != Some(owner_uuid)
+                {
+                    return None;
+                }
+                let seat = api.actors.passenger_seat(entity, owner)?;
+                let helm = seat == 0
+                    && Seats::decode(entity.data(SEAT_DATA).as_deref())
+                        .is_some_and(|seats| seats.is_driver(owner_uuid));
+                let gunner = seats::by_id(ship.kind, seat)
+                    .and_then(|seat| seat.gunner_slot(seats::gun_mask(&data)))
+                    == Some(mount);
+                if !helm && !gunner {
+                    return None;
+                }
+                let look = rider.view()?;
+                Some((f64::from(look.yaw), f64::from(look.pitch)))
+            })
+            .flatten();
+        let (yaw_offset, pitch) = charge.discharge_aim(f64::from(view.yaw), mount, live_look);
         let Some((pos, direction)) = ship::muzzle(
             ship.kind,
             usize::from(mount),
             view.position,
             f64::from(view.yaw),
-            charge.yaw_offset,
-            charge.pitch,
+            yaw_offset,
+            pitch,
         ) else {
             continue;
         };
@@ -1523,6 +1568,14 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                     },
                 );
                 if let Some(ProjectileContact::Miss(position)) = result {
+                    cannon_shoot_particles(
+                        shot.age,
+                        position,
+                        |particle, at, spread, speed, count| {
+                            api.effects
+                                .particles(world, particle, at, spread, speed, count);
+                        },
+                    );
                     if let Some(before) = &before {
                         cannon_tail_particles(
                             shot.age,
@@ -1534,7 +1587,7 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                             },
                         );
                     }
-                    shot.age += 1;
+                    shot.age = shot.age.saturating_add(1);
                     let in_water = water(world, position);
                     cannon_water_particles(
                         position,
@@ -1555,7 +1608,11 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                             rand::random_range(0.8..1.2),
                         );
                     }
-                    if !shot.ammo.expired(shot.age) {
+                    // Past the old lifetime limit, keep dry rounds only
+                    // while their position still has a loaded collision cell.
+                    if !shot.ammo.expired(shot.age, in_water)
+                        && (shot.age < 202 || world.collision_shape(block_pos(position)).is_some())
+                    {
                         shot.velocity = next_velocity(shot.velocity, in_water);
                         return true;
                     }
@@ -1639,6 +1696,22 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
             SHOTS.lock().unwrap().insert(id, shot);
         }
     }
+}
+
+// AbstractCannonBall.java:199-206,333-360: the first live movement of a
+// ship-fired round emits a burst before the delayed muzzle trail begins.
+fn cannon_shoot_particles(
+    age: u16,
+    position: [f64; 3],
+    mut emit: impl FnMut(&str, [f64; 3], [f64; 3], f32, u32),
+) {
+    if age != 0 {
+        return;
+    }
+    // Batches approximate the release's correlated offsets and velocities.
+    emit("minecraft:poof", position, [0.6; 3], 0.03, 100);
+    emit("minecraft:large_smoke", position, [0.3; 3], 0.03, 50);
+    emit("minecraft:flame", position, [0.3; 3], 0., 50);
 }
 
 // AbstractCannonBall.java:44,54,180-196,363-411: ship-fired rounds skip
@@ -1846,6 +1919,21 @@ mod content_tests {
     }
 
     #[test]
+    fn launch_game_event_requires_spawn_and_identifies_placer() {
+        let position = [12.5, 63.99, -4.5];
+        let mut count = 0;
+        emit_launch_event(false, position, 42, |_, _, _| count += 1);
+        assert_eq!(count, 0);
+        emit_launch_event(true, position, 42, |event, at, source| {
+            assert_eq!(event, "minecraft:entity_place");
+            assert!(at.iter().zip(position).all(|(a, b)| (a - b).abs() < 1e-9));
+            assert_eq!(source, Some(42));
+            count += 1;
+        });
+        assert_eq!(count, 1);
+    }
+
+    #[test]
     fn cargo_drops_require_destruction_and_enabled_entity_drops() {
         assert!(should_drop_cargo(Phase::Removed, false, || Some(true)));
         assert!(!should_drop_cargo(Phase::Removed, false, || Some(false)));
@@ -1901,6 +1989,30 @@ mod content_tests {
         assert!(!first_water_entry(&mut entered, false));
         assert!(!first_water_entry(&mut entered, true));
         assert!(entered);
+    }
+
+    #[test]
+    fn cannon_shoot_burst_occurs_only_on_first_live_move() {
+        let position = [3., 4., 5.];
+        for age in [0, 1, 2, u16::MAX] {
+            let mut emitted = Vec::new();
+            cannon_shoot_particles(age, position, |particle, at, _, _, count| {
+                assert_eq!(at, position);
+                emitted.push((particle.to_owned(), count));
+            });
+            if age == 0 {
+                assert_eq!(
+                    emitted,
+                    vec![
+                        ("minecraft:poof".to_owned(), 100),
+                        ("minecraft:large_smoke".to_owned(), 50),
+                        ("minecraft:flame".to_owned(), 50),
+                    ]
+                );
+            } else {
+                assert!(emitted.is_empty());
+            }
+        }
     }
 
     #[test]

@@ -371,7 +371,7 @@ fn deposit_slot(
         moddedmc_api::error("Deposit upgrade received an invalid container remainder");
         return None;
     };
-    if moved != planned {
+    if moved != planned && original.infinity() == 0 {
         // Restore the unaccepted portion to its original slot (including stacked
         // counts), even if the backpack's input filter would reject it.
         let restored = transfers::deposit_debit(&original, slot, moved)?;

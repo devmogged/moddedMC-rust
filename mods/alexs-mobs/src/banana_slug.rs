@@ -78,12 +78,18 @@ impl State {
             false
         }
     }
-    fn advance(&mut self, baby: bool) -> bool {
+    fn advance(&mut self, baby: bool, roll: impl FnOnce() -> u64) -> bool {
         if baby {
             return false;
         }
         self.slime_time = self.slime_time.saturating_sub(1);
-        self.slime_time == 0
+        if self.slime_time == 0 {
+            // EntityBananaSlug.java:247-249 resets the timer even if the drop fails.
+            self.slime_time = slime_delay(roll());
+            true
+        } else {
+            false
+        }
     }
 
     fn stop_temptation(&mut self) {
@@ -267,19 +273,17 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     if water {
         mob.set_air_supply(300);
     }
-    if mob.flags() & entities::ENTITY_ALIVE != 0 && s.advance(m.age(mob).is_some_and(|a| a < 0)) {
+    if mob.flags() & entities::ENTITY_ALIVE != 0
+        && s.advance(m.age(mob).is_some_and(|a| a < 0), || random(12000))
+    {
         let stack: super::MobNbt = [
             ("id".into(), fastnbt::Value::String(SLIME.into())),
             ("count".into(), fastnbt::Value::Int(1)),
         ]
         .into_iter()
         .collect();
-        if let (Ok(st), Ok(bytes)) = (stacks::require(), fastnbt::to_bytes(&stack))
-            && st
-                .spawn(world, v.position, [0., 0.04, 0.], &bytes)
-                .is_some()
-        {
-            s.slime_time = slime_delay(random(12000));
+        if let (Ok(st), Ok(bytes)) = (stacks::require(), fastnbt::to_bytes(&stack)) {
+            let _ = st.spawn(world, v.position, [0., 0.04, 0.], &bytes);
         }
     }
     if let Ok(p) = mobs::require_presentation() {
@@ -499,15 +503,25 @@ mod tests {
     fn slime_timer_pauses_for_babies_and_persists() {
         assert_eq!((slime_delay(0), slime_delay(11999)), (24000, 35999));
         let mut s = State::new(3, 0);
-        assert!(!s.advance(true));
+        assert!(!s.advance(true, || 0));
         assert_eq!(s.slime_time, 24000);
         for _ in 0..23999 {
-            assert!(!s.advance(false));
+            assert!(!s.advance(false, || 0));
         }
         let bytes = serde_json::to_vec(&s).unwrap();
         let mut s: State = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(s.variant, 3);
-        assert!(s.advance(false));
+        assert!(s.advance(false, || 0));
+    }
+    #[test]
+    fn slime_timer_resets_without_waiting_for_drop_success() {
+        let mut s = State::new(0, 0);
+        s.slime_time = 1;
+        assert!(s.advance(false, || 11999));
+        assert_eq!(s.slime_time, 35999);
+        // No successful spawn is reported; the next tick must not try again.
+        assert!(!s.advance(false, || panic!("timer has not expired")));
+        assert_eq!(s.slime_time, 35998);
     }
     #[test]
     fn attachment_prefers_ground_fluid_ceiling_then_nearest_wall() {

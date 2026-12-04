@@ -1,0 +1,61 @@
+# Released directed fuel bursts (20/50), ambient dust and snow, and refusal.
+mods target/mods/create.mmc target/mods/create-more-recipes.mmc
+start
+cmd difficulty peaceful
+botstart tester
+botstart observer
+wait 3
+cmd tp tester 2319.5 100 2317.5 0 0
+cmd tp observer 2322.5 100 2317.5 0 0
+await-cmd 30 Test passed && execute if loaded 2316 99 2316 if loaded 2324 104 2324
+cmd fill 2316 99 2316 2324 99 2324 minecraft:stone
+cmd fill 2316 100 2316 2324 104 2324 minecraft:air
+cmd setblock 2319 100 2319 cmr:snowman_cooler[facing=north,snowman=idle]
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:snow_block 2
+wait 0.5
+botselect observer
+bot particles-clear
+botselect tester
+bot particles-clear
+wait 3
+bot expect particle minecraft:dust near 2319.5 100.5 2319.5 within 0.18 count 0 offset 0 0.5 0 speed 1 1 1 within 0.0001
+bot expect particle minecraft:snowflake near 2319.5 101 2319.5 within 1 count 0 packets 0
+bot particles-clear
+bot use 2319 100 2319 north
+await-cmd 8 Test passed && execute if block 2319 100 2319 cmr:snowman_cooler[facing=north,snowman=cooling]
+bot expect particle minecraft:snowflake near 2319.5 100.625 2319.5 within 0.626 count 0 offset 0 0 0 speed 1 1 1 within 0.032 packets 20
+wait 3
+bot expect particle minecraft:snowflake near 2319.5 101 2319.5 within 0.376 count 0 offset 0 0.0625 0 speed 1 1 1 within 0.0001
+botselect observer
+bot expect particle minecraft:snowflake near 2319.5 100.625 2319.5 within 0.626 count 0 offset 0 0 0 speed 1 1 1 within 0.032 packets 0
+bot particles-clear
+botselect tester
+cmd item replace entity tester weapon.mainhand with cmr:frozen_cake 2
+wait 0.5
+bot particles-clear
+bot use 2319 100 2319 north
+await-cmd 8 Test passed && execute if block 2319 100 2319 cmr:snowman_cooler[facing=north,snowman=freezing]
+bot expect particle minecraft:item_snowball near 2319.5 100.625 2319.5 within 0.626 count 0 offset 0 0 0 speed 1 1 1 within 0.032 packets 50
+wait 3
+bot expect particle minecraft:item_snowball near 2319.5 101 2319.5 within 0.376 count 0 offset 0 0.0625 0 speed 1 1 1 within 0.0001
+botselect observer
+bot expect particle minecraft:item_snowball near 2319.5 100.625 2319.5 within 0.626 count 0 offset 0 0 0 speed 1 1 1 within 0.032 packets 0
+botselect tester
+bot particles-clear
+bot use 2319 100 2319 north
+wait 1
+await-cmd 5 Found 1 matching item && clear tester cmr:frozen_cake 0
+bot expect particle minecraft:item_snowball near 2319.5 100.625 2319.5 within 0.626 count 0 offset 0 0 0 speed 1 1 1 within 0.032 packets 0
+cmd save-all flush
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 Test passed && execute if block 2319 100 2319 cmr:snowman_cooler[facing=north,snowman=freezing]
+bot particles-clear
+wait 3
+bot expect particle minecraft:item_snowball near 2319.5 101 2319.5 within 0.376 count 0 offset 0 0.0625 0 speed 1 1 1 within 0.0001
+bot expect particle minecraft:item_snowball near 2319.5 100.625 2319.5 within 0.626 count 0 offset 0 0 0 speed 1 1 1 within 0.032 packets 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

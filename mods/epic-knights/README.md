@@ -33,6 +33,9 @@ coordinator owns packaging and live scenario execution.
   carry the explicit zero-valued reach modifier from the release.
   Netherite weapons retain fire resistance. Both ranged weapons have the
   release durability, enchantability and lack of a repair ingredient.
+  Neither ranged weapon burns as furnace fuel (ModItemsProvider.java:185,194).
+  The native carriers still accept fuel-slot insertion because item defaults
+  cannot remove inherited components; their burn time is overridden to zero.
   Wooden melee weapons keep their wooden sword model and release stats but
   use a non-fuel sword carrier; the release does not register them as furnace
   fuel (MedievalWeaponItem.java:46-48; ItemsSupply.java:29).
@@ -49,6 +52,9 @@ coordinator owns packaging and live scenario execution.
   iron carrier sound (ArmorTypes.java:88; ModItems.java:97-100).
   Their stock-client display names match the release, including Shabby Boots
   (en_us.json:380-383). Stock carrier armor visuals are retained.
+  Gambeson pieces and the flower crown retain their leather models and equip
+  sound without inheriting vanilla leather armor's powder-snow protection
+  (MedievalArmorItem.java:24-28; ModItems.java:77-80,261).
   Jousting armor also uses its release display names, including Frog-Mouth
   Helm and Jousting Armor (en_us.json:340-343).
   All 70 humanoid armor pieces use the release defaults, including the
@@ -134,10 +140,10 @@ coordinator owns packaging and live scenario execution.
   nonplayer equipment, other enchantments, absorption consumption and custom
   damage sources are not reproduced. Halberd dismount rolls use a uniform integer from 0
   through 19 scaled by incoming damage relative to the active weapon damage
-  modifier. Special-effect attack scaling reads the held stack's saved base
-  attack damage when present, falling back to catalog defaults and the
-  two-handed penalty for stacks without an override
-  (MedievalWeaponItem.java:110-122,162-165). The SDK has no access to the
+  modifier. Special-effect attack scaling uses the release's built-in base
+  attack damage, selecting the penalized modifier when the held stack has
+  a positive two-handed penalty marker, regardless of saved attribute overrides
+  (MedievalWeaponItem.java:84-87,110-122,156-165). The SDK has no access to the
   world's seeded random stream, so the mod uses its own random generator.
   The player hit hooks do not expose
   nonplayer attackers. Laceration lasts for its calculated duration; the
@@ -167,7 +173,8 @@ coordinator owns packaging and live scenario execution.
   are excluded. Nonqualifying living-target strikes
   deal zero damage. Successful lance impacts use the release's one-point
   ordinary wear or randomized armor/blocking-dependent wear based on material,
-  charge bonus and maximum durability. Native durability handling retains
+  charge bonus and the held stack's maximum durability, including positive
+  saved max-damage overrides (LanceItem.java:158-161). Native durability handling retains
   enchantment and creative behavior; the release directly edits damage.
   When impact wear actually breaks a lance, it drops two sticks plus the
   release's material-specific recovery items. Native break handling prevents
@@ -208,6 +215,8 @@ coordinator owns packaging and live scenario execution.
   ArmorDecorationItem.java:86-90).
   Carved pumpkins accept head-slot decorations and support their removal
   (ArmorComponents.java:11-22; ArmorDecorationItem.java:86-90).
+  All seven wearable vanilla skulls and heads also accept head-slot decorations
+  and support removal under the same slot rule.
   Dyeable standalone decorations expose their release default tints, and the
   first attachment adds a stock-client-visible decorated name without stacking
   the prefix on subsequent attachments. Crafting a decorated item alone

@@ -1590,3 +1590,18 @@ for explicit save-all; V4's disconnect log assertion failed. V5 validates
 linking before restart and world persistence afterward, while the headless
 fixture retains the selected-spool persistence requirement. Exact per-frame
 player interpolation and per-vertex lightmap are not provided by this lease.
+
+Cake support: the merged #389 survival callback now rejects unsupported
+placement before consuming the item and handles neighbor changes synchronously.
+The load-time check is retained for pre-existing unsupported cakes. Both
+`ws4-createaddition-cake-support.txt` (log `run/ca-cake-support-v1/scenario.log`)
+and `createaddition-cake-support.txt` (56/56 client steps) passed on base
+`0d9c7a239`, seed 12345, port 25610. Both flavors retain the held cake on
+rejection, consume it when support is valid, persist across restart and
+disappear when support is removed. Client report
+`cache/ca-render-final/report-cake-support-v1.json`; inspected screenshot
+shows both cakes, but the existing dark textures and oversized outlines
+remain (#1472/#1370). No new states.
+Create SHA256 `69377232A9DDCCAEA66E1D5B39B92AAC274D3DD178C1028964716B422823CC90`,
+Additions `442F2504C3482B03E23E0E7326B16292033A1CBB25427F499295B6D8753DB7A6`,
+server `28A1DC7870578152736A4FC83D737BBF4683A915AF0ED2159B5D2FBE6B59C964`.

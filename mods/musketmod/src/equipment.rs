@@ -61,6 +61,12 @@ fn gun_components(durability: u16, bayonet: bool, scoped: bool) -> Value {
         ),
     ]);
     if bayonet {
+        // Source Items.java registers the bayonet with durability and attributes
+        // only; do not inherit the iron sword carrier's material repairs.
+        components.insert(
+            "minecraft:repairable".into(),
+            compound([("items", Value::List(vec![]))]),
+        );
         // Java's ItemAttributeModifiers uses total damage 5 and speed 2.
         // Minecraft's base player damage/speed are 1 and 4, respectively.
         components.insert(
@@ -151,6 +157,21 @@ mod tests {
         .expect("valid stack NBT");
         let saved: Value = fastnbt::from_bytes(&bytes).expect("roundtrip");
         assert!(matches!(saved, Value::Compound(_)));
+    }
+
+    #[test]
+    fn bayonet_does_not_inherit_iron_sword_material_repairs() {
+        let Value::Compound(value) = gun_components(250, true, false) else {
+            panic!("components")
+        };
+        assert_eq!(
+            value["minecraft:repairable"],
+            compound([("items", Value::List(vec![]))])
+        );
+        let Value::Compound(ordinary) = gun_components(250, false, false) else {
+            panic!("components")
+        };
+        assert!(!ordinary.contains_key("minecraft:repairable"));
     }
 
     #[test]

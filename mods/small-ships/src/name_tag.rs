@@ -71,7 +71,16 @@ fn tag_name(stack: &HashMap<String, Value>) -> Option<String> {
     (name.len() <= 4096).then_some(name)
 }
 
-// Ship.java:1229-1235,1241-1249: named tags take precedence over sail and banner use.
+// Ship.java:1225-1249: unlocked ships can be named regardless of sinking state.
+fn apply_name(ship: &mut Ship, name: &str) -> bool {
+    if !ship.valid() {
+        return false;
+    }
+    ship.custom_name = Some(name.to_owned());
+    true
+}
+
+// The actor-use callback has already checked the dockyard lock.
 pub(crate) fn rename(api: &Interfaces, ctx: &UseMob<'_>, actor: Entity<'_>) -> UseResult {
     if !ctx.main_hand || ctx.stack.count() == 0 {
         return UseResult::Pass;
@@ -91,10 +100,9 @@ pub(crate) fn rename(api: &Interfaces, ctx: &UseMob<'_>, actor: Entity<'_>) -> U
     let Ok(mut ship) = serde_json::from_slice::<Ship>(&before_ship) else {
         return UseResult::Fail;
     };
-    if !ship.valid() || !ship.wreck.afloat() {
+    if !apply_name(&mut ship, &name) {
         return UseResult::Pass;
     }
-    ship.custom_name = Some(name.clone());
     let Ok(after_ship) = serde_json::to_vec(&ship) else {
         return UseResult::Fail;
     };
@@ -147,6 +155,28 @@ mod tests {
                 serde_json::from_slice(&serde_json::to_vec(&ship).unwrap()).unwrap();
             assert_eq!(published_name(&restored), Some(custom));
         }
+    }
+
+    #[test]
+    fn named_tags_can_rename_valid_wrecks() {
+        use crate::damage::Wreck;
+
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        assert!(apply_name(&mut ship, r#"{"text":"Dawn"}"#));
+        ship.hull_damage = Some(ship.health + 1.);
+        ship.health = -1.;
+        ship.wreck = Wreck::Sinking {
+            animation: 0,
+            ticks: 0,
+        };
+        assert!(apply_name(&mut ship, r#"{"text":"Dusk"}"#));
+        ship.wreck = Wreck::Sunken { animation: 0 };
+        let name = r#"{"text":"Midnight"}"#;
+        assert!(apply_name(&mut ship, name));
+        assert_eq!(published_name(&ship).as_deref(), Some(name));
+        ship.wreck = Wreck::Sunken { animation: 4 };
+        assert!(!apply_name(&mut ship, r#"{"text":"Invalid"}"#));
+        assert_eq!(published_name(&ship).as_deref(), Some(name));
     }
 
     #[test]

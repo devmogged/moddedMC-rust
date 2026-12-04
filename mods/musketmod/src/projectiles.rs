@@ -224,14 +224,10 @@ pub fn fire(
         .lock()
         .unwrap_or_else(|err| err.into_inner())
         .extend(bullets);
-    host.effects.play_sound(
-        world,
-        origin,
-        "minecraft:entity.generic.explode",
-        7,
-        0.8,
-        1.5,
-    );
+    play_shot_sound(|sound, source, volume, pitch| {
+        host.effects
+            .play_sound(world, view.position, sound, source, volume, pitch);
+    });
     // A zero-count vanilla particle packet uses its offset as a velocity
     // vector (scaled by speed), rather than spawning a Gaussian cloud.
     for (position, velocity) in ballistics::muzzle_puffs(Vec3(origin), direction, &mut seed) {
@@ -239,6 +235,11 @@ pub fn fire(
             .particles(world, "minecraft:poof", position.0, velocity.0, 1.0, 0);
     }
     Some(())
+}
+
+fn play_shot_sound(play: impl FnOnce(&str, u8, f32, f32)) {
+    // GunItem.java:170: player sound at volume 3.5 and pitch 1.
+    play("minecraft:entity.generic.explode", 7, 3.5, 1.0);
 }
 
 pub(super) fn reload_sound(world: World<'_>, player: Entity<'_>, cue: crate::ReloadCue) {
@@ -390,16 +391,13 @@ fn step(
                             "entity_type",
                             "musketmod:headshotable",
                             target.type_id(),
-                        ) && target
-                            .body()
-                            .and_then(|body| {
-                                crate::hit_logic::Bounds {
-                                    min: Vec3(body.min),
-                                    max: Vec3(body.max),
-                                }
-                                .head_zone()
-                            })
-                            .is_some_and(|head| head.clip(segment).is_some());
+                        ) && target.body().is_some_and(|body| {
+                            crate::hit_logic::Bounds {
+                                min: Vec3(body.min),
+                                max: Vec3(body.max),
+                            }
+                            .clips_head(segment)
+                        });
                         let mut impact = b.flight;
                         impact.velocity = movement;
                         if let Some(damage) = impact.hit_damage(headshot, false) {
@@ -477,11 +475,8 @@ fn apply_fluid_entry(
     };
     let hit_distance = clipped.to.plus(clipped.from.scale(-1.0)).length();
     let collision = !matches!(hit, ProjectileStep::Miss(_));
-    if collision && entry >= hit_distance {
-        return true;
-    }
     if lava {
-        return false;
+        return collision && entry >= hit_distance;
     }
     let (new_speed, reaches_hit) = water_speed(speed, entry, collision.then_some(hit_distance));
     let movement = movement.scale(new_speed / speed);
@@ -613,7 +608,9 @@ fn water_speed(speed: f64, entry: f64, hit: Option<f64>) -> (f64, bool) {
     let attenuate = |time: f64| speed * (1.0 - time + time * ballistics::WATER_FRICTION.powf(time));
     let slowed = attenuate((1.0 - entry / speed).clamp(0.0, 1.0));
     match hit {
-        Some(distance) if distance <= entry => (speed, true),
+        // BulletEntity.java:176-197 still slows and wets the bullet when
+        // water entry coincides with the solid or entity hit.
+        Some(distance) if distance <= entry => (slowed, true),
         Some(distance) if distance < slowed => (attenuate((distance - entry) / speed), true),
         _ => (slowed, false),
     }
@@ -667,6 +664,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn shot_sound_uses_source_volume_and_pitch() {
+        play_shot_sound(|sound, source, volume, pitch| {
+            assert_eq!(sound, "minecraft:entity.generic.explode");
+            assert_eq!(source, 7);
+            assert!((volume - 3.5).abs() < f32::EPSILON);
+            assert!((pitch - 1.0).abs() < f32::EPSILON);
+        });
+    }
+
+    #[test]
     fn flame_ignition_follows_damage_attempt_even_when_rejected() {
         use std::cell::RefCell;
 
@@ -714,6 +721,13 @@ mod tests {
         assert!(speed > 5.4 && speed < 8.0);
         let (near_speed, reaches) = water_speed(9.0, 1.5, Some(3.0));
         assert!(reaches && near_speed > speed && near_speed < 9.0);
+    }
+    #[test]
+    fn water_entry_at_hit_surface_slows_bullet_without_cancelling_hit() {
+        let (speed, reaches) = water_speed(10.0, 5.0, Some(5.0));
+        assert!(reaches);
+        let expected = 5.0 + 5.0 * ballistics::WATER_FRICTION.sqrt();
+        assert!((speed - expected).abs() < 1e-9);
     }
     #[test]
     fn fluid_shape_miss_does_not_hide_later_lava_surface() {

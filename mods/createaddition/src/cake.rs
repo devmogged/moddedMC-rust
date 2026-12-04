@@ -1,6 +1,6 @@
 //! Chocolate and honey cake, including the seven released bite states.
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{
         self, Block, BlockUpdate, Content, ContentEvent, Place, Placement, State, World,
         WorldExtension,
@@ -24,6 +24,7 @@ pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     moddedmc_api::block_physics::require()?;
     content.require_comparator_output()?;
     content.require_extension(WorldExtension::Survival)?;
+    content.require_can_survive()?;
     let _ = CONTENT.set(content);
     let _ = FOOD.set(interaction::require_player_food()?);
     let effects = moddedmc_api::effects::require()?;
@@ -64,12 +65,27 @@ pub fn place(args: Placement<'_>) -> Option<u32> {
         .flatten()
 }
 
+// CACakeBlock inherits vanilla CakeBlock's support rule. The host invokes
+// this predicate for the final placement candidate before consuming the item,
+// and again during synchronous neighbor updates.
+fn can_survive(world: World<'_>, position: Pos, state: u32) -> bool {
+    if !handles_state(state) {
+        return true;
+    }
+    CONTENT
+        .get()
+        .and_then(|api| api.state("minecraft:cake[bites=0]"))
+        .and_then(|vanilla| world.can_survive(position, vanilla))
+        != Some(false)
+}
+
 fn comparator(bites: u8) -> u8 {
     (7 - bites) * 2
 }
 
 pub fn register(reg: &mut Registry<'_>, placement: Place) -> Result<(), RegistrationError> {
     let api = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
+    api.on_can_survive(reg, can_survive)?;
     for (kind, &(name, title)) in CAKES.iter().enumerate() {
         let id = format!("createaddition:{name}");
         let item_model = format!("createaddition:item/{name}");
@@ -219,9 +235,9 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         return;
     };
     for event in events {
-        if !matches!(event.reason, content::NEIGHBOR_CHANGED | content::LOADED)
-            || !handles_state(event.state)
-        {
+        // Neighbor changes are handled synchronously by can_survive. Keep
+        // the load-time check for worlds saved before the support rule existed.
+        if event.reason != content::LOADED || !handles_state(event.state) {
             continue;
         }
         let mut state = [content::UNLOADED_STATE];

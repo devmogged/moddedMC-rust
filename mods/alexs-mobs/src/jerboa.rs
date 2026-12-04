@@ -112,6 +112,12 @@ fn avoided(key: u64, befriended: bool) -> Option<(&'static str, f64)> {
 fn avoidance_speed(distance: f64) -> f64 {
     if distance < 7. { 1. } else { 1.3 }
 }
+// AvoidEntityGoal uses a combat targeting predicate, including sight.
+fn visible_threat(flags: u32) -> bool {
+    use mob_ai::native_target_predicate as predicate;
+    let required = predicate::CAN_ATTACK | predicate::LINE_OF_SIGHT;
+    flags & required == required
+}
 pub fn owns(key: u64) -> bool {
     matches!(
         key,
@@ -187,12 +193,16 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some((kind, range)) = avoided(key, s.befriended) else {
         return false;
     };
+    let Ok(goals) = mob_ai::require_goal_control() else {
+        return false;
+    };
     let threat = super::pack2_items::nearest(world, mob, range, |e| {
         m.kind(e).unwrap_or(e.type_id()) == kind
             && e.flags() & entities::ENTITY_ALIVE != 0
             && (kind != "minecraft:player"
                 || m.game_mode(e) == Some(0)
                 || m.game_mode(e) == Some(2))
+            && visible_threat(goals.target_predicates(mob, e.id()))
     });
     match phase {
         goal_phase::CAN_START => threat.is_some(),
@@ -409,6 +419,14 @@ const FLOAT_ROLLS: u64 = 1 << 24;
 fn gift_grants_fleet(roll: u64) -> bool {
     (roll as f32 / FLOAT_ROLLS as f32) <= 0.3_f32
 }
+// EntityJerboa.java:236 rolls the loop bound anew for every condition check.
+fn emit_gift_particles(mut roll: impl FnMut() -> u64, mut emit: impl FnMut()) {
+    let mut count = 0;
+    while count < 6 + roll() {
+        emit();
+        count += 1;
+    }
+}
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(m), Some(id)) = (
         click.mob,
@@ -460,21 +478,24 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
                     1.,
                     1.,
                 );
-                for _ in 0..6 + super::random(3) {
-                    let sample = std::array::from_fn(|_| {
-                        super::random(FLOAT_ROLLS) as f64 / FLOAT_ROLLS as f64
-                    });
-                    fx.particles_with_options(
-                        click.world,
-                        "minecraft:item",
-                        gift_particle_origin(v.position, sample),
-                        [0.; 3],
-                        0.02,
-                        1,
-                        effects::ParticleOption::Item(&id),
-                        None,
-                    );
-                }
+                emit_gift_particles(
+                    || super::random(3),
+                    || {
+                        let sample = std::array::from_fn(|_| {
+                            super::random(FLOAT_ROLLS) as f64 / FLOAT_ROLLS as f64
+                        });
+                        fx.particles_with_options(
+                            click.world,
+                            "minecraft:item",
+                            gift_particle_origin(v.position, sample),
+                            [0.; 3],
+                            0.02,
+                            1,
+                            effects::ParticleOption::Item(&id),
+                            None,
+                        );
+                    },
+                );
             }
             if gift_grants_fleet(super::random(FLOAT_ROLLS)) {
                 player.add_effect(FLEET, 12000, 0, false, true);
@@ -671,6 +692,16 @@ mod tests {
         assert!((avoidance_speed(7.) - 1.3).abs() < 1e-9);
     }
     #[test]
+    fn avoidance_requires_a_visible_attackable_threat() {
+        use mob_ai::native_target_predicate as predicate;
+        assert!(!visible_threat(0));
+        assert!(!visible_threat(predicate::CAN_ATTACK));
+        assert!(!visible_threat(predicate::LINE_OF_SIGHT));
+        assert!(visible_threat(
+            predicate::CAN_ATTACK | predicate::LINE_OF_SIGHT | predicate::VALID
+        ));
+    }
+    #[test]
     fn friendship_and_healing_precede_breeding_and_seed_gifts() {
         assert_eq!(feeding(false, false, true, false), Feed::Friend);
         assert_eq!(feeding(true, true, false, true), Feed::Friend);
@@ -697,6 +728,15 @@ mod tests {
         assert!(gift_grants_fleet(5_033_165));
         assert!(!gift_grants_fleet(5_033_166));
         assert!(!gift_grants_fleet(FLOAT_ROLLS - 1));
+    }
+    #[test]
+    fn seed_gift_particle_limit_is_resampled_after_each_emission() {
+        for (rolls, expected) in [([2, 0, 2], 7), ([0, 2, 2], 6), ([1, 2, 0], 8)] {
+            let mut rolls = [0; 6].into_iter().chain(rolls);
+            let mut emitted = 0;
+            emit_gift_particles(|| rolls.next().unwrap(), || emitted += 1);
+            assert_eq!(emitted, expected);
+        }
     }
     #[test]
     fn begging_uses_general_seeds_independently_of_interaction_tag() {

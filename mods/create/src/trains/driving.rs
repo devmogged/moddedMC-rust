@@ -56,6 +56,7 @@ pub(super) fn message(player: Entity<'_>, text: &str) {
 pub(crate) struct TrainRuntime {
     trains: Option<Vec<Train>>,
     stations: HashMap<Selection, Pos>,
+    station_names: HashMap<Selection, String>,
     shown: HashMap<i32, Vec<CarriageDisplays>>,
     drivers: HashMap<i32, Driver>,
     schedules: HashMap<i32, ScheduleRunner>,
@@ -117,6 +118,44 @@ fn seat(position: [f64; 3]) -> ItemDisplay {
 }
 
 impl TrainRuntime {
+    pub(crate) fn observed_train_name(&self, position: Pos) -> Option<String> {
+        let id = self.observers.current_train(position)?;
+        let train = self.trains.as_ref()?.iter().find(|train| train.id == id)?;
+        Some(super::train_names::display_name(&train.name))
+    }
+
+    pub(crate) fn station_name(&self, position: Pos) -> Option<&str> {
+        let selection = self
+            .stations
+            .iter()
+            .find_map(|(selection, &pos)| (pos == position).then_some(selection))?;
+        self.station_names.get(selection).map(String::as_str)
+    }
+
+    pub(crate) fn present_train(&self, position: Pos) -> Option<super::display_data::PresentTrain> {
+        let selection = self
+            .stations
+            .iter()
+            .find_map(|(selection, &pos)| (pos == position).then_some(selection))?;
+        let train = self
+            .trains
+            .as_ref()?
+            .iter()
+            .find(|train| train.dock() == Some(selection))?;
+        Some(super::display_data::PresentTrain {
+            id: train.id,
+            name: super::train_names::display_name(&train.name),
+            waiting_status: if self.drivers.contains_key(&train.id) {
+                None
+            } else {
+                train
+                    .schedule
+                    .as_ref()
+                    .and_then(|schedule| schedule.waiting_status())
+            },
+        })
+    }
+
     pub(crate) fn dock_bodies(
         &mut self,
     ) -> impl Iterator<Item = (i32, &mut crate::contraption::Blocks)> {
@@ -281,6 +320,7 @@ impl TrainRuntime {
                 return false;
             };
             self.stations = data.controller_positions(dimension);
+            self.station_names = data.station_names(dimension);
             self.trains = Some(
                 data.trains
                     .into_iter()
@@ -485,6 +525,26 @@ impl TrainRuntime {
             {
                 station::transfer_mail(world, train, position);
             }
+        }
+        if (reload || time.is_multiple_of(100))
+            && let Some(dimension) = world.dimension_id()
+        {
+            let predictions = self.network.as_ref().map_or_else(Vec::new, |(_, network)| {
+                trains
+                    .iter()
+                    .filter(|train| !self.drivers.contains_key(&train.id))
+                    .filter_map(|train| train.schedule.as_ref().map(|schedule| (train, schedule)))
+                    .flat_map(|(train, schedule)| {
+                        schedule.predictions(
+                            train,
+                            self.schedules.get(&train.id),
+                            network,
+                            &self.station_names,
+                        )
+                    })
+                    .collect()
+            });
+            super::display_data::publish(dimension, predictions);
         }
         let refresh = reload
             || time.is_multiple_of(20)

@@ -49,6 +49,15 @@ pub struct Profile {
 }
 
 impl Class {
+    /// Source entity attribute builders (e.g. RecruitShieldmanEntity.java:51).
+    pub const fn base_knockback_resistance(self) -> f64 {
+        match self {
+            Self::Shieldman => 0.2,
+            Self::Bowman | Self::Crossbowman | Self::Horseman | Self::Nomad => 0.05,
+            _ => 0.1,
+        }
+    }
+
     pub const fn profile(self) -> Profile {
         match self {
             Self::Recruit => Profile {
@@ -293,7 +302,8 @@ impl Order {
         match self {
             Self::Wander => Self::Follow,
             Self::Follow => Self::HoldHere,
-            Self::HoldHere => Self::Wander,
+            // Java stores HoldHere as Return (state 3); both advance to Wander.
+            Self::Return | Self::HoldHere => Self::Wander,
             _ => Self::Follow,
         }
     }
@@ -513,6 +523,22 @@ impl Recruit {
         true
     }
 
+    /// AbstractRecruitEntity.java:2083-2099: release the old group, transfer
+    /// without repricing, and follow the new owner.
+    pub(crate) fn transfer(&mut self, owner: [u8; 16], recipient: [u8; 16]) -> bool {
+        if self.owner != Some(owner) || owner == recipient {
+            return false;
+        }
+        self.owner = Some(recipient);
+        self.group = None;
+        self.color = 0;
+        self.order = Order::Follow;
+        self.aggression = Aggression::Neutral;
+        self.move_target = None;
+        self.upkeep_ticks = 0;
+        true
+    }
+
     /// AbstractRecruitEntity.java:860–889: release ownership and reprice the
     /// same recruit, retaining its experience and equipment.
     pub fn dismiss(&mut self) -> bool {
@@ -536,16 +562,19 @@ impl Recruit {
 
     // AbstractRecruitEntity.java:948-961,977-984: entering Raid cancels movement
     // orders and resumes wandering, without replacing the saved hold post.
-    pub fn set_aggression(&mut self, aggression: Aggression) {
+    /// Returns whether the caller must clear the live combat target.
+    pub fn set_aggression(&mut self, aggression: Aggression) -> bool {
         // CommandEvents.java:319-345 skips an already active state.
         if self.aggression == aggression {
-            return;
+            return false;
         }
         if aggression == Aggression::Raid {
             self.order = Order::Wander;
             self.move_target = None;
         }
         self.aggression = aggression;
+        // AbstractRecruitEntity.java:948-954 clears the target on Neutral or Passive.
+        matches!(aggression, Aggression::Neutral | Aggression::Passive)
     }
 
     pub fn move_to(&mut self, target: [i32; 3]) {
@@ -575,11 +604,13 @@ impl Recruit {
             "pillager" | "vindicator" | "evoker" | "illusioner" | "ravager" | "witch" => (10, 3),
             "wither" => (104, 10),
             "ender_dragon" => (1004, 50),
-            "iron_golem" => (54, 1),
+            // AbstractRecruitEntity.java:1805-1807,1831-1834: the
+            // initial +1 and subsequent -1 cancel unless already at 100.
+            "iron_golem" => (54, 0),
             _ => (5, 1),
         };
         self.adjust_morale(i16::from(morale) * 4);
-        if matches!(victim, "minecraft:iron_golem" | "iron_golem") {
+        if matches!(victim, "minecraft:iron_golem" | "iron_golem") && self.morale == 100 {
             self.adjust_morale(-4);
         }
         self.gain_xp(xp, crate::config::xp_threshold())
@@ -606,12 +637,16 @@ impl Recruit {
     /// AbstractRecruitEntity.java:891-903,1626-1640: reset XP (including
     /// overflow), cap the level, and reward every completed XP threshold.
     fn gain_xp(&mut self, amount: u32, threshold: u32) -> bool {
+        self.gain_xp_with_cap(amount, threshold, crate::config::max_xp_level())
+    }
+
+    fn gain_xp_with_cap(&mut self, amount: u32, threshold: u32, max_level: u16) -> bool {
         self.xp = self.xp.saturating_add(amount);
         if self.xp < threshold {
             return false;
         }
         self.xp = 0;
-        self.level = self.level.saturating_add(1).min(20);
+        self.level = self.level.saturating_add(1).min(max_level);
         self.recalculate_cost();
         self.adjust_morale(20);
         true
@@ -627,9 +662,9 @@ impl Recruit {
         let (_, _, _, speed_bonus) = self.level_bonuses();
         let speed = ((self.class.profile().speed + speed_bonus) * 2.0) as u16;
         let increase = u16::from(shield) * 10 + speed + 4 + armor as u16 * 2 + self.level * 2;
-        // shortcut: keep the existing persisted cost bound until the record
-        // supports the source's unbounded repeated cost increases.
-        self.cost = self.cost.saturating_add(increase).min(1453);
+        // The configured starting-price limit does not cap earned prices.
+        // shortcut: saturate only at the existing u16 record's capacity.
+        self.cost = self.cost.saturating_add(increase);
     }
 
     fn adjust_hunger(&mut self, sixtieths: i16) {
@@ -638,6 +673,10 @@ impl Recruit {
             .clamp(0, 6000);
         self.hunger = (next / 60) as u8;
         self.hunger_sixtieths = (next % 60) as u8;
+    }
+
+    pub(crate) fn morale_value(&self) -> f32 {
+        f32::from(self.morale) + f32::from(self.morale_quarters) * 0.25
     }
 
     pub(crate) fn adjust_morale(&mut self, quarters: i16) {
@@ -690,6 +729,15 @@ impl Recruit {
         }
         self.adjust_morale(next - current);
         current != i16::from(self.morale) * 4 + i16::from(self.morale_quarters)
+    }
+
+    /// AbstractRecruitEntity.java:1600–1608.
+    pub(crate) fn needs_to_eat(&self, health: f32, maximum: f32, has_target: bool) -> bool {
+        let hunger = u16::from(self.hunger) * 60 + u16::from(self.hunger_sixtieths);
+        hunger <= 50 * 60
+            || (!has_target
+                && ((hunger <= 70 * 60 && health != maximum && self.owner.is_some())
+                    || health <= maximum * 0.30))
     }
 
     /// RecruitEatGoal.java:79–100. Hunger is rounded to sixtieths.
@@ -866,11 +914,10 @@ impl Recruit {
         // Accept progress earned under any supported threshold, even after a
         // restart with a lower threshold (AbstractRecruitEntity.java:1626-1640).
         if level == 0
-            || level > 20
+            || level > crate::config::MAX_XP_LEVEL
             || xp > crate::config::MAX_XP_THRESHOLD
             || hunger > 100
             || morale > 100
-            || cost > 1453
         {
             return None;
         }
@@ -1026,6 +1073,19 @@ mod tests {
     }
 
     #[test]
+    fn aggression_transitions_clear_targets_only_on_entering_neutral_or_passive() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        unit.aggression = Aggression::Neutral;
+        assert!(!unit.set_aggression(Aggression::Neutral));
+        assert!(!unit.set_aggression(Aggression::Aggressive));
+        assert!(unit.set_aggression(Aggression::Neutral));
+        assert!(!unit.set_aggression(Aggression::Raid));
+        assert!(unit.set_aggression(Aggression::Passive));
+        assert!(!unit.set_aggression(Aggression::Passive));
+        assert!(unit.set_aggression(Aggression::Neutral));
+    }
+
+    #[test]
     fn hiring_is_one_time_owner_locked_and_orders_cycle_from_source() {
         let mut unit = Recruit::new(Class::Recruit, [0., 64., 0.]);
         assert!(unit.hire([5; 16], [12., 64., 12.]));
@@ -1039,6 +1099,21 @@ mod tests {
         assert_eq!(unit.anchor, [7., 65., 8.]);
         unit.cycle_order([8., 64., 8.]);
         assert_eq!(unit.order, Order::Wander);
+    }
+
+    #[test]
+    fn returning_recruit_cycles_to_wander_without_changing_saved_post() {
+        let post = [12., 64., 12.];
+        let mut unit = Recruit::new(Class::Recruit, post);
+        unit.order = Order::Return;
+        unit.cycle_order([8., 64., 8.]);
+        assert_eq!(unit.order, Order::Wander);
+        assert!(
+            unit.anchor
+                .iter()
+                .zip(post)
+                .all(|(a, b)| (a - b).abs() < 1e-9)
+        );
     }
 
     #[test]
@@ -1099,6 +1174,23 @@ mod tests {
     }
 
     #[test]
+    fn configurable_level_cap_allows_higher_levels_and_preserves_saved_progress() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        unit.level = 20;
+        assert!(unit.gain_xp_with_cap(250, 250, 21));
+        assert_eq!((unit.level, unit.xp), (21, 0));
+        unit = Recruit::decode(&unit.encode()).unwrap();
+        assert!(unit.gain_xp_with_cap(250, 250, 21));
+        assert_eq!((unit.level, unit.xp), (21, 0));
+        assert!(unit.gain_xp_with_cap(250, 250, 10));
+        assert_eq!((unit.level, unit.xp), (10, 0));
+        unit.level = crate::config::MAX_XP_LEVEL;
+        assert!(Recruit::decode(&unit.encode()).is_some());
+        unit.level += 1;
+        assert!(Recruit::decode(&unit.encode()).is_none());
+    }
+
+    #[test]
     fn combat_xp_uses_source_kill_rewards_and_resets_overflow() {
         // AbstractRecruitEntity.java:1425-1428,1630-1639,1809-1845.
         let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
@@ -1118,6 +1210,51 @@ mod tests {
         unit.xp = 249;
         assert!(unit.reward_melee_attempt());
         assert_eq!((unit.xp, unit.level), (0, 20));
+    }
+
+    #[test]
+    fn iron_golem_kills_preserve_fractional_morale_below_full() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        for (morale, quarters, expected) in [(99, 3, (99, 3)), (50, 0, (50, 0)), (100, 0, (99, 0))]
+        {
+            unit.morale = morale;
+            unit.morale_quarters = quarters;
+            unit.xp = 0;
+            unit.reward_kill("minecraft:iron_golem");
+            assert_eq!((unit.morale, unit.morale_quarters), expected);
+            assert_eq!(unit.xp, 54);
+        }
+    }
+
+    #[test]
+    fn ownership_transfer_preserves_the_recruit_and_clears_old_group_and_orders() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        assert!(unit.hire([1; 16], [0.; 3]));
+        unit.group = Some([2; 16]);
+        unit.color = 14;
+        unit.xp = 42;
+        unit.cost = 21;
+        unit.original_villager = Some(vec![1]);
+        unit.move_to([10, 64, 10]);
+        unit.aggression = Aggression::Aggressive;
+        unit.upkeep_ticks = 100;
+        let before = unit.clone();
+        assert!(!unit.transfer([3; 16], [4; 16]));
+        assert!(!unit.transfer([1; 16], [1; 16]));
+        assert_eq!(unit, before);
+        assert!(unit.transfer([1; 16], [4; 16]));
+        let unit = Recruit::decode(&unit.encode()).unwrap();
+        assert_eq!(unit.owner, Some([4; 16]));
+        assert_eq!(unit.group, None);
+        assert_eq!(unit.color, 0);
+        assert_eq!(unit.order, Order::Follow);
+        assert_eq!(unit.aggression, Aggression::Neutral);
+        assert_eq!(unit.move_target, None);
+        assert_eq!(unit.upkeep_ticks, 0);
+        assert_eq!(unit.xp, before.xp);
+        assert_eq!(unit.cost, before.cost);
+        assert_eq!(unit.equipment, before.equipment);
+        assert_eq!(unit.original_villager, before.original_villager);
     }
 
     #[test]
@@ -1165,10 +1302,19 @@ mod tests {
         unit.xp = 249;
         assert!(unit.reward_melee_attempt());
         assert_eq!(unit.cost, 72);
+    }
+
+    #[test]
+    fn earned_hire_cost_can_exceed_the_configured_starting_price_limit() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
         unit.cost = 1450;
-        unit.xp = 249;
-        assert!(unit.reward_melee_attempt());
-        assert_eq!(Recruit::decode(&unit.encode()).unwrap().cost, 1453);
+        assert!(unit.gain_xp_with_cap(250, 250, 20));
+        assert_eq!(unit.cost, 1458);
+        let mut unit = Recruit::decode(&unit.encode()).unwrap();
+        assert_eq!(unit.cost, 1458);
+        unit.cost = u16::MAX - 1;
+        unit.recalculate_cost();
+        assert_eq!(Recruit::decode(&unit.encode()).unwrap().cost, u16::MAX);
     }
 
     #[test]
@@ -1324,6 +1470,27 @@ mod tests {
         let mut noble = Recruit::new(Class::Noble, [0., 64., 0.]);
         noble.morale = 10;
         assert!(!noble.update_morale(true));
+    }
+
+    #[test]
+    fn eating_requires_source_hunger_or_idle_injury_thresholds() {
+        let mut soldier = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        assert!(soldier.needs_to_eat(20., 20., true));
+        soldier.hunger_sixtieths = 1;
+        assert!(!soldier.needs_to_eat(20., 20., false));
+        soldier.hunger = 70;
+        soldier.hunger_sixtieths = 0;
+        assert!(!soldier.needs_to_eat(19., 20., false));
+        soldier.owner = Some([1; 16]);
+        assert!(soldier.needs_to_eat(19., 20., false));
+        assert!(!soldier.needs_to_eat(19., 20., true));
+        soldier.hunger_sixtieths = 1;
+        assert!(!soldier.needs_to_eat(19., 20., false));
+        soldier.hunger = 100;
+        soldier.hunger_sixtieths = 0;
+        assert!(soldier.needs_to_eat(6., 20., false));
+        assert!(!soldier.needs_to_eat(6., 20., true));
+        assert!(!soldier.needs_to_eat(7., 20., false));
     }
 
     #[test]

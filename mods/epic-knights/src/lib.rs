@@ -314,6 +314,13 @@ fn ranged_components(durability: i32, pull_ticks: i32, speed: f32) -> HashMap<St
     HashMap::from([
         ("minecraft:max_damage".into(), Value::Int(durability)),
         ("minecraft:max_stack_size".into(), Value::Int(1)),
+        // ModItemsProvider.java:185,194 does not register either weapon as fuel.
+        // shortcut: zero burn time prevents consumption but not slot insertion;
+        // remove the inherited fuel component when item defaults support removal.
+        (
+            "minecraft:cooking_fuel".into(),
+            map([("burn_time", Value::Int(0))]),
+        ),
         (
             "minecraft:enchantable".into(),
             map([("value", Value::Int(1))]),
@@ -415,15 +422,23 @@ fn blocking_component(limit: f32, weapon: bool) -> Value {
     ])
 }
 fn shield_lore(profile: catalog::Shield, tier: catalog::Tier) -> Value {
+    // MedievalShieldItem.java:93-96 (10.18): block limit, weight, then warning.
+    let blue = |line: String| {
+        map([
+            ("text", text(line)),
+            ("color", text("blue")),
+            ("italic", Value::Byte(0)),
+        ])
+    };
     let mut lines = vec![
-        text(format!("Weight: {} kg", profile.weight(tier))),
-        text(format!(
+        blue(format!(
             "Release block limit: {}",
             profile.max_block_damage(tier)
         )),
+        blue(format!("Weight: {} kg", profile.weight(tier))),
     ];
     if profile.weight(tier) >= 10.0 {
-        lines.push(text("Reduces movement speed while held"));
+        lines.push(penalty_lore_line("Reduces movement speed while held"));
     }
     Value::List(lines)
 }
@@ -605,7 +620,17 @@ fn penalty_stack(before: &[u8], occupied_offhand: bool) -> Option<Vec<u8>> {
         "minecraft:attribute_modifiers".into(),
         Value::List(weapon_attributes(&id, weapon, tier, level)),
     );
+    // MedievalWeaponItem.java:129-152 appends warnings after the normal traits.
+    // A saved stack without a lore patch still inherits the registered lore.
+    if level > 0 && !components.contains_key("!minecraft:lore") {
+        components
+            .entry("minecraft:lore".into())
+            .or_insert_with(|| weapon_lore(weapon, tier));
+    }
     sync_penalty_lore(components, level > 0);
+    if level == 0 && components.get("minecraft:lore") == Some(&weapon_lore(weapon, tier)) {
+        components.remove("minecraft:lore");
+    }
     fastnbt::to_bytes(&stack).ok()
 }
 
@@ -699,6 +724,19 @@ fn armor_equip_sound(id: &str) -> Option<&'static str> {
     }
 }
 
+// MedievalArmorItem.java:24-28 and ModItems.java:77-80,261 create custom
+// armor, not vanilla leather wearables. Keep the leather model and equipment
+// asset without inheriting vanilla powder-snow movement and freeze immunity.
+fn armor_carrier(armor: &catalog::Armor) -> &'static str {
+    match armor.carrier {
+        "leather_helmet" => "iron_helmet",
+        "leather_chestplate" => "iron_chestplate",
+        "leather_leggings" => "iron_leggings",
+        "leather_boots" => "iron_boots",
+        carrier => carrier,
+    }
+}
+
 fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     let id = format!("magistuarmory:{}", armor.id);
     // MedievalArmorItem.java:24-28 delegates to vanilla humanoidArmor.
@@ -728,7 +766,16 @@ fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     .collect();
     let mut components =
         equipment_components(armor.durability, armor.enchant, armor.repair, attributes);
-    if let Some(sound) = armor_equip_sound(armor.id) {
+    if armor.carrier.starts_with("leather_") {
+        components.insert(
+            "minecraft:equippable".into(),
+            map([
+                ("slot", text(armor.slot)),
+                ("equip_sound", text("minecraft:item.armor.equip_leather")),
+                ("asset_id", text("minecraft:leather")),
+            ]),
+        );
+    } else if let Some(sound) = armor_equip_sound(armor.id) {
         components.insert(
             "minecraft:equippable".into(),
             map([
@@ -973,10 +1020,11 @@ impl Mod for EpicKnights {
             catalog::CORRUPTED,
         )?;
         for armor in catalog::ARMOR {
-            register_equipment(
+            register_equipment_with_model(
                 reg,
                 armor.id,
                 &armor_name(armor.id),
+                armor_carrier(armor),
                 armor.carrier,
                 armor_components(armor),
             )?;
@@ -1405,13 +1453,6 @@ mod tests {
         let (shield, tier) = shield_profile("magistuarmory:steel_rondache").unwrap();
         assert_eq!(shield.weight(tier), 8.5);
         assert_eq!(shield.max_block_damage(tier), 15.5);
-        assert_eq!(
-            shield_lore(shield, tier),
-            Value::List(vec![
-                text("Weight: 8.5 kg"),
-                text("Release block limit: 15.5")
-            ])
-        );
         let (shield, tier) = shield_profile("magistuarmory:netherite_pavese").unwrap();
         assert_eq!(
             (shield.weight(tier), shield.max_block_damage(tier)),
@@ -1424,6 +1465,39 @@ mod tests {
             (2.0, 4.0)
         );
         assert!(shield_profile("magistuarmory:fake_rondache").is_none());
+    }
+
+    #[test]
+    fn shield_lore_orders_stats_and_marks_heavy_warning() {
+        for (id, limit, weight, heavy) in [
+            ("steel_rondache", "15.5", "8.5", false),
+            ("wood_pavese", "17", "10", true),
+        ] {
+            let (shield, tier) = shield_profile(&format!("magistuarmory:{id}")).unwrap();
+            let mut expected = vec![
+                map([
+                    ("text", text(format!("Release block limit: {limit}"))),
+                    ("color", text("blue")),
+                    ("italic", Value::Byte(0)),
+                ]),
+                map([
+                    ("text", text(format!("Weight: {weight} kg"))),
+                    ("color", text("blue")),
+                    ("italic", Value::Byte(0)),
+                ]),
+            ];
+            if heavy {
+                expected.push(map([
+                    ("text", text("Reduces movement speed while held")),
+                    ("color", text("red")),
+                    ("italic", Value::Byte(0)),
+                ]));
+            }
+            assert_eq!(
+                shield_components(shield, tier)["minecraft:lore"],
+                Value::List(expected)
+            );
+        }
     }
 
     #[test]
@@ -1458,7 +1532,8 @@ mod tests {
             "components": {
                 "minecraft:damage": 13i32,
                 "minecraft:custom_data": {"other_mod": "keep me"},
-                "minecraft:custom_name": {"text": "Pike"}
+                "minecraft:custom_name": {"text": "Pike"},
+                "minecraft:lore": [{"text": "Custom trait"}]
             }
         }))
         .unwrap();
@@ -1488,15 +1563,36 @@ mod tests {
                 components["minecraft:attribute_modifiers"],
                 Value::List(weapon_attributes(id, weapon, tier, level))
             );
+            let mut expected = vec![map([("text", text("Custom trait"))])];
             if level > 0 {
-                assert_eq!(
-                    components["minecraft:lore"],
-                    Value::List(PENALTY_LORE.map(penalty_lore_line).to_vec())
-                );
-            } else {
-                assert!(!components.contains_key("minecraft:lore"));
+                expected.extend(PENALTY_LORE.map(penalty_lore_line));
             }
+            assert_eq!(components["minecraft:lore"], Value::List(expected));
         }
+    }
+
+    #[test]
+    fn penalty_preserves_inherited_weapon_lore() {
+        let id = "magistuarmory:steel_pike";
+        let original = fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": 1i32})).unwrap();
+        let penalized = penalty_stack(&original, true).unwrap();
+        let (weapon, tier) = weapon_profile(id).unwrap();
+        let Value::List(mut expected) = weapon_lore(weapon, tier) else {
+            panic!("weapon lore must be a list")
+        };
+        expected.extend(PENALTY_LORE.map(penalty_lore_line));
+        let stack: HashMap<String, Value> = fastnbt::from_bytes(&penalized).unwrap();
+        let Value::Compound(components) = &stack["components"] else {
+            panic!("components")
+        };
+        assert_eq!(components["minecraft:lore"], Value::List(expected));
+
+        let restored = penalty_stack(&penalized, false).unwrap();
+        let stack: HashMap<String, Value> = fastnbt::from_bytes(&restored).unwrap();
+        let Value::Compound(components) = &stack["components"] else {
+            panic!("components")
+        };
+        assert!(!components.contains_key("minecraft:lore"));
     }
 
     #[test]
@@ -1576,6 +1672,9 @@ mod tests {
         let mut chain = 0;
         let mut leather = 0;
         for armor in catalog::ARMOR {
+            if armor.carrier.starts_with("leather_") {
+                continue;
+            }
             let components = armor_components(armor);
             if let Some(Value::Compound(equip)) = components.get("minecraft:equippable") {
                 assert_eq!(equip["slot"], text(armor.slot));
@@ -1636,6 +1735,33 @@ mod tests {
                 "{id}"
             );
         }
+    }
+
+    #[test]
+    fn leather_model_armor_does_not_inherit_vanilla_cold_protection() {
+        let mut changed = 0;
+        for armor in catalog::ARMOR {
+            if armor.carrier.starts_with("leather_") {
+                changed += 1;
+                assert_eq!(
+                    armor_carrier(armor),
+                    armor.carrier.replace("leather_", "iron_")
+                );
+                let components = armor_components(armor);
+                assert_eq!(
+                    components["minecraft:equippable"],
+                    map([
+                        ("slot", text(armor.slot)),
+                        ("equip_sound", text("minecraft:item.armor.equip_leather")),
+                        ("asset_id", text("minecraft:leather")),
+                    ])
+                );
+                assert!(components.contains_key("minecraft:dyed_color"));
+            } else {
+                assert_eq!(armor_carrier(armor), armor.carrier);
+            }
+        }
+        assert_eq!(changed, 5);
     }
 
     #[test]

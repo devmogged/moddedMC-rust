@@ -16,9 +16,6 @@ fn candidate(
     items.iter().enumerate().find_map(|(slot, stack)| {
         let raw = stack.as_deref()?;
         let id = item_id(raw)?;
-        if id == "minecraft:ominous_bottle" {
-            return None;
-        }
         let mut fields = stack_fields(raw)?;
         let count = stack_count(raw)?;
         fields.insert("count".into(), Value::Int(1));
@@ -51,12 +48,16 @@ fn try_candidates(
 ) -> bool {
     for &id in sources {
         let mut offset = 0;
-        while let Some((relative, food, remaining)) = store
-            .bags
-            .get(&id)
-            .filter(|bag| bag.infinity() == 0)
-            .and_then(|bag| select(bag, offset))
-        {
+        while let Some((relative, food, remaining)) = store.bags.get(&id).and_then(|bag| {
+            let (relative, food, remaining) = select(bag, offset)?;
+            // Infinity storage exposes food without consuming its saved seed.
+            let remaining = if bag.infinity() != 0 {
+                bag.items[offset + relative].clone()
+            } else {
+                remaining
+            };
+            Some((relative, food, remaining))
+        }) {
             let slot = offset + relative;
             match attempt(store, id, slot, food, remaining) {
                 Some(true) => return true,
@@ -434,6 +435,50 @@ mod tests {
     }
 
     #[test]
+    fn feeding_from_infinity_children_preserves_exact_seeds() {
+        for upgrade in [
+            "sophisticatedbackpacks:infinity_upgrade",
+            "sophisticatedbackpacks:survival_infinity_upgrade",
+        ] {
+            let mut store = Store::default();
+            store.bags.insert(1, Bag::new(2));
+            let mut child = Bag::new(2);
+            child.upgrades[0] = stack(upgrade, 1);
+            child.items[0] = stack("minecraft:bread", 1);
+            let seed = child.items[0].clone().unwrap();
+            store.bags.insert(2, child);
+
+            for _ in 0..2 {
+                assert!(try_candidates(
+                    &mut store,
+                    &[1, 2],
+                    |bag, offset| candidate(
+                        bag.items.get(offset..)?,
+                        10,
+                        20.,
+                        20.,
+                        Default::default(),
+                        |_| Some(FoodInfo {
+                            nutrition: 5,
+                            saturation: 6.,
+                            always_edible: false,
+                        }),
+                    ),
+                    |store, id, slot, _, remaining| {
+                        assert_eq!((id, slot), (2, 0));
+                        store.bags.get_mut(&id).unwrap().items[slot] = remaining;
+                        Some(true)
+                    }
+                ));
+                assert_eq!(
+                    stack_fields(store.bags[&2].items[0].as_deref().unwrap()),
+                    stack_fields(&seed)
+                );
+            }
+        }
+    }
+
+    #[test]
     fn both_tiers_have_independent_settings() {
         let mut bag = Bag::new(2);
         assert!(installed(&bag).is_empty());
@@ -511,6 +556,31 @@ mod tests {
             assert!(candidate(&items, 19, 19.95, 20., saved.feeding, inspect).is_none());
             assert!(candidate(&items, 20, 1., 20., saved.feeding, inspect).is_none());
         }
+    }
+
+    #[test]
+    fn ominous_bottle_food_requires_the_hurt_override() {
+        let items = [stack("minecraft:ominous_bottle", 2)];
+        let inspect = |_: &[u8]| {
+            Some(FoodInfo {
+                nutrition: 4,
+                saturation: 2.,
+                always_edible: false,
+            })
+        };
+        let policy = player_upgrades::Feeding {
+            level: player_upgrades::HungerLevel::Any,
+            immediate_when_hurt: true,
+        };
+        assert!(candidate(&items, 10, 20., 20., policy, inspect).is_none());
+        let (_, _, remaining) = candidate(&items, 19, 19., 20., policy, inspect).unwrap();
+        assert_eq!(stack_count(remaining.as_deref().unwrap()), Some(1));
+        assert!(candidate(&items, 20, 19., 20., policy, inspect).is_none());
+        let disabled = player_upgrades::Feeding {
+            immediate_when_hurt: false,
+            ..policy
+        };
+        assert!(candidate(&items, 10, 19., 20., disabled, inspect).is_none());
     }
 
     #[test]

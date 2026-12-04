@@ -809,20 +809,34 @@ pub fn use_on_block(click: &UseOnBlock<'_>) -> Option<UseResult> {
     if click.item != CONTROLLER {
         return None;
     }
-    if click
+    let activated = click
         .player
-        .is_some_and(|p| activate(click.world, p, click.sneaking))
-    {
+        .map(|p| activate(click.world, p, click.sneaking));
+    let result = controller_block_result(activated);
+    if result == UseResult::Success {
         click.cooldown(40);
-        Some(UseResult::Success)
-    } else {
-        Some(UseResult::Fail)
+    }
+    Some(result)
+}
+
+fn controller_block_result(activated: Option<bool>) -> UseResult {
+    match activated {
+        None => UseResult::Pass,
+        Some(true) => UseResult::Success,
+        Some(false) => UseResult::Fail,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn controller_block_use_passes_without_a_player() {
+        assert_eq!(controller_block_result(None), UseResult::Pass);
+        assert_eq!(controller_block_result(Some(false)), UseResult::Fail);
+        assert_eq!(controller_block_result(Some(true)), UseResult::Success);
+    }
 
     #[test]
     fn leash_rejects_members_of_inactive_or_replaced_encounters() {
