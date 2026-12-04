@@ -20,6 +20,24 @@ unregistered item references, and adds vanilla equivalents for common material
 tags. Output is ignored by Git. Pack only for authorized local use. The
 coordinator owns packaging and live scenario execution.
 
+## Release inventory audit
+
+The SHA-1-checked NeoForge 26.3 release contains 453 recipes: 366 shaped,
+47 smithing transforms, 33 dye recipes, four blasting recipes and three
+custom recipes. The default-profile importer emits 453 recipes (including
+the three native finishers), eight loot tables and 41 item tags (including
+local aliases). It also retains the 18 banner pattern definitions and their
+18 tags; the server still needs dynamic banner pattern support to use them.
+The 32 merchant offers are registered natively rather than imported.
+
+The release does not ship advancement definitions or armor set bonuses.
+Its decorative block registrations are the eleven material-specific pavises
+and their shared upper collision block. These remain unimplemented. Tin,
+silver and bronze ingots are Fabric-only registrations in the release
+(`ModItems.java`), not missing NeoForge items. Better Combat capabilities
+and weapon attribute metadata are external compatibility data, not native
+recipes or additional equipment.
+
 ## Coverage and limitations
 
 - Registered weapon and shield variants for all eleven material tiers, special
