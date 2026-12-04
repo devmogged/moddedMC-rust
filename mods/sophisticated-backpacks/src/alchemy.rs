@@ -192,6 +192,21 @@ pub(super) fn controls(
             }
             .into(),
         ),
+        (
+            50,
+            FILTER_ENABLED,
+            if filter.enabled {
+                "minecraft:lime_dye"
+            } else {
+                "minecraft:gray_dye"
+            },
+            if filter.enabled {
+                "Alchemy enabled"
+            } else {
+                "Alchemy disabled"
+            }
+            .into(),
+        ),
     ];
     if placed {
         controls.push((
@@ -234,6 +249,7 @@ pub(super) fn controls(
 pub(super) fn edit(filter: &mut filters::Filter, tag: u64, placed: bool) -> bool {
     let settings = &mut filter.alchemy;
     match tag {
+        FILTER_ENABLED => filter.enabled = !filter.enabled,
         MATCH_ALL => settings.matching.all = !settings.matching.all,
         MATCH_DURATION => settings.matching.duration = !settings.matching.duration,
         MATCH_AMPLIFIER => settings.matching.amplifier = !settings.matching.amplifier,
@@ -296,8 +312,12 @@ fn installed(bag: &Bag) -> impl Iterator<Item = (usize, &[u8])> {
         .enumerate()
         .filter_map(move |(slot, raw)| {
             let raw = raw.as_deref()?;
-            (finite && matches!(single_item_id(raw).as_deref(), Some(ID | ADVANCED)))
-                .then_some((slot, raw))
+            let enabled = match single_item_id(raw).as_deref() {
+                Some(ID) => true,
+                Some(ADVANCED) => filters::Filter::read(raw).is_some_and(|filter| filter.enabled),
+                _ => false,
+            };
+            (finite && enabled).then_some((slot, raw))
         })
 }
 
@@ -967,6 +987,31 @@ mod tests {
             }
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn advanced_alchemy_toggle_persists_and_skips_disabled_upgrades() {
+        let raw = marker(ADVANCED).unwrap();
+        let mut filter = filters::Filter::read(&raw).unwrap();
+        let mut bag = Bag::new(3);
+        bag.upgrades[1] = marker(ID);
+        for enabled in [false, true] {
+            assert!(edit(&mut filter, FILTER_ENABLED, false));
+            bag.upgrades[0] = filter.write(&raw);
+            let saved = filters::Filter::read(bag.upgrades[0].as_deref().unwrap()).unwrap();
+            assert_eq!(saved.enabled, enabled);
+            assert!(controls(&saved, true).iter().any(|(_, tag, item, _)| {
+                *tag == FILTER_ENABLED
+                    && *item
+                        == if enabled {
+                            "minecraft:lime_dye"
+                        } else {
+                            "minecraft:gray_dye"
+                        }
+            }));
+            let slots = installed(&bag).map(|(slot, _)| slot).collect::<Vec<_>>();
+            assert_eq!(slots, if enabled { vec![0, 1] } else { vec![1] });
+        }
     }
 
     #[test]
