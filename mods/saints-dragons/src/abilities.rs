@@ -278,7 +278,7 @@ fn fire_body_dive_ring_rejects_water_contact_and_resets_cooldown() {
     let mut ring = DiveRing::default();
     assert!(ring.tick([0.0, 10.0, 0.0], true, true).is_none());
     assert!(ring.tick([0.0, 9.0, 0.0], true, true).is_some());
-    let wet = fire_body_environment_allows(true, true, None);
+    let wet = fire_body_environment_allows(true, Some(true), || false);
     for y in [8.0, 7.0, 6.0, 5.0] {
         assert!(ring.tick([0.0, y, 0.0], true, wet).is_none());
     }
@@ -829,16 +829,22 @@ pub(crate) fn fire_body_can_continue(world: World<'_>, mob: Entity<'_>) -> bool 
     let Some(view) = mob.view() else { return false };
     fire_body_environment_allows(
         mob.flags() & ENTITY_ALIVE != 0,
-        mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0
-            || mob.water_contact().is_some_and(|(water, _, _)| water),
-        world
-            .fluid_id(crate::flight::cell(view.position))
-            .as_deref(),
+        mob.water_contact().map(|(water, _, _)| water),
+        || {
+            mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0
+                || world
+                    .fluid_id(crate::flight::cell(view.position))
+                    .is_some_and(|f| f.ends_with("water"))
+        },
     )
 }
 
-fn fire_body_environment_allows(alive: bool, touching_water: bool, fluid: Option<&str>) -> bool {
-    alive && !touching_water && !fluid.is_some_and(|f| f.ends_with("water"))
+fn fire_body_environment_allows(
+    alive: bool,
+    touching_water: Option<bool>,
+    fallback_water: impl FnOnce() -> bool,
+) -> bool {
+    alive && !touching_water.unwrap_or_else(fallback_water)
 }
 
 fn rider_timers(kind: Attack) -> (u64, u64) {
@@ -1522,18 +1528,17 @@ mod tests {
 
     #[test]
     fn fire_body_ends_on_death_or_water_contact_but_not_lava() {
-        assert!(fire_body_environment_allows(
-            true,
-            false,
-            Some("minecraft:lava")
-        ));
-        assert!(!fire_body_environment_allows(true, true, None));
-        assert!(!fire_body_environment_allows(
-            true,
-            false,
-            Some("minecraft:water")
-        ));
-        assert!(!fire_body_environment_allows(false, false, None));
+        assert!(fire_body_environment_allows(true, Some(false), || false));
+        assert!(!fire_body_environment_allows(true, Some(true), || false));
+        assert!(!fire_body_environment_allows(true, None, || true));
+        assert!(!fire_body_environment_allows(false, Some(false), || false));
+    }
+
+    #[test]
+    fn fire_body_prefers_native_contact_to_water_cell_fallback() {
+        assert!(fire_body_environment_allows(true, Some(false), || true));
+        assert!(!fire_body_environment_allows(true, Some(true), || false));
+        assert!(fire_body_environment_allows(true, None, || false));
     }
 
     #[test]
