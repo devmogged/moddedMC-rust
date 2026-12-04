@@ -314,7 +314,10 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   rejection, exact contents, full-inventory overflow and restart are covered
   by the passing `tests/scenarios/create-logistics-chain-pickup.txt` fixture.
   `tests/client/create-logistics-chain-pickup.txt` covers the actual input,
-  inventory and before/after/restart screenshots; client acceptance pending.
+  inventory and before/after/restart screenshots. The first real-client run
+  shows the textured suspended box and rigging, but fails retrieval at line 30;
+  the generated server has player data saving disabled (#1517). Retest with
+  persisted player data before accepting retrieval or restart.
   Select both connected endpoints with the Frogport item and place it under
   the straight segment. Send an addressed package from each direction after
   reversing the motor; confirm the target and delivered items survive restart.
