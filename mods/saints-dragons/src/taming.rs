@@ -507,6 +507,10 @@ fn scale(kind: &str) -> Option<String> {
     .then(|| format!("{kind}_scale"))
 }
 
+fn brush_target(state: Option<Tamed>, health: Option<(f32, f32)>) -> Option<Tamed> {
+    state.filter(|_| health.is_some_and(|(current, _)| current > 0.0))
+}
+
 /// DragonGroomingComponent.tryBrush.
 fn brush(click: &mut UseMob<'_>, golden: bool) -> UseResult {
     let (Some(player), Some(mob), Some(mobs), Some(stacks)) =
@@ -517,7 +521,7 @@ fn brush(click: &mut UseMob<'_>, golden: bool) -> UseResult {
     let id = mobs.kind(mob).and_then(scale);
     let mut guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
     let timers = &mut guard.get_or_insert_default().brush;
-    let Some(old) = tamed(mob) else {
+    let Some(old) = brush_target(tamed(mob), mobs.health(mob)) else {
         return UseResult::Consume;
     };
     let now = tick_count();
@@ -734,6 +738,23 @@ pub fn regrow(mob: Entity<'_>) {
     {
         mobs.set_state(mob, &state.encode());
     }
+}
+
+#[test]
+fn brushing_requires_a_living_tamed_dragon() {
+    let state = Tamed {
+        owner: [1; 16],
+        order: Order::Sit,
+        saddle: false,
+        chest: false,
+        regrowth: 0,
+        happiness: 50,
+        plucked: false,
+    };
+    assert!(brush_target(Some(state), Some((1.0, 20.0))).is_some());
+    assert!(brush_target(Some(state), Some((0.0, 20.0))).is_none());
+    assert!(brush_target(Some(state), None).is_none());
+    assert!(brush_target(None, Some((20.0, 20.0))).is_none());
 }
 
 #[test]
