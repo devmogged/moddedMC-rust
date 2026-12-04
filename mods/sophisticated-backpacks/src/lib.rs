@@ -5351,8 +5351,77 @@ fn with_new_identity(raw: &[u8], id: u64) -> Option<Vec<u8>> {
     );
     fastnbt::to_bytes(&fields).ok()
 }
-fn key_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
+const TOGGLE_KEYS: [&str; 5] = [
+    "sophisticatedbackpacks:toggle_upgrade_1",
+    "sophisticatedbackpacks:toggle_upgrade_2",
+    "sophisticatedbackpacks:toggle_upgrade_3",
+    "sophisticatedbackpacks:toggle_upgrade_4",
+    "sophisticatedbackpacks:toggle_upgrade_5",
+];
+
+fn toggle_key_upgrade(bag: &mut Bag, index: usize) -> Option<bool> {
+    let raw = bag.upgrades.get_mut(index)?.as_mut()?;
+    let mut filter = filters::Filter::read(raw)?;
+    filter.enabled = !filter.enabled;
+    *raw = filter.write(raw)?;
+    Some(filter.enabled)
+}
+
+fn toggle_upgrade_action(world: World<'_>, player: Entity<'_>, index: usize) {
+    let Some((id, tier)) = first_openable_bag(|slot| {
+        let raw = player.player_inventory_stack(slot)?;
+        carrier(&raw)?;
+        Some(single_bag(&raw))
+    })
+    .flatten() else {
+        return;
+    };
+    let Some(host) = HOST.get() else { return };
+    if !has_unique_loaded_carrier(world, player, id, tier)
+        || closed_root(host, player, id) != Some(true)
+    {
+        return;
+    }
+    let result = (|| {
+        let _lock = STORE_LOCK.lock().ok()?;
+        let mut store = read(world)?;
+        if store.root_lockout(id, tier).is_some() || !has_bag(player, id, tier) {
+            return None;
+        }
+        let canonical = store.canonical(id);
+        if ACTIVE
+            .lock()
+            .ok()?
+            .keys()
+            .any(|endpoint| store.canonical(*endpoint) == canonical)
+        {
+            return None;
+        }
+        let enabled = toggle_key_upgrade(store.bags.get_mut(&canonical)?, index)?;
+        write(world, &store).then_some(enabled)
+    })();
+    if let (Some(requester), Some(enabled)) = (player.as_player(), result) {
+        requester.action_bar(if enabled {
+            "Upgrade enabled"
+        } else {
+            "Upgrade disabled"
+        });
+    }
+}
+
+fn key_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
     if phase != player_actions::ACTION_PRESSED {
+        return;
+    }
+    if action == "sophisticatedbackpacks:capture_mob" {
+        mob_catcher::capture_key(world, player, action, phase);
+        return;
+    }
+    if let Some(index) = TOGGLE_KEYS.iter().position(|key| *key == action) {
+        toggle_upgrade_action(world, player, index);
+        return;
+    }
+    if action != "sophisticatedbackpacks:open_backpack" {
         return;
     }
     let Some(owner) = Owner::capture(player) else {
@@ -5788,7 +5857,7 @@ impl Mod for Backpacks {
                 "key.sophisticatedbackpacks.capture_mob",
                 "key.keyboard.c",
                 player_actions::ACTION_PRESSED,
-                mob_catcher::capture_key,
+                key_action,
             )?;
         player_actions::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
@@ -5800,6 +5869,20 @@ impl Mod for Backpacks {
                 player_actions::ACTION_PRESSED,
                 key_action,
             )?;
+        let actions =
+            player_actions::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        for (index, key) in TOGGLE_KEYS.into_iter().enumerate() {
+            // The client action interface does not carry modifier combinations.
+            // Leave these rebindable instead of stealing the bare Z/X keys.
+            actions.add(
+                reg,
+                key,
+                &format!("key.sophisticatedbackpacks.toggle_upgrade_{}", index + 1),
+                "key.keyboard.unknown",
+                player_actions::ACTION_PRESSED,
+                key_action,
+            )?;
+        }
         moddedmc_api::info("sophisticated_backpacks ready");
         Ok(())
     }
@@ -5809,6 +5892,23 @@ moddedmc_api::export_mod!(Backpacks);
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn key_toggle_changes_only_supported_upgrade_slot() {
+        let mut bag = Bag::new(3);
+        bag.upgrades[0] = marker("sophisticatedbackpacks:pickup_upgrade");
+        bag.upgrades[1] = marker("sophisticatedbackpacks:everlasting_upgrade");
+        let protected = bag.upgrades[1].clone();
+        assert_eq!(toggle_key_upgrade(&mut bag, 0), Some(false));
+        assert!(
+            !filters::Filter::read(bag.upgrades[0].as_deref().unwrap())
+                .unwrap()
+                .enabled
+        );
+        assert_eq!(toggle_key_upgrade(&mut bag, 0), Some(true));
+        assert_eq!(toggle_key_upgrade(&mut bag, 1), None);
+        assert_eq!(bag.upgrades[1], protected);
+        assert_eq!(toggle_key_upgrade(&mut bag, 99), None);
+    }
     #[test]
     fn smithing_rejects_malformed_or_stacked_carriers_and_preserves_identity() {
         let template = marker("minecraft:netherite_upgrade_smithing_template").unwrap();

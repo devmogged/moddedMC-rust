@@ -233,6 +233,13 @@ resources with components, and external crash-atomic fluid exchanges
 remain host-dependent. Opaque exclusion templates fail closed for fluid
 voiding.
 
+Backpack opening, capture and five upgrade-toggle actions use the SDK's
+shared action dispatcher. Toggle keys are rebindable and default to unbound
+because the current action API cannot express Alt+Z/Alt+X. Supported filter
+upgrades toggle on the first carried backpack (canonical storage for linked
+endpoints); active menus reject toggles to avoid stale preimages. GUI hover,
+targeted inventory interaction and manual tool swapping remain.
+
 Runtime evidence: the existing eight scenarios plus upgrade-recipes are
 coordinator-run; the prior tier scenario failed and the merged namespace
 repair has not yet been exercised on a live server. The acceptance cases above
