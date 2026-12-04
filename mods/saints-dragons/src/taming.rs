@@ -1419,7 +1419,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         );
         let motion = nulljaw_collision_motion(desired, |delta| {
             let at = crate::flight::add(view.position, delta);
-            crate::combat_nulljaw::clear_shell(mob, at)
+            crate::combat_nulljaw::clear_shell(mob, at, false)
         });
         if let Some(ai) = MOB_AI.get() {
             ai.stop(mob);
