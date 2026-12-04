@@ -612,6 +612,10 @@ fn armor_equip_sound(id: &str) -> Option<&'static str> {
         | "crusader_leggings"
         | "crusader_chestplate"
         | "greathelm"
+        | "rustedchainmail_boots"
+        | "rustedchainmail_leggings"
+        | "rustedchainmail_chestplate"
+        | "rustedchainmail_helmet"
         | "rustedcrusader_boots"
         | "rustedcrusader_chestplate"
         | "rustedgreathelm"
@@ -1218,8 +1222,8 @@ mod tests {
 
     #[test]
     fn armor_equip_sounds_match_release_without_changing_carrier_assets() {
-        // ArmorTypes.java distinguishes normal and rusted chainmail, and
-        // normal and rusted Norman helmets; the carrier is iron for both.
+        // ArmorTypes.java assigns chain sound to both chainmail sets, but
+        // distinguishes normal and rusted Norman helmets.
         let mut chain = 0;
         let mut leather = 0;
         for armor in catalog::ARMOR {
@@ -1239,10 +1243,13 @@ mod tests {
                 }
             }
         }
-        assert_eq!((chain, leather), (20, 1));
+        assert_eq!((chain, leather), (24, 1));
         for (id, expected) in [
             ("chainmail_helmet", Some("minecraft:item.armor.equip_chain")),
-            ("rustedchainmail_helmet", None),
+            (
+                "rustedchainmail_helmet",
+                Some("minecraft:item.armor.equip_chain"),
+            ),
             ("norman_helmet", None),
             (
                 "rustednorman_helmet",
@@ -1257,6 +1264,28 @@ mod tests {
             ("crown_decoration", None),
         ] {
             assert_eq!(armor_equip_sound(id), expected, "{id}");
+        }
+    }
+
+    #[test]
+    fn rusted_chainmail_uses_release_chain_equip_sound_in_every_slot() {
+        for (id, slot) in [
+            ("rustedchainmail_helmet", "head"),
+            ("rustedchainmail_chestplate", "chest"),
+            ("rustedchainmail_leggings", "legs"),
+            ("rustedchainmail_boots", "feet"),
+        ] {
+            let armor = catalog::ARMOR.iter().find(|armor| armor.id == id).unwrap();
+            let components = armor_components(armor);
+            assert_eq!(
+                components["minecraft:equippable"],
+                map([
+                    ("slot", text(slot)),
+                    ("equip_sound", text("minecraft:item.armor.equip_chain")),
+                    ("asset_id", text("minecraft:iron")),
+                ]),
+                "{id}"
+            );
         }
     }
 
