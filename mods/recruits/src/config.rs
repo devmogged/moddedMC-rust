@@ -6,6 +6,7 @@ use crate::model::Class;
 struct Settings {
     factions: FactionRules,
     require_arrows: bool,
+    disable_cavalry_horses: bool,
     pause_needs_updates: bool,
     starving: bool,
     noble_without_villagers: bool,
@@ -130,6 +131,10 @@ fn parse(text: &str) -> Option<Settings> {
         patrols: crate::patrols::PatrolConfig::parse(object)?,
         require_arrows: match object.get("RangedRecruitsNeedArrowsToShoot") {
             Some(value) => value.as_bool()?,
+            None => false,
+        },
+        disable_cavalry_horses: match object.get("RecruitHorseUnitsHorse") {
+            Some(value) => !value.as_bool()?,
             None => false,
         },
         // RecruitsServerConfig.java:331-339 enables periodic needs updates by default.
@@ -262,6 +267,12 @@ pub(crate) fn require_arrows() -> bool {
     SETTINGS
         .get()
         .is_some_and(|settings| settings.require_arrows)
+}
+
+pub(crate) fn cavalry_horses() -> bool {
+    !SETTINGS
+        .get()
+        .is_some_and(|settings| settings.disable_cavalry_horses)
 }
 
 pub(crate) fn noble_needs_villagers() -> bool {

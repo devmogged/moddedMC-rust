@@ -641,12 +641,17 @@ impl MobAi {
     }
 
     /// Tame and saddle an adult horse without taking it from another owner.
-    pub fn prepare_horse(self, horse: Entity<'_>, owner: [u8; 16]) -> bool {
-        let Some(api) = self.0.upto(std::mem::offset_of!(abi::MobAiV1, prepare_horse)) else {
+    pub fn prepare_horse(self, horse: Entity<'_>, owner: Option<[u8; 16]>) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, prepare_horse))
+        else {
             return false;
         };
         // SAFETY: the horse is live for the callback and the extension is present.
-        unsafe { ((&raw const (*api).prepare_horse).read())(horse.raw(), owner) }
+        unsafe {
+            ((&raw const (*api).prepare_horse).read())(horse.raw(), owner.unwrap_or_default())
+        }
     }
 
     /// Target the loaded entity `target`, or clear with `None`.

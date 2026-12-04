@@ -5261,7 +5261,7 @@ pub struct MobAiV1 {
     pub set_aggressive: unsafe extern "C" fn(EntityRef, bool) -> bool,
     /// Ask the native mob's sensing cache whether the loaded target is visible.
     pub can_see: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
-    /// Tame and saddle a living adult horse for the given owner UUID.
+    /// Tame and saddle a living adult horse for the given owner UUID (nil for unowned).
     pub prepare_horse: unsafe extern "C" fn(EntityRef, [u8; 16]) -> bool,
 }
 
