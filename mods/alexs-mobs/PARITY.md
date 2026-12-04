@@ -280,6 +280,8 @@ Skunk: the avoidance goal uses the released far speed 1.3 and near speed 1.1 (En
 
 Banana slug: the priority-2 non-scared temptation goal now waits 100 ticks after stopping before it can reacquire food (EntityBananaSlug.java:157–163; vanilla TemptGoal.stop/canUse). The saved lifecycle countdown approximates the native selector's reduced tick delay and defaults to zero for existing saves. Regression coverage checks cooldown admission and expiry; native selector timing and live verification remain pending.
 
+Banana slug slime: the adult drop timer resets to 24000–35999 ticks on every drop attempt, even if item spawning fails (EntityBananaSlug.java:247–249). Regression coverage checks reset and prevents immediate retries after a failed spawn; live verification remains pending.
+
 Maned wolf: the priority-3 non-scared temptation goal now waits 100 ticks after stopping before reacquiring either food tag (EntityManedWolf.java:63,89–99; vanilla TemptGoal.stop/canUse). The saved countdown preserves existing two-byte shake/dance state and approximates native selector timing with lifecycle ticks. Regression coverage checks legacy state and cooldown expiry; live verification remains pending.
 
 Potoo: the priority-1 non-scared temptation goal waits 100 ticks after stopping before it can reacquire breeding food (EntityPotoo.java:89–97; vanilla TemptGoal.stop/canUse). The saved lifecycle countdown approximates native selector timing and defaults to zero for existing saves. Regression coverage checks cooldown admission and expiry; live verification remains pending.
