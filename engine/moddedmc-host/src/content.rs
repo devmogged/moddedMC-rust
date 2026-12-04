@@ -4090,13 +4090,9 @@ fn reserve_dry_leaves() -> impl Iterator<Item = (BlockStateId, BlockStateId)> {
         })
 }
 
-/// Engine definitions for the staged blocks. States with the same model and rotation share a
-/// carrier, since the carrier only decides what a stock client draws.
-#[expect(
-    clippy::too_many_lines,
-    reason = "allocate stock carriers alongside physical states"
-)]
-fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<BlockDefinition>> {
+/// Reserved full-cube wire states, also used by the companion's shape catalog.
+/// Keep the order stable: changing it would shift existing carrier identities.
+pub(crate) fn full_cube_carriers() -> impl Iterator<Item = (BlockStateId, BlockStateId)> {
     // Keep each note and instrument and each hive's facing and visible honey.
     let notes = reserve_variants(&Block::NOTE_BLOCK, "powered", &["true"], "false");
     let target = Block::TARGET.default_state.id;
@@ -4113,6 +4109,20 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         .into_iter()
         .flat_map(|block| reserve_variants(block, "triggered", &["true"], "false"));
     let records = reserve_variants(&Block::JUKEBOX, "has_record", &["true"], "false");
+    notes
+        .chain(targets)
+        .chain(hives)
+        .chain(triggered)
+        .chain(records)
+}
+
+/// Engine definitions for the staged blocks. States with the same model and rotation share a
+/// carrier, since the carrier only decides what a stock client draws.
+#[expect(
+    clippy::too_many_lines,
+    reason = "allocate stock carriers alongside physical states"
+)]
+fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<BlockDefinition>> {
     // Tripwire's attached flag and connections determine its stock model and shape.
     let tripwire = Block::TRIPWIRE.states.iter().filter_map(|state| {
         use pumpkin_data::block_properties::TripwireProperties;
@@ -4144,12 +4154,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         properties.power = 0;
         Some((state.id, properties.to_state_id(&Block::DAYLIGHT_DETECTOR)))
     });
-    let mut carriers: Vec<_> = notes
-        .chain(targets)
-        .chain(hives)
-        .chain(triggered)
-        .chain(records)
-        .collect();
+    let mut carriers: Vec<_> = full_cube_carriers().collect();
     // Once the pool runs out, the remaining looks share this carrier and draw their model with a
     // static display entity, as half slabs without a slab carrier do.
     let overflow = carriers
@@ -5980,6 +5985,13 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
             stack.set_data_component(ItemModelImpl {
                 id: Cow::Owned(model.id.clone()),
             });
+            if model.bounded {
+                // The static model replaces a block's exterior, whereas the
+                // display entity is anchored inside its possibly opaque carrier.
+                let mut custom = NbtCompound::new();
+                custom.put_bool("moddedmc:display_light_exterior", true);
+                stack.set_data_component(CustomDataImpl::new(custom));
+            }
             if let Some(wall) = model.wall {
                 stack.set_data_component(wall.component());
                 // Keep the wall render just outside the matching stock carrier.
