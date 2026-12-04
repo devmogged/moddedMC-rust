@@ -1563,6 +1563,13 @@ fn burrow_arrival_radius(width: f64) -> f64 {
     (width * 0.75).max(1.5)
 }
 
+// The AI's decision cooldown starts at entry; the ability's own cooldown
+// starts after recovery or interruption and applies to either controller.
+fn finish_ai_burrow(state: &mut Saved, time: i64) {
+    state.rider_ready[Attack::Burrow as usize] = time + rider_cooldown(Attack::Burrow);
+    state.cadence = state.cadence.max(time + 10);
+}
+
 fn burrow_approach_chance(stalled: bool, pressured: bool, retreat_ticks: u64, gap: f64) -> u64 {
     if stalled {
         100
@@ -1671,6 +1678,7 @@ fn choose(
         && (8.0..=40.0).contains(&gap)
         && tick_count() >= rt.next_burrow
         && ready(Attack::Burrow)
+        && time >= s.rider_ready[Attack::Burrow as usize]
     {
         rt.next_burrow = tick_count() + 20;
         if crate::ai::random(100)
@@ -1954,6 +1962,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     save(mob, &s);
                     sound(world, mob, "breath_end", 2.0);
                 } else if action.kind == Attack::Burrow {
+                    let mut state = saved(mob);
+                    finish_ai_burrow(&mut state, now(world));
+                    save(mob, &state);
                     with_runtime(mob, |rt| {
                         rt.rider.takeoff_block = rt
                             .rider
@@ -2106,6 +2117,10 @@ fn tick_combat(
             rt.action = Some(action);
         } else if action.kind == Attack::Breath {
             learning::defer(mob, action.learning_outcome, 30);
+        } else if action.kind == Attack::Burrow {
+            let mut state = saved(mob);
+            finish_ai_burrow(&mut state, now(world));
+            save(mob, &state);
         }
         return;
     }
@@ -2558,6 +2573,11 @@ fn run_action(
                 }
                 if reached || aborted || timed_out {
                     a.exit = Some((tick_count(), (reached || timed_out) && !aborted));
+                    if !a.rider
+                        && let Some(ai) = MOB_AI.get()
+                    {
+                        ai.stop(mob);
+                    }
                     let mut state = saved(mob);
                     state.temp_invuln_ticks = state.temp_invuln_ticks.max(BURROW_RECOVERY);
                     save(mob, &state);
@@ -4997,6 +5017,16 @@ mod tests {
         assert_eq!(burrow_arrival_radius(1.0), 1.5);
         assert_eq!(burrow_arrival_radius(2.0), 1.5);
         assert_eq!(burrow_arrival_radius(6.0), 4.5);
+    }
+
+    #[test]
+    fn ai_burrow_recovery_starts_shared_ability_cooldown() {
+        let mut state = Saved::default();
+        state.ready[Attack::Burrow as usize] = 180;
+        finish_ai_burrow(&mut state, 366);
+        assert_eq!(state.ready[Attack::Burrow as usize], 180);
+        assert_eq!(state.rider_ready[Attack::Burrow as usize], 416);
+        assert_eq!(state.cadence, 376);
     }
 
     #[test]
