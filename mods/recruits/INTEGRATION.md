@@ -136,6 +136,14 @@ cost is 64 and its initial equipment follows the shieldman table.
   Membership is selected at command time; ordinary movement releases the slot.
   Saved stationary formation centers, mounted spacing and integration with
   other movement/facing orders remain gaps.
+  `protect-entity <target>` selects a living entity by server-side UUID,
+  follows its live position and defends against eligible attackers;
+  mount/dismount use native non-forced riding and a persisted ten-second
+  mount attempt within 32 blocks (RecruitProtectEntityGoal,
+  RecruitMountEntityGoal, MessageMountEntity, MessageDismount).
+  The stock commands support owned recruits and vanilla mount types;
+  mounted navigation, remembered mount selection, custom vehicle controllers,
+  automatic boat transfers, and dismount cooldown are not emulated.
   Formation-specific hold offsets and native retaliation-memory clearing are
   not implemented by these commands.
   `/recruits move` and `/recruits group <color> move` select the first

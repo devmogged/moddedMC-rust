@@ -360,6 +360,7 @@ pub struct Recruit {
     pub(crate) route: Option<crate::routes::ActiveRoute>,
     /// Horizontal offset in the owner's local formation frame.
     pub(crate) formation: Option<[f64; 2]>,
+    pub(crate) target_order: Option<crate::orders::TargetOrder>,
 }
 
 impl Recruit {
@@ -435,6 +436,7 @@ impl Recruit {
             noble: None,
             route: None,
             formation: None,
+            target_order: None,
         }
     }
 
@@ -547,6 +549,7 @@ impl Recruit {
         self.noble = None;
         self.route = None;
         self.formation = None;
+        self.target_order = None;
         self.order = Order::Hold;
         self.aggression = Aggression::Neutral;
         self.anchor = at;
@@ -566,6 +569,7 @@ impl Recruit {
         self.group = None;
         self.route = None;
         self.formation = None;
+        self.target_order = None;
         self.color = 0;
         self.order = Order::Follow;
         self.aggression = Aggression::Neutral;
@@ -586,6 +590,7 @@ impl Recruit {
         self.group = None;
         self.route = None;
         self.formation = None;
+        self.target_order = None;
         self.move_target = None;
         true
     }
@@ -593,6 +598,7 @@ impl Recruit {
     pub fn cycle_order(&mut self, at: [f64; 3]) {
         self.route = None;
         self.formation = None;
+        self.target_order = None;
         self.move_target = None;
         self.order = self.order.cycle();
         if matches!(self.order, Order::HoldHere | Order::Hold) && at.iter().all(|x| x.is_finite()) {
@@ -611,6 +617,7 @@ impl Recruit {
         if aggression == Aggression::Raid {
             self.route = None;
             self.formation = None;
+            self.target_order = None;
             self.order = Order::Wander;
             self.move_target = None;
         }
@@ -622,6 +629,7 @@ impl Recruit {
     pub fn move_to(&mut self, target: [i32; 3]) {
         self.route = None;
         self.formation = None;
+        self.target_order = None;
         self.order = Order::Wander;
         self.move_target = Some(target);
     }
@@ -830,7 +838,9 @@ impl Recruit {
         } else {
             6
         };
-        bytes.push(if self.formation.is_some() {
+        bytes.push(if self.target_order.is_some() {
+            13
+        } else if self.formation.is_some() {
             12
         } else {
             version
@@ -900,13 +910,33 @@ impl Recruit {
                 bytes.extend_from_slice(&coordinate.to_le_bytes());
             }
         }
+        if let Some(target) = self.target_order {
+            bytes.push(version);
+            target.encode(&mut bytes);
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=12) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=13) {
             return None;
         }
+        let (raw, target_version, target_order) = if raw[2] == 13 {
+            let end = raw
+                .len()
+                .checked_sub(1 + crate::orders::TargetOrder::SIZE)?;
+            let (base, trailer) = raw.split_at(end);
+            if base.len() < 85 || !matches!(trailer[0], 6 | 9) {
+                return None;
+            }
+            (
+                base,
+                trailer[0],
+                Some(crate::orders::TargetOrder::decode(&trailer[1..])?),
+            )
+        } else {
+            (raw, raw[2], None)
+        };
         let (raw, version, formation) = if raw[2] == 12 {
             let end = raw.len().checked_sub(17)?;
             let (base, trailer) = raw.split_at(end);
@@ -926,7 +956,7 @@ impl Recruit {
             }
             (base, version, Some(offset))
         } else {
-            (raw, raw[2], None)
+            (raw, target_version, None)
         };
         let class = Class::deserialize(raw[3])?;
         let owner = match raw[4] {
@@ -941,6 +971,9 @@ impl Recruit {
         };
         let order = Order::decode(raw[38])?;
         if formation.is_some() && (owner.is_none() || order != Order::Follow) {
+            return None;
+        }
+        if target_order.is_some_and(|target| owner.is_none() || target.order() != order) {
             return None;
         }
         let aggression = Aggression::decode(raw[39])?;
@@ -1121,6 +1154,7 @@ impl Recruit {
             noble,
             route,
             formation,
+            target_order,
         })
     }
 }

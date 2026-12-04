@@ -29,6 +29,7 @@ const FIGHT: u64 = 3;
 const WANDER: u64 = 4;
 const MOVE_TO: u64 = 5;
 const PATROL: u64 = 6;
+const MOUNT: u64 = 7;
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
@@ -218,6 +219,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
     for (key, priority, controls) in [
         (GUARD_TARGET, 1, goal_control::TARGET),
         (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
+        (MOUNT, 3, goal_control::MOVE),
         (MOVE_TO, 3, goal_control::MOVE),
         (PATROL, 3, goal_control::MOVE),
         (FOLLOW, 4, goal_control::MOVE),
@@ -423,7 +425,7 @@ pub(crate) fn target_allowed(
             }
             if mobs
                 .uuid(enemy)
-                .is_some_and(|uuid| state.owner == Some(uuid))
+                .is_some_and(|uuid| state.owner == Some(uuid) || matches!(state.target_order, Some(crate::orders::TargetOrder::Protect(target)) if target == uuid))
             {
                 return false;
             }
@@ -709,7 +711,11 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
     {
         return Some(attacker);
     }
-    if let Some(owner) = state.owner
+    let protected = match state.target_order {
+        Some(crate::orders::TargetOrder::Protect(target)) => Some(target),
+        _ => state.owner,
+    };
+    if let Some(owner) = protected
         && let Some(mobs) = MOBS.get()
         && let Some(owner_id) = mobs.by_uuid(world, &owner)
         && let Some(attacker) = entities
@@ -723,8 +729,7 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
     // Source AbstractRecruitEntity.shouldAttackOnNeutral includes monsters;
     // neutral is not passive, even outside the Protect order.
     let search_center = if state.order == Order::Protect {
-        state
-            .owner
+        protected
             .and_then(|owner| owner_position(world, owner))
             .unwrap_or(center)
     } else {
@@ -981,7 +986,11 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
     {
         return false;
     }
-    let Some((owner_pos, yaw)) = owner_pose(world, owner) else {
+    let follow_target = match state.target_order {
+        Some(crate::orders::TargetOrder::Protect(target)) => target,
+        _ => owner,
+    };
+    let Some((owner_pos, yaw)) = owner_pose(world, follow_target) else {
         return false;
     };
     if let Some(offset) = state.formation {
@@ -1077,6 +1086,54 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
             if follow_retry_due(mob.id(), tick_count(), phase == goal_phase::START) {
                 ai.look_at(mob, owner_pos);
                 let _ = ai.walk_to(mob, target, 1.05);
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+fn mount(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
+    let (Some(ai), Some(mobs), Some(owner)) = (MOB_AI.get(), MOBS.get(), state.owner) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        ai.stop(mob);
+        return false;
+    }
+    let Some(crate::orders::TargetOrder::Mount(target, seconds)) = state.target_order else {
+        return false;
+    };
+    match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => true,
+        goal_phase::START | goal_phase::TICK => {
+            let now = tick_count();
+            let mut mounted = mob.vehicle().is_some();
+            if !mounted
+                && (phase == goal_phase::START || now.is_multiple_of(10))
+                && let Some((id, target_pos)) = crate::orders::mount_position(world, target, owner)
+                && let Some(view) = mob.view()
+                && near(view.position, target_pos, 32.)
+            {
+                if distance_squared(view.position, target_pos) < 50. {
+                    mounted = mob.start_riding(id, false);
+                }
+                if !mounted {
+                    let _ = ai.walk_to(mob, target_pos, 1.15);
+                }
+            }
+            if mounted || (phase == goal_phase::TICK && now.is_multiple_of(20)) {
+                let mut next = state.clone();
+                next.target_order = if mounted || seconds <= 1 {
+                    None
+                } else {
+                    Some(crate::orders::TargetOrder::Mount(target, seconds - 1))
+                };
+                if next.target_order.is_none() {
+                    next.anchor = mob.view().map_or(state.anchor, |view| view.position);
+                    ai.stop(mob);
+                }
+                let _ = mobs.set_state(mob, &next.encode());
             }
             false
         }
@@ -1824,6 +1881,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             result
         }
         FIGHT => fight(phase, world, mob, &state),
+        MOUNT => mount(phase, world, mob, &state),
         FOLLOW => follow(phase, world, mob, &state),
         WANDER => wander(phase, world, mob, &state),
         MOVE_TO => move_to(phase, mob, &state),

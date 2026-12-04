@@ -18,6 +18,7 @@ pub mod factions;
 mod groups;
 pub mod model;
 mod noble;
+mod orders;
 mod patrols;
 mod ranged;
 mod routes;
@@ -442,6 +443,7 @@ impl Mod for Recruits {
         ]);
         routes::register(reg, &mut nodes)?;
         groups::register(reg, &mut nodes)?;
+        orders::register(&mut nodes, group + 1);
         commands.add(
             reg,
             "recruits",
@@ -453,6 +455,11 @@ impl Mod for Recruits {
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if orders::handles(tag) {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| orders::command(tag, command, *commands));
+        }
         if groups::handles(tag) {
             return COMMANDS
                 .get()

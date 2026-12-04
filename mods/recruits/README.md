@@ -230,6 +230,13 @@ assign persistent slots relative to your position and facing. Group selection
 works the same way as for stationary formations; issue a normal movement
 order to release the slots.
 
+`/recruits protect-entity <target>` and its group variant protect a loaded
+living entity instead of the commander. `/recruits mount <recruit> <target>`
+orders one owned recruit to approach an eligible nearby vanilla mount for
+up to ten seconds. `/recruits dismount` (also available per group) cancels
+pending mount orders and dismounts selected riders. Normal movement orders
+replace these entity-targeted orders.
+
 ## Factions, diplomacy and treaties
 
 Use the stock server command `/recruits-faction` in place of the Java mod's

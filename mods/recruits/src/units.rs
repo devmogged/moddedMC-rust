@@ -251,6 +251,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             recruit.order = Order::Hold;
                             recruit.route = None;
                             recruit.formation = None;
+                            recruit.target_order = None;
                             recruit.anchor = anchor;
                         }
                         if let Some(order) = order {
@@ -1052,6 +1053,7 @@ pub(crate) fn banner_color(id: &str) -> Option<u8> {
 fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f64; 3]) {
     recruit.route = None;
     recruit.formation = None;
+    recruit.target_order = None;
     if order == recruit.order && order != Order::HoldHere {
         return;
     }
@@ -1070,6 +1072,7 @@ fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f
 fn set_hold_post(recruit: &mut Recruit, anchor: [f64; 3]) {
     recruit.route = None;
     recruit.formation = None;
+    recruit.target_order = None;
     recruit.order = Order::Hold;
     recruit.anchor = anchor;
     recruit.move_target = None;
@@ -1386,6 +1389,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         if id == "minecraft:compass" {
             state.route = None;
             state.formation = None;
+            state.target_order = None;
             state.order = Order::Return;
             state.move_target = None;
             if !write_state(mob, &state) {
@@ -1399,6 +1403,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         {
             state.route = None;
             state.formation = None;
+            state.target_order = None;
             state.anchor = at;
             state.order = Order::HoldHere;
             state.move_target = None;
@@ -1737,6 +1742,7 @@ pub fn formation_command(
                             state.move_target = None;
                             state.order = Order::Follow;
                             state.formation = Some([slot[0], slot[2]]);
+                            state.target_order = None;
                             if !write_state(mob, &state) {
                                 return false;
                             }
