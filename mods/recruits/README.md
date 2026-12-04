@@ -57,7 +57,8 @@ Passive**. Other stock-client shortcuts:
 Only the saved owning player can change an already hired recruit. Soldiers
 follow owner positions through loaded UUID lookup using the source's squared
 distance thresholds (9 to start, 7 to stop) and movement multiplier (1.05).
-Protect uses deterministic formation offsets as a compatibility approximation.
+Protect moves at speed 1.15 when farther than ten blocks from the owner,
+using deterministic formation offsets as a compatibility approximation.
 Soldiers respond to threats and protect allies, retain commands on restart,
 run native navigation and melee attacks against hostile mobs, and never
 choose neutral villagers or players as targets. Bowman, Crossbowman and Nomad
