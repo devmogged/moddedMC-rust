@@ -101,6 +101,7 @@ const MEMORY_TOGGLE: u64 = 220;
 const NOSORT_TOGGLE: u64 = 270;
 const MEMORY_COMPONENTS: u64 = 320;
 const SORT_COUNT: u64 = 321;
+const SORT_MODE: u64 = 323;
 const JUKEBOX_PAGE: u8 = 32;
 const JUKEBOX_PLAY: u64 = 90;
 const JUKEBOX_STOP: u64 = 91;
@@ -3039,6 +3040,16 @@ fn open(
             linked::LINK => linked::control_icon(icon, "Bind or link using slot 1"),
             linked::CLEAR => linked::control_icon(icon, "Clear linker in slot 1"),
             linked::UNLINK => linked::control_icon(icon, "Detach this secondary backpack"),
+            SORT_MODE => linked::control_icon(
+                icon,
+                &format!(
+                    "Sort by {} - click to change",
+                    bag.settings.sort_mode.label()
+                ),
+            ),
+            SORT_COUNT => {
+                linked::control_icon(icon, &format!("Sort by {}", bag.settings.sort_mode.label()))
+            }
             _ => marker(icon),
         };
     };
@@ -3223,6 +3234,8 @@ fn open(
                     "minecraft:enchanted_book"
                 },
             );
+        } else {
+            control(49, SORT_MODE, "minecraft:comparator");
         }
     } else if selector {
         control(45, u64::from(storage_page), "minecraft:arrow");
@@ -4411,17 +4424,25 @@ fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8) {
                 .no_sort
                 .extend((0..bag.items.len()).filter(|&i| mob_catcher::blocked(bag, i)));
             let base = stack_effects::base_limit(&bag.upgrades);
-            let Some(sorted) = settings.sort_count(&bag.items, &host.stacks, |raw| {
-                let id = item_id(raw)?;
-                let native = host.stacks.info(raw)?.max_count;
-                Some(stack_effects::limit(&id, native, base))
-            }) else {
+            let Some(sorted) = settings.sort(
+                &bag.items,
+                &host.stacks,
+                |raw| {
+                    let id = item_id(raw)?;
+                    let native = host.stacks.info(raw)?.max_count;
+                    Some(stack_effects::limit(&id, native, base))
+                },
+                |id| host.tags.memberships("item", id),
+            ) else {
                 event.player.action_bar(
                     "Cannot sort without changing reserved slots or exceeding capacity.",
                 );
                 return;
             };
             bag.items = sorted;
+        }
+        SORT_MODE if !memory && ctx.settings_page().is_some() => {
+            bag.settings.sort_mode = bag.settings.sort_mode.next();
         }
         MEMORY_COMPONENTS if memory => {
             bag.settings.ignore_components = !bag.settings.ignore_components;

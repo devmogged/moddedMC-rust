@@ -183,6 +183,14 @@ specific open tank or battery so it is not ticked twice. Tank cursor transfers
 use the existing player-cursor/archive journal; live cell admission is checked
 before that transaction, rather than included in its durable preimage.
 
+Sort mode is saved with backpack settings (including linked canonical
+storage), selectable in the no-sort settings page. Count and tag sorting
+use the release comparators (Core InventorySorter.java:21–74); tag sorting
+queries actual host item-tag memberships and rejects the operation if they
+are unavailable. Name and mod sorting use literal custom/item names when
+present and registry paths otherwise, pending native localized hover-name
+resolution. Existing records default to the previous count sort.
+
 Crafting and stonecutting refill extract from the upgrade's own raw
 inventory, including when its backpack is nested. Inception's combined
 processing inventory is not used by these two Java wrappers (Core
