@@ -1,0 +1,26 @@
+# Trophy registration, all horizontal states, loot table and persistence.
+mods target/mods/lootr.mmc
+start
+await 10 moddedmc: loaded lootr
+botstart alice
+await 10 \[bot\] joined as alice
+cmd gamemode creative alice
+cmd tp alice 1025.5 100 1024.5 0 0
+wait 2
+cmd fill 1022 99 1022 1029 99 1029 minecraft:stone
+cmd fill 1022 100 1022 1029 105 1029 minecraft:air
+cmd setblock 1024 100 1026 lootr:trophy[facing=north]
+cmd setblock 1025 100 1026 lootr:trophy[facing=east]
+cmd setblock 1026 100 1026 lootr:trophy[facing=south]
+cmd setblock 1027 100 1026 lootr:trophy[facing=west]
+await-cmd 5 ^Test passed$ && execute if block 1024 100 1026 lootr:trophy[facing=north] if block 1025 100 1026 lootr:trophy[facing=east] if block 1026 100 1026 lootr:trophy[facing=south] if block 1027 100 1026 lootr:trophy[facing=west]
+cmd loot give alice loot lootr:reward/trophy
+await-cmd 5 ^Test passed$ && execute if items entity alice inventory.* lootr:trophy
+bot quit
+stop
+start
+botstart alice
+await 10 \[bot\] joined as alice
+await-cmd 5 ^Test passed$ && execute if block 1024 100 1026 lootr:trophy[facing=north] if block 1025 100 1026 lootr:trophy[facing=east] if block 1026 100 1026 lootr:trophy[facing=south] if block 1027 100 1026 lootr:trophy[facing=west]
+bot quit
+stop
