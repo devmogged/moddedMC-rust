@@ -1,10 +1,12 @@
 //! Release sail key: the driver toggles canvas with a rebindable R action.
-use crate::{API, LIVE, SHIP_ACTION_LOCK, audio, current_seats, dockyard, ship::Ship};
+use crate::{
+    API, LIVE, SHIP_ACTION_LOCK, audio, cannon_controls, current_seats, dockyard, ship::Ship,
+};
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     content::World,
     entities::Entity,
-    player_actions::{self, ACTION_PRESSED, PlayerActions},
+    player_actions::{self, ACTION_HELD, ACTION_PRESSED, PlayerActions},
 };
 use std::sync::OnceLock;
 
@@ -17,17 +19,30 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
 }
 
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    ACTIONS
-        .get()
-        .ok_or(RegistrationError::InvalidDefinition)?
-        .add(
-            registry,
+    let actions = ACTIONS.get().ok_or(RegistrationError::InvalidDefinition)?;
+    for (id, label, key, phases) in [
+        (
             TOGGLE,
             "key.smallships.ship_sail",
             "key.keyboard.r",
             ACTION_PRESSED,
-            action,
-        )
+        ),
+        (
+            cannon_controls::AIM,
+            "Aim ship cannon",
+            "key.keyboard.c",
+            ACTION_PRESSED | ACTION_HELD,
+        ),
+        (
+            cannon_controls::FIRE,
+            "Fire ship cannon",
+            "key.keyboard.space",
+            ACTION_PRESSED | ACTION_HELD,
+        ),
+    ] {
+        actions.add(registry, id, label, key, phases, action)?;
+    }
+    Ok(())
 }
 
 fn permitted_action(id: &str, phase: u8) -> bool {
@@ -35,6 +50,20 @@ fn permitted_action(id: &str, phase: u8) -> bool {
 }
 
 fn action(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
+    if matches!(id, cannon_controls::AIM | cannon_controls::FIRE)
+        && matches!(phase, ACTION_PRESSED | ACTION_HELD)
+    {
+        if let Some(api) = API.get() {
+            cannon_controls::act(
+                api,
+                world,
+                player,
+                id == cannon_controls::AIM,
+                phase == ACTION_HELD,
+            );
+        }
+        return;
+    }
     if !permitted_action(id, phase) {
         return;
     }

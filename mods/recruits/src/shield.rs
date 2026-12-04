@@ -1,27 +1,50 @@
-//! Shield policy from Recruits 1.15.2, independent of the entity carrier.
-//!
-//! The host must expose native item use before the goal can raise a real
-//! shield. Do not cancel damage merely because this policy wants to block.
-use std::sync::OnceLock;
+//! Shield goal and mod-owned offhand inventory from Recruits 1.15.2.
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock, PoisonError},
+};
 
 use moddedmc_api::{
     InterfaceUnavailable,
     content::World,
-    entities::{ENTITY_BLOCKING, Entity},
+    entities::{ENTITY_ALIVE, Entity},
+    equipment::{self, Equipment, Slot},
     stacks::{self, ItemStacks},
+    tick_count,
 };
 
 use crate::{
-    ENTITIES, MOB_AI, MOBS, ai, factions,
-    model::{Class, Recruit, item_id},
+    ENTITIES, MOB_AI, MOB_HEALTH, MOBS, ai, factions,
+    model::{Class, Order, Recruit, item_id},
 };
 
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
+static EQUIPMENT: OnceLock<Equipment> = OnceLock::new();
+static SHIELDS: OnceLock<Mutex<HashMap<i32, ActiveShield>>> = OnceLock::new();
+
+#[derive(Default, Clone)]
+struct ActiveShield {
+    saved: Option<Vec<u8>>,
+    raised: bool,
+    raised_at: u64,
+    disabled_until: u64,
+    swinging_until: u64,
+}
+
+fn shields() -> std::sync::MutexGuard<'static, HashMap<i32, ActiveShield>> {
+    SHIELDS
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
 
 pub(crate) fn initialize() -> Result<(), InterfaceUnavailable> {
     let stacks = stacks::require()?;
     stacks.require_damage()?;
+    let equipment = equipment::require()?;
+    equipment.require_living_actions()?;
     let _ = STACKS.set(stacks);
+    let _ = EQUIPMENT.set(equipment);
     Ok(())
 }
 
@@ -82,25 +105,223 @@ pub const fn disable_ticks(class: Class) -> u16 {
 /// pipeline can invoke it again for a successfully blocked hit.
 pub const WEAR_PER_CALL: i32 = 1;
 
+fn is_shield(stack: &[u8]) -> bool {
+    item_id(stack).as_deref() == Some("minecraft:shield")
+}
+
 fn wear_offhand(state: &mut Recruit, damage: impl FnOnce(&[u8], i32) -> Option<Vec<u8>>) -> bool {
-    let Some(stack) = state.equipment[1].as_deref() else {
+    let Some(stack) = state.equipment[1]
+        .as_deref()
+        .filter(|stack| is_shield(stack))
+    else {
         return false;
     };
-    if item_id(stack).as_deref() != Some("minecraft:shield") {
-        return false;
-    }
-    let Some(worn) = damage(stack, WEAR_PER_CALL) else {
+    let Some(worn) = damage(stack, WEAR_PER_CALL).filter(|stack| stack.len() <= 512) else {
         return false;
     };
-    if worn.len() > 512 {
-        return false;
-    }
     state.equipment[1] = (!worn.is_empty()).then_some(worn);
     true
 }
 
-/// The source pre-hurt wear invocation, only when the host confirms real
-/// blocking. The carrier currently cannot start native shield use.
+fn persist(mob: Entity<'_>, state: &Recruit, shield: Option<Vec<u8>>) -> bool {
+    if state.equipment[1] != shield {
+        let mut updated = state.clone();
+        updated.equipment[1].clone_from(&shield);
+        if !MOBS
+            .get()
+            .is_some_and(|mobs| mobs.set_state(mob, &updated.encode()))
+        {
+            return false;
+        }
+    }
+    shields().entry(mob.id()).or_default().saved = shield;
+    true
+}
+
+/// Observe native wear before dropping the recruit's persistent inventory.
+pub(crate) fn death_inventory(mob: Entity<'_>, state: &mut Recruit) {
+    let shield = shields().remove(&mob.id());
+    if shield
+        .and_then(|entry| entry.saved)
+        .is_some_and(|saved| state.equipment[1].as_ref() == Some(&saved))
+        && let Some(equipment) = EQUIPMENT.get()
+    {
+        state.equipment[1] = equipment
+            .living_held_stack(mob, false)
+            .filter(|stack| is_shield(stack));
+    }
+}
+
+fn threat(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &Recruit,
+    equipment: Equipment,
+) -> Option<Threat> {
+    let (ai, entities) = (MOB_AI.get()?, ENTITIES.get()?);
+    let target = ai.target(mob)?;
+    let position = mob.view()?.position;
+    let mounted_horseman = state.class == Class::Horseman
+        && mob.vehicle().is_some_and(|vehicle| {
+            entities
+                .with_entity(world, vehicle, |horse| {
+                    matches!(
+                        horse.type_id().trim_start_matches("minecraft:"),
+                        "horse" | "donkey" | "mule" | "skeleton_horse" | "zombie_horse"
+                    )
+                })
+                .unwrap_or(false)
+        });
+    entities
+        .with_entity(world, target, |enemy| {
+            let id = enemy.type_id().trim_start_matches("minecraft:");
+            let targets_recruit = if id == "player" {
+                MOBS.get()
+                    .and_then(|mobs| mobs.last_hurt_mob(enemy))
+                    .is_some_and(|(target, _)| target == mob.id())
+            } else {
+                ai.target(enemy) == Some(mob.id())
+            };
+            if enemy.flags() & ENTITY_ALIVE == 0 || !targets_recruit {
+                return None;
+            }
+            let weapon = equipment.living_held_item(enemy, true);
+            let ranged = matches!(
+                id,
+                "skeleton"
+                    | "stray"
+                    | "bogged"
+                    | "parched"
+                    | "wither_skeleton"
+                    | "pillager"
+                    | "illusioner"
+                    | "drowned"
+                    | "witch"
+                    | "snow_golem"
+                    | "llama"
+                    | "trader_llama"
+                    | "wither"
+                    | "piglin"
+            ) || MOBS
+                .get()
+                .and_then(|mobs| mobs.kind(enemy))
+                .and_then(Class::from_id)
+                .is_some_and(|class| {
+                    matches!(class, Class::Bowman | Class::Crossbowman | Class::Nomad)
+                })
+                || (weapon.as_deref() == Some("minecraft:bow")
+                    && equipment
+                        .living_use_state(enemy)
+                        .is_some_and(|use_state| use_state.main_hand == Some(true)))
+                || (weapon.as_deref() == Some("minecraft:crossbow")
+                    && equipment
+                        .living_held_stack(enemy, true)
+                        .is_some_and(|stack| charged_crossbow(&stack)));
+            Some(Threat {
+                targets_recruit: true,
+                ranged,
+                dangerous_melee: ai::hostile(id)
+                    || weapon.is_some_and(|weapon| {
+                        weapon.ends_with("_sword")
+                            || weapon.ends_with("_axe")
+                            || weapon.ends_with("_pickaxe")
+                    }),
+                distance_squared: ai::distance_squared(position, enemy.view()?.position),
+                reach_squared: 5.0,
+                mounted_horseman,
+            })
+        })
+        .flatten()
+}
+
+fn charged_crossbow(stack: &[u8]) -> bool {
+    use fastnbt::Value;
+    fastnbt::from_bytes::<HashMap<String, Value>>(stack).ok().is_some_and(|stack| {
+        matches!(stack.get("components"), Some(Value::Compound(components))
+            if matches!(components.get("minecraft:charged_projectiles"), Some(Value::List(list)) if !list.is_empty()))
+    })
+}
+
+pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
+    let (Some(&equipment), Some(health)) = (EQUIPMENT.get(), MOB_HEALTH.get()) else {
+        return;
+    };
+    let mut shield = shields().get(&mob.id()).cloned().unwrap_or_default();
+    let saved = state.equipment[1]
+        .as_deref()
+        .filter(|stack| is_shield(stack));
+    if saved.is_none() && shield.saved.is_none() && !shield.raised {
+        return;
+    }
+    let now = tick_count();
+    let using = equipment
+        .living_use_state(mob)
+        .is_some_and(|use_state| use_state.main_hand == Some(false));
+    if shield.raised && !using {
+        shield.disabled_until = now + u64::from(disable_ticks(state.class));
+    }
+    if shield.saved.as_deref() == saved && saved.is_some() {
+        let native = equipment
+            .living_held_stack(mob, false)
+            .filter(|stack| is_shield(stack));
+        if native.as_deref() != saved && !persist(mob, state, native.clone()) {
+            return;
+        }
+        shield.saved = native;
+    } else {
+        if !equipment.set_living_equipment(mob, Slot::OffHand, saved, true) {
+            return;
+        }
+        shield.saved = saved.map(<[u8]>::to_vec);
+    }
+    let wants = !crate::special::delivering(state)
+        && shield.saved.is_some()
+        && should_raise(
+            false,
+            threat(world, mob, state, equipment),
+            state.order == Order::Follow,
+            state.move_target.is_some(),
+            u16::try_from(shield.disabled_until.saturating_sub(now)).unwrap_or(u16::MAX),
+            true,
+            now < shield.swinging_until,
+        );
+    if wants && equipment.start_living_use(mob, false, 0) {
+        if !shield.raised {
+            let _ = health.set_attribute(mob, "minecraft:movement_speed", 0.12);
+            shield.raised = true;
+            shield.raised_at = now;
+        } else if shield.raised_at != u64::MAX && shield.raised_at < now {
+            let _ = health.set_attribute(mob, "minecraft:movement_speed", 0.16);
+            shield.raised_at = u64::MAX;
+        }
+    } else if shield.raised {
+        let _ = equipment.stop_living_use(mob);
+        let _ = health.set_attribute(mob, "minecraft:movement_speed", 0.3);
+        shield.raised = false;
+    }
+    shields().insert(mob.id(), shield);
+}
+
+pub(crate) fn swing(mob: Entity<'_>) {
+    let Some(equipment) = EQUIPMENT.get() else {
+        return;
+    };
+    let raised = {
+        let mut shields = shields();
+        let shield = shields.entry(mob.id()).or_default();
+        shield.swinging_until = tick_count() + 6;
+        std::mem::take(&mut shield.raised)
+    };
+    if raised {
+        let _ = equipment.stop_living_use(mob);
+        if let Some(health) = MOB_HEALTH.get() {
+            let _ = health.set_attribute(mob, "minecraft:movement_speed", 0.3);
+        }
+    }
+    let _ = equipment.swing_living_arm(mob, true);
+}
+
+/// The source wears its offhand shield once before native hit resolution.
 pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, amount: f32) -> bool {
     if ai::state(mob).is_some_and(|state| crate::special::delivering(&state)) {
         return false;
@@ -163,12 +384,27 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, amount: f32) -> b
     {
         return false;
     }
-    if mob.flags() & ENTITY_BLOCKING != 0
-        && let (Some(mobs), Some(stacks), Some(mut state)) =
-            (MOBS.get(), STACKS.get(), ai::state(mob))
-        && wear_offhand(&mut state, |stack, amount| stacks.damage(stack, amount))
+    if let (Some(equipment), Some(stacks), Some(state)) =
+        (EQUIPMENT.get(), STACKS.get(), ai::state(mob))
+        && equipment
+            .living_use_state(mob)
+            .is_some_and(|use_state| use_state.blocking)
+        && let Some(stack) = equipment
+            .living_held_stack(mob, false)
+            .filter(|stack| is_shield(stack))
     {
-        let _ = mobs.set_state(mob, &state.encode());
+        let mut updated = state.clone();
+        updated.equipment[1] = Some(stack);
+        if wear_offhand(&mut updated, |stack, amount| stacks.damage(stack, amount))
+            && equipment.set_living_equipment(
+                mob,
+                Slot::OffHand,
+                updated.equipment[1].as_deref(),
+                true,
+            )
+        {
+            let _ = persist(mob, &state, updated.equipment[1].take());
+        }
     }
     true
 }

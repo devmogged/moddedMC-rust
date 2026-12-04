@@ -14,6 +14,7 @@ use moddedmc_api::{
 static LIFE: OnceLock<MobLifecycle> = OnceLock::new();
 static MOBS: OnceLock<Mobs> = OnceLock::new();
 static TRAVEL: AtomicBool = AtomicBool::new(false);
+static MOVING_INPUT: AtomicBool = AtomicBool::new(false);
 const KIND: &str = "abi_mob_lifecycle:probe";
 
 fn tick(_: World<'_>, mob: Entity<'_>) {
@@ -28,7 +29,7 @@ fn tick(_: World<'_>, mob: Entity<'_>) {
         {
             1
         }
-        1 => 2,
+        1 if MOVING_INPUT.load(Ordering::Relaxed) => 2,
         2 if life.age(mob).is_some_and(|age| age < 0)
             && life.name(mob).as_deref() == Some("LifecycleProbe") =>
         {
@@ -38,13 +39,21 @@ fn tick(_: World<'_>, mob: Entity<'_>) {
         _ => return,
     };
     if mobs.set_state(mob, &[next]) {
+        if next == 1 && let Ok(ai) = mob_ai::require() {
+            ai.walk_to(mob, [1028.5, 105.0, 1025.5], 1.0);
+        }
         moddedmc_api::info(&format!("abi_mob_lifecycle tick {next}"));
     }
 }
 
-fn travel(_: World<'_>, _: Entity<'_>, _: [f64; 3]) -> Option<[f64; 3]> {
+fn travel(_: World<'_>, _: Entity<'_>, input: [f64; 3]) -> Option<[f64; 3]> {
     if !TRAVEL.swap(true, Ordering::Relaxed) {
         moddedmc_api::info("abi_mob_lifecycle travel");
+    }
+    if (input[0].abs() > 1e-6 || input[2].abs() > 1e-6)
+        && !MOVING_INPUT.swap(true, Ordering::Relaxed)
+    {
+        moddedmc_api::info("abi_mob_lifecycle suppressed moving input");
     }
     Some([0.0; 3])
 }

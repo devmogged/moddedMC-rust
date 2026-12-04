@@ -1,0 +1,460 @@
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+};
+
+use fastnbt::{ByteArray, Value};
+use moddedmc_api::{
+    InterfaceUnavailable, RegistrationError, Registry,
+    content::{self, World, WorldExtension},
+    entities::{self, Entities, EntitiesExtension, Entity},
+    equipment::{self, Equipment, Slot},
+    mob_ai::{self, MobAi, MobAiExtension, goal_control, goal_phase},
+    tick_count,
+};
+
+use super::{Difficulty, Goal, GunAction, GunMob, Movement, Tick, Vec3, aim_at};
+use crate::{LOADED, ReloadState, ballistics, gun, projectiles, reload, reload_cue, reload_state};
+
+const KINDS: &[(&str, GunMob)] = &[
+    ("minecraft:pillager", GunMob::Pillager),
+    ("minecraft:skeleton", GunMob::Skeleton),
+    ("minecraft:stray", GunMob::Skeleton),
+    ("minecraft:bogged", GunMob::Skeleton),
+    ("minecraft:parched", GunMob::Skeleton),
+    ("minecraft:wither_skeleton", GunMob::Skeleton),
+];
+
+struct Host {
+    equipment: Equipment,
+    ai: MobAi,
+    entities: Entities,
+}
+
+struct Reloading {
+    start: u64,
+    hand: bool,
+    stack: Vec<u8>,
+    timing: reload::Timing,
+}
+
+struct Active {
+    goal: Goal,
+    seed: u64,
+    reload: Option<Reloading>,
+}
+
+static HOST: OnceLock<Host> = OnceLock::new();
+static ACTIVE: LazyLock<Mutex<HashMap<i32, Active>>> = LazyLock::new(Mutex::default);
+
+pub(crate) fn start() -> Result<(), InterfaceUnavailable> {
+    let equipment = equipment::require()?;
+    equipment.require_living_hands()?;
+    equipment.require_living_actions()?;
+    equipment.require_spawn_equipment()?;
+    let ai = mob_ai::require()?;
+    ai.require_extension(MobAiExtension::VanillaGoals)?;
+    content::require()?.require_extension(WorldExtension::MobWorldQueries)?;
+    let entities = entities::require()?;
+    entities.require_extension(EntitiesExtension::CollisionBox)?;
+    let _ = HOST.set(Host {
+        equipment,
+        ai,
+        entities,
+    });
+    Ok(())
+}
+
+pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
+    host.ai.on_goal(run)?;
+    for &(kind, species) in KINDS {
+        host.equipment.on_spawn_equipment(reg, kind, equip_spawn)?;
+        host.ai.add_vanilla_goal(
+            reg,
+            &mob_ai::Goal {
+                kind,
+                key: match species {
+                    GunMob::Pillager => 0,
+                    GunMob::Skeleton => 1,
+                },
+                priority: match species {
+                    GunMob::Pillager => 3,
+                    GunMob::Skeleton => 4,
+                },
+                controls: goal_control::MOVE | goal_control::LOOK,
+            },
+        )?;
+    }
+    Ok(())
+}
+
+fn equip_spawn(world: World<'_>, entity: Entity<'_>, sample: f32) {
+    let Some(host) = HOST.get() else { return };
+    let species = if entity.type_id().trim_start_matches("minecraft:") == "pillager" {
+        GunMob::Pillager
+    } else {
+        GunMob::Skeleton
+    };
+    let difficulty = match world.difficulty() {
+        Some(content::Difficulty::Peaceful) => Difficulty::Peaceful,
+        Some(content::Difficulty::Easy) => Difficulty::Easy,
+        Some(content::Difficulty::Normal) => Difficulty::Normal,
+        Some(content::Difficulty::Hard) => Difficulty::Hard,
+        None => return,
+    };
+    if let Some(table) = species.spawn_weapon_table(difficulty, sample)
+        && let Some(stack) = host.equipment.roll_spawn_equipment(world, entity, table)
+    {
+        let _ = host
+            .equipment
+            .set_living_equipment(entity, Slot::MainHand, Some(&stack), false);
+    }
+}
+
+struct HeldGun {
+    hand: bool,
+    slot: Slot,
+    bytes: Vec<u8>,
+    saved: Value,
+    profile: ballistics::Profile,
+    item: String,
+    loaded: bool,
+}
+
+impl HeldGun {
+    fn read(equipment: Equipment, mob: Entity<'_>) -> Option<Self> {
+        for (hand, slot) in [(true, Slot::MainHand), (false, Slot::OffHand)] {
+            let Some(id) = equipment.living_held_item(mob, hand) else {
+                continue;
+            };
+            let Some(entry) = gun(&id) else { continue };
+            if !hand && entry.4 {
+                return None;
+            }
+            let bytes = equipment.living_held_stack(mob, hand)?;
+            let saved = fastnbt::from_bytes::<Value>(&bytes).ok()?;
+            let loaded = match rifle_state(&saved)? {
+                ReloadState::Loaded => true,
+                ReloadState::Loading(_) => false,
+                ReloadState::Corrupt => return None,
+            };
+            return Some(Self {
+                hand,
+                slot,
+                bytes,
+                saved,
+                profile: ballistics::profile(&id)?,
+                item: id,
+                loaded,
+            });
+        }
+        None
+    }
+}
+
+fn rifle_state(saved: &Value) -> Option<ReloadState> {
+    let Value::Compound(stack) = saved else {
+        return None;
+    };
+    let Some(components) = stack.get("components") else {
+        return Some(reload_state(None));
+    };
+    let Value::Compound(components) = components else {
+        return None;
+    };
+    let Some(data) = components.get("minecraft:custom_data") else {
+        return Some(reload_state(None));
+    };
+    let Value::Compound(data) = data else {
+        return None;
+    };
+    match data.get("moddedmc:data") {
+        None => Some(reload_state(None)),
+        Some(Value::ByteArray(bytes)) => {
+            let bytes: Vec<u8> = bytes.iter().map(|byte| byte.cast_unsigned()).collect();
+            Some(reload_state(Some(&bytes)))
+        }
+        _ => None,
+    }
+}
+
+fn with_loaded(mut saved: Value, loaded: bool) -> Option<Vec<u8>> {
+    let Value::Compound(stack) = &mut saved else {
+        return None;
+    };
+    let Value::Compound(components) = stack
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    let Value::Compound(data) = components
+        .entry("minecraft:custom_data".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    if loaded {
+        data.insert(
+            "moddedmc:data".into(),
+            Value::ByteArray(ByteArray::new(vec![LOADED.cast_signed()])),
+        );
+    } else {
+        data.remove("moddedmc:data");
+        if data.is_empty() {
+            components.remove("minecraft:custom_data");
+        }
+        if components.is_empty() {
+            stack.remove("components");
+        }
+    }
+    fastnbt::to_bytes(&saved).ok()
+}
+
+fn run(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    let Some(host) = HOST.get() else { return false };
+    let id = mob.id();
+    let species = if key == 0 {
+        GunMob::Pillager
+    } else {
+        GunMob::Skeleton
+    };
+    if phase == goal_phase::STOP {
+        let active = ACTIVE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+        if active.is_some_and(|active| active.reload.is_some()) {
+            let _ = host.equipment.stop_living_use(mob);
+        }
+        let _ = host.ai.set_aggressive(mob, false);
+        let _ = host.ai.set_target(world, mob, None);
+        host.ai.stop(mob);
+        return false;
+    }
+    let Some(gun) =
+        HeldGun::read(host.equipment, mob).filter(|_| projectiles::can_use(world, mob, false))
+    else {
+        return false;
+    };
+    let target = host.ai.target(mob);
+    let target_alive = target.is_some_and(|target| {
+        host.entities
+            .with_entity(world, target, |target| target.is_attackable())
+            .flatten()
+            .unwrap_or(false)
+    });
+    match phase {
+        goal_phase::CAN_START => target_alive,
+        goal_phase::CONTINUE => {
+            target_alive || (species == GunMob::Skeleton && host.ai.navigating(mob))
+        }
+        goal_phase::START => {
+            if species == GunMob::Skeleton {
+                let _ = host.ai.set_aggressive(mob, true);
+            }
+            ACTIVE
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(
+                    id,
+                    Active {
+                        goal: Goal::new(species),
+                        seed: (id as u64).rotate_left(32) ^ tick_count(),
+                        reload: None,
+                    },
+                );
+            false
+        }
+        goal_phase::TICK => {
+            let active = ACTIVE
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&id);
+            if let Some(mut active) = active {
+                if let Some(target) = target.filter(|_| target_alive) {
+                    host.entities.with_entity(world, target, |target| {
+                        tick(host, world, mob, target, gun, &mut active)
+                    });
+                }
+                ACTIVE
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(id, active);
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+fn tick(
+    host: &Host,
+    world: World<'_>,
+    mob: Entity<'_>,
+    target: Entity<'_>,
+    mut gun: HeldGun,
+    active: &mut Active,
+) {
+    let (Some(shooter), Some(victim), Some(body), Some(eye_height), Some(shooter_eye)) = (
+        mob.view(),
+        target.view(),
+        target.body(),
+        target.eye_height(),
+        mob.eye_height(),
+    ) else {
+        return;
+    };
+    let mut target_eyes = victim.position;
+    target_eyes[1] += eye_height;
+    let distance = Vec3(std::array::from_fn(|axis| {
+        shooter.position[axis] - victim.position[axis]
+    }))
+    .length();
+    let now = tick_count();
+    let hand = host
+        .equipment
+        .living_use_state(mob)
+        .and_then(|state| state.main_hand);
+    if let Some(reload) = active.reload.as_ref() {
+        if hand != Some(reload.hand) || gun.hand != reload.hand || gun.bytes != reload.stack {
+            active.reload = None;
+            if hand.is_some() {
+                let _ = host.equipment.stop_living_use(mob);
+            }
+        } else {
+            let elapsed = u16::try_from(now.saturating_sub(reload.start)).unwrap_or(u16::MAX);
+            let timing = reload.timing;
+            if elapsed >= timing.total_ticks() {
+                if let Some(loaded) = with_loaded(gun.saved.clone(), true)
+                    && host
+                        .equipment
+                        .set_living_equipment(mob, gun.slot, Some(&loaded), false)
+                {
+                    gun.loaded = true;
+                    projectiles::reload_sound(world, mob, crate::ReloadCue::Ready);
+                }
+            } else if let Some(cue) =
+                reload_cue(1, u16::from(timing.stages), timing.stage_ticks, elapsed)
+            {
+                projectiles::reload_sound(world, mob, cue);
+            }
+        }
+    }
+    let using_item = hand.is_some() && active.reload.is_some();
+    let decision = active.goal.tick(Tick {
+        distance: distance as f32,
+        visible: host.ai.can_see(mob, target),
+        loaded: gun.loaded,
+        ready: gun.loaded && !using_item,
+        using_item,
+        hard: world.difficulty() == Some(content::Difficulty::Hard),
+        path_delay: 20 + (20.0 * ballistics::random_unit(&mut active.seed)) as u16,
+        ready_delay_roll: (20.0 * ballistics::random_unit(&mut active.seed)) as u8,
+        turn_roll: ballistics::random_unit(&mut active.seed) as f32,
+        reverse_roll: ballistics::random_unit(&mut active.seed) as f32,
+    });
+    if decision.release_use {
+        let _ = host.equipment.stop_living_use(mob);
+        active.reload = None;
+    }
+    let _ = host.ai.look_at(mob, target_eyes);
+    match decision.movement {
+        Movement::Keep => {}
+        Movement::Stop => host.ai.stop(mob),
+        Movement::Approach(speed) => {
+            let _ = host.ai.walk_to(mob, victim.position, speed);
+        }
+        Movement::Strafe { forward, sideways } => {
+            host.ai.stop(mob);
+            let _ = host.ai.strafe(mob, forward, sideways);
+        }
+    }
+    match decision.action {
+        GunAction::None => {}
+        GunAction::Reload => {
+            let timing = reload::Timing::for_quick_charge(reload::enchantment_level(
+                &gun.saved,
+                "minecraft:quick_charge",
+            ));
+            if hand.is_none()
+                && host.equipment.start_living_use(
+                    mob,
+                    gun.hand,
+                    i32::from(timing.total_ticks()) + 2,
+                )
+            {
+                active.reload = Some(Reloading {
+                    start: now,
+                    hand: gun.hand,
+                    stack: gun.bytes,
+                    timing,
+                });
+            }
+        }
+        GunAction::Fire { uniform_spread } => {
+            let mut origin = shooter.position;
+            origin[1] += shooter_eye;
+            let Some(direction) = aim_at(
+                Vec3(origin),
+                Vec3(victim.position),
+                target_eyes[1],
+                (body.min[1] + body.max[1]) * 0.5,
+                distance,
+                gun.profile,
+            )
+            .and_then(|aim| {
+                ballistics::uniform_spread(aim, f64::from(uniform_spread), &mut active.seed)
+            }) else {
+                return;
+            };
+            let shot = projectiles::Shot {
+                direction,
+                item: &gun.item,
+                profile: gun.profile,
+                power: reload::enchantment_level(&gun.saved, "minecraft:power"),
+                flame: reload::enchantment_level(&gun.saved, "minecraft:flame") > 0,
+            };
+            if let Some(unloaded) = with_loaded(gun.saved, false)
+                && projectiles::fire_with(world, mob, shot, || {
+                    host.equipment
+                        .set_living_equipment(mob, gun.slot, Some(&unloaded), false)
+                })
+                .is_some()
+            {
+                let _ = host.equipment.swing_living_arm(mob, gun.hand);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mob_loading_updates_only_the_shared_gun_state() {
+        let original = Value::Compound(HashMap::from([
+            ("id".into(), Value::String("musketmod:musket".into())),
+            ("count".into(), Value::Int(1)),
+            (
+                "components".into(),
+                Value::Compound(HashMap::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(HashMap::from([("other:marker".into(), Value::Int(42))])),
+                )])),
+            ),
+        ]));
+        let loaded = with_loaded(original.clone(), true)
+            .and_then(|stack| fastnbt::from_bytes::<Value>(&stack).ok());
+        assert_eq!(
+            loaded.as_ref().and_then(rifle_state),
+            Some(ReloadState::Loaded)
+        );
+        let unloaded = loaded
+            .and_then(|stack| with_loaded(stack, false))
+            .and_then(|stack| fastnbt::from_bytes::<Value>(&stack).ok());
+        assert_eq!(unloaded, Some(original));
+    }
+}

@@ -382,11 +382,11 @@ fn capture_stack(
         return Some(UseResult::Fail);
     };
     let saved: Compound = fastnbt::from_bytes(&bytes).ok()?;
-    let name = mobs.name(mob).unwrap_or_else(|| binder.name.to_owned());
+    let name = mob.display_name().unwrap_or_else(|| binder.name.to_owned());
     custom.insert("BoundDragonUUID".into(), saved.get("UUID")?.clone());
     custom.insert("BoundDragonName".into(), Value::String(name.clone()));
     custom.insert("BoundOwnerUUID".into(), uuid(owner));
-    set_bound_names(custom, mobs.name(player), saved.get("CustomName").cloned());
+    set_bound_names(custom, player.display_name(), saved.get("CustomName").cloned());
     custom.insert("IsBound".into(), Value::Byte(1));
     custom.insert(binder.field.into(), Value::Compound(saved));
     components.insert(
