@@ -100,6 +100,20 @@ Reports and logs are retained in the W8 worktree under
 `cache/client-runs/w8-integrated-control-037a/` and
 `cache/client-runs/w8-integrated-broken-037a/`.
 
+Refreshed W8 control pair, 2026-12-04, scenario at `316b616e2`:
+server SHA-256 `A2476671B18D9E9474B0482F16D833BE1DDAE7789BCE97B640B1ACA0E7999FCE`,
+runner `EDBE56B95F67E6AD8018A19F645EC7E6915EB91D2FF142F0E7780F3542F7C240`.
+Good package `4E49165E9A7F9401A0442E7BE150146689281D57365736660E1737815105DED0`
+passed 16/16 steps, including six emerald-textured quads, no missing model,
+and zero render errors. The inspected terrain-ready 1280x720 screenshot
+shows a green cube on a continuous stone floor with HUD hidden.
+Broken package `5105B7BDB73FA6BA1A8283D5F61E3DB5F3998C1E8E34329086CDD08CC877C464`
+passed join, required pack reload and camera, then failed the expected model
+assertion at line 15 with `[moddedmc:block/placeholder]`; later steps were
+NOT_RUN. Reports: `cache/client-runs/w8-current-main-model-good-20261204-v3/`
+and `cache/client-runs/w8-current-main-model-broken-20261204-v3/`.
+This proves the intended regression detection on these pinned binaries.
+
 ## Quark join regression evidence
 
 On the same pinned server and runner, `pack/quark-join.txt` passed every step
