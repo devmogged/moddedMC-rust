@@ -283,19 +283,10 @@ pub(crate) fn decoration_slot(path: &str) -> Option<&'static str> {
     )
 }
 
-fn armor_slot(item: &str) -> Option<&'static str> {
-    // ArmorComponents.java:11-22 and ArmorDecorationItem.java:86-90
-    // (10.18) accept armor by its equipment slot, including elytra.
-    if item == "minecraft:elytra" {
-        return Some("chest");
-    }
-    // ArmorComponents.java:11-22 and ArmorDecorationItem.java:86-90 (10.18)
-    // also accept carved pumpkins because they occupy the head armor slot.
-    // The same slot rule covers the seven wearable vanilla skulls and heads.
-    if matches!(
+fn wearable_head_block(item: &str) -> bool {
+    matches!(
         item,
-        "minecraft:turtle_helmet"
-            | "minecraft:carved_pumpkin"
+        "minecraft:carved_pumpkin"
             | "minecraft:skeleton_skull"
             | "minecraft:wither_skeleton_skull"
             | "minecraft:player_head"
@@ -303,7 +294,16 @@ fn armor_slot(item: &str) -> Option<&'static str> {
             | "minecraft:creeper_head"
             | "minecraft:dragon_head"
             | "minecraft:piglin_head"
-    ) {
+    )
+}
+
+fn armor_slot(item: &str) -> Option<&'static str> {
+    // ArmorComponents.java:11-22 and ArmorDecorationItem.java:86-90
+    // (10.18) accept armor by its equipment slot, including elytra.
+    if item == "minecraft:elytra" {
+        return Some("chest");
+    }
+    if item == "minecraft:turtle_helmet" || wearable_head_block(item) {
         return Some("head");
     }
     if let Some(path) = item.strip_prefix("magistuarmory:") {
@@ -644,7 +644,12 @@ fn apply_decoration(grid: &[&[u8]]) -> Option<Vec<u8>> {
                     crate::text(crate::armor_name(path))
                 } else {
                     let key = armor_id.replace(':', ".");
-                    crate::map([("translate", crate::text(format!("item.{key}")))])
+                    let prefix = if wearable_head_block(&armor_id) {
+                        "block"
+                    } else {
+                        "item"
+                    };
+                    crate::map([("translate", crate::text(format!("{prefix}.{key}")))])
                 }
             });
         let original = match original {
@@ -1043,6 +1048,39 @@ mod tests {
             let contents = bag_contents(&removed).unwrap();
             assert_eq!(id(&contents[0]), Some("magistuarmory:duck_decoration"));
             assert_eq!(id(&contents[1]), Some(head));
+        }
+    }
+
+    #[test]
+    fn decorated_wearable_block_names_use_block_translation_keys() {
+        let duck = stack("magistuarmory:duck_decoration", Tag::new());
+        for (path, prefix) in [
+            ("carved_pumpkin", "block"),
+            ("skeleton_skull", "block"),
+            ("wither_skeleton_skull", "block"),
+            ("player_head", "block"),
+            ("zombie_head", "block"),
+            ("creeper_head", "block"),
+            ("dragon_head", "block"),
+            ("piglin_head", "block"),
+            ("turtle_helmet", "item"),
+        ] {
+            let head = stack(&format!("minecraft:{path}"), Tag::new());
+            let attached = apply_decoration(&[&head, &duck]).unwrap();
+            let result: Tag = fastnbt::from_bytes(&attached).unwrap();
+            assert_eq!(
+                components(&result).unwrap().unwrap()["minecraft:custom_name"],
+                crate::map([
+                    ("text", crate::text("Decorated ")),
+                    (
+                        "extra",
+                        Value::List(vec![crate::map([(
+                            "translate",
+                            crate::text(format!("{prefix}.minecraft.{path}")),
+                        )])]),
+                    ),
+                ])
+            );
         }
     }
 
