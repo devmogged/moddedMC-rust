@@ -1,0 +1,89 @@
+# #72/#1038: separate high-state Saint's Dragons world with original 0.9.88 assets.
+# Use the standalone original-assets package with its generated Crucible rig,
+# not the furnace fallback. The host assigns display IDs by registered state:
+# north idle index 0, north lit index 4.
+# Hopper input keeps the machine setup independent of player-transfer persistence.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=creative
+world-file ../fixtures/wide-state/registry.dat moddedmc/registry.dat
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock 0 150 0 saintsdragons:draconic_crucible[facing=north,lit=false]
+cmd setblock 0 151 0 minecraft:hopper[facing=down]
+cmd item replace block 0 151 0 container.0 with minecraft:raw_iron 2
+tick 40
+cmd item replace block 0 151 0 container.0 with minecraft:blaze_powder
+tick 40
+cmd data get block 0 150 0 charge
+expect following block data: 11$
+cmd setblock 0 151 0 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":15.6}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[0,150,0],"expected":"saintsdragons:moddedmc/display/draconic_crucible/0"}
+client screenshot {"name":"wide-crucible-idle","hide_hud":true}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:raw_iron"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:lever"}
+client-step 10 slot_click {"slot":15,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:clock"}
+cmd data get block 0 150 0 job.result.id
+expect following block data: "minecraft:iron_ingot"$
+cmd execute if block 0 150 0 saintsdragons:draconic_crucible[facing=north,lit=true]
+expect ^Test passed$
+client screenshot {"name":"wide-crucible-active-menu"}
+client close_screen
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[0,150,0],"expected":"saintsdragons:moddedmc/display/draconic_crucible/4"}
+client screenshot {"name":"wide-crucible-active","hide_hud":true}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd data get block 0 150 0 job.result.id
+expect following block data: "minecraft:iron_ingot"$
+cmd execute if block 0 150 0 saintsdragons:draconic_crucible[facing=north,lit=true]
+expect ^Test passed$
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":15.6}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[0,150,0],"expected":"saintsdragons:moddedmc/display/draconic_crucible/4"}
+client look_at {"pos":[0.5,150.5,0.5]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:raw_iron"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:clock"}
+client screenshot {"name":"wide-crucible-resumed-menu"}
+client close_screen
+tick 480
+cmd data get block 0 150 0 output.count
+expect following block data: 2$
+cmd data get block 0 150 0 output.id
+expect following block data: "minecraft:iron_ingot"$
+cmd execute if block 0 150 0 saintsdragons:draconic_crucible[facing=north,lit=false]
+expect ^Test passed$
+client look_at {"pos":[0.5,150.5,0.5]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/6/count","equals":2}
+client screenshot {"name":"wide-crucible-completed-menu"}
+client close_screen
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[0,150,0],"expected":"saintsdragons:moddedmc/display/draconic_crucible/0"}
+client screenshot {"name":"wide-crucible-completed","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop
