@@ -37,6 +37,7 @@ struct Settings {
     fish_oil_meme: bool,
     #[serde(deserialize_with = "worm_damage_modifier")]
     void_worm_damage_modifier: f64,
+    neutral_bone_serpents: bool,
 }
 
 impl Default for Settings {
@@ -68,6 +69,7 @@ impl Default for Settings {
             mungus_biome_transformation_type: 2,
             fish_oil_meme: true,
             void_worm_damage_modifier: 1.,
+            neutral_bone_serpents: false,
         }
     }
 }
@@ -96,6 +98,10 @@ fn worm_damage_modifier<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D
 
 pub fn void_worm_damage_modifier() -> f64 {
     with_settings(|s| s.void_worm_damage_modifier)
+}
+
+pub fn neutral_bone_serpents() -> bool {
+    with_settings(|s| s.neutral_bone_serpents)
 }
 
 fn underminer_distance<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {

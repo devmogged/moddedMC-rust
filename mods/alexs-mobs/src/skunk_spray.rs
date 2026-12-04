@@ -200,6 +200,39 @@ pub fn place(world: World<'_>, pos: Pos, face: u8) -> bool {
     };
     state(c, mask | (1 << face), age, wet).is_some_and(|next| replace(world, pos, old[0], next))
 }
+fn replaceable_for_bottle(name: &str) -> bool {
+    parse(name).is_some_and(|(mask, _, _)| mask != 63)
+        || matches!(
+            name,
+            "minecraft:air"
+                | "minecraft:cave_air"
+                | "minecraft:void_air"
+                | "minecraft:water[level=0]"
+        )
+}
+
+fn placement_faces(yaw: f32, pitch: f32, preferred: Option<u8>) -> [u8; 6] {
+    let (yaw, pitch) = (f64::from(yaw).to_radians(), f64::from(pitch).to_radians());
+    let look = [
+        -yaw.sin() * pitch.cos(),
+        -pitch.sin(),
+        yaw.cos() * pitch.cos(),
+    ];
+    let dot = |face: u8| {
+        OFFSETS[usize::from(face)]
+            .into_iter()
+            .zip(look)
+            .map(|(a, b)| f64::from(a) * b)
+            .sum::<f64>()
+    };
+    let mut faces = [0, 1, 2, 3, 4, 5];
+    faces.sort_by(|a, b| dot(*b).total_cmp(&dot(*a)));
+    if let Some(index) = faces.iter().position(|face| Some(*face) == preferred) {
+        faces[..=index].rotate_right(1);
+    }
+    faces
+}
+
 pub fn bottle_place(ctx: &mut UseOnBlock<'_>) -> UseResult {
     if ctx.face >= 6 || ctx.stack.count() == 0 {
         return UseResult::Fail;
@@ -207,8 +240,27 @@ pub fn bottle_place(ctx: &mut UseOnBlock<'_>) -> UseResult {
     let Some(empty) = stack("minecraft:glass_bottle") else {
         return UseResult::Fail;
     };
-    let pos = offset(ctx.position, ctx.face);
-    if !place(ctx.world, pos, ctx.face ^ 1) {
+    let Ok(c) = content::require() else {
+        return UseResult::Fail;
+    };
+    let mut clicked = [0];
+    if !ctx.world.read(&[ctx.position], &mut clicked) {
+        return UseResult::Fail;
+    }
+    let replace_clicked = c
+        .describe_state(clicked[0])
+        .is_some_and(|name| replaceable_for_bottle(&name));
+    let pos = if replace_clicked {
+        ctx.position
+    } else {
+        offset(ctx.position, ctx.face)
+    };
+    let (yaw, pitch) = ctx
+        .player
+        .and_then(|p| p.view())
+        .map_or((0., 0.), |v| (v.yaw, v.pitch));
+    let faces = placement_faces(yaw, pitch, (!replace_clicked).then_some(ctx.face ^ 1));
+    if !faces.into_iter().any(|face| place(ctx.world, pos, face)) {
         return UseResult::Fail;
     }
     if !ctx.creative {
@@ -346,6 +398,26 @@ pub fn random_tick(world: World<'_>, pos: Pos, id: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn bottle_can_extend_existing_spray_and_tries_alternate_faces() {
+        assert!(replaceable_for_bottle(&format!(
+            "{SPRAY}[{}]",
+            properties(8, 2, true)
+        )));
+        assert!(!replaceable_for_bottle(&format!(
+            "{SPRAY}[{}]",
+            properties(63, 2, true)
+        )));
+        assert!(!replaceable_for_bottle("minecraft:stone"));
+        assert_eq!(placement_faces(0., 0., None)[0], 3);
+        assert_eq!(placement_faces(0., 90., None)[0], 0);
+        let faces = placement_faces(0., 0., Some(2));
+        assert_eq!(faces[..2], [2, 3]);
+        assert_eq!(
+            faces.into_iter().find(|face| [0, 3].contains(face)),
+            Some(3)
+        );
+    }
     #[test]
     fn every_face_and_age_round_trips() {
         for mask in 1..64 {

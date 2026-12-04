@@ -207,6 +207,9 @@ fn event(event: Event<'_>) -> bool {
             if v.get("worm_shot_owner").is_some() {
                 return super::void_worm::shot_event(event, &data);
             }
+            if v.get("void_portal_destination").is_some() {
+                return super::void_portal::event(event, &data);
+            }
             if v.get("rocket_lifetime").is_some() {
                 return super::enderiophage_rocket::event(event, &data);
             }
@@ -410,8 +413,19 @@ pub(super) fn spawn_sized_actor(
     physics: bool,
     data: &[u8],
 ) -> bool {
+    spawn_sized_actor_id(world, position, width, height, physics, data).is_some()
+}
+
+pub(super) fn spawn_sized_actor_id(
+    world: World<'_>,
+    position: [f64; 3],
+    width: f32,
+    height: f32,
+    physics: bool,
+    data: &[u8],
+) -> Option<[u8; 16]> {
     let (Ok(actors), Some(kind)) = (native_entity::require(), KIND.get()) else {
-        return false;
+        return None;
     };
     let mut uuid = [0; 16];
     for chunk in uuid.as_chunks_mut::<8>().0 {
@@ -419,18 +433,20 @@ pub(super) fn spawn_sized_actor(
     }
     uuid[6] = (uuid[6] & 0x0f) | 0x40;
     uuid[8] = (uuid[8] & 0x3f) | 0x80;
-    actors.spawn(
-        &world,
-        *kind,
-        &Spawn {
-            uuid,
-            position,
-            width,
-            height,
-            physics,
-            data,
-        },
-    )
+    actors
+        .spawn(
+            &world,
+            *kind,
+            &Spawn {
+                uuid,
+                position,
+                width,
+                height,
+                physics,
+                data,
+            },
+        )
+        .then_some(uuid)
 }
 
 fn selector(facing: usize, triggered: bool) -> String {

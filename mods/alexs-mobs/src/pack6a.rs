@@ -23,6 +23,7 @@ const CURSE: &str = "alexsmobs:sunbird_curse";
 const MIGHT: &str = "alexsmobs:orcas_might";
 const OILED: &str = "alexsmobs:oiled";
 const FISH_OIL: &str = "alexsmobs:fish_oil";
+const FISH_OIL_REMAINDER: &str = "minecraft:glass_bottle";
 
 pub fn is_species(kind: &str) -> bool {
     matches!(kind, ORCA | SUNBIRD | ENDERGRADE | SHARK | LOBSTER)
@@ -178,6 +179,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_fish_buckets()?;
     items::require_arrow_ammo()?.require_post_hit()?;
     items::require_defaults()?;
+    items::require()?.require_crafting_remainder()?;
     effects::require()?.require_custom_effects()?;
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
     content::require()?.require_extension(WorldExtension::WeatherState)?;
@@ -259,6 +261,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         &fastnbt::to_bytes(&fish_oil_defaults())
             .map_err(|_| RegistrationError::InvalidDefinition)?,
     )?;
+    items::require()
+        .map_err(missing)?
+        .crafting_remainder(reg, FISH_OIL, FISH_OIL_REMAINDER)?;
     effects.register_custom_effect(
         reg,
         BLESSING,
@@ -429,10 +434,7 @@ fn fish_oil_defaults() -> super::MobNbt {
                 ),
                 (
                     "minecraft:use_remainder",
-                    map([
-                        ("id", string("minecraft:glass_bottle")),
-                        ("count", Value::Int(1)),
-                    ]),
+                    map([("id", string(FISH_OIL_REMAINDER)), ("count", Value::Int(1))]),
                 ),
             ]),
         ),
