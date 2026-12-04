@@ -129,8 +129,12 @@ impl State {
     fn end_fight(&mut self, roll: u64) {
         self.fight_time = -500 - roll as i32;
     }
-    fn strike_damage(&self, other_leader: bool) -> f32 {
-        if self.leader && other_leader { 0. } else { 4. }
+    fn strike_damage(&self, other_leader: bool, base: Option<f64>) -> f32 {
+        if self.leader && other_leader {
+            0.
+        } else {
+            base.unwrap_or(4.) as f32
+        }
     }
 }
 
@@ -346,7 +350,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                     o.save(other);
                     ai.set_target(world, other, Some(mob.id()));
                 } else {
-                    ai.attack(world, mob, id, s.strike_damage(false));
+                    let base = mobs::require_lifecycle()
+                        .ok()
+                        .and_then(|l| l.attribute_base(mob, "minecraft:attack_damage"));
+                    ai.attack(world, mob, id, s.strike_damage(false, base));
                 }
             }
         });
@@ -833,8 +840,6 @@ mod tests {
             revenge: 10,
             ..State::default()
         };
-        assert_eq!(s.strike_damage(true), 0.);
-        assert_eq!(s.strike_damage(false), 4.);
         s.end_fight(1999);
         assert_eq!(s.fight_time, -2499);
         for _ in 0..300 {
@@ -846,5 +851,15 @@ mod tests {
         let restored: State = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
         assert_eq!(restored.fight_time, s.fight_time);
         assert!(restored.leader);
+    }
+    #[test]
+    fn swipe_damage_uses_current_base_attribute() {
+        let s = State {
+            leader: true,
+            ..State::default()
+        };
+        assert!((s.strike_damage(false, Some(9.5)) - 9.5).abs() < f32::EPSILON);
+        assert!((s.strike_damage(false, None) - 4.).abs() < f32::EPSILON);
+        assert!(s.strike_damage(true, Some(9.5)).abs() < f32::EPSILON);
     }
 }

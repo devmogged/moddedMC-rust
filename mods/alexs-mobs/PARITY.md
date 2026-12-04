@@ -318,4 +318,6 @@ Cosmic cod: restarting the follow-leader goal resets the path recalculation dela
 
 Devil's hole pupfish moss feeding: search rings now follow the release's alternating positive/negative offset order, preserving the bottom-to-top search and selecting the first visible tagged block (EntityDevilsHolePupfish.java:547–562). Regression coverage checks competing destinations and the first complete ring. Native raycast and carrier navigation remain approximate; live verification is pending.
 
+Gelada monkey: non-duel swipes read the current base attack-damage attribute at the hit frame instead of a fixed four damage (EntityGeladaMonkey.java:217–227). Leader duels retain their non-damaging knockback. Regression coverage checks changed base damage, the default fallback and zero duel damage. Native zero-damage hurt side effects and live verification remain pending.
+
 Anteater slash: animation tick seven uses the current attack attribute and the strict sum of both entity widths plus two blocks for impact reach (EntityAnteater.java:80–81,328–339). Regression coverage checks modified damage, resized attackers and the reach boundary. Full native attack effects and live verification remain pending.
