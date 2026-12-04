@@ -10,6 +10,12 @@ or art is redistributed.
 
 The source module contains:
 
+Special class audit: the pinned `ModEntityTypes.java:101–118` comments out
+both assassin registrations. The twelve active IDs therefore remain
+unchanged. Companion direct-hire prices use the noble trade registry
+(messenger/scout 32, siege engineer 48); the noble's non-hireable stored
+cost is 64 and its initial equipment follows the shieldman table.
+
 - `src/model.rs`: all 12 active upstream entity IDs; six worksite IDs;
   source default emerald hire prices; versioned binary record (`RC\x06`,
   85-byte base + bounded original villager NBT + six length-prefixed equipment

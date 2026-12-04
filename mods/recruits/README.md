@@ -53,6 +53,14 @@ also be hired through direct interaction, except non-hireable nobles. Source def
 | Shieldman | 10 |
 | Nomad | 19 |
 | Horseman | 20 |
+| Messenger | 32 |
+| Scout | 32 |
+| Siege Engineer | 48 |
+
+The three companion fees use the source noble hire-trade prices for
+direct hiring as a compatibility fallback. Nobles are not hireable.
+Assassin and Assassin Leader are commented out in the pinned release's
+entity registry; the native port does not activate these unfinished classes.
 
 Set `RecruitCurrency` in `server.json` to a registered item ID such as
 `minecraft:diamond` and restart to change the item accepted for hiring.

@@ -523,10 +523,16 @@ fn recruit_equipment_slot(class: Class, id: &str, bytes: &[u8]) -> Option<usize>
     }
 }
 
-// RecruitEntity.java:94-95 and RecruitShieldmanEntity.java:84-85.
+// RecruitEntity.java:94-95, RecruitShieldmanEntity.java:84-85,
+// MessengerEntity, ScoutEntity, VillagerNobleEntity and SiegeEngineerEntity.
 fn mainhand_allowed(class: Class, id: &str) -> bool {
-    !matches!(class, Class::Recruit | Class::Shieldman)
-        || !matches!(id, "minecraft:bow" | "minecraft:crossbow")
+    match class {
+        Class::Recruit | Class::Shieldman | Class::Noble | Class::SiegeEngineer => {
+            !matches!(id, "minecraft:bow" | "minecraft:crossbow")
+        }
+        Class::Messenger | Class::Scout => id != "minecraft:crossbow",
+        _ => true,
+    }
 }
 
 fn single_item_stack(bytes: &[u8], count: u32) -> Option<Vec<u8>> {
@@ -1141,7 +1147,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
     if crate::config::require_arrows()
         && matches!(
             state.class,
-            Class::Bowman | Class::Crossbowman | Class::Nomad
+            Class::Bowman | Class::Crossbowman | Class::Nomad | Class::Scout | Class::Messenger
         )
         && held.as_deref() == Some("minecraft:arrow")
         && let Some(bytes) = ctx.stack.read()
@@ -2070,7 +2076,12 @@ mod tests {
 
     #[test]
     fn infantry_reject_bows_and_crossbows_in_the_main_hand() {
-        for class in [Class::Recruit, Class::Shieldman] {
+        for class in [
+            Class::Recruit,
+            Class::Shieldman,
+            Class::Noble,
+            Class::SiegeEngineer,
+        ] {
             assert!(!mainhand_allowed(class, "minecraft:bow"));
             assert!(!mainhand_allowed(class, "minecraft:crossbow"));
             assert!(mainhand_allowed(class, "minecraft:iron_sword"));
@@ -2078,6 +2089,10 @@ mod tests {
         }
         assert!(mainhand_allowed(Class::Bowman, "minecraft:bow"));
         assert!(mainhand_allowed(Class::Crossbowman, "minecraft:crossbow"));
+        for class in [Class::Messenger, Class::Scout] {
+            assert!(mainhand_allowed(class, "minecraft:bow"));
+            assert!(!mainhand_allowed(class, "minecraft:crossbow"));
+        }
     }
 
     #[test]

@@ -137,7 +137,7 @@ impl Class {
                 id: "recruits:messenger",
                 worksite: None,
                 carrier: "minecraft:villager",
-                hire_cost: 4,
+                hire_cost: 32,
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.30,
@@ -149,7 +149,7 @@ impl Class {
                 id: "recruits:scout",
                 worksite: None,
                 carrier: "minecraft:villager",
-                hire_cost: 6,
+                hire_cost: 32,
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.30,
@@ -185,7 +185,7 @@ impl Class {
                 id: "recruits:villager_noble",
                 worksite: None,
                 carrier: "minecraft:villager",
-                hire_cost: 24,
+                hire_cost: 64,
                 health: 50.0,
                 damage: 0.5,
                 speed: 0.30,
@@ -197,7 +197,7 @@ impl Class {
                 id: "recruits:siege_engineer",
                 worksite: None,
                 carrier: "minecraft:villager",
-                hire_cost: 15,
+                hire_cost: 48,
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.30,
@@ -373,7 +373,7 @@ impl Recruit {
                 }),
                 None,
             ),
-            Class::Shieldman => (
+            Class::Shieldman | Class::Noble => (
                 Some(if alternate {
                     "minecraft:wooden_axe"
                 } else {
@@ -1024,6 +1024,10 @@ mod tests {
         assert_eq!(Class::Shieldman.profile().hire_cost, 10);
         assert_eq!(Class::Horseman.profile().hire_cost, 20);
         assert_eq!(Class::Nomad.profile().hire_cost, 19);
+        assert_eq!(Class::Messenger.profile().hire_cost, 32);
+        assert_eq!(Class::Scout.profile().hire_cost, 32);
+        assert_eq!(Class::SiegeEngineer.profile().hire_cost, 48);
+        assert_eq!(Class::Noble.profile().hire_cost, 64);
         for class in CLASSES {
             assert_eq!(Class::from_id(class.profile().id), Some(class));
             if let Some(worksite) = class.profile().worksite {
@@ -1579,6 +1583,12 @@ mod tests {
             ),
             (
                 Class::Shieldman,
+                "minecraft:stone_sword",
+                "minecraft:wooden_axe",
+                Some("minecraft:shield"),
+            ),
+            (
+                Class::Noble,
                 "minecraft:stone_sword",
                 "minecraft:wooden_axe",
                 Some("minecraft:shield"),
