@@ -374,8 +374,12 @@ Automated stock-protocol checks have passed for a live Create wall world (runtim
   requests; support links and dotted Display Link paths stay static. The
   fixed-capture real-client case is
   [create-logistics-factory-pulse.txt](../tests/client/create-logistics-factory-pulse.txt)
-  and remains unrun. Current harness/server tick-freeze synchronization is
-  tracked under #1035, so no visual appearance pass is claimed.
+  and now asserts reciprocal links and the exact peak colors before capture.
+  All eight animated directional models and the animated PNG are present in
+  the generated pack; block PNG animation metadata is still missing (#1383).
+  Fresh/restart bot checks pass with exact tick stepping; the latest graphical
+  attempt was blocked by the occupied client slot, so no visual appearance pass
+  is claimed.
   Connect two panels to a Display Link on the same surface. Check ordered status
   rows, absence of gauge inhibition when the Display Link receives redstone,
   and removal of connections on either endpoint's destruction. The ordered
@@ -881,6 +885,13 @@ All checks below are **pending owner real-client verification**. Native runtime 
 - **[review]** Rotate a double chest horizontally with a bearing and expect it to land as a double chest facing the new direction. Tip a trapped double chest so one half lands above the other and expect two single chests with their original contents. [Bearing scenario](../tests/scenarios/create-bearing-double-chest.txt)
 
 ## Create Crafts & Additions 1.7.2 (issue #67)
+
+- **[auto]** [Fluid bucket scenario](../tests/client/createaddition-fluid-buckets.txt)
+  verifies two of each released bucket, separate one-item stacks, both held
+  and inventory textures and zero render diagnostics (25/25 steps, all three
+  screenshots inspected). [Server scenario](../tests/scenarios/ws4-createaddition-fluid-identities.txt)
+  verifies fluid identity lookups, survival burner use, empty bucket returns
+  and restart. World fluid placement and flow remain open under the state cap.
 
 **[review]** Liquid burner: [real-client scenario](../tests/client/createaddition-liquid-burner.txt)
 places inert, kindled and superheated burners, verifies the cage and projected

@@ -70,7 +70,8 @@ The source module contains:
   collider or intersected fluid shape within 100 blocks of the owner's eyes.
   The first hit wins; a miss leaves orders
   unchanged. The destination persists separately from the previous hold post;
-  recruits navigate toward it at speed 1.05, retry every ten ticks, and hold
+  recruits navigate toward it at speed 1.05, retry every ten ticks relative
+  to each recruit's goal start, and hold
   their actual arrival position once squared horizontal distance is below 10.
   Other movement orders cancel the destination. See
   `CommandEvents.java:134–145,183–190`,
@@ -196,10 +197,14 @@ Do not report any tests run until their actual output is inspected.
 
 - Melee attempts grant one XP even when damage is refused. Confirmed melee
   and controlled-arrow kills grant five XP and one morale point, with source
-  bonuses for raiders, withers and ender dragons. Crossing 250 XP resets the
+  bonuses for raiders, withers and ender dragons. Reaching the configured
+  `RecruitsMaxXpForLevelUp` threshold (250 by default, integer 50–14530 in
+  `server.json`, restart required) resets the
   counter, raises the level up to 20, restores five morale and heals ten
   health after state persistence, even at the level cap
-  (AbstractRecruitEntity.java:891–903,1421–1430,1630–1642,1806–1845).
+  (RecruitsServerConfig.java:148–154; AbstractRecruitEntity.java:891–903,
+  1421–1430,1626–1640,1806–1845). Saved XP remains readable after lowering the
+  threshold; the next XP award checks the new threshold.
   Each attempted melee swing also costs 0.1 hunger and adds 0.25 morale,
   including failed damage attempts. Both fractions survive reloads
   (AbstractRecruitEntity.java:1425–1429). Level bonuses add two maximum

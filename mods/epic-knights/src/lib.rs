@@ -172,6 +172,17 @@ fn smithing_template_components(path: &str) -> Option<HashMap<String, Value>> {
     )]))
 }
 
+// MedievalWeaponItem.java:46-48 and ItemsSupply.java:29 (10.18) create
+// ordinary sword-like items; the release does not register them as fuel.
+// Use a non-fuel sword carrier for wooden weapons while retaining their model.
+fn weapon_carrier(tier: catalog::Tier) -> &'static str {
+    if tier.id == "wood" {
+        "stone_sword"
+    } else {
+        tier.sword
+    }
+}
+
 fn weapon(
     reg: &mut Registry<'_>,
     path: &str,
@@ -180,10 +191,11 @@ fn weapon(
     profile: catalog::Weapon,
 ) -> Result<(), RegistrationError> {
     let id = format!("magistuarmory:{path}");
-    register_equipment(
+    register_equipment_with_model(
         reg,
         path,
         name,
+        weapon_carrier(tier),
         tier.sword,
         weapon_components(&id, profile, tier),
     )?;
@@ -232,35 +244,42 @@ fn weapon_components(
 fn weapon_lore(profile: catalog::Weapon, tier: catalog::Tier) -> Value {
     let mut lines = Vec::new();
     // Combat properties that still need host support are explicitly informational.
-    let mut line = |value: String| lines.push(map([("text", text(value))]));
+    // MedievalWeaponItem.java:129-152 (10.18): silver is green; the
+    // remaining traits are blue and special abilities precede piercing.
+    let mut line = |value: String, color: &str| {
+        lines.push(map([("text", text(value)), ("color", text(color))]));
+    };
     if tier.id == "silver" {
-        line(format!(
-            "Release undead bonus: {}",
-            profile.silver_damage(tier)
-        ));
-    }
-    if profile.armor_piercing > 0 {
-        line(format!(
-            "Release armor piercing: {}%",
-            profile.armor_piercing
-        ));
+        line(
+            format!("Release undead bonus: {}", profile.silver_damage(tier)),
+            "green",
+        );
     }
     if profile.flamebladed {
-        line("Release laceration".into());
+        line("Release laceration".into(), "blue");
     }
     if profile.halberd {
-        line("Release mounted-target dismount".into());
+        line("Release mounted-target dismount".into(), "blue");
+    }
+    if profile.armor_piercing > 0 {
+        line(
+            format!("Release armor piercing: {}%", profile.armor_piercing),
+            "blue",
+        );
     }
     if profile.reach > 0.0 {
-        line(format!("Bonus attack reach: {}", profile.reach));
+        line(format!("Bonus attack reach: {}", profile.reach), "blue");
     }
     if profile.two_handed > 0 {
-        line(format!("Two-handed level {}", profile.two_handed));
+        line(format!("Two-handed level {}", profile.two_handed), "blue");
     }
     if profile.block_limit > 0.0 {
-        line(format!("Release block limit: {}", profile.block_limit));
+        line(
+            format!("Release block limit: {}", profile.block_limit),
+            "blue",
+        );
     }
-    line(format!("Weight: {} kg", profile.weight));
+    line(format!("Weight: {} kg", profile.weight), "blue");
     Value::List(lines)
 }
 
@@ -722,6 +741,28 @@ fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     components
 }
 
+fn standalone_decoration_components(path: &str) -> HashMap<String, Value> {
+    let mut components = HashMap::from([("minecraft:max_stack_size".into(), Value::Int(1))]);
+    if let Some(color) = heraldry::decoration_default_color(path) {
+        components.insert("minecraft:dyed_color".into(), Value::Int(color & 0xffffff));
+    }
+    // ArmorDecorationItem.java:99-104 and en_us.json:425-426 (10.18).
+    let hint = match heraldry::decoration_slot(path) {
+        Some("head") => "Used for attaching to a helmet",
+        Some("chest") => "Used for attaching to a chestplate",
+        _ => return components,
+    };
+    components.insert(
+        "minecraft:lore".into(),
+        Value::List(vec![map([
+            ("text", text(hint)),
+            ("color", text("blue")),
+            ("italic", Value::Byte(1)),
+        ])]),
+    );
+    components
+}
+
 fn bag_components() -> HashMap<String, Value> {
     // MedievalBagItem.java:23-26,43-48; en_us.json:414 (10.18).
     HashMap::from([
@@ -913,12 +954,13 @@ impl Mod for EpicKnights {
             )?;
         }
         for path in catalog::DECORATIONS {
-            let mut components =
-                HashMap::from([("minecraft:max_stack_size".into(), Value::Int(1))]);
-            if let Some(color) = heraldry::decoration_default_color(path) {
-                components.insert("minecraft:dyed_color".into(), Value::Int(color & 0xffffff));
-            }
-            register_equipment(reg, path, &label(path), "paper", components)?;
+            register_equipment(
+                reg,
+                path,
+                &label(path),
+                "paper",
+                standalone_decoration_components(path),
+            )?;
         }
         for path in heraldry::PATTERN_ITEMS {
             let pattern = path
@@ -973,6 +1015,40 @@ mod weapon_release_tests;
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn wooden_weapons_do_not_inherit_vanilla_sword_fuel() {
+        for &tier in catalog::TIERS {
+            if tier.id == "wood" {
+                assert_eq!(weapon_carrier(tier), "stone_sword");
+                assert_eq!(tier.sword, "wooden_sword");
+            } else {
+                assert_eq!(weapon_carrier(tier), tier.sword, "{}", tier.id);
+            }
+        }
+    }
+
+    #[test]
+    fn standalone_decorations_display_release_attachment_hint() {
+        for path in catalog::DECORATIONS {
+            let hint = match *path {
+                "hood_decoration" | "ecranche_decoration" | "rondel_decoration" => {
+                    "Used for attaching to a chestplate"
+                }
+                _ => "Used for attaching to a helmet",
+            };
+            let components = standalone_decoration_components(path);
+            assert_eq!(
+                components["minecraft:lore"],
+                Value::List(vec![map([
+                    ("text", text(hint)),
+                    ("color", text("blue")),
+                    ("italic", Value::Byte(1)),
+                ])])
+            );
+            assert_eq!(components["minecraft:max_stack_size"], Value::Int(1));
+        }
+    }
 
     #[test]
     fn medieval_bag_has_release_opening_hint() {

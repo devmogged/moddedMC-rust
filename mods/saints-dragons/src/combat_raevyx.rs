@@ -1886,10 +1886,9 @@ fn tick_attack(
             let horizontal_gap = (target.position[0] - view.position[0])
                 .hypot(target.position[2] - view.position[2])
                 - half_width_sum;
-            let wet = world
-                .fluid_id(flight::cell(view.position))
-                .as_deref()
-                .is_some_and(|fluid| fluid != "minecraft:empty");
+            let wet = beam_in_water(mob.water_contact(), || {
+                crate::swim_route::wet(world, view.position)
+            });
             if hp <= max * 0.25
                 || (!state.beam_aerial && (aerial || wet || gap <= 4.5 || horizontal_gap <= 1.0))
             {
@@ -2682,6 +2681,21 @@ fn ai_beam_tracks_faster_in_flight_without_ground_cone() {
         Some(12.0)
     );
     assert_eq!(beam_body_yaw(moving, 90.0, 51.0, false), Some(6.0));
+}
+
+// RaevyxBeamAbility.java:208-209 uses isInWaterOrBubble, not arbitrary fluid
+// at the feet. Prefer native body contact when the host provides it.
+fn beam_in_water(contact: Option<(bool, bool, bool)>, fallback: impl FnOnce() -> bool) -> bool {
+    contact.map_or_else(fallback, |(body, _, _)| body)
+}
+
+#[test]
+fn beam_water_contact_uses_body_and_only_falls_back_when_unavailable() {
+    assert!(beam_in_water(Some((true, false, false)), || false));
+    assert!(!beam_in_water(Some((false, false, true)), || true));
+    assert!(!beam_in_water(Some((false, true, false)), || true));
+    assert!(beam_in_water(None, || true));
+    assert!(!beam_in_water(None, || false));
 }
 
 /// DragonCombatAim.flightPassOverextended: stop firing when the target has

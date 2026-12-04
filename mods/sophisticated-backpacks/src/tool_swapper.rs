@@ -175,7 +175,8 @@ fn best_weapon(main: f64, candidates: impl IntoIterator<Item = (usize, bool, f64
 fn run(
     world: World<'_>,
     entity: Entity<'_>,
-    choose: impl Fn(&Host, u64, &Bag, &filters::Filter, &[u8]) -> Decision,
+    nested_inventory: bool,
+    choose: impl Fn(&Host, u64, &Bag, &filters::Filter, &[u8], &[Stack]) -> Decision,
 ) -> Option<bool> {
     let host = HOST.get()?;
     let key = *KEY.get()?;
@@ -209,20 +210,69 @@ fn run(
         let Some(filter) = installed(bag) else {
             continue;
         };
-        let slot = match choose(host, canonical, bag, &filter, held) {
+        // Backpacks ToolSwapperUpgradeWrapper.java:207–217 and
+        // InceptionInventoryHandler.java:45–54 use ordered inventories.
+        let sources = if nested_inventory && inception::inventories_enabled() {
+            let members = inception::held_members(&store, canonical, &snapshot);
+            inception::ordered(&store, canonical, &members, true)
+        } else {
+            vec![canonical]
+        };
+        let mut inventory = Vec::new();
+        let candidates = if sources.len() > 1 {
+            for source in &sources {
+                let source_bag = &store.bags[source];
+                inventory.extend(source_bag.items.iter().map(|slot| {
+                    slot.as_ref()
+                        .filter(|raw| {
+                            filters::processing_allowed(
+                                source_bag,
+                                *source != canonical,
+                                raw,
+                                false,
+                                &host.stacks,
+                            )
+                        })
+                        .cloned()
+                }));
+            }
+            inventory.as_slice()
+        } else {
+            bag.items.as_slice()
+        };
+        let slot = match choose(host, canonical, bag, &filter, held, candidates) {
             Decision::Pass => continue,
             Decision::Keep => return Some(true),
             Decision::Swap(slot) => slot,
         };
         let limit = host.stacks.info(held)?.max_count;
-        let Some((trial, selected)) =
-            transfers::tool_swap_plan(bag, slot, held, limit, &host.stacks)
-        else {
-            continue;
+        let (trials, selected) = if sources.len() == 1 {
+            let Some((trial, selected)) =
+                transfers::tool_swap_plan(bag, slot, held, limit, &host.stacks)
+            else {
+                continue;
+            };
+            (vec![(canonical, trial)], selected)
+        } else {
+            let Some(raw) = inventory.get(slot).and_then(Option::as_deref) else {
+                continue;
+            };
+            let trials = sources
+                .iter()
+                .map(|source| (*source, store.bags[source].clone()))
+                .collect();
+            let Some(result) =
+                transfers::nested_tool_swap_plan(trials, canonical, raw, held, limit, &host.stacks)
+            else {
+                continue;
+            };
+            result
         };
         let mut replacement = snapshot.slots.clone();
         replacement[usize::from(snapshot.selected)] = selected;
-        store.bags.insert(canonical, trial);
+        for (source, trial) in trials {
+            store.bags.insert(source, trial);
+        }
         return transfers::commit(
             world,
             entity,
@@ -329,7 +379,7 @@ pub fn on_block_click(
     {
         return false;
     }
-    run(world, entity, |host, id, bag, filter, held| {
+    run(world, entity, false, |host, id, bag, filter, held, _| {
         if !filter
             .tool_swapper
             .mode
@@ -364,24 +414,29 @@ pub fn on_block_click(
 
 /// Before the native attack reads the held stack and damage modifiers.
 pub fn on_attack(world: World<'_>, entity: Entity<'_>) -> bool {
-    run(world, entity, |host, _, bag, filter, held| {
-        if !filter.tool_swapper.swap_weapon {
-            return Decision::Pass;
-        }
-        if sword(host, held) {
-            return Decision::Keep;
-        }
-        if !tool(host, held) || !matches_filter(filter, bag, held, &host.stacks) {
-            return Decision::Pass;
-        }
-        let candidates = bag.items.iter().enumerate().filter_map(|(slot, raw)| {
-            let raw = raw.as_deref()?;
-            let is_sword = sword(host, raw);
-            ((is_sword || tool(host, raw)) && matches_filter(filter, bag, raw, &host.stacks))
-                .then(|| (slot, is_sword, weapon_damage(host, raw)))
-        });
-        best_weapon(weapon_damage(host, held), candidates)
-    })
+    run(
+        world,
+        entity,
+        true,
+        |host, _, bag, filter, held, inventory| {
+            if !filter.tool_swapper.swap_weapon {
+                return Decision::Pass;
+            }
+            if sword(host, held) {
+                return Decision::Keep;
+            }
+            if !tool(host, held) || !matches_filter(filter, bag, held, &host.stacks) {
+                return Decision::Pass;
+            }
+            let candidates = inventory.iter().enumerate().filter_map(|(slot, raw)| {
+                let raw = raw.as_deref()?;
+                let is_sword = sword(host, raw);
+                ((is_sword || tool(host, raw)) && matches_filter(filter, bag, raw, &host.stacks))
+                    .then(|| (slot, is_sword, weapon_damage(host, raw)))
+            });
+            best_weapon(weapon_damage(host, held), candidates)
+        },
+    )
     .unwrap_or(false)
 }
 
