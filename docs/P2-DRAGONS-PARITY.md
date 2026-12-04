@@ -6,6 +6,8 @@ The JAR contains 3,781 files, including 1,712 compiled classes. The full member 
 
 ## Gameplay
 
+The seven internal advancement icon items from ModItems are registered separately from the 101 player-facing creative entries. Their original models are used with the asset pack; the asset-free build uses vanilla icon models.
+
 The companion exposes the eight released rider keybinds through a generic
 versioned player-action interface, including held and released phases. The
 [headless protocol smoke scenario](../tests/scenarios/p2-rider-actions.txt) checks
