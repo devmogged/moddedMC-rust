@@ -748,7 +748,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
-    content::require()?.require_extension(WorldExtension::Weather)?;
+    content::require()?.require_extension(WorldExtension::WeatherState)?;
     content::require()?.require_extension(WorldExtension::Surface)?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_health()?.require_attributes()?;
