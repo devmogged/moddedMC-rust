@@ -1040,11 +1040,10 @@ mod display_fixture_tests {
 
     #[test]
     fn legacy_client_fixture_preserves_id_and_name_on_roundtrip() {
-        let archive: std::collections::HashMap<String, fastnbt::ByteArray> =
-            fastnbt::from_bytes(include_bytes!(
-                "../../../../tests/fixtures/create-train-display/saved_data.nbt"
-            ))
-            .expect("valid saved archive");
+        let archive: std::collections::HashMap<String, fastnbt::ByteArray> = fastnbt::from_bytes(
+            include_bytes!("../../../../tests/fixtures/create-train-display/saved_data.nbt"),
+        )
+        .expect("valid saved archive");
         let bytes: Vec<u8> = archive["create:create_stations"]
             .iter()
             .map(|&byte| byte as u8)
