@@ -371,6 +371,17 @@ fn charge_hit(distance: f64) -> bool {
     distance < 2.1
 }
 
+// EntityElephant becomes mobile at frame 10 and begins charging at frame 20.
+fn elephant_charge_speed(elapsed: i64) -> f64 {
+    if elapsed < 10 {
+        0.
+    } else if elapsed < 20 {
+        1.
+    } else {
+        f64::from(0.65_f32) / f64::from(0.35_f32)
+    }
+}
+
 fn elephant_charge(
     world: World<'_>,
     mob: Entity<'_>,
@@ -402,16 +413,16 @@ fn elephant_charge(
     }
     if start != i64::MIN {
         let elapsed = now.saturating_sub(start);
-        if !(0..120).contains(&elapsed) {
+        if elapsed < 0 {
             state.remove("Prepare");
-            state.insert("Cooldown".into(), Value::Long(now.saturating_add(400)));
             write_state(mob, ELEPHANT_CHARGE, &state);
             return false;
         }
         ai.look_at(mob, position);
-        if elapsed < 20 {
+        let speed = elephant_charge_speed(elapsed);
+        if speed == 0. {
             ai.stop(mob);
-        } else if charge_hit(distance) {
+        } else if elapsed >= 20 && charge_hit(distance) {
             state.remove("Prepare");
             state.insert("Cooldown".into(), Value::Long(now.saturating_add(400)));
             if write_state(mob, ELEPHANT_CHARGE, &state) {
@@ -423,7 +434,7 @@ fn elephant_charge(
             }
             ai.stop(mob);
         } else {
-            ai.walk_to(mob, position, 2.);
+            ai.walk_to(mob, position, speed);
         }
         return true;
     }
@@ -1215,6 +1226,13 @@ fn eat(world: World<'_>, mob: Entity<'_>, kind: &str, state: super::MobNbt) {
             taming.owner = Some(thrower);
             if taming.save(mob) {
                 mobs.make_persistent(mob);
+                if kind == ELEPHANT
+                    && let Ok(entities) = entities::require()
+                {
+                    for passenger in mobs.passengers(mob) {
+                        entities.with_entity(world, passenger, |rider| rider.stop_riding());
+                    }
+                }
                 mobs.tame_effect(world, mob, true);
             }
         } else {
@@ -2494,6 +2512,15 @@ mod tests {
         );
     }
 
+    #[test]
+    fn elephant_charge_preparation_and_speed_follow_source_frames() {
+        assert_eq!(elephant_charge_speed(0), 0.);
+        assert_eq!(elephant_charge_speed(9), 0.);
+        assert_eq!(elephant_charge_speed(10), 1.);
+        assert_eq!(elephant_charge_speed(19), 1.);
+        assert!((elephant_charge_speed(20) - 0.65 / 0.35).abs() < 1e-6);
+        assert_eq!(elephant_charge_speed(120), elephant_charge_speed(20));
+    }
     #[test]
     fn elephant_attack_windows_match_release() {
         assert_eq!(elephant_attack_window(true), (15, 25));
