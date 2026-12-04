@@ -5,6 +5,7 @@ use moddedmc_api::{
     content::{self, World, WorldExtension},
     effects,
     entities::{self, Entity, EntityChange},
+    equipment::{self, Slot},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind as native},
     mobs::{self, Mob, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     stacks, tags,
@@ -21,6 +22,7 @@ const BIOMES: &str = "#minecraft:is_overworld&!#minecraft:is_ocean&!#forge:is_mu
 #[serde(default)]
 struct State {
     initialized: bool,
+    pick_initialized: bool,
     dwarf: bool,
     variant: u8,
     hiding: bool,
@@ -39,6 +41,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             initialized: false,
+            pick_initialized: false,
             dwarf: true,
             variant: 0,
             hiding: false,
@@ -86,6 +89,9 @@ impl State {
     }
     fn fully_hidden(&self) -> bool {
         self.hiding && self.hide_ticks >= 10
+    }
+    fn can_mine(&self, held: Option<&str>) -> bool {
+        !self.hiding && held == Some(PICK)
     }
     fn receive(&mut self, item: String, roll: u64) {
         self.changed = self.given.as_ref() != Some(&item);
@@ -256,6 +262,20 @@ fn add_native(mob: Entity<'_>) {
         }
     }
 }
+fn equip_pick(mob: Entity<'_>) -> bool {
+    let Ok(eq) = equipment::require() else {
+        return false;
+    };
+    let stack = super::MobNbt::from([
+        ("id".into(), fastnbt::Value::String(PICK.into())),
+        ("count".into(), fastnbt::Value::Int(1)),
+    ]);
+    let Ok(bytes) = fastnbt::to_bytes(&stack) else {
+        return false;
+    };
+    // The death hook owns the pick's 50% drop roll.
+    eq.set_living_equipment(mob, Slot::MainHand, Some(&bytes), true)
+}
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(m), Ok(ai), Ok(es), Some(v)) = (
         mobs::require(),
@@ -275,6 +295,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         if !s.dwarf {
             s.variant = random(2) as u8;
         }
+    }
+    if !s.pick_initialized {
+        s.pick_initialized = equip_pick(mob);
     }
     m.set_no_gravity(mob, true);
     mob.reset_fall_distance();
@@ -393,9 +416,11 @@ pub fn goal(phase: u32, _: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let mut s = State::load(mob);
+    let eq = equipment::require().ok();
     match phase {
         goal_phase::CAN_START => {
-            if s.cooldown != 0 || s.hiding || random(30) != 0 {
+            let held = eq.and_then(|e| e.living_held_item(mob, true));
+            if s.cooldown != 0 || !s.can_mine(held.as_deref()) || random(30) != 0 {
                 return false;
             }
             let mut eyes = v.position;
@@ -408,8 +433,12 @@ pub fn goal(phase: u32, _: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             return s.target.is_some() && s.save(mob);
         }
         goal_phase::CONTINUE => {
+            let held = eq.and_then(|e| e.living_held_item(mob, true));
             return s.target.is_some_and(|(p, state)| {
-                !s.hiding && !s.changed && s.mining_time < 200 && raw(world, pos(p)) == Some(state)
+                s.can_mine(held.as_deref())
+                    && !s.changed
+                    && s.mining_time < 200
+                    && raw(world, pos(p)) == Some(state)
             });
         }
         goal_phase::START => {
@@ -428,6 +457,13 @@ pub fn goal(phase: u32, _: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 if s.mining {
                     ai.stop(mob);
                     ai.look_at(mob, at);
+                    // The host sends a swing packet immediately; Java's ordinary
+                    // six-tick swing allows another request halfway through.
+                    if s.mining_time % 3 == 1
+                        && let Some(eq) = eq
+                    {
+                        eq.swing_living_arm(mob, true);
+                    }
                     if s.mining_time.is_multiple_of(10) {
                         // The SDK does not expose a block's native hit sound.
                         sound(world, v.position, "minecraft:block.stone.hit", 1., 1.);
@@ -491,7 +527,15 @@ fn death(world: World<'_>, mob: Entity<'_>) {
     let (Ok(stacks), Some(v)) = (stacks::require(), mob.view()) else {
         return;
     };
-    if stacks.registry_id(PICK).is_none() || random(2) != 0 {
+    let Some(stack) = equipment::require().ok().and_then(|eq| {
+        if eq.living_held_item(mob, true).as_deref() != Some(PICK) {
+            return None;
+        }
+        eq.living_held_stack(mob, true)
+    }) else {
+        return;
+    };
+    if random(2) != 0 {
         return;
     }
     let player_kill = mob_ai::require()
@@ -505,13 +549,7 @@ fn death(world: World<'_>, mob: Entity<'_>) {
         })
         .unwrap_or(false);
     if player_kill {
-        let stack = super::MobNbt::from([
-            ("id".into(), fastnbt::Value::String(PICK.into())),
-            ("count".into(), fastnbt::Value::Int(1)),
-        ]);
-        if let Ok(bytes) = fastnbt::to_bytes(&stack) {
-            stacks.spawn(world, v.position, [0., 0.04, 0.], &bytes);
-        }
+        stacks.spawn(world, v.position, [0., 0.04, 0.], &stack);
     }
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
@@ -534,7 +572,9 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_loot()?;
     mob_ai::require_goal_control()?;
     effects::require()?.require_mob_sounds()?;
-    stacks::require()?.require_extension(stacks::StacksExtension::RegistryId)?;
+    equipment::require()?.require_living_hands()?;
+    equipment::require()?.require_living_actions()?;
+    stacks::require()?;
     tags::require()?;
     Ok(())
 }
@@ -604,6 +644,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pretend_mining_requires_actual_pick_and_visible_miner() {
+        let mut s: State = serde_json::from_str(r#"{"initialized":true}"#).unwrap();
+        assert!(!s.pick_initialized);
+        assert!(s.can_mine(Some(PICK)));
+        assert!(!s.can_mine(None));
+        assert!(!s.can_mine(Some("minecraft:iron_pickaxe")));
+        s.hiding = true;
+        assert!(!s.can_mine(Some(PICK)));
+    }
     #[test]
     fn hiding_requires_ten_ticks_and_reverses() {
         let mut s = State {
