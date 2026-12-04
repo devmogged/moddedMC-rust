@@ -4,6 +4,7 @@ use crate::model::Class;
 
 #[derive(Default)]
 struct Settings {
+    factions: FactionRules,
     require_arrows: bool,
     pause_needs_updates: bool,
     starving: bool,
@@ -14,6 +15,40 @@ struct Settings {
     food_blacklist: Option<Vec<String>>,
     target_blacklist: Option<Vec<String>>,
     claims: crate::claims::ClaimConfig,
+    patrols: crate::patrols::PatrolConfig,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct FactionRules {
+    pub creation_cost: u32,
+    pub max_players: u32,
+    pub manage: bool,
+    pub edit: bool,
+    pub global_team: bool,
+    pub friendly_fire: bool,
+    pub max_npcs: u32,
+    pub max_player_npcs: u32,
+}
+
+impl Default for FactionRules {
+    fn default() -> Self {
+        Self {
+            creation_cost: 10,
+            max_players: 5,
+            manage: true,
+            edit: true,
+            global_team: true,
+            friendly_fire: false,
+            max_npcs: 500,
+            max_player_npcs: 100,
+        }
+    }
+}
+
+pub(crate) fn faction_rules() -> FactionRules {
+    SETTINGS
+        .get()
+        .map_or_else(FactionRules::default, |settings| settings.factions)
 }
 
 const DEFAULT_XP_THRESHOLD: u32 = 250;
@@ -91,6 +126,7 @@ fn parse(text: &str) -> Option<Settings> {
     let object = value.as_object()?;
     let mut settings = Settings {
         claims: crate::claims::ClaimConfig::parse(object)?,
+        patrols: crate::patrols::PatrolConfig::parse(object)?,
         require_arrows: match object.get("RangedRecruitsNeedArrowsToShoot") {
             Some(value) => value.as_bool()?,
             None => false,
@@ -107,6 +143,37 @@ fn parse(text: &str) -> Option<Settings> {
         },
         ..Settings::default()
     };
+    for (key, target) in [
+        ("FactionCreationCost", &mut settings.factions.creation_cost),
+        ("MaxPlayersInFaction", &mut settings.factions.max_players),
+        ("MaxNPCsInFaction", &mut settings.factions.max_npcs),
+        (
+            "MaxRecruitsForPlayer",
+            &mut settings.factions.max_player_npcs,
+        ),
+    ] {
+        if let Some(value) = object.get(key) {
+            *target = value.as_u64().filter(|n| *n <= 1453)? as u32;
+        }
+    }
+    if let Some(value) = object.get("ShouldFactionManagingBeAllowed") {
+        settings.factions.manage = value.as_bool()?;
+    }
+    if settings.factions.max_player_npcs == 0 {
+        return None;
+    }
+    for (key, target) in [
+        ("ShouldFactionEditingBeAllowed", &mut settings.factions.edit),
+        ("GlobalTeamSetting", &mut settings.factions.global_team),
+        (
+            "GlobalTeamFriendlyFireSetting",
+            &mut settings.factions.friendly_fire,
+        ),
+    ] {
+        if let Some(value) = object.get(key) {
+            *target = value.as_bool()?;
+        }
+    }
     if let Some(value) = object.get("RecruitCurrency") {
         let id = value.as_str()?;
         settings.hire_currency = Some(if id.contains(':') {
@@ -180,6 +247,12 @@ pub(crate) fn claims() -> crate::claims::ClaimConfig {
         .map_or_else(crate::claims::ClaimConfig::default, |s| s.claims)
 }
 
+pub(crate) fn patrols() -> crate::patrols::PatrolConfig {
+    SETTINGS
+        .get()
+        .map_or_else(crate::patrols::PatrolConfig::default, |s| s.patrols)
+}
+
 pub(crate) fn require_arrows() -> bool {
     SETTINGS
         .get()
@@ -240,6 +313,21 @@ pub(crate) fn target_blacklisted(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn faction_config_defaults_and_overrides() {
+        let defaults = parse("{}").unwrap().factions;
+        assert_eq!(defaults.creation_cost, 10);
+        assert_eq!(defaults.max_players, 5);
+        assert_eq!(defaults.max_npcs, 500);
+        assert!(!defaults.friendly_fire);
+        let custom = parse(r#"{"FactionCreationCost":0,"MaxPlayersInFaction":8,"GlobalTeamFriendlyFireSetting":true,"ShouldFactionEditingBeAllowed":false}"#).unwrap().factions;
+        assert_eq!(custom.creation_cost, 0);
+        assert_eq!(custom.max_players, 8);
+        assert!(custom.friendly_fire);
+        assert!(!custom.edit);
+        assert!(parse(r#"{"MaxPlayersInFaction":1454}"#).is_none());
+    }
 
     #[test]
     fn starvation_is_opt_in_and_requires_exactly_zero_hunger() {

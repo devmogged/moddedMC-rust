@@ -798,6 +798,7 @@ pub struct Kinetics {
     pub(crate) pending_wheel_parts: HashSet<Pos>,
     pub blaze_burners: HashMap<Pos, crate::blaze_burner::Burner>,
     pub depots: HashMap<Pos, crate::depot::DepotBehaviour>,
+    pub(crate) basin_visuals: crate::basin::Visuals,
     pub(crate) threshold_switches: HashMap<Pos, crate::threshold_switch::Switch>,
     pub(crate) content_observers: HashMap<Pos, crate::content_observer::Observer>,
     pub(crate) redstone_links: HashMap<Pos, crate::redstone_link::Link>,

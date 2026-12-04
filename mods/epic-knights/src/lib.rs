@@ -458,6 +458,10 @@ fn heavy_shield(item: &str) -> bool {
     shield_profile(item).is_some_and(|(profile, tier)| profile.weight(tier) >= 10.0)
 }
 
+fn holding_heavy_shield(main: Option<&str>, offhand: Option<&str>) -> bool {
+    main.is_some_and(heavy_shield) || offhand.is_some_and(heavy_shield)
+}
+
 fn weapon_profile(item: &str) -> Option<(catalog::Weapon, catalog::Tier)> {
     let path = item.strip_prefix("magistuarmory:")?;
     catalog::SPECIAL_WEAPONS
@@ -879,8 +883,7 @@ fn tick(world: World<'_>, now: u64, _: &[ContentEvent]) {
                 .player_selected_slot()
                 .and_then(|slot| player.player_inventory_item(slot));
             let offhand = player.player_inventory_item(40);
-            let heavy = main.as_deref().is_some_and(heavy_shield)
-                || offhand.as_deref().is_some_and(heavy_shield);
+            let heavy = holding_heavy_shield(main.as_deref(), offhand.as_deref());
             sync_penalties(world, player);
             combat::sync_lance(world, player);
             let jousting = (36..=39).any(|slot| {
@@ -896,8 +899,8 @@ fn tick(world: World<'_>, now: u64, _: &[ContentEvent]) {
             }
         });
     }
-    // JoustingItem.java:29-34 also applies to nonplayer living wearers.
-    // Refresh every second rather than scanning all loaded entities each tick.
+    // MedievalShieldItem.java:102-108 and JoustingItem.java:29-34 also apply to mobs.
+    // shortcut: refresh every second until a native equipment tick hook is available.
     if now.is_multiple_of(20)
         && let Ok(equipment) = moddedmc_api::equipment::require()
     {
@@ -906,12 +909,19 @@ fn tick(world: World<'_>, now: u64, _: &[ContentEvent]) {
                 if entity.view().is_some_and(|view| {
                     view.kind & moddedmc_api::abi::ENTITY_LIVING != 0
                         && view.kind & moddedmc_api::abi::ENTITY_PLAYER == 0
-                }) && equipment
-                    .living_armor(entity)
-                    .as_ref()
-                    .is_some_and(wearing_jousting_armor)
-                {
-                    entity.add_effect("minecraft:slowness", 40, 1, false, false);
+                }) {
+                    let main = equipment.living_held_item(entity, true);
+                    let offhand = equipment.living_held_item(entity, false);
+                    if holding_heavy_shield(main.as_deref(), offhand.as_deref()) {
+                        entity.add_effect("minecraft:slowness", 40, 0, false, false);
+                    }
+                    if equipment
+                        .living_armor(entity)
+                        .as_ref()
+                        .is_some_and(wearing_jousting_armor)
+                    {
+                        entity.add_effect("minecraft:slowness", 40, 1, false, false);
+                    }
                 }
             });
         }
@@ -919,7 +929,9 @@ fn tick(world: World<'_>, now: u64, _: &[ContentEvent]) {
 }
 impl Mod for EpicKnights {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
-        moddedmc_api::equipment::require()?.require_living_armor()?;
+        let equipment = moddedmc_api::equipment::require()?;
+        equipment.require_living_armor()?;
+        equipment.require_living_hands()?;
         moddedmc_api::villager_trades::require()?;
         moddedmc_api::wandering_trades::require()?;
         moddedmc_api::container_loot::require()?.require_tables()?;
@@ -1642,6 +1654,17 @@ mod tests {
         assert!(!jousting_armor(0, "magistuarmory:jousting_boots"));
         assert!(!jousting_armor(38, "magistuarmory:knight_chestplate"));
         assert!(!jousting_armor(39, "other:stechhelm"));
+    }
+
+    #[test]
+    fn heavy_shield_penalty_checks_either_actual_hand() {
+        let heavy = "magistuarmory:wood_pavese";
+        let light = "magistuarmory:diamond_rondache";
+        assert!(holding_heavy_shield(Some(heavy), None));
+        assert!(holding_heavy_shield(None, Some(heavy)));
+        assert!(holding_heavy_shield(Some(light), Some(heavy)));
+        assert!(!holding_heavy_shield(Some(light), Some("minecraft:shield")));
+        assert!(!holding_heavy_shield(None, None));
     }
 
     #[test]

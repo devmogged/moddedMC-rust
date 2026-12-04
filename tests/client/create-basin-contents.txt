@@ -1,0 +1,115 @@
+# Released basin contents: input/output piles, partitioned fluid, collection and reload.
+seed 12345
+area -8 145 -8 12 158 12
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 12 157 12 minecraft:air
+cmd fill -8 148 -8 12 148 12 minecraft:smooth_stone
+cmd setblock 0 150 0 minecraft:smooth_stone
+cmd setblock 8 150 0 minecraft:smooth_stone
+cmd setblock 0 149 2 create:basin
+cmd setblock 4 149 2 create:basin
+cmd setblock 8 149 2 create:basin
+cmd setblock 4 151 2 create:mechanical_mixer
+cmd setblock 3 150 2 create:creative_motor[facing=up]
+cmd setblock 3 151 2 create:cogwheel[axis=y,waterlogged=false]
+tick 20
+cmd kinetics 3 150 2 16
+cmd summon minecraft:item 0.5 150.6 2.5 {Item:{id:"minecraft:coal",count:16},PickupDelay:32767s}
+cmd data merge block 0 149 2 {OutputItems:{Size:9,Items:[{Slot:0,id:"minecraft:iron_ingot",count:1}]},InputTanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:750}}},{TankContent:{}}],OutputTanks:[{TankContent:{Fluid:{id:"minecraft:lava",amount:250}}},{TankContent:{}}]}
+cmd data merge block 8 149 2 {InputTanks:[{TankContent:{Fluid:{id:"create:honey",amount:1000}}},{TankContent:{}}],OutputTanks:[{TankContent:{Fluid:{id:"create:chocolate",amount:1000}}},{TankContent:{}}]}
+cmd summon minecraft:item 4.5 150.6 2.5 {Item:{id:"minecraft:andesite",count:3},PickupDelay:32767s}
+cmd summon minecraft:item 4.5 150.6 2.5 {Item:{id:"minecraft:iron_nugget",count:2},PickupDelay:32767s}
+tick 80
+cmd data get block 0 149 2 InputItems.Items[0].count
+expect block data: 16$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode creative TestClient
+cmd tp TestClient 0.5 151 0.5
+client camera {"pos":[0.5,151,0.5],"yaw":0,"pitch":55}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[0,149,2],"expected":"create:block/basin/block"}
+client assert_item_displays {"pos":[0,149,2],"model":"minecraft:coal","count":3,"min_sky_light":14}
+client assert_item_displays {"pos":[0,149,2],"model":"minecraft:iron_ingot","count":1,"min_sky_light":14}
+client assert_fluid_boxes {"pos":[0,149,2],"count":2,"sprites":["minecraft:block/water_still","minecraft:block/lava_still"],"height":0.5625,"widths":[0.5625,0.1875],"min_sky_light":14}
+client screenshot {"name":"basin-mixed-contents","hide_hud":true}
+cmd tp TestClient 8.5 151 0.5
+client camera {"pos":[8.5,151,0.5],"yaw":0,"pitch":55}
+client-step 20 wait_ticks {"ticks":20}
+client assert_fluid_boxes {"pos":[8,149,2],"count":2,"sprites":["create:block/moddedmc/fluid/fluid/honey_still","create:block/moddedmc/fluid/fluid/chocolate_still"],"height":0.75,"widths":[0.375,0.375],"min_sky_light":14}
+client screenshot {"name":"basin-released-fluid-sprites","hide_hud":true}
+cmd tp TestClient 0.5 151 0.5
+client camera {"pos":[0.5,151,0.5],"yaw":0,"pitch":55}
+
+# Change fluid amount without replacing the basin; only the corresponding partition remains.
+cmd data merge block 0 149 2 {InputTanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}}},{TankContent:{}}],OutputTanks:[{TankContent:{}},{TankContent:{}}]}
+client-step 20 wait_ticks {"ticks":20}
+client assert_fluid_boxes {"pos":[0,149,2],"count":1,"sprites":["minecraft:block/water_still"],"height":0.5625,"widths":[0.75]}
+client disconnect
+restart
+cmd time set noon
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 0.5 151 0.5
+client camera {"pos":[0.5,151,0.5],"yaw":0,"pitch":55}
+client-step 20 wait_ticks {"ticks":20}
+client assert_item_displays {"pos":[0,149,2],"model":"minecraft:coal","count":3,"min_sky_light":14}
+client assert_item_displays {"pos":[0,149,2],"model":"minecraft:iron_ingot","count":1,"min_sky_light":14}
+client assert_fluid_boxes {"pos":[0,149,2],"count":1,"sprites":["minecraft:block/water_still"],"height":0.5625,"widths":[0.75],"min_sky_light":14}
+client screenshot {"name":"basin-restored","hide_hud":true}
+
+# Collect actual contents with an empty hand, then drain the water with a bucket.
+cmd gamemode survival TestClient
+cmd setblock 0 150 0 minecraft:air
+cmd setblock 0 149 0 minecraft:smooth_stone
+cmd tp TestClient 0.5 150 0.5
+client hotbar_select {"slot":8}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":45}
+client look_at {"pos":[0.5,149.6,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,2]}
+client-step 5 use
+client-step 20 wait_ticks {"ticks":20}
+cmd clear TestClient minecraft:coal 0
+expect Found 16 matching item
+cmd clear TestClient minecraft:iron_ingot 0
+expect Found 1 matching item
+client assert_item_displays {"pos":[0,149,2],"model":"minecraft:coal","count":0}
+client assert_item_displays {"pos":[0,149,2],"model":"minecraft:iron_ingot","count":0}
+cmd item replace entity TestClient hotbar.8 with minecraft:bucket
+client-step 5 use
+client-step 20 wait_ticks {"ticks":20}
+cmd clear TestClient minecraft:water_bucket 0
+expect Found 1 matching item
+client assert_fluid_boxes {"pos":[0,149,2],"count":0}
+cmd execute unless entity @e[type=minecraft:item_display,x=0.5,y=149.5,z=2.5,distance=..0.75,nbt={item:{components:{"minecraft:custom_data":{"moddedmc:fluid_box":{}}}}}]
+expect Test passed
+client screenshot {"name":"basin-empty","hide_hud":true}
+
+# A real mixer consumes the input and leaves its rendered output in the second basin.
+cmd setblock 4 149 0 minecraft:smooth_stone
+cmd tp TestClient 4.5 150 0.5
+client camera {"pos":[4.5,150,0.5],"yaw":0,"pitch":40}
+client assert_item_displays {"pos":[4,149,2],"model":"minecraft:andesite","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[4,149,2],"model":"minecraft:iron_nugget","count":1,"min_sky_light":14}
+cmd kinetics 3 150 2 64
+client-step 60 assert_render_state_changes {"pos":[4,149,2],"property":"rotation","ticks":60}
+tick 200
+client-step 20 wait_ticks {"ticks":20}
+cmd data get block 4 149 2 OutputItems.Items[0].count
+expect block data: 2$
+client assert_item_displays {"pos":[4,149,2],"model":"minecraft:iron_nugget","count":0}
+client assert_item_displays {"pos":[4,149,2],"model":"minecraft:andesite","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[4,149,2],"model":"create:andesite_alloy","count":1,"min_sky_light":14}
+client screenshot {"name":"basin-mixer-result","hide_hud":true}
+cmd setblock 4 149 2 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+client assert_item_displays {"pos":[4,149,2],"model":"create:andesite_alloy","count":0}
+client assert_item_displays {"pos":[4,149,2],"model":"minecraft:andesite","count":0}
+client assert_no_render_errors
+stop

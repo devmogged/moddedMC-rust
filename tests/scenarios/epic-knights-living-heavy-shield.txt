@@ -1,0 +1,28 @@
+# Epic Knights 10.18: a heavy shield in either hand slows nonplayer living entities.
+# Requires prepare-resources.py before packaging.
+mods target\mods\epic-knights.mmc
+start
+cmd difficulty normal
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3002.5 300 3002.5
+wait 3
+cmd fill 3000 299 3000 3010 299 3010 minecraft:stone
+cmd fill 3000 305 3000 3010 305 3010 minecraft:stone
+cmd summon minecraft:zombie 3005.5 300 3005.5 {NoAI:1b,PersistenceRequired:1b,Tags:["shield_probe"]}
+cmd attribute @e[tag=shield_probe,limit=1] minecraft:movement_speed base set 1
+cmd item replace entity @e[tag=shield_probe,limit=1] weapon.mainhand with minecraft:air
+cmd item replace entity @e[tag=shield_probe,limit=1] weapon.offhand with minecraft:air
+await-cmd 8 Speed for entity Zombie is 1(?:\.0+)?$ && attribute @e[tag=shield_probe,limit=1] minecraft:movement_speed get
+cmd item replace entity @e[tag=shield_probe,limit=1] weapon.mainhand with magistuarmory:wood_pavese
+await-cmd 8 Speed for entity Zombie is 0\.85 && attribute @e[tag=shield_probe,limit=1] minecraft:movement_speed get
+cmd item replace entity @e[tag=shield_probe,limit=1] weapon.mainhand with magistuarmory:diamond_rondache
+await-cmd 8 Speed for entity Zombie is 1(?:\.0+)?$ && attribute @e[tag=shield_probe,limit=1] minecraft:movement_speed get
+cmd item replace entity @e[tag=shield_probe,limit=1] weapon.offhand with magistuarmory:wood_pavese
+await-cmd 8 Speed for entity Zombie is 0\.85 && attribute @e[tag=shield_probe,limit=1] minecraft:movement_speed get
+cmd item replace entity @e[tag=shield_probe,limit=1] weapon.offhand with minecraft:air
+await-cmd 8 Speed for entity Zombie is 1(?:\.0+)?$ && attribute @e[tag=shield_probe,limit=1] minecraft:movement_speed get
+reject (?i)panicked|\[bot\] error
+bot quit
+stop

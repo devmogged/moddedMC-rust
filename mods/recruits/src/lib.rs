@@ -14,7 +14,9 @@ mod claim_commands;
 mod claim_protection;
 mod claims;
 mod config;
+pub mod factions;
 pub mod model;
+mod patrols;
 mod ranged;
 pub mod shield;
 pub mod units;
@@ -95,6 +97,7 @@ impl Mod for Recruits {
             EntitiesExtension::Movement,
             EntitiesExtension::Carriers,
             EntitiesExtension::Player,
+            EntitiesExtension::Players,
             EntitiesExtension::MobGeometry,
             EntitiesExtension::Damage,
             EntitiesExtension::DamageAccepted,
@@ -112,17 +115,22 @@ impl Mod for Recruits {
         content.require_extension(WorldExtension::Dimension)?;
         content.require_extension(WorldExtension::MobWorldQueries)?;
         content.require_extension(WorldExtension::Raycast)?;
+        content.require_extension(WorldExtension::Surface)?;
+        content.require_extension(WorldExtension::FluidId)?;
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
+        ai.require_extension(MobAiExtension::DamageSource)?;
         let mob_health = mobs::require_health()?;
         mob_health.require_attributes()?;
         let effects = effects::require()?;
         effects.require_effect_flags()?;
+        effects.require_pvp()?;
         let commands = commands::require()?;
         commands.require_selectors()?;
         units::initialize()?;
         shield::initialize()?;
         ammo::initialize()?;
+        factions::initialize()?;
         claim_commands::initialize()?;
         claim_protection::initialize(interaction, content)?;
 
@@ -215,8 +223,12 @@ impl Mod for Recruits {
         }
         interaction.on_use_block(reg, units::used_worksite)?;
         claim_protection::register(interaction, reg)?;
-        content.on_tick(reg, ranged::tick)?;
+        content.on_tick(reg, |world, time, events| {
+            ranged::tick(world, time, events);
+            patrols::tick(world, time, events);
+        })?;
         let commands = COMMANDS.get().ok_or(RegistrationError::InvalidDefinition)?;
+        factions::register(reg, *commands)?;
         claim_commands::register(reg, *commands)?;
         let mut nodes = Vec::new();
         for (index, name) in ORDERS.iter().enumerate() {
@@ -313,6 +325,11 @@ impl Mod for Recruits {
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if factions::handles(tag) {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| factions::command(tag, command, *commands));
+        }
         if tag >= claim_commands::FIRST_TAG {
             return claim_commands::command(tag, command);
         }

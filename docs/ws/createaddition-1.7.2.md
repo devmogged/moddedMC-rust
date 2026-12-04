@@ -1667,3 +1667,71 @@ recipes, pickup sound (16 observed events) and zero render diagnostics passed.
 The inspected `release-recipe-pickups.png` shows the acquired release items
 in the real inventory and hotbar with distinct textures. Graphical player
 save persistence remains #1517; the native restart fixture covers it.
+
+Connector wrench and shears: actual survival client scenario
+`createaddition-wire-wrench.txt` v1 passed 84/84 steps with the retained
+`5b9e6cbd6` packages, port 25610 and seed 12345. The three-mode cycle,
+model IDs 16/18/20, mode and link persistence, wrench sound, chain-break
+and shear sounds (one each), four raw copper wire refund, both cleared
+endpoints and link display removal without removing the connector passed.
+Report `cache/ca-render-final/report-wire-wrench-v1.json`, run
+`cd17cdc27edc61de116ed0f9bc02a1d3/run-000001a241a467a5-cc3f1d253c394cbca34fca1d6c6990b9`.
+All four screenshots inspected: the wire survives restart and disappears
+after shearing, but dark connector bodies, indistinguishable mode textures,
+floating endpoints and floor holes remain (#1472/#1370). Zero render
+diagnostics does not establish visual parity. Native sneak-wrench pickup
+and spool exchange are covered by `ws4-createaddition-wire-wrench.txt`.
+Copied run packages verified: Create SHA256
+`A70A6DAD61A26C7A3D469DB33CEC779839B404CF39FC093E7656954D93D44FFC`,
+Additions `86D51E9080E3C0A9F93C173412A2824C31FF917455F267086C88A5DA94439CD9`;
+server `28A1DC7870578152736A4FC83D737BBF4683A915AF0ED2159B5D2FBE6B59C964`.
+This run did not exercise newly added Create content on current main.
+
+Fresh integrated follow-up v2 on `2d11c39b3` (base `fe0fab844`): the
+gated dev builds and full packages succeeded after removing only the two
+factory-panel texture duplicates from a copy of the cached Create overlay
+(the repository now supplies both textures). Embedded DLL hashes match
+the newly built DLLs. Create package SHA256
+`92953EC82E14EA922D62D944D864189C8A68AC15992901847DFB6CD542E5674B`;
+Additions `26682009F8E16E77B1B0E9429533AEE54FB2EA7FC5229D1133FD550B969A8884`;
+shared compatible server `357c113fa37b`, SHA256
+`BEEBC9894B736A643E1BE718046A09F6C24EE2E390F0AE54AA22AFB31B05CC72`.
+This is a retained server, not the current-main engine tree `fe06b3fe49e7`.
+All 84/84 real-client steps passed again, report
+`cache/ca-render-final/report-wire-wrench-v2.json`, run
+`2c3342f6b6b99f19298609ea720cc83c/run-000001a241ee56bd-fd43709c131948d98ac13b17022e3cfd`.
+All four screenshots inspected: link and removal work, but mode texture
+distinction, dark bodies, floating ends and floor gaps remain open.
+
+Relay client acceptance in progress (`createaddition-relay.txt`): v1 was
+slot-blocked; v2 on retained `5b9e6cbd6` packages attempted kinetics before
+the motor entity existed (18 PASS); v3 waited for initial 16 RPM and linked
+both actual tips, but zero energy was absent from Tesla NBT (48 PASS).
+V4 on freshly built `2d11c39b3` packages, Create SHA256
+`92953EC82E14EA922D62D944D864189C8A68AC15992901847DFB6CD542E5674B`,
+Additions `26682009F8E16E77B1B0E9429533AEE54FB2EA7FC5229D1133FD550B969A8884`,
+server `BEEBC9894B736A643E1BE718046A09F6C24EE2E390F0AE54AA22AFB31B05CC72`,
+passed 66 steps including actual two-tip linking, zero Tesla energy while
+unpowered and wrong-side rejection. Correct-side power switched the relay
+on but delivered 5020 FE, not the required 5000: the early pull connector
+had buffered 20 FE during alternator startup (reported input/output 20).
+The inspected v4 unpowered screenshot shows two wires, dark relay and
+connector bodies, floating attachment and floor holes (#1472/#1370).
+V5 disables the source connector before linking and asserts 5000 FE after
+both links; it passed the empty buffer precondition but failed the first
+link (41 PASS, nodes=0). V6 adds explicit hotbar synchronization and first
+selection NBT assertions; graphical slot occupied (112 NOT_RUN). Reports
+`cache/ca-render-final/report-relay-client-v1.json` through `v6.json`.
+V4 run `93342717c54f82d3dd768ba0e7dfc07f/run-000001a241f0ba7c-2dbbbea3234b47cebb7490bc2c46ea46`.
+V7 on the same fresh packages and compatible retained server subsequently
+passed 112/112 steps, including exact 5000 FE before enabling the source,
+zero initial graph buffer and Tesla energy, both actual spool tip selections,
+wrong-side rejection, exact 5000 FE delivered and zero source energy after
+correct-side power, and powered state/link/energy persistence after restart.
+Both relay model IDs resolve; three screenshots inspected (unpowered,
+powered, restarted). They show both wires and the redstone block but dark
+relay bodies, floating endpoints and missing floor faces remain open.
+Report `cache/ca-render-final/report-relay-client-v7.json`, run
+`635aba68be5925d1b820ab7a741a5565/run-000001a241f6f7e2-e05aaf98d52d4a489e87c255f3eefb60`.
+This establishes horizontal functional client acceptance; wall-mounted and
+exact visual parity remain open.

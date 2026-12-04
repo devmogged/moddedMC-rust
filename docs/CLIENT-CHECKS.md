@@ -966,6 +966,13 @@ sound, raw copper-wire refund, relay pickup with no creative refund, and both
 connector and relay empty-spool exchanges after the #614 host fix. Check
 actual connector mode textures, wire removal visuals, inventory updates and
 pickup sounds in the companion client.
+The [wire wrench and shears client scenario](../tests/client/createaddition-wire-wrench.txt)
+passes 84/84 steps on both retained and freshly built packages: real survival mode cycling, exact
+model IDs, restart with the selected mode and link, both shears sounds,
+four raw copper wires and removal of the link display without breaking the
+connector. Four inspected screenshots show dark connector bodies, floating
+endpoints and floor gaps (#1472/#1370); mode texture parity is still open.
+Sneak-wrench pickup and spool exchange remain covered by the native fixture.
 
 **[review]** Redstone relay: compare input/output tip selection, powered and
 unpowered models and visual wire attachment against 1.7.2. The horizontal
@@ -978,6 +985,12 @@ also match the original Java server. Actual appearance and timing of
 rendering remain unverified.
 [Horizontal scenario](../tests/scenarios/ws4-createaddition-relay.txt);
 [wall scenario](../tests/scenarios/ws4-createaddition-relay-wall.txt).
+The [relay real-client scenario](../tests/client/createaddition-relay.txt)
+passes 112/112 steps: both actual spool tip selections, no early energy
+buffering, wrong-side rejection, exact 5000 FE delivery on correct-side
+power, powered/unpowered model IDs and restart. Three inspected frames
+show both wires and retained power, but dark bodies, floating endpoints
+and floor gaps remain (#1472/#1370); wall-mounted graphical parity is open.
 
 **[review]** Stationary wire displays: connect copper, gold, electrum and festive spools
 between differently oriented connectors and relay ports. Compare the sag,

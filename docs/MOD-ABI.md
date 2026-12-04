@@ -998,6 +998,15 @@ and the handler receives the item id. Require the table with
   effective enchantment effects through Pumpkin, including the native
   prevent-armor-change effect. Returns 1 for prevented, 0 for allowed, or -1
   for invalid or empty stacks. Require `Equipment::require_armor_change`.
+- `living_held_item(entity, main_hand, out)` (offset 64 on 64-bit) and
+  `living_held_stack(entity, main_hand, out)` (offset 72, table size 80):
+  read a living entity's native main hand (true) or offhand (false), including
+  the player's selected hotbar slot. Emit the namespaced item ID or canonical
+  Java named-root stack NBT at sink key zero, respectively. Return false
+  without emitting for empty hands, invalid handles or nonliving entities.
+  Obtain the borrowed entity by ID with `Entities::with_entity`. These
+  operations do not mutate inventory or equipment. Require
+  `Equipment::require_living_hands()` at startup.
 - `EntitiesV1::is_attackable(entity)` (offset 408 on 64-bit): whether the
   entity is living, alive and can be hit (excludes spectators and marker armor
   stands). Damage immunity is checked by
