@@ -1,0 +1,78 @@
+# Install a belt in Survival and deliver exactly two ingots through redstone-controlled funnels.
+seed 20261126
+area 1 147 1 12 156 12
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill 1 149 1 12 156 12 minecraft:air
+cmd fill 1 149 1 12 149 12 minecraft:smooth_stone
+cmd setblock 4 150 4 create:creative_motor[facing=east]
+cmd setblock 5 150 4 create:shaft[axis=x,waterlogged=false]
+cmd setblock 5 150 8 create:shaft[axis=x,waterlogged=false]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient weapon.mainhand with create:belt_connector
+tick 10
+client camera {"pos":[6.5,150,6.5],"yaw":153.435,"pitch":26.6}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,4]}
+client-step 8 use {"ticks":3}
+tick 10
+client camera {"pos":[6.5,150,6.5],"yaw":26.565,"pitch":26.6}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,8]}
+client-step 8 use {"ticks":3}
+tick 10
+cmd execute if block 5 150 6 create:belt[part=middle,slope=horizontal]
+expect ^Test passed
+cmd setblock 4 151 5 minecraft:chest
+cmd setblock 6 151 7 minecraft:barrel
+cmd setblock 5 151 5 create:andesite_belt_funnel[facing=east,powered=false,shape=pulling,waterlogged=false]
+cmd setblock 5 151 7 create:andesite_belt_funnel[facing=west,powered=false,shape=pulling,waterlogged=false]
+cmd setblock 5 151 4 minecraft:redstone_block
+cmd item replace entity TestClient weapon.mainhand with create:wrench
+tick 5
+client camera {"pos":[7.5,150,5.5],"yaw":90,"pitch":5}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,5]}
+client-step 8 use {"ticks":3}
+cmd execute if block 5 151 5 create:andesite_belt_funnel[shape=pushing,powered=true]
+expect ^Test passed
+cmd item replace block 4 151 5 container.0 with minecraft:iron_ingot 2
+tick 20
+cmd data get block 4 151 5 Items
+expect block data: .*count: 2.*minecraft:iron_ingot
+cmd setblock 5 151 4 minecraft:air
+tick 14
+# Andesite extracts one ingot at a time. Restart with one on the belt and one waiting.
+cmd data get block 5 150 4 Inventory.Items
+expect block data: .*count: 1.*minecraft:iron_ingot
+cmd data get block 4 151 5 Items
+expect block data: .*count: 1.*minecraft:iron_ingot
+cmd data get block 6 151 7 Items
+expect block data: \[\]$
+client assert_model {"pos":[5,150,6]}
+client assert_model {"pos":[5,151,5]}
+client assert_model {"pos":[5,151,7]}
+client camera {"pos":[8.5,150,3.5],"yaw":45,"pitch":10}
+client screenshot {"name":"belt-funnel-transfer","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if block 5 151 5 create:andesite_belt_funnel[shape=pushing,powered=false]
+expect ^Test passed
+tick 115
+cmd data get block 4 151 5 Items
+expect block data: \[\]$
+cmd data get block 6 151 7 Items
+expect block data: .*count: 2.*minecraft:iron_ingot
+client camera {"pos":[8.5,150,7.5],"yaw":90,"pitch":4}
+client assert_result {"pointer":"/target/block_pos","equals":[6,151,7]}
+client-step 8 use {"ticks":3}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_no_render_errors
+stop

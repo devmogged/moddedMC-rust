@@ -160,22 +160,34 @@ fn moss(w: World<'_>, p: Pos) -> bool {
 fn moss_site(w: World<'_>, e: Entity<'_>, at: [f64; 3]) -> Option<Pos> {
     let p = pos(at);
     let eye = [at[0], at[1] + e.eye_height().unwrap_or(0.34), at[2]];
+    find_moss_site(p, |q| {
+        moss(w, q)
+            && w.raycast(eye, center(q), Some(e.id()))
+                .is_some_and(|(b, _)| b == Some(q))
+    })
+}
+
+// EntityDevilsHolePupfish.java:553–560 visits 0, +1, -1, +2, -2, ...
+fn ring_offset(index: i32) -> i32 {
+    if index % 2 == 0 {
+        -index / 2
+    } else {
+        (index + 1) / 2
+    }
+}
+
+fn find_moss_site(p: Pos, mut eligible: impl FnMut(Pos) -> bool) -> Option<Pos> {
     for dy in -9..=1 {
         for r in 0_i32..16 {
-            for dx in -r..=r {
-                for dz in -r..=r {
-                    if dx.abs().max(dz.abs()) != r {
-                        continue;
-                    }
+            for dx in (0..=2 * r).map(ring_offset) {
+                let first = if dx.abs() < r { 2 * r - 1 } else { 0 };
+                for dz in (first..=2 * r).map(ring_offset) {
                     let q = Pos {
                         x: p.x + dx,
                         y: p.y + dy,
                         z: p.z + dz,
                     };
-                    if moss(w, q)
-                        && w.raycast(eye, center(q), Some(e.id()))
-                            .is_some_and(|(b, _)| b == Some(q))
-                    {
+                    if eligible(q) {
                         return Some(q);
                     }
                 }
@@ -599,6 +611,43 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn moss_search_uses_java_ring_order() {
+        let origin = Pos {
+            x: 10,
+            y: 20,
+            z: 30,
+        };
+        let mut visited = Vec::new();
+        let found = find_moss_site(origin, |q| {
+            visited.push(array(q));
+            q.x == 10 && q.y == 11 && q.z != 30
+        });
+        assert_eq!(found.map(array), Some([10, 11, 31]));
+        assert_eq!(visited, vec![[10, 11, 30], [10, 11, 31]]);
+
+        let mut ring = Vec::new();
+        let missing = find_moss_site(origin, |q| {
+            if q.y == 11 && (q.x - 10).abs().max((q.z - 30).abs()) == 1 {
+                ring.push([q.x - 10, q.z - 30]);
+            }
+            false
+        });
+        assert!(missing.is_none());
+        assert_eq!(
+            ring,
+            vec![
+                [0, 1],
+                [0, -1],
+                [1, 0],
+                [1, 1],
+                [1, -1],
+                [-1, 0],
+                [-1, 1],
+                [-1, -1]
+            ]
+        );
+    }
     #[test]
     fn food_duration_reward_and_baby_gate() {
         let mut s = State {
