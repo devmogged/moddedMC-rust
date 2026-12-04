@@ -2276,3 +2276,37 @@ Report and captures: `cache/ca-render-final/evidence/capacitor-gauge-v4/`.
 The subsequent rebase retains the ranged ABI prefix and includes unrelated
 Create Packager/board and Saints Dragons changes; fresh CI is required on
 the rebased branch. The configured client fixture remains open.
+
+Native bioethanol candidate (state budget decision outstanding): the release
+CAFluids registration uses 2500 viscosity, 1600 density, 15-tick updates,
+two levels per step, slope distance six, resistance 100, white tint and no
+source conversion. Both fluids now have their own native source/flow levels
+and retain their existing bucket identities. This adds 16 states, bringing
+the port to 410 against the issue's 400-state cap; do not merge without
+resolving that cap. No engine or ABI changes.
+
+Source base `1c6b03bb1`, content.rs blob
+`0432729b169c0e08dd21d1b34bb4a210cc07d869`; scoped changed-package gate
+passed rustfmt, strict Clippy and 102/102 Additions tests. Fresh dev DLL
+SHA256 `34A3D7F7192C7CEF4A0289F2990DB04081699945BF964AC83A94E73E4E6130B5`
+matches the DLL embedded in the candidate package. Resource files were
+unchanged from the previously validated release package and include both
+bioethanol textures. Candidate Additions SHA256
+`753CE7EA80EEA1D4A8B26DEEEDAB5ED59D09E44E62F6513CB54BE0131167EC75`,
+retained compatible Create `92953EC82E14EA922D62D944D864189C8A68AC15992901847DFB6CD542E5674B`,
+retained server `1E9CFC4A30CD629BA346B56160C322B89FC14274745A76854A6966FB92A71EA3`.
+
+Native `ws4-createaddition-bioethanol-world.txt` passed all assertions:
+dispenser exchange, levels 0/2/4/6, distinct seed oil control through restart
+and drainage, no infinite source conversion. Actual-client
+`createaddition-bioethanol-world.txt` v1 passed 50/50 steps, including
+survival placement/recovery, exact levels, source/flow model IDs, both
+resolved textures, white tint and restart. All three screenshots inspected:
+yellow translucent stepped levels before/after restart and dry floor with
+the recovered golden bucket. Continuous sloped surface parity remains
+#1907; restart changed daylight, so the frames are not a pixel comparison.
+Report `cache/ca-render-final/report-bioethanol-world-v1.json`, run
+`789aef8315bc114e3d951e538c165715/run-000001a242b3a409-fcd175240f1c4d00986e9af9b4200b8d`;
+compact evidence `cache/ca-render-final/evidence/bioethanol-world-v1/`.
+This is candidate gameplay evidence, not full-pack coexistence or release
+acceptance.
