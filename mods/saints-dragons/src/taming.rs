@@ -868,7 +868,8 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
             click.stack.shrink(1);
         }
         crate::audio::eat(click.world, mob, item);
-        let hearty = item == HEARTY_MEAL;
+        let remaining_food = cindervane_remaining_food(item, click.stack.count());
+        let hearty = remaining_food == HEARTY_MEAL;
         if hearty {
             mob.add_effect("minecraft:regeneration", 200, 1, false, true);
         }
@@ -887,7 +888,8 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
             };
             mobs.message(player, message, true);
         } else {
-            let chance = (crate::dragon_config::cindervane_food_chance(item) * 10_000.0) as u64;
+            let chance =
+                (crate::dragon_config::cindervane_food_chance(remaining_food) * 10_000.0) as u64;
             let success = random(1_000_000) < chance && tame(click.world, mob, uuid);
             feed_particles(click.world, mob, success);
         }
@@ -895,6 +897,19 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     }
 
     mount_interact(click, item)
+}
+
+// CindervaneInteractionHandler.java:53-61, 237-256 checks food after shrinking the stack.
+fn cindervane_remaining_food(item: &str, remaining: u32) -> &str {
+    if remaining == 0 { "" } else { item }
+}
+
+#[test]
+fn cindervane_adult_feeding_uses_remaining_food() {
+    for item in [HEARTY_MEAL, "minecraft:chicken"] {
+        assert_eq!(cindervane_remaining_food(item, 0), "");
+        assert_eq!(cindervane_remaining_food(item, 1), item);
+    }
 }
 
 /// DragonSaddleInteractionHelper and each species' mounting handler.
