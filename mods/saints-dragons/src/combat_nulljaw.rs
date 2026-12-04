@@ -48,6 +48,56 @@ struct Brain {
     projectile: Option<i32>,
     next_projectile_scan: u64,
     projectile_track: ProjectileTrack,
+    movement: MovementTrack,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MoveMode {
+    Formation(GroupKey, Phase),
+    Projectile(i32),
+}
+
+#[derive(Default)]
+struct MovementTrack {
+    mode: Option<MoveMode>,
+    waypoint: Option<Point>,
+    refresh_at: u64,
+}
+
+impl MovementTrack {
+    fn select(
+        &mut self,
+        now: u64,
+        mode: MoveMode,
+        candidate: Point,
+        visible_projectile: bool,
+        path_finished: bool,
+    ) -> Point {
+        let (interval, threshold) = match mode {
+            MoveMode::Formation(_, phase) => (
+                match phase {
+                    Phase::Orbit => 8,
+                    Phase::Stage | Phase::Egress => 5,
+                    Phase::Dive => 2,
+                },
+                16.0,
+            ),
+            MoveMode::Projectile(_) => (5, 9.0),
+        };
+        if self.mode != Some(mode)
+            || visible_projectile
+            || path_finished
+            || now >= self.refresh_at
+            || self
+                .waypoint
+                .is_none_or(|last| distance2(last, candidate) >= threshold)
+        {
+            self.mode = Some(mode);
+            self.waypoint = Some(candidate);
+            self.refresh_at = now + interval;
+        }
+        self.waypoint.unwrap_or(candidate)
+    }
 }
 
 #[derive(Default)]
@@ -85,6 +135,11 @@ struct Bite {
 }
 
 impl Brain {
+    fn clear_projectile(&mut self) {
+        self.projectile = None;
+        self.projectile_track = ProjectileTrack::default();
+    }
+
     fn binder_blocked(&self, now: u64) -> bool {
         self.bite.is_some() || self.teleport_ready.saturating_sub(now) > TELEPORT_COOLDOWN
     }
@@ -956,13 +1011,19 @@ fn intercept_time(relative: Point, velocity: Point, speed: f64) -> f64 {
 
 fn projectile(world: World<'_>, mob: Entity<'_>, at: Point, now: u64) -> Option<i32> {
     let (entities, mobs) = (ENTITIES.get()?, MOBS.get()?);
-    let owner = mobs.by_uuid(world, &taming::owner(mob)?)?;
-    let (owner_at, owner_body) = entities.with_entity(world, owner, |e| {
-        (e.flags() & ENTITY_ALIVE != 0).then_some((e.view()?.position, e.body()?))
-    })??;
-    if distance2(at, owner_at) > 48.0 * 48.0 {
+    let owner = taming::owner(mob).and_then(|uuid| mobs.by_uuid(world, &uuid));
+    let Some((owner, owner_at, owner_body)) = owner.and_then(|id| {
+        entities
+            .with_entity(world, id, |e| {
+                let position = e.view()?.position;
+                (e.flags() & ENTITY_ALIVE != 0 && distance2(at, position) <= 48.0 * 48.0)
+                    .then_some((id, position, e.body()?))
+            })
+            .flatten()
+    }) else {
+        brain(mob.id(), |b| b.clear_projectile());
         return None;
-    }
+    };
     let previous = brain(mob.id(), |b| b.projectile);
     let valid = |id| {
         entities
@@ -983,7 +1044,7 @@ fn projectile(world: World<'_>, mob: Entity<'_>, at: Point, now: u64) -> Option<
         return Some(id);
     }
     if !brain(mob.id(), |b| {
-        b.projectile = None;
+        b.clear_projectile();
         if now < b.next_projectile_scan {
             return false;
         }
@@ -1046,13 +1107,42 @@ fn sound(world: World<'_>, mob: Entity<'_>, original: &str, fallback: &str) {
     crate::audio::moving(world, mob, sound, 1.0, 1.0);
 }
 
+fn combat_waypoint(
+    mob: Entity<'_>,
+    mode: MoveMode,
+    candidate: Point,
+    now: u64,
+    sight: bool,
+    at: Point,
+) -> Point {
+    let (previous, waypoint) = brain(mob.id(), |b| (b.movement.mode, b.movement.waypoint));
+    let same_run = match (previous, mode) {
+        (Some(MoveMode::Formation(old, _)), MoveMode::Formation(new, _)) => old == new,
+        (Some(MoveMode::Projectile(old)), MoveMode::Projectile(new)) => old == new,
+        _ => false,
+    };
+    if !same_run {
+        crate::flight_route::forget(mob.id());
+    }
+    let finished = waypoint.is_some_and(|point| {
+        distance2(at, point) <= 1.0 || crate::flight_route::exhausted(mob.id(), point)
+    });
+    brain(mob.id(), |b| {
+        b.movement.select(now, mode, candidate, sight, finished)
+    })
+}
+
 /// Follow the shared asynchronous flight route for strict-air combat intents.
 fn fly(world: World<'_>, mob: Entity<'_>, at: Point, waypoint: Point, speed: f64) {
     let Some(body) = mob.body() else { return };
     let waypoint = crate::flight_route::waypoint(world, mob, at, waypoint, false);
     let delta = flight::offset(waypoint, at);
     let length = flight::length_squared(delta).sqrt();
-    let mut motion = scale(delta, speed / length.max(speed));
+    let mut motion = if speed > 0.0 {
+        scale(delta, speed / length.max(speed))
+    } else {
+        [0.0; 3]
+    };
     if !crate::flight_route::motion_clear(world, mob, body, at, motion) {
         crate::flight_route::blocked(mob.id());
         motion = [0.0; 3];
@@ -1210,6 +1300,9 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     let now = tick_count();
     let can = eligible(mob);
+    if !can {
+        brain(mob.id(), |b| b.clear_projectile());
+    }
     let bullet = if can
         && matches!(
             phase,
@@ -1236,6 +1329,7 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         goal_phase::START => {
             ai.stop(mob);
             crate::flight_route::forget(mob.id());
+            brain(mob.id(), |b| b.movement = MovementTrack::default());
             mobs.set_no_gravity(mob, true);
             false
         }
@@ -1243,7 +1337,8 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             state(|s| leave(s, mob.id()));
             crate::flight_route::forget(mob.id());
             brain(mob.id(), |b| {
-                b.projectile_track = ProjectileTrack::default()
+                b.projectile_track = ProjectileTrack::default();
+                b.movement = MovementTrack::default();
             });
             ai.stop(mob);
             false
@@ -1263,8 +1358,8 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         crate::flight_route::forget(mob.id());
                         entities.with_entity(world, id, |e| e.discard());
                         brain(mob.id(), |b| {
-                            b.projectile = None;
-                            b.projectile_track = ProjectileTrack::default();
+                            b.clear_projectile();
+                            b.movement = MovementTrack::default();
                             b.eat_until = now + 22;
                         });
                         crate::audio::nulljaw_eat(world, mob);
@@ -1285,13 +1380,15 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             speed.max(0.1),
                         )
                         .clamp(1.5, 10.0);
-                        fly(
-                            world,
+                        let waypoint = combat_waypoint(
                             mob,
-                            view.position,
+                            MoveMode::Projectile(id),
                             flight::add(center, scale(velocity, time)),
-                            speed,
+                            now,
+                            visible(world, own_center, center),
+                            view.position,
                         );
+                        fly(world, mob, view.position, waypoint, speed);
                     }
                 }
                 return false;
@@ -1349,6 +1446,14 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let flight_speed = mob
                 .attribute_value("minecraft:flying_speed")
                 .unwrap_or(FLIGHT);
+            let waypoint = combat_waypoint(
+                mob,
+                MoveMode::Formation(key, mode),
+                waypoint,
+                now,
+                false,
+                view.position,
+            );
             fly(
                 world,
                 mob,
@@ -1366,6 +1471,29 @@ pub fn combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tactical_waypoint_refresh_distinguishes_formation_and_interception() {
+        let mut movement = MovementTrack::default();
+        let key = ([1; 16], [2; 16]);
+        let orbit = MoveMode::Formation(key, Phase::Orbit);
+        let a = [0.0; 3];
+        let b = [1.0, 0.0, 0.0];
+        assert_eq!(movement.select(100, orbit, a, false, false), a);
+        assert_eq!(movement.select(107, orbit, b, false, false), a);
+        assert_eq!(movement.select(108, orbit, b, false, false), b);
+        let dive = MoveMode::Formation(key, Phase::Dive);
+        assert_eq!(movement.select(109, dive, a, false, false), a);
+        assert_eq!(movement.select(110, dive, b, false, false), a);
+        assert_eq!(movement.select(111, dive, b, false, false), b);
+        let bullet = MoveMode::Projectile(7);
+        assert_eq!(movement.select(112, bullet, a, false, false), a);
+        assert_eq!(movement.select(113, bullet, b, false, false), a);
+        assert_eq!(movement.select(114, bullet, b, true, false), b);
+        assert_eq!(movement.select(115, bullet, a, false, true), a);
+        let far = [3.0, 0.0, 0.0];
+        assert_eq!(movement.select(116, bullet, far, false, false), far);
+    }
+
     #[test]
     fn binder_rejects_active_bite_but_not_its_cooldown() {
         let mut b = Brain::default();
