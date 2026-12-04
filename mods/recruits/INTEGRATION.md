@@ -312,7 +312,8 @@ Do not report any tests run until their actual output is inspected.
   ticks relative to each goal start, with an immediate first path request
   (`RecruitFollowOwnerGoal.java:59–61,71–76`). Protect movement starts outside a
   ten-block radius of the owner and retries navigation at speed 1.15 until
-  within that radius (`RecruitProtectEntityGoal.java:36–41,55–63`), retaining
+  within that radius, with an immediate first path request and ten-tick
+  retries relative to goal start (`RecruitProtectEntityGoal.java:36–41,55–63`), retaining
   the deterministic formation destination approximation. Mounted ranges and
   arbitrary protected entities remain unsupported. `RecruitWanderGoal` records its current
   origin on start, uses a 20-block land restriction and chooses new destinations every 200–249
