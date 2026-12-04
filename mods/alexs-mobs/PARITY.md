@@ -278,7 +278,7 @@ Stink Bottle: successful residue placement now plays the frogspawn placement sou
 
 Rain frog: stopping the burrow goal replaces any existing burrow cooldown with the release's fresh 120–1319 tick delay, rather than retaining a longer delay from prior disturbance or feeding (EntityRainFrog.java:187–189,307,337–341,459–463). Regression coverage checks replacement, goal-state cleanup and countdown expiry; live verification remains pending.
 
-Jerboa seed gifts: item particles sample the upper half of the registered body instead of clustering at its feet; the Fleet-Footed award uses the release's inclusive 24-bit float roll (EntityJerboa.java:232–245). Regression coverage checks the particle bounds and adjacent probability thresholds. Particle count sampling, carrier scaling, exact sound pitch and live verification remain approximate or pending.
+Jerboa seed gifts: item particles sample the upper half of the registered body instead of clustering at its feet; the particle loop resamples its 6–8 limit on every condition check, and the Fleet-Footed award uses the release's inclusive 24-bit float roll (EntityJerboa.java:232–245). Regression coverage checks the particle bounds, changing loop limits and adjacent probability thresholds. Carrier scaling, exact particle velocity and sound pitch, and live verification remain approximate or pending.
 
 Jerboa avoidance: the four released AvoidEntityGoal registrations (EntityJerboa.java:92–99) now require native attackability and line of sight before selecting a threat. The source's visibility-scaled range, inflated search box, stored escape path and random position scoring remain approximations; custom hopping, original models and audio remain pending. Natural spawning uses the engine's OnGround floor check. Regression coverage checks the required targeting flags; runtime verification remains pending.
 
@@ -306,6 +306,10 @@ Cave centipede light avoidance: shelter search selects the first of up to ten sa
 
 Blobfish bottom swimming: the selected column's upward scan retains its endpoint even when it reaches a non-water block, leaving reachability to navigation as in AnimalAISwimBottom.java:25–37. Regression coverage checks shallow columns, the rise limit and the Y=1 descent boundary. Native path scoring and live verification remain pending.
 
+Comb jelly: new swimming destinations require source water at both the sampled block and the block above (EntityCombJelly.java:165–169). Flowing water remains valid for the separate water-contact and spawn checks. Regression coverage checks both levels of the column and unavailable fluid data. Exact submerged fluid height, raycast hit position, horizontal collision and live verification remain approximate or pending.
+
 Catfish lantern fascination: each horizontal search ring visits offsets in the release's alternating positive/negative order, choosing the first visible tagged block (EntityCatfish.java:677–701). Regression coverage checks ring order and competing destinations. Native raycast and carrier navigation remain approximate; live verification is pending.
 
 Cosmic cod: restarting the follow-leader goal resets the path recalculation delay and immediately selects the current leader position (CosmicCodAIFollowLeader.java:51–63). Regression coverage checks replacement of a stale target and the subsequent ten-callback refresh interval. Native selector cadence, flight steering and live verification remain approximate or pending.
+
+Devil's hole pupfish moss feeding: search rings now follow the release's alternating positive/negative offset order, preserving the bottom-to-top search and selecting the first visible tagged block (EntityDevilsHolePupfish.java:547–562). Regression coverage checks competing destinations and the first complete ring. Native raycast and carrier navigation remain approximate; live verification is pending.

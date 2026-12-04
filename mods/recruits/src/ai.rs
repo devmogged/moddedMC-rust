@@ -667,6 +667,27 @@ fn retained_target_visible(now: u64, id: i32, visible: impl FnOnce() -> bool) ->
     !(now % 10 + id.rem_euclid(10) as u64).is_multiple_of(10) || visible()
 }
 
+// AbstractRecruitEntity.java:238-239 clears dead or removed targets every tick,
+// independently of the area scan schedule.
+fn validate_retained_target(
+    target: Option<i32>,
+    allowed: impl FnOnce(i32) -> bool,
+    clear: impl FnOnce(),
+) -> Option<i32> {
+    let id = target?;
+    if allowed(id) {
+        Some(id)
+    } else {
+        clear();
+        None
+    }
+}
+
+// AbstractRecruitEntity.java:134-139,234-235,267-273 staggers idle scans.
+fn idle_target_scan_due(now: u64, id: i32) -> bool {
+    (now % 20 + id.rem_euclid(20) as u64).is_multiple_of(20)
+}
+
 // AbstractRecruitEntity.java:205–224 heals injured recruits every server tick,
 // including before hiring, as long as hunger is at least 70.
 fn passive_heal_amount(hunger: u8, health: f32, maximum: f32) -> f32 {
@@ -743,7 +764,13 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 }
                 return false;
             }
-            let existing = ai.target(mob).filter(|id| can_attack(state, world, *id));
+            let existing = validate_retained_target(
+                ai.target(mob),
+                |id| can_attack(state, world, id),
+                || {
+                    let _ = ai.set_target(world, mob, None);
+                },
+            );
             if let Some(target) = existing {
                 let center = mob.view().map(|v| v.position);
                 let enemy = ENTITIES.get().and_then(|entities| {
@@ -764,7 +791,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             }
             // Mob goal selector already ticks each frame: avoid a 36^3 entity
             // scan every tick across large armies; fast retaliation handled above.
-            if tick_count().is_multiple_of(20) {
+            if idle_target_scan_due(tick_count(), mob.id()) {
                 let next = target_candidate(world, mob, state);
                 if next != ai.target(mob) {
                     let _ = ai.set_target(world, mob, next);
@@ -1026,6 +1053,20 @@ fn ranged_move_attack_allowed(state: &Recruit, position: [f64; 3], distance: f64
     }
 }
 
+// RecruitRangedBowAttackGoal.java:180–188 leaves navigation to the follow
+// goal when the owner is farther than ten blocks.
+fn bowman_follow_destination(
+    state: &Recruit,
+    position: [f64; 3],
+    owner: Option<[f64; 3]>,
+) -> Option<[f64; 3]> {
+    owner.filter(|owner| {
+        state.class == Class::Bowman
+            && state.order == Order::Follow
+            && distance_squared(position, *owner) > 100.
+    })
+}
+
 // RecruitRangedBowAttackGoal.java:109–113,180–202; BowmanEntity.java:249–258.
 fn bowman_retreat(
     state: &Recruit,
@@ -1097,6 +1138,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     if phase == goal_phase::STOP {
         clear_ranged_charge(mob.id());
         clear_melee_pathing(mob.id());
+        clear_follow_retry(mob.id());
         ai.stop(mob);
         return false;
     }
@@ -1166,7 +1208,11 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     } else {
                         None
                     };
-                    if let Some(destination) = bowman_retreat(state, pos, enemy, owner) {
+                    if let Some(destination) = bowman_follow_destination(state, pos, owner) {
+                        if follow_retry_due(mob.id(), tick_count(), false) {
+                            let _ = ai.walk_to(mob, destination, 1.05);
+                        }
+                    } else if let Some(destination) = bowman_retreat(state, pos, enemy, owner) {
                         let _ = ai.walk_to(mob, destination, 1.1);
                     } else if distance * distance >= crate::ranged::FAR_SQUARED
                         && state.order != Order::HoldHere
@@ -1644,6 +1690,23 @@ mod tests {
     }
 
     #[test]
+    fn bowmen_keep_following_distant_owners_while_shooting() {
+        let position = [0., 64., 0.];
+        let mut bowman = Recruit::new(Class::Bowman, position);
+        bowman.order = Order::Follow;
+        let distant = [10.01, 64., 0.];
+        let destination = bowman_follow_destination(&bowman, position, Some(distant)).unwrap();
+        assert!(distance_squared(destination, distant) < 1e-10);
+        assert!(bowman_follow_destination(&bowman, position, Some([10., 64., 0.])).is_none());
+        assert!(bowman_follow_destination(&bowman, position, None).is_none());
+        bowman.order = Order::Wander;
+        assert!(bowman_follow_destination(&bowman, position, Some(distant)).is_none());
+        let mut crossbowman = Recruit::new(Class::Crossbowman, position);
+        crossbowman.order = Order::Follow;
+        assert!(bowman_follow_destination(&crossbowman, position, Some(distant)).is_none());
+    }
+
+    #[test]
     fn bowmen_retreat_from_close_targets_only_when_free_to_move() {
         let mut bowman = Recruit::new(Class::Bowman, [0., 64., 0.]);
         let position = [0., 64., 0.];
@@ -1820,6 +1883,42 @@ mod tests {
             FOLLOW_START_SQUARED
         );
         assert!(distance_squared([0., 64., 0.], [2.5, 64., 0.]) < FOLLOW_STOP_SQUARED);
+    }
+
+    #[test]
+    fn idle_target_scans_are_staggered_across_recruits() {
+        for now in 0..60 {
+            let due = (0..60).filter(|&id| idle_target_scan_due(now, id)).count();
+            assert_eq!(due, 3);
+        }
+        for id in [-1, 0, 3, 19, 20, 59] {
+            let due: Vec<_> = (0..60)
+                .filter(|&now| idle_target_scan_due(now, id))
+                .collect();
+            assert_eq!(due.len(), 3);
+            assert_eq!((due[0] as i32 + id).rem_euclid(20), 0);
+            assert!(due.windows(2).all(|pair| pair[1] - pair[0] == 20));
+        }
+    }
+
+    #[test]
+    fn invalid_retained_targets_clear_without_waiting_for_area_scan() {
+        let mut cleared = 0;
+        assert_eq!(
+            validate_retained_target(Some(42), |id| id == 42, || cleared += 1),
+            Some(42)
+        );
+        assert_eq!(cleared, 0);
+        assert_eq!(
+            validate_retained_target(Some(42), |_| false, || cleared += 1),
+            None
+        );
+        assert_eq!(cleared, 1);
+        assert_eq!(
+            validate_retained_target(None, |_| panic!("no target to check"), || cleared += 1),
+            None
+        );
+        assert_eq!(cleared, 1);
     }
 
     #[test]

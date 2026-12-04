@@ -1153,14 +1153,16 @@ fn stegonaut_juvenile_mount_click_is_handled_only_for_owner() {
 /// DragonSaddleInteractionHelper.handle: attach equipment on an owned adult.
 /// Cargo and slot removal require the rider inventory action and entity-backed menu.
 fn attach_equipment(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
-    if !click.main_hand || !matches!(item, SADDLE | CHEST) {
+    if !click.main_hand {
         return None;
     }
     let (mob, player, mobs) = (click.mob?, click.player?, MOBS.get()?);
+    let kind = mobs.kind(mob)?;
     if !matches!(
-        mobs.kind(mob)?,
+        kind,
         crate::CINDERVANE | "saintsdragons:atroxiia" | "saintsdragons:stegonaut"
-    ) || crate::eggs::is_juvenile(mob)
+    ) || (!matches!(item, SADDLE | CHEST) && kind != "saintsdragons:atroxiia")
+        || crate::eggs::is_juvenile(mob)
     {
         return None;
     }
@@ -1196,6 +1198,15 @@ fn attach_equipment(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
             state.chest = true;
             "minecraft:entity.donkey.chest"
         }
+        _ if atroxiia_requires_saddle(kind, click.sneaking, state.saddle) => {
+            let name = crate::binders::saved_name(mob).unwrap_or_else(|| "Atroxiia".to_owned());
+            mobs.message(
+                player,
+                &format!("{name} won't let you ride without a saddle."),
+                true,
+            );
+            return Some(UseResult::Success);
+        }
         _ => return None,
     };
     if !mobs.set_state(mob, &state.encode()) {
@@ -1208,6 +1219,21 @@ fn attach_equipment(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         effects.play_sound(click.world, view.position, sound, SOUND_NEUTRAL, 1.0, 1.0);
     }
     Some(UseResult::Success)
+}
+
+// AtroxiiaInteractionHandler.java:193-215 calls the saddle helper before feeding;
+// DragonSaddleInteractionHelper.java:51-54 handles every standing unsaddled click.
+fn atroxiia_requires_saddle(kind: &str, sneaking: bool, saddled: bool) -> bool {
+    kind == "saintsdragons:atroxiia" && !sneaking && !saddled
+}
+
+#[test]
+fn unsaddled_atroxiia_refuses_standing_owner_clicks_before_feeding() {
+    let kind = "saintsdragons:atroxiia";
+    assert!(atroxiia_requires_saddle(kind, false, false));
+    assert!(!atroxiia_requires_saddle(kind, true, false));
+    assert!(!atroxiia_requires_saddle(kind, false, true));
+    assert!(!atroxiia_requires_saddle(crate::CINDERVANE, false, false));
 }
 
 /// A successful taming feed: Nulljaw retains its initial follow command;

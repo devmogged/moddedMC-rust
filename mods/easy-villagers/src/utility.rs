@@ -1718,9 +1718,9 @@ impl Machine {
             let after_baby = previous
                 .saturating_add(baby_ticks.saturating_mul(speed))
                 .min(0);
-            after_baby.saturating_add(elapsed - baby_ticks).min(21)
+            after_baby.saturating_add(elapsed - baby_ticks)
         } else {
-            previous.saturating_add(elapsed).min(21)
+            previous.saturating_add(elapsed)
         };
         if next != previous {
             changed |= set_age(villager, next);
@@ -1728,7 +1728,18 @@ impl Machine {
         if next <= 20 {
             return changed;
         }
-        let Ok(item) = capsule::encode_item(villager) else {
+        // The Java incubator tries to export every ready tick. If output is
+        // available, use the age at the first opportunity in this interval.
+        let ready_age = if previous > 20 {
+            previous.saturating_add(1)
+        } else {
+            21
+        };
+        let mut ready = villager.clone();
+        if !set_age(&mut ready, ready_age) {
+            return changed;
+        }
+        let Ok(item) = capsule::encode_item(&ready) else {
             return changed;
         };
         if insert(&mut self.output, &item, 1) == 1 {
@@ -1866,7 +1877,7 @@ impl Machine {
             return;
         };
         if crate::station::workstation_profession(workstation) != Some(profession.as_str())
-            || now < self.progress
+            || now <= self.progress
         {
             return;
         }
@@ -1877,8 +1888,8 @@ impl Machine {
         if trade.restock() {
             self.villagers[0] = Some(trade.villager);
         }
-        // Pinned 1.1.49 defaults: 1,200–3,600 ticks between restocks.
-        // Persist the next deadline so reloading cannot force early restocks.
+        // TraderTileentityBase.java:152 uses a strict elapsed-time comparison.
+        // Persist the deadline so reloading cannot force early restocks.
         let settings = crate::config::get();
         let cooldown = crate::config::restock_delay(
             scramble(now as u64 ^ 0xEBAB_A2D5),
@@ -3133,6 +3144,23 @@ mod tests {
     }
 
     #[test]
+    fn incubator_ages_blocked_adults_and_exports_at_first_available_tick() {
+        let mut machine = saved(Kind::Incubator);
+        assert!(set_age(machine.villagers[0].as_mut().unwrap(), 20));
+        machine.output = std::array::from_fn(|_| make_stack("minecraft:stone", 64));
+        assert!(machine.incubate(20));
+        assert_eq!(age(machine.villagers[0].as_deref().unwrap()), Some(40));
+        machine = Machine::read(Kind::Incubator, &machine.write(POS).unwrap()).unwrap();
+        assert!(machine.incubate(20));
+        assert_eq!(age(machine.villagers[0].as_deref().unwrap()), Some(60));
+        machine.output[0] = None;
+        assert!(machine.incubate(20));
+        assert!(machine.villagers[0].is_none());
+        let adult = capsule::decode_item(machine.output[0].as_deref().unwrap()).unwrap();
+        assert_eq!(age(&adult), Some(61));
+    }
+
+    #[test]
     fn converter_accepts_weakness_components_and_consumes_two_distinct_items() {
         let weakness = |id: &str, count: i32| {
             fastnbt::to_bytes(&Compound::from([
@@ -3425,6 +3453,36 @@ mod tests {
         assert_eq!(
             stack_id(farmer.output[1].as_deref().unwrap()).as_deref(),
             Some("minecraft:stone")
+        );
+    }
+
+    #[test]
+    fn manual_trader_restocks_only_after_the_saved_deadline() {
+        let mut trader = Machine::empty(Kind::Trader);
+        trader.villagers[0] = Some(offered_villager());
+        trader.workstation = Some("minecraft:lectern".into());
+        trader.progress = 1200;
+        let payment = make_stack("minecraft:emerald", 8).unwrap();
+        assert_eq!(trader.receive(&payment, 64), 8);
+        assert_eq!(
+            trader
+                .trade_once_with_limits(|_| Some(64), None)
+                .unwrap()
+                .uses,
+            1
+        );
+        let mut trader = Machine::read(Kind::Trader, &trader.write(POS).unwrap()).unwrap();
+        let before = trader.write(POS).unwrap();
+        assert!(!trader.tick(POS, 1200, None, &TestHarvest, |_| false));
+        assert_same_nbt(&before, &trader.write(POS).unwrap());
+        assert!(trader.tick(POS, 1220, None, &TestHarvest, |_| false));
+        assert!(trader.progress > 1220);
+        assert_eq!(
+            trader
+                .trade_once_with_limits(|_| Some(64), None)
+                .unwrap()
+                .uses,
+            1
         );
     }
 

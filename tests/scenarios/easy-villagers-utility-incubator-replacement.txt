@@ -86,7 +86,7 @@ cmd clear alice easy_villagers:villager 0
 await 3 No items were found
 wait 8
 cmd data get block 1026 101 1025 EasyVillagersUtility.Villagers[0]
-await 5 3b, 0b, 3b, 65b, 103b, 101b, 0b, 0b, 0b, 21b
+await 5 3b, 0b, 3b, 65b, 103b, 101b, 0b, 0b, (?:-?[1-9][0-9]*b, -?[0-9]+b|0b, (?:2[1-9]|[3-9][0-9]|1[0-9]{2}|-[0-9]+)b)
 cmd data get block 1026 101 1025 EasyVillagersUtility.Output
 await 5 \[\[B; 10b[^\]]+\], \[B; 10b[^\]]+\], \[B; 10b[^\]]+\], \[B; 10b[^\]]+\]\]$
 cmd data get block 1026 101 1025 EasyVillagersUtility.Input

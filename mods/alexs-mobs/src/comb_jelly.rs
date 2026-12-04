@@ -28,6 +28,12 @@ fn two_water(world: World<'_>, p: Pos) -> bool {
     water(world, p) && water(world, Pos { y: p.y + 1, ..p })
 }
 
+// EntityCombJelly.java:165-169 compares the fluid type to Fluids.WATER.
+fn source_water_column(p: Pos, fluid_id: impl Fn(Pos) -> Option<String>) -> bool {
+    fluid_id(p).as_deref() == Some("minecraft:water")
+        && fluid_id(Pos { y: p.y + 1, ..p }).as_deref() == Some("minecraft:water")
+}
+
 // Java 1.20.1 DimensionType.timeOfDay uses a cosine-smoothed fraction.
 fn time_of_day(ticks: i64) -> f64 {
     let fraction = (ticks.rem_euclid(24000) as f64 / 24000. - 0.25).rem_euclid(1.);
@@ -408,7 +414,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                 y: p.y + super::random(6) as i32 - 3,
                 z: p.z + super::random(10) as i32 - 5,
             };
-            if two_water(world, q) {
+            if source_water_column(q, |pos| world.fluid_id(pos)) {
                 s.target = Some(center(q));
             }
         }
@@ -507,6 +513,38 @@ mod tests {
         assert!(spawn_allowed(4, time_of_day(18000)));
         assert!(!spawn_allowed(0, time_of_day(6000)));
         assert_eq!(time_of_day(-6000), time_of_day(18000));
+    }
+
+    #[test]
+    fn swim_destination_requires_two_source_water_blocks() {
+        let p = Pos { x: 3, y: 20, z: -4 };
+        for (base, above, expected) in [
+            (Some("minecraft:water"), Some("minecraft:water"), true),
+            (
+                Some("minecraft:flowing_water"),
+                Some("minecraft:water"),
+                false,
+            ),
+            (
+                Some("minecraft:water"),
+                Some("minecraft:flowing_water"),
+                false,
+            ),
+            (Some("minecraft:water"), None, false),
+            (Some("minecraft:water"), Some("minecraft:empty"), false),
+        ] {
+            assert_eq!(
+                source_water_column(p, |q| {
+                    assert_eq!((q.x, q.z), (p.x, p.z));
+                    match q.y - p.y {
+                        0 => base.map(str::to_owned),
+                        1 => above.map(str::to_owned),
+                        _ => panic!("unexpected column height"),
+                    }
+                }),
+                expected
+            );
+        }
     }
 
     #[test]
