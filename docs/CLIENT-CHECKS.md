@@ -1041,6 +1041,13 @@ not establish the graphical presentation.
 occasional little zaps during sustained power; compare volume and the released
 audio assets. The bot verified both event packets and restart; audible playback
 and continuous client ambience remain pending.
+The [discharge client scenario](../tests/client/createaddition-tesla-discharge.txt)
+passes 79/79 steps with the fresh-placement lifecycle fix: both 1000 FE
+pulses, protected and exposed mob health, restart, both loud zaps and the
+little zap, powered/off model identities and zero render diagnostics. All
+three screenshots inspected; the body and powered head remain dark and the
+outline is oversized (#1472/#1370). Sound-event receipt establishes client
+delivery, but exact audible volume and visual parity remain open.
 
 **[review]** Tesla and electrum amulet item FE: charge Refined Storage wireless grid and
 monitor stacks, observe their energy tooltips and the Tesla powered animation,
