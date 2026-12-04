@@ -48,6 +48,9 @@ coordinator owns packaging and live scenario execution.
   populates the singular tag. The local importer declares that tag empty.
   Horse armor uses the corresponding vanilla iron and diamond carriers,
   matching the materials used by the release.
+  Hilts and poles retain their stick models but use a neutral paper carrier
+  so they do not inherit vanilla stick cooking fuel; both are plain
+  ingredients in the release (ModItems.java:233-234).
 - Vanilla carriers provide the baseline shield/armor/weapon behavior and
   visuals. Heavy shields refresh Slowness I in a player's held slots according
   to the source weight threshold; equipped jousting pieces refresh Slowness II.
