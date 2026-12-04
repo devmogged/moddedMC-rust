@@ -51,6 +51,14 @@ impl State {
     fn harass(&mut self, amount: u16) {
         self.harassment = self.harassment.saturating_add(amount);
     }
+    fn flee_tick(&mut self, key: u64, threat: Option<[f64; 3]>) {
+        self.harass(if key == PANIC { 10 } else { 4 });
+        if key == AVOID
+            && let Some(at) = threat
+        {
+            self.spray_at = Some(at);
+        }
+    }
     fn advance(&mut self, adult: bool, cooldown_roll: u64, duration_roll: u64) -> bool {
         let mut sound = false;
         if self.remaining > 0 {
@@ -394,9 +402,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             let dest = flee_destination(v.position, at);
             s.threat = (id >= 0).then_some(id);
             s.fleeing = Some(dest);
-            if id >= 0 {
-                s.spray_at = Some(at);
-            }
             if key == PANIC {
                 s.panic_stamp = stamp;
             }
@@ -419,10 +424,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     if key == AVOID {
                         ai.walk_to(mob, dest, speed);
                     }
-                    s.harass(if key == PANIC { 10 } else { 4 });
-                    if let Some(at) = at {
-                        s.spray_at = Some(at);
-                    }
+                    s.flee_tick(key, at);
                     s.save(mob);
                 }
             }
@@ -544,6 +546,21 @@ mod tests {
         assert!((avoid_speed(Some(7.)) - 1.3).abs() < 1e-9);
         assert!((avoid_speed(Some(9.)) - 1.3).abs() < 1e-9);
         assert!((avoid_speed(None) - 1.3).abs() < 1e-9);
+    }
+    #[test]
+    fn only_active_avoidance_updates_the_spray_target() {
+        // EntitySkunk.java:74–79, 94–100, 173–176.
+        let mut s = State {
+            spray_at: Some([1., 0., 0.]),
+            ..Default::default()
+        };
+        s.flee_tick(PANIC, Some([2., 0., 0.]));
+        assert_eq!(s.spray_at, Some([1., 0., 0.]));
+        assert_eq!(s.harassment, 10);
+        s.flee_tick(AVOID, Some([3., 0., 0.]));
+        s.flee_tick(AVOID, None);
+        assert_eq!(s.spray_at, Some([3., 0., 0.]));
+        assert_eq!(s.harassment, 18);
     }
     #[test]
     fn release_food_fears_and_empty_loot() {

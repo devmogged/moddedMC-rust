@@ -494,6 +494,35 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn backslot_compatibility_preserves_source_slot_membership() {
+        let back: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/backslot/tags/item/backslot_items.json"
+        ))
+        .unwrap();
+        let belt: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/backslot/tags/item/beltslot_items.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            back,
+            serde_json::json!({
+                "replace": false,
+                "values": [
+                    "musketmod:musket",
+                    "musketmod:musket_with_bayonet",
+                    "musketmod:musket_with_scope",
+                    "musketmod:blunderbuss"
+                ]
+            })
+        );
+        assert_eq!(
+            belt,
+            serde_json::json!({"replace": false, "values": ["musketmod:pistol"]})
+        );
+    }
+
+    #[test]
     fn weapon_catalog_preserves_upstream_durability_and_damage() {
         assert_eq!(
             GUNS.iter().find(|v| v.0 == "musket").map(|v| (v.2, v.3)),

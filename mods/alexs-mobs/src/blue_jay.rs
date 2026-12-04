@@ -140,6 +140,10 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
 fn living(e: Entity<'_>) -> bool {
     e.flags() & entities::ENTITY_ALIVE != 0
 }
+// EntityBlueJay.java:735-748 bypasses the random gate every tenth world tick.
+fn scatter_scan_due(game_time: Option<i64>, chance_passed: bool) -> bool {
+    chance_passed || game_time.is_some_and(|time| time % 10 == 0)
+}
 fn target(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3], f64)> {
     let id = mob_ai::require().ok()?.target(mob)?;
     entities::require()
@@ -702,7 +706,11 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         SCATTER => {
             if phase == goal_phase::CAN_START {
-                if enemy.is_some() || mob.vehicle().is_some() || s.trust() || random(8) != 0 {
+                if enemy.is_some()
+                    || mob.vehicle().is_some()
+                    || s.trust()
+                    || !scatter_scan_due(world.game_time(), random(8) == 0)
+                {
                     return false;
                 }
                 s.scare = items::nearest(world, mob, 4., |e| {
@@ -872,6 +880,14 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn scatter_scans_every_tenth_world_tick_even_when_chance_fails() {
+        for time in 0..30 {
+            assert_eq!(scatter_scan_due(Some(time), false), time % 10 == 0);
+            assert!(scatter_scan_due(Some(time), true));
+        }
+        assert!(!scatter_scan_due(None, false));
+    }
     #[test]
     fn flight_controller_accelerates_and_brakes_at_body_size() {
         let velocity = flight_motion([0.; 3], [0.; 3], [3., 4., 0.], 1.6, 0.53);

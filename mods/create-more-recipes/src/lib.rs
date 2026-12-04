@@ -10,6 +10,7 @@ mod cooler_visuals;
 mod custom_fan;
 pub mod smithing_press;
 mod smithing_runtime;
+mod spout_visuals;
 
 use std::{
     collections::{HashMap, hash_map::RandomState},
@@ -90,6 +91,7 @@ impl Mod for CreateMoreRecipes {
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
         let _ = CONTENT.set(content);
         cooler_visuals::require(content)?;
+        spout_visuals::require()?;
         let _ = ITEMS.set(items::require()?);
         let _ = RESOURCES.set(resources::require()?);
         let _ = STACKS.set(stacks::require()?);
@@ -309,6 +311,7 @@ struct WorldEntries {
     coolers: HashMap<Pos, CoolerEntry>,
     spouts: HashMap<Pos, BlockSpoutEntry>,
     visuals: HashMap<Pos, cooler_visuals::Visual>,
+    spout_visuals: HashMap<Pos, spout_visuals::Visual>,
 }
 
 #[derive(Default)]
@@ -537,6 +540,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     cooler_visuals::tick(world, time, &entries.coolers, &mut entries.visuals);
     cooler_effects::tick(world, time, &entries.coolers);
     if entries.spouts.is_empty() {
+        spout_visuals::tick(world, &entries.spouts, &mut entries.spout_visuals);
         return;
     }
     let (Some(&resources), Some(&content), Some(&tags), Some(&stacks), Some(&effects)) = (
@@ -564,6 +568,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             &recipes.recipes,
         );
     }
+    spout_visuals::tick(world, &entries.spouts, &mut entries.spout_visuals);
 }
 
 fn current_recipes(resources: Resources, content: Content) -> Option<Arc<RecipeBook>> {

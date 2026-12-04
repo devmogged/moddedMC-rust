@@ -102,6 +102,10 @@ red group, including recruits already in another banner group.
 Use `/recruits group red disband` to dismiss the nearby owned members of that
 group. Standalone recruits become available for rehiring; worksite conscripts
 restore their original villagers, as with individual dismissal.
+Use `/recruits transfer <recruit> <recipient>` to transfer one owned recruit
+within 64 blocks to another online player in the same dimension. The recruit
+leaves its old group and follows the recipient, retaining its experience,
+equipment and original villager snapshot.
 Entering Raid aggression cancels the current movement order and resumes
 wandering, preserving the saved hold position.
 

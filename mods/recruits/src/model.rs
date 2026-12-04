@@ -523,6 +523,22 @@ impl Recruit {
         true
     }
 
+    /// AbstractRecruitEntity.java:2083-2099: release the old group, transfer
+    /// without repricing, and follow the new owner.
+    pub(crate) fn transfer(&mut self, owner: [u8; 16], recipient: [u8; 16]) -> bool {
+        if self.owner != Some(owner) || owner == recipient {
+            return false;
+        }
+        self.owner = Some(recipient);
+        self.group = None;
+        self.color = 0;
+        self.order = Order::Follow;
+        self.aggression = Aggression::Neutral;
+        self.move_target = None;
+        self.upkeep_ticks = 0;
+        true
+    }
+
     /// AbstractRecruitEntity.java:860–889: release ownership and reprice the
     /// same recruit, retaining its experience and equipment.
     pub fn dismiss(&mut self) -> bool {
@@ -1208,6 +1224,37 @@ mod tests {
             assert_eq!((unit.morale, unit.morale_quarters), expected);
             assert_eq!(unit.xp, 54);
         }
+    }
+
+    #[test]
+    fn ownership_transfer_preserves_the_recruit_and_clears_old_group_and_orders() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        assert!(unit.hire([1; 16], [0.; 3]));
+        unit.group = Some([2; 16]);
+        unit.color = 14;
+        unit.xp = 42;
+        unit.cost = 21;
+        unit.original_villager = Some(vec![1]);
+        unit.move_to([10, 64, 10]);
+        unit.aggression = Aggression::Aggressive;
+        unit.upkeep_ticks = 100;
+        let before = unit.clone();
+        assert!(!unit.transfer([3; 16], [4; 16]));
+        assert!(!unit.transfer([1; 16], [1; 16]));
+        assert_eq!(unit, before);
+        assert!(unit.transfer([1; 16], [4; 16]));
+        let unit = Recruit::decode(&unit.encode()).unwrap();
+        assert_eq!(unit.owner, Some([4; 16]));
+        assert_eq!(unit.group, None);
+        assert_eq!(unit.color, 0);
+        assert_eq!(unit.order, Order::Follow);
+        assert_eq!(unit.aggression, Aggression::Neutral);
+        assert_eq!(unit.move_target, None);
+        assert_eq!(unit.upkeep_ticks, 0);
+        assert_eq!(unit.xp, before.xp);
+        assert_eq!(unit.cost, before.cost);
+        assert_eq!(unit.equipment, before.equipment);
+        assert_eq!(unit.original_villager, before.original_villager);
     }
 
     #[test]
