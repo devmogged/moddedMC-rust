@@ -618,6 +618,14 @@ impl ObserverRuntime {
         BlockUseResult::Success
     }
 
+    pub(super) fn current_train(&self, position: Pos) -> Option<i32> {
+        let observer = &self.loaded.get(&position)?.point;
+        let [0, 0, 0, id] = observer.current_train? else {
+            return None;
+        };
+        (observer.is_activated() && id > 0).then_some(id)
+    }
+
     pub(super) fn is_empty(&self) -> bool {
         self.loaded.is_empty()
     }
