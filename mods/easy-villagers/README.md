@@ -16,6 +16,9 @@ Hold the item and right-click the top of a solid block to release at a
 collision-safe adjacent location. The mod checks loaded UUID collisions and
 the host restore path checks again before consuming the item. Stored identity,
 profession, XP, offers and gossip stay in the NBT payload.
+A powered dispenser also releases a valid capsule into the adjacent facing
+cell, with matching yaw and zero pitch. A blocked or unloaded destination,
+malformed capsule or duplicate live UUID leaves the capsule in the dispenser.
 Captured custom names appear on the capsule. Renaming or clearing the name
 in an anvil changes the villager's name on release or station insertion
 (`VillagerData.java:86-90,105-112`). Older unnamed capsules retain their
@@ -154,7 +157,7 @@ relationship APIs; the host also rejects these for vanilla villagers.
 The empty-hand restriction, preserved original UUID, single block state per
 station (eight total) are deliberate safety
 and stock-client compatibility deviations from the Java mod. Held-item
-pickup, dispenser release and exact GUI/rendering are not yet reproduced.
+pickup and exact GUI/rendering are not yet reproduced.
 UUID lookup covers loaded entities,
 not an offline world-wide persistent UUID ledger. Captured-villager inventory
 transfers and entity removal span separate
