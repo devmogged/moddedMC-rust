@@ -32,13 +32,13 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let e = entities::require()?;
     for extension in [
         EntitiesExtension::Attackable,
-        EntitiesExtension::PlayerInventory,
         EntitiesExtension::IncomingDamage,
         EntitiesExtension::WaterContact,
     ] {
         e.require_extension(extension)?;
     }
     mobs::require_presentation()?;
+    moddedmc_api::equipment::require()?.require_living_armor()?;
     mobs::require_loot()?.require_select_default()?;
     effects::require()?.require_mob_sounds()?;
     tags::require()?;
@@ -324,8 +324,17 @@ fn with_identity<T>(world: World<'_>, id: Identity, f: impl FnOnce(Entity<'_>) -
         .with_entity(world, id.0, |e| (identity(e) == Some(id)).then(|| f(e)))
         .flatten()
 }
+fn player_disguise(player: bool, armor: Option<&[String; 4]>) -> bool {
+    player && armor.is_some_and(|slots| slots[0] == HELMET)
+}
 fn helmet(e: Entity<'_>) -> bool {
-    e.player_inventory_item(39).as_deref() == Some(HELMET)
+    if e.type_id() != "minecraft:player" {
+        return false;
+    }
+    let armor = moddedmc_api::equipment::require()
+        .ok()
+        .and_then(|eq| eq.living_armor(e));
+    player_disguise(true, armor.as_ref())
 }
 fn valid(mob: Entity<'_>, e: Entity<'_>) -> bool {
     let Ok(m) = mobs::require() else { return false };
@@ -1007,6 +1016,16 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn froststalker_disguise_requires_player_head_equipment() {
+        let mut armor = std::array::from_fn(|_| "minecraft:air".to_owned());
+        armor[1] = HELMET.to_owned();
+        assert!(!player_disguise(true, Some(&armor)));
+        armor[0] = HELMET.to_owned();
+        assert!(player_disguise(true, Some(&armor)));
+        assert!(!player_disguise(false, Some(&armor)));
+        assert!(!player_disguise(true, None));
+    }
     #[test]
     fn fire_search_prefers_java_ring_order() {
         let origin = Pos {

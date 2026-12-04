@@ -1735,3 +1735,19 @@ Report `cache/ca-render-final/report-relay-client-v7.json`, run
 `635aba68be5925d1b820ab7a741a5565/run-000001a241f6f7e2-e05aaf98d52d4a489e87c255f3eefb60`.
 This establishes horizontal functional client acceptance; wall-mounted and
 exact visual parity remain open.
+
+Player persistence follow-up: W5's verified #1517 harness built from
+`ed116605e` (SHA256 `3EEB61743B1C09103AA3F4FCD4D1692D60C147045E439ED5164313D1CE5C51FD`)
+supports `properties save-player-data=true`; both generated server configs
+contain `save_player_data = true`. Using the same `2d11c39b3` packages and
+compatible retained `357c113fa37b` server, selected festive spool persistence
+passed 69/69 and recipe acquisition/persistence passed 143/143. The spool
+retains selection x/z, restores its private preview, clears it on deselection
+and completes the link without reselecting an endpoint, returning one spool.
+All 25 recipe criteria remained unlocked after restart and the two inventory
+screenshots show the same acquired items. All six screenshots inspected;
+connector darkness and floor gaps remain unchanged. Reports
+`cache/ca-render-final/report-selected-spool-persistence-v1.json` and
+`cache/ca-render-final/report-recipe-persistence-v1.json`, runs
+`e27930dd8ed2b239ad5567279476a6ba/run-000001a242090be3-d5c6bc4288bb4d679a54c2ba0e22a8a4`
+and `ff7a1bd8f31ace6fe84ed7fadd15fd93/run-000001a2420b1048-c562a435027443728d4ae43b4fa589c3`.

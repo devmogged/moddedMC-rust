@@ -137,7 +137,7 @@ impl Class {
                 id: "recruits:messenger",
                 worksite: None,
                 carrier: "minecraft:villager",
-                hire_cost: 4,
+                hire_cost: 32,
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.30,
@@ -149,7 +149,7 @@ impl Class {
                 id: "recruits:scout",
                 worksite: None,
                 carrier: "minecraft:villager",
-                hire_cost: 6,
+                hire_cost: 32,
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.30,
@@ -185,7 +185,7 @@ impl Class {
                 id: "recruits:villager_noble",
                 worksite: None,
                 carrier: "minecraft:villager",
-                hire_cost: 24,
+                hire_cost: 64,
                 health: 50.0,
                 damage: 0.5,
                 speed: 0.30,
@@ -197,7 +197,7 @@ impl Class {
                 id: "recruits:siege_engineer",
                 worksite: None,
                 carrier: "minecraft:villager",
-                hire_cost: 15,
+                hire_cost: 48,
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.30,
@@ -310,7 +310,7 @@ impl Order {
 }
 
 const EQUIPMENT_SLOTS: usize = 6;
-const MAX_EQUIPMENT_ITEM_BYTES: usize = 512;
+pub(crate) const MAX_EQUIPMENT_ITEM_BYTES: usize = 512;
 
 pub(crate) fn stack(id: &str) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&std::collections::HashMap::from([
@@ -355,6 +355,8 @@ pub struct Recruit {
     /// Entire original villager snapshot preserved for lossless dismissal.
     pub original_villager: Option<Vec<u8>>,
     pub(crate) patrol: Option<crate::patrols::Patrol>,
+    pub(crate) mission: Option<crate::special::Mission>,
+    pub(crate) noble: Option<crate::noble::Trader>,
 }
 
 impl Recruit {
@@ -373,7 +375,7 @@ impl Recruit {
                 }),
                 None,
             ),
-            Class::Shieldman => (
+            Class::Shieldman | Class::Noble => (
                 Some(if alternate {
                     "minecraft:wooden_axe"
                 } else {
@@ -426,6 +428,8 @@ impl Recruit {
             },
             original_villager: None,
             patrol: None,
+            mission: None,
+            noble: None,
         }
     }
 
@@ -534,6 +538,8 @@ impl Recruit {
         }
         self.owner = Some(owner);
         self.patrol = None;
+        self.mission = None;
+        self.noble = None;
         self.order = Order::Hold;
         self.aggression = Aggression::Neutral;
         self.anchor = at;
@@ -549,6 +555,7 @@ impl Recruit {
             return false;
         }
         self.owner = Some(recipient);
+        self.mission = None;
         self.group = None;
         self.color = 0;
         self.order = Order::Follow;
@@ -566,6 +573,7 @@ impl Recruit {
         }
         self.recalculate_cost();
         self.owner = None;
+        self.mission = None;
         self.group = None;
         self.move_target = None;
         true
@@ -655,7 +663,7 @@ impl Recruit {
 
     /// AbstractRecruitEntity.java:891-903,1626-1640: reset XP (including
     /// overflow), cap the level, and reward every completed XP threshold.
-    fn gain_xp(&mut self, amount: u32, threshold: u32) -> bool {
+    pub(crate) fn gain_xp(&mut self, amount: u32, threshold: u32) -> bool {
         self.gain_xp_with_cap(amount, threshold, crate::config::max_xp_level())
     }
 
@@ -668,6 +676,9 @@ impl Recruit {
         self.level = self.level.saturating_add(1).min(max_level);
         self.recalculate_cost();
         self.adjust_morale(20);
+        if let Some(trader) = self.noble.as_mut() {
+            trader.add_progress(20);
+        }
         true
     }
 
@@ -789,7 +800,11 @@ impl Recruit {
                 + self.equipment.iter().flatten().map(Vec::len).sum::<usize>(),
         );
         bytes.extend_from_slice(b"RC");
-        bytes.push(if self.patrol.is_some() {
+        bytes.push(if self.noble.is_some() {
+            10
+        } else if self.mission.is_some() {
+            9
+        } else if self.patrol.is_some() {
             8
         } else if self.move_target.is_some() {
             7
@@ -828,19 +843,35 @@ impl Recruit {
         bytes.push(self.arrows);
         bytes.push(self.hunger_sixtieths);
         bytes.push(self.morale_quarters);
+        if self.mission.is_some() {
+            bytes.push(u8::from(self.move_target.is_some()));
+        }
+        if self.noble.is_some() {
+            bytes.push(if self.patrol.is_some() {
+                2
+            } else {
+                u8::from(self.move_target.is_some())
+            });
+        }
         if let Some(target) = self.move_target {
             for coordinate in target {
                 bytes.extend_from_slice(&coordinate.to_le_bytes());
             }
         }
+        if let Some(noble) = &self.noble {
+            noble.encode(&mut bytes);
+        }
         if let Some(patrol) = &self.patrol {
             patrol.encode(&mut bytes);
+        }
+        if let Some(mission) = &self.mission {
+            mission.encode(&mut bytes);
         }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=8) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=10) {
             return None;
         }
         let version = raw[2];
@@ -886,6 +917,8 @@ impl Recruit {
         let mut morale_quarters = 0;
         let mut move_target = None;
         let mut patrol = None;
+        let mut mission = None;
+        let mut noble = None;
         if version == 2 {
             if raw.len() != 85 + source_len {
                 return None;
@@ -925,7 +958,23 @@ impl Recruit {
                 }
                 hunger_sixtieths = if version == 5 { fraction * 6 } else { fraction };
             }
-            if version == 7 {
+            let mut noble_patrol = false;
+            let has_move = if matches!(version, 9 | 10) {
+                let flag = *raw.get(cursor)?;
+                cursor += 1;
+                match flag {
+                    0 => false,
+                    1 => true,
+                    2 if version == 10 => {
+                        noble_patrol = true;
+                        false
+                    }
+                    _ => return None,
+                }
+            } else {
+                version == 7
+            };
+            if has_move {
                 let mut target = [0i32; 3];
                 for coordinate in &mut target {
                     *coordinate = i32::from_le_bytes(raw.get(cursor..cursor + 4)?.try_into().ok()?);
@@ -942,6 +991,27 @@ impl Recruit {
                 }
                 patrol = Some(crate::patrols::Patrol::decode(raw.get(cursor..)?)?);
                 cursor = raw.len();
+            }
+            if version == 9 {
+                mission = Some(crate::special::Mission::decode(
+                    class,
+                    owner?,
+                    raw.get(cursor..)?,
+                )?);
+                cursor = raw.len();
+            }
+            if version == 10 {
+                if class != Class::Noble || owner.is_some() {
+                    return None;
+                }
+                let end = cursor + crate::noble::Trader::SIZE;
+                noble = Some(crate::noble::Trader::decode(raw.get(cursor..end)?)?);
+                cursor = end;
+                if noble_patrol {
+                    group?;
+                    patrol = Some(crate::patrols::Patrol::decode(raw.get(cursor..)?)?);
+                    cursor = raw.len();
+                }
             }
             if cursor != raw.len() {
                 return None;
@@ -979,6 +1049,8 @@ impl Recruit {
             arrows,
             original_villager,
             patrol,
+            mission,
+            noble,
         })
     }
 }
@@ -1024,6 +1096,10 @@ mod tests {
         assert_eq!(Class::Shieldman.profile().hire_cost, 10);
         assert_eq!(Class::Horseman.profile().hire_cost, 20);
         assert_eq!(Class::Nomad.profile().hire_cost, 19);
+        assert_eq!(Class::Messenger.profile().hire_cost, 32);
+        assert_eq!(Class::Scout.profile().hire_cost, 32);
+        assert_eq!(Class::SiegeEngineer.profile().hire_cost, 48);
+        assert_eq!(Class::Noble.profile().hire_cost, 64);
         for class in CLASSES {
             assert_eq!(Class::from_id(class.profile().id), Some(class));
             if let Some(worksite) = class.profile().worksite {
@@ -1579,6 +1655,12 @@ mod tests {
             ),
             (
                 Class::Shieldman,
+                "minecraft:stone_sword",
+                "minecraft:wooden_axe",
+                Some("minecraft:shield"),
+            ),
+            (
+                Class::Noble,
                 "minecraft:stone_sword",
                 "minecraft:wooden_axe",
                 Some("minecraft:shield"),

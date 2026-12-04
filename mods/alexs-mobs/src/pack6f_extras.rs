@@ -162,22 +162,30 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     Ok(())
 }
 
+fn commit_locator_use(creative: bool, damage: impl FnOnce() -> bool) -> bool {
+    creative || damage()
+}
+
 pub fn use_endolocator(
     ctx: &mut moddedmc_api::interaction::UseItem<'_>,
 ) -> moddedmc_api::interaction::UseResult {
     use moddedmc_api::{
         effects,
         interaction::UseResult,
-        stacks,
+        mobs, stacks,
         worldgen_lookup::{self, Lookup},
     };
     ctx.cooldown(5);
-    let (Some(view), Ok(structures), Ok(fx), Ok(stacks)) = (
-        ctx.player.and_then(|p| p.view()),
+    let (Some(player), Ok(structures), Ok(fx), Ok(stacks), Ok(m)) = (
+        ctx.player,
         worldgen_lookup::require_structures(),
         effects::require(),
         stacks::require(),
+        mobs::require(),
     ) else {
+        return UseResult::Success;
+    };
+    let Some(view) = player.view() else {
         return UseResult::Success;
     };
     let [x, _, z] = view.position;
@@ -205,6 +213,14 @@ pub fn use_endolocator(
     for (_, placement, chunk) in candidates {
         match structures.structure_start(ctx.world, placement, target, chunk.x, chunk.z) {
             Lookup::Found(pos) => {
+                if !commit_locator_use(m.game_mode(player) == Some(1), || {
+                    ctx.stack
+                        .read()
+                        .and_then(|raw| stacks.damage(&raw, 1))
+                        .is_some_and(|damaged| ctx.stack.write(&damaged))
+                }) {
+                    return UseResult::Fail;
+                }
                 let delta = [
                     f64::from(pos.x) + 0.5 - x,
                     f64::from(pos.y) + 0.5 - view.position[1],
@@ -227,11 +243,12 @@ pub fn use_endolocator(
                     1.,
                     1.,
                 );
-                if let Some(raw) = ctx.stack.read()
-                    && let Some(damaged) = stacks.damage(&raw, 1)
-                {
-                    ctx.stack.write(&damaged);
-                }
+                fx.emit_game_event(
+                    ctx.world,
+                    "minecraft:item_interact_start",
+                    view.position,
+                    Some(player.id()),
+                );
                 break;
             }
             Lookup::Pending => break,
@@ -244,6 +261,15 @@ pub fn use_endolocator(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn endolocator_only_wears_survival_stacks() {
+        assert!(commit_locator_use(true, || panic!(
+            "creative must not wear"
+        )));
+        assert!(commit_locator_use(false, || true));
+        assert!(!commit_locator_use(false, || false));
+    }
 
     #[test]
     fn shield_has_source_durability_and_repair_ingredient() {

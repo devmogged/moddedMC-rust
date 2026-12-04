@@ -16,9 +16,11 @@ mod claims;
 mod config;
 pub mod factions;
 pub mod model;
+mod noble;
 mod patrols;
 mod ranged;
 pub mod shield;
+mod special;
 pub mod units;
 
 use std::sync::OnceLock;
@@ -314,6 +316,105 @@ impl Mod for Recruits {
                 tag: Some(TRANSFER_TAG),
             },
         ]);
+        for (name, start, stop) in [
+            ("scout", special::SCOUT_START, special::SCOUT_STOP),
+            ("messenger", special::SEND, special::CANCEL),
+        ] {
+            let root = nodes.len() as u32;
+            nodes.extend([
+                Node {
+                    parent: None,
+                    name,
+                    argument: Argument::Literal,
+                    tag: None,
+                },
+                Node {
+                    parent: Some(root),
+                    name: "recruit",
+                    argument: Argument::Entity,
+                    tag: None,
+                },
+                Node {
+                    parent: Some(root + 1),
+                    name: if name == "scout" { "start" } else { "send" },
+                    argument: Argument::Literal,
+                    tag: (name == "scout").then_some(start),
+                },
+                Node {
+                    parent: Some(root + 1),
+                    name: if name == "scout" { "stop" } else { "cancel" },
+                    argument: Argument::Literal,
+                    tag: Some(stop),
+                },
+            ]);
+            if name == "messenger" {
+                nodes.extend([
+                    Node {
+                        parent: Some(root + 2),
+                        name: "recipient",
+                        argument: Argument::Player,
+                        tag: None,
+                    },
+                    Node {
+                        parent: Some(root + 4),
+                        name: "message",
+                        argument: Argument::String,
+                        tag: Some(start),
+                    },
+                    Node {
+                        parent: Some(root + 1),
+                        name: "treaty",
+                        argument: Argument::Literal,
+                        tag: None,
+                    },
+                    Node {
+                        parent: Some(root + 6),
+                        name: "recipient",
+                        argument: Argument::Player,
+                        tag: None,
+                    },
+                    Node {
+                        parent: Some(root + 7),
+                        name: "hours",
+                        argument: Argument::Integer { min: 1, max: 8760 },
+                        tag: Some(special::SEND_TREATY),
+                    },
+                ]);
+            }
+        }
+        let root = nodes.len() as u32;
+        nodes.extend([
+            Node {
+                parent: None,
+                name: "noble",
+                argument: Argument::Literal,
+                tag: None,
+            },
+            Node {
+                parent: Some(root),
+                name: "recruit",
+                argument: Argument::Entity,
+                tag: Some(noble::OFFERS),
+            },
+            Node {
+                parent: Some(root + 1),
+                name: "select",
+                argument: Argument::Literal,
+                tag: None,
+            },
+            Node {
+                parent: Some(root + 2),
+                name: "class",
+                argument: Argument::String,
+                tag: Some(noble::SELECT),
+            },
+            Node {
+                parent: Some(root + 3),
+                name: "color",
+                argument: Argument::String,
+                tag: Some(noble::SELECT_GROUP),
+            },
+        ]);
         commands.add(
             reg,
             "recruits",
@@ -337,6 +438,23 @@ impl Mod for Recruits {
             return COMMANDS
                 .get()
                 .map_or(0, |commands| units::transfer(command, *commands));
+        }
+        if matches!(
+            tag,
+            special::SCOUT_START
+                | special::SCOUT_STOP
+                | special::SEND
+                | special::CANCEL
+                | special::SEND_TREATY
+        ) {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| special::command(tag, command, *commands));
+        }
+        if matches!(tag, noble::OFFERS | noble::SELECT | noble::SELECT_GROUP) {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| noble::command(tag, command, *commands));
         }
         if tag >= FORMATION_TAG {
             let (index, color) = if tag >= GROUP_FORMATION_TAG {

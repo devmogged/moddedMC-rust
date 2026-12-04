@@ -199,6 +199,9 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             return None;
                         }
                         let class = recruit.class.profile().id;
+                        if requested != "status" && crate::special::delivering(&recruit) {
+                            return Some((class, false));
+                        }
                         // MessageDisbandGroup.java:44-55 and AbstractRecruitEntity.java:2046-2047
                         // dismiss group members. Apply the existing dismissal to loaded units.
                         if requested == "disband" {
@@ -523,10 +526,16 @@ fn recruit_equipment_slot(class: Class, id: &str, bytes: &[u8]) -> Option<usize>
     }
 }
 
-// RecruitEntity.java:94-95 and RecruitShieldmanEntity.java:84-85.
+// RecruitEntity.java:94-95, RecruitShieldmanEntity.java:84-85,
+// MessengerEntity, ScoutEntity, VillagerNobleEntity and SiegeEngineerEntity.
 fn mainhand_allowed(class: Class, id: &str) -> bool {
-    !matches!(class, Class::Recruit | Class::Shieldman)
-        || !matches!(id, "minecraft:bow" | "minecraft:crossbow")
+    match class {
+        Class::Recruit | Class::Shieldman | Class::Noble | Class::SiegeEngineer => {
+            !matches!(id, "minecraft:bow" | "minecraft:crossbow")
+        }
+        Class::Messenger | Class::Scout => id != "minecraft:crossbow",
+        _ => true,
+    }
 }
 
 fn single_item_stack(bytes: &[u8], count: u32) -> Option<Vec<u8>> {
@@ -683,13 +692,31 @@ fn at(pos: Pos) -> [f64; 3] {
 }
 
 fn nearby_villager(world: World<'_>, pos: [f64; 3], exclude: i32) -> Option<(i32, Vec<u8>)> {
+    eligible_villager(world, pos, exclude, 4., 1)
+}
+
+pub(crate) fn eligible_villager(
+    world: World<'_>,
+    pos: [f64; 3],
+    exclude: i32,
+    radius: f64,
+    minimum: usize,
+) -> Option<(i32, Vec<u8>)> {
     let (Some(entities), Some(storage), Some(mobs)) = (ENTITIES.get(), STORAGE.get(), MOBS.get())
     else {
         return None;
     };
-    let min = [pos[0] - 4., pos[1] - 3., pos[2] - 4.];
-    let max = [pos[0] + 4., pos[1] + 3., pos[2] + 4.];
-    entities
+    let min = [
+        pos[0] - radius,
+        pos[1] - radius.min(3. + (radius - 4.).max(0.)),
+        pos[2] - radius,
+    ];
+    let max = [
+        pos[0] + radius,
+        pos[1] + radius.min(3. + (radius - 4.).max(0.)),
+        pos[2] + radius,
+    ];
+    let candidates: Vec<_> = entities
         .entities_in(world, min, max, exclude)
         .into_iter()
         .filter_map(|id| {
@@ -713,10 +740,16 @@ fn nearby_villager(world: World<'_>, pos: [f64; 3], exclude: i32) -> Option<(i32
                         .zip(pos)
                         .map(|(a, b)| (a - b).powi(2))
                         .sum::<f64>();
-                    (distance <= 16.).then_some((id, data, distance))
+                    (distance <= radius * radius).then_some((id, data, distance))
                 })
                 .flatten()
         })
+        .collect();
+    if candidates.len() < minimum {
+        return None;
+    }
+    candidates
+        .into_iter()
         .min_by(|(_, _, a), (_, _, b)| a.total_cmp(b))
         .map(|(id, data, _)| (id, data))
 }
@@ -781,8 +814,7 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     if !ctx.main_hand {
         return BlockUseResult::Pass;
     }
-    let (Some(content), Some(mobs), Some(entities)) = (CONTENT.get(), MOBS.get(), ENTITIES.get())
-    else {
+    let (Some(content), Some(mobs)) = (CONTENT.get(), MOBS.get()) else {
         return BlockUseResult::Fail;
     };
     let class = crate::model::CLASSES
@@ -820,54 +852,10 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         );
         return BlockUseResult::Success;
     };
-    let (location, custom_name) = entities
-        .with_entity(ctx.world, source_id, |mob| {
-            (
-                mob.view().map(|view| view.position),
-                inherited_villager_name(&source, || mob.display_name()),
-            )
-        })
-        .unwrap_or_default();
-    let location = location.unwrap_or_else(|| at(ctx.position));
-    let Some(new_id) = mobs.spawn(ctx.world, class.profile().id, location) else {
-        notify(Some(player), "No space to create recruit");
-        return BlockUseResult::Fail;
-    };
-    let mut state = Recruit::new(class, location);
-    state.original_villager = Some(source);
-    if !state.hire(owner, location) {
-        let _ = entities.with_entity(ctx.world, new_id, |mob| mob.discard());
-        return BlockUseResult::Fail;
-    }
-    state.group = Some(owner);
-    let initialized = entities
-        .with_entity(ctx.world, new_id, |mob| {
-            write_state(mob, &state)
-                && sync_equipment_attributes(mob, &state)
-                && mobs.make_persistent(mob)
-                && custom_name
-                    .as_deref()
-                    .is_none_or(|name| mob.set_custom_name(name) == Some(true))
-        })
-        .unwrap_or(false);
-    if !initialized {
-        let _ = entities.with_entity(ctx.world, new_id, |mob| mob.discard());
+    if !convert_villager(ctx.world, class, owner, source_id, source, None) {
         notify(
             Some(player),
-            "Recruit initialization failed; villager unchanged",
-        );
-        return BlockUseResult::Fail;
-    }
-    let removed = entities
-        .with_entity(ctx.world, source_id, |villager| {
-            is_villager_type(villager.type_id()) && villager.discard()
-        })
-        .unwrap_or(false);
-    if !removed {
-        let _ = entities.with_entity(ctx.world, new_id, |mob| mob.discard());
-        notify(
-            Some(player),
-            "Villager became unavailable; recruit rolled back",
+            "Recruit conversion failed; villager unchanged",
         );
         return BlockUseResult::Fail;
     }
@@ -882,6 +870,108 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         ),
     );
     BlockUseResult::Success
+}
+
+pub(crate) fn convert_villager(
+    world: World<'_>,
+    class: Class,
+    owner: [u8; 16],
+    source_id: i32,
+    source: Vec<u8>,
+    noble_group: Option<NobleGroup>,
+) -> bool {
+    let Some(entities) = ENTITIES.get() else {
+        return false;
+    };
+    let (location, custom_name) = entities
+        .with_entity(world, source_id, |mob| {
+            (
+                mob.view().map(|view| view.position),
+                inherited_villager_name(&source, || mob.display_name()),
+            )
+        })
+        .unwrap_or_default();
+    let Some(location) = location else {
+        return false;
+    };
+    let mut state = Recruit::new(class, location);
+    state.original_villager = Some(source);
+    if !state.hire(owner, location) {
+        return false;
+    }
+    state.group = Some(owner);
+    if let Some(group) = noble_group {
+        prepare_noble_hire(&mut state, owner, group);
+    }
+    let Some(new_id) = spawn_hired(world, &state, custom_name.as_deref()) else {
+        return false;
+    };
+    let removed = entities
+        .with_entity(world, source_id, |villager| {
+            is_villager_type(villager.type_id()) && villager.discard()
+        })
+        .unwrap_or(false);
+    if !removed {
+        let _ = entities.with_entity(world, new_id, |mob| mob.discard());
+        return false;
+    }
+    true
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct NobleGroup(pub Option<u8>);
+
+fn prepare_noble_hire(state: &mut Recruit, owner: [u8; 16], group: NobleGroup) {
+    state.order = Order::Follow;
+    state.group = Some(owner);
+    if let Some(color) = group.0 {
+        assign_banner_group(state, owner, color);
+    }
+    if matches!(
+        state.class,
+        Class::Captain
+            | Class::PatrolLeader
+            | Class::Scout
+            | Class::Messenger
+            | Class::SiegeEngineer
+    ) {
+        for _ in 0..4 {
+            state.gain_xp(crate::config::xp_threshold(), crate::config::xp_threshold());
+        }
+    }
+}
+
+fn spawn_hired(world: World<'_>, state: &Recruit, custom_name: Option<&str>) -> Option<i32> {
+    let (mobs, entities) = (MOBS.get()?, ENTITIES.get()?);
+    let id = mobs.spawn(world, state.class.profile().id, state.anchor)?;
+    let initialized = entities
+        .with_entity(world, id, |mob| {
+            write_state(mob, state)
+                && sync_equipment_attributes(mob, state)
+                && mobs.make_persistent(mob)
+                && custom_name.is_none_or(|name| mob.set_custom_name(name) == Some(true))
+        })
+        .unwrap_or(false);
+    if !initialized {
+        let _ = entities.with_entity(world, id, |mob| mob.discard());
+        return None;
+    }
+    Some(id)
+}
+
+pub(crate) fn spawn_noble_hire(
+    world: World<'_>,
+    class: Class,
+    owner: [u8; 16],
+    location: [f64; 3],
+    group: NobleGroup,
+) -> bool {
+    let mut state = Recruit::new(class, location);
+    if !state.hire(owner, location) {
+        return false;
+    }
+    prepare_noble_hire(&mut state, owner, group);
+    spawn_hired(world, &state, None).is_some()
 }
 
 pub(crate) fn hire_currency() -> &'static str {
@@ -924,7 +1014,7 @@ fn assign_banner_group(recruit: &mut Recruit, owner: [u8; 16], color: u8) -> boo
     true
 }
 
-fn banner_color(id: &str) -> Option<u8> {
+pub(crate) fn banner_color(id: &str) -> Option<u8> {
     const COLORS: [&str; 16] = [
         "white",
         "orange",
@@ -1045,7 +1135,10 @@ fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: O
                 let Some(mut other) = read_state(entity) else {
                     return false;
                 };
-                if other.owner != Some(owner) || other.group != Some(group) {
+                if other.owner != Some(owner)
+                    || other.group != Some(group)
+                    || crate::special::delivering(&other)
+                {
                     return false;
                 }
                 let Some(location) = entity.view().map(|view| view.position) else {
@@ -1084,10 +1177,12 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         return UseResult::Fail;
     };
     let held = held_id(&ctx.stack);
+    if let Some(result) = crate::special::answer(ctx, mob, player, &state, uuid) {
+        return result;
+    }
     if state.owner.is_none() {
         if state.class == Class::Noble {
-            notify(Some(player), "Noble villagers cannot be hired");
-            return UseResult::Success;
+            return crate::noble::interact(ctx, mob, player, state, held.as_deref());
         }
         let cost = u32::from(state.cost);
         let currency = hire_currency();
@@ -1136,12 +1231,29 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         return UseResult::Success;
     }
 
+    if crate::special::delivering(&state) {
+        notify(
+            Some(player),
+            "Messenger is on a mission; use /recruits messenger <recruit> cancel",
+        );
+        return UseResult::Success;
+    }
+
+    if state.class == Class::Messenger
+        && ctx.sneaking
+        && held.as_deref().is_some_and(|id| {
+            id != "minecraft:bell" && id != "minecraft:goat_horn" && !id.ends_with("_banner")
+        })
+    {
+        return crate::special::load_parcel(ctx, mob, player, state);
+    }
+
     // Stock-client inventory substitute: only accept plain arrows, never
     // silently strip effects or custom components from tipped/modified stacks.
     if crate::config::require_arrows()
         && matches!(
             state.class,
-            Class::Bowman | Class::Crossbowman | Class::Nomad
+            Class::Bowman | Class::Crossbowman | Class::Nomad | Class::Scout | Class::Messenger
         )
         && held.as_deref() == Some("minecraft:arrow")
         && let Some(bytes) = ctx.stack.read()
@@ -1567,6 +1679,7 @@ pub fn formation_command(
                     .with_entity(world, id, |mob| {
                         let state = read_state(mob)?;
                         if state.owner != Some(owner)
+                            || crate::special::delivering(&state)
                             || group
                                 .is_some_and(|color| state.group != Some(set_group(owner, color)))
                         {
@@ -1648,6 +1761,7 @@ pub fn formation_command(
                             return false;
                         };
                         if state.owner != Some(owner)
+                            || crate::special::delivering(&state)
                             || group
                                 .is_some_and(|color| state.group != Some(set_group(owner, color)))
                         {
@@ -1915,6 +2029,19 @@ mod tests {
     }
 
     #[test]
+    fn noble_hire_joins_selected_group_and_trains_companions() {
+        let owner = [7; 16];
+        let mut scout = Recruit::new(Class::Scout, [0.; 3]);
+        assert!(scout.hire(owner, [0.; 3]));
+        let level = scout.level;
+        prepare_noble_hire(&mut scout, owner, NobleGroup(Some(14)));
+        assert_eq!(scout.group, Some(set_group(owner, 14)));
+        assert_eq!(scout.color, 14);
+        assert_eq!(scout.order, Order::Follow);
+        assert_eq!(scout.level, level + 4);
+    }
+
+    #[test]
     fn clearing_banner_group_preserves_owner_and_order_across_reload() {
         let owner = [7; 16];
         let mut recruit = Recruit::new(Class::Recruit, [1.0, 2.0, 3.0]);
@@ -2070,7 +2197,12 @@ mod tests {
 
     #[test]
     fn infantry_reject_bows_and_crossbows_in_the_main_hand() {
-        for class in [Class::Recruit, Class::Shieldman] {
+        for class in [
+            Class::Recruit,
+            Class::Shieldman,
+            Class::Noble,
+            Class::SiegeEngineer,
+        ] {
             assert!(!mainhand_allowed(class, "minecraft:bow"));
             assert!(!mainhand_allowed(class, "minecraft:crossbow"));
             assert!(mainhand_allowed(class, "minecraft:iron_sword"));
@@ -2078,6 +2210,10 @@ mod tests {
         }
         assert!(mainhand_allowed(Class::Bowman, "minecraft:bow"));
         assert!(mainhand_allowed(Class::Crossbowman, "minecraft:crossbow"));
+        for class in [Class::Messenger, Class::Scout] {
+            assert!(mainhand_allowed(class, "minecraft:bow"));
+            assert!(!mainhand_allowed(class, "minecraft:crossbow"));
+        }
     }
 
     #[test]

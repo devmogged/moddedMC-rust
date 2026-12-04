@@ -403,6 +403,14 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     }
 }
 
+fn spawn_search_bounds(body: abi::EntityBody) -> ([f64; 3], [f64; 3]) {
+    (body.min.map(|x| x - 32.), body.max.map(|x| x + 32.))
+}
+
+fn spawn_position(p: Pos) -> [f64; 3] {
+    [f64::from(p.x) + 0.5, f64::from(p.y), f64::from(p.z) + 0.5]
+}
+
 // The release only spawns sea bears through the seasonal sombrero event.
 // shortcut: the world tick exposes players but not a global living-entity
 // iterator; non-player sombrero wearers can be targeted by existing bears.
@@ -423,17 +431,12 @@ pub(super) fn tick_spawner(world: World<'_>) {
             {
                 return;
             }
-            let Some(v) = e.view() else {
+            let (Some(v), Some(body)) = (e.view(), e.body()) else {
                 return;
             };
+            let (min, max) = spawn_search_bounds(body);
             let mut found = false;
-            for other in es.entities_matching(
-                world,
-                v.position.map(|x| x - 32.),
-                v.position.map(|x| x + 32.),
-                id,
-                0,
-            ) {
+            for other in es.entities_matching(world, min, max, id, 0) {
                 es.with_entity(world, other, |bear| {
                     if m.kind(bear) == Some(KIND) && alive(bear) {
                         found = true;
@@ -455,7 +458,7 @@ pub(super) fn tick_spawner(world: World<'_>) {
                     ..p
                 };
                 if water(world, q) {
-                    site = Some(center(q));
+                    site = Some(spawn_position(q));
                 }
             }
             if let Some(at) = site
@@ -542,6 +545,19 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sombrero_search_inflates_wearer_box_and_spawns_at_water_block_base() {
+        let body = abi::EntityBody {
+            min: [1., 2., 3.],
+            max: [2., 4., 4.],
+            ..Default::default()
+        };
+        assert_eq!(
+            spawn_search_bounds(body),
+            ([-31., -30., -29.], [34., 36., 36.])
+        );
+        assert_eq!(spawn_position(Pos { x: -3, y: 64, z: 2 }), [-2.5, 64., 2.5]);
+    }
     #[test]
     fn strike_cadence_and_duration() {
         let mut s = State::default();
