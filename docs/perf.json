@@ -81,6 +81,26 @@
         ["Pumpkin format", 376],
         ["Vanilla Anvil", 197]
       ]
+    },
+    {
+      "id": "create-wet-basins-64",
+      "title": "Create: 64 wet basins",
+      "date": "2026-12-04",
+      "commit": "067d9c0fa",
+      "setup": "64 basins with 16 coal, one iron ingot and 1000 mB water each, seed 12345; same server build (SHA-256 5D66D3AF91659665…), debug mod packages. Coarse comparison across Create revisions; concurrent workload and intervening changes are not isolated.",
+      "source": "https://github.com/devmogged/moddedMC-rust/issues/1405#issuecomment-7418232283",
+      "columns": ["Run", "Median sprint MSPT", "Window 1 mean MSPT", "Window 2 mean MSPT", "Window 1 p95 MSPT", "Window 2 p95 MSPT"],
+      "rows": [["Before", 3.10, 3.640, 2.877, 7.671, 4.718]]
+    },
+    {
+      "id": "create-wet-basins-64",
+      "title": "Create: 64 wet basins",
+      "date": "2026-12-04",
+      "commit": "883a4532c",
+      "setup": "64 basins with 16 coal, one iron ingot and 1000 mB water each, seed 12345; same server build (SHA-256 5D66D3AF91659665…), debug mod packages. Coarse comparison across Create revisions; concurrent workload and intervening changes are not isolated.",
+      "source": "https://github.com/devmogged/moddedMC-rust/issues/1405#issuecomment-7418232283",
+      "columns": ["Run", "Median sprint MSPT", "Window 1 mean MSPT", "Window 2 mean MSPT", "Window 1 p95 MSPT", "Window 2 p95 MSPT"],
+      "rows": [["After", 2.85, 4.188, 3.869, 6.429, 5.764]]
     }
   ]
 }
