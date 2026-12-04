@@ -29,7 +29,7 @@ impl Mod for Fixture {
                 id: ID,
                 display_name: "Tooltip Fixture",
                 entity: ID,
-                item_model: "minecraft:item/iron_block",
+                item_model: "minecraft:block/iron_block",
                 states: &[content::State {
                     properties: "",
                     physical: "minecraft:iron_block",
