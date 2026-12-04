@@ -272,7 +272,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .map_err(missing)?
         .on_hurt(reg, LOBSTER, super::hurt_veto)?;
     let lifecycle = mobs::require_lifecycle().map_err(missing)?;
-    for kind in [LOBSTER, SUNBIRD, ENDERGRADE] {
+    for kind in [LOBSTER, SUNBIRD, ENDERGRADE, SHARK] {
         lifecycle.configure(reg, kind, 0, Some(super::pack5::lifecycle_tick), None)?;
     }
     effects::require().map_err(missing)?.mob_sounds(

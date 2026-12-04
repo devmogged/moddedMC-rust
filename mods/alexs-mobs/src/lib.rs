@@ -1629,6 +1629,7 @@ mod tests {
             pack6a_combat::CIRCLE,
             pack6a_combat::PINCH,
             pack6a_combat::ORCA_MELEE,
+            pack6a_combat::SHARK_AVOID,
             spectre::TEMPT,
             spectre::FLY,
             shoebill::FISH,

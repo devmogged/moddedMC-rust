@@ -7,8 +7,8 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::World,
     effects,
-    entities::{self, Entity},
-    mob_ai::{self, Goal, goal_control, goal_phase},
+    entities::{self, Entity, EntityChange},
+    mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
     mobs, stacks, tags,
 };
 
@@ -17,19 +17,25 @@ pub(super) const CIRCLE: u64 = 21;
 pub(super) const PINCH: u64 = 22;
 pub(super) const ORCA_MELEE: u64 = 16;
 const ORCA_SWIM: u64 = 23;
+pub(super) const SHARK_AVOID: u64 = 64951;
 const ORCA_SWIM_PLAYER: &str = "alexsmobs:orca_swim_player";
 
 pub fn owns(key: u64) -> bool {
-    matches!(key, TARGET | CIRCLE | PINCH | ORCA_MELEE | ORCA_SWIM)
+    matches!(
+        key,
+        TARGET | CIRCLE | PINCH | ORCA_MELEE | ORCA_SWIM | SHARK_AVOID
+    )
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = mob_ai::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    ai.replace_goals(reg, SHARK)?;
     for (kind, key, priority, controls) in [
         (SHARK, TARGET, 1, goal_control::TARGET),
         (LOBSTER, TARGET, 1, goal_control::TARGET),
         (ORCA, TARGET, 1, goal_control::TARGET),
         (SHARK, CIRCLE, 1, goal_control::MOVE | goal_control::LOOK),
+        (SHARK, SHARK_AVOID, 9, goal_control::MOVE),
         (LOBSTER, PINCH, 0, 0),
         (ORCA, ORCA_SWIM, 2, goal_control::MOVE | goal_control::LOOK),
         (ORCA, ORCA_MELEE, 6, goal_control::MOVE | goal_control::LOOK),
@@ -138,6 +144,64 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
         .map(|(a, b)| (a - b).powi(2))
         .sum::<f64>()
         .sqrt()
+}
+
+fn shark_motion(motion: [f64; 3], hunting: bool) -> [f64; 3] {
+    let mut motion = motion.map(|v| v * 0.9);
+    if !hunting {
+        motion[1] -= 0.005;
+    }
+    motion
+}
+
+pub(super) fn shark_tick(mob: Entity<'_>) {
+    if mob.age() == Some(1)
+        && let Ok(g) = mob_ai::require_goal_control()
+    {
+        g.add(mob, native_goal_kind::RANDOM_SWIMMING, 4, 0.6, "");
+        g.add(mob, native_goal_kind::LOOK_AROUND, 4, 1., "");
+    }
+    if mob.water_contact().is_some_and(|(wet, _, _)| wet)
+        && let (Some(view), Ok(ai)) = (mob.view(), mob_ai::require())
+    {
+        mob.change(&EntityChange {
+            mask: entities::SET_MOTION,
+            motion: shark_motion(view.motion, ai.target(mob).is_some()),
+            ..Default::default()
+        });
+    }
+}
+
+fn shark_avoid(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(ai), Some(view)) = (mob_ai::require(), mob.view()) else {
+        return false;
+    };
+    let guardian = super::pack2_items::nearest(world, mob, 8., |e| {
+        e.type_id() == "minecraft:guardian" && e.flags() & entities::ENTITY_ALIVE != 0
+    });
+    match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => guardian.is_some(),
+        goal_phase::START | goal_phase::TICK => {
+            if let Some((_, at)) = guardian {
+                let d = distance(view.position, at);
+                if d > 0. {
+                    ai.walk_to(
+                        mob,
+                        std::array::from_fn(|i| {
+                            view.position[i] + (view.position[i] - at[i]) * 8. / d
+                        }),
+                        1.,
+                    );
+                }
+            }
+            false
+        }
+        goal_phase::STOP => {
+            ai.stop(mob);
+            false
+        }
+        _ => false,
+    }
 }
 
 fn candidate(
@@ -778,6 +842,9 @@ fn orca_swim(phase: u32, world: World<'_>, orca: Entity<'_>) -> bool {
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if key == SHARK_AVOID {
+        return shark_avoid(phase, world, mob);
+    }
     if key == ORCA_SWIM {
         return orca_swim(phase, world, mob);
     }
@@ -819,6 +886,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hammerhead_sinks_only_without_prey() {
+        assert_eq!(shark_motion([0., 0., 0.], false), [0., -0.005, 0.]);
+        assert_eq!(shark_motion([1., 0., -1.], true), [0.9, 0., -0.9]);
+    }
 
     #[test]
     fn orca_prefers_baby_cachalots_when_both_prey_goals_roll() {
