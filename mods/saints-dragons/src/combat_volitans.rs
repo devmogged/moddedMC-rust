@@ -1843,11 +1843,7 @@ fn breath_origin(mob: Entity<'_>, view: EntityView, yaw: f32, pitch: f32) -> [f6
     let (width, height) = mob
         .body()
         .map_or((2.4, 2.1), |b| (b.max[0] - b.min[0], b.max[1] - b.min[1]));
-    let (sy, cy) = (-f64::from(yaw).to_radians()).sin_cos();
-    let (sp, cp) = f64::from(pitch).to_radians().sin_cos();
-    let (up, forward) = (height * 0.72, width * 0.75);
-    let (y, z) = (up * cp - forward * sp, up * sp + forward * cp);
-    let fallback = add(view.position, [-z * sy, y, z * cy]);
+    let fallback = fallback_breath_origin(view.position, width, height, yaw, pitch);
     resolve_breath_origin(fallback, |bone| {
         crate::taming::owner(mob).and_then(|owner| {
             let mobs = MOBS.get()?;
@@ -1857,6 +1853,21 @@ fn breath_origin(mob: Entity<'_>, view: EntityView, yaw: f32, pitch: f32) -> [f6
             mobs.rig_bone_position(mob, bone, Some(&owner))
         })
     })
+}
+
+fn fallback_breath_origin(
+    position: [f64; 3],
+    width: f64,
+    height: f64,
+    yaw: f32,
+    pitch: f32,
+) -> [f64; 3] {
+    // Keep the released locator's local rotation, including its yaw sign.
+    let (sy, cy) = (-f64::from(yaw).to_radians()).sin_cos();
+    let (sp, cp) = f64::from(pitch).to_radians().sin_cos();
+    let (up, forward) = (height * 0.72, width * 0.75);
+    let (y, z) = (up * cp - forward * sp, up * sp + forward * cp);
+    add(position, [-z * sy, y, z * cy])
 }
 
 fn resolve_breath_origin(
@@ -3409,11 +3420,12 @@ fn run_rider_action(
                 sound(world, mob, "poison_ball_shoot", 2.0);
             }
             if age >= a.duration {
+                let origin = breath_origin(mob, v, v.head_yaw, v.pitch);
                 crate::effect_actors::charged::volitans(
                     world,
                     mob,
-                    breath_origin(mob, v, v.head_yaw, v.pitch),
-                    look_dir(look.yaw, look.pitch).map(|x| x * 3.5),
+                    origin,
+                    orb_velocity(origin, look_dir(look.yaw, look.pitch), None),
                 );
                 return false;
             }
@@ -4883,6 +4895,16 @@ mod tests {
         ] {
             assert!(length_squared(offset(actual, expected)) < 1e-9);
         }
+    }
+
+    #[test]
+    fn projectile_origin_rotates_scaled_mouth_and_aim_uses_minecraft_look() {
+        let origin = fallback_breath_origin([10.0, 20.0, 30.0], 4.0, 5.0, 90.0, 0.0);
+        assert!(length_squared(offset(origin, [13.0, 23.6, 30.0])) < 1e-9);
+        let origin = fallback_breath_origin([0.0; 3], 4.0, 5.0, 0.0, 90.0);
+        assert!(length_squared(offset(origin, [0.0, -3.0, 3.6])) < 1e-9);
+        let velocity = orb_velocity(origin, look_dir(90.0, 30.0), None);
+        assert!(length_squared(offset(velocity, [-3.5 * 3.0_f64.sqrt() / 2.0, -1.75, 0.0])) < 1e-9);
     }
 
     #[test]
