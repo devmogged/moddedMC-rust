@@ -26,14 +26,15 @@ await-cmd 30 Test passed && execute if block 3 150 1 minecraft:air
 cmd playerless_placement_crash
 await-crash
 expect injected process termination at host_after_transfer_commit
-start-crash host_before_transfer_retirement
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+start
 cmd forceload add 0 0
 await-cmd 30 block data: 1$ && data get block 1 150 1 Count
 await-cmd 30 Test passed && execute if block 3 150 1 minecraft:stone if block 4 150 1 minecraft:air
 cmd playerless_placement_retire
-await-crash
-expect injected process termination at host_before_transfer_retirement
-start
+await 30 playerless placement probe tag=4 passed=true
 cmd forceload add 0 0
 await-cmd 30 block data: 0$ && data get block 1 150 1 Count
 await-cmd 30 Test passed && execute if block 2 150 1 minecraft:stone if block 3 150 1 minecraft:stone if block 4 150 1 minecraft:stone if block 6 150 1 minecraft:air
