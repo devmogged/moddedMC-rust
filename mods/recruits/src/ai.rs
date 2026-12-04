@@ -652,7 +652,9 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 return false;
             }
             tick_face(*ai, mob);
-            if tick_count().is_multiple_of(20)
+            // RecruitEatGoal.java:23-35 skips periodic morale and hunger when disabled.
+            if crate::config::update_hunger_and_morale()
+                && tick_count().is_multiple_of(20)
                 && let Some(mobs) = MOBS.get()
             {
                 let mut next = state.clone();
