@@ -379,6 +379,41 @@ mod tests {
     }
 
     #[test]
+    fn recipe_menus_share_primary_storage_and_reject_detached_endpoints() {
+        let mut store = Store::default();
+        let primary = store.reserve(0).unwrap();
+        let secondary = store.reserve(2).unwrap();
+        link(&mut store, primary, marker(LINKER));
+        let token = store.bags.get_mut(&primary).unwrap().items[0].take();
+        link(&mut store, secondary, token);
+        let view = store.group_view(secondary, 2).unwrap();
+        let ctx = Context {
+            bag: secondary,
+            owner: Owner { entity: 1, uuid: [1; 16] },
+            tier: 0,
+            page: processing::CRAFT_FIRST_PAGE,
+            menu: 1,
+            slots: 9,
+            inception: false,
+            infinity: 0,
+            admin: false,
+            parent: None,
+            link: Some(view),
+            placed: None,
+        };
+        let ingredient = marker("minecraft:stone").unwrap();
+        assert_eq!(ctx.carrier_tier(), 2);
+        assert!(accepts_item(ctx, processing::GRID_SLOTS[0] as u8, &ingredient));
+        let upgrade = marker("sophisticatedbackpacks:crafting_upgrade");
+        store.recipe_bag_mut(ctx).unwrap().upgrades[0] = upgrade.clone();
+        assert_eq!(store.bags[&primary].upgrades[0], upgrade);
+        assert!(store.bags[&secondary].upgrades[0].is_none());
+        store.unlink_secondary(view, secondary).unwrap();
+        assert!(store.recipe_bag_mut(ctx).is_none());
+        assert_eq!(store.bags[&primary].upgrades[0], upgrade);
+    }
+
+    #[test]
     fn clear_preserves_unrelated_metadata_and_never_reuses_group_identity() {
         let mut store = Store::default();
         let primary = store.reserve(0).unwrap();

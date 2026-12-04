@@ -707,6 +707,24 @@ impl Store {
     fn valid_context(&self, ctx: Context) -> bool {
         self.context_lockout(ctx).is_none()
     }
+    fn recipe_bag_mut(&mut self, ctx: Context) -> Option<&mut Bag> {
+        if !self.valid_context(ctx) {
+            return None;
+        }
+        let id = self.canonical(ctx.bag);
+        self.bags.get_mut(&id)
+    }
+    fn recipe_upgrade_mut(&mut self, ctx: Context, index: usize) -> Option<&mut Vec<u8>> {
+        let raw = self.recipe_bag_mut(ctx)?.upgrades.get_mut(index)?;
+        if ctx.link.is_some() {
+            let views = ACTIVE.lock().ok()?;
+            let view = views.get(&ctx.root().0)?;
+            if view.context != ctx || !same_stack(raw, view.selector.as_ref()?.first()?) {
+                return None;
+            }
+        }
+        raw.as_mut()
+    }
     fn context_lockout(&self, ctx: Context) -> Option<&'static str> {
         let (_, carrier_tier) = ctx.root();
         if let Some(cell) = ctx.placed {
@@ -992,6 +1010,9 @@ impl Context {
         }
         self.parent
             .map_or((self.bag, self.tier), |p| (p.bag, p.tier))
+    }
+    fn carrier_tier(self) -> u8 {
+        self.link.map_or(self.tier, |link| link.carrier_tier)
     }
     fn selector_page(self) -> Option<u8> {
         (SELECTOR..SELECTOR + UPGRADES)
@@ -1606,17 +1627,15 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
 fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     if processing::smith_index(ctx.page).is_some() {
         // shortcut: needs host smithing ingredient predicates for each input role.
-        return ctx.link.is_none()
-            && ctx.parent.is_none()
+        return ctx.parent.is_none()
             && slot < 3
             && processing::safe_stack(stack);
     }
     if processing::stone_index(ctx.page).is_some() {
-        return ctx.link.is_none() && slot == 0 && processing::safe_stack(stack);
+        return slot == 0 && processing::safe_stack(stack);
     }
     if processing::craft_index(ctx.page).is_some() {
-        return ctx.link.is_none()
-            && processing::GRID_SLOTS.contains(&usize::from(slot))
+        return processing::GRID_SLOTS.contains(&usize::from(slot))
             && processing::safe_stack(stack);
     }
     if ctx.jukebox_slot().is_some() {
@@ -1639,7 +1658,7 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     } else if tank::index(ctx.page).is_some() {
         ctx.link.is_none() && tank::accepts(usize::from(slot), stack)
     } else if processing::anvil_index(ctx.page).is_some() {
-        ctx.link.is_none() && processing::safe_stack(stack)
+        processing::safe_stack(stack)
     } else if battery::index(ctx.page).is_some() {
         ctx.link.is_none() && battery::accepts(stack)
     } else if ctx.page == UPGRADES {
@@ -1803,15 +1822,7 @@ fn changed(mut event: ManagedChange<'_>) {
         return;
     }
     if let Some(index) = processing::stone_index(ctx.page) {
-        if ctx.link.is_some() || !store.valid_context(ctx) {
-            return;
-        }
-        let Some(raw) = store
-            .bags
-            .get_mut(&ctx.bag)
-            .and_then(|bag| bag.upgrades.get_mut(index))
-            .and_then(Option::as_mut)
-        else {
+        let Some(raw) = store.recipe_upgrade_mut(ctx, index) else {
             return;
         };
         let Some(mut state) = processing::Stonecutter::decode(raw) else {
@@ -1840,15 +1851,10 @@ fn changed(mut event: ManagedChange<'_>) {
         return;
     }
     if let Some(index) = processing::smith_index(ctx.page) {
-        if ctx.parent.is_some() || ctx.link.is_some() || !store.valid_context(ctx) {
+        if ctx.parent.is_some() {
             return;
         }
-        let Some(raw) = store
-            .bags
-            .get_mut(&ctx.bag)
-            .and_then(|bag| bag.upgrades.get_mut(index))
-            .and_then(Option::as_mut)
-        else {
+        let Some(raw) = store.recipe_upgrade_mut(ctx, index) else {
             return;
         };
         let Some(mut state) = processing::Smithing::decode(raw) else {
@@ -1877,15 +1883,7 @@ fn changed(mut event: ManagedChange<'_>) {
         return;
     }
     if let Some(index) = processing::craft_index(ctx.page) {
-        if ctx.link.is_some() || !store.valid_context(ctx) {
-            return;
-        }
-        let Some(raw) = store
-            .bags
-            .get_mut(&ctx.bag)
-            .and_then(|bag| bag.upgrades.get_mut(index))
-            .and_then(Option::as_mut)
-        else {
+        let Some(raw) = store.recipe_upgrade_mut(ctx, index) else {
             return;
         };
         let Some(mut state) = processing::CraftGrid::decode(raw) else {
@@ -1914,15 +1912,10 @@ fn changed(mut event: ManagedChange<'_>) {
         return;
     }
     if let Some(index) = processing::anvil_index(ctx.page) {
-        if ctx.link.is_some() || !store.valid_context(ctx) {
+        if ctx.parent.is_some() {
             return;
         }
-        let Some(raw) = store
-            .bags
-            .get_mut(&ctx.bag)
-            .and_then(|bag| bag.upgrades.get_mut(index))
-            .and_then(Option::as_mut)
-        else {
+        let Some(raw) = store.recipe_upgrade_mut(ctx, index) else {
             return;
         };
         let Some(mut state) = processing::Anvil::decode(raw) else {
@@ -2413,7 +2406,6 @@ fn open(
                 }
                 Destination::StoneSelect(_) | Destination::StoneTake | Destination::StoneRefill => {
                     let index = processing::stone_index(context.page)
-                        .filter(|_| context.link.is_none())
                         .ok_or("Stonecutter menu is no longer active.")?;
                     let (expected, choice) = ACTIVE
                         .lock()
@@ -2437,8 +2429,7 @@ fn open(
                         })
                         .ok_or("Stonecutting recipe is no longer available.")?;
                     let bag = store
-                        .bags
-                        .get_mut(&context.bag)
+                        .recipe_bag_mut(context)
                         .ok_or("Backpack is missing.")?;
                     processing::execute_stone(
                         world,
@@ -2455,7 +2446,7 @@ fn open(
                         .remove(&root_id);
                     Ok((
                         context.bag,
-                        context.tier,
+                        context.carrier_tier(),
                         context.page,
                         context.parent,
                         true,
@@ -2463,7 +2454,7 @@ fn open(
                 }
                 Destination::SmithTake => {
                     let index = processing::smith_index(context.page)
-                        .filter(|_| context.parent.is_none() && context.link.is_none())
+                        .filter(|_| context.parent.is_none())
                         .ok_or("Smithing menu is no longer active.")?;
                     let (expected, preview) = ACTIVE
                         .lock()
@@ -2478,19 +2469,17 @@ fn open(
                         })
                         .ok_or("Smithing result is no longer available.")?;
                     let bag = store
-                        .bags
-                        .get_mut(&context.bag)
+                        .recipe_bag_mut(context)
                         .ok_or("Backpack is missing.")?;
                     processing::execute_smith(world, bag, index, &expected, &preview)?;
                     ACTIVE
                         .lock()
                         .map_err(|_| "Backpack menu is unavailable.")?
                         .remove(&root_id);
-                    Ok((context.bag, context.tier, context.page, None, true))
+                    Ok((context.bag, context.carrier_tier(), context.page, None, true))
                 }
                 Destination::CraftTake | Destination::CraftRefill | Destination::CraftNext => {
                     let index = processing::craft_index(context.page)
-                        .filter(|_| context.link.is_none())
                         .ok_or("Crafting menu is no longer active.")?;
                     let (expected, preview) = ACTIVE
                         .lock()
@@ -2568,8 +2557,7 @@ fn open(
                         })
                         .unwrap_or_default();
                     let bag = store
-                        .bags
-                        .get_mut(&context.bag)
+                        .recipe_bag_mut(context)
                         .ok_or("Backpack is missing.")?;
                     processing::execute_grid(
                         world,
@@ -2609,7 +2597,7 @@ fn open(
                         .remove(&root_id);
                     Ok((
                         context.bag,
-                        context.tier,
+                        context.carrier_tier(),
                         context.page,
                         context.parent,
                         needs_save,
@@ -2617,7 +2605,7 @@ fn open(
                 }
                 Destination::AnvilTake => {
                     let index = processing::anvil_index(context.page)
-                        .filter(|_| context.parent.is_none() && context.link.is_none())
+                        .filter(|_| context.parent.is_none())
                         .ok_or("Anvil menu is no longer active.")?;
                     let (expected, preview) = ACTIVE
                         .lock()
@@ -2631,11 +2619,12 @@ fn open(
                             ))
                         })
                         .ok_or("Anvil result is no longer available.")?;
+                    let canonical = store.canonical(context.bag);
                     processing::execute_anvil(
                         world,
                         player,
                         &mut store,
-                        context.bag,
+                        canonical,
                         index,
                         &expected,
                         &preview,
@@ -2644,7 +2633,7 @@ fn open(
                         .lock()
                         .map_err(|_| "Backpack menu is unavailable.")?
                         .remove(&root_id);
-                    Ok((context.bag, context.tier, context.page, None, false))
+                    Ok((context.bag, context.carrier_tier(), context.page, None, false))
                 }
                 Destination::Parent => {
                     let Some(parent) = context.parent else {
@@ -2756,13 +2745,7 @@ fn open(
         player.action_bar("Install a supported processing upgrade first.");
         return false;
     }
-    if ((anvil_slot.is_some() || smith_slot.is_some()) && parent.is_some())
-        || ((anvil_slot.is_some()
-            || craft_slot.is_some()
-            || stone_slot.is_some()
-            || smith_slot.is_some())
-            && link.is_some())
-    {
+    if (anvil_slot.is_some() || smith_slot.is_some()) && parent.is_some() {
         return false;
     }
     if smelting_page
@@ -3238,9 +3221,10 @@ fn open(
         }
     } else if page == processing::PAGE || page == UPGRADES {
         control(45, 0, "minecraft:arrow");
-        if page == UPGRADES && link.is_none() {
+        if page == UPGRADES {
             for (slot, raw) in bag.upgrades.iter().enumerate() {
-                if placed.is_none()
+                if link.is_none()
+                    && placed.is_none()
                     && parent.is_none()
                     && inception::inventories_enabled()
                     && raw.as_deref().is_some_and(is_inception)
@@ -3254,14 +3238,16 @@ fn open(
                             "minecraft:chest"
                         },
                     );
-                } else if placed.is_none() && raw.as_deref().and_then(tank::Tank::decode).is_some()
+                } else if link.is_none() && placed.is_none() && raw.as_deref().and_then(tank::Tank::decode).is_some()
                 {
                     control(9 + slot as u8, 64 + slot as u64, "minecraft:bucket");
-                } else if placed.is_none()
+                } else if link.is_none()
+                    && placed.is_none()
                     && raw.as_deref().and_then(battery::Battery::decode).is_some()
                 {
                     control(9 + slot as u8, 72 + slot as u64, "minecraft:redstone");
-                } else if placed.is_none()
+                } else if link.is_none()
+                    && placed.is_none()
                     && parent.is_none()
                     && raw.as_deref().and_then(xp::Pump::decode).is_some()
                 {
@@ -3270,7 +3256,8 @@ fn open(
                         80 + slot as u64,
                         "minecraft:experience_bottle",
                     );
-                } else if placed.is_none()
+                } else if link.is_none()
+                    && placed.is_none()
                     && parent.is_none()
                     && raw.as_deref().and_then(pump::Pump::decode).is_some()
                 {
@@ -3314,7 +3301,8 @@ fn open(
                         processing::SMITH_OPEN + slot as u64,
                         "minecraft:smithing_table",
                     );
-                } else if parent.is_none()
+                } else if link.is_none()
+                    && parent.is_none()
                     && let Some(kind) = raw.as_deref().and_then(processing::slot_cooking_kind)
                     && raw
                         .as_deref()
@@ -4296,22 +4284,18 @@ fn action(event: Action<'_>) {
     } else if ctx.page == UPGRADES && ctx.link.is_none() && (80..87).contains(&event.tag) {
         Destination::Page(xp::FIRST_PAGE + (event.tag - 80) as u8)
     } else if ctx.page == UPGRADES
-        && ctx.link.is_none()
         && (processing::ANVIL_OPEN..processing::ANVIL_OPEN + 7).contains(&event.tag)
     {
         Destination::Page(processing::ANVIL_FIRST_PAGE + (event.tag - processing::ANVIL_OPEN) as u8)
     } else if ctx.page == UPGRADES
-        && ctx.link.is_none()
         && (processing::CRAFT_OPEN..processing::CRAFT_OPEN + 7).contains(&event.tag)
     {
         Destination::Page(processing::CRAFT_FIRST_PAGE + (event.tag - processing::CRAFT_OPEN) as u8)
     } else if ctx.page == UPGRADES
-        && ctx.link.is_none()
         && (processing::STONE_OPEN..processing::STONE_OPEN + 7).contains(&event.tag)
     {
         Destination::Page(processing::STONE_FIRST_PAGE + (event.tag - processing::STONE_OPEN) as u8)
     } else if ctx.page == UPGRADES
-        && ctx.link.is_none()
         && (processing::SMITH_OPEN..processing::SMITH_OPEN + 7).contains(&event.tag)
     {
         Destination::Page(processing::SMITH_FIRST_PAGE + (event.tag - processing::SMITH_OPEN) as u8)
