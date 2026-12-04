@@ -3984,11 +3984,10 @@ pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
     let Some(owner) = mobs.uuid(viewer) else {
         return UseResult::Fail;
     };
-    let Some(mut stack) = click
-        .stack
-        .read()
-        .and_then(|nbt| fastnbt::from_bytes::<Compound>(&nbt).ok())
-    else {
+    let Some(original) = click.stack.read() else {
+        return UseResult::Fail;
+    };
+    let Ok(mut stack) = fastnbt::from_bytes::<Compound>(&original) else {
         return UseResult::Fail;
     };
     let Some(custom) = custom_data(&mut stack) else {
@@ -4063,6 +4062,7 @@ pub fn use_item(click: &mut UseItem<'_>) -> UseResult {
             .and_then(|transfer| transfer.transfer(ivy, click.world, at))
             .is_none()
         {
+            click.stack.write(&original);
             return Some(false);
         }
         if let Some(effects) = EFFECTS.get() {
