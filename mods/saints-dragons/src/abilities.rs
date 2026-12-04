@@ -278,7 +278,7 @@ fn fire_body_dive_ring_rejects_water_contact_and_resets_cooldown() {
     let mut ring = DiveRing::default();
     assert!(ring.tick([0.0, 10.0, 0.0], true, true).is_none());
     assert!(ring.tick([0.0, 9.0, 0.0], true, true).is_some());
-    let wet = fire_body_environment_allows(true, true, None);
+    let wet = fire_body_environment_allows(true, Some(true), || false);
     for y in [8.0, 7.0, 6.0, 5.0] {
         assert!(ring.tick([0.0, y, 0.0], true, wet).is_none());
     }
