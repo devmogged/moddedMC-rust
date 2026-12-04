@@ -72,6 +72,7 @@ also excludes creepers and ghasts by default; replace it with a
 `TargetBlackList` array in `server.json` and restart to customize it.
 Idle soldiers search for enemies once every 20 server ticks, staggered by
 entity ID to spread the cost across large armies.
+Soldiers already fighting reconsider nearby enemies every 60 ticks.
 Dead, removed or otherwise invalid combat targets are cleared immediately,
 without waiting for the next search.
 Bowman, Crossbowman and Nomad
