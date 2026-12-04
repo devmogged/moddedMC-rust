@@ -149,15 +149,32 @@ fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
                 .any(|slot| e.player_inventory_item(slot).is_some_and(|id| food(&id)))
     })
 }
+fn dropped_search_bounds(at: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    (at.map(|v| v + 0.5 - 9.), at.map(|v| v + 0.5 + 9.))
+}
 fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     let st = stacks::require().ok()?;
-    items::nearest(world, mob, 9., |e| {
-        e.age().is_some_and(|age| age > 30)
-            && st
-                .entity_stack(e)
-                .and_then(|b| items::item(&b))
-                .is_some_and(|id| food(&id))
-    })
+    let es = entities::require().ok()?;
+    let at = mob.view()?.position;
+    let (min, max) = dropped_search_bounds(at);
+    es.entities_in(world, min, max, mob.id())
+        .into_iter()
+        .filter_map(|id| {
+            es.with_entity(world, id, |e| {
+                if e.age().is_some_and(|age| age > 30)
+                    && st
+                        .entity_stack(e)
+                        .and_then(|b| items::item(&b))
+                        .is_some_and(|id| food(&id))
+                {
+                    Some((id, e.view()?.position))
+                } else {
+                    None
+                }
+            })
+            .flatten()
+        })
+        .min_by(|a, b| items::distance(at, a.1).total_cmp(&items::distance(at, b.1)))
 }
 pub fn owns(key: u64) -> bool {
     matches!(key, TEMPT | ITEMS | WANDER)
@@ -470,6 +487,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dropped_food_search_covers_offset_cube_corners() {
+        let at = [10., 64., -10.];
+        let (min, max) = dropped_search_bounds(at);
+        let corner = [19., 73., -1.];
+        for axis in 0..3 {
+            assert!((min[axis] - (at[axis] - 8.5)).abs() < 1e-9);
+            assert!((max[axis] - (at[axis] + 9.5)).abs() < 1e-9);
+            assert!(corner[axis] > min[axis] && corner[axis] < max[axis]);
+        }
+        assert!(items::distance(at, corner) > 9.);
+    }
     #[test]
     fn temptation_cooldown_preserves_legacy_state_and_expires() {
         let mut s = State::decode(&[110, 3]);

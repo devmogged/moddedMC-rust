@@ -424,6 +424,7 @@ fn hostile(id: &str) -> bool {
             | "blaze"
             | "breeze"
             | "ghast"
+            | "piglin"
             | "piglin_brute"
             | "zombified_piglin"
             | "hoglin"
@@ -1827,7 +1828,6 @@ mod tests {
             "minecraft:wolf",
             "minecraft:iron_golem",
             "minecraft:allay",
-            "minecraft:piglin",
         ] {
             assert!(!hostile(benign), "{benign}");
             assert!(
@@ -1858,6 +1858,15 @@ mod tests {
             assert!(hostile(&format!("minecraft:{id}")));
             assert!(!hostile(&format!("other:{id}")));
         }
+    }
+
+    #[test]
+    fn ordinary_piglins_are_monsters_for_neutral_recruits() {
+        // AbstractRecruitEntity.java:1935-1950 includes Enemy implementations.
+        assert!(hostile("piglin"));
+        assert!(hostile("minecraft:piglin"));
+        assert!(!hostile("other:piglin"));
+        assert!(!crate::config::target_blacklisted("minecraft:piglin"));
     }
 
     #[test]
