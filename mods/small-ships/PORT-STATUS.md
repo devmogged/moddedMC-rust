@@ -43,6 +43,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   after the ten-tick delay. Fence moorings survive unloaded posts and restore
   when loaded; a missing post drops its saved lead. Empty-hand fence clicks
   and atomic shared mob/ship knot interactions require a pre-block-use hook.
+  Occupied seats now search for a solid floor at the rotated seat coordinates,
+  check rider clearance, and retain the released raised-seat fallback over
+  water. Helm and NPC riders receive the ship's yaw delta; other player
+  passengers keep their look direction. Exact client view clamping, alternate
+  dismount poses and runtime verification remain outstanding.
 - [x] Audit `ContainerShip`, dockyard recipes and preview. All hold totals,
   components, live stale-page rejection, cargo fill and drop handling are
   present. Construction/repair/upgrade quotes are advisory.
@@ -200,7 +205,7 @@ require the durable transfer journal and block-entity coordination.
 ## Remaining parity
 
 This is a starter slice, not a full port. Live scenarios must be run by the
-coordinator. Fixed seat layouts, clicked-seat selection and explicit seat changes now use native stable actor seats; exact automatic mob boarding/admission, per-rider yaw policy and upstream floor-search dismounts still require host hooks.
+coordinator. Fixed seat layouts, clicked-seat selection and explicit seat changes now use native stable actor seats. The current parity checklist above records subsequent rider rotation and floor-search work; exact automatic mob boarding/admission and alternate dismount poses still require host hooks.
 Player-held leads use native connections, saved UUIDs and upstream slack/pull/snap thresholds; full mooring needs a global vanilla fence pre-interaction hook (including empty hands), vanilla mob leash-holder/transfer and empty-knot cleanup operations, knot unload versus removal detection, and native vessel velocity/buoyancy integration.
 Controlled cannon sweeps now identify ship hull and mast regions. Optional
 companion hull models are described below. Hull dimensions

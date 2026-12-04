@@ -1008,6 +1008,7 @@ fn actor_event(event: Event<'_>) -> bool {
             if old_yaw != ship.yaw {
                 damage::publish_regions(api, actor.entity, &ship);
             }
+            seats::update_riders(api, event.world, actor, ship.kind, driver, old_yaw);
             if ship.wreck.afloat() {
                 damage::cruising_collision(api, event.world, actor.entity, &ship, driver);
                 if let Some(view) = actor.entity.view() {
