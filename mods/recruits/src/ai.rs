@@ -1728,7 +1728,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 }
                 if moving_ranged && let Some(next) = self::state(mob) {
                     // A shot may have persisted ammo and weapon wear.
-                    move_to(phase, world, mob, &next);
+                    move_to(phase, mob, &next);
                 }
             } else if !within_melee_reach(squared) {
                 clear_ranged_charge(mob.id());
@@ -2042,7 +2042,7 @@ fn move_retry_due(next: &mut u64, now: u64, starting: bool) -> bool {
 
 // RecruitMoveToPosGoal.java:23-48: retry navigation every ten ticks and
 // switch to holding the actual arrival position within squared XZ distance 10.
-fn move_to(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
+fn move_to(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(ai) = MOB_AI.get() else {
         return false;
     };
@@ -2159,7 +2159,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         STRATEGIC_FIRE => strategic_fire(phase, world, mob, &state),
         FOLLOW => follow(phase, world, mob, &state),
         WANDER => wander(phase, world, mob, &state),
-        MOVE_TO => move_to(phase, world, mob, &state),
+        MOVE_TO => move_to(phase, mob, &state),
         PATROL if state.route.is_some() => crate::routes::goal(phase, world, mob, &state),
         PATROL => crate::patrols::goal(phase, world, mob, &state),
         _ => false,
