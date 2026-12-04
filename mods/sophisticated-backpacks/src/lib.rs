@@ -63,6 +63,7 @@ fn placed_page_supported(page: u8) -> bool {
         || (FILTER_PAGE..FILTER_PAGE + 7).contains(&page)
         || alchemy::extra_filter_slot(page).is_some()
         || processing::cooking_page_kind(page).is_some()
+        || (MEMORY_PAGE..NOSORT_PAGE + 3).contains(&page)
 }
 const GHOST: u64 = 100;
 const FILTER_MODE: u64 = 120;
@@ -2216,7 +2217,7 @@ fn open(
             if placed.is_some()
                 && !matches!(destination, Destination::Page(page) if placed_page_supported(page))
             {
-                return Err("Placed backpack supports storage, upgrades and filter pages.");
+                return Err("This page is not available for a placed backpack.");
             }
             match destination {
                 Destination::Page(page) => Ok((
@@ -3362,10 +3363,8 @@ fn open(
             control(53, u64::from(page + 1), "minecraft:arrow");
         }
         control(49, u64::from(UPGRADES), "minecraft:smithing_table");
-        if placed.is_none() {
-            control(50, u64::from(MEMORY_PAGE + page), "minecraft:book");
-            control(51, u64::from(NOSORT_PAGE + page), "minecraft:barrier");
-        }
+        control(50, u64::from(MEMORY_PAGE + page), "minecraft:book");
+        control(51, u64::from(NOSORT_PAGE + page), "minecraft:barrier");
         if ctx.infinity == 0 {
             control(52, SORT_COUNT, "minecraft:comparator");
         }
@@ -4369,7 +4368,11 @@ fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8) {
     let Some(mut store) = read(event.world) else {
         return;
     };
-    if !store.valid_context(ctx) {
+    if !store.valid_context(ctx)
+        || ctx.placed.is_some_and(|cell| {
+            !placed_transfer::live_session(event.world, &store, ctx.bag, ctx.tier, cell)
+        })
+    {
         return;
     }
     let canonical = store.canonical(ctx.bag);
@@ -6365,6 +6368,8 @@ mod tests {
             0,
             UPGRADES,
             FILTER_PAGE,
+            MEMORY_PAGE,
+            NOSORT_PAGE,
             processing::cooking_tab(crafting::CookingKind::Smelting).0,
         ] {
             assert!(restored.valid_context(Context { page, ..placed_ctx }));
