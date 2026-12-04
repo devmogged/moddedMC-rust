@@ -787,6 +787,7 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32) {
 const SICK_STATE: &str = "alexsmobs:mosco_conversion";
 const DRINK_STATE: &str = "alexsmobs:mosco_drink";
 const SPIT_STATE: &str = "alexsmobs:mosquito_spit_clock";
+const SPIT_POSITION: &str = "alexsmobs:mosquito_spit_position";
 const MOSQUITO: &str = "alexsmobs:crimson_mosquito";
 
 fn mosquito_state(mob: Entity<'_>) -> super::MobNbt {
@@ -809,16 +810,86 @@ fn save_blood(mob: Entity<'_>, mut state: super::MobNbt, blood: i32) {
     }
 }
 
-// The release charges for five ticks and starts a new charge after the
-// twenty-tick attack cooldown. The carrier does not have the original
-// FlyAwayFromTarget positioning goal.
-fn spit_clock(clock: u16, can_charge: bool) -> (u16, bool) {
+// Arrival starts a five-tick charge; leaving the position does not cancel it.
+fn spit_clock(clock: u16, arrived: bool, can_fire: bool) -> (u16, bool) {
     match clock {
-        0 if can_charge => (20, false),
+        0 if arrived && can_fire => (20, false),
         0 => (0, false),
-        16 => (15, can_charge),
+        16 => (15, can_fire),
         n => (n - 1, false),
     }
+}
+
+fn firing_position(
+    origin: [f64; 3],
+    target: [f64; 3],
+    head_yaw: f32,
+    radius: f64,
+    angle_offset: f64,
+    visible: impl FnOnce([f64; 3]) -> bool,
+) -> [f64; 3] {
+    let angle = (f64::from(head_yaw) + 90. + angle_offset).to_radians();
+    let candidate = center(pos([
+        target[0] - radius * angle.sin(),
+        target[1] + 1.,
+        target[2] + radius * angle.cos(),
+    ]));
+    if dist2(origin, candidate) > 30. && visible(candidate) {
+        candidate
+    } else {
+        center(pos(origin))
+    }
+}
+
+fn saved_firing_position(mob: Entity<'_>) -> Option<[f64; 3]> {
+    let state: super::MobNbt = fastnbt::from_bytes(&mob.data(SPIT_POSITION)?).ok()?;
+    let coordinate = |key| match state.get(key)? {
+        fastnbt::Value::Double(n) if n.is_finite() => Some(*n),
+        _ => None,
+    };
+    Some([coordinate("X")?, coordinate("Y")?, coordinate("Z")?])
+}
+
+fn save_firing_position(mob: Entity<'_>, destination: [f64; 3]) {
+    let state = super::MobNbt::from([
+        ("X".into(), fastnbt::Value::Double(destination[0])),
+        ("Y".into(), fastnbt::Value::Double(destination[1])),
+        ("Z".into(), fastnbt::Value::Double(destination[2])),
+    ]);
+    if let Ok(bytes) = fastnbt::to_bytes(&state) {
+        mob.set_data(SPIT_POSITION, &bytes);
+    }
+}
+
+fn mosquito_fly(mob: Entity<'_>, destination: [f64; 3], target: [f64; 3]) {
+    let (Ok(m), Ok(ai), Some(v), Some(body)) =
+        (mobs::require(), mob_ai::require(), mob.view(), mob.body())
+    else {
+        return;
+    };
+    ai.stop(mob);
+    m.set_no_gravity(mob, true);
+    let length = dist2(v.position, destination).sqrt();
+    let size = (0..3).map(|i| body.max[i] - body.min[i]).sum::<f64>() / 3.;
+    let motion = if length < size.max(1e-6) {
+        v.motion.map(|n| n * 0.5)
+    } else {
+        std::array::from_fn(|i| v.motion[i] + (destination[i] - v.position[i]) * 0.05 / length)
+    };
+    let yaw = -(target[0] - v.position[0])
+        .atan2(target[2] - v.position[2])
+        .to_degrees() as f32;
+    mob.change(&EntityChange {
+        mask: entities::SET_MOTION
+            | entities::SET_YAW
+            | entities::SET_BODY_YAW
+            | entities::SET_HEAD_YAW,
+        motion,
+        yaw,
+        body_yaw: yaw,
+        head_yaw: yaw,
+        ..Default::default()
+    });
 }
 
 fn mosquito_spit(world: World<'_>, mob: Entity<'_>) {
@@ -834,28 +905,56 @@ fn mosquito_spit(world: World<'_>, mob: Entity<'_>) {
     let blood = blood_level(&state);
     let target = ai.target(mob).filter(|id| *id != mob.id()).and_then(|id| {
         es.with_entity(world, id, |e| {
-            if e.flags() & entities::ENTITY_ALIVE == 0 || matches!(m.game_mode(e), Some(1 | 3)) {
+            if !mosquito_victim(m, e) {
                 return None;
             }
-            let mut at = e.view()?.position;
+            let target = e.view()?;
+            let mut at = target.position;
             at[1] += e.body().map_or(1.8, |b| b.max[1] - b.min[1]) / 3.;
-            Some(at)
+            Some((target, at))
         })
         .flatten()
     });
-    let can_charge = blood > 0 && mob.vehicle().is_none() && target.is_some();
+    let can_fire = blood > 0 && mob.vehicle().is_none() && target.is_some();
+    let arrived = if can_fire && let Some((target, _)) = target {
+        let destination = saved_firing_position(mob)
+            .filter(|p| clear(world, mob, *p))
+            .unwrap_or_else(|| {
+                let p = firing_position(
+                    v.position,
+                    target.position,
+                    target.head_yaw,
+                    (4 + random(5)) as f64,
+                    random(180) as f64,
+                    |p| clear(world, mob, p),
+                );
+                save_firing_position(mob, p);
+                p
+            });
+        mosquito_fly(mob, destination, target.position);
+        let arrived = dist2(v.position, destination) < 2.5;
+        if arrived {
+            mob.set_data(SPIT_POSITION, &[]);
+        }
+        arrived
+    } else {
+        if saved_firing_position(mob).is_some() {
+            mob.set_data(SPIT_POSITION, &[]);
+        }
+        false
+    };
     let clock = counter(mob, SPIT_STATE).unwrap_or(0);
-    let (next, fire) = spit_clock(clock, can_charge);
+    let (next, fire) = spit_clock(clock, arrived, can_fire);
     if next != clock {
         save_counter(mob, SPIT_STATE, next);
     }
     if !fire {
         return;
     }
-    let (Some(at), Some(owner), Some(body)) = (target, m.uuid(mob), mob.body()) else {
+    let (Some((_, at)), Some(owner), Some(body)) = (target, m.uuid(mob), mob.body()) else {
         return;
     };
-    let yaw = f64::from(v.body_yaw).to_radians();
+    let yaw = f64::from(mob.view().map_or(v.body_yaw, |current| current.body_yaw)).to_radians();
     let offset = (body.max[0] - body.min[0] + 1.) * 0.35;
     let from = [
         v.position[0] - offset * yaw.sin(),
@@ -944,6 +1043,7 @@ pub(super) fn mosquito_tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     let ticks = ticks.saturating_add(1);
+    m.set_no_gravity(mob, false);
     if !save_counter(mob, SICK_STATE, ticks) {
         return;
     }
@@ -1017,6 +1117,7 @@ fn mosquito_feed(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
     let state = mosquito_state(mob);
     let blood = blood_level(&state);
     if let Some(id) = mob.vehicle() {
+        m.set_no_gravity(mob, false);
         let ticks = counter(mob, DRINK_STATE).unwrap_or(0).saturating_add(1);
         let finished = es
             .with_entity(world, id, |victim| {
@@ -1109,6 +1210,9 @@ fn mosquito_feed(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
                             .unwrap_or(false)
                     })
                 {
+                    if blood == 0 {
+                        m.set_no_gravity(mob, false);
+                    }
                     return;
                 }
                 let touching = mob.body().zip(e.body()).is_some_and(|(a, b)| {
@@ -1116,13 +1220,16 @@ fn mosquito_feed(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
                 });
                 if touching {
                     if mob.start_riding(id, true) {
+                        m.set_no_gravity(mob, false);
                         save_counter(mob, DRINK_STATE, 0);
                     }
                 } else {
-                    ai.walk_to(mob, v.position, 1.2);
+                    mosquito_fly(mob, v.position, v.position);
                 }
             }
         });
+    } else {
+        m.set_no_gravity(mob, false);
     }
 }
 
@@ -1131,16 +1238,32 @@ mod tests {
     use super::*;
     #[test]
     fn mosquito_charge_and_cooldown() {
-        let (mut clock, fire) = spit_clock(0, true);
+        let (mut clock, fire) = spit_clock(0, true, true);
         assert!(!fire);
         for _ in 0..4 {
-            let (next, fire) = spit_clock(clock, true);
+            let (next, fire) = spit_clock(clock, false, true);
             assert!(!fire);
             clock = next;
         }
-        assert_eq!(spit_clock(clock, true), (15, true));
-        assert_eq!(spit_clock(clock, false), (15, false));
-        assert_eq!(spit_clock(0, false), (0, false));
+        assert_eq!(spit_clock(clock, false, true), (15, true));
+        assert_eq!(spit_clock(clock, true, false), (15, false));
+        assert_eq!(spit_clock(0, false, true), (0, false));
+        assert_eq!(spit_clock(0, true, false), (0, false));
+    }
+    #[test]
+    fn mosquito_firing_position_requires_clear_distant_candidate() {
+        let origin = [0.5, 10.5, 0.5];
+        let target = [20., 10., 0.];
+        let selected = firing_position(origin, target, 0., 4., 90., |_| true);
+        assert!(dist2(selected, origin) > 30.);
+        assert_eq!(
+            firing_position(origin, target, 0., 4., 90., |_| false),
+            origin
+        );
+        assert_eq!(
+            firing_position(origin, origin, 0., 4., 90., |_| true),
+            origin
+        );
     }
     #[test]
     fn mosquito_drinks_only_on_accepted_hits_and_dismounts() {
