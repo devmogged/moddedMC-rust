@@ -667,6 +667,11 @@ fn retained_target_visible(now: u64, id: i32, visible: impl FnOnce() -> bool) ->
     !(now % 10 + id.rem_euclid(10) as u64).is_multiple_of(10) || visible()
 }
 
+// AbstractRecruitEntity.java:134-139,234-235,267-273 staggers idle scans.
+fn idle_target_scan_due(now: u64, id: i32) -> bool {
+    (now % 20 + id.rem_euclid(20) as u64).is_multiple_of(20)
+}
+
 // AbstractRecruitEntity.java:205–224 heals injured recruits every server tick,
 // including before hiring, as long as hunger is at least 70.
 fn passive_heal_amount(hunger: u8, health: f32, maximum: f32) -> f32 {
@@ -764,7 +769,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             }
             // Mob goal selector already ticks each frame: avoid a 36^3 entity
             // scan every tick across large armies; fast retaliation handled above.
-            if tick_count().is_multiple_of(20) {
+            if idle_target_scan_due(tick_count(), mob.id()) {
                 let next = target_candidate(world, mob, state);
                 if next != ai.target(mob) {
                     let _ = ai.set_target(world, mob, next);
@@ -1820,6 +1825,22 @@ mod tests {
             FOLLOW_START_SQUARED
         );
         assert!(distance_squared([0., 64., 0.], [2.5, 64., 0.]) < FOLLOW_STOP_SQUARED);
+    }
+
+    #[test]
+    fn idle_target_scans_are_staggered_across_recruits() {
+        for now in 0..60 {
+            let due = (0..60).filter(|&id| idle_target_scan_due(now, id)).count();
+            assert_eq!(due, 3);
+        }
+        for id in [-1, 0, 3, 19, 20, 59] {
+            let due: Vec<_> = (0..60)
+                .filter(|&now| idle_target_scan_due(now, id))
+                .collect();
+            assert_eq!(due.len(), 3);
+            assert_eq!((due[0] as i32 + id).rem_euclid(20), 0);
+            assert!(due.windows(2).all(|pair| pair[1] - pair[0] == 20));
+        }
     }
 
     #[test]
