@@ -1069,7 +1069,11 @@ ingredient debit, coordinate binding, both action-bar messages, restart,
 independent stack markers, anchor clearing and item conservation. The first
 run's gameplay assertions passed but its generic error check caught unrelated
 Bedrock OIDC network failures; the rerun used the standard Quark gameplay
-error check and passed. Graphical presentation remains pending.
+error check and passed. The #1026 regression passed the server scenario again,
+all 19 Quark unit tests and all 132 real-client steps, including the resolved
+bead model, live HUD and outline, reach changes, invalid picks, hand switching,
+dimension changes and persistent reconnect. See the client acceptance checklist
+for the pinned artifact evidence.
 
 SHA-256: DLL `383528F9DA201845014EA19D260D236B69EFB0C71D37602B26868BFACB43C40D`,
 MMC `43346BE361DF65E8E94B5B5C2B624470CC85F762650949A4457D8EBD8EA2153F`,
