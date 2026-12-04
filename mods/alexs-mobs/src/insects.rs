@@ -2,6 +2,7 @@
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     content::{self, World, WorldExtension},
+    effects,
     entities::{self, Entity},
     interaction::{self, InteractionExtension, UseMob, UseResult},
     items::{self, Item},
@@ -118,9 +119,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             None,
         )?;
     }
-    for kind in ["alexsmobs:crimson_mosquito", "alexsmobs:cockroach"] {
+    for kind in [FLY, MOSQUITO, ROACH] {
         ai.on_hurt(reg, kind, super::hurt_veto)?;
     }
+    effects::require().map_err(missing)?.mob_sounds(
+        reg,
+        FLY,
+        "alexsmobs:fly_idle",
+        "alexsmobs:fly_hurt",
+        "alexsmobs:fly_hurt",
+        "",
+    )?;
     for kind in [
         "alexsmobs:crimson_mosquito",
         "alexsmobs:cockroach",
@@ -256,6 +265,7 @@ const SPAWNS: &[SpawnPool] = &[
 ];
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    effects::require()?.require_mob_sounds()?;
     mobs::require()?.require_extension(MobsExtension::AgeAndBreeding)?;
     mobs::require_loot()?.require_select_default()?;
     let interaction = interaction::require()?;
@@ -303,6 +313,7 @@ pub(super) fn fly_tick(world: World<'_>, mob: Entity<'_>) {
     if mob.flags() & entities::ENTITY_ALIVE == 0 {
         return;
     }
+    mob.reset_fall_distance();
     let nether = world.dimension_id() == Some("minecraft:the_nether");
     if nether || mobs.is_in_love(mob) == Some(true) {
         mobs.make_persistent(mob);
@@ -568,6 +579,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
 pub(super) fn immune(kind: &str, damage: &str) -> bool {
     let in_tag = |tag| tags::require().is_ok_and(|tags| tags.contains("damage_type", tag, damage));
     match kind {
+        FLY => damage == "minecraft:fall",
         "alexsmobs:crimson_mosquito" => {
             matches!(
                 damage,
@@ -708,6 +720,19 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> Option<bool> {
 mod tests {
     use super::*;
     use fastnbt::Value;
+
+    #[test]
+    fn fly_ignores_fall_damage_but_not_other_damage() {
+        assert!(immune(FLY, "minecraft:fall"));
+        for damage in [
+            "minecraft:generic",
+            "minecraft:drown",
+            "minecraft:lava",
+            "minecraft:mob_attack",
+        ] {
+            assert!(!immune(FLY, damage));
+        }
+    }
 
     #[test]
     fn fly_converts_on_nether_tick_301_and_pauses_outside() {
