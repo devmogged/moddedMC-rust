@@ -751,8 +751,7 @@ for each steering step after resistance. Server JSON now accepts
 `shipAttribute{Hull}RotationAcceleration` for all seven hulls, retaining
 the released defaults. Regression coverage checks both directions, the
 turn cap, zero acceleration, independent hull settings and invalid bounds.
-Configurable maximum rotation speed remains outstanding; CI and live
-verification remain pending.
+CI and live verification remain pending.
 
 ### Configurable hull maximum speed
 
@@ -796,6 +795,18 @@ approximate the original client-local particle motion; impact effects
 remain separate. Regression coverage checks timing, counts and spacing;
 CI and real-client verification remain pending.
 
+### Configurable hull maximum rotation speed
+
+`SmallShipsConfig.java:97-108,372-373,403-404,434-435,464-465,495-496,527-528,559-560`
+defines the per-hull maximum rotation attribute (0–100).
+`Ship.java:361-367,849,893-907` converts it to degrees per tick as
+1.8 + 0.1 times the attribute and caps steering in either direction.
+Server JSON accepts `shipAttribute{Hull}MaxRotationSpeed` for all seven
+hulls with release defaults; saved rudder validation admits the largest
+configured turn rate. Regression coverage checks default and overridden
+caps, both directions, save round trips and invalid bounds. CI and live
+verification remain pending.
+
 ### Stock display sinking poses
 
 `ShipRenderer.java:374-383` and `Ship.java:1589-1620,1646-1649` define
@@ -816,3 +827,14 @@ Controlled cannon impact audio is unchanged. Custom damage types retain the
 previous indirect-source heuristic; datapack tag overrides require host tag
 access. Regression coverage checks the vanilla projectile keys, indirect
 explosions and fallback; CI and live verification remain pending.
+
+### Cannon friendly fire during dockyard work
+
+`Ship.java:734-740,760-770` excludes a ship under dockyard work from
+helmsman eligibility, and `AbstractCannonBall.java:269-273` checks alliance
+against that eligible helmsman. The port now skips the allied-helm veto
+while its existing service reservation locks the ship, as it already does
+for sinking and sunken hulls. Own-crew damage protection is unchanged.
+Regression coverage checks idle, vacant, working and wrecked hulls;
+CI and live verification remain pending. Paid job admission and NPC
+helmsmen remain outstanding.

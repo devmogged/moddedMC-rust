@@ -28,6 +28,8 @@ impl Pickup {
 struct Config {
     magnet_range: u8,
     advanced_magnet_range: u8,
+    filter_slots: usize,
+    advanced_filter_slots: usize,
 }
 
 impl Default for Config {
@@ -35,13 +37,27 @@ impl Default for Config {
         Self {
             magnet_range: 3,
             advanced_magnet_range: 5,
+            filter_slots: 9,
+            advanced_filter_slots: 16,
         }
     }
 }
 
 impl Config {
     fn valid(&self) -> bool {
-        (1..=20).contains(&self.magnet_range) && (1..=20).contains(&self.advanced_magnet_range)
+        (1..=20).contains(&self.magnet_range)
+            && (1..=20).contains(&self.advanced_magnet_range)
+            && (1..=20).contains(&self.filter_slots)
+            && (1..=20).contains(&self.advanced_filter_slots)
+    }
+
+    // Core FilteredUpgradeConfigBase.java:11; Backpacks Config.java:173–174.
+    fn slots(self, advanced: bool) -> usize {
+        if advanced {
+            self.advanced_filter_slots
+        } else {
+            self.filter_slots
+        }
     }
 
     fn range(self, advanced: bool) -> u8 {
@@ -78,6 +94,10 @@ pub(super) fn range(advanced: bool) -> u8 {
     CONFIG.get().copied().unwrap_or_default().range(advanced)
 }
 
+pub(super) fn filter_slots(advanced: bool) -> usize {
+    CONFIG.get().copied().unwrap_or_default().slots(advanced)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,11 +106,20 @@ mod tests {
     fn release_ranges_and_independent_config() {
         assert_eq!(Config::default().range(false), 3);
         assert_eq!(Config::default().range(true), 5);
-        let config: Config = serde_json::from_str(r#"{"advancedMagnetRange":20}"#).unwrap();
+        assert_eq!(Config::default().slots(false), 9);
+        assert_eq!(Config::default().slots(true), 16);
+        let config: Config = serde_json::from_str(
+            r#"{"advancedMagnetRange":20,"filterSlots":2,"advancedFilterSlots":20}"#,
+        )
+        .unwrap();
         assert!(config.valid());
         assert_eq!(config.range(false), 3);
         assert_eq!(config.range(true), 20);
+        assert_eq!(config.slots(false), 2);
+        assert_eq!(config.slots(true), 20);
         let invalid: Config = serde_json::from_str(r#"{"magnetRange":0}"#).unwrap();
+        assert!(!invalid.valid());
+        let invalid: Config = serde_json::from_str(r#"{"advancedFilterSlots":21}"#).unwrap();
         assert!(!invalid.valid());
     }
 }

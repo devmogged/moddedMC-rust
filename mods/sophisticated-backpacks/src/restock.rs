@@ -149,11 +149,23 @@ fn transfer_slot(
         restock_filter(bag, upgrade_slot).is_some()
     })?;
     let bag = store.bags.get(&canonical)?;
+    let targets = processing_inventories(&store, canonical, request, &snapshot)?
+        .into_iter()
+        .map(|id| Some((id, store.bags.get(&id)?)))
+        .collect::<Option<Vec<_>>>()?;
     let Some(raw) = source.extract(slot, u32::MAX, true) else {
         return Some(false);
     };
     let Some((_, amount)) = host.stacks.info(&raw).and_then(|info| {
-        transfers::restock_plan(bag, upgrade_slot, &raw, info.max_count, &host.stacks)
+        transfers::restock_plan_ordered(
+            bag,
+            upgrade_slot,
+            canonical,
+            targets.iter().copied(),
+            &raw,
+            info.max_count,
+            &host.stacks,
+        )
     }) else {
         return Some(false);
     };
@@ -164,9 +176,17 @@ fn transfer_slot(
         return Some(false);
     };
     let planned = host.stacks.info(&taken).and_then(|info| {
-        transfers::restock_plan(bag, upgrade_slot, &taken, info.max_count, &host.stacks)
+        transfers::restock_plan_ordered(
+            bag,
+            upgrade_slot,
+            canonical,
+            targets.iter().copied(),
+            &taken,
+            info.max_count,
+            &host.stacks,
+        )
     });
-    let Some((mut trial, moved)) = planned else {
+    let Some((plans, moved)) = planned else {
         refund(world, entity, request, slot, &taken);
         return Some(false);
     };
@@ -176,8 +196,10 @@ fn transfer_slot(
         refund(world, entity, request, slot, &taken);
         return Some(false);
     }
-    processing::automatic_compaction(world, &mut trial);
-    store.bags.insert(canonical, trial);
+    for (id, mut trial) in plans {
+        processing::automatic_compaction(world, &mut trial);
+        store.bags.insert(id, trial);
+    }
     if transfers::commit(
         world,
         entity,
@@ -198,7 +220,7 @@ fn transfer_slot(
     }
 }
 
-fn deposit_sources(
+fn processing_inventories(
     store: &Store,
     canonical: u64,
     request: Request,
@@ -233,7 +255,7 @@ fn deposit_slot(
     let (snapshot, before, mut store, canonical) = load(world, entity, request, |bag| {
         deposit::filter(bag, upgrade_slot).is_some()
     })?;
-    if !deposit_sources(&store, canonical, request, &snapshot)?.contains(&storage_id) {
+    if !processing_inventories(&store, canonical, request, &snapshot)?.contains(&storage_id) {
         return None;
     }
     let upgrade_bag = store.bags.get(&canonical)?;
@@ -344,7 +366,7 @@ fn deposit(
     let (snapshot, _, store, canonical) = load(world, entity, request, |bag| {
         deposit::filter(bag, upgrade_slot).is_some()
     })?;
-    let sources = deposit_sources(&store, canonical, request, &snapshot)?;
+    let sources = processing_inventories(&store, canonical, request, &snapshot)?;
     let target: Vec<_> = (0..destination.slots()?)
         .map(|slot| destination.stack(slot))
         .collect();
