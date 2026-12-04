@@ -445,23 +445,32 @@ fn effective_melee_damage(state: &Recruit) -> f32 {
         * state.attack_multiplier()
 }
 
+fn level_knockback_resistance(state: &Recruit) -> f64 {
+    state.class.base_knockback_resistance() + state.level_bonuses().2
+}
+
 pub(crate) fn sync_level_attributes(mob: Entity<'_>, state: &Recruit) {
-    if state.level <= 1 {
-        return;
-    }
     let Some(health) = crate::MOB_HEALTH.get() else {
         return;
     };
     let lifecycle = moddedmc_api::mobs::require_lifecycle().ok();
     let profile = state.class.profile();
-    let (extra_health, damage, knockback, speed) = state.level_bonuses();
+    let (extra_health, damage, _, speed) = state.level_bonuses();
+    let knockback = level_knockback_resistance(state);
+    if lifecycle.and_then(|api| api.attribute_base(mob, "minecraft:knockback_resistance"))
+        != Some(knockback)
+    {
+        let _ = health.set_attribute(mob, "minecraft:knockback_resistance", knockback);
+    }
+    if state.level <= 1 {
+        return;
+    }
     for (attribute, value) in [
         ("minecraft:max_health", profile.health + extra_health),
         (
             "minecraft:attack_damage",
             f64::from(profile.damage + damage),
         ),
-        ("minecraft:knockback_resistance", knockback),
         ("minecraft:movement_speed", profile.speed + speed),
     ] {
         if lifecycle.and_then(|api| api.attribute_base(mob, attribute)) != Some(value) {
@@ -2062,6 +2071,31 @@ mod tests {
             assert!(effective_melee_damage(&soldier) < normal);
             soldier.level = 20;
             assert!(effective_melee_damage(&soldier) > 0.0);
+        }
+    }
+
+    #[test]
+    fn class_knockback_resistance_keeps_its_base_when_leveling() {
+        for (class, base) in [
+            (Class::Recruit, 0.1),
+            (Class::Shieldman, 0.2),
+            (Class::Bowman, 0.05),
+            (Class::Crossbowman, 0.05),
+            (Class::Horseman, 0.05),
+            (Class::Nomad, 0.05),
+            (Class::Messenger, 0.1),
+            (Class::Scout, 0.1),
+            (Class::PatrolLeader, 0.1),
+            (Class::Captain, 0.1),
+            (Class::Noble, 0.1),
+            (Class::SiegeEngineer, 0.1),
+        ] {
+            let mut recruit = Recruit::new(class, [0.; 3]);
+            assert!((level_knockback_resistance(&recruit) - base).abs() < 0.00001);
+            recruit.level = 2;
+            assert!((level_knockback_resistance(&recruit) - base - 0.0012).abs() < 0.00001);
+            recruit.level = 20;
+            assert!((level_knockback_resistance(&recruit) - base - 0.012).abs() < 0.00001);
         }
     }
 
