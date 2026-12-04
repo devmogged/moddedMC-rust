@@ -33,14 +33,14 @@ const SLOTS: [Slot; 6] = [
 type Pools = [&'static [&'static str]; 6];
 
 fn pools(kind: &str, dimension: &str) -> Option<(Pools, f64)> {
-    let (pools, chance): (Pools, f64) = match kind {
-        "minecraft:zombie" | "minecraft:skeleton" if dimension == "minecraft:overworld" => (
+    let (pools, chance): (Pools, f64) = match kind.strip_prefix("minecraft:").unwrap_or(kind) {
+        "zombie" | "skeleton" if dimension == "minecraft:overworld" => (
             [
                 RUSTED_HEAD,
                 RUSTED_CHEST,
                 RUSTED_LEGS,
                 RUSTED_FEET,
-                if kind == "minecraft:zombie" {
+                if kind.ends_with("zombie") {
                     &[
                         "rusted_bastardsword",
                         "rusted_bastardsword",
@@ -53,7 +53,7 @@ fn pools(kind: &str, dimension: &str) -> Option<(Pools, f64)> {
             ],
             0.5,
         ),
-        "minecraft:piglin_brute" | "minecraft:zombified_piglin" => (
+        "piglin_brute" | "zombified_piglin" => (
             [
                 &["minecraft:golden_helmet"],
                 &["minecraft:golden_chestplate", "brigandine_chestplate"],
@@ -69,7 +69,7 @@ fn pools(kind: &str, dimension: &str) -> Option<(Pools, f64)> {
             ],
             0.5,
         ),
-        "minecraft:wither_skeleton" => (
+        "wither_skeleton" => (
             [
                 &["sallet", "maximilian_helmet", "maximilian_helmet"],
                 &["gothic_chestplate", "maximilian_chestplate"],

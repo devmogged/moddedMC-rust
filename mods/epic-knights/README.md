@@ -131,7 +131,10 @@ coordinator owns packaging and live scenario execution.
   Native equipment synchronization applies the changed damage/speed and
   exposes them in stock attribute tooltips. The active penalty also adds two
   red warning lines, clearing them on restoration.
-  Nonplayer inventory ticks and live multiplayer verification remain pending.
+  Both held weapon stacks on nonplayer living entities use the same penalty
+  transition during the once-per-second equipment scan, preserving other
+  components and native drop chances. Per-tick nonplayer timing and live
+  multiplayer verification remain pending.
   Player melee hooks implement release armor piercing, silver undead bonuses
   (which take precedence over piercing), halberd dismount rolls, and flameblade
   laceration with a server-side max-health modifier. Bonus calculations

@@ -678,6 +678,31 @@ fn sync_penalties(world: World<'_>, player: entities::Entity<'_>) {
     transactions.compare(world, player, &edits, None);
 }
 
+fn mob_penalty_hands(main: Option<&str>, offhand: Option<&str>) -> [bool; 2] {
+    [main, offhand].map(|item| item.is_some_and(|id| weapon_profile(id).is_some()))
+}
+
+fn sync_mob_penalties(
+    equipment: moddedmc_api::equipment::Equipment,
+    entity: entities::Entity<'_>,
+    main: Option<&str>,
+    offhand: Option<&str>,
+) {
+    use moddedmc_api::equipment::Slot;
+    let occupied = offhand.is_some();
+    for ((main_hand, slot), is_weapon) in [(true, Slot::MainHand), (false, Slot::OffHand)]
+        .into_iter()
+        .zip(mob_penalty_hands(main, offhand))
+    {
+        if is_weapon
+            && let Some(before) = equipment.living_held_stack(entity, main_hand)
+            && let Some(after) = penalty_stack(&before, occupied)
+        {
+            equipment.set_living_equipment(entity, slot, Some(&after), false);
+        }
+    }
+}
+
 fn jousting_armor(slot: u32, item: &str) -> bool {
     matches!(
         (slot, item),
@@ -913,6 +938,7 @@ fn tick(world: World<'_>, now: u64, _: &[ContentEvent]) {
                 }) {
                     let main = equipment.living_held_item(entity, true);
                     let offhand = equipment.living_held_item(entity, false);
+                    sync_mob_penalties(equipment, entity, main.as_deref(), offhand.as_deref());
                     if holding_heavy_shield(main.as_deref(), offhand.as_deref()) {
                         entity.add_effect("minecraft:slowness", 40, 0, false, false);
                     }
@@ -933,6 +959,7 @@ impl Mod for EpicKnights {
         let equipment = moddedmc_api::equipment::require()?;
         equipment.require_living_armor()?;
         equipment.require_living_hands()?;
+        equipment.require_living_actions()?;
         moddedmc_api::villager_trades::require()?;
         moddedmc_api::wandering_trades::require()?;
         moddedmc_api::container_loot::require()?.require_tables()?;
@@ -1648,6 +1675,19 @@ mod tests {
         }))
         .unwrap();
         assert!(penalty_stack(&malformed, true).is_none());
+    }
+
+    #[test]
+    fn mob_penalty_scan_updates_only_actual_held_medieval_weapons() {
+        let pike = Some("magistuarmory:steel_pike");
+        let shield = Some("magistuarmory:iron_buckler");
+        assert_eq!(mob_penalty_hands(pike, shield), [true, false]);
+        assert_eq!(mob_penalty_hands(pike, pike), [true, true]);
+        assert_eq!(mob_penalty_hands(None, pike), [false, true]);
+        assert_eq!(
+            mob_penalty_hands(Some("minecraft:iron_sword"), shield),
+            [false, false]
+        );
     }
 
     #[test]
