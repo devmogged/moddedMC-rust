@@ -44,7 +44,7 @@ impl Mod for Fixture {
                         entities.entities_matching(world, [-6., 145., -6.], [6., 156., 6.], -1, 0)
                     {
                         let result = entities.with_entity(world, id, |entity| {
-                            if entity.type_id() != "minecraft:pig" {
+                            if !matches!(entity.type_id(), "pig" | "minecraft:pig") {
                                 return None;
                             }
                             let name = entity.display_name()?;
