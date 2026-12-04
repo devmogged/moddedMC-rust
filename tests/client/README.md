@@ -58,10 +58,11 @@ powershell -NoProfile -File tests/client/fixtures/model-probe/pack.ps1 -Library 
 ```
 
 The packer prints a new `cache/client-fixtures/model-probe-...` directory with
-`good/` and `broken/` mod directories. Both packs use the same DLL, manifest,
-block registration and item model; only the block model JSON is corrupted in
-the broken variant. The good model uses the base game's emerald texture; no
-game assets are copied into either fixture.
+`good/`, `broken/` and `missing-parent/` mod directories. All packs use the
+same DLL, manifest, block registration and item model. The broken variant
+contains invalid block model JSON; the missing-parent variant contains valid
+JSON referring to a nonexistent parent. The good model uses the base game's
+emerald texture; no game assets are copied into the fixtures.
 
 Run `pack/model-probe.txt` against each directory with fresh isolated worlds
 and client runs. Do not load both variants together. The good run must pass;
@@ -69,6 +70,13 @@ the broken run must join and finish pack reload, then report a model assertion
 failure. BLOCKED, timeout, launch failure or failure before that assertion
 does not establish regression detection. Record the reports and inspect the
 good screenshot. Do not change the expected model to the host placeholder.
+
+For #1377, run `pack/render-diagnostics.txt` against `good/` and
+`missing-parent/` separately. The good run must pass; the missing-parent run
+must join, reload its required pack and capture a frame before failing at
+`assert_no_render_errors` with `Missing block model` for
+`minecraft:block/moddedmc_testkit_absent_parent`. An earlier model assertion or
+launch failure does not establish this regression.
 
 Integrated regression evidence (W8, 2026-12-03, scenario at `de178bdc8`):
 the cached server engine tree `037a669c7716` (main `d730c4fe5`), server SHA-256
