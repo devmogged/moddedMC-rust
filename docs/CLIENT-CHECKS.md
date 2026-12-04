@@ -985,6 +985,11 @@ also match the original Java server. Actual appearance and timing of
 rendering remain unverified.
 [Horizontal scenario](../tests/scenarios/ws4-createaddition-relay.txt);
 [wall scenario](../tests/scenarios/ws4-createaddition-relay-wall.txt).
+The [relay real-client scenario](../tests/client/createaddition-relay.txt)
+is in validation: actual links and wrong-side redstone rejection succeeded,
+but the finite-source fixture initially allowed a 20 FE preload. The revised
+fixture disables the pull connector until both links exist and checks each
+spool selection before use. Full powered/restart acceptance is pending.
 
 **[review]** Stationary wire displays: connect copper, gold, electrum and festive spools
 between differently oriented connectors and relay ports. Compare the sag,
