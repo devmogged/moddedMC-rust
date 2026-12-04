@@ -137,6 +137,34 @@ pub(super) fn tool_swap_plan(
     Some((trial, selected))
 }
 
+type Sources = Vec<(u64, Bag)>;
+
+// Backpacks ToolSwapperUpgradeWrapper.java:248–263 uses one transaction
+// for extracting the weapon and returning the held item to the combined
+// inventory. Keep the entire candidate private until both operations fit.
+pub(super) fn nested_tool_swap_plan(
+    mut sources: Sources,
+    owner: u64,
+    weapon: &[u8],
+    held: &[u8],
+    held_limit: u32,
+    native: &impl filters::Native,
+) -> Option<(Sources, Vec<u8>)> {
+    if pick_extract(&mut sources, owner, weapon, 1, native)? != 1 {
+        return None;
+    }
+    let mut remaining = amount(held)?;
+    for (id, bag) in &mut sources {
+        if filters::processing_allowed(bag, *id != owner, held, true, native) {
+            remaining = insert_with_void(bag, held, remaining, held_limit, native, false)?;
+            if remaining == 0 {
+                return Some((sources, counted(weapon, 1)?));
+            }
+        }
+    }
+    None
+}
+
 pub(super) fn restock_plan(
     bag: &Bag,
     upgrade_slot: usize,
@@ -1091,6 +1119,28 @@ mod tests {
         assert_eq!(amount(bag.items[0].as_deref().unwrap()), Some(2));
         bag.items[0] = Some(tool);
         assert!(tool_swap_plan(&bag, 0, &counted(&held, 2).unwrap(), 1, &Exact).is_none());
+    }
+
+    #[test]
+    fn nested_tool_swap_extracts_child_and_stashes_in_order_atomically() {
+        let held = marker("minecraft:iron_pickaxe").unwrap();
+        let weapon = marker("minecraft:diamond_sword").unwrap();
+        let mut root = Bag::new(0);
+        let mut child = Bag::new(0);
+        child.items.fill(marker("minecraft:stone"));
+        child.items[0] = Some(weapon.clone());
+        let sources = vec![(1, root.clone()), (2, child.clone())];
+        let (next, selected) =
+            nested_tool_swap_plan(sources, 1, &weapon, &held, 1, &Exact).unwrap();
+        assert!(same_stack(&Some(selected), &Some(weapon.clone())));
+        assert!(same_stack(&next[0].1.items[0], &Some(held.clone())));
+        assert!(next[1].1.items[0].is_none());
+        root.items.fill(marker("minecraft:stone"));
+        let held = counted(&held, 2).unwrap();
+        assert!(
+            nested_tool_swap_plan(vec![(1, root), (2, child)], 1, &weapon, &held, 1, &Exact)
+                .is_none()
+        );
     }
 
     #[test]

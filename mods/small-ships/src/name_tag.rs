@@ -7,6 +7,16 @@ use moddedmc_api::{
 };
 use std::collections::HashMap;
 
+// Ship.java:377-380 initializes the custom name from the capitalized hull ID.
+pub(crate) fn published_name(ship: &Ship) -> Option<String> {
+    if let Some(name) = &ship.custom_name {
+        return Some(name.clone());
+    }
+    let mut name = crate::ship::TYPES.get(ship.kind)?.to_string();
+    name.get_mut(..1)?.make_ascii_uppercase();
+    Some(serde_json::json!({"text": name}).to_string())
+}
+
 fn component(value: &Value, depth: u8) -> Option<serde_json::Value> {
     if depth > 32 {
         return None;
@@ -117,6 +127,27 @@ pub(crate) fn rename(api: &Interfaces, ctx: &UseMob<'_>, actor: Entity<'_>) -> U
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unnamed_hulls_publish_release_defaults_and_keep_saved_names() {
+        for (kind, expected) in [
+            "Cog", "Brigg", "Galley", "Dhow", "Drakkar", "Caravel", "Galleon",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut ship = Ship::new(0, kind, 0.).unwrap();
+            assert_eq!(
+                published_name(&ship),
+                Some(serde_json::json!({"text": expected}).to_string())
+            );
+            let custom = r#"{"text":"Dawn","bold":true}"#.to_string();
+            ship.custom_name = Some(custom.clone());
+            let restored: Ship =
+                serde_json::from_slice(&serde_json::to_vec(&ship).unwrap()).unwrap();
+            assert_eq!(published_name(&restored), Some(custom));
+        }
+    }
 
     #[test]
     fn only_named_tags_rename_and_persist_styled_names() {

@@ -497,6 +497,17 @@ Unit fixtures cover default and configured mitigation, immunity, increased
 damage, configuration bounds and saved stack bounds;
 CI and live verification remain pending.
 
+### Optional rig sinking poses
+
+`SinkingAnimation.java:34-113,152-173,190-197` and
+`ShipRenderer.java:374-383` define the four sinking attitudes and local
+rotation order. Optional hull and sail item displays now follow the
+persisted sinking animation and retain its final attitude as a wreck.
+The actor, seats and hitboxes retain their existing heading. The stock
+block-display fallback and client-local hurt/wave rocking remain unchanged.
+Regression coverage checks the initial heading, intermediate bow-first
+angles and all four final orientations; CI and live verification remain pending.
+
 ### Cruising wake particles
 
 `Ship.java:444-445,2293-2299` emits wakes in water above 0.085 blocks
@@ -511,6 +522,15 @@ particle interface and the existing sampled waterline instead of vanilla
 boat immersion; pitch and client-local particle settings remain approximate.
 Regression coverage checks all seven layouts, reverse cruising, the speed
 boundary and dry hulls. CI and real-client verification remain pending.
+
+### Default ship names
+
+`Ship.java:377-380` initializes the custom name from the capitalized hull
+entity ID. Newly loaded and legacy unnamed hulls now publish that name
+through the existing native entity naming interface; saved player-assigned
+names take precedence. Regression coverage checks all seven hull defaults
+and preservation of styled names across reload. Exact nameplate visibility
+remains outstanding; CI and live verification remain pending.
 
 ### Staff banners
 
@@ -744,6 +764,16 @@ cannon, biome, sail and oar propulsion rules. Server JSON now accepts
 Saved speed validation allows the maximum configured speed and existing
 modifier bounds. Regression coverage checks independent overrides, zero
 speed and invalid bounds; CI and live verification remain pending.
+
+### Cruising swim audio
+
+`Ship.java:444-445,2293-2299` plays the generic swim sound each tick
+when an afloat ship is in water and its absolute speed exceeds 0.085
+blocks/tick. The port emits that cue at the hull position with volume
+0.05 and randomized pitch 0.8–1.2, using its existing waterline sample
+as an approximation of vanilla immersion. Regression coverage checks the
+strict threshold, both directions and the water gate. Per-hull wake
+particles and live audio verification remain outstanding; CI is pending.
 
 ### Cargo destruction gamerule
 
