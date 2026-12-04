@@ -32,6 +32,7 @@ pub const TOAD_SIT: u64 = 5013;
 pub const TOAD_FOLLOW: u64 = 5014;
 pub const HAWK_SIT: u64 = 5015;
 pub const HAWK_FOLLOW: u64 = 5016;
+pub const ANACONDA_PLAYER: u64 = 5017;
 
 fn toad_immune(damage: &str) -> bool {
     matches!(
@@ -159,6 +160,10 @@ fn constriction_damage(max_health: f32) -> f32 {
 fn constriction_due(state: &AttackState, now: i64) -> bool {
     let elapsed = now.saturating_sub(state.started);
     elapsed >= 40 && elapsed % 20 == 0 && state.last_damage_tick != now
+}
+
+fn anaconda_hunts_players(age: Option<i32>, passive: u32, in_love: bool, peaceful: bool) -> bool {
+    age.is_some_and(|age| age >= 0) && passive == 0 && !in_love && !peaceful
 }
 
 fn motion(entity: Entity<'_>, motion: [f64; 3]) {
@@ -840,6 +845,9 @@ fn anaconda_combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         if state.victim.is_none() && now >= state.next_bite && distance < 1. + width {
             ai.attack(world, mob, id, 4.);
+            if let Ok(fx) = effects::require() {
+                fx.play_sound(world, view.position, "alexsmobs:anaconda_attack", 5, 1., 1.);
+            }
             state.next_bite = now + 5 + super::random(5) as i64;
             if width <= 2.
                 && mobs.kind(target) != Some(ANACONDA)
@@ -900,6 +908,7 @@ fn prey_target(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool 
     };
     let pending_key = match key {
         ANACONDA_PREY => "alexsmobs:anaconda_prey",
+        ANACONDA_PLAYER => "alexsmobs:anaconda_player",
         ANACONDA_RETALIATION => "alexsmobs:anaconda_retaliation",
         TOAD_PREY => "alexsmobs:toad_prey",
         TOAD_RETALIATION => "alexsmobs:toad_retaliation",
@@ -914,13 +923,23 @@ fn prey_target(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool 
     } else {
         (
             "alexsmobs:anaconda_targets",
-            100,
+            if key == ANACONDA_PLAYER { 55 } else { 100 },
             "alexsmobs:anaconda_last_hit",
         )
     };
     let range = mob.attribute_value("minecraft:follow_range").unwrap_or(32.);
     if phase == goal_phase::CAN_START {
-        let candidate = if matches!(key, ANACONDA_PREY | TOAD_PREY) {
+        let candidate = if matches!(key, ANACONDA_PREY | ANACONDA_PLAYER | TOAD_PREY) {
+            if key == ANACONDA_PLAYER
+                && !anaconda_hunts_players(
+                    mobs.age(mob),
+                    counter(mob, PASSIVE),
+                    mobs.is_in_love(mob).unwrap_or(false),
+                    world.difficulty() == Some(content::Difficulty::Peaceful),
+                )
+            {
+                return false;
+            }
             if super::random(chance) != 0 {
                 return false;
             }
@@ -939,7 +958,11 @@ fn prey_target(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool 
                 entities.with_entity(world, id, |target| {
                     let kind = mobs.kind(target).unwrap_or_else(|| target.type_id());
                     if !valid_target(mobs, mob, target)
-                        || !tags.contains("entity_type", prey_tag, kind)
+                        || if key == ANACONDA_PLAYER {
+                            target.type_id() != "minecraft:player"
+                        } else {
+                            !tags.contains("entity_type", prey_tag, kind)
+                        }
                     {
                         return;
                     }
@@ -1152,7 +1175,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         TOAD_LEAP => toad_leap(phase, world, mob),
         ANACONDA_MELEE => anaconda_combat(phase, world, mob),
-        ANACONDA_PREY | ANACONDA_RETALIATION | TOAD_PREY | TOAD_RETALIATION => {
+        ANACONDA_PREY | ANACONDA_PLAYER | ANACONDA_RETALIATION | TOAD_PREY | TOAD_RETALIATION => {
             prey_target(phase, key, world, mob)
         }
         TOAD_TONGUE => toad_tongue(phase, world, mob),
@@ -1236,7 +1259,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::pack6a::SHARK) => super::pack6a_combat::shark_tick(mob),
         Some(super::pack6a::ORCA) => super::pack6a_combat::orca_tick(world, mob),
         Some(super::pack6a::SUNBIRD) => super::pack6a::sunbird_tick(world, mob),
-        Some(super::pack6a::ENDERGRADE) => super::pack6a::endergrade_tick(mob),
+        Some(super::pack6a::ENDERGRADE) => super::pack6a::endergrade_tick(world, mob),
         Some(super::flying_fish::KIND) => super::flying_fish::tick(world, mob),
         Some(super::void_worm::KIND) => super::void_worm::tick(world, mob),
         Some(super::worm_parts::VOID | super::worm_parts::BONE) => {
@@ -1718,6 +1741,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (ANACONDA_MELEE, 2, goal_control::MOVE | goal_control::LOOK),
         (ANACONDA_BREED, 5, goal_control::MOVE | goal_control::LOOK),
         (ANACONDA_PREY, 1, goal_control::TARGET),
+        (ANACONDA_PLAYER, 2, goal_control::TARGET),
         (ANACONDA_RETALIATION, 3, goal_control::TARGET),
     ] {
         ai.add_goal(
@@ -1730,7 +1754,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    for kind in [TOAD, SERPENT] {
+    for kind in [ANACONDA, TOAD, SERPENT] {
         ai.on_hurt(reg, kind, super::hurt_veto)?;
     }
     for (key, priority, controls) in [
@@ -1854,6 +1878,15 @@ mod tests {
         };
         assert_eq!(armor["amount"], Value::Double(3.));
         assert_eq!(armor["slot"], Value::String("chest".into()));
+    }
+
+    #[test]
+    fn anaconda_player_hunting_respects_passivity_age_love_and_difficulty() {
+        assert!(anaconda_hunts_players(Some(0), 0, false, false));
+        assert!(!anaconda_hunts_players(Some(-1), 0, false, false));
+        assert!(!anaconda_hunts_players(Some(0), 1, false, false));
+        assert!(!anaconda_hunts_players(Some(0), 0, true, false));
+        assert!(!anaconda_hunts_players(Some(0), 0, false, true));
     }
 
     #[test]

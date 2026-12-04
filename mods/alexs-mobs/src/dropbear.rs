@@ -103,6 +103,11 @@ fn pos(p: [f64; 3]) -> Pos {
         z: p[2] as i32,
     }
 }
+// Java explicitly casts coordinates for getPositionAbove and melee steering,
+// but uses blockPosition() (floor) for heightmap and wander queries.
+fn block_pos(p: [f64; 3]) -> Pos {
+    pos(p.map(f64::floor))
+}
 fn ceiling(world: World<'_>, mut p: Pos) -> Option<Pos> {
     while p.y < 320 {
         if world.face_sturdy(p, 0) {
@@ -435,7 +440,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         ]),
         1,
     );
-    let p = pos(v.position);
+    let p = block_pos(v.position);
     let height = world
         .surface_height(p.x, p.z, abi::heightmap::MOTION_BLOCKING)
         .unwrap_or(p.y);
@@ -554,7 +559,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 return false;
             }
             s.destination = (0..15).find_map(|_| {
-                let p = pos([
+                let p = block_pos([
                     v.position[0] + random(16) as f64 - 8.,
                     v.position[1] - 2.,
                     v.position[2] + random(16) as f64 - 8.,
@@ -690,6 +695,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn heightmap_and_wander_use_floor_not_java_explicit_casts() {
+        assert_eq!(
+            block_pos([-0.1, 42.8, -1.2]),
+            Pos {
+                x: -1,
+                y: 42,
+                z: -2
+            }
+        );
+        assert_eq!(pos([-0.1, 42.8, -1.2]), Pos { x: 0, y: 42, z: -1 });
+    }
     #[test]
     fn release_attack_windows_and_duration() {
         for (a, hit, duration, angle) in [

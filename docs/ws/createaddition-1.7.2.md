@@ -1878,3 +1878,94 @@ on the depot during restart. Item energy tooltip and bar are not established.
 Report `cache/ca-render-final/report-tesla-capacitor-v3.json`, run
 `f1dd8f8debbb148dff071697458d1849/run-000001a2428f3e30-9b40ba40426a4c598769b5e6ee212959`;
 compact evidence `cache/ca-render-final/evidence/tesla-capacitor-v3/`.
+
+Liquid burner scrolling flame: the exact Create 6.0.10 `blaze_flame.obj`
+(SHA-256 `002c953ad970f54518334a4be78da6a4edb38ae5f3c54e97f321b147dee511dc`)
+converts to 24 quads for each of the fading, kindled and seething meshes.
+The generator's check passes; the released 32x32 scrolling textures repeat
+each 16x16 quadrant. Full-bright descriptors preserve source UV geometry
+and heat-dependent scrolling rates. The stationary projection uses the
+existing discrete basin/tank activation and facing rather than the source
+viewer-local animation chaser. Fresh/two-restart
+`ws4-createaddition-liquid-burner-visuals.txt` passes the kindled-to-seething
+switch, removal/restoration of the machine above, restart reconstruction
+and flame cleanup, with the existing head/hat/rod checks intact.
+Create SHA-256 `DB2F4B5E04CF6455D4087FC34C04C7F219A6FD9E47E90FE5F5DFED824624EFD3`;
+Additions SHA-256 `19B786F85F7FB06462D8A86FD0250EE1A14E8D39661985171B11AFC2533ED841`;
+packed DLL SHA-256 `20AC3503A1FD276EF99B2419262A8967023859CFB986DA1B16DC2E0BCD76CD99`.
+Source base `c9a237e2a`, shared server `63e5c645faa7`, port 25610,
+seed 20261126. Log `run/ca-burner-flame-v1/scenario.log`.
+The cached server emits the three fallback item definitions but omits the
+mesh descriptors from pack `9301f1e2e4235c6c8c912ff8f1e7c9df194d6d36`;
+actual geometry, UV animation, full brightness and texture sampling are
+therefore not verified. Await a shared artifact with #926 and the strict
+client mesh probe requested in #1259. No new block states.
+
+Rebased follow-up at `7cd0fe167` (base `b5a45fe22`): changed-package
+gate passed all 103 Additions tests, and the source generator check passed
+all three descriptors. Fresh Additions package with embedded DLL hash
+`614AA5CE565FE1BBD322CD8FAE654B82C7FF013BC2DBE179C328B382FC9BA867`
+passed `ws4-createaddition-liquid-burner-visuals.txt` through two restarts,
+including flame model switches, machine-above removal/restoration and final
+cleanup. Log `run/ca-burner-flame-current-v1/scenario.log`. Retained shared
+server `eba4423bfc1c` now emits all three mesh descriptors and both original
+scrolling textures, verified in generated pack `444084b88f8baed75af56f2fe2f78ba0d18b93eb`.
+Create SHA256 `92953EC82E14EA922D62D944D864189C8A68AC15992901847DFB6CD542E5674B`,
+Additions `D7B8B4906F9AB8A709F63D5DDB97F0FD279E699C94C48F782D0AD7CF5DC59D40`,
+server `1E9CFC4A30CD629BA346B56160C322B89FC14274745A76854A6966FB92A71EA3`,
+companion `9C2957BE329638CBB2CDEA7729A3957151FA5134F26B5C8C017883A546CDBF90`,
+generated pack `D597DC6DBB34C109F9B58DA689C0B96B5E062B45F6DC653D3C42040B48BE82C7`.
+Framebuffer scenario `createaddition-burner-flame.txt` passed 70/70 steps:
+three active heat variants, machine-above removal/restoration, restart and
+all flame entities removed with the burners. Six screenshots inspected:
+orange and blue burner appearance, changed frames at the same pose, and
+removal/restoration visible; existing floor gaps remain. The frames also
+include moving heads and ambient particles, so their changes alone cannot
+prove exact UV animation or full-bright submitted geometry. Strict #1259
+probe remains required before final acceptance. Report
+`cache/ca-render-final/report-burner-flame-current-v1.json`, run
+`4d6ae7ef0e8a002db97cfcbd063f8a03/run-000001a24248f960-de4f964ac5e2417aa5b87b2681c10ae9`.
+
+Strict active-frame validation (same retained Create/Additions/server hashes
+above, W5 #1259 probe from tested tree `2f31e6c5e`): scenario v2 passes
+102/102 steps, seven positive and four absence mesh checks. Actual submitted
+geometry is exactly 24 quads per heat variant; all positive observations
+have one matching carrier and mesh, correct normal/superheated release
+texture and packed light 15728880. Example same-UUID adjacent-client-tick
+UV changes: fading [0.6540626, 0.3081253] to [0.6696876, 0.3393753];
+kindled [0.8769533, 0.7539066] to [0.8968752, 0.79375035];
+seething [0.12406272, 0.24812543] to [0.14750022, 0.29500043].
+All three repeat after restart; kindled deactivation and final removal
+show zero submitted meshes and zero carriers. Six frames inspected:
+orange/blue animated burners, machine removal and restoration, restart and
+empty burner positions. Shared carrier floor gaps are still visible;
+viewer-local head tracking and full reference framebuffer parity remain open.
+The first invocation was blocked by the W5 launcher's cache-root guard;
+v2 runs from its own root with W1's isolated scenario/report/port.
+Harness SHA256 `FE27026D8BF7326791C5AA9C4B0DDAE1E314DEB14D207E8E4ED207CCEE300ACF`,
+companion `5C3DD5C94D2E9BE9C499A278083AE57609EC87EF179FFA093724EE34F3B770E7`,
+testkit `7385D4258E33C10879A80B3B327617C5722A6366E704FCCF80E7DAAA24628994`.
+Report `cache/ca-render-final/report-burner-flame-strict-v2.json`, run
+`4d6ae7ef0e8a002db97cfcbd063f8a03/run-000001a242c3eefa-5dbc0106b0d245fa8560436112b4813c`;
+compact evidence `cache/ca-render-final/evidence/burner-flame-strict-v2/`.
+This proves the flame slice on the retained compatible artifacts; it is
+not a fresh integrated build of every current main component.
+
+Fresh Additions follow-up at `53d477994` (after the #1956 probe merge):
+103/103 scoped tests passed and the newly packaged Additions ran the
+two-restart burner lifecycle scenario (`run/ca-burner-flame-rebased-v1/scenario.log`,
+all checks passed). The subsequent strict client v3 passed 102/102 steps,
+including seven positive and four zero-count mesh assertions, restart,
+correct textures, 24 quads per active mesh, packed light 15728880 and
+same-UUID UV motion. The copied packages in the actual client run hash to
+Create `92953EC82E14EA922D62D944D864189C8A68AC15992901847DFB6CD542E5674B`
+and Additions `82B0D517637B48EA6CE4E71C144800A5432DF8DDB024D076C34AC11EAD9D9220`.
+All six v3 screenshots inspected: orange and blue flames, removal and
+restoration of the center machine, restart restoration and burner removal;
+the known floor occlusion gaps remain visible. This is a compatible
+retained Create/server run with freshly built Additions, not a new engine build.
+Report `cache/ca-render-final/report-burner-flame-strict-v3.json`, run
+`4d6ae7ef0e8a002db97cfcbd063f8a03/run-000001a242d207e6-a514062829674bceb8cd9d3df3736b29`;
+compact evidence `cache/ca-render-final/evidence/burner-flame-strict-v3/`.
+Rebased onto `4bdb21d5c` with unchanged Create/Additions, API, engine and
+burner scenario sources relative to `53d477994`. No new states.

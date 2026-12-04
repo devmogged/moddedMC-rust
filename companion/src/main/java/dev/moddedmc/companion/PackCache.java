@@ -13,6 +13,7 @@ import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.ArrayList;
@@ -22,6 +23,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 public final class PackCache {
@@ -58,7 +60,12 @@ public final class PackCache {
         Path zip = downloads.resolve("pack-" + id + (managed ? "-" + UUID.randomUUID() : "") + ".zip");
         try {
             try {
-                assemble(cache, zip, id, fetch);
+                Manifest manifest = manifest(cache, id, fetch);
+                Path assembled = cache.resolve("pack-" + id + ".zip");
+                if (!managed || !reuseAssembly(assembled, zip, manifest, budget)) {
+                    assemble(cache, zip, manifest, fetch);
+                    if (managed) rememberAssembly(cache, assembled, zip, budget);
+                }
             } finally {
                 prune(cache, zip, budget);
             }
@@ -121,10 +128,71 @@ public final class PackCache {
         if (failure != null) throw failure;
     }
 
-    private static Path assemble(Path cache, Path zip, String id, Fetch fetch) throws IOException {
+    private static Manifest manifest(Path cache, String id, Fetch fetch) throws IOException {
         String key = "manifest-" + id + ".json";
         byte[] bytes = verified(cache.resolve(key), key, id, MAX_MANIFEST, -1, fetch);
-        Manifest manifest = parse(bytes);
+        return parse(bytes);
+    }
+
+    // A warm reconnect must not open, hash and update thousands of individual
+    // cached blobs before Minecraft's connection timeout. The assembled cache
+    // is only an acceleration: validate the private copy against the verified
+    // manifest before passing it to Minecraft, including its exact entry set.
+    private static boolean reuseAssembly(Path assembled, Path zip, Manifest manifest, long budget)
+            throws IOException {
+        if (!Files.isRegularFile(assembled, LinkOption.NOFOLLOW_LINKS)
+                || Files.size(assembled) > budget) return false;
+        boolean valid = false;
+        try {
+            Files.copy(assembled, zip);
+            try (var pack = new ZipFile(zip.toFile())) {
+                if (pack.size() != manifest.assets().size()) return false;
+                var remaining = new HashMap<String, Asset>();
+                for (Asset asset : manifest.assets()) remaining.put(asset.path(), asset);
+                var entries = pack.entries();
+                while (entries.hasMoreElements()) {
+                    ZipEntry entry = entries.nextElement();
+                    Asset asset = remaining.remove(entry.getName());
+                    if (asset == null || entry.isDirectory() || entry.getSize() != asset.size()) return false;
+                    try (var in = pack.getInputStream(entry)) {
+                        if (!matches(in.readNBytes(asset.size() + 1), asset.sha256(), MAX_ASSET, asset.size()))
+                            return false;
+                    }
+                }
+                if (!remaining.isEmpty()) return false;
+            }
+            Files.setLastModifiedTime(assembled, FileTime.fromMillis(System.currentTimeMillis()));
+            valid = true;
+            return true;
+        } catch (IOException invalidCache) {
+            // The content-addressed blobs and verified network fetch remain the
+            // authoritative recovery path for a damaged/evicted archive.
+            return false;
+        } finally {
+            if (!valid) Files.deleteIfExists(zip);
+        }
+    }
+
+    private static void rememberAssembly(Path cache, Path assembled, Path zip, long budget) {
+        // A small cache budget may intentionally only fit the verified blobs.
+        // Failure to store this optional copy must not reject an otherwise
+        // verified resource pack.
+        try {
+            if (Files.size(zip) > budget) return;
+            Path temporary = Files.createTempFile(cache, "pack-", ".tmp");
+            try {
+                Files.copy(zip, temporary, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(temporary, assembled, StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
+        } catch (IOException ignored) {
+            // The managed download remains valid and owned by Minecraft.
+        }
+    }
+
+    private static Path assemble(Path cache, Path zip, Manifest manifest, Fetch fetch) throws IOException {
         Files.createDirectories(cache.resolve("assets"));
         Path temporary = Files.createTempFile(zip.getParent(), "pack-", ".tmp");
         try {
@@ -144,7 +212,7 @@ public final class PackCache {
         }
     }
 
-    private record CachedFile(Path path, long size, FileTime lastUsed) {}
+    private record CachedFile(Path path, long size, FileTime lastUsed, boolean assembly) {}
 
     private static void prune(Path cache, Path current, long budget) throws IOException {
         var files = new ArrayList<CachedFile>();
@@ -163,11 +231,14 @@ public final class PackCache {
                     }
                     long size = Files.size(path);
                     total += size;
-                    if (!path.equals(current)) files.add(new CachedFile(path, size, Files.getLastModifiedTime(path)));
+                    if (!path.equals(current)) files.add(new CachedFile(
+                            path, size, Files.getLastModifiedTime(path), root && name.endsWith(".zip")));
                 }
             }
         }
-        files.sort(Comparator.comparing(CachedFile::lastUsed));
+        // An optional assembled copy must never evict the verified blobs
+        // needed to rebuild a pack under a smaller cache budget.
+        files.sort(Comparator.comparing(CachedFile::assembly).reversed().thenComparing(CachedFile::lastUsed));
         for (var file : files) {
             if (total <= budget) break;
             if (Files.deleteIfExists(file.path())) total -= file.size();
