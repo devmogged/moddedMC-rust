@@ -592,21 +592,30 @@ fn nearby_villager(world: World<'_>, pos: [f64; 3], exclude: i32) -> Option<(i32
 }
 
 fn disband(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
+    if state.original_villager.is_none() {
+        let mut dismissed = state.clone();
+        if !dismissed.dismiss() || !write_state(mob, &dismissed) {
+            return false;
+        }
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+        }
+        clear_movement_target(world, mob);
+        ai::clear(mob.id());
+        return true;
+    }
     let Some(storage) = STORAGE.get() else {
         return false;
     };
     let Some(position) = mob.view().map(|view| view.position) else {
         return false;
     };
-    let restored = if let Some(original) = state.original_villager.as_deref() {
-        let Some(id) = storage.restore(world, "minecraft:villager", original, position) else {
-            return false;
-        };
-        Some(id)
-    } else {
-        None
+    let Some(original) = state.original_villager.as_deref() else {
+        return false;
     };
-    // A fresh NPC without an originating villager can be dismissed freely.
+    let Some(restored) = storage.restore(world, "minecraft:villager", original, position) else {
+        return false;
+    };
     if mob.discard() {
         ai::clear(mob.id());
         if let Some(stacks) = STACKS.get() {
@@ -627,8 +636,8 @@ fn disband(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
         return true;
     }
     // Roll back the restoration if the source soldier couldn't be discarded.
-    if let (Some(id), Some(entities)) = (restored, ENTITIES.get()) {
-        let _ = entities.with_entity(world, id, |entity| entity.discard());
+    if let Some(entities) = ENTITIES.get() {
+        let _ = entities.with_entity(world, restored, |entity| entity.discard());
     }
     moddedmc_api::error("recruits: restored source villager but failed to discard soldier");
     false
@@ -1062,7 +1071,12 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         }
         if id == "minecraft:bell" && ctx.sneaking {
             if disband(ctx.world, mob, &state) {
-                notify(Some(player), "Unit dismissed; original villager restored");
+                let message = if state.original_villager.is_some() {
+                    "Unit dismissed; original villager restored"
+                } else {
+                    "Unit dismissed; available for hire"
+                };
+                notify(Some(player), message);
                 return UseResult::Success;
             }
             notify(Some(player), "Cannot dismiss safely at this location");

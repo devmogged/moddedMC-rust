@@ -72,6 +72,30 @@ When hashed delivery is unavailable (for example, the pack exceeds the manifest 
 
 The companion keeps at most 512 MiB of cached manifests, blobs and old assembled packs after each download attempt, evicting the least recently used files. Newly assembled ZIPs use Minecraft's download directory and are retained while the resource pack manager references them (up to a separate 512 MiB); they are released after removal or cancellation. When Minecraft opens its download queue, the companion removes its abandoned ZIPs and temporary pack files from earlier runs while leaving active and vanilla downloads alone. Player action key bindings and categories are rebuilt for each server catalog and removed on disconnect; customized keys persist by action ID.
 
+## Private meshes (version 1)
+
+The play channel `moddedmc:private_mesh` carries a viewer-only presentation
+lease. No entity is spawned, tracked or saved. The host sends it only to the
+selected player; the companion requires a negotiated connection and a matching
+current dimension. The packet uses big-endian fields:
+
+- u8 version (1), u16 key byte length and namespaced ASCII key, u16 dimension
+  byte length and namespaced ASCII dimension, u8 TTL in client ticks (0–40).
+- TTL zero ends the packet and removes that key. Otherwise: u8 flags (bit 0 =
+  first person only), u16 texture ID length and namespaced ASCII texture ID,
+  u32 ARGB, three f64 world-origin coordinates, u16 quad count (1–128), then
+  four vertices per quad, each five f32 values (local x/y/z, u/v).
+
+All identifiers are at most 256 bytes, coordinates are finite, local coordinates
+and UVs are within ±256, degenerate faces are rejected, and the packet is at most
+11,200 bytes. The texture must exist in the accepted client resources.
+The client retains at most eight leases, replacing a matching key on refresh.
+It clears leases on level change/disconnect, expires them without a new packet,
+and suppresses first-person-only geometry when the camera is in third person.
+Callers should refresh changed geometry or renew a lease before expiry rather
+than publish unchanged geometry every frame. See the generic
+[`moddedmc:private_mesh` ABI](MOD-ABI.md#version-1-tables).
+
 ## Pack inventory screens (version 1)
 
 A mod opens an existing managed inventory menu with the title

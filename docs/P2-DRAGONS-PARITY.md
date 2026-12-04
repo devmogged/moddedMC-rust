@@ -936,6 +936,8 @@ Volitans mounted fall recovery now requires ascend input during a dry fall after
 
 Issue #196 remaining differences against 0.9.88: Volitans still uses vanilla cloud dust and lacks the animated mound, ground chunks, falling block renderer and simultaneous animation layers. Ignivorus mounted bite now exclusively uses its nearest-first body sweep, even when it misses (IgnivorusBiteAbility.java:117-134); bite reach and impulse follow the active rider or autonomous flight controller rather than physical ground contact (IgnivorusBiteAbility.java:99-100,112-115). A continuous grounded Ignivorus ride no longer enters flight merely by falling off a ledge (IgnivorusRiderController.java:45-65; Ignivorus.java:1450-1460). Ability movement locks now retain the current rider's explicit ground or flight state, matching the controller's use of `dragon.isFlying()` for movement (IgnivorusRiderController.java:45-65,150-172). Flight state on a new or otherwise interrupted rider session is still inferred; exact animated multipart collision and native knockback synchronization remain. Raevyx beam uses the available mouth locator/fallback rather than the original client animation transform; exact key-pitch flight control remains pending. Non-movement ability sound keys still use server timing instead of the original animation callbacks.
 
+Ignivorus mounted roar now requires explicit flight or grounded-for-action support. Flight permits the cosmetic roar without magma waves; falling without flight or ground support rejects the ability (`IgnivorusRoarAbility.java:96-109,153-171`, issue #196). Unit regression coverage; CI pending.
+
 Varasuchus rider combat and movement are ported.
 
 Nulljaw's mounted teleport sends the vehicle snap and 128-particle portal trail to tracking companions, then corrects each passenger to the existing seat. The origin game event and both endpoint sounds follow 0.9.88. The [mounted teleport scenario](../tests/scenarios/p2-nulljaw-mounted-teleport.txt) passed on `6e3b3edd7` with Pumpkin `c6e282ad1` and pack SHA-256 `e27a3e2ec2226c8763b5754c82cdb9647c66451c5f83e2aed2e482a74be6ed45`. The bot checked packet order and seat positions for the full jump, the wall-limited jump and the blocked and cooldown presses. The real-client rider and observer checks are pending.
@@ -943,6 +945,13 @@ Nulljaw's mounted teleport sends the vehicle snap and 128-particle portal trail 
 Stegonaut rider movement, melee and ground abilities are ported.
 
 Atroxiia rider melee, movement and frost abilities are ported.
+
+Issue #196: Atroxiia forward melee (including Slam and Swipe) uses the dragon's
+yaw for the sweep origin when the rider's horizontal look length squared is
+below 0.000001, while retaining the rider's actual attack direction. This
+matches the released near-vertical aim fallback
+(`DragonMeleeGeometry.java:28-54`, `AtroxiiaSlamAbility.java:72-80`,
+`AtroxiiaSwipeAbility.java:71-79`). Unit regression coverage; CI pending.
 
 Species-specific damage and terrain rules now use the host freeze-eligibility and damage-source calls: Atroxiia only freezes eligible targets; Nulljaw ignores direct shulker bullets; Volitans ignores pufferfish damage; wild Stegonauts cannot damage one another and their fall damage is scaled to 30% in the final-damage callback. Varasuchus rider claws break waterlogged solids subject to the same hardness cap as dry blocks, but leave liquid blocks alone. The host now retains excess freeze duration, but still applies the fall multiplier after mitigation and lacks the full dragon-specific terrain configuration. [Incoming-damage scenario](../tests/scenarios/p2-species-details.txt) (pending coordinator run).
 
