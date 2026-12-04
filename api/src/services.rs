@@ -10,6 +10,7 @@ pub mod create_arm;
 pub mod create_arm_io;
 pub mod create_assembly;
 pub mod create_bearings;
+pub mod create_contraption;
 pub mod create_display_sources;
 pub mod create_fan;
 pub mod create_fluid_pumps;

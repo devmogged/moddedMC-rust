@@ -33,6 +33,7 @@ mod addon_arm;
 mod addon_arm_io;
 mod addon_assembly;
 mod addon_bearings;
+mod addon_contraption;
 mod addon_fan;
 mod addon_heat;
 mod addon_item_input;
@@ -352,6 +353,7 @@ impl Mod for Create {
         value_settings::publish(registry)?;
         addon_kinetics::publish(registry)?;
         addon_mounted_energy::publish(registry)?;
+        addon_contraption::publish(registry)?;
         addon_bearings::publish(registry)?;
         addon_heat::publish(registry)?;
         addon_arm::publish(registry)?;

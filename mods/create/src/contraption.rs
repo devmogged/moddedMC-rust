@@ -181,6 +181,7 @@ impl BlockMovementChecks {
         }
         if chassis::is_chassis(&entry.name)
             || crate::addon_mounted_energy::registered(&entry.name)
+            || crate::addon_contraption::registered(&entry.name)
             || crate::addon_mounted_energy::interface(&entry.name)
             || crate::portable_interface::is_interface(&entry.name)
             || entry.name == crate::contraption_controls::ID
@@ -1073,6 +1074,8 @@ impl Blocks {
                     anchor,
                     &entry.name,
                 )?);
+            } else if crate::addon_contraption::registered(&entry.name) {
+                block.nbt = Some(crate::addon_contraption::capture(world, position, entry)?);
             } else if entry.has_storage()
                 || matches!(
                     entry.name.as_str(),
@@ -1288,6 +1291,7 @@ impl Blocks {
             return false;
         };
         let mut tilted_doors = Vec::new();
+        let mut addon_settlements = Vec::new();
         let Some((place, saved_entities)) = targets
             .into_iter()
             .zip(&destination)
@@ -1326,6 +1330,23 @@ impl Blocks {
                 }
                 if crate::addon_mounted_energy::registered(&entry.name) {
                     let (state, data) = energy.remove(&position)?;
+                    return Some((
+                        BlockUpdate {
+                            position,
+                            state,
+                            flags: content::UPDATE_ALL | content::UPDATE_MOVED,
+                        },
+                        (entry.name.as_str(), Some(data)),
+                    ));
+                }
+                if crate::addon_contraption::registered(&entry.name) {
+                    let (state, data) = crate::addon_contraption::transform(
+                        entry,
+                        block.nbt.as_ref()?,
+                        transform,
+                        position,
+                    )?;
+                    addon_settlements.push((entry.name.as_str(), position));
                     return Some((
                         BlockUpdate {
                             position,
@@ -1456,7 +1477,9 @@ impl Blocks {
                     name if crate::toolbox::blocks().any(|id| id == name) => {
                         world.set_entity(update.position, &saved)
                     }
-                    name if crate::addon_mounted_energy::registered(name) => {
+                    name if crate::addon_mounted_energy::registered(name)
+                        || crate::addon_contraption::registered(name) =>
+                    {
                         world.set_entity(update.position, &saved)
                     }
                     _ => world.restore_block_entity(update.position, &saved),
@@ -1480,6 +1503,9 @@ impl Blocks {
         }
         for position in tilted_doors {
             world.destroy(position, true);
+        }
+        for (name, position) in addon_settlements {
+            crate::addon_contraption::settled(world, name, position, &positions);
         }
         true
     }
