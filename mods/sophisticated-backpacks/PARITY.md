@@ -64,6 +64,11 @@ clicks a zero-hardness block, so returning to the previous block does not
 trigger another tool search (Backpacks ToolSwapperUpgradeWrapper.java:100–110).
 An unsuitable held tool still updates the remembered target before searching.
 
+Automatic item insertion fills existing partial stacks, then matching empty
+memory slots, then ordinary empty slots (Core InventoryHandler.java:338–400).
+This preserves remembered placement even when slot-overflow voiding consumes
+the remaining items after the first stack (Core VoidUpgradeWrapper.java:63–69).
+
 Runtime evidence: the existing eight scenarios plus upgrade-recipes are
 coordinator-run; the prior tier scenario failed and the merged namespace
 repair has not yet been exercised on a live server. The acceptance cases above
