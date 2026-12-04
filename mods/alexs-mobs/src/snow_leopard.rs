@@ -513,6 +513,10 @@ fn leap_motion(from: [f64; 3], to: [f64; 3], old: [f64; 3]) -> [f64; 3] {
         [x, 0.6_f32 as f64, z]
     }
 }
+fn swipe_reaches(distance: f64, attacker_width: f64, target_width: f64, sight: bool) -> bool {
+    sight && distance < target_width + attacker_width + 0.6
+}
+
 fn attack(world: World<'_>, mob: Entity<'_>, t: Entity<'_>, s: &mut State) {
     let (Ok(ai), Some(v), Some(tv)) = (mob_ai::require(), mob.view(), t.view()) else {
         return;
@@ -555,8 +559,14 @@ fn attack(world: World<'_>, mob: Entity<'_>, t: Entity<'_>, s: &mut State) {
             if frame == 5 && distance < 3. {
                 ai.attack(world, mob, t.id(), damage);
             }
-            let width = t.body().map_or(0.6, |b| b.max[0] - b.min[0]);
-            if frame == 7 && distance < width + 1.2 + 0.6 && sight {
+            if frame == 7
+                && swipe_reaches(
+                    distance,
+                    mob.body().map_or(1.2, |b| b.max[0] - b.min[0]),
+                    t.body().map_or(0.6, |b| b.max[0] - b.min[0]),
+                    sight,
+                )
+            {
                 ai.attack(world, mob, t.id(), damage);
                 let yaw = v.yaw + if s.left { 90. } else { -90. };
                 let resist = t
@@ -902,6 +912,15 @@ mod tests {
         assert_eq!(s.rest, Rest::Sitting);
         s.rest_tick(false);
         assert_eq!(s.rest, Rest::Awake);
+    }
+    #[test]
+    fn swipe_reach_tracks_both_current_body_widths() {
+        assert!(!swipe_reaches(2.5, 1.2, 0.6, true));
+        assert!(swipe_reaches(2.5, 2.4, 0.6, true));
+        assert!(!swipe_reaches(2.0, 0.6, 0.6, true));
+        assert!(swipe_reaches(2.0, 0.6, 1.2, true));
+        assert!(!swipe_reaches(3.0, 1.2, 1.2, true));
+        assert!(!swipe_reaches(1.0, 2.4, 0.6, false));
     }
     #[test]
     fn swipe_frames_and_state_roundtrip() {

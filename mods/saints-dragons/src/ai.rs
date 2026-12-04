@@ -196,7 +196,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 crate::baby::tick_cindervane_feeding(mob);
                 crate::flight::cinder_tick(mob);
                 crate::cindervane_wild::clear_ineligible_link(mob);
-                crate::hunger::tick(world, mob, 0.30, Some(0.60), "cindervane");
+                crate::hunger::tick(world, mob, "cindervane");
                 crate::taming::regrow(mob);
                 if crate::eggs::grow(mob, "cindervane") {
                     let dancing = crate::dance::tick(world, mob, "cindervane");

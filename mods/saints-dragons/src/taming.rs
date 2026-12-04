@@ -30,7 +30,6 @@ pub const PLUCKER: &str = "saintsdragons:scale_plucker";
 pub const BRUSH: &str = "saintsdragons:dragon_brush";
 pub const GOLDEN_BRUSH: &str = "saintsdragons:golden_dragon_brush";
 const REGROWTH_TICKS: u16 = 6000;
-const BRUSH_WEAR: i32 = 256;
 const BRUSH_COOLDOWN: u64 = 10;
 const SADDLE: &str = "minecraft:saddle";
 const CHEST: &str = "minecraft:chest";
@@ -561,7 +560,7 @@ fn brush(click: &mut UseMob<'_>, golden: bool) -> UseResult {
     if !mobs.set_state(mob, &next.encode()) {
         return UseResult::Fail;
     }
-    if !click.creative && !wear_tool(click, &original, BRUSH_WEAR) {
+    if !click.creative && !wear_tool(click, &original) {
         mobs.set_state(mob, &old.encode());
         return UseResult::Fail;
     }
@@ -662,7 +661,7 @@ fn pluck(click: &mut UseMob<'_>) -> UseResult {
     if !mobs.set_state(mob, &next.encode()) {
         return UseResult::Fail;
     }
-    let wore_tool = !click.creative && wear_tool(click, &original, 64);
+    let wore_tool = !click.creative && wear_tool(click, &original);
     if (!click.creative && !wore_tool) || !vitals.set(mob, health - 5.0) {
         if wore_tool {
             click.stack.write(&original);
@@ -706,26 +705,13 @@ fn pluck(click: &mut UseMob<'_>) -> UseResult {
     UseResult::Success
 }
 
-fn wear_tool(click: &mut UseMob<'_>, original: &[u8], limit: i32) -> bool {
-    let Ok(Value::Compound(mut stack)) = fastnbt::from_bytes(original) else {
-        return false;
-    };
-    let Value::Compound(components) = stack
-        .entry("components".to_owned())
-        .or_insert_with(|| Value::Compound(HashMap::new()))
-    else {
-        return false;
-    };
-    let wear = match components.get("minecraft:damage") {
-        Some(Value::Int(wear)) => wear.saturating_add(1),
-        _ => 1,
-    };
-    if wear >= limit {
-        return click.stack.write(&[]);
-    }
-    components.insert("minecraft:max_damage".to_owned(), Value::Int(limit));
-    components.insert("minecraft:damage".to_owned(), Value::Int(wear));
-    fastnbt::to_bytes(&stack).is_ok_and(|bytes| click.stack.write(&bytes))
+fn wear_tool(click: &mut UseMob<'_>, original: &[u8]) -> bool {
+    // DragonGroomingComponent.damageBrush/damagePlucker use hurtAndBreak(1).
+    // Native wear honors Unbreaking, Unbreakable and the stack's durability.
+    STACKS
+        .get()
+        .and_then(|stacks| stacks.damage(original, 1))
+        .is_some_and(|bytes| click.stack.write(&bytes))
 }
 
 pub fn regrow(mob: Entity<'_>) {

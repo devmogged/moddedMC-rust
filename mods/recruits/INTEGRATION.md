@@ -248,8 +248,13 @@ Do not report any tests run until their actual output is inspected.
   price using the same saved-state formula. They can be hired again after
   reload (AbstractRecruitEntity.java:860–889,1646–1661;
   MessageDisband.java:37). Worksite conscripts still restore their original
-  villager as a stock-client compatibility rule. Faction membership and
-  native level-up sound remain unported.
+  villager as a stock-client compatibility rule. Faction membership remains
+  unported. Actual level advances from melee or arrow rewards play the vanilla
+  player level-up and villager celebration sounds one block above the recruit,
+  at volume 1 and independently sampled pitches from 0.8 to 1.2
+  (upstream AbstractRecruitEntity.java:875–887,1660–1665).
+  Capped XP thresholds still heal but do not play these sounds. The villager
+  sound follows the stock carrier appearance and upstream client default.
   New recruits start at 50 morale and hiring preserves existing morale,
   including fractional progress after dismissal and reload
   (AbstractRecruitEntity.java:388,1305–1344).

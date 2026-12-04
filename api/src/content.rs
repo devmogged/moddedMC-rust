@@ -325,6 +325,53 @@ mod extension_tests {
             ..api
         }));
     }
+
+    #[test]
+    fn native_block_metadata_and_signs_require_complete_appended_pairs() {
+        let pos = Pos::default();
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, compare_native_block_metadata),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        let metadata = BlockEntityMetadataSnapshot {
+            state: 1,
+            incarnation: 1,
+            value: None,
+        };
+        assert!(!WorldExtension::NativeBlockEntityMetadata.available(api));
+        assert!(world.native_block_metadata(pos, "test", "row").is_none());
+        assert!(!world.compare_native_block_metadata(
+            pos,
+            "test",
+            "row",
+            &metadata,
+            Some(b"value")
+        ));
+        let api = InterfacePrefix {
+            size: std::mem::offset_of!(abi::BlockWorldV1, compare_native_sign_line),
+            ..api
+        };
+        let world = World { api, ..world };
+        let row = SignLineSnapshot {
+            state: 1,
+            incarnation: 1,
+            raw: String::new(),
+            filtered: String::new(),
+        };
+        assert!(WorldExtension::NativeBlockEntityMetadata.available(api));
+        assert!(!WorldExtension::NativeSignLines.available(api));
+        assert!(world.native_sign_line(pos, true, 0).is_none());
+        assert!(!world.compare_native_sign_line(pos, true, 0, &row, "value"));
+        assert!(WorldExtension::NativeSignLines.available(InterfacePrefix {
+            size: size_of::<abi::BlockWorldV1>(),
+            ..api
+        }));
+    }
 }
 
 /// The state, process-local identity and complete saved NBT of a custom block entity.
@@ -341,6 +388,23 @@ pub struct LecternBookSnapshot {
     pub incarnation: u64,
     pub page: i32,
     pub stack: Vec<u8>,
+}
+
+/// Exact value and live identity of a namespaced block entity metadata key.
+#[derive(Clone, Debug)]
+pub struct BlockEntityMetadataSnapshot {
+    pub state: u32,
+    pub incarnation: u64,
+    pub value: Option<Vec<u8>>,
+}
+
+/// Raw and filtered component strings for one row on a live sign face.
+#[derive(Clone, Debug)]
+pub struct SignLineSnapshot {
+    pub state: u32,
+    pub incarnation: u64,
+    pub raw: String,
+    pub filtered: String,
 }
 
 pub struct Placement<'a> {
@@ -473,6 +537,8 @@ pub enum WorldExtension {
     CompareTransition,
     ComparatorOutputUpdate,
     Outline,
+    NativeBlockEntityMetadata,
+    NativeSignLines,
 }
 
 /// The world's current Minecraft difficulty.
@@ -702,6 +768,14 @@ impl WorldExtension {
             Self::Outline => (
                 std::mem::offset_of!(abi::BlockWorldV1, outline),
                 "moddedmc:block_world.outline",
+            ),
+            Self::NativeBlockEntityMetadata => (
+                std::mem::offset_of!(abi::BlockWorldV1, compare_native_block_metadata),
+                "moddedmc:block_world.compare_native_block_metadata",
+            ),
+            Self::NativeSignLines => (
+                std::mem::offset_of!(abi::BlockWorldV1, compare_native_sign_line),
+                "moddedmc:block_world.compare_native_sign_line",
             ),
             Self::MobWorldQueries => (
                 std::mem::offset_of!(abi::BlockWorldV1, block_can_occlude),
@@ -1929,6 +2003,127 @@ impl World<'_> {
                     abi::Str::new(&expected.stack),
                     abi::Str::new(replacement),
                     page,
+                )
+            }
+    }
+
+    /// Read one persistent metadata value without loading a chunk. A snapshot
+    /// with no value still identifies the live entity.
+    pub fn native_block_metadata(
+        self,
+        pos: Pos,
+        namespace: &str,
+        key: &str,
+    ) -> Option<BlockEntityMetadataSnapshot> {
+        if !WorldExtension::NativeBlockEntityMetadata.available(self.api) {
+            return None;
+        }
+        let (mut state, mut incarnation, mut value) = (0, 0, Vec::new());
+        // SAFETY: the size check covers the callback; the outputs and strings live for this call.
+        unsafe {
+            ((&raw const (*self.api.ptr).native_block_metadata_snapshot).read())(
+                self.raw,
+                pos,
+                namespace.into(),
+                key.into(),
+                &mut state,
+                &mut incarnation,
+                sink(&mut value),
+            )
+        }
+        .then_some(BlockEntityMetadataSnapshot {
+            state,
+            incarnation,
+            value: (!value.is_empty()).then_some(value),
+        })
+    }
+
+    /// Write nonempty bytes, or remove the key with `None`, against its exact snapshot.
+    pub fn compare_native_block_metadata(
+        self,
+        pos: Pos,
+        namespace: &str,
+        key: &str,
+        expected: &BlockEntityMetadataSnapshot,
+        replacement: Option<&[u8]>,
+    ) -> bool {
+        if replacement.is_some_and(<[u8]>::is_empty)
+            || expected.value.as_deref().is_some_and(<[u8]>::is_empty)
+        {
+            return false;
+        }
+        WorldExtension::NativeBlockEntityMetadata.available(self.api)
+            && unsafe {
+                // SAFETY: the size check covers the callback; all inputs are borrowed.
+                ((&raw const (*self.api.ptr).compare_native_block_metadata).read())(
+                    self.raw,
+                    pos,
+                    expected.state,
+                    expected.incarnation,
+                    namespace.into(),
+                    key.into(),
+                    abi::Str::new(expected.value.as_deref().unwrap_or_default()),
+                    abi::Str::new(replacement.unwrap_or_default()),
+                )
+            }
+    }
+
+    /// Read an ordinary or hanging sign's row, including filtered text.
+    pub fn native_sign_line(self, pos: Pos, front: bool, line: u8) -> Option<SignLineSnapshot> {
+        if !WorldExtension::NativeSignLines.available(self.api) {
+            return None;
+        }
+        let (mut state, mut incarnation, mut values) = (0, 0, Vec::<Vec<u8>>::new());
+        // SAFETY: the size check covers the callback; the sink collects both borrowed strings.
+        let found = unsafe {
+            ((&raw const (*self.api.ptr).native_sign_line_snapshot).read())(
+                self.raw,
+                pos,
+                front,
+                line,
+                &mut state,
+                &mut incarnation,
+                abi::Sink {
+                    ctx: (&raw mut values).cast(),
+                    put: each,
+                },
+            )
+        };
+        if !found {
+            return None;
+        }
+        let [raw, filtered] = <[Vec<u8>; 2]>::try_from(values).ok()?;
+        Some(SignLineSnapshot {
+            state,
+            incarnation,
+            raw: String::from_utf8(raw).ok()?,
+            filtered: String::from_utf8(filtered).ok()?,
+        })
+    }
+
+    /// Replace only this row with literal text if its exact preimage still matches.
+    /// The live sign, active editor, wax, color, glow and other rows are unchanged.
+    pub fn compare_native_sign_line(
+        self,
+        pos: Pos,
+        front: bool,
+        line: u8,
+        expected: &SignLineSnapshot,
+        replacement: &str,
+    ) -> bool {
+        WorldExtension::NativeSignLines.available(self.api)
+            && unsafe {
+                // SAFETY: the size check covers the callback; all strings are borrowed.
+                ((&raw const (*self.api.ptr).compare_native_sign_line).read())(
+                    self.raw,
+                    pos,
+                    expected.state,
+                    expected.incarnation,
+                    front,
+                    line,
+                    expected.raw.as_str().into(),
+                    expected.filtered.as_str().into(),
+                    replacement.into(),
                 )
             }
     }

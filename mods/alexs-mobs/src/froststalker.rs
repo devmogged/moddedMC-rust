@@ -722,6 +722,31 @@ fn follow(world: World<'_>, mob: Entity<'_>, s: &mut State, phase: u32) -> bool 
     })
     .unwrap_or(false)
 }
+fn find_fire(origin: Pos, mut is_fire: impl FnMut(Pos) -> bool) -> Option<Pos> {
+    for y in -9..=1 {
+        for radius in 0_i32..20 {
+            // Java visits each axis in the order 0, 1, -1, 2, -2, ...
+            let offsets = (0..=2 * radius).map(|i| if i % 2 == 0 { -i / 2 } else { (i + 1) / 2 });
+            for x in offsets.clone() {
+                for z in offsets.clone() {
+                    if x.abs().max(z.abs()) != radius {
+                        continue;
+                    }
+                    let p = Pos {
+                        x: origin.x + x,
+                        y: origin.y + y,
+                        z: origin.z + z,
+                    };
+                    if is_fire(p) {
+                        return Some(p);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 fn flee(world: World<'_>, mob: Entity<'_>, s: &mut State, phase: u32) -> bool {
     let (Ok(ai), Some(v)) = (mob_ai::require(), mob.view()) else {
         return false;
@@ -738,28 +763,10 @@ fn flee(world: World<'_>, mob: Entity<'_>, s: &mut State, phase: u32) -> bool {
             return false;
         }
         s.fire_delay = 30 + random(100) as u16;
-        let origin = pos(v.position);
-        s.fire = None;
-        'search: for y in -9..=1 {
-            for radius in 0_i32..20 {
-                for x in -radius..=radius {
-                    for z in -radius..=radius {
-                        if x.abs().max(z.abs()) != radius {
-                            continue;
-                        }
-                        let p = Pos {
-                            x: origin.x + x,
-                            y: origin.y + y,
-                            z: origin.z + z,
-                        };
-                        if block_tag(world, p, "alexsmobs:froststalker_fears") {
-                            s.fire = Some(point(p));
-                            break 'search;
-                        }
-                    }
-                }
-            }
-        }
+        s.fire = find_fire(pos(v.position), |p| {
+            block_tag(world, p, "alexsmobs:froststalker_fears")
+        })
+        .map(point);
     }
     let Some(fire) = s.fire else { return false };
     if phase != goal_phase::CAN_START
@@ -1000,6 +1007,23 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fire_search_prefers_java_ring_order() {
+        let origin = Pos {
+            x: 10,
+            y: 60,
+            z: 20,
+        };
+        let mut visited = Vec::new();
+        let found = find_fire(origin, |p| {
+            let coords = (p.x, p.y, p.z);
+            visited.push(coords);
+            matches!(coords, (10, 51, 21) | (9, 51, 19) | (10, 52, 20))
+        });
+        assert_eq!(found.map(|p| (p.x, p.y, p.z)), Some((10, 51, 21)));
+        assert_eq!(visited, vec![(10, 51, 20), (10, 51, 21)]);
+    }
+
     #[test]
     fn spike_armor_speed_and_climate() {
         let mut s = State::default();
