@@ -1072,10 +1072,7 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
                 | "minecraft:hot_floor"
                 | "minecraft:campfire"
         ),
-        Some(pack5::TOAD) => !matches!(
-            damage,
-            "minecraft:in_fire" | "minecraft:on_fire" | "minecraft:lava" | "minecraft:hot_floor"
-        ),
+        Some(pack5::TOAD) => pack5::toad_hurt(mob, damage),
         _ => allow_hurt(world, mob, damage, amount),
     }
 }
