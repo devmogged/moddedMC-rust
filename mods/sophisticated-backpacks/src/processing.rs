@@ -1173,6 +1173,7 @@ fn pull_cooking_slot(
     items: &mut [Stack],
     slot: &mut Stack,
     valid: impl Fn(&[u8]) -> bool,
+    matches: impl Fn(&[u8], &[u8]) -> bool,
     max: &impl Fn(&[u8]) -> Option<u32>,
 ) -> bool {
     let Some(template) = slot
@@ -1187,10 +1188,16 @@ fn pull_cooking_slot(
     let Some(limit) = max(&template) else {
         return false;
     };
+    let Some(id) = item_id(&template) else {
+        return false;
+    };
     let initial = slot.as_deref().and_then(amount).unwrap_or(0);
     let mut remaining = limit.saturating_sub(initial);
     for item in items.iter_mut() {
-        let Some(raw) = item.as_deref().filter(|raw| same_item(raw, &template)) else {
+        let Some(raw) = item
+            .as_deref()
+            .filter(|raw| item_id(raw).as_ref() == Some(&id) && matches(raw, &template))
+        else {
             continue;
         };
         let moved = remaining.min(amount(raw).unwrap_or(0));
@@ -1302,6 +1309,7 @@ impl Smelting {
                                 recipe(kind, raw).is_some()
                             }
                     },
+                    |a, b| native.components(a, b, true, true) == Some(true),
                     &max,
                 ) {
                     *cooldown = 60;
@@ -3309,6 +3317,36 @@ mod tests {
             let saved = state.encode(&upgrade).unwrap();
             assert_eq!(self::Smelting::decode(&saved), Some(state));
         }
+    }
+
+    #[test]
+    fn automatic_cooking_pull_matches_effective_item_resources() {
+        let plain = stack("minecraft:raw_iron", 2);
+        let mut fields = stack_fields(&plain).unwrap();
+        fields.insert("components".into(), Value::Compound(Default::default()));
+        let equivalent = fastnbt::to_bytes(&fields).unwrap();
+        assert!(!same_item(&plain, &equivalent));
+        let named = icon("minecraft:raw_iron", "Different components");
+        let other = Some(stack("minecraft:raw_gold", 2));
+        let mut items = [other.clone(), named.clone(), Some(equivalent), Some(plain)];
+        let mut input = Some(stack("minecraft:raw_iron", 1));
+        assert!(pull_cooking_slot(
+            &mut items,
+            &mut input,
+            |_| true,
+            |raw, template| {
+                same_item(raw, template)
+                    || item_id(raw).as_deref() == Some("minecraft:raw_gold")
+                    || stack_fields(raw).unwrap().get("components")
+                        == Some(&Value::Compound(Default::default()))
+            },
+            &|_| Some(4),
+        ));
+        assert_eq!(amount(input.as_deref().unwrap()), Some(4));
+        assert!(same_stack(&items[0], &other));
+        assert!(same_stack(&items[1], &named));
+        assert!(items[2].is_none());
+        assert_eq!(amount(items[3].as_deref().unwrap()), Some(1));
     }
 
     #[test]
