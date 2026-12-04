@@ -1,0 +1,23 @@
+# Build tests/fixtures/host-target-veto/Cargo.toml and copy DLL to target/fixtures/.
+mods target\fixtures\host_target_veto_fixture.dll
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3002.5 300 3002.5
+wait 3
+cmd fill 3000 299 3000 3010 305 3010 minecraft:stone hollow
+cmd item replace entity tester armor.head with minecraft:iron_helmet
+cmd summon minecraft:zombie 3005.5 300 3002.5 {PersistenceRequired:1b}
+cmd summon minecraft:cow 3008.5 300 3008.5 {NoAI:1b,PersistenceRequired:1b}
+cmd gamemode survival tester
+await 15 abi target veto denied reason=1
+bot cmd abi_target_veto
+await abi target veto passed=true
+cmd item replace entity tester armor.head with minecraft:air
+wait 5
+bot cmd abi_target_veto
+await abi target veto passed=true
+stop

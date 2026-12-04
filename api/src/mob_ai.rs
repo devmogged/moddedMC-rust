@@ -8,7 +8,54 @@ use crate::{
     entities::Entity, guard, s,
 };
 
+pub use abi::target_reason;
 pub use abi::{goal_control, goal_phase, native_goal_kind, native_target_predicate};
+
+/// Global pre-commit attack target filter for native and mod mobs.
+#[derive(Clone, Copy)]
+pub struct TargetVeto(&'static abi::MobTargetVetoV1);
+
+pub type TargetVetoHandler = fn(World<'_>, Entity<'_>, Entity<'_>, u32) -> bool;
+static TARGET_VETO: OnceLock<TargetVetoHandler> = OnceLock::new();
+
+pub fn require_target_veto() -> Result<TargetVeto, InterfaceUnavailable> {
+    // SAFETY: the named version identifies this exact immutable table.
+    unsafe { crate::require_interface(abi::MOB_TARGET_VETO, 1) }.map(TargetVeto)
+}
+
+unsafe extern "C" fn target_veto(
+    world: abi::WorldRef,
+    mob: abi::EntityRef,
+    candidate: abi::EntityRef,
+    reason: u32,
+) -> bool {
+    guard("mob target veto", true, || {
+        let (Some(handler), Some(world), Some(mob), Some(candidate)) = (
+            TARGET_VETO.get(),
+            World::borrowed(world),
+            Entity::borrowed(mob),
+            Entity::borrowed(candidate),
+        ) else {
+            return true;
+        };
+        handler(world, mob, candidate, reason)
+    })
+}
+
+impl TargetVeto {
+    /// Register one read-only filter. Return false to deny a new target; clears are not filtered.
+    pub fn register(
+        self,
+        reg: &mut Registry<'_>,
+        handler: TargetVetoHandler,
+    ) -> Result<(), RegistrationError> {
+        TARGET_VETO
+            .set(handler)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: registration is borrowed and the trampoline is process-lifetime.
+        RegistrationError::from_code(unsafe { (self.0.register)(reg.reg, target_veto) })
+    }
+}
 
 /// Native carrier goals and committed attack targets.
 #[derive(Clone, Copy)]
