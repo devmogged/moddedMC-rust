@@ -1,0 +1,70 @@
+# #72: real 26.3 carrier/model projection from a world with runtime IDs >425981.
+# Use only the Create MMC and its exact release assets. The synthetic reservation
+# is copied into the disposable world before first boot. Inspect the saved
+# registry after the run to confirm all new wall state IDs exceed the reservation.
+# Packet-wide and collision/drops parity remain separate headless/adapter checks.
+seed 12345
+area -8 145 -154 8 158 8
+properties gamemode=creative
+world-file ../fixtures/wide-state/registry.dat moddedmc/registry.dat
+start
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -2 149 -153 2 149 -148 minecraft:stone
+cmd setblock -1 150 0 minecraft:cobblestone_wall
+cmd setblock 1 150 0 minecraft:stone
+cmd setblock 0 150 0 create:cut_andesite_wall
+cmd setblock 0 151 0 minecraft:stone_slab[type=bottom]
+tick 10
+cmd execute if block 0 150 0 create:cut_andesite_wall[east=tall,west=tall,up=false,waterlogged=false]
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":15.6}
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/wall/cut_andesite_wall"}
+client screenshot {"name":"wide-wall-tall","hide_hud":true}
+cmd setblock 0 151 0 minecraft:stone_slab[type=top]
+cmd setblock 0 150 1 minecraft:glass_pane
+tick 10
+cmd execute if block 0 150 0 create:cut_andesite_wall[east=low,west=low,south=low,up=true,waterlogged=false]
+expect ^Test passed$
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.7,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if block 0 150 0 create:cut_andesite_wall[east=low,west=low,south=low,up=true,waterlogged=true]
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150,z=0.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/wall/cut_andesite_wall"}}}]
+expect ^Test passed\. Count: 1$
+client screenshot {"name":"wide-wall-waterlogged","hide_hud":true}
+client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/wall/cut_andesite_wall"}
+# Move beyond tracking, return and then restart the same isolated world.
+cmd fill -1 151 -6 1 151 -5 minecraft:stone
+cmd gamemode creative TestClient
+client camera {"pos":[0.5,150,-150.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
+client camera {"pos":[0.5,152,-4.5],"yaw":0,"pitch":32}
+client wait_chunks {"timeout_ms":60000}
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/wall/cut_andesite_wall"}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute if block 0 150 0 create:cut_andesite_wall[east=low,west=low,south=low,up=true,waterlogged=true] if block -1 150 0 minecraft:cobblestone_wall[east=low]
+expect ^Test passed$
+client camera {"pos":[0.5,152,-4.5],"yaw":0,"pitch":32}
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/wall/cut_andesite_wall"}
+client screenshot {"name":"wide-wall-after-restart","hide_hud":true}
+client assert_no_render_errors
+client frame_stats {"frames":120}
+client jvm_stats
+client disconnect
+stop
