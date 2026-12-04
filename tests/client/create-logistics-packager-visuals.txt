@@ -15,7 +15,7 @@ cmd setblock 5 150 0 create:repackager[facing=north,powered=false]
 tick 20
 client join
 client wait_resource_pack
-client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":18}
+client camera {"pos":[2.5,150,5.5],"yaw":180,"pitch":18}
 client wait_chunks
 client-step 20 wait_ticks {"ticks":20}
 client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/parts/logistics/packager/hatch_closed"}
@@ -62,7 +62,7 @@ cmd time set noon
 cmd weather clear
 client reconnect
 client wait_resource_pack
-client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":18}
+client camera {"pos":[2.5,150,5.5],"yaw":180,"pitch":18}
 client wait_chunks
 client-step 20 wait_ticks {"ticks":20}
 cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.625,z=0.5,distance=..0.025]
