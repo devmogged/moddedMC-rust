@@ -49,6 +49,15 @@ pub struct Profile {
 }
 
 impl Class {
+    /// Source entity attribute builders (e.g. RecruitShieldmanEntity.java:51).
+    pub const fn base_knockback_resistance(self) -> f64 {
+        match self {
+            Self::Shieldman => 0.2,
+            Self::Bowman | Self::Crossbowman | Self::Horseman | Self::Nomad => 0.05,
+            _ => 0.1,
+        }
+    }
+
     pub const fn profile(self) -> Profile {
         match self {
             Self::Recruit => Profile {

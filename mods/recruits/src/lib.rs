@@ -147,6 +147,10 @@ impl Mod for Recruits {
                         ("minecraft:movement_speed", profile.speed),
                         ("minecraft:attack_damage", f64::from(profile.damage)),
                         ("minecraft:follow_range", profile.follow_range),
+                        (
+                            "minecraft:knockback_resistance",
+                            class.base_knockback_resistance(),
+                        ),
                     ],
                 },
             )?;
