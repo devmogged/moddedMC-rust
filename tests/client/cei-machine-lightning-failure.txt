@@ -19,7 +19,18 @@ cmd data merge block 0 300 0 {Seed:7L,EnchantingLevel:60,Tanks:[{TankContent:{}}
 tick 15
 cmd execute if block 0 300 0 create_enchantment_industry:blaze_enchanter[blaze=seething,facing=north]
 expect Test passed
-cmd data merge block 0 300 0 {HeldItem:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:111}}}}
+client camera {"pos":[0.5,300,-2.5],"yaw":0,"pitch":18}
+client assert_result {"pointer":"/target/block_pos","equals":[0,300,0]}
+cmd gamemode survival TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_pickaxe[minecraft:custom_data={Marker:111}]
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+cmd data get block 0 300 0 HeldItem.components
+expect Marker: 111
+cmd execute unless entity TestClient[nbt={Inventory:[{Slot:0b}]}]
+expect Test passed
+client camera {"pos":[0.5,300,-5.5],"yaw":0,"pitch":0}
 tick 15
 cmd data get block 0 300 0 ActiveEnchanting.StrikeLightning
 expect block data: 1b$
@@ -31,6 +42,8 @@ client-step 110 wait_ticks {"ticks":110,"timeout_ms":30000}
 client assert_sound {"id":"minecraft:entity.lightning_bolt.thunder","since_tick":0,"timeout_ms":12000}
 cmd execute if block 0 300 0 create:lit_blaze_burner[flame_type=regular]
 expect Test passed
+cmd execute if entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4]
+expect ^Test passed\. Count: 1$
 cmd execute if entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:111}}}}]
 expect ^Test passed\. Count: 1$
 cmd execute unless entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",components:{"minecraft:enchantments":{"minecraft:efficiency":6}}}}]
@@ -49,6 +62,8 @@ client camera {"pos":[0.5,300,-5.5],"yaw":0,"pitch":0}
 client-step 40 wait_ticks {"ticks":40,"timeout_ms":30000}
 cmd execute if block 0 300 0 create:lit_blaze_burner[flame_type=regular]
 expect Test passed
+cmd execute if entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4]
+expect ^Test passed\. Count: 1$
 cmd execute if entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:111}}}}]
 expect ^Test passed\. Count: 1$
 cmd execute unless entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",components:{"minecraft:enchantments":{"minecraft:efficiency":6}}}}]
