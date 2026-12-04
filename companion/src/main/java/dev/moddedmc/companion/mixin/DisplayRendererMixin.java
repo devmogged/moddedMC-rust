@@ -39,7 +39,20 @@ abstract class DisplayRendererMixin {
             var itemState = item.itemRenderState();
             if (itemState != null) {
                 var custom = itemState.itemStack().get(DataComponents.CUSTOM_DATA);
-                if (custom != null && custom.copyTag().getBooleanOr("moddedmc:display_light_above", false)) {
+                var tag = custom == null ? null : custom.copyTag();
+                if (tag != null && tag.getBooleanOr("moddedmc:display_light_exterior", false)) {
+                    // A bounded static overlay replaces the visible block
+                    // surfaces. Sample actual neighboring light, rather than
+                    // the interior of its opaque wire carrier.
+                    int light = state.lightCoords;
+                    for (Direction side : Direction.values()) {
+                        var neighbor = item.blockPosition().relative(side);
+                        if (!item.level().hasChunkAt(neighbor)) continue;
+                        light = LightCoordsUtil.max(light,
+                            LightCoordsUtil.getLightCoords(item.level(), neighbor));
+                    }
+                    state.lightCoords = light;
+                } else if (tag != null && tag.getBooleanOr("moddedmc:display_light_above", false)) {
                     // Open vessels represented by opaque wire carriers receive the
                     // illumination of the air above, not the carrier interior.
                     var opening = item.blockPosition().above();
