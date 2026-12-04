@@ -561,7 +561,7 @@ impl Stonecutter {
                 next.input = self.input.clone();
             }
         }
-        insert(&mut items, &result.result, |raw| {
+        insert_matching(&mut items, &result.result, matches, |raw| {
             Some(stack_effects::limit(&item_id(raw)?, max(raw)?, base))
         })?;
         Some((next, items))
@@ -1820,6 +1820,15 @@ fn debit(slot: &mut Stack, count: u32) -> Option<()> {
 }
 
 fn insert(slots: &mut [Stack], raw: &[u8], max: impl Fn(&[u8]) -> Option<u32>) -> Option<()> {
+    insert_matching(slots, raw, same_item, max)
+}
+
+fn insert_matching(
+    slots: &mut [Stack],
+    raw: &[u8],
+    matches: impl Fn(&[u8], &[u8]) -> bool,
+    max: impl Fn(&[u8]) -> Option<u32>,
+) -> Option<()> {
     if !safe_stack(raw) {
         return None;
     }
@@ -1828,14 +1837,16 @@ fn insert(slots: &mut [Stack], raw: &[u8], max: impl Fn(&[u8]) -> Option<u32>) -
         return None;
     }
     let mut remaining = amount(raw)?;
-    for slot in slots
-        .iter_mut()
-        .filter(|slot| slot.as_deref().is_some_and(|s| same_item(s, raw)))
-    {
-        let current = amount(slot.as_deref()?)?;
+    let id = item_id(raw)?;
+    for slot in slots.iter_mut().filter(|slot| {
+        slot.as_deref()
+            .is_some_and(|s| item_id(s).as_ref() == Some(&id) && matches(s, raw))
+    }) {
+        let existing = slot.as_deref()?;
+        let current = amount(existing)?;
         let moved = remaining.min(limit.saturating_sub(current));
         if moved > 0 {
-            *slot = Some(with_amount(raw, current + moved)?);
+            *slot = Some(with_amount(existing, current + moved)?);
             remaining -= moved;
         }
         if remaining == 0 {
@@ -3114,6 +3125,52 @@ mod tests {
         );
         assert_eq!(amount(state.input.as_deref().unwrap()), Some(1));
         assert_eq!(amount(storage[0].as_deref().unwrap()), Some(7));
+    }
+
+    #[test]
+    fn stonecutter_output_merges_effective_components_in_full_storage() {
+        let mut state = Stonecutter {
+            input: Some(stack("minecraft:stone", 1)),
+            ..Default::default()
+        };
+        let choices = [Choice {
+            result: stack("minecraft:stone_slab", 2),
+            id: None,
+            serializer: "minecraft:stonecutting".into(),
+        }];
+        state.select(&choices[0], &choices).unwrap();
+        let mut fields = stack_fields(&stack("minecraft:stone_slab", 62)).unwrap();
+        fields.insert("components".into(), Value::Compound(Default::default()));
+        let equivalent = fastnbt::to_bytes(&fields).unwrap();
+        assert!(!same_item(&equivalent, &choices[0].result));
+        let named = icon("minecraft:stone_slab", "Different components").unwrap();
+        let other = stack("minecraft:granite_slab", 62);
+        let storage = [Some(named.clone()), Some(other.clone()), Some(equivalent)];
+        let matches = |raw: &[u8], _: &[u8]| {
+            stack_fields(raw).unwrap().get("components")
+                == Some(&Value::Compound(Default::default()))
+                || item_id(raw).as_deref() == Some("minecraft:granite_slab")
+        };
+        let (next, items) = state
+            .take_with_match(&choices, &storage, matches, |_| Some(64), 64)
+            .unwrap();
+        assert!(next.input.is_none());
+        assert_eq!(
+            stack_fields(items[0].as_deref().unwrap()),
+            stack_fields(&named)
+        );
+        assert_eq!(
+            stack_fields(items[1].as_deref().unwrap()),
+            stack_fields(&other)
+        );
+        fields.insert("count".into(), Value::Int(64));
+        assert_eq!(stack_fields(items[2].as_deref().unwrap()), Some(fields));
+        assert!(
+            state
+                .take_with_match(&choices, &items, matches, |_| Some(64), 64)
+                .is_none()
+        );
+        assert_eq!(amount(state.input.as_deref().unwrap()), Some(1));
     }
 
     #[test]
