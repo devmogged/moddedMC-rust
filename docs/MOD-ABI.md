@@ -836,6 +836,31 @@ burn flag keeps fire above the block burning in every dimension. Existing
 dimension-specific infiniburn tags continue to apply. Require it via
 `block_fire::require()`.
 
+The pre-world interface `moddedmc:projectile_world` v1 is a new named table
+(32 bytes on 64-bit hosts: size, register_dispense, prime_tnt,
+spawn_ownerless_controlled). Require it with `projectile_world::require()`.
+
+- `register_dispense(reg, item, callback)` binds one action to a content item
+  already staged by the calling mod. Duplicate or unknown items are rejected.
+  The synchronous callback receives the borrowed world, dispenser block
+  position, vanilla face ID (down/up/north/south/west/east = 0–5), and an
+  immutable canonical saved stack. Return the count consumed (0 means failure).
+  The engine checks the selected slot preimage and holds its inventory lock
+  through the callback and debit. Never read or mutate that dispenser's
+  inventory from the callback, directly or indirectly. A count exceeding the
+  available stack fails; callbacks must return a valid count after effects.
+  Failed callbacks play the dispenser fail sound; successful ones debit only
+  that slot and play the normal dispense effects. Unregistered items and
+  droppers retain native behavior.
+- `prime_tnt(world, position, fuse, igniter)` atomically replaces a loaded
+  TNT block with native primed TNT using a fuse of 1–32767 ticks (the native
+  saved fuse range). The igniter
+  is a loaded entity ID in that world or -1 for none. Native gamerule,
+  cancellation, sound, game event, motion, persistence and explosion paths apply.
+- `spawn_ownerless_controlled(world, kind, position, velocity)` is the existing
+  controlled projectile lease path without a shooter. Returns -1 on failure.
+  Owned spawn semantics are unchanged.
+
 The pre-world interface `moddedmc:block_physics` v1 appends
 `set_landing_damage_multiplier(reg, block_id, multiplier)` at byte 16 (table
 size 24). Register once on a block staged by the calling mod; all its states
