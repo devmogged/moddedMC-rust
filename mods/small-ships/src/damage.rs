@@ -4,13 +4,14 @@ use crate::{
     ammo::Ammo,
     audio, cargo, config, dockyard,
     ship::{SAIL_COLORS, Ship, profile},
+    supplies,
 };
 use moddedmc_api::{
-    abi::{MultipartRegion, SOUND_NEUTRAL},
+    abi::{MultipartRegion, SOUND_BLOCKS, SOUND_NEUTRAL},
     content::World,
     entities::{ENTITY_SNEAKING, Entity},
     interaction::{UseMob, UseResult},
-    native_entity::DamageEvent,
+    native_entity::{DamageEvent, PayloadEdit},
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -98,6 +99,236 @@ pub(crate) fn dye_sail(api: &Interfaces, ctx: &UseMob<'_>, actor: Entity<'_>) ->
         );
     }
     UseResult::Success
+}
+
+#[derive(Clone, Copy)]
+enum Repair {
+    Hull,
+    Sail,
+}
+
+impl Repair {
+    fn apply(self, ship: &mut Ship, amount: f32) -> Option<()> {
+        match self {
+            Self::Hull => {
+                let max = profile(ship.kind)?.health;
+                let floor = max * (1. - 0.66_f32);
+                let damage = ship.hull_damage.unwrap_or(max - ship.health);
+                if damage <= floor {
+                    return None;
+                }
+                let repaired = (damage - amount).max(floor);
+                ship.hull_damage = Some(repaired);
+                ship.health = max - repaired;
+            }
+            Self::Sail => {
+                let limit = sail_max_health(ship.kind) * 0.33;
+                if ship.sail_hp() >= limit {
+                    return None;
+                }
+                ship.sail_health = Some((ship.sail_hp() + amount).min(limit));
+            }
+        }
+        Some(())
+    }
+}
+
+pub(crate) struct RepairRequest {
+    player: i32,
+    player_uuid: [u8; 16],
+    creative: bool,
+    repair: Repair,
+    payment: [supplies::Debit; 2],
+}
+
+// Ship.java:1263-1335 and SailDamage.java:143-183 each use two materials.
+// The host holds a staged hand during actor use, so commit at the next actor
+// tick against the originally observed slots and the current hull state.
+pub(crate) fn request_hand_repair(
+    api: &Interfaces,
+    ctx: &UseMob<'_>,
+    actor: Entity<'_>,
+) -> UseResult {
+    let Some(player) = ctx.player else {
+        return UseResult::Pass;
+    };
+    if api.mobs.game_mode(player) == Some(3) {
+        return UseResult::Pass;
+    }
+    let (Some(selected), Some(player_uuid)) =
+        (player.player_selected_slot(), api.mobs.uuid(player))
+    else {
+        return UseResult::Pass;
+    };
+    let slot = if ctx.main_hand {
+        selected
+    } else {
+        supplies::OFFHAND
+    };
+    let main = supplies::Slot::read(player, selected);
+    let offhand = (!ctx.main_hand)
+        .then(|| supplies::Slot::read(player, slot))
+        .flatten();
+    let clicked = if slot == selected {
+        main.as_ref()
+    } else {
+        offhand.as_ref()
+    };
+    let hull = main
+        .as_ref()
+        .filter(|stack| supplies::id(&stack.stack) == Some("minecraft:iron_nugget"));
+    let sail = clicked.filter(|stack| {
+        supplies::id(&stack.stack) == Some("minecraft:string")
+            && ctx.stack.read().as_deref() == Some(stack.before.as_slice())
+    });
+    if hull.is_none() && sail.is_none() {
+        return UseResult::Pass;
+    }
+    let Some(ship) = saved_ship(api, actor) else {
+        return UseResult::Pass;
+    };
+    let Some((repair, primary, secondary)) = [(Repair::Hull, hull), (Repair::Sail, sail)]
+        .into_iter()
+        .find_map(|(repair, primary)| {
+            let primary = primary?;
+            let mut trial = ship.clone();
+            repair.apply(&mut trial, 5.)?;
+            let secondary = (0..36)
+                .chain(std::iter::once(supplies::OFFHAND))
+                .filter(|&slot| slot != primary.index)
+                .filter_map(|slot| supplies::Slot::read(player, slot))
+                .find(|slot| match repair {
+                    Repair::Hull => {
+                        api.stacks.in_tag(&slot.before, "minecraft:planks") == Some(true)
+                    }
+                    Repair::Sail => supplies::id(&slot.stack) == Some("minecraft:iron_nugget"),
+                })?;
+            Some((repair, primary, secondary))
+        })
+    else {
+        return UseResult::Pass;
+    };
+    let (Some(first), Some(second)) = (primary.clone().debit(1), secondary.debit(1)) else {
+        return UseResult::Fail;
+    };
+    let mut live = LIVE.lock().unwrap();
+    let Some(entry) = live.get_mut(&actor.id()) else {
+        return UseResult::Fail;
+    };
+    if entry.repair.is_some() {
+        return UseResult::Fail;
+    }
+    entry.repair = Some(RepairRequest {
+        player: player.id(),
+        player_uuid,
+        creative: ctx.creative,
+        repair,
+        payment: [first, second],
+    });
+    UseResult::Success
+}
+
+pub(crate) fn finish_hand_repair(
+    api: &Interfaces,
+    world: World<'_>,
+    actor: Entity<'_>,
+    uuid: [u8; 16],
+) {
+    let request = LIVE
+        .lock()
+        .unwrap()
+        .get_mut(&actor.id())
+        .filter(|entry| entry.uuid == uuid)
+        .and_then(|entry| entry.repair.take());
+    let Some(request) = request else { return };
+    if dockyard::working(world, actor) {
+        return;
+    }
+    api.entities.with_entity(world, request.player, |player| {
+        let Some(mode) = api.mobs.game_mode(player) else {
+            return;
+        };
+        if api.mobs.uuid(player) != Some(request.player_uuid)
+            || mode == 3
+            || (mode == 1) != request.creative
+        {
+            return;
+        }
+        let (Some(hull), Some(rider), Some(before)) =
+            (actor.view(), player.view(), api.actors.data(actor))
+        else {
+            return;
+        };
+        let distance_squared: f64 = hull
+            .position
+            .iter()
+            .zip(rider.position)
+            .map(|(a, b)| (a - b).powi(2))
+            .sum();
+        if !distance_squared.is_finite() || distance_squared > 64. {
+            return;
+        }
+        let Ok(mut ship) = serde_json::from_slice::<Ship>(&before) else {
+            return;
+        };
+        if !ship.valid()
+            || request
+                .repair
+                .apply(&mut ship, rand::random_range(5..10) as f32)
+                .is_none()
+        {
+            return;
+        }
+        let Ok(after) = serde_json::to_vec(&ship) else {
+            return;
+        };
+        let edits = request.payment.each_ref().map(supplies::Debit::edit);
+        if !api.transactions.compare(
+            world,
+            actor,
+            uuid,
+            (!request.creative).then_some(player),
+            if request.creative { &[] } else { &edits },
+            Some(PayloadEdit {
+                expected: &before,
+                replacement: &after,
+            }),
+            &[],
+        ) {
+            return;
+        }
+        if let Some(live) = LIVE.lock().unwrap().get_mut(&actor.id()) {
+            live.health = ship.health.max(0.);
+        }
+        let [x, y, z] = hull.position;
+        match request.repair {
+            Repair::Hull => {
+                for (height, sound) in [
+                    (1., "minecraft:block.wood.hit"),
+                    (2., "minecraft:block.wood.place"),
+                ] {
+                    api.effects.play_sound(
+                        world,
+                        [x, y + height, z],
+                        sound,
+                        SOUND_BLOCKS,
+                        1.,
+                        rand::random_range(0.9..1.1),
+                    );
+                }
+            }
+            Repair::Sail => {
+                api.effects.play_sound(
+                    world,
+                    [x, y + 4., z],
+                    "minecraft:block.wool.place",
+                    SOUND_NEUTRAL,
+                    6.,
+                    1.2,
+                );
+            }
+        }
+    });
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -964,6 +1195,32 @@ mod tests {
                 Some(HullResult::Damaged)
             );
         }
+    }
+
+    #[test]
+    fn hand_repair_caps_hull_and_canvas_and_preserves_wreck_state() {
+        let mut ship = Ship::new(0, 1, 0.).unwrap();
+        assert!(Repair::Hull.apply(&mut ship, 9.).is_none());
+        assert!(Repair::Sail.apply(&mut ship, 9.).is_none());
+
+        let max = profile(ship.kind).unwrap().health;
+        let floor = max * (1. - 0.66_f32);
+        hull_hit(&mut ship, floor + 2., 0, 0).unwrap();
+        assert!(Repair::Hull.apply(&mut ship, 5.).is_some());
+        assert_eq!(ship.hull_damage, Some(floor));
+        assert_eq!(ship.health, max - floor);
+        assert!(Repair::Hull.apply(&mut ship, 5.).is_none());
+
+        hull_hit(&mut ship, max, 0, 0).unwrap();
+        let wreck = ship.wreck;
+        assert!(Repair::Hull.apply(&mut ship, 9.).is_some());
+        assert_eq!(ship.wreck, wreck);
+
+        ship.sail_health = Some(63.);
+        assert!(Repair::Sail.apply(&mut ship, 5.).is_some());
+        assert_eq!(ship.sail_hp(), sail_max_health(ship.kind) * 0.33);
+        assert!(Repair::Sail.apply(&mut ship, 5.).is_none());
+        assert!(ship.valid());
     }
 
     #[test]

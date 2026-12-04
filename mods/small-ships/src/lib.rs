@@ -2,6 +2,7 @@
 mod ammo;
 mod audio;
 mod banner;
+mod cannon_controls;
 mod cargo;
 mod config;
 mod construction;
@@ -13,6 +14,7 @@ mod rider_actions;
 mod seats;
 mod shields;
 mod ship;
+mod supplies;
 mod visuals;
 mod water_mobs;
 mod water_site;
@@ -56,6 +58,7 @@ struct Interfaces {
     items: Items,
     defaults: ItemDefaults,
     actors: Actors,
+    transactions: native_entity::Transactions,
     leashes: Leashes,
     stacks: ItemStacks,
     displays: BlockDisplays,
@@ -78,6 +81,7 @@ struct Live {
     banner: banner::LiveBanner,
     cargo_fills: [f64; 4],
     displayed_sail_color: u8,
+    repair: Option<damage::RepairRequest>,
 }
 static LIVE: LazyLock<Mutex<HashMap<i32, Live>>> = LazyLock::new(Mutex::default);
 static SHOTS: LazyLock<Mutex<HashMap<i32, Shot>>> = LazyLock::new(Mutex::default);
@@ -189,6 +193,7 @@ impl Mod for SmallShips {
             items: items::require()?,
             defaults: items::require_defaults()?,
             actors,
+            transactions: native_entity::require_transactions()?,
             leashes: native_entity::require_leashes()?,
             stacks: stacks::require()?,
             displays: block_displays::require()?,
@@ -674,6 +679,9 @@ fn actor_event(event: Event<'_>) -> bool {
     }
     // A boarding request and a world tick can both change the saved helm and sail.
     let _guard = SHIP_ACTION_LOCK.lock().unwrap();
+    if matches!(event.phase, Phase::Tick) {
+        damage::finish_hand_repair(api, event.world, actor.entity, actor.uuid);
+    }
     let Some(mut ship) = actor
         .data()
         .and_then(|data| serde_json::from_slice::<Ship>(&data).ok())
@@ -734,6 +742,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     banner: banner::LiveBanner::default(),
                     cargo_fills,
                     displayed_sail_color: ship.sail_color,
+                    repair: None,
                 },
             );
             damage::publish_regions(api, actor.entity, &ship);
@@ -1358,6 +1367,8 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
                 due: now.saturating_add(rand::random_range(10..20)),
                 yaw_offset,
                 pitch,
+                fine_grain: false,
+                use_mount_aim: false,
             });
             if used > 0
                 && fastnbt::to_bytes(&data).is_ok_and(|bytes| entity.set_data(CANNON_DATA, &bytes))
@@ -1461,7 +1472,14 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
                 Some((f64::from(look.yaw), f64::from(look.pitch)))
             })
             .flatten();
-        let (yaw_offset, pitch) = charge.discharge_aim(f64::from(view.yaw), mount, live_look);
+        let (yaw_offset, pitch) = if charge.use_mount_aim {
+            data.aim(
+                mount,
+                cannon_controls::mount_manned(api, entity, ship.kind, &data, mount),
+            )
+        } else {
+            charge.discharge_aim(f64::from(view.yaw), mount, live_look)
+        };
         let Some((pos, direction)) = ship::muzzle(
             ship.kind,
             usize::from(mount),
@@ -1472,7 +1490,7 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
         ) else {
             continue;
         };
-        let velocities = ammo.velocities(direction, &mut rand::rng());
+        let velocities = ammo.velocities(direction, charge.fine_grain, &mut rand::rng());
         let mut shots = SHOTS.lock().unwrap();
         if shots.len() + velocities.len() > 256 {
             continue;
