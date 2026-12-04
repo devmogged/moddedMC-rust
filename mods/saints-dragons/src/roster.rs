@@ -866,6 +866,37 @@ pub fn egg_names() -> impl Iterator<Item = (&'static str, &'static str)> {
         .chain([(SWARM_EGG, "Draconian Swarm")])
 }
 
+/// The swarm is a group of three entities and cannot use a single native egg target.
+pub(crate) fn native_egg(name: &str) -> Option<(&'static str, &'static str)> {
+    if name == "cindervane" {
+        return Some(("cindervane", "ravager"));
+    }
+    let name = if name == crate::ivy::EGG {
+        crate::ivy::SPECIES
+    } else {
+        name
+    };
+    SPECIES
+        .iter()
+        .find(|species| species.name == name)
+        .map(|species| (species.name, species.carrier))
+}
+
+pub(crate) fn register_native_eggs(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let eggs = moddedmc_api::mobs::require_spawn_eggs()
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    for (name, _) in egg_names() {
+        if let Some((kind, _)) = native_egg(name) {
+            eggs.bind(
+                registry,
+                &format!("saintsdragons:{name}_spawn_egg"),
+                &format!("saintsdragons:{kind}"),
+            )?;
+        }
+    }
+    Ok(())
+}
+
 pub fn spawn_kind(tag: u64) -> Option<String> {
     let index = usize::try_from(tag.checked_sub(SPAWN_TAG)?).ok()?;
     if index == 0 {
@@ -895,6 +926,32 @@ pub fn spawn(world: World<'_>, kind: &str, at: [f64; 3]) -> Option<i32> {
     Some(id)
 }
 
+fn egg_origin(
+    clicked: Pos,
+    adjacent: Pos,
+    clicked_empty: bool,
+    swarm: bool,
+    adjacent_empty: impl FnOnce() -> bool,
+) -> Option<Pos> {
+    if clicked_empty {
+        Some(clicked)
+    } else if swarm || adjacent_empty() {
+        // DraconianSwarmSpawnEggSpawner.java:25-31 attempts the three positions
+        // even when the central origin has a collision shape.
+        Some(adjacent)
+    } else {
+        None
+    }
+}
+
+fn spawn_swarm(at: [f64; 3], mut spawn: impl FnMut(&str, [f64; 3]) -> bool) -> bool {
+    let mut spawned = false;
+    for ((member, _), offset) in swarm::MEMBERS.into_iter().zip([-2.0, 0.0, 2.0]) {
+        spawned |= spawn(member, [at[0] + offset, at[1], at[2]]);
+    }
+    spawned
+}
+
 fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
     if let Some(result) = crate::nucleus::use_on_block(context) {
         return result;
@@ -910,6 +967,29 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
     };
     if !egg_names().any(|(known, _)| name == known) || context.stack.count() == 0 {
         return UseResult::Pass;
+    }
+    // Keep the End-specific Varasuchus appearance until native egg initialization
+    // exposes its spawn reason. Spawner interactions still belong to vanilla.
+    if name != SWARM_EGG {
+        if name != "varasuchus" || context.world.dimension_id() != Some("minecraft:the_end") {
+            return UseResult::Pass;
+        }
+        let mut state = [0];
+        if !context.world.read(&[context.position], &mut state) {
+            return UseResult::Pass;
+        }
+        let Some(selector) = crate::CONTENT
+            .get()
+            .and_then(|content| content.describe_state(state[0]))
+        else {
+            return UseResult::Pass;
+        };
+        if matches!(
+            selector.split('[').next(),
+            Some("minecraft:spawner" | "minecraft:trial_spawner")
+        ) {
+            return UseResult::Pass;
+        }
     }
     let Some(&[dx, dy, dz]) = [
         [0, -1, 0],
@@ -934,11 +1014,16 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
             .collision_shape(pos)
             .is_some_and(|shape| shape.is_empty())
     };
-    let pos = if empty(clicked) {
-        clicked
-    } else if empty(adjacent) {
-        adjacent
-    } else {
+    let Some(clicked_shape) = world.collision_shape(clicked) else {
+        return UseResult::Fail;
+    };
+    let Some(pos) = egg_origin(
+        clicked,
+        adjacent,
+        clicked_shape.is_empty(),
+        name == SWARM_EGG,
+        || empty(adjacent),
+    ) else {
         return UseResult::Fail;
     };
     let at = [
@@ -948,12 +1033,9 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
     ];
     let spawned = if name == SWARM_EGG {
         // The group egg attempts all three members even if one spawn fails.
-        let mut spawned = false;
-        for ((member, _), offset) in swarm::MEMBERS.into_iter().zip([-2.0, 0.0, 2.0]) {
-            let position = [at[0] + offset, at[1], at[2]];
-            spawned |= spawn(world, &format!("saintsdragons:{member}"), position).is_some();
-        }
-        spawned
+        spawn_swarm(at, |member, position| {
+            spawn(world, &format!("saintsdragons:{member}"), position).is_some()
+        })
     } else {
         let kind = if name == crate::ivy::EGG {
             crate::ivy::KIND
@@ -976,7 +1058,11 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
     if !context.creative {
         context.stack.shrink(1);
     }
-    UseResult::Success
+    if name == SWARM_EGG {
+        UseResult::Consume
+    } else {
+        UseResult::Success
+    }
 }
 
 /// Runs when a dragon's AI starts. `DragonEntity.finalizeSpawn` for an adult that joined without
@@ -1371,6 +1457,46 @@ fn stegonaut_baby_clip(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_group_egg_lacks_a_native_target() {
+        let native: Vec<_> = egg_names()
+            .filter_map(|(name, _)| native_egg(name).map(|target| (name, target)))
+            .collect();
+        assert_eq!(native.len(), 14);
+        assert_eq!(
+            native_egg(crate::ivy::EGG),
+            Some((crate::ivy::SPECIES, "villager"))
+        );
+        assert_eq!(native_egg("moop"), Some(("moop", "cod")));
+        assert_eq!(native_egg("cindervane"), Some(("cindervane", "ravager")));
+        assert_eq!(native_egg(SWARM_EGG), None);
+    }
+
+    #[test]
+    fn swarm_egg_attempts_both_side_members_even_if_center_is_obstructed() {
+        let clicked = Pos { x: 0, y: 64, z: 0 };
+        let adjacent = Pos { y: 65, ..clicked };
+        assert!(egg_origin(clicked, adjacent, false, false, || false).is_none());
+        assert_eq!(
+            egg_origin(clicked, adjacent, false, true, || false),
+            Some(adjacent)
+        );
+        let mut attempts = Vec::new();
+        assert!(spawn_swarm([0.5, 65.0, 0.5], |member, at| {
+            attempts.push((member.to_owned(), at[0].floor() as i32));
+            member == "latcher"
+        }));
+        assert_eq!(
+            attempts,
+            [
+                ("latcher".to_owned(), -2),
+                ("winged".to_owned(), 0),
+                ("whettled".to_owned(), 2)
+            ]
+        );
+        assert!(!spawn_swarm([0.5, 65.0, 0.5], |_, _| false));
+    }
 
     #[test]
     fn happiness_modifies_every_roster_dragon_flying_attribute() {

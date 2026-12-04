@@ -260,6 +260,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn released_food_tags_include_all_eight_dragon_diets_and_raw_moop() {
+        let diets: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/saintsdragons/tags/item/dragon_foods.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            diets["values"],
+            serde_json::json!([
+                "#saintsdragons:foods/atroxiia",
+                "#saintsdragons:foods/cindervane",
+                "#saintsdragons:foods/ignivorus",
+                "#saintsdragons:foods/nulljaw",
+                "#saintsdragons:foods/raevyx",
+                "#saintsdragons:foods/stegonaut",
+                "#saintsdragons:foods/varasuchus",
+                "#saintsdragons:foods/volitans"
+            ])
+        );
+        let fish: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/minecraft/tags/item/fishes.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            fish["values"],
+            serde_json::json!(["saintsdragons:raw_moop"])
+        );
+    }
+
+    #[test]
     fn hearty_meal_is_dragon_food_not_a_player_consumable() {
         for food in FOODS {
             let (carrier, Value::Compound(components)) = food_defaults(food) else {
