@@ -115,6 +115,21 @@ fn ground(world: World<'_>, mut p: Pos) -> Pos {
     }
     p
 }
+fn grounding_destination(
+    origin: [f64; 3],
+    radial_ground: Pos,
+    mut solid: impl FnMut(Pos) -> Option<bool>,
+    mut visible: impl FnMut([f64; 3]) -> bool,
+) -> Option<[f64; 3]> {
+    if radial_ground.y == -62 {
+        return Some(origin);
+    }
+    let mut p = pos(origin);
+    while p.y > -62 && solid(p) == Some(false) {
+        p.y -= 1;
+    }
+    visible(center(Pos { y: p.y + 1, ..p })).then_some(center(p))
+}
 fn over_liquid(world: World<'_>, mut p: Pos) -> bool {
     while p.y > 2
         && world.block_solid(p) == Some(false)
@@ -531,18 +546,26 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                         v.position[2] + radius * angle.cos(),
                     ]),
                 );
-                let height = if s.flying_ticks >= 50 && !over_liquid(world, pos(v.position)) {
-                    0
-                } else if v.position[1] - f64::from(p.y) > 8. {
-                    4 + random(10) as i32
+                if s.flying_ticks >= 50 && !over_liquid(world, pos(v.position)) {
+                    s.destination = grounding_destination(
+                        v.position,
+                        p,
+                        |p| world.block_solid(p),
+                        |at| clear(world, mob, at),
+                    );
                 } else {
-                    1 + random(6) as i32
-                };
-                let at = center(Pos {
-                    y: p.y + height,
-                    ..p
-                });
-                s.destination = (clear(world, mob, at) && dist2(v.position, at) > 1.).then_some(at);
+                    let height = if v.position[1] - f64::from(p.y) > 8. {
+                        4 + random(10) as i32
+                    } else {
+                        1 + random(6) as i32
+                    };
+                    let at = center(Pos {
+                        y: p.y + height,
+                        ..p
+                    });
+                    s.destination =
+                        (clear(world, mob, at) && dist2(v.position, at) > 1.).then_some(at);
+                }
             } else {
                 s.destination = (0..10).find_map(|_| {
                     let p = pos([
@@ -954,6 +977,26 @@ fn seek_transformation_target(world: World<'_>, mob: Entity<'_>, position: [f64;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn grounding_uses_current_column_and_checks_above_ground() {
+        let origin = [1.25, 70., -2.25];
+        let radial = Pos {
+            x: 20,
+            y: 64,
+            z: 30,
+        };
+        let solid = |p: Pos| Some(p.x == 1 && p.z == -3 && p.y == 60);
+        let destination = grounding_destination(origin, radial, solid, |at| {
+            dist2(at, [1.5, 61.5, -2.5]) < 1e-6
+        })
+        .unwrap();
+        assert!(dist2(destination, [1.5, 60.5, -2.5]) < 1e-6);
+        assert!(grounding_destination(origin, radial, solid, |_| false).is_none());
+        let void = Pos { y: -62, ..radial };
+        let destination =
+            grounding_destination(origin, void, |_| panic!("unexpected scan"), |_| false).unwrap();
+        assert!(dist2(destination, origin) < 1e-6);
+    }
     #[test]
     fn listed_mosco_triggers_use_normal_drink_damage_independent_of_mungus_flag() {
         let triggers = vec!["minecraft:mooshroom".into(), "alexsmobs:mungus".into()];
