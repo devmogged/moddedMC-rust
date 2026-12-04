@@ -274,6 +274,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     mob_ai::require()
         .map_err(missing)?
         .on_hurt(reg, LOBSTER, super::hurt_veto)?;
+    super::sunbird::register(reg)?;
     let lifecycle = mobs::require_lifecycle().map_err(missing)?;
     for kind in [LOBSTER, SUNBIRD, ENDERGRADE, SHARK] {
         lifecycle.configure(reg, kind, 0, Some(super::pack5::lifecycle_tick), None)?;
@@ -658,6 +659,7 @@ pub fn sunbird_tick(world: World<'_>, bird: Entity<'_>) {
         return;
     };
     mobs.set_no_gravity(bird, true);
+    super::sunbird::search(world, bird, age);
     let mut state = mobs
         .state(bird)
         .and_then(|s| <[u8; 2]>::try_from(s).ok())

@@ -6212,6 +6212,44 @@ fn player_death_v1_layout() {
 pub const SERVICES: &str = "moddedmc:services";
 
 /// Queries the active generator without loading or generating chunks.
+pub const WORLD_POINTS: &str = "moddedmc:world_points";
+
+/// A consecutive run of beam blocks starting at the base of this section.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BeaconBeamSection {
+    pub rgb: u32,
+    pub height: u32,
+}
+
+#[repr(C)]
+pub struct WorldPointsV1 {
+    pub size: usize,
+    pub points: unsafe extern "C" fn(
+        WorldRef,
+        Str,
+        Pos,
+        u32,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, Pos),
+    ) -> bool,
+    pub beacon_beam: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, BeaconBeamSection),
+    ) -> bool,
+}
+
+const _: () = {
+    use std::mem::{offset_of, size_of};
+    assert!(offset_of!(WorldPointsV1, size) == 0);
+    assert!(offset_of!(WorldPointsV1, points) == size_of::<usize>());
+    assert!(offset_of!(WorldPointsV1, beacon_beam) == 2 * size_of::<usize>());
+    assert!(size_of::<WorldPointsV1>() == 3 * size_of::<usize>());
+    assert!(size_of::<BeaconBeamSection>() == 8);
+};
+
 pub const WORLDGEN_LOOKUP: &str = "moddedmc:worldgen_lookup";
 
 #[repr(C)]

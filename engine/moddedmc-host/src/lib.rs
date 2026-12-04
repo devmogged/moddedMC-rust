@@ -64,6 +64,7 @@ mod stats;
 mod tags;
 mod text_localization;
 mod trade_compost;
+mod world_points;
 mod worldgen_features;
 mod worldgen_groups;
 mod worldgen_lookup;

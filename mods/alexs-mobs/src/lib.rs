@@ -110,6 +110,7 @@ mod straddler;
 mod straddlite;
 mod stradpole;
 mod sugar_glider;
+mod sunbird;
 mod tasmanian_devil;
 mod tendon_whip;
 mod terrapin;
@@ -478,6 +479,9 @@ fn gazelle_tick(mob: Entity<'_>) {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if key == sunbird::FLY {
+        return sunbird::goal(phase, world, mob);
+    }
     if blobfish::owns(key) {
         return blobfish::goal(phase, key, world, mob);
     }
@@ -1176,6 +1180,7 @@ impl Mod for AlexsMobs {
         mobs.require_extension(MobsExtension::LogicalBreeding)?;
         mobs::require_lifecycle()?;
         mob_ai::require_goal_control()?;
+        moddedmc_api::world_points::require()?;
         moddedmc_api::interaction::require()?
             .require_extension(moddedmc_api::interaction::InteractionExtension::MobUse)?;
         moddedmc_api::interaction::require()?

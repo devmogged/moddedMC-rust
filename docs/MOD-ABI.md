@@ -2886,3 +2886,16 @@ for its departures; the ordinary five-second delay remains unchanged when
 no condition is configured. The add-on owns the comparison, units, status
 format and any lazy evaluation semantics; Create owns the runner, UI and
 carriage lifecycle.
+
+## World points of interest (`moddedmc:world_points` v1)
+
+`world_points::require()` provides two synchronous, read-only queries.
+`points` accepts a vanilla POI identifier or `minecraft:beacon` and returns
+matching positions in loaded terrain within a spherical radius up to 128 blocks.
+All occupancies are included. Beacon positions come from the loaded block entity
+index because vanilla does not give beacons a POI type.
+
+`beacon_beam` returns sections from bottom to top, each with a packed 24-bit RGB
+color and height in blocks. An inactive or obstructed beacon returns an empty
+list. An unavailable cell or a different block returns no result. Both queries
+borrow the world and their result sinks only for the call.
