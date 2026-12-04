@@ -430,25 +430,37 @@ fn intersects(a: EntityBody, b: EntityBody) -> bool {
     (0..3).all(|i| a.max[i] + 0.3_f32 as f64 > b.min[i] && a.min[i] - (0.3_f32 as f64) < b.max[i])
 }
 
-fn steer(mob: Entity<'_>, target: [f64; 3], speed: f64) {
-    let Some(view) = mob.view() else {
-        return;
-    };
-    let delta = std::array::from_fn::<_, 3, _>(|i| target[i] - view.position[i]);
-    let length = dist2(target, view.position).sqrt();
-    let motion = if length < 0.3 {
-        view.motion.map(|v| v * 0.5)
-    } else {
-        std::array::from_fn(|i| view.motion[i] + delta[i] * speed * 0.05 / length)
-    };
-    let yaw = -motion[0].atan2(motion[2]).to_degrees() as f32;
-    mob.change(&EntityChange {
+fn flight_change(
+    position: [f64; 3],
+    motion: [f64; 3],
+    target: [f64; 3],
+    speed: f64,
+) -> EntityChange {
+    let length = dist2(target, position).sqrt();
+    // EntitySoulVulture.java:433–445: arriving halves motion without turning.
+    if length < 0.3 {
+        return EntityChange {
+            mask: entities::SET_MOTION,
+            motion: motion.map(|v| v * 0.5),
+            ..Default::default()
+        };
+    }
+    let next_motion =
+        std::array::from_fn(|i| motion[i] + (target[i] - position[i]) * speed * 0.05 / length);
+    let yaw = -next_motion[0].atan2(next_motion[2]).to_degrees() as f32;
+    EntityChange {
         mask: entities::SET_MOTION | entities::SET_YAW | entities::SET_BODY_YAW,
-        motion,
+        motion: next_motion,
         yaw,
         body_yaw: yaw,
         ..Default::default()
-    });
+    }
+}
+
+fn steer(mob: Entity<'_>, target: [f64; 3], speed: f64) {
+    if let Some(view) = mob.view() {
+        mob.change(&flight_change(view.position, view.motion, target, speed));
+    }
 }
 
 fn wander(world: World<'_>, mob: Entity<'_>, view: entities::EntityView) -> Option<Pos> {
@@ -646,6 +658,24 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flight_arrival_brakes_without_overwriting_facing() {
+        let arriving = flight_change([0.; 3], [0.4, 0.2, -0.6], [0.25, 0., 0.], 1.);
+        assert_eq!(arriving.mask, entities::SET_MOTION);
+        for (actual, expected) in arriving.motion.into_iter().zip([0.2, 0.1, -0.3]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+
+        let approaching = flight_change([0.; 3], [0.; 3], [1., 0., 0.], 2.);
+        assert_eq!(
+            approaching.mask,
+            entities::SET_MOTION | entities::SET_YAW | entities::SET_BODY_YAW
+        );
+        assert!((approaching.motion[0] - 0.1).abs() < 1e-9);
+        assert!((approaching.yaw + 90.).abs() < 1e-5);
+        assert!((approaching.body_yaw + 90.).abs() < 1e-5);
+    }
 
     #[test]
     fn soul_requires_success_and_strict_health_deficit_and_caps_at_five() {
