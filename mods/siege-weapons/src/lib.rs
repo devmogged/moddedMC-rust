@@ -127,7 +127,7 @@ impl Mod for SiegeWeapons {
             WorldExtension::ContentEntityTransaction,
             WorldExtension::DescribeState,
             WorldExtension::Dimension,
-            WorldExtension::FaceSturdy,
+            WorldExtension::SolidRender,
             WorldExtension::FluidId,
             WorldExtension::GameTime,
             WorldExtension::MovementProperties,
@@ -2132,7 +2132,7 @@ fn ignite_area(runtime: Runtime, world: World<'_>, center: Pos, radius: u8) {
                         properties.replaceable && !properties.has_block_entity
                     })
                     && world.fluid_id(pos).as_deref() == Some("minecraft:empty")
-                    && world.face_sturdy(below, 1)
+                    && world.block_solid_render(below) == Some(true)
                     && world.can_survive(pos, fire) == Some(true)
                 {
                     let _ = runtime.apis.effects.ignite_at(world, pos, 1.0);
