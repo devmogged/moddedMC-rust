@@ -1,0 +1,59 @@
+# Real client: native orb collection, partial stacked remainder and persisted lantern light.
+seed 69
+area -8 145 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock 0 149 0 create_enchantment_industry:experience_lantern[facing=up,light=0]
+client join
+client wait_resource_pack
+cmd gamemode spectator TestClient
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":10}
+client-step 20 wait_ticks {"ticks":20}
+cmd summon minecraft:experience_orb 0.5 150.2 0.5 {Value:7s,Count:1,UUID:[I;0,0,0,6901]}
+client-step 30 wait_ticks {"ticks":30}
+cmd data get block 0 149 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 7$
+cmd execute unless entity @e[type=minecraft:experience_orb,x=0,y=149,z=0,distance=..12]
+expect Test passed
+cmd data merge block 0 149 0 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:995}}}]}
+cmd summon minecraft:experience_orb 0.5 150.2 0.5 {Value:7s,Count:4,UUID:[I;0,0,0,6902]}
+client-step 30 wait_ticks {"ticks":30}
+cmd data get block 0 149 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 1000$
+cmd execute if block 0 149 0 create_enchantment_industry:experience_lantern[facing=up,light=15]
+expect Test passed
+client assert_renderer {"entity":"00000000-0000-0000-0000-000000001af6","expected":"net.minecraft.client.renderer.entity.ExperienceOrbRenderer"}
+client screenshot {"name":"lantern-full-orb-remainder","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd gamemode spectator TestClient
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":10}
+client-step 20 wait_ticks {"ticks":20}
+cmd data get block 0 149 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 1000$
+cmd execute if block 0 149 0 create_enchantment_industry:experience_lantern[facing=up,light=15]
+expect Test passed
+client assert_renderer {"entity":"00000000-0000-0000-0000-000000001af6","expected":"net.minecraft.client.renderer.entity.ExperienceOrbRenderer"}
+client screenshot {"name":"lantern-restarted-orb-remainder","hide_hud":true}
+cmd tp @e[type=minecraft:experience_orb,x=0,y=149,z=0,distance=..12] 4.5 149.25 4.5
+cmd experience set TestClient 0 levels
+cmd experience set TestClient 0 points
+cmd gamemode survival TestClient
+client camera {"pos":[4.5,149,4.5],"yaw":0,"pitch":20}
+client-step 60 wait_ticks {"ticks":60}
+cmd experience query TestClient levels
+expect TestClient has 2 experience levels
+cmd experience query TestClient points
+expect TestClient has 7 experience points
+cmd execute unless entity @e[type=minecraft:experience_orb,x=0,y=149,z=0,distance=..12]
+expect Test passed
+client screenshot {"name":"lantern-remainder-collected","hide_hud":false}
+client assert_no_render_errors
+stop
