@@ -251,19 +251,36 @@ pub fn magnet_place(
     context: &mut UseBlock<'_>,
     id: &str,
 ) -> Option<BlockUseResult> {
-    let Kind::Coil(axis) = kind(content, context.state)? else {
-        return None;
-    };
     if context.sneaking || !TAGS.get()?.contains("item", "create_new_age:magnet", id) {
         return None;
     }
     if !context.player.is_some_and(|player| player.may_build()) {
         return None;
     }
-    let world = context.world;
+    let target = magnet_preview_target(content, context.world, context.position)?;
+    // Use the host's actual placement path for collision, permission, events
+    // and inventory semantics. The callback owns decrement on success.
+    if !context.place_held_block(target, context.face) {
+        return Some(BlockUseResult::Fail);
+    }
+    if !context.creative {
+        context.stack.shrink(1);
+    }
+    Some(BlockUseResult::Success)
+}
+
+pub(crate) fn is_magnet(id: &str) -> bool {
+    TAGS.get()
+        .is_some_and(|tags| tags.contains("item", "create_new_age:magnet", id))
+}
+
+pub(crate) fn magnet_preview_target(content: Content, world: World<'_>, pos: Pos) -> Option<Pos> {
+    let Kind::Coil(axis) = kind(content, world.entity_snapshot(pos)?.state)? else {
+        return None;
+    };
     let fluid = *FLUID_WORLD.get()?;
-    let target = magnet_target(
-        context.position,
+    magnet_target(
+        pos,
         axis,
         crate::config::get().max_coils,
         |pos| match kind(content, world.entity_snapshot(pos)?.state)? {
@@ -275,16 +292,7 @@ pub fn magnet_place(
                 .inspect(world, pos)
                 .is_some_and(|cell| cell.replaceable)
         },
-    )?;
-    // Use the host's actual placement path for collision, permission, events
-    // and inventory semantics. The callback owns decrement on success.
-    if !context.place_held_block(target, context.face) {
-        return Some(BlockUseResult::Fail);
-    }
-    if !context.creative {
-        context.stack.shrink(1);
-    }
-    Some(BlockUseResult::Success)
+    )
 }
 
 pub fn register(

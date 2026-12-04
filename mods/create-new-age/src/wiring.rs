@@ -1677,6 +1677,14 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     tick_selected_wire(world);
     if time.is_multiple_of(5) {
         held_previews(world, time);
+        if let (Some(&content), Some(&entities), Some(&meshes), Some(&mobs)) = (
+            CONTENT.get(),
+            ENTITIES.get(),
+            PRIVATE_MESHES.get(),
+            MOBS.get(),
+        ) {
+            crate::magnet_preview::tick(content, world, time, entities, meshes, mobs);
+        }
     }
 }
 

@@ -10,6 +10,7 @@ pub mod energy_storage;
 pub mod generator_coil;
 mod lamp_post;
 mod machines;
+mod magnet_preview;
 mod motors;
 pub mod radiation;
 mod stationary;
