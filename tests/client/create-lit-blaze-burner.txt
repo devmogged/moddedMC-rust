@@ -12,7 +12,7 @@ cmd setblock -2 149 1 create:lit_blaze_burner[flame_type=regular]
 cmd setblock 1 149 1 create:lit_blaze_burner[flame_type=soul]
 client join
 client wait_resource_pack
-client camera {"pos":[0.0,149,-4.5],"yaw":0,"pitch":12}
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":12}
 client-step 40 wait_ticks {"ticks":40}
 client wait_chunks
 client screenshot {"name":"lit-burner-regular-soul","hide_hud":true}
@@ -28,7 +28,7 @@ cmd execute if block -2 149 1 create:lit_blaze_burner[flame_type=regular]
 expect Test passed
 cmd execute if block 1 149 1 create:lit_blaze_burner[flame_type=soul]
 expect Test passed
-client camera {"pos":[0.0,149,-4.5],"yaw":0,"pitch":12}
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":12}
 client-step 40 wait_ticks {"ticks":40}
 client wait_chunks
 client screenshot {"name":"lit-burner-restarted","hide_hud":true}
