@@ -41,17 +41,13 @@ wait 3
 cmd data get block 1025 100 1025 EnergyContent
 wait 0.5
 expect energy: 7500000
+cmd forceload add 1025 1025 1026 1026
+await-cmd 30 ^Test passed && execute if loaded 1025 100 1025 if loaded 1026 100 1026
 cmd setblock 1026 100 1026 minecraft:air
 wait 1
-cmd data get block 1025 100 1025 EnergyContent
-wait 0.5
-expect energy: 2000000
-cmd data get block 1025 100 1026 EnergyContent
-wait 0.5
-expect energy: 2000000
-cmd data get block 1026 100 1025 EnergyContent
-wait 0.5
-expect energy: 2000000
+await-cmd 15 1025, 100, 1025 has the following block data: 2000000$ && data get block 1025 100 1025 EnergyContent.energy
+await-cmd 15 1025, 100, 1026 has the following block data: 2000000$ && data get block 1025 100 1026 EnergyContent.energy
+await-cmd 15 1026, 100, 1025 has the following block data: 2000000$ && data get block 1026 100 1025 EnergyContent.energy
 reject (?i)panicked|trapped|accumulator rollback failed|invalid accumulator split data
 bot quit
 stop

@@ -1116,6 +1116,8 @@ downwards, including insufficient items, obstruction and player collision.
 Compare connected textures, goggles and the release's quieter extra placement
 sounds; native fresh/restart tests verify four-item debit and FE conservation.
 
+**[passed]** Stationary accumulator goggles: [client scenario](../tests/client/createaddition-accumulator-goggles.txt) passed 63/63 steps on the released assets and shared goggles service. Controller and member show the same live stored FE and capacity, including a changed balance, reconnect and split. Each of the three split survivors holds exactly 2,000,000 FE with the matching capacity. Unequipped viewers see no tooltip. Three screenshots inspected; dark block carriers remain tracked separately (#1472). Configured and moving-contraption readouts remain to be checked.
+
 **[review]** Network and storage configuration: use the fixtures under
 `tests/fixtures/createaddition-{wire,accumulator,pei}-config`. Link the
 20-block small and 40-block large wire pairs, check the powered light, and
