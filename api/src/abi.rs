@@ -4989,6 +4989,8 @@ pub struct MobLootV1 {
     pub suppress: unsafe extern "C" fn(entity: EntityRef) -> bool,
     /// Select an alternate native table only when the registered default is still active.
     pub select_default: unsafe extern "C" fn(entity: EntityRef, table: Str) -> bool,
+    /// Register an additive Looting bonus for this logical mob's kills.
+    pub killer_looting_bonus: unsafe extern "C" fn(reg: Reg, kind: Str, bonus: u32) -> i32,
 }
 
 pub const STRUCTURE_MOBS: &str = "moddedmc:structure_mobs";
@@ -5172,6 +5174,14 @@ pub const PLAYER_INPUT_SPRINT: i32 = 64;
 mod mobs_layout {
     use super::*;
     use std::mem::offset_of;
+
+    #[test]
+    fn mob_loot_v1() {
+        assert_eq!(offset_of!(MobLootV1, suppress), 8);
+        assert_eq!(offset_of!(MobLootV1, select_default), 16);
+        assert_eq!(offset_of!(MobLootV1, killer_looting_bonus), 24);
+        assert_eq!(std::mem::size_of::<MobLootV1>(), 32);
+    }
 
     #[test]
     fn mob_lifecycle_v1() {

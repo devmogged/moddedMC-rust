@@ -215,6 +215,33 @@ impl MobLoot {
             })
     }
 
+    pub fn require_killer_looting_bonus(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobLootV1, killer_looting_bonus))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_loot.killer_looting_bonus",
+                version: 1,
+            })
+    }
+
+    /// Add to native Looting when a mob of this kind delivers the killing blow.
+    pub fn killer_looting_bonus(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        bonus: u32,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, killer_looting_bonus))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: field size checked and registration and string are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).killer_looting_bonus).read())(reg.reg, s(kind), bonus)
+        })
+    }
+
     /// Select a state-dependent native death table before loot drops. Explicit overrides,
     /// suppression and the native loot seed are preserved.
     pub fn select_default(self, mob: Entity<'_>, table: &str) -> bool {

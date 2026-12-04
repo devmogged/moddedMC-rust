@@ -902,7 +902,30 @@ pub static MOB_LOOT: abi::MobLootV1 = abi::MobLootV1 {
     size: size_of::<abi::MobLootV1>(),
     suppress: suppress_loot,
     select_default: select_default_loot,
+    killer_looting_bonus: register_killer_looting_bonus,
 };
+
+unsafe extern "C" fn register_killer_looting_bonus(reg: Reg, kind: Str, bonus: u32) -> i32 {
+    // SAFETY: the registration and kind are borrowed for this callback.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    if bonus == 0 || bonus > i32::MAX as u32 {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    if mob.killer_looting_bonus.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    mob.killer_looting_bonus = Some(bonus);
+    code::OK
+}
+
+pub fn killer_looting_bonus(base: &dyn EntityBase) -> u32 {
+    registered_kind(base)
+        .and_then(|kind| types().get(kind).and_then(|mob| mob.killer_looting_bonus))
+        .unwrap_or(0)
+}
 
 unsafe extern "C" fn select_default_loot(raw: EntityRef, table: Str) -> bool {
     // SAFETY: the entity and table id are borrowed for this callback.
@@ -1497,6 +1520,7 @@ pub struct Registration {
     bred: Option<abi::MobBredFn>,
     geometry: Option<Geometry>,
     egg_lay_table: Option<String>,
+    killer_looting_bonus: Option<u32>,
     lifecycle: Option<Lifecycle>,
     sounds: Option<Arc<MobSoundOverrides>>,
 }
@@ -1775,6 +1799,7 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
         sounds: None,
         lifecycle: None,
         egg_lay_table: None,
+        killer_looting_bonus: None,
     });
     code::OK
 }

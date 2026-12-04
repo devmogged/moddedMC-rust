@@ -34,6 +34,7 @@ const BIOMES: &str = "minecraft:snowy_plains|minecraft:ice_spikes|minecraft:snow
 pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Attackable)?;
     mobs::require_presentation()?;
+    mobs::require_loot()?.require_killer_looting_bonus()?;
     effects::require()?.require_mob_sounds()?;
     stacks::require()?.require_pickup()?;
     tags::require()?;
@@ -51,6 +52,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             attributes: ATTRIBUTES,
         },
     )?;
+    mobs::require_loot()
+        .map_err(missing)?
+        .killer_looting_bonus(reg, KIND, 2)?;
     entities::require().map_err(missing)?.mob_geometry(
         reg,
         KIND,
