@@ -1517,18 +1517,10 @@ fn projectile_team_allows(runtime: Runtime, world: World<'_>, owner: i32, target
             })
         })
         .flatten();
-    // Comparing the owner with itself exposes its team's friendly-fire
-    // policy, even when the target is allied through something other than
-    // direct scoreboard membership (for example a tameable relationship).
-    checked.is_none_or(|id| {
-        runtime.apis.effects.teams_allow_damage(world, owner, owner)
-            || !entities
-                .with_entity(world, owner, |source| {
-                    entities.with_entity(world, id, |other| runtime.apis.mobs.allied(source, other))
-                })
-                .flatten()
-                .unwrap_or(false)
-    })
+    // The release checks the owner's scoreboard team against the actual
+    // target (or its controlling passenger). Generic mob alliances alone
+    // must not confer immunity to a projectile.
+    checked.is_none_or(|id| runtime.apis.effects.teams_allow_damage(world, owner, id))
 }
 
 fn tick_projectile(
