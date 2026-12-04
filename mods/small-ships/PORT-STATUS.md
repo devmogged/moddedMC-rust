@@ -31,8 +31,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   overlapping native entity bodies. Hull translation uses a rotated solid
   volume rather than nine water-only samples. The actor settles toward
   the observed water surface or a solid floor with bounded vertical steps.
-  This approximates vanilla boat immersion; exact friction and multipart
-  sweeps still need work.
+  Terrain sweeps and partial turn clipping now use the released square hull
+  and mast parts, with separate axes for quay sliding. Native body and
+  multipart vessel interactions still need full verification. This
+  approximates vanilla boat immersion; exact friction remains unavailable.
   Ship leads use named NBT compounds and store fence coordinates. The vanilla
   lead item hook can transfer ships to native fence knots or cast them off
   after the ten-tick delay. Fence moorings survive unloaded posts and restore

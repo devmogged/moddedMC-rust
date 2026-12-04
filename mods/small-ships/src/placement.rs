@@ -105,13 +105,112 @@ fn body(ship: &Ship, p: [f64; 3], below: f64, above: f64) -> Option<CollisionBox
     })
 }
 
-pub(crate) fn clear(world: World<'_>, ship: &Ship, p: [f64; 3]) -> Option<bool> {
-    let bounds = body(ship, p, 0.0001, 1.5)?;
-    let inspection =
-        API.get()?
+fn parts(ship: &Ship, p: [f64; 3]) -> impl Iterator<Item = CollisionBox> {
+    let (sin, cos) = f64::from(ship.yaw).to_radians().sin_cos();
+    crate::dockyard::hull_parts(ship.kind)
+        .iter()
+        .chain(crate::damage::mast_parts(ship.kind))
+        .map(move |&[fore, y, lateral, width, height]| {
+            let x = p[0] - fore * sin - lateral * cos;
+            let z = p[2] + fore * cos - lateral * sin;
+            let half = width / 2.;
+            CollisionBox {
+                min: [x - half, p[1] + y, z - half],
+                max: [x + half, p[1] + y + height, z + half],
+            }
+        })
+}
+
+fn ignored(ship: &Ship) -> &'static [&'static str] {
+    if ship.kind == 4 {
+        &[
+            "minecraft:lily_pad",
+            "minecraft:ice",
+            "minecraft:frosted_ice",
+        ]
+    } else {
+        &["minecraft:lily_pad"]
+    }
+}
+
+fn swept_box(mut bounds: CollisionBox, axis: usize, delta: f64) -> CollisionBox {
+    if delta >= 0. {
+        bounds.max[axis] += delta;
+    } else {
+        bounds.min[axis] += delta;
+    }
+    bounds
+}
+
+fn clear_parts(
+    world: World<'_>,
+    ship: &Ship,
+    p: [f64; 3],
+    sweep: Option<(usize, f64)>,
+    ignored: &[&str],
+) -> Option<bool> {
+    let api = API.get()?;
+    for mut bounds in parts(ship, p) {
+        // Merely touching a floor or quay is not an overlap.
+        for i in 0..3 {
+            bounds.min[i] += 1e-5;
+            bounds.max[i] -= 1e-5;
+        }
+        if let Some((axis, delta)) = sweep {
+            bounds = swept_box(bounds, axis, delta);
+        }
+        if api
             .volumes
-            .inspect(world, bounds.min, bounds.max, f64::from(ship.yaw), &[])?;
-    Some(!inspection.blocked)
+            .inspect(world, bounds.min, bounds.max, 0., ignored)?
+            .blocked
+        {
+            return Some(false);
+        }
+    }
+    Some(true)
+}
+
+pub(crate) fn clear(world: World<'_>, ship: &Ship, p: [f64; 3]) -> Option<bool> {
+    clear_parts(world, ship, p, None, ignored(ship))
+}
+
+/// Sweep each axis along the released square parts, largest horizontal
+/// component first, as vanilla collision resolution does.
+pub(crate) fn horizontal(
+    world: World<'_>,
+    ship: &Ship,
+    mut p: [f64; 3],
+    motion: [f64; 3],
+) -> Option<[f64; 3]> {
+    let mut allowed = [0.; 3];
+    let axes = if motion[0].abs() >= motion[2].abs() {
+        [0, 2]
+    } else {
+        [2, 0]
+    };
+    for axis in axes {
+        let delta = motion[axis];
+        if delta == 0. {
+            continue;
+        }
+        if clear_parts(world, ship, p, Some((axis, delta)), ignored(ship))? {
+            allowed[axis] = delta;
+        } else {
+            let mut low = 0.;
+            let mut high = 1.;
+            for _ in 0..8 {
+                let middle = (low + high) * 0.5;
+                if clear_parts(world, ship, p, Some((axis, delta * middle)), ignored(ship))? {
+                    low = middle;
+                } else {
+                    high = middle;
+                }
+            }
+            allowed[axis] = delta * low;
+        }
+        p[axis] += allowed[axis];
+    }
+    Some(allowed)
 }
 
 pub(crate) fn placement_clear(
@@ -122,21 +221,26 @@ pub(crate) fn placement_clear(
 ) -> Option<bool> {
     let api = API.get()?;
     let bounds = body(ship, p, 0.0001, 1.5)?;
-    if !clear(world, ship, p)? {
+    if !clear_parts(world, ship, p, None, &[])? {
         return Some(false);
     }
-    Some(
-        api.contacts
+    for bounds in parts(ship, p).chain(std::iter::once(bounds)) {
+        if !api
+            .contacts
             .entities(
                 world,
                 moddedmc_api::abi::RotatedBox {
                     bounds,
-                    yaw_degrees: f64::from(ship.yaw),
+                    yaw_degrees: 0.,
                 },
                 placer,
             )?
-            .is_empty(),
-    )
+            .is_empty()
+        {
+            return Some(false);
+        }
+    }
+    Some(true)
 }
 
 fn desired_vertical(y: f64, surface: Option<f64>) -> f64 {
@@ -190,5 +294,20 @@ mod tests {
         assert!((desired_vertical(5., Some(5.1)) - 0.1).abs() < 1e-9);
         assert_eq!(desired_vertical(2., Some(5.)), 0.2);
         assert_eq!(desired_vertical(5., None), -0.2);
+    }
+
+    #[test]
+    fn released_parts_rotate_offsets_but_keep_square_footprints() {
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        let at = [0., 64., 0.];
+        let before = parts(&ship, at).next().unwrap();
+        ship.yaw = 90.;
+        let after = parts(&ship, at).next().unwrap();
+        assert!((before.min[2] + 3.5).abs() < 1e-6);
+        assert!((after.min[0] - 0.7).abs() < 1e-6);
+        assert!((after.max[0] - after.min[0] - 2.8).abs() < 1e-6);
+        let swept = swept_box(after, 2, -0.4);
+        assert!((swept.min[2] - after.min[2] + 0.4).abs() < 1e-6);
+        assert_eq!(swept.max, after.max);
     }
 }

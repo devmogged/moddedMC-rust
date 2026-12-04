@@ -517,7 +517,7 @@ fn hull_hit(ship: &mut Ship, amount: f32, sunken_ticks: u32, animation: u8) -> O
 
 // Fore, vertical, lateral, width, height. Each original mast (not each
 // split hitbox entity) contributes 100 canvas HP.
-fn mast_parts(kind: usize) -> &'static [[f64; 5]] {
+pub(crate) fn mast_parts(kind: usize) -> &'static [[f64; 5]] {
     match kind {
         0 => &[[0., 0., 0., 0.3, 9.]],
         1 => &[[2.1, 0., 0., 0.3, 10.5], [-1.4, 0., 0., 0.3, 11.7]],

@@ -436,19 +436,31 @@ fn clear_hull(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
 }
 
 // Ship.java:913-926 resolves the turn before calculating translation.
-// Keep the old heading if the proposed rotation fails the hull sampler.
+// Settle at the last unobstructed fraction of a proposed turn.
 fn resolve_turn(
     ship: &mut Ship,
     old_yaw: f32,
     motion: [f64; 3],
-    clear: impl FnOnce(&Ship) -> bool,
+    mut clear: impl FnMut(&Ship) -> bool,
 ) -> [f64; 3] {
     if ship.yaw == old_yaw || clear(ship) {
         return motion;
     }
-    ship.yaw = old_yaw;
+    let delta = (ship.yaw - old_yaw + 180.).rem_euclid(360.) - 180.;
+    let mut low = 0.;
+    let mut high = 1.;
+    for _ in 0..4 {
+        let middle = (low + high) * 0.5;
+        ship.yaw = old_yaw + delta * middle;
+        if clear(ship) {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    ship.yaw = old_yaw + delta * low;
     ship.rudder = 0.;
-    let yaw = f64::from(old_yaw).to_radians();
+    let yaw = f64::from(ship.yaw).to_radians();
     [-yaw.sin() * ship.speed, 0., yaw.cos() * ship.speed]
 }
 
@@ -911,23 +923,28 @@ fn actor_event(event: Event<'_>) -> bool {
                         clear_hull(event.world, candidate, view.position)
                     })
                 };
-                if let Some(vertical) = placement::vertical(event.world, &ship, view.position) {
-                    motion[1] += vertical;
-                }
                 let next = std::array::from_fn(|i| view.position[i] + motion[i]);
-                let clear = clear_hull(event.world, &ship, next);
-                if clear || (!leashed && ship.yaw != view.yaw) {
+                let swept = placement::horizontal(event.world, &ship, view.position, motion);
+                let mut allowed = swept.unwrap_or([0.; 3]);
+                let blocked =
+                    (allowed[0] - motion[0]).abs() > 1e-5 || (allowed[2] - motion[2]).abs() > 1e-5;
+                let at = std::array::from_fn(|i| view.position[i] + allowed[i]);
+                motion[1] += placement::vertical(event.world, &ship, at).unwrap_or(0.);
+                let vertical_at = [at[0], at[1] + motion[1], at[2]];
+                if clear_hull(event.world, &ship, vertical_at) {
+                    allowed[1] = motion[1];
+                }
+                if swept.is_some() || (!leashed && ship.yaw != view.yaw) {
                     actor.entity.change(&EntityChange {
                         mask: SET_YAW,
                         yaw: ship.yaw,
                         ..Default::default()
                     });
                 }
-                if clear {
-                    if motion != [0.; 3] {
-                        actor.entity.move_by(motion);
-                    }
-                } else {
+                if allowed != [0.; 3] {
+                    actor.entity.move_by(allowed);
+                }
+                if blocked {
                     if leashed {
                         ship.yaw = view.yaw;
                     }
@@ -935,6 +952,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     if !leashed && ship.speed != 0. {
                         let impact_speed = ship.speed;
                         if ship.stop_against_obstacle()
+                            && swept.is_some()
                             && solid_hull_obstacle(event.world, &ship, next)
                         {
                             damage::grounding_hit(
