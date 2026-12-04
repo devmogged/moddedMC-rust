@@ -2029,6 +2029,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     gap,
                     speed,
                     expectation,
+                    false,
                 );
                 ai.stop(mob);
             }
@@ -2050,6 +2051,7 @@ fn begin_ai_attack(
     gap: f64,
     speed: f64,
     expectation: learning::Expectation,
+    aerial: bool,
 ) {
     s.previous = s.last;
     s.last = Some(attack);
@@ -2119,7 +2121,7 @@ fn begin_ai_attack(
         s.charge = 25 + crate::ai::random(21) as i32;
     }
     if attack == Attack::Skyfall {
-        skyfall::begin(world, mob, s, view);
+        skyfall::begin(world, mob, s, view, aerial);
     }
     let cue = match attack {
         Attack::Breath => "fire_breath_start",
@@ -2783,7 +2785,13 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
     }
     s.hit.clear();
     if a == Attack::Skyfall {
-        skyfall::begin(world, mob, s, v);
+        skyfall::begin(
+            world,
+            mob,
+            s,
+            v,
+            crate::rider_flight::airborne(mob.id(), tick_count()),
+        );
     }
     let cue = match a {
         Attack::Breath => "fire_breath_start",
@@ -3188,7 +3196,9 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
             finish_rider(world, mob, s);
             return true;
         }
-        if matches!(a, Attack::Breath | Attack::Fireball) && wet(world, mob) {
+        if (matches!(a, Attack::Breath | Attack::Fireball) && wet(world, mob))
+            || (a == Attack::Breath && s.breath_depleted)
+        {
             finish_rider(world, mob, s);
             return true;
         }
@@ -3202,7 +3212,7 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
         }
         s.age += 1;
         tick_attack(world, mob, s, a, v.position, v.yaw);
-        if s.age >= a.duration(s.charge) || (a == Attack::Breath && s.breath_depleted) {
+        if s.age >= a.duration(s.charge) {
             finish_rider(world, mob, s);
         }
     }
