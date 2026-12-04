@@ -734,6 +734,17 @@ turn cap, zero acceleration, independent hull settings and invalid bounds.
 Configurable maximum rotation speed remains outstanding; CI and live
 verification remain pending.
 
+### Configurable hull maximum speed
+
+`SmallShipsConfig.java:97-108,372-373,403-404,434-435,464-465,495-496,527-528,559-560`
+defines a separate maximum speed for each hull (0–100 km/h).
+`Ship.java:356-358,843-878` converts that attribute before applying cargo,
+cannon, biome, sail and oar propulsion rules. Server JSON now accepts
+`shipAttribute{Hull}MaxSpeed` for all seven hulls, retaining released defaults.
+Saved speed validation allows the maximum configured speed and existing
+modifier bounds. Regression coverage checks independent overrides, zero
+speed and invalid bounds; CI and live verification remain pending.
+
 ### Cargo destruction gamerule
 
 `Ship.java:2508-2510` gates both cargo and mounted cannon drops on the

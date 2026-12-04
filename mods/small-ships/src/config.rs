@@ -49,10 +49,18 @@ pub struct Config {
     pub ship_modifier_drakkar_biome: BiomeAffinity,
     pub ship_modifier_caravel_biome: BiomeAffinity,
     pub ship_modifier_galleon_biome: BiomeAffinity,
+    pub ship_attribute_cog_max_speed: f64,
+    pub ship_attribute_brigg_max_speed: f64,
+    pub ship_attribute_galley_max_speed: f64,
+    pub ship_attribute_dhow_max_speed: f64,
+    pub ship_attribute_drakkar_max_speed: f64,
+    pub ship_attribute_caravel_max_speed: f64,
+    pub ship_attribute_galleon_max_speed: f64,
 }
 
 impl Default for Config {
     fn default() -> Self {
+        let speed = |kind| crate::ship::profile(kind).expect("built-in hull").speed * 69.;
         Self {
             wind_enable: true,
             wind_change_interval_min: 120,
@@ -90,6 +98,13 @@ impl Default for Config {
             ship_modifier_drakkar_biome: BiomeAffinity::Cold,
             ship_modifier_caravel_biome: BiomeAffinity::None,
             ship_modifier_galleon_biome: BiomeAffinity::None,
+            ship_attribute_cog_max_speed: speed(0),
+            ship_attribute_brigg_max_speed: speed(1),
+            ship_attribute_galley_max_speed: speed(2),
+            ship_attribute_dhow_max_speed: speed(3),
+            ship_attribute_drakkar_max_speed: speed(4),
+            ship_attribute_caravel_max_speed: speed(5),
+            ship_attribute_galleon_max_speed: speed(6),
         }
     }
 }
@@ -111,6 +126,7 @@ impl Config {
             && (-500. ..=500.).contains(&self.ship_general_cannon_modifier)
             && (-500. ..=500.).contains(&self.ship_general_shield_damage_reduction)
             && (0..7).all(|kind| (0. ..=100.).contains(&self.acceleration(kind)))
+            && (0..7).all(|kind| (0. ..=100.).contains(&self.max_speed_kmh(kind)))
             && (0..7).all(|kind| (0. ..=100.).contains(&self.rotation_acceleration(kind)))
     }
 
@@ -124,6 +140,21 @@ impl Config {
             4 => self.ship_attribute_drakkar_acceleration,
             5 => self.ship_attribute_caravel_acceleration,
             6 => self.ship_attribute_galleon_acceleration,
+            _ => 0.,
+        }
+    }
+
+    // SmallShipsConfig.java:97-108,372-373,403-404,434-435,464-465,
+    // 495-496,527-528,559-560: per-hull maximum speed in km/h.
+    pub fn max_speed_kmh(&self, kind: usize) -> f64 {
+        match kind {
+            0 => self.ship_attribute_cog_max_speed,
+            1 => self.ship_attribute_brigg_max_speed,
+            2 => self.ship_attribute_galley_max_speed,
+            3 => self.ship_attribute_dhow_max_speed,
+            4 => self.ship_attribute_drakkar_max_speed,
+            5 => self.ship_attribute_caravel_max_speed,
+            6 => self.ship_attribute_galleon_max_speed,
             _ => 0.,
         }
     }
@@ -238,6 +269,8 @@ mod tests {
             r#"{"shipGeneralShieldDamageReduction":-501}"#,
             r#"{"shipAttributeCogAcceleration":-0.01}"#,
             r#"{"shipAttributeGalleonAcceleration":101}"#,
+            r#"{"shipAttributeCogMaxSpeed":-1}"#,
+            r#"{"shipAttributeGalleonMaxSpeed":101}"#,
             r#"{"shipAttributeCogRotationAcceleration":-0.01}"#,
             r#"{"shipAttributeGalleonRotationAcceleration":101}"#,
         ] {
