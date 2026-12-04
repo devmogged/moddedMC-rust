@@ -304,7 +304,7 @@ unsafe extern "C" fn ensure_generated(
 }
 
 // Closing the admission gate and submitting a tracked task must be ordered at shutdown.
-pub(crate) static STOP: Mutex<Option<Vec<StopCallback>>> = Mutex::new(Some(Vec::new()));
+pub static STOP: Mutex<Option<Vec<StopCallback>>> = Mutex::new(Some(Vec::new()));
 
 fn submit(
     dimension: &str,

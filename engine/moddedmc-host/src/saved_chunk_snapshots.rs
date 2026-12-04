@@ -60,8 +60,8 @@ impl Drop for Pending {
                 Str::from(self.dimension.as_str()),
                 cells.as_ptr(),
                 cells.len(),
-            )
-        };
+            );
+        }
     }
 }
 
@@ -80,6 +80,7 @@ unsafe extern "C" fn request(
     }
     // SAFETY: the input slice and dimension are borrowed for submission only.
     let positions = unsafe { std::slice::from_raw_parts(positions, count) };
+    // SAFETY: the dimension is borrowed for submission only.
     let dimension = unsafe { dimension.str() };
     let Some(server) = SERVER.get() else {
         return false;
@@ -138,7 +139,7 @@ unsafe extern "C" fn request(
     true
 }
 
-fn block_pos(pos: Pos) -> BlockPos {
+const fn block_pos(pos: Pos) -> BlockPos {
     BlockPos::new(pos.x, pos.y, pos.z)
 }
 
