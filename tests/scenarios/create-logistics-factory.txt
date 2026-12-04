@@ -73,14 +73,13 @@ cmd setblock 3133 101 3121 create:stock_link[face=floor,facing=south,powered=fal
 wait 1
 cmd data merge block 3133 101 3121 {Freq:[I;9,10,11,12]}
 wait 2
-cmd setblock 3130 101 3121 minecraft:air
 cmd setblock 3130 100 3121 minecraft:air
 wait 2
+cmd data get block 3130 101 3121 Freq
+wait 0.5
+expect 3130, 101, 3121 has the following block data:.*9, 10, 11, 12
 cmd item replace block 3130 100 3120 container.0 with minecraft:diamond 1
 cmd setblock 3130 100 3121 create:packager[facing=south,powered=false]
-cmd setblock 3130 101 3121 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
-wait 1
-cmd data merge block 3130 101 3121 {Freq:[I;9,10,11,12]}
 await-cmd 8 ^3124, 100, 3125 has the following block data: 1$ && data get block 3124 100 3125 bottom_left.LastLevel
 cmd data get block 3124 100 3125 bottom_left.LastPromised
 wait 1

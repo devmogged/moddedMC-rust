@@ -467,9 +467,12 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   observer discards the baseline. The extended fresh/restart scenario verifies
   that stock inserted while the sole observer is absent does not clear an existing
   promise when the Packager returns, whereas the next live increase clears it.
-  This passed on archive SHA-256
-  `BE2F40E62BE379A6C87AD4603926E80DD51E78AB8F87CD99422E67482D54A53B`
-  with cached server `18db4d6bd2b4` (`run/70-observation-fixed-v4/scenario.log`).
+  The original Stock Link remains tuned throughout. The old archive fails exactly
+  the retained-promise assertion (`run/70-observation-baseline-retain-link-v6/scenario.log`);
+  all checks pass on rebased archive SHA-256
+  `DDA669AB8AFADA902A259FEFC5F6374D1CBC7F56AE1A44CB8AF350EB790DBEB9`
+  with cached server `18db4d6bd2b4` (`run/70-observation-rebased-retain-link-v7/scenario.log`).
+  The rebased root workspace gate passed, including the observer lifecycle unit test.
 - Factory panel lifecycle and restocking: survival tuning/placement into individual
   slots, reciprocal ingredient links, sneak-wrench removal and loaded-peer cleanup.
   The editor scenario consumes three tuned items, retains both connection ends on
