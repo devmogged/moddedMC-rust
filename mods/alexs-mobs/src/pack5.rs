@@ -1140,6 +1140,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     match mobs.kind(mob) {
+        Some(super::GAZELLE) => super::gazelle_tick(mob),
         Some(super::desert::RATTLESNAKE) => super::desert::snake_tick(world, mob),
         Some(super::jerboa::JERBOA) => super::jerboa::tick(world, mob),
         Some(ANACONDA) => {

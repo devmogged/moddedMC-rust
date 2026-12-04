@@ -218,6 +218,7 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
         return UseResult::Success;
     }
     match click.mob.and_then(|mob| mobs::require().ok()?.kind(mob)) {
+        Some(super::GAZELLE) => super::gazelle_interact(click),
         Some(super::jerboa::JERBOA) => super::jerboa::interact(click),
         Some(super::bald_eagle::KIND) => super::bald_eagle::interact(click),
         Some(super::seagull::KIND) => super::seagull::interact(click),

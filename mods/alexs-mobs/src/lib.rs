@@ -136,6 +136,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 const GAZELLE: &str = "alexsmobs:gazelle";
 const PANIC: u64 = 1;
 const RUNNING: u64 = 2;
+const GAZELLE_WANDER: u64 = 64950;
 const WALK: f64 = 0.25;
 const RUN: f64 = 0.475_f32 as f64;
 static RANDOM: AtomicU64 = AtomicU64::new(0x92ed_72da_d3bf_6941);
@@ -436,6 +437,46 @@ fn burning(mob: Entity<'_>) -> bool {
     )
 }
 
+fn gazelle_interact(
+    click: &mut moddedmc_api::interaction::UseMob<'_>,
+) -> moddedmc_api::interaction::UseResult {
+    use moddedmc_api::interaction::UseResult;
+    let (Some(mob), Some(player), Ok(m)) = (click.mob, click.player, mobs::require()) else {
+        return UseResult::Pass;
+    };
+    if click
+        .stack
+        .read()
+        .and_then(|raw| pack2_items::item(&raw))
+        .is_some_and(|id| pack2_items::tagged("alexsmobs:gazelle_breedables", &id))
+        && m.feed_breeding(mob, player, &mut click.stack)
+    {
+        UseResult::Success
+    } else {
+        UseResult::Pass
+    }
+}
+
+fn gazelle_wander_offset(x: u64, y: u64, z: u64) -> [f64; 3] {
+    [x as f64 - 25., y as f64 - 7., z as f64 - 25.]
+}
+
+fn gazelle_tick(mob: Entity<'_>) {
+    if mob.age() == Some(1)
+        && let Ok(g) = mob_ai::require_goal_control()
+    {
+        use mob_ai::native_goal_kind as native;
+        for (kind, priority, speed, target) in [
+            (native::SWIM, 0, 1., ""),
+            (native::FOLLOW_PARENT, 4, 1.1, ""),
+            (native::LOOK_AT_ENTITY, 6, 15., "minecraft:player"),
+            (native::LOOK_AROUND, 7, 1., ""),
+        ] {
+            g.add(mob, kind, priority, speed, target);
+        }
+    }
+}
+
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if blobfish::owns(key) {
         return blobfish::goal(phase, key, world, mob);
@@ -723,6 +764,30 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
         }
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
+    }
+    if key == GAZELLE_WANDER {
+        return match phase {
+            goal_phase::CAN_START => {
+                random(100) == 0 && mobs::require().is_ok_and(|m| m.passengers(mob).is_empty())
+            }
+            goal_phase::START => {
+                let Some(view) = mob.view() else { return false };
+                for _ in 0..10 {
+                    let offset = gazelle_wander_offset(random(51), random(15), random(51));
+                    let at = std::array::from_fn(|i| view.position[i] + offset[i]);
+                    if ai.walk_to(mob, at, 1.) {
+                        break;
+                    }
+                }
+                false
+            }
+            goal_phase::CONTINUE => ai.navigating(mob),
+            goal_phase::STOP => {
+                ai.stop(mob);
+                false
+            }
+            _ => false,
+        };
     }
     if phase == goal_phase::STOP {
         ai.stop(mob);
@@ -1107,6 +1172,7 @@ impl Mod for AlexsMobs {
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::PetsSeats)?;
         mobs.require_extension(MobsExtension::AgeAndBreeding)?;
+        mobs.require_extension(MobsExtension::LogicalBreeding)?;
         mobs::require_lifecycle()?;
         mob_ai::require_goal_control()?;
         moddedmc_api::interaction::require()?
@@ -1372,6 +1438,27 @@ impl Mod for AlexsMobs {
                 controls: 0,
             },
         )?;
+        ai.replace_goals(reg, GAZELLE)?;
+        mobs.add_breeding_goal(reg, GAZELLE, 2, 1.)?;
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind: GAZELLE,
+                key: GAZELLE_WANDER,
+                priority: 5,
+                controls: goal_control::MOVE,
+            },
+        )?;
+        moddedmc_api::interaction::require()
+            .map_err(missing)?
+            .on_use_mob(reg, GAZELLE, pack2::use_mob)?;
+        mobs::require_lifecycle().map_err(missing)?.configure(
+            reg,
+            GAZELLE,
+            0,
+            Some(pack5::lifecycle_tick),
+            None,
+        )?;
         for kind in [
             GAZELLE,
             desert::ROADRUNNER,
@@ -1505,6 +1592,7 @@ mod tests {
         let keys = [
             PANIC,
             RUNNING,
+            GAZELLE_WANDER,
             bunfungus::TARGET,
             bunfungus::MELEE,
             bunfungus::BEG,
@@ -1820,6 +1908,13 @@ mod tests {
         assert_eq!(new_threat.until, 249);
         assert_eq!(new_threat.attacker, 10);
         assert_eq!(new_threat.threat_until, 300);
+    }
+
+    #[test]
+    fn gazelle_wander_uses_source_horizontal_and_vertical_ranges() {
+        assert_eq!(gazelle_wander_offset(0, 0, 0), [-25., -7., -25.]);
+        assert_eq!(gazelle_wander_offset(50, 14, 50), [25., 7., 25.]);
+        assert_eq!(gazelle_wander_offset(25, 7, 25), [0.; 3]);
     }
 
     #[test]
