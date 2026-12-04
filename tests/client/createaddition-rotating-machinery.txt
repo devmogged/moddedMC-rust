@@ -16,7 +16,7 @@ cmd setblock 4 100 1 createaddition:rolling_mill[facing=north]
 cmd setblock 7 100 1 createaddition:alternator[facing=west]
 client join
 client wait_resource_pack
-client camera {"pos":[2,100,-6.5],"yaw":0,"pitch":8}
+client camera {"pos":[2.5,100,-6.5],"yaw":0,"pitch":8}
 client-step 40 wait_ticks {"ticks":40}
 client assert_model {"pos":[-3,100,1],"expected":"createaddition:moddedmc/display/electric_motor/10"}
 client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/rolling_mill/3"}
@@ -37,7 +37,7 @@ client disconnect
 restart
 client reconnect
 client wait_resource_pack
-client camera {"pos":[2,100,-6.5],"yaw":0,"pitch":8}
+client camera {"pos":[2.5,100,-6.5],"yaw":0,"pitch":8}
 client-step 40 wait_ticks {"ticks":40}
 client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/parts/rolling_mill/upper_shaft"}
 client assert_model {"pos":[4,100,1],"expected":"createaddition:moddedmc/parts/rolling_mill/upper_shaft"}
