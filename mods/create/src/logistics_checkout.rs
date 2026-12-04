@@ -631,12 +631,12 @@ fn run_basket(
     }
     // Guard the entire hotbar, including unchanged slots: a second list
     // inserted between reading and committing must not be silently ignored.
-    for index in 0..9 {
+    for (index, original) in inventory.original.iter().take(9).enumerate() {
         if !changes.iter().any(|change| change.slot == index as u32) {
             changes.push(Change {
                 slot: index as u32,
-                before: inventory.original[index].clone(),
-                after: inventory.original[index].clone(),
+                before: original.clone(),
+                after: original.clone(),
             });
         }
     }
