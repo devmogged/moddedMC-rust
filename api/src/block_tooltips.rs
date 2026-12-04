@@ -1,0 +1,97 @@
+//! Read-only, owner-dispatched information for a viewer's equipped inspection item.
+//!
+//! A provider registers on its own staged block. The host selects the live
+//! crosshair target, borrows its snapshot, and sends only the resulting tooltip
+//! to the equipped viewer. Providers neither own the HUD nor modify the world.
+use crate::{InterfaceUnavailable, Pos, RegistrationError, Registry, abi, content::World};
+
+pub const NAME: &str = "moddedmc:block_tooltips";
+pub const VERSION: u32 = 1;
+pub const MAX_JSON_BYTES: usize = 8192;
+
+#[repr(C)]
+pub struct Context {
+    pub size: usize,
+    pub world: abi::WorldRef,
+    pub position: Pos,
+    pub state: u32,
+    pub incarnation: u64,
+    pub sneaking: bool,
+    /// Canonical block-entity NBT, borrowed for this synchronous call.
+    pub nbt: abi::Str,
+}
+
+/// Return false for no information. Emit exactly one UTF-8 JSON document
+/// at sink key zero: {"lines":[{"parts":[{"text":"...","color":16777215}]}]}.
+/// See MOD-ABI.md for translation, number, indentation and icon fields.
+/// Never retain the borrowed context or sink, mutate the world, or unwind.
+pub type Read = unsafe extern "C" fn(*const Context, abi::Sink) -> bool;
+
+#[repr(C)]
+pub struct Table {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(abi::Reg, abi::Str, Read) -> i32,
+    pub update: unsafe extern "C" fn(abi::WorldRef, u64, abi::Str) -> bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct BlockTooltips(&'static Table);
+
+pub fn require() -> Result<BlockTooltips, InterfaceUnavailable> {
+    // SAFETY: NAME and VERSION identify the immutable size-prefixed C table.
+    unsafe { crate::require_interface(NAME, VERSION) }.map(BlockTooltips)
+}
+
+impl BlockTooltips {
+    /// Register a provider on a block already staged by this mod.
+    /// An empty block id attaches the same provider to all its staged blocks.
+    pub fn register(
+        self,
+        registry: &mut Registry<'_>,
+        block: &str,
+        read: Read,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registry and identifier are borrowed; the callback is static.
+        RegistrationError::from_code(unsafe {
+            (self.0.register)(registry.reg, abi::Str::from(block), read)
+        })
+    }
+
+    /// Update the viewer-local lease for players wearing this exact head item.
+    /// Call once per world tick, outside any owner locks.
+    pub fn update(self, world: World<'_>, tick: u64, head_item: &str) -> bool {
+        // SAFETY: the world and item id are borrowed for the call.
+        unsafe { (self.0.update)(world.as_raw(), tick, abi::Str::from(head_item)) }
+    }
+}
+
+/// Copy a provider's complete JSON result to the host.
+///
+/// # Safety
+/// The sink must be the live sink supplied for this provider invocation.
+pub unsafe fn emit(sink: abi::Sink, json: &[u8]) -> bool {
+    if json.is_empty() || json.len() > MAX_JSON_BYTES {
+        return false;
+    }
+    // SAFETY: the caller guarantees that the sink is live and copies synchronously.
+    unsafe { (sink.put)(sink.ctx, 0, abi::Str::new(json)) };
+    true
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+mod tests {
+    use super::*;
+    use std::mem::{offset_of, size_of};
+
+    #[test]
+    fn v1_layout() {
+        assert_eq!(offset_of!(Context, world), 8);
+        assert_eq!(offset_of!(Context, position), 16);
+        assert_eq!(offset_of!(Context, state), 28);
+        assert_eq!(offset_of!(Context, incarnation), 32);
+        assert_eq!(offset_of!(Context, sneaking), 40);
+        assert_eq!(offset_of!(Context, nbt), 48);
+        assert_eq!(size_of::<Context>(), 64);
+        assert_eq!(size_of::<Table>(), 24);
+    }
+}

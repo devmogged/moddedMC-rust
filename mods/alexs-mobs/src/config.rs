@@ -38,6 +38,7 @@ struct Settings {
     #[serde(deserialize_with = "worm_damage_modifier")]
     void_worm_damage_modifier: f64,
     neutral_bone_serpents: bool,
+    fireproof_tarantula_hawk: bool,
 }
 
 impl Default for Settings {
@@ -70,6 +71,7 @@ impl Default for Settings {
             fish_oil_meme: true,
             void_worm_damage_modifier: 1.,
             neutral_bone_serpents: false,
+            fireproof_tarantula_hawk: false,
         }
     }
 }
@@ -102,6 +104,10 @@ pub fn void_worm_damage_modifier() -> f64 {
 
 pub fn neutral_bone_serpents() -> bool {
     with_settings(|s| s.neutral_bone_serpents)
+}
+
+pub fn fireproof_tarantula_hawk() -> bool {
+    with_settings(|s| s.fireproof_tarantula_hawk)
 }
 
 fn underminer_distance<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {

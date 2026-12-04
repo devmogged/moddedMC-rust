@@ -1,0 +1,311 @@
+# CLIENT-CHECKS #270: fixed-camera stone palette model/state/restart subset.
+# Shape assertions use exact generated item-display identities for states projected through empty carriers.
+# Model IDs derive from mods/quark/src/stone_palette.rs and host wall_item.
+# Supply permitted Quark 4.1-489 assets. These fixtures intentionally provision
+# states by console; crafting/stonecutter, mining, placement and visual parity
+# remain independent acceptance checks. Inspect the captured images.
+seed 12345
+area -10 145 -10 10 158 66
+properties gamemode=creative
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -9 150 -10 9 155 66 minecraft:air
+cmd fill -9 149 -10 9 149 66 minecraft:stone
+
+# granite-bricks
+cmd setblock -7 150 0 quark:granite_bricks
+cmd setblock -5 150 0 quark:chiseled_granite_bricks
+cmd setblock -3 150 0 quark:granite_pillar[axis=y]
+cmd setblock -1 150 0 quark:granite_pillar[axis=x]
+cmd setblock 1 150 0 quark:granite_pillar[axis=z]
+cmd setblock 3 150 0 quark:granite_bricks_slab[type=bottom,waterlogged=false]
+cmd setblock 5 150 0 quark:granite_bricks_slab[type=top,waterlogged=false]
+cmd setblock 7 150 0 quark:granite_bricks_slab[type=double,waterlogged=false]
+
+# granite-shapes
+cmd setblock -7 150 12 quark:granite_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+cmd setblock -5 150 12 quark:granite_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+cmd setblock -4 150 12 minecraft:cobblestone_wall
+cmd setblock -2 150 12 minecraft:stone
+cmd setblock -3 150 12 quark:granite_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+
+# diorite-bricks
+cmd setblock -7 150 24 quark:diorite_bricks
+cmd setblock -5 150 24 quark:chiseled_diorite_bricks
+cmd setblock -3 150 24 quark:diorite_pillar[axis=y]
+cmd setblock -1 150 24 quark:diorite_pillar[axis=x]
+cmd setblock 1 150 24 quark:diorite_pillar[axis=z]
+cmd setblock 3 150 24 quark:diorite_bricks_slab[type=bottom,waterlogged=false]
+cmd setblock 5 150 24 quark:diorite_bricks_slab[type=top,waterlogged=false]
+cmd setblock 7 150 24 quark:diorite_bricks_slab[type=double,waterlogged=false]
+
+# diorite-shapes
+cmd setblock -7 150 36 quark:diorite_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+cmd setblock -5 150 36 quark:diorite_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+cmd setblock -4 150 36 minecraft:cobblestone_wall
+cmd setblock -2 150 36 minecraft:stone
+cmd setblock -3 150 36 quark:diorite_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+
+# andesite-bricks
+cmd setblock -7 150 48 quark:andesite_bricks
+cmd setblock -5 150 48 quark:chiseled_andesite_bricks
+cmd setblock -3 150 48 quark:andesite_pillar[axis=y]
+cmd setblock -1 150 48 quark:andesite_pillar[axis=x]
+cmd setblock 1 150 48 quark:andesite_pillar[axis=z]
+cmd setblock 3 150 48 quark:andesite_bricks_slab[type=bottom,waterlogged=false]
+cmd setblock 5 150 48 quark:andesite_bricks_slab[type=top,waterlogged=false]
+cmd setblock 7 150 48 quark:andesite_bricks_slab[type=double,waterlogged=false]
+
+# andesite-shapes
+cmd setblock -7 150 60 quark:andesite_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+cmd setblock -5 150 60 quark:andesite_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+cmd setblock -4 150 60 minecraft:cobblestone_wall
+cmd setblock -2 150 60 minecraft:stone
+cmd setblock -3 150 60 quark:andesite_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+
+client camera {"pos":[0.5,150,-8.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,0],"expected":"quark:block/granite_bricks"}
+client assert_model {"pos":[-5,150,0],"expected":"quark:block/chiseled_granite_bricks"}
+cmd execute if block -3 150 0 quark:granite_pillar[axis=y]
+expect ^Test passed
+client assert_model {"pos":[-3,150,0],"expected":"quark:block/granite_pillar"}
+cmd execute if block -1 150 0 quark:granite_pillar[axis=x]
+expect ^Test passed
+client assert_model {"pos":[-1,150,0],"expected":"quark:block/granite_pillar"}
+cmd execute if block 1 150 0 quark:granite_pillar[axis=z]
+expect ^Test passed
+client assert_model {"pos":[1,150,0],"expected":"quark:block/granite_pillar"}
+cmd execute if block 3 150 0 quark:granite_bricks_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[3,150,0],"expected":"quark:moddedmc/display/granite_bricks_slab/0"}
+cmd execute if block 5 150 0 quark:granite_bricks_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[5,150,0],"expected":"quark:moddedmc/display/granite_bricks_slab/2"}
+cmd execute if block 7 150 0 quark:granite_bricks_slab[type=double,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[7,150,0],"expected":"quark:block/granite_bricks"}
+client screenshot {"name":"granite-bricks-initial","hide_hud":true}
+
+client camera {"pos":[0.5,150,3.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -7 150 12 quark:granite_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-7,150,12],"expected":"quark:moddedmc/display/granite_bricks_stairs/0"}
+cmd execute if block -5 150 12 quark:granite_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[-5,150,12],"expected":"quark:moddedmc/display/granite_bricks_stairs/31"}
+cmd execute if block -3 150 12 quark:granite_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
+client assert_model {"pos":[-3,150,12],"expected":"quark:moddedmc/wall/granite_bricks_wall"}
+client screenshot {"name":"granite-shapes-initial","hide_hud":true}
+
+client camera {"pos":[0.5,150,15.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,24],"expected":"quark:block/diorite_bricks"}
+client assert_model {"pos":[-5,150,24],"expected":"quark:block/chiseled_diorite_bricks"}
+cmd execute if block -3 150 24 quark:diorite_pillar[axis=y]
+expect ^Test passed
+client assert_model {"pos":[-3,150,24],"expected":"quark:block/diorite_pillar"}
+cmd execute if block -1 150 24 quark:diorite_pillar[axis=x]
+expect ^Test passed
+client assert_model {"pos":[-1,150,24],"expected":"quark:block/diorite_pillar"}
+cmd execute if block 1 150 24 quark:diorite_pillar[axis=z]
+expect ^Test passed
+client assert_model {"pos":[1,150,24],"expected":"quark:block/diorite_pillar"}
+cmd execute if block 3 150 24 quark:diorite_bricks_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[3,150,24],"expected":"quark:moddedmc/display/diorite_bricks_slab/0"}
+cmd execute if block 5 150 24 quark:diorite_bricks_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[5,150,24],"expected":"quark:moddedmc/display/diorite_bricks_slab/2"}
+cmd execute if block 7 150 24 quark:diorite_bricks_slab[type=double,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[7,150,24],"expected":"quark:block/diorite_bricks"}
+client screenshot {"name":"diorite-bricks-initial","hide_hud":true}
+
+client camera {"pos":[0.5,150,27.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -7 150 36 quark:diorite_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-7,150,36],"expected":"quark:moddedmc/display/diorite_bricks_stairs/0"}
+cmd execute if block -5 150 36 quark:diorite_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[-5,150,36],"expected":"quark:moddedmc/display/diorite_bricks_stairs/31"}
+cmd execute if block -3 150 36 quark:diorite_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
+client assert_model {"pos":[-3,150,36],"expected":"quark:moddedmc/wall/diorite_bricks_wall"}
+client screenshot {"name":"diorite-shapes-initial","hide_hud":true}
+
+client camera {"pos":[0.5,150,39.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,48],"expected":"quark:block/andesite_bricks"}
+client assert_model {"pos":[-5,150,48],"expected":"quark:block/chiseled_andesite_bricks"}
+cmd execute if block -3 150 48 quark:andesite_pillar[axis=y]
+expect ^Test passed
+client assert_model {"pos":[-3,150,48],"expected":"quark:block/andesite_pillar"}
+cmd execute if block -1 150 48 quark:andesite_pillar[axis=x]
+expect ^Test passed
+client assert_model {"pos":[-1,150,48],"expected":"quark:block/andesite_pillar"}
+cmd execute if block 1 150 48 quark:andesite_pillar[axis=z]
+expect ^Test passed
+client assert_model {"pos":[1,150,48],"expected":"quark:block/andesite_pillar"}
+cmd execute if block 3 150 48 quark:andesite_bricks_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[3,150,48],"expected":"quark:block/andesite_bricks_slab"}
+cmd execute if block 5 150 48 quark:andesite_bricks_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[5,150,48],"expected":"quark:block/andesite_bricks_slab_top"}
+cmd execute if block 7 150 48 quark:andesite_bricks_slab[type=double,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[7,150,48],"expected":"quark:block/andesite_bricks"}
+client screenshot {"name":"andesite-bricks-initial","hide_hud":true}
+
+client camera {"pos":[0.5,150,51.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -7 150 60 quark:andesite_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-7,150,60],"expected":"quark:block/andesite_bricks_stairs"}
+cmd execute if block -5 150 60 quark:andesite_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[-5,150,60],"expected":"quark:block/andesite_bricks_stairs"}
+cmd execute if block -3 150 60 quark:andesite_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
+client assert_model {"pos":[-3,150,60],"expected":"quark:moddedmc/wall/andesite_bricks_wall"}
+client screenshot {"name":"andesite-shapes-initial","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+
+client camera {"pos":[0.5,150,-8.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,0],"expected":"quark:block/granite_bricks"}
+client assert_model {"pos":[-5,150,0],"expected":"quark:block/chiseled_granite_bricks"}
+cmd execute if block -3 150 0 quark:granite_pillar[axis=y]
+expect ^Test passed
+client assert_model {"pos":[-3,150,0],"expected":"quark:block/granite_pillar"}
+cmd execute if block -1 150 0 quark:granite_pillar[axis=x]
+expect ^Test passed
+client assert_model {"pos":[-1,150,0],"expected":"quark:block/granite_pillar"}
+cmd execute if block 1 150 0 quark:granite_pillar[axis=z]
+expect ^Test passed
+client assert_model {"pos":[1,150,0],"expected":"quark:block/granite_pillar"}
+cmd execute if block 3 150 0 quark:granite_bricks_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[3,150,0],"expected":"quark:moddedmc/display/granite_bricks_slab/0"}
+cmd execute if block 5 150 0 quark:granite_bricks_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[5,150,0],"expected":"quark:moddedmc/display/granite_bricks_slab/2"}
+cmd execute if block 7 150 0 quark:granite_bricks_slab[type=double,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[7,150,0],"expected":"quark:block/granite_bricks"}
+client screenshot {"name":"granite-bricks-restart","hide_hud":true}
+
+client camera {"pos":[0.5,150,3.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -7 150 12 quark:granite_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-7,150,12],"expected":"quark:moddedmc/display/granite_bricks_stairs/0"}
+cmd execute if block -5 150 12 quark:granite_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[-5,150,12],"expected":"quark:moddedmc/display/granite_bricks_stairs/31"}
+cmd execute if block -3 150 12 quark:granite_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
+client assert_model {"pos":[-3,150,12],"expected":"quark:moddedmc/wall/granite_bricks_wall"}
+client screenshot {"name":"granite-shapes-restart","hide_hud":true}
+
+client camera {"pos":[0.5,150,15.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,24],"expected":"quark:block/diorite_bricks"}
+client assert_model {"pos":[-5,150,24],"expected":"quark:block/chiseled_diorite_bricks"}
+cmd execute if block -3 150 24 quark:diorite_pillar[axis=y]
+expect ^Test passed
+client assert_model {"pos":[-3,150,24],"expected":"quark:block/diorite_pillar"}
+cmd execute if block -1 150 24 quark:diorite_pillar[axis=x]
+expect ^Test passed
+client assert_model {"pos":[-1,150,24],"expected":"quark:block/diorite_pillar"}
+cmd execute if block 1 150 24 quark:diorite_pillar[axis=z]
+expect ^Test passed
+client assert_model {"pos":[1,150,24],"expected":"quark:block/diorite_pillar"}
+cmd execute if block 3 150 24 quark:diorite_bricks_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[3,150,24],"expected":"quark:moddedmc/display/diorite_bricks_slab/0"}
+cmd execute if block 5 150 24 quark:diorite_bricks_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[5,150,24],"expected":"quark:moddedmc/display/diorite_bricks_slab/2"}
+cmd execute if block 7 150 24 quark:diorite_bricks_slab[type=double,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[7,150,24],"expected":"quark:block/diorite_bricks"}
+client screenshot {"name":"diorite-bricks-restart","hide_hud":true}
+
+client camera {"pos":[0.5,150,27.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -7 150 36 quark:diorite_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-7,150,36],"expected":"quark:moddedmc/display/diorite_bricks_stairs/0"}
+cmd execute if block -5 150 36 quark:diorite_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[-5,150,36],"expected":"quark:moddedmc/display/diorite_bricks_stairs/31"}
+cmd execute if block -3 150 36 quark:diorite_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
+client assert_model {"pos":[-3,150,36],"expected":"quark:moddedmc/wall/diorite_bricks_wall"}
+client screenshot {"name":"diorite-shapes-restart","hide_hud":true}
+
+client camera {"pos":[0.5,150,39.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,48],"expected":"quark:block/andesite_bricks"}
+client assert_model {"pos":[-5,150,48],"expected":"quark:block/chiseled_andesite_bricks"}
+cmd execute if block -3 150 48 quark:andesite_pillar[axis=y]
+expect ^Test passed
+client assert_model {"pos":[-3,150,48],"expected":"quark:block/andesite_pillar"}
+cmd execute if block -1 150 48 quark:andesite_pillar[axis=x]
+expect ^Test passed
+client assert_model {"pos":[-1,150,48],"expected":"quark:block/andesite_pillar"}
+cmd execute if block 1 150 48 quark:andesite_pillar[axis=z]
+expect ^Test passed
+client assert_model {"pos":[1,150,48],"expected":"quark:block/andesite_pillar"}
+cmd execute if block 3 150 48 quark:andesite_bricks_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[3,150,48],"expected":"quark:block/andesite_bricks_slab"}
+cmd execute if block 5 150 48 quark:andesite_bricks_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[5,150,48],"expected":"quark:block/andesite_bricks_slab_top"}
+cmd execute if block 7 150 48 quark:andesite_bricks_slab[type=double,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[7,150,48],"expected":"quark:block/andesite_bricks"}
+client screenshot {"name":"andesite-bricks-restart","hide_hud":true}
+
+client camera {"pos":[0.5,150,51.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -7 150 60 quark:andesite_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-7,150,60],"expected":"quark:block/andesite_bricks_stairs"}
+cmd execute if block -5 150 60 quark:andesite_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[-5,150,60],"expected":"quark:block/andesite_bricks_stairs"}
+cmd execute if block -3 150 60 quark:andesite_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
+client assert_model {"pos":[-3,150,60],"expected":"quark:moddedmc/wall/andesite_bricks_wall"}
+client screenshot {"name":"andesite-shapes-restart","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

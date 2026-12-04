@@ -47,7 +47,7 @@ public final class Testkit implements FabricClientGameTest {
         "close_screen", "read_screen", "screen_key", "screen_click", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
         "wait_resource_pack", "assert_sound", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
-        "assert_item_displays", "assert_fluid_boxes", "assert_display_mesh",
+        "assert_item_displays", "assert_fluid_boxes", "assert_display_mesh", "assert_block_tooltip",
         "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
@@ -659,6 +659,37 @@ public final class Testkit implements FabricClientGameTest {
         return true;
     }
 
+    private JsonObject assertBlockTooltip(Wire.Request r) {
+        if (r.args().has("sneaking") && r.args().get("sneaking").getAsBoolean()) {
+            KeyMapping key = ctx.computeOnClient(mc -> mc.options.keyShift);
+            ctx.getInput().holdKey(key);
+            try { return awaitBlockTooltip(r); }
+            finally { ctx.getInput().releaseKey(key); }
+        }
+        return awaitBlockTooltip(r);
+    }
+
+    private JsonObject awaitBlockTooltip(Wire.Request r) {
+        JsonArray expected = r.args().getAsJsonArray("rows");
+        if (expected == null) throw new IllegalArgumentException("rows required");
+        while (true) {
+            var actual = ctx.computeOnClient(mc -> {
+                try {
+                    Class<?> type = Class.forName("dev.moddedmc.companion.BlockTooltips");
+                    var rows = (List<?>) type.getMethod("drawnRows").invoke(null);
+                    return Wire.object("rows", rows);
+                } catch (ReflectiveOperationException e) {
+                    throw blocked("UNSUPPORTED", "Companion block tooltip observation unavailable");
+                }
+            });
+            if (expected.equals(actual.get("rows"))) return actual;
+            checkActive(r);
+            if (System.nanoTime() >= r.deadline())
+                throw fail("ASSERTION", "Expected HUD rows " + expected + "; observed " + actual);
+            tick();
+        }
+    }
+
     private JsonObject assertFluidBoxes(JsonObject a) {
         requireConnected();
         BlockPos pos = BlockPos.containing(position(a));
@@ -1016,6 +1047,7 @@ public final class Testkit implements FabricClientGameTest {
             case "assert_item_displays" -> assertItemDisplays(a);
             case "assert_fluid_boxes" -> assertFluidBoxes(a);
             case "assert_display_mesh" -> assertDisplayMesh(r);
+            case "assert_block_tooltip" -> assertBlockTooltip(r);
             case "assert_item_tint" -> itemTint(a);
             case "assert_renderer" -> assertRenderer(r);
             case "entity_presentation" -> entityPresentation(r);

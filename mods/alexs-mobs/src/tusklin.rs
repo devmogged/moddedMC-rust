@@ -5,6 +5,7 @@ use moddedmc_api::{
     content::{self, World, WorldExtension},
     effects,
     entities::{self, EntitiesExtension, Entity, EntityChange},
+    equipment::{self, Slot},
     interaction::{self, UseMob, UseResult},
     items::{self, Item},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind as native},
@@ -76,6 +77,10 @@ struct State {
     shoes: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     shoe_stack: Option<Vec<u8>>,
+    native_shoes: bool,
+    walk_position: f64,
+    walk_speed: f64,
+    last_position: Option<[f64; 3]>,
     animation: Animation,
     tick: u8,
     fight_start: Option<[f64; 3]>,
@@ -159,6 +164,61 @@ impl State {
 }
 fn distance2(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
+}
+
+// EntityTusklin.java: positionRider and getPassengersRidingOffset.
+fn rider_offset(height: f64, animation: Animation, frame: u8, walk: f64, speed: f64) -> [f64; 3] {
+    let t = f64::from(frame);
+    let radius = match animation {
+        Animation::GoreLeft | Animation::GoreRight if frame <= 4 => 0.4 - t * 0.1,
+        Animation::GoreLeft | Animation::GoreRight => 0.8 - (t - 4.).min(4.) * 0.1,
+        Animation::Buck if frame < 5 => 0.4 - t * 0.1,
+        Animation::Buck if frame < 10 => (t - 5.) * 0.1,
+        _ => 0.4,
+    };
+    let lift = match animation {
+        Animation::Fling if frame <= 3 => -t * 0.1,
+        Animation::Fling => -0.3 + (t - 3.).clamp(0., 3.) * 0.1,
+        Animation::Buck if frame < 5 => t * 0.16,
+        Animation::Buck if frame < 10 => (0.8 - (t - 5.) * 0.2) * 0.8,
+        _ => 0.,
+    };
+    [
+        0.,
+        height - 0.3 + ((walk * 0.7).sin() * speed * 0.1).abs() + lift,
+        radius,
+    ]
+}
+
+fn sync_shoes(mob: Entity<'_>, s: &mut State) {
+    let Ok(eq) = equipment::require() else { return };
+    let Some(armor) = eq.living_armor(mob) else {
+        return;
+    };
+    if !s.native_shoes {
+        if armor[3] == "minecraft:air"
+            && let Some(bytes) = s.shoe_drop()
+            && !eq.set_living_equipment(mob, Slot::Feet, Some(&bytes), true)
+        {
+            return;
+        }
+        s.native_shoes = true;
+        if s.shoes && armor[3] == "minecraft:air" {
+            return;
+        }
+    }
+    s.shoes = armor[3] == SHOES;
+    if !s.shoes {
+        s.shoe_stack = None;
+    } else if s.shoe_stack.is_none() {
+        // Native equipment can be installed independently of this interaction.
+        if let Some(nbt) = super::mob_nbt(mob)
+            && let Some(fastnbt::Value::Compound(equipment)) = nbt.get("equipment")
+            && let Some(fastnbt::Value::Compound(feet)) = equipment.get("feet")
+        {
+            s.shoe_stack = fastnbt::to_bytes(feet).ok();
+        }
+    }
 }
 fn baby(mob: Entity<'_>) -> bool {
     mobs::require()
@@ -456,7 +516,10 @@ fn drop_equipment(world: World<'_>, mob: Entity<'_>, s: &mut State) {
             stacks.spawn(world, v.position, [0.; 3], &bytes);
         }
     }
-    if let Some(bytes) = s.shoe_drop() {
+    sync_shoes(mob, s);
+    if let Some(bytes) = s.shoe_drop()
+        && equipment::require().is_ok_and(|eq| eq.set_living_equipment(mob, Slot::Feet, None, true))
+    {
         stacks.spawn(world, v.position, [0.; 3], &bytes);
     }
     s.saddled = false;
@@ -481,13 +544,31 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         .and_then(super::pack2_items::item)
         .unwrap_or_default();
     let mut s = State::load(mob);
+    sync_shoes(mob, &mut s);
     let adult = !baby(mob);
     if item == "minecraft:saddle" && !s.saddled && adult {
         s.saddled = true;
     } else if item == SHOES && !s.shoes && adult {
-        if !raw.as_deref().is_some_and(|raw| s.equip_shoes(raw)) {
+        let Ok(eq) = equipment::require() else {
+            return UseResult::Fail;
+        };
+        if !eq
+            .living_armor(mob)
+            .is_some_and(|armor| armor[3] == "minecraft:air")
+            || !raw.as_deref().is_some_and(|raw| s.equip_shoes(raw))
+            || !eq.set_living_equipment(mob, Slot::Feet, s.shoe_stack.as_deref(), true)
+        {
             return UseResult::Fail;
         }
+        s.native_shoes = true;
+        if !s.save(mob) {
+            eq.set_living_equipment(mob, Slot::Feet, None, true);
+            return UseResult::Fail;
+        }
+        if !click.creative {
+            click.stack.shrink(1);
+        }
+        return UseResult::Success;
     } else if super::pack2_items::tagged(FOOD, &item)
         && (s.passive == 0 || m.health(mob).is_some_and(|(hp, max)| hp < max))
     {
@@ -513,7 +594,12 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         && m.passengers(mob).is_empty()
         && item != "minecraft:name_tag"
     {
-        m.set_seat_offset(mob, 0, [0., 1.6, 0.4]);
+        let height = mob.body().map_or(1.9, |b| b.max[1] - b.min[1]);
+        m.set_seat_offset(
+            mob,
+            0,
+            rider_offset(height, s.animation, s.tick, s.walk_position, s.walk_speed),
+        );
         return if player.start_riding(mob.id(), false) {
             UseResult::Success
         } else {
@@ -575,6 +661,12 @@ fn ridden_tick(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         return;
     };
     let passengers = m.passengers(mob);
+    let movement = s
+        .last_position
+        .map_or(0., |p| (v.position[0] - p[0]).hypot(v.position[2] - p[2]));
+    s.last_position = Some(v.position);
+    s.walk_speed += ((movement * 4.).min(1.) - s.walk_speed) * 0.4;
+    s.walk_position = (s.walk_position + s.walk_speed) % (std::f64::consts::TAU / 0.7);
     if passengers.is_empty() {
         s.riding = 0;
         mob.set_step_height(1.1);
@@ -583,6 +675,11 @@ fn ridden_tick(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     s.riding = s.riding.saturating_add(1);
     if s.riding >= s.max_ride() && s.animation != Animation::Buck {
         s.start(Animation::Buck);
+    }
+    let height = mob.body().map_or(1.9, |b| b.max[1] - b.min[1]);
+    let offset = rider_offset(height, s.animation, s.tick, s.walk_position, s.walk_speed);
+    for index in 0..passengers.len() {
+        m.set_seat_offset(mob, index, offset);
     }
     if s.animation == Animation::Buck
         && s.tick >= 6
@@ -802,6 +899,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         g.remove(mob, native::ESCAPE_DANGER, Some(4));
     }
     let mut s = State::load(mob);
+    sync_shoes(mob, &mut s);
     if convert(world, mob, &mut s) {
         return;
     }
@@ -844,6 +942,9 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         m.require_extension(ext)?;
     }
     items::require_defaults()?;
+    let eq = equipment::require()?;
+    eq.require_living_armor()?;
+    eq.require_living_actions()?;
     moddedmc_api::enchantments::require()?.require_admission()?;
     mobs::require_loot()?.require_select_default()?;
     let fx = effects::require()?;
@@ -1076,6 +1177,32 @@ mod tests {
         assert_eq!(controlling_player(true, &passengers, is_player), Some(20));
         assert_eq!(controlling_player(true, &[10], is_player), None);
         assert_eq!(controlling_player(false, &passengers, is_player), None);
+    }
+
+    #[test]
+    fn rider_offsets_follow_source_keyframes() {
+        for (animation, tick, y, z) in [
+            (Animation::None, 0, 1.6, 0.4),
+            (Animation::GoreLeft, 4, 1.6, 0.),
+            (Animation::GoreRight, 5, 1.6, 0.7),
+            (Animation::Fling, 3, 1.3, 0.4),
+            (Animation::Fling, 6, 1.6, 0.4),
+            (Animation::Buck, 4, 2.24, 0.),
+            (Animation::Buck, 5, 2.24, 0.),
+            (Animation::Buck, 10, 1.6, 0.4),
+        ] {
+            let offset = rider_offset(1.9, animation, tick, 0., 0.);
+            assert!((offset[1] - y).abs() < 1e-9);
+            assert!((offset[2] - z).abs() < 1e-9);
+        }
+        let offset = rider_offset(
+            1.9,
+            Animation::None,
+            0,
+            std::f64::consts::FRAC_PI_2 / 0.7,
+            1.,
+        );
+        assert!((offset[1] - 1.7).abs() < 1e-9);
     }
 
     #[test]

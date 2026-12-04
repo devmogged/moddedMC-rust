@@ -4,6 +4,7 @@ use moddedmc_api::{
     content::World,
     effects::{self, EffectCategory, EffectInstance, EffectModifier, EffectModifierOperation},
     entities::{self, EntitiesExtension, Entity, EntityChange},
+    equipment,
     interaction::{self, UseMob, UseResult},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind as native},
     mobs::{self, Mob, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
@@ -43,6 +44,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_game_events()?;
     effects::require()?.require_entity_sound()?;
     stacks::require()?.require_pickup()?;
+    equipment::require()?.require_living_hands()?;
     tags::require()?;
     Ok(())
 }
@@ -58,9 +60,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             attributes: ATTRIBUTES,
         },
     )?;
-    entities::require()
-        .map_err(missing)?
-        .mob_geometry(reg, KIND, [1.45, 1.2, 1.02], false, "")?;
+    entities::require().map_err(missing)?.mob_geometry(
+        reg,
+        KIND,
+        [1.45, 1.2, 1.02],
+        false,
+        "minecraft:bamboo",
+    )?;
     m.add_spawn(
         reg,
         &Spawn {
@@ -208,12 +214,30 @@ struct State {
     frame: u8,
     cooldown: u8,
     target: Option<(i32, [u8; 16])>,
+    target_origin: TargetOrigin,
     scared: Option<i32>,
     last_hit: i32,
     anger: u16,
     food: Option<i32>,
     food_walk: u8,
     ambient_time: i32,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+enum TargetOrigin {
+    #[default]
+    Other,
+    Player,
+    Retaliation,
+}
+impl TargetOrigin {
+    fn retained(self, distance_squared: f64, follow_range: f64, anger: u16) -> bool {
+        let range = if self == Self::Player {
+            4.
+        } else {
+            follow_range
+        };
+        distance_squared <= range * range && (self != Self::Retaliation || anger > 0)
+    }
 }
 impl Default for State {
     fn default() -> Self {
@@ -228,6 +252,7 @@ impl Default for State {
             frame: 0,
             cooldown: 0,
             target: None,
+            target_origin: TargetOrigin::Other,
             scared: None,
             last_hit: -1,
             anger: 0,
@@ -368,6 +393,7 @@ pub(super) fn rally(world: World<'_>, player: Entity<'_>, target: Entity<'_>) {
                 let mut state = State::load(tiger);
                 state.clear_combat();
                 state.target = Some((target.id(), uuid));
+                state.target_origin = TargetOrigin::Other;
                 state.save(tiger);
                 ai.set_target(world, tiger, Some(target.id()));
             }
@@ -405,20 +431,54 @@ fn select(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     };
     let range = mob.attribute_value("minecraft:follow_range").unwrap_or(86.);
     let mut selected = None;
+    let mut origin = s.target_origin;
     if let Some((id, hit)) = ai.last_hurt_by(mob)
         && hit != s.last_hit
         && mob.age().is_some_and(|age| age.saturating_sub(hit) <= 100)
     {
         s.last_hit = hit;
-        if !baby(mob) {
-            selected = e
-                .with_entity(world, id, |t| {
-                    (valid(m, mob, t) && m.kind(t) != Some(KIND))
-                        .then(|| m.uuid(t).map(|u| (id, u)))
-                        .flatten()
-                })
-                .flatten();
-            if selected.is_some() {
+        let attacker = e
+            .with_entity(world, id, |t| {
+                (valid(m, mob, t) && m.kind(t) != Some(KIND))
+                    .then(|| m.uuid(t).map(|u| (id, u)))
+                    .flatten()
+            })
+            .flatten();
+        if let Some(attacker) = attacker {
+            if baby(mob) {
+                if let Some(b) = mob.body() {
+                    for other in e.entities_matching(
+                        world,
+                        [b.min[0] - range, b.min[1] - 10., b.min[2] - range],
+                        [b.max[0] + range, b.max[1] + 10., b.max[2] + range],
+                        mob.id(),
+                        0,
+                    ) {
+                        e.with_entity(world, other, |tiger| {
+                            if m.kind(tiger) != Some(KIND)
+                                || baby(tiger)
+                                || tiger.flags() & entities::ENTITY_ALIVE == 0
+                                || ai.target(tiger).is_some()
+                                || !e
+                                    .with_entity(world, id, |t| valid(m, tiger, t))
+                                    .unwrap_or(false)
+                            {
+                                return;
+                            }
+                            let mut ally = State::load(tiger);
+                            if ally.target.is_none() {
+                                ally.target = Some(attacker);
+                                ally.target_origin = TargetOrigin::Retaliation;
+                                ally.anger = 800 + super::random(801) as u16;
+                                ally.save(tiger);
+                                ai.set_target(world, tiger, Some(id));
+                            }
+                        });
+                    }
+                }
+            } else {
+                selected = Some(attacker);
+                origin = TargetOrigin::Retaliation;
                 s.anger = 800 + super::random(801) as u16;
             }
         }
@@ -428,8 +488,9 @@ fn select(world: World<'_>, mob: Entity<'_>, s: &mut State) {
             e.with_entity(world, id, |t| {
                 valid(m, mob, t)
                     && m.uuid(t) == Some(uuid)
-                    && t.view()
-                        .is_some_and(|tv| dist2(v.position, tv.position) <= range * range)
+                    && t.view().is_some_and(|tv| {
+                        origin.retained(dist2(v.position, tv.position), range, s.anger)
+                    })
             })
             .unwrap_or(false)
         });
@@ -479,6 +540,11 @@ fn select(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                     }
                 }
                 selected = player.or(selected);
+                origin = if player.is_some() {
+                    TargetOrigin::Player
+                } else {
+                    TargetOrigin::Other
+                };
             }
         }
     }
@@ -486,6 +552,11 @@ fn select(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         s.clear_combat();
         s.target = selected;
     }
+    s.target_origin = if selected.is_some() {
+        origin
+    } else {
+        TargetOrigin::Other
+    };
     ai.set_target(world, mob, selected.map(|(id, _)| id));
 }
 fn leap_motion(from: [f64; 3], to: [f64; 3], eye: f64) -> [f64; 3] {
@@ -503,13 +574,12 @@ fn leap_motion(from: [f64; 3], to: [f64; 3], eye: f64) -> [f64; 3] {
     ]
 }
 fn hit(world: World<'_>, mob: Entity<'_>, target: Entity<'_>, amount: f32) {
-    if let Ok(ai) = mob_ai::require() {
-        ai.attack(world, mob, target.id(), amount);
-        if target.flags() & entities::ENTITY_ALIVE == 0
-            && let Ok(m) = mobs::require()
-        {
-            m.heal(mob, 5.);
-        }
+    if let Ok(ai) = mob_ai::require()
+        && ai.attack(world, mob, target.id(), amount)
+        && target.flags() & entities::ENTITY_ALIVE == 0
+        && let Ok(m) = mobs::require()
+    {
+        m.heal(mob, 5.);
     }
 }
 fn attack(world: World<'_>, mob: Entity<'_>, t: Entity<'_>, s: &mut State) {
@@ -523,6 +593,23 @@ fn attack(world: World<'_>, mob: Entity<'_>, t: Entity<'_>, s: &mut State) {
     if distance <= 20. && s.scared != Some(t.id()) {
         s.scared = Some(t.id());
         t.add_effect(FEAR, 100, 0, true, false);
+        if let Ok(fx) = effects::require() {
+            let height = t.body().map_or(1.8, |b| b.max[1] - b.min[1]);
+            fx.particles(
+                world,
+                "minecraft:angry_villager",
+                [
+                    tv.position[0],
+                    tv.position[1]
+                        + t.eye_height().unwrap_or(height * 0.85)
+                        + height * (0.15 + super::random(1000) as f64 * 0.00015),
+                    tv.position[2],
+                ],
+                [0.1; 3],
+                0.1,
+                1,
+            );
+        }
     }
     if s.hold.is_none() && s.animation == Animation::None {
         if distance < 12. && v.on_ground && s.cooldown == 0 {
@@ -542,7 +629,8 @@ fn attack(world: World<'_>, mob: Entity<'_>, t: Entity<'_>, s: &mut State) {
         s.running = false;
         s.stealth = false;
         ai.stop(mob);
-        let yaw = f64::from(v.yaw).to_radians();
+        mob.set_pitch(0.);
+        let yaw = f64::from(v.body_yaw).to_radians();
         let radius = 1. + width * 0.5;
         let at = [
             v.position[0] - radius * yaw.sin(),
@@ -564,6 +652,15 @@ fn attack(world: World<'_>, mob: Entity<'_>, t: Entity<'_>, s: &mut State) {
     match s.animation {
         Animation::Leap => {
             ai.stop(mob);
+            let yaw = -((tv.position[0] - v.position[0])
+                .atan2(tv.position[2] - v.position[2])
+                .to_degrees()) as f32;
+            mob.change(&EntityChange {
+                mask: entities::SET_YAW | entities::SET_BODY_YAW,
+                yaw,
+                body_yaw: yaw,
+                ..Default::default()
+            });
             if (5..11).contains(&s.frame) && v.on_ground {
                 mob.change(&EntityChange {
                     mask: entities::SET_MOTION,
@@ -645,14 +742,42 @@ fn food_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
         ai.stop(mob);
         return false;
     }
-    if m.is_in_love(mob) == Some(true) {
+    if mob.vehicle().is_some()
+        || !m.passengers(mob).is_empty()
+        || equipment::require().is_ok_and(|eq| {
+            eq.living_held_item(mob, true)
+                .is_some_and(|id| id != "minecraft:air")
+        })
+    {
         return false;
     }
     if phase == goal_phase::CAN_START {
         if super::random(10) != 0 && world.game_time().is_none_or(|t| t % 10 != 0) {
             return false;
         }
-        s.food = super::pack2_items::nearest(world, mob, 9., eligible).map(|(id, _)| id);
+        let center = v.position.map(|p| p + 0.5);
+        s.food = e
+            .entities_matching(
+                world,
+                center.map(|p| p - 9.),
+                center.map(|p| p + 9.),
+                mob.id(),
+                0,
+            )
+            .into_iter()
+            .filter_map(|id| {
+                e.with_entity(world, id, |item| {
+                    eligible(item)
+                        .then(|| item.view().map(|iv| (id, dist2(v.position, iv.position))))
+                        .flatten()
+                })
+                .flatten()
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(id, _)| id);
+        if s.food.is_some() {
+            s.wake();
+        }
     }
     let Some(id) = s.food else {
         return false;
@@ -664,6 +789,9 @@ fn food_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
         let Some(iv) = item.view() else {
             return false;
         };
+        if phase == goal_phase::CONTINUE && !ai.navigating(mob) {
+            return false;
+        }
         if matches!(phase, goal_phase::START | goal_phase::TICK) {
             s.wake();
             if s.food_walk == 0 {
@@ -701,6 +829,7 @@ fn food_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
                             .unwrap_or(false);
                         if granted {
                             s.target = None;
+                            s.target_origin = TargetOrigin::Other;
                             s.anger = 0;
                             s.clear_combat();
                             ai.set_target(world, mob, None);
@@ -808,6 +937,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         ] {
             goals.add(mob, kind, priority, speed, "");
         }
+        goals.add(mob, native::LOOK_AT_ENTITY, 8, 25., "minecraft:player");
         if baby(mob) {
             goals.add(mob, native::ESCAPE_DANGER, 2, 1.25, "");
         }
@@ -913,6 +1043,14 @@ mod tests {
         assert!(
             (v[0] - 0.6).abs() < 1e-6 && (v[1] - 0.5).abs() < 1e-6 && (v[2] - 0.8).abs() < 1e-6
         );
+    }
+    #[test]
+    fn target_retention_respects_player_and_anger_boundaries() {
+        assert!(TargetOrigin::Player.retained(16., 86., 0));
+        assert!(!TargetOrigin::Player.retained(16.01, 86., 0));
+        assert!(TargetOrigin::Other.retained(86. * 86., 86., 0));
+        assert!(TargetOrigin::Retaliation.retained(100., 86., 1));
+        assert!(!TargetOrigin::Retaliation.retained(100., 86., 0));
     }
     #[test]
     fn rest_and_animation_bounds() {

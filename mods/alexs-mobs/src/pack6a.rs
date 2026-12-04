@@ -273,6 +273,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .on_hurt(reg, SUNBIRD, super::hurt_veto)?;
     mob_ai::require()
         .map_err(missing)?
+        .replace_goals(reg, SUNBIRD)?;
+    effects::require().map_err(missing)?.mob_sounds(
+        reg,
+        SUNBIRD,
+        "alexsmobs:sunbird_idle",
+        "alexsmobs:sunbird_hurt",
+        "alexsmobs:sunbird_hurt",
+        "",
+    )?;
+    mob_ai::require()
+        .map_err(missing)?
         .on_hurt(reg, LOBSTER, super::hurt_veto)?;
     let lifecycle = mobs::require_lifecycle().map_err(missing)?;
     for kind in [LOBSTER, SUNBIRD, ENDERGRADE, SHARK] {
@@ -644,6 +655,84 @@ pub fn sunbird_hurt(world: World<'_>) {
     }
 }
 
+fn sunbird_flight_height(y: i32, ground: i32, roll: i32) -> i32 {
+    if y - ground > 16 {
+        (230 + roll).max(ground) - ground
+    } else {
+        y + roll % 16 + 1
+    }
+}
+
+fn sunbird_fly(world: World<'_>, bird: Entity<'_>, state: &mut [u8; 14]) {
+    let Some(view) = bird.view() else { return };
+    let distance = |at: [f64; 3]| {
+        (0..3)
+            .map(|i| (at[i] - view.position[i]).powi(2))
+            .sum::<f64>()
+    };
+    let mut target = (state[1] != 0).then(|| {
+        std::array::from_fn(|i| {
+            f64::from(i32::from_le_bytes(
+                state[2 + i * 4..6 + i * 4].try_into().unwrap(),
+            )) + 0.5
+        })
+    });
+    if target.is_none_or(|at| distance(at) <= 2.4) || bird.horizontal_collision() == Some(true) {
+        state[1] = 0;
+        target = None;
+        let radius = -9.45 - super::random(24) as f64;
+        let spread = super::random(1000) as f64 / 1000.0;
+        let angle = f64::from(view.body_yaw).to_radians()
+            + 3.15
+            + if super::random(2) == 0 {
+                spread
+            } else {
+                -spread
+            };
+        let x = (view.position[0] + radius * (std::f64::consts::PI + angle).sin()).floor() as i32;
+        let z = (view.position[2] + radius * angle.cos()).floor() as i32;
+        if let Some(ground) = world.surface_height(
+            x,
+            z,
+            moddedmc_api::abi::heightmap::MOTION_BLOCKING_NO_LEAVES,
+        ) {
+            let y = view.position[1] as i32;
+            let roll = super::random(if y - ground > 16 { 40 } else { 16 }) as i32;
+            let y = sunbird_flight_height(y, ground, roll);
+            let at = [f64::from(x) + 0.5, f64::from(y) + 0.5, f64::from(z) + 0.5];
+            let mut eye = view.position;
+            eye[1] += bird.eye_height().unwrap_or(0.8);
+            if distance(at) > 6.0
+                && world
+                    .raycast(eye, at, Some(bird.id()))
+                    .is_some_and(|(block, _)| block.is_none())
+            {
+                state[1] = 1;
+                for (i, value) in [x, y, z].into_iter().enumerate() {
+                    state[2 + i * 4..6 + i * 4].copy_from_slice(&value.to_le_bytes());
+                }
+                target = Some(at);
+            }
+        }
+    }
+    if let Some(at) = target {
+        let d = distance(at).sqrt();
+        let motion = if d < 1.0 {
+            view.motion.map(|v| v * 0.5)
+        } else {
+            std::array::from_fn(|i| view.motion[i] + (at[i] - view.position[i]) * 0.05 / d)
+        };
+        let yaw = -motion[0].atan2(motion[2]).to_degrees() as f32;
+        bird.change(&entities::EntityChange {
+            mask: entities::SET_MOTION | entities::SET_YAW | entities::SET_BODY_YAW,
+            motion,
+            yaw,
+            body_yaw: yaw,
+            ..Default::default()
+        });
+    }
+}
+
 // EntitySunbird.tick: 100-tick scans, 20-tick charge, then 7 pulses over
 // 31 ticks. Store progress per entity rather than global transient state.
 pub fn sunbird_tick(world: World<'_>, bird: Entity<'_>) {
@@ -658,12 +747,15 @@ pub fn sunbird_tick(world: World<'_>, bird: Entity<'_>) {
         return;
     };
     mobs.set_no_gravity(bird, true);
+    bird.reset_fall_distance();
     let mut state = mobs
         .state(bird)
-        .and_then(|s| <[u8; 2]>::try_from(s).ok())
-        .unwrap_or([0, 0]);
+        .and_then(|s| <[u8; 14]>::try_from(s).ok())
+        .unwrap_or([0; 14]);
+    sunbird_fly(world, bird, &mut state);
     let scan = age % 100 == 0;
-    if scan || (state[0] >= 19 && (state[0] - 19) % 5 == 0 && state[0] <= 49) {
+    let pulse = (19..=49).contains(&state[0]) && (state[0] - 19).is_multiple_of(5);
+    if scan || pulse {
         let min = [body.min[0] - 15.0, body.min[1] - 32.0, body.min[2] - 15.0];
         let max = [body.max[0] + 15.0, body.max[1] + 32.0, body.max[2] + 15.0];
         let mut target = false;
@@ -686,7 +778,7 @@ pub fn sunbird_tick(world: World<'_>, bird: Entity<'_>) {
                     )
                 {
                     target = true;
-                    if state[0] >= 19 && state[0] <= 49 && (state[0] - 19) % 5 == 0 {
+                    if pulse {
                         mobs.set_on_fire(entity, 80);
                         if entity.type_id() == "minecraft:phantom" {
                             entity.add_effect(CURSE, 200, 0, false, true);
@@ -751,6 +843,13 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
 mod fish_oil_tests {
     use super::*;
     use fastnbt::Value;
+
+    #[test]
+    fn sunbird_flight_targets_follow_java_ground_distance() {
+        assert_eq!(sunbird_flight_height(80, 64, 15), 96);
+        assert_eq!(sunbird_flight_height(81, 64, 0), 166);
+        assert_eq!(sunbird_flight_height(100, 64, 39), 205);
+    }
 
     #[test]
     fn endergrade_trail_only_appears_in_motion_and_follows_body_yaw() {

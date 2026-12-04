@@ -162,6 +162,21 @@ pub struct Basin {
 }
 
 impl Basin {
+    pub(crate) fn tooltip_contents(bytes: &[u8]) -> Option<(Vec<BasinStack>, Vec<FluidStack>)> {
+        let basin = Self::from_bytes(bytes)?;
+        let items = basin
+            .inventories
+            .iter()
+            .flat_map(|inventory| (0..BASIN_SLOTS).filter_map(|slot| inventory.slot(slot)))
+            .cloned()
+            .collect();
+        let fluids = BasinTanks::load(&basin.data)?
+            .rendered_fluids()
+            .cloned()
+            .collect();
+        Some((items, fluids))
+    }
+
     pub fn load(world: World<'_>, pos: Pos) -> Option<Self> {
         Self::from_bytes(&world.entity(pos)?)
     }
