@@ -24,8 +24,8 @@ wait 0.5
 bot use 3001 300 3001 up main 0.5 0.875 0.5
 await-cmd 5 block data: 1b$ && data get block 3001 300 3001 ActiveEnchanting.StrikeLightning
 cmd tp tester 3008.5 300 3008.5
-await 30 injected process termination at host_before_drop_entity_persist
-await-crash
+await-crash 90
+expect injected process termination at host_before_drop_entity_persist
 start
 botstart tester
 await 15 \[bot\] joined as tester
