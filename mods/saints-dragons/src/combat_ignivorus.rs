@@ -337,6 +337,11 @@ impl State {
     }
 
     fn drain_breath(&mut self) -> bool {
+        // IgnivorusFireBreathAbility.java:233-261 checks energy before draining;
+        // the section that exhausts the gauge still emits a breath segment.
+        if self.breath_depleted || self.breath_used >= BREATH_CAPACITY {
+            return false;
+        }
         self.breath_used = (self.breath_used
             + 240.0
                 * crate::dragon_config::extra(
@@ -350,7 +355,6 @@ impl State {
         if self.breath_used >= BREATH_CAPACITY * (1.0 - 1.0e-5) {
             self.breath_depleted = true;
             self.breath_used = 240.0;
-            return false;
         }
         true
     }
@@ -3866,6 +3870,11 @@ mod tests {
     fn released_entity_breath_thresholds_and_leap_clock() {
         assert!((BREATH_DEPLETED_USED - 237.6).abs() < 0.001);
         assert!((BREATH_REARM_USED - 192.0).abs() < 0.001);
+        assert_eq!(Attack::Leap.duration(0), 48);
+        assert_eq!(Attack::Leap.cooldown(), 140);
+    }
+    #[test]
+    fn breath_emits_on_exhaustion_tick_but_not_afterward() {
         let mut s = State {
             breath_used: 236.0,
             ..Default::default()
@@ -3875,11 +3884,13 @@ mod tests {
         assert!(s.drain_breath());
         assert!(!s.breath_depleted);
         assert!(s.drain_breath());
-        assert!(!s.drain_breath());
+        assert!(s.drain_breath());
         assert!(s.breath_depleted);
+        assert!(!s.drain_breath());
         assert!((s.breath_used - 240.0).abs() < 0.001);
-        assert_eq!(Attack::Leap.duration(0), 48);
-        assert_eq!(Attack::Leap.cooldown(), 140);
+        s.breath_used = 239.0;
+        assert!(!s.drain_breath());
+        assert!((s.breath_used - 239.0).abs() < 0.001);
     }
     #[test]
     fn binding_requires_idle_unlocked_dragon() {
