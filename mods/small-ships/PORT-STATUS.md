@@ -588,6 +588,17 @@ existing team and PvP admission checks. Water-cell sampling and stock sound
 substitutions remain approximations; the projectile latch regression and
 runtime audio verification are pending CI and coordinator checks.
 
+### Cannon surface-water plume
+
+`AbstractCannonBall.java:173-177,322-329` emits 200 poofs each tick a
+round is in water without being submerged, rising by 0.012 blocks per
+particle. Controlled rounds now emit four rising batches of 50 poofs on
+surface-water movement, independently of the one-time splash sound.
+The upper water sample approximates immersion; batched positions and
+velocities approximate the release's client-local effect. Regression
+coverage checks dry and submerged suppression, repeated surface emission,
+counts and vertical spacing; CI and real-client verification remain pending.
+
 ### Cargo fill and configurable propulsion penalty
 
 `ContainerShip.java:302-312,356-360,415-418` truncates the weighted fill
