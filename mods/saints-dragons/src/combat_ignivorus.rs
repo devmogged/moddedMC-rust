@@ -1559,11 +1559,22 @@ fn wing_angle_matches(angle: f64, right: bool) -> bool {
     }
 }
 
-fn start_wing(s: &mut State, tick: i64) {
-    s.wing_right = !s.wing_next_left;
+// IgnivorusWingSwipeAbility.java:59-65 and IgnivorusStompAbility.java:70-76
+// both consume the same shouldUseRightWingSwipe/toggleWingSwipeSide selector.
+fn next_swipe_side(s: &mut State) -> bool {
+    let right = !s.wing_next_left;
     s.wing_next_left = !s.wing_next_left;
+    right
+}
+
+fn start_wing(s: &mut State, tick: i64) {
+    s.wing_right = next_swipe_side(s);
     s.locked_until = tick + 25;
     s.phase_animation = None;
+}
+
+fn start_stomp(s: &mut State) {
+    s.right = next_swipe_side(s);
 }
 
 pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
@@ -2081,7 +2092,7 @@ fn begin_ai_attack(
     if attack == Attack::Wing {
         start_wing(s, now());
     } else if attack == Attack::Stomp {
-        s.right = !s.right;
+        start_stomp(s);
     }
     s.charge = if gap >= 30.0 && speed < 0.22 {
         50
@@ -2735,7 +2746,7 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
     if a == Attack::Wing {
         start_wing(s, now());
     } else if a == Attack::Stomp {
-        s.right = !s.right;
+        start_stomp(s);
     }
     s.hit.clear();
     if a == Attack::Skyfall {
@@ -3993,15 +4004,21 @@ mod tests {
         assert_eq!(ridden_ground_speed(true, false, true, false), 0.55);
     }
     #[test]
-    fn wing_swipe_uses_its_own_alternation_and_source_arc() {
+    fn wing_swipe_and_stomp_share_alternation_and_wing_uses_source_arc() {
         let mut s = State::default();
         start_wing(&mut s, 100);
         assert!(s.wing_right);
         assert_eq!(s.locked_until, 125);
-        s.right = !s.right;
+        start_stomp(&mut s);
+        assert!(!s.right);
         start_wing(&mut s, 130);
+        assert!(s.wing_right);
+        start_wing(&mut s, 160);
         assert!(!s.wing_right);
+        start_stomp(&mut s);
         assert!(s.right);
+        start_stomp(&mut s);
+        assert!(!s.right);
         assert!(wing_angle_matches(2.356, true));
         assert!(!wing_angle_matches(2.357, true));
         assert!(wing_angle_matches(-3.0, false));
