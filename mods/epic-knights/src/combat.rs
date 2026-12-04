@@ -87,6 +87,31 @@ fn stack_marker(stack: &StackNbt, key: &str) -> Option<i32> {
     }
 }
 
+// MedievalWeaponItem.java:162-165 reads the attack damage from the held stack.
+fn stack_attack_damage(stack: &StackNbt) -> Option<f32> {
+    use fastnbt::Value;
+    let Value::Compound(components) = stack.get("components")? else {
+        return None;
+    };
+    let Value::List(modifiers) = components.get("minecraft:attribute_modifiers")? else {
+        return None;
+    };
+    modifiers.iter().find_map(|modifier| {
+        let Value::Compound(fields) = modifier else {
+            return None;
+        };
+        if !matches!(fields.get("id"), Some(Value::String(id)) if id == "minecraft:base_attack_damage") {
+            return None;
+        }
+        let amount = match fields.get("amount")? {
+            Value::Double(value) => *value as f32,
+            Value::Float(value) => *value,
+            _ => return None,
+        };
+        amount.is_finite().then_some(amount)
+    })
+}
+
 fn set_raised(mut stack: StackNbt, raised: bool) -> Option<Vec<u8>> {
     use fastnbt::Value;
     let Value::Compound(components) = stack
@@ -524,7 +549,10 @@ fn before_hit(
         .and_then(|s| stack_marker(s, PENALTY_KEY))
         .unwrap_or(0)
         .clamp(0, i32::from(weapon.two_handed)) as u8;
-    let base = weapon_stats(weapon, tier, level).0;
+    let base = held
+        .as_ref()
+        .and_then(stack_attack_damage)
+        .unwrap_or_else(|| weapon_stats(weapon, tier, level).0);
     let defenses = Defenses::read(target);
     let undead = tags::require()
         .is_ok_and(|t| t.contains("entity_type", "minecraft:undead", target.type_id()));
@@ -683,6 +711,27 @@ fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+    #[test]
+    fn special_effects_read_the_saved_attack_damage_modifier() {
+        use fastnbt::Value;
+        let id = "magistuarmory:iron_concavehalberd";
+        let (weapon, tier) = weapon_profile(id).unwrap();
+        let mut attributes = crate::weapon_attributes(id, weapon, tier, 0);
+        let Value::Compound(damage) = &mut attributes[0] else {
+            panic!("expected attack damage modifier");
+        };
+        damage.insert("amount".into(), Value::Double(20.0));
+        // The saved modifier may differ from the catalog or penalty marker.
+        let stack = HashMap::from([(
+            "components".into(),
+            crate::map([("minecraft:attribute_modifiers", Value::List(attributes))]),
+        )]);
+        let base = stack_attack_damage(&stack).unwrap();
+        assert!((base - 20.0).abs() < 0.0001);
+        assert!(!roll_dismount(10.0 / base, 19));
+        assert!(stack_attack_damage(&HashMap::new()).is_none());
+    }
+
     #[test]
     fn attack_readiness_uses_current_speed_and_latest_direct_attack() {
         // MedievalWeaponItem.java:203-205 (10.18): scale(0) must equal 1.

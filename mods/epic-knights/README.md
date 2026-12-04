@@ -102,8 +102,12 @@ coordinator owns packaging and live scenario execution.
   nonplayer equipment, other enchantments, absorption consumption and custom
   damage sources are not reproduced. Halberd dismount rolls use a uniform integer from 0
   through 19 scaled by incoming damage relative to the active weapon damage
-  modifier; the SDK has no access to the world's seeded random stream, so
-  the mod uses its own random generator. The player hit hooks do not expose
+  modifier. Special-effect attack scaling reads the held stack's saved base
+  attack damage when present, falling back to catalog defaults and the
+  two-handed penalty for stacks without an override
+  (MedievalWeaponItem.java:110-122,162-165). The SDK has no access to the
+  world's seeded random stream, so the mod uses its own random generator.
+  The player hit hooks do not expose
   nonplayer attackers. Laceration lasts for its calculated duration; the
   source's conditional tick removal and custom client icon are not reproduced.
   are not reproduced. Exact piercing needs a source-aware native mitigation
