@@ -137,6 +137,15 @@ impl Goal {
         }
     }
 
+    pub fn on_ready(&mut self, hard: bool, delay_roll: u8) {
+        match self.mob {
+            GunMob::Pillager => self.attack_delay = 20 + u16::from(delay_roll % 20),
+            GunMob::Skeleton => {
+                self.attack_delay = self.attack_delay.max(if hard { 20 } else { 40 });
+            }
+        }
+    }
+
     /// Called only while the native goal has a live target and a usable gun.
     /// The native goal owns look control, navigation, stack mutation and firing.
     pub fn tick(&mut self, input: Tick) -> Decision {
@@ -144,12 +153,7 @@ impl Goal {
         let loading = input.using_item && !release_use;
         let ready = input.ready || release_use;
         if release_use {
-            match self.mob {
-                GunMob::Pillager => self.attack_delay = 20 + u16::from(input.ready_delay_roll % 20),
-                GunMob::Skeleton => {
-                    self.attack_delay = self.attack_delay.max(if input.hard { 20 } else { 40 });
-                }
-            }
+            self.on_ready(input.hard, input.ready_delay_roll);
         }
         if input.visible != (self.see_time > 0) {
             self.see_time = 0;
@@ -363,5 +367,18 @@ mod tests {
         let ordinary = aim(crate::ballistics::profile("musket").unwrap());
         let scoped = aim(crate::ballistics::profile("musket_with_scope").unwrap());
         assert!(ordinary.0[1] > scoped.0[1] && scoped.0[1] > 0.0);
+    }
+
+    #[test]
+    fn skeleton_ready_delay_is_applied_even_before_a_target_returns() {
+        let mut goal = Goal::new(GunMob::Skeleton);
+        goal.on_ready(true, 0);
+        for _ in 0..20 {
+            assert_eq!(goal.tick(tick(true, false)).action, GunAction::None);
+        }
+        assert!(matches!(
+            goal.tick(tick(true, false)).action,
+            GunAction::Fire { .. }
+        ));
     }
 }

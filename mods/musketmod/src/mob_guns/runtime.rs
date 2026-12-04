@@ -262,7 +262,7 @@ fn run(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         host.ai.stop(mob);
         return false;
     }
-    let Some(gun) =
+    let Some(mut gun) =
         HeldGun::read(host.equipment, mob).filter(|_| projectiles::can_use(world, mob, false))
     else {
         return false;
@@ -302,6 +302,9 @@ fn run(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 .unwrap_or_else(PoisonError::into_inner)
                 .remove(&id);
             if let Some(mut active) = active {
+                // Upstream runs the base reload tick even if the skeleton
+                // continues navigating after losing its target.
+                advance_reload(host, world, mob, &mut gun, &mut active);
                 if let Some(target) = target.filter(|_| target_alive) {
                     host.entities.with_entity(world, target, |target| {
                         tick(host, world, mob, target, gun, &mut active)
@@ -318,12 +321,57 @@ fn run(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
+fn advance_reload(
+    host: &Host,
+    world: World<'_>,
+    mob: Entity<'_>,
+    gun: &mut HeldGun,
+    active: &mut Active,
+) {
+    let now = tick_count();
+    let hand = host
+        .equipment
+        .living_use_state(mob)
+        .and_then(|state| state.main_hand);
+    if let Some(reload) = active.reload.as_ref() {
+        if !reload.matches(hand, gun) {
+            if reload.owns_use(host.equipment, mob) {
+                let _ = host.equipment.stop_living_use(mob);
+            }
+            active.reload = None;
+        } else {
+            let elapsed = u16::try_from(now.saturating_sub(reload.start)).unwrap_or(u16::MAX);
+            let timing = reload.timing;
+            if elapsed >= timing.total_ticks() {
+                if let Some(loaded) = with_loaded(gun.saved.clone(), true)
+                    && host
+                        .equipment
+                        .set_living_equipment(mob, gun.slot, Some(&loaded), false)
+                {
+                    gun.loaded = true;
+                    projectiles::reload_sound(world, mob, crate::ReloadCue::Ready);
+                    let _ = host.equipment.stop_living_use(mob);
+                    active.reload = None;
+                    active.goal.on_ready(
+                        world.difficulty() == Some(content::Difficulty::Hard),
+                        (20.0 * ballistics::random_unit(&mut active.seed)) as u8,
+                    );
+                }
+            } else if let Some(cue) =
+                reload_cue(1, u16::from(timing.stages), timing.stage_ticks, elapsed)
+            {
+                projectiles::reload_sound(world, mob, cue);
+            }
+        }
+    }
+}
+
 fn tick(
     host: &Host,
     world: World<'_>,
     mob: Entity<'_>,
     target: Entity<'_>,
-    mut gun: HeldGun,
+    gun: HeldGun,
     active: &mut Active,
 ) {
     let (Some(shooter), Some(victim), Some(body), Some(eye_height), Some(shooter_eye)) = (
@@ -346,31 +394,6 @@ fn tick(
         .equipment
         .living_use_state(mob)
         .and_then(|state| state.main_hand);
-    if let Some(reload) = active.reload.as_ref() {
-        if !reload.matches(hand, &gun) {
-            if reload.owns_use(host.equipment, mob) {
-                let _ = host.equipment.stop_living_use(mob);
-            }
-            active.reload = None;
-        } else {
-            let elapsed = u16::try_from(now.saturating_sub(reload.start)).unwrap_or(u16::MAX);
-            let timing = reload.timing;
-            if elapsed >= timing.total_ticks() {
-                if let Some(loaded) = with_loaded(gun.saved.clone(), true)
-                    && host
-                        .equipment
-                        .set_living_equipment(mob, gun.slot, Some(&loaded), false)
-                {
-                    gun.loaded = true;
-                    projectiles::reload_sound(world, mob, crate::ReloadCue::Ready);
-                }
-            } else if let Some(cue) =
-                reload_cue(1, u16::from(timing.stages), timing.stage_ticks, elapsed)
-            {
-                projectiles::reload_sound(world, mob, cue);
-            }
-        }
-    }
     let using_item = hand.is_some() && active.reload.is_some();
     let decision = active.goal.tick(Tick {
         distance: distance as f32,
