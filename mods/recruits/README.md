@@ -90,6 +90,9 @@ Use `/recruits group red ungroup` to remove nearby owned recruits from that
 banner group without dismissing them or changing their orders.
 Use `/recruits group red assign` to assign all nearby owned recruits to the
 red group, including recruits already in another banner group.
+Use `/recruits group red disband` to dismiss the nearby owned members of that
+group. Standalone recruits become available for rehiring; worksite conscripts
+restore their original villagers, as with individual dismissal.
 Entering Raid aggression cancels the current movement order and resumes
 wandering, preserving the saved hold position.
 
