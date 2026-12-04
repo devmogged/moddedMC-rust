@@ -20,6 +20,7 @@ cmd item replace entity TestClient hotbar.1 with minecraft:stick
 client hotbar_select {"slot":0}
 client look_at {"pos":[0.5,100.5,4.5]}
 client-step 8 use {"ticks":1}
+client assert_sound {"id":"minecraft:entity.leash_knot.place","since_tick":0}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 expect following entity data: \[B;
 live 60000
@@ -46,6 +47,7 @@ cmd clear TestClient create_new_age:copper_wire 0
 expect Found 2 matching
 live 60000
 client use {"ticks":1}
+client assert_sound {"id":"minecraft:entity.leash_knot.place"}
 client wait_ticks {"ticks":20}
 freeze
 cmd data get block 0 100 4 connections[0].wire

@@ -39,6 +39,23 @@ freeze
 cmd setblock 8 150 3 minecraft:air
 client-step 20 wait_ticks {"ticks":20}
 client assert_display_mesh {"pos":[8,150,3],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":0}
+# A dense wall of 27 coils must still submit real polygon meshes without
+# falling back to the strip approximation or producing renderer errors.
+cmd fill -4 153 3 4 155 3 create_new_age:generator_coil[axis=x]
+cmd tp TestClient 0.5 149 -6.5
+client camera {"pos":[0.5,149,-6.5],"yaw":0,"pitch":-19}
+live 60000
+client wait_ticks {"ticks":40}
+client assert_display_mesh {"pos":[-4,153,3],"model":"create_new_age:moddedmc/display/generator_coil/1","count":1,"layers":[{"texture":"create_new_age:textures/block/generator_coil.png","quads":284,"full_bright":false}]}
+client assert_display_mesh {"pos":[0,154,3],"model":"create_new_age:moddedmc/display/generator_coil/1","count":1,"layers":[{"texture":"create_new_age:textures/block/generator_coil.png","quads":284,"full_bright":false}]}
+client assert_display_mesh {"pos":[4,155,3],"model":"create_new_age:moddedmc/display/generator_coil/1","count":1,"layers":[{"texture":"create_new_age:textures/block/generator_coil.png","quads":284,"full_bright":false}]}
+client screenshot {"name":"coil-dense-wall","hide_hud":true}
+client frame_stats {"frames":120}
+client jvm_stats
+freeze
+cmd fill -4 153 3 4 155 3 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+client assert_display_mesh {"pos":[0,154,3],"model":"create_new_age:moddedmc/display/generator_coil/1","count":0}
 client assert_no_render_errors
 client disconnect
 stop
