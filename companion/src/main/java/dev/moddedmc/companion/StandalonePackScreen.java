@@ -486,6 +486,12 @@ final class StandalonePackScreen extends Screen {
         }
         var custom = catalogItems.get(id);
         if (custom != null) return custom;
+        var definitionFile = Identifier.fromNamespaceAndPath(id.getNamespace(), "items/" + id.getPath() + ".json");
+        if (!id.getNamespace().equals("minecraft") && minecraft.getResourceManager().getResource(definitionFile).isPresent()) {
+            var stack = new ItemStack(Items.PAPER);
+            stack.set(DataComponents.ITEM_MODEL, id);
+            return stack;
+        }
         return BuiltInRegistries.ITEM.getOptional(id).map(ItemStack::new).orElse(ItemStack.EMPTY);
     }
     private JsonArray rows(String source) {
@@ -560,7 +566,18 @@ final class StandalonePackScreen extends Screen {
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mx, int my, float tick) {
         dialogueFrame();
-        if (layout.backgroundHeight() == 0) {
+        if ("true".equals(string(state, "keyboard_rows"))) {
+            // List editors need a clean panel, rather than an inventory-slot texture.
+            graphics.fill(left, top, left + layout.width(), top + layout.height(), 0xff514331);
+            graphics.fill(left + 1, top + 1, left + layout.width() - 1, top + layout.height() - 1, 0xffead9bd);
+            var field = layout.input();
+            if (field != null) {
+                graphics.fill(left + field.x() - 2, top + field.y() - 1,
+                        left + field.x() + field.width() + 2, top + field.y() + field.height() + 1, 0xff9c8060);
+                graphics.fill(left + field.x() - 1, top + field.y(),
+                        left + field.x() + field.width() + 1, top + field.y() + field.height(), 0xfff8edda);
+            }
+        } else if (layout.backgroundHeight() == 0) {
             blit(graphics, layout.texture(), 0, 0, layout.width(), layout.height(), layout.textureWidth(), layout.textureHeight());
         } else {
             graphics.blit(RenderPipelines.GUI_TEXTURED, Identifier.fromNamespaceAndPath(id.getNamespace(), layout.texture()),
@@ -610,8 +627,8 @@ final class StandalonePackScreen extends Screen {
                 int ink = list.select() && selected.equals(string(row, "id")) ? 0xff8b0000 : color;
                 text(graphics, value, list.x(), list.y() + i * list.spacing(), ink);
             }
-            if (start > 0) text(graphics, "â†‘", list.x() + list.width() - 9, list.y(), color);
-            if (start + list.count() < rows.size()) text(graphics, "â†“", list.x() + list.width() - 9, list.y() + (list.count() - 1) * list.spacing(), color);
+            if (start > 0) text(graphics, "\u2191", list.x() + list.width() - 9, list.y(), color);
+            if (start + list.count() < rows.size()) text(graphics, "\u2193", list.x() + list.width() - 9, list.y() + (list.count() - 1) * list.spacing(), color);
         }
         if (choicesAt >= 0 && arrowList() != null) {
             var arrow = layout.dialogue().arrow();

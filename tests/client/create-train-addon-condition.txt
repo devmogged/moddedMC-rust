@@ -26,11 +26,19 @@ client read_screen
 client assert_result {"pointer":"/title","equals":"Train Schedule"}
 client screenshot {"name":"schedule-provider-saved"}
 client close_screen
+cmd data get entity TestClient Inventory
+expect following entity data:.*create:schedule
 client disconnect
 restart
 client reconnect
 client wait_resource_pack
-client-step 8 use {"ticks":1}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd data get entity TestClient Inventory
+expect following entity data:.*create:schedule
+client hotbar_select {"slot":0}
+tick 6
+client-step 12 use {"ticks":3}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Train Schedule"}
 client screenshot {"name":"schedule-provider-restored"}

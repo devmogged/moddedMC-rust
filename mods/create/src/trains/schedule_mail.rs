@@ -237,8 +237,8 @@ fn show(player: &Player<'_>, data: &ItemData) {
     } else {
         "create:logistics_config"
     };
-    let state =
-        serde_json::json!({"title":title,"current":current,"rows":rows,"keyboard_rows":conditions});
+    let state = serde_json::json!({"title":title,"current":current,"rows":rows,"keyboard_rows":conditions,
+        "hint":"Up/Down: select   Enter: apply"});
     buttons.push(MenuButton {
         label: String::new(),
         action: "moddedmc:pack_screen".into(),

@@ -76,7 +76,7 @@
     "version": 2,
     "title": "Train Schedule",
     "width": 220,
-    "height": 82,
+    "height": 110,
     "texture": "textures/gui/frogport_and_mailbox.png",
     "textureWidth": 256,
     "textureHeight": 256,
@@ -91,7 +91,7 @@
         "x": 12,
         "y": 38,
         "width": 196,
-        "count": 2,
+        "count": 3,
         "spacing": 20,
         "field": "label",
         "actionField": "action",
@@ -100,7 +100,8 @@
       }
     ],
     "labels": [
-      {"field": "current", "x": 12, "y": 5, "width": 196, "lines": 1}
+      {"field": "current", "x": 12, "y": 5, "width": 196, "lines": 1},
+      {"field": "hint", "x": 12, "y": 99, "width": 196, "lines": 1}
     ],
     "layers": [],
     "controls": [],

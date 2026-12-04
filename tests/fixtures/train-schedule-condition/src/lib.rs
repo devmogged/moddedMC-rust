@@ -25,7 +25,7 @@ impl Mod for Fixture {
         if !conditions.register(
             "schedule_probe:energy",
             "Energy Probe",
-            "createaddition:item/capacitor",
+            "createaddition:capacitor",
             "3456",
             validate,
             evaluate,
