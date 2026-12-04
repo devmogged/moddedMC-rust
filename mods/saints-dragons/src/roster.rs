@@ -895,6 +895,32 @@ pub fn spawn(world: World<'_>, kind: &str, at: [f64; 3]) -> Option<i32> {
     Some(id)
 }
 
+fn egg_origin(
+    clicked: Pos,
+    adjacent: Pos,
+    clicked_empty: bool,
+    swarm: bool,
+    adjacent_empty: impl FnOnce() -> bool,
+) -> Option<Pos> {
+    if clicked_empty {
+        Some(clicked)
+    } else if swarm || adjacent_empty() {
+        // DraconianSwarmSpawnEggSpawner.java:25-31 attempts the three positions
+        // even when the central origin has a collision shape.
+        Some(adjacent)
+    } else {
+        None
+    }
+}
+
+fn spawn_swarm(at: [f64; 3], mut spawn: impl FnMut(&str, [f64; 3]) -> bool) -> bool {
+    let mut spawned = false;
+    for ((member, _), offset) in swarm::MEMBERS.into_iter().zip([-2.0, 0.0, 2.0]) {
+        spawned |= spawn(member, [at[0] + offset, at[1], at[2]]);
+    }
+    spawned
+}
+
 fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
     if let Some(result) = crate::nucleus::use_on_block(context) {
         return result;
@@ -934,11 +960,16 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
             .collision_shape(pos)
             .is_some_and(|shape| shape.is_empty())
     };
-    let pos = if empty(clicked) {
-        clicked
-    } else if empty(adjacent) {
-        adjacent
-    } else {
+    let Some(clicked_shape) = world.collision_shape(clicked) else {
+        return UseResult::Fail;
+    };
+    let Some(pos) = egg_origin(
+        clicked,
+        adjacent,
+        clicked_shape.is_empty(),
+        name == SWARM_EGG,
+        || empty(adjacent),
+    ) else {
         return UseResult::Fail;
     };
     let at = [
@@ -948,12 +979,9 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
     ];
     let spawned = if name == SWARM_EGG {
         // The group egg attempts all three members even if one spawn fails.
-        let mut spawned = false;
-        for ((member, _), offset) in swarm::MEMBERS.into_iter().zip([-2.0, 0.0, 2.0]) {
-            let position = [at[0] + offset, at[1], at[2]];
-            spawned |= spawn(world, &format!("saintsdragons:{member}"), position).is_some();
-        }
-        spawned
+        spawn_swarm(at, |member, position| {
+            spawn(world, &format!("saintsdragons:{member}"), position).is_some()
+        })
     } else {
         let kind = if name == crate::ivy::EGG {
             crate::ivy::KIND
@@ -976,7 +1004,11 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
     if !context.creative {
         context.stack.shrink(1);
     }
-    UseResult::Success
+    if name == SWARM_EGG {
+        UseResult::Consume
+    } else {
+        UseResult::Success
+    }
 }
 
 /// Runs when a dragon's AI starts. `DragonEntity.finalizeSpawn` for an adult that joined without
@@ -1371,6 +1403,31 @@ fn stegonaut_baby_clip(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn swarm_egg_attempts_both_side_members_even_if_center_is_obstructed() {
+        let clicked = Pos { x: 0, y: 64, z: 0 };
+        let adjacent = Pos { y: 65, ..clicked };
+        assert!(egg_origin(clicked, adjacent, false, false, || false).is_none());
+        assert_eq!(
+            egg_origin(clicked, adjacent, false, true, || false),
+            Some(adjacent)
+        );
+        let mut attempts = Vec::new();
+        assert!(spawn_swarm([0.5, 65.0, 0.5], |member, at| {
+            attempts.push((member.to_owned(), at[0].floor() as i32));
+            member == "latcher"
+        }));
+        assert_eq!(
+            attempts,
+            [
+                ("latcher".to_owned(), -2),
+                ("winged".to_owned(), 0),
+                ("whettled".to_owned(), 2)
+            ]
+        );
+        assert!(!spawn_swarm([0.5, 65.0, 0.5], |_, _| false));
+    }
 
     #[test]
     fn happiness_modifies_every_roster_dragon_flying_attribute() {
