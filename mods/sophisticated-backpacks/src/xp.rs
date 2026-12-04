@@ -245,15 +245,54 @@ fn plan(bag: &mut Bag, requested: i32, automatic: bool) -> i32 {
     if requested < 0 { -moved } else { moved }
 }
 
-fn requests(bag: &Bag, only: Option<usize>, balance: i32, tag: Option<u64>) -> Vec<i32> {
-    bag.upgrades
-        .iter()
-        .enumerate()
-        .filter(|(slot, _)| only.is_none_or(|wanted| wanted == *slot))
-        .filter_map(|(_, raw)| Pump::decode(raw.as_deref()?))
-        .map(|pump| pump.requested(balance, tag))
-        .filter(|&requested| requested != 0)
-        .collect()
+fn plan_next_exchange(
+    store: &mut Store,
+    members: &[u64],
+    id: u64,
+    only: Option<usize>,
+    balance: i32,
+    tag: Option<u64>,
+    start: usize,
+) -> Option<(i32, usize)> {
+    let mut ordinal = 0;
+    for upgrade in inception::upgrade_bags(members) {
+        if only.is_some() && upgrade != id {
+            continue;
+        }
+        let slots = store.bags.get(&upgrade)?.upgrades.len();
+        for slot in 0..slots {
+            ordinal += 1;
+            if ordinal <= start || only.is_some_and(|wanted| wanted != slot) {
+                continue;
+            }
+            let Some(pump) = store.bags.get(&upgrade)?.upgrades[slot]
+                .as_deref()
+                .and_then(Pump::decode)
+            else {
+                continue;
+            };
+            let requested = pump.requested(balance, tag);
+            if requested == 0 {
+                continue;
+            }
+            let mut delta = 0;
+            for source in inception::ordered(store, upgrade, members, inception::upgrades_enabled())
+            {
+                delta += plan(
+                    store.bags.get_mut(&source)?,
+                    requested - delta,
+                    tag.is_none(),
+                );
+                if delta == requested {
+                    break;
+                }
+            }
+            if delta != 0 {
+                return Some((delta, ordinal));
+            }
+        }
+    }
+    None
 }
 
 pub(super) fn controls(pump: Pump) -> Vec<(u8, u64, &'static str, String)> {
@@ -368,7 +407,7 @@ pub(super) fn exchange(
     only: Option<usize>,
     tag: Option<u64>,
 ) -> bool {
-    exchange_at(world, entity, id, tier, only, tag, None)
+    exchange_at(world, entity, id, tier, (only, tag), None, 0).is_some()
 }
 
 fn exchange_at(
@@ -376,29 +415,18 @@ fn exchange_at(
     entity: Entity<'_>,
     id: u64,
     tier: u8,
-    only: Option<usize>,
-    tag: Option<u64>,
+    manual: (Option<usize>, Option<u64>),
     placed: Option<&PlacedCarrier>,
-) -> bool {
-    let (Ok(points_api), Ok(transaction)) = (
-        interaction::require_player_experience(),
-        interaction::require_player_experience_transaction(),
-    ) else {
-        return false;
-    };
-    let Some(player) = entity.as_player() else {
-        return false;
-    };
-    let Some(balance) = points_api.balance(&player) else {
-        return false;
-    };
-    let Some(host) = HOST.get() else {
-        return false;
-    };
-    let Some(&key) = super::KEY.get() else {
-        return false;
-    };
-    let Some((before, store, delta)) = (|| {
+    start: usize,
+) -> Option<usize> {
+    let (only, tag) = manual;
+    let points_api = interaction::require_player_experience().ok()?;
+    let transaction = interaction::require_player_experience_transaction().ok()?;
+    let player = entity.as_player()?;
+    let balance = points_api.balance(&player)?;
+    let host = HOST.get()?;
+    let key = *super::KEY.get()?;
+    let (before, store, delta, next) = (|| {
         let _lock = STORE_LOCK.lock().ok()?;
         let before = host.saved.read(&world, key)?;
         let mut store = Store::decode(&before)?;
@@ -419,45 +447,36 @@ fn exchange_at(
             }
             inception::held_members(&store, id, &snapshot)
         };
-        for upgrade in inception::upgrade_bags(&members) {
-            if only.is_some() && upgrade != id {
-                continue;
-            }
-            let bag = store.bags.get(&upgrade)?;
-            for requested in requests(bag, only, balance, tag) {
-                let mut delta = 0;
-                for source in
-                    inception::ordered(&store, upgrade, &members, inception::upgrades_enabled())
-                {
-                    delta += plan(
-                        store.bags.get_mut(&source)?,
-                        requested - delta,
-                        tag.is_none(),
-                    );
-                    if delta == requested {
-                        break;
-                    }
-                }
-                if delta != 0 {
-                    return Some((before, store, delta));
-                }
-            }
-        }
-        None
-    })() else {
-        return false;
-    };
+        let (delta, next) =
+            plan_next_exchange(&mut store, &members, id, only, balance, tag, start)?;
+        Some((before, store, delta, next))
+    })()?;
     // The host holds the player's experience mutation lock, validates its
     // preimage and publishes the points only after this guarded commit.
-    transaction.compare_with(&player, balance, delta, || {
-        let Ok(_lock) = STORE_LOCK.try_lock() else {
-            return false;
-        };
-        if host.saved.read(&world, key).as_deref() != Some(before.as_slice()) {
-            return false;
-        }
-        write(world, &store)
-    })
+    transaction
+        .compare_with(&player, balance, delta, || {
+            let Ok(_lock) = STORE_LOCK.try_lock() else {
+                return false;
+            };
+            if host.saved.read(&world, key).as_deref() != Some(before.as_slice()) {
+                return false;
+            }
+            write(world, &store)
+        })
+        .then_some(next)
+}
+
+fn exchange_automatic(
+    world: World<'_>,
+    entity: Entity<'_>,
+    id: u64,
+    tier: u8,
+    placed: Option<&PlacedCarrier>,
+) {
+    let mut start = 0;
+    while let Some(next) = exchange_at(world, entity, id, tier, (None, None), placed, start) {
+        start = next;
+    }
 }
 
 // Vanilla Mending repairs two durability per point, including half a point
@@ -599,7 +618,7 @@ fn mend(
 }
 
 pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8) {
-    exchange(world, entity, id, tier, None, None);
+    exchange_automatic(world, entity, id, tier, None);
     mend(world, entity, id, tier, None);
 }
 
@@ -639,7 +658,7 @@ pub(super) fn tick_placed(world: World<'_>) {
                     .as_player()
                     .is_some_and(|p| in_range(p.position(), placement.position))
                 {
-                    exchange_at(world, entity, id, tier, None, None, Some(placement));
+                    exchange_automatic(world, entity, id, tier, Some(placement));
                     mend(world, entity, id, tier, Some(placement));
                 }
             });
@@ -662,10 +681,51 @@ mod tests {
         .encode(&raw);
         bag.upgrades[1] = Pump::default().encode(&raw);
         bag.upgrades[2] = marker(tank::ID);
-        assert_eq!(requests(&bag, None, 200, None), vec![-40]);
-        assert!(requests(&bag, Some(0), 200, None).is_empty());
-        assert_eq!(requests(&bag, Some(0), 200, Some(STORE_ALL)), vec![-200]);
-        assert_eq!(plan(&mut bag, -40, true), -40);
+        let mut store = Store::default();
+        store.bags.insert(1, bag);
+        assert_eq!(
+            plan_next_exchange(&mut store, &[1], 1, Some(0), 200, None, 0),
+            None
+        );
+        assert_eq!(
+            plan_next_exchange(&mut store, &[1], 1, None, 200, None, 0),
+            Some((-40, 2))
+        );
+        assert_eq!(
+            plan_next_exchange(&mut store, &[1], 1, Some(0), 160, Some(STORE_ALL), 0),
+            Some((-160, 1))
+        );
+    }
+
+    #[test]
+    fn later_pumps_use_updated_balance_and_each_runs_once() {
+        let mut bag = Bag::new(4);
+        let raw = marker(ID).unwrap();
+        bag.upgrades[0] = Pump::default().encode(&raw);
+        bag.upgrades[1] = Pump::default().encode(&raw);
+        bag.upgrades[2] = Pump {
+            level: 5,
+            ..Pump::default()
+        }
+        .encode(&raw);
+        bag.upgrades[3] = marker(tank::ID);
+        let mut store = Store::default();
+        store.bags.insert(1, bag);
+        assert_eq!(
+            plan_next_exchange(&mut store, &[1], 1, None, 200, None, 0),
+            Some((-40, 1))
+        );
+        assert_eq!(
+            plan_next_exchange(&mut store, &[1], 1, None, 160, None, 1),
+            Some((-50, 3))
+        );
+        assert_eq!(
+            plan_next_exchange(&mut store, &[1], 1, None, 110, None, 3),
+            None
+        );
+        let tank = tank::Tank::decode(store.bags[&1].upgrades[3].as_deref().unwrap()).unwrap();
+        assert_eq!(tank.fluid.as_deref(), Some(FLUID));
+        assert_eq!(tank.amount, 90 * RATIO);
     }
 
     #[test]
