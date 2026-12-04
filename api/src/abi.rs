@@ -345,6 +345,17 @@ pub struct ChunksV1 {
     pub ensure_generated: ChunkRequest,
 }
 
+pub const CHUNK_TICKETS: &str = "moddedmc:chunk_tickets";
+
+#[repr(C)]
+pub struct ChunkTicketsV1 {
+    pub size: usize,
+    /// Retain the square of chunks around the center. Zero means rejected.
+    pub acquire: unsafe extern "C" fn(Str, Str, i32, i32, u8, bool) -> u64,
+    pub release: unsafe extern "C" fn(Str, u64) -> bool,
+    pub count: unsafe extern "C" fn(Str) -> usize,
+}
+
 pub const SAVED_CHUNK_SNAPSHOTS: &str = "moddedmc:saved_chunk_snapshots";
 pub const SAVED_CHUNK_MAX_IN_FLIGHT: usize = 16;
 pub const SAVED_CHUNK_MAX_POSITIONS: usize = 256;
@@ -602,6 +613,10 @@ mod layout {
         assert_eq!(offset_of!(ChunksV1, is_generated), 8);
         assert_eq!(offset_of!(ChunksV1, ensure_generated), 16);
         assert!(size_of::<ChunksV1>() >= 24);
+        assert_eq!(offset_of!(ChunkTicketsV1, acquire), 8);
+        assert_eq!(offset_of!(ChunkTicketsV1, release), 16);
+        assert_eq!(offset_of!(ChunkTicketsV1, count), 24);
+        assert_eq!(size_of::<ChunkTicketsV1>(), 32);
 
         assert_eq!(offset_of!(CommandsV1, size), 0);
         assert_eq!(offset_of!(CommandsV1, add), 8);
