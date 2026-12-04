@@ -17,7 +17,11 @@ client join
 client wait_resource_pack
 client camera {"pos":[0.5,300,-5.5],"yaw":0,"pitch":0}
 client-step 40 wait_ticks {"ticks":40,"timeout_ms":30000}
-cmd data merge block -2 300 0 {Seed:7L,EnchantingLevel:60,HeldItem:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:101}}},Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:3000}}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:2200}}}]}
+cmd data merge block -2 300 0 {Seed:7L,EnchantingLevel:60,Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:3000}}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:2200}}}]}
+tick 15
+cmd execute if block -2 300 0 create_enchantment_industry:blaze_enchanter[blaze=seething,facing=north]
+expect Test passed
+cmd data merge block -2 300 0 {HeldItem:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:101}}}}
 tick 15
 cmd data get block -2 300 0 ActiveEnchanting.StrikeLightning
 expect block data: 1b$
@@ -57,7 +61,11 @@ client-step 20 wait_ticks {"ticks":20}
 client assert_model {"pos":[-2,301,0],"expected":"minecraft:diamond_pickaxe"}
 client screenshot {"name":"cei-lightning-charged","hide_hud":true}
 cmd setblock 4 300 2 create:experience_block
-cmd data merge block 2 300 0 {ForgingMode:1,Input0:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:enchantments":{"minecraft:efficiency":5},"minecraft:repair_cost":3,"minecraft:custom_data":{Marker:102}}},Input1:{id:"create_enchantment_industry:super_enchanting_template",count:1,components:{"minecraft:stored_enchantments":{"minecraft:efficiency":5}}},Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:3000}}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:100}}}]}
+cmd data merge block 2 300 0 {ForgingMode:1,Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:3000}}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:100}}}]}
+tick 15
+cmd execute if block 2 300 0 create_enchantment_industry:blaze_forger[blaze=seething,facing=north]
+expect Test passed
+cmd data merge block 2 300 0 {Input0:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:enchantments":{"minecraft:efficiency":5},"minecraft:repair_cost":3,"minecraft:custom_data":{Marker:102}}},Input1:{id:"create_enchantment_industry:super_enchanting_template",count:1,components:{"minecraft:stored_enchantments":{"minecraft:efficiency":5}}}}
 tick 15
 cmd data get block 2 300 0 ActiveForging.StrikeLightning
 expect block data: 1b$
