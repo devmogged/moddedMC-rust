@@ -80,13 +80,16 @@ client screenshot {"name":"goggles-unequipped","hide_hud":false}
 cmd item replace entity TestClient armor.head with create:goggles
 client-step 20 assert_block_tooltip {"rows":["Generator Stats:","Kinetic Stress Capacity:","524288 su at current speed"]}
 client disconnect
+# Drain the disconnected player's server-side entity before the new login.
+tick 20
 client reconnect
 client wait_resource_pack
 # The server stays frozen, so a new connection cannot receive a fresh lease.
 # A stale lease must not survive disconnect even if the equipment is retained.
 client assert_block_tooltip {"rows":[]}
-client camera {"pos":[0.5,149,0.5],"yaw":0,"pitch":35}
+cmd tp TestClient 8.5 149 0.5
+client camera {"pos":[8.5,149,0.5],"yaw":0,"pitch":35}
 cmd item replace entity TestClient armor.head with create:goggles
-client-step 20 assert_block_tooltip {"rows":["Generator Stats:","Kinetic Stress Capacity:","524288 su at current speed"]}
+client-step 20 assert_block_tooltip {"rows":["Independent Machine","Live: 73","Standing"]}
 client assert_no_render_errors
 stop
