@@ -669,3 +669,13 @@ same exact preimage and durable inventory transfer as ordinary views.
 An offline owner's UUID can be supplied directly, including a shared
 team UUID. A stale view fails closed; reopen after another viewer changes
 the inventory.
+
+### Shulker boxes
+
+`lootr:shulker_box` supports six placement directions, an independent
+27-slot inventory, half-block lid clearance, first-open criteria, the vanilla
+open statistic and the released name-only vanilla shulker drop. The static
+model uses vanilla textures. The generic chest menu and closed collision
+shape do not reproduce the animated shulker lid or entity pushing; native
+conversion still depends on the host candidate provider. Runtime verification
+is pending.

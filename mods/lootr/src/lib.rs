@@ -93,6 +93,7 @@ impl Mod for Lootr {
         content.require_extension(WorldExtension::BlockEntities)?;
         content.require_extension(WorldExtension::FluidId)?;
         content.require_extension(WorldExtension::ChestObstruction)?;
+        content.require_extension(WorldExtension::CollisionShape)?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::StructureBounds)?;
@@ -976,7 +977,13 @@ impl ChestData {
     }
 
     fn title(&self, kind: variants::Variant) -> String {
-        let default = if kind.barrel() { "Barrel" } else { "Chest" };
+        let default = if kind.barrel() {
+            "Barrel"
+        } else if kind.shulker() {
+            "Shulker Box"
+        } else {
+            "Chest"
+        };
         let text = match self.name.as_ref() {
             Some(fastnbt::Value::String(text)) => Some(text),
             Some(fastnbt::Value::Compound(fields)) => match fields.get("text") {
@@ -1430,11 +1437,17 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Fail;
     }
     // The Java chest handles sneak-use before checking overhead obstruction.
+    // The shulker checks its own lid clearance before either kind of use.
+    if kind.shulker()
+        && !variants::shulker_lid_clear(runtime.api.content, world, pos, context.state)
+    {
+        return BlockUseResult::Pass;
+    }
     if context.sneaking {
         mark_unopened(runtime, world, pos, &site, owner);
         return BlockUseResult::Success;
     }
-    if !kind.barrel() && world.chest_blocked(pos) != Some(false) {
+    if !kind.barrel() && !kind.shulker() && world.chest_blocked(pos) != Some(false) {
         return BlockUseResult::Success;
     }
     let (index, id, inventory, validity_context, title, first_open, statuses) = {
@@ -1658,6 +1671,14 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             site_matches(world, record).then(|| record.slots())
         },
     ) {
+        if kind.shulker() {
+            runtime.api.mobs.award_stat(
+                entity,
+                "minecraft:custom",
+                "minecraft:open_shulker_box",
+                1,
+            );
+        }
         if first_open {
             progression::opened(runtime, world, entity, kind);
         }

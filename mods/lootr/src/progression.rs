@@ -84,6 +84,7 @@ fn container_trigger(kind: Variant) -> &'static str {
     match kind.id {
         "lootr:chest" => "lootr:chest_opened",
         "lootr:barrel" => "lootr:barrel_opened",
+        "lootr:shulker_box" => "lootr:shulker_opened",
         id => id,
     }
 }
@@ -124,6 +125,7 @@ mod tests {
                 "lootr:exposed_copper_chest",
                 "lootr:weathered_copper_chest",
                 "lootr:oxidized_copper_chest",
+                "lootr:shulker_opened",
             ]
         );
         assert!(ids.iter().all(|id| TRIGGERS.contains(id)));
