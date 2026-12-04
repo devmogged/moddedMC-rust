@@ -38,9 +38,8 @@ const FOLLOW_STOP_SQUARED: f64 = 7.0;
 const HOLD_DISTANCE_SQUARED: f64 = 0.3;
 const RETURN_DISTANCE: f64 = 1.5;
 const TARGET_RANGE: f64 = 18.0;
-const MAX_ATTACK_INTERVAL: u64 = 20;
 
-static LAST_ATTACK: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
+static NEXT_ATTACK: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static MELEE_PATHING: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static BOW_DRAW: OnceLock<Mutex<HashMap<i32, BowDraw>>> = OnceLock::new();
 static CROSSBOW_CHARGE: OnceLock<Mutex<HashMap<i32, CrossbowCharge>>> = OnceLock::new();
@@ -246,7 +245,7 @@ pub fn clear(id: i32) {
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&id);
     }
-    if let Some(map) = LAST_ATTACK.get() {
+    if let Some(map) = NEXT_ATTACK.get() {
         map.lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&id);
@@ -443,6 +442,29 @@ fn hostile(id: &str) -> bool {
 fn effective_melee_damage(state: &Recruit) -> f32 {
     (state.class.profile().damage + state.weapon_damage_bonus() + state.level_bonuses().1)
         * state.attack_multiplier()
+}
+
+// AttackUtil.java:19-28,43-48 uses round(20 / attack speed) + 7 after a swing.
+// The stock carrier has no equipped-weapon attributes; use vanilla weapon speeds.
+fn melee_attack_interval(weapon: Option<&str>) -> u64 {
+    let speed: f64 = match weapon {
+        Some(
+            "minecraft:wooden_sword"
+            | "minecraft:copper_sword"
+            | "minecraft:stone_sword"
+            | "minecraft:golden_sword"
+            | "minecraft:iron_sword"
+            | "minecraft:diamond_sword"
+            | "minecraft:netherite_sword",
+        ) => 1.6,
+        Some("minecraft:wooden_axe" | "minecraft:copper_axe" | "minecraft:stone_axe") => 0.8,
+        Some("minecraft:iron_axe") => 0.9,
+        Some("minecraft:golden_axe" | "minecraft:diamond_axe" | "minecraft:netherite_axe") => 1.0,
+        Some("minecraft:trident") => 1.1,
+        Some("minecraft:mace") => 0.6,
+        _ => 4.0,
+    };
+    (20.0 / speed).round() as u64 + 7
 }
 
 fn level_knockback_resistance(state: &Recruit) -> f64 {
@@ -1205,15 +1227,23 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             } else {
                 clear_ranged_charge(mob.id());
                 ai.stop(mob);
-                let last = LAST_ATTACK.get_or_init(|| Mutex::new(HashMap::new()));
-                let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+                let mut deadlines = NEXT_ATTACK
+                    .get_or_init(|| Mutex::new(HashMap::new()))
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
                 let now = tick_count();
-                if last
+                if deadlines
                     .get(&mob.id())
-                    .is_none_or(|previous| now.saturating_sub(*previous) >= MAX_ATTACK_INTERVAL)
+                    .is_none_or(|deadline| now >= *deadline)
                 {
-                    last.insert(mob.id(), now);
-                    drop(last);
+                    let weapon = state.equipment[0]
+                        .as_deref()
+                        .and_then(crate::model::item_id);
+                    deadlines.insert(
+                        mob.id(),
+                        now.saturating_add(melee_attack_interval(weapon.as_deref())),
+                    );
+                    drop(deadlines);
                     let amount = effective_melee_damage(state);
                     let hit = ai.attack(world, mob, target, amount);
                     let victim = if hit {
@@ -2067,6 +2097,17 @@ mod tests {
             &[("minecraft:strength", 0), ("minecraft:resistance", 0)]
         );
         assert_eq!(morale_effects(100), morale_effects(90));
+    }
+
+    #[test]
+    fn melee_cooldowns_depend_on_the_weapon_used_for_the_swing() {
+        assert_eq!(melee_attack_interval(None), 12);
+        assert_eq!(melee_attack_interval(Some("minecraft:iron_sword")), 20);
+        assert_eq!(melee_attack_interval(Some("minecraft:stone_axe")), 32);
+        assert_eq!(melee_attack_interval(Some("minecraft:iron_axe")), 29);
+        assert_eq!(melee_attack_interval(Some("minecraft:diamond_axe")), 27);
+        assert_eq!(melee_attack_interval(Some("minecraft:trident")), 25);
+        assert_eq!(melee_attack_interval(Some("minecraft:mace")), 40);
     }
 
     #[test]

@@ -368,6 +368,11 @@ Do not report any tests run until their actual output is inspected.
   Ground melee pursuit uses the source's fixed navigation multiplier of 1.05
   at every distance; only the path retry delay increases for distant targets
   (`AbstractRecruitEntity.java:345`; `RecruitMeleeAttackGoal.java:121–129`).
+  Melee swings set their next attack deadline using the weapon's default
+  vanilla attack speed and the source formula round(20 / speed) + 7
+  (`AttackUtil.java:19–28,43–48`). The deadline survives weapon changes
+  within loaded combat. Custom item attribute modifiers and the source's
+  swing animation/look gating remain approximations.
   Melee combat (including the ranged unit's melee fallback) yields to an
   active move destination, so a nearby hostile cannot repeatedly interrupt
   the move goal. Melee becomes eligible again when the destination is cleared

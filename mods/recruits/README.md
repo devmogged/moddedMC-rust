@@ -65,7 +65,9 @@ Protect moves at speed 1.15 when farther than ten blocks from the owner,
 using deterministic formation offsets as a compatibility approximation.
 Soldiers respond to threats and protect allies, retain commands on restart,
 run native navigation and melee attacks against hostile mobs, and never
-choose neutral villagers or players as targets. The upstream target blacklist
+choose neutral villagers or players as targets. Melee swings use the
+equipped vanilla weapon's attack speed (axes recover more slowly than swords).
+The upstream target blacklist
 also excludes creepers and ghasts by default; replace it with a
 `TargetBlackList` array in `server.json` and restart to customize it.
 Bowman, Crossbowman and Nomad
