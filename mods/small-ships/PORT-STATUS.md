@@ -897,6 +897,16 @@ CI and live verification remain pending.
 base installation time and enforces a minimum of 20 ticks for removal.
 The read-only dockyard quotes now show those times using the same
 `shipUpgradeTimeModifier` setting, even when installation is instantaneous.
-Installed upgrade state, removal refunds and paid jobs remain outstanding.
+Installed upgrade state, refund delivery and paid jobs remain outstanding.
 Regression coverage checks rounding, the minimum and configured extremes;
 CI and live verification remain pending.
+
+### Dockyard upgrade removal refund quotes
+
+`SmallShipsConfig.java:347-348` defines `shipUpgradeRefundModifier` (0–100,
+default 30 percent). `ShipUpgrade.java:110-113,130-145` floors the current
+configured material price times the refund fraction, allowing zero.
+Read-only dockyard quotes now show the material refunds alongside removal
+times. Installed state, actual refunds and paid jobs remain outstanding.
+Regression coverage checks configured prices, flooring, zero and full
+refunds, plus config bounds; CI and live verification remain pending.
