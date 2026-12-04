@@ -154,18 +154,25 @@ fn register_equipment_with_model(
 
 // Use a neutral carrier so the vanilla netherite upgrade instructions do not
 // appear alongside the custom smithing template's instructions.
+// ModItems.java:239-252 and en_us.json:845-851 (10.18) define the descriptions.
 fn smithing_template_components(path: &str) -> Option<HashMap<String, Value>> {
     let ingredient = match path {
-        "darkening_template" => "Black dye",
-        "gilding_template" => "Gold and silver ingots",
+        "darkening_template" => "Black Dye",
+        "gilding_template" => "Golden and silver ingots",
         _ => return None,
     };
-    let line = |value, color| map([("text", text(value)), ("color", text(color))]);
+    let line = |value, color| {
+        map([
+            ("text", text(value)),
+            ("color", text(color)),
+            ("italic", Value::Byte(0)),
+        ])
+    };
     Some(HashMap::from([(
         "minecraft:lore".into(),
         Value::List(vec![
             line("Applies to:", "gray"),
-            line("  Select Epic Knights armor", "blue"),
+            line("  Some types of armor from Epic Knights", "blue"),
             line("Ingredients:", "gray"),
             line(ingredient, "blue"),
         ]),
@@ -1137,8 +1144,8 @@ mod tests {
     #[test]
     fn smithing_templates_describe_their_own_ingredients() {
         for (path, ingredient) in [
-            ("darkening_template", "Black dye"),
-            ("gilding_template", "Gold and silver ingots"),
+            ("darkening_template", "Black Dye"),
+            ("gilding_template", "Golden and silver ingots"),
         ] {
             let components = smithing_template_components(path).unwrap();
             let Value::List(lines) = &components["minecraft:lore"] else {
@@ -1148,16 +1155,41 @@ mod tests {
             assert_eq!(
                 lines[1],
                 map([
-                    ("text", text("  Select Epic Knights armor")),
-                    ("color", text("blue"))
+                    ("text", text("  Some types of armor from Epic Knights")),
+                    ("color", text("blue")),
+                    ("italic", Value::Byte(0)),
                 ])
             );
             assert_eq!(
                 lines[3],
-                map([("text", text(ingredient)), ("color", text("blue"))])
+                map([
+                    ("text", text(ingredient)),
+                    ("color", text("blue")),
+                    ("italic", Value::Byte(0)),
+                ])
             );
         }
         assert!(smithing_template_components("steel_ingot").is_none());
+    }
+
+    #[test]
+    fn smithing_template_lore_headings_are_not_italic() {
+        for path in ["darkening_template", "gilding_template"] {
+            let components = smithing_template_components(path).unwrap();
+            let Value::List(lines) = &components["minecraft:lore"] else {
+                panic!("expected template lore");
+            };
+            for (index, heading) in [(0, "Applies to:"), (2, "Ingredients:")] {
+                assert_eq!(
+                    lines[index],
+                    map([
+                        ("text", text(heading)),
+                        ("color", text("gray")),
+                        ("italic", Value::Byte(0)),
+                    ])
+                );
+            }
+        }
     }
 
     #[test]
