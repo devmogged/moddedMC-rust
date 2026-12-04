@@ -79,9 +79,14 @@ client assert_block_tooltip {"rows":[]}
 client screenshot {"name":"goggles-unequipped","hide_hud":false}
 cmd item replace entity TestClient armor.head with create:goggles
 client-step 20 assert_block_tooltip {"rows":["Generator Stats:","Kinetic Stress Capacity:","524288 su at current speed"]}
+live 90000
 client disconnect
-# Drain the disconnected player's server-side entity before the new login.
-tick 20
+# Pumpkin can retain an offline player until its keepalive timeout (#1940).
+# Wait for the actual server departure before a same-world login; a duplicate
+# remote self entity can otherwise intercept the camera and look target.
+client wait_ticks {"ticks":800,"timeout_ms":60000}
+expect TestClient left the game
+freeze
 client reconnect
 client wait_resource_pack
 # The server stays frozen, so a new connection cannot receive a fresh lease.
