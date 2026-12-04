@@ -48,6 +48,7 @@ struct Runtime {
     legacy: Key,
     manifest: Key,
     keys: [Key; shards::COUNT],
+    score_keys: [Key; progression::SCORE_SHARDS],
     menu: MenuKind,
     randomise_seed: bool,
 }
@@ -148,6 +149,7 @@ impl Mod for Lootr {
         }
         let menu = api.menus.register(registry, changed, valid)?;
         progression::register(api.mobs, registry)?;
+        let score_keys = progression::register_scores(api.saved, registry)?;
         variants::register(
             api.content,
             registry,
@@ -220,6 +222,7 @@ impl Mod for Lootr {
             legacy,
             manifest,
             keys,
+            score_keys,
             menu,
             randomise_seed,
         });
@@ -1554,7 +1557,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         },
     ) {
         if first_open {
-            progression::opened(runtime.api.mobs, entity, kind);
+            progression::opened(runtime, world, entity, kind);
         }
         trace("menu opened");
         BlockUseResult::Success

@@ -608,7 +608,7 @@ and seed 12345 when the provider tag is replaced with an empty list;
 the ordinary chest provider, preserves facing and seed 34567, and persists
 the emptied private slot; `w9-lootr-deferred-conversion-v2` confirms default
 conversion and private inventory persistence. Logs are in their respective
-`run/` directories. Structure restrictions still require the host capability in #974.
+`run/` directories. Structure restrictions now use the host capability from #974.
 
 ### Advancement criteria
 
@@ -617,6 +617,12 @@ The port registers all 16 criterion IDs from the Fabric release and ships its
 time as the actual inventory owner fires the corresponding criterion after a
 successful claim and menu open. Sneak-use does not reset actual opener
 membership; refreshing a container does. The direct criteria use the host's
-generic custom criterion interface. Native custom statistics, advancement
+generic custom criterion interface. The mod also persists a per-player
+looted count in separate sharded saved data and fires the exact score
+criterion after each new successful private claim. The released 10, 25,
+50 and 100-container milestones can therefore work across normal restarts.
+Existing claims do not contribute retroactively. The count is saved
+independently of inventory and advancement progress, so an interrupted
+first open can miss an increment. Native custom statistics, advancement
 completion events, and the triggers for unsupported container types are
 not yet wired. Original background artwork is not included.
