@@ -1,6 +1,5 @@
 use moddedmc_api::{
-    InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
-    content, entities,
+    InterfaceUnavailable, Mod, Pos, RegistrationError, Registry, content, entities,
     interaction::{self, ExplosionBlocks, InteractionExtension, PlayerBlockPermission},
 };
 
