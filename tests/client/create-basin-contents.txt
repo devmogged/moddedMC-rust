@@ -95,8 +95,8 @@ client screenshot {"name":"basin-empty","hide_hud":true}
 cmd setblock 4 149 0 minecraft:smooth_stone
 cmd tp TestClient 4.5 150 0.5
 client camera {"pos":[4.5,150,0.5],"yaw":0,"pitch":40}
-client assert_item_displays {"pos":[4,149,2],"model":"minecraft:andesite","count":1}
-client assert_item_displays {"pos":[4,149,2],"model":"minecraft:iron_nugget","count":1}
+client assert_item_displays {"pos":[4,149,2],"model":"minecraft:andesite","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[4,149,2],"model":"minecraft:iron_nugget","count":1,"min_sky_light":14}
 cmd kinetics 3 150 2 64
 client-step 60 assert_render_state_changes {"pos":[4,149,2],"property":"rotation","ticks":60}
 tick 200
@@ -104,8 +104,8 @@ client-step 20 wait_ticks {"ticks":20}
 cmd data get block 4 149 2 OutputItems.Items[0].count
 expect block data: 2$
 client assert_item_displays {"pos":[4,149,2],"model":"minecraft:iron_nugget","count":0}
-client assert_item_displays {"pos":[4,149,2],"model":"minecraft:andesite","count":1}
-client assert_item_displays {"pos":[4,149,2],"model":"create:andesite_alloy","count":1}
+client assert_item_displays {"pos":[4,149,2],"model":"minecraft:andesite","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[4,149,2],"model":"create:andesite_alloy","count":1,"min_sky_light":14}
 client screenshot {"name":"basin-mixer-result","hide_hud":true}
 cmd setblock 4 149 2 minecraft:air
 client-step 20 wait_ticks {"ticks":20}

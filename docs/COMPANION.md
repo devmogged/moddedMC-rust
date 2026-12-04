@@ -468,7 +468,8 @@ registry entries or ABI changes.
 
 Transient item displays for open vessels may set the boolean
 `moddedmc:display_light_above` in custom data to sample the actual world
-light one block above their anchor rather than inside an opaque wire carrier.
+light one block above their anchor (including attenuated light from the four
+adjacent cells) rather than inside an opaque wire carrier.
 This is not a full-bright override and remains responsive to world lighting.
 
 ## Scaffolding shapes
