@@ -15,6 +15,8 @@ use pumpkin_core::{
     server::Server,
 };
 use pumpkin_data::data_component_impl::EquipmentSlot;
+use pumpkin_data::item_stack::ItemStack;
+use pumpkin_nbt::Nbt;
 
 use crate::{lock, native};
 
@@ -27,6 +29,8 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     living_armor,
     stack_slot,
     stack_prevents_armor_change,
+    living_held_item,
+    living_held_stack,
 };
 
 unsafe extern "C" fn stack_prevents_armor_change(raw: Str) -> i32 {
@@ -217,6 +221,56 @@ unsafe extern "C" fn living_armor(raw: abi::EntityRef, out: abi::Sink) -> bool {
     let ids = armor_ids(living).join("\n");
     // SAFETY: the IDs live until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(ids.as_bytes())) };
+    true
+}
+
+fn held_stack(base: &dyn EntityBase, main_hand: bool) -> Option<ItemStack> {
+    let living = base.get_living_entity()?;
+    let stack = if main_hand {
+        living.held_item(base)
+    } else {
+        living.off_hand_item(base)
+    };
+    (!stack.is_empty()).then_some(stack)
+}
+
+unsafe extern "C" fn living_held_item(
+    raw: abi::EntityRef,
+    main_hand: bool,
+    out: abi::Sink,
+) -> bool {
+    // SAFETY: the entity is borrowed for the active callback.
+    let Some(stack) =
+        (unsafe { crate::content::entity(raw) }).and_then(|base| held_stack(base, main_hand))
+    else {
+        return false;
+    };
+    let key = stack.item.registry_key;
+    let id = if key.contains(':') {
+        key.to_owned()
+    } else {
+        format!("minecraft:{key}")
+    };
+    // SAFETY: the ID lives until the synchronous sink returns.
+    unsafe { (out.put)(out.ctx, 0, Str::new(id.as_bytes())) };
+    true
+}
+
+unsafe extern "C" fn living_held_stack(
+    raw: abi::EntityRef,
+    main_hand: bool,
+    out: abi::Sink,
+) -> bool {
+    // SAFETY: the entity is borrowed for the active callback.
+    let Some(saved) = (unsafe { crate::content::entity(raw) })
+        .and_then(|base| held_stack(base, main_hand))
+        .and_then(|stack| stack.to_nbt())
+    else {
+        return false;
+    };
+    let bytes = Nbt::from(saved).write_canonical();
+    // SAFETY: the bytes live until the synchronous sink returns.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
 }
 

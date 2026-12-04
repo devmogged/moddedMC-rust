@@ -6339,6 +6339,13 @@ pub struct EquipmentV1 {
     pub stack_slot: unsafe extern "C" fn(stack: Str) -> i32,
     /// Effective enchantment prevents armor removal: 1 yes, 0 no, -1 invalid.
     pub stack_prevents_armor_change: unsafe extern "C" fn(stack: Str) -> i32,
+    /// Namespaced item ID in a living entity's main hand (true) or offhand (false).
+    /// False for an empty hand, invalid handle or nonliving entity.
+    pub living_held_item:
+        unsafe extern "C" fn(entity: EntityRef, main_hand: bool, out: Sink) -> bool,
+    /// The same hand as canonical Java named-root stack NBT.
+    pub living_held_stack:
+        unsafe extern "C" fn(entity: EntityRef, main_hand: bool, out: Sink) -> bool,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -6355,7 +6362,9 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, living_armor), 40);
         assert_eq!(offset_of!(EquipmentV1, stack_slot), 48);
         assert_eq!(offset_of!(EquipmentV1, stack_prevents_armor_change), 56);
-        assert_eq!(size_of::<EquipmentV1>(), 64);
+        assert_eq!(offset_of!(EquipmentV1, living_held_item), 64);
+        assert_eq!(offset_of!(EquipmentV1, living_held_stack), 72);
+        assert_eq!(size_of::<EquipmentV1>(), 80);
     }
 }
 

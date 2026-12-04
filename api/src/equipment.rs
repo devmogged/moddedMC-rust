@@ -228,6 +228,52 @@ impl Equipment {
             _ => None,
         }
     }
+
+    /// Require both appended living hand queries.
+    pub fn require_living_hands(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, living_held_stack))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.living_hands",
+                version: 1,
+            })
+    }
+
+    /// Read the item ID in the main hand (true) or offhand (false).
+    /// None for an empty hand, nonliving entity or older host.
+    pub fn living_held_item(self, entity: Entity<'_>, main_hand: bool) -> Option<String> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, living_held_item))?;
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the field is size checked and the entity and sink are borrowed.
+        if !unsafe { ((&raw const (*api).living_held_item).read())(entity.raw(), main_hand, sink) }
+        {
+            return None;
+        }
+        String::from_utf8(data).ok()
+    }
+
+    /// Read the complete saved stack in the main hand (true) or offhand (false).
+    /// None for an empty hand, nonliving entity or older host.
+    pub fn living_held_stack(self, entity: Entity<'_>, main_hand: bool) -> Option<Vec<u8>> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, living_held_stack))?;
+        let mut data = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the field is size checked and the entity and sink are borrowed.
+        unsafe { ((&raw const (*api).living_held_stack).read())(entity.raw(), main_hand, sink) }
+            .then_some(data)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -429,5 +475,24 @@ mod tests {
         assert_eq!(Slot::from_index(7), Some(Slot::Saddle));
         assert_eq!(Slot::from_index(-1), None);
         assert_eq!(Slot::from_index(8), None);
+    }
+
+    #[test]
+    fn living_hand_extension_requires_both_queries() {
+        for size in [
+            std::mem::offset_of!(abi::EquipmentV1, living_held_item),
+            std::mem::offset_of!(abi::EquipmentV1, living_held_stack),
+        ] {
+            let equipment = Equipment(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert!(equipment.require_living_hands().is_err());
+        }
+        let equipment = Equipment(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: size_of::<abi::EquipmentV1>(),
+        });
+        assert!(equipment.require_living_hands().is_ok());
     }
 }
