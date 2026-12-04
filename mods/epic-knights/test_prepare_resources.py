@@ -94,6 +94,16 @@ class PrepareResourcesTest(unittest.TestCase):
                     self.assertTrue(all(not item.startswith("magistuarmory:") or item in known
                                         for item in data["values"]))
 
+    def test_release_weapon_and_shield_profile_keys(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profiles = Path(directory) / "profiles.txt"
+            profiles.write_text("stiletto.enabled=false\niron_stylet.enabled=true\npavise.enabled=false\nheavyCrossbow.enabled=false\n")
+            known = prepare.registered_ids(profiles)
+            self.assertNotIn("magistuarmory:wood_stylet", known)
+            self.assertIn("magistuarmory:iron_stylet", known)
+            self.assertNotIn("magistuarmory:iron_pavese", known)
+            self.assertNotIn("magistuarmory:heavy_crossbow", known)
+
     def test_iron_nugget_recipe_survives_without_forge_tags(self):
         # Synthetic recipe exercising the dependency in 10.18's
         # data/magistuarmory/recipe/messer_sword.json:8.

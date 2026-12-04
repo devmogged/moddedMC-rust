@@ -275,7 +275,10 @@ coordinator owns packaging and live scenario execution.
   two-handed penalties, and weapon blocking. Changes require a restart.
 - The same directory contains `profiles.txt`, with optional
   `catalog_id.field=value` overrides. Melee and shield IDs are shared
-  across materials (for example `pike` or `pavese`); armor profiles accept
+  across materials (for example `pike` or `pavese`);
+  the original Java weapon and shield keys also work (for example
+  `stiletto`, `giantLance`, `pavise` and `heavyCrossbow`).
+  Armor profiles accept
   release family names (including `rustedCrusader` and `maximilianHelmet`)
   and exact piece IDs (for example `knight_chestplate`). Exact piece
   overrides take precedence over family statistics.

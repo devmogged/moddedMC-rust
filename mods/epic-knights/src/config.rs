@@ -111,39 +111,52 @@ impl Profiles {
         self.value(path, field, default, valid)
     }
 
+    fn family_value<T: FromStr + Copy>(
+        &self,
+        id: &str,
+        field: &str,
+        default: T,
+        valid: impl Fn(T) -> bool,
+    ) -> T {
+        let default = self.value(release_family(id), field, default, &valid);
+        self.value(id, field, default, valid)
+    }
+
     fn weapon(&self, mut profile: Weapon) -> Weapon {
         let id = profile.id;
         let finite = |value: f32| value.is_finite() && value >= 0.0;
-        profile.base = self.value(id, "baseAttackDamage", profile.base, finite);
-        profile.rate = self.value(id, "baseAttackSpeed", profile.rate, |value| {
+        profile.base = self.family_value(id, "baseAttackDamage", profile.base, finite);
+        profile.rate = self.family_value(id, "baseAttackSpeed", profile.rate, |value| {
             value.is_finite() && value > 0.0
         });
-        profile.reach = self.value(id, "bonusAttackReach", profile.reach, finite);
-        profile.size = self.value(id, "sizeFactor", profile.size, finite);
-        profile.weight = self.value(id, "weight", profile.weight, finite);
-        profile.armor_piercing = self.value(id, "armorPiercing", profile.armor_piercing, |value| {
-            value <= 100
-        });
-        profile.two_handed = self.value(id, "twoHanded", profile.two_handed, |value| value <= 2);
-        let can_block = self.value(id, "canBlock", profile.block_limit > 0.0, |_| true);
+        profile.reach = self.family_value(id, "bonusAttackReach", profile.reach, finite);
+        profile.size = self.family_value(id, "sizeFactor", profile.size, finite);
+        profile.weight = self.family_value(id, "weight", profile.weight, finite);
+        profile.armor_piercing =
+            self.family_value(id, "armorPiercing", profile.armor_piercing, |value| {
+                value <= 100
+            });
+        profile.two_handed =
+            self.family_value(id, "twoHanded", profile.two_handed, |value| value <= 2);
+        let can_block = self.family_value(id, "canBlock", profile.block_limit > 0.0, |_| true);
         profile.block_limit = if can_block {
-            self.value(id, "maxBlockDamage", profile.block_limit, finite)
+            self.family_value(id, "maxBlockDamage", profile.block_limit, finite)
         } else {
             0.0
         };
-        profile.flamebladed = self.value(id, "isFlamebladed", profile.flamebladed, |_| true);
-        profile.halberd = self.value(id, "isHalberd", profile.halberd, |_| true);
+        profile.flamebladed = self.family_value(id, "isFlamebladed", profile.flamebladed, |_| true);
+        profile.halberd = self.family_value(id, "isHalberd", profile.halberd, |_| true);
         profile
     }
 
     fn shield(&self, mut profile: Shield) -> Shield {
         let id = profile.id;
         let finite = |value: f32| value.is_finite() && value >= 0.0;
-        profile.base = self.value(id, "baseDurability", profile.base, |value| value > 0);
-        profile.factor = self.value(id, "materialFactor", profile.factor, finite);
-        profile.base_weight = self.value(id, "weight", profile.base_weight, finite);
+        profile.base = self.family_value(id, "baseDurability", profile.base, |value| value > 0);
+        profile.factor = self.family_value(id, "materialFactor", profile.factor, finite);
+        profile.base_weight = self.family_value(id, "weight", profile.base_weight, finite);
         profile.base_block_damage =
-            self.value(id, "maxBlockDamage", profile.base_block_damage, finite);
+            self.family_value(id, "maxBlockDamage", profile.base_block_damage, finite);
         profile
     }
 
@@ -204,9 +217,34 @@ fn item_family(path: &str) -> &str {
     }
 }
 
-// ArmorTypes.java reads these camel-case names from ArmorConfig.java.
+// Java's configuration map keys differ from several registry paths.
 fn release_family(family: &str) -> &str {
     match family {
+        "stylet" => "stiletto",
+        "shortsword" => "shortSword",
+        "chivalrylance" => "giantLance",
+        "bastardsword" => "bastardSword",
+        "flamebladedsword" => "flameBladedSword",
+        "lochaberaxe" => "lochaberAxe",
+        "concavehalberd" => "concaveEdgedHalberd",
+        "heavymace" => "heavyMace",
+        "heavywarhammer" => "heavyWarHammer",
+        "lucernhammer" => "lucerneHammer",
+        "morgenstern" => "morningstar",
+        "chainmorgenstern" => "flail",
+        "blacksmith_hammer" => "blacksmithHammer",
+        "barbedclub" => "barbedClub",
+        "noble_sword" => "nobleSword",
+        "rusted_bastardsword" => "rustedBastardSword",
+        "rusted_heavymace" => "rustedHeavyMace",
+        "messer_sword" => "messerSword",
+        "heatershield" => "heaterShield",
+        "ellipticalshield" => "ellipticalShield",
+        "roundshield" => "roundShield",
+        "pavese" => "pavise",
+        "kiteshield" => "kiteShield",
+        "corruptedroundshield" => "corruptedRoundShield",
+        "heavy_crossbow" => "heavyCrossbow",
         "maximilian_helmet" => "maximilianHelmet",
         "ceremonialarmet" => "ceremonialArmet",
         "rustedbarbute" => "rustedBarbute",
@@ -248,7 +286,7 @@ pub fn shield(profile: Shield) -> Shield {
 pub fn shield_repairable(id: &str) -> bool {
     PROFILES
         .get()
-        .is_none_or(|config| config.value(id, "repairable", true, |_| true))
+        .is_none_or(|config| config.family_value(id, "repairable", true, |_| true))
 }
 
 pub fn armor(profile: Armor) -> Armor {
@@ -262,9 +300,9 @@ pub fn ranged(id: &str, durability: i32, pull_ticks: i32, speed: f32) -> (i32, i
         return (durability, pull_ticks, speed);
     };
     (
-        config.value(id, "durability", durability, |value| value > 0),
-        config.value(id, "pullTime", pull_ticks, |value| value > 0),
-        config.value(id, "projectileSpeed", speed, |value| {
+        config.family_value(id, "durability", durability, |value| value > 0),
+        config.family_value(id, "pullTime", pull_ticks, |value| value > 0),
+        config.family_value(id, "projectileSpeed", speed, |value| {
             value.is_finite() && value > 0.0
         }),
     )
@@ -375,6 +413,29 @@ pub fn load() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn release_weapon_and_shield_keys_apply_to_registration_and_stats() {
+        let config = Profiles::parse(concat!(
+            "stiletto.enabled=false\niron_stylet.enabled=true\n",
+            "giantLance.baseAttackDamage=8\npavise.weight=3\n",
+            "heavyCrossbow.enabled=false\ncorruptedRoundShield.enabled=false\n",
+        ));
+        assert!(!config.item_enabled("wood_stylet"));
+        assert!(config.item_enabled("iron_stylet"));
+        assert!(!config.item_enabled("heavy_crossbow"));
+        assert!(!config.item_enabled("corruptedroundshield"));
+        let lance = *crate::catalog::WEAPONS
+            .iter()
+            .find(|w| w.id == "chivalrylance")
+            .unwrap();
+        let pavise = *crate::catalog::SHIELDS
+            .iter()
+            .find(|s| s.id == "pavese")
+            .unwrap();
+        assert!((config.weapon(lance).base - 8.0).abs() < f32::EPSILON);
+        assert!((config.shield(pavise).base_weight - 3.0).abs() < f32::EPSILON);
+    }
 
     #[test]
     fn armor_family_fields_and_release_aliases_apply_before_piece_overrides() {
