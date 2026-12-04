@@ -37,7 +37,8 @@ public final class MobModels {
     }
 
     public record Frame(Definition definition, Identifier texture, String pose, float age,
-                        float walk, float speed, float headYaw, float headPitch, boolean baby) {}
+                        float walk, float speed, float headYaw, float headPitch, boolean baby,
+                        Identifier kind) {}
     private record Transform(String part, boolean rotate, float[] value) {}
     private record Keyframe(int ticks, List<Transform> transforms) {}
     private record Part(String parent, float[] pivot, float[] rotation, JsonArray cubes) {}
@@ -76,7 +77,8 @@ public final class MobModels {
         if (definition == null) return null;
         var texture = definition.variants().getOrDefault(presentation.variant(), definition.texture());
         return new Frame(definition, texture, presentation.pose(), presentation.age() + delta,
-                state.walkAnimationPos, state.walkAnimationSpeed, state.yRot, state.xRot, state.isBaby);
+                state.walkAnimationPos, state.walkAnimationSpeed, state.yRot, state.xRot, state.isBaby,
+                presentation.kind());
     }
 
     private static float finite(float value) {
@@ -220,6 +222,23 @@ public final class MobModels {
             super(root, RenderTypes::entityCutout);
             this.parts = Map.copyOf(parts);
             this.animations = Map.copyOf(animations);
+        }
+
+        /** Read-only sample of the exact timeline used by setupAnim for a submitted frame. */
+        public record AnimationSample(int index, int duration, float progress, Float keyframeProgress) {}
+
+        public AnimationSample animationSample(Frame frame) {
+            var animation = animations.get(frame.pose());
+            if (animation == null || animation.isEmpty()) return null;
+            int duration = animation.stream().mapToInt(Keyframe::ticks).sum();
+            float progress = Math.clamp(frame.age() / duration, 0, 1);
+            float age = frame.age();
+            for (int index = 0; index < animation.size(); index++) {
+                int ticks = animation.get(index).ticks();
+                if (age < ticks) return new AnimationSample(index, duration, progress, Math.max(0, age) / ticks);
+                age -= ticks;
+            }
+            return new AnimationSample(-1, duration, progress, null);
         }
 
         @Override public void setupAnim(Frame frame) {

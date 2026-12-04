@@ -174,6 +174,71 @@ pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
     target_predicates,
 };
 
+pub static TARGET_VETO: abi::MobTargetVetoV1 = abi::MobTargetVetoV1 {
+    size: size_of::<abi::MobTargetVetoV1>(),
+    register: stage_target_veto,
+};
+
+static TARGET_VETO_CALLBACKS: Mutex<Vec<abi::TargetVetoCallback>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn stage_target_veto(reg: Reg, callback: abi::TargetVetoCallback) -> i32 {
+    // SAFETY: registration is borrowed during the mod's register call.
+    let staging = unsafe { native::staging(reg) };
+    if staging.target_veto.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    staging.target_veto = Some(callback);
+    code::OK
+}
+
+pub fn register_target_veto(callback: Option<abi::TargetVetoCallback>) {
+    if let Some(callback) = callback {
+        TARGET_VETO_CALLBACKS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(callback);
+        let _ = pumpkin_core::entity::mob::install_target_veto_hook(target_veto);
+    }
+}
+
+fn target_veto(
+    mob: &dyn Mob,
+    candidate: &dyn EntityBase,
+    reason: pumpkin_core::plugin::api::events::entity::entity_target::TargetReason,
+) -> bool {
+    use abi::target_reason as r;
+    use pumpkin_core::plugin::api::events::entity::entity_target::TargetReason as R;
+    let reason = match reason {
+        R::ClosestPlayer => r::CLOSEST_PLAYER,
+        R::ClosestEntity => r::CLOSEST_ENTITY,
+        R::RandomTarget => r::RANDOM_TARGET,
+        R::TargetAttackedEntity => r::RETALIATION,
+        R::TargetAttackedNearbyEntity => r::ALLY_RETALIATION,
+        R::TargetAttackedOwner => r::OWNER_DEFENSE,
+        R::OwnerAttackedTarget => r::OWNER_ATTACK,
+        R::PigZombieTarget => r::PIGLIN_ALERT,
+        R::Angry => r::ANGRY,
+        R::ForgotTarget | R::Fleeing | R::Unknown => r::UNKNOWN,
+    };
+    let world = mob.get_entity().world.load_full();
+    let base: &dyn EntityBase = mob;
+    let callbacks = TARGET_VETO_CALLBACKS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    callbacks.into_iter().all(|callback| {
+        // SAFETY: the world and entities remain borrowed throughout the callback.
+        unsafe {
+            callback(
+                ptr::from_ref(world.as_ref()).cast(),
+                ptr::from_ref(&base).cast(),
+                ptr::from_ref(&candidate).cast(),
+                reason,
+            )
+        }
+    })
+}
+
 use abi::native_goal_kind as native_goal;
 
 thread_local! {
@@ -2268,8 +2333,7 @@ unsafe extern "C" fn set_target(raw_world: WorldRef, raw: EntityRef, target: i32
             _ => return false,
         }
     };
-    mob.apply_mob_target(target);
-    true
+    mob.try_apply_mob_target(target)
 }
 
 unsafe extern "C" fn target(raw: EntityRef) -> i32 {

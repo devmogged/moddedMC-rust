@@ -43,7 +43,7 @@ public final class Testkit implements FabricClientGameTest {
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
         "wait_resource_pack", "assert_sound", "assert_particle", "frame_stats",
-        "assert_renderer", "assert_render_state_changes", "assert_no_render_errors",
+        "assert_renderer", "entity_presentation", "assert_render_state_changes", "assert_no_render_errors",
         "assert_item_displays", "assert_fluid_boxes",
         "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
@@ -656,6 +656,64 @@ public final class Testkit implements FabricClientGameTest {
         }
         throw fail("ASSERTION", "Display rotation did not change within requested ticks");
     }
+    private JsonObject entityPresentation(Wire.Request r) {
+        requireConnected();
+        var args = r.args();
+        JsonElement key = args.get("entity");
+        if (key == null || !key.isJsonPrimitive()) throw new IllegalArgumentException("Expected entity id");
+        Integer id = key.getAsJsonPrimitive().isNumber()
+            ? Wire.integer(args, "entity", 0, Integer.MAX_VALUE) : null;
+        String uuid = id == null ? UUID.fromString(Wire.string(args, "entity")).toString() : null;
+        JsonObject expected = args.has("expected") ? args.getAsJsonObject("expected") : new JsonObject();
+        JsonObject ranges = args.has("ranges") ? args.getAsJsonObject("ranges") : new JsonObject();
+        for (var entry : ranges.entrySet()) {
+            var range = entry.getValue().getAsJsonArray();
+            if (range.size() != 2 || number(range.get(0)) > number(range.get(1)))
+                throw new IllegalArgumentException("Expected inclusive numeric range");
+        }
+        JsonObject observed = null;
+        try {
+            boolean started = false;
+            while (System.nanoTime() < r.deadline()) {
+                checkActive(r);
+                if (!started) {
+                    started = ctx.computeOnClient(mc -> {
+                        Entity entity = RenderProbes.entity(mc, uuid, id);
+                        if (entity == null) return false;
+                        EntityPresentationProbe.start(entity);
+                        return true;
+                    });
+                } else {
+                    String error = ctx.computeOnClient(mc -> EntityPresentationProbe.error());
+                    if (error != null) throw blocked("PREREQUISITE", error);
+                    var sample = ctx.computeOnClient(mc -> EntityPresentationProbe.sample());
+                    if (sample != null) {
+                        observed = sample;
+                        if (matchesPresentation(sample, expected, ranges)) return sample;
+                    }
+                }
+                tick();
+            }
+            if (observed == null) throw blocked("PREREQUISITE", "No completed world frame for requested entity");
+            throw fail("ASSERTION", "Entity presentation did not match " + expected + " / " + ranges
+                + "; observed " + observed);
+        } finally {
+            ctx.runOnClient(mc -> EntityPresentationProbe.stop());
+        }
+    }
+
+    static boolean matchesPresentation(JsonObject sample, JsonObject expected, JsonObject ranges) {
+        for (var entry : expected.entrySet())
+            if (!entry.getValue().equals(sample.get(entry.getKey()))) return false;
+        for (var entry : ranges.entrySet()) {
+            JsonElement value = sample.get(entry.getKey());
+            if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return false;
+            var range = entry.getValue().getAsJsonArray();
+            double n = number(value);
+            if (n < number(range.get(0)) || n > number(range.get(1))) return false;
+        }
+        return true;
+    }
     private JsonObject execute(Wire.Request r) throws IOException {
         JsonObject a = r.args();
         return switch (r.command()) {
@@ -816,6 +874,7 @@ public final class Testkit implements FabricClientGameTest {
             case "assert_fluid_boxes" -> assertFluidBoxes(a);
             case "assert_item_tint" -> itemTint(a);
             case "assert_renderer" -> assertRenderer(r);
+            case "entity_presentation" -> entityPresentation(r);
             case "assert_render_state_changes" -> assertRenderStateChanges(r);
             case "assert_sound" -> assertEvent(r, "sound");
             case "assert_particle" -> assertEvent(r, "particle");

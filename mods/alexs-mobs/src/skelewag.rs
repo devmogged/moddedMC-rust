@@ -121,10 +121,16 @@ fn water(world: World<'_>, p: Pos) -> bool {
     )
 }
 fn wet(world: World<'_>, e: Entity<'_>) -> bool {
-    e.water_contact().map_or_else(
-        || e.view().is_some_and(|v| water(world, pos(v.position))),
-        |v| v.0,
-    )
+    in_water_or_bubble(e.water_contact(), || {
+        e.view().is_some_and(|v| water(world, pos(v.position)))
+    })
+}
+fn in_water_or_bubble(
+    contact: Option<(bool, bool, bool)>,
+    at_water: impl FnOnce() -> bool,
+) -> bool {
+    // The SDK's third bit is lava, not bubble columns.
+    contact.is_some_and(|(water, _, _)| water) || at_water()
 }
 fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter()
@@ -302,6 +308,10 @@ fn attack_hit(world: World<'_>, e: Entity<'_>, animation: Animation, target: i32
     ) else {
         return;
     };
+    let damage = mobs::require_lifecycle()
+        .ok()
+        .and_then(|m| m.attribute_base(e, "minecraft:attack_damage"))
+        .unwrap_or(3.) as f32;
     if animation == Animation::Stab {
         let yaw = f64::from(v.yaw).to_radians();
         e.change(&abi::EntityChange {
@@ -330,7 +340,7 @@ fn attack_hit(world: World<'_>, e: Entity<'_>, animation: Animation, target: i32
                 });
             }
         });
-        ai.attack(world, e, target, 3.);
+        ai.attack(world, e, target, damage);
     } else if animation == Animation::Slash {
         let Some(Some(body)) = es.with_entity(world, target, |other| other.body()) else {
             return;
@@ -355,7 +365,7 @@ fn attack_hit(world: World<'_>, e: Entity<'_>, animation: Animation, target: i32
                         .is_some_and(|vehicle| other.vehicle() == Some(vehicle))
             }) == Some(true)
             {
-                ai.attack(world, e, id, 1.5);
+                ai.attack(world, e, id, damage * 0.5);
             }
         }
     }
@@ -494,11 +504,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     let in_water = wet(world, e);
     let eligible = match key {
         WATER => !in_water && v.on_ground,
-        SWIM => {
-            (in_water || e.water_contact().is_some_and(|v| v.2))
-                && enemy.is_none()
-                && m.passengers(e).is_empty()
-        }
+        SWIM => in_water && enemy.is_none() && m.passengers(e).is_empty(),
         _ => false,
     };
     match phase {
@@ -620,6 +626,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn bubble_columns_count_as_water_for_land_flopping() {
+        assert!(in_water_or_bubble(Some((true, false, false)), || false));
+        assert!(in_water_or_bubble(Some((false, false, false)), || true));
+        assert!(!in_water_or_bubble(Some((false, false, true)), || false));
+    }
     #[test]
     fn charge_forces_stab_and_preserves_animation() {
         let mut s = State::default();

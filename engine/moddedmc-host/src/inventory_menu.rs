@@ -848,6 +848,7 @@ mod registration_tests {
             content_hooks: crate::content::Hooks::default(),
             mobs: Vec::new(),
             mob_ai: std::collections::BTreeMap::default(),
+            target_veto: None,
             saved_keys: Vec::new(),
             player_death: None,
             player_damage: None,

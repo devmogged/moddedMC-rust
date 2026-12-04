@@ -196,6 +196,13 @@ fn holder_motion(motion: [f64; 3], offset: [f64; 3]) -> [f64; 3] {
     }
     motion
 }
+fn spectre_leash_motion(motion: [f64; 3], offset: [f64; 3], holder_riding: bool) -> [f64; 3] {
+    if holder_riding {
+        motion
+    } else {
+        elastic(motion, offset, 30.)
+    }
+}
 fn orient(mob: Entity<'_>, motion: [f64; 3]) {
     let yaw = -motion[0].atan2(motion[2]).to_degrees() as f32;
     mob.change(&abi::EntityChange {
@@ -291,7 +298,7 @@ fn carry(world: World<'_>, mob: Entity<'_>, s: &mut State, motion: &mut [f64; 3]
             if e.flags() & abi::ENTITY_ALIVE == 0 {
                 return Some(false);
             }
-            *motion = elastic(*motion, delta(at, v.position), 30.);
+            *motion = spectre_leash_motion(*motion, delta(at, v.position), e.vehicle().is_some());
             e.reset_fall_distance();
             e.change(&abi::EntityChange {
                 mask: abi::SET_MOTION,
@@ -547,6 +554,14 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn riding_leash_holder_does_not_pull_spectre() {
+        assert_eq!(spectre_leash_motion([0.; 3], [31., 0., 0.], true), [0.; 3]);
+        assert_eq!(
+            spectre_leash_motion([0.; 3], [31., 0., 0.], false),
+            [0.4, 0., 0.]
+        );
+    }
     #[test]
     fn forward_flight_uses_source_directions_and_heights() {
         assert_eq!(cardinal(2), [0, -1]);

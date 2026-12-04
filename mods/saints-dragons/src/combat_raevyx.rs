@@ -2121,7 +2121,7 @@ fn tick_attack(
                         return;
                     }
                 }
-                if age % 3 == 0 {
+                if beam_visual_due(age) {
                     crate::vfx::beam(world, mob, from, impact);
                 }
             }
@@ -3235,6 +3235,12 @@ fn beam_origin_uses_released_head_rotation_and_model_offsets() {
     assert!(distance(beam_fallback(turned), expected) < 1e-9);
 }
 
+// The first beam path is established on entry into ACTIVE. Renew the
+// three-tick display lease from that frame rather than the global age modulo.
+fn beam_visual_due(age: i32) -> bool {
+    age >= 20 && ((age - 20) as u32).is_multiple_of(3)
+}
+
 fn rider_beam(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &State) {
     let Some(entities) = ENTITIES.get() else {
         return;
@@ -3263,7 +3269,7 @@ fn rider_beam(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &State
             );
         });
     }
-    if state.age % 3 == 0 {
+    if beam_visual_due(state.age) {
         crate::vfx::beam(world, mob, from, to);
     }
 }
@@ -4667,6 +4673,17 @@ mod tests {
         assert!(!s.drain_beam(0.002));
         assert!(s.depleted);
         assert!((s.energy - 0.009).abs() < 1e-6);
+    }
+
+    #[test]
+    fn beam_visual_starts_on_active_entry_and_renews_its_lease() {
+        assert!(!(0..20).any(beam_visual_due));
+        assert_eq!(
+            (20..30)
+                .filter(|age| beam_visual_due(*age))
+                .collect::<Vec<_>>(),
+            vec![20, 23, 26, 29]
+        );
     }
 
     #[test]

@@ -1,0 +1,30 @@
+# Real Alex's Mobs 1.22.9 assets and Rust port; the native bite timeline
+# has 7, 5 and 3 tick keyframes within the 20 tick presentation pose.
+seed 1511
+area -8 145 -8 8 158 8
+properties gamemode=creative
+start
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":15}
+# Use the same persisted native mob kind as a loaded/spawned custom rabbit,
+# with a stable UUID for client-side observation.
+cmd summon minecraft:rabbit 0.5 150 0.5 {PersistenceRequired:1b,UUID:[I;0,0,0,1512],data:{moddedmc:{mob:"alexsmobs:rattlesnake"}}}
+client-step 10 wait_ticks {"ticks":10}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000005e8","expected":{"renderer":"alexsmobs:rattlesnake","custom":true,"texture":"alexsmobs:textures/entity/rattlesnake.png","visible":true,"layers":[],"hidden_parts":["tongue"]}}
+client screenshot {"name":"rattlesnake-idle","hide_hud":true}
+cmd summon minecraft:rabbit 1.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,1513]}
+client-step 5 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005e8","expected":{"pose":"bite","animation":"bite","duration_ticks":15,"keyframe_index":0},"ranges":{"elapsed_ticks":[0,6.999],"animation_progress":[0,0.4667]}}
+client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005e8","expected":{"pose":"bite","keyframe_index":1},"ranges":{"elapsed_ticks":[7,11.999],"animation_progress":[0.4666,0.8]}}
+client-step 4 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005e8","expected":{"pose":"bite","keyframe_index":2},"ranges":{"elapsed_ticks":[12,14.999],"animation_progress":[0.8,1]}}
+client-step 3 entity_presentation {"entity":"00000000-0000-0000-0000-0000000005e8","expected":{"pose":"bite","keyframe_index":-1,"animation_progress":1,"keyframe_progress":null},"ranges":{"elapsed_ticks":[15,20]}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000005e9","expected":{"renderer":"net.minecraft.client.renderer.entity.RabbitRenderer","custom":false,"animation":null,"visible":true}}
+client screenshot {"name":"rattlesnake-and-carrier","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop
