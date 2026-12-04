@@ -260,7 +260,7 @@ fn wearable_decoration(path: &str) -> bool {
     )
 }
 
-fn decoration_slot(path: &str) -> Option<&'static str> {
+pub(crate) fn decoration_slot(path: &str) -> Option<&'static str> {
     if !catalog::DECORATIONS.contains(&path) && !wearable_decoration(path) {
         return None;
     }

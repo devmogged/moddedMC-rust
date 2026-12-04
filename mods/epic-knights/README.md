@@ -96,8 +96,9 @@ coordinator owns packaging and live scenario execution.
   weight-dependent use duration, separate overflow damage and custom wear
   remain pending.
   Dyeable armor retains its release default color component. Standalone
-  decorations have their original IDs and one-item stack limits, with standard
-  crafting recipes imported when available. Decoration rendering is pending.
+  decorations have their original IDs, one-item stack limits and blue italic
+  attachment-slot hints (ArmorDecorationItem.java:99-104; en_us.json:425-426),
+  with standard crafting recipes imported when available. Decoration rendering is pending.
   Two-handed weapon penalties update the saved attribute component on player
   inventory weapon stacks when offhand occupancy changes. Guarded slot edits
   preserve unrelated stack components and reject a concurrent offhand swap.
