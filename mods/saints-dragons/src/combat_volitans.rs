@@ -1624,6 +1624,20 @@ fn burrow_pursuit_exit(
     }
 }
 
+fn burrow_exit_burst(reached: bool, aborted: bool, timed_out: bool) -> Option<bool> {
+    if aborted {
+        Some(false)
+    } else if reached || timed_out {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+fn burrow_exit_motion(velocity: [f64; 3]) -> [f64; 3] {
+    [velocity[0] * 0.35, velocity[1].max(1.0), velocity[2] * 0.35]
+}
+
 /// AI melee ranges and the ground/water/air pacing from the respective Java behaviours.
 fn melee_choice(m: Medium, gap: f64, prey: bool, retreat: bool, roll: u64) -> Option<Attack> {
     if gap > if m == Medium::Air { 6.0 } else { 6.2 } {
@@ -2592,8 +2606,8 @@ fn run_action(
                         burrow_movement_particles(world, mob, v.position, delta);
                     }
                 }
-                if reached || aborted || timed_out {
-                    a.exit = Some((tick_count(), (reached || timed_out) && !aborted));
+                if let Some(burst) = burrow_exit_burst(reached, aborted, timed_out) {
+                    a.exit = Some((tick_count(), burst));
                     if !a.rider
                         && let Some(ai) = MOB_AI.get()
                     {
@@ -2641,21 +2655,14 @@ fn run_action(
                         if t.is_attackable() != Some(true) {
                             return;
                         }
-                        hit(
-                            world,
-                            mob,
-                            t,
-                            crate::dragon_config::damage("volitans", "burrow", 30.0),
-                        );
+                        let damage = crate::dragon_config::damage("volitans", "burrow", 30.0);
+                        if t.hurt_by(mob.id(), "minecraft:mob_attack", damage)
+                            .is_none()
+                        {
+                            hit(world, mob, t, damage);
+                        }
                         if let Some(tv) = t.view() {
-                            motion(
-                                t,
-                                [
-                                    tv.motion[0] * 0.35,
-                                    tv.motion[1].max(1.0),
-                                    tv.motion[2] * 0.35,
-                                ],
-                            );
+                            motion(t, burrow_exit_motion(tv.motion));
                         }
                     });
                 }
@@ -5066,6 +5073,20 @@ mod tests {
         rider.clear_burrow_input();
         assert!(rider.primary.is_none() && rider.tertiary.is_none());
         assert!(!rider.ascend && !rider.descend && !rider.accelerate && !rider.key_pitch);
+    }
+
+    #[test]
+    fn burrow_emergence_cancels_damage_on_abort_and_preserves_upward_momentum() {
+        assert_eq!(burrow_exit_burst(false, false, false), None);
+        assert_eq!(burrow_exit_burst(true, false, false), Some(true));
+        assert_eq!(burrow_exit_burst(false, false, true), Some(true));
+        assert_eq!(burrow_exit_burst(true, true, true), Some(false));
+        assert_eq!(burrow_exit_burst(false, true, false), Some(false));
+        let motion = burrow_exit_motion([2.0, -0.5, -2.0]);
+        assert!((motion[0] - 0.7).abs() < 1e-9);
+        assert!((motion[2] + 0.7).abs() < 1e-9);
+        assert!((motion[1] - 1.0).abs() < 1e-9);
+        assert!((burrow_exit_motion([0.0, 2.0, 0.0])[1] - 2.0).abs() < 1e-9);
     }
 
     #[test]
