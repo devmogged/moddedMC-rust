@@ -94,6 +94,8 @@ impl Mod for Recruits {
             EntitiesExtension::MobGeometry,
             EntitiesExtension::Damage,
             EntitiesExtension::DamageAccepted,
+            EntitiesExtension::EntityEvents,
+            EntitiesExtension::DisplayName,
         ] {
             entities.require_extension(extension)?;
         }

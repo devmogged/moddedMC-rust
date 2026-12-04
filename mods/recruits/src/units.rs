@@ -551,6 +551,20 @@ fn is_villager_type(id: &str) -> bool {
     matches!(id, "villager" | "minecraft:villager")
 }
 
+// VillagerEvents.java:242–244 copies only a nonempty custom name.
+fn inherited_villager_name(
+    data: &[u8],
+    display_name: impl FnOnce() -> Option<String>,
+) -> Option<String> {
+    let fields: Nbt = fastnbt::from_bytes(data).ok()?;
+    fields.get("CustomName")?;
+    let name = display_name()?;
+    if name.is_empty() {
+        return None;
+    }
+    Some(serde_json::json!({ "text": name }).to_string())
+}
+
 fn is_adult_villager(data: &[u8]) -> bool {
     let Ok(fields) = fastnbt::from_bytes::<Nbt>(data) else {
         return false;
@@ -726,12 +740,15 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         );
         return BlockUseResult::Success;
     };
-    let location = entities
+    let (location, custom_name) = entities
         .with_entity(ctx.world, source_id, |mob| {
-            mob.view().map(|view| view.position)
+            (
+                mob.view().map(|view| view.position),
+                inherited_villager_name(&source, || mob.display_name()),
+            )
         })
-        .flatten()
-        .unwrap_or_else(|| at(ctx.position));
+        .unwrap_or_default();
+    let location = location.unwrap_or_else(|| at(ctx.position));
     let Some(new_id) = mobs.spawn(ctx.world, class.profile().id, location) else {
         notify(Some(player), "No space to create recruit");
         return BlockUseResult::Fail;
@@ -748,6 +765,9 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             write_state(mob, &state)
                 && sync_equipment_attributes(mob, &state)
                 && mobs.make_persistent(mob)
+                && custom_name
+                    .as_deref()
+                    .is_none_or(|name| mob.set_custom_name(name) == Some(true))
         })
         .unwrap_or(false);
     if !initialized {
@@ -1863,6 +1883,30 @@ mod tests {
         assert!(is_villager_type("minecraft:villager"));
         assert!(!is_villager_type("zombie_villager"));
         assert!(!is_villager_type("other:villager"));
+    }
+
+    #[test]
+    fn conversion_inherits_only_nonempty_custom_villager_names() {
+        let unnamed = fastnbt::to_bytes(&Nbt::new()).unwrap();
+        assert_eq!(
+            inherited_villager_name(&unnamed, || panic!("default name")),
+            None
+        );
+        let name = "Scout \"Alex\"";
+        let named = fastnbt::to_bytes(&Nbt::from([(
+            "CustomName".into(),
+            Value::String(name.into()),
+        )]))
+        .unwrap();
+        let json = inherited_villager_name(&named, || Some(name.into())).unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&json).unwrap(),
+            serde_json::json!({"text": name})
+        );
+        assert_eq!(
+            inherited_villager_name(&named, || Some(String::new())),
+            None
+        );
     }
 
     #[test]
