@@ -1418,13 +1418,37 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
         let Some(mount) = data.guns[slot].slot else {
             continue;
         };
+        // shortcut: stock look stands in for synchronized per-gun aim until
+        // companion cannon aim controls exist.
+        let live_look = api
+            .entities
+            .with_entity(world, owner, |rider| {
+                if rider.vehicle() != Some(entity.id()) || api.mobs.uuid(rider) != Some(owner_uuid)
+                {
+                    return None;
+                }
+                let seat = api.actors.passenger_seat(entity, owner)?;
+                let helm = seat == 0
+                    && Seats::decode(entity.data(SEAT_DATA).as_deref())
+                        .is_some_and(|seats| seats.is_driver(owner_uuid));
+                let gunner = seats::by_id(ship.kind, seat)
+                    .and_then(|seat| seat.gunner_slot(seats::gun_mask(&data)))
+                    == Some(mount);
+                if !helm && !gunner {
+                    return None;
+                }
+                let look = rider.view()?;
+                Some((f64::from(look.yaw), f64::from(look.pitch)))
+            })
+            .flatten();
+        let (yaw_offset, pitch) = charge.discharge_aim(f64::from(view.yaw), mount, live_look);
         let Some((pos, direction)) = ship::muzzle(
             ship.kind,
             usize::from(mount),
             view.position,
             f64::from(view.yaw),
-            charge.yaw_offset,
-            charge.pitch,
+            yaw_offset,
+            pitch,
         ) else {
             continue;
         };

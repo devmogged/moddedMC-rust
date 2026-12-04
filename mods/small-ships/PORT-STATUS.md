@@ -33,8 +33,11 @@ require the durable transfer journal and block-entity coordination.
   and independent 75-tick reload after discharge. Legacy shared deadlines
   migrate to every previously installed slot. Pending rounds and deadlines
   persist; a missing shooter or failed spawn retains the charge for retry
-  without another inventory debit. The stock aim is captured when ignited
-  and applied relative to the hull at discharge (no companion aim packets).
+  without another inventory debit. `ShipCannon.java:68-79` and
+  `Cannon.java:133-148` refresh orientation before discharge; the port uses
+  the current stock look of the still-authorized shooter for the committed
+  mount, falling back to the ignition aim if unavailable. Exact shared and
+  per-gun aim packets remain outstanding; CI and live verification are pending.
   Solid, chained and grape ammunition fire from the release's mount and
   barrel geometry. Swept living impacts use the release's damage
   (37.5, 25, 15 per pellet respectively), speeds (2.6, 1.95, 1.56),

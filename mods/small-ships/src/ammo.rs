@@ -211,6 +211,22 @@ impl Charge {
         }
         bytes
     }
+
+    // ShipCannon.java:68-79; Cannon.java:133-148: orientation is refreshed
+    // before the fuse fires. Keep the committed side and saved fallback.
+    pub(crate) fn discharge_aim(
+        &self,
+        hull_yaw: f64,
+        mount: u8,
+        look: Option<(f64, f64)>,
+    ) -> (f64, f64) {
+        match look {
+            Some((yaw, pitch)) if yaw.is_finite() && pitch.is_finite() => {
+                station_aim(hull_yaw, yaw, pitch, mount.is_multiple_of(2))
+            }
+            _ => (self.yaw_offset, self.pitch),
+        }
+    }
 }
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
@@ -439,6 +455,28 @@ pub(crate) fn firing_slots(right: bool, manned: u16, station: Option<u8>, driver
 mod tests {
     use super::*;
     use rand::{SeedableRng, rngs::StdRng};
+
+    #[test]
+    fn fuse_uses_current_aim_without_switching_the_committed_mount() {
+        let charge = Charge {
+            ammo: Ammo::Ball.code(),
+            owner: [1, 2, 3, 4],
+            due: 110,
+            yaw_offset: 2.,
+            pitch: -3.,
+        };
+        let (yaw, pitch) = charge.discharge_aim(0., 0, Some((98., -20.)));
+        assert!((yaw - 8.).abs() < 1e-9);
+        assert!((pitch + 20.).abs() < 1e-9);
+        let (yaw, pitch) = charge.discharge_aim(0., 0, Some((-85., -45.)));
+        assert!((yaw + 10.).abs() < 1e-9);
+        assert!((pitch + 30.).abs() < 1e-9);
+        for look in [None, Some((f64::NAN, 0.))] {
+            let (yaw, pitch) = charge.discharge_aim(0., 0, look);
+            assert!((yaw - 2.).abs() < 1e-9);
+            assert!((pitch + 3.).abs() < 1e-9);
+        }
+    }
 
     #[test]
     fn gunner_fires_own_mount_and_driver_skips_manned_guns() {
