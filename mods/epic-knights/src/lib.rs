@@ -232,35 +232,42 @@ fn weapon_components(
 fn weapon_lore(profile: catalog::Weapon, tier: catalog::Tier) -> Value {
     let mut lines = Vec::new();
     // Combat properties that still need host support are explicitly informational.
-    let mut line = |value: String| lines.push(map([("text", text(value))]));
+    // MedievalWeaponItem.java:129-152 (10.18): silver is green; the
+    // remaining traits are blue and special abilities precede piercing.
+    let mut line = |value: String, color: &str| {
+        lines.push(map([("text", text(value)), ("color", text(color))]));
+    };
     if tier.id == "silver" {
-        line(format!(
-            "Release undead bonus: {}",
-            profile.silver_damage(tier)
-        ));
-    }
-    if profile.armor_piercing > 0 {
-        line(format!(
-            "Release armor piercing: {}%",
-            profile.armor_piercing
-        ));
+        line(
+            format!("Release undead bonus: {}", profile.silver_damage(tier)),
+            "green",
+        );
     }
     if profile.flamebladed {
-        line("Release laceration".into());
+        line("Release laceration".into(), "blue");
     }
     if profile.halberd {
-        line("Release mounted-target dismount".into());
+        line("Release mounted-target dismount".into(), "blue");
+    }
+    if profile.armor_piercing > 0 {
+        line(
+            format!("Release armor piercing: {}%", profile.armor_piercing),
+            "blue",
+        );
     }
     if profile.reach > 0.0 {
-        line(format!("Bonus attack reach: {}", profile.reach));
+        line(format!("Bonus attack reach: {}", profile.reach), "blue");
     }
     if profile.two_handed > 0 {
-        line(format!("Two-handed level {}", profile.two_handed));
+        line(format!("Two-handed level {}", profile.two_handed), "blue");
     }
     if profile.block_limit > 0.0 {
-        line(format!("Release block limit: {}", profile.block_limit));
+        line(
+            format!("Release block limit: {}", profile.block_limit),
+            "blue",
+        );
     }
-    line(format!("Weight: {} kg", profile.weight));
+    line(format!("Weight: {} kg", profile.weight), "blue");
     Value::List(lines)
 }
 
