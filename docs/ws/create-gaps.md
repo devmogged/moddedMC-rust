@@ -535,7 +535,11 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `A90CDA1D6972C6E3BF36657B6711A184A3724D1627E1838833E75C485FE4375B`;
   the baseline failed all four sound assertions while its storage assertions
   passed. No replay during stable satisfaction or restart; actual audio
-  perception remains a client check.
+  perception remains a client check. The dedicated
+  `tests/client/create-logistics-factory-confirmation.txt` checks both
+  client playback counts at satisfaction, steady state, restart and
+  replenishment; execution and screenshot review remain pending. Pitch
+  and volume are not measured by the client playback-count assertion.
   The editor now exposes the released promise expiration range (never, 30 seconds,
   1–30 minutes) and force-clearing of exact-filter network and local promises.
   Fresh/restart `create-logistics-factory-promises.txt` passed on SHA-256
