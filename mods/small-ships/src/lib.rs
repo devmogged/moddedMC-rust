@@ -1524,6 +1524,14 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                     },
                 );
                 if let Some(ProjectileContact::Miss(position)) = result {
+                    cannon_shoot_particles(
+                        shot.age,
+                        position,
+                        |particle, at, spread, speed, count| {
+                            api.effects
+                                .particles(world, particle, at, spread, speed, count);
+                        },
+                    );
                     if let Some(before) = &before {
                         cannon_tail_particles(
                             shot.age,
@@ -1644,6 +1652,22 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
             SHOTS.lock().unwrap().insert(id, shot);
         }
     }
+}
+
+// AbstractCannonBall.java:199-206,333-360: the first live movement of a
+// ship-fired round emits a burst before the delayed muzzle trail begins.
+fn cannon_shoot_particles(
+    age: u16,
+    position: [f64; 3],
+    mut emit: impl FnMut(&str, [f64; 3], [f64; 3], f32, u32),
+) {
+    if age != 0 {
+        return;
+    }
+    // Batches approximate the release's correlated offsets and velocities.
+    emit("minecraft:poof", position, [0.6; 3], 0.03, 100);
+    emit("minecraft:large_smoke", position, [0.3; 3], 0.03, 50);
+    emit("minecraft:flame", position, [0.3; 3], 0., 50);
 }
 
 // AbstractCannonBall.java:44,54,180-196,363-411: ship-fired rounds skip
@@ -1906,6 +1930,30 @@ mod content_tests {
         assert!(!first_water_entry(&mut entered, false));
         assert!(!first_water_entry(&mut entered, true));
         assert!(entered);
+    }
+
+    #[test]
+    fn cannon_shoot_burst_occurs_only_on_first_live_move() {
+        let position = [3., 4., 5.];
+        for age in [0, 1, 2, u16::MAX] {
+            let mut emitted = Vec::new();
+            cannon_shoot_particles(age, position, |particle, at, _, _, count| {
+                assert_eq!(at, position);
+                emitted.push((particle.to_owned(), count));
+            });
+            if age == 0 {
+                assert_eq!(
+                    emitted,
+                    vec![
+                        ("minecraft:poof".to_owned(), 100),
+                        ("minecraft:large_smoke".to_owned(), 50),
+                        ("minecraft:flame".to_owned(), 50),
+                    ]
+                );
+            } else {
+                assert!(emitted.is_empty());
+            }
+        }
     }
 
     #[test]
