@@ -621,7 +621,7 @@ fn deliver(world: World<'_>, pos: Pos, job: Job) -> bool {
                 kind,
                 job.owner.unwrap_or_else(crate::new_actor_uuid),
                 0.0,
-                runtime.config,
+                crate::config::get(),
             ) else {
                 return false;
             };

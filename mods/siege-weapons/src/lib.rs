@@ -31,6 +31,7 @@ use moddedmc_api::{
     },
     inventory_menu::{self, Managed, MenuKind},
     items::{self, Item, Items},
+    lifecycle::{self, Lifecycle},
     mobs::{self, Mobs, MobsExtension},
     native_entity::{self, ActorKind, Actors, Event, Phase, Spawn, Transactions},
     saved_data::{self, Key, SavedData},
@@ -77,12 +78,12 @@ struct Apis {
     stacks: ItemStacks,
     cart_menus: Managed,
     table_transactions: moddedmc_api::player_transactions::Transactions,
+    lifecycle: Lifecycle,
 }
 
 #[derive(Clone, Copy)]
 struct Runtime {
     apis: Apis,
-    config: config::Config,
     actor_kind: ActorKind,
     machine_index: Key,
     cart_inventory_key: Key,
@@ -177,12 +178,15 @@ impl Mod for SiegeWeapons {
             stacks: stacks::require()?,
             cart_menus: inventory_menu::require_managed()?,
             table_transactions: moddedmc_api::player_transactions::require()?,
+            lifecycle: lifecycle::require()?.require_config_reload()?,
         });
         Ok(())
     }
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let apis = *APIS.get().ok_or(RegistrationError::InvalidDefinition)?;
+        let _ = config::get();
+        apis.lifecycle.on_config_reload(registry, config::reload)?;
         let actor_kind = apis.actors.register(registry, on_actor)?;
         apis.actors
             .on_damage(registry, vehicle_interactions::damage_vehicle)?;
@@ -309,7 +313,6 @@ impl Mod for SiegeWeapons {
         apis.interaction.on_item_use(registry, use_siege_item)?;
         let _ = RUNTIME.set(Runtime {
             apis,
-            config: config::Config::load(),
             actor_kind,
             machine_index,
             cart_inventory_key,
@@ -406,7 +409,7 @@ fn on_actor(event: Event<'_>) -> bool {
                         {
                             machine = record.machine.clone();
                         }
-                        machine.apply_health_config(runtime.config);
+                        machine.apply_health_config(config::get());
                         machine.restore_level_catapult();
                         vehicle_interactions::configure_machine_seat(event.actor, &machine);
                         if let Some(name) = &machine.custom_name {
@@ -445,6 +448,7 @@ fn on_actor(event: Event<'_>) -> bool {
                         machine = cached.expect("checked cached record").machine;
                     }
                     let previous_revision = machine.revision;
+                    machine.apply_health_config(config::get());
                     machine.restore_level_catapult();
                     if machine.health <= 0.0 {
                         event.actor.entity.discard();
@@ -675,7 +679,7 @@ fn on_actor(event: Event<'_>) -> bool {
                         return true;
                     }
                     if event.phase == Phase::Loaded {
-                        if projectile.on_actor_loaded(runtime.config)
+                        if projectile.on_actor_loaded(config::get())
                             && let Some(data) =
                                 encode_actor(&ActorData::Projectile(projectile.clone()))
                         {
@@ -869,8 +873,7 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
     };
     let actor_data = if let Some(kind) = placement.0 {
         // Both release placement items deploy a drawn weapon rotated 90 degrees.
-        Machine::new_configured(kind, owner, view.yaw + 90.0, runtime.config)
-            .map(ActorData::Machine)
+        Machine::new_configured(kind, owner, view.yaw + 90.0, config::get()).map(ActorData::Machine)
     } else {
         placement
             .1
@@ -2205,7 +2208,7 @@ fn segment_aabb_hit(
 }
 
 fn spawn_projectile(runtime: Runtime, world: World<'_>, shot: Shot, parent: [u8; 16]) -> bool {
-    let Some(mut projectile) = Projectile::new_configured(shot, runtime.config) else {
+    let Some(mut projectile) = Projectile::new_configured(shot, config::get()) else {
         return false;
     };
     projectile.source_machine = Some(parent);
