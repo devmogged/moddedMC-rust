@@ -75,6 +75,10 @@ components (such as renamed emeralds), following
 components. Component-constrained costs currently require exact saved component
 matches rather than the full Java predicate.
 
+The Converter selects the last matching golden-apple and weakness resources
+in input slot order and consumes one of each atomically
+(`ConverterTileentity.java:122-143`).
+
 ## Server configuration
 
 Optional `config/easy-villagers/easy-villagers.json` is loaded at registration
