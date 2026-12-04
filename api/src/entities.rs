@@ -36,6 +36,55 @@ impl StuckMovement {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct DimensionTravel(&'static abi::DimensionTravelV1);
+
+pub fn require_dimension_travel() -> Result<DimensionTravel, InterfaceUnavailable> {
+    // SAFETY: require the whole published table.
+    unsafe { crate::require_interface(abi::DIMENSION_TRAVEL, 1) }.map(DimensionTravel)
+}
+
+impl DimensionTravel {
+    /// Submit a transfer to an exact loaded dimension. Accepted requests report
+    /// success or failure asynchronously, without retaining the borrowed entity.
+    pub fn teleport<F: FnOnce(bool) + Send + 'static>(
+        self,
+        entity: Entity<'_>,
+        dimension: &str,
+        position: [f64; 3],
+        yaw: f32,
+        pitch: f32,
+        complete: F,
+    ) -> bool {
+        unsafe extern "C" fn done<F: FnOnce(bool) + Send + 'static>(
+            ctx: *mut c_void,
+            result: bool,
+        ) {
+            // SAFETY: the host returns the accepted context exactly once.
+            let complete = unsafe { Box::from_raw(ctx.cast::<F>()) };
+            guard("dimension teleport completion", (), || complete(result));
+        }
+        let ctx = Box::into_raw(Box::new(complete));
+        // SAFETY: the entity and dimension are borrowed for the submission only.
+        let accepted = unsafe {
+            (self.0.teleport)(
+                entity.raw(),
+                crate::s(dimension),
+                abi::Vec3(position),
+                yaw,
+                pitch,
+                ctx.cast(),
+                done::<F>,
+            )
+        };
+        if !accepted {
+            // SAFETY: a rejected request never calls the completion.
+            drop(unsafe { Box::from_raw(ctx) });
+        }
+        accepted
+    }
+}
+
 /// Entity functions added after the first ABI 1 release. Require the ones a mod uses in
 /// `Mod::start`, so an older server skips the mod instead of running it without them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
