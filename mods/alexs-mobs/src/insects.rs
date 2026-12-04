@@ -270,6 +270,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_mob_sounds()?;
     mobs::require()?.require_extension(MobsExtension::AgeAndBreeding)?;
     mobs::require()?.require_extension(MobsExtension::ConversionSpawn)?;
+    mobs::require_health()?.require_attributes()?;
     mobs::require_loot()?.require_select_default()?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::MobUse)?;
@@ -391,6 +392,7 @@ pub(super) fn fly_tick(world: World<'_>, mob: Entity<'_>) {
                             );
                         }
                     }
+                    super::warped_mosco::apply_mosquito_scale(mosquito, 0.2);
                 }
             });
         }
