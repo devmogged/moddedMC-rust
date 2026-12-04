@@ -112,6 +112,10 @@ fn worker(m: mobs::Mobs, e: Entity<'_>) -> bool {
 fn alive(e: Entity<'_>) -> bool {
     e.flags() & entities::ENTITY_ALIVE != 0
 }
+fn slash_damage(distance: f64, own_width: f64, target_width: f64, attack: f64) -> Option<f32> {
+    // EntityAnteater.java:328–339 uses both widths and normal mob attack damage.
+    (distance < own_width + target_width + 2.).then_some(attack as f32)
+}
 fn visible(mob: Entity<'_>, id: i32) -> bool {
     mob_ai::require_goal_control()
         .is_ok_and(|g| g.target_predicates(mob, id) & predicate::LINE_OF_SIGHT != 0)
@@ -249,11 +253,17 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         es.with_entity(world, id, |target| {
             let Some(t) = target.view() else { return };
             let width = target.body().map_or(0.6, |b| b.max[0] - b.min[0]);
+            let own_width = mob.body().map_or(1.3, |b| b.max[0] - b.min[0]);
             if !ant(m, target)
                 && alive(target)
-                && items::distance(v.position, t.position) < 3.3 + width
+                && let Some(damage) = slash_damage(
+                    items::distance(v.position, t.position),
+                    own_width,
+                    width,
+                    mob.attribute_value("minecraft:attack_damage").unwrap_or(6.),
+                )
             {
-                ai.attack(world, mob, id, 6.);
+                ai.attack(world, mob, id, damage);
                 let p = 0.5
                     * (1.
                         - target
@@ -691,6 +701,14 @@ mod tests {
         assert_eq!(s.progress, 5);
         assert!(s.tongue_out(30) > 0.9);
         assert_eq!(s.tongue_out(10), 0.);
+    }
+    #[test]
+    fn slash_respects_current_widths_and_effective_attack_damage() {
+        let damage = slash_damage(3.5, 1.3, 0.6, 9.5).unwrap();
+        assert!((damage - 9.5).abs() < f32::EPSILON);
+        assert!(slash_damage(3.5, 0.65, 0.6, 9.5).is_none());
+        assert!(slash_damage(4., 1., 1., 6.).is_none());
+        assert!(slash_damage(3.99, 1., 1., 6.).is_some());
     }
     #[test]
     fn standing_expires_after_source_limit_and_peter_names_match() {
