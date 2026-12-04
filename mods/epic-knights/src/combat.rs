@@ -87,6 +87,11 @@ fn stack_marker(stack: &StackNbt, key: &str) -> Option<i32> {
     }
 }
 
+// LanceItem.java:312-319 (10.18): only the integer 1 means raised.
+fn lance_raised(stack: &StackNbt) -> Option<bool> {
+    stack_marker(stack, RAISED).map(|marker| marker == 1)
+}
+
 // MedievalWeaponItem.java:162-165 reads the attack damage from the held stack.
 fn stack_attack_damage(stack: &StackNbt) -> Option<f32> {
     use fastnbt::Value;
@@ -228,10 +233,10 @@ fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
     else {
         return UseResult::Pass;
     };
-    let Some(raised) = stack_marker(&stack, RAISED) else {
+    let Some(raised) = lance_raised(&stack) else {
         return UseResult::Pass;
     };
-    if set_raised(stack, raised == 0).is_some_and(|bytes| ctx.stack.write(&bytes)) {
+    if set_raised(stack, !raised).is_some_and(|bytes| ctx.stack.write(&bytes)) {
         UseResult::Success
     } else {
         UseResult::Pass
@@ -257,7 +262,7 @@ pub fn sync_lance(world: World<'_>, player: Entity<'_>) {
 fn raised_lance_replacement(before: &[u8], item: &str) -> Option<Vec<u8>> {
     let stack = fastnbt::from_bytes::<StackNbt>(before).ok()?;
     if !matches!(stack.get("id"), Some(fastnbt::Value::String(id)) if id == item)
-        || stack_marker(&stack, RAISED) != Some(0)
+        || lance_raised(&stack) != Some(false)
     {
         return None;
     }
@@ -574,7 +579,7 @@ fn before_hit(
     // A stock client's direct mounted strike stands in for the release's
     // client collision packet. An immediate strike is the dismount attempt.
     if weapon.id == "chivalrylance" {
-        if held.as_ref().and_then(|s| stack_marker(s, RAISED)) != Some(0)
+        if held.as_ref().and_then(lance_raised) != Some(false)
             || !attacker.player_item_ready(item, 0)
         {
             return 0.0;
@@ -1064,6 +1069,30 @@ mod tests {
         assert!(raised_lance_replacement(&after, item).is_none());
         assert!(raised_lance_replacement(&before, "minecraft:stick").is_none());
         assert!(raised_lance_replacement(&[], item).is_none());
+    }
+
+    #[test]
+    fn only_one_is_a_raised_lance_marker() {
+        let item = "magistuarmory:iron_chivalrylance";
+        for marker in [-1i32, 0, 1, 2] {
+            let before = fastnbt::to_bytes(&fastnbt::nbt!({
+                "id": item,
+                "count": 1i32,
+                "components": {
+                    "minecraft:custom_data": { "magistuarmory:lance_raised": marker }
+                }
+            }))
+            .unwrap();
+            let stack: StackNbt = fastnbt::from_bytes(&before).unwrap();
+            assert_eq!(lance_raised(&stack), Some(marker == 1));
+            let replacement = raised_lance_replacement(&before, item);
+            if marker == 1 {
+                assert!(replacement.is_none());
+            } else {
+                let after: StackNbt = fastnbt::from_bytes(&replacement.unwrap()).unwrap();
+                assert_eq!(lance_raised(&after), Some(true));
+            }
+        }
     }
 
     #[test]
