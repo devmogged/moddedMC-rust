@@ -958,12 +958,15 @@ restart. Four inspected frames show the wire before and after movement,
 but the mounted connector and wire geometry is absent and settled
 connectors remain dark or occluded. Actual moving geometry and attachment
 parity remain open.
-Held-spool preview uses targeted colored dust packets: select a connector
-with a filled spool, move and switch away/back, then finish or reject the
-link. Check the preview appears only to the holding player, follows the
-selected endpoint, shows festive colors and stops emitting when deselected.
-It is a particle approximation rather than the original interpolated mesh.
-Unloaded-end rendering remains pending.
+  [Held-spool preview](../tests/client/createaddition-held-wire.txt) uses
+  viewer-only textured meshes rather than dust. The client scenario passes
+  58/58 steps including actual festive spool selection, deselection,
+  reselection, linking, refund and world restart; all five screenshots were
+  inspected. The two-player server fixture verifies private delivery, clearing
+  and saved selected-spool metadata after restart. Graphical selected-spool
+  persistence is blocked by #1517 (client harness disables player saves).
+  Exact frame interpolation, lighting, other wire variants and unloaded-end
+  rendering remain open.
 
 **[review]** Cross-owner energy: link an Additions pull/push graph through a New Age
 copper wire to a separate Additions graph feeding a Tesla. Compare connector

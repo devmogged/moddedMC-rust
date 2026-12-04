@@ -1549,3 +1549,29 @@ on client startup during concurrent compilation; V3 used the retained
 working server after the build completed. Rebased root gate printed
 `check: passed` at `ddb1880db`. World placement and fluid flow are not
 implemented: the two 16-level blocks would bring the state budget to 410/400.
+
+Held-wire preview: the release's crossed 24-section strips and seven festive
+lights now use private textured mesh leases instead of dust particles. The
+server fixture `ws4-createaddition-wire-preview.txt` passes private delivery
+to the selected player (no observer packets), deselection/clear, no graph
+mutation, saved selection after restart, linking, refunds and removal.
+Log `run/ca-wire-private-v1/scenario.log`, base `cca3f2794`.
+Create SHA256 `69377232A9DDCCAEA66E1D5B39B92AAC274D3DD178C1028964716B422823CC90`,
+Additions `A871639B771E7BE6ABAB6C9C8C9304992092815639F826F4EB02FD4ED0AFCFC6`,
+server `28A1DC7870578152736A4FC83D737BBF4683A915AF0ED2159B5D2FBE6B59C964`.
+No additional states (378/400).
+
+Real-client `createaddition-held-wire.txt` v5 passes 58/58 steps on those
+same packages and server. Report `cache/ca-render-final/report-held-wire-v5.json`,
+run `2692b46d468234171bcab6c027b66d67/run-000001a23f47414e-443d911865884756a29949b3dd167049`.
+All five screenshots inspected: green preview and colored bulbs appear,
+disappear on deselection, return on reselection, and are replaced by a
+stationary festive link, which survives restart. Zero render diagnostics;
+dark connectors, floating attachment and floor holes remain #1472/#1370.
+V1 froze lease renewal between captures; V2 used live ticks and showed the
+preview, but the restart inventory was empty because the harness sets
+`save_player_data = false` (#1517). V3 was rejected by the scenario parser
+for explicit save-all; V4's disconnect log assertion failed. V5 validates
+linking before restart and world persistence afterward, while the headless
+fixture retains the selected-spool persistence requirement. Exact per-frame
+player interpolation and per-vertex lightmap are not provided by this lease.

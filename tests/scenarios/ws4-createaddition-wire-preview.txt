@@ -1,6 +1,5 @@
 # Preview selection must not create a real wire or consume the spool.
-# The bot cannot inspect particle pixels. Check actual held metadata, lifecycle
-# and graph separately; the geometry and viewer selection are unit-tested.
+# Check private mesh delivery, deselection, held metadata, graph and restart.
 mods target/mods/create.mmc target/mods/createaddition.mmc
 start
 cmd difficulty peaceful
@@ -20,19 +19,32 @@ cmd clear tester
 cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with createaddition:festive_spool
 cmd item replace entity tester hotbar.1 with minecraft:stick
+botstart observer
+await 15 \[bot\] joined as observer
+cmd gamemode spectator observer
+cmd tp observer 1026.5 101 1023.5
+botselect tester
 bot hotbar 0
 wait 0.5
 bot use 1025 100 1025
 await-cmd 8 following entity data: 1025$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".x
 await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
 wait 2
+reject \[bot\] private mesh for observer
+expect \[bot\] private mesh for tester \([3-9][0-9]{3} bytes\)
 await-cmd 5 nodes=0 healthy=true && createaddition_wire 1025 100 1025
 await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/wire/festive"}}}]
 bot hotbar 1
 wait 2
+reject \[bot\] private mesh for observer
+expect \[bot\] private mesh for tester \(49 bytes\)
 await-cmd 5 following entity data: 1025$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".x
 bot hotbar 0
+await 5 \[bot\] private mesh for tester \([3-9][0-9]{3} bytes\)
 cmd save-all flush
+botselect observer
+bot quit
+botselect tester
 bot quit
 stop
 start
@@ -43,6 +55,7 @@ bot hotbar 0
 await-cmd 8 following entity data: 1025$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".x
 await-cmd 5 nodes=0 healthy=true && createaddition_wire 1025 100 1025
 wait 2
+expect \[bot\] private mesh for tester \([3-9][0-9]{3} bytes\)
 bot use 1028 100 1025
 await-cmd 8 nodes=1 healthy=true && createaddition_wire 1025 100 1025
 await-cmd 5 Found 1 matching && clear tester createaddition:spool 0
