@@ -22,7 +22,7 @@ cmd data merge block 1 152 0 {Token:42,Relative:[I;-1,0,1]}
 cmd data merge block 0 152 1 {Token:43,Relative:[I;1,0,-1]}
 client join
 client wait_resource_pack
-client camera {"pos":[4.5,152,4.5],"yaw":135,"pitch":15}
+client camera {"pos":[4.5,150,4.5],"yaw":135,"pitch":-8}
 client wait_chunks
 client screenshot {"name":"contraption-hook-stationary","hide_hud":true}
 client assert_model {"pos":[1,152,0],"expected":"minecraft:block/orange_wool"}
