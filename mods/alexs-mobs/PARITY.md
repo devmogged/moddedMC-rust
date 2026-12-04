@@ -355,4 +355,6 @@ Komodo dragon spit: the loaded-adult drop timer resets to 24000–35999 ticks on
 
 Flutter pollen attack: the 25-block range gates starting a shot, not releasing it after the five-tick charge (EntityFlutter.java:333–348,767–773). A retained valid target outside that range can still be shot; a missing target produces no projectile. Regression coverage checks the charge completing after the start condition becomes false. Native target retention, selector timing, projectile trajectory and live verification remain approximate or pending.
 
+Bald eagle: carrying a passenger while in water or a bubble column adds the release's 0.1 upward velocity each tick, preserving horizontal motion (EntityBaldEagle.java:569–571). Regression coverage checks the passenger and water conditions and the additive impulse. Native carrier fluid physics and callback ordering remain approximate; live verification is pending.
+
 Banana slug wandering: the priority-4 stroll checks whether the slug carries passengers rather than whether it rides another entity (EntityBananaSlug.java:161; AnimalAIWanderRanged.java:20–32; inherited RandomStrollGoal.canContinueToUse). Regression coverage checks ridden and unoccupied stroll admission. Native inactivity gating, land-position scoring and live verification remain approximate or pending.
