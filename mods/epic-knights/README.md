@@ -49,6 +49,8 @@ coordinator owns packaging and live scenario execution.
   iron carrier sound (ArmorTypes.java:88; ModItems.java:97-100).
   Their stock-client display names match the release, including Shabby Boots
   (en_us.json:380-383). Stock carrier armor visuals are retained.
+  Jousting armor also uses its release display names, including Frog-Mouth
+  Helm and Jousting Armor (en_us.json:340-343).
   All 70 humanoid armor pieces use the release defaults, including the
   singular gambeson repair tag. The release jar supplies only the plural
   tag, so gambeson has no default repair ingredient unless a datapack
