@@ -1652,7 +1652,15 @@ impl Machine {
         let prior_crop = self.crop_age;
         if !matches!(self.kind, Kind::Incubator | Kind::Converter) {
             for villager in self.villagers.iter_mut().flatten() {
-                changed |= advance_age(villager, elapsed as i32);
+                if self.kind == Kind::IronFarm {
+                    // IronFarmTileentity.tick calls advanceAge on every occupied tick,
+                    // including after the resident reaches adulthood.
+                    if let Some(previous) = age(villager) {
+                        changed |= set_age(villager, previous.saturating_add(elapsed as i32));
+                    }
+                } else {
+                    changed |= advance_age(villager, elapsed as i32);
+                }
             }
         }
         match self.kind {
@@ -3466,6 +3474,18 @@ mod tests {
         assert_eq!(iron.progress, 100);
         assert_eq!(stack_count(iron.output[0].as_deref().unwrap()), Some(4));
         assert!(!iron.iron_resident_requested(true));
+    }
+
+    #[test]
+    fn iron_farm_preserves_age_after_crossing_adulthood_and_reload() {
+        let mut iron = saved(Kind::IronFarm);
+        assert!(set_age(iron.villagers[0].as_mut().unwrap(), -5));
+        assert!(iron.tick(POS, 100, None, &TestHarvest, |_| false));
+        assert_eq!(age(iron.villagers[0].as_deref().unwrap()), Some(15));
+        let mut iron = Machine::read(Kind::IronFarm, &iron.write(POS).unwrap()).unwrap();
+        assert!(iron.tick(POS, 120, None, &TestHarvest, |_| false));
+        let resident = capsule::decode_item(&iron.extract(true).unwrap()).unwrap();
+        assert_eq!(age(&resident), Some(35));
     }
 
     #[test]
