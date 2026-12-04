@@ -224,14 +224,10 @@ pub fn fire(
         .lock()
         .unwrap_or_else(|err| err.into_inner())
         .extend(bullets);
-    host.effects.play_sound(
-        world,
-        origin,
-        "minecraft:entity.generic.explode",
-        7,
-        0.8,
-        1.5,
-    );
+    play_shot_sound(|sound, source, volume, pitch| {
+        host.effects
+            .play_sound(world, view.position, sound, source, volume, pitch);
+    });
     // A zero-count vanilla particle packet uses its offset as a velocity
     // vector (scaled by speed), rather than spawning a Gaussian cloud.
     for (position, velocity) in ballistics::muzzle_puffs(Vec3(origin), direction, &mut seed) {
@@ -239,6 +235,11 @@ pub fn fire(
             .particles(world, "minecraft:poof", position.0, velocity.0, 1.0, 0);
     }
     Some(())
+}
+
+fn play_shot_sound(play: impl FnOnce(&str, u8, f32, f32)) {
+    // GunItem.java:170: player sound at volume 3.5 and pitch 1.
+    play("minecraft:entity.generic.explode", 7, 3.5, 1.0);
 }
 
 pub(super) fn reload_sound(world: World<'_>, player: Entity<'_>, cue: crate::ReloadCue) {
@@ -661,6 +662,16 @@ fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shot_sound_uses_source_volume_and_pitch() {
+        play_shot_sound(|sound, source, volume, pitch| {
+            assert_eq!(sound, "minecraft:entity.generic.explode");
+            assert_eq!(source, 7);
+            assert!((volume - 3.5).abs() < f32::EPSILON);
+            assert!((pitch - 1.0).abs() < f32::EPSILON);
+        });
+    }
 
     #[test]
     fn flame_ignition_follows_damage_attempt_even_when_rejected() {
