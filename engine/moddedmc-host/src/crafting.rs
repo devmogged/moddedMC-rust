@@ -670,6 +670,34 @@ struct DiscoveryQuery<'a> {
     excluded_id_suffix: &'a str,
 }
 
+fn discovery_result(
+    input: &CraftingInventory,
+    provider: &dyn RecipeProvider,
+    id: &str,
+    serializer: &str,
+    output: &Item,
+) -> Option<Vec<u8>> {
+    // Re-evaluate the selected layout through the live matcher, including
+    // datapack exclusions and finishers; reject ambiguous identities.
+    let mut result = None;
+    let mut matches = 0;
+    for_each_matching_crafting_recipe(input, Some(provider), |candidate, assembled| {
+        let (other_id, other_serializer) = recipe_definition(candidate);
+        if other_id.as_deref() == Some(id) && other_serializer == serializer {
+            matches += 1;
+            let stack = assembled.to_item_stack();
+            if stack.item.id == output.id && !stack.is_empty() {
+                result = saved_stack(&stack);
+            }
+            if matches > 1 {
+                return false;
+            }
+        }
+        true
+    });
+    if matches == 1 { result } else { None }
+}
+
 fn discovery_fields(
     query: &DiscoveryQuery<'_>,
     provider: &dyn RecipeProvider,
@@ -736,29 +764,7 @@ fn discovery_fields(
                     .collect(),
             ),
         };
-        // Re-evaluate this exact layout through the live engine matcher. This
-        // enforces datapack exclusions and dynamic finishers, and detects
-        // ambiguous identities without trusting a separately parsed result.
-        let mut result = None;
-        let mut matches = 0;
-        for_each_matching_crafting_recipe(&input, Some(provider), |candidate, assembled| {
-            let (other_id, other_serializer) = recipe_definition(candidate);
-            if other_id.as_deref() == Some(id.as_str()) && other_serializer == serializer {
-                matches += 1;
-                let stack = assembled.to_item_stack();
-                if stack.item.id == query.output.id && !stack.is_empty() {
-                    result = saved_stack(&stack);
-                }
-                if matches > 1 {
-                    return false;
-                }
-            }
-            true
-        });
-        if matches != 1 {
-            continue;
-        }
-        let Some(result) = result else {
+        let Some(result) = discovery_result(&input, provider, &id, serializer, query.output) else {
             continue;
         };
         if provider.recipe_revision() != revision || manager.generation() != datapack_generation {
@@ -802,6 +808,7 @@ unsafe extern "C" fn discover_recipe(
     let Some(server) = (unsafe { world(raw) }).and_then(|world| world.server.upgrade()) else {
         return false;
     };
+    // SAFETY: the caller lends the strings and exactly count stack views for this call.
     let (output, tag, suffix, views) = unsafe {
         (
             output.bytes(),
@@ -840,10 +847,8 @@ unsafe extern "C" fn discover_recipe(
             continue;
         }
         // SAFETY: view was decoded above and its bytes remain live for this call.
-        decoded.push(DiscoveryCandidate {
-            bytes: unsafe { view.bytes() }.to_vec(),
-            stack,
-        });
+        let bytes = unsafe { view.bytes() }.to_vec();
+        decoded.push(DiscoveryCandidate { bytes, stack });
     }
     let query = DiscoveryQuery {
         output,
