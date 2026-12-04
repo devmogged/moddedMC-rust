@@ -141,28 +141,48 @@ pub fn register_villager_work(callback: Option<abi::VillagerWorkFn>) {
 }
 
 fn villager_work(villager: &dyn EntityBase, restocked: bool) {
-    let callbacks = VILLAGER_WORK.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let callbacks = VILLAGER_WORK
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
     let world = villager.get_entity().world.load_full();
     for callback in callbacks {
         // SAFETY: borrowed world and entity live through the synchronous callback.
-        unsafe { callback(Arc::as_ptr(&world).cast(), ptr::from_ref(&villager).cast(), restocked) };
+        unsafe {
+            callback(
+                Arc::as_ptr(&world).cast(),
+                ptr::from_ref(&villager).cast(),
+                restocked,
+            )
+        };
     }
 }
 
 unsafe extern "C" fn start_bed_sleep(raw: EntityRef, bed: abi::Pos) -> bool {
     // SAFETY: the entity is borrowed for this call.
-    unsafe { entity(raw) }.and_then(EntityBase::get_mob)
-        .is_some_and(|mob| mob.get_mob_entity().start_bed_sleep(crate::content::block_pos(bed)))
+    unsafe { entity(raw) }
+        .and_then(EntityBase::get_mob)
+        .is_some_and(|mob| {
+            mob.get_mob_entity()
+                .start_bed_sleep(crate::content::block_pos(bed))
+        })
 }
 
 unsafe extern "C" fn stop_bed_sleep(raw: EntityRef) -> bool {
     // SAFETY: the entity is borrowed for this call.
-    let Some(base) = (unsafe { entity(raw) }) else { return false };
-    let Some(mob) = base.get_mob() else { return false };
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let Some(mob) = base.get_mob() else {
+        return false;
+    };
     if !mob.get_mob_entity().is_bed_sleeping() {
         return false;
     }
-    if let Some(villager) = base.cast_any().downcast_ref::<pumpkin_core::entity::passive::villager::VillagerEntity>() {
+    if let Some(villager) = base
+        .cast_any()
+        .downcast_ref::<pumpkin_core::entity::passive::villager::VillagerEntity>()
+    {
         villager.wake_up();
         true
     } else {
@@ -172,7 +192,8 @@ unsafe extern "C" fn stop_bed_sleep(raw: EntityRef) -> bool {
 
 unsafe extern "C" fn mob_sleeping(raw: EntityRef) -> i32 {
     // SAFETY: the entity is borrowed for this call.
-    unsafe { entity(raw) }.and_then(EntityBase::get_mob)
+    unsafe { entity(raw) }
+        .and_then(EntityBase::get_mob)
         .map_or(-1, |mob| i32::from(mob.get_mob_entity().is_bed_sleeping()))
 }
 
