@@ -13,6 +13,9 @@ await 30 fortress-target
 cmd execute in minecraft:the_nether run forceload add 992 320 1135 463
 await 30 force loaded|force-loaded|marked for force loading|marked as force loaded
 await-cmd 120 ^Test passed$ && execute in minecraft:the_nether if block 1058 64 352 quark:gold_bars[north=true,south=true,waterlogged=false] if block 1052 57 362 quark:gold_bars[east=true,west=true,waterlogged=false] if block 1060 63 352 minecraft:nether_brick_stairs if block 1052 61 364 minecraft:nether_bricks
+# The native storage wrapper must be initialized in generated chunks, not only on player placement.
+await-cmd 20 quark:gold_bars && execute in minecraft:the_nether run data get block 1058 64 352 id
+await-cmd 20 quark:gold_bars && execute in minecraft:the_nether run data get block 1052 57 362 id
 # Live writes are not structure generation, including in the Nether.
 cmd forceload add 8 8
 await-cmd 60 ^Test passed$ && execute if loaded 8 120 8
@@ -26,5 +29,7 @@ stop
 start
 cmd execute in minecraft:the_nether run forceload add 992 320 1135 463
 await-cmd 120 ^Test passed$ && execute in minecraft:the_nether if block 1058 64 352 quark:gold_bars if block 1052 57 362 quark:gold_bars if block 1060 64 352 minecraft:nether_brick_fence
+await-cmd 20 quark:gold_bars && execute in minecraft:the_nether run data get block 1058 64 352 id
+await-cmd 20 quark:gold_bars && execute in minecraft:the_nether run data get block 1052 57 362 id
 reject (?i)panicked|failed to register|carrier slots exhausted|some content pack assets are missing
 stop
