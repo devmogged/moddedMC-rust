@@ -121,8 +121,8 @@ fn slots(archive: &Archive, uuid: &[u8; 16]) -> Vec<Option<Vec<u8>>> {
 }
 
 /// Move the released cart's inventory to item entities on lethal damage, or
-/// erase it on creative discard / disabled entity drops. The archive remains
-/// authoritative until every spawn and the replacement write succeed.
+/// erase it on creative discard / disabled entity drops. Each exact stack
+/// moves from the archive to a persistent item through one journal decision.
 pub(super) fn destroy(
     runtime: Runtime,
     world: World<'_>,
@@ -138,13 +138,21 @@ pub(super) fn destroy(
     if killed {
         unloaded(world, uuid);
     }
-    let Some(mut archive) = read(runtime, world) else {
-        return false;
-    };
-    let Some(row) = archive.remove(&uuid_key(&uuid)) else {
+    let Some(mut expected) = runtime.apis.saved.read(&world, runtime.cart_inventory_key) else {
         unloaded(world, uuid);
         return true;
     };
+    let Ok(mut archive) = fastnbt::from_bytes::<Archive>(&expected) else {
+        return false;
+    };
+    if !archive_valid(&archive) {
+        return false;
+    }
+    let key = uuid_key(&uuid);
+    if !archive.contains_key(&key) {
+        unloaded(world, uuid);
+        return true;
+    }
     let drop_contents = if killed {
         let Some(enabled) = runtime
             .apis
@@ -157,78 +165,60 @@ pub(super) fn destroy(
     } else {
         false
     };
-    let Ok(replacement) = fastnbt::to_bytes(&archive) else {
-        return false;
-    };
-    let contents: Vec<Vec<u8>> = row
-        .iter()
-        .filter(|stack| !stack.is_empty())
-        .map(|stack| stack.iter().map(|&byte| byte as u8).collect())
-        .collect();
-    if drop_contents
-        && contents
-            .iter()
-            .any(|stack| runtime.apis.stacks.info(stack).is_none())
-    {
-        return false;
-    }
-    // shortcut: live rollback prevents ordinary partial transfers; a crash
-    // between archive and entity saves still needs host durable transfers.
-    let success = release_contents(
-        &contents,
-        drop_contents,
-        |stack| {
-            runtime
-                .apis
-                .stacks
-                .spawn(world, position, [0.0, 0.2, 0.0], stack)
-        },
-        || {
-            runtime
-                .apis
-                .saved
-                .write(&world, runtime.cart_inventory_key, &replacement)
-        },
-        |id| {
-            if runtime
-                .apis
-                .entities
-                .with_entity(world, id, |entity| entity.discard())
-                != Some(true)
-            {
-                moddedmc_api::warn("siegeweapons: cart drop rollback failed");
-            }
-        },
-    );
-    if success {
-        unloaded(world, uuid);
-    }
-    success
-}
-
-fn release_contents(
-    contents: &[Vec<u8>],
-    drop_contents: bool,
-    mut spawn: impl FnMut(&[u8]) -> Option<i32>,
-    save: impl FnOnce() -> bool,
-    mut rollback: impl FnMut(i32),
-) -> bool {
-    let mut spawned = Vec::new();
     if drop_contents {
-        for stack in contents {
-            let Some(id) = spawn(stack) else {
-                spawned.into_iter().for_each(rollback);
+        // Validate before publishing any stack. Every accepted transfer debits
+        // exactly one slot; a failed later transfer leaves only its remainder.
+        if slots(&archive, &uuid)
+            .into_iter()
+            .flatten()
+            .any(|stack| runtime.apis.stacks.info(&stack).is_none())
+        {
+            return false;
+        }
+        while let Some(stack) = take_drop(&mut archive, &key) {
+            let Ok(replacement) = fastnbt::to_bytes(&archive) else {
                 return false;
             };
-            spawned.push(id);
+            if !runtime.apis.archive_spawn.spawn(
+                world,
+                position,
+                [0.0, 0.2, 0.0],
+                &stack,
+                runtime.cart_inventory_key,
+                &expected,
+                &replacement,
+            ) {
+                return false;
+            }
+            expected = replacement;
         }
     }
-    if save() {
-        true
-    } else {
-        spawned.into_iter().for_each(&mut rollback);
-        false
+    // A row may have started empty, or this is a deliberate no-drop discard.
+    if archive.remove(&key).is_some() {
+        let Ok(replacement) = fastnbt::to_bytes(&archive) else {
+            return false;
+        };
+        if runtime
+            .apis
+            .saved
+            .commit(&world, runtime.cart_inventory_key, &replacement)
+            != Some(true)
+        {
+            return false;
+        }
     }
+    unloaded(world, uuid);
+    true
+}
+
+fn take_drop(archive: &mut Archive, key: &str) -> Option<Vec<u8>> {
+    let row = archive.get_mut(key)?;
+    let slot = row.iter().position(|stack| !stack.is_empty())?;
+    let stack = std::mem::replace(&mut row[slot], ByteArray::new(Vec::new()));
+    if row.iter().all(|stack| stack.is_empty()) {
+        archive.remove(key);
+    }
+    Some(stack.iter().map(|byte| byte.cast_unsigned()).collect())
 }
 
 pub fn open(runtime: Runtime, world: World<'_>, uuid: [u8; 16], player: &Player<'_>) -> bool {
@@ -384,46 +374,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn destruction_drops_exact_stacks_or_rolls_back_without_consuming_archive() {
-        let contents = vec![vec![1, 2], vec![3, 4]];
-        let mut seen = Vec::new();
-        let mut rolled_back = Vec::new();
-        assert!(release_contents(
-            &contents,
-            true,
-            |stack| {
-                seen.push(stack.to_vec());
-                Some(seen.len() as i32)
-            },
-            || true,
-            |id| rolled_back.push(id)
-        ));
-        assert_eq!(seen, contents);
-        assert!(rolled_back.is_empty());
-        assert!(!release_contents(
-            &contents,
-            true,
-            |stack| { (stack == [1, 2]).then_some(7) },
-            || panic!("partial spawn must not save"),
-            |id| rolled_back.push(id)
-        ));
-        assert_eq!(rolled_back, [7]);
-        rolled_back.clear();
-        assert!(!release_contents(
-            &contents,
-            true,
-            |stack| Some(i32::from(stack[0])),
-            || false,
-            |id| rolled_back.push(id)
-        ));
-        assert_eq!(rolled_back, [1, 3]);
-        assert!(release_contents(
-            &contents,
-            false,
-            |_| panic!("discard must not drop"),
-            || true,
-            |_| panic!("nothing spawned")
-        ));
+    fn destruction_debits_exact_stacks_and_resumes_after_a_partial_drop() {
+        let key = uuid_key(&[1; 16]);
+        let mut row: Vec<_> = (0..SLOTS).map(|_| ByteArray::new(Vec::new())).collect();
+        row[0] = ByteArray::new(vec![1, -2]);
+        row[53] = ByteArray::new(vec![3, 4]);
+        let mut archive = Archive::from([(key.clone(), row)]);
+        assert_eq!(take_drop(&mut archive, &key), Some(vec![1, 254]));
+        // Simulate reload of the archive following the first committed transfer.
+        let mut restored: Archive =
+            fastnbt::from_bytes(&fastnbt::to_bytes(&archive).unwrap()).unwrap();
+        assert_eq!(take_drop(&mut restored, &key), Some(vec![3, 4]));
+        assert!(!restored.contains_key(&key));
+        assert_eq!(take_drop(&mut restored, &key), None);
     }
 
     #[test]
