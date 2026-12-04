@@ -284,7 +284,11 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   connection, motor reversal and removal. The server-side span/guard geometry,
   restart reconstruction and cleanup are scenario-verified. The guard uses a
   cuboid approximation of the released OBJ; scrolling chain UVs and real
-  graphical verification remain pending. Ride a straight strand with a wrench,
+  graphical verification remain pending. The dedicated
+  `tests/client/create-logistics-chain-spans.txt` scenario covers actual endpoint
+  selection, chain cost, horizontal strand geometry, reversal, reconstruction
+  and removal with four screenshot checkpoints; execution and inspection are
+  pending. Ride a straight strand with a wrench,
   stop and reverse the motor, sneak to dismount, then remount after restart
   and replace the wrench; the server-side bot scenario passes these checks.
   Direct endpoint wrench mounting, stopped-loop package placement, exposed-loop

@@ -384,7 +384,11 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   on reversal, reconstruction after restart and complete break cleanup.
   The generated pack contains the models and released guard texture. The
   guard is a cuboid approximation of the OBJ; UV scrolling and real-client
-  visual verification remain pending.
+  visual verification remain pending. The real-client counterpart
+  `tests/client/create-logistics-chain-spans.txt` now exercises the two actual
+  endpoint clicks, exact chain cost, horizontal span and guard geometry,
+  reversal, restart and removal. Four framebuffer captures are specified;
+  client execution, sloped span verification and screenshot review remain open.
   Server-owned chain riding follows release strand and loop geometry, motor
   speed and direction, and releases on sneak, loss of a rideable item or link.
   `create-logistics-chain-riding.txt` passed fresh/restart on SHA-256
