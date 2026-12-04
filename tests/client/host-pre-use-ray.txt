@@ -26,6 +26,12 @@ client assert_result {"pointer":"/slots/36/item","equals":"minecraft:emerald"}
 client assert_result {"pointer":"/slots/36/count","equals":2}
 client screenshot {"name":"empty-hand-pickup"}
 client close_screen
+client-step 8 use {"ticks":1}
+expect pre_use_ray lane=0 hand=main held=minecraft:emerald block=miss may_build=true handled=false
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/count","equals":2}
+client close_screen
 cmd clear TestClient
 # Native block use can fall through to air use with a snowball.
 client camera {"pos":[3101.5,150,3101.5],"yaw":0,"pitch":0}
@@ -55,6 +61,8 @@ client-step 8 use {"ticks":1}
 expect pre_use_ray lane=5 hand=off held=minecraft:snowball block=miss may_build=true handled=true
 client open_screen {"screen":"inventory"}
 client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/36/count","equals":2}
 client assert_result {"pointer":"/slots/45/count","equals":2}
 client close_screen
 cmd clear TestClient
