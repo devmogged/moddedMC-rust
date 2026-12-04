@@ -26,9 +26,7 @@ wait 0.5
 bot use 1027 99 1026
 wait 0.5
 cmd setblock 1027 104 1026 create:fluid_tank
-cmd fluidpipe 1027 100 1026
-wait 0.5
-expect create:fluid_tank.*Tank\(empty 0/8000 mB\)
+await-cmd 12 create:fluid_tank.*Tank\(empty 0/8000 mB\) && fluidpipe 1027 100 1026
 cmd item replace entity tester weapon.mainhand with minecraft:water_bucket
 wait 0.5
 bot use 1027 100 1026
