@@ -19,8 +19,8 @@ expect snapshot live passed=true
 cmd tp @a 0.5 151 0.5
 client-step 60 wait_chunks
 cmd forceload remove 1600 1600
-cmd save-all flush
-client-step 30 wait_ticks {"ticks":200}
+# Let the normal unload-save path run; the harness owns explicit saves.
+client-step 200 wait_ticks {"ticks":200}
 client open_screen {"screen":"chat"}
 client type_text {"text":"/snapshot_saved_probe"}
 client-step 20 screen_key {"key":"enter"}
