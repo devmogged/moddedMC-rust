@@ -57,7 +57,7 @@ restart. Native scenario and generated resource pack audit pass. The cage
 now has a 38-face conversion of the released OBJ, and all three heat-state
 cage display IDs resolve in the real client. After #1384 and #1487 the
 46-step client scenario passes, including restart and render diagnostics.
-Shared carrier shape gaps (#1370), scrolling flames and local tracking remain.
+Shared carrier shape gaps (#1370) and local tracking remain.
 The two rod groups
 now use converted release cuboids and heat textures with the source bobbing
 offsets. Fresh/restart scenario verifies animated position, heat changes and
@@ -290,9 +290,11 @@ remain pending.
 W1 liquid burner scrolling flame: 24 released OBJ quads per heat variant,
 full-bright mesh descriptors and source UV scroll rates. Fresh/two-restart
 visual-entity scenario passes flame activation, heat transition, removal,
-restoration and cleanup. The cached host omits the mesh descriptors from
-the generated resource pack; real rendering requires the updated #926
-artifact and strict #1259 client probe. No new states; see release ledger.
+restoration and cleanup. The updated retained host emits the descriptors,
+and the strict #1259 real-client probe passes 102/102 with actual 24-quad
+full-bright submissions, release textures, changing UVs and cleanup.
+All six frames inspected; carrier gaps and viewer-local tracking remain.
+No new states; see release ledger.
 
 W1 shared heat: Create's `create:heat` v1 table accepts exact heater state
 declarations. Liquid burners drive real heated/superheated basin recipes and

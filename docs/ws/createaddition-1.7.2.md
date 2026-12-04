@@ -1925,3 +1925,28 @@ prove exact UV animation or full-bright submitted geometry. Strict #1259
 probe remains required before final acceptance. Report
 `cache/ca-render-final/report-burner-flame-current-v1.json`, run
 `4d6ae7ef0e8a002db97cfcbd063f8a03/run-000001a24248f960-de4f964ac5e2417aa5b87b2681c10ae9`.
+
+Strict active-frame validation (same retained Create/Additions/server hashes
+above, W5 #1259 probe from tested tree `2f31e6c5e`): scenario v2 passes
+102/102 steps, seven positive and four absence mesh checks. Actual submitted
+geometry is exactly 24 quads per heat variant; all positive observations
+have one matching carrier and mesh, correct normal/superheated release
+texture and packed light 15728880. Example same-UUID adjacent-client-tick
+UV changes: fading [0.6540626, 0.3081253] to [0.6696876, 0.3393753];
+kindled [0.8769533, 0.7539066] to [0.8968752, 0.79375035];
+seething [0.12406272, 0.24812543] to [0.14750022, 0.29500043].
+All three repeat after restart; kindled deactivation and final removal
+show zero submitted meshes and zero carriers. Six frames inspected:
+orange/blue animated burners, machine removal and restoration, restart and
+empty burner positions. Shared carrier floor gaps are still visible;
+viewer-local head tracking and full reference framebuffer parity remain open.
+The first invocation was blocked by the W5 launcher's cache-root guard;
+v2 runs from its own root with W1's isolated scenario/report/port.
+Harness SHA256 `FE27026D8BF7326791C5AA9C4B0DDAE1E314DEB14D207E8E4ED207CCEE300ACF`,
+companion `5C3DD5C94D2E9BE9C499A278083AE57609EC87EF179FFA093724EE34F3B770E7`,
+testkit `7385D4258E33C10879A80B3B327617C5722A6366E704FCCF80E7DAAA24628994`.
+Report `cache/ca-render-final/report-burner-flame-strict-v2.json`, run
+`4d6ae7ef0e8a002db97cfcbd063f8a03/run-000001a242c3eefa-5dbc0106b0d245fa8560436112b4813c`;
+compact evidence `cache/ca-render-final/evidence/burner-flame-strict-v2/`.
+This proves the flame slice on the retained compatible artifacts; it is
+not a fresh integrated build of every current main component.

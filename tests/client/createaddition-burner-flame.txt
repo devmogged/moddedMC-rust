@@ -1,4 +1,4 @@
-# Actual framebuffer smoke test of pack-defined flames. Strict mesh/UV probe: #1259.
+# Real client: actual submitted flame meshes, full-bright texture, scrolling UV and lifecycle.
 seed 12345
 area -8 96 -8 9 112 8
 gamerules deterministic
@@ -32,6 +32,18 @@ expect Test passed
 cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/flame_seething"}}}]
 expect Test passed
 client screenshot {"name":"flame-all-heats-a","hide_hud":true}
+live 15000
+client assert_display_mesh {"pos":[0,100,1],"model":"createaddition:moddedmc/parts/liquid_burner/flame_fading","count":1,"layers":[{"texture":"create:textures/block/blaze_burner_flame_scroll.png","quads":24,"full_bright":true}],"uv_ticks":20}
+freeze
+client assert_result {"pointer":"/observed_change","equals":true}
+live 15000
+client assert_display_mesh {"pos":[2,100,1],"model":"createaddition:moddedmc/parts/liquid_burner/flame_kindled","count":1,"layers":[{"texture":"create:textures/block/blaze_burner_flame_scroll.png","quads":24,"full_bright":true}],"uv_ticks":20}
+freeze
+client assert_result {"pointer":"/observed_change","equals":true}
+live 15000
+client assert_display_mesh {"pos":[4,100,1],"model":"createaddition:moddedmc/parts/liquid_burner/flame_seething","count":1,"layers":[{"texture":"create:textures/block/blaze_burner_flame_superheated_scroll.png","quads":24,"full_bright":true}],"uv_ticks":20}
+freeze
+client assert_result {"pointer":"/observed_change","equals":true}
 client-step 7 wait_ticks {"ticks":7}
 client screenshot {"name":"flame-all-heats-b","hide_hud":true}
 cmd setblock 2 101 1 minecraft:air
@@ -39,11 +51,16 @@ client-step 15 wait_ticks {"ticks":15}
 cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/flame_kindled"}}}]
 expect Test passed
 client screenshot {"name":"flame-kindled-inactive","hide_hud":true}
+client assert_display_mesh {"pos":[2,100,1],"model":"createaddition:moddedmc/parts/liquid_burner/flame_kindled","count":0}
 cmd setblock 2 101 1 create:fluid_tank
 client-step 15 wait_ticks {"ticks":15}
 cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/flame_kindled"}}}]
 expect Test passed
 client screenshot {"name":"flame-kindled-restored","hide_hud":true}
+live 15000
+client assert_display_mesh {"pos":[2,100,1],"model":"createaddition:moddedmc/parts/liquid_burner/flame_kindled","count":1,"layers":[{"texture":"create:textures/block/blaze_burner_flame_scroll.png","quads":24,"full_bright":true}],"uv_ticks":20}
+freeze
+client assert_result {"pointer":"/observed_change","equals":true}
 client disconnect
 restart
 client reconnect
@@ -59,6 +76,18 @@ expect Test passed
 cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/flame_seething"}}}]
 expect Test passed
 client screenshot {"name":"flame-restarted","hide_hud":true}
+live 15000
+client assert_display_mesh {"pos":[0,100,1],"model":"createaddition:moddedmc/parts/liquid_burner/flame_fading","count":1,"layers":[{"texture":"create:textures/block/blaze_burner_flame_scroll.png","quads":24,"full_bright":true}],"uv_ticks":20}
+freeze
+client assert_result {"pointer":"/observed_change","equals":true}
+live 15000
+client assert_display_mesh {"pos":[2,100,1],"model":"createaddition:moddedmc/parts/liquid_burner/flame_kindled","count":1,"layers":[{"texture":"create:textures/block/blaze_burner_flame_scroll.png","quads":24,"full_bright":true}],"uv_ticks":20}
+freeze
+client assert_result {"pointer":"/observed_change","equals":true}
+live 15000
+client assert_display_mesh {"pos":[4,100,1],"model":"createaddition:moddedmc/parts/liquid_burner/flame_seething","count":1,"layers":[{"texture":"create:textures/block/blaze_burner_flame_superheated_scroll.png","quads":24,"full_bright":true}],"uv_ticks":20}
+freeze
+client assert_result {"pointer":"/observed_change","equals":true}
 cmd setblock 0 100 1 minecraft:air
 cmd setblock 2 100 1 minecraft:air
 cmd setblock 4 100 1 minecraft:air
@@ -70,5 +99,8 @@ expect Test passed
 cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/liquid_burner/flame_seething"}}}]
 expect Test passed
 client screenshot {"name":"flame-removed","hide_hud":true}
+client assert_display_mesh {"pos":[0,100,1],"model":"createaddition:moddedmc/parts/liquid_burner/flame_fading","count":0}
+client assert_display_mesh {"pos":[2,100,1],"model":"createaddition:moddedmc/parts/liquid_burner/flame_kindled","count":0}
+client assert_display_mesh {"pos":[4,100,1],"model":"createaddition:moddedmc/parts/liquid_burner/flame_seething","count":0}
 client assert_no_render_errors
 stop
