@@ -220,6 +220,17 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   redstone packaging into a hopper, animation-gated Re-Packager extraction
   through a chute and exact destination contents after restart. Direct funnel
   extraction shares the chute implementation; real-client animation is pending.
+  Released hatch, sliding tray (distinct regular/defrag models), half-cycle
+  package projection and two timed sounds are implemented, without adding
+  registered block states or persistent display entities. Three new unit
+  tests cover curve symmetry, package visibility and all six translation
+  directions; strict Create Clippy and 413 tests passed. New headless
+  `create-logistics-packager-visuals.txt` passed fresh/restart, checking one
+  hatch/tray/held package per machine, preserved payloads and display removal
+  on extraction/break, on archive SHA-256
+  `050477DFCAAC0642101B8D2F53998B619EC03C60A0608F73326016101B65FBD6`,
+  cached server `357c113fa37b`. Actual client visual and audio acceptance
+  remains pending; the fixture is in `tests/client/`.
 - Port inventory slice: 257 additional states (one Frogport and 16 states
   per dyed Postbox), 18 package slots, full-stack NBT with sparse slot indices,
   address-aware automation insertion and Frogport extraction, managed inventory
