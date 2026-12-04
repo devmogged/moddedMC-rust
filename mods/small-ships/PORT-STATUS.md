@@ -987,3 +987,13 @@ zero and omits both from save data. Actor load now clears both values while
 ordinary payload reads retain live motion. Heading and sail stage remain
 saved. Regression coverage checks ahead, astern and turn-only motion;
 CI and live verification remain pending.
+
+### Staff banners on wrecks
+
+`Ship.java:1196-1198,1225-1238` and `Bannerable.java:37-48` allow
+staff banner fitting on unlocked sinking and sunken ships. The port now
+admits these states through the existing hand/actor transaction while
+retaining the dockyard lock and pending banner return protection.
+Regression coverage checks fitting and replacement in all three hull
+states. CI and live verification remain pending; exact staff rendering
+and crash-atomic banner returns remain outstanding.
