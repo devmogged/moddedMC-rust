@@ -1501,6 +1501,15 @@ fn tick_shots(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                     }
                     shot.age += 1;
                     let in_water = water(world, position);
+                    cannon_water_particles(
+                        position,
+                        in_water,
+                        || water(world, [position[0], position[1] + 0.25, position[2]]),
+                        |particle, at, spread, speed, count| {
+                            api.effects
+                                .particles(world, particle, at, spread, speed, count);
+                        },
+                    );
                     if first_water_entry(&mut shot.entered_water, in_water) {
                         api.effects.play_sound(
                             world,
@@ -1625,6 +1634,30 @@ fn cannon_tail_particles(
             emit("minecraft:flame", at, [0.125; 3], flame_speed, 16);
         }
         emit("minecraft:poof", at, [0.; 3], 0., 1);
+    }
+}
+
+// AbstractCannonBall.java:173-177,322-329: surface water emits 200 poofs
+// every tick, rising by 0.012 blocks per particle. The upper water sample
+// approximates eye immersion; batches approximate the individual velocities.
+fn cannon_water_particles(
+    position: [f64; 3],
+    in_water: bool,
+    submerged: impl FnOnce() -> bool,
+    mut emit: impl FnMut(&str, [f64; 3], [f64; 3], f32, u32),
+) {
+    if !in_water || submerged() {
+        return;
+    }
+    for batch in 0..4 {
+        let rise = (f64::from(batch) * 50. + 24.5) * 0.012;
+        emit(
+            "minecraft:poof",
+            [position[0], position[1] + rise, position[2]],
+            [0.6; 3],
+            0.03,
+            50,
+        );
     }
 }
 
@@ -1833,6 +1866,46 @@ mod content_tests {
                     assert_eq!(batch[1].4, 16);
                     assert!((batch[1].3 - 0.15).abs() < 1e-6);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn cannon_water_plume_repeats_only_at_the_surface() {
+        let position = [1., 65., -2.];
+        cannon_water_particles(
+            position,
+            false,
+            || panic!("dry shot"),
+            |_, _, _, _, _| panic!("dry plume"),
+        );
+        cannon_water_particles(
+            position,
+            true,
+            || true,
+            |_, _, _, _, _| panic!("submerged plume"),
+        );
+        for _ in 0..2 {
+            let mut count = 0;
+            let mut heights = Vec::new();
+            cannon_water_particles(
+                position,
+                true,
+                || false,
+                |particle, at, spread, speed, amount| {
+                    assert_eq!(particle, "minecraft:poof");
+                    assert!((at[0] - position[0]).abs() < 1e-9);
+                    assert!((at[2] - position[2]).abs() < 1e-9);
+                    assert!(spread.into_iter().all(|v| (v - 0.6).abs() < 1e-9));
+                    assert!((speed - 0.03).abs() < 1e-6);
+                    heights.push(at[1] - position[1]);
+                    count += amount;
+                },
+            );
+            assert_eq!(count, 200);
+            assert_eq!(heights.len(), 4);
+            for (actual, expected) in heights.into_iter().zip([0.294, 0.894, 1.494, 2.094]) {
+                assert!((actual - expected).abs() < 1e-9);
             }
         }
     }
