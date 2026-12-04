@@ -213,7 +213,7 @@ fn apply(grid: &[&[u8]]) -> Option<Vec<u8>> {
             .cloned()
             .unwrap_or_else(|| {
                 if let Some(path) = item.strip_prefix("magistuarmory:") {
-                    crate::text(crate::label(path))
+                    crate::text(crate::armor_name(path))
                 } else {
                     let key = item.replace(':', ".");
                     crate::map([("translate", crate::text(format!("item.{key}")))])
@@ -634,7 +634,7 @@ fn apply_decoration(grid: &[&[u8]]) -> Option<Vec<u8>> {
             .cloned()
             .unwrap_or_else(|| {
                 if let Some(path) = armor_id.strip_prefix("magistuarmory:") {
-                    crate::text(crate::label(path))
+                    crate::text(crate::armor_name(path))
                 } else {
                     let key = armor_id.replace(':', ".");
                     crate::map([("translate", crate::text(format!("item.{key}")))])
@@ -711,6 +711,41 @@ mod tests {
         assert_eq!(data["minecraft:damage"], Value::Int(17));
         assert_eq!(data["minecraft:custom_name"], crate::text("Sentinel"));
         assert!(apply(&[&banner, &bytes]).is_none());
+    }
+
+    #[test]
+    fn crafting_keeps_registered_armor_names() {
+        let banner = stack("minecraft:red_banner", Tag::new());
+        let armor = stack("magistuarmory:jousting_chestplate", Tag::new());
+        let result: Tag = fastnbt::from_bytes(&apply(&[&armor, &banner]).unwrap()).unwrap();
+        assert_eq!(
+            components(&result).unwrap().unwrap()["minecraft:custom_name"],
+            crate::map([
+                ("text", crate::text("")),
+                (
+                    "extra",
+                    Value::List(vec![
+                        crate::map([("text", crate::text("Jousting Armor"))]),
+                        crate::map([("text", crate::text(" with Red Surcoat"))]),
+                    ]),
+                ),
+            ])
+        );
+
+        let helmet = stack("magistuarmory:stechhelm", Tag::new());
+        let duck = stack("magistuarmory:duck_decoration", Tag::new());
+        let result: Tag =
+            fastnbt::from_bytes(&apply_decoration(&[&helmet, &duck]).unwrap()).unwrap();
+        assert_eq!(
+            components(&result).unwrap().unwrap()["minecraft:custom_name"],
+            crate::map([
+                ("text", crate::text("Decorated ")),
+                (
+                    "extra",
+                    Value::List(vec![crate::map([("text", crate::text("Frog-Mouth Helm"))])]),
+                ),
+            ])
+        );
     }
 
     #[test]
