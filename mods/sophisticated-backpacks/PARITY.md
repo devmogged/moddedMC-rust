@@ -58,8 +58,9 @@ eligible Inception upgrades (Core XpPumpUpgradeWrapper.java:48–67,132–146).
 Failed guarded commits stop the exchange pass. Each enabled Mending pump
 also gets one repair attempt with refreshed equipment and tank state, including
 eligible Inception upgrades; failed guarded commits stop the repair pass
-(Core XpPumpUpgradeWrapper.java:48–67,70–98). Exchange/repair interleaving
-and live verification remain.
+(Core XpPumpUpgradeWrapper.java:48–67,70–98). Each pump now exchanges and
+repairs before the next pump for the same player, so later pumps see the
+repaired equipment and remaining XP fluid. Live verification remains.
 
 Advanced pump filter slots are configurable at startup through
 `config/sophisticated-backpacks/pump.json` (`{"filterSlots":20}`, default 4,
