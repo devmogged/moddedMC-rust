@@ -63,6 +63,10 @@ pub fn working(world: World<'_>, ship: Entity<'_>) -> bool {
     !matches!(active_reservation(world, ship), Ok(None))
 }
 
+pub(crate) fn has_active_service(world: World<'_>, ship: Entity<'_>) -> bool {
+    matches!(active_reservation(world, ship), Ok(Some(_)))
+}
+
 pub fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let properties = FACING.map(|face| format!("facing={face}"));
     let physical = FACING.map(|face| format!("minecraft:barrel[facing={face},open=false]"));

@@ -774,6 +774,7 @@ fn actor_event(event: Event<'_>) -> bool {
             let driver = current_seats(api, event.world, actor.entity, &passengers)
                 .and_then(|(_, driver)| driver);
             helm = driver;
+            damage::dockyard_particles(api, event.world, actor.entity, ship.kind);
             let input = driver
                 .filter(|_| !dockyard::working(event.world, actor.entity))
                 .and_then(|rider| {

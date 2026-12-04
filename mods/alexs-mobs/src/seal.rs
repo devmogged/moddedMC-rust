@@ -328,24 +328,48 @@ fn block_tag(world: World<'_>, p: Pos, tag: &str) -> bool {
 }
 
 fn find_dig_site(world: World<'_>, origin: Pos, in_water: bool) -> Option<[i32; 3]> {
+    search_dig_site(
+        origin,
+        in_water,
+        |p, y| offset(p, random(15) as i32 - 7, y, random(15) as i32 - 7),
+        |p| water(world, p),
+        |p| world.block_solid(p) == Some(false),
+        |p| block_tag(world, p, "alexsmobs:seal_digables"),
+    )
+}
+
+fn search_dig_site(
+    origin: Pos,
+    in_water: bool,
+    mut sample: impl FnMut(Pos, i32) -> Pos,
+    mut water: impl FnMut(Pos) -> bool,
+    mut open: impl FnMut(Pos) -> bool,
+    mut diggable: impl FnMut(Pos) -> bool,
+) -> Option<[i32; 3]> {
     for _ in 0..15 {
-        let mut p = offset(
-            origin,
-            random(15) as i32 - 7,
-            if in_water { 0 } else { 3 },
-            random(15) as i32 - 7,
-        );
-        while p.y > 1 && !water(world, p) && world.block_solid(p) == Some(false) {
-            p.y -= 1;
+        let parent = if in_water {
+            origin
+        } else {
+            let mut p = sample(origin, 3);
+            while p.y > 1 && !water(p) && open(p) {
+                p.y -= 1;
+            }
+            if !water(p) {
+                continue;
+            }
+            p
+        };
+        for _ in 0..15 {
+            let mut p = sample(parent, 0);
+            while p.y > 1 && water(p) {
+                p.y -= 1;
+            }
+            if diggable(p) && water(offset(p, 0, 1, 0)) {
+                return Some([p.x, p.y, p.z]);
+            }
         }
-        if !water(world, p) {
-            continue;
-        }
-        while p.y > 1 && water(world, p) {
-            p.y -= 1;
-        }
-        if block_tag(world, p, "alexsmobs:seal_digables") && water(world, offset(p, 0, 1, 0)) {
-            return Some([p.x, p.y, p.z]);
+        if in_water {
+            break;
         }
     }
     None
@@ -876,6 +900,45 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn land_dig_search_samples_seafloor_around_discovered_water() {
+        let origin = Pos { x: 0, y: 5, z: 0 };
+        let mut samples = 0;
+        let result = search_dig_site(
+            origin,
+            false,
+            |p, y| {
+                samples += 1;
+                offset(p, 1, y, 0)
+            },
+            |p| (1..=2).contains(&p.x) && (2..=4).contains(&p.y),
+            |p| p.y > 4,
+            |p| p.x == 2 && p.y == 1,
+        );
+        assert_eq!(result, Some([2, 1, 0]));
+        assert_eq!(samples, 2);
+    }
+
+    #[test]
+    fn underwater_dig_search_only_samples_fifteen_columns() {
+        let origin = Pos { x: 0, y: 5, z: 0 };
+        let mut samples = 0;
+        let result = search_dig_site(
+            origin,
+            true,
+            |p, y| {
+                samples += 1;
+                assert_eq!(y, 0);
+                p
+            },
+            |p| p.y > 1,
+            |_| panic!("underwater search must not descend through air"),
+            |_| false,
+        );
+        assert_eq!(result, None);
+        assert_eq!(samples, 15);
+    }
 
     #[test]
     fn frozen_ocean_requires_regular_ice_even_when_other_floor_is_tagged() {

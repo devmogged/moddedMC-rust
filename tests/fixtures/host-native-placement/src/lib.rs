@@ -1,7 +1,9 @@
-//! Exercise the host contract with a mod-defined directional half-block.
+//! Exercise the host contract with mod-defined directional and supported blocks.
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
-    content::{self, Block, CollisionBox, ShapeBox, State, WorldExtension, placement},
+    content::{
+        self, Block, CollisionBox, NeighborShape, ShapeBox, State, World, WorldExtension, placement,
+    },
     weathering_copper,
 };
 
@@ -40,6 +42,46 @@ const SHAPES: [ShapeBox; 5] = [
 ];
 const SUPPORT: [u8; 5] = [1 << 3, 1 << 2, 1 << 5, 1 << 4, 255];
 const FACES: [u8; 4] = [2, 3, 4, 5];
+const SUPPORTED: &str = "abi_placement:supported";
+const ATTACHED: &str = "abi_placement:supported[attached=true]";
+
+fn survives(world: World<'_>, pos: Pos, state: u32) -> bool {
+    let Ok(api) = content::require() else {
+        return true;
+    };
+    if api.state(ATTACHED) != Some(state) {
+        return true;
+    }
+    let mut below = [0];
+    world.read(
+        &[Pos {
+            y: pos.y - 1,
+            ..pos
+        }],
+        &mut below,
+    ) && api.state("minecraft:stone") == Some(below[0])
+}
+
+fn neighbor_shape(query: NeighborShape<'_>) -> Option<u32> {
+    let api = content::require().ok()?;
+    let mut live_neighbor = [0];
+    if api.state(ATTACHED) == Some(query.state)
+        && query.direction == 5
+        && query.neighbor_position
+            == (Pos {
+                x: query.position.x + 1,
+                ..query.position
+            })
+        && api.state("minecraft:glass") == Some(query.neighbor_state)
+        && query
+            .world
+            .read(&[query.neighbor_position], &mut live_neighbor)
+        && live_neighbor[0] == query.neighbor_state
+    {
+        return api.state("minecraft:air");
+    }
+    None
+}
 
 fn selector(id: &str, ty: usize, wet: bool) -> String {
     format!("{id}[type={},waterlogged={wet}]", TYPES[ty])
@@ -83,8 +125,11 @@ fn replace(ctx: placement::Context<'_>) -> bool {
 }
 
 fn select(ctx: placement::Context<'_>) -> Option<u32> {
-    let id = family(&ctx)?;
     let api = content::require().ok()?;
+    if api.state(SUPPORTED) == Some(ctx.hit.default_state) {
+        return api.state(ATTACHED);
+    }
+    let id = family(&ctx)?;
     // Exercise explicit veto independently of the normal merge rules.
     if ctx.hit.sneak {
         return None;
@@ -103,6 +148,8 @@ impl Mod for Fixture {
         placement::require()?;
         weathering_copper::require()?;
         let api = content::require()?;
+        api.require_can_survive()?;
+        api.require_neighbor_shape()?;
         for extension in [
             WorldExtension::CollisionShape,
             WorldExtension::FaceSturdy,
@@ -174,6 +221,30 @@ impl Mod for Fixture {
             placement.set_water_fill(reg, "minecraft:stone", true),
             Err(RegistrationError::InvalidDefinition)
         );
+        let states = ["attached=false", "attached=true"].map(|properties| State {
+            properties,
+            physical: "minecraft:stone",
+            model: "minecraft:block/stone",
+            rotating_model: "",
+            x: 0,
+            y: 0,
+            orientation: [0., 0., 0., 1.],
+            shape: &[],
+        });
+        api.add_block(
+            reg,
+            &Block {
+                id: SUPPORTED,
+                display_name: "Supported fixture",
+                entity: "",
+                item_model: "minecraft:item/stone",
+                states: &states,
+            },
+            None,
+        )?;
+        placement.set(reg, SUPPORTED, select, replace, false)?;
+        api.on_can_survive(reg, survives)?;
+        api.on_neighbor_shape(reg, neighbor_shape)?;
         weathering_copper::require().unwrap().register(reg, IDS)?;
         reg.add_command(
             "abi_placement_shapes",

@@ -637,6 +637,17 @@ hit is used. Ship-to-ship audio and exact swept collision remain pending.
 Regression coverage checks the threshold, scaling, reverse speed, cap
 and independence from the damage rearm; CI and live audio checks remain pending.
 
+### Dockyard ship work particles
+
+`Ship.java:414-426` emits five critical particles at ship height plus 1.5
+every ten ticks while a dockyard service claim is active, using half the
+base entity width (`ModEntityTypesImpl.java:69-108`) horizontally, 0.6
+vertical spread and 0.01 speed. The port uses the existing live service
+claim and world game time (the cadence phase may differ from entity age).
+Regression coverage checks cadence, inactive claims and every hull width.
+Issuing paid dockyard work remains blocked by the transaction requirements;
+CI and live particle verification remain pending.
+
 ### Lily pad breakthrough
 
 `Ship.java:1842-1845,1855-1872` lets every hull clear lily pads with drops

@@ -554,6 +554,7 @@ impl Abilities {
     }
 
     pub fn start_fire(&mut self, now: u64, rider: i32) -> bool {
+        self.expire_rider_fire(now);
         if now < self.fire_until
             || now < self.fire_cooldown
             || !crate::dragon_config::enabled("cindervane", "fire_body")
@@ -569,6 +570,12 @@ impl Abilities {
         if self.rider_fire.take().is_some() {
             self.fire_until = 0;
             self.fire_cooldown = now + 40;
+        }
+    }
+
+    fn expire_rider_fire(&mut self, now: u64) {
+        if self.rider_fire.is_some() && now >= self.fire_until {
+            self.stop_fire(self.fire_until);
         }
     }
 
@@ -607,8 +614,9 @@ impl Abilities {
             self.end_ai_fire();
             return;
         }
+        self.expire_rider_fire(now);
         if let Some(owner) = self.rider_fire {
-            if rider != Some(owner) || now >= self.fire_until {
+            if rider != Some(owner) {
                 self.stop_fire(now);
             } else {
                 fire_aura(world, mob);
@@ -1709,6 +1717,21 @@ mod tests {
         assert_eq!(state.fire_until, 0);
         assert!(!state.start_fire(59, 1));
         assert!(state.start_fire(60, 1));
+    }
+
+    #[test]
+    fn rider_fire_expiry_enforces_cooldown_before_the_next_tick() {
+        let mut state = Abilities::default();
+        assert!(state.start_fire(10, 1));
+        assert!(!state.start_fire(1010, 1));
+        assert!(!state.start_fire(1011, 1));
+        assert_eq!(state.rider_fire, None);
+        assert!(!state.start_fire(1050, 1));
+        assert!(state.start_fire(1051, 1));
+
+        let mut delayed = Abilities::default();
+        assert!(delayed.start_fire(10, 1));
+        assert!(delayed.start_fire(1051, 1));
     }
 
     #[test]
