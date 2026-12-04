@@ -334,6 +334,11 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   request multiple listed items; verify quantity edits, pagination and delivery
   address entry. Save a Redstone Requester cart, toggle partial requests, restart,
   and pulse it. The fallback dialog is functional but not the released stock GUI.
+  Connect a comparator and dust to the requester: expect strength zero on strict
+  shortage, 15 on success and after restart (including a newly placed comparator),
+  then zero when the requester's input power is removed. The extended
+  [stock scenario](../tests/scenarios/create-logistics-stock.txt) verifies these
+  outputs and exact package quantities; inspect the corresponding lamps in the client.
 - **[review]** Verify a populated adjacent Blaze Burner opens the ticker cart, while an
   empty cage does not count as a keeper. Click the populated burner holding a
   shopping list; verify exact payment and stock dispatch. Clicking the burner
