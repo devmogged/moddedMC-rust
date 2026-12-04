@@ -2702,6 +2702,33 @@ fn beam_in_water(contact: Option<(bool, bool, bool)>, fallback: impl FnOnce() ->
     contact.map_or_else(fallback, |(body, _, _)| body)
 }
 
+// RaevyxDiveImpactAbility.java:62-73 uses isInWaterOrBubble. Keep the
+// broader flight-state immersion check separate from dive cancellation.
+fn dive_water_flags(
+    contact: Option<(bool, bool, bool)>,
+    fallback: impl FnOnce() -> bool,
+) -> (bool, bool) {
+    let wet = contact.map_or_else(fallback, |(body, eyes, _)| body || eyes);
+    (wet, beam_in_water(contact, || wet))
+}
+
+#[test]
+fn dive_cancellation_requires_body_water_contact() {
+    assert_eq!(
+        dive_water_flags(Some((false, true, false)), || true),
+        (true, false)
+    );
+    assert_eq!(
+        dive_water_flags(Some((true, false, false)), || false),
+        (true, true)
+    );
+    assert_eq!(
+        dive_water_flags(Some((false, false, true)), || true),
+        (false, false)
+    );
+    assert_eq!(dive_water_flags(None, || true), (true, true));
+}
+
 #[test]
 fn beam_water_contact_uses_body_and_only_falls_back_when_unavailable() {
     assert!(beam_in_water(Some((true, false, false)), || false));
@@ -4127,15 +4154,12 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
             target.map(|(_, target)| flight::offset(target.position, view.position)),
         );
     }
-    let wet = mob.water_contact().map_or_else(
-        || {
-            world
-                .fluid_id(flight::cell(view.position))
-                .is_some_and(|id| id.ends_with("water"))
-        },
-        |(body, eyes, _)| body || eyes,
-    );
-    let flight_diving = !wet
+    let (wet, dive_wet) = dive_water_flags(mob.water_contact(), || {
+        world
+            .fluid_id(flight::cell(view.position))
+            .is_some_and(|id| id.ends_with("water"))
+    });
+    let flight_diving = !dive_wet
         && !view.on_ground
         && state.flex_ticks == 0
         && state.active != Some(Attack::Rend)
@@ -4166,8 +4190,8 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
     {
         crate::advancements::award_uuid(world, owner, "raevyx_dive_exit", "raevyx_dive_exit");
     }
-    if wet || view.on_ground {
-        if !wet && state.dive_armed() {
+    if dive_wet || view.on_ground {
+        if !dive_wet && state.dive_armed() {
             let speed = state.dive_peak;
             impact(world, mob, &mut state, speed);
         }
