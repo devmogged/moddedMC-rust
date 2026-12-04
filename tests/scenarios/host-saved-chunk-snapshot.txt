@@ -1,0 +1,31 @@
+# Probe a live chunk, then exact saved data across restart without loading it.
+mods target/fixtures/host-626/mods/saved_chunk_snapshot_probe.mmc
+start
+cmd forceload add 1600 1600
+await-cmd 60 ^Test passed$ && execute if loaded 1600 150 1600
+cmd setblock 1600 150 1600 minecraft:stone
+cmd setblock 1601 150 1600 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd item replace block 1601 150 1600 container.0 with minecraft:diamond 3
+cmd setblock 1602 150 1600 minecraft:air
+cmd snapshot_invalid_probe
+await 10 snapshot invalid passed=true
+cmd snapshot_live_probe
+await 15 snapshot live passed=true
+cmd forceload remove 1600 1600
+await-cmd 60 ^Test passed$ && execute unless loaded 1600 150 1600
+cmd snapshot_saved_probe
+await 15 snapshot saved passed=true
+cmd save-all flush
+stop
+start
+cmd snapshot_saved_probe
+await 15 snapshot saved passed=true
+cmd snapshot_missing_probe
+await 15 snapshot missing passed=true
+cmd forceload add 1600 1600
+await-cmd 60 ^Test passed$ && execute if loaded 1600 150 1600
+cmd setblock 1600 150 1600 minecraft:dirt
+cmd snapshot_changed_probe
+await 15 snapshot changed passed=true
+reject (?i)panicked|failed to register|snapshot .* passed=false
+stop
