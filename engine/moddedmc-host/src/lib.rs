@@ -65,6 +65,7 @@ mod trade_compost;
 mod worldgen_features;
 mod worldgen_groups;
 mod worldgen_lookup;
+mod worldgen_structure_replacements;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -203,6 +204,7 @@ pub struct Staging<'a> {
     journaled_block_pick: Option<abi::JournaledBlockPickFn>,
     disabled_structure_sets: Vec<String>,
     worldgen_features: Vec<pumpkin_world::generation::native_features::Feature>,
+    structure_replacements: Vec<worldgen_structure_replacements::Rule>,
     loot_pools: Option<container_loot::PoolCallback>,
     loot_tables: Option<abi::LootAppendTablesFn>,
     loot_weighted_entries: Vec<container_loot::WeightedEntry>,
@@ -658,6 +660,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         journaled_block_pick,
         disabled_structure_sets,
         worldgen_features,
+        structure_replacements,
         loot_pools,
         loot_tables,
         loot_weighted_entries,
@@ -701,6 +704,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             journaled_block_pick: None,
             disabled_structure_sets: Vec::new(),
             worldgen_features: Vec::new(),
+            structure_replacements: Vec::new(),
             loot_pools: None,
             loot_tables: None,
             loot_weighted_entries: Vec::new(),
@@ -743,6 +747,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.journaled_block_pick,
             staging.disabled_structure_sets,
             staging.worldgen_features,
+            staging.structure_replacements,
             staging.loot_pools,
             staging.loot_tables,
             staging.loot_weighted_entries,
@@ -809,6 +814,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         pumpkin_world::generation::generator::disable_structure_set(&id);
     }
     worldgen_features::commit(worldgen_features);
+    worldgen_structure_replacements::commit(structure_replacements);
     container_loot::register(loot_pools);
     container_loot::commit_tables(loot_tables);
     container_loot::commit_weighted_entries(loot_weighted_entries);

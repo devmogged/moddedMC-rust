@@ -1,15 +1,14 @@
-//! Capuchin scratch and tossed-item combat. Native swept collision owns hit detection.
+//! Capuchin scratch and saved tossed-item projectile combat.
 use moddedmc_api::{
     Pos,
     content::World,
-    entities::{self, Entity},
+    effects,
+    entities::{self, Entity, EntityChange},
     mob_ai::{self, goal_phase, native_target_predicate as predicate},
-    mobs::{self, ProjectileStep},
+    mobs,
+    native_entity::{Event, Phase},
 };
-use std::{
-    collections::HashMap,
-    sync::{LazyLock, Mutex},
-};
+use serde::{Deserialize, Serialize};
 
 pub const MELEE: u64 = 3006;
 const KIND: &str = "alexsmobs:capuchin_monkey";
@@ -95,26 +94,28 @@ fn allowed(world: World<'_>, shooter: Entity<'_>, target: Entity<'_>) -> bool {
     !mobs.allied(shooter, target)
 }
 
+#[derive(Serialize, Deserialize)]
 struct Shot {
-    id: i32,
-    uuid: [u8; 16],
-    shooter: i32,
-    shooter_uuid: [u8; 16],
+    tossed_item_owner: [u8; 16],
     velocity: [f64; 3],
     dart: bool,
-    age: u8,
-    hits: Vec<[u8; 16]>,
+    left_owner: bool,
 }
-static FLIGHTS: LazyLock<Mutex<HashMap<&'static str, Vec<Shot>>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn unit() -> f64 {
+    (super::random(1 << 24) as f64 + 1.) / ((1 << 24) as f64 + 1.)
+}
+
+fn spread(velocity: [f64; 3], speed: f64) -> [f64; 3] {
+    velocity.map(|v| {
+        let gaussian = (-2. * unit().ln()).sqrt() * (std::f64::consts::TAU * unit()).cos();
+        v + gaussian * f64::from(0.0075_f32) * 8. * speed
+    })
+}
 
 fn fire(world: World<'_>, mob: Entity<'_>, target: i32, dart: bool) {
-    let (Ok(mobs), Ok(entities), Some(view), Some(dimension)) = (
-        mobs::require(),
-        entities::require(),
-        mob.view(),
-        world.dimension_id(),
-    ) else {
+    let (Ok(mobs), Ok(entities), Some(view)) = (mobs::require(), entities::require(), mob.view())
+    else {
         return;
     };
     let Some(shooter_uuid) = mobs.uuid(mob) else {
@@ -138,127 +139,104 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32, dart: bool) {
     let Some(velocity) = aim(delta, ranged_stats(dart).0) else {
         return;
     };
-    // shortcut: native arrow/snowball carriers stand in for the tossed-item visuals.
-    let Some(id) = mobs.spawn_controlled_projectile(
-        world,
-        if dart {
-            "minecraft:arrow"
-        } else {
-            "minecraft:snowball"
-        },
-        mob.id(),
-        from,
-        velocity,
-    ) else {
-        return;
+    let shot = Shot {
+        tossed_item_owner: shooter_uuid,
+        velocity: spread(velocity, ranged_stats(dart).0),
+        dart,
+        left_owner: false,
     };
-    let Some(uuid) = entities
-        .with_entity(world, id, |actor| mobs.uuid(actor))
-        .flatten()
-    else {
-        return;
-    };
-    FLIGHTS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .entry(dimension)
-        .or_default()
-        .push(Shot {
-            id,
-            uuid,
-            shooter: mob.id(),
-            shooter_uuid,
-            velocity,
-            dart,
-            age: 0,
-            hits: Vec::new(),
-        });
-}
-
-fn segment_loaded(world: World<'_>, from: [f64; 3], velocity: [f64; 3]) -> bool {
-    let steps = ((velocity.iter().map(|v| v * v).sum::<f64>().sqrt() * 4.).ceil() as usize).max(1);
-    (0..=steps).all(|i| {
-        let [x, y, z] = std::array::from_fn(|axis| {
-            (from[axis] + velocity[axis] * i as f64 / steps as f64).floor() as i32
-        });
-        world.collision_shape(Pos { x, y, z }).is_some()
-    })
-}
-
-pub fn tick_flights(world: World<'_>) {
-    let (Ok(mobs), Ok(entities), Some(dimension)) =
-        (mobs::require(), entities::require(), world.dimension_id())
-    else {
-        return;
-    };
-    let mut shots = FLIGHTS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(dimension)
-        .unwrap_or_default();
-    shots.retain_mut(|shot| {
-        entities
-            .with_entity(world, shot.id, |actor| {
-                if mobs.uuid(actor) != Some(shot.uuid) {
-                    return false;
-                }
-                let Some(view) = actor.view() else {
-                    return false;
-                };
-                if shot.age >= 80 || !segment_loaded(world, view.position, shot.velocity) {
-                    actor.discard();
-                    return false;
-                }
-                let hit = mobs.step_controlled_projectile_hit(actor, shot.velocity, |candidate| {
-                    candidate.id() != shot.shooter
-                        && mobs
-                            .uuid(candidate)
-                            .is_some_and(|uuid| !shot.hits.contains(&uuid))
-                });
-                let keep = match hit {
-                    Some((ProjectileStep::Miss(_), _)) => true,
-                    Some((ProjectileStep::Entity(_), Some((id, multiplier)))) => {
-                        entities.with_entity(world, id, |target| {
-                            if let Some(uuid) = mobs.uuid(target) {
-                                shot.hits.push(uuid);
-                            }
-                            entities.with_entity(world, shot.shooter, |shooter| {
-                                if mobs.uuid(shooter) == Some(shot.shooter_uuid)
-                                    && allowed(world, shooter, target)
-                                {
-                                    mobs.hurt_from(
-                                        target,
-                                        actor,
-                                        shooter,
-                                        "minecraft:thrown",
-                                        ranged_stats(shot.dart).1 * multiplier,
-                                    );
-                                }
-                            });
-                        });
-                        shot.dart
-                    }
-                    _ => false,
-                };
-                if keep {
-                    shot.age += 1;
-                    shot.velocity = shot.velocity.map(|v| v * 0.99);
-                    shot.velocity[1] -= 0.03;
-                } else {
-                    actor.discard();
-                }
-                keep
-            })
-            .unwrap_or(false)
-    });
-    if !shots.is_empty() {
-        FLIGHTS
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .entry(dimension)
-            .or_default()
-            .extend(shots);
+    if let Ok(data) = serde_json::to_vec(&shot) {
+        super::gust::spawn_actor(world, from, 0.5, &data);
     }
+}
+
+fn flight_motion(motion: [f64; 3], wet: bool) -> [f64; 3] {
+    let mut next = motion.map(|v| v * f64::from(if wet { 0.8_f32 } else { 0.99_f32 }));
+    next[1] -= f64::from(0.03_f32);
+    next
+}
+
+fn tick_shot(world: World<'_>, actor: Entity<'_>, shot: &mut Shot) -> bool {
+    let (Ok(m), Ok(es), Some(view)) = (mobs::require(), entities::require(), actor.view()) else {
+        return false;
+    };
+    let owner = m.by_uuid(world, &shot.tossed_item_owner);
+    let Some((target, block)) = super::hemolymph::impact_sized(
+        world,
+        actor,
+        view.position,
+        shot.velocity,
+        &mut shot.left_owner,
+        owner,
+        0.5,
+    ) else {
+        return false;
+    };
+    if let (Some(id), Some(owner)) = (target, owner) {
+        es.with_entity(world, owner, |shooter| {
+            if m.kind(shooter) == Some(KIND) {
+                es.with_entity(world, id, |target| {
+                    if allowed(world, shooter, target) {
+                        m.hurt_from(
+                            target,
+                            actor,
+                            shooter,
+                            "minecraft:thrown",
+                            ranged_stats(shot.dart).1,
+                        );
+                    }
+                });
+            }
+        });
+    }
+    if block || (target.is_some() && !shot.dart) {
+        if let Ok(fx) = effects::require() {
+            fx.particles_with_options(
+                world,
+                "minecraft:item",
+                view.position,
+                [0.04; 3],
+                0.,
+                8,
+                effects::ParticleOption::Item(if shot.dart {
+                    "alexsmobs:ancient_dart"
+                } else {
+                    "minecraft:cobblestone"
+                }),
+                None,
+            );
+        }
+        return false;
+    }
+    let [x, y, z] = view.position.map(|v| v.floor() as i32);
+    let wet = world
+        .fluid_id(Pos { x, y, z })
+        .is_some_and(|id| matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water"));
+    actor.set_position(std::array::from_fn(|i| view.position[i] + shot.velocity[i]));
+    shot.velocity = flight_motion(shot.velocity, wet);
+    actor.change(&EntityChange {
+        mask: entities::SET_MOTION,
+        motion: shot.velocity,
+        ..Default::default()
+    });
+    true
+}
+
+pub(super) fn shot_event(event: Event<'_>, data: &[u8]) -> bool {
+    if event.phase != Phase::Tick {
+        return false;
+    }
+    let Ok(mut shot) = serde_json::from_slice::<Shot>(data) else {
+        return false;
+    };
+    if tick_shot(event.world, event.actor.entity, &mut shot) {
+        if let Ok(data) = serde_json::to_vec(&shot) {
+            event.actor.set_data(&data);
+        }
+    } else {
+        event.actor.entity.discard();
+    }
+    false
 }
 
 pub fn pose(world: World<'_>, mob: Entity<'_>) -> &'static str {
@@ -405,6 +383,21 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tossed_item_saves_dart_and_uses_water_drag() {
+        let shot = Shot {
+            tossed_item_owner: [4; 16],
+            velocity: flight_motion([1., 0., 0.], true),
+            dart: true,
+            left_owner: true,
+        };
+        let restored: Shot = serde_json::from_slice(&serde_json::to_vec(&shot).unwrap()).unwrap();
+        assert_eq!(restored.tossed_item_owner, [4; 16]);
+        assert!(restored.dart && restored.left_owner);
+        assert!((restored.velocity[0] - 0.8).abs() < 1e-7);
+        assert!((restored.velocity[1] + 0.03).abs() < 1e-7);
+        assert!((flight_motion([1., 0., 0.], false)[0] - 0.99).abs() < 1e-7);
+    }
     #[test]
     fn source_attack_frames_damage_and_launch_speed() {
         assert_eq!(window(true), (5, 12));
