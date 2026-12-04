@@ -392,7 +392,10 @@ fn select_target(world: World<'_>, hunter: Entity<'_>, state: &mut State) {
                     continue;
                 };
                 let dist = distance(view.position, pos);
-                if dist <= range && (priority, dist) < best {
+                if dist <= range
+                    && (priority, dist) < best
+                    && ai.navigation_reaches(hunter, pos, 1.5) == Some(true)
+                {
                     best = (priority, dist);
                     selected = Some((id, uuid));
                 }

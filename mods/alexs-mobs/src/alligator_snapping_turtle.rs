@@ -181,8 +181,6 @@ fn acquire(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     let inflate = [0.5, 2., 0.5];
     let min = std::array::from_fn(|i| body.min[i] - inflate[i]);
     let max = std::array::from_fn(|i| body.max[i] + inflate[i]);
-    // shortcut: the SDK has no native target reachability query; navigation
-    // subsequently attempts the selected close target.
     let candidate = es
         .entities_in(world, min, max, mob.id())
         .into_iter()
@@ -190,8 +188,9 @@ fn acquire(world: World<'_>, mob: Entity<'_>, s: &mut State) {
             es.with_entity(world, id, |e| {
                 eligible(e)
                     .then(|| {
-                        e.view()
-                            .map(|o| (id, items::distance(v.position, o.position)))
+                        let at = e.view()?.position;
+                        (ai.navigation_reaches(mob, at, 1.5) == Some(true))
+                            .then(|| (id, items::distance(v.position, at)))
                     })
                     .flatten()
             })
