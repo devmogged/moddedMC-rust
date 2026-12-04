@@ -73,7 +73,9 @@ also excludes creepers and ghasts by default; replace it with a
 Bowman, Crossbowman and Nomad
 launch **controlled ballistic arrow entities** with gravity, drag, swept
 collision and shooter-attributed damage. Terrain or a friendly entity stops
-the arrow; unloaded terrain ends the flight without damage. Needs/morale advance in loaded-time
+the arrow; unloaded terrain ends the flight without damage. Bowmen following
+an owner more than ten blocks away continue following while shooting.
+Needs/morale advance in loaded-time
 intervals; starving soldiers take no starvation damage by default. Set
 `RecruitsStarving` to `true` in `server.json` to enable 0.25 native
 starvation damage each loaded hunger interval at exactly zero hunger.
