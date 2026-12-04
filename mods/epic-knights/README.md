@@ -183,7 +183,9 @@ coordinator owns packaging and live scenario execution.
   the prefix on subsequent attachments. Crafting a decorated item alone
   returns a one-use medieval bag containing the original equipment, recovered
   banner and decorations; using the bag returns contents to the player or
-  drops overflow. All 18 release pattern items and their local recipes,
+  drops overflow. The bag displays the release's blue italic opening hint
+  (MedievalBagItem.java:43-48; en_us.json:414).
+  All 18 release pattern items and their local recipes,
   pattern definitions and tags are prepared; the host's static banner pattern
   registry/loom lookup still needs support for custom patterns. Pattern items
   display their release English names, including the distinct lion designs,
