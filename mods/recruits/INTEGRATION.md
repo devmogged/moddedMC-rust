@@ -42,6 +42,9 @@ The source module contains:
   group UUID and banner color without changing ownership or orders
   (MessageApplyNoGroup.java:41–48). The port retains its loaded 96-block
   command scope and per-unit ownership checks.
+  `/recruits group <color> assign` assigns all nearby owned units to the
+  destination banner group, regardless of previous membership, preserving
+  their orders (MessageAssignNearbyRecruitsInGroup.java:39–43,50–60).
   Entering Raid through an army aggression command or direct interaction
   switches to Wander and cancels active movement, preserving the saved hold
   post (`AbstractRecruitEntity.java:948–961,977–984`; `CommandEvents.java:319–345`).
