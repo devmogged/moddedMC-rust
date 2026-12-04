@@ -29,6 +29,26 @@ cost is 64 and its initial equipment follows the shieldman table.
   The original acceptance/reply GUI, item transfers, treaty messages and
   forced chunk loading are not included.
 
+- `src/noble.rs`: four trade specialization tables and tier unlocks from
+  `RecruitsHireTradesRegistry.java:36–74`. RC version 10 preserves the noble's
+  level, progress, bounded stock, restock countdown and optional patrol state.
+  A stock-client command selects an unlocked offer for the invoking player
+  and expires after 60 seconds. The subsequent held-currency interaction
+  rechecks stock and uses the existing villager conversion and rollback path.
+  The default `NobleVillagerNeedsVillagers=true` policy retains two adult
+  villagers by requiring at least three within 32 blocks. The alternate
+  no-villager setting, GUI group selection, sleep restock, noble XP-level
+  bonuses and faction embargo hooks are not implemented. Starting stock and
+  capacity growth use deterministic values within the source's 2–4 range.
+
+- Cavalry: `HorsemanEntity.java:118–166` and `NomadEntity.java:117–166`
+  create a tamed, saddled horse/camel once, save its UUID, and transfer
+  movement to the mount. The host exposes vanilla mob spawning and passenger
+  attachment, but not a native tame/saddle setter or recruit-controlled
+  horse/camel navigation. Do not spawn uncontrolled mounts as a substitute.
+  Mounted charge, circling and siege-weapon controls remain incomplete;
+  SiegeEngineer uses external `siegeweapons` controllers absent from this port.
+
 - `src/model.rs`: all 12 active upstream entity IDs; six worksite IDs;
   source default emerald hire prices; versioned binary record (`RC\x06`,
   85-byte base + bounded original villager NBT + six length-prefixed equipment

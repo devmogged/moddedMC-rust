@@ -15,6 +15,7 @@ mod claim_protection;
 mod claims;
 mod config;
 pub mod model;
+mod noble;
 mod patrols;
 mod ranged;
 pub mod shield;
@@ -358,6 +359,33 @@ impl Mod for Recruits {
                 ]);
             }
         }
+        let root = nodes.len() as u32;
+        nodes.extend([
+            Node {
+                parent: None,
+                name: "noble",
+                argument: Argument::Literal,
+                tag: None,
+            },
+            Node {
+                parent: Some(root),
+                name: "recruit",
+                argument: Argument::Entity,
+                tag: Some(noble::OFFERS),
+            },
+            Node {
+                parent: Some(root + 1),
+                name: "select",
+                argument: Argument::Literal,
+                tag: None,
+            },
+            Node {
+                parent: Some(root + 2),
+                name: "class",
+                argument: Argument::String,
+                tag: Some(noble::SELECT),
+            },
+        ]);
         commands.add(
             reg,
             "recruits",
@@ -384,6 +412,11 @@ impl Mod for Recruits {
             return COMMANDS
                 .get()
                 .map_or(0, |commands| special::command(tag, command, *commands));
+        }
+        if matches!(tag, noble::OFFERS | noble::SELECT) {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| noble::command(tag, command, *commands));
         }
         if tag >= FORMATION_TAG {
             let (index, color) = if tag >= GROUP_FORMATION_TAG {

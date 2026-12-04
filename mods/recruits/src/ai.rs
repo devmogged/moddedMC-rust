@@ -1668,6 +1668,14 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             if phase == goal_phase::TICK
                 && tick_count().is_multiple_of(20)
+                && state.class == Class::Noble
+                && state.owner.is_none()
+                && let Some(current) = self::state(mob)
+            {
+                crate::noble::tick(mob, current);
+            }
+            if phase == goal_phase::TICK
+                && tick_count().is_multiple_of(20)
                 && state.patrol.is_some()
                 && let Some(current) = self::state(mob)
             {

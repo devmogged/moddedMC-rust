@@ -692,13 +692,31 @@ fn at(pos: Pos) -> [f64; 3] {
 }
 
 fn nearby_villager(world: World<'_>, pos: [f64; 3], exclude: i32) -> Option<(i32, Vec<u8>)> {
+    eligible_villager(world, pos, exclude, 4., 1)
+}
+
+pub(crate) fn eligible_villager(
+    world: World<'_>,
+    pos: [f64; 3],
+    exclude: i32,
+    radius: f64,
+    minimum: usize,
+) -> Option<(i32, Vec<u8>)> {
     let (Some(entities), Some(storage), Some(mobs)) = (ENTITIES.get(), STORAGE.get(), MOBS.get())
     else {
         return None;
     };
-    let min = [pos[0] - 4., pos[1] - 3., pos[2] - 4.];
-    let max = [pos[0] + 4., pos[1] + 3., pos[2] + 4.];
-    entities
+    let min = [
+        pos[0] - radius,
+        pos[1] - radius.min(3. + (radius - 4.).max(0.)),
+        pos[2] - radius,
+    ];
+    let max = [
+        pos[0] + radius,
+        pos[1] + radius.min(3. + (radius - 4.).max(0.)),
+        pos[2] + radius,
+    ];
+    let candidates: Vec<_> = entities
         .entities_in(world, min, max, exclude)
         .into_iter()
         .filter_map(|id| {
@@ -722,10 +740,16 @@ fn nearby_villager(world: World<'_>, pos: [f64; 3], exclude: i32) -> Option<(i32
                         .zip(pos)
                         .map(|(a, b)| (a - b).powi(2))
                         .sum::<f64>();
-                    (distance <= 16.).then_some((id, data, distance))
+                    (distance <= radius * radius).then_some((id, data, distance))
                 })
                 .flatten()
         })
+        .collect();
+    if candidates.len() < minimum {
+        return None;
+    }
+    candidates
+        .into_iter()
         .min_by(|(_, _, a), (_, _, b)| a.total_cmp(b))
         .map(|(id, data, _)| (id, data))
 }
@@ -790,8 +814,7 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     if !ctx.main_hand {
         return BlockUseResult::Pass;
     }
-    let (Some(content), Some(mobs), Some(entities)) = (CONTENT.get(), MOBS.get(), ENTITIES.get())
-    else {
+    let (Some(content), Some(mobs)) = (CONTENT.get(), MOBS.get()) else {
         return BlockUseResult::Fail;
     };
     let class = crate::model::CLASSES
@@ -829,54 +852,10 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         );
         return BlockUseResult::Success;
     };
-    let (location, custom_name) = entities
-        .with_entity(ctx.world, source_id, |mob| {
-            (
-                mob.view().map(|view| view.position),
-                inherited_villager_name(&source, || mob.display_name()),
-            )
-        })
-        .unwrap_or_default();
-    let location = location.unwrap_or_else(|| at(ctx.position));
-    let Some(new_id) = mobs.spawn(ctx.world, class.profile().id, location) else {
-        notify(Some(player), "No space to create recruit");
-        return BlockUseResult::Fail;
-    };
-    let mut state = Recruit::new(class, location);
-    state.original_villager = Some(source);
-    if !state.hire(owner, location) {
-        let _ = entities.with_entity(ctx.world, new_id, |mob| mob.discard());
-        return BlockUseResult::Fail;
-    }
-    state.group = Some(owner);
-    let initialized = entities
-        .with_entity(ctx.world, new_id, |mob| {
-            write_state(mob, &state)
-                && sync_equipment_attributes(mob, &state)
-                && mobs.make_persistent(mob)
-                && custom_name
-                    .as_deref()
-                    .is_none_or(|name| mob.set_custom_name(name) == Some(true))
-        })
-        .unwrap_or(false);
-    if !initialized {
-        let _ = entities.with_entity(ctx.world, new_id, |mob| mob.discard());
+    if !convert_villager(ctx.world, class, owner, source_id, source) {
         notify(
             Some(player),
-            "Recruit initialization failed; villager unchanged",
-        );
-        return BlockUseResult::Fail;
-    }
-    let removed = entities
-        .with_entity(ctx.world, source_id, |villager| {
-            is_villager_type(villager.type_id()) && villager.discard()
-        })
-        .unwrap_or(false);
-    if !removed {
-        let _ = entities.with_entity(ctx.world, new_id, |mob| mob.discard());
-        notify(
-            Some(player),
-            "Villager became unavailable; recruit rolled back",
+            "Recruit conversion failed; villager unchanged",
         );
         return BlockUseResult::Fail;
     }
@@ -891,6 +870,63 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         ),
     );
     BlockUseResult::Success
+}
+
+pub(crate) fn convert_villager(
+    world: World<'_>,
+    class: Class,
+    owner: [u8; 16],
+    source_id: i32,
+    source: Vec<u8>,
+) -> bool {
+    let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
+        return false;
+    };
+    let (location, custom_name) = entities
+        .with_entity(world, source_id, |mob| {
+            (
+                mob.view().map(|view| view.position),
+                inherited_villager_name(&source, || mob.display_name()),
+            )
+        })
+        .unwrap_or_default();
+    let Some(location) = location else {
+        return false;
+    };
+    let Some(new_id) = mobs.spawn(world, class.profile().id, location) else {
+        return false;
+    };
+    let mut state = Recruit::new(class, location);
+    state.original_villager = Some(source);
+    if !state.hire(owner, location) {
+        let _ = entities.with_entity(world, new_id, |mob| mob.discard());
+        return false;
+    }
+    state.group = Some(owner);
+    let initialized = entities
+        .with_entity(world, new_id, |mob| {
+            write_state(mob, &state)
+                && sync_equipment_attributes(mob, &state)
+                && mobs.make_persistent(mob)
+                && custom_name
+                    .as_deref()
+                    .is_none_or(|name| mob.set_custom_name(name) == Some(true))
+        })
+        .unwrap_or(false);
+    if !initialized {
+        let _ = entities.with_entity(world, new_id, |mob| mob.discard());
+        return false;
+    }
+    let removed = entities
+        .with_entity(world, source_id, |villager| {
+            is_villager_type(villager.type_id()) && villager.discard()
+        })
+        .unwrap_or(false);
+    if !removed {
+        let _ = entities.with_entity(world, new_id, |mob| mob.discard());
+        return false;
+    }
+    true
 }
 
 pub(crate) fn hire_currency() -> &'static str {
@@ -1098,8 +1134,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
     let held = held_id(&ctx.stack);
     if state.owner.is_none() {
         if state.class == Class::Noble {
-            notify(Some(player), "Noble villagers cannot be hired");
-            return UseResult::Success;
+            return crate::noble::interact(ctx, mob, player, state, held.as_deref());
         }
         let cost = u32::from(state.cost);
         let currency = hire_currency();

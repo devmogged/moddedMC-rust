@@ -75,6 +75,23 @@ Messenger travel uses safe loaded landing positions and ordinary navigation;
 unloaded chunks, cross-dimension travel, treaty and item-delivery screens
 are not supported.
 
+Nobles offer one of the four source trade specializations. Right-click
+the noble or run `/recruits noble <noble>` to list the unlocked offers,
+prices, and remaining stock. Run
+`/recruits noble <noble> select <class>` (for example `scout`), then
+right-click that same noble with the quoted currency payment within 60 seconds.
+At least three eligible adult villagers must be loaded within 32 blocks;
+the nearest is converted using the same preserved-villager transaction as
+worksite hiring. Trades add 15 progress, unlock new classes at levels 2–3,
+and restock one use every ten loaded minutes. The noble's trade specialization,
+stock, level and restock countdown persist on restart.
+
+Horsemen and Nomads retain their infantry/ranged fallback behavior; their
+native saddled mounts and mounted attack goals are not yet ported. Nomads
+are mounted archers in the pinned source, with no separate camp-building goal.
+Siege Engineers retain generic recruit behavior until the siege-weapon mod
+and controller integration are available.
+
 Set `RecruitCurrency` in `server.json` to a registered item ID such as
 `minecraft:diamond` and restart to change the item accepted for hiring.
 Unknown items fall back to emeralds.

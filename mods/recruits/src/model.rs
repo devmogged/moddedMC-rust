@@ -356,6 +356,7 @@ pub struct Recruit {
     pub original_villager: Option<Vec<u8>>,
     pub(crate) patrol: Option<crate::patrols::Patrol>,
     pub(crate) mission: Option<crate::special::Mission>,
+    pub(crate) noble: Option<crate::noble::Trader>,
 }
 
 impl Recruit {
@@ -428,6 +429,7 @@ impl Recruit {
             original_villager: None,
             patrol: None,
             mission: None,
+            noble: None,
         }
     }
 
@@ -537,6 +539,7 @@ impl Recruit {
         self.owner = Some(owner);
         self.patrol = None;
         self.mission = None;
+        self.noble = None;
         self.order = Order::Hold;
         self.aggression = Aggression::Neutral;
         self.anchor = at;
@@ -794,7 +797,9 @@ impl Recruit {
                 + self.equipment.iter().flatten().map(Vec::len).sum::<usize>(),
         );
         bytes.extend_from_slice(b"RC");
-        bytes.push(if self.mission.is_some() {
+        bytes.push(if self.noble.is_some() {
+            10
+        } else if self.mission.is_some() {
             9
         } else if self.patrol.is_some() {
             8
@@ -838,10 +843,20 @@ impl Recruit {
         if self.mission.is_some() {
             bytes.push(u8::from(self.move_target.is_some()));
         }
+        if self.noble.is_some() {
+            bytes.push(if self.patrol.is_some() {
+                2
+            } else {
+                u8::from(self.move_target.is_some())
+            });
+        }
         if let Some(target) = self.move_target {
             for coordinate in target {
                 bytes.extend_from_slice(&coordinate.to_le_bytes());
             }
+        }
+        if let Some(noble) = &self.noble {
+            noble.encode(&mut bytes);
         }
         if let Some(patrol) = &self.patrol {
             patrol.encode(&mut bytes);
@@ -853,7 +868,7 @@ impl Recruit {
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=9) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=10) {
             return None;
         }
         let version = raw[2];
@@ -900,6 +915,7 @@ impl Recruit {
         let mut move_target = None;
         let mut patrol = None;
         let mut mission = None;
+        let mut noble = None;
         if version == 2 {
             if raw.len() != 85 + source_len {
                 return None;
@@ -939,12 +955,17 @@ impl Recruit {
                 }
                 hunger_sixtieths = if version == 5 { fraction * 6 } else { fraction };
             }
-            let has_move = if version == 9 {
+            let mut noble_patrol = false;
+            let has_move = if matches!(version, 9 | 10) {
                 let flag = *raw.get(cursor)?;
                 cursor += 1;
                 match flag {
                     0 => false,
                     1 => true,
+                    2 if version == 10 => {
+                        noble_patrol = true;
+                        false
+                    }
                     _ => return None,
                 }
             } else {
@@ -975,6 +996,19 @@ impl Recruit {
                     raw.get(cursor..)?,
                 )?);
                 cursor = raw.len();
+            }
+            if version == 10 {
+                if class != Class::Noble || owner.is_some() {
+                    return None;
+                }
+                let end = cursor + crate::noble::Trader::SIZE;
+                noble = Some(crate::noble::Trader::decode(raw.get(cursor..end)?)?);
+                cursor = end;
+                if noble_patrol {
+                    group?;
+                    patrol = Some(crate::patrols::Patrol::decode(raw.get(cursor..)?)?);
+                    cursor = raw.len();
+                }
             }
             if cursor != raw.len() {
                 return None;
@@ -1013,6 +1047,7 @@ impl Recruit {
             original_villager,
             patrol,
             mission,
+            noble,
         })
     }
 }

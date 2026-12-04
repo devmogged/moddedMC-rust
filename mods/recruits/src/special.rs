@@ -57,7 +57,7 @@ impl Mission {
             (Class::Messenger, [1, returning @ (0 | 1), lo, hi, rest @ ..]) => {
                 let seconds = u16::from_le_bytes([*lo, *hi]);
                 let recipient = rest.get(..16)?.try_into().ok()?;
-                let text = std::str::from_utf8(rest.get(16..)?)?;
+                let text = std::str::from_utf8(rest.get(16..)?).ok()?;
                 if seconds > 300 || recipient == owner || !valid_message(text) {
                     return None;
                 }
