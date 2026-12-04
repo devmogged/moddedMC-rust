@@ -1,6 +1,7 @@
 //! Bounded, read-only native snapshots. Never acquire a chunk ticket.
 
 use std::ffi::c_void;
+use std::time::Duration;
 
 use moddedmc_api::abi::{self, Pos, SavedChunkCell, SavedChunkCompletion, Str};
 use pumpkin_core::world::World;
@@ -19,6 +20,8 @@ pub static TABLE: abi::SavedChunkSnapshotsV1 = abi::SavedChunkSnapshotsV1 {
 
 static ADMISSION: Semaphore = Semaphore::const_new(abi::SAVED_CHUNK_MAX_IN_FLIGHT);
 const MAX_BATCH_BYTES: usize = 4 << 20;
+const LIVE_READ_ATTEMPTS: usize = 8;
+const LIVE_READ_BACKOFF: Duration = Duration::from_millis(10);
 
 #[derive(Default)]
 struct Cell {
@@ -118,20 +121,30 @@ unsafe extern "C" fn request(
         _permit: permit,
     };
     server.spawn_task(async move {
-        match world
-            .level
-            .read_chunk_snapshot(first, |chunk, live| {
-                capture(&world, chunk, &pending.positions, live)
-            })
-            .await
-        {
-            Ok(Some(cells)) => pending.cells = cells,
-            Ok(None) => {
-                for cell in &mut pending.cells {
-                    cell.status = abi::SAVED_CHUNK_MISSING;
+        for attempt in 0..LIVE_READ_ATTEMPTS {
+            match world
+                .level
+                .read_chunk_snapshot(first, |chunk, live| {
+                    capture(&world, chunk, &pending.positions, live)
+                })
+                .await
+            {
+                Ok(Some(Some(cells))) => pending.cells = cells,
+                Ok(None) => {
+                    for cell in &mut pending.cells {
+                        cell.status = abi::SAVED_CHUNK_MISSING;
+                    }
                 }
+                // A live mutation fence can be busy during normal player ticks.
+                // Release every map/fence guard before the bounded retry, and
+                // resolve live versus saved again rather than reuse a stale image.
+                Ok(Some(None)) if attempt + 1 < LIVE_READ_ATTEMPTS => {
+                    tokio::time::sleep(LIVE_READ_BACKOFF).await;
+                    continue;
+                }
+                Ok(Some(None)) | Err(_) => {}
             }
-            Err(_) => {}
+            break;
         }
         drop(pending);
     });
@@ -143,35 +156,39 @@ const fn block_pos(pos: Pos) -> BlockPos {
     BlockPos::new(pos.x, pos.y, pos.z)
 }
 
-fn capture(world: &World, chunk: &ChunkData, positions: &[Pos], live: bool) -> Vec<Cell> {
+fn capture(world: &World, chunk: &ChunkData, positions: &[Pos], live: bool) -> Option<Vec<Cell>> {
+    if chunk.status != ChunkStatus::Full {
+        return Some(positions.iter().map(|_| Cell::default()).collect());
+    }
     let mut remaining = MAX_BATCH_BYTES;
-    positions
-        .iter()
-        .map(|&pos| {
-            if chunk.status != ChunkStatus::Full {
-                return Cell::default();
-            }
-            let pos = block_pos(pos);
-            let (_, rel) = pos.chunk_and_chunk_relative_position();
-            let read = || -> Option<Cell> {
-                let (state, entity) = if live {
-                    world.try_snapshot_block_in_chunk(chunk, &pos)?
-                } else {
+    let mut encode_cell = |pos, record: Option<(BlockStateId, Option<NbtCompound>)>| {
+        let cell = record
+            .and_then(|(state, entity)| encode(state, pos, entity, remaining))
+            .unwrap_or_default();
+        remaining -= cell.state.len() + cell.entity.len();
+        cell
+    };
+    let positions = positions.iter().copied().map(block_pos);
+    if live {
+        return world.try_capture_block_snapshots(chunk, positions, encode_cell);
+    }
+    Some(
+        positions
+            .map(|pos| {
+                let (_, rel) = pos.chunk_and_chunk_relative_position();
+                let read = || {
                     let pending = chunk.pending_block_entities.lock().ok()?;
                     let state = chunk.section.get_block_absolute_y(
                         rel.x as usize,
                         rel.y,
                         rel.z as usize,
                     )?;
-                    (state, pending.get(&pos).cloned())
+                    Some((state, pending.get(&pos).cloned()))
                 };
-                encode(state, pos, entity, remaining)
-            };
-            let cell = read().unwrap_or_default();
-            remaining -= cell.state.len() + cell.entity.len();
-            cell
-        })
-        .collect()
+                encode_cell(pos, read())
+            })
+            .collect(),
+    )
 }
 
 fn encode(

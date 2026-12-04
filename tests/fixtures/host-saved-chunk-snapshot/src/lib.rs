@@ -120,11 +120,11 @@ impl Mod for Fixture {
                 && loaded(first) == Some(expected_loaded);
             if tag == 2 {
                 passed &= cells.first().is_some_and(|cell| cell.status == SavedCellStatus::Missing);
-            } else {
+            } else if let [stone, chest, air] = cells.as_slice() {
                 let expected = if tag == 4 { "minecraft:dirt" } else { "minecraft:stone" };
-                passed &= matches!(&cells[0].status, SavedCellStatus::Present { state, entity: None } if contains(state, expected));
-                passed &= matches!(&cells[1].status, SavedCellStatus::Present { state, entity: Some(entity) } if contains(state, "minecraft:chest") && contains(state, "facing") && contains(entity, "minecraft:chest") && contains(entity, "minecraft:diamond") && contains(entity, "Items"));
-                passed &= matches!(&cells[2].status, SavedCellStatus::Present { state, entity: None } if contains(state, "minecraft:air"));
+                passed &= matches!(&stone.status, SavedCellStatus::Present { state, entity: None } if contains(state, expected));
+                passed &= matches!(&chest.status, SavedCellStatus::Present { state, entity: Some(entity) } if contains(state, "minecraft:chest") && contains(state, "facing") && contains(entity, "minecraft:chest") && contains(entity, "minecraft:diamond") && contains(entity, "Items"));
+                passed &= matches!(&air.status, SavedCellStatus::Present { state, entity: None } if contains(state, "minecraft:air"));
                 let path = moddedmc_api::data_dir().join("expected.bin");
                 if let Some(bytes) = snapshot_bytes(&cells) {
                     match tag {
@@ -134,6 +134,23 @@ impl Mod for Fixture {
                     }
                 } else {
                     passed = false;
+                }
+            } else {
+                passed = false;
+            }
+            if !passed {
+                for cell in &cells {
+                    let detail = match &cell.status {
+                        SavedCellStatus::Unknown => "unknown".to_owned(),
+                        SavedCellStatus::Missing => "missing".to_owned(),
+                        SavedCellStatus::Present { state, entity } => format!(
+                            "state={:?}, entity_bytes={}, diamond={}",
+                            String::from_utf8_lossy(&state[..state.len().min(256)]),
+                            entity.as_ref().map_or(0, Vec::len),
+                            entity.as_ref().is_some_and(|data| contains(data, "minecraft:diamond"))
+                        ),
+                    };
+                    moddedmc_api::info(&format!("snapshot diagnostic ({},{},{}): {detail}", cell.pos.x, cell.pos.y, cell.pos.z));
                 }
             }
             moddedmc_api::info(&format!("snapshot {mode} passed={passed} before={before:?} after={:?}", loaded(first)));
