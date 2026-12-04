@@ -590,6 +590,16 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   Screenshots confirm top and side price items and the diamond display; the
   oversized carrier selection outline remains a visual gap. This run precedes
   the hotbar basket changes.
+  The hotbar basket now reuses the selected list or the last list in the
+  hotbar, removes other copies in the same guarded transaction and preserves
+  the inventory on rejected additions. Fresh/restart
+  `create-logistics-shop-hotbar.txt` passed twice, including distinct duplicate
+  list preimages, selected-list precedence, last-slot precedence and rejected
+  out-of-stock additions (`run/70-shop-hotbar-v2/scenario.log`). The final
+  inventory retained one list with three purchases and two emeralds; the
+  source retained eight diamonds. Development archive SHA-256
+  `0323D71AE56D6660E8B986931E9B3874E345BFA2F2DAC064B78984CA127D991C`,
+  server `ECFF736CBA07F9BE8B2AA6CFB2F9491F477FA0D6A5B695EBFEDCDDE2E1E6D442`.
   Creating a basket does not debit currency
   or withdraw stock. Checkout uses the #306 atomic player-slot/ticker
   transaction, with exact component payments, a 27-slot persistent register

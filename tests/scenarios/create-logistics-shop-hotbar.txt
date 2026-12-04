@@ -84,6 +84,32 @@ cmd data get entity tester Inventory
 cmd clear tester create:shopping_list 0
 wait 0.5
 expect-all tester has the following entity data:.*count: 2, id: "minecraft:emerald".*purchases:.*count: 3.*create:shopping_list && Found 1 matching item
+# Two distinct list preimages: selected list takes precedence over later slots.
+cmd item replace entity tester hotbar.4 with create:shopping_list[minecraft:custom_data={"create:shopping_list":{address:"Depot",dimension:"minecraft:overworld",purchases:[{count:1,position:[I;3228,100,3224]}],shop_network:[I;10,20,30,40],shop_owner:[I;-578668020,-1186318689,-1395204654,-2015160306]}}]
+cmd clear tester create:shopping_list 0
+wait 0.5
+expect Found 2 matching item
+bot hotbar 1
+wait 0.5
+bot use 3228 100 3224 up main 0.5 0.0625 0.5
+await 5 Added to shopping list
+cmd data get entity tester Inventory
+cmd clear tester create:shopping_list 0
+wait 0.5
+expect-all tester has the following entity data:.*Slot: 1b.*purchases:.*count: 4.*create:shopping_list && Found 1 matching item
+# With no selected list, the last hotbar list is authoritative.
+cmd item replace entity tester hotbar.5 with create:shopping_list[minecraft:custom_data={"create:shopping_list":{address:"Depot",dimension:"minecraft:overworld",purchases:[{count:2,position:[I;3228,100,3224]}],shop_network:[I;10,20,30,40],shop_owner:[I;-578668020,-1186318689,-1395204654,-2015160306]}}]
+cmd clear tester create:shopping_list 0
+wait 0.5
+expect Found 2 matching item
+bot hotbar 2
+wait 0.5
+bot use 3228 100 3224 up main 0.5 0.0625 0.5
+await 5 Added to shopping list
+cmd data get entity tester Inventory
+cmd clear tester create:shopping_list 0
+wait 0.5
+expect-all tester has the following entity data:.*Slot: 2b.*purchases:.*count: 3.*create:shopping_list && Found 1 matching item
 # A rejected addition must preserve the existing list and its components.
 cmd item replace block 3220 100 3220 container.0 with minecraft:air
 wait 1
