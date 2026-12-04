@@ -1869,7 +1869,7 @@ fn tick_attack(
                 if age == 20 {
                     sound(world, mob, "lightning_beaming", 1.3);
                 }
-                rider_beam(world, mob, view, state);
+                rider_beam(world, mob, mob.view().unwrap_or(view), state);
             }
         }
         Attack::Beam => {
@@ -2641,6 +2641,39 @@ fn rider_beam_aim(view: EntityView, rider: EntityView, previous: Option<[f64; 3]
             old[i] + (desired[i] - old[i]) * 0.35
         }))
     })
+}
+
+// Raevyx.applyBeamLook turns the head toward the smoothed shot during
+// startup and firing, and only turns the body beyond the head's soft limit.
+fn rider_beam_facing(view: EntityView, direction: [f64; 3]) -> EntityView {
+    let (yaw, pitch) = direction_angles(direction, f64::from(view.head_yaw));
+    let approach = |current: f32, limit: f64| {
+        (f64::from(current) + yaw_error(f64::from(current), yaw).clamp(-limit, limit)) as f32
+    };
+    let mut result = EntityView {
+        head_yaw: approach(view.head_yaw, 15.0),
+        pitch: view.pitch + (pitch as f32 - view.pitch).clamp(-12.0, 12.0),
+        ..view
+    };
+    if yaw_error(f64::from(view.body_yaw), yaw).abs() > 24.0 {
+        result.yaw = approach(view.yaw, 8.0);
+        result.body_yaw = approach(view.body_yaw, 8.0);
+    }
+    result
+}
+
+#[test]
+fn rider_beam_facing_tracks_head_before_moving_body() {
+    let view = EntityView::default();
+    let near = rider_beam_facing(view, aim_angles(20.0, 30.0));
+    assert!((near.head_yaw - 15.0).abs() < 1e-5);
+    assert!((near.pitch - 12.0).abs() < 1e-5);
+    assert_eq!(near.body_yaw, 0.0);
+    let far = rider_beam_facing(view, aim_angles(-40.0, -30.0));
+    assert!((far.head_yaw + 15.0).abs() < 1e-5);
+    assert!((far.body_yaw + 8.0).abs() < 1e-5);
+    assert!((far.pitch + 12.0).abs() < 1e-5);
+    assert!(distance(beam_fallback(view), beam_fallback(far)) > 1.0);
 }
 
 fn ai_beam_aim(current: [f64; 3], wanted: [f64; 3], body_yaw: f64, aerial: bool) -> [f64; 3] {
@@ -4101,6 +4134,15 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<&'
                     .and_then(|e| e.with_entity(world, id, |p| p.view()).flatten())
                 {
                     state.direction = rider_beam_aim(view, look, Some(state.direction));
+                    let facing = rider_beam_facing(view, state.direction);
+                    mob.change(&EntityChange {
+                        mask: SET_HEAD_YAW | SET_YAW | SET_BODY_YAW,
+                        yaw: facing.yaw,
+                        body_yaw: facing.body_yaw,
+                        head_yaw: facing.head_yaw,
+                        ..Default::default()
+                    });
+                    mob.set_pitch(facing.pitch);
                 }
             }
             if state.active.is_some() {
