@@ -185,6 +185,7 @@ pub struct Staging<'a> {
     content_hooks: content::Hooks,
     mobs: Vec<mobs::Registration>,
     mob_ai: std::collections::BTreeMap<String, mob_ai::TypeAi>,
+    target_veto: Option<abi::TargetVetoCallback>,
     saved_keys: Vec<(u64, String)>,
     player_death: Option<abi::PlayerDeathCallback>,
     player_damage: Option<abi::PlayerPreDamageFn>,
@@ -641,6 +642,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         content_hooks,
         mobs,
         ai,
+        target_veto,
         saved_keys,
         player_death_callback,
         player_damage_callback,
@@ -685,6 +687,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             content_hooks: content::Hooks::default(),
             mobs: Vec::new(),
             mob_ai: std::collections::BTreeMap::new(),
+            target_veto: None,
             saved_keys: Vec::new(),
             player_death: None,
             player_damage: None,
@@ -728,6 +731,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.content_hooks,
             staging.mobs,
             staging.mob_ai,
+            staging.target_veto,
             staging.saved_keys,
             staging.player_death,
             staging.player_damage,
@@ -795,6 +799,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     content::register(mod_idx, definitions, content_items, content_hooks);
     mobs::register(module.id, mobs);
     mob_ai::register(ai);
+    mob_ai::register_target_veto(target_veto);
     saved_data::register(module.id, saved_keys);
     player_death::register(module.id, player_death_callback);
     player_damage::register(player_damage_callback);

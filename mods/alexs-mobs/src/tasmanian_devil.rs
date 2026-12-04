@@ -34,6 +34,7 @@ enum Animation {
 }
 
 #[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 struct State {
     rest: Rest,
     sitting: u16,
@@ -41,9 +42,17 @@ struct State {
     animation: Option<(Animation, u8)>,
     scare: u8,
     attack_delay: u8,
+    tempt_delay: u8,
 }
 
 impl State {
+    fn can_tempt(&mut self) -> bool {
+        if self.tempt_delay == 0 {
+            return true;
+        }
+        self.tempt_delay -= 1;
+        false
+    }
     fn load(mob: Entity<'_>) -> Self {
         mobs::require()
             .ok()
@@ -421,9 +430,18 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         ITEMS if ai.target(mob).is_none() && s.rest == Rest::Awake => dropped(world, mob),
         _ => None,
     };
+    if key == TEMPT && phase == goal_phase::CAN_START && !s.can_tempt() {
+        s.save(mob);
+        return false;
+    }
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => return selected.is_some(),
-        goal_phase::STOP => ai.stop(mob),
+        goal_phase::STOP => {
+            if key == TEMPT {
+                s.tempt_delay = 100;
+            }
+            ai.stop(mob);
+        }
         goal_phase::START | goal_phase::TICK => {
             if let Some((id, at)) = selected {
                 let dist = items::distance(v.position, at);
@@ -642,6 +660,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn temptation_cooldown_expires_after_one_hundred_checks() {
+        let mut s = State {
+            tempt_delay: 100,
+            ..Default::default()
+        };
+        for _ in 0..100 {
+            assert!(!s.can_tempt());
+        }
+        assert!(s.can_tempt());
+    }
     #[test]
     fn howl_duration_and_scare_refresh() {
         let mut s = State::default();

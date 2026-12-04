@@ -125,6 +125,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `assert_item_displays` | `pos`, `model` (item model resource ID), `count`, optional `min_sky_light` | exact count of matching extracted, non-missing item display models in the block cell, including zero after removal; optional minimum extracted skylight |
 | `assert_fluid_boxes` | `pos`, `count`, optional `sprites`, `height`, `widths`, `min_sky_light` | active companion fluid frame, resolved animated atlas sprites, local volume dimensions and extracted skylight; excludes vanilla carrier fallback |
 | `assert_renderer` | `entity` (UUID string or numeric runtime ID), optional `expected` (renderer class/resource ID) | resolved entity/renderer, missing=false; vanilla carrier alone is not custom renderer proof |
+| `entity_presentation` | `entity` (UUID or runtime ID), optional `expected` (object of exact fields), `ranges` (object of inclusive numeric [min,max] pairs) | waits for a completed world frame submitting the requested living entity; actual renderer/model/texture, custom pose, elapsed/duration ticks, animation and keyframe progress, body visibility, hurt overlay, invoked render layers and hidden parts |
 | `assert_render_state_changes` | `pos`, `property` (adapter-exposed observable render state), `ticks` | before, after, observed_change; actual rendered state, not server NBT alone |
 | `assert_sound` | `id`, optional `since_tick` (default since previous command began) | observed count, tick; playback observation, not packet alone |
 | `assert_particle` | `id`, optional `since_tick` | observed count and tick for vanilla particle creation or a pack-defined particle added to the client engine |
@@ -142,6 +143,35 @@ by B; wait_ticks measures the independent client tick clock. For a frozen
 server, B must arrange server advancement concurrently with inputs/observations
 that require server simulation; do not block both sides waiting for each other.
 Scenario syntax and server-tick scheduling belong to B in docs/HARNESS.md.
+
+`entity_presentation` observes a living entity submitted by the normal world
+renderer and publishes only after that frame completes. It never invokes a
+renderer on demand. Off-screen/unloaded entities or unsupported renderers
+cannot satisfy the query. `expected` matches exact top-level fields; `ranges`
+matches inclusive numeric intervals. The command waits for a matching fresh
+frame up to the request deadline. Custom native mob frames report the actual
+pose, selected texture, elapsed pose ticks (including partial ticks), total
+keyframe duration, clamped animation progress, zero-based keyframe index
+(-1 after the keyframe sequence ends) and linear progress within the active
+keyframe. These are the native model's timeline values, not server NBT.
+Vanilla/fallback entities report their extracted vanilla pose and null
+custom-animation fields. `visible` reports whether the body render type was
+selected (including outlines/translucency); `invisible`,
+`invisible_to_player` and `hurt_overlay` are the extracted render-state flags.
+`layers` lists layer submit calls actually made, not a count of emitted
+triangles; a layer may decide to emit no geometry. Custom hidden model parts
+are reported in `hidden_parts`. The probe samples one requested entity only.
+
+The `pack/entity-presentation-timeline.txt` regression isolates animation
+timing from mob AI. Build `tests/client/fixtures/entity-presentation/Cargo.toml`
+in the worktree's target directory with `cargo build --locked --manifest-path`
+and pass the resulting `entity_presentation_probe.dll` as `-Library` to the
+fixture's `pack.ps1`. Pass a locally packaged Alex's Mobs 1.22.9 MMC containing
+the native rattlesnake model and texture as `-AssetPack`. The script prints an
+isolated mods directory for `--subject-mods`. This fixture uses the actual
+client model and native presentation interface, but does not exercise the
+port's attack AI; `pack/entity-presentation-rattlesnake.txt` covers that
+separately. No released assets are committed with the fixture.
 
 For deterministic captures, the harness's camera composite sends an exact
 server teleport to the specified **feet** coordinates and then calls the

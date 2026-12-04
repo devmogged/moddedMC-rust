@@ -694,6 +694,25 @@ needed. Native target eligibility and lifecycle remain in Pumpkin. A target that
 becomes invalid without a setter call is filtered by the read operation; the
 observer reports committed setter changes rather than polling entity validity.
 
+### Global mob target veto
+
+`moddedmc:mob_target_veto` v1 is a named table (16 bytes on 64-bit hosts;
+`register` at byte 8). Require it with `mob_ai::require_target_veto()`, alongside
+the world and entities interfaces, and register one callback per mod with
+`TargetVeto::register`. Registration is staged and published only when the
+mod's registration succeeds.
+
+The callback receives the borrowed world, attacking mob, proposed target and
+`abi::target_reason` code before the native target is committed, including
+vanilla mobs, native target and retaliation goals, Brain target acquisition and
+mod target setters. All filters must allow the change; false retains the old
+target (or none), and no committed-change observer fires for a denial.
+Clearing or refreshing the same target does not call the filter. Direct setters
+without a native reason use UNKNOWN. Callbacks must be synchronous and read-only;
+do not mutate entities, change targets or reenter AI. Borrowed handles expire
+when the callback returns. An SDK panic or missing borrowed context allows the
+change. Without any successful registrations the engine does not install the hook.
+
 ## Registered world liquids
 
 Stage the filled item with `items::Items::add_item` before calling `NativeFluids::register`. The host stages the

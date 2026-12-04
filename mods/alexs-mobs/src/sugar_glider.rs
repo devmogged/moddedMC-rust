@@ -41,6 +41,7 @@ struct State {
     airtime: u8,
     search: u8,
     follow_delay: u8,
+    tempt_delay: u8,
     wander: Option<[f64; 3]>,
 }
 impl State {
@@ -59,6 +60,13 @@ impl State {
     }
     fn next_command(&mut self) {
         self.command = (self.command + 1) % 3;
+    }
+    fn can_tempt(&mut self) -> bool {
+        if self.tempt_delay == 0 {
+            return true;
+        }
+        self.tempt_delay -= 1;
+        false
     }
     fn forage_tick(&mut self, eligible: bool, roll: u64) -> bool {
         if !eligible || self.cooldown != 0 {
@@ -651,6 +659,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let mut s = State::load(mob);
     if phase == goal_phase::STOP {
         ai.stop(mob);
+        if key == TEMPT {
+            s.tempt_delay = 100;
+        }
         if key == GLIDE {
             s.climb = None;
             s.leap = None;
@@ -670,7 +681,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         SIT => s.sit(),
         FOLLOW => follow(phase, world, mob, &mut s, m, v),
         TEMPT if !s.sit() => {
-            if let Some(at) = tempting(world, mob) {
+            if phase == goal_phase::CAN_START && !s.can_tempt() {
+                false
+            } else if let Some(at) = tempting(world, mob) {
                 if phase == goal_phase::START {
                     s.attached = 0;
                 }
@@ -706,7 +719,11 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 }
                 s.climb.is_some()
             }
-            goal_phase::CONTINUE => s.climb.is_some() && s.timeout < 30,
+            goal_phase::CONTINUE => {
+                s.climb
+                    .is_some_and(|climb| s.leap.is_some() || !air(world, block_pos(climb)))
+                    && s.timeout < 30
+            }
             goal_phase::START => {
                 s.climb_time = 0;
                 s.timeout = 0;
@@ -930,6 +947,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn temptation_cooldown_blocks_one_hundred_admission_checks() {
+        let mut s = State {
+            tempt_delay: 100,
+            ..Default::default()
+        };
+        for _ in 0..100 {
+            assert!(!s.can_tempt());
+        }
+        assert!(s.can_tempt());
+    }
     #[test]
     fn forage_timing_and_reset() {
         let mut s = State::default();

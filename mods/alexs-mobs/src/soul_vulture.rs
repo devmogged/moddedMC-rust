@@ -493,6 +493,9 @@ fn circle_position(p: Pos, s: &State) -> Pos {
         z: (f64::from(p.z) + s.radius * angle.cos()) as i32,
     }
 }
+fn needs_wander_target(distance: Option<f64>, horizontal_collision: bool) -> bool {
+    horizontal_collision || distance.is_none_or(|d| d < 2.5)
+}
 
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(m), Ok(e), Ok(ai), Some(view)) = (
@@ -590,10 +593,15 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 }
             }
         } else {
-            s.circle = 0;
-            if s.wander
-                .is_none_or(|p| dist2(view.position, center(block(p), 0.5)) < 2.5)
-            {
+            if s.circle > 0 {
+                s.circle = 0;
+                s.tackle = 0;
+            }
+            if needs_wander_target(
+                s.wander
+                    .map(|p| dist2(view.position, center(block(p), 0.5))),
+                mob.horizontal_collision() == Some(true),
+            ) {
                 s.wander = wander(world, mob, view).map(array);
             }
             if let Some(p) = s.wander {
@@ -658,6 +666,13 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn wandering_retargets_after_horizontal_collision() {
+        assert!(needs_wander_target(None, false));
+        assert!(needs_wander_target(Some(2.4), false));
+        assert!(!needs_wander_target(Some(9.), false));
+        assert!(needs_wander_target(Some(9.), true));
+    }
 
     #[test]
     fn flight_arrival_brakes_without_overwriting_facing() {

@@ -792,6 +792,10 @@ fn nulljaw_ignores_interactions_from_its_own_rider() {
 }
 
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {
+    let item = held_item(click).unwrap_or_default();
+    if item == crate::nucleus::CONTROLLER {
+        return crate::nucleus::use_on_mob(click);
+    }
     if click.mob.and_then(|mob| MOBS.get()?.kind(mob)) == Some(crate::mossback::KIND) {
         return crate::mossback::interact(click);
     }
@@ -809,20 +813,22 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     if mobs.kind(mob) == Some(crate::ivy::KIND) {
         return crate::ivy::use_on_mob(click);
     }
-    let item = held_item(click).unwrap_or_default();
     if crate::debug::stick(click, &item) {
         return UseResult::Success;
     }
     crate::advancements::award(player, "encounter_dragon", "encounter_dragon");
     if item == CREATIVE_MEAL {
+        if mobs.kind(mob).and_then(mount_profile).is_none() {
+            return UseResult::Pass;
+        }
         return apply_creative_meal(click);
     }
     let item = item.as_str();
     if item == crate::codex::ID {
+        if mobs.kind(mob).and_then(mount_profile).is_none() {
+            return UseResult::Pass;
+        }
         return crate::codex::use_on_mob(click);
-    }
-    if item == crate::nucleus::CONTROLLER {
-        return crate::nucleus::use_on_mob(click);
     }
     if let Some(result) = crate::binders::capture(click, item) {
         return result;
