@@ -904,8 +904,9 @@ fn actor_event(event: Event<'_>) -> bool {
                     // A rejected turn or tow is not a propulsion impact.
                     if !leashed && ship.speed != 0. {
                         let impact_speed = ship.speed;
-                        ship.stop_against_obstacle();
-                        if solid_hull_obstacle(event.world, &ship, next) {
+                        if ship.stop_against_obstacle()
+                            && solid_hull_obstacle(event.world, &ship, next)
+                        {
                             damage::grounding_hit(
                                 api,
                                 event.world,
