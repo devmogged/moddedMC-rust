@@ -688,15 +688,28 @@ pub(super) fn journaled_block_pick<'a>(
     pick_inner(world, player, raw, transaction).unwrap_or(false)
 }
 
-fn pick_slot(snapshot: &InventorySnapshot) -> Option<usize> {
+fn pick_slot(
+    snapshot: &InventorySnapshot,
+    enchantments: impl Fn(&[u8]) -> Option<Vec<u8>>,
+) -> Option<usize> {
     let selected = usize::from(snapshot.selected);
     if selected >= 9 || snapshot.slots.len() != 41 {
         return None;
     }
+    let mut indices = (0..9).map(|offset| (selected + offset) % 9);
     Some(
-        (0..9)
-            .map(|offset| (selected + offset) % 9)
+        indices
+            .clone()
             .find(|&index| snapshot.slots[index].is_empty())
+            .or_else(|| {
+                indices.find(|&index| {
+                    !enchantments(&snapshot.slots[index])
+                        .and_then(|raw| stack_fields(&raw))
+                        .is_some_and(|fields| {
+                            matches!(fields.get("value"), Some(Value::Compound(levels)) if !levels.is_empty())
+                        })
+                })
+            })
             .unwrap_or(selected),
     )
 }
@@ -781,7 +794,9 @@ fn pick_inner(
     let snapshot = host.transfers.snapshot(player)?;
     let ids = candidates(world, player, &store, &snapshot)?;
     let limit = host.stacks.info(raw)?.max_count;
-    let selected = pick_slot(&snapshot)?;
+    let selected = pick_slot(&snapshot, |stack| {
+        host.stacks.component(stack, "minecraft:enchantments")
+    })?;
     // Native inventory selection takes precedence, even if a matching
     // stack appeared between the native check and our snapshot.
     if snapshot.slots[..36]
@@ -1950,8 +1965,34 @@ mod tests {
         };
         snapshot.slots[1].clear();
         snapshot.slots[8].clear();
-        assert_eq!(pick_slot(&snapshot), Some(8));
+        assert_eq!(pick_slot(&snapshot, |_| None), Some(8));
         snapshot.selected = 9;
-        assert_eq!(pick_slot(&snapshot), None);
+        assert_eq!(pick_slot(&snapshot, |_| None), None);
+    }
+
+    #[test]
+    fn block_pick_prefers_unenchanted_hotbar_slots_when_full() {
+        let tool = marker("minecraft:diamond_pickaxe").unwrap();
+        let stone = marker("minecraft:stone").unwrap();
+        let mut snapshot = InventorySnapshot {
+            slots: vec![tool.clone(); 41],
+            cursor: Vec::new(),
+            selected: 6,
+        };
+        let levels = fastnbt::to_bytes(&HashMap::from([(
+            "value",
+            Value::Compound(HashMap::from([(
+                "minecraft:unbreaking".into(),
+                Value::Int(1),
+            )])),
+        )]))
+        .unwrap();
+        let enchantments = |stack: &[u8]| (stack == tool.as_slice()).then(|| levels.clone());
+        assert_eq!(pick_slot(&snapshot, enchantments), Some(6));
+        snapshot.slots[1] = stone.clone();
+        snapshot.slots[8] = stone;
+        assert_eq!(pick_slot(&snapshot, enchantments), Some(8));
+        snapshot.slots[2].clear();
+        assert_eq!(pick_slot(&snapshot, enchantments), Some(2));
     }
 }
