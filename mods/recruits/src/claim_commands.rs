@@ -1,22 +1,30 @@
 //! Server-authoritative claim commands and journaled currency purchases.
-use std::{collections::HashMap, sync::OnceLock};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    sync::{Mutex, OnceLock, PoisonError},
+};
 
 use fastnbt::Value;
 use moddedmc_api::{
     Command, InterfaceUnavailable, RegistrationError, Registry,
+    abi::heightmap,
     commands::{Argument, Commands, Node},
+    content::World,
+    entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER},
     player_transactions::{self, ArchiveEdit, ArchiveTransfers, SlotEdit},
     saved_data::{self, Key, SavedData},
 };
 
 use crate::{
-    MOBS,
+    ENTITIES, MOBS, ai,
     claims::{Chunk, Claims, safe_name},
+    factions::{self, Factions, Relation},
 };
 
 static SAVED: OnceLock<SavedData> = OnceLock::new();
 static TRANSFERS: OnceLock<ArchiveTransfers> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
+static EDIT: Mutex<()> = Mutex::new(());
 
 pub(crate) const FIRST_TAG: u64 = 2000;
 const CREATE: u64 = FIRST_TAG;
@@ -30,6 +38,7 @@ const FLAGS: u64 = FIRST_TAG + 7;
 const ADMIN_DELETE: u64 = FIRST_TAG + 8;
 const ADMIN_MARK: u64 = FIRST_TAG + 9;
 const ADMIN_HEALTH: u64 = FIRST_TAG + 10;
+const TRANSFER: u64 = FIRST_TAG + 11;
 
 pub(crate) fn initialize() -> Result<(), InterfaceUnavailable> {
     let _ = SAVED.set(saved_data::require()?);
@@ -52,6 +61,7 @@ pub(crate) fn register(
         ("list", LIST, &[][..]),
         ("inspect", INSPECT, &[][..]),
         ("rename", RENAME, &["id", "name"][..]),
+        ("transfer", TRANSFER, &["id", "recipient"][..]),
         (
             "flags",
             FLAGS,
@@ -90,6 +100,7 @@ fn append(nodes: &mut Vec<Node<'static>>, name: &'static str, tag: u64, args: &[
             argument: match name {
                 "id" => Argument::String,
                 "name" => Argument::String,
+                "recipient" => Argument::Player,
                 "health" => Argument::Integer {
                     min: 0,
                     max: i32::MAX,
@@ -174,11 +185,21 @@ fn run(tag: u64, command: &Command<'_>) -> Result<String, String> {
     let cfg = crate::config::claims();
     let position = player.position();
     let chunk = Chunk::from_block(position.x.floor() as i32, position.z.floor() as i32);
+    let mut recipient = None;
+    if tag == TRANSFER
+        && !commands.select(command, "recipient", Argument::Player, |_, entity, _| {
+            recipient = mobs.uuid(entity);
+        })
+    {
+        return Err("Select an online faction member".into());
+    }
     player
         .with_entity_context(|world, entity| -> Result<String, String> {
+            let _guard = EDIT.lock().unwrap_or_else(PoisonError::into_inner);
             let owner = mobs.uuid(entity).ok_or("Player UUID unavailable")?;
             let creative = mobs.game_mode(entity) == Some(1);
-            let team = team_key(mobs.team(entity).as_deref(), owner);
+            let factions = factions::load(world).ok_or("Faction storage unavailable")?;
+            let team = player_team_key(&factions, mobs.team(entity).as_deref(), owner);
             let before = transfers
                 .read(world, key)
                 .ok_or("Claim storage unavailable")?;
@@ -198,7 +219,7 @@ fn run(tag: u64, command: &Command<'_>) -> Result<String, String> {
             if tag == INSPECT {
                 let c = claims.at(chunk).ok_or("This chunk is unclaimed")?;
                 return Ok(format!(
-                    "#{} {}: {} chunks; health {}, interaction {}, placement {}, breaking {}, admin {}; configured claimed-only {}, explosion protection {}, siege threshold {}, owner online required {}",
+                    "#{} {}: {} chunks; health {}, interaction {}, placement {}, breaking {}, admin {}; siege {}; configured claimed-only {}, explosion protection {}, siege threshold {}, owner online required {}",
                     c.id,
                     c.name,
                     c.chunks.len(),
@@ -207,6 +228,7 @@ fn run(tag: u64, command: &Command<'_>) -> Result<String, String> {
                     c.placement,
                     c.breaking,
                     c.admin,
+                    c.main_attacker.as_deref().unwrap_or("none"),
                     cfg.require_claim,
                     cfg.protect_explosions,
                     cfg.siege_threshold,
@@ -225,6 +247,9 @@ fn run(tag: u64, command: &Command<'_>) -> Result<String, String> {
             let mut cost = 0;
             let message = match tag {
                 CREATE => {
+                    if factions.team_of(owner).is_some_and(|id| factions.teams.get(id).is_none_or(|team| team.leader != owner)) {
+                        return Err("Only the faction leader may create a faction claim".into());
+                    }
                     let name = commands
                         .string(command, "name")
                         .ok_or("Missing claim name")?;
@@ -233,12 +258,30 @@ fn run(tag: u64, command: &Command<'_>) -> Result<String, String> {
                     format!("Created claim #{} {}", c.id, c.name)
                 }
                 EXTEND => {
-                    cost = claims.extend(cfg, id()?, owner, chunk, chunk)?;
+                    let id = id()?;
+                    let claim = claims.territories.iter().find(|c| c.id == id).ok_or("Unknown claim")?;
+                    if !claim.can_manage(owner, &factions) { return Err("Only the claim or faction leader may manage it".into()); }
+                    cost = claims.extend(cfg, id, claim.owner, chunk, chunk)?;
                     "Claim extended".into()
                 }
                 REMOVE => {
-                    claims.remove(cfg, id()?, owner, chunk, chunk)?;
+                    let id = id()?;
+                    let claim = claims.territories.iter().find(|c| c.id == id).ok_or("Unknown claim")?;
+                    if !claim.can_manage(owner, &factions) { return Err("Only the claim or faction leader may manage it".into()); }
+                    claims.remove(cfg, id, claim.owner, chunk, chunk)?;
                     "Claim chunk removed".into()
+                }
+                TRANSFER => {
+                    let id = id()?;
+                    let claim = claims.territories.iter_mut().find(|c| c.id == id).ok_or("Unknown claim")?;
+                    if !claim.can_manage(owner, &factions) || claim.main_attacker.is_some() {
+                        return Err("Only the claim or faction leader may transfer a claim outside a siege".into());
+                    }
+                    let target = recipient.ok_or("Missing recipient")?;
+                    let faction = factions.team_of(target).ok_or("Recipient must belong to a faction")?;
+                    claim.owner = target;
+                    claim.team = format!("faction:{faction}");
+                    "Claim transferred".into()
                 }
                 ABANDON | ADMIN_DELETE => {
                     let id = id()?;
@@ -251,7 +294,7 @@ fn run(tag: u64, command: &Command<'_>) -> Result<String, String> {
                         if !creative {
                             return Err("Admin deletion requires creative mode".into());
                         }
-                    } else if c.owner != owner || c.admin {
+                    } else if !c.can_manage(owner, &factions) || c.main_attacker.is_some() {
                         return Err("Only the owner can abandon a non-admin claim".into());
                     }
                     claims.territories.retain(|c| c.id != id);
@@ -266,11 +309,14 @@ fn run(tag: u64, command: &Command<'_>) -> Result<String, String> {
                         .ok_or("Unknown claim")?;
                     if tag == ADMIN_MARK {
                         c.admin = commands.integer(command, "admin") == Some(1);
+                        if c.admin && c.main_attacker.take().is_some() {
+                            c.health = 60 * cfg.conquer_minutes;
+                        }
                     } else if tag == ADMIN_HEALTH {
                         c.health = u32::try_from(commands.integer(command, "health").ok_or("Missing health")?)
                             .map_err(|_| "Invalid health")?;
                     } else {
-                        if c.owner != owner || c.admin {
+                        if !c.can_manage(owner, &factions) {
                             return Err("Only the owner can edit a non-admin claim".into());
                         }
                         if tag == RENAME {
@@ -334,6 +380,137 @@ pub(crate) fn team_key(team: Option<&str>, owner: [u8; 16]) -> String {
     match team.filter(|team| !team.is_empty()) {
         Some(team) => format!("team:{team}"),
         None => format!("personal:{owner:02x?}"),
+    }
+}
+
+pub(crate) fn player_team_key(
+    factions: &Factions,
+    scoreboard: Option<&str>,
+    owner: [u8; 16],
+) -> String {
+    factions
+        .team_of(owner)
+        .map_or_else(|| team_key(scoreboard, owner), |id| format!("faction:{id}"))
+}
+
+/// Prevent a newly created faction from inheriting an old faction's claims
+/// before the next claim maintenance pass removes them.
+pub(crate) fn faction_id_available(world: World<'_>, id: &str) -> bool {
+    load_claims(world).is_some_and(|claims| {
+        !claims
+            .territories
+            .iter()
+            .any(|claim| claim.faction_id() == Some(id))
+    })
+}
+
+pub(crate) fn tick(world: World<'_>, time: u64) {
+    if world.dimension_id() != Some("minecraft:overworld") || !time.is_multiple_of(100) {
+        return;
+    }
+    let (Some(saved), Some(key), Some(mobs), Some(entities)) =
+        (SAVED.get(), KEY.get(), MOBS.get(), ENTITIES.get())
+    else {
+        return;
+    };
+    let _guard = EDIT.lock().unwrap_or_else(PoisonError::into_inner);
+    let (Some(mut claims), Some(factions)) = (load_claims(world), factions::load(world)) else {
+        return;
+    };
+    let before = claims.territories.len();
+    claims.territories.retain(|claim| {
+        claim
+            .faction_id()
+            .is_none_or(|id| factions.teams.contains_key(id))
+    });
+    let mut changed = claims.territories.len() != before;
+    let cfg = crate::config::claims();
+    if cfg.enabled {
+        let detection = time.is_multiple_of(300);
+        let now = factions::now_seconds();
+        let mut online = BTreeSet::new();
+        if cfg.siege_owner_online {
+            for id in entities.players(world) {
+                if let Some(uuid) = entities
+                    .with_entity(world, id, |player| mobs.uuid(player))
+                    .flatten()
+                {
+                    online.insert(uuid);
+                }
+            }
+        }
+        for claim in &mut claims.territories {
+            if claim.admin || (!detection && claim.main_attacker.is_none()) {
+                continue;
+            }
+            let Some(defender) = claim.faction_id() else {
+                continue;
+            };
+            let mut visited = BTreeSet::new();
+            let mut counts = BTreeMap::<String, u32>::new();
+            let mut loaded = false;
+            for chunk in &claim.chunks {
+                let (Some(x), Some(z)) = (chunk.0.checked_mul(16), chunk.1.checked_mul(16)) else {
+                    continue;
+                };
+                if world
+                    .surface_height(x, z, heightmap::WORLD_SURFACE)
+                    .is_none()
+                {
+                    continue;
+                }
+                loaded = true;
+                for id in entities.entities_matching(
+                    world,
+                    [f64::from(x), -64., f64::from(z)],
+                    [f64::from(x) + 16., 320., f64::from(z) + 16.],
+                    -1,
+                    0,
+                ) {
+                    if !visited.insert(id) {
+                        continue;
+                    }
+                    let team = entities
+                        .with_entity(world, id, |entity| {
+                            if entity.flags() & ENTITY_ALIVE == 0 {
+                                return None;
+                            }
+                            let view = entity.view()?;
+                            if view.kind & (ENTITY_LIVING | ENTITY_PLAYER) == 0 {
+                                return None;
+                            }
+                            if view.kind & ENTITY_PLAYER != 0 {
+                                return factions.team_of(mobs.uuid(entity)?).map(str::to_owned);
+                            }
+                            if let Some(recruit) = ai::state(entity) {
+                                return factions.recruit_team(&recruit).map(str::to_owned);
+                            }
+                            mobs.team(entity)
+                                .filter(|id| factions.teams.contains_key(id))
+                        })
+                        .flatten();
+                    if let Some(team) = team
+                        && factions.relation(&team, defender) == Relation::Enemy
+                        && !factions.treaty_active(&team, defender, now)
+                    {
+                        let count = counts.entry(team).or_default();
+                        *count = count.saturating_add(1);
+                    }
+                }
+            }
+            if loaded {
+                changed |= claim.siege_step(
+                    cfg,
+                    &factions,
+                    &counts,
+                    online.contains(&claim.owner),
+                    detection,
+                );
+            }
+        }
+    }
+    if changed && let Ok(bytes) = serde_json::to_vec(&claims) {
+        let _ = saved.write(&world, *key, &bytes);
     }
 }
 

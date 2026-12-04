@@ -705,7 +705,11 @@ pub(crate) fn command(tag: u64, cmd: Command<'_>, commands: Commands) -> i32 {
             let mut price = 0;
             let message = match tag - BASE {
                 0 => {
-                    state.create(arg.as_deref().ok_or("Missing faction ID")?, member)?;
+                    let id = arg.as_deref().ok_or("Missing faction ID")?;
+                    if !crate::claim_commands::faction_id_available(world, id) {
+                        return Err("Claim storage unavailable or old faction claims await cleanup");
+                    }
+                    state.create(id, member)?;
                     price = rules.creation_cost;
                     "Faction created"
                 }

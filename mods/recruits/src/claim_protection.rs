@@ -45,6 +45,7 @@ enum Action {
     Break,
     Place,
     Interact,
+    Bucket,
 }
 
 fn allowed(
@@ -56,14 +57,15 @@ fn allowed(
     require_claim: bool,
 ) -> bool {
     let Some(claim) = claims.at(chunk) else {
-        return matches!(action, Action::Interact) || !require_claim;
+        return matches!(action, Action::Interact | Action::Bucket) || !require_claim;
     };
-    owner == claim.owner
+    (claim.faction_id().is_none() && owner == claim.owner)
         || team == claim.team
         || match action {
             Action::Break => claim.breaking,
             Action::Place => claim.placement,
             Action::Interact => claim.interaction,
+            Action::Bucket => false,
         }
 }
 
@@ -81,15 +83,20 @@ fn permits(world: World<'_>, entity: Entity<'_>, pos: Pos, action: Action) -> bo
     let Some(owner) = mobs.uuid(entity) else {
         return false;
     };
-    let team = claim_commands::team_key(mobs.team(entity).as_deref(), owner);
-    allowed(
-        &claims,
-        Chunk::from_block(pos.x, pos.z),
-        owner,
-        &team,
-        action,
-        cfg.require_claim,
-    )
+    let Some(factions) = crate::factions::load(world) else {
+        return false;
+    };
+    let chunk = Chunk::from_block(pos.x, pos.z);
+    let native_team = mobs.team(entity);
+    let team = if claims
+        .at(chunk)
+        .is_some_and(|claim| claim.faction_id().is_some())
+    {
+        claim_commands::player_team_key(&factions, native_team.as_deref(), owner)
+    } else {
+        claim_commands::team_key(native_team.as_deref(), owner)
+    };
+    allowed(&claims, chunk, owner, &team, action, cfg.require_claim)
 }
 
 fn global_permission(ctx: &PlayerBlockPermission<'_>, creative_operator: bool) -> bool {
@@ -129,6 +136,13 @@ fn use_ray(ctx: &PreUseRay<'_>) -> bool {
     let Some((pos, _)) = ctx.block else {
         return false;
     };
+    // The source protects bucket use independently of interaction flags.
+    // Native empty-fluid ray targets unavailable here remain a host gap.
+    if crate::model::item_id(ctx.stack_nbt).is_some_and(|id| {
+        id.starts_with("minecraft:") && (id == "minecraft:bucket" || id.ends_with("_bucket"))
+    }) {
+        return !permits(ctx.world, ctx.player, pos, Action::Bucket);
+    }
     let (Some(content), Some(tags)) = (CONTENT.get(), TAGS.get()) else {
         return false;
     };
@@ -229,6 +243,31 @@ mod tests {
             [2; 16],
             "other",
             Action::Break,
+            false
+        ));
+        assert!(!allowed(
+            &claims,
+            pos,
+            [2; 16],
+            "other",
+            Action::Bucket,
+            false
+        ));
+        claims.territories[0].team = "faction:a".into();
+        assert!(!allowed(
+            &claims,
+            pos,
+            [1; 16],
+            "faction:b",
+            Action::Break,
+            false
+        ));
+        assert!(allowed(
+            &claims,
+            pos,
+            [2; 16],
+            "faction:a",
+            Action::Bucket,
             false
         ));
         assert!(!allowed(

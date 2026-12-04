@@ -253,6 +253,8 @@ members. Banner names remain reserved for their original shortcuts.
 Use `/recruits group red disband` to dismiss the nearby owned members of that
 group. Standalone recruits become available for rehiring; worksite conscripts
 restore their original villagers, as with individual dismissal.
+Use `disband-keep-team` instead to retain the current Recruits faction
+on released units. Both group commands affect nearby loaded units only.
 Use `/recruits transfer <recruit> <recipient>` to transfer one owned recruit
 within 64 blocks to another online player in the same dimension. The recruit
 leaves its old group and follows the recipient, retaining its experience,
@@ -332,22 +334,34 @@ Creative players do not pay. Use `list`, `inspect` (current chunk), `remove <id>
 `flags <id> <interaction> <placement> <breaking>` (each flag is 0 or 1).
 Operators can use `/recruitsclaimadmin mark <id> <0|1>` or
 `health <id> <amount>`, and creative operators can use
-`/recruitsclaimadmin delete <id>`. Health is stored but siege simulation
-is not implemented.
+`/recruitsclaimadmin delete <id>`. New faction claims require the faction
+leader to create them. The faction leader and current claim owner may
+manage them; `transfer <id> <player>` transfers ownership to an online
+faction member outside a siege.
 
 Claims and inventory purchases share the host's durable archive transaction.
-Claim ownership uses the player UUID; scoreboard teams substitute for factions
-and players without teams have individual territories. Claim protection covers
+New faction claims follow current Recruits membership and diplomacy.
+Legacy and unaffiliated claims retain their scoreboard/personal fallback.
+Disbanding a faction removes its faction claims on the next maintenance pass.
+Claim protection covers
 final player placement and destruction of vanilla and native blocks, including
 the creative operator bypass, and supported right-click targets. When
 `ExplosionBreaksBlocksInClaims` is enabled, affected positions inside claims
 are removed from native explosion block effects and fire, including blasts
 originating outside the claim. Entity damage and knockback still occur.
+Bucket use on a resolved block hit also requires claim membership.
 Non-player placement, secondary block mutations, arbitrary container interactions,
 creative operator bypass for right-click interactions and full explosion cancellation
 remain unavailable.
-Do not rely on claims as a complete anti-grief system. Siege, conquest,
-claim-specific faction diplomacy and villager takeover are not active.
+Every 15 seconds, loaded hostile faction units can initiate a siege; every
+five seconds an ongoing siege loses three health while the configured
+threshold is met. A qualifying main attacker keeps precedence over a larger
+late arrival. At zero health the claim passes to that faction's leader.
+Dropping below the threshold resets health. Admin claims are immune, and
+the optional online-owner gate checks players in the Overworld. Unloaded
+claims pause and partially loaded claims count only available entities.
+Do not rely on claims as a complete anti-grief system. Native villager
+takeover, siege overlays, and external siege weapons remain unavailable.
 
 Recruits with an offhand shield can raise it against a threatening mob
 targeting them. Pumpkin handles facing, block delay, damage reduction and

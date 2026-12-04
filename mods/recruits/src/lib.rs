@@ -50,7 +50,7 @@ pub static MOB_HEALTH: OnceLock<MobHealth> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static COMMANDS: OnceLock<Commands> = OnceLock::new();
 
-const ORDERS: [&str; 21] = [
+const ORDERS: [&str; 22] = [
     "status",
     "follow",
     "hold",
@@ -72,6 +72,7 @@ const ORDERS: [&str; 21] = [
     "disband",
     "shields-up",
     "shields-down",
+    "disband-keep-team",
 ];
 const GROUP_TAG: u64 = 100;
 const TRANSFER_TAG: u64 = 900;
@@ -239,13 +240,17 @@ impl Mod for Recruits {
         content.on_tick(reg, |world, time, events| {
             ranged::tick(world, time, events);
             patrols::tick(world, time, events);
+            claim_commands::tick(world, time);
         })?;
         let commands = COMMANDS.get().ok_or(RegistrationError::InvalidDefinition)?;
         factions::register(reg, *commands)?;
         claim_commands::register(reg, *commands)?;
         let mut nodes = Vec::new();
         for (index, name) in ORDERS.iter().enumerate() {
-            if matches!(*name, "ungroup" | "assign" | "disband") {
+            if matches!(
+                *name,
+                "ungroup" | "assign" | "disband" | "disband-keep-team"
+            ) {
                 continue;
             }
             nodes.push(Node {

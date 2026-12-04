@@ -101,7 +101,10 @@ cost is 64 and its initial equipment follows the shieldman table.
   `/recruits group <color> disband` dismisses only the selected nearby owned
   members through the existing individual dismissal path
   (MessageDisbandGroup.java:44–55; AbstractRecruitEntity.java:2046–2047).
-  Unloaded members and persistent faction/group disband contexts remain unsupported.
+  The `disband-keep-team` variant preserves the current faction through
+  the same retained-faction state as payroll dismissal. Dead units are
+  excluded before applying group orders. Persistent disband contexts
+  for unloaded members remain unsupported.
   Entering Raid through an army aggression command or direct interaction
   switches to Wander and cancels active movement, preserving the saved hold
   post (`AbstractRecruitEntity.java:948–961,977–984`; `CommandEvents.java:319–345`).
@@ -718,22 +721,34 @@ error outputs to prime rather than assuming absent gates are code failures.
 - `MessageUpdateClaim` and `MessageDeleteClaim`: stock command equivalents
   use server-side position and UUID, reject overlap and non-owner edits, and
   preserve the 5x5 geometry, faction buffer and configured expansion limit.
-  Create/extend/remove target the player's current chunk. Scoreboard teams
-  substitute for factions; unteamed players have a UUID-scoped personal team.
-  Faction-leader authorization, membership changes and ownership transfer
-  require the Recruits faction system.
+  Create/extend/remove target the player's current chunk. Newly created
+  faction territories use a distinct faction key and require the current
+  faction leader to create them; current claim owners and faction leaders
+  can edit and transfer ownership to online faction members. Existing
+  scoreboard/personal territories preserve their original key and access.
+  The maintenance tick removes disbanded faction territories; ID reuse
+  is rejected until cleanup so a replacement faction cannot inherit them.
 - `ClaimEvents`: the global block permission callback enforces final player
   placement/destruction, including vanilla blocks, with creative-operator
   bypass. The global explosion callback filters protected positions.
   Right-click ray interception, vanilla block tags and known container IDs
   identify interactive targets. Arbitrary container detection and non-player
   placement remain limited; ray interception can also handle a hit resolved
-  from an air-use packet. See `claim_protection.rs`.
-- Siege detection, attacker/defender classification, party continuity, conquest,
-  villager scoreboard takeover and hide/meet brain transitions in
-  `ClaimEvents.java` require faction relations and native villager brain
-  operations. Their config and claim health are persisted/parsed as applicable;
-  no siege simulation is registered.
+  from an air-use packet. Bucket hits require membership independently of
+  interaction flags; native fluid-inclusive ray targets and operator bypass
+  on the pre-use callback remain unavailable. See `claim_protection.rs`.
+- `ClaimEvents.java:119-356`: registered Overworld tick detects sieges every
+  300 ticks and applies three health damage every 100 ticks. Counts include
+  loaded hostile faction players and living units, with duplicate box hits
+  removed and active treaties respected. Main attacker continuity follows
+  the source anti-steal threshold rule. On conquest the winning leader gains
+  the territory and health resets; below threshold the siege aborts. Admin
+  claims do not start sieges. Missing chunks do not load for scanning, so
+  entirely unloaded territories pause; the owner-online gate sees only
+  Overworld players. Main attacker and health survive normal world saves.
+  Defender ratios, notifications/overlays, external addon siege events,
+  native villager scoreboard takeover and hide/meet brain transitions
+  remain gaps.
 - Regression tests cover claim geometry and costs, archive serialization and
   corrupt-data rejection, multi-stack currency debit and action permissions.
   CI must validate compilation and execution; the live restart and protection

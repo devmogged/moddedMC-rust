@@ -109,7 +109,11 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         command.reply("Recruits army commands must be run by an online player");
         return 0;
     };
-    if matches!(requested, "ungroup" | "assign" | "disband") && color.is_none() {
+    if matches!(
+        requested,
+        "ungroup" | "assign" | "disband" | "disband-keep-team"
+    ) && color.is_none()
+    {
         command.reply(&format!("Usage: /recruits group <color> {requested}"));
         return 0;
     }
@@ -123,7 +127,8 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         "protect" => Some(Order::Protect),
         "work" => Some(Order::Work),
         "status" | "neutral" | "aggressive" | "raid" | "passive" | "forward" | "backward"
-        | "move" | "ungroup" | "assign" | "disband" | "shields-up" | "shields-down" => None,
+        | "move" | "ungroup" | "assign" | "disband" | "disband-keep-team" | "shields-up"
+        | "shields-down" => None,
         _ => {
             command.reply("Unknown Recruits order. Use /recruits for help");
             return 0;
@@ -187,9 +192,21 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
             let mut owned = 0usize;
             let mut updated = 0usize;
             let mut classes: HashMap<&'static str, usize> = HashMap::new();
+            let retained_faction = if requested == "disband-keep-team" {
+                let Some(factions) = crate::factions::load(world) else {
+                    command.reply("Faction storage unavailable");
+                    return None;
+                };
+                factions.team_of(owner).map(str::to_owned)
+            } else {
+                None
+            };
             for id in entities.entities_matching(world, min, max, -1, 0) {
                 let result = entities
                     .with_entity(world, id, |mob| {
+                        if mob.flags() & ENTITY_ALIVE == 0 {
+                            return None;
+                        }
                         let mut recruit = read_state(mob)?;
                         if requested == "assign" {
                             let group = group.as_ref()?;
@@ -206,8 +223,16 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                         }
                         // MessageDisbandGroup.java:44-55 and AbstractRecruitEntity.java:2046-2047
                         // dismiss group members. Apply the existing dismissal to loaded units.
-                        if requested == "disband" {
-                            return Some((class, disband(world, mob, &recruit)));
+                        if matches!(requested, "disband" | "disband-keep-team") {
+                            return Some((
+                                class,
+                                disband_with_faction(
+                                    world,
+                                    mob,
+                                    &recruit,
+                                    retained_faction.clone(),
+                                ),
+                            ));
                         }
                         if requested == "ungroup" {
                             clear_banner_group(&mut recruit);
