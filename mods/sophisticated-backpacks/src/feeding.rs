@@ -69,33 +69,6 @@ fn try_candidates(
     false
 }
 
-fn plain_consumable(stacks: moddedmc_api::stacks::ItemStacks, raw: &[u8]) -> bool {
-    // shortcut: needs host native finish-consuming a stack (effects, use
-    // remainder, item-specific behavior and statistics). Do not destroy food
-    // whose native effects/remainder cannot be delivered by PlayerFood::eat.
-    if !processing::safe_stack(raw)
-        || stacks.component(raw, "minecraft:use_remainder").is_some()
-        || stacks
-            .component(raw, "minecraft:suspicious_stew_effects")
-            .is_some()
-    {
-        return false;
-    }
-    let Some(data) = stacks.component(raw, "minecraft:consumable") else {
-        return false;
-    };
-    let Ok(root) = fastnbt::from_bytes::<HashMap<String, Value>>(&data) else {
-        return false;
-    };
-    let Some(Value::Compound(component)) = root.get("value") else {
-        return false;
-    };
-    matches!(
-        component.get("on_consume_effects"),
-        None | Some(Value::List(_))
-    ) && !matches!(component.get("on_consume_effects"), Some(Value::List(effects)) if !effects.is_empty())
-}
-
 fn installed(bag: &Bag) -> Vec<(usize, filters::Filter)> {
     if bag.infinity() != 0 {
         return Vec::new();
@@ -170,9 +143,9 @@ fn feed(
     filter: &filters::Filter,
 ) -> bool {
     let Some(host) = HOST.get() else { return false };
-    let (Ok(inspection), Ok(eat)) = (
+    let (Ok(inspection), Ok(finish)) = (
         moddedmc_api::stacks::require_inspection(),
-        interaction::require_player_food(),
+        interaction::require_consumable_finish(),
     ) else {
         return false;
     };
@@ -202,7 +175,8 @@ fn feed(
                     max_health,
                     filter.feeding,
                     |raw| {
-                        (plain_consumable(host.stacks, raw)
+                        (processing::safe_stack(raw)
+                            && host.stacks.component(raw, "minecraft:consumable").is_some()
                             && filter.matches(raw, &bag.items, &bag.settings, &host.stacks)
                                 == Some(true))
                         .then(|| inspection.food(raw))
@@ -210,9 +184,10 @@ fn feed(
                     },
                 )
             },
-            |store, id, slot, food, remaining| {
-                let original =
-                    std::mem::replace(&mut store.bags.get_mut(&id).unwrap().items[slot], remaining);
+            |store, id, slot, _, remaining| {
+                let stack = &mut store.bags.get_mut(&id)?.items[slot];
+                let consumed = processing::with_amount(stack.as_deref()?, 1)?;
+                let original = std::mem::replace(stack, remaining);
                 // shortcut: needs host food compare-and-commit transaction for crash
                 // atomicity. Commit the debit first; never grant food on a failed write.
                 // Native rejection restores the exact stack while the store is locked.
@@ -220,13 +195,10 @@ fn feed(
                     store.bags.get_mut(&id).unwrap().items[slot] = original;
                     return None;
                 }
-                if eat.eat(
-                    entity,
-                    food.nutrition as u8,
-                    food.saturation / (2.0 * food.nutrition as f32),
-                    food.always_edible,
-                    None,
-                ) {
+                if let Some(remainder) = finish.finish(entity, &consumed) {
+                    if !remainder.is_empty() {
+                        place_remainder(world, entity, store, id, &remainder, host.stacks);
+                    }
                     return Some(true);
                 }
                 store.bags.get_mut(&id).unwrap().items[slot] = original;
@@ -241,6 +213,35 @@ fn feed(
         .hunger(entity)
         .map_or(hunger.food, |value| value.food);
     player_upgrades::feeding_cooldown(consumed, after) == 10
+}
+
+fn place_remainder(
+    world: World<'_>,
+    entity: Entity<'_>,
+    store: &mut Store,
+    id: u64,
+    remainder: &[u8],
+    stacks: moddedmc_api::stacks::ItemStacks,
+) {
+    if let Some(bag) = store.bags.get_mut(&id).filter(|bag| bag.infinity() == 0) {
+        let mut next = bag.items.clone();
+        if processing::insert(&mut next, remainder, |raw| {
+            stacks.info(raw).map(|info| info.max_count)
+        })
+        .is_some()
+        {
+            let previous = std::mem::replace(&mut bag.items, next);
+            if write(world, store) {
+                return;
+            }
+            if let Some(bag) = store.bags.get_mut(&id) {
+                bag.items = previous;
+            }
+        }
+    }
+    if !interaction::require().is_ok_and(|interaction| interaction.give(entity, remainder)) {
+        moddedmc_api::error("Feeding upgrade could not deliver consumed item remainder");
+    }
 }
 
 fn in_range(body: moddedmc_api::abi::EntityBody, block: [i32; 3]) -> bool {

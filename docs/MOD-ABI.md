@@ -157,7 +157,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:effects` | v1 | `play_sound`, `particles`, `play_entity_sound`, `particles_with_options`, `on_effect`, `boss_bar`, `remove_boss_bar`, `loop_music`, `stop_music`, `block_animation`, `start_entity_audio`, `stop_entity_audio`, `set_entity_silent`, `active_effects`, `fall_distance`, `entity_chatter`, `add_effect_with_flags`, `has_effect`, `camera_impulse`, `screen_shake`, `debug_overlay`, `debug_allowed`, `debug_ground_path`, `debug_goals`, `mob_experience_reward`, `experience_orb_value`, `arrow_lifecycle`, `player_afterimage`, `custom_explosion`, `register_custom_effect`, `effect_instance`, `emit_game_event`, `mob_sounds`, `play_player_sound`, `mob_explosion`, `teams_allow_damage`, `projectile_left_owner`, `projectile_can_hit`, `ignite_at`, `absorb_experience_orb`, `custom_explosion_with_fire`, `spawn_visual_lightning`, `custom_particles`, `pvp_allowed`, `can_harm_player`, `experience_orb_snapshot`, `debit_experience_orb` |
 | `moddedmc:enchantments` | v1 | `snapshot`, `item_enchantability`, `add_enchantment_support` |
 | `moddedmc:entities` | v1 | `on_entity_inside`, `view`, `type_id`, `change`, `id`, `with_entity`, `flags`, `move_by`, `set_position`, `body`, `reset_fall_distance`, `add_effect`, `step_height`, `set_step_height`, `entities_in`, `has_indirect_passenger`, `data`, `set_data`, `may_build`, `spawn_carrier`, `discard`, `start_riding`, `stop_riding`, `vehicle`, `entities_matching`, `as_player`, `with_player_context`, `hurt`, `has_scoreboard_tag`, `players`, `age`, `hurt_by`, `remove_effect`, `attribute_value`, `ticks_frozen`, `set_ticks_frozen`, `spawn_projectile`, `projectile_owner`, `can_freeze`, `shulker_bullet_target`, `player_inventory_item`, `player_inventory_stack`, `player_fall_flying`, `set_player_fall_flying`, `player_flight_boost`, `player_selected_slot`, `can_move_by`, `player_item_cooldown`, `player_damage_held_item`, `player_reset_attack`, `is_attackable`, `broadcast_event`, `remove_all_effects`, `set_custom_name`, `player_fall_state`, `game_events`, `on_item_destroyed`, `mob_geometry`, `mob_spawn_clear`, `eye_height`, `with_entity_uuid`, `set_incoming_damage`, `collision_box_clear`, `set_pitch`, `air_supply`, `set_air_supply`, `navigation_state`, `is_projectile`, `on_damage_accepted`, `drop_damage_loot`, `previous_position`, `on_damage_observed`, `on_damage_rejected`, `perception_state`, `water_contact`, `on_item_loss`, `player_activity`, `on_item_explosion_immunity`, `entity_horizontal_collision`, `entity_in_wall`, `teleport_with_passengers`, `discard_journaled`, `compare_data_archive`, `is_arthropod`, `display_name`, `on_ground_spawn_position` |
-| [moddedmc:equipment](#worn-and-held-equipment-moddedmcequipment-v1) | v1 | `on_worn_hurt`, `on_weapon_hit`, `worn_armor`, `on_successful_weapon_hit`, `living_armor`, `stack_slot`, `stack_prevents_armor_change`, `living_held_item`, `living_held_stack`, `set_living_equipment`, `start_living_use`, `stop_living_use`, `swing_living_arm`, `living_use_state`, `on_spawn_equipment`, `roll_spawn_equipment`, `on_vanilla_spawn`, `living_use_details` |
+| [moddedmc:equipment](#worn-and-held-equipment-moddedmcequipment-v1) | v1 | `on_worn_hurt`, `on_weapon_hit`, `worn_armor`, `on_successful_weapon_hit`, `living_armor`, `stack_slot`, `stack_prevents_armor_change`, `living_held_item`, `living_held_stack`, `set_living_equipment`, `start_living_use`, `stop_living_use`, `swing_living_arm`, `living_use_state`, `on_spawn_equipment`, `roll_spawn_equipment`, `on_vanilla_spawn`, `living_use_details`, `on_blocking_hit`, `attack_strength` |
 | `moddedmc:equipped_archive_transaction` | v1 | `compare`, `compare_item_use` |
 | [moddedmc:fish_buckets](#fish-buckets-moddedmcfish_buckets-v1) | v1 | `bind` |
 | `moddedmc:fluid_world` | v1 | `inspect`, `schedule_tick`, `would_regenerate_source`, `water_evaporates` |
@@ -194,7 +194,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type` |
 | [moddedmc:player_death](#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
 | `moddedmc:player_experience` | v1, v2, v3 | `compare_archive` |
-| `moddedmc:player_food` | v1 | `eat` |
+| `moddedmc:player_food` | v1 | `eat`, `finish_consumable` |
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
 | `moddedmc:private_mesh` | v1 | `show` |
@@ -910,6 +910,7 @@ the local release jar. Audio and event references can use a different namespace.
 
 ## Native food and stuck movement
 
+- `moddedmc:player_food` v1 appends `finish_consumable(EntityRef, Str, Sink) -> bool` at offset 16. It completes a detached single consumable on a live player or mob and emits the actual remainder at sink key zero. The caller owns the item debit and remainder. Invalid stacks and players who cannot eat the supplied food return false before effects. Require `interaction::require_consumable_finish()`.
 - `moddedmc:player_food` v1: `eat(EntityRef, u8, f32, bool, Str) -> bool`.
   SDK: `interaction::require_player_food()?.eat(player, nutrition,
   saturation_modifier, always_edible, custom_stat)`. Requires a borrowed
@@ -1190,6 +1191,8 @@ and the handler receives the item id. Require the table with
   a start on the active hand preserves elapsed use. Starting another hand
   while busy fails. Stop cancels without a release action. Swing broadcasts
   the animation and leaves the combat decision to the caller.
+- `on_blocking_hit(reg, id, defending_mob, callback)` (offset 152) runs after native hand, delay, direction, pierce and damage-type checks. It reports the original damage, blocked amount, durability cost, attacker, direct source, and native disable duration. A matching owned mob handler takes precedence over a matching owned item handler. The callback can reduce the blocked amount and set nonnegative wear. Native code applies wear and disable to the original hand after it returns. The handler may update mod-owned policy state. It must leave native equipment and damage untouched.
+- `attack_strength(entity)` (offset 160) reports the player?s native attack charge from zero to one at zero interpolation. Invalid and non-player handles return -1.
 - `living_use_details(entity)` (offset 144) returns the same active-hand flags, elapsed ticks, remaining ticks and dominant-arm preference. Idle timers are zero.
 - `living_use_state(entity)` (offset 112): `-1` for invalid or nonliving,
   `0` for idle, `1` for main hand or `2` for offhand. Bit `4` reports

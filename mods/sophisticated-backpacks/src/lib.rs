@@ -5469,6 +5469,7 @@ impl Mod for Backpacks {
         interaction::require()?.require_extension(InteractionExtension::PreActions)?;
         content::require()?.require_extension(content::WorldExtension::Survival)?;
         moddedmc_api::stacks::require_inspection()?;
+        interaction::require_consumable_finish()?;
         moddedmc_api::fluid_world::require_tick_control()?;
         moddedmc_api::services::fluid_handlers::require()?;
         moddedmc_api::commands::require()?;

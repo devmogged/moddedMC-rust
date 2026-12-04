@@ -1021,6 +1021,22 @@ pub struct PlayerFoodV1 {
     pub eat: unsafe extern "C" fn(EntityRef, u8, f32, bool, Str) -> bool,
 }
 
+#[repr(C)]
+pub struct PlayerFoodV2 {
+    pub base: PlayerFoodV1,
+    /// Complete a detached one-count consumable on a living entity.
+    /// Return its canonical remainder at sink key zero (empty means none).
+    pub finish_consumable: unsafe extern "C" fn(EntityRef, Str, Sink) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn player_food_layout() {
+    assert_eq!(size_of::<PlayerFoodV1>(), 16);
+    assert_eq!(std::mem::offset_of!(PlayerFoodV2, finish_consumable), 16);
+    assert_eq!(size_of::<PlayerFoodV2>(), 24);
+}
+
 pub const STUCK_MOVEMENT: &str = "moddedmc:stuck_movement";
 #[repr(C)]
 pub struct StuckMovementV1 {
@@ -6670,6 +6686,33 @@ pub struct EquipmentV1 {
     pub on_vanilla_spawn: unsafe extern "C" fn(Reg, Str, VanillaSpawnFn) -> i32,
     /// Read active-hand flags, timers and dominant arm from a live living entity.
     pub living_use_details: unsafe extern "C" fn(EntityRef, *mut LivingUseDetails) -> bool,
+    /// Register for an owned blocking item or an owned defending mob.
+    pub on_blocking_hit: unsafe extern "C" fn(Reg, Str, bool, BlockingHitFn) -> i32,
+    /// Native zero-partial-tick attack strength, or -1 for an invalid player.
+    pub attack_strength: unsafe extern "C" fn(EntityRef) -> f64,
+}
+
+pub type BlockingHitFn = unsafe extern "C" fn(*const BlockingHit, *mut BlockingResolution);
+
+#[repr(C)]
+pub struct BlockingHit {
+    pub defender: EntityRef,
+    pub attacker: EntityRef,
+    pub direct: EntityRef,
+    pub item: Str,
+    pub damage_type: Str,
+    pub incoming: f32,
+    pub blocked: f32,
+    pub wear: i32,
+    pub disable_ticks: i32,
+    pub main_hand: bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct BlockingResolution {
+    pub blocked: f32,
+    pub wear: i32,
 }
 
 #[repr(C)]
@@ -6741,7 +6784,11 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, roll_spawn_equipment), 128);
         assert_eq!(offset_of!(EquipmentV1, on_vanilla_spawn), 136);
         assert_eq!(offset_of!(EquipmentV1, living_use_details), 144);
-        assert_eq!(size_of::<EquipmentV1>(), 152);
+        assert_eq!(offset_of!(EquipmentV1, on_blocking_hit), 152);
+        assert_eq!(offset_of!(EquipmentV1, attack_strength), 160);
+        assert_eq!(size_of::<EquipmentV1>(), 168);
+        assert_eq!(size_of::<BlockingHit>(), 80);
+        assert_eq!(size_of::<BlockingResolution>(), 8);
         assert_eq!(size_of::<LivingUseDetails>(), 16);
         assert_eq!(offset_of!(SpawnRandom, next_u64), 8);
         assert_eq!(size_of::<SpawnRandom>(), 16);

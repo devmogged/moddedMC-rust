@@ -9,7 +9,7 @@ use moddedmc_api::abi::{self, Reg, Str, code};
 use pumpkin_core::{
     entity::{
         EntityBase,
-        living::LivingEntity,
+        living::{ItemBlockingHit, LivingEntity, install_item_blocking_hook},
         mob::equipment::install_spawn_equipment_hook,
         mob::spawn::{EntitySpawnReason, install_mob_spawn_hook},
         player::Player,
@@ -54,7 +54,24 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     roll_spawn_equipment,
     on_vanilla_spawn,
     living_use_details,
+    on_blocking_hit,
+    attack_strength,
 };
+
+unsafe extern "C" fn attack_strength(raw: abi::EntityRef) -> f64 {
+    // SAFETY: the entity handle is live for the current call.
+    let Some(player) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player)
+    else {
+        return -1.0;
+    };
+    let Some(server) = player.world().server.upgrade() else {
+        return -1.0;
+    };
+    let speed = player
+        .living_entity
+        .get_attribute_value(&pumpkin_data::attributes::Attributes::ATTACK_SPEED);
+    player.get_attack_cooldown_progress(f64::from(server.basic_config.tps), 0.0, speed)
+}
 
 unsafe extern "C" fn stack_prevents_armor_change(raw: Str) -> i32 {
     crate::stacks::read_stack(raw)
@@ -79,6 +96,8 @@ pub enum Hook {
     SuccessfulWeapon(abi::SuccessfulWeaponHitFn),
     Spawn(abi::SpawnEquipmentFn),
     VanillaSpawn(abi::VanillaSpawnFn),
+    BlockingItem(abi::BlockingHitFn),
+    BlockingMob(abi::BlockingHitFn),
 }
 
 #[derive(Default)]
@@ -88,6 +107,8 @@ struct Hooks {
     successful_weapon: HashMap<String, abi::SuccessfulWeaponHitFn>,
     spawn: HashMap<String, Vec<abi::SpawnEquipmentFn>>,
     vanilla_spawn: HashMap<String, Vec<abi::VanillaSpawnFn>>,
+    blocking_item: HashMap<String, abi::BlockingHitFn>,
+    blocking_mob: HashMap<String, abi::BlockingHitFn>,
 }
 
 static HOOKS: Mutex<Option<Hooks>> = Mutex::new(None);
@@ -106,6 +127,7 @@ unsafe fn stage(reg: Reg, item: Str, hook: Hook) -> i32 {
                 (Hook::Worn(_), Hook::Worn(_))
                     | (Hook::Weapon(_), Hook::Weapon(_))
                     | (Hook::SuccessfulWeapon(_), Hook::SuccessfulWeapon(_))
+                    | (Hook::BlockingItem(_), Hook::BlockingItem(_))
             )
     });
     if duplicate {
@@ -132,6 +154,34 @@ unsafe extern "C" fn on_successful_weapon_hit(
 ) -> i32 {
     // SAFETY: forwarded from the caller.
     unsafe { stage(reg, item, Hook::SuccessfulWeapon(callback)) }
+}
+
+unsafe extern "C" fn on_blocking_hit(
+    reg: Reg,
+    id: Str,
+    defending_mob: bool,
+    callback: abi::BlockingHitFn,
+) -> i32 {
+    if !defending_mob {
+        // SAFETY: this registration and its item ID are borrowed for this call.
+        return unsafe { stage(reg, id, Hook::BlockingItem(callback)) };
+    }
+    // SAFETY: this registration and its mob ID are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    if !crate::mobs::staged_mob(&staging.mobs, id) {
+        return code::INVALID_DEFINITION;
+    }
+    if staging
+        .equipment
+        .iter()
+        .any(|(key, hook)| key == id && matches!(hook, Hook::BlockingMob(_)))
+    {
+        return code::DUPLICATE_ID;
+    }
+    staging
+        .equipment
+        .push((id.to_owned(), Hook::BlockingMob(callback)));
+    code::OK
 }
 
 unsafe extern "C" fn on_spawn_equipment(
@@ -319,7 +369,20 @@ pub fn register(staged: Vec<(String, Hook)>) {
     let mut hooks = lock(&HOOKS);
     let hooks = hooks.get_or_insert_default();
     for (item, hook) in staged {
+        if matches!(hook, Hook::BlockingItem(_) | Hook::BlockingMob(_))
+            && hooks.blocking_item.is_empty()
+            && hooks.blocking_mob.is_empty()
+            && !install_item_blocking_hook(blocking_hit)
+        {
+            tracing::error!("moddedmc: item blocking hook already installed");
+        }
         match hook {
+            Hook::BlockingItem(callback) => {
+                hooks.blocking_item.insert(item, callback);
+            }
+            Hook::BlockingMob(callback) => {
+                hooks.blocking_mob.insert(item, callback);
+            }
             Hook::Worn(callback) => {
                 hooks.worn.insert(item, callback);
             }
@@ -346,6 +409,54 @@ pub fn register(staged: Vec<(String, Hook)>) {
             }
         }
     }
+}
+
+fn blocking_hit(hit: &ItemBlockingHit<'_>) -> (f32, i32) {
+    let kind = crate::mobs::registered_kind(hit.defender);
+    let callback = lock(&HOOKS).as_ref().and_then(|hooks| {
+        kind.and_then(|kind| hooks.blocking_mob.get(kind))
+            .or_else(|| hooks.blocking_item.get(hit.item.registry_key))
+            .copied()
+    });
+    let Some(callback) = callback else {
+        return (hit.blocked, hit.wear);
+    };
+    let id = hit
+        .defender
+        .get_entity()
+        .world
+        .load()
+        .server
+        .upgrade()
+        .map_or_else(
+            || pumpkin_data::data_component_impl::IDSetContent::to_string(hit.damage_type),
+            |server| crate::mob_ai::damage_type_name(&server, hit.damage_type),
+        );
+    let native = abi::BlockingHit {
+        defender: ptr::from_ref(&hit.defender).cast(),
+        attacker: hit
+            .attacker
+            .as_ref()
+            .map_or(ptr::null(), |entity| ptr::from_ref(entity).cast()),
+        direct: hit
+            .direct
+            .as_ref()
+            .map_or(ptr::null(), |entity| ptr::from_ref(entity).cast()),
+        item: Str::from(hit.item.registry_key),
+        damage_type: Str::from(id.as_str()),
+        incoming: hit.incoming,
+        blocked: hit.blocked,
+        wear: hit.wear,
+        disable_ticks: hit.disable_ticks,
+        main_hand: hit.hand == Hand::Right,
+    };
+    let mut resolution = abi::BlockingResolution {
+        blocked: hit.blocked,
+        wear: hit.wear,
+    };
+    // SAFETY: native context strings, handles and output are borrowed until the callback returns.
+    unsafe { callback(&raw const native, &raw mut resolution) };
+    (resolution.blocked, resolution.wear)
 }
 
 /// The damage `attacker` deals with a content weapon that registered a hit hook.

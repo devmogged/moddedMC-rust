@@ -721,10 +721,35 @@ pub static PLAYER_STACK_DATA: abi::PlayerStackDataV2 = abi::PlayerStackDataV2 {
     compare_lodestone_debit: compare_player_lodestone_debit,
 };
 
-pub static PLAYER_FOOD: abi::PlayerFoodV1 = abi::PlayerFoodV1 {
-    size: size_of::<abi::PlayerFoodV1>(),
-    eat: eat_food,
+pub static PLAYER_FOOD: abi::PlayerFoodV2 = abi::PlayerFoodV2 {
+    base: abi::PlayerFoodV1 {
+        size: size_of::<abi::PlayerFoodV2>(),
+        eat: eat_food,
+    },
+    finish_consumable,
 };
+
+unsafe extern "C" fn finish_consumable(raw: abi::EntityRef, stack: Str, out: abi::Sink) -> bool {
+    // SAFETY: the entity is borrowed for this synchronous call.
+    let (Some(base), Some(stack)) = (
+        unsafe { crate::content::entity(raw) },
+        crate::stacks::read_stack(stack),
+    ) else {
+        return false;
+    };
+    let Some(remainder) = base
+        .get_living_entity()
+        .and_then(|living| living.finish_detached_consumable(base, &stack))
+    else {
+        return false;
+    };
+    let bytes = remainder
+        .to_nbt()
+        .map_or_default(|saved| pumpkin_nbt::Nbt::from(saved).write_canonical());
+    // SAFETY: the canonical remainder lives during the synchronous sink call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
 
 unsafe extern "C" fn eat_food(
     raw: abi::EntityRef,
@@ -1348,6 +1373,21 @@ impl ItemBehaviour for ItemUse {
             && let Some(ticks) = use_start_duration(callback, result)
             && !held.is_empty()
         {
+            if matches!(callback, ItemUseCallback::Control(_))
+                && (crate::lock(&living.active_hand).is_some()
+                    || !timed_use_matches(
+                        &held,
+                        &inventory.get_stack_in_hand(hand),
+                        if hand == Hand::Right {
+                            selected_slot
+                        } else {
+                            u8::MAX
+                        },
+                        inventory.get_selected_slot(),
+                    ))
+            {
+                return true;
+            }
             player.living_entity.set_active_hand(hand, held, ticks);
             if hand == Hand::Right {
                 living.content_use_slot.store(selected_slot, ordering);

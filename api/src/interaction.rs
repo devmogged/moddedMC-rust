@@ -19,6 +19,29 @@ pub fn require_player_food() -> Result<PlayerFood, InterfaceUnavailable> {
     unsafe { crate::require_interface(abi::PLAYER_FOOD, 1) }.map(PlayerFood)
 }
 
+#[derive(Clone, Copy)]
+pub struct ConsumableFinish(&'static abi::PlayerFoodV2);
+
+pub fn require_consumable_finish() -> Result<ConsumableFinish, InterfaceUnavailable> {
+    // SAFETY: the extended table preserves the PlayerFoodV1 prefix.
+    unsafe { crate::require_interface(abi::PLAYER_FOOD, 1) }.map(ConsumableFinish)
+}
+
+impl ConsumableFinish {
+    /// Apply native consumable effects to a living entity without touching its hands.
+    /// The caller owns the supplied item, its debit, and the returned remainder.
+    pub fn finish(self, entity: Entity<'_>, stack: &[u8]) -> Option<Vec<u8>> {
+        let mut remainder = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut remainder).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the entity, stack and sink are borrowed during this call.
+        unsafe { (self.0.finish_consumable)(entity.raw(), abi::Str::new(stack), sink) }
+            .then_some(remainder)
+    }
+}
+
 impl PlayerFood {
     /// False leaves hunger, saturation and statistics unchanged. Native creative
     /// food acceptance applies. The caller owns block state and game-event policy.
