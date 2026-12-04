@@ -647,8 +647,10 @@ Existing claims do not contribute retroactively. The count is saved
 independently of inventory and advancement progress, so an interrupted
 first open can miss an increment. The counter is stored by resource ID in
 native player data; the unextended Java statistics screen cannot display it.
-Advancement completion events and the triggers for unsupported container types are
-not yet wired. Original background artwork is not included.
+Native advancement completion events fire the released `lootr:advancement`
+criterion with the completed resource ID, including chained milestones.
+Triggers for unsupported container types are not yet wired. Original
+background artwork is not included.
 
 ### Centennial Trophy
 
@@ -658,9 +660,10 @@ sound, non-occluding geometry and light emission 15. The collision boxes
 round the source's half-sixteenth bounds outward to the SDK's whole-unit
 shape representation. A newly authored gold model uses vanilla textures;
 the original art is not shipped. Both block-drop and reward loot tables
-are included. The host currently reads advancement experience/recipe
-rewards only, so the automatic trophy award on the 100th claim is blocked
-on advancement loot-reward support.
+are included. Native advancement completion resolves the reward loot table
+and inserts its stacks into the player's inventory (dropping overflow).
+The released 100th-claim advancement therefore grants the trophy through
+its own data definition. Runtime verification remains pending.
 
 ### Administrative opener and owner views
 
@@ -730,11 +733,9 @@ and relative command-source position are not supported by the command ABI.
   client-local settings/visual markers, configurable world-border bypass,
   and offline profile-name resolution remain host gaps. The port uses
   fixed saved-data shards rather than the release's configurable save mode.
-- The host has generic criterion registration/firing and native named
-  statistics, but not advancement-completion callbacks or advancement
-  loot rewards. The native looted count covers score milestones; it does
-  not automatically grant the trophy. Custom statistic client presentation
-  remains unsupported.
+- The host provides native named statistics, advancement-completion
+  callbacks and advancement loot rewards. Custom statistic client
+  presentation remains unsupported.
 
 These limitations are intentionally not emulated by exposing shared vanilla
 loot or performing independent archive writes and item spawns. The new

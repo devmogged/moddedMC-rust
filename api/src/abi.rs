@@ -4891,6 +4891,8 @@ pub struct MobsV1 {
     pub custom_stat: unsafe extern "C" fn(EntityRef, Str) -> i32,
     /// Increment a registered player statistic and return its new value, or -1.
     pub increment_custom_stat: unsafe extern "C" fn(EntityRef, Str, i32) -> i32,
+    /// Observe a completed advancement before its native rewards are granted.
+    pub on_advancement_completed: unsafe extern "C" fn(Reg, AdvancementCompletedFn) -> i32,
 }
 
 #[repr(C)]
@@ -4917,6 +4919,7 @@ pub struct MultipartRegion {
 pub type MobSpawnedFn = unsafe extern "C" fn(WorldRef, EntityRef, u8, u64, bool) -> bool;
 pub type MobBredFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, EntityRef);
 pub type VillagerWorkFn = unsafe extern "C" fn(WorldRef, EntityRef, bool);
+pub type AdvancementCompletedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
 
 pub mod natural_spawn_reason {
     pub const NATURAL: u8 = 0;
@@ -5330,8 +5333,12 @@ mod mobs_layout {
             offset_of!(MobsV1, custom_stat) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, on_advancement_completed),
             offset_of!(MobsV1, increment_custom_stat) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, on_advancement_completed) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

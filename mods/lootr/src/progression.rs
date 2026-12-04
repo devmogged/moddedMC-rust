@@ -78,7 +78,16 @@ pub(crate) fn register(mobs: Mobs, registry: &mut Registry<'_>) -> Result<(), Re
     for id in TRIGGERS {
         mobs.register_criterion_trigger(registry, id)?;
     }
+    mobs.on_advancement_completed(registry, advancement_completed)?;
     Ok(())
+}
+
+fn advancement_completed(_world: World<'_>, player: Entity<'_>, id: &str) {
+    if let Some(api) = crate::API.get() {
+        let payload = serde_json::json!({"advancement": id}).to_string();
+        api.mobs
+            .fire_criterion_trigger(player, "lootr:advancement", &payload);
+    }
 }
 
 fn container_trigger(kind: Variant) -> &'static str {

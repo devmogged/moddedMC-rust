@@ -190,6 +190,7 @@ pub struct Staging<'a> {
     mob_ai: std::collections::BTreeMap<String, mob_ai::TypeAi>,
     criterion_triggers: Vec<String>,
     custom_statistics: Vec<String>,
+    advancement_completed: Option<abi::AdvancementCompletedFn>,
     target_veto: Option<abi::TargetVetoCallback>,
     saved_keys: Vec<(u64, String)>,
     player_death: Option<abi::PlayerDeathCallback>,
@@ -326,6 +327,9 @@ pub fn attach(server: &Arc<Server>) {
     pack_screen::attach(server);
     let pm = &server.plugin_manager;
     pm.register_blocking::<PlayerJoinEvent, _>(Arc::new(JoinHandler), EventPriority::Normal, None);
+    pm.register_blocking::<pumpkin_core::plugin::api::events::player::player_advancement_done::PlayerAdvancementDoneEvent, _>(
+        Arc::new(mobs::AdvancementCompletedHandler), EventPriority::Normal, None,
+    );
     pm.register_blocking::<ServerTickStartEvent, _>(
         Arc::new(TickHandler),
         EventPriority::Normal,
@@ -653,6 +657,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         ai,
         criterion_triggers,
         custom_statistics,
+        advancement_completed,
         target_veto,
         saved_keys,
         player_death_callback,
@@ -703,6 +708,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             mob_ai: std::collections::BTreeMap::new(),
             criterion_triggers: Vec::new(),
             custom_statistics: Vec::new(),
+            advancement_completed: None,
             target_veto: None,
             saved_keys: Vec::new(),
             player_death: None,
@@ -752,6 +758,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.mob_ai,
             staging.criterion_triggers,
             staging.custom_statistics,
+            staging.advancement_completed,
             staging.target_veto,
             staging.saved_keys,
             staging.player_death,
@@ -829,6 +836,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         let _ = pumpkin_core::entity::player::advancement::trigger::register_custom_trigger(&id);
     }
     mobs::register_custom_statistics(custom_statistics);
+    mobs::register_advancement_completed(advancement_completed);
     mob_ai::register_target_veto(target_veto);
     saved_data::register(module.id, saved_keys);
     player_death::register(module.id, player_death_callback);

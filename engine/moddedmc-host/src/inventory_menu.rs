@@ -852,6 +852,7 @@ mod registration_tests {
             mob_ai: std::collections::BTreeMap::default(),
             criterion_triggers: Vec::new(),
             custom_statistics: Vec::new(),
+            advancement_completed: None,
             target_veto: None,
             saved_keys: Vec::new(),
             player_death: None,

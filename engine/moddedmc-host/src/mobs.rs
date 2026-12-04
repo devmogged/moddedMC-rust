@@ -122,7 +122,49 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     register_custom_stat,
     custom_stat,
     increment_custom_stat,
+    on_advancement_completed,
 };
+
+static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_advancement_completed(reg: Reg, callback: abi::AdvancementCompletedFn) -> i32 {
+    // SAFETY: registration is borrowed during the mod's register call.
+    let staging = unsafe { native::staging(reg) };
+    if staging.advancement_completed.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    staging.advancement_completed = Some(callback);
+    code::OK
+}
+
+pub(crate) fn register_advancement_completed(callback: Option<abi::AdvancementCompletedFn>) {
+    if let Some(callback) = callback {
+        ADVANCEMENT_COMPLETED.lock().unwrap_or_else(PoisonError::into_inner).push(callback);
+    }
+}
+
+pub(crate) struct AdvancementCompletedHandler;
+
+impl pumpkin_core::plugin::EventRwHandler<
+    pumpkin_core::plugin::api::events::player::player_advancement_done::PlayerAdvancementDoneEvent
+> for AdvancementCompletedHandler {
+    fn handle<'a>(
+        &'a self,
+        _server: &'a Arc<pumpkin_core::server::Server>,
+        event: &'a mut pumpkin_core::plugin::api::events::player::player_advancement_done::PlayerAdvancementDoneEvent,
+    ) -> pumpkin_core::plugin::BoxFuture<'a, ()> {
+        Box::pin(async move {
+            let callbacks = ADVANCEMENT_COMPLETED.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            let world = event.player.world();
+            let player: &dyn EntityBase = event.player.as_ref();
+            let id = &event.advancement_id;
+            for callback in callbacks {
+                // SAFETY: the world, entity and ID are borrowed through this call.
+                unsafe { callback(Arc::as_ptr(&world).cast(), ptr::from_ref(&player).cast(), Str::new(id.as_bytes())) };
+            }
+        })
+    }
+}
 
 static CUSTOM_STATISTICS: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
