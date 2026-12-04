@@ -360,6 +360,7 @@ impl Mod for RefinedStorage {
         stacks.require_extension(StacksExtension::RegistryId)?;
         let crafting = crafting::require()?;
         crafting.require_match_placement()?;
+        crafting.require_selected_placement()?;
         let _ = EARLY.set(Early {
             content,
             containers: containers::require()?,
@@ -1107,8 +1108,7 @@ fn unique_recipe(
     pattern: &autocrafting::RecipePattern,
 ) -> bool {
     selected_matching_recipe(crafting, world, &pattern.grid).is_some_and(|recipe| {
-        pattern.matches(&recipe)
-            && (!pattern.grid.fuzzy || pattern.grid.placement(crafting, world, &recipe).is_some())
+        pattern.matches(&recipe) && pattern.grid.placement(crafting, world, &recipe).is_some()
     })
 }
 
@@ -2619,8 +2619,8 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                         ctx.action_bar("No matching crafting recipe to encode");
                         return BlockUseResult::Success;
                     };
-                    if grid.fuzzy && grid.placement(api.crafting, ctx.world, &recipe).is_none() {
-                        ctx.action_bar("Fuzzy recipe placement unavailable for this recipe");
+                    if grid.placement(api.crafting, ctx.world, &recipe).is_none() {
+                        ctx.action_bar("Recipe placement unavailable for this recipe");
                         return BlockUseResult::Success;
                     }
                     let Some(record) = autocrafting::RecipePattern::from_live(grid, &recipe) else {
@@ -4981,22 +4981,11 @@ fn pattern_layout(
             if !pattern.matches(&selected) {
                 return None;
             }
-            let placement = pattern.grid.placement(api.crafting, world, &selected);
-            if pattern.grid.fuzzy && placement.is_none() {
-                return None;
-            }
-            let byproducts = if let Some(placement) = &placement {
-                craft::Pattern::placement_remainders(placement)?
-                    .into_iter()
-                    .flatten()
-                    .collect()
-            } else {
-                // A non-first conflict choice still has the previous exact
-                // ingredient remainder behavior; its placement is unavailable.
-                pattern
-                    .grid
-                    .remainders(|ingredient| api.crafting.remainder(ingredient))?
-            };
+            let placement = pattern.grid.placement(api.crafting, world, &selected)?;
+            let byproducts: Vec<_> = craft::Pattern::placement_remainders(&placement)?
+                .into_iter()
+                .flatten()
+                .collect();
             let mut ingredients = Vec::new();
             for (index, slot) in pattern.grid.slots.iter().enumerate() {
                 let Some(slot) = slot else { continue };
@@ -5006,7 +4995,6 @@ fn pattern_layout(
                         "minecraft:crafting_shaped" | "minecraft:crafting_shapeless"
                     ) {
                     placement
-                        .as_ref()?
                         .cells
                         .get(index)?
                         .alternatives

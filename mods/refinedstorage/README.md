@@ -454,8 +454,10 @@ select or cancel a replacement task. If the selected task disappears, select
 another task explicitly; the stock menu cannot send the source's task-ID packet.
 Processing item tooltips name the last machine tried by the pattern, including after restart. The stock menu presents the name as lore rather than drawing a separate machine icon.
 The Crafting Grid result is a button, so crafted items go to the inventory
-rather than the cursor. Fuzzy metadata for non-first recipe conflicts
-requires wiring the available `Crafting::match_selected_placement` query (#430).
+rather than the cursor. Fuzzy metadata and positioned remainders use the
+selected recipe identity via `Crafting::match_selected_placement` (#430),
+including non-first conflicts. The selected fuzzy pattern is exercised through
+encoding, installation, restart and crafting by the real-client scenario.
 
 Source Refined Storage 2.x is a much larger system. In particular, the native
 port does not yet implement general fluid automation and container integration,
