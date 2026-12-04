@@ -1679,6 +1679,7 @@ mod tests {
             farseer::FLY,
             farseer::TARGET,
             underminer::MINE,
+            underminer::WANDER,
             guster::MELEE,
             guster::WANDER,
             warped_mosco::MELEE,

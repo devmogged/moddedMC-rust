@@ -2,7 +2,7 @@
 use super::{config, random};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    content::{self, World, WorldExtension},
+    content::{self, StructureBounds, World, WorldExtension},
     effects,
     entities::{self, Entity, EntityChange},
     equipment::{self, Slot},
@@ -14,6 +14,8 @@ use std::collections::HashMap;
 
 pub const KIND: &str = "alexsmobs:underminer";
 pub const MINE: u64 = 0x554e_1001;
+pub const WANDER: u64 = 0x554e_1002;
+const MINESHAFTS: &[&str] = &["minecraft:mineshaft", "minecraft:mineshaft_mesa"];
 const PICK: &str = super::ghostly_pickaxe::ID;
 const ORES: &str = "alexsmobs:underminer_ores";
 const BIOMES: &str = "#minecraft:is_overworld&!#minecraft:is_ocean&!#forge:is_mushroom&!minecraft:deep_dark|terralith:cave/andesite_caves|terralith:cave/desert_caves|terralith:cave/diorite_caves|terralith:cave/granite_caves|terralith:cave/ice_caves|terralith:cave/infested_caves|terralith:cave/thermal_caves|terralith:cave/crystal_caves|terralith:cave/frostfire_caves|terralith:cave/mantle_caves|terralith:cave/deep_caves|terralith:cave/tuff_caves";
@@ -36,6 +38,7 @@ struct State {
     mining: bool,
     last_step: Option<[i32; 3]>,
     last_alert: Option<(i32, i32)>,
+    wander_destination: Option<[f64; 3]>,
 }
 impl Default for State {
     fn default() -> Self {
@@ -55,6 +58,7 @@ impl Default for State {
             mining: false,
             last_step: None,
             last_alert: None,
+            wander_destination: None,
         }
     }
 }
@@ -133,6 +137,76 @@ fn center(p: Pos) -> [f64; 3] {
 }
 fn distance2(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
+}
+fn hall_centers(at: [f64; 3], pieces: &[StructureBounds]) -> Vec<Pos> {
+    pieces
+        .iter()
+        .filter_map(|piece| {
+            let p = Pos {
+                x: piece.min.x + (piece.max.x - piece.min.x + 1) / 2,
+                y: piece.min.y,
+                z: piece.min.z + (piece.max.z - piece.min.z + 1) / 2,
+            };
+            ((p.y - block_pos(at).y).abs() < 3 && distance2(at, center(p)) <= 32. * 32.)
+                .then_some(p)
+        })
+        .collect()
+}
+fn wander_destination(world: World<'_>, at: [f64; 3]) -> Option<[f64; 3]> {
+    let origin = block_pos(at);
+    // Only inspect starts referenced by loaded chunks; never generate chunks to wander.
+    for (dx, dz) in [
+        (0, 0),
+        (-16, 0),
+        (16, 0),
+        (0, -16),
+        (0, 16),
+        (-16, -16),
+        (-16, 16),
+        (16, -16),
+        (16, 16),
+    ] {
+        let sample = Pos {
+            x: origin.x + dx,
+            z: origin.z + dz,
+            ..origin
+        };
+        for name in MINESHAFTS {
+            for index in 0..8 {
+                let mut start = StructureBounds::default();
+                let count = world.structure_bounds_at(sample, name, index, &mut start, &mut []);
+                if !(1..=4096).contains(&count) {
+                    break;
+                }
+                let mut pieces = vec![StructureBounds::default(); count as usize];
+                if world.structure_bounds_at(sample, name, index, &mut start, &mut pieces) != count
+                {
+                    continue;
+                }
+                let candidates = hall_centers(at, &pieces);
+                if !candidates.is_empty() {
+                    let p = candidates
+                        [random(candidates.len().saturating_sub(1).max(1) as u64) as usize];
+                    return Some(center(Pos {
+                        x: p.x + random(2) as i32 - 1,
+                        z: p.z + random(2) as i32 - 1,
+                        ..p
+                    }));
+                }
+            }
+        }
+    }
+    for _ in 0..10 {
+        let p = Pos {
+            x: origin.x + random(21) as i32 - 10,
+            y: origin.y + random(15) as i32 - 7,
+            z: origin.z + random(21) as i32 - 10,
+        };
+        if world.block_solid(p) == Some(false) && world.face_sturdy(Pos { y: p.y - 1, ..p }, 1) {
+            return Some([f64::from(p.x) + 0.5, f64::from(p.y), f64::from(p.z) + 0.5]);
+        }
+    }
+    None
 }
 fn raw(world: World<'_>, p: Pos) -> Option<u32> {
     let mut state = [content::UNLOADED_STATE];
@@ -253,7 +327,6 @@ fn add_native(mob: Entity<'_>) {
         for (kind, priority, speed, target) in [
             (native::SWIM, 0, 1., ""),
             (native::MELEE_ATTACK, 1, 1.2_f32 as f64, ""),
-            (native::WANDER, 3, 0.5, ""),
             (native::LOOK_AT_ENTITY, 4, 8., "minecraft:player"),
             (native::LOOK_AROUND, 4, 1., ""),
             (native::REVENGE, 1, 1., ""),
@@ -409,13 +482,41 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     s.save(mob);
 }
 pub fn owns(key: u64) -> bool {
-    key == MINE
+    matches!(key, MINE | WANDER)
 }
-pub fn goal(phase: u32, _: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(ai), Some(v)) = (mob_ai::require(), mob.view()) else {
         return false;
     };
     let mut s = State::load(mob);
+    if key == WANDER {
+        return match phase {
+            goal_phase::CAN_START => {
+                if mob.vehicle().is_some()
+                    || mobs::require().is_ok_and(|m| !m.passengers(mob).is_empty())
+                    || random(60) != 0
+                {
+                    return false;
+                }
+                s.wander_destination = wander_destination(world, v.position);
+                s.wander_destination.is_some() && s.save(mob)
+            }
+            goal_phase::CONTINUE => ai.navigating(mob),
+            goal_phase::START => {
+                if let Some(at) = s.wander_destination {
+                    ai.walk_to(mob, at, 0.5);
+                }
+                false
+            }
+            goal_phase::STOP => {
+                ai.stop(mob);
+                s.wander_destination = None;
+                s.save(mob);
+                false
+            }
+            _ => false,
+        };
+    }
     let eq = equipment::require().ok();
     match phase {
         goal_phase::CAN_START => {
@@ -456,7 +557,18 @@ pub fn goal(phase: u32, _: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 s.mining = distance2(v.position, at) < 6.5;
                 if s.mining {
                     ai.stop(mob);
-                    ai.look_at(mob, at);
+                    let [dx, dy, dz] = std::array::from_fn(|i| at[i] - v.position[i]);
+                    let yaw = (-dx.atan2(dz)).to_degrees() as f32;
+                    mob.change(&EntityChange {
+                        mask: entities::SET_YAW | entities::SET_BODY_YAW,
+                        yaw,
+                        body_yaw: yaw,
+                        ..Default::default()
+                    });
+                    mob.set_pitch(
+                        dy.atan2(dx.hypot(dz)).to_degrees() as f32
+                            + (mob.age().unwrap_or(0) as f32 * 0.1).sin(),
+                    );
                     // The host sends a swing packet immediately; Java's ordinary
                     // six-tick swing allows another request halfway through.
                     if s.mining_time % 3 == 1
@@ -482,9 +594,13 @@ fn spawn_light(y: i32, light: u8, halloween: bool, coin: bool, roll: u8) -> bool
     y < 63 && (halloween || !coin) && light <= roll
 }
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
-    // The current ABI does not expose structure spawn overrides or piece containment.
-    // Preserve the default restriction; users can opt in to the source's cave-biome mode.
-    if config::restrict_underminer_spawns() {
+    // The biome spawn pool still supplies candidates, but the default mode admits
+    // only positions inside loaded mineshaft pieces.
+    if config::restrict_underminer_spawns()
+        && !MINESHAFTS
+            .iter()
+            .any(|name| world.has_named_structure_piece_at(check.position, name) == Some(true))
+    {
         return false;
     }
     let halloween = config::seasons().halloween;
@@ -562,6 +678,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         WorldExtension::FaceSturdy,
         WorldExtension::RawBrightness,
         WorldExtension::Surface,
+        WorldExtension::NamedStructurePieces,
+        WorldExtension::StructureBounds,
     ] {
         c.require_extension(e)?;
     }
@@ -622,6 +740,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             controls: goal_control::MOVE | goal_control::LOOK,
         },
     )?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: KIND,
+            key: WANDER,
+            priority: 3,
+            controls: goal_control::MOVE,
+        },
+    )?;
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     m.on_death(reg, KIND, death)?;
     effects::require().map_err(missing)?.mob_sounds(
@@ -644,6 +771,21 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn hall_centers_prefer_nearby_pieces_on_same_level() {
+        let piece = |x, y| StructureBounds {
+            min: Pos { x, y, z: -2 },
+            max: Pos {
+                x: x + 4,
+                y: y + 3,
+                z: 2,
+            },
+        };
+        assert_eq!(
+            hall_centers([0., 20., 0.], &[piece(2, 20), piece(2, 23), piece(40, 20)]),
+            vec![Pos { x: 4, y: 20, z: 0 }]
+        );
+    }
     #[test]
     fn pretend_mining_requires_actual_pick_and_visible_miner() {
         let mut s: State = serde_json::from_str(r#"{"initialized":true}"#).unwrap();
