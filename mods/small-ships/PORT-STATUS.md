@@ -48,7 +48,8 @@ require the durable transfer journal and block-entity coordination.
   capacities use equal pages of at most 54 slots; multi-page holds use the
   stock menu chooser. Managed inventory commits preserve stack components
   and reject stale UUIDs, out-of-range players, and failed actor NBT writes.
-  Destructive removal drops cargo; ordinary unload does not. Hold fullness
+  Destructive removal drops cargo only with entity drops enabled; ordinary
+  unload does not. Hold fullness
   reduces speed by up to 10%, with the released dhow exemption.
 * Four stock block displays reconstruct the hull after load.
 
@@ -683,6 +684,17 @@ missing states still block movement. Exact multipart coverage remains
 outstanding; regression coverage checks hull eligibility and ice-state
 selection. CI and live verification remain pending.
 
+### Ship name tags
+
+`Ship.java:1225-1249` handles renamed main-hand name tags before sail dyeing
+and banners, consumes one outside creative, and assigns the ship's custom
+name. The port preserves the name component in the actor payload, uses the
+existing hand/actor transaction in survival, and publishes the native
+entity name after the save and on reload. Unnamed tags fall through.
+Off-hand-triggered main-hand naming and exact nameplate visibility remain
+outstanding. Regression coverage checks named-tag admission, styled text
+and save round trips; CI and live verification remain pending.
+
 ### Cannon impact particles
 
 `AbstractCannonBall.java:229-239,311-319` emits 300 poofs and 300
@@ -705,3 +717,12 @@ cannon, biome, sail and oar propulsion rules. Server JSON now accepts
 Saved speed validation allows the maximum configured speed and existing
 modifier bounds. Regression coverage checks independent overrides, zero
 speed and invalid bounds; CI and live verification remain pending.
+
+### Cargo destruction gamerule
+
+`Ship.java:2508-2510` gates both cargo and mounted cannon drops on the
+entity-drops gamerule. The removal callback now applies the same gate to
+cargo as the existing wreck cannon path. Disabled or unavailable gamerules
+produce no cargo drops; ordinary unload never queries the rule or drops
+items. Regression coverage checks the removal and unload decisions;
+CI and live verification remain pending.

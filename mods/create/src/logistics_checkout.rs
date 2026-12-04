@@ -432,6 +432,7 @@ pub(crate) fn exchange_category(
 
 enum Kind {
     Checkout { slot: u32, held: Value },
+    Basket { slot: u32, held: Option<Value> },
     Collect,
 }
 struct Action {
@@ -444,6 +445,26 @@ struct Action {
 }
 type Actions = HashMap<(usize, i32), Action>;
 static ACTIONS: LazyLock<Mutex<Actions>> = LazyLock::new(Mutex::default);
+
+/// The release consolidates shopping lists across the hotbar, including when
+/// a different item is selected. Commit outside the staged block-use hand.
+pub(crate) fn enqueue_basket(
+    ctx: &UseBlock<'_>,
+    before: &EntitySnapshot,
+    frequency: Frequency,
+    held: Option<Value>,
+) -> Option<()> {
+    let player = ctx.player?;
+    let slot = player.player_selected_slot().filter(|s| *s < 9)?;
+    queue(
+        ctx.world,
+        ctx.position,
+        player,
+        before,
+        frequency,
+        Kind::Basket { slot, held },
+    )
+}
 
 /// Called only after the ticker's tuning and network access checks.
 pub(crate) fn enqueue(
@@ -549,7 +570,95 @@ pub(crate) fn tick(world: World<'_>) {
     }
 }
 
+fn run_basket(
+    world: World<'_>,
+    player: Entity<'_>,
+    action: &Action,
+    slot: u32,
+    held: Option<&Value>,
+) -> &'static str {
+    let Some((before, fields)) = crate::logistics_table::shop_snapshot(world, action.pos) else {
+        return "Shop unavailable";
+    };
+    if before.incarnation != action.incarnation || player.player_selected_slot() != Some(slot) {
+        return "Shop or selected hand changed";
+    }
+    let Some(mut inventory) = Inventory::load(player) else {
+        return "Inventory unavailable";
+    };
+    let selected = slot as usize;
+    if inventory.before[selected].as_ref() != held {
+        return "Selected hand changed";
+    }
+    let is_list = |item: &Value| item_id(item) == Some(logistics_shop::LIST);
+    let lists: Vec<_> = inventory.before[..9]
+        .iter()
+        .enumerate()
+        .filter_map(|(index, item)| {
+            item.as_ref()
+                .filter(|item| is_list(item))
+                .map(|item| (index, item))
+        })
+        .collect();
+    if lists.iter().any(|(_, item)| count(item) != 1) {
+        return "Invalid shopping list stack";
+    }
+    let previous = held
+        .filter(|item| is_list(item))
+        .or_else(|| lists.last().map(|(_, item)| *item));
+    if held.is_some() && previous.is_none() {
+        return "Use an empty hand or Shopping List";
+    }
+    let replacement =
+        match logistics_shop::add_to_basket(world, action.pos, &fields, action.frequency, previous)
+        {
+            Ok(item) => item,
+            Err(message) => return message,
+        };
+    for (index, _) in lists {
+        inventory.after[index] = None;
+    }
+    if inventory.after[selected].is_none() {
+        inventory.after[selected] = Some(replacement);
+    } else if insert(&mut inventory.after, &replacement, 1) != 1 {
+        return "Shopping list does not fit";
+    }
+    let Some(mut changes) = inventory.changes() else {
+        return "Inventory unavailable";
+    };
+    if changes.is_empty() {
+        return "Shop stock limit reached";
+    }
+    // Guard the entire hotbar, including unchanged slots: a second list
+    // inserted between reading and committing must not be silently ignored.
+    for (index, original) in inventory.original.iter().take(9).enumerate() {
+        if !changes.iter().any(|change| change.slot == index as u32) {
+            changes.push(Change {
+                slot: index as u32,
+                before: original.clone(),
+                after: original.clone(),
+            });
+        }
+    }
+    if transaction(
+        world,
+        player,
+        action.pos,
+        &before,
+        &before.nbt,
+        &changes,
+        false,
+    ) {
+        "Added to shopping list"
+    } else {
+        "Shopping list changed; try again"
+    }
+}
+
 fn run(world: World<'_>, player: Entity<'_>, action: Action) -> &'static str {
+    if let Kind::Basket { slot, ref held } = action.kind {
+        return run_basket(world, player, &action, slot, held.as_ref());
+    }
     let Some((before, mut fields)) = stock::ticker_snapshot(world, action.pos) else {
         return "Stock ticker unavailable";
     };
@@ -566,6 +675,7 @@ fn run(world: World<'_>, player: Entity<'_>, action: Action) -> &'static str {
         return "Inventory unavailable";
     };
     match action.kind {
+        Kind::Basket { .. } => unreachable!("basket handled before ticker lookup"),
         Kind::Collect => {
             if collect(&mut inventory.after, &mut till) != Some(true) {
                 return "No payment fits in inventory";

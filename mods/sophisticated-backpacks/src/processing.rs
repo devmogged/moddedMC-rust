@@ -510,10 +510,21 @@ impl Stonecutter {
             .find(|c| same_stack(&Some(c.result.clone()), &Some(result.clone())))
     }
 
+    #[cfg(test)]
     fn take(
         &self,
         choices: &[Choice],
         items: &[Stack],
+        max: impl Fn(&[u8]) -> Option<u32>,
+    ) -> Option<(Self, Vec<Stack>)> {
+        self.take_with_match(choices, items, same_item, max)
+    }
+
+    fn take_with_match(
+        &self,
+        choices: &[Choice],
+        items: &[Stack],
+        matches: impl Fn(&[u8], &[u8]) -> bool,
         max: impl Fn(&[u8]) -> Option<u32>,
     ) -> Option<(Self, Vec<Stack>)> {
         let result = self.preview(choices)?;
@@ -522,9 +533,15 @@ impl Stonecutter {
         debit(&mut next.input, 1)?;
         if self.refill {
             let input = self.input.as_deref()?;
+            // Core BlockConverterUpgradeWrapper.java:86–90 extracts by
+            // ItemResource (effective components, including damage).
+            let id = item_id(input)?;
             if let Some(source) = items.iter_mut().find(|slot| {
-                slot.as_deref()
-                    .is_some_and(|raw| same_item(raw, input) && amount(raw).is_some())
+                slot.as_deref().is_some_and(|raw| {
+                    item_id(raw).as_ref() == Some(&id)
+                        && amount(raw).is_some()
+                        && matches(raw, input)
+                })
             }) {
                 debit(source, 1)?;
                 next.input = self.input.clone();
@@ -565,9 +582,12 @@ pub fn execute_stone(
         }
         let stacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
         let (next, output) = state
-            .take(&choices, &bag.items, |raw| {
-                stacks.info(raw).map(|i| i.max_count)
-            })
+            .take_with_match(
+                &choices,
+                &bag.items,
+                |a, b| stacks.matches_components(a, b, true, true) == Some(true),
+                |raw| stacks.info(raw).map(|i| i.max_count),
+            )
             .ok_or("Stonecutting output does not fit.")?;
         state = next;
         items = Some(output);
@@ -2918,6 +2938,59 @@ mod tests {
             .unwrap();
         assert!(same_stack(&next.input, &Some(stack("minecraft:stone", 1))));
         assert!(same_stack(&items[0], &named));
+    }
+
+    #[test]
+    fn stonecutter_refill_compares_effective_components_and_item_id() {
+        let mut state = Stonecutter {
+            input: Some(stack("minecraft:stone", 1)),
+            refill: true,
+            ..Default::default()
+        };
+        let choices = [Choice {
+            result: stack("minecraft:stone_slab", 2),
+            id: None,
+            serializer: "minecraft:stonecutting".into(),
+        }];
+        state.select(&choices[0], &choices).unwrap();
+        let mut fields = stack_fields(&stack("minecraft:stone", 2)).unwrap();
+        fields.insert("components".into(), Value::Compound(Default::default()));
+        let equivalent = fastnbt::to_bytes(&fields).unwrap();
+        assert!(!same_item(&equivalent, state.input.as_deref().unwrap()));
+        let other = stack("minecraft:granite", 2);
+        let named = icon("minecraft:stone", "Different components").unwrap();
+        let storage = [
+            Some(other.clone()),
+            Some(named.clone()),
+            Some(equivalent),
+            None,
+        ];
+        let (next, items) = state
+            .take_with_match(
+                &choices,
+                &storage,
+                |raw, _| {
+                    item_id(raw).as_deref() == Some("minecraft:granite")
+                        || stack_fields(raw).unwrap().get("components")
+                            == Some(&Value::Compound(Default::default()))
+                },
+                |_| Some(64),
+            )
+            .unwrap();
+        assert!(same_stack(&next.input, &state.input));
+        assert_eq!(
+            stack_fields(items[0].as_deref().unwrap()),
+            stack_fields(&other)
+        );
+        assert_eq!(
+            stack_fields(items[1].as_deref().unwrap()),
+            stack_fields(&named)
+        );
+        assert_eq!(amount(items[2].as_deref().unwrap()), Some(1));
+        assert_eq!(
+            stack_fields(items[3].as_deref().unwrap()),
+            stack_fields(&choices[0].result)
+        );
     }
 
     #[test]

@@ -492,13 +492,9 @@ fn all_release_melee_variants_have_expected_components_and_properties() {
                 ("entity_interaction_range", reach),
             ] {
                 let expected = modifier(&id, attribute, amount, "mainhand");
-                assert_eq!(
-                    attrs.contains(&expected),
-                    amount != 0.0,
-                    "{id}: {attribute}"
-                );
+                assert!(attrs.contains(&expected), "{id}: {attribute}");
             }
-            assert_eq!(attrs.len(), if reach == 0.0 { 2 } else { 3 }, "{id}");
+            assert_eq!(attrs.len(), 3, "{id}");
             let silver_bonus = if material == "silver" {
                 (6.0 / (rate - density * size) * 100.0).round() / 100.0
             } else {
