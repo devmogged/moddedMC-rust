@@ -127,6 +127,16 @@ fn carrying_water_lift(mut motion: [f64; 3], in_water: bool, carrying: bool) -> 
     motion[1] += f64::from(0.1_f32);
     Some(motion)
 }
+
+fn flight_motion(mut motion: [f64; 3], sitting: bool, diving: bool) -> [f64; 3] {
+    if diving {
+        motion[1] *= 0.9;
+    }
+    if sitting {
+        motion[1] -= f64::from(0.1_f32);
+    }
+    motion
+}
 fn body_size(e: Entity<'_>) -> (f64, f64) {
     e.body()
         .map_or((0.6, 1.8), |b| (b.max[0] - b.min[0], b.max[1] - b.min[1]))
@@ -475,6 +485,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     choose_target(world, mob, &mut s);
+    let prey = target(world, mob, &s);
+    if prey.is_some() && wet(mob) {
+        s.flight_ticks = 0;
+        s.fly(m, mob, true);
+    }
     if s.attack_step()
         && let Some((id, at, width, _, _, _)) = target(world, mob, &s)
         && items::distance(v.position, at) < width + 2.
@@ -482,7 +497,13 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         ai.attack(world, mob, id, 2.);
     }
     let passengers = m.passengers(mob);
-    if let Some(motion) = carrying_water_lift(v.motion, wet(mob), !passengers.is_empty()) {
+    let diving =
+        s.flying && passengers.is_empty() && prey.is_some_and(|(_, at, ..)| at[1] < v.position[0]);
+    let sitting = s.command == 2 && mob.vehicle().is_none();
+    let motion =
+        carrying_water_lift(v.motion, wet(mob), !passengers.is_empty()).unwrap_or(v.motion);
+    let motion = flight_motion(motion, sitting, diving);
+    if motion != v.motion {
         mob.change(&EntityChange {
             mask: entities::SET_MOTION,
             motion,
@@ -869,6 +890,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sitting_and_flying_target_damping_follow_release_motion() {
+        let motion = [0.25, -0.2, -0.5];
+        assert_eq!(flight_motion(motion, false, false), motion);
+        assert!((flight_motion(motion, true, false)[1] + 0.3).abs() < 1e-8);
+        assert!((flight_motion(motion, false, true)[1] + 0.18).abs() < 1e-8);
+    }
     #[test]
     fn water_lift_requires_carried_prey_and_preserves_horizontal_motion() {
         let motion = [0.25, -0.2, -0.5];
